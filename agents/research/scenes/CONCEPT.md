@@ -65,17 +65,17 @@ The same word, three resolvers, which is the "container is media specific" rule 
 
 What today's XR plan can and cannot do (XR.md, the table "Inside a book" / "Not there"):
 - Content is anchored on an **image target** (1 unit = the target's width): a printed page or a poster. A target's physical place (the poster on the wall, the book on the table) is the only real-world position the viewer knows.
-- **World tracking, rooms and anchors are not there:** the SLAM binary's licence rules them out; 6DoF needs WebXR `immersive-ar` (Android Chrome only, and it stops image tracking). The handheld camera (#469) already streams a phone's pose that way, but into a deck, not in the XR reader.
+- **World tracking, rooms and anchors are not built yet.** The licence does allow them: 8th Wall's SLAM can be used as a binary (owner 2026-11-21, correcting this doc: *"the license doesnt rule that out. i can use it"*, *"as binary"*). WebXR `immersive-ar` is the other way, Android Chrome only, and it stops image tracking. The handheld camera (#469) already streams a phone's pose that way, but into a deck, not in the XR reader.
 
 So the owner's addition has two readings, and they need different things:
 - **(a) A spot is a target's physical place:** "this spot = where poster 3 hangs". Works with the image tracking planned for #482; a spot names a target (or a group of targets in one room).
-- **(b) A spot is where the device itself stands:** the phone's own position (room / GPS / SLAM) picks or places the spot. Needs world tracking or geolocation, which the current XR plan rules out (licence, WebXR limits). That makes it a new capability, not a field.
+- **(b) A spot is where the device itself stands:** the phone's own position (room / GPS / SLAM) picks or places the spot. Needs world tracking (8th Wall's SLAM binary, usable) and geolocation, neither in the current XR plan. That makes it a new capability, not a field.
 
 **The owner's answer (2026-11-20, thought aloud):** *"Xr spot is a geolocation on the floor level. So basically a anker in IRL this way we can anker XR scene to the real world."* So reading **(b)**, made concrete: an XR spot is a **geo-anchor**: a geolocation, placed on the floor (the ground plane), that ties an XR scene to a place in the real world.
 
 What it needs, which today's XR plan does not have (XR.md "Not there"):
 - **A position:** the device's geolocation. Browser GPS is metres off, too coarse to stand content at an altar by itself; a fine fix needs a visual localisation (VPS) or a known marker near the spot to correct it.
-- **The floor:** plane detection (where the ground is), which is world tracking: ruled out for the planned 8th Wall image engine by the SLAM licence; WebXR `immersive-ar` has it but only on Android Chrome, and it stops image tracking.
+- **The floor:** plane detection (where the ground is), which is world tracking: 8th Wall's SLAM binary gives it and its licence allows it (owner 2026-11-21); WebXR `immersive-ar` has it too, but only on Android Chrome, and it stops image tracking.
 - So the geo-anchor is a **new XR capability** (research, then a decision on the engine / platform; maybe the native wrapper the owner keeps for "when hardware needs it"), not a field on #482's first build.
 
 **The owner adds (2026-11-20, thought aloud):** *"The world map that is correct is a fictional distorted abstraction of the world so it hold not factual geoolocations. We have a mapping layer between the game map and the REAL WORLD which at this moment only xr scenes will have."*
