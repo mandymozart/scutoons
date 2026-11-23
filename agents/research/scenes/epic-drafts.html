@@ -305,11 +305,11 @@ code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:.8rem}
    <div class="field"><span class="label">Anchored on</span>
     <div style="display:flex;gap:.3rem"><span class="chip">Image target</span><span class="chip c">Place on the floor</span></div></div>
    <div style="position:relative;height:200px;border-radius:var(--radius);overflow:hidden;margin-bottom:.6rem" class="map">
-    <div class="acc" style="left:120px;top:60px;width:80px;height:80px"></div><div class="pin" style="left:153px;top:93px"></div>
-    <span class="chip" style="position:absolute;left:8px;bottom:8px">Karlsplatz · Vienna</span></div>
+    <div class="acc" style="left:120px;top:60px;width:80px;height:80px"></div><div class="pin" style="left:153px;top:93px"></div><div style="position:absolute;left:95px;top:55px;width:9px;height:9px;background:var(--primary);box-shadow:0 0 0 2px rgb(0 0 0/.5)"></div><div style="position:absolute;left:215px;top:70px;width:9px;height:9px;background:var(--primary);box-shadow:0 0 0 2px rgb(0 0 0/.5)"></div><div style="position:absolute;left:110px;top:150px;width:9px;height:9px;background:var(--primary);box-shadow:0 0 0 2px rgb(0 0 0/.5)"></div><div style="position:absolute;left:205px;top:145px;width:9px;height:9px;background:var(--primary);box-shadow:0 0 0 2px rgb(0 0 0/.5)"></div>
+    <span class="chip" style="position:absolute;left:8px;bottom:8px">Karlsplatz · 4 markers</span></div>
    <div class="field"><span class="label">Position</span><div class="ro mono">48.19876, 16.36941</div><span class="hint">Drop the pin, or stand there with the phone and "Use this device's position".</span></div>
    <div class="field"><span class="label">Position source</span>
-    <div style="display:flex;gap:.3rem;flex-wrap:wrap"><span class="chip">GPS only · ±5–15 m</span><span class="chip c">GPS + marker · ±0.1 m</span><span class="chip">VPS · ±0.5 m</span></div></div>
+    <div style="display:flex;gap:.3rem;flex-wrap:wrap"><span class="chip c">Site markers · 4</span><span class="chip">GPS gate · 25 m</span></div></div>
    <div class="field"><span class="label">Arrive within</span><div class="ro">25 m – then "scan the floor"</div></div>
    <div class="field"><span class="label">Facing</span><div class="ro">North-east, 40°</div></div>
   </div>
@@ -332,7 +332,7 @@ code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:.8rem}
  <button class="btn" style="position:absolute;left:356px;top:72px;z-index:12"><span class="chip ai">AI hook</span> Generate a scene for this place</button>
  <div class="note" style="left:356px;top:120px;max-width:360px"><b class="t">#714 · XR: a scene anchored at a place</b>
  The XR workspace gets a second anchor kind beside the image target: <b>Place on the floor</b>. The stage shows the floor grid with the anchor ring at 0 m; layers stand on it in real metres (absolute scale from the SLAM binary). The left panel's Place tab holds the pin, the position source and the arrive radius. New triggers: <i>arrived</i>, <i>floor found</i>.</div>
- <div class="note" style="left:356px;bottom:70px;max-width:470px"><b class="t">decide: the position source</b>GPS alone lands content metres off. <b>Recommended first:</b> GPS to get close + a small printed <b>marker on the floor</b> (an image target we already track) to fix the exact spot and facing; SLAM keeps it there while people walk around. A VPS (paid service) can replace the marker later.</div>
+ <div class="note" style="left:356px;bottom:70px;max-width:470px"><b class="t">decided: surveyed markers (owner 2026-11-23)</b>No VPS – we have no scan library. A place is a <b>site</b>: our tracking targets and QR codes put up around it, each at an exactly known position and facing. Whichever the phone finds aligns our world to the real one; SLAM holds it between markers. GPS narrows it in first. New content QR codes print their own position in the link (<code>?c=…&amp;g=lat,lng,h,facing,size</code>): one scan places the phone.</div>
 </section>
 
 <!-- ===================== #714 reader flow ===================== -->
@@ -345,8 +345,8 @@ code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:.8rem}
  <div class="pcap" style="position:absolute;left:60px;top:80px;width:250px">1 · go to the place</div>
  <div class="phone" style="left:400px;top:110px"><div class="cam"></div>
   <div style="position:absolute;left:85px;top:300px;width:80px;height:80px;background:#e8e2d0;transform:perspective(200px) rotateX(60deg)"></div>
-  <div class="ptext">You're there. Point at the <b>marker on the ground</b>.</div></div>
- <div class="pcap" style="position:absolute;left:400px;top:80px;width:250px">2 · find the marker (±0.1 m)</div>
+  <div class="ptext">You're there. Find one of the <b>crow posters or QR codes</b> around the square.</div></div>
+ <div class="pcap" style="position:absolute;left:400px;top:80px;width:250px">2 · find any site marker</div>
  <div class="phone" style="left:740px;top:110px"><div class="cam"></div><div class="floorgrid"></div><div class="ring"></div>
   <div class="crow" style="left:80px;top:250px;width:44px;height:56px"></div><div class="crow" style="left:135px;top:236px;width:44px;height:56px;background:#a8322a"></div>
   <div class="ptext">Walk around them. Tap a crow to vote.</div></div>
