@@ -1,4 +1,4 @@
-<!-- Status: draft for the owner's review (2026-11-23, #703 follow-ups) – one screen per ticket: ?s=706|cleanup|707|708|714|714r. Night first (?theme=day). Concept only, no build. Plan: PLAN.md beside it. -->
+<!-- Status: draft for the owner's review (2026-11-23, #703 follow-ups) – one screen per ticket: ?s=706|cleanup|707|708|714|714m|714r. Night first (?theme=day). Concept only, no build. Plan: PLAN.md beside it. -->
 <!doctype html>
 <html lang="en" data-theme="night">
 <head>
@@ -34,11 +34,11 @@ code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:.8rem}
 .bar{position:absolute;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;z-index:20}
 .pill{display:flex;align-items:center;gap:.25rem;height:var(--row);padding:0 .3rem;border-radius:calc(var(--row)/2);background:var(--ground);text-shadow:var(--halo);box-shadow:0 0 0 1px var(--line),0 .2rem .6rem rgb(0 0 0/.2)}
 .pill button{height:calc(var(--row) - .5rem);min-width:calc(var(--row) - .5rem);padding:0 .6rem;border:0;border-radius:1rem;background:transparent;display:flex;align-items:center;gap:.35rem;white-space:nowrap;font-size:var(--small)}
-.pill button.on{background:var(--pressed);color:var(--pressed-text);text-shadow:none}
+.pill button{color:var(--muted)}.pill button.on{color:var(--text);box-shadow:0 0 0 1px var(--text)}
 .pill .sep{width:1px;height:1.2rem;background:var(--line);margin:0 .15rem}
 /* panels */
 .panel{position:absolute;z-index:10;display:flex;flex-direction:column;border-radius:var(--radius);background:var(--ground);box-shadow:0 0 0 1px var(--line),0 .3rem 1rem rgb(0 0 0/.25);overflow:hidden;text-shadow:var(--halo);backdrop-filter:blur(6px)}
-.head{display:flex;align-items:center;gap:.15rem;min-height:2.35rem;padding:.3rem .5rem .3rem .3rem;background:var(--head)}
+.head{display:flex;align-items:center;gap:.15rem;min-height:2.35rem;padding:.3rem .5rem .3rem .3rem}
 .tab{padding:.2rem .6rem;border-radius:1rem;font-size:var(--small);color:var(--muted)}
 .tab.on{color:var(--text);box-shadow:0 0 0 1px var(--line)}
 .head .more{margin-left:auto;color:var(--muted)}
@@ -98,6 +98,12 @@ code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:.8rem}
 .ptext{position:absolute;left:12px;right:12px;bottom:18px;padding:.6rem .7rem;border-radius:14px;background:rgb(20 22 18/.8);font-size:.8rem;text-align:center}
 .pcap{position:absolute;top:-30px;left:0;right:0;text-align:center;font-size:var(--label);letter-spacing:var(--spacing);text-transform:uppercase;color:var(--muted)}
 .crow{position:absolute;width:56px;height:70px;border-radius:50% 50% 40% 40%;background:#c0392b}
+
+.menu{position:absolute;z-index:45;right:12px;top:52px;width:300px;border-radius:var(--radius);background:var(--ground);backdrop-filter:blur(8px);box-shadow:0 0 0 1px var(--line),0 .5rem 1.5rem rgb(0 0 0/.4);padding:.4rem;text-shadow:var(--halo)}
+.vs{display:grid;grid-template-columns:1fr repeat(4,1.6rem);gap:.15rem;align-items:center;padding:.15rem .4rem;font-size:var(--small);border-radius:var(--radius)}
+.vs i{font-style:normal;text-align:center;color:var(--muted);font-size:.75rem;border-radius:.8rem;height:1.4rem;line-height:1.4rem}
+.vs i.on{box-shadow:0 0 0 1px var(--text);color:var(--text)}
+.slot{position:absolute;overflow:hidden;box-shadow:0 0 0 1px rgb(255 255 255/.06)}
 </style>
 </head>
 <body>
@@ -286,53 +292,93 @@ code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:.8rem}
  One request for all books: <code>GET /api/addresses?toons=catpope,yellowmouse</code>, one ETag. The deck editor caches the combined book.</div>
 </section>
 
-<!-- ===================== #714 XR editor: place anchor ===================== -->
+<!-- ===================== #714 XR editor: place anchor – the Map as a view in a panel ===================== -->
 <section class="screen" id="s-714">
  <div class="stage" style="background:radial-gradient(ellipse at 50% 70%,#24261f 0,#10110d 60%,#080806 100%)"></div>
- <!-- floor + scene on the stage -->
- <div style="position:absolute;left:250px;right:250px;top:420px;height:380px;background:repeating-linear-gradient(90deg,rgb(167 175 155/.18) 0 1px,transparent 1px 60px),repeating-linear-gradient(0deg,rgb(167 175 155/.18) 0 1px,transparent 1px 60px);transform:perspective(600px) rotateX(64deg);transform-origin:top"></div>
- <div style="position:absolute;left:620px;top:560px;width:200px;height:60px;border-radius:50%;border:2px solid var(--accent);box-shadow:0 0 18px rgb(0 209 255/.5)"></div>
- <div class="crow" style="left:650px;top:440px"></div><div class="crow" style="left:730px;top:420px;background:#a8322a"></div>
- <div style="position:absolute;left:840px;top:575px;color:var(--accent);font-size:var(--small)">anchor · floor · 0 m</div>
+ <div style="position:absolute;inset:0;overflow:hidden"><div style="position:absolute;left:-10%;right:-10%;top:52%;height:70%;background:repeating-linear-gradient(90deg,rgb(167 175 155/.18) 0 1px,transparent 1px 60px),repeating-linear-gradient(0deg,rgb(167 175 155/.18) 0 1px,transparent 1px 60px);transform:perspective(600px) rotateX(64deg);transform-origin:top"></div>
+  <div style="position:absolute;left:calc(50% - 100px);top:66%;width:200px;height:60px;border-radius:50%;border:2px solid var(--accent);box-shadow:0 0 18px rgb(0 209 255/.5)"></div>
+  <div class="crow" style="left:calc(50% - 70px);top:calc(66% - 120px)"></div><div class="crow" style="left:calc(50% + 10px);top:calc(66% - 140px);background:#a8322a"></div><div style="position:absolute;left:calc(50% + 115px);top:calc(66% + 18px);color:var(--accent);font-size:var(--small)">anchor · floor · 0 m</div></div>
  <div class="bar">
-  <div class="pill"><button>‹</button><button>three-crows</button><button>Nave at night</button></div>
+  <div class="pill"><button>‹</button><button>▦ Krähen poster</button><button class="on">◎ Karlsplatz · crows</button><button>›</button><button>+</button></div>
   <div class="pill"><button>Scene</button><button>Rigging</button><button class="on">XR</button><button>Show</button></div>
-  <div class="pill"><button>EDIT</button><button>PLAY</button><span class="sep"></span><button>↶</button><button>↷</button></div>
+  <div class="pill"><button>↶</button><button>↷</button><span class="sep"></span><button>☁</button><button>◯</button><button>≡</button></div>
  </div>
- <div class="panel" style="left:12px;top:64px;width:330px;height:640px">
-  <div class="head"><span class="tab">Target</span><span class="tab on">Place</span><span class="tab">Library</span><span class="more">⋯</span></div>
+ <div class="panel" style="left:12px;top:64px;width:360px;height:420px"><div class="head"><span class="tab on">Place</span><span class="tab">Target</span><span class="tab">Library</span><span class="more">⋯</span></div>
   <div class="body">
-   <div class="field"><span class="label">Anchored on</span>
-    <div style="display:flex;gap:.3rem"><span class="chip">Image target</span><span class="chip c">Place on the floor</span></div></div>
-   <div style="position:relative;height:200px;border-radius:var(--radius);overflow:hidden;margin-bottom:.6rem" class="map">
-    <div class="acc" style="left:120px;top:60px;width:80px;height:80px"></div><div class="pin" style="left:153px;top:93px"></div><div style="position:absolute;left:95px;top:55px;width:9px;height:9px;background:var(--primary);box-shadow:0 0 0 2px rgb(0 0 0/.5)"></div><div style="position:absolute;left:215px;top:70px;width:9px;height:9px;background:var(--primary);box-shadow:0 0 0 2px rgb(0 0 0/.5)"></div><div style="position:absolute;left:110px;top:150px;width:9px;height:9px;background:var(--primary);box-shadow:0 0 0 2px rgb(0 0 0/.5)"></div><div style="position:absolute;left:205px;top:145px;width:9px;height:9px;background:var(--primary);box-shadow:0 0 0 2px rgb(0 0 0/.5)"></div>
-    <span class="chip" style="position:absolute;left:8px;bottom:8px">Karlsplatz · 4 markers</span></div>
-   <div class="field"><span class="label">Position</span><div class="ro mono">48.19876, 16.36941</div><span class="hint">Drop the pin, or stand there with the phone and "Use this device's position".</span></div>
-   <div class="field"><span class="label">Position source</span>
-    <div style="display:flex;gap:.3rem;flex-wrap:wrap"><span class="chip c">Site markers · 4</span><span class="chip">GPS gate · 25 m</span></div></div>
-   <div class="field"><span class="label">Arrive within</span><div class="ro">25 m – then "scan the floor"</div></div>
-   <div class="field"><span class="label">Facing</span><div class="ro">North-east, 40°</div></div>
-  </div>
- </div>
- <div class="panel" style="right:12px;top:64px;width:300px;height:300px">
-  <div class="head"><span class="tab on">Layers</span><span class="tab">Triggers</span><span class="more">⋯</span></div>
+   <div class="field"><span class="label">Anchored on</span><div style="display:flex;gap:.3rem"><span class="chip">Image target</span><span class="chip c">Place on the floor</span></div></div>
+   <div class="label" style="margin:.2rem 0 .3rem">Site markers · 4</div>
+   <div class="rows">
+    <div class="row sel">▦ Poster north <span class="n mono">48.19881 16.36937 · 1.6 m · 40°</span></div>
+    <div class="row">▦ Poster church <span class="n mono">48.19869 16.36952 · 1.6 m · 220°</span></div>
+    <div class="row">▣ QR bench <span class="n mono">48.19872 16.36925 · 0.8 m · 95°</span></div>
+    <div class="row">▣ QR kiosk <span class="n mono">48.19884 16.36958 · 1.2 m · 300°</span></div>
+   </div>
+   <div style="display:flex;gap:.4rem;margin:.6rem 0 .8rem"><button class="btn">+ Marker</button><button class="btn q">Use this device's position</button></div>
+   <div class="field"><span class="label">GPS gate</span><div class="ro">25 m around the anchor</div><span class="hint">GPS narrows it in; any marker found aligns the world.</span></div>
+  </div></div>
+ <div class="panel" style="left:12px;top:500px;width:360px;height:340px"><div class="head"><span class="tab on">Map</span><span class="tab">Device preview</span><span class="more">⋯</span></div><div class="body" style="position:relative;padding:0"><div class="map" style="position:absolute;inset:0"></div>
+   <div class="acc" style="left:calc(50% - 60px);top:calc(50% - 60px);width:120px;height:120px"></div><div class="pin" style="left:calc(50% - 7px);top:calc(50% - 7px)"></div>
+   <div style="position:absolute;left:calc(50% - 70px);top:calc(50% - 50px);width:10px;height:10px;background:var(--primary)"></div>
+   <div style="position:absolute;left:calc(50% + 55px);top:calc(50% - 40px);width:10px;height:10px;background:var(--primary)"></div>
+   <div style="position:absolute;left:calc(50% - 55px);top:calc(50% + 40px);width:10px;height:10px;background:var(--primary)"></div>
+   <div style="position:absolute;left:calc(50% + 60px);top:calc(50% + 35px);width:10px;height:10px;background:var(--primary);box-shadow:0 0 0 3px rgb(180 255 50/.3)"></div><span class="chip" style="position:absolute;left:8px;bottom:8px">Karlsplatz · 4 markers</span></div></div>
+ <div class="panel" style="right:12px;top:64px;width:300px;height:300px"><div class="head"><span class="tab on">Layers</span><span class="tab">Triggers</span><span class="more">⋯</span></div>
   <div class="body"><div class="rows">
    <div class="row sel">● Fuchskrähe · lands <span class="n">AR</span></div><div class="row">● Krähe 2 <span class="n">AR</span></div><div class="row">∿ crows_caw.wav <span class="n">sound</span></div>
    <div class="label sub">When</div>
-   <div class="row">arrived (25 m) <span class="n">caw from afar</span></div><div class="row">floor found <span class="n">crows land</span></div><div class="row">tapped <span class="n">vote</span></div>
+   <div class="row">arrived (GPS gate) <span class="n">caw from afar</span></div><div class="row">aligned (a marker found) <span class="n">crows land</span></div><div class="row">tapped <span class="n">vote</span></div>
+  </div></div></div>
+ <button class="btn" style="position:absolute;left:386px;top:72px;z-index:12"><span class="chip ai">AI hook</span> Generate a scene for this place</button>
+ <div class="note" style="left:386px;top:120px;max-width:380px"><b class="t">#714 · the Map is a view</b>Map is a tab like any other (here in a panel beside Device preview). Its markers are the Place tab's rows – select one in either, both follow. Like every view it can go to the stage: drag its tab there, or Views in the menu (next screen). The place opens as an item (◎) in the XR workspace; nothing new in the bar.</div>
+ <div class="note" style="right:24px;top:380px;max-width:300px"><b class="t">decided: surveyed markers (owner 2026-11-23)</b>No VPS. A place is a site: our posters and QR codes around it, each at a known position, height and facing. GPS narrows it in, any marker aligns our world, SLAM holds it. New content QR codes print their own position in the link (<code>?c=…&amp;g=lat,lng,h,facing,size</code>).</div>
+ <div class="foot"><div class="pill" style="padding:0 .8rem;font-size:var(--small)">Saved 2 s ago</div><div class="pill" style="padding:0 .6rem;font-size:var(--label)">‹ XR workspace ›</div><div class="pill" style="padding:0 .8rem;font-size:var(--small)">0 errors <span style="color:var(--warn);margin-left:.3rem">1 warning</span></div></div>
+</section>
+
+<!-- ===================== #714 the Map on the stage (1/2/2) + Views ===================== -->
+<section class="screen" id="s-714m">
+ <div class="stage" style="background:#000"></div>
+ <div class="slot" style="left:0;top:0;width:50%;height:100%;background:radial-gradient(ellipse at 50% 70%,#24261f 0,#10110d 60%,#080806 100%)"><div style="position:absolute;left:-10%;right:-10%;top:52%;height:70%;background:repeating-linear-gradient(90deg,rgb(167 175 155/.18) 0 1px,transparent 1px 60px),repeating-linear-gradient(0deg,rgb(167 175 155/.18) 0 1px,transparent 1px 60px);transform:perspective(600px) rotateX(64deg);transform-origin:top"></div>
+  <div style="position:absolute;left:calc(50% - 100px);top:66%;width:200px;height:60px;border-radius:50%;border:2px solid var(--accent);box-shadow:0 0 18px rgb(0 209 255/.5)"></div>
+  <div class="crow" style="left:calc(50% - 70px);top:calc(66% - 120px)"></div><div class="crow" style="left:calc(50% + 10px);top:calc(66% - 140px);background:#a8322a"></div></div>
+ <div class="slot" style="left:50%;top:0;width:50%;height:50%"><div class="map" style="position:absolute;inset:0"></div>
+   <div class="acc" style="left:calc(50% - 60px);top:calc(50% - 60px);width:120px;height:120px"></div><div class="pin" style="left:calc(50% - 7px);top:calc(50% - 7px)"></div>
+   <div style="position:absolute;left:calc(50% - 70px);top:calc(50% - 50px);width:10px;height:10px;background:var(--primary)"></div>
+   <div style="position:absolute;left:calc(50% + 55px);top:calc(50% - 40px);width:10px;height:10px;background:var(--primary)"></div>
+   <div style="position:absolute;left:calc(50% - 55px);top:calc(50% + 40px);width:10px;height:10px;background:var(--primary)"></div>
+   <div style="position:absolute;left:calc(50% + 60px);top:calc(50% + 35px);width:10px;height:10px;background:var(--primary);box-shadow:0 0 0 3px rgb(180 255 50/.3)"></div><span class="chip" style="position:absolute;left:12px;bottom:56px">Map · on the stage</span></div>
+ <div class="slot" style="left:50%;top:50%;width:50%;height:50%;background:#14150f"><div style="position:absolute;left:calc(50% - 90px);top:30px;width:180px;height:330px;border-radius:22px;background:#2a2721;overflow:hidden"><div class="floorgrid" style="height:45%"></div><div class="crow" style="left:60px;top:120px;width:50px;height:62px"></div></div><span class="chip" style="position:absolute;left:12px;bottom:56px">Device preview · on the stage</span></div>
+ <div class="bar">
+  <div class="pill"><button>‹</button><button>▦ Krähen poster</button><button class="on">◎ Karlsplatz · crows</button><button>›</button><button>+</button></div>
+  <div class="pill"><button>Scene</button><button>Rigging</button><button class="on">XR</button><button>Show</button></div>
+  <div class="pill"><button>↶</button><button>↷</button><span class="sep"></span><button>☁</button><button>◯</button><button>≡</button></div>
+ </div>
+ <div class="panel" style="left:12px;top:64px;width:360px;height:420px"><div class="head"><span class="tab on">Place</span><span class="tab">Target</span><span class="tab">Library</span><span class="more">⋯</span></div>
+  <div class="body">
+   <div class="field"><span class="label">Anchored on</span><div style="display:flex;gap:.3rem"><span class="chip">Image target</span><span class="chip c">Place on the floor</span></div></div>
+   <div class="label" style="margin:.2rem 0 .3rem">Site markers · 4</div>
+   <div class="rows">
+    <div class="row sel">▦ Poster north <span class="n mono">48.19881 16.36937 · 1.6 m · 40°</span></div>
+    <div class="row">▦ Poster church <span class="n mono">48.19869 16.36952 · 1.6 m · 220°</span></div>
+    <div class="row">▣ QR bench <span class="n mono">48.19872 16.36925 · 0.8 m · 95°</span></div>
+    <div class="row">▣ QR kiosk <span class="n mono">48.19884 16.36958 · 1.2 m · 300°</span></div>
+   </div>
+   <div style="display:flex;gap:.4rem;margin:.6rem 0 .8rem"><button class="btn">+ Marker</button><button class="btn q">Use this device's position</button></div>
+   <div class="field"><span class="label">GPS gate</span><div class="ro">25 m around the anchor</div><span class="hint">GPS narrows it in; any marker found aligns the world.</span></div>
   </div></div>
+ <div class="menu">
+  <div class="label" style="padding:.3rem .4rem">Views</div>
+  <div class="vs"><span></span><span class="label" style="text-align:center">off</span><span class="label" style="text-align:center">▭</span><span class="label" style="text-align:center">▣</span><span class="label" style="text-align:center">⛶</span></div>
+  <div class="vs"><span>XR scene</span><i>–</i><i>▭</i><i class="on">▣</i><i>⛶</i></div>
+  <div class="vs" style="background:var(--hover)"><span>Map</span><i>–</i><i>▭</i><i class="on">▣</i><i>⛶</i></div>
+  <div class="vs"><span>Device preview</span><i>–</i><i>▭</i><i class="on">▣</i><i>⛶</i></div>
+  <div class="vs"><span>Place</span><i>–</i><i class="on">▭</i><i>▣</i><i>⛶</i></div>
+  <div class="vs"><span>Layers</span><i class="on">–</i><i>▭</i><i>▣</i><i>⛶</i></div>
+  <div class="vs"><span>Target</span><i class="on">–</i><i>▭</i><i>▣</i><i>⛶</i></div>
+  <div style="border-top:1px solid var(--line);margin:.4rem 0 .2rem"></div>
+  <div class="row">Save workspace</div><div class="row">Search</div><div class="row">Settings</div>
  </div>
- <div class="panel" style="right:12px;top:380px;width:300px;height:330px">
-  <div class="head"><span class="tab on">Device preview</span><span class="more">⋯</span></div>
-  <div class="body" style="position:relative">
-   <div style="margin:0 auto;width:130px;height:250px;border-radius:18px;background:#2a2721;position:relative;overflow:hidden">
-    <div class="floorgrid" style="height:45%"></div><div class="crow" style="left:40px;top:90px;width:40px;height:50px"></div></div>
-  </div>
- </div>
- <button class="btn" style="position:absolute;left:356px;top:72px;z-index:12"><span class="chip ai">AI hook</span> Generate a scene for this place</button>
- <div class="note" style="left:356px;top:120px;max-width:360px"><b class="t">#714 · XR: a scene anchored at a place</b>
- The XR workspace gets a second anchor kind beside the image target: <b>Place on the floor</b>. The stage shows the floor grid with the anchor ring at 0 m; layers stand on it in real metres (absolute scale from the SLAM binary). The left panel's Place tab holds the pin, the position source and the arrive radius. New triggers: <i>arrived</i>, <i>floor found</i>.</div>
- <div class="note" style="left:356px;bottom:70px;max-width:470px"><b class="t">decided: surveyed markers (owner 2026-11-23)</b>No VPS – we have no scan library. A place is a <b>site</b>: our tracking targets and QR codes put up around it, each at an exactly known position and facing. Whichever the phone finds aligns our world to the real one; SLAM holds it between markers. GPS narrows it in first. New content QR codes print their own position in the link (<code>?c=…&amp;g=lat,lng,h,facing,size</code>): one scan places the phone.</div>
+ <div class="note" style="left:386px;top:520px;max-width:330px"><b class="t">the Map on the stage · layout 1/2/2</b>The Map tab dragged to the stage's top-right corner: the stage splits into a half (the XR scene) and two quarters (Map, Device preview). The panel it left is gone, no pill stays behind. Views in the menu says where each view is: off · in a panel · on the stage · full screen. Walking the site, the Map goes full screen (Ctrl Space).</div>
+ <div class="foot"><div class="pill" style="padding:0 .8rem;font-size:var(--small)">Saved 2 s ago</div><div class="pill" style="padding:0 .6rem;font-size:var(--label)">‹ XR workspace ›</div><div class="pill" style="padding:0 .8rem;font-size:var(--small)">0 errors <span style="color:var(--warn);margin-left:.3rem">1 warning</span></div></div>
 </section>
 
 <!-- ===================== #714 reader flow ===================== -->

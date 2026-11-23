@@ -1,4 +1,4 @@
-Status 2026-11-23: plan for the owner's review before tonight's kickoff – the #703 follow-ups (what travels between containers) plus XR world tracking and the geo-anchor. Drafts: epic-drafts.html (`?s=706|cleanup|707|708|714|714r`). Nothing built. Epic: #849.
+Status 2026-11-23: plan for the owner's review before tonight's kickoff – the #703 follow-ups (what travels between containers) plus XR world tracking and the geo-anchor. Drafts: epic-drafts.html (`?s=706|cleanup|707|708|714|714m|714r`). Nothing built. Epic: #849.
 
 # Epic plan: unify what travels (scenes follow-ups) + XR at a place
 
@@ -14,7 +14,7 @@ Status 2026-11-23: plan for the owner's review before tonight's kickoff – the 
 | #708 | a show names several toons; one request for several books | M | code.M | **draft `?s=708`, D3** | – (deck/show, server) |
 | #848 | XR world-tracking spike: `@8thwall/engine-binary` SLAM on a sandbox page, cube on the floor, S22 + iPhone | S | code.M (device work) | none | – (sandbox, not the reader) |
 | #682 | XR world tracking in the copied engine: `IWorldTracker` beside `IImageTracker`, `tracking: image\|world` per scene, attribution | M | code.M | – | #482's engine copy (planned from 2026-11-25) + the spike |
-| #714 | geo-anchor: a place on the floor (pin, radius, facing, marker), GPS gate, reader way in, XR editor's Place tab | L | code.L | **draft `?s=714`, `?s=714r`, D4–D5** | #682 |
+| #714 | geo-anchor: a place on the floor (pin, radius, facing, marker), GPS gate, reader way in, XR editor's Place tab | L | code.L | **draft `?s=714` (Map as a view in a panel), `?s=714m` (the Map on the stage, 1/2/2), `?s=714r`, D5** | #682 |
 
 ## 2. Order (two local sessions at a time, one worker after another; RULES / ORCHESTRATION.md)
 
