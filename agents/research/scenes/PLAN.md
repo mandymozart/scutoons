@@ -1,0 +1,51 @@
+Status 2026-11-23: plan for the owner's review before tonight's kickoff – the #703 follow-ups (what travels between containers) plus XR world tracking and the geo-anchor. Drafts: epic-drafts.html (`?s=706|cleanup|707|708|714|714r`). Nothing built. Epic: #849.
+
+# Epic plan: unify what travels (scenes follow-ups) + XR at a place
+
+## 1. The tickets
+
+| # | What | Size | Model (models.json) | Design | Blocked by |
+|---|---|---|---|---|---|
+| #711 | drop the legacy map output (server + types) | S | code.S | none | – |
+| #710 | place → chapter link, its card link, Flow place boxes, route toons go; migration | S | code.S | none (panels get shorter) | after #711 (map.ts) |
+| #709 | unread relation fields go (items 1–7), saved data stripped | S | code.S | none | after #710 (content.ts) |
+| #706 | group label = id: migration, core validation, `chapter:<n>.<id>`, creator Id field + rename-along dialog | M | code.M | **draft `?s=706`, needs the owner's OK** | after #709 (content.ts) |
+| #707 | events + choices as address-book kind `event`; the deck's "fires on" picker + VN typeahead read the book; story-events endpoint goes | M | code.M | **draft `?s=707`, D2** | #706 only if form B |
+| #708 | a show names several toons; one request for several books | M | code.M | **draft `?s=708`, D3** | – (deck/show, server) |
+| #848 | XR world-tracking spike: `@8thwall/engine-binary` SLAM on a sandbox page, cube on the floor, S22 + iPhone | S | code.M (device work) | none | – (sandbox, not the reader) |
+| #682 | XR world tracking in the copied engine: `IWorldTracker` beside `IImageTracker`, `tracking: image\|world` per scene, attribution | M | code.M | – | #482's engine copy (planned from 2026-11-25) + the spike |
+| #714 | geo-anchor: a place on the floor (pin, radius, facing, marker), GPS gate, reader way in, XR editor's Place tab | L | code.L | **draft `?s=714`, `?s=714r`, D4–D5** | #682 |
+
+## 2. Order (two local sessions at a time, one worker after another; RULES / ORCHESTRATION.md)
+
+**Tonight, lane A (content model, one after another, same files):** #711 → #710 → #709 → #706 (if D1 is answered; else #706's engine part only: migration + validation + address, the creator dialog waits).
+**Tonight, lane B (independent files):** the XR spike #848 (sandbox page, its own folder; a phone test by the owner in the morning), then #708 if D3 is answered.
+**Next:** #707 (after D2), then XR: #482's build → #682 → #714.
+
+Lane A and lane B never touch the same files: A is `shared/content`, `server/src/Domain/Library`, `creator/`; B is a new `scripts/xr-spike/` (or `viewer/static/xr-spike/`), and for #708 `deck/show`, `deck/editor/src/book.rs`, `server/src/Domain/Addresses`.
+
+## 3. Decisions the owner gives before kickoff (each has a recommendation in the drafts)
+
+- **D1 · #706:** the dialog as drawn (rename-along over toon, shows and XR, one undoable save)? And a separate optional **Name** beside the Id, or the Id only? *Recommended: the dialog yes; Id only for now (Name later if wanted).*
+- **D2 · #707:** reference form `event:<id>` (A) or under its group (B)? Read access as today (creators + `live`)? *Recommended: A, as today.*
+- **D3 · #708:** show `toon` → `toons: [home, …]`, saved shows migrated once, no old reader kept? *Recommended: yes.*
+- **D4 · #714:** position source: GPS to get close + a marker on the floor for the exact spot (no service), VPS later? *Recommended: yes. VPS options are commercial (Immersal web) or native-only (Niantic Spatial, ARCore Geospatial); 8th Wall's own VPS is not in the binary.*
+- **D5 · #714:** away from the place – a fallback "watch it on any floor", or locked to the place?
+- **D6 · licence (#682):** the binary's terms: use it unmodified, **no reverse engineering**, attribution inside the experience (credits: Niantic notice + LICENSE link), not as the substantial value of a paid product, revocable on 5 days' notice. #682's "reverse engineer lots of stuff from 8th Wall" then means studying their docs and demos, never the binary. *Owner confirms.*
+
+## 4. XR world tracking: what the research found (2026-11-23)
+
+- Main has no XR engine yet; #482 plans to copy OSCT's (`@8thwall/engine` 0.1.0, MIT: image targets only, its `xr-tracking.js` has no SLAM).
+- SLAM, absolute scale, sky and face effects are in **`@8thwall/engine-binary`** (`xr-slam.js`), a closed binary that loads into the same open engine: `XR8.loadChunk({ name: 'slam', url })`, `XrController.configure({ disableWorldTracking: false, scale: 'absolute' })`, floor via `XrController.hitTest`. No VPS in it.
+- OSCT's shared-core research (osct `agents/research/2026-11-20-shared-xr-core.md` §4) already proposes the seam: `IWorldTracker { worldTracking, onCameraPose, onTargetInWorld, hitTest }` beside `IImageTracker`; image-only scenes never load SLAM; the 3DoF look-around is the fallback. OSCT's own epic #299 wants the same – one implementation, shared later (#682).
+- Browser GPS is 3–10 m outdoors, compass 10–20°: a gate ("you are near"), never the anchor. The marker, found in a SLAM session, gives the target's pose in the world at centimetre precision; SLAM keeps the scene there.
+
+**Build steps:** (1) spike, sandbox, S · (2) image target + SLAM in one session: the poster's pose hands over to the floor, S–M · (3) the tracker seam in the copied engine, M (#682) · (4) geo-anchor data + GPS gate + reader way in + the XR editor's Place tab, M–L (#714) · (5) attribution in the credits, S · (6) optional VPS spike (Immersal web) to drop the marker, L, only if markers are not acceptable.
+
+## 5. Brief notes for tonight's orchestrator
+
+- Every brief from ORCHESTRATION.md's template; keys to grep: `[scenes]` in decisions/deck.md, `[xr]` in decisions/xr.md and deck.md.
+- #709 / #710 / #711 strip saved data: a migration each (`[migrations]`: the owner never runs them; plan_migrations shows row counts first, applied on staging, production by the owner's word).
+- #706: check scripts with hand-typed labels (scripts/check-*.mjs, scripts/dev/*) follow the migration's ids; the deck's linked-reader link already builds `?label=` from the group, nothing to change there but the name.
+- The spike: no product code; a page, a three.js cube, the two engine files from npm in a gitignored or static folder; the report lists frame rate, download size, any request to Niantic hosts (network log), and whether the cube holds on both phones. The owner tests on his phones in the morning (a worker never drives his phones).
+- #706 creator UI and #714 UI: build only after the owner's answer on the drafts (memory "design before a new workspace").
