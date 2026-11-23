@@ -1,4 +1,4 @@
-Status 2026-11-23: plan for the owner's review before tonight's kickoff – the #703 follow-ups (what travels between containers) plus XR world tracking and the geo-anchor. Drafts: epic-drafts.html (`?s=706|cleanup|707|708|714|714m|714r`). Nothing built. Epic: #849.
+Status 2026-11-23: plan for the owner's review before tonight's kickoff – the #703 follow-ups (what travels between containers) plus XR world tracking and the geo-anchor. Drafts: epic-drafts.html (`?s=706|cleanup|707|708|714|714m|714r`; to be redrawn later to lap 2's rules H4/H11 – palette D, no borders on tabs at rest, see-through grounds). Nothing built. Epic: #849.
 
 # Epic plan: unify what travels (scenes follow-ups) + XR at a place
 
@@ -10,7 +10,7 @@ Status 2026-11-23: plan for the owner's review before tonight's kickoff – the 
 | #710 | place → chapter link, its card link, Flow place boxes, route toons go; migration | S | code.S | none (panels get shorter) | after #711 (map.ts) |
 | #709 | unread relation fields go (items 1–7), saved data stripped | S | code.S | none | after #710 (content.ts) |
 | #706 | group label = id: migration, core validation, `chapter:<n>.<id>`, creator Id field + rename-along dialog | M | code.M | **draft `?s=706`, needs the owner's OK** | after #709 (content.ts) |
-| #707 | events + choices as address-book kind `event`; the deck's "fires on" picker + VN typeahead read the book; story-events endpoint goes | M | code.M | **draft `?s=707`, D2** | #706 only if form B |
+| #707 | events + choices as address-book kind `event`; the deck's "fires on" picker + VN typeahead read the book; story-events endpoint goes | M | code.M | D2 decided (ticks, confirm); picker: the lap 2 Show draft replaces `?s=707` | #706 only if form B |
 | #708 | a show names several toons; one request for several books | M | code.M | **draft `?s=708`, D3** | – (deck/show, server) |
 | #848 | XR world-tracking spike: `@8thwall/engine-binary` SLAM on a sandbox page, cube on the floor, S22 + iPhone | S | code.M (device work) | none | – (sandbox, not the reader) |
 | #682 | XR world tracking in the copied engine: `IWorldTracker` beside `IImageTracker`, `tracking: image\|world` per scene, attribution | M | code.M | – | #482's engine copy (planned from 2026-11-25) + the spike |
@@ -20,14 +20,14 @@ Status 2026-11-23: plan for the owner's review before tonight's kickoff – the 
 
 **Tonight, lane A (content model, one after another, same files):** #711 → #710 → #709 → #706 (if D1 is answered; else #706's engine part only: migration + validation + address, the creator dialog waits).
 **Tonight, lane B (independent files):** the XR spike #848 (sandbox page, its own folder; a phone test by the owner in the morning), then #708 if D3 is answered.
-**Next:** #707 (after D2), then XR: #482's build → #682 → #714.
+**Next:** #707 (D2 read from ticks: confirm; its picker UI after the lap 2 Show draft), then XR: #482's build → #682 → #714.
 
 Lane A and lane B never touch the same files: A is `shared/content`, `server/src/Domain/Library`, `creator/`; B is a new `scripts/xr-spike/` (or `viewer/static/xr-spike/`), and for #708 `deck/show`, `deck/editor/src/book.rs`, `server/src/Domain/Addresses`.
 
 ## 3. Decisions the owner gives before kickoff (each has a recommendation in the drafts)
 
 - **D1 · #706:** the dialog as drawn (rename-along over toon, shows and XR, one undoable save)? And a separate optional **Name** beside the Id, or the Id only? *Recommended: the dialog yes; Id only for now (Name later if wanted).*
-- **D2 · #707:** reference form `event:<id>` (A) or under its group (B)? Read access as today (creators + `live`)? *Recommended: A, as today.*
+- **D2 · #707: decided 2026-11-24, read from the owner's hand-drawn ticks on a screenshot of `?s=707` (relayed by the creator orchestrator) – confirm with him before building on it:** form A, `event:<id>`; read by creators and the `live` role only, readers never get the list; the story-events endpoint goes once the picker and the VN typeahead read the book. **Open: the "fires on" picker is to be rethought** – owner: *"this list … is not much more than a selection tool of which event the row should fire on … can we handle this easier without a tab?"* The creator orchestrator drafts it in the Show view (lap 2, `agents/research/redesign/lap2/show.html` on `docs/626-redesign-lap`); #707's UI follows that draft, not `?s=707`.
 - **D3 · #708:** show `toon` → `toons: [home, …]`, saved shows migrated once, no old reader kept? *Recommended: yes.*
 - **D4 · #714: decided (owner 2026-11-23)** – no VPS (we have no scan library like 8th Wall's): our own **surveyed markers** – tracking targets and QR codes put up around a location, each at an exactly known position and facing; any one the phone finds aligns the world, SLAM holds it between them. GPS narrows it in, the markers refine. **Content QR codes carry their geolocation in their query parameters** (owner: *"gps is used to narrow it in. and than we refine with the available targets and qr codes... ideally content qr codes can also have information on geolocation. so best we add it to their query params"*): position, height, facing and printed size on new codes (`?c=<code>&g=…`, the old `?c=` codes unchanged by `[urls]`); a scanned code places the phone at once, offline. Open: the parameter format; whether the server's record of a code's position overrides the printed one when a poster is moved. *"8thwall uses an extensive library of IRL pictures and scan to make it really precise ... we dont have that data. so what we can do is that we use our tracking targets and qr codes we put around a location of which we know exactly where they are and adjust our world to it."*
 - **D5 · #714:** away from the place – a fallback "watch it on any floor", or locked to the place?
