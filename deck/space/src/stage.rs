@@ -93,6 +93,8 @@ pub struct Over<'a> {
     pub splash: (f32, bool),
     /// the build label centred at the top (a page keeps its own buttons in the corners), else top right
     pub label_centred: bool,
+    /// no build label: the host shows the build itself (the editor's toolbar over its idle stage)
+    pub label_hidden: bool,
     /// #478: where the full HUD is drawn (`hud::page_rect`: the browser's Live page); None = top left (`hud::rect`)
     pub hud_at: Option<[f32; 4]>,
 }
@@ -152,8 +154,8 @@ struct Slides {
     last_beat: f64,
 }
 
-/// A video node: its clip (the host opens it, `set_video`), its frame's texture, its own clock (the stage's time at
-/// its `speed`).
+/// A video node: its clip (the host opens it, `set_video`), its frame's texture, its own clock – the heard time at its
+/// `speed` (the time passed in a `Tick`), counted from the heard time its clip arrived at.
 struct VideoNode {
     node: usize,
     #[cfg(feature = "media")]
@@ -162,6 +164,24 @@ struct VideoNode {
     tex: Option<crate::video::Texture>,
     aspect: f32,
     clock: f64,
+    /// the heard time of the last frame (none: the clock starts at the next)
+    heard: Option<f32>,
+    /// the use's in and out points on its file, s (`start`, `end`; 0 = none): the file stays whole
+    #[cfg(feature = "media")]
+    trim: (f32, f32),
+    /// its asset's edits and the time map offset of the file played (the host sets them: `set_video_edits`)
+    #[cfg(feature = "media")]
+    edits: (deck_core::asset_edit::Edits, f64),
+}
+
+#[cfg(feature = "media")]
+impl VideoNode {
+    /// what the use plays of its file: the asset's edits, the use's trim on top, through the file's time map
+    fn playback(&self, length: f64) -> deck_core::asset_edit::Playback {
+        let (edits, offset) = self.edits;
+        let used = deck_core::trim::Trim::new(f64::from(self.trim.0), f64::from(self.trim.1));
+        edits.playback(used, length + offset, offset)
+    }
 }
 
 /// the outlet node's planes (#186, live/): the composer's channel, the current and previous plane, their crossfade
@@ -178,6 +198,9 @@ pub struct Stage {
     linear: wgpu::Sampler,
     nearest: wgpu::Sampler,
     dummy: wgpu::TextureView,
+    /// the video frames' passes (planes → RGB, FSR), made with the first frame
+    #[cfg(feature = "media")]
+    video_conv: Option<crate::video::Converter>,
     passes: Vec<Pass>,
     screen: Option<Pass>,
     /// the surface's size in pixels
@@ -271,6 +294,8 @@ impl Stage {
             linear,
             nearest,
             dummy,
+            #[cfg(feature = "media")]
+            video_conv: None,
             passes: Vec::new(),
             screen: None,
             size,
@@ -323,6 +348,11 @@ impl Stage {
                         tex: None,
                         aspect: 1.0,
                         clock: 0.0,
+                        heard: None,
+                        #[cfg(feature = "media")]
+                        trim: (node.f32("start", 0.0), node.f32("end", 0.0)),
+                        #[cfg(feature = "media")]
+                        edits: (deck_core::asset_edit::Edits::NONE, 0.0),
                     });
                     builtin("video").unwrap().to_string()
                 }
@@ -411,10 +441,27 @@ impl Stage {
 
     /// video node `node`'s clip, opened by the host
     #[cfg(feature = "media")]
-    pub fn set_video(&mut self, node: usize, movie: crate::video::Movie) {
+    pub fn set_video(&mut self, node: usize, mut movie: crate::video::Movie) {
         if let Some(v) = self.videos.iter_mut().find(|v| v.node == node) {
             v.aspect = movie.aspect();
+            movie.set_playback(v.playback(movie.length()));
             v.movie = Some(movie);
+            (v.clock, v.heard) = (0.0, None);
+        }
+    }
+
+    /// video node `node`'s asset edits and the time map offset of the file its host opened (s of the source at the
+    /// file's 0); they apply while it plays, the use's trim on top
+    #[cfg(feature = "media")]
+    pub fn set_video_edits(&mut self, node: usize, edits: deck_core::asset_edit::Edits, offset: f64) {
+        if let Some(v) = self.videos.iter_mut().find(|v| v.node == node) {
+            v.edits = (edits, offset);
+            if let Some(length) = v.movie.as_ref().map(|m| m.length()) {
+                let play = v.playback(length);
+                if let Some(m) = v.movie.as_mut() {
+                    m.set_playback(play);
+                }
+            }
         }
     }
 
@@ -572,12 +619,19 @@ impl Stage {
     /// ready. Returns whether a texture changed (the bind groups follow).
     fn advance(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, t: &Tick) -> bool {
         let mut changed = false;
-        // the video nodes: each its clock at its speed, the frame for that time into its texture
+        // the video nodes: each its clock – the heard time at its speed – and the frame heard when this one shows (the
+        // next refresh: `video::shown_ahead`) into its texture, upscaled to the picture it covers
+        #[cfg(feature = "media")]
+        let (size, fsr) = (self.render_size(), self.quality.fsr());
         for v in &mut self.videos {
-            v.clock += f64::from(t.dt) * f64::from((t.input)(v.node, "speed", 1.0).max(0.0));
+            let speed = f64::from((t.input)(v.node, "speed", 1.0).max(0.0));
+            v.clock += v.heard.map_or(0.0, |h| f64::from((t.time - h).max(0.0))) * speed;
+            v.heard = Some(t.time);
             #[cfg(feature = "media")]
-            if let Some(p) = v.movie.as_mut().and_then(|m| m.next_picture(v.clock)) {
-                changed |= crate::video::upload(device, queue, &p, false, &mut v.tex);
+            if let Some(p) = v.movie.as_mut().and_then(|m| m.next_picture(v.clock + crate::video::shown_ahead(t.dt) * speed)) {
+                let conv = self.video_conv.get_or_insert_with(|| crate::video::Converter::new(device));
+                let up = crate::video::upscale_to(p.width, p.height, size, fsr);
+                changed |= crate::video::upload(device, queue, conv, &p, false, up, &mut v.tex);
             }
         }
         // the outlet: a composed cell → its plane on the GPU, the crossfade from the last one (#186)
@@ -638,12 +692,15 @@ impl Stage {
             Kind::Video => {
                 let Some(v) = self.videos.iter().find(|v| v.node == p.node) else { return };
                 let (w, h) = self.render_size();
+                // the asset's fades darken it (p0.y multiplies the picture), its crop is the part the cover fit takes
                 #[cfg(feature = "media")]
-                let shown = v.tex.is_some();
+                let (shown, play) = (v.tex.is_some(), v.movie.as_ref().map(|m| m.playback()));
+                #[cfg(feature = "media")]
+                let (level, crop) = play.map_or((1.0, deck_core::asset_edit::Crop::NONE), |p| (p.level(v.clock), p.crop));
                 #[cfg(not(feature = "media"))]
-                let shown = false;
-                out[1] = if shown { 1.0 } else { 0.0 };
-                out[4..8].copy_from_slice(&deck_core::fit::cover((v.aspect, 1.0), (w as f32, h as f32)));
+                let (shown, level, crop) = (false, 1.0, deck_core::asset_edit::Crop::NONE);
+                out[1] = if shown { level } else { 0.0 };
+                out[4..8].copy_from_slice(&crop.within(deck_core::fit::cover((crop.aspect(v.aspect), 1.0), (w as f32, h as f32))));
             }
             Kind::Overlay => {
                 let top = p.inputs[1];
@@ -740,10 +797,12 @@ impl Stage {
         // #386 #481: the deck's menu and its panel (deck-kit's egui screen), over the splash, under the build label
         self.ui.draw(&mut rp);
         // #423: the build label in the top right corner – over everything, in every scene and HUD mode (deck-ui places it)
-        let [x, y, w, h] = deck_ui::label_rect(sw, sh, hud::label_scale(sw, sh), self.label_size.0, self.label_size.1);
-        let x = if over.label_centred { (sw - w) / 2.0 } else { x };
-        rp.set_viewport(x, y, w, h, 0.0, 1.0);
-        draw(&mut rp, &self.label_pass);
+        if !over.label_hidden {
+            let [x, y, w, h] = deck_ui::label_rect(sw, sh, hud::label_scale(sw, sh), self.label_size.0, self.label_size.1);
+            let x = if over.label_centred { (sw - w) / 2.0 } else { x };
+            rp.set_viewport(x, y, w, h, 0.0, 1.0);
+            draw(&mut rp, &self.label_pass);
+        }
     }
 
     /// the frame's offscreen passes: the chapters' cuts, the uniforms, every node's pass

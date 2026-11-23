@@ -3,7 +3,7 @@
 //! full screen the stage lays over the scene (deck-space `Stage::set_menu`, #485). Sizes are logical pixels (a cell of the pixel face): the
 //! HUD's scale makes 16 px glyphs on a 1080p screen, 40 columns; on a phone (narrow, upright) the rows are a finger's –
 //! 20 high, 40 px at 16 px glyphs, a value under its label. What can be pressed is kept for the pointer (`places`).
-use super::{rows, words, Facts, Hit, Menu, Page, Pair};
+use super::{rows_of, words, Facts, Hit, Menu, Page, Pair, Sheet, SCENES};
 use deck_kit::base::draw::{DrawList, Rect};
 pub use deck_kit::base::screen::Layer;
 use deck_kit::base::tokens::Tokens;
@@ -28,8 +28,8 @@ pub fn finger(lw: f32, lh: f32) -> bool {
     lw < COLUMNS + 20.0 || lh > lw * 1.2
 }
 
-/// what was drawn: the pages, the cursor, the facts, the screen (`Menu::drawn`)
-pub(crate) type Drawn = (Vec<Page>, usize, Facts, (f32, f32));
+/// what was drawn: the pages, the cursor, the facts, the screen, the show waited for (`Menu::drawn`)
+pub(crate) type Drawn = (Vec<Page>, usize, Facts, (f32, f32), String, crate::join::Join, bool);
 
 /// the parts of a page's body that can be pressed, and where the body is
 struct Body<'a> {
@@ -69,12 +69,17 @@ fn title(page: Page) -> &'static str {
         Page::Splash => "",
         Page::Main => "SCUTOONS DECK",
         Page::Live => "LIVE",
-        Page::Scenes => "SCENES",
+        Page::Scenes => SCENES,
         Page::Settings => "SETTINGS",
         Page::Pair => "PAIR THIS DECK",
         Page::Avatar => "AVATAR",
         Page::Equip => "EQUIP",
         Page::Mappings => "MAPPINGS",
+        Page::Start | Page::Waiting => "SCUTOONS DECK",
+        Page::Play => "PLAY",
+        Page::Show => "SHOW",
+        Page::Join => "JOIN A SHOW",
+        Page::Shutdown => "SHUTDOWN",
     }
 }
 
@@ -83,8 +88,8 @@ impl Menu {
     /// deck's own page shows); Some(layer) = this page over the whole screen, from its top left (the screen's menu
     /// layer, painted through egui: deck-space `Stage::set_menu`).
     pub fn paint(&mut self, f: &Facts, (w, h): (f32, f32)) -> Option<Option<Layer>> {
-        let show = self.top().filter(|_| self.own(f).is_none());
-        let now: Option<Drawn> = show.map(|_| (self.stack.clone(), self.cursor, f.clone(), (w, h)));
+        let show = self.top().filter(|_| self.own(f).is_none() || f.sheet.is_some());
+        let now: Option<Drawn> = show.map(|_| (self.stack.clone(), self.cursor, f.clone(), (w, h), self.waiting.clone(), self.join.clone(), self.changing()));
         let was: Option<Drawn> = self.drawn.take();
         if now == was {
             self.drawn = was;
@@ -112,7 +117,9 @@ impl Menu {
             splash(d, &t, f, (lw, lh));
             return vec![];
         }
-        let w = if finger { lw - 2.0 * PAD - 8.0 } else { COLUMNS.min(lw - 2.0 * PAD - 8.0) };
+        // the deck's own pages: their 38 columns after the row's `>`
+        let wide = if top.own() && f.sheet.is_some() { COLUMNS + 2.0 * GLYPH } else { COLUMNS };
+        let w = if finger { lw - 2.0 * PAD - 8.0 } else { wide.min(lw - 2.0 * PAD - 8.0) };
         // the body once to measure it, then on its ground in the middle of what the host leaves free
         let mut scratch = look::list();
         let height = self.body(&mut Body { d: &mut scratch, t: &t, x: 0.0, w, finger, places: vec![] }, top, f, 0.0) + 2.0 * PAD;
@@ -129,24 +136,85 @@ impl Menu {
         let y0 = y;
         let mut y = y;
         match top {
-            Page::Main => {
+            Page::Main | Page::Start => {
                 y += b.head(y, title(top), if f.native { "ESC CLOSE" } else { "M CLOSE" });
-                y += b.line(y, f.session.as_deref().unwrap_or("NO SESSION"), "", true);
+                let under = if top == Page::Start { format!("{} · {}", f.pair.word(), f.session.as_deref().unwrap_or("NO SESSION")) } else { f.session.clone().unwrap_or("NO SESSION".into()) };
+                y += b.line(y, &under, "", true);
                 y += b.rule(y);
-                for (i, row) in rows(f).into_iter().enumerate() {
-                    let (label, value, dim) = words(row, f);
-                    let at = look::item(b.d, b.t, (b.x, y, b.w), Item { label, value: &value, chosen: i == self.cursor, dim }, b.finger);
-                    b.places.push((at, Hit::Row(i)));
-                    y += at.h;
-                }
+                y += self.items(b, top, f, y);
                 y += b.rule(y);
                 if b.finger {
                     y += b.foot_back(y, f);
                 } else {
                     y += b.line(y, "UP DOWN CHOOSE  ENTER OPEN", "", true);
                     if f.native {
-                        y += b.line(y, "F4 SETTINGS F5 SCENES F6 LIVE", "", true);
+                        y += b.line(y, "F4 SETTINGS F5 ON THIS DECK F6 LIVE", "", true);
                     }
+                }
+            }
+            Page::Play => {
+                y += b.head(y, title(top), "ESC BACK");
+                y += b.line(y, "DEMOS FIRST, THEN THE PUBLISHED ONES", "", true);
+                y += b.rule(y);
+                if f.play.is_empty() {
+                    y += b.line(y, "NOTHING TO PLAY: OFFLINE AND NO SCENE KEPT", "", true);
+                } else {
+                    y += self.items(b, top, f, y);
+                }
+                y += b.rule(y);
+                if b.finger {
+                    y += b.foot_back(y, f);
+                } else {
+                    y += b.line(y, "UP DOWN CHOOSE  ENTER PLAY", "", true);
+                }
+            }
+            Page::Join => {
+                y += b.head(y, title(top), "ESC BACK");
+                y += b.line(y, "CODE FROM THE CONDUCTOR'S SESSION SHEET", "", true);
+                y += b.rule(y);
+                y += self.join.draw(b.d, b.t, (b.x, y, b.w), b.finger, &mut b.places);
+                if b.finger {
+                    y += b.foot_back(y, f);
+                }
+            }
+            Page::Waiting => {
+                y += b.head(y, title(top), "");
+                y += b.rule(y);
+                y += b.line(y, &crate::start::waiting_line(&self.waiting).to_uppercase(), "", false);
+                y += b.line(y, "THE CONDUCTOR IS NOT IN THE SESSION", "", true);
+                y += b.rule(y);
+                y += self.items(b, top, f, y);
+                y += b.rule(y);
+                if !b.finger {
+                    y += b.line(y, "ENTER LEAVE  ESC CLOSE", "", true);
+                }
+            }
+            Page::Show => {
+                y += b.head(y, title(top), "ESC CLOSE");
+                let showing = f.showing.clone().unwrap_or_default();
+                y += b.line(y, &showing.name.to_uppercase(), &showing.line(), true);
+                y += b.line(y, "THIS DECK IS ITS CONDUCTOR", "", true);
+                y += b.rule(y);
+                y += self.items(b, top, f, y);
+                y += b.rule(y);
+                if b.finger {
+                    y += b.foot_back(y, f);
+                } else {
+                    y += b.line(y, "ENTER GO  ESC CLOSE", "", true);
+                }
+            }
+            Page::Shutdown => {
+                y += b.head(y, title(top), "ESC CANCEL");
+                y += b.rule(y);
+                y += b.line(y, "SHUT THE DECK DOWN?", "", false);
+                y += b.line(y, "IT STAYS OFF UNTIL ITS POWER BUTTON", "", true);
+                y += b.rule(y);
+                y += self.items(b, top, f, y);
+                y += b.rule(y);
+                if b.finger {
+                    y += b.foot_back(y, f);
+                } else {
+                    y += b.line(y, "ENTER (A) SHUT DOWN  ESC (B) CANCEL", "", true);
                 }
             }
             Page::Pair => {
@@ -162,6 +230,20 @@ impl Menu {
                     y += b.foot_back(y, f);
                 }
             }
+            p if p.own() && f.sheet.is_some() => {
+                let sheet = f.sheet.clone().unwrap_or_default();
+                y += b.head(y, title(p), "ESC BACK");
+                y += b.rule(y);
+                y += sheet_lines(b, &sheet, y);
+                y += b.rule(y);
+                if b.finger {
+                    y += b.foot_back(y, f);
+                } else {
+                    for keys in keys_of(p, self.changing()) {
+                        y += b.line(y, keys, "", true);
+                    }
+                }
+            }
             // a later page, or one of the deck's own pages this deck has not: empty, the boilerplate's slot
             _ => {
                 y += b.head(y, title(top), "ESC BACK");
@@ -174,6 +256,46 @@ impl Menu {
             }
         }
         y - y0
+    }
+}
+
+impl Menu {
+    /// A list page's rows from `y` (Play's by the scene's name), each a place to press; their height.
+    fn items(&self, b: &mut Body, top: Page, f: &Facts, y: f32) -> f32 {
+        let mut h = 0.0;
+        for (i, row) in rows_of(top, f).into_iter().enumerate() {
+            let (label, value, dim) = words(row, f);
+            let name = match row {
+                super::Row::Pick(n) => f.play.get(n).map(|p| p.label.to_uppercase()).unwrap_or_default(),
+                _ => label.to_string(),
+            };
+            let at = look::item(b.d, b.t, (b.x, y + h, b.w), Item { label: &name, value: &value, chosen: i == self.cursor, dim }, b.finger);
+            b.places.push((at, Hit::Row(i)));
+            h += at.h;
+        }
+        h
+    }
+}
+
+/// The lines of the deck's own page from `y`, the cursor's chosen, each a place to point at; their height.
+fn sheet_lines(b: &mut Body, sheet: &Sheet, y: f32) -> f32 {
+    let mut h = 0.0;
+    for (i, l) in sheet.lines.iter().enumerate() {
+        let at = look::item(b.d, b.t, (b.x, y + h, b.w), Item { label: l, value: "", chosen: i == sheet.cursor, dim: false }, b.finger);
+        b.places.push((at, Hit::Line(i)));
+        h += at.h;
+    }
+    h
+}
+
+/// the keys of the deck's own page on a wide screen: the keyboard's and the pad's
+fn keys_of(p: Page, changing: bool) -> &'static [&'static str] {
+    match p {
+        Page::Settings if changing => &["CHANGING: < > VALUE  ENTER (A) DONE"],
+        Page::Scenes => &["ENTER (A) PLAY  S START  ESC (B) BACK"],
+        Page::Settings => &["ENTER (A) CHANGE  + - P=PX R=RESET", "ESC (B) BACK"],
+        Page::Live => &["ENTER (A) TAKE  TYPE A NAME  (B) BACK"],
+        _ => &[],
     }
 }
 
@@ -235,7 +357,7 @@ fn splash(d: &mut DrawList, t: &Tokens, f: &Facts, (lw, lh): (f32, f32)) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Input, Qr};
+    use super::super::{Answer, Input, Qr};
     use super::*;
     use deck_kit::base::draw::Prim;
 
@@ -272,6 +394,61 @@ mod tests {
         m.input(Input::Press((rows[1].x + 4.0) * 2.0, (rows[1].y + 4.0) * 2.0), &f);
         assert_eq!(m.own(&f), Some(Page::Live));
         assert_eq!(m.paint(&f, (1920.0, 1080.0)), Some(None));
+    }
+
+    /// the start menu and the wait are painted with their rows; a press on PLAY opens Play, on LEAVE leaves
+    #[test]
+    fn the_start_menu_and_the_wait_are_painted_and_pressed() {
+        use crate::start::{Playable, Stand};
+        let text = |layer: &Layer, want: &str| layer.list.prims().iter().any(|p| matches!(*p, Prim::Text { start, end, .. } if layer.list.text_of(start, end) == want));
+        let f = Facts { play: vec![Playable { value: "scene:sandy-dunes".into(), label: "Dunes".into(), demo: true, show: false }], ..native() };
+        let mut m = Menu::default();
+        m.follow(&Stand::Menu);
+        let layer = m.paint(&f, (1920.0, 1080.0)).flatten().expect("the start menu");
+        assert!(text(&layer, "PLAY") && text(&layer, "JOIN A SHOW") && text(&layer, "1 SCENES"));
+        let rows: Vec<Rect> = m.places.iter().filter(|(_, h)| matches!(h, Hit::Row(_))).map(|(r, _)| *r).collect();
+        assert_eq!(rows.len(), 4, "play, join, settings, quit");
+        m.input(Input::Press((rows[0].x + 4.0) * 2.0, (rows[0].y + 4.0) * 2.0), &f);
+        assert_eq!(m.top(), Some(Page::Play));
+        let layer = m.paint(&f, (1920.0, 1080.0)).flatten().expect("play");
+        assert!(text(&layer, "DUNES") && text(&layer, "DEMO"));
+        m.follow(&Stand::Waiting("CHOIR".into()));
+        let layer = m.paint(&f, (1920.0, 1080.0)).flatten().expect("the wait");
+        assert!(text(&layer, "WAITING FOR CHOIR") && text(&layer, "LEAVE"));
+        let (leave, _) = *m.places.iter().find(|(_, h)| *h == Hit::Row(0)).expect("leave");
+        assert_eq!(m.input(Input::Press((leave.x + 4.0) * 2.0, (leave.y + 4.0) * 2.0), &f), Answer::Leave);
+    }
+
+    /// headless, each of the deck's own pages: painted in the menu's middle under its name, its cursor's line chosen; the
+    /// pointer on a line hands it to the page; the main menu's PLAY and the shutdown's question painted too
+    #[test]
+    fn the_decks_own_pages_are_painted_in_the_middle_and_pointed_at() {
+        use super::super::Sheet;
+        let text = |layer: &Layer, want: &str| layer.list.prims().iter().any(|p| matches!(*p, Prim::Text { start, end, .. } if layer.list.text_of(start, end) == want));
+        let sheet = Sheet { lines: vec!["  IDLE".into(), ">*CATHEDRAL".into(), " -- PUBLISHED --".into(), "  NAVE".into()], cursor: 1 };
+        let f = Facts { play_page: true, power: true, sheet: Some(sheet), ..native() };
+        for (page, name) in [(Page::Scenes, "ON THIS DECK"), (Page::Settings, "SETTINGS"), (Page::Live, "LIVE")] {
+            let mut m = Menu::new(true);
+            m.direct(page);
+            let layer = m.paint(&f, (1920.0, 1080.0)).flatten().unwrap_or_else(|| panic!("{page:?} painted by the menu"));
+            assert!(text(&layer, name) && text(&layer, ">*CATHEDRAL") && text(&layer, "ESC BACK"), "{page:?}");
+            let lines: Vec<Rect> = m.places.iter().filter(|(_, h)| matches!(h, Hit::Line(_))).map(|(r, _)| *r).collect();
+            assert_eq!(lines.len(), 4);
+            let w = COLUMNS + 2.0 * GLYPH;
+            assert!(lines.iter().all(|r| r.x == (960.0 - w) / 2.0 && r.w == w), "in the middle, two columns wider than the menu");
+            let red = Prim::Rect { x: lines[1].x, y: lines[1].y, w: lines[1].w, h: ROW, r: 0.0, color: [232.0 / 255.0, 48.0 / 255.0, 42.0 / 255.0, 1.0] };
+            assert!(layer.list.prims().contains(&red), "the cursor's line wears the red bar");
+            let (x, y) = ((lines[3].x + 4.0) * 2.0, (lines[3].y + 4.0) * 2.0);
+            assert_eq!(m.input(Input::Point(x, y), &f), Answer::Line(page, 3, false));
+            assert_eq!(m.input(Input::Press(x, y), &f), Answer::Line(page, 3, true));
+        }
+        let mut m = Menu::new(true);
+        m.input(Input::Open, &f);
+        let layer = m.paint(&f, (1920.0, 1080.0)).flatten().expect("the main menu");
+        assert!(text(&layer, "PLAY") && text(&layer, "ON THIS DECK") && text(&layer, "RESTART") && text(&layer, "SHUTDOWN") && !text(&layer, "QUIT"));
+        m.direct(Page::Shutdown);
+        let layer = m.paint(&f, (1920.0, 1080.0)).flatten().expect("the question");
+        assert!(text(&layer, "SHUT THE DECK DOWN?") && text(&layer, "SHUT DOWN"));
     }
 
     #[test]

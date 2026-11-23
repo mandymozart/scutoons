@@ -11,13 +11,19 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 pub mod background;
+pub mod drop;
 pub mod groups;
 pub mod layer;
 pub mod library;
+pub mod rendition;
 pub mod slot;
+pub mod skeleton;
+pub mod spot;
 mod builtin;
 pub use background::Background;
 pub use layer::Layer;
+pub use skeleton::{Fit, FitCheck, Skeleton};
+pub use spot::{Spot, Spots};
 pub use builtin::builtin_kinds;
 
 pub const CATALOG_VERSION: u32 = 1;
@@ -41,6 +47,9 @@ pub enum PortType {
     Video,
     /// events out (deck-events' model): a module's notes and triggers, not a graph cable
     Event,
+    /// a control module's instance table (shapes placed, turned, scaled, coloured) the space draws – an output, not a
+    /// graph cable (deck-module `instances`)
+    Instances,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,6 +145,9 @@ fn is_zero(n: &u32) -> bool {
 fn empty_assets() -> Cow<'static, [AssetDesc]> {
     Cow::Borrowed(&[])
 }
+fn empty_sections() -> Cow<'static, [Section]> {
+    Cow::Borrowed(&[])
+}
 
 /// an event port's prop slots: deck-events' `Event` carries at most this many props (ABI-V2 §1.2, §1.4)
 pub const MAX_EVENT_PROPS: usize = 6;
@@ -143,6 +155,11 @@ pub const MAX_EVENT_PROPS: usize = 6;
 pub const EVENT_CAPACITY: u16 = 64;
 /// the most records per block an event port may declare
 pub const MAX_EVENT_CAPACITY: u16 = 512;
+
+/// the records an instance table holds when the descriptor does not say (`capacity`)
+pub const INSTANCE_CAPACITY: u16 = 256;
+/// the most records an instance table may declare
+pub const MAX_INSTANCE_CAPACITY: u16 = 1024;
 
 /// how a control output with a `path` acts on its target (ABI-V2 §1.2, §5): replace it, add to it, scale it
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -184,7 +201,8 @@ pub struct PortDesc {
     /// event ports: the positional meaning of the prop slots (at most `MAX_EVENT_PROPS`)
     #[serde(default = "empty_strs", skip_serializing_if = "is_empty_slice")]
     pub props: Cow<'static, [Cow<'static, str>]>,
-    /// event ports: records per block (1 … `MAX_EVENT_CAPACITY`)
+    /// event ports: records per block (1 … `MAX_EVENT_CAPACITY`); an instance table: the instances it holds (1 …
+    /// `MAX_INSTANCE_CAPACITY`)
     #[serde(default = "event_capacity", skip_serializing_if = "is_event_capacity")]
     pub capacity: u16,
     /// control outputs: the target it writes (a group child's parameter, preset, gain …, ABI-V2 §5); empty = a graph cable
@@ -256,6 +274,33 @@ pub struct ParamDesc {
     pub port: bool,
     #[serde(default = "empty_str", skip_serializing_if = "is_empty_str")]
     pub doc: Cow<'static, str>,
+    /// the page it sits on (`SRC/OSC 1`, one of the descriptor's `sections`); empty = none
+    #[serde(default = "empty_str", skip_serializing_if = "is_empty_str")]
+    pub section: Cow<'static, str>,
+    /// its knob on that page: 0 … 7, two rows of four (twin pages put one idea on one knob)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slot: Option<u8>,
+}
+
+/// the knobs of one page: two rows of four, the most parameters a section holds
+pub const PAGE_SLOTS: usize = 8;
+/// an area's or a page's name: at most this many characters
+pub const SECTION_NAME: usize = 24;
+
+/// A named page of a module's parameters, the Analog Four's way: an area (one button, `SRC`) and one of its pages
+/// (`OSC 1`; pressed again, the next). Descriptor metadata only: the parameters' order and the module's layout stay.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Section {
+    pub area: Cow<'static, str>,
+    pub page: Cow<'static, str>,
+}
+
+impl Section {
+    /// `area/page`, what a parameter's `section` names
+    pub fn key(&self) -> String {
+        format!("{}/{}", self.area, self.page)
+    }
 }
 
 /// One node kind or module: what the engine, the validator, the editor and the agents all read.
@@ -316,12 +361,16 @@ pub struct Descriptor {
     pub ports: Cow<'static, [PortDesc]>,
     #[serde(default = "empty_params")]
     pub params: Cow<'static, [ParamDesc]>,
+    /// modules only: its parameters' pages in order (area by area); none = they group by their names' prefixes
+    #[serde(default = "empty_sections", skip_serializing_if = "is_empty_slice")]
+    pub sections: Cow<'static, [Section]>,
     /// read-only data slots (samples, sequences, images) the host fills at instantiation
     #[serde(default = "empty_assets", skip_serializing_if = "is_empty_slice")]
     pub assets: Cow<'static, [AssetDesc]>,
     /// the kind's one factory preset
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preset: Option<FactoryPreset>,    /// modules only: the stage's background while it plays, unless a rig, scene or show above it sets one
+    pub preset: Option<FactoryPreset>,
+    /// modules only: the stage's background while it plays, unless a rig, scene or show above it sets one
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<Background>,
 }
@@ -360,9 +409,14 @@ impl Descriptor {
     pub fn param_index(&self, name: &str) -> Option<usize> {
         self.params.iter().position(|p| p.name == name)
     }
-    /// its parameters in groups (`groups::by_prefix`)
+    /// its parameters in groups: an area each when it has sections (`groups::by_sections`), else by their names
+    /// (`groups::by_prefix`)
     pub fn param_groups(&self) -> Vec<groups::Group> {
-        groups::by_prefix(&self.params.iter().map(|p| p.name.as_ref()).collect::<Vec<_>>())
+        if self.sections.is_empty() {
+            groups::by_prefix(&self.params.iter().map(|p| p.name.as_ref()).collect::<Vec<_>>())
+        } else {
+            groups::by_sections(self)
+        }
     }
     /// the ports of one direction and type, in declaration order – for a module the n-th is `block.audio_in(n)` and so on
     pub fn ports_of(&self, dir: Dir, ty: PortType) -> impl Iterator<Item = &PortDesc> {
@@ -375,7 +429,8 @@ impl Descriptor {
     /// then the event inputs; outputs = the audio and control outputs in declaration order, then the event outputs; a
     /// control output with a `path` is a target too. An audio port carries its declared channels (a `cv` port and an
     /// undeclared one two). An event port is a cable end like any other (#430: event cables, many to many – the event host
-    /// joins by them), numbered last so the bound ports keep their places; video ports are skipped (no module host plays one yet).
+    /// joins by them), numbered last so the bound ports keep their places; video ports are skipped (no module host plays one yet),
+    /// and an instance table is drawn by the space, never cabled.
     pub fn graph(&self) -> GraphPorts {
         let channels = |p: &PortDesc| match (p.ty, p.channels) {
             (PortType::Cv, _) | (_, None) => Some(Channels::Count(2)),
@@ -459,15 +514,29 @@ impl Descriptor {
             }
             Ok(())
         };
+        let tables = self.ports.iter().filter(|p| p.ty == PortType::Instances).count();
+        if tables > 1 {
+            return Err(format!("'{me}': {tables} instance tables, a module draws one"));
+        }
         for p in self.ports.iter() {
             let at = format!("'{me}': port '{}'", p.name);
             let event = p.ty == PortType::Event;
+            let table = p.ty == PortType::Instances;
             let control_out = p.ty == PortType::Control && p.dir == Dir::Out;
+            if table && (p.dir != Dir::Out || self.domain != Domain::Control) {
+                return Err(format!("{at}: an instance table is an output of a control-domain module"));
+            }
+            if table && !(1..=MAX_INSTANCE_CAPACITY).contains(&p.capacity) {
+                return Err(format!("{at}: capacity {}, 1 … {MAX_INSTANCE_CAPACITY} instances", p.capacity));
+            }
             if p.sidechain && !(p.ty == PortType::Audio && p.dir == Dir::In) {
                 return Err(format!("{at}: `sidechain` is for audio inputs"));
             }
-            if !event && (!p.names.is_empty() || !p.props.is_empty() || p.capacity != EVENT_CAPACITY) {
-                return Err(format!("{at}: `names`, `props` and `capacity` are for event ports"));
+            if !event && (!p.names.is_empty() || !p.props.is_empty()) {
+                return Err(format!("{at}: `names` and `props` are for event ports"));
+            }
+            if !event && !table && p.capacity != EVENT_CAPACITY {
+                return Err(format!("{at}: `capacity` is for event ports and instance tables"));
             }
             if !control_out && (!p.path.is_empty() || p.mode != Mode::Set || !p.choices.is_empty()) {
                 return Err(format!("{at}: `path`, `mode` and `choices` are for control outputs"));
@@ -478,7 +547,7 @@ impl Descriptor {
             if p.props.len() > MAX_EVENT_PROPS {
                 return Err(format!("{at}: {} props, at most {MAX_EVENT_PROPS}", p.props.len()));
             }
-            if !(1..=MAX_EVENT_CAPACITY).contains(&p.capacity) {
+            if event && !(1..=MAX_EVENT_CAPACITY).contains(&p.capacity) {
                 return Err(format!("{at}: capacity {}, 1 … {MAX_EVENT_CAPACITY}", p.capacity));
             }
             unique(&format!("{at}'s names"), &mut p.names.iter().map(|s| s.as_ref()))?;
@@ -497,6 +566,7 @@ impl Descriptor {
             return Err(format!("'{me}': '{c}' in `characters` is no character id (lowercase letters, digits, '_' or '-', a persona after one '.')"));
         }
         unique("`assets`", &mut self.assets.iter().map(|a| a.name.as_ref()))?;
+        self.check_sections()?;
         if let Some(a) = self.assets.iter().find(|a| a.max_bytes == 0) {
             return Err(format!("'{me}': asset '{}' needs a `max_bytes` above 0", a.name));
         }
@@ -514,6 +584,50 @@ impl Descriptor {
                     return Err(format!("'{me}': preset '{}': '{k}' = {v} is outside {} … {}", preset.name, p.min, p.max));
                 }
             }
+        }
+        Ok(())
+    }
+}
+
+impl Descriptor {
+    /// Sections: each `area/page` once, names without `/`, every parameter on a declared page (once there are pages), on
+    /// a knob 0 … 7 of its own, no page empty.
+    fn check_sections(&self) -> Result<(), String> {
+        let me = &self.name;
+        let name_ok = |n: &str| !n.trim().is_empty() && n.chars().count() <= SECTION_NAME && !n.contains('/');
+        let keys: Vec<String> = self.sections.iter().map(Section::key).collect();
+        for (i, s) in self.sections.iter().enumerate() {
+            if !name_ok(&s.area) || !name_ok(&s.page) {
+                return Err(format!("'{me}': section '{}': an area and a page are 1 … {SECTION_NAME} characters without '/'", keys[i]));
+            }
+            if keys[..i].contains(&keys[i]) {
+                return Err(format!("'{me}': section '{}' is declared twice", keys[i]));
+            }
+        }
+        let mut taken: Vec<(usize, u8)> = Vec::new();
+        for p in self.params.iter() {
+            let at = format!("'{me}': parameter '{}'", p.name);
+            if p.section.is_empty() {
+                if !self.sections.is_empty() {
+                    return Err(format!("{at} is on no page (the module has sections: each parameter names one)"));
+                }
+                if p.slot.is_some() {
+                    return Err(format!("{at}: a `slot` is a knob on a page – it needs a `section`"));
+                }
+                continue;
+            }
+            let s = keys.iter().position(|k| *k == p.section).ok_or_else(|| format!("{at}: section '{}' is not declared", p.section))?;
+            let slot = p.slot.ok_or_else(|| format!("{at}: no `slot` on its page"))?;
+            if slot as usize >= PAGE_SLOTS {
+                return Err(format!("{at}: slot {slot}, a page has knobs 0 … {}", PAGE_SLOTS - 1));
+            }
+            if taken.contains(&(s, slot)) {
+                return Err(format!("{at}: knob {slot} of '{}' is taken", p.section));
+            }
+            taken.push((s, slot));
+        }
+        if let Some(i) = (0..keys.len()).find(|i| !taken.iter().any(|(s, _)| s == i)) {
+            return Err(format!("'{me}': section '{}' holds no parameter", keys[i]));
         }
         Ok(())
     }
@@ -653,6 +767,30 @@ mod tests {
         assert!(bad(&|x| _ = x.preset.as_mut().unwrap().values.insert("nope".into(), 1.0)).contains("no parameter"));
         assert!(bad(&|x| _ = x.preset.as_mut().unwrap().values.insert("cutoff".into(), 1.0)).contains("outside"));
         assert!(bad(&|x| _ = x.preset.as_mut().unwrap().values.insert("wave".into(), 2.0)).contains("choices"));
+    }
+
+    #[test]
+    fn an_instance_table_is_one_output_of_a_control_module() {
+        let json = r#"{"name":"cloud","abi":2,"domain":"control","params":[],
+            "ports":[{"name":"shapes","dir":"out","type":"instances","capacity":256}]}"#;
+        let d: Descriptor = serde_json::from_str(json).unwrap();
+        d.check().unwrap();
+        assert_eq!((d.ports[0].ty, d.ports[0].capacity), (PortType::Instances, 256));
+        assert!(d.graph().outputs.is_empty(), "drawn, never cabled");
+        let bad = |f: &dyn Fn(&mut Descriptor)| {
+            let mut x = d.clone();
+            f(&mut x);
+            x.check().unwrap_err()
+        };
+        assert!(bad(&|x| x.domain = Domain::Audio).contains("control-domain"));
+        assert!(bad(&|x| x.ports.to_mut()[0].dir = Dir::In).contains("an output"));
+        assert!(bad(&|x| x.ports.to_mut()[0].capacity = MAX_INSTANCE_CAPACITY + 1).contains("capacity"));
+        assert!(bad(&|x| x.ports.to_mut()[0].names = Cow::Owned(vec!["a".into()])).contains("event ports"));
+        assert!(bad(&|x| {
+            let p = x.ports[0].clone();
+            x.ports.to_mut().push(p);
+        })
+        .contains("draws one"));
     }
 
     #[test]

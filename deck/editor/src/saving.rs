@@ -35,18 +35,23 @@ impl crate::App {
     /// ctrl+s: what the workspace edits goes now
     pub(crate) fn save_now(&mut self) {
         let now = Instant::now();
+        if self.playing() {
+            return self.note("Play: nothing to save – what you change now is dropped on Stop".to_string());
+        }
         match self.workspace {
-            show::Workspace::Build if self.scene.is_some() => {
+            show::Workspace::Stage if self.scene.is_some() => {
                 if self.scene.as_ref().is_some_and(|v| v.auto.now()) {
                     self.scene_save(now);
                 }
             }
-            show::Workspace::Build => {
+            show::Workspace::Stage => {
                 if self.rigs.saves() && self.rigs.auto.now() {
                     self.rigs.save(&self.stage.base, &self.stage.bundle, now);
                 }
             }
             show::Workspace::Module => self.module.save_now(now),
+            // a medium saves nothing: its trim is its use's, saved with that scene
+            show::Workspace::Media => {}
             _ => self.show.save_now(now),
         }
     }
@@ -72,8 +77,12 @@ impl crate::App {
                     self.show.scene_saved(&doc, version);
                 }
                 Err(Refusal::Offline(_)) => {}
-                Err(e) => self.say(e.to_string(), x, y, true),
+                Err(e) => self.refuse(e.to_string(), x, y),
             }
+        }
+        // Play's changes are dropped on Stop: never saved
+        if self.playing() {
+            return;
         }
         let Some(v) = self.scene.as_mut() else { return };
         // a member open as its rig: its knobs go into the scene on the way up, or on leaving
@@ -88,13 +97,13 @@ impl crate::App {
     /// the toolbar pill's words for what the workspace edits; none where nothing saves itself
     pub(crate) fn save_pill(&self) -> Option<String> {
         match self.workspace {
-            show::Workspace::Build => match &self.scene {
+            show::Workspace::Stage => match &self.scene {
                 Some(v) => Some(v.auto.pill()),
                 None => self.rigs.saves().then(|| self.rigs.auto.pill()),
             },
             show::Workspace::Module => self.module.open.as_ref().map(|_| self.module.auto.pill()),
             show::Workspace::Show => Some(self.show.save_pill()),
-            show::Workspace::Perform => None,
+            show::Workspace::Home | show::Workspace::Media => None,
         }
     }
 
@@ -114,6 +123,7 @@ impl crate::App {
 
     /// quitting: what is edited goes now, and the answers are waited for a moment
     pub(crate) fn flush_all(&mut self) {
+        self.stop_play();
         let now = Instant::now();
         self.leave_view();
         if self.autosaves {
@@ -127,6 +137,9 @@ impl crate::App {
         }
         self.module.auto.wait(until);
         self.show.wait_saves(until);
+        if self.autosaves {
+            self.wait_behind(until);
+        }
         if [&self.rigs.auto.state, &self.module.auto.state].contains(&&State::Offline) {
             tracing::warn!("quit offline: the local copies keep what was not sent");
         }

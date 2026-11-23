@@ -23,7 +23,7 @@
 //! and a published scene a show's cell launched listens like a `?scene=`: the link's cast is the scene that plays (the
 //! core's piece.rs `Side::playing`), its changed cast switched to beside the outlet (`Side::recast`).
 use crate::outlet::Outlet;
-use crate::{err, open_canvas, portrait_asks, set_from_page, CanvasGpu, SPLASH_AT_MOST};
+use crate::{err, figure_asks, figure_from_page, open_canvas, portrait_asks, set_from_page, CanvasGpu, SPLASH_AT_MOST};
 use deck_engine::control::Controls;
 use deck_show::face::Face;
 use deck_space::chapter::{finish_slice, Chapter, Dialog, Source};
@@ -94,6 +94,8 @@ struct Show {
     bpm: f64,
     per_bar: u32,
     size: (u32, u32),
+    /// the video nodes' files were asked for
+    videos_asked: bool,
 }
 
 impl Show {
@@ -129,7 +131,7 @@ impl Show {
             s
         });
         let controls = Controls::new(&graph, None);
-        Ok(Show { graph, stage, controls, space, room, pumps, bpm: tempo.bpm, per_bar: tempo.per_bar, size })
+        Ok(Show { graph, stage, controls, space, room, pumps, bpm: tempo.bpm, per_bar: tempo.per_bar, size, videos_asked: false })
     }
 
     fn resize(&mut self, device: &wgpu::Device, (w, h): (u32, u32)) {
@@ -304,12 +306,16 @@ impl SceneView {
     /// store loaded (a deck with an outlet plays no `?scene=` of its own: the idle scene has no outlet).
     fn cast_play(&self) {
         let Some(link) = self.cast.as_ref() else { return };
-        let kept = match (self.side.as_ref(), self.outlet.as_ref()) {
+        if let Err(e) = link.borrow_mut().play(self.kept_now()) {
+            web_sys::console::warn_1(&JsValue::from_str(&format!("scene: no cast words or story while it plays: {e}")));
+        }
+    }
+
+    /// the kept copy of the published scene that plays: the deck's own, or (#538) a cell's beside the outlet
+    fn kept_now(&self) -> Option<&str> {
+        match (self.side.as_ref(), self.outlet.as_ref()) {
             (Some(side), Some(o)) => side.playing(None).and_then(|p| SceneRef::parse(p)?.ok()).and_then(|r| o.fetched.kept(&r)),
             _ => self.kept.as_deref(),
-        };
-        if let Err(e) = link.borrow_mut().play(kept) {
-            web_sys::console::warn_1(&JsValue::from_str(&format!("scene: no cast words or story while it plays: {e}")));
         }
     }
 
@@ -317,10 +323,13 @@ impl SceneView {
     /// through black – the deck's own scene from then on, or (#538) a cell's scene beside the outlet
     fn cast_turn(&mut self) {
         let Some(link) = self.cast.as_ref() else { return };
-        let (said, changed) = {
+        let (said, changed, held) = {
             let mut l = link.borrow_mut();
-            (l.said(), l.changed())
+            (l.said(), l.changed(), l.held())
         };
+        if let Some(s) = self.show.space.as_mut() {
+            held.into_iter().for_each(|h| s.held(h));
+        }
         for line in said {
             web_sys::console::log_1(&JsValue::from_str(&line));
         }
@@ -629,6 +638,29 @@ impl SceneView {
         asks
     }
 
+    /// the cast's 3D models the stage asks for (lib.rs `figure_asks`: slot, kind, id, field, idle field, …) – the page fetches each
+    /// file and hands it in (`give_figure`)
+    pub fn figure_requests(&mut self) -> js_sys::Array {
+        let asks = self.show.space.as_mut().map(figure_asks).unwrap_or_default();
+        for i in (0..asks.length()).step_by(crate::FIGURE_ASK) {
+            asks.set(i, JsValue::from(self.numbered(asks.get(i).as_f64().unwrap_or(0.0) as usize)));
+        }
+        asks
+    }
+
+    /// a figure's .glb and its images, decoded by the browser (`SpaceView.encoded_images`), and its idle's .glb (#817)
+    pub fn give_figure(&mut self, slot: u32, glb_bytes: &[u8], images: js_sys::Array, idle: Option<Vec<u8>>) {
+        if let (Some(slot), Some(s)) = (self.mine(slot as usize), self.show.space.as_mut()) {
+            figure_from_page(s, slot, glb_bytes, images, idle.as_deref());
+        }
+    }
+
+    pub fn no_figure(&mut self, slot: u32, why: String) {
+        if let (Some(slot), Some(s)) = (self.mine(slot as usize), self.show.space.as_mut()) {
+            s.figures.deliver(slot, Err(why));
+        }
+    }
+
     pub fn give_portrait(&mut self, slot: u32, width: u32, height: u32, rgba: Vec<u8>) {
         let img = image::RgbaImage::from_raw(width, height, rgba).ok_or_else(|| "a sprite of the wrong size".to_string());
         if let (Some(slot), Some(s)) = (self.mine(slot as usize), self.show.space.as_mut()) {
@@ -700,6 +732,36 @@ impl SceneView {
         }
     }
 
+    /// the video nodes' files to fetch, once per scene: video node, its media path, …
+    pub fn video_requests(&mut self) -> js_sys::Array {
+        let out = js_sys::Array::new();
+        if std::mem::replace(&mut self.show.videos_asked, true) {
+            return out;
+        }
+        let asks: Vec<(usize, String)> = self.show.stage.video_sources(&self.show.graph).into_iter().filter_map(|(n, src)| Some((n, src?.to_string()))).collect();
+        for (node, src) in asks {
+            out.push(&JsValue::from(self.numbered(node)));
+            out.push(&JsValue::from_str(&src));
+        }
+        out
+    }
+
+    /// video node `node`'s file, as fetched
+    pub fn give_video(&mut self, node: usize, bytes: Vec<u8>) {
+        let Some(node) = self.mine(node) else { return };
+        match deck_space::video::Movie::open(bytes) {
+            Ok(movie) => self.show.stage.set_video(node, movie),
+            Err(e) => self.no_video(self.numbered(node) as usize, e),
+        }
+    }
+
+    /// video node `node`'s file did not come or does not play: the node stays dark
+    pub fn no_video(&mut self, node: usize, why: String) {
+        if let Some(node) = self.mine(node) {
+            web_sys::console::warn_1(&JsValue::from_str(&format!("video {}: {why}", self.show.graph.nodes[node].id)));
+        }
+    }
+
     /// the display's new size in device pixels
     pub fn resize(&mut self, w: u32, h: u32) {
         let (w, h) = (w.clamp(1, MAX_SIDE), h.clamp(1, MAX_SIDE));
@@ -732,6 +794,11 @@ impl SceneView {
             show.resize(&self.device, size);
         }
         self.show = show;
+        // what its cast is drawn by: scene-content's answer in the scene's kept copy (each look's form and model)
+        let content = self.kept_now().and_then(deck_space::published::content_of);
+        if let (Some(c), Some(s)) = (content, self.show.space.as_mut()) {
+            s.set_looks(&c);
+        }
         self.face.again();
         self.ballot.again();
         self.turn += 1;
@@ -903,6 +970,9 @@ impl SceneView {
         }
         if let Some(o) = self.outlet.as_mut() {
             o.frame(Duration::from_secs_f32(time.max(0.0)), (self.config.width, self.config.height));
+            if let Some(s) = self.show.space.as_mut() {
+                o.held.drain(..).for_each(|h| s.held(h));
+            }
             if let (Some(t), Some(s)) = (o.space.take(), self.show.space.as_mut()) {
                 s.show(None, t.spot.as_deref());
                 let set = t.set.map(|p| p.to_string_lossy().into_owned()).filter(|set| *set != self.show.room);
@@ -951,7 +1021,7 @@ impl SceneView {
         }
         let hud = self.live.open.then_some(&self.hud);
         let hud_at = Some(deck_space::hud::page_rect(self.config.width as f32, self.config.height as f32, self.live_at.0, self.live_at.1).0);
-        show.stage.frame(&self.device, &self.queue, &mut enc, &view, &Tick { graph, input: &input, tempo: &self.beat, time, dt }, &Over { hud, splash, label_centred: true, hud_at }, show.space.as_mut());
+        show.stage.frame(&self.device, &self.queue, &mut enc, &view, &Tick { graph, input: &input, tempo: &self.beat, time, dt }, &Over { hud, splash, label_centred: true, label_hidden: false, hud_at }, show.space.as_mut());
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);
         Ok(())

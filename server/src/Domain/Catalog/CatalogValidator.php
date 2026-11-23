@@ -51,6 +51,8 @@ final class CatalogValidator
     /** an instrument's id */
     public const INSTRUMENT_ID = '#^[a-z0-9][a-z0-9_-]{0,63}$#';
     /** a factory preset: dot-separated slugs (`cathedral_voice.bright`), ≤ 100 characters */
+    /** a device preset's or a rig preset's id (deck-space device_preset.rs `valid_id`) */
+    public const DEVICE_PRESET_ID = '#^[a-z0-9][a-z0-9_.-]{0,63}$#';
     public const PRESET_ID = '#^(?=.{1,100}$)[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*){0,3}$#';
     /** a rig's id = its subject (KANON's form): `character.<id>[.<persona>]` or `item.<id>` */
     public const SUBJECT = '#^(?:character\.[a-z0-9][a-z0-9_-]{0,63}(?:\.[a-z0-9][a-z0-9_-]{0,63})?|item\.[A-Za-z0-9][A-Za-z0-9_-]{0,63})$#';
@@ -79,6 +81,7 @@ final class CatalogValidator
             'modules' => ModuleSource::ID_PATTERN,
             'presets' => self::PRESET_ID,
             'rigs' => self::SUBJECT,
+            'device-presets', 'rig-presets' => self::DEVICE_PRESET_ID,
             default => self::ID_PATTERN,
         };
         if (!preg_match($pattern, $id)) $p[] = "id \"$id\" is not a valid $kind id";
@@ -108,6 +111,8 @@ final class CatalogValidator
             'toons' => self::toon($data),
             'meta' => self::meta($id, $data),
             'modules' => self::module($data),
+            'device-presets' => $this->devicePreset($id, $data, self::rigData($raw ?? json_decode((string) json_encode($data))), $core),
+            'rig-presets' => $core ? $this->core->problems('rig-presets', $id, self::rigData($raw ?? json_decode((string) json_encode($data))), [], []) : [],
             'instruments', 'presets', 'rigs' => $this->rigKind($kind, $id, self::rigData($raw ?? json_decode((string) json_encode($data))), $core),
             default => [],
         };
@@ -130,6 +135,18 @@ final class CatalogValidator
         if (array_key_exists('factory', $module) && $module['factory'] !== true) $p[] = 'factory is true or absent';
         if (array_key_exists('origin', $module) && !(is_string($module['origin']) && preg_match(ModuleSource::ID_PATTERN, $module['origin']))) $p[] = 'origin must be a module id';
         return [...$p, ...ModuleSource::filesProblems($module['files'] ?? null), ...ModuleSource::resultProblems($module)];
+    }
+
+    /**
+     * A device preset: the core's problems (deck-space `DevicePreset::problems`). Factory presets ship in the deck
+     * image and are never catalog entries: `factory` is refused here, so no write makes one.
+     * @param array<string, mixed> $data
+     * @return list<string>
+     */
+    private function devicePreset(string $id, array $data, mixed $raw, bool $core): array
+    {
+        $p = array_key_exists('factory', $data) ? ['factory presets ship with the deck; a preset in the catalog is a member\'s own (derive one: origin)'] : [];
+        return $core ? [...$p, ...$this->core->problems('device-presets', $id, $raw, [], [])] : $p;
     }
 
     /**
@@ -180,7 +197,31 @@ final class CatalogValidator
             $presets[] = $entry;
             if (is_string($entry->parent ?? null)) $queue[] = $entry->parent;
         }
+        // #803: the modules the instrument's nodes name (an instrument's own, a preset's or a rig's instruments') – the core
+        // knows a `module:<id>` kind only from the descriptors it is sent
+        $named = array_map(fn(stdClass $d) => $d->name ?? null, $modules);
+        foreach ($this->moduleDescriptors(self::moduleKinds($kind === 'instruments' ? [$data, ...$instruments] : $instruments)) as $descriptor) {
+            if (!in_array($descriptor->name ?? null, $named, true)) $modules[] = $descriptor;
+        }
         return [...$p, ...$this->core->problems($kind, $id, $data, $instruments, $presets, $modules)];
+    }
+
+    /**
+     * #803: the module ids (`module:<id>` node kinds) of these instruments' nodes
+     * @param list<mixed> $instruments
+     * @return list<string>
+     */
+    public static function moduleKinds(array $instruments): array
+    {
+        $ids = [];
+        foreach ($instruments as $instrument) {
+            $nodes = $instrument instanceof stdClass ? ($instrument->node ?? null) : null;
+            foreach (is_array($nodes) ? $nodes : [] as $node) {
+                $k = $node instanceof stdClass ? ($node->kind ?? null) : null;
+                if (is_string($k) && str_starts_with($k, 'module:')) $ids[] = substr($k, 7);
+            }
+        }
+        return array_values(array_unique($ids));
     }
 
     /**
@@ -220,6 +261,22 @@ final class CatalogValidator
         if (($descriptor->name ?? null) !== $module) return ["rig $id: the module document \"$module\" carries the descriptor of \"" . (is_string($descriptor->name ?? null) ? $descriptor->name : '?') . '"'];
         $modules[] = $descriptor;
         return [];
+    }
+
+    /**
+     * The descriptors of these catalog modules, decoded with objects – the ones the catalog has, compiled, under their own
+     * name; for the rest the core names what is missing (a scene's module nodes)
+     * @param list<string> $ids
+     * @return list<stdClass>
+     */
+    public function moduleDescriptors(array $ids): array
+    {
+        $descriptors = [];
+        foreach (array_unique($ids) as $id) {
+            $descriptor = $this->rigEntry('modules', $id)->descriptor ?? null;
+            if ($descriptor instanceof stdClass && ($descriptor->name ?? null) === $id) $descriptors[] = $descriptor;
+        }
+        return $descriptors;
     }
 
     /** an instrument / preset of the catalog decoded with objects (as deck-space reads it), null when there is none */

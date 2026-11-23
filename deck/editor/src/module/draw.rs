@@ -2,20 +2,23 @@
 //! happened last, its Parameters –, the last build's Problems, the info; the catalog's modules are the library's (main.rs).
 use super::{fraction, problems, shown, Hit, Module};
 use crate::stage::Stage;
+use deck_core::units::{self, Refs};
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect};
 use deck_kit::editor::info::Help;
+use deck_kit::editor::units::{self as unit_field, Prefs};
 
 fn fit(d: &DrawList, text: &str, px: f32, w: f32) -> String {
     controls::fit(text, (w / d.advance(px)).max(0.0) as usize)
 }
 
-pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Module, stage: &Stage, (w, h): (f32, f32), pointer: (f32, f32), help: Option<&Help>) {
+pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Module, (stage, prefs): (&Stage, &Prefs), (w, h): (f32, f32), pointer: (f32, f32), help: Option<&Help>) {
     let (pad, font, small) = (t.size.pad, t.size.font, t.size.small);
     m.hits.clear();
     let problems_h = t.size.tree_row * (1.0 + m.problems.len().max(1) as f32);
-    let shown_panels = [(crate::library::PANEL, crate::library::WIDTH, None), ("module", 360.0, None), ("problems", 640.0, Some(problems_h)), ("info", 260.0, Some(small * 1.4 * 6.0))];
+    let drives_h = t.size.row * 1.4 * m.lamps.traces.len().max(1) as f32 + t.size.row;
+    let shown_panels = [(crate::library::PANEL, crate::library::WIDTH, None), ("module", 360.0, None), ("problems", 640.0, Some(problems_h)), ("info", 260.0, Some(small * 1.4 * 6.0)), ("drives", 420.0, Some(drives_h))];
     m.panels.layout(d, t, ((w, h), crate::bar::bottom(t)), &[], &shown_panels);
 
     // the last build's problems, a click opens the code there
@@ -43,7 +46,15 @@ pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Module, stage: &Stage, (w, h):
 
     // the module open
     if let Some(o) = m.panels.open(d, t, "module", pointer, m.hits.len()) {
-        open_module(d, t, m, stage, o.area, pointer);
+        open_module(d, t, m, (stage, prefs), o.area, pointer);
+        m.panels.close(d, o, &mut m.hits);
+    }
+
+    // what it drives: its control outputs as lamps, their values over time
+    let node = m.heard.then(|| stage.node_ids.iter().position(|n| n == super::NODE)).flatten();
+    m.lamps.read(stage, node);
+    if let Some(o) = m.panels.open(d, t, "drives", pointer, m.hits.len()) {
+        super::lamps::draw(d, t, &m.lamps, m.heard, o.area);
         m.panels.close(d, o, &mut m.hits);
     }
 
@@ -56,13 +67,12 @@ pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Module, stage: &Stage, (w, h):
 /// what the module panel says before one is open
 pub const PICK: &str = "Pick a module in the Library.";
 
-fn open_module(d: &mut DrawList, t: &Tokens, m: &mut Module, stage: &Stage, a: Rect, _pointer: (f32, f32)) {
+fn open_module(d: &mut DrawList, t: &Tokens, m: &mut Module, (stage, prefs): (&Stage, &Prefs), a: Rect, _pointer: (f32, f32)) {
     let (pad, font, small, row) = (t.size.pad, t.size.font, t.size.small, t.size.row);
     let (x0, pw) = (a.x, a.w);
     let mut y = a.y;
     let Some(open) = m.open.clone() else {
         d.text(x0, y + 4.0, font, PICK, t.color.muted);
-        status(d, t, m, x0, y + row, pw);
         return;
     };
     d.text(x0, y + 2.0, font, &open.key(), t.color.text);
@@ -78,7 +88,6 @@ fn open_module(d: &mut DrawList, t: &Tokens, m: &mut Module, stage: &Stage, a: R
         m.hits.push((r, hit));
     }
     y += row + pad * 0.5;
-    y = status(d, t, m, x0, y, pw);
     crate::inspector::background(d, t, Rect { x: x0, y, w: pw, h: row }, &mut y, &super::background_row(m.descriptor.as_ref()));
     let slot = m.descriptor.as_ref().and_then(|d| d.slot.as_deref()).map_or_else(|| "none · a rig's track".to_string(), |s| format!("{s} · drop it on that slot"));
     controls::row(d, t, Rect { x: x0, y, w: pw, h: row }, &mut y, "slot", &slot);
@@ -90,21 +99,21 @@ fn open_module(d: &mut DrawList, t: &Tokens, m: &mut Module, stage: &Stage, a: R
         return;
     };
     let hot = m.drag.map(|(i, ..)| i);
+    let none = Refs::default();
     for (i, p) in desc.params.iter().enumerate() {
         let v = m.value(i, stage);
-        let field = controls::scrub(d, t, Rect { x: x0, y, w: pw, h: row }, &p.name, &shown(p, v), fraction(p, v), hot == Some(i));
-        m.hits.push((field, Hit::Param(i)));
+        let at = Rect { x: x0, y, w: pw, h: row };
+        if let Some((kind, stored, offered)) = super::switchable(p) {
+            let unit = prefs.unit(kind, stored, &none);
+            let read = units::convert(f64::from(v), stored, unit, &none).unwrap_or(f64::from(v));
+            let (field, segs) = unit_field::scrub(d, t, at, &p.name, read, unit, offered, fraction(p, v), hot == Some(i));
+            m.hits.push((field, Hit::Param(i)));
+            m.hits.extend(segs.into_iter().map(|(r, u)| (r, Hit::Unit(kind, u))));
+        } else {
+            let field = controls::scrub(d, t, at, &p.name, &shown(p, v), fraction(p, v), hot == Some(i));
+            m.hits.push((field, Hit::Param(i)));
+        }
         y += row;
     }
 }
 
-/// the last thing that happened, wrapped; the y under it
-fn status(d: &mut DrawList, t: &Tokens, m: &Module, x: f32, mut y: f32, w: f32) -> f32 {
-    let small = t.size.small;
-    let cols = (w / d.advance(small)).max(8.0) as usize;
-    for line in deck_kit::editor::info::wrap(&m.status, cols).into_iter().take(4) {
-        d.text(x, y, small, &line, if m.bad { t.color.danger } else { t.color.text });
-        y += small * 1.5;
-    }
-    y + t.size.pad
-}

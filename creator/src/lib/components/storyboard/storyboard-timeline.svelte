@@ -6,7 +6,7 @@
 	// shows its frames one after another (clip-strip) and a tag with its source. The head: the view mode (like Blender's
 	// viewport shading), the clips' count and length, "Back to the shot camera" while a take's moment holds the 3D view,
 	// Play / Pause, the fold. A hover shows the clip's first frame next to the pointer. In Take mode the take's in / out
-	// are the trim (way C). The AppShell's bottom region (storyboard-editor → usePageNav).
+	// are the trim (way C). The Timeline tab (storyboard-editor → useTabs).
 	import { FoldButton, Icon, IconButton, Segmented, Timeline } from '@scutoons/ui';
 	import { formatTime } from '@scutoons/ui/timeline';
 	import { shotSvg } from '@scutoons/content/storyboard';
@@ -113,7 +113,7 @@
 		flex-direction: column;
 		height: 100%;
 		min-height: 0;
-		background: var(--paper);
+		background: transparent;
 	}
 	.sb-timeline > :global(:last-child) {
 		flex: 1 1 auto;
@@ -159,8 +159,8 @@
 		gap: var(--space-025);
 		max-width: 100%;
 		padding: 0 var(--space-025);
-		background: var(--paper);
-		color: var(--ink);
+		background: var(--tool-popover);
+		color: var(--tool-text);
 		font-size: var(--type-caption-size);
 		white-space: nowrap;
 		overflow: hidden;
@@ -174,8 +174,8 @@
 	/* the board's current card plays here: a small ink tag (a tag, not a status) */
 	.aud {
 		padding: 0 var(--space-025);
-		background: var(--ink);
-		color: var(--paper);
+		background: var(--tool-pressed);
+		color: var(--tool-pressed-text);
 	}
 	.peek {
 		display: grid;
@@ -189,6 +189,6 @@
 		width: 10rem;
 		max-height: 12rem;
 		object-fit: contain;
-		background: var(--paper);
+		background: var(--tool-ground);
 	}
 </style>

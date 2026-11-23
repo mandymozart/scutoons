@@ -1,4 +1,4 @@
-Status 2026-11-17: concept, owner's answers in §5, §5a and §9 (#605). Nothing built from it. It builds on the linked reader's QR and claim (#527–#531), the handheld camera (HANDHELD-CAMERA.md, #469), the deck camera (#582) and the one condition control (#553).
+Status 2026-11-19: steps 1–5 built (#605; round 1 feature/605-live-cameras, round 2 feature/605-cameras-round2, step 5 feature/605-record-take): relay claims per camera (deck/relay cameras.rs), the phone's hold and the deck camera following it (deck-space live_cameras.rs), the one handheld (@scutoons/content/storyboard `Handheld`, @scutoons/ui `HandheldStage`; the creator's /h/<code> on it), the reader's /live/cameras and /live/cameras/<id> with the phone's proof, the DOP panel's PHONES row (stored as the camera's and each shot's `phones`), the Session sheet's cameras with a QR per camera, the row word `scene:<id> > camera[:<shot>]` (the relay picks the phone by the row's filter), the native and browser decks following a held camera of their scene, §6 and §9 as delegated; Record (§7): a take kept as a move of the editor's open scene (deck-space space/dop take.rs), the PHONES row's release time.
 
 # LIVE-CAMERAS – a phone takes a deck's camera by QR
 
@@ -42,21 +42,23 @@ A camera has **one holder**, under the same rule we settled for one reader drivi
 
 ## 6. On the deck (INPUT.md's takeover rule)
 - While a phone holds a camera, that camera follows the phone. The deck's own camera (a shot, a move, the editor's view) is put aside, not changed, and returns when the phone lets go. **Recenter** starts from the camera the deck had, so nothing jumps.
-- Moves (#582) and the phone can both be in play: a move triggered while a phone holds the camera waits, or the conductor's setting lets the move win.
+- Moves (#582) and the phone can both be in play: a move triggered while a phone holds the camera plays over the phone's pose for its duration, starting from the phone's view, then hands back – the phone goes on from where the move ended (orchestrator 2026-11-19, [delegated]).
+- A deck follows a held camera of the scene it plays (its primary camera, or a shot: the first pose starts from that shot's view), one at a time; another phone taking it goes on from the view held now.
 
 ## 7. Recording
-- On the camera page: **Record** saves the take as a camera move on the scene (#582's move engine: a path plus timing on beats or seconds) under a name.
+- **Record** – in the DOP panel's PHONES row (the selected camera), or on the camera page (`hand.record` from the camera's holder) – has the editor that has the camera's scene open in Build record the holder's poses; **Stop** keeps the take as a move of that scene's draft (readers save nothing). Leave or a take-over while recording keeps what was recorded.
+- The core records it as a deck follows the phone (anchored on the held camera's view, Recenter re-anchors, the follow's ease smooths) and thins it to keys (eye and look, each at its time); the times are beats while the tempo clock runs, else seconds. The move (`take<n>`, kind `take`) ends on its own shot `take<n>_end`, where the phone stopped; it starts from wherever the camera is and repeats like any move.
 - A recorded take is replayed by its address (`scene:<id> > move:<id>`) like any move, so a phone performance becomes part of the show.
-- The storyboard's existing recording becomes the same thing: a take is a move.
+- The storyboard's existing recording becomes the same thing: a take is a move – not yet (the creator's /h/<code> still records its own takes).
 
 ## 8. Steps
 1. Core and relay: camera claims per id, the singleton rule, the access check through #553. Tests as for #527.
 2. The shared handheld component; the creator's `/h/<code>` moved onto it (the refactor).
 3. Reader: `/live/cameras` (the list) and `/live/cameras/<id>` (handheld, Leave, Take it back).
 4. Editor: the DOP panel's access row and QR, and Perform's Session panel listing the cameras and who holds them.
-5. Record a take as a move.
+5. Record a take as a move (§7).
 
 ## 9. Open for the owner
 - ~~The default when a camera is taken~~ – answered: the same rules as the reader (newest wins, with the warning and Take it back).
-- Do guests see cameras they can't take yet (with the reason), or only the ones they can?
-- How long without a pose before a camera returns (proposal: 5 s)?
+- ~~Do guests see cameras they can't take yet?~~ – only the ones they can (orchestrator 2026-11-19, [delegated]).
+- ~~How long without a pose before a camera returns?~~ – no default: `release_ms` per camera (the scene stores it with `phones`; the PHONES row's "no pose for" scrub, 0 = no limit); unset, only Leave, a take-over or the conductor frees it ([delegated]).

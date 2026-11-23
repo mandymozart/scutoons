@@ -82,7 +82,7 @@ impl Host {
     pub(super) fn demo_press(&mut self, i: usize) {
         let Some(name) = self.demos.get(i).map(|d| d.name.clone()) else { return };
         if let Err(e) = self.open_demo(&name) {
-            self.status = e;
+            self.refuse(e);
         }
     }
 }
@@ -151,6 +151,6 @@ mod tests {
         host.press(crate::show::Hit::Demo(i));
         assert_eq!(host.shown().id, "far-nodes");
         assert_eq!(host.sheet, None);
-        assert!(host.status.contains("Open in Build"), "{}", host.status);
+        assert!(host.status.contains("Open in a tab"), "{}", host.status);
     }
 }

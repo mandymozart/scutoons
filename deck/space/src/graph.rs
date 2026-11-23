@@ -75,6 +75,9 @@ pub enum Kind {
     Noise,
     /// two-operator FM
     Fm,
+    /// a singing voice: a band-limited glottal source and breath noise through four formant filters, the vowel
+    /// interpolated across a fixed table (engine voice.rs)
+    Voice,
     /// a step sequencer: `cv` = pitch in Hz on the left channel, gate 0 / 1 on the right (modular CV in an audio port)
     Seq,
     /// a generated melody (#236, deck-events): a seeded random walk on a continuous pitch scale, on the tempo clock,
@@ -121,7 +124,7 @@ pub enum Kind {
 
 impl Kind {
     /// every kind with its name in a scene: the `graph` kinds (`ALL`), then the internal control helpers
-    const NAMES: [(&'static str, Kind); 31] = [
+    const NAMES: [(&'static str, Kind); 32] = [
         ("test_pattern", Kind::TestPattern),
         ("shader", Kind::Shader),
         ("screen", Kind::Screen),
@@ -136,6 +139,7 @@ impl Kind {
         ("osc", Kind::Osc),
         ("noise", Kind::Noise),
         ("fm", Kind::Fm),
+        ("voice", Kind::Voice),
         ("seq", Kind::Seq),
         ("walk", Kind::Walk),
         ("events", Kind::Events),
@@ -155,10 +159,10 @@ impl Kind {
         ("look", Kind::Look),
     ];
     /// the `graph` kinds – what an author places (the catalog's `graph` scope, in its order)
-    pub const ALL: [Kind; 27] = {
-        let mut all = [Kind::Screen; 27];
+    pub const ALL: [Kind; 28] = {
+        let mut all = [Kind::Screen; 28];
         let mut i = 0;
-        while i < 27 {
+        while i < 28 {
             all[i] = Kind::NAMES[i].1;
             i += 1;
         }
@@ -208,7 +212,7 @@ impl Kind {
             let list = |d: &'static deck_catalog::Descriptor, dir: Dir| -> Vec<Port> {
                 d.ports
                     .iter()
-                    .filter(|p| p.dir == dir)
+                    .filter(|p| p.dir == dir && p.ty != T::Instances)
                     .map(|p| Port {
                         name: static_str(&p.name),
                         channels: p.channels,
@@ -217,6 +221,7 @@ impl Kind {
                             T::Control => PortType::Control,
                             T::Event => PortType::Event,
                             T::Video => PortType::Video,
+                            T::Instances => unreachable!("filtered: a table is drawn, not cabled"),
                         },
                         names: &[],
                     })
@@ -264,6 +269,19 @@ impl Kind {
             Kind::Module(m) => m.spec().groups.iter().find(|(p, _)| *p == port).map(|&(_, g)| g),
             _ => None,
         }
+    }
+
+    /// a module's sections' pages in order; none without sections (and for a built-in)
+    pub fn pages(self) -> &'static [crate::modreg::PageSpec] {
+        match self {
+            Kind::Module(m) => m.spec().pages,
+            _ => &[],
+        }
+    }
+
+    /// the page (`area/page`) a module's parameter `port` sits on
+    pub fn page(self, port: &str) -> Option<&'static str> {
+        self.pages().iter().find(|p| p.slots.contains(&Some(port))).map(|p| p.key)
     }
 }
 
@@ -359,6 +377,20 @@ impl Graph {
             }
             by_id.insert(n.id.clone(), nodes.len());
             nodes.push(Node { id: n.id.clone(), kind, params: n.params.clone() });
+        }
+        for n in nodes.iter().filter(|n| n.params.contains_key(crate::node_assets::PARAM)) {
+            let slots = match n.kind {
+                Kind::Module(k) => k.spec().assets,
+                _ => {
+                    problems.push(format!("node '{}'", n.id), "only a module node has asset slots");
+                    continue;
+                }
+            };
+            if let Err(says) = crate::node_assets::of(&n.params, slots) {
+                for s in says {
+                    problems.push(format!("node '{}'", n.id), s);
+                }
+            }
         }
         for n in nodes.iter().filter(|n| n.kind == Kind::World) {
             if let Err(e) = crate::world::World::of(n) {

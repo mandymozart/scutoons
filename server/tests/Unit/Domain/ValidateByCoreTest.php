@@ -155,6 +155,32 @@ final class ValidateByCoreTest extends TestCase
         return $set;
     }
 
+    /**
+     * #803: an instrument with a `module:` node, a preset of it and a rig that plays it are sent with the module's
+     * descriptor (the core knows a module kind only from what it is sent – walk, hum, analog_seq were refused in production)
+     */
+    public function testAnInstrumentsModuleNodesAreSentWithTheirDescriptors(): void
+    {
+        $store = $this->get(CatalogStore::class);
+        $module = json_decode('{"id":"walk","name":"walk","factory":true,"files":{"lib.rs":"// fixture"},"descriptor":{"abi":2,"name":"walk","domain":"audio","params":[],"ports":[]}}');
+        $store->save('modules', 'walk', $module, self::BY);
+        $instrument = json_decode('{"id":"walker","kind":"voice","name":{"en":"Walker"},"out":"m","node":[{"id":"m","kind":"module:walk"},{"id":"v","kind":"fm"}],"link":[],"expose":[]}');
+        $validator = $this->get(CatalogValidator::class);
+        $this->core->answer = fn(array $request): array => [];
+        $sentModules = function (string $kind, string $id, stdClass $doc) use ($validator): array {
+            $json = CatalogStore::encode($doc);
+            self::assertSame([], $validator->problems($kind, $id, json_decode($json, true), json_decode($json)));
+            $sent = $this->core->requests[count($this->core->requests) - 1]['request'];
+            return array_column($sent['modules'] ?? [], 'name');
+        };
+        self::assertSame(['walk'], $sentModules('instruments', 'walker', $instrument), 'the instrument itself');
+        $store->save('instruments', 'walker', $instrument, self::BY);
+        self::assertSame(['walk'], $sentModules('presets', 'walker.base', json_decode('{"id":"walker.base","instrument":"walker","values":{}}')), 'a preset of it');
+        $rig = json_decode('{"subject":"character.walkerkid","track":[{"id":"t","instrument":"walker"}]}');
+        self::assertSame(['walk'], $sentModules('rigs', 'character.walkerkid', $rig), 'a rig that plays it');
+        self::assertSame([], CatalogValidator::moduleKinds([json_decode('{"node":[{"id":"a","kind":"fm"}]}')]), 'no module node, no module');
+    }
+
     public function testACodeRigIsCheckedWithItsPolicyModulesDescriptor(): void
     {
         $case = $this->seedCodeRig();
@@ -256,6 +282,43 @@ final class ValidateByCoreTest extends TestCase
         $camera = json_decode((string) $this->db->value("SELECT data FROM catalog_items WHERE id = 'camera'"));
         $admin->put('items', 'camera', $camera, self::BY);
         self::assertCount($before, $this->core->requests);
+    }
+
+    /** #633: a member's device preset is checked by the core on publish, a factory one is refused, and decks list it with its version */
+    public function testADevicePresetPublishesThroughTheCoreAndDecksListIt(): void
+    {
+        $writer = $this->creator('writer@example.com');
+        $preset = ['id' => 'studio.rme', 'name' => 'Studio RME', 'origin' => 'rme-ucx2.asio', 'hardware' => ['names' => ['Fireface'], 'driver' => 'asio'], 'host' => 'asio', 'buffer' => 256, 'outlets' => [['group' => 'main', 'channels' => [1, 2]]]];
+        self::assertSame(200, $this->request('PUT', '/api/entities/device-preset:studio.rme', $writer, ['content' => $preset])->getStatusCode());
+        self::assertSame([], $this->core->requests, 'a draft is saved without the core');
+        $factory = $this->request('PUT', '/api/entities/device-preset:mine', $writer, ['content' => ['factory' => true, 'id' => 'mine'] + $preset]);
+        self::assertSame([422, 'invalid_catalog'], [$factory->getStatusCode(), self::json($factory)['error'] ?? null], 'factory presets ship with the deck');
+
+        $published = $this->request('POST', '/api/entities/device-preset:studio.rme/publish', $writer, (object) []);
+        self::assertSame(200, $published->getStatusCode(), (string) $published->getBody());
+        $sent = $this->core->requests[count($this->core->requests) - 1]['request'];
+        self::assertSame(['device-presets', 'studio.rme', $preset], [$sent['kind'], $sent['id'], $sent['document']], 'the document goes to the core as it is');
+        self::assertNotNull($this->row('device-presets', 'studio.rme'));
+
+        $listed = $this->request('GET', '/api/library/device-presets', $writer, null);
+        $version = (int) $this->db->value("SELECT id FROM entity_versions WHERE entity_key = 'device-preset:studio.rme' AND status = 'published'");
+        self::assertSame(['presets' => [['version' => $version, 'document' => $preset]]], self::json($listed));
+    }
+
+    /** #677: a rig preset saves as a draft without the core, publishes through it and lands in its table with its rig */
+    public function testARigPresetPublishesThroughTheCore(): void
+    {
+        $writer = $this->creator('writer@example.com');
+        $preset = ['id' => 'character.catpope.soft', 'rig' => 'character.catpope', 'name' => 'Soft', 'origin' => 'character.catpope.warm', 'values' => ['voice:voice.index' => 4.0]];
+        self::assertSame(200, $this->request('PUT', '/api/entities/rig-preset:character.catpope.soft', $writer, ['content' => $preset])->getStatusCode());
+        self::assertSame([], $this->core->requests, 'a draft is saved without the core');
+
+        $published = $this->request('POST', '/api/entities/rig-preset:character.catpope.soft/publish', $writer, (object) []);
+        self::assertSame(200, $published->getStatusCode(), (string) $published->getBody());
+        $sent = $this->core->requests[count($this->core->requests) - 1]['request'];
+        self::assertSame(['rig-presets', 'character.catpope.soft'], [$sent['kind'], $sent['id']], 'the document goes to the core');
+        self::assertNotNull($this->row('rig-presets', 'character.catpope.soft'));
+        self::assertSame('character.catpope', $this->db->value("SELECT rig FROM catalog_rig_presets WHERE id = 'character.catpope.soft'"));
     }
 
     public function testNotSetUpIsA503AndADraftStillSaves(): void

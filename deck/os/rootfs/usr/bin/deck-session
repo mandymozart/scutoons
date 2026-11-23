@@ -1,18 +1,16 @@
 #!/bin/bash
 # The kiosk session (deck-kiosk.service, as the user deck): cage runs this script again inside the compositor
 # ("inside"), which plays the deck's app – `kiosk` in /var/lib/deck/deck.toml:
-#   "stage" (the default) – deck-native, the native AV app (CYBERDECKS.md §8, #179); F12 in the stage starts the browser
-#                           on the conductor page ON TOP of the stage (DECK_BROWSER = "deck-session browser"; cage
-#                           shows the newest window): the stage keeps the logo up until the browser's window maps,
-#                           then pauses and mutes; closing the browser (Ctrl+Shift+W) shows the stage at once. A stage
-#                           that fails opens the browser alone.
-#   "browser"             – Chromium only, as before the stage (the conductor page)
-# `scene` = a scene TOML for the stage (empty = the built-in "AV madness"); `conductor` = the browser's page (empty =
-# the deck's own start page: the machine report, the relay status).
+#   "stage" (the default) – deck-native, the native AV app (CYBERDECKS.md §8, #179). A crash starts it again, never
+#                           the browser.
+#   "editor"              – the editor (below)
+# The browser opens only on purpose: the stage's menu OPEN CREATOR (exit 12) – Chromium on `browser_url` (empty = the
+# creator, "start" = the deck's own start page: the machine report, the relay status); closing it brings the stage back.
+# `scene` = a scene TOML for the stage (empty = the system scene idle).
 set -u
 
-STATE=/var/lib/deck
-export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+STATE=${DECK_STATE:-/var/lib/deck}
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export XDG_CONFIG_HOME="$STATE/home/.config"
 export XDG_CACHE_HOME="$STATE/home/.cache"
 export HOME="$STATE/home"
@@ -25,8 +23,9 @@ mkdir -p "$DECK_MODULE_CACHE"
 setting() { sed -n "s/^$1 *= *\"\([^\"]*\)\".*/\1/p" "$STATE/deck.toml" 2>/dev/null | head -1; }
 
 browser() {
-  local url; url=$(setting conductor)
-  if [ -z "$url" ]; then
+  local url; url=$(setting browser_url)
+  [ -z "$url" ] && url=https://creator.scutoons.com
+  if [ "$url" = start ]; then
     local page="$XDG_RUNTIME_DIR/deck-start.html" relay report nets pairing wss
     relay=$(curl -s -m 2 http://127.0.0.1:7700/status 2>/dev/null || echo '(not running)')
     report=$(sed 's/&/\&amp;/g; s/</\&lt;/g' "$STATE/machine.toml" 2>/dev/null || echo '(no machine.toml)')
@@ -45,24 +44,47 @@ d}" /usr/share/deck/start.html <<<"$report" >"$page"
     --user-data-dir="$XDG_CONFIG_HOME/chromium"
 }
 
+# a broken image without the stage: said on tty1 and in the journal, never the browser; it waits for an update to bring it
+missing() {
+  local say="no deck in this image (/usr/bin/deck) – nothing to play; an update brings it (journalctl -u deck-kiosk)"
+  echo "$say" >&2
+  { printf '\033[2J\033[H\n  SCUTOONS DECK\n\n  %s\n  tty2 is a shell (Ctrl+Alt+F2)\n' "$say" >/dev/tty; } 2>/dev/null
+}
+
 case "${1:-}" in
   inside) ;;
-  browser) browser; exit $? ;;              # the stage's F12 (DECK_BROWSER), inside cage already
-  # -s: VT switching stays on (Ctrl+Alt+F2 = the shell on tty2; cage blocks it without -s – X1, 2026-10-29)
-  *) exec cage -s -- "$0" inside ;;
+  *) if ! command -v deck >/dev/null; then
+       missing
+       until command -v deck >/dev/null; do sleep 30; done
+     fi
+     # -s: VT switching stays on (Ctrl+Alt+F2 = the shell on tty2; cage blocks it without -s – X1, 2026-10-29)
+     exec cage -s -- "$0" inside ;;
 esac
 
 mode=$(setting kiosk)
+case "${mode:-stage}" in
+  stage|editor) ;;
+  browser) echo "kiosk = \"browser\" is no mode any more – the stage plays; the browser opens from its menu (OPEN CREATOR)" >&2
+           mode=stage ;;
+  *) echo "kiosk = \"$mode\" is no mode (stage, editor) – the stage plays" >&2
+     mode=stage ;;
+esac
 # #560: "editor" – the editor (Show / Perform) as the kiosk app, so this deck can be the conductor: Perform, joining the
-# deck's `relay`, with the `show` setting (a file or show:<id>; empty = a new show). F9 swaps: the stage's F9 starts the
-# editor, the editor's F9 the stage again (exit code 11 from either; DECK_SWAP tells both they may). Quitting the editor
-# starts it again.
-export DECK_SWAP=1
+# deck's `relay`, with the `show` setting (a file or show:<id>; empty = a new show). F9 swaps (#609, deck-native
+# handoff.rs): the leaving app writes the session, the show and the scene to DECK_HANDOFF and exits 11, the other starts
+# with --handoff (the same file and fields as on Windows, where the app starts its sibling itself). A lean deck (no
+# deck-editor) and deck.toml's `editor = "locked"` keep the stage: the stage checks both before it exits. Quitting the
+# editor starts it again.
+export DECK_SWAP=1 DECK_HANDOFF="$XDG_RUNTIME_DIR/deck-handoff.toml"
+rm -f "$DECK_HANDOFF"
+# the hand-off's flag while its file is there (the app reads it once and removes it)
+handoff() { [ -f "$DECK_HANDOFF" ] && printf '%s\n' --handoff "$DECK_HANDOFF"; }
 editor() {
   local relay show; relay=$(setting relay); show=$(setting show)
-  deck-editor --fullscreen --workspace perform --tokens /usr/share/deck/editor/tokens.toml ${relay:+--relay "$relay"} ${show:+--show "$show"}
+  local h; mapfile -t h < <(handoff)
+  deck-editor --fullscreen --workspace show --tokens /usr/share/deck/editor/tokens.toml ${relay:+--relay "$relay"} ${show:+--show "$show"} "${h[@]}"
 }
-if [ "${mode:-stage}" = editor ] && command -v deck-editor >/dev/null; then
+if [ "$mode" = editor ] && command -v deck-editor >/dev/null; then
   trap 'exit 0' TERM HUP INT
   while :; do
     editor
@@ -71,28 +93,64 @@ if [ "${mode:-stage}" = editor ] && command -v deck-editor >/dev/null; then
     [ $rc = 0 ] || sleep 1
   done
 fi
-if [ "${mode:-stage}" = browser ] || ! command -v deck >/dev/null; then
-  browser
-  exit $?
-fi
+
+# a crash: the stage again after 1 s; the third within a minute waits 30 s first, so a stage that cannot start does not
+# spin (the journal says each one)
+crashes=()
+crashed() {
+  local now=$SECONDS t recent=()
+  for t in "${crashes[@]}"; do [ $((now - t)) -lt 60 ] && recent+=("$t"); done
+  crashes=("${recent[@]}" "$now")
+  if [ ${#crashes[@]} -ge 3 ]; then
+    echo "deck exited with $1 – ${#crashes[@]} crashes within a minute, the stage again in 30 s (journalctl -u deck-kiosk)" >&2
+    crashes=()
+    sleep 30
+  else
+    echo "deck exited with $1 – the stage again (journalctl -u deck-kiosk)" >&2
+    sleep 1
+  fi
+}
 
 scene=$(setting scene)
-export DECK_BROWSER="$0 browser"
+# #834: the audio on a core of its own – the last physical core (both its hyperthreads) for the stage's render thread and
+# PipeWire's data thread (the stage pins them, priority.rs), everything else of the stage on the other cores; deck.toml
+# `audio_cpus` = "off" or a list ("3,7") overrides; fewer than 4 CPUs: no split. The CPU wake-up latency is held at 0 µs
+# while the audio runs. Only here, on the deck image – a dev PC sets neither.
+audio_cpus=$(setting audio_cpus)
+if [ -z "$audio_cpus" ] && [ "$(nproc --all)" -ge 4 ]; then
+  audio_cpus=$(cat "/sys/devices/system/cpu/cpu$(( $(nproc --all) - 1 ))/topology/thread_siblings_list" 2>/dev/null)
+fi
+pin=()
+if [ -n "$audio_cpus" ] && [ "$audio_cpus" != off ]; then
+  declare -A take=()
+  IFS=, read -ra parts <<<"$audio_cpus"
+  for p in "${parts[@]}"; do
+    a=${p%-*} b=${p#*-}
+    for ((c = a; c <= b; c++)); do take[$c]=1; done
+  done
+  others=
+  for ((c = 0; c < $(nproc --all); c++)); do [ -z "${take[$c]:-}" ] && others+="${others:+,}$c"; done
+  if [ -n "$others" ]; then
+    export DECK_AUDIO_CPUS="$audio_cpus"
+    pin=(taskset -c "$others")
+  fi
+fi
+export DECK_CPU_DMA_LATENCY=0
 # the kiosk stops (deck-kiosk.service's ExecStop signals the whole group, #256): end here – the stage exits too, and
-# its exit code must not read as a crash that starts the browser
+# its exit code must not read as a crash
 trap 'exit 0' TERM HUP INT
 while :; do
-  deck --cache "$STATE/cache" ${scene:+--scene "$scene"}
+  mapfile -t h < <(handoff)
+  "${pin[@]}" deck --cache "$STATE/cache" ${scene:+--scene "$scene"} "${h[@]}"
   rc=$?
   case $rc in
     0) continue ;;                       # Ctrl+Q: the stage starts again
     75) echo "deck lost its display (cage went away) – the session ends, the kiosk restarts" >&2
-        exit 75 ;;                       # not the browser: its display is dead too (#257)
-    10) browser ;;                       # F12 of a stage without DECK_BROWSER: the conductor page, then back
-    11) if command -v deck-editor >/dev/null; then   # #560: F9 – the editor; its F9 comes back here
+        exit 75 ;;                       # its display is dead: nothing to start on (#257)
+    11) if command -v deck-editor >/dev/null; then   # F9 – the editor; its F9 comes back here
           while :; do editor; rc=$?; [ $rc = 11 ] && break; [ $rc = 0 ] || sleep 1; done
         fi ;;
-    *) echo "deck exited with $rc – the browser instead (journalctl -u deck-kiosk)" >&2
-       sleep 1; browser ;;
+    12) browser ;;                       # OPEN CREATOR – closing the browser brings the stage back, on the hand-off
+    *) crashed $rc ;;
   esac
 done

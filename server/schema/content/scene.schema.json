@@ -198,6 +198,21 @@
       ],
       "description": "One filler or several (a spawn zone's members)."
     },
+    "Form": {
+      "description": "how a member stands on the stage (a holder may choose it: `form = \"card\"` / `\"look\"`)",
+      "oneOf": [
+        {
+          "const": "look",
+          "description": "its 3D look: the being of its rig (#492)",
+          "type": "string"
+        },
+        {
+          "const": "card",
+          "description": "its 2D picture standing at its spot",
+          "type": "string"
+        }
+      ]
+    },
     "Holder": {
       "additionalProperties": false,
       "description": "One place on the stage (SCENE-PACKAGE §2, SCENES.md §9.3).",
@@ -226,6 +241,14 @@
             "null"
           ]
         },
+        "clip": {
+          "description": "character's idle – a name the file lacks is named at load (figure.rs `choose`) and the model plays its own",
+          "title": "817: the clip its member's 3D model plays, by name (its own model's `walk`, or the idle it adopted); none = its",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "enter": {
           "allOf": [
             {
@@ -244,6 +267,17 @@
             }
           ],
           "description": "a placeholder's filter – or `ref`"
+        },
+        "form": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Form"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "how its member stands (`card`: 2D, `look`: 3D) over what the stage gives (cast.rs `form`); none = the stage's"
         },
         "id": {
           "description": "its name in the document and in a use's `with` (`left`, `who`); not an address – a filled holder's address is its\nfiller's place (`scene:stage/character:catpope/…`), an empty one has none",
@@ -275,6 +309,13 @@
           },
           "type": "array"
         },
+        "preset": {
+          "description": "the rig preset (`rig-preset:<id>`) its rig plays on; `values` set single knobs over it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "preview": {
           "anyOf": [
             {
@@ -302,7 +343,7 @@
               "type": "null"
             }
           ],
-          "description": "the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`)"
+          "description": "the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`). Without a\nfiller and a `fill` it is a placed rig: the rig stands there as its body, like a 3D model – not replaceable from\noutside"
         },
         "spot": {
           "description": "the spot of the set where it stands and enters (`spot_left`); none = the scene's spot",
@@ -425,6 +466,14 @@
           "description": "mm on a full-frame sensor (perspective)",
           "format": "float",
           "type": "number"
+        },
+        "focus": {
+          "description": "metres from the eye to where it is sharp; none = at the aim",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
         },
         "projection": {
           "allOf": [
@@ -617,6 +666,9 @@
         "length": {
           "$ref": "#/definitions/Length"
         },
+        "repeat": {
+          "$ref": "#/definitions/Repeat"
+        },
         "rounds": {
           "description": "orbit, spiral",
           "format": "float",
@@ -637,6 +689,17 @@
             }
           ],
           "default": "now"
+        },
+        "take": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Take2"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "take: the recorded keys"
         },
         "then": {
           "description": "the move that follows when it ends (a chain)",
@@ -747,6 +810,16 @@
           "const": "shake",
           "description": "a handheld unrest on the way (`amount`)",
           "type": "string"
+        },
+        {
+          "const": "rack",
+          "description": "the frame stays, the focus shifts to the shot's (its `focus_on` subject, its lens's distance or its aim)",
+          "type": "string"
+        },
+        {
+          "const": "take",
+          "description": "a phone's recorded take (`take`): its eye and look on their times; it ends on its own shot",
+          "type": "string"
         }
       ]
     },
@@ -766,6 +839,28 @@
       ],
       "type": "object"
     },
+    "Phones": {
+      "additionalProperties": false,
+      "description": "Who may take a camera on a phone (LIVE-CAMERAS.md §4, §5): the one condition control's filter (any one fact; none:\nanyone with the code) and the time without a pose before it returns (none: only Leave, a take-over or the conductor).",
+      "properties": {
+        "for": {
+          "additionalProperties": true,
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "release_ms": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Projection": {
       "oneOf": [
         {
@@ -780,6 +875,15 @@
           "type": "string"
         }
       ]
+    },
+    "Repeat": {
+      "description": "What a move does once it arrived: stays, runs again from its start, or runs back and forth – until another move, a\ncut, a hand on the view or the row's end. A move in beats or bars repeats on the bar line.",
+      "enum": [
+        "once",
+        "loop",
+        "ping_pong"
+      ],
+      "type": "string"
     },
     "RigPin": {
       "additionalProperties": false,
@@ -836,6 +940,17 @@
             "$ref": "#/definitions/MoveDef"
           },
           "type": "array"
+        },
+        "phones": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Phones"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "a phone in a live session may take the primary camera (`scene:<id>`)"
         },
         "shot": {
           "description": "its shots; the first opens the scene",
@@ -917,6 +1032,13 @@
           "format": "float",
           "type": "number"
         },
+        "focus_on": {
+          "description": "what it keeps in focus by address, as `aim` names it: the focus follows it (its distance from the eye each frame)\nin place of the lens's `focus`",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "id": {
           "description": "a word: `scene:<id> > shot:<id>` picks it",
           "type": "string"
@@ -938,6 +1060,17 @@
             "projection": "perspective",
             "size": 4.0
           }
+        },
+        "phones": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Phones"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "a phone in a live session may take this shot as a camera of its own (`scene:<id> > shot:<id>`)"
         },
         "pitch": {
           "description": "degrees above the aim",
@@ -1080,6 +1213,55 @@
         }
       ]
     },
+    "Take2": {
+      "additionalProperties": false,
+      "description": "A recorded take: its keys in time, the first at 0, all in one unit; the last one's time is the move's length.",
+      "properties": {
+        "key": {
+          "items": {
+            "$ref": "#/definitions/TakeKey"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "key"
+      ],
+      "type": "object"
+    },
+    "TakeKey": {
+      "additionalProperties": false,
+      "description": "A key of a recorded take: where the eye is and where it looks – yaw and pitch in degrees as a shot's (the eye stands at\nthat turn and tilt from its aim) – and when, counted from the take's start.",
+      "properties": {
+        "at": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "pitch": {
+          "format": "float",
+          "type": "number"
+        },
+        "time": {
+          "$ref": "#/definitions/Length"
+        },
+        "yaw": {
+          "format": "float",
+          "type": "number"
+        }
+      },
+      "required": [
+        "at",
+        "yaw",
+        "pitch",
+        "time"
+      ],
+      "type": "object"
+    },
     "Track": {
       "additionalProperties": false,
       "description": "The trolley track: its first point is the start, its last the end.",
@@ -1098,7 +1280,7 @@
     },
     "TrackPoint": {
       "additionalProperties": false,
-      "description": "A point of the trolley track: where it is, and its Bézier handle (the way out of it; the way in is its mirror).",
+      "description": "A point of the trolley track: where it is, its Bézier handle (the way out of it; the way in is its mirror), and when a\nfly-through reaches it.",
       "properties": {
         "at": {
           "items": {
@@ -1108,6 +1290,17 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "ease": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Ease"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the ease of the way here from the point before; none = an even speed"
         },
         "handle": {
           "description": "metres from `at`; none = a smooth curve through the neighbours",
@@ -1121,6 +1314,17 @@
             "array",
             "null"
           ]
+        },
+        "time": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Length"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "when the fly-through arrives here, counted from its start (beats, bars or seconds); none = by the track's length\nbetween the points that have one (the end without one: the move's length). The start has none."
         }
       },
       "required": [

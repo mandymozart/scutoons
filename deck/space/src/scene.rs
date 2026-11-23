@@ -25,6 +25,11 @@ pub const TEST_PATTERN_SCENE: &str = include_str!("../../native/scenes/test-patt
 pub const STAGING_SCENE: &str = include_str!("../../native/scenes/staging.toml");
 
 /// the system scenes in the list's order (the first is the stage's default)
+/// the metronome's nodes (`Scene::with_metronome`) and its level
+pub const METRONOME: &str = "metronome";
+pub const METRONOME_OUT: &str = "metronome_out";
+pub const METRONOME_GAIN: f64 = 0.3;
+
 pub const BUILTIN: [&str; 4] = ["idle", "silent", "outlet", "test-pattern"];
 
 /// the source of a system scene by name (the deck's F5 list and `--scene`, the browser's `?scene=`, a cell's `scene:<name>`)
@@ -39,7 +44,7 @@ pub fn builtin(name: &str) -> Option<&'static str> {
 }
 
 /// The sandboxes by name (#427): the files of deck/native/scenes/sandbox/ – hardware and engine checks, then demos.
-pub const SANDBOX: [&str; 17] = [
+pub const SANDBOX: [&str; 21] = [
     "channel-walk",
     "cue-34",
     "surround-51",
@@ -55,8 +60,12 @@ pub const SANDBOX: [&str; 17] = [
     "catpope-analog",
     "module-walk",
     "module-analog",
+    "sound-light",
     "stage-duo",
     "stage-cards",
+    "crows-rave",
+    "cloud-light",
+    "bamboo-delay",
 ];
 
 /// What a bare scene name is (#427).
@@ -128,10 +137,18 @@ pub fn sandbox(name: &str) -> Option<&'static str> {
         // #406: they play compiled rig modules, so they need the `modules` build and the modules' wasm in `DECK_MODULES`
         "module-walk" => include_str!("../../native/scenes/sandbox/module-walk.toml"),
         "module-analog" => include_str!("../../native/scenes/sandbox/module-analog.toml"),
+        // drumseq, analog, env and stepseq – the `modules` build, as above
+        "sound-light" => include_str!("../../native/scenes/sandbox/sound-light.toml"),
         // #492: scene:stage resolved with two fillers – written by scene_resolve.rs's test, never by hand
         "stage-duo" => include_str!("../../native/scenes/sandbox/stage-duo.toml"),
         // #495: a 3D stage with a character's look and an item's card – written by scene_resolve.rs's test, never by hand
         "stage-cards" => include_str!("../../native/scenes/sandbox/stage-cards.toml"),
+        // #747: arp, analog, delay and reverb modules – the `modules` build
+        "crows-rave" => include_str!("../../native/scenes/sandbox/crows-rave.toml"),
+        // #780: the cloud, analog and mixer modules – the `modules` build; written by deck-native's cloud_light.rs test
+        "cloud-light" => include_str!("../../native/scenes/sandbox/cloud-light.toml"),
+        // #780: the bamboo, analog and delay modules – the `modules` build; written by deck-native's bamboo_forest.rs test
+        "bamboo-delay" => include_str!("../../native/scenes/sandbox/bamboo-delay.toml"),
         _ => return None,
     })
 }
@@ -203,15 +220,30 @@ pub fn look_id(prefix: &str) -> String {
     format!("{prefix}look")
 }
 
+/// What a holder chose for its member: its form (none = the stage's) and its model's clip by name (#817; none = its idle)
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Chosen<'a> {
+    pub form: Option<crate::cast::Form>,
+    pub clip: Option<&'a str>,
+}
+
 /// The `look` node of a member on a stage of several holders (#492, scene_resolve.rs; graph.rs `Kind::Look`): its params
 /// are the holder, who stands there (`who`: its place, `character:<id>` / `item:<id>` – cast.rs decides its form from it,
-/// #495), where it stands (`spot`, none = the scene's spot; `at`, metres from it) and its being's look (`being`, the
-/// character named for the head) – what the space draws there. Its inputs take its own rig's links to the being.
-pub fn look_node(prefix: &str, holder: &str, who: &crate::cast::Who, spot: Option<&str>, at: [f32; 3], look: BeingLook) -> NodeDef {
+/// #495), the holder's chosen form (`form`, none = the stage's), where it stands (`spot`, none = the scene's spot; `at`,
+/// metres from it) and its being's look (`being`, the character named for the head) – what the space draws there. Its
+/// inputs take its own rig's links to the being.
+pub fn look_node(prefix: &str, holder: &str, who: &crate::cast::Who, chosen: Chosen<'_>, spot: Option<&str>, at: [f32; 3], look: BeingLook) -> NodeDef {
+    let Chosen { form, clip } = chosen;
     let character = who.character();
     let mut params = toml::Table::new();
     params.insert("holder".into(), holder.into());
     params.insert("who".into(), who.place().into());
+    if let Some(f) = form {
+        params.insert("form".into(), f.word().into());
+    }
+    if let Some(c) = clip {
+        params.insert("clip".into(), c.into());
+    }
     if let Some(s) = spot {
         params.insert("spot".into(), s.into());
     }
@@ -232,6 +264,20 @@ pub fn look_node(prefix: &str, holder: &str, who: &crate::cast::Who, spot: Optio
     };
     params.insert("being".into(), toml::Value::Table(being));
     NodeDef { id: look_id(prefix), kind: "look".into(), params }
+}
+
+/// A look node's placed rig and body: `rig` – the subject of a placed rig (it stands there itself, cast.rs), `body` – its
+/// rig's model by CDN path, `height` – the body's in metres (none = its kind's card height).
+pub fn body_params(look: &mut NodeDef, placed: Option<&str>, body: Option<&crate::rig::body::Body>) {
+    if let Some(subject) = placed {
+        look.params.insert("rig".into(), subject.into());
+    }
+    if let Some(b) = body {
+        look.params.insert("body".into(), b.model.as_str().into());
+        if let Some(h) = b.height {
+            look.params.insert("height".into(), toml::Value::Float(f64::from(h)));
+        }
+    }
 }
 
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -378,6 +424,21 @@ impl Scene {
         (out, page.into_iter().map(|(n, _)| n).collect(), dropped.into_iter().map(|(l, _)| l).collect())
     }
 
+    /// The scene with the metronome (#585) when it sounds and has no click of its own: a `click` node on the tempo clock
+    /// into an outlet of its own group, `click` (`device_preset::CLICK`) – a bus of its own, on main's channels until the
+    /// deck's channel map routes it. It ticks only while the clock's click is on.
+    pub fn with_metronome(mut self) -> Scene {
+        let sounds = self.nodes.iter().any(|n| n.kind == "out" || n.kind == "audio_out");
+        if !sounds || self.nodes.iter().any(|n| n.kind == "click" || n.id == METRONOME || n.id == METRONOME_OUT) {
+            return self;
+        }
+        let node = |id: &str, kind: &str, params: &[(&str, toml::Value)]| NodeDef { id: id.into(), kind: kind.into(), params: params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect() };
+        self.nodes.push(node(METRONOME, "click", &[("gain", toml::Value::Float(METRONOME_GAIN))]));
+        self.nodes.push(node(METRONOME_OUT, "out", &[("group", toml::Value::String(crate::device_preset::CLICK.into()))]));
+        self.links.push(LinkDef { from: format!("{METRONOME}.out"), to: format!("{METRONOME_OUT}.in"), scale: 1.0, offset: 0.0, map: Vec::new() });
+        self
+    }
+
     /// The scene without its module nodes whose module is not registered (`modreg`: no wasm loaded) and the links that
     /// touch them: a module node plays only once its module is loaded
     pub fn loaded_part(&self) -> Scene {
@@ -415,6 +476,21 @@ pub fn set_file(sets: &Path, id: &str, quality: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sounding_scene_gets_the_metronome_once() {
+        let sounding = Scene::parse("[[node]]\nid=\"o\"\nkind=\"osc\"\n[[node]]\nid=\"out\"\nkind=\"out\"\n").unwrap();
+        let with = sounding.clone().with_metronome();
+        let kinds: Vec<(&str, &str)> = with.nodes.iter().map(|n| (n.id.as_str(), n.kind.as_str())).collect();
+        assert_eq!(&kinds[2..], [(METRONOME, "click"), (METRONOME_OUT, "out")]);
+        assert_eq!(with.nodes[3].params.get("group").and_then(|g| g.as_str()), Some(crate::device_preset::CLICK));
+        assert_eq!((with.links.last().unwrap().from.as_str(), with.links.last().unwrap().to.as_str()), ("metronome.out", "metronome_out.in"));
+        assert_eq!(with.clone().with_metronome(), with, "once");
+        let silent = Scene::parse("[[node]]\nid=\"o\"\nkind=\"osc\"\n").unwrap();
+        assert_eq!(silent.clone().with_metronome(), silent, "a scene that does not sound gets none");
+        let own = Scene::parse("[[node]]\nid=\"c\"\nkind=\"click\"\n[[node]]\nid=\"out\"\nkind=\"out\"\n").unwrap();
+        assert_eq!(own.clone().with_metronome(), own, "a scene with its own click keeps it");
+    }
 
     #[test]
     fn the_default_scene_parses() {

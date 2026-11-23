@@ -22,7 +22,7 @@ the default is `full` – the deck and the editor (its tokens and demos under `/
 `profiles.toml`; the deck's cargo features come from `deck-scene-features --profile profiles.toml <class>` over the scenes the
 image carries (deck/native/README.md "Scene-driven builds"). `DECK_PROFILE` works for `npm run deck:update` too.
 
-What `container/build.sh` does: installs archiso + rust (+ pipewire, clang for the stage) → `cargo build --release` for
+What `container/build.sh` does: installs archiso + rust (+ pipewire, clang for the stage; libva, mesa, libdrm for hardware video decoding) → `cargo build --release` for
 `relay`, `bridge`, `deck-check`, `deck` (crate `deck-native`, the class's features), `deck-link`, `deck-update` (+ `deck-editor` on full) → copies archiso's **releng** profile, removes its live-only bits (root autologin, reflector, the mirror chooser,
 networkd), overlays `profile/` (packages, pacman.conf, identity, airootfs) and `rootfs/` (the deck's units, scripts
 and config – the same tree the PKGBUILD installs), drops the binaries in as `deck-relay`, `deck-bridge`,
@@ -74,8 +74,7 @@ Under the logo (owner 2026-10-29, #179): the SCUTOONS logo in white on black fro
 `rootfs/usr/share/plymouth/themes/scutoons`, a quiet kernel line: `quiet splash loglevel=3 …`). deck-firstboot's
 steps show as messages under it; it steps aside only for a menu (the Wi-Fi menu when offline or asked for, a failing
 check's shell) and quits, keeping its last frame, right before cage starts (deck-kiosk.service); the stage's first
-frame is the logo again (deck/native: until the chapter and the music are loaded), and F12 keeps it up until the
-browser's window is there.
+frame is the logo again (deck/native: until the chapter and the music are loaded).
 
 1. `deck-firstboot.service` – persistence (`deck-persist`), the defaults into `/var/lib/deck` (`venue.toml`,
    `deck.toml`), the local relay starts.
@@ -93,11 +92,14 @@ browser's window is there.
 4. `deck-kiosk.service` – `cage` runs `deck-session` as the user `deck`, which plays `kiosk` from
    `/var/lib/deck/deck.toml`: **`stage`** (the default) = `deck-native` (deck/native/README.md) with `scene` (empty = the
    built-in idle scene – fireflies on black, no sound (#252); `scene = "madness"` = "AV madness": catpope 1's slices, captions and music + synths, the FFT drives the picture; its cache in
-   `/var/lib/deck/cache`); **F12** opens Chromium (as an `--app` window, DevTools / printing off by a managed policy, #268) on the page `conductor` names (empty = the deck's own start page: the
-   machine report, the relay's `/status`, the link to the conductor) on top of the stage, which shows the logo until
-   Chromium's window covers it, then pauses and mutes; closing Chromium (Ctrl+Shift+W) shows the stage at once. A
-   stage that fails opens Chromium alone.
-   `kiosk = "browser"` = Chromium only. `deck-bridge.service` joins the local relay with `/var/lib/deck/venue.toml`.
+   `/var/lib/deck/cache`); **F9** swaps to the editor and back (#609: the session, the show and
+   the scene travel in `DECK_HANDOFF`; a lean image has no editor and stays; `editor = "locked"` keeps a deck in a show
+   from dropping into the editor). The deck always plays natively (#641): a crash starts the stage again (1 s; the third
+   within a minute waits 30 s, each said in `journalctl -u deck-kiosk`), a missing `deck` is said on tty1, never the
+   browser. Chromium (an `--app` window, DevTools / printing off by a managed policy, #268) opens only from the stage's
+   menu **OPEN CREATOR**, on `browser_url` (empty = the creator, `start` = the deck's own start page: the machine report,
+   the relay's `/status`); closing it (Ctrl+W) brings the stage back on its session and scene. An old
+   `kiosk = "browser"` plays the stage (one journal line). `deck-bridge.service` joins the local relay with `/var/lib/deck/venue.toml`.
    The stage's relay: deck.toml's `relay`, empty = the hosted `wss://live.scutoons.com/live/CATH` (#199) – joined only
    when the scene joins a session (`deck-set --restart scene cathedral`) or an outlet is set, so a deck needs no typed
    address; `deck-set relay ws://<host>:7700/live/<code>` joins a venue's relay instead.
@@ -108,6 +110,12 @@ on the live stick (the cache lives on DECKDATA); the live image overrides mkinit
 the kernel and initramfs stay in the ISO (an installed deck gets the stock hook back). The user `deck`
 (uid 1000) is in audio, video, input, realtime, uucp; PipeWire runs at 48 kHz / quantum 128 with rtkit
 (`rootfs/etc/pipewire/pipewire.conf.d/10-deck-rt.conf`) under `user@1000` (linger) so the check can read it.
+**The audio on its own core** (#834): `deck-session` gives the stage's render thread and its PipeWire data thread the last
+physical core (`DECK_AUDIO_CPUS`, both hyperthreads; deck.toml `audio_cpus = "off"` or a list overrides) and starts the stage on
+the other cores (`taskset`); the client's data thread is realtime (`client.conf.d/10-deck-rt.conf`, rt.prio 83); the stage holds
+`/dev/cpu_dma_latency` at 0 µs while its audio runs (`DECK_CPU_DMA_LATENCY`, udev gives the group `realtime` the device);
+`deck-irq.service` puts the sound card's IRQ threads (snd / sof / xhci) at FIFO 90 and the GPU's at 40 on linux-rt, again
+when a card arrives (udev `61-deck-irq.rules`). Check on the deck: `ps -eLo tid,cls,rtprio,psr,comm | grep -e deck -e data -e irq/`.
 **The RME Fireface UCX II** (#285) needs its **class-compliant mode** (SETUP/REV → Options → Hardware/Diagnosis → CC
 Mode – it switches only with the USB cable unplugged); in its driver mode Linux sees no sound card. WirePlumber's
 default profile for it is UCM "HiFi": one loopback sink per output and the AES out as the default – switch it to **Pro
@@ -123,7 +131,7 @@ A deck touches SCUTOONS data only once a member approved it (CYBERDECKS.md §9).
    on DECKDATA; an installed deck: the root fs). A stick without persistence makes a new key each boot and asks again.
 2. **The code:** `deck-link once` asks scutoons.com and puts `pair this deck: code K7Q-42M · https://scutoons.com/account/decks?deck=K7Q42M`
    under the boot logo; the stage shows the code + a QR in its corner while the deck waits (scan it with the phone,
-   signed in, approve), the start page (F12) and `deck-link status` on tty2 say it too.
+   signed in, approve), the start page and `deck-link status` on tty2 say it too.
 3. **The daemon:** `deck-link.service` (`deck-link run`, root) keeps asking, then holds the deck's ~1 h token in
    `/run/deck-link/token` (2750 root:deck from tmpfiles.d, the token 0640 – root and the user `deck` read it), renews
    it, and after a revoke / expiry goes back to a new code by itself. The stage sends it to the API (scene-content, the
@@ -183,7 +191,9 @@ matches wins, when it is newer than `/usr/share/deck/build.json` (the image buil
 check, every tar entry checked against the manifest, files replaced by rename, `daemon-reload` when units changed,
 the services of the changed files restarted (link → relay → bridge → kiosk = the stage with its scene; the kiosk's
 tty1 is switched to the front first – cage only takes the screen there); a restarted unit that is not up within 2
-minutes, or not for 15 s without systemd restarting it, rolls the files back, and the timer never tries that build again. **Never during a
+minutes, or not for 15 s without systemd restarting it, rolls the files back, and the timer never tries that build again. A `--reboot` bundle is staged and the deck reboots
+instead (inhibitor locks ignored – the show check came first); a reboot refused or not begun within 30 s restarts the
+changed services as above (#787). **Never during a
 show:** a conductor on the deck's relay (`/status` `live`) holds the update back. A live stick keeps the applied bundle
 in `/var/lib/deck/update/current` (DECKDATA) and `deck-firstboot` puts it back after each boot.
 A file the previous bundle listed and the new one drops is removed from the deck (only under the allowed paths; its old

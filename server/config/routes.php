@@ -21,6 +21,7 @@ use Scutoons\Http\Controllers\AccessController;
 use Scutoons\Http\Controllers\AddressBookController;
 use Scutoons\Http\Controllers\ApiTokensController;
 use Scutoons\Http\Controllers\DecksController;
+use Scutoons\Http\Controllers\DeviceSessionController;
 use Scutoons\Http\Controllers\ScenesController;
 use Scutoons\Http\Controllers\ShowsController;
 use Scutoons\Http\Controllers\LiveProofController;
@@ -46,6 +47,7 @@ use Scutoons\Http\Controllers\Admin\SettingsController;
 use Scutoons\Http\Controllers\Admin\ServerLogController;
 use Scutoons\Http\Controllers\Admin\SystemController;
 use Scutoons\Http\Controllers\Admin\ReadingController;
+use Scutoons\Http\Controllers\Admin\MemberInvitesController;
 use Scutoons\Http\Controllers\Admin\UsersController;
 use Scutoons\Http\Controllers\Admin\VersionsController;
 use Scutoons\Http\Controllers\AuthController;
@@ -65,6 +67,8 @@ use Scutoons\Http\Controllers\InvitesController;
 use Scutoons\Http\Controllers\KeysController;
 use Scutoons\Http\Controllers\LibraryController;
 use Scutoons\Http\Controllers\Legacy\SignatureController;
+use Scutoons\Http\Controllers\CraftsController;
+use Scutoons\Http\Controllers\LayoutsController;
 use Scutoons\Http\Controllers\MeController;
 use Scutoons\Http\Controllers\NewsletterController;
 use Scutoons\Http\Controllers\CampaignGiftsController;
@@ -214,6 +218,17 @@ return static function (App $app): void {
 
     $app->get('/api/me', [MeController::class, 'get']);
     $app->put('/api/me', [MeController::class, 'put']);
+    // crafts: what the member does → the workspaces they start with (Domain\Crafts; not the catalog's crafting)
+    $app->get('/api/crafts', [CraftsController::class, 'list']);
+    $app->get('/api/me/crafts', [CraftsController::class, 'mine']);
+    $app->put('/api/me/crafts', [CraftsController::class, 'setMine']);
+    // saved workspace layouts: own rows only (Domain\Layouts)
+    $app->get('/api/me/layouts', [LayoutsController::class, 'mine']);
+    $app->put('/api/me/layouts/{workspace}', [LayoutsController::class, 'save']);
+    $app->delete('/api/me/layouts/{workspace}', [LayoutsController::class, 'delete']);
+    // the creator's resume state per device: own rows only (Domain\Layouts\DeviceSessions)
+    $app->get('/api/me/session', [DeviceSessionController::class, 'mine']);
+    $app->put('/api/me/session', [DeviceSessionController::class, 'save']);
     // the account's shipping address (#66 – physical newsletter gifts wait for it)
     $app->get('/api/me/shipping', [CampaignGiftsController::class, 'shipping']);
     $app->put('/api/me/shipping', [CampaignGiftsController::class, 'setShipping']);
@@ -226,10 +241,12 @@ return static function (App $app): void {
     // real sign-in; every member, readers included)
     // ── Live: show documents and session tokens, role `live` (#90, ShowsController) ──────────────────────
     $app->get('/api/shows', [ShowsController::class, 'index']);
+    $app->get('/api/shows/published', [ShowsController::class, 'published']);
     $app->get('/api/shows/{id}', [ShowsController::class, 'get']);
     $app->get('/api/shows/{id}/versions', [ShowsController::class, 'versions']);
     $app->put('/api/shows/{id}', [ShowsController::class, 'put']);
     $app->post('/api/shows/{id}/publish', [ShowsController::class, 'publish']);
+    $app->post('/api/shows/{id}/{action:revert|revert-to}', [ShowsController::class, 'revert']);
     $app->post('/api/live/sessions', [ShowsController::class, 'open']);
     // ── Deck scenes `scene:<id>` (#243, ScenesController): published ones public, drafts the content editors' ────────
     $app->get('/api/scenes', [ScenesController::class, 'index']);
@@ -238,6 +255,7 @@ return static function (App $app): void {
     $app->put('/api/scenes/{id}', [ScenesController::class, 'put']);
     $app->post('/api/scenes/{id}/publish', [ScenesController::class, 'publish']);
     $app->post('/api/scenes/{id}/restore', [ScenesController::class, 'restore']);
+    $app->post('/api/scenes/{id}/{action:revert|revert-to}', [ScenesController::class, 'revert']);
     // a client's signed facts for one live session – a member's account roles, an approved deck (#478, LiveProofController)
     $app->get('/api/live/proof', [LiveProofController::class, 'proof']);
 
@@ -254,6 +272,7 @@ return static function (App $app): void {
     // a show medium (live/<toon>/…, the vault) as a short signed link for an approved deck's own token (#470)
     $app->get('/api/decks/media', [DecksController::class, 'media']);
     // one toon's address book (#477, server/schema/api/address-book.schema.json): the team and paired decks, with an ETag
+    $app->get('/api/addresses', [AddressBookController::class, 'many']);
     $app->get('/api/addresses/{toon:[a-z0-9][a-z0-9-]{0,63}}', [AddressBookController::class, 'get']);
     // rig modules, Rust compiled to wasm (#281, agents/research/RIG-EDITING.md §4–7): published factory modules by id; the
     // compile is the creators' (the build service beside the relay)
@@ -310,10 +329,12 @@ return static function (App $app): void {
     // many documents at once (the world map's places / routes – agents/MAP-DOCUMENTS.md): one transaction each
     $app->post('/api/entities/batch', [EntitiesController::class, 'batch']);
     $app->post('/api/entities/publish', [EntitiesController::class, 'publishMany']);
+    $app->post('/api/entities/publish/plan', [EntitiesController::class, 'publishPlan']);
     $app->get('/api/entities/{key:[A-Za-z0-9:._-]+}', [EntitiesController::class, 'get']);
     $app->put('/api/entities/{key:[A-Za-z0-9:._-]+}', [EntitiesController::class, 'put']);
     $app->get('/api/entities/{key:[A-Za-z0-9:._-]+}/versions', [EntitiesController::class, 'versions']);
     $app->post('/api/entities/{key:[A-Za-z0-9:._-]+}/{action:publish|unpublish|restore}', [EntitiesController::class, 'action']);
+    $app->post('/api/entities/{key:[A-Za-z0-9:._-]+}/{action:revert|revert-to}', [EntitiesController::class, 'revert']);
     // where a catalog item is placed in every toon (item limits, BACKLOG 10.39) – role creator
     $app->get('/api/catalog/items/{id:[A-Za-z0-9_.-]{1,100}}/placements', [EntitiesController::class, 'itemPlacements']);
     $app->get('/api/catalog/docs/{kind:items|recipes|albums|products|editions|home-scenes|airlift-carriers|instruments|presets|rigs|modules}', [EntitiesController::class, 'catalogDocs']);
@@ -371,6 +392,7 @@ return static function (App $app): void {
     $app->get('/api/library/characters', [LibraryController::class, 'characters']);
     $app->get('/api/library/map', [LibraryController::class, 'map']);
     $app->get('/api/library/scene-content', [LibraryController::class, 'sceneContent']);
+    $app->get('/api/library/device-presets', [LibraryController::class, 'devicePresets']);
     $app->get('/api/events', [LibraryController::class, 'events']);
 
     // PUBLIC URLS (printed): legacy validation for old viewer builds, public key of the certificate signatures
@@ -546,6 +568,10 @@ return static function (App $app): void {
         $admin->delete('/users/{id}/characters/{character}', [UsersController::class, 'lockCharacter']);
         $admin->delete('/users/{id}/characters/{character}/looks/{persona}/{look}', [UsersController::class, 'lockLook']);
         $admin->get('/roles', [UsersController::class, 'roles']);
+        $admin->put('/users/{id}/crafts', [UsersController::class, 'setCrafts']);
+        $admin->get('/member-invites', [MemberInvitesController::class, 'list']);
+        $admin->post('/member-invites', [MemberInvitesController::class, 'create']);
+        $admin->delete('/member-invites/{id:[0-9a-f-]{36}}', [MemberInvitesController::class, 'delete']);
 
         $admin->get('/content', [AdminContentController::class, 'index']);
         // purge old document versions before a day (issue 154): dry run, then the delete with the dry run's counts

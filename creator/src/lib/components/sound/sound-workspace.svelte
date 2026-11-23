@@ -4,14 +4,15 @@
 	import { MediaQuery } from 'svelte/reactivity';
 	import { goto, beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Divider, Icon, askDialog, choiceDialog, confirmDialog, panelWidth } from '@scutoons/ui';
+	import { Divider, Icon, askDialog, choiceDialog, panelWidth } from '@scutoons/ui';
 	import { createDesignerApi, RigDesigner, setupRigDesigner, STARTER_FILES, type GraphWiring } from '@scutoons/rig-designer';
 	import { getSessionToken } from '@scutoons/api';
 	import type { EngineHost } from '@scutoons/engine-host';
 	import { API_URL } from '$lib/config.ts';
 	import { api, putDraft } from '$lib/api.ts';
 	import { usePageNav } from '$lib/nav.svelte.ts';
-	import { toast } from '$lib/toasts.ts';
+	import PagePublish from '$lib/components/shell/page-publish.svelte';
+	import { publishItem } from '$lib/editor/publish-tree.ts';
 	import { leaveGuard } from '$lib/editor/ask.ts';
 	import { editHref, selectedModule, type EditTarget } from '$lib/editor/edit-key.ts';
 	import { createModuleStore, moduleKey } from '$lib/editor/module-store.ts';
@@ -91,17 +92,11 @@
 	async function publish(): Promise<void> {
 		const id = designer.moduleId;
 		if (!id || !canPublish) return;
-		const ok = await confirmDialog({ title: m['creator.sound_publish'](), message: m['creator.sound_publish_confirm']({ id }), confirmLabel: m['creator.sound_publish']() });
-		if (!ok) return;
-		const r = await store.publish(id);
-		if (r.ok) toast(m['creator.sound_published']({ id }));
-		else toast(r.message, { type: 'error' });
+		await publishItem(moduleKey(id));
 	}
 	usePageNav({
 		fill: true,
-		rail: true,
-		extra: () => [{ href: editHref(target.key, { w: 'sound' }), label: `${m['creator.sound_title']()} · ${target.key}` }],
-		actions: topBar
+		extra: () => [{ href: editHref(target.key, { w: 'sound' }), label: `${m['creator.sound_title']()} · ${target.key}` }]
 	});
 
 	// ── the split: the deck on the right (remembered width, a Divider); below ~900 px they stack ──
@@ -114,10 +109,9 @@
 </script>
 
 {#snippet topBar()}
-	<button type="button" class="sc-round" disabled={!canPublish} onclick={publish} title={canPublish ? m['creator.sound_publish']() : m['creator.sound_publish_needs']()} aria-label={m['creator.sound_publish']()} data-testid="sound-publish">
-		<Icon name="upload-cloud" size="1rem" />
-	</button>
+	<button type="button" class:primary={canPublish} disabled={!canPublish} onclick={publish} title={canPublish ? m['creator.sound_publish']() : m['creator.sound_publish_needs']()} data-testid="sound-publish"><Icon name="upload-cloud" size="1rem" />{m['creator.sound_publish']()}</button>
 {/snippet}
+<PagePublish publish={topBar} />
 
 <div class="split" class:stacked={stacked.current} bind:this={splitEl} style:--deck-width={deckSize.css} data-testid="sound-workspace">
 	<section class="half designer-half" aria-label={m['creator.sound_designer']()}>
@@ -140,7 +134,7 @@
 	</section>
 	<section class="half deck-half" id="sound-deck" aria-label={m['creator.sound_deck']()}>
 		{#key target.key}
-			<DeckHalf character={'character' in target ? target.character : 'catpope'} bind:host bind:wiring />
+			<DeckHalf character={('character' in target && target.character) || 'catpope'} bind:host bind:wiring />
 		{/key}
 	</section>
 	{#if !stacked.current}
@@ -161,7 +155,7 @@
 		min-height: 0;
 	}
 	.designer-half {
-		border-right: var(--border-width-regular) solid var(--ink);
+		border-right: var(--border-width-regular) solid var(--tool-text);
 	}
 	.split.stacked {
 		grid-template-columns: minmax(0, 1fr);
@@ -172,6 +166,6 @@
 	}
 	.stacked .designer-half {
 		border-right: 0;
-		border-bottom: var(--border-width-regular) solid var(--ink);
+		border-bottom: var(--border-width-regular) solid var(--tool-text);
 	}
 </style>

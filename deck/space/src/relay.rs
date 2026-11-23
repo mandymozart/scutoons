@@ -29,11 +29,12 @@
 //! `script` runs scripted socket events through a `Client` – the outs every adapter's test compares against
 //! (shared/live-deck/test/fixtures/relay.json, the headless scenario `relay_join`).
 use crate::linked::{Choice, Driving, Place, Readers, Steer};
+use crate::live_cameras::{Held, Holders, Holding, Seat};
 use crate::rig::Stream;
 use protocol::lines::{line, Lines, DATAGRAM_MAX};
 use protocol::{
-    Assign, DeckEvent, DeckEvents, DeckGraph, DeckListen, DeckMidi, DeckQuality, DeckSynced, DeckValues, Empty, Envelope, HandPose, HandRecord, HandState, HandView, Hello,
-    LinkQuality, Loose, Message, Ping, Rename, Resume, Role, SceneSync, ShowRole, Snapshot, SyncState, Tempo, To, VoteCast, VoteOpen,
+    Assign, CameraFlash, CameraForce, CameraLeave, Cameras, DeckEvent, DeckEvents, DeckGraph, DeckListen, DeckMidi, DeckQuality, DeckSynced, DeckValues, Empty, Envelope, HandPose, HandRecord, HandState, HandView, Hello,
+    LinkQuality, LiveCamera, Loose, Message, Ping, Rename, Resume, Role, SceneSync, ShowRole, Snapshot, SyncState, Tempo, To, VoteCast, VoteOpen,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -189,11 +190,25 @@ pub struct Options {
     /// `PROOF_WAIT_MS` – a hello with the proof, not a guest's hello and a join again a moment later
     #[serde(default)]
     pub wait_proof: bool,
+    /// a reader phone's own secret for the live cameras, kept in its browser: a drop or a reload is the same holder
+    #[serde(default)]
+    pub key: Option<String>,
+    /// how long QUIC runs alone before a WebSocket is dialled beside it (`QUIC_HEAD_START_MS` when none). A test that must
+    /// see QUIC win the race gives it all the time it needs – a loaded machine's handshake is no fixed 250 ms
+    #[serde(default)]
+    pub quic_head_start_ms: Option<f64>,
+    /// how long a QUIC dial nothing else waits for may take (`QUIC_GIVE_UP_MS` when none)
+    #[serde(default)]
+    pub quic_give_up_ms: Option<f64>,
+    /// the group an address filter is tested against when it is not the group the client joined (a deck's space link
+    /// joins `decks`; a show's cell names its outlet's column)
+    #[serde(default)]
+    pub filter_group: Option<String>,
 }
 
 impl Options {
     pub fn new(relay: &str, role: Role, group: Option<&str>) -> Options {
-        Options { relay: relay.into(), role, group: group.map(String::from), nick: None, token: None, resume: false, messages: false, device: None, proof: None, wait_proof: false }
+        Options { relay: relay.into(), role, group: group.map(String::from), nick: None, token: None, resume: false, messages: false, device: None, proof: None, wait_proof: false, key: None, quic_head_start_ms: None, quic_give_up_ms: None, filter_group: None }
     }
 }
 
@@ -212,10 +227,13 @@ pub enum In {
     Pushed(SceneSync),
     /// #195: a deck's answer to it
     Synced { client: String, synced: DeckSynced },
-    /// #517: an address action (`address`, SHOW.md §8) for this deck's playing scene – the core's scene_play.rs reads it
-    Address { address: String, action: String },
+    /// #517: an address action (`address`, SHOW.md §8) for this deck's playing scene – the core's scene_play.rs reads it;
+    /// `beat`: the show clock's beat it plays on (a show cell's camera cut on its row's bar or phrase), none = now
+    Address { address: String, action: String, beat: Option<f64> },
     /// #517: a reader's story event (the VNEvent's JSON), there because this deck asked (`set_story`)
     Story(Loose),
+    /// a phone holding one of the session's live cameras (live_cameras.rs): the deck whose scene it is follows it
+    Held(Held),
 }
 
 /// where the link stands
@@ -293,6 +311,14 @@ pub enum Out {
     Driving(Driving),
     /// #552: a story question's result for the driving reader (linked.rs `Choice`): pick that option, or ignored and why
     Choice(Choice),
+    /// a phone's hold on a live camera changed (live_cameras.rs `Holding`: asked, holds, taken over – who has it)
+    Holding(Holding),
+    /// the session's cameras as the relay shows them to this client, with who holds each
+    Cameras(Vec<LiveCamera>),
+    /// the conductor flashed the camera this phone holds: what it now is
+    CameraFlash { camera: String, settings: Loose },
+    /// #478: fetch this client's proof with the person's sign-in (`Client::ask_proof`), the answer to `proof`
+    AskProof { url: String },
     /// every envelope as it came (`Options::messages`)
     Message(Envelope),
 }
@@ -507,10 +533,20 @@ pub struct Client {
     /// #478: the roles the relay says this client may take (with how many are in each), and whether the conductor locked it
     roles: Vec<ShowRole>,
     locked: bool,
+    /// whether a conductor is in the session, as the relay last said (None: not said yet)
+    conductor: Option<bool>,
     /// #478: the first dial waits for the proof's answer (`wait_proof`): until this ms (None: it does not wait); the answer
     /// came (`proof_answered`)
     proof_hold: Option<f64>,
     proof_heard: bool,
+    /// a reader phone's hold on a live camera; the cameras as last heard; a conductor's cameras, sent at every welcome
+    seat: Seat,
+    cameras: Vec<LiveCamera>,
+    camera_defs: Option<Vec<LiveCamera>>,
+    /// a deck's: who holds which camera, so a holder's stream is that camera's
+    holders: Holders,
+    /// #478: a phone that asks its own proof (`ask_proof`): the API and when to ask again
+    proof_ask: Option<(String, protocol::proof::Renew)>,
 }
 
 impl Client {
@@ -519,6 +555,7 @@ impl Client {
         let door = parse_quic(&o.relay).map(|(base, hash)| Quic::new(base, hash));
         // moving between the two sockets keeps the client: what it missed is replayed
         o.resume |= door.is_some();
+        let seat = Seat::new(o.key.as_deref().unwrap_or_default());
         Ok(Client {
             o,
             base,
@@ -561,8 +598,14 @@ impl Client {
             hands: Default::default(),
             roles: Vec::new(),
             locked: false,
+            conductor: None,
             proof_hold: None,
             proof_heard: false,
+            seat,
+            cameras: Vec::new(),
+            camera_defs: None,
+            holders: Holders::default(),
+            proof_ask: None,
         })
     }
 
@@ -603,6 +646,37 @@ impl Client {
         }
     }
 
+    /// #478: a page that has the person's sign-in (a reader's camera phone) asks the API at `api` for this client's proof
+    /// itself: `Out::AskProof` says when, `proof` takes the answer; the first hello waits for it. Call before `start`.
+    pub fn ask_proof(&mut self, api: &str) {
+        self.proof_ask = Some((api.trim().trim_end_matches('/').to_string(), protocol::proof::Renew::default()));
+        self.o.wait_proof = true;
+    }
+
+    /// #478: the API's answer to `Out::AskProof` at `now` (`status` 0: no answer)
+    pub fn proof(&mut self, now: f64, status: u16, body: &str) {
+        let Some((_, renew)) = self.proof_ask.as_mut() else { return };
+        let body = serde_json::from_str(body).unwrap_or(serde_json::Value::Null);
+        let answer = renew.answered(now / 1000.0, protocol::proof::read(status, &body));
+        self.proof_answered(answer);
+    }
+
+    /// #478: who is signed in changed: the proof is asked again at once
+    pub fn proof_again(&mut self, now: f64) {
+        if let Some((_, renew)) = self.proof_ask.as_mut() {
+            renew.again();
+        }
+        self.proof_due(now);
+    }
+
+    fn proof_due(&mut self, now: f64) {
+        let Some((api, renew)) = self.proof_ask.as_mut() else { return };
+        if renew.due(now / 1000.0) {
+            let url = protocol::proof::request(api, &self.code);
+            self.out.push(Out::AskProof { url });
+        }
+    }
+
     /// #478: what the Live page shows of this client's session (deck-ui live.rs)
     pub fn live(&self) -> deck_ui::live::Session {
         let offers = self.roles.iter().map(|r| deck_ui::live::Offer { id: r.id.clone(), label: r.label.clone().unwrap_or_else(|| r.id.clone()), here: r.here.unwrap_or(0) as u32 });
@@ -614,6 +688,7 @@ impl Client {
             role: self.o.group.clone(),
             name: self.o.nick.clone().unwrap_or_default(),
             locked: self.locked,
+            conductor: self.conductor,
         }
     }
 
@@ -723,6 +798,7 @@ impl Client {
         if self.phase != Phase::Idle {
             return;
         }
+        self.proof_due(now);
         if self.o.wait_proof && !self.proof_heard {
             // #478: the first hello waits for the proof's answer, not longer than PROOF_WAIT_MS
             self.proof_hold = Some(now + PROOF_WAIT_MS);
@@ -738,6 +814,8 @@ impl Client {
         self.joined = false;
         self.set_status(Status { state: State::Joining, client: None, why: None, wait: None });
         let path = self.path();
+        let head_start = self.o.quic_head_start_ms.unwrap_or(QUIC_HEAD_START_MS);
+        let give_up = self.o.quic_give_up_ms.unwrap_or(QUIC_GIVE_UP_MS);
         if let Some(q) = self.door.as_mut() {
             q.on_quic = false;
             q.step_up_at = None;
@@ -748,8 +826,8 @@ impl Client {
             if !q.fell {
                 q.quic = Sock::Dialing;
                 q.ws = Sock::Idle;
-                q.ws_at = Some(now + QUIC_HEAD_START_MS);
-                q.give_up_at = now + QUIC_GIVE_UP_MS;
+                q.ws_at = Some(now + head_start);
+                q.give_up_at = now + give_up;
                 self.out.push(Out::DialQuic { url: format!("{}{path}", q.base), hash: q.hash.clone() });
                 return;
             }
@@ -836,6 +914,15 @@ impl Client {
         self.tries = 0;
         self.last_ping = now;
         self.hello();
+    }
+
+    /// whether a filter takes this client by the facts it knows of itself: its group and its device. Account facts and an
+    /// approved deck come from the server's proof – the relay decides those, a deck can't prove them to itself, so they are
+    /// left out here (else a row address naming an account would miss every deck)
+    fn passes(&self, filter: Option<&protocol::Filter>) -> bool {
+        let Some(f) = filter else { return true };
+        let mine = protocol::Filter { group: f.group.clone(), device: f.device.clone(), account: None, approved: None };
+        protocol::filter::passes(Some(&mine), &protocol::filter::Facts { group: self.o.filter_group.as_deref().or(self.o.group.as_deref()), device: self.o.device.as_deref(), ..Default::default() })
     }
 
     fn hello(&mut self) {
@@ -944,6 +1031,7 @@ impl Client {
 
     /// Time passes: a due dial, the keepalive, a sync answer that waited.
     pub fn tick(&mut self, now: f64) {
+        self.proof_due(now);
         match self.phase {
             Phase::Waiting(at) if now >= at => self.dial(now),
             Phase::Dialing => {
@@ -1249,6 +1337,86 @@ impl Client {
         }
     }
 
+    /// the person said yes to `camera` (or Take it back): this phone holds it from the relay's answer on (the newest
+    /// claim wins). Sent now when joined, else at the welcome; taken again by itself after a drop or a reload while
+    /// nobody else claimed it. False: no reader, or it has no key.
+    pub fn camera_claim(&mut self, camera: &str) -> bool {
+        if self.o.role != Role::Reader || self.seat.key().is_empty() {
+            return false;
+        }
+        let claim = self.seat.claim(camera);
+        if self.joined {
+            self.send(Message::CameraClaim(claim));
+        }
+        self.tell_holding();
+        true
+    }
+
+    /// After a reload: the page held `camera` as the client `was` (its browser kept both) – taken again by itself at the
+    /// welcome while nobody else claimed it. False: no reader, or no key.
+    pub fn camera_resume(&mut self, camera: &str, was: &str) -> bool {
+        if self.o.role != Role::Reader || self.seat.key().is_empty() {
+            return false;
+        }
+        self.seat.resume(camera, was);
+        if self.joined {
+            if let Some(claim) = self.seat.welcome(&self.client) {
+                self.send(Message::CameraClaim(claim));
+            }
+        }
+        self.tell_holding();
+        true
+    }
+
+    /// Leave – the phone lets its camera go
+    pub fn camera_leave(&mut self) -> bool {
+        let Some(camera) = self.seat.leave() else { return false };
+        if self.joined {
+            self.send(Message::CameraLeave(CameraLeave { camera }));
+        }
+        self.tell_holding();
+        true
+    }
+
+    /// a deck (a musician, an output, a performer): a camera a phone holds may be its own to follow
+    fn looks(&self) -> bool {
+        matches!(self.o.role, Role::Musician | Role::Output | Role::Performer)
+    }
+
+    /// a phone's hold on a camera as its page shows it
+    pub fn holding(&self) -> Holding {
+        self.seat.now(&self.client)
+    }
+
+    /// the session's cameras as the relay last showed them to this client (with who holds each)
+    pub fn cameras(&self) -> &[LiveCamera] {
+        &self.cameras
+    }
+
+    /// a conductor's cameras – kept, sent again at every welcome
+    pub fn set_cameras(&mut self, cameras: Vec<LiveCamera>) {
+        self.camera_defs = Some(cameras.clone());
+        if self.joined {
+            self.send(Message::Cameras(Cameras { cameras }));
+        }
+    }
+
+    /// a conductor forces the phone `client` onto `camera` ('' frees what it holds) – only while joined
+    pub fn camera_force(&mut self, client: &str, camera: &str) -> bool {
+        self.joined && self.send(Message::CameraForce(CameraForce { client: client.to_string(), camera: camera.to_string(), r#where: None }))
+    }
+
+    /// a conductor flashes a camera's settings to the phone holding it – only while joined
+    pub fn camera_flash(&mut self, camera: &str, settings: Loose) -> bool {
+        self.joined && self.send(Message::CameraFlash(CameraFlash { camera: camera.to_string(), settings }))
+    }
+
+    fn tell_holding(&mut self) {
+        if let Some(h) = self.seat.change(&self.client) {
+            self.out.push(Out::Holding(h));
+        }
+    }
+
     /// #442: events for one subscriber's far world nodes (only while joined – stale events are dropped)
     pub fn events(&mut self, client: &str, events: Vec<DeckEvent>) -> bool {
         self.joined && !events.is_empty() && self.send_to(Message::DeckEvents(DeckEvents { events }), To { role: None, group: None, client: Some(client.to_string()) })
@@ -1394,6 +1562,9 @@ impl Client {
             Message::HandPose(pose) => {
                 if self.fresh_pose(&from, &pose) {
                     self.hand_heard(&from);
+                    if let Some(camera) = self.holders.of(&from).filter(|_| self.looks()) {
+                        self.out.push(Out::Deck(In::Held(Held::Pose { camera: camera.to_string(), pose: pose.clone() })));
+                    }
                     self.out.push(Out::HandPose { client: from, pose });
                 }
             }
@@ -1407,11 +1578,17 @@ impl Client {
             }
             Message::HandRecenter(_) => {
                 self.hand_heard(&from);
+                if let Some(camera) = self.holders.of(&from).filter(|_| self.looks()) {
+                    self.out.push(Out::Deck(In::Held(Held::Recenter { camera: camera.to_string() })));
+                }
                 self.out.push(Out::HandRecenter { client: from });
             }
             Message::HandView(v) => self.out.push(Out::HandView(v)),
             // #478: the roles it may take; a move (the conductor's or its own) is its group – a rejoin says it – and the lock
-            Message::Roles(r) => self.roles = r.roles,
+            Message::Roles(r) => {
+                self.roles = r.roles;
+                self.conductor = r.conductor.or(self.conductor);
+            }
             Message::Assign(a) if a.client == self.client => {
                 self.o.group = (!a.group.is_empty()).then_some(a.group);
                 self.locked = a.lock == Some(true);
@@ -1420,7 +1597,8 @@ impl Client {
             Message::DeckListen(l) => self.out.push(Out::Listen { client: from, addresses: l.addresses }),
             Message::DeckEvents(ev) => self.out.push(Out::Events { client: from, events: ev.events }),
             // #517: what the deck's playing scene takes – the core reads it (scene_play.rs), the link only passes it
-            Message::Address(a) => self.out.push(Out::Deck(In::Address { address: a.address, action: a.action })),
+            // the address tests its filter here (show address.rs `passes`): a cell's camera cut names its column's group
+            Message::Address(a) if self.passes(a.r#where.as_ref()) => self.out.push(Out::Deck(In::Address { address: a.address, action: a.action, beat: a.beat })),
             Message::Story(s) => {
                 // #527: the conductor keeps the last story heard (the relay passes only the driving reader's)
                 if conductor {
@@ -1433,6 +1611,21 @@ impl Client {
                 self.steer.heard(&self.client, d.driver);
                 self.tell_driving();
             }
+            // the cameras this client sees and who holds each – a phone's hold follows from it
+            Message::Cameras(c) => {
+                if self.o.role == Role::Reader {
+                    self.seat.heard(&self.client, c.cameras.clone());
+                    self.tell_holding();
+                }
+                if self.looks() {
+                    for h in self.holders.heard(&c.cameras) {
+                        self.out.push(Out::Deck(In::Held(h)));
+                    }
+                }
+                self.cameras.clone_from(&c.cameras);
+                self.out.push(Out::Cameras(c.cameras));
+            }
+            Message::CameraFlash(f) => self.out.push(Out::CameraFlash { camera: f.camera, settings: f.settings }),
             Message::DeckSynced(synced) if conductor => self.out.push(Out::Deck(In::Synced { client: from, synced })),
             Message::Presence(p) => {
                 // every client but the audience has a link in presence: a phone without one left
@@ -1470,6 +1663,10 @@ impl Client {
             Message::Say(_) => self.out.push(Out::Vote(e)),
             Message::Error(err) => {
                 self.out.push(Out::Vote(e));
+                if err.code == "camera" && self.o.role == Role::Reader {
+                    self.seat.refused(&err.message);
+                    self.tell_holding();
+                }
                 if err.code == "token" {
                     self.set_status(Status { state: State::Refused, client: None, why: Some(err.message), wait: None });
                     self.out.push(Out::Close {});
@@ -1540,6 +1737,14 @@ impl Client {
                 self.send(Message::ReaderDrive(protocol::ReaderDrive::default()));
             }
             self.tell_driving();
+            // a held camera is taken again by itself (a yes still waiting goes again)
+            if let Some(claim) = self.seat.welcome(&self.client) {
+                self.send(Message::CameraClaim(claim));
+            }
+            self.tell_holding();
+        }
+        if let Some(c) = self.camera_defs.clone() {
+            self.send(Message::Cameras(Cameras { cameras: c }));
         }
         if let Some(t) = snap.tempo {
             self.out.push(Out::Tempo { tempo: t, arrived: now });
@@ -2072,6 +2277,118 @@ mod tests {
         assert_eq!((last.kind.as_str(), last.characters.as_slice(), last.from.as_str()), ("joinScene", &["character:catpope".to_string()][..], "c4"));
     }
 
+    /// #478: a phone that asks its own proof says where, waits for the answer to dial, and its hello carries it
+    #[test]
+    fn a_phone_asks_its_proof_and_its_hello_carries_it() {
+        let mut c = Client::new(Options { key: Some("k".into()), ..Options::new(RELAY, Role::Reader, None) }).unwrap();
+        c.ask_proof("https://api.test/api/");
+        c.start(0.0);
+        let out = c.take();
+        let asked: Vec<&str> = out.iter().filter_map(|o| if let Out::AskProof { url } = o { Some(url.as_str()) } else { None }).collect();
+        assert_eq!(asked, [format!("https://api.test/api/live/proof?session={}", c.code())]);
+        assert!(!out.iter().any(|o| matches!(o, Out::Dial(_))), "the first dial waits for the proof");
+        c.proof(10.0, 200, r#"{"proof":"p.s","expires_in":3600}"#);
+        c.tick(11.0);
+        assert!(c.take().iter().any(|o| matches!(o, Out::Dial(_))));
+        c.opened(12.0);
+        let hello = c.take().into_iter().find_map(|o| if let Out::Send(t) = o { serde_json::from_str::<Value>(&t).ok() } else { None }).unwrap();
+        assert_eq!(hello["p"]["proof"], "p.s");
+        c.tick(1_900_000.0);
+        assert!(c.take().iter().any(|o| matches!(o, Out::AskProof { .. })), "asked again at half its life");
+    }
+
+    /// a deck's Live session says whether its conductor is in, as the relay last told it (roles without the word keep it)
+    #[test]
+    fn a_deck_knows_whether_its_conductor_is_in() {
+        let mut deck = Client::new(Options::new(RELAY, Role::Output, Some("left"))).unwrap();
+        deck.start(0.0);
+        deck.opened(1.0);
+        deck.text(2.0, &stamped(welcome("c2", json!({}))).to_string());
+        assert_eq!(deck.live().conductor, None, "not told yet");
+        deck.text(3.0, &stamped(json!({ "kind": "roles", "p": { "roles": [], "conductor": true } })).to_string());
+        assert_eq!(deck.live().conductor, Some(true));
+        deck.text(4.0, &stamped(json!({ "kind": "roles", "p": { "roles": [{ "id": "left" }] } })).to_string());
+        assert_eq!(deck.live().conductor, Some(true), "a roles word without it keeps it");
+        deck.text(5.0, &stamped(json!({ "kind": "roles", "p": { "roles": [], "conductor": false } })).to_string());
+        assert_eq!(deck.live().conductor, Some(false), "the conductor is gone");
+    }
+
+    /// a deck hears a camera's holder from the relay's list and that phone's stream as the camera's (`In::Held`); another
+    /// phone's pose is no camera's; a reader hears no held word
+    #[test]
+    fn a_deck_hears_the_phone_holding_a_camera() {
+        use crate::live_cameras::Held;
+        let held = |c: &mut Client| -> Vec<Held> { c.take().into_iter().filter_map(|o| if let Out::Deck(In::Held(h)) = o { Some(h) } else { None }).collect() };
+        let mut deck = Client::new(Options::new(RELAY, Role::Musician, Some(DECKS))).unwrap();
+        deck.start(0.0);
+        deck.opened(1.0);
+        deck.text(2.0, &stamped(welcome("c2", json!({}))).to_string());
+        deck.take();
+        deck.text(3.0, &stamped(json!({ "kind": "cameras", "p": { "cameras": [{ "id": "scene:duet", "holder": "c4" }] } })).to_string());
+        assert_eq!(held(&mut deck), [Held::Holder { camera: "scene:duet".into(), holder: Some("c4".into()) }]);
+        let pose = |from: &str, t: f64| stamped(json!({ "kind": "hand.pose", "from": from, "p": { "t": t, "p": [0.0, 1.5, 0.0], "q": [0.0, 0.0, 0.0, 1.0] } })).to_string();
+        deck.text(4.0, &pose("c4", 10.0));
+        deck.text(5.0, &pose("c9", 10.0));
+        deck.text(6.0, &stamped(json!({ "kind": "hand.recenter", "from": "c4", "p": {} })).to_string());
+        let h = held(&mut deck);
+        assert!(matches!(&h[..], [Held::Pose { camera, pose }, Held::Recenter { .. }] if camera == "scene:duet" && pose.t == 10.0), "{h:?}");
+        deck.text(7.0, &stamped(json!({ "kind": "cameras", "p": { "cameras": [{ "id": "scene:duet" }] } })).to_string());
+        assert_eq!(held(&mut deck), [Held::Holder { camera: "scene:duet".into(), holder: None }], "back to its owner");
+        let mut reader = Client::new(Options { key: Some("k".into()), ..Options::new(RELAY, Role::Reader, None) }).unwrap();
+        reader.start(0.0);
+        reader.opened(1.0);
+        reader.text(2.0, &stamped(welcome("c5", json!({}))).to_string());
+        reader.text(3.0, &stamped(json!({ "kind": "cameras", "p": { "cameras": [{ "id": "scene:duet", "holder": "c4" }] } })).to_string());
+        assert!(held(&mut reader).is_empty());
+    }
+
+    /// a reader phone holds a live camera from the relay's word; back from a drop it claims again by its key (a
+    /// resume), a newer claim takes it over; a refusal and a flash reach its page; a conductor's cameras go at each welcome
+    #[test]
+    fn a_reader_phone_holds_a_camera_and_takes_it_again_after_a_drop() {
+        use crate::live_cameras::Hold;
+        let claims = |c: &mut Client| -> Vec<Value> {
+            c.take().into_iter().filter_map(|o| if let Out::Send(t) = o { serde_json::from_str::<Value>(&t).ok() } else { None }).filter(|e| e["kind"] == "camera.claim").map(|e| e["p"].clone()).collect()
+        };
+        let holding = |c: &mut Client| c.take().into_iter().filter_map(|o| if let Out::Holding(h) = o { Some(h) } else { None }).next_back();
+        let mut no_key = Client::new(Options::new(RELAY, Role::Reader, None)).unwrap();
+        assert!(!no_key.camera_claim("scene:duet"), "without its key a phone cannot come back: no claim");
+        let mut c = Client::new(Options { key: Some("k1".into()), ..Options::new(RELAY, Role::Reader, None) }).unwrap();
+        assert!(c.camera_claim("scene:duet"), "asked before the welcome");
+        c.start(0.0);
+        c.opened(1.0);
+        c.text(2.0, &stamped(welcome("c4", json!({}))).to_string());
+        assert_eq!(claims(&mut c), [json!({ "camera": "scene:duet", "key": "k1" })], "the yes goes at the welcome");
+        c.text(3.0, &stamped(json!({ "kind": "cameras", "p": { "cameras": [{ "id": "scene:duet", "holder": "c4" }] } })).to_string());
+        assert_eq!(c.holding().hold, Hold::Held);
+        c.take();
+        // a drop: the new welcome claims again with resume, no question
+        c.closed(4.0, "gone");
+        c.tick(400.0);
+        c.opened(500.0);
+        c.text(600.0, &stamped(welcome("c9", json!({}))).to_string());
+        assert_eq!(claims(&mut c), [json!({ "camera": "scene:duet", "key": "k1", "resume": true })]);
+        c.text(7.0, &stamped(json!({ "kind": "cameras", "p": { "cameras": [{ "id": "scene:duet", "holder": "c4", "away": true }] } })).to_string());
+        assert_eq!(c.holding().hold, Hold::Held, "its old id: still its own");
+        c.text(8.0, &stamped(json!({ "kind": "cameras", "p": { "cameras": [{ "id": "scene:duet", "holder": "c5", "nick": "Ben" }] } })).to_string());
+        let h = holding(&mut c).unwrap();
+        assert_eq!((h.hold, h.other.as_deref()), (Hold::TakenOver, Some("Ben")), "the warning names who took it");
+        // the flash and a refusal
+        c.text(9.0, &stamped(json!({ "kind": "camera.flash", "p": { "camera": "scene:duet", "settings": { "label": "Duet" } } })).to_string());
+        assert!(c.take().iter().any(|o| matches!(o, Out::CameraFlash { camera, .. } if camera == "scene:duet")));
+        c.camera_claim("scene:crew");
+        c.text(10.0, &stamped(json!({ "kind": "error", "p": { "code": "camera", "message": "this camera is not open to you" } })).to_string());
+        assert_eq!(c.holding().refused.as_deref(), Some("this camera is not open to you"));
+        // a conductor's cameras go out at each welcome
+        let mut cond = Client::new(Options { token: Some("dev".into()), ..Options::new(RELAY, Role::Conductor, None) }).unwrap();
+        cond.set_cameras(vec![LiveCamera { id: "scene:duet".into(), label: None, r#for: None, release_ms: None, holder: None, nick: None, away: None }]);
+        cond.start(0.0);
+        cond.opened(1.0);
+        cond.text(2.0, &stamped(welcome("c1", json!({}))).to_string());
+        assert!(cond.take().iter().any(|o| matches!(o, Out::Send(t) if t.contains("\"cameras\""))));
+        assert!(cond.camera_force("c4", "scene:duet"));
+    }
+
     #[test]
     fn a_deck_joins_sends_its_being_and_a_keyframe_then_changes() {
         let t = turns("deck");
@@ -2133,6 +2450,38 @@ mod tests {
         assert_eq!(heard, ["vote.open", "say", "vote.tally", "vote.result", "say"]);
         assert_eq!(kinds(&t), ["hello", "vote.cast"], "a cast only into an open vote");
         assert_eq!(sent(&t)[1]["p"], json!({ "vote": "v1", "option": 1 }));
+    }
+
+    /// a show cell's camera cut names its column's group: the left deck takes it with its beat, the right one does not
+    #[test]
+    fn an_address_reaches_only_the_decks_its_filter_takes() {
+        let cut = json!({ "kind": "address", "p": { "id": "duo/1", "address": "scene:nave", "action": "shot:close", "where": { "group": "left" }, "beat": 8.0 } });
+        let heard = |group: &str| {
+            let join = json!({ "relay": RELAY, "role": "output", "group": group, "device": "native" });
+            let mut c = Client::new(serde_json::from_value(join).unwrap()).unwrap();
+            c.start(0.0);
+            let at = |c: &mut Client, s: f64, what: &str, with: Value| step(c, s * 1000.0, &st(s, what, with)).unwrap();
+            at(&mut c, 0.0, "open", Value::Null);
+            at(&mut c, 0.1, "message", welcome("c3", json!({})));
+            at(&mut c, 1.0, "message", cut.clone());
+            c.take().into_iter().filter_map(|o| if let Out::Deck(In::Address { action, beat, .. }) = o { Some((action, beat)) } else { None }).collect::<Vec<_>>()
+        };
+        assert_eq!(heard("left"), [("shot:close".to_string(), Some(8.0))]);
+        assert!(heard("right").is_empty(), "the right column's camera is left alone");
+    }
+
+    /// account and approval facts are the relay's to check (the server's proof): a deck doesn't drop an address for them
+    #[test]
+    fn an_address_naming_an_account_still_reaches_the_deck() {
+        let cut = json!({ "kind": "address", "p": { "id": "duo/2", "address": "scene:nave", "action": "shot:wide", "where": { "group": "left", "account": ["creator"], "approved": true } } });
+        let join = json!({ "relay": RELAY, "role": "output", "group": "left", "device": "native" });
+        let mut c = Client::new(serde_json::from_value(join).unwrap()).unwrap();
+        c.start(0.0);
+        let at = |c: &mut Client, s: f64, what: &str, with: Value| step(c, s * 1000.0, &st(s, what, with)).unwrap();
+        at(&mut c, 0.0, "open", Value::Null);
+        at(&mut c, 0.1, "message", welcome("c3", json!({})));
+        at(&mut c, 1.0, "message", cut);
+        assert!(c.take().into_iter().any(|o| matches!(o, Out::Deck(In::Address { .. }))), "the group fits; the account is the relay's to check");
     }
 
     /// #556: the ballot of a deck that hears the vote follows the relay client – the open vote, this deck's cast once

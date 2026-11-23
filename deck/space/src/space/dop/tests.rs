@@ -1,16 +1,16 @@
 use super::*;
-use crate::scene_camera::{Ease, Length, MoveDef, Track, TrackPoint, Turn};
+use crate::scene_camera::{Ease, Length, MoveDef, Repeat, Track, TrackPoint, Turn};
 
 fn shot(id: &str, target: [f32; 3], yaw: f32, pitch: f32, distance: f32, lens: Lens) -> ShotDef {
-    ShotDef { id: id.into(), label: Default::default(), target, yaw, pitch, distance, lens, aim: None }
+    ShotDef { id: id.into(), label: Default::default(), target, yaw, pitch, distance, lens, aim: None, focus_on: None, phones: None }
 }
 
 fn camera() -> SceneCamera {
     let track = Track {
         points: vec![
-            TrackPoint { at: [-4.0, 1.6, 3.0], handle: None },
-            TrackPoint { at: [0.0, 1.2, 0.5], handle: None },
-            TrackPoint { at: [4.0, 2.0, 2.0], handle: Some([1.0, 0.0, -1.0]) },
+            TrackPoint::at([-4.0, 1.6, 3.0]),
+            TrackPoint::at([0.0, 1.2, 0.5]),
+            TrackPoint { handle: Some([1.0, 0.0, -1.0]), ..TrackPoint::at([4.0, 2.0, 2.0]) },
         ],
     };
     SceneCamera {
@@ -90,7 +90,8 @@ fn spec(kind: MoveKind) -> MoveSpec {
 #[test]
 fn every_move_ends_exactly_on_its_shot_and_starts_where_the_camera_is() {
     let mut dop = Dop::new(None, camera());
-    for kind in MoveKind::ALL {
+    // a rack keeps its frame (a_rack_focus_keeps_the_frame_and_shifts_the_focus)
+    for kind in MoveKind::ALL.into_iter().filter(|k| *k != MoveKind::Rack) {
         for to in ["close", "iso", "wide"] {
             let frames = run(&mut dop, spec(kind), to, start());
             let end = dop.view(to).unwrap();
@@ -563,4 +564,266 @@ fn a_camera_word_before_its_scene_waits_for_it() {
     assert_eq!(s.viewing(), &Viewing::Shot("iso".into()), "taken as the scene arrived");
     s.set_camera(Some("scene:later"), Some(camera()));
     assert_eq!(s.viewing(), &Viewing::Primary, "once only");
+}
+
+/// a linear glide of `len` from the bar line at beat 0 to "close", repeating as `repeat`
+fn repeating(repeat: Repeat, len: Length) -> Dop {
+    let mut dop = Dop::new(Some("scene:nave".into()), camera());
+    let s = MoveSpec { length: len, ease: Ease::Linear, start: Start::Bar, repeat, ..MoveSpec::of(MoveKind::Glide) };
+    dop.play(vec![dop.cue(s, "close").unwrap()]);
+    assert!(dop.step(&at_beat(0.0), start(), &no_one).is_some(), "starts on the bar line at 0");
+    dop
+}
+
+fn dop_view(id: &str) -> View {
+    Dop::new(None, camera()).view(id).unwrap()
+}
+
+#[test]
+fn once_loop_and_ping_pong_on_the_beat_grid() {
+    let close = dop_view("close");
+    let at = |d: &mut Dop, beat: f64| d.step(&at_beat(beat), start(), &no_one).expect("a view");
+    // once: there after its bar, and stays
+    let mut once = repeating(Repeat::Once, Length::Bars(1.0));
+    assert!(at(&mut once, 4.0).gap(&close) < 1e-3);
+    assert!(!once.director.active(), "once: done");
+
+    // loop: from its start again on every bar line
+    let mut lp = repeating(Repeat::Loop, Length::Bars(1.0));
+    let mid = at(&mut lp, 2.0);
+    for bar in 1..6 {
+        let b = f64::from(bar) * 4.0;
+        assert!(at(&mut lp, b + 0.001).gap(&start()) < 0.05, "bar {bar}: back at its start");
+        assert!(at(&mut lp, b + 2.0).gap(&mid) < 1e-3, "bar {bar}: the same way again");
+        assert!(at(&mut lp, b + 3.999).gap(&close) < 0.05, "bar {bar}: there at its end");
+        assert!(lp.director.active(), "a loop runs on");
+    }
+
+    // ping-pong: there in the first bar, back in the second, there again in the third
+    let mut pp = repeating(Repeat::PingPong, Length::Bars(1.0));
+    assert!(at(&mut pp, 3.999).gap(&close) < 0.05);
+    assert!(at(&mut pp, 6.0).gap(&mid) < 1e-3, "halfway back");
+    assert!(at(&mut pp, 7.999).gap(&start()) < 0.05, "back at its start at bar 2's end");
+    assert!(at(&mut pp, 11.999).gap(&close) < 0.05, "there again");
+
+    // 3 beats in 4/4: each round waits for the bar line, holding where it arrived
+    let mut odd = repeating(Repeat::Loop, Length::Beats(3.0));
+    assert!(at(&mut odd, 3.5).gap(&close) < 1e-3, "holds the shot until the bar line");
+    assert!(at(&mut odd, 4.001).gap(&start()) < 0.05, "the repeat lands on the bar line");
+    assert!(at(&mut odd, 7.5).gap(&close) < 1e-3);
+    assert!(at(&mut odd, 8.001).gap(&start()) < 0.05);
+
+    // seconds: no bar line, the rounds follow each other at once
+    let mut secs = Dop::new(None, camera());
+    let s = MoveSpec { length: Length::Seconds(1.5), ease: Ease::Linear, repeat: Repeat::Loop, ..MoveSpec::of(MoveKind::Glide) };
+    secs.play(vec![secs.cue(s, "close").unwrap()]);
+    let idle_at = |d: &mut Dop, t: f64| d.step(&idle(t), start(), &no_one).expect("a view");
+    let first = idle_at(&mut secs, 0.0);
+    assert!(idle_at(&mut secs, 1.5001).gap(&first) < 0.05, "round two right after round one");
+
+    // another move ends a loop; a hand ends a ping-pong
+    lp.play(vec![lp.cut("wide").unwrap()]);
+    assert!(at(&mut lp, 30.0).gap(&dop_view("wide")) < 1e-3);
+    assert!(!lp.director.active());
+    pp.director.interrupt();
+    assert!(!pp.director.active(), "a hand stops a ping-pong");
+}
+
+#[test]
+fn a_fly_through_reaches_each_timed_point_on_its_bar() {
+    // the start view's eye on the track's start, the shot's eye on its end: the eye runs exactly on the track
+    let pts = [[-4.0, 1.6, 3.0], [0.0, 1.2, 0.5], [2.0, 1.4, 1.0], [4.0, 2.0, 2.0]];
+    let aim = Vec3::new(0.0, 1.0, 0.0);
+    let mut cam = camera();
+    let mut track = Track { points: pts.iter().map(|p| TrackPoint::at(*p)).collect() };
+    track.points[1].time = Some(Length::Bars(1.0));
+    track.points[2].time = Some(Length::Bars(3.0));
+    track.points[2].ease = Some(Ease::InOut);
+    track.points[3].time = Some(Length::Bars(4.0));
+    cam.track = Some(track);
+    cam.shots.push(View::from_eye(Vec3::from_array(pts[3]), aim, Lens::default()).shot("end"));
+    let mut dop = Dop::new(None, cam);
+    let from = View::from_eye(Vec3::from_array(pts[0]), aim, Lens::default());
+    let mut s = MoveSpec::of(MoveKind::Fly);
+    (s.length, s.start) = (Length::Bars(16.0), Start::Bar);
+    dop.play(vec![dop.cue(s, "end").unwrap()]);
+    assert_eq!(dop.step(&at_beat(2.5), from, &no_one), None, "waits for the bar line");
+    for (bar, p) in [(1.0, 0), (2.0, 1), (4.0, 2), (5.0, 3)] {
+        let v = dop.step(&at_beat(bar * 4.0), from, &no_one).unwrap();
+        assert!(v.eye().distance(Vec3::from_array(pts[p])) < 0.05, "point {} on bar {bar}: {:?}", p + 1, v.eye());
+    }
+    assert!(!dop.director.active(), "the end's time is its length, not the move's 16 bars");
+}
+
+#[test]
+fn a_camera_word_on_a_beat_waits_for_it() {
+    let mut dop = Dop::new(Some("scene:nave".into()), camera());
+    let wide = dop.view("wide").unwrap();
+    assert_eq!(dop.step(&at_beat(5.0), start(), &no_one), None);
+    assert!(matches!(dop.word_on("scene:nave", "shot:wide", Some(8.0)), Some(Ok(_))));
+    assert_eq!(dop.step(&at_beat(7.9), start(), &no_one), None, "nothing before its bar");
+    assert_eq!(dop.step(&at_beat(8.0), start(), &no_one), Some(wide), "the cut on its beat");
+    // a move playing goes on until the beat, then the cut replaces it
+    let mut dop = repeating(Repeat::Loop, Length::Bars(1.0));
+    dop.word_on("scene:nave", "shot:wide", Some(12.0)).unwrap().unwrap();
+    assert_ne!(dop.step(&at_beat(10.0), start(), &no_one), Some(wide), "the loop still runs");
+    assert_eq!(dop.step(&at_beat(12.0), start(), &no_one), Some(wide));
+}
+
+#[test]
+fn a_rack_focus_keeps_the_frame_and_shifts_the_focus() {
+    let mut cam = camera();
+    cam.shots[1].focus_on = Some("pope".into());
+    let mut dop = Dop::new(None, cam);
+    let from = View { lens: Lens { focus: Some(2.0), ..start().lens }, ..start() };
+    let pope = Vec3::new(0.4, 1.1, 0.3);
+    dop.play(vec![dop.cue(spec(MoveKind::Rack), "close").unwrap()]);
+    let mut frames = Vec::new();
+    let mut now = from;
+    for f in 0..=200 {
+        let Some(v) = dop.step(&idle(f64::from(f) / 60.0), now, &|h: &str| (h == "pope").then_some(pope)) else { break };
+        frames.push(v);
+        now = v;
+        if !dop.director.active() {
+            break;
+        }
+    }
+    let end = *frames.last().unwrap();
+    for v in &frames {
+        assert_eq!((v.target, v.yaw, v.pitch, v.distance, v.lens.focal), (from.target, from.yaw, from.pitch, from.distance, from.lens.focal), "the frame stays");
+    }
+    let want = from.eye().distance(pope);
+    assert!((end.focus() - want).abs() < 1e-4, "on the subject, measured from this eye: {} vs {want}", end.focus());
+    let sign = (want - 2.0).signum();
+    assert!(frames.windows(2).all(|w| (w[1].focus() - w[0].focus()) * sign >= -1e-5), "the focus travels one way");
+    assert_eq!((&dop.viewing, dop.focus_shot.as_deref()), (&Viewing::Free, Some("close")), "the frame is not the shot's, its focus holds");
+    assert_eq!(dop.focus_holder(), None, "free: the focus is the view's");
+}
+
+#[test]
+fn a_shot_s_subject_keeps_the_focus_as_it_moves() {
+    let mut cam = camera();
+    cam.shots[1].focus_on = Some("pope".into());
+    let mut dop = Dop::new(None, cam);
+    let mut s = spec(MoveKind::Follow);
+    s.length = Length::Seconds(0.5);
+    dop.play(vec![dop.cue(s, "close").unwrap()]);
+    let walk = |secs: f64| Vec3::new(secs as f32 * 0.5, 1.0, 0.0);
+    let mut v = start();
+    for f in 0..120 {
+        let secs = f64::from(f) / 60.0;
+        v = dop.step(&idle(secs), v, &move |h: &str| (h == "pope").then(|| walk(secs))).unwrap();
+        if secs > 0.6 {
+            assert!((v.focus() - v.eye().distance(walk(secs))).abs() < 1e-4, "the focus follows: {}", v.focus());
+        }
+    }
+    assert_eq!(dop.focus_holder().map(|s| s.id.as_str()), Some("close"));
+}
+
+#[test]
+fn a_move_s_focus_is_the_lens_s_else_the_aim_s() {
+    let mut cam = camera();
+    cam.shots[0].lens.focus = Some(9.0);
+    let mut dop = Dop::new(None, cam);
+    let wide = run(&mut dop, spec(MoveKind::Glide), "wide", start());
+    assert!((wide.last().unwrap().focus() - 9.0).abs() < 1e-4);
+    let close = run(&mut dop, spec(MoveKind::Glide), "close", *wide.last().unwrap());
+    let end = close.last().unwrap();
+    assert_eq!(end.lens.focus, None, "none: at the aim");
+    assert!(close.iter().all(|v| v.focus() <= 9.0 + 1e-4 && v.focus() >= end.distance - 1e-4), "it travels between them");
+    assert!(close.windows(2).all(|w| (w[1].focus() - w[0].focus()).abs() < 0.5), "no jump");
+}
+
+/// LIVE-CAMERAS.md §6: a phone holding a shot of this deck's scene steers the picture from that shot's view; another
+/// scene's camera is not its own; a move played meanwhile plays over the phone, then the phone goes on from where it ended
+/// ([delegated]); free again, the deck's own camera
+#[test]
+fn a_held_camera_steers_the_deck_and_a_move_plays_over_it() {
+    use crate::live_cameras::Held;
+    use crate::scene_document::SceneDocument;
+    use crate::scene_resolve::{core_rigs, no_sets, resolve};
+    use crate::space::portrait::Portraits;
+    use crate::space::values::Table;
+    use protocol::HandPose;
+    let mut cam = camera();
+    cam.moves.push(MoveDef { id: "push".into(), to: "wide".into(), spec: MoveSpec { length: Length::Seconds(0.5), ..MoveSpec::of(MoveKind::Glide) }, then: None });
+    let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
+    doc.recast(&["character:catpope".into()]);
+    doc.camera = Some(cam);
+    let scene = resolve(&doc, &Default::default(), true, &core_rigs, &no_sets).unwrap().scene;
+    let g = crate::graph::Graph::build(&scene).unwrap();
+    let mut s = crate::space::Space::new(&g, g.first(crate::graph::Kind::Space).unwrap(), &scene.being, std::path::Path::new("/nowhere"), Portraits::manual());
+    s.set_view(1280.0, 720.0);
+    s.set_camera(Some("scene:duet"), scene.camera.clone());
+    let mut ctl = Table::new(&g);
+    let mut t = 0.0;
+    let mut run = |s: &mut crate::space::Space, frames: usize| {
+        for _ in 0..frames {
+            t += 1.0 / 60.0;
+            s.update(1.0 / 60.0, t, &mut ctl, &crate::tempo::Now::default(), &|_, _| 0.0);
+        }
+    };
+    run(&mut s, 5);
+    let pose = |t: f64, p: [f64; 3]| HandPose { t, p: p.to_vec(), q: vec![0.0, 0.0, 0.0, 1.0] };
+    s.held(Held::Pose { camera: "scene:crypt".into(), pose: pose(1.0, [0.0, 0.0, 0.0]) });
+    assert_eq!(s.held_camera(), None, "another scene's camera");
+    s.held(Held::Holder { camera: "scene:duet > shot:close".into(), holder: Some("c4".into()) });
+    s.held(Held::Pose { camera: "scene:duet > shot:close".into(), pose: pose(1.0, [0.0, 0.0, 0.0]) });
+    run(&mut s, 30);
+    let close = View::of_shot(&camera().shots[1]);
+    assert!(s.camera.eye().distance(close.eye()) < 1e-3, "from the shot's view: {} vs {}", s.camera.eye(), close.eye());
+    s.held(Held::Pose { camera: "scene:duet".into(), pose: pose(2.0, [5.0, 0.0, 0.0]) });
+    run(&mut s, 30);
+    assert!(s.camera.eye().distance(close.eye()) < 1e-3, "one held camera at a time");
+    s.held(Held::Pose { camera: "scene:duet > shot:close".into(), pose: pose(2.0, [1.0, 0.0, 0.0]) });
+    run(&mut s, 30);
+    assert!((s.camera.eye().distance(close.eye()) - 1.0).abs() < 1e-3, "a metre stepped is a metre moved: {}", s.camera.eye());
+    assert!(s.camera_word("scene:duet", "move:push"));
+    run(&mut s, 60);
+    let wide = View::of_shot(&camera().shots[0]);
+    assert!(s.camera.eye().distance(wide.eye()) < 1e-2, "the move played over the phone to its end: {} vs {}", s.camera.eye(), wide.eye());
+    s.held(Held::Pose { camera: "scene:duet > shot:close".into(), pose: pose(3.0, [1.0, 0.0, 0.0]) });
+    run(&mut s, 30);
+    assert!(s.camera.eye().distance(wide.eye()) < 1e-2, "handed back: the phone goes on from there, nothing jumps: {}", s.camera.eye());
+    s.held(Held::Holder { camera: "scene:duet > shot:close".into(), holder: None });
+    assert!(s.held.is_none() && s.held_camera().is_none(), "free: the deck's own camera");
+}
+
+/// a phone's take (take.rs): it starts where the camera is, follows its keys on their times – in beats on the clock, so a
+/// faster tempo plays it faster – and ends exactly on its own end shot
+#[test]
+fn a_recorded_take_plays_its_keys_on_their_times_and_ends_on_its_shot() {
+    use crate::scene_camera::{Take, TakeKey};
+    let key = |x: f32, yaw: f32, t: f32| TakeKey { at: [x, 1.6, 4.0], yaw, pitch: 0.0, time: Length::Beats(t) };
+    let take = Take { keys: vec![key(-2.0, 0.0, 0.0), key(0.0, 10.0, 4.0), key(2.0, 30.0, 8.0)] };
+    let mut cam = camera();
+    let (s30, c30) = 30f32.to_radians().sin_cos();
+    cam.shots.push(shot("take1_end", [2.0 - 4.0 * s30, 1.6, 4.0 - 4.0 * c30], 30.0, 0.0, 4.0, Lens::focal(50.0)));
+    let spec = MoveSpec { length: Length::Beats(8.0), take: Some(take), ..MoveSpec::of(MoveKind::Take) };
+    let mut problems = Vec::new();
+    spec.problems("move take1", &mut problems);
+    assert!(problems.is_empty(), "{problems:?}");
+    let mut dop = Dop::new(None, cam);
+    let frames = run(&mut dop, spec.clone(), "take1_end", start());
+    let end = dop.view("take1_end").unwrap();
+    assert_eq!(*frames.last().unwrap(), end, "exactly its end shot");
+    assert!((frames.len() as f32 - 4.0 * 60.0).abs() <= 2.0, "8 beats at 120 bpm: 4 s, {} frames", frames.len());
+    assert!(frames[0].gap(&start()) < 0.05, "starts where the camera was");
+    let mid = frames[120];
+    assert!(mid.eye().distance(Vec3::new(0.0, 1.6, 4.0)) < 0.05 && (mid.yaw.to_degrees() - 10.0).abs() < 1.0, "on its middle key half way: {:?}", mid.eye());
+    let step = frames.windows(2).map(|w| w[0].gap(&w[1])).fold(0.0, f32::max);
+    assert!(step < 0.8, "nothing jumps: the most a frame moves is {step}");
+    // the clock twice as fast: half the time
+    dop.play(vec![dop.cue(spec, "take1_end").unwrap()]);
+    let fast = |f: u32| Clock { secs: f64::from(f) / 60.0, beat: f64::from(f) / 15.0, bpm: 240.0, per_bar: 4, running: true };
+    let mut now = start();
+    let mut n = 0;
+    while let Some(v) = dop.step(&fast(n), now, &no_one) {
+        now = v;
+        n += 1;
+        if !dop.director.active() || n > 1000 {
+            break;
+        }
+    }
+    assert!((n as f32 - 120.0).abs() <= 2.0, "8 beats at 240 bpm: {n} frames");
 }

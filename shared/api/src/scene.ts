@@ -58,16 +58,23 @@ export type Fill = {
 /** One filler or several (a spawn zone's members). */
 export type Fillers = string | string[];
 
+/** how a member stands on the stage (a holder may choose it: `form = "card"` / `"look"`) */
+export type Form = 'look' | 'card';
+
 /** One place on the stage (SCENE-PACKAGE §2, SCENES.md §9.3). */
 export type Holder = {
 	/** a spawn zone's arrangement of its members within the spot (required with `take: many`) */
 	arrange?: Arrange | null;
 	/** where it stands from its spot, metres (x across, y up, z deep): a member moved on the stage */
 	at?: [number, number, number] | null;
+	/** character's idle – a name the file lacks is named at load (figure.rs `choose`) and the model plays its own */
+	clip?: string | null;
 	/** `start` (the default): on stage when the scene starts; `join`: waits for the story (`joinScene`, SCENES.md §9.4) */
 	enter?: Enter;
 	/** a placeholder's filter – or `ref` */
 	fill?: Fill | null;
+	/** how its member stands (`card`: 2D, `look`: 3D) over what the stage gives (cast.rs `form`); none = the stage's */
+	form?: Form | null;
 	/** its name in the document and in a use's `with` (`left`, `who`); not an address – a filled holder's address is its filler's place (`scene:stage/character:catpope/…`), an empty one has none */
 	id: string;
 	/** a placeholder's name for people */
@@ -76,11 +83,13 @@ export type Holder = {
 	max?: number | null;
 	/** the modules on its member's slots (deck-catalog `slot`: an item's `motion`, on top of its spot) */
 	module?: Attach[];
+	/** the rig preset (`rig-preset:<id>`) its rig plays on; `values` set single knobs over it */
+	preset?: string | null;
 	/** fillers for the editor and the browser (a spawn zone may preview several) */
 	preview?: Fillers | null;
 	/** an authored filler (`character:catpope`, `item:incense`) – or `fill`, never both */
 	ref?: string | null;
-	/** the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`) */
+	/** the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`). Without a filler and a `fill` it is a placed rig: the rig stands there as its body, like a 3D model – not replaceable from outside */
 	rig?: RigPin | null;
 	/** the spot of the set where it stands and enters (`spot_left`); none = the scene's spot */
 	spot?: string | null;
@@ -98,7 +107,7 @@ export type Layer = {
 	anchor?: Anchor;
 	/** metres behind the camera's pivot; below 0 in front of it */
 	depth: number;
-	/** the picture's media path (a PNG with transparency); none = an empty place */
+	/** the picture's media path (a PNG with transparency, or a video – `background::is_video`); none = an empty place */
 	image?: string | null;
 };
 
@@ -113,6 +122,8 @@ export type Length = {
 export type Lens = {
 	/** mm on a full-frame sensor (perspective) */
 	focal?: number;
+	/** metres from the eye to where it is sharp; none = at the aim */
+	focus?: number | null;
 	projection?: Projection;
 	/** the view's height in metres (orthographic) */
 	size?: number;
@@ -166,11 +177,14 @@ export type MoveDef = {
 	id: string;
 	kind: MoveKind;
 	length: Length;
+	repeat?: Repeat;
 	/** orbit, spiral */
 	rounds?: number;
 	/** in */
 	side?: Side;
 	start?: Start;
+	/** take: the recorded keys */
+	take?: Take2 | null;
 	/** the move that follows when it ends (a chain) */
 	then?: string | null;
 	/** the shot it ends on */
@@ -178,7 +192,7 @@ export type MoveDef = {
 	turn?: Turn;
 };
 
-export type MoveKind = 'cut' | 'glide' | 'in' | 'fly' | 'crane_down' | 'crane_up' | 'spiral' | 'push' | 'pull' | 'orbit' | 'truck' | 'tilt' | 'zoom' | 'dolly_zoom' | 'whip' | 'follow' | 'shake';
+export type MoveKind = 'cut' | 'glide' | 'in' | 'fly' | 'crane_down' | 'crane_up' | 'spiral' | 'push' | 'pull' | 'orbit' | 'truck' | 'tilt' | 'zoom' | 'dolly_zoom' | 'whip' | 'follow' | 'shake' | 'rack' | 'take';
 
 export type NodeDef = {
 	id: string;
@@ -186,7 +200,16 @@ export type NodeDef = {
 	[key: string]: unknown;
 };
 
+/** Who may take a camera on a phone (LIVE-CAMERAS.md §4, §5): the one condition control's filter (any one fact; none: anyone with the code) and the time without a pose before it returns (none: only Leave, a take-over or the conductor). */
+export type Phones = {
+	for?: Record<string, unknown> | null;
+	release_ms?: number | null;
+};
+
 export type Projection = 'perspective' | 'orthographic';
+
+/** What a move does once it arrived: stays, runs again from its start, or runs back and forth – until another move, a cut, a hand on the view or the row's end. A move in beats or bars repeats on the bar line. */
+export type Repeat = 'once' | 'loop' | 'ping_pong';
 
 /** A rig by reference and the version it was wired against (SCENE-PACKAGE §2). */
 export type RigPin = {
@@ -205,6 +228,8 @@ export type SceneCamera = {
 	/** the modules on its slots (deck-catalog `slot`: `motion`, on top of its shots and moves) */
 	module?: Attach[];
 	move?: MoveDef[];
+	/** a phone in a live session may take the primary camera (`scene:<id>`) */
+	phones?: Phones | null;
 	/** its shots; the first opens the scene */
 	shot?: ShotDef[];
 	source?: Source;
@@ -227,10 +252,14 @@ export type ShotDef = {
 	aim?: string | null;
 	/** metres from the aim */
 	distance: number;
+	/** what it keeps in focus by address, as `aim` names it: the focus follows it (its distance from the eye each frame) in place of the lens's `focus` */
+	focus_on?: string | null;
 	/** a word: `scene:<id> > shot:<id>` picks it */
 	id: string;
 	label?: Record<string, string>;
 	lens?: Lens;
+	/** a phone in a live session may take this shot as a camera of its own (`scene:<id> > shot:<id>`) */
+	phones?: Phones | null;
 	/** degrees above the aim */
 	pitch: number;
 	/** where it aims (m, the set's space) */
@@ -266,16 +295,33 @@ export type Start = 'now' | 'bar';
 /** How many fillers a holder takes. */
 export type Take = 'one' | 'many';
 
+/** A recorded take: its keys in time, the first at 0, all in one unit; the last one's time is the move's length. */
+export type Take2 = {
+	key: TakeKey[];
+};
+
+/** A key of a recorded take: where the eye is and where it looks – yaw and pitch in degrees as a shot's (the eye stands at that turn and tilt from its aim) – and when, counted from the take's start. */
+export type TakeKey = {
+	at: [number, number, number];
+	pitch: number;
+	time: Length;
+	yaw: number;
+};
+
 /** The trolley track: its first point is the start, its last the end. */
 export type Track = {
 	point: TrackPoint[];
 };
 
-/** A point of the trolley track: where it is, and its Bézier handle (the way out of it; the way in is its mirror). */
+/** A point of the trolley track: where it is, its Bézier handle (the way out of it; the way in is its mirror), and when a fly-through reaches it. */
 export type TrackPoint = {
 	at: [number, number, number];
+	/** the ease of the way here from the point before; none = an even speed */
+	ease?: Ease | null;
 	/** metres from `at`; none = a smooth curve through the neighbours */
 	handle?: [number, number, number] | null;
+	/** when the fly-through arrives here, counted from its start (beats, bars or seconds); none = by the track's length between the points that have one (the end without one: the move's length). The start has none. */
+	time?: Length | null;
 };
 
 export type Turn = 'right' | 'left';

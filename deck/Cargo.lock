@@ -231,6 +231,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "arp-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -263,7 +270,7 @@ version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "826194e1612938c9be09b78b58323fbb2e326de3d491b4230186cf6e832d8ded"
 dependencies = [
- "bindgen",
+ "bindgen 0.72.1",
  "cc",
  "num-derive",
  "num-traits",
@@ -360,6 +367,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "bamboo-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -370,6 +384,26 @@ name = "base64ct"
 version = "1.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
+
+[[package]]
+name = "bindgen"
+version = "0.70.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f49d8fed880d473ea71efb9bf597651e77201bdd4893efe54c9e5d65ae04ce6f"
+dependencies = [
+ "bitflags 2.13.2",
+ "cexpr",
+ "clang-sys",
+ "itertools 0.13.0",
+ "log",
+ "prettyplease",
+ "proc-macro2",
+ "quote",
+ "regex",
+ "rustc-hash 1.1.0",
+ "shlex 1.3.0",
+ "syn 2.0.119",
+]
 
 [[package]]
 name = "bindgen"
@@ -613,6 +647,12 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "cfg_aliases"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd16c4719339c4530435d38e511904438d07cce7950afa3718a84ac36c10e89e"
+
+[[package]]
+name = "cfg_aliases"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
@@ -660,6 +700,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "052af7878466feccda12ba7a6a67d019d712f296809559b47c12c8cc196d3a9a"
 dependencies = [
  "error-code",
+]
+
+[[package]]
+name = "cloud-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
 ]
 
 [[package]]
@@ -733,6 +780,13 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
 name = "context-probe-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
+name = "convolver-module"
 version = "0.1.0"
 dependencies = [
  "deck-module",
@@ -817,7 +871,7 @@ version = "0.2.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9b4739a805a62757a83e5654fa3faabec0442666b263bb2287d5a8185bfd953"
 dependencies = [
- "bindgen",
+ "bindgen 0.72.1",
 ]
 
 [[package]]
@@ -1032,6 +1086,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "cros-codecs"
+version = "0.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "80f7441b4f31c17b6b6b7f57f6c202944aad11d0ab23739a9ff88d8d34dec621"
+dependencies = [
+ "anyhow",
+ "byteorder",
+ "crc32fast",
+ "cros-libva",
+ "drm",
+ "drm-fourcc",
+ "gbm",
+ "gbm-sys",
+ "log",
+ "nix 0.28.0",
+ "thiserror 1.0.69",
+ "zerocopy 0.8.63",
+]
+
+[[package]]
+name = "cros-libva"
+version = "0.0.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "902c9726e953b678595456bd38f95f31aaf1947c56dd9f4a2290f3f1eca4d228"
+dependencies = [
+ "bindgen 0.70.1",
+ "bitflags 2.13.2",
+ "log",
+ "pkg-config",
+ "regex",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1166,6 +1254,7 @@ dependencies = [
  "libm",
  "rustfft",
  "serde",
+ "serde_json",
  "toml 0.8.23",
 ]
 
@@ -1179,8 +1268,11 @@ dependencies = [
  "deck-catalog",
  "deck-core",
  "deck-engine",
+ "deck-events",
  "deck-kit",
  "deck-link",
+ "deck-media",
+ "deck-media-hw",
  "deck-native",
  "deck-outlet",
  "deck-show",
@@ -1237,6 +1329,7 @@ name = "deck-events"
 version = "0.1.0"
 dependencies = [
  "deck-core",
+ "deck-module",
  "libm",
  "protocol",
  "serde",
@@ -1248,12 +1341,20 @@ dependencies = [
 name = "deck-headless"
 version = "0.1.0"
 dependencies = [
+ "analog-module",
+ "arp-module",
+ "deck-catalog",
  "deck-core",
+ "deck-events",
+ "deck-module",
  "deck-show",
  "deck-space",
  "deck-ui",
+ "delay-module",
+ "drumseq-module",
  "live-core",
  "protocol",
+ "reverb-module",
  "serde",
  "serde_json",
  "toml 0.8.23",
@@ -1266,6 +1367,7 @@ version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "deck-catalog",
+ "deck-core",
  "egui",
  "font8x8",
  "serde",
@@ -1287,13 +1389,25 @@ dependencies = [
 name = "deck-media"
 version = "0.1.0"
 dependencies = [
+ "deck-catalog",
  "libc",
  "matroska-demuxer",
  "rav1d",
  "re_mp4",
  "snap",
  "symphonia",
+ "tracing",
  "wasmtime",
+]
+
+[[package]]
+name = "deck-media-hw"
+version = "0.1.0"
+dependencies = [
+ "cros-codecs",
+ "deck-media",
+ "tracing",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -1359,6 +1473,8 @@ dependencies = [
  "deck-engine",
  "deck-events",
  "deck-link",
+ "deck-media",
+ "deck-media-hw",
  "deck-module-host",
  "deck-outlet",
  "deck-outputs",
@@ -1379,7 +1495,6 @@ dependencies = [
  "rusty_link",
  "serde",
  "serde_json",
- "symphonia",
  "tokio",
  "toml 0.8.23",
  "toml_edit 0.22.27",
@@ -1447,7 +1562,9 @@ name = "deck-space"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
+ "analog-module",
  "anyhow",
+ "arp-module",
  "bytemuck",
  "deck-catalog",
  "deck-core",
@@ -1455,9 +1572,12 @@ dependencies = [
  "deck-kit",
  "deck-link",
  "deck-media",
+ "deck-media-hw",
  "deck-module",
  "deck-outlet",
  "deck-ui",
+ "delay-module",
+ "drumseq-module",
  "egui-wgpu",
  "font8x8",
  "glam",
@@ -1466,6 +1586,7 @@ dependencies = [
  "protocol",
  "qrcodegen",
  "resvg",
+ "reverb-module",
  "rqrr",
  "schemars",
  "serde",
@@ -1482,6 +1603,7 @@ dependencies = [
  "deck-core",
  "deck-kit",
  "protocol",
+ "serde",
  "serde_json",
 ]
 
@@ -1500,6 +1622,13 @@ dependencies = [
  "tempfile",
  "toml 0.8.23",
  "ureq",
+]
+
+[[package]]
+name = "delay-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
 ]
 
 [[package]]
@@ -1623,6 +1752,52 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
+name = "drm"
+version = "0.12.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98888c4bbd601524c11a7ed63f814b8825f420514f78e96f752c437ae9cbb5d1"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytemuck",
+ "drm-ffi",
+ "drm-fourcc",
+ "rustix 0.38.44",
+]
+
+[[package]]
+name = "drm-ffi"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "97c98727e48b7ccb4f4aea8cfe881e5b07f702d17b7875991881b41af7278d53"
+dependencies = [
+ "drm-sys",
+ "rustix 0.38.44",
+]
+
+[[package]]
+name = "drm-fourcc"
+version = "2.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0aafbcdb8afc29c1a7ee5fbe53b5d62f4565b35a042a662ca9fecd0b54dae6f4"
+
+[[package]]
+name = "drm-sys"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd39dde40b6e196c2e8763f23d119ddb1a8714534bf7d77fa97a65b0feda3986"
+dependencies = [
+ "libc",
+ "linux-raw-sys 0.6.5",
+]
+
+[[package]]
+name = "drumseq-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
 name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1741,6 +1916,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "env-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
 name = "epaint"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1843,6 +2025,13 @@ checksum = "5c287a33c7f0a620c38e641e7f60827713987b3c0f26e8ddc9462cc69cf75759"
 dependencies = [
  "cfg-if",
  "libc",
+]
+
+[[package]]
+name = "filter-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
 ]
 
 [[package]]
@@ -2009,6 +2198,28 @@ name = "g2poly"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "312d2295c7302019c395cfb90dacd00a82a2eabd700429bba9c7a3f38dbbe11b"
+
+[[package]]
+name = "gbm"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "45bf55ba6dd53ad0ac115046ff999c5324c283444ee6e0be82454c4e8eb2f36a"
+dependencies = [
+ "bitflags 2.13.2",
+ "drm",
+ "drm-fourcc",
+ "gbm-sys",
+ "libc",
+]
+
+[[package]]
+name = "gbm-sys"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9cc2f64de9fa707b5c6b2d2f10d7a7e49e845018a9f5685891eb40d3bab2538"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "generic-array"
@@ -2717,7 +2928,7 @@ version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b6e17bdaf63ed0d5e4144022624032b41fd9733112e8c74ac26fc9bf1291924"
 dependencies = [
- "bindgen",
+ "bindgen 0.72.1",
  "cc",
  "system-deps",
 ]
@@ -2743,6 +2954,12 @@ name = "linux-raw-sys"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab"
+
+[[package]]
+name = "linux-raw-sys"
+version = "0.6.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2a385b1be4e5c3e362ad2ffa73c392e53f031eaa5b7d648e64cd87f27f6063d7"
 
 [[package]]
 name = "linux-raw-sys"
@@ -2907,6 +3124,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "mixer-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
 name = "module-bench"
 version = "0.1.0"
 dependencies = [
@@ -2966,7 +3190,7 @@ dependencies = [
  "bit-set",
  "bitflags 2.13.2",
  "cfg-if",
- "cfg_aliases",
+ "cfg_aliases 0.2.2",
  "codespan-reporting",
  "half",
  "hashbrown 0.17.1",
@@ -3070,13 +3294,25 @@ dependencies = [
 
 [[package]]
 name = "nix"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab2156c4fce2f8df6c499cc1c763e4394b7482525bf2a9701c9d79d215f519e4"
+dependencies = [
+ "bitflags 2.13.2",
+ "cfg-if",
+ "cfg_aliases 0.1.1",
+ "libc",
+]
+
+[[package]]
+name = "nix"
 version = "0.31.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf20d2fde8ff38632c426f1165ed7436270b44f199fc55284c38276f9db47c3d"
 dependencies = [
  "bitflags 2.13.2",
  "cfg-if",
- "cfg_aliases",
+ "cfg_aliases 0.2.2",
  "libc",
 ]
 
@@ -3085,6 +3321,13 @@ name = "nohash-hasher"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2bf50223579dc7cdcfb3bfcacf7069ff68243f8c363f62ffa99cf000a6b9c451"
+
+[[package]]
+name = "noise-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
 
 [[package]]
 name = "nom"
@@ -3592,6 +3835,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "osc-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
 name = "owned_ttf_parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3725,7 +3975,7 @@ version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ce653f53e63e5b93853218092ee9a8906a5d082c92f3f1db26316955dd63ce0"
 dependencies = [
- "bindgen",
+ "bindgen 0.72.1",
  "libspa-sys",
  "system-deps",
 ]
@@ -3963,7 +4213,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4051e23e9185c255a7e33ef59cdbca87a22d359052eecd22fc6b901fb37d9d11"
 dependencies = [
  "bytes",
- "cfg_aliases",
+ "cfg_aliases 0.2.2",
  "pin-project-lite",
  "quinn-proto",
  "quinn-udp",
@@ -4004,7 +4254,7 @@ version = "0.5.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af66907df18639dcf4db56ca65490cabc4b27a97dbadd96f2926cca73298f016"
 dependencies = [
- "cfg_aliases",
+ "cfg_aliases 0.2.2",
  "libc",
  "once_cell",
  "socket2",
@@ -4323,6 +4573,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "reverb-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
 name = "rgb"
 version = "0.8.53"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4507,7 +4764,7 @@ version = "0.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4169045a50ee3c874ee11128b8f06a46947776b23e3ee5f4bca293b6f3bb6f07"
 dependencies = [
- "bindgen",
+ "bindgen 0.72.1",
  "cmake",
 ]
 
@@ -4518,6 +4775,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
+]
+
+[[package]]
+name = "sampler-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
 ]
 
 [[package]]
@@ -4583,22 +4847,44 @@ dependencies = [
 name = "scutoons-build"
 version = "0.1.0"
 dependencies = [
+ "analog-module",
  "anyhow",
+ "arp-module",
+ "bamboo-module",
  "base64",
+ "bob-module",
+ "cloud-module",
+ "convolver-module",
  "deck-catalog",
+ "deck-core",
  "deck-module",
  "deck-module-host",
  "deck-show",
  "deck-space",
+ "delay-module",
+ "dolly-module",
+ "drumseq-module",
+ "env-module",
+ "filter-module",
+ "fixture-module",
  "libc",
+ "mixer-module",
+ "noise-module",
+ "osc-module",
  "proc-macro2",
+ "reverb-module",
+ "sampler-module",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "stepseq-module",
  "tempfile",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "transpose-module",
+ "vca-module",
+ "walk-module",
 ]
 
 [[package]]
@@ -4925,9 +5211,11 @@ name = "space-web"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "deck-catalog",
  "deck-core",
  "deck-engine",
  "deck-link",
+ "deck-media",
  "deck-outlet",
  "deck-show",
  "deck-space",
@@ -5075,6 +5363,7 @@ dependencies = [
  "symphonia-core",
  "symphonia-format-isomp4",
  "symphonia-format-mkv",
+ "symphonia-format-ogg",
  "symphonia-format-riff",
  "symphonia-metadata",
 ]
@@ -5168,6 +5457,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "122d786d2c43a49beb6f397551b4a050d8229eaa54c7ddf9ee4b98899b8742d0"
 dependencies = [
  "lazy_static",
+ "log",
+ "symphonia-core",
+ "symphonia-metadata",
+ "symphonia-utils-xiph",
+]
+
+[[package]]
+name = "symphonia-format-ogg"
+version = "0.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b4955c67c1ed3aa8ae8428d04ca8397fbef6a19b2b051e73b5da8b1435639cb"
+dependencies = [
  "log",
  "symphonia-core",
  "symphonia-metadata",
@@ -5644,6 +5945,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "transpose-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
+
+[[package]]
 name = "ttf-parser"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5801,6 +6109,13 @@ name = "valuable"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
+
+[[package]]
+name = "vca-module"
+version = "0.1.0"
+dependencies = [
+ "deck-module",
+]
 
 [[package]]
 name = "vec_map"
@@ -6401,7 +6716,7 @@ dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
  "cfg-if",
- "cfg_aliases",
+ "cfg_aliases 0.2.2",
  "document-features",
  "hashbrown 0.17.1",
  "js-sys",
@@ -6432,7 +6747,7 @@ dependencies = [
  "bit-vec",
  "bitflags 2.13.2",
  "bytemuck",
- "cfg_aliases",
+ "cfg_aliases 0.2.2",
  "document-features",
  "hashbrown 0.17.1",
  "indexmap",
@@ -6506,7 +6821,7 @@ dependencies = [
  "block2 0.6.2",
  "bytemuck",
  "cfg-if",
- "cfg_aliases",
+ "cfg_aliases 0.2.2",
  "glow",
  "glutin_wgl_sys",
  "gpu-allocator",
@@ -7010,7 +7325,7 @@ dependencies = [
  "block2 0.5.1",
  "bytemuck",
  "calloop",
- "cfg_aliases",
+ "cfg_aliases 0.2.2",
  "concurrent-queue",
  "core-foundation 0.9.4",
  "core-graphics",

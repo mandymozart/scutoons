@@ -25,6 +25,8 @@ export {
 	type ContentVersion,
 	type WrappedContent,
 	type ContentIndexEntity,
+	type PartialPublish,
+	type PublishDependency,
 	type ContentEntityWithContent,
 	type BatchSave,
 	type ContentReview,
@@ -35,7 +37,10 @@ export {
 	catalogDocKey,
 	needsReview
 } from './content.ts';
-export { createLibraryApi, type LibraryApi, type LibraryApiOptions, type LibraryOptions } from './library.ts';
+export { createAssetLibrary, createLibraryApi, type AssetLibrary, type AssetLibraryPage, type LibraryApi, type LibraryApiOptions, type LibraryOptions } from './library.ts';
+export { createCraftsApi, craftName, type Craft, type CraftsApi, type MemberCraft, type MemberCrafts, type MemberInvite } from './crafts.ts';
+export { createLayoutsApi, type CraftLayout, type LayoutsApi, type MemberLayouts, type SavedLayout } from './layouts.ts';
+export { createDeviceSessionApi, type DeviceSession, type DeviceSessionApi, type MemberSession } from './device-session.ts';
 export { createProductsApi, type ProductsApi, type Stockist, type StockistList } from './products.ts';
 export {
 	EVENT_NAMES,
@@ -188,6 +193,7 @@ export {
 	type AssetDetail,
 	type AssetJob,
 	type AssetKind,
+	type AssetSkeleton,
 	type AssetList,
 	type AssetLookup,
 	type AssetMissing,
@@ -226,3 +232,4 @@ export type { AddressBook, AddressEntry, AddressKind, LocaleText as AddressLabel
 export { SCENE_FORMAT, type SceneDocument, type SceneUse } from './scene.ts';
 // the scenes' own route (`/api/scenes`, #490): list, drafts, versions, save, publish, restore
 export { createScenesApi, isSceneKey, sceneFacts, sceneMatches, sceneState, type HolderFacts, type SceneFacts, type SceneListEntry, type SceneState, type SceneWhere, type ScenesApi } from './scenes.ts';
+export { createHistory, savedOf, type History, type KeyHistory, type RevertPlan } from './history.ts';

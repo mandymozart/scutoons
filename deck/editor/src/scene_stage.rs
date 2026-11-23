@@ -24,6 +24,8 @@ pub enum Mark {
     /// a point of the trolley track, and the selected point's Bézier handle
     TrackPoint(usize),
     Handle(usize),
+    /// the selected shot's focus marker
+    Focus(usize),
 }
 
 impl Mark {
@@ -33,7 +35,7 @@ impl Mark {
             Mark::Slot(s) => Some(Part::Slot(s)),
             Mark::Video(v) => Some(Part::Video(v)),
             Mark::Layer(l) => Some(Part::Layer(l)),
-            Mark::Shot(_) | Mark::TrackPoint(_) | Mark::Handle(_) => None,
+            Mark::Shot(_) | Mark::TrackPoint(_) | Mark::Handle(_) | Mark::Focus(_) => None,
         }
     }
 }
@@ -57,6 +59,7 @@ fn caption(d: &mut DrawList, t: &Tokens, (x, y): (f32, f32), name: &str, words: 
 /// `carry` = where a carried card is: a slot under it lights up. Where each landed goes into `view.marks`.
 pub fn draw(d: &mut DrawList, t: &Tokens, view: &mut SceneView, space: &Space, area: Rect, scale: f32, carry: Option<(f32, f32)>) {
     view.marks.clear();
+    view.poster_rects.clear();
     if view.inside.is_some() {
         return;
     }
@@ -168,6 +171,34 @@ fn camera(d: &mut DrawList, t: &Tokens, view: &mut SceneView, space: &Space, are
             }
         }
     }
+    // the selected shot's focus: a marker where it is sharp – on its subject, or along its line of sight – dragged along
+    // that line, or let go on a subject to follow it
+    if let Some((i, s)) = view.dop.shot.and_then(|i| cam.shots.get(i).map(|s| (i, s))) {
+        if let (Some(p), Some(v)) = (space.shot_focus_point(&s.id), space.shot_view(&s.id)) {
+            if let Some((x, y)) = px(p) {
+                let color = t.color.bright;
+                if let Some(e) = px(v.eye()) {
+                    let n = 24;
+                    for k in (0..n).step_by(2) {
+                        let at = |u: f32| (e.0 + (x - e.0) * u, e.1 + (y - e.1) * u);
+                        d.segment(at(k as f32 / n as f32), at((k + 1) as f32 / n as f32), 1.0, alpha(color, 0.55));
+                    }
+                }
+                let r = 9.0;
+                let pts = [(x, y - r), (x + r, y), (x, y + r), (x - r, y)];
+                for k in 0..4 {
+                    d.segment(pts[k], pts[(k + 1) % 4], 1.5, color);
+                }
+                d.disc(x, y, 2.5, color);
+                let words = match s.focus_on.as_deref() {
+                    Some(on) => format!("on {on}"),
+                    None => format!("{} m", crate::number(v.eye().distance(p))),
+                };
+                caption(d, t, (x, y + r + 4.0), "FOCUS", &words, color);
+                view.marks.push((Rect { x: x - 14.0, y: y - 14.0, w: 28.0, h: 28.0 }, Mark::Focus(i)));
+            }
+        }
+    }
     for (i, s) in cam.shots.iter().enumerate() {
         let v = space.shot_view(&s.id).unwrap_or_else(|| deck_space::space::dop::View::of_shot(s));
         let Some((x, y)) = px(v.eye()) else { continue };
@@ -257,12 +288,21 @@ fn videos(d: &mut DrawList, t: &Tokens, view: &mut SceneView, area: Rect) {
         let plays = view.edit.plays_at(v);
         let line = if sel { t.color.accent } else { alpha(t.color.bright, 0.6) };
         let r = Rect { x, y, w, h };
-        // TODO(#326): the node's poster once the deck decodes video; until then the placeholder says so
-        d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, alpha(t.color.surface, 0.85));
-        controls::dashed(d, r, DASH, if sel { 2.0 } else { 1.25 }, line);
-        let icon = t.size.row;
-        d.icon(r.x + (r.w - icon) * 0.5, r.y + (r.h - icon) * 0.5 - t.size.small, icon, "video", line);
         let pad = t.size.pad;
+        // a `video` node's live frame (posters.rs) under its lines, a quiet band behind them; else the placeholder says why
+        let poster = view.posters.iter().find(|(n, _)| *n == v).map(|(_, why)| why.as_deref());
+        if poster == Some(None) {
+            view.poster_rects.push((r, v));
+            let band = t.size.small * 1.3 * 2.0 + pad * 1.5;
+            d.round_rect(r.x, r.y, r.w, t.size.font + pad * 1.5, t.size.radius, alpha(t.color.surface, 0.6));
+            d.round_rect(r.x, r.y + r.h - band, r.w, band, t.size.radius, alpha(t.color.surface, 0.6));
+            d.outline(r.x, r.y, r.w, r.h, (t.size.radius, if sel { 2.0 } else { 1.25 }), line);
+        } else {
+            d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, alpha(t.color.surface, 0.85));
+            controls::dashed(d, r, DASH, if sel { 2.0 } else { 1.25 }, line);
+            let icon = t.size.row;
+            d.icon(r.x + (r.w - icon) * 0.5, r.y + (r.h - icon) * 0.5 - t.size.small, icon, "video", line);
+        }
         let room = r.w - pad * 2.0;
         let used = controls::label(d, t, r.x + pad, r.y + pad, &controls::fit(&node.id, 24), line);
         if node.kind != node.id {
@@ -274,7 +314,12 @@ fn videos(d: &mut DrawList, t: &Tokens, view: &mut SceneView, area: Rect) {
             Some(p) => format!("into {p}"),
             None => "nowhere yet".to_string(),
         };
-        let lines = [format!("plays {place}"), "no poster: the deck plays no video yet".to_string()];
+        let second = match poster {
+            Some(None) => String::new(),
+            Some(Some(why)) => format!("no frame: {why}"),
+            None => "no poster: no video file".to_string(),
+        };
+        let lines = [format!("plays {place}"), second];
         for (i, l) in lines.iter().enumerate() {
             let ly = r.y + r.h - pad - t.size.small * 1.3 * (2 - i) as f32;
             d.sans(r.x + pad, ly, t.size.small, &controls::fit_sans(d, t.size.small, l, room), if i == 0 { t.color.text } else { t.color.muted });
@@ -310,6 +355,10 @@ impl crate::App {
                 if let Some(id) = id {
                     self.stage.space.look_through_shot(&id);
                 }
+            }
+            Mark::Focus(i) => {
+                view.dop.shot = Some(i);
+                self.panel.drag = Some(crate::Drag::Focus(i));
             }
             Mark::TrackPoint(i) | Mark::Handle(i) => {
                 view.dop.point = Some(i);
@@ -365,7 +414,7 @@ impl crate::App {
                 _ => view.edit.empty_layer(),
             };
             let Some(l) = layer else {
-                self.library.refused = Some((x, y, "no empty layer: add the parallax stack or a layer first".into()));
+                self.refuse("no empty layer: add the parallax stack or a layer first".into(), x, y);
                 return;
             };
             let done = view.edit.fill_layer(l, Some(address));
@@ -382,7 +431,7 @@ impl crate::App {
                 let id = view.edit.doc.holders[s].id.clone();
                 self.scene_changed(Ok(()), format!("{address} previews {id}"), x, y);
             }
-            Err(why) => self.library.refused = Some((x, y, why)),
+            Err(why) => self.refuse(why, x, y),
         }
     }
 }
@@ -438,6 +487,16 @@ mod tests {
         let mut lit = DrawList::new(0.6);
         draw(&mut lit, &t, &mut view, &space, area, 1.0, Some((cx, cy)));
         assert!(accent(&lit) > quiet, "a carried card lights the slot under it");
+        // a live frame (posters.rs): the card leaves its place to the frame, the placeholder goes; none: why
+        view.posters = vec![(v, None)];
+        let mut live = DrawList::new(0.6);
+        draw(&mut live, &t, &mut view, &space, area, 1.0, None);
+        assert_eq!(view.poster_rects, vec![(screen, v)]);
+        assert!(!live.texts().iter().any(|s| s.contains("no poster")));
+        view.posters = vec![(v, Some("clip.mp4: not found".into()))];
+        let mut not = DrawList::new(0.6);
+        draw(&mut not, &t, &mut view, &space, area, 1.0, None);
+        assert!(view.poster_rects.is_empty() && not.texts().iter().any(|s| s.contains("no frame: clip.mp4")));
         view.inside = Some(0);
         draw(&mut d, &t, &mut view, &space, area, 1.0, None);
         assert!(view.marks.is_empty());

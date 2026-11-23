@@ -18,13 +18,15 @@ final class SceneContentRigsTest extends TestCase
 {
     private const FIXTURE = '/tests/fixtures/rigs/scene-content.json';
 
-    /** @return array<mixed> the character registry: catpope with a biker persona, a boy without a rig */
+    /** @return array<mixed> the character registry: catpope with a biker persona, a boy without a rig, the default character rig's subject */
     private static function registry(): array
     {
         $look = ['id' => 'default', 'default' => true, 'images' => ['neutral' => ['portrait' => 'characters/catpope/catpope_portrait-neutral.webp']]];
+        $bare = ['id' => 'regular', 'looks' => [['id' => 'default', 'images' => []]]];
         return ['characters' => [
             ['id' => 'catpope', 'personas' => [['id' => 'regular', 'looks' => [$look]], ['id' => 'biker', 'looks' => [$look]]]],
-            ['id' => 'boy', 'personas' => [['id' => 'regular', 'looks' => [['id' => 'default', 'images' => []]]]]],
+            ['id' => 'boy', 'personas' => [$bare]],
+            ['id' => 'default', 'personas' => [$bare]],
         ]];
     }
 
@@ -37,7 +39,7 @@ final class SceneContentRigsTest extends TestCase
     public function testTheCoreRigsAnswerAsTheDecksReadThem(): void
     {
         $store = $this->get(CatalogStore::class);
-        $answer = SceneContent::compose([], fn() => null, ['catpope', 'boy'], self::registry());
+        $answer = SceneContent::compose([], fn() => null, ['catpope', 'boy', 'default'], self::registry());
         $json = SceneContent::json(SceneContent::withRigs($answer, ['incense_burner', 'ghost'], fn(string $kind, string $id) => $store->row($kind, $id)['data'] ?? null));
         $pretty = json_encode(json_decode($json), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION) . "\n";
         $path = self::root() . self::FIXTURE;
@@ -56,7 +58,8 @@ final class SceneContentRigsTest extends TestCase
         self::assertNull($a['characters']['boy']['rig'], 'a character without a rig');
         self::assertSame(['incense'], $a['items']['incense_burner']['rig']['instruments']);
         self::assertSame(['items' => ['ghost']], array_intersect_key($a['missing'], ['items' => 1]));
-        self::assertSame(['cathedral_voice', 'drone', 'incense'], array_keys($a['instruments']));
+        self::assertSame(['default_voice'], $a['characters']['default']['rig']['instruments'], 'the default character rig: its voice alone');
+        self::assertSame(['cathedral_voice', 'default_voice', 'drone', 'incense'], array_keys($a['instruments']));
         self::assertSame(['id' => 'drone.base', 'version' => SceneContent::version($this->stored('presets', 'drone.base'))], array_slice($a['presets']['drone.base'], 0, 2));
         self::assertStringContainsString('"freq":147.0', $json, '1.0 stays 1.0 – a node param stays a float in TOML');
     }
@@ -83,6 +86,26 @@ final class SceneContentRigsTest extends TestCase
         self::assertSame(['sad' => []], $a['characters']['catpope-biker']['rig']['data']['moods']);
         self::assertStringContainsString('"moods":{"sad":{}}', SceneContent::json(SceneContent::withRigs($answer, [], fn(string $kind, string $id) => $rows[$kind][$id] ?? null)), '{} stays an object (serde\'s Variant)');
         self::assertSame(['x.a', 'x.b', 'x.c'], array_keys($a['presets']));
+    }
+
+    /** #677: a rig with presets of its own carries them, by id; its version covers them; one without has none */
+    public function testARigCarriesItsOwnPresets(): void
+    {
+        $rows = [
+            'rigs' => ['character.catpope' => '{"subject":"character.catpope","track":[{"id":"v","instrument":"x"}]}'],
+            'instruments' => ['x' => '{"id":"x","kind":"pad","node":[],"out":"o"}'],
+        ];
+        $stored = fn(string $kind, string $id) => $rows[$kind][$id] ?? null;
+        $soft = CatalogStore::reader('{"id":"character.catpope.soft","rig":"character.catpope","name":"Soft","values":{"v:osc.freq":220.0}}', false);
+        $dirty = CatalogStore::reader('{"id":"character.catpope.dirty","rig":"character.catpope","name":"Dirty","factory":true}', false);
+        $answer = SceneContent::compose([], fn() => null, ['catpope'], self::registry());
+        $bare = json_decode(SceneContent::json(SceneContent::withRigs($answer, [], $stored)), true)['characters']['catpope']['rig'];
+        $json = SceneContent::json(SceneContent::withRigs($answer, [], $stored, [], fn(string $s) => $s === 'character.catpope' ? [$soft, $dirty] : []));
+        $rig = json_decode($json, true)['characters']['catpope']['rig'];
+        self::assertArrayNotHasKey('rig_presets', $bare);
+        self::assertSame(['character.catpope.dirty', 'character.catpope.soft'], array_column($rig['rig_presets'], 'id'));
+        self::assertNotSame($bare['version'], $rig['version'], 'a changed preset is a new version of what the deck caches');
+        self::assertStringContainsString('"v:osc.freq":220.0', $json, '1.0 stays 1.0');
     }
 
     /**
@@ -135,6 +158,43 @@ final class SceneContentRigsTest extends TestCase
             self::assertArrayNotHasKey('modules', $b['characters']['catpope']['rig'], $why);
             self::assertArrayNotHasKey('modules', $b, $why);
         }
+    }
+
+    /**
+     * A body-part rig (server/tests/fixtures/rigs/drum-machine.json, `item.drum-machine`): asked as the item, its rig comes
+     * with its instruments and its body as `items.<id>.body` – a file of the answer, so its size is filled; deck-space's
+     * crows_rave test reads the written answer as the rig a deck places. A rig without a body has none.
+     */
+    public function testAnItemRigsBodyIsServedAsAFile(): void
+    {
+        $bundle = json_decode((string) file_get_contents(self::root() . '/tests/fixtures/rigs/drum-machine.json'));
+        $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION;
+        $json = fn(object $o): string => (string) json_encode($o, $flags);
+        $rows = [
+            'rigs' => ['item.drum-machine' => $json($bundle->rig)],
+            'instruments' => array_column(array_map(fn($i) => [$i->id, $json($i)], $bundle->instrument), 1, 0),
+        ];
+        $stored = function (string $kind, string $id) use (&$rows): ?string {
+            return $rows[$kind][$id] ?? null;
+        };
+        $answer = SceneContent::withRigs(SceneContent::compose([], fn() => null, [], []), ['drum-machine'], $stored);
+        $model = 'characters/takeyari-drum/takeyari-drum-regular.glb';
+        self::assertSame(['path' => $model], $answer['items']['drum-machine']['body']);
+        self::assertSame(['drum_seq', 'drum_kick', 'drum_snare', 'drum_hat_closed', 'drum_hat_open'], $answer['items']['drum-machine']['rig']['instruments']);
+        self::assertContains($model, SceneContent::paths($answer), 'the deck syncs it like any file of the answer');
+        $sized = SceneContent::withSizes($answer, [$model => 1234]);
+        self::assertSame(['path' => $model, 'size' => 1234], $sized['items']['drum-machine']['body']);
+
+        $served = SceneContent::json($sized);
+        $pretty = json_encode(json_decode($served), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION) . "\n";
+        $path = self::root() . '/tests/fixtures/rigs/scene-content-drum-machine.json';
+        if (getenv('UPDATE_FIXTURES')) file_put_contents($path, $pretty);
+        self::assertSame(str_replace("\r", '', (string) @file_get_contents($path)), $pretty, 'stale: UPDATE_FIXTURES=1 npm run dev:db -- test --filter SceneContentRigs (deck-space\'s crows_rave test reads it)');
+
+        unset($bundle->rig->body);
+        $rows['rigs']['item.drum-machine'] = $json($bundle->rig);
+        $bare = SceneContent::withRigs(SceneContent::compose([], fn() => null, [], []), ['drum-machine'], $stored);
+        self::assertArrayNotHasKey('body', $bare['items']['drum-machine']);
     }
 
     public function testNoRigsAnswerEmptyMaps(): void

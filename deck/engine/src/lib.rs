@@ -16,6 +16,7 @@ mod click;
 mod cols;
 pub mod config;
 pub mod control;
+pub mod cue;
 #[cfg(feature = "events")]
 pub mod dispatch;
 #[cfg(all(feature = "events", feature = "modules"))]
@@ -30,7 +31,9 @@ pub mod pan;
 mod route;
 #[cfg(feature = "events")]
 pub mod sequencer;
+pub mod sound;
 mod tempo;
+pub mod voice;
 mod voices;
 #[cfg(feature = "events")]
 mod walk;
@@ -42,13 +45,14 @@ use anyhow::Result;
 use cols::levels;
 use deck_core::limiter::{self, LinkedLimiter};
 use deck_core::tempo::{SeqLock, Shared};
+use deck_core::ui_tone::{Tones, Voice as ToneVoice};
 use deck_space::graph::{Domain, Graph, Kind, PortType, MAX_CHANNELS};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use voices::{VoiceKind, Voices};
 
 #[cfg(feature = "modules")]
-pub use module::{register as register_module, ModuleInstance, ModuleSource, Opened, Restart, Restarts};
+pub use module::{register as register_module, AssetLoader, ModuleInstance, ModuleSource, Opened, Restart, Restarts};
 
 /// A block stamp: [frames rendered before the block, the monotonic moment (ns) its first frame is heard]
 pub type Stamp = SeqLock<2>;
@@ -264,6 +268,9 @@ pub struct Seams {
     /// the loaded rig modules (`module:<name>` nodes); without one such a node is a build error
     #[cfg(feature = "modules")]
     pub modules: Option<Arc<dyn ModuleSource>>,
+    /// where module nodes' slot assets load from; without one a module plays its own fallback
+    #[cfg(feature = "modules")]
+    pub assets: Option<Arc<dyn AssetLoader>>,
     /// the deck's tuning: the module event host fills a note's Hz from its key and back (#342)
     #[cfg(feature = "events")]
     pub tuning: deck_events::Tuning,
@@ -359,8 +366,16 @@ pub struct Engine {
     underruns: Arc<AtomicU64>,
     last_mark: Option<(u64, u64)>,
     rate: f32,
+    /// the UI's tone, its asks and the device channels it plays on
+    tone: ToneVoice,
+    tones: Arc<Tones>,
+    tone_on: Vec<usize>,
     /// the control half (#319): stepped at the start of every quantum, before the audio steps read its Params
     control: control::Control,
+    /// a second engine on the cue (cue.rs), summed in after the limiters
+    cue: Box<cue::Side>,
+    /// a sound asset's preview voice (sound.rs), on top after the cue
+    sound: Box<sound::Side>,
 }
 
 /// What the frame thread keeps of a built engine.
@@ -393,6 +408,12 @@ pub struct Handles {
     /// what the build did with the deck configuration, in words: an outlet with no device channels, a fold, channels the
     /// device lacks – for the log and the HUD
     pub notes: Vec<String>,
+    /// the UI's short tones (deck-core `ui_tone`): the frame thread asks, the engine plays them on the cue, else main
+    pub tones: Arc<Tones>,
+    /// a preview summed onto the cue (cue.rs): taken once by whoever hands the audio thread one
+    pub cue: Option<cue::Cue>,
+    /// a sound asset's preview voice (sound.rs): taken once by whoever plays sounds on it
+    pub sound: Option<sound::Sounds>,
     /// the hosts' events (#236): names, the sequencer, the routing for the dispatcher – `events.start()` runs them
     #[cfg(feature = "events")]
     pub events: dispatch::Events,
@@ -404,6 +425,8 @@ pub struct Handles {
     pub(crate) prepared: Vec<Option<module::Prepared>>,
     /// values written outside the control step: (node, output port, its Param) – modules' control outputs (#342)
     pub(crate) feeds: Vec<(usize, usize, Param)>,
+    /// the instance tables of the modules that draw: the space reads them each frame
+    pub instances: Vec<Arc<deck_space::instances::Table>>,
 }
 
 impl Handles {
@@ -461,6 +484,9 @@ impl Engine {
             underruns: Arc::new(AtomicU64::new(0)),
             device: device.clone(),
             notes: Vec::new(),
+            tones: Arc::new(Tones::default()),
+            cue: None,
+            sound: None,
             #[cfg(feature = "events")]
             events: dispatch::Events::new(seq),
             #[cfg(feature = "modules")]
@@ -468,6 +494,7 @@ impl Engine {
             #[cfg(feature = "modules")]
             prepared: Vec::new(),
             feeds: Vec::new(),
+            instances: Vec::new(),
         };
         // the scene's tempo until the frame thread takes over
         let tempo = tempo_config(graph)?;
@@ -507,6 +534,7 @@ impl Engine {
         let solo = Kind::Bus.input("solo").expect("a bus has a solo");
         let solo_of: Vec<Option<Param>> = early.iter().map(|p| p.as_ref().map(|p| p[solo].clone())).collect();
         let all: Arc<[Param]> = solo_of.iter().flatten().cloned().collect();
+        let audio_edges: Vec<(usize, usize)> = graph.links.iter().filter(|l| l.ty == PortType::Audio).map(|l| (l.from.0, l.to.0)).collect();
         for l in 0..depth {
             let nodes: Vec<usize> = graph.order.iter().copied().filter(|&i| audio(i) && level[i] == l).collect();
             // a feedback loop's output is there from the start of its level; its input is wired at the end
@@ -567,7 +595,7 @@ impl Engine {
                         *w = 2;
                     }
                 }
-                let solos = route::Solos { all: all.clone(), upstream: upstream_solos(graph, i, &solo_of), downstream: downstream_solos(graph, i, &solo_of) };
+                let solos = route::Solos { all: all.clone(), upstream: upstream_solos(&audio_edges, i, &solo_of), downstream: downstream_solos(graph, &audio_edges, i, &solo_of) };
                 let block = match route::make(node, rate, &params, &widths, deck, &solos)? {
                     Some(b) => b,
                     None => blocks::make(node, i, rate, &params, &mut handles, seams, &mut tables)?,
@@ -635,6 +663,10 @@ impl Engine {
         let (feed, link) = control::link(control.slots(), handles.clock.frames.clone());
         control.attach(deck_core::tempo::BeatReader { shared: handles.tempo.clone(), frames: handles.clock.frames.clone() }, feed);
         handles.control = Some(link);
+        let (side, cue) = cue::Side::new(deck);
+        handles.cue = Some(cue);
+        let (sound, sounds) = sound::Side::new(deck, rate);
+        handles.sound = Some(sounds);
         let engine = Engine {
             meters: handles.meters.clone(),
             bufs,
@@ -655,7 +687,12 @@ impl Engine {
             underruns: handles.underruns.clone(),
             last_mark: None,
             rate,
+            tone: ToneVoice::new(rate),
+            tones: handles.tones.clone(),
+            tone_on: tone_channels(deck),
             control,
+            cue: Box::new(side),
+            sound: Box::new(sound),
         };
         Ok((engine, handles))
     }
@@ -719,6 +756,7 @@ impl Engine {
         }
         self.last_mark = Some((frames, heard_ns));
         self.stamp.write([frames, heard_ns + ns(limiter::LOOK as u64)]);
+        self.cue.mark(self.pending, heard_ns);
     }
 
     /// Fill an interleaved device buffer (`channels` per frame) of any length with the device channels (the deck
@@ -815,12 +853,30 @@ impl Engine {
                 self.reduction.fetch_max(set.limiter.take_reduction().to_bits(), Ordering::Relaxed);
             }
         }
+        self.add_tone(to, n);
+        self.cue.quantum(&mut self.dev, n);
+        self.sound.quantum(&mut self.dev, n, to, self.cue.mix());
         for c in 0..self.dev.channels() {
             let peak = self.dev.ch(c)[..n].iter().fold(0.0f32, |p, x| p.max(x.abs()));
             self.device.0[c].store(peak.to_bits(), Ordering::Relaxed);
         }
         self.pending = n;
         self.frames.fetch_add(n as u64, Ordering::Relaxed);
+    }
+
+    /// the UI's tone on top of what goes out, under the master gain (a mute or a panic silences it too)
+    fn add_tone(&mut self, master: f32, n: usize) {
+        if self.tone_on.is_empty() {
+            return;
+        }
+        let mut chans: [&mut [f32]; 2] = [&mut [], &mut []];
+        let (data, stride) = self.dev.planar_mut();
+        for (k, ch) in data.chunks_mut(stride).enumerate() {
+            if let Some(at) = self.tone_on.iter().take(2).position(|&c| c == k) {
+                chans[at] = &mut ch[..n];
+            }
+        }
+        self.tone.add(&self.tones, &mut chans, n, master);
     }
 
     fn run(&mut self, n: usize) {
@@ -882,37 +938,16 @@ impl Engine {
 }
 
 /// the solo params of the buses with an audio path into `node`
-fn upstream_solos(graph: &Graph, node: usize, solo_of: &[Option<Param>]) -> Arc<[Param]> {
-    let mut seen = vec![false; graph.nodes.len()];
-    let mut stack = vec![node];
-    let mut found = Vec::new();
-    while let Some(t) = stack.pop() {
-        for l in graph.links.iter().filter(|l| l.ty == PortType::Audio && l.to.0 == t) {
-            if !seen[l.from.0] {
-                seen[l.from.0] = true;
-                found.extend(solo_of[l.from.0].clone());
-                stack.push(l.from.0);
-            }
-        }
-    }
-    found.into()
+fn upstream_solos(edges: &[(usize, usize)], node: usize, solo_of: &[Option<Param>]) -> Arc<[Param]> {
+    deck_core::solo::upstream(edges, &node).into_iter().filter_map(|n| solo_of[n].clone()).collect()
 }
 
 /// the solo params of the buses `node`'s post-fader `out` feeds, directly or further down (a folder it plays into, the
 /// folder's folder): soloing a folder keeps its children audible (Reaper's folder solo)
-fn downstream_solos(graph: &Graph, node: usize, solo_of: &[Option<Param>]) -> Arc<[Param]> {
+fn downstream_solos(graph: &Graph, edges: &[(usize, usize)], node: usize, solo_of: &[Option<Param>]) -> Arc<[Param]> {
     let Some(out) = graph.nodes[node].kind.output("out") else { return Arc::new([]) };
-    let mut seen = vec![false; graph.nodes.len()];
-    let mut stack: Vec<usize> = graph.links.iter().filter(|l| l.ty == PortType::Audio && l.from == (node, out)).map(|l| l.to.0).collect();
-    let mut found = Vec::new();
-    while let Some(t) = stack.pop() {
-        if t == node || std::mem::replace(&mut seen[t], true) {
-            continue;
-        }
-        found.extend(solo_of[t].clone());
-        stack.extend(graph.links.iter().filter(|l| l.ty == PortType::Audio && l.from.0 == t).map(|l| l.to.0));
-    }
-    found.into()
+    let first: Vec<usize> = graph.links.iter().filter(|l| l.ty == PortType::Audio && l.from == (node, out)).map(|l| l.to.0).collect();
+    deck_core::solo::downstream(edges, &first, &node).into_iter().filter_map(|n| solo_of[n].clone()).collect()
 }
 
 /// An `out` node or the `audio_out` sink, as the outlet planning sees it.
@@ -962,6 +997,13 @@ pub fn outlet_groups(graph: &Graph) -> Vec<String> {
     out
 }
 
+/// where the UI's tone plays: the cue's channels when the deck has a cue, else main's
+fn tone_channels(deck: &DeckConfig) -> Vec<usize> {
+    let of = |g: &str| deck.channels_of(g, 2).into_iter().flatten().collect::<Vec<usize>>();
+    let cue = of("cue");
+    if cue.is_empty() { of("main") } else { cue }
+}
+
 /// what the outlets come to on a device
 struct Plan {
     routes: Vec<Route>,
@@ -981,9 +1023,10 @@ fn plan_outlets(feeds: &[Feed], deck: &DeckConfig, rate: f32) -> Plan {
     let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
     for f in feeds {
         // the device channel of each of the outlet's channels (None = the device lacks it), then the ones there are
-        let mut slots: Vec<Option<usize>> = if !f.list.is_empty() {
+        let pinned = !deck.unpinned;
+        let mut slots: Vec<Option<usize>> = if pinned && !f.list.is_empty() {
             f.list.iter().map(|&c| (c >= 1 && c <= d).then(|| c - 1)).collect()
-        } else if f.first > 0 {
+        } else if pinned && f.first > 0 {
             (f.first..f.first + f.width).map(|c| (c <= d).then(|| c - 1)).collect()
         } else {
             deck.channels_of(&f.group, f.width)
@@ -999,7 +1042,7 @@ fn plan_outlets(feeds: &[Feed], deck: &DeckConfig, rate: f32) -> Plan {
         // a mono outlet the scene does not pin plays on both channels of its group's pair – the spec's mono → stereo
         // up-mix, at the outlet only (owner 2026-11-03: "copy to both"); pinned (`first`, `channels`) it keeps its one channel
         let pair = deck.channels_of(&f.group, 2);
-        if f.width == 1 && f.list.is_empty() && f.first == 0 && pair.iter().all(Option::is_some) {
+        if f.width == 1 && (!pinned || (f.list.is_empty() && f.first == 0)) && pair.iter().all(Option::is_some) {
             pairs.extend(pair.iter().flatten().map(|&t| (0, t, 1.0)));
         } else if m == f.width {
             pairs.extend((0..f.width).map(|c| (c, targets[c], 1.0)));
@@ -1183,6 +1226,30 @@ mod tests {
         assert!(buf.iter().all(|x| *x == 0.0));
     }
 
+    /// the UI's tone plays on the cue's channels when the deck has a cue, else on main's; a muted master silences it
+    #[test]
+    fn the_ui_tone_plays_on_the_cue_else_on_main() {
+        let silent = "[[node]]
+id=\"out\"
+kind=\"audio_out\"
+volume=1
+";
+        let g = Graph::build(&Scene::parse(silent).unwrap()).unwrap();
+        let peaks = |deck: DeckConfig, master: f32| {
+            let (mut e, h) = Engine::build_seams(&g, 48_000.0, master, Build::detect(), Sequencing::InBlock, &Seams::with_deck(deck)).unwrap();
+            h.tones.play(880.0, 1.0);
+            let ch = e.dev.channels();
+            let mut buf = vec![0.0f32; 4800 * ch];
+            e.render(&mut buf, ch, |x| x);
+            (0..ch).map(|c| buf.iter().skip(c).step_by(ch).fold(0.0f32, |m, x| m.max(x.abs()))).collect::<Vec<f32>>()
+        };
+        let main = peaks(DeckConfig::device(2), 1.0);
+        assert!(main.iter().all(|&p| p > 0.1), "main: {main:?}");
+        let cue = peaks(DeckConfig::device(4).with_outlet("cue", &[3, 4]), 1.0);
+        assert!(cue[..2].iter().all(|&p| p == 0.0) && cue[2..].iter().all(|&p| p > 0.1), "the cue only: {cue:?}");
+        assert!(peaks(DeckConfig::device(2), 0.0).iter().all(|&p| p == 0.0), "muted");
+    }
+
     /// #188: four loud voices summed far over 1 never reach the device's 1 (the soft limiter, no hard clip), and the
     /// gain reduction reaches the frame thread
     #[test]
@@ -1320,7 +1387,7 @@ to=\"out.in\"
 
     /// The same scenes through the patcher (every node a block, scalar sines and FM) and the batch runtime, two seconds
     /// each, blocks of 128, 37 and 1024: the same samples, bit for bit. The patcher blocks are the reference the batches
-    /// are held to – two implementations of one arithmetic (deck-core's `sin_turns`, `START_PHASE`, the envelope, the
+    /// are held to – two implementations of one arithmetic (deck-core's `sin_turns`, the SDK's `START_PHASE`, the envelope, the
     /// glide), no outside library (fundsp, the old oracle, left with #317). Before it the batches were compared with
     /// fundsp's sines within 2e-7…1.7e-4; now the difference is exactly 0.
     #[test]

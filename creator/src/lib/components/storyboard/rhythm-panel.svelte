@@ -1,7 +1,7 @@
 <script lang="ts">
 	// The storyboard's rhythm (STORYBOARD.md §6, @scutoons/content/storyboard summarize / measureShot / TARGET): the
 	// chapter's reading length against the target, each scene's, and the current shot's. The storyboard check's errors
-	// and warnings are the creator's Problems panel (the ActionBar) – a row there picks the shot it names.
+	// and warnings are the creator's Problems tab – a row there picks the shot it names.
 	import { measureShot, summarize, TARGET } from '@scutoons/content/storyboard';
 	import { m } from '$lib/paraglide/messages.js';
 	import type { StoryboardPage } from '$lib/editor/storyboard-page.svelte.ts';
@@ -59,10 +59,10 @@
 		margin: 0;
 	}
 	.muted {
-		color: var(--text-muted);
+		color: var(--tool-muted);
 	}
 	.outside {
-		color: var(--state-warning);
+		color: var(--tool-warn);
 	}
 	ul {
 		display: grid;
@@ -70,15 +70,14 @@
 		margin: var(--space-05) 0 0;
 		padding: var(--space-05) 0 0;
 		list-style: none;
-		border-top: var(--border-width-hairline) solid var(--border-subtle);
+		border-top: var(--border-width-hairline) solid var(--tool-line);
 	}
 	li {
 		display: grid;
-		padding-left: var(--space-05);
-		border-left: var(--border-width-focus) solid transparent;
+		padding-inline: var(--space-05);
 	}
 	li.current {
-		border-left-color: var(--ink);
+		background: var(--tool-selected);
 	}
 	.scene {
 		text-transform: uppercase;

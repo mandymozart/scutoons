@@ -3,7 +3,7 @@
 	"version": "0.1.0",
 	"private": true,
 	"type": "module",
-	"description": "SCUTOONS media tooling for the tools (creator, admin): the asset picker sheet, media slot, media-variants slot, WebP encoding + upload-or-replace, de/en texts; the app provides the assets API, CDN and locale once (setupMedia)",
+	"description": "SCUTOONS media tooling for the tools (creator, admin): the media slots (they ask the app's host for a pick), media-variants slot, WebP encoding + upload-or-replace, de/en texts; the app provides the assets API, CDN and locale once (setupMedia)",
 	"sideEffects": [
 		"**/*.css",
 		"**/*.svelte"
@@ -23,6 +23,10 @@
 		"./vinyl-model": {
 			"types": "./src/vinyl-model.d.ts",
 			"default": "./src/vinyl-model.js"
+		},
+		"./library": {
+			"types": "./src/library/core.ts",
+			"default": "./src/library/core.ts"
 		}
 	},
 	"files": [
@@ -30,11 +34,12 @@
 	],
 	"scripts": {
 		"check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings && npm run test",
-		"test": "node --experimental-transform-types --no-warnings --test test/media-standard.test.ts test/media-audit.test.ts"
+		"test": "node --experimental-transform-types --no-warnings --test test/media-standard.test.ts test/media-audit.test.ts test/library-core.test.ts"
 	},
 	"dependencies": {
 		"@scutoons/api": "*",
 		"@scutoons/content": "*",
+		"@scutoons/live-deck": "*",
 		"@scutoons/tokens": "*",
 		"@scutoons/ui": "*",
 		"three": "0.186.1",

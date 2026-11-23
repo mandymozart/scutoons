@@ -83,7 +83,7 @@ fn ai_graph(name: &'static str, doc: &'static str) -> PortDesc {
 }
 
 fn param(name: &'static str, curve: Curve, min: f32, max: f32, default: Option<f32>, unit: &'static str, doc: &'static str) -> ParamDesc {
-    ParamDesc { name: Cow::Borrowed(name), min, max, default, curve, unit: Cow::Borrowed(unit), choices: Cow::Borrowed(&[]), port: true, doc: Cow::Borrowed(d(doc)) }
+    ParamDesc { name: Cow::Borrowed(name), min, max, default, curve, unit: Cow::Borrowed(unit), choices: Cow::Borrowed(&[]), port: true, doc: Cow::Borrowed(d(doc)), section: Cow::Borrowed(""), slot: None }
 }
 fn lin(name: &'static str, min: f32, max: f32, default: f32, unit: &'static str, doc: &'static str) -> ParamDesc {
     param(name, Curve::Lin, min, max, Some(default), unit, doc)
@@ -107,6 +107,8 @@ fn choice(name: &'static str, choices: &[Cow<'static, str>], doc: &'static str) 
         choices: Cow::Owned(choices.to_vec()),
         port: false,
         doc: Cow::Borrowed(d(doc)),
+        section: Cow::Borrowed(""),
+        slot: None,
     }
 }
 /// a number parameter without a port
@@ -164,6 +166,7 @@ fn kind(
         latency: 0,
         ports: Cow::Owned(ports.to_vec()),
         params: Cow::Owned(params.to_vec()),
+        sections: Cow::Borrowed(&[]),
         assets: Cow::Borrowed(&[]),
         preset: None,
         background: None,
@@ -250,6 +253,7 @@ fn build() -> Vec<Descriptor> {
             ci("gain", "curves: gain"),
             ci("pixel", "pixelation block size in render pixels"),
             ci("levels", "quantise levels per channel (< 2 = off)"),
+            ci("mouth", "how open the being's mouth is: wire the voice's level to it"),
             vo("out", "the rendered space"),
         ],
         &[
@@ -265,6 +269,7 @@ fn build() -> Vec<Descriptor> {
             lin("gain", 0.5, 2.0, 1.0, "", "curves: gain"),
             log("pixel", 1.0, 64.0, 1.0, "px", "pixelation block size in render pixels"),
             lin("levels", 0.0, 16.0, 0.0, "", "quantise levels per channel (< 2 = off)"),
+            lin("mouth", 0.0, 1.0, 0.0, "", "how open the being's mouth is, 0 = closed, 1 = wide open: wire the voice's level to it"),
         ],
     ),
     kind(
@@ -283,9 +288,13 @@ fn build() -> Vec<Descriptor> {
         Video,
         "media",
         "stage",
-        "A video clip on the deck's own playback (deck-media): `src` its file – MP4 / WebM with AV1, MOV with HAP –, looped on the stage's clock, covering the picture.",
+        "A video clip on the deck's own playback (deck-media): `src` its file – MP4 / WebM with AV1, MOV with HAP –, looped on the stage's clock, covering the picture; `start` / `end` trim this use, the file stays whole.",
         &[ci("speed", "playback speed"), vo("out", "the picture")],
-        &[lin("speed", 0.0, 4.0, 1.0, "", "playback speed, 1 = as recorded")],
+        &[
+            lin("speed", 0.0, 4.0, 1.0, "", "playback speed, 1 = as recorded"),
+            knob("start", 0.0, 3600.0, 0.0, "s", "in point: where on its file this use starts (the file is not changed)"),
+            knob("end", 0.0, 3600.0, 0.0, "s", "out point: where this use loops back, 0 = the file's end"),
+        ],
     ),
     kind(
         F_BATCH,
@@ -380,14 +389,42 @@ fn build() -> Vec<Descriptor> {
         ],
     ),
     kind(
+        0,
+        "voice",
+        Audio,
+        "core",
+        "synth",
+        "A singing voice: a band-limited glottal source (the saw table, softened) and breath noise through four parallel formant band-passes (a high voice's F1–F4), the vowel interpolated across ee · eh · ah · uh · oh · oo (0–5, front to back, so a glide passes the vowels between). Pitch glides linearly in semitones; vibrato fades in 0.25 s after a note starts. The gate is the `cv`'s right channel; `attack` / `release` like osc.",
+        &[
+            ai_graph("cv", "pitch in Hz on the left channel, gate on the right (a seq / walk / events output); overrides `freq`"),
+            ci("freq", "pitch"),
+            ci("gain", "level"),
+            ci("vowel", "0 ee · 1 eh · 2 ah · 3 uh · 4 oh · 5 oo, in between interpolated"),
+            ci("glide", "portamento: the time a new note takes to reach its pitch"),
+            ci("vibrato", "vibrato depth"),
+            ci("rate", "vibrato rate"),
+            ci("breath", "aspiration noise mixed into the source"),
+            ao("out", "the voice"),
+        ],
+        &[
+            log("freq", 60.0, 1600.0, 262.0, "Hz", "pitch"),
+            lin("gain", 0.0, 1.0, 1.0, "", "level"),
+            lin("vowel", 0.0, 5.0, 2.0, "", "0 ee · 1 eh · 2 ah · 3 uh · 4 oh · 5 oo, in between interpolated"),
+            lin("glide", 0.0, 2.0, 0.05, "s", "portamento: the time a new note takes to reach its pitch; 0 = jumps"),
+            lin("vibrato", 0.0, 1.0, 0.3, "st", "vibrato depth in semitones (peak)"),
+            lin("rate", 0.5, 10.0, 5.5, "Hz", "vibrato rate"),
+            lin("breath", 0.0, 1.0, 0.1, "", "aspiration noise mixed into the source: 0 = clean, 1 = a whisper"),
+        ],
+    ),
+    kind(
         F_TRANSPORT,
         "seq",
         Audio,
         "core",
         "stage",
         "A step sequencer: `cv` = pitch in Hz on the left channel, gate 0 / 1 on the right (modular CV in an audio port).",
-        &[ci("rate", "speed multiplier"), ao("cv", "pitch (left) and gate (right)")],
-        &[log("rate", 0.25, 4.0, 1.0, "ratio", "speed multiplier")],
+        &[ci("rate", "speed multiplier"), ci("open", "1 = the notes' gates open as they come, 0 = every gate stays shut (a trigger: a rig's `<track>:@open`)"), ao("cv", "pitch (left) and gate (right)")],
+        &[log("rate", 0.25, 4.0, 1.0, "ratio", "speed multiplier"), lin("open", 0.0, 1.0, 1.0, "", "1 = the notes' gates open as they come, 0 = every gate stays shut")],
     ),
     kind(
         F_TRANSPORT,
@@ -396,8 +433,8 @@ fn build() -> Vec<Descriptor> {
         "events",
         "stage",
         "A generated melody (deck-events): a seeded random walk on a continuous pitch scale on the tempo clock, written as seq's cv. The same seed plays the same melody on every deck.",
-        &[ci("spread", "0 = the base held, 1 = ± `octaves`"), ci("rate", "steps a beat"), ci("glide", "glide into each step, rides along for the voice"), ao("cv", "pitch (left) and gate (right)")],
-        &[lin("spread", 0.0, 1.0, 0.0, "", "0 = the base held, 1 = ± `octaves`"), log("rate", 0.25, 8.0, 2.0, "ratio", "steps a beat"), lin("glide", 0.0, 1.0, 0.5, "", "glide into each step, rides along for the voice")],
+        &[ci("spread", "0 = the base held, 1 = ± `octaves`"), ci("rate", "steps a beat"), ci("glide", "glide into each step, rides along for the voice"), ci("open", "1 = the notes' gates open as they come, 0 = every gate stays shut (a trigger: a rig's `<track>:@open`)"), ao("cv", "pitch (left) and gate (right)")],
+        &[lin("spread", 0.0, 1.0, 0.0, "", "0 = the base held, 1 = ± `octaves`"), log("rate", 0.25, 8.0, 2.0, "ratio", "steps a beat"), lin("glide", 0.0, 1.0, 0.5, "", "glide into each step, rides along for the voice"), lin("open", 0.0, 1.0, 1.0, "", "1 = the notes' gates open as they come, 0 = every gate stays shut")],
     ),
     kind(
         F_TRANSPORT,
@@ -406,12 +443,13 @@ fn build() -> Vec<Descriptor> {
         "events",
         "stage",
         "Generators rigged together (deck-events' patch): its params hold the patch (`generator`, `edge`, `out`, `knobs`) – an arp on a walk, a pulse … –, inputs a–d are the patch's knobs (unset = the patch's own values); its notes are written as seq's cv.",
-        &[ci("a", "knob a"), ci("b", "knob b"), ci("c", "knob c"), ci("d", "knob d"), ao("cv", "pitch (left) and gate (right)")],
+        &[ci("a", "knob a"), ci("b", "knob b"), ci("c", "knob c"), ci("d", "knob d"), ci("open", "1 = the notes' gates open as they come, 0 = every gate stays shut (a trigger: a rig's `<track>:@open`)"), ao("cv", "pitch (left) and gate (right)")],
         &[
             driven("a", 0.0, 1.0, "raw value into the patch's knob a; the instrument's `expose.range` gives it a real range"),
             driven("b", 0.0, 1.0, "raw value into the patch's knob b"),
             driven("c", 0.0, 1.0, "raw value into the patch's knob c"),
             driven("d", 0.0, 1.0, "raw value into the patch's knob d"),
+            lin("open", 0.0, 1.0, 1.0, "", "1 = the notes' gates open as they come, 0 = every gate stays shut"),
         ],
     ),
     kind(
@@ -476,7 +514,7 @@ fn build() -> Vec<Descriptor> {
         Audio,
         "core",
         "stage",
-        "An outlet (Max's dac~): writes its input to device channels. `group` names the outlet group (default main; cue …) whose device channels the deck configuration gives; `first` (counted from 1) or a `channels` list pins device channels instead; nothing set = main on channels 1.. and any other group silent. An outlet with more channels than the device has is folded by the deck configuration (the layout's down-mix, else the first channels). Several outs add up.",
+        "An outlet (Max's dac~): writes its input to device channels. `group` names the outlet group (default main; cue …) whose device channels the deck configuration gives; `first` (counted from 1) or a `channels` list pins device channels instead; nothing set = main on channels 1.., the metronome's `click` group where main plays, and any other group silent. An outlet with more channels than the device has is folded by the deck configuration (the layout's down-mix, else the first channels). Several outs add up.",
         &[aanyi("in", "the sound written to the outlet"), ci("gain", "level of this out")],
         &[
             lin("gain", 0.0, 1.5, 1.0, "", "level of this out"),
@@ -551,12 +589,19 @@ fn build() -> Vec<Descriptor> {
         "space",
         "stage",
         "A holder's being on a stage of several (the scene's resolve step writes one per character holder): the space draws it at the holder's spot; only its own rig's links to the being's inputs move it.",
-        &[ci("hue", "being colour"), ci("glow", "being glow"), ci("pulse", "kicks the core's light"), ci("bounce", "moves the body: wire the beat or the level to it")],
+        &[
+            ci("hue", "being colour"),
+            ci("glow", "being glow"),
+            ci("pulse", "kicks the core's light"),
+            ci("bounce", "moves the body: wire the beat or the level to it"),
+            ci("mouth", "how open the mouth is: wire the voice's level or vowel to it"),
+        ],
         &[
             lin("hue", 0.0, 1.0, 0.52, "", "being colour"),
             lin("glow", 0.0, 2.0, 0.6, "", "being glow"),
             lin("pulse", 0.0, 1.0, 0.0, "", "kicks the core's light"),
             lin("bounce", 0.0, 1.0, 0.0, "", "moves the body: wire the beat or the level to it"),
+            lin("mouth", 0.0, 1.0, 0.0, "", "how open the mouth is, 0 = closed, 1 = wide open: wire the voice's level or vowel to it"),
         ],
     ),
     // planned modules (CYBERDECKS.md §8, the owner's list #182)

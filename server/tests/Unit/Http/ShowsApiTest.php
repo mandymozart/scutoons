@@ -100,11 +100,42 @@ final class ShowsApiTest extends TestCase
         self::assertSame([], self::json($this->request('GET', '/api/shows/top?v=1', $live))['show']['rows']);
         self::assertSame(404, $this->request('GET', '/api/shows/top?v=9', $live)->getStatusCode());
 
-        self::assertCount(2, self::json($this->request('GET', '/api/shows/top/versions', $live))['versions']);
+        $listed = self::json($this->request('GET', '/api/shows/top/versions', $live));
+        self::assertCount(2, $listed['versions']);
+        self::assertArrayHasKey('id', $listed['versions'][0]);
         self::assertSame('show:top', self::json($this->request('GET', '/api/shows', $live))['shows'][0]['key']);
 
         // the document names itself
         self::assertSame(422, $this->request('PUT', '/api/shows/top', $live, ['content' => self::show('other')])->getStatusCode());
+    }
+
+    /** #687: the History's reverts – a new draft, stamped anew; a stored version read by its id */
+    public function testARevertIsANewStampedDraft(): void
+    {
+        $live = $this->session([Roles::LIVE], 'revert@example.test');
+        $ids = [];
+        $base = null;
+        foreach ([[], [['id' => 'a']], [['id' => 'a'], ['id' => 'b']]] as $rows) {
+            $doc = self::show('top');
+            $doc['rows'] = $rows;
+            $base = self::json($this->request('PUT', '/api/shows/top', $live, ['content' => $doc, 'base' => $base]))['version']['id'];
+            $ids[] = $base;
+        }
+        self::assertSame([['id' => 'a']], self::json($this->request('GET', "/api/shows/top?draft=1&at=$ids[1]", $live))['content']['rows']);
+
+        $reverted = self::show('top');
+        $reverted['rows'] = [['id' => 'b']];
+        $done = self::json($this->request('POST', '/api/shows/top/revert', $live, ['version' => $ids[1], 'content' => $reverted, 'base' => $ids[2]]));
+        self::assertSame("revert #$ids[1]", $done['version']['message']);
+        $now = self::json($this->request('GET', '/api/shows/top?draft=1', $live))['content'];
+        self::assertSame([[['id' => 'b']], 4], [$now['rows'], $now['version']]);
+
+        self::assertSame(409, $this->request('POST', '/api/shows/top/revert-to', $live, ['version' => $ids[0], 'base' => $ids[2]])->getStatusCode());
+        $back = self::json($this->request('POST', '/api/shows/top/revert-to', $live, ['version' => $ids[0], 'base' => $done['version']['id']]));
+        self::assertSame("back to #$ids[0]", $back['version']['message']);
+        $now = self::json($this->request('GET', '/api/shows/top?draft=1', $live))['content'];
+        self::assertSame([[], 5], [$now['rows'], $now['version']]);
+        self::assertSame(403, $this->request('POST', '/api/shows/top/revert-to', $this->session([Roles::CREATOR], 'c@example.test'), ['version' => $ids[0], 'base' => $back['version']['id']])->getStatusCode());
     }
 
     public function testPublishingAsksTheCoreWithTheWholeTreeByValue(): void
@@ -124,6 +155,32 @@ final class ShowsApiTest extends TestCase
 
         $this->core->answer = fn(array $request): array => [];
         self::assertSame(200, $this->request('POST', '/api/shows/top/publish', $live, [])->getStatusCode());
+    }
+
+    public function testADeckReadsThePublishedShowsOnlyByToonWithoutTheLiveRole(): void
+    {
+        $live = $this->session([Roles::LIVE], 'published@example.test');
+        $this->core->answer = fn(array $request): array => [];
+        foreach (['demo-a' => 'sandbox', 'demo-draft' => 'sandbox', 'choir' => 'catpope', 'mixed' => 'catpope,sandbox'] as $id => $toon) {
+            $this->request('PUT', "/api/shows/$id", $live, ['content' => ['toons' => explode(',', $toon)] + self::show($id)]);
+        }
+        $this->request('POST', '/api/shows/demo-a/publish', $live, []);
+        $this->request('POST', '/api/shows/choir/publish', $live, []);
+        $this->request('POST', '/api/shows/mixed/publish', $live, []);
+        // a newer draft of a published show is not what a deck gets
+        $changed = ['toons' => ['sandbox']] + self::show('demo-a');
+        $changed['rows'] = [['id' => 'draft row']];
+        $this->request('PUT', '/api/shows/demo-a', $live, ['content' => $changed]);
+
+        $r = $this->request('GET', '/api/shows/published?toon=sandbox');
+        self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+        $shows = self::json($r)['shows'];
+        self::assertSame(['show:demo-a'], array_column($shows, 'key'), 'published only, the toon asked; a show of several toons only under its home');
+        self::assertSame([], $shows[0]['content']['rows'], 'the published version, not the newer draft');
+        self::assertSame(['key', 'content'], array_keys($shows[0]), 'who saved it stays in the history');
+        self::assertSame(['show:choir', 'show:mixed'], array_column(self::json($this->request('GET', '/api/shows/published?toon=catpope'))['shows'], 'key'));
+        self::assertSame(['show:demo-a', 'show:choir', 'show:mixed'], array_column(self::json($this->request('GET', '/api/shows/published'))['shows'], 'key'));
+        self::assertSame(401, $this->request('GET', '/api/shows/demo-a')->getStatusCode(), 'the other routes still need the role');
     }
 
     public function testASessionIsACodeAndTheRelaysTokens(): void

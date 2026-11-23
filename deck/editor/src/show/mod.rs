@@ -1,19 +1,20 @@
-//! The Show and Perform workspaces (#91; SHOW.md §3, §7, §10; the owner's drafts m1-show, m2-perform, m3-tree): beside
-//! Build (the rig editor), the editor shows a show's conductor. The conductor is deck-show's `Subtree` (RULES A1, A2): the
-//! editor hands it the operator's presses and the relay's envelopes with the time, sends what it answers through its
-//! relay link (link.rs), and draws what deck-show's view.rs says – the matrix, the log in words, the inspector. Nothing
-//! here decides what plays.
+//! A Show tab (#91; SHOW.md §3, §7, §10; the owner's drafts m1-show, m2-perform, m3-tree): beside the stage editor, the
+//! editor shows a show's conductor. The conductor is deck-show's `Subtree` (RULES A1, A2): the editor hands it the
+//! operator's presses and the relay's envelopes with the time, sends what it answers through its relay link (link.rs), and
+//! draws what deck-show's view.rs says – the matrix, the log in words, the inspector. Nothing here decides what plays.
 //!
-//! - **Perform** (perform.rs): the matrix of rows × outlets and seats, the big row ▶, a small ▶ per cell (a hand launch,
-//!   marked off its row), GO, the suggestion with GO / Drop, the log, the conductors rail; the stage on top, or in its
-//!   place the show runner's sheets (#533): Session (session.rs), Vote (vote.rs).
-//! - **Show** (author.rs): the conductors tree with a breadcrumb into a sub conductor, the rows band, the inspector, the
+//! A Show tab authors and runs at once (Ableton-style: a cell is edited while it plays). Running (live.rs): the rows band
+//! is the cue matrix – a row's ▶ fires it, a cell's ▶ launches it by hand (marked off its row) –, and the optional panels
+//! Next (the suggestion with GO / Drop, else GO), Stage now and Session (the conductors rail), the Session and Vote sheets
+//! (session.rs, vote.rs). Go live joins the relay (the decks, the readers, the vote), End leaves it; the lock refuses
+//! every edit of the document while it is on.
+//! - **Authoring** (author.rs): the conductors tree with a breadcrumb into a sub conductor, the rows band, the inspector, the
 //!   seats, each deck's answer to the last flash; the 2D node overlay over the dimmed stage (#446) with a 2D / 3D switch; the
 //!   cue sheet and the problems list in its place (sheets.rs); save and load through /api/shows (api.rs). rows.rs: rows,
 //!   columns and groups named in place in the band's heads, columns grouped, a cell's content picked in the cell;
 //!   #539 (events.rs): the event a row fires on, picked from the toon's story events. #551 (ask.rs): several cells of a
 //!   row selected (shift), the right click's typeahead on them – a new question, the story's, add to, leave –, the
-//!   question in the cell inspector, the wide cell in the rows band and in Perform's matrix. The scene list beside the
+//!   question in the cell inspector, the wide cell in the rows band. The scene list beside the
 //!   rows band (scenes.rs): a scene dragged onto a cell is its piece, as a pick is; its "new scene" opens the scene sheet
 //!   (new_scene.rs): a scene named, cast from the toon's rigs, played, saved as a draft. The Demos sheet (demos.rs) opens a
 //!   demo show in place of the show.
@@ -25,23 +26,31 @@ mod ask;
 pub mod author;
 pub mod band;
 pub mod build;
+pub mod cue;
 pub(crate) mod condition;
 pub mod demos;
 mod events;
 pub mod nodes;
-mod flash;
+mod node_card;
+mod node_drop;
+mod node_paint;
+mod node_pick;
+mod node_wire;
+pub(crate) mod flash;
 mod link;
+pub mod live;
 pub mod new_scene;
-pub mod perform;
 mod roles;
 mod rows;
 pub mod saving;
 pub mod scenes;
 mod session;
 mod sheets;
+mod sizing;
 mod toons;
 pub(crate) mod values;
 mod vote;
+pub mod wiring;
 
 use deck_kit::editor::controls::Rect;
 use deck_show::{ClockChoice, Show, Subtree};
@@ -49,24 +58,29 @@ use deck_ui::session::Place;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+/// What the front tab draws with (tabs.rs): the stage editor of a Scene tab and of a character's Asset tab, a module's
+/// Asset tab, a Show tab; Home when no tab is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Workspace {
-    Build,
+    Stage,
     Show,
-    Perform,
     /// a module's code, build and audition (crate::module)
     Module,
+    /// a video, image, sound or 3D set on its own (crate::media)
+    Media,
+    Home,
 }
 
-pub const WORKSPACES: [(Workspace, &str); 4] = [(Workspace::Build, "Build"), (Workspace::Module, "Module"), (Workspace::Show, "Show"), (Workspace::Perform, "Perform")];
-
 impl Workspace {
+    /// a check run's `--workspace`: build | module | show | home, the names before the tabs
     pub fn parse(s: &str) -> Option<Workspace> {
-        WORKSPACES.iter().find(|(_, n)| n.eq_ignore_ascii_case(s)).map(|(w, _)| *w)
-    }
-
-    pub fn index(self) -> usize {
-        WORKSPACES.iter().position(|(w, _)| *w == self).unwrap_or(0)
+        match s.to_ascii_lowercase().as_str() {
+            "build" | "stage" | "scene" | "asset" => Some(Workspace::Stage),
+            "module" => Some(Workspace::Module),
+            "show" => Some(Workspace::Show),
+            "home" => Some(Workspace::Home),
+            _ => None,
+        }
     }
 }
 
@@ -79,8 +93,7 @@ pub enum Sheet {
     Flash,
     /// #478: who is here, `role: name`, with move to, rename, kick (roles.rs)
     Who,
-    /// #531: the session offered to a linked reader – the link, its QR, the linked readers (session.rs); #533: Perform's,
-    /// where the show runner works
+    /// #531: the session offered to a linked reader – the link, its QR, the linked readers (session.rs)
     Session,
     /// #533: the vote's conductor side – open a vote, its tally per group, Hold / Close now / Override, the result (vote.rs)
     Vote,
@@ -95,11 +108,6 @@ pub enum Sheet {
 }
 
 impl Sheet {
-    /// #533: a sheet of the show runner's – Perform draws it over its stage, Show does not offer it
-    pub fn in_perform(self) -> bool {
-        matches!(self, Sheet::Session | Sheet::Vote)
-    }
-
     pub fn parse(s: &str) -> Option<Sheet> {
         match s {
             "cues" => Some(Sheet::Cues),
@@ -120,7 +128,7 @@ impl Sheet {
 /// what a press in a show workspace means
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Hit {
-    /// a row's big ▶ (Perform)
+    /// a row's ▶
     Fire(usize),
     /// a cell's small ▶: row, column
     Launch(usize, usize),
@@ -158,6 +166,9 @@ pub enum Hit {
     RowAdd,
     RowName,
     RowRemove,
+    /// a port on a cell's foot in the rows band: row, column (the matrix's), outlet or inlet, its index (deck-show
+    /// wiring.rs `ports`): pressed, a wire is taken in the hand
+    Port(usize, usize, bool, usize),
     /// a cell of the document shown (row, column as the matrix counts): the cell inspector shows it; one of its mode
     /// chips; its piece field (opens the cell's typeahead)
     Cell(usize, usize),
@@ -199,20 +210,28 @@ pub enum Hit {
     /// the node view: its direction, framing everything
     NodeFlow(deck_kit::base::graph::Direction),
     NodeFrame,
+    /// a node, a group, a note or a button of the node view (nodes.rs)
+    Nodes(nodes::NodeHit),
     /// the cue sheet or the problems list in the stage's place
     Sheet(Sheet),
     /// a line of the problems list: select what it points at
     Problem(usize),
-    /// #531, the Session sheet: a toon, a chapter of it, the label field, Copy link, Open here
+    /// #531, the Session sheet: a toon, a chapter of it, a label of it, Copy link, Open here
     SessionToon(usize),
     SessionChapter(usize),
-    SessionLabel,
+    SessionLabel(usize),
     SessionCopy,
     SessionOpen,
+    /// a live camera of the list picked (again: the list) – the QR becomes its own
+    SessionCamera(usize),
     /// #533, the Vote sheet: a field, chip or button of the form or the panel (vote.rs)
     Vote(vote::VoteHit),
     /// the selected cell's values: a knob, its ×, take current (values.rs)
     Knob(values::KnobHit),
+    /// #630: the Session panel's cue mix (cue.rs): a press takes it in the hand
+    CueMix,
+    /// an edge of the rows band: dragged it resizes, a double click fits it (sizing.rs)
+    Edge(deck_kit::editor::table::Edge),
     /// the scene sheet's fields, buttons and lines (new_scene.rs)
     Compose(new_scene::ComposeHit),
     /// a demo of the Demos sheet
@@ -221,6 +240,8 @@ pub enum Hit {
     NewName,
     ToonFind,
     ToonPick(usize),
+    /// #708: a toon of the show's toons row, taken in or out
+    ShowToon(usize),
 }
 
 impl Hit {
@@ -229,6 +250,7 @@ impl Hit {
         match self {
             Hit::Cell(r, c) => Hit::CellAlso(r, c),
             Hit::Column(c) => Hit::ColumnAlso(c),
+            Hit::Nodes(nodes::NodeHit::Node(i)) => Hit::Nodes(nodes::NodeHit::NodeAlso(i)),
             other => other,
         }
     }
@@ -253,13 +275,18 @@ pub struct Host {
     pub group: Option<String>,
     /// #551: the right click's typeahead on the selected cells while it is open (ask.rs)
     pub context: Option<ask::Context>,
-    /// the Show and the Perform workspace's floating panels; the toolbar's place for the view switch; what the info says
+    /// the Show tab's floating panels; the toolbar's place for the view switch; what the info says
     pub show_panels: crate::panels::Panels,
-    pub perform_panels: crate::panels::Panels,
-    /// where Show's rows band and Perform's are scrolled, and the band drawn last (Perform's: true) for the wheel
+    /// where the rows band is scrolled, and the band as drawn last for the wheel
     pub show_scroll: deck_kit::editor::table::Scroll,
-    pub perform_scroll: deck_kit::editor::table::Scroll,
-    band: Option<(bool, deck_kit::editor::table::Laid)>,
+    band: Option<deck_kit::editor::table::Laid>,
+    /// the band's sizes per show, as this viewer left them, the cache file they are kept in, an edge in the hand, the
+    /// last press on an edge (for a double click) and what the content asked for as drawn (sizing.rs)
+    pub sizes: sizing::Views,
+    pub views_file: Option<std::path::PathBuf>,
+    pub resizing: Option<sizing::Resize>,
+    last_edge: Option<(deck_kit::editor::table::Edge, std::time::Instant)>,
+    band_fits: sizing::Fits,
     pub view_slot: Rect,
     pub help: Option<deck_kit::editor::info::Help>,
     /// #553: the address of the inspected row (its index) whose filter's chips show
@@ -269,11 +296,15 @@ pub struct Host {
     pub book: Option<std::sync::Arc<deck_space::rig::book::Book>>,
     /// the camera shots the editor knows per scene (`scene:<id>` → id and its words): Build's open scene's
     pub cameras: BTreeMap<String, Vec<(String, String)>>,
+    /// the live cameras each scene the editor knows offers to phones (`scene:<id>` → its cameras): Build's open scene's
+    pub live_cameras: BTreeMap<String, Vec<protocol::LiveCamera>>,
+    /// the phones' pose, Record and Recenter heard this frame (Build's DOP panel records a take from them)
+    pub hands: Vec<protocol::Envelope>,
     pub book_why: Option<String>,
-    /// a library card a cell would take is in the hand (the cell under the pointer shows it); the core's refusal where
-    /// one was dropped
-    pub carrying: bool,
-    pub refused: Option<(f32, f32, String)>,
+    /// the library card in the hand: the piece a cell would take (the cell or node under the pointer shows it), else
+    /// the core's sentence why Show takes no such card; the core's refusal where one was dropped
+    pub carried: Option<Result<String, String>>,
+    pub refused: Option<(f32, f32)>,
     /// #539: the toon whose story events a row's event is picked from (`--toon`; else the book's), the events once asked
     /// (`GET /api/creator/story-events`, read by deck-show story.rs) or why there are none, the picker's typed query;
     /// #551: the same answer's questions are what the right click offers as the story's
@@ -287,11 +318,21 @@ pub struct Host {
     /// #478: the move menu open for a client (by its id), and whether a move from it locks
     pub menu: Option<String>,
     pub lock: bool,
-    /// the last thing done, or why not
+    /// the live night's lock (live.rs): every edit of the document is refused while it is on – not the deck's editor lock
+    pub locked: bool,
+    /// Go live was confirmed over another live show: the editor ends that one and this one goes live (live.rs)
+    pub live_asked: bool,
+    /// the last thing done, or why not: the editor takes it into its messages each frame (main.rs)
     pub status: String,
+    /// a named show that did not load: why (no tab opens for it; Home says so)
+    pub unloaded: Option<String>,
+    /// the status is a refusal (a warning in the messages)
+    pub bad: bool,
     pub two_d: bool,
     /// the node view's zoom, pan and direction
     pub nodes: nodes::NodeView,
+    /// a wire between two cells in the hand (wiring.rs)
+    pub wiring: Option<wiring::Wiring>,
     /// the seconds the beads on the wires have run; none: they rest out of sight (Signal flow on wires off, Reduce motion)
     pub flow: Option<f32>,
     /// the sheet shown in the stage's place (Show), none = the stage
@@ -316,6 +357,14 @@ pub struct Host {
     pub knobs: values::Loader,
     pub knob_drag: Option<values::KnobDrag>,
     pub cursor: (f32, f32),
+    /// #630, the cue (cue.rs): the mix, its drag and its bar's width; a pre-listen asked of the stage, what is on the cue
+    /// (the editor says), why nothing is heard there
+    pub cue_mix: f32,
+    pub mix_drag: Option<cue::MixDrag>,
+    pub mix_width: f32,
+    pub to_prelisten: Option<cue::Ask>,
+    pub prelistening: Option<String>,
+    pub cue_note: Option<String>,
     /// #568: Build linked to a cell, and what Build is asked to play next (build.rs)
     pub build: Option<build::BuildLink>,
     pub to_build: Option<build::ToBuild>,
@@ -355,18 +404,14 @@ impl Host {
             }),
             (None, None) => Ok(EMPTY.to_string()),
         };
-        // a document with problems opens: the problems list says what (#91)
+        // a document with problems opens: the problems list says what, the status bar counts them (#91)
+        let mut unloaded = None;
         let show = match text.and_then(|t| deck_show::document::open(&t)) {
-            Ok(s) => {
-                let n = deck_show::validate(&s).len();
-                if n > 0 {
-                    status = format!("{n} problems – see Problems");
-                }
-                s
-            }
+            Ok(s) => s,
             Err(e) => {
+                unloaded = (file.is_some() || id.is_some()).then(|| e.clone());
                 status = e;
-                deck_show::parse(EMPTY).expect("the empty show parses")
+                deck_show::document::open(EMPTY).expect("the empty show has its shape")
             }
         };
         let link = relay.and_then(|r| {
@@ -376,13 +421,12 @@ impl Host {
                 })
                 .ok()
         });
-        let (mut show_panels, mut perform_panels) = (crate::panels::Panels::new(&crate::panels::SHOW), crate::panels::Panels::new(&crate::panels::PERFORM));
+        let mut show_panels = crate::panels::Panels::new(&crate::panels::SHOW);
         show_panels.floats.scrolls_itself("rows");
         show_panels.floats.scrolls_itself("nodes");
-        perform_panels.floats.scrolls_itself("matrix");
         let scroll = deck_kit::editor::table::Scroll::default();
         let saves = version.map(|v| (show.id.clone(), crate::autosave::Autosave::new(Some(v)))).into_iter().collect();
-        let mut host = Host { sub: Subtree::new(show, ClockChoice::Parent), library: BTreeMap::new(), path: Vec::new(), row: 0, role: None, cells: Vec::new(), columns: Vec::new(), group: None, context: None, show_panels, perform_panels, show_scroll: scroll, perform_scroll: scroll, band: None, view_slot: Rect::default(), help: None, address: None, book: None, cameras: BTreeMap::new(), book_why: None, carrying: false, refused: None, toon: None, story: None, event_query: String::new(), typing: None, asking: None, menu: None, lock: false, status, flow: None, two_d: true, sheet: None, seat: None, hits: Vec::new(), flashing: None, saves, unsent: BTreeMap::new(), session: session::Session::default(), toons: toons::Toons::default(), voting: vote::Voting::default(), knobs: values::Loader::new(api.base.clone()), knob_drag: None, cursor: (0.0, 0.0), build: None, to_build: None, compose: new_scene::Composer::default(), to_stage: None, demos: Vec::new(), demo_book: None, link, api, nodes: nodes::NodeView::default() };
+        let mut host = Host { sub: Subtree::new(show, ClockChoice::Parent), library: BTreeMap::new(), path: Vec::new(), row: 0, role: None, cells: Vec::new(), columns: Vec::new(), group: None, context: None, show_panels, show_scroll: scroll, band: None, sizes: BTreeMap::new(), views_file: None, resizing: None, last_edge: None, band_fits: sizing::Fits::default(), view_slot: Rect::default(), help: None, address: None, book: None, cameras: BTreeMap::new(), live_cameras: BTreeMap::new(), hands: Vec::new(), book_why: None, carried: None, refused: None, toon: None, story: None, event_query: String::new(), typing: None, asking: None, menu: None, lock: false, locked: false, live_asked: false, status, unloaded, bad: false, wiring: None, flow: None, two_d: true, sheet: None, seat: None, hits: Vec::new(), flashing: None, saves, unsent: BTreeMap::new(), session: session::Session::default(), toons: toons::Toons::default(), voting: vote::Voting::default(), knobs: values::Loader::new(api.base.clone()), knob_drag: None, cursor: (0.0, 0.0), cue_mix: deck_engine::cue::MIX, mix_drag: None, mix_width: 1.0, to_prelisten: None, prelistening: None, cue_note: None, build: None, to_build: None, compose: new_scene::Composer::default(), to_stage: None, demos: Vec::new(), demo_book: None, link, api, nodes: nodes::NodeView::default() };
         host.adopt_kept();
         host
     }
@@ -405,8 +449,50 @@ impl Host {
     }
 
     /// the relay link's line
+    /// why not: the status, as a refusal
+    /// a library card a cell would take is in the hand
+    pub(crate) fn carrying(&self) -> bool {
+        matches!(self.carried, Some(Ok(_)))
+    }
+
+    pub(crate) fn refuse(&mut self, why: String) {
+        self.status = why;
+        self.bad = true;
+    }
+
+    /// the relay this show is joined to, if any: the show live
+    pub fn relay(&self) -> Option<&str> {
+        self.link.as_ref().map(|l| l.relay.as_str())
+    }
+
     pub fn link_line(&self) -> String {
-        self.link.as_ref().map_or("no relay (--relay ws://host:port/live/CODE)".into(), |l| l.line.lock().unwrap().clone())
+        self.link.as_ref().map_or("not live: Go live joins the relay".into(), |l| l.line.lock().unwrap().clone())
+    }
+
+    /// the live cameras scene `scene` offers to phones (its DOP panel's access rows): the session hears every scene's
+    /// when they changed
+    pub fn offer_cameras(&mut self, scene: String, cameras: Vec<protocol::LiveCamera>) {
+        if self.live_cameras.get(&scene) == Some(&cameras) {
+            return;
+        }
+        self.live_cameras.insert(scene, cameras);
+        let all = self.live_cameras.values().flatten().cloned().collect();
+        let out = self.sub.offer_cameras(all);
+        self.send(out);
+    }
+
+    /// who holds live camera `camera` now (its client id), as the relay last listed it; none while not live
+    pub fn holder_of(&self, camera: &str) -> Option<String> {
+        let l = self.link.as_ref()?;
+        let list = l.cameras.lock().unwrap();
+        list.iter().find(|c| c.id == camera).and_then(|c| c.holder.clone())
+    }
+
+    /// the live camera client `client` holds now, if any
+    pub fn held_by(&self, client: &str) -> Option<String> {
+        let l = self.link.as_ref()?;
+        let list = l.cameras.lock().unwrap();
+        list.iter().find(|c| c.holder.as_deref() == Some(client)).map(|c| c.id.clone())
     }
 
     fn send(&mut self, out: Vec<protocol::Envelope>) {
@@ -423,7 +509,11 @@ impl Host {
         self.toons_poll();
         let mut out = self.sub.tick(ms);
         if let Some(l) = &self.link {
+            self.hands.clear();
             while let Ok(e) = l.inbox.try_recv() {
+                if matches!(e.message, protocol::Message::HandPose(_) | protocol::Message::HandRecord(_) | protocol::Message::HandRecenter(_)) {
+                    self.hands.push(e.clone());
+                }
                 out.extend(self.sub.on_wire(&e, ms));
             }
         }
@@ -436,18 +526,19 @@ impl Host {
 
     /// The wheel over the rows band drawn last (`steps` across, down): whether it scrolled.
     pub fn band_wheel(&mut self, x: f32, y: f32, steps: (f32, f32)) -> bool {
-        let Some((perform, laid)) = self.band else { return false };
+        let Some(laid) = self.band.as_mut() else { return false };
         if !laid.area.has(x, y) {
             return false;
         }
         let Some(s) = laid.wheel(steps) else { return false };
-        if perform { self.perform_scroll = s } else { self.show_scroll = s }
-        self.band = Some((perform, deck_kit::editor::table::Laid { scroll: s, ..laid }));
+        self.show_scroll = s;
+        laid.scroll = s;
         true
     }
 
-    pub(super) fn drew_band(&mut self, perform: bool, laid: deck_kit::editor::table::Laid) {
-        self.band = Some((perform, laid));
+    pub(super) fn drew_band(&mut self, laid: deck_kit::editor::table::Laid, fits: sizing::Fits) {
+        self.band = Some(laid);
+        self.band_fits = fits;
     }
 
     /// The panic pill: the core's panic down the tree, or its resume when one holds; joined or not, the core keeps the state.
@@ -471,6 +562,9 @@ impl Host {
         }
         self.context = None;
         self.refused = None;
+        if self.locked && live::edits(hit) {
+            return self.refuse(live::LOCKED.into());
+        }
         let rows: Vec<String> = self.sub.conductor().show().rows.iter().map(|r| r.id.clone()).collect();
         match hit {
             Hit::Fire(i) => {
@@ -533,7 +627,7 @@ impl Host {
             Hit::Load => self.load(),
             Hit::Flash => self.open_flash(),
             Hit::FlashTick(_) | Hit::FlashQuick(_) | Hit::FlashType | Hit::FlashLock | Hit::FlashForce | Hit::FlashAsk | Hit::FlashConfirm | Hit::FlashCancel => self.flash_press(hit),
-            Hit::NodeFlow(_) | Hit::NodeFrame => self.nodes_press(hit),
+            Hit::NodeFlow(_) | Hit::NodeFrame | Hit::Nodes(_) => self.nodes_press(hit),
             Hit::View(two_d) => {
                 self.two_d = two_d;
                 self.sheet = None;
@@ -556,25 +650,31 @@ impl Host {
                 }
             }
             Hit::Problem(i) => self.select_problem(i),
-            Hit::SessionToon(_) | Hit::SessionChapter(_) | Hit::SessionLabel | Hit::SessionCopy | Hit::SessionOpen => self.session_press(hit),
+            Hit::SessionToon(_) | Hit::SessionChapter(_) | Hit::SessionLabel(_) | Hit::SessionCopy | Hit::SessionOpen | Hit::SessionCamera(_) => self.session_press(hit),
             Hit::Vote(v) => self.vote_press(v),
             Hit::Knob(k) => self.knob_press(k),
+            Hit::CueMix => self.mix_press(),
+            Hit::Edge(e) => self.edge_press(e),
+            Hit::Port(r, c, out, k) => self.port_press(r, c, out, k),
             Hit::Compose(c) => self.compose_press(c),
             Hit::Demo(i) => self.demo_press(i),
-            Hit::NewName | Hit::ToonFind | Hit::ToonPick(_) => self.toons_press(hit),
+            Hit::NewName | Hit::ToonFind | Hit::ToonPick(_) | Hit::ShowToon(_) => self.toons_press(hit),
         }
     }
 
-    /// A key in Show or Perform: the open typeahead or typed field first, then (Show only) the workspace's keys –
-    /// ctrl+r, ctrl+g, Enter, Delete (rows.rs). True = taken.
-    pub fn key(&mut self, key: &winit::keyboard::Key, ctrl: bool, show: bool) -> bool {
+    /// A key in a Show tab: the open typeahead or typed field first, then the tab's keys – ctrl+r, ctrl+g, Enter, Delete
+    /// (rows.rs); none that edits while the lock is on. True = taken.
+    pub fn key(&mut self, key: &winit::keyboard::Key, ctrl: bool) -> bool {
         if self.type_key(key) {
             return true;
         }
-        if show && !ctrl && *key == winit::keyboard::Key::Character("f".into()) && self.nodes_frame() {
+        if !ctrl && *key == winit::keyboard::Key::Character("f".into()) && self.nodes_frame() {
             return true;
         }
-        show && self.asking.is_none() && self.show_key(key, ctrl)
+        if self.locked || self.asking.is_some() {
+            return false;
+        }
+        self.nodes_key(key, ctrl) || self.show_key(key, ctrl)
     }
 
     /// a problem's line pressed: its row, cell or seat is selected (deck-show's `Points`)
@@ -592,7 +692,7 @@ impl Host {
 
     /// The problems list of the document shown: deck-show's (the document's errors, the decks' flash reports), then – once
     /// the toon's story questions are here – a story question whose published choice changed (#550 `story::changed`).
-    pub(super) fn problems(&self) -> Vec<deck_show::view::ProblemView> {
+    pub(crate) fn problems(&self) -> Vec<deck_show::view::ProblemView> {
         let show = self.shown();
         // the flash reports belong to the conductor this editor runs: the top
         let mut list = deck_show::view::problems(show, self.path.is_empty().then_some(&self.sub));
@@ -613,7 +713,7 @@ impl Host {
                     self.library.insert(seat.show.id.clone(), s);
                 }
                 Err(e) => {
-                    self.status = format!("{}: {e}", seat.show);
+                    self.refuse(format!("{}: {e}", seat.show));
                     return;
                 }
             }
@@ -642,6 +742,11 @@ impl Host {
         deck_show::resolve(self.sub.conductor().show(), &lib).map_err(|problems| format!("not flashed: {}", problems.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")))
     }
 
+    /// the shown document's newest again (a revert stored it)
+    pub fn reload(&mut self) {
+        self.load();
+    }
+
     /// the server's newest of the shown document; a local copy not sent yet stays open, one in conflict gives way
     fn load(&mut self) {
         let id = self.shown().id.clone();
@@ -663,7 +768,7 @@ impl Host {
                     self.library.insert(id, s);
                 }
             }
-            Err(e) => self.status = format!("not loaded: {e}"),
+            Err(e) => self.refuse(format!("not loaded: {e}")),
         }
     }
 }
@@ -699,6 +804,10 @@ pub struct Script {
     /// #531: with `--sheet session`, the readers a check run names (the first drives; the rig's character joined) and
     /// the place picked (`TOON,CHAPTER[,LABEL]`)
     pub linked: Vec<String>,
+    /// with `--sheet session`, the live cameras a check run names (`ID=HOLDER`, `~` away; none: free)
+    pub cameras: Vec<(String, Option<String>)>,
+    /// with `--sheet session`, the live camera picked in the list (its id): its own QR
+    pub camera_pick: Option<String>,
     /// the character the first reader joined with (the editor's rig)
     pub character: String,
     pub reader_place: Option<Place>,
@@ -711,6 +820,8 @@ pub struct Script {
     /// #553: a cell selected (`ROW,COLUMN`): the cell inspector shows it, its filter's chips too; #551: more columns of
     /// the row selected with it (`ROW,COLUMN+COLUMN`)
     pub cell: Option<(String, String)>,
+    /// with `cell`, a wire taken from its outlet of this name and held over the first inlet that takes it (wiring.rs)
+    pub wiring: Option<String>,
     /// #551: the right click on the selected cells – the typeahead opened, this typed, the first line found picked if asked
     pub question: Option<(String, bool)>,
     /// #568: with `cell`, "open in Build" pressed; then "values → cell" in Build
@@ -723,6 +834,18 @@ pub struct Script {
     pub in_place: Option<String>,
     /// the shots a scene's camera has, as Build's open scene would tell (`scene:<id>=wide+close`)
     pub known_shots: Option<(String, Vec<String>)>,
+    /// the node view: these nodes selected (the last focused), then F over the canvas frames them
+    pub node_select: Vec<String>,
+    pub node_frame: bool,
+    /// a box dragged on the canvas, from and to as fractions of it, held (not let go) for the screenshot
+    pub node_box: Option<[f32; 4]>,
+    /// the value of the n-th wire that has one pinned by a click
+    pub node_pin: Option<usize>,
+    /// a wiring gesture in the node view (node_wire.rs `script_node_wire`)
+    pub node_wire: Option<String>,
+    /// an edge of the rows band (`column:ID`, `row:ID`, `heads`) taken and moved by this many pixels, held for the
+    /// screenshot (sizing.rs)
+    pub band_drag: Option<(String, f32)>,
 }
 
 /// `ID,NAME,FILLER+FILLER[,play]`
@@ -768,6 +891,18 @@ impl Host {
             40 => {
                 if let Some(i) = row(&s.fire) {
                     self.press(Hit::Fire(i));
+                }
+            }
+            95 => self.script_nodes(&s.node_select, s.node_frame),
+            96 => self.script_pick(s.node_box, s.node_pin),
+            98 | 104 => {
+                if let Some(spec) = &s.node_wire {
+                    self.script_node_wire(spec, frame == 104);
+                }
+            }
+            97 => {
+                if let Some((edge, by)) = &s.band_drag {
+                    self.script_band_drag(edge, *by);
                 }
             }
             70 => {
@@ -818,6 +953,28 @@ impl Host {
                 }
                 self.press(Hit::Knob(values::KnobHit::Build));
             }
+            41 => {
+                let Some(out) = s.wiring.as_deref() else { return };
+                let columns = deck_show::view::plan(self.shown()).columns;
+                let at = self.hits.iter().find_map(|(_, h)| match *h {
+                    Hit::Port(r, c, true, k) if r == self.row => {
+                        let column = &columns.get(c)?.id;
+                        let cell = self.shown().rows.get(r)?.cells.get(column)?;
+                        (deck_show::wiring::ports(self.shown(), column, cell).1.get(k)?.label == out).then_some(*h)
+                    }
+                    _ => None,
+                });
+                if let Some(h) = at {
+                    self.press(h);
+                }
+            }
+            43 => {
+                let Some(w) = self.wiring.clone() else { return };
+                let from = deck_show::view::plan(self.shown()).columns.iter().position(|c| c.id == w.held.from);
+                if let Some((r, _)) = self.hits.iter().rev().find(|(_, h)| matches!(*h, Hit::Port(_, c, false, _) if Some(c) != from)) {
+                    self.cursor = (r.x + r.w * 0.5, r.y + r.h * 0.5);
+                }
+            }
             // #551: a frame later, when the rows band has drawn the selection's places
             34 => {
                 if let Some((query, pick)) = &s.question {
@@ -842,6 +999,9 @@ impl Host {
                 None => {}
             },
             35 => {
+                if s.camera_pick.is_some() {
+                    self.session.camera.clone_from(&s.camera_pick);
+                }
                 if let Some(i) = s.role.as_ref().and_then(|id| deck_show::roles::roles(self.shown(), None).iter().position(|r| r.id == *id)) {
                     self.press(Hit::Role(i));
                 }
@@ -860,8 +1020,12 @@ impl Host {
                 if !s.linked.is_empty() {
                     self.session_demo(&s.linked, &s.character);
                 }
+                if !s.cameras.is_empty() {
+                    self.session_cameras_demo(&s.cameras);
+                }
                 if let Some(p) = &s.reader_place {
                     self.session_toon(&p.toon);
+                    self.session_labels(p.chapter);
                     self.session.place.chapter = p.chapter;
                     self.session.place.label = p.label.clone();
                 }

@@ -31,6 +31,7 @@
 	import { PLATFORM_ALONG } from '$lib/editor/publish-tree.ts';
 	import { docLabel } from '$lib/labels.ts';
 	import { CATALOG_LABELS, CATALOG_PAGE_KINDS, catalogKey, catalogLists, loadCatalogDoc, loadCatalogDocs } from '$lib/editor/catalog-docs.ts';
+	import { shareUses } from '$lib/editor/library-hook.svelte.ts';
 	import { contentName } from '$lib/editor/text-language.svelte.ts';
 	import { loadToons } from '$lib/editor/characters.ts';
 	import { getLocale } from '$lib/paraglide/runtime.js';
@@ -108,14 +109,9 @@
 		});
 	});
 
-	/** the first entry opened by itself (no ?id yet) – on phones the list stays until one is tapped */
-	let autoOpened = $state(false);
-	/** phones (owner 2026-10-12, the list lay over the form): an entry the reader opened replaces the list – the crumb goes back */
-	const picked = $derived(!!page.url.searchParams.get('id') && !autoOpened);
 
 	function open(id: string, replace = false) {
 		selected = id;
-		autoOpened = replace;
 		const next = neutralDoc(catalogKey(kind, id));
 		doc = next;
 		const known = (docs[kind] ?? []).some((e) => e.id === id);
@@ -131,6 +127,7 @@
 	});
 
 	const data = $derived<Data | null>(doc && !doc.loading ? ((doc.data[N] as Data | null) ?? null) : null);
+	shareUses(() => (selected ? catalogKey(kind, selected) : null), () => data);
 	/** the form's data: in place edits go straight into the document; a replaced object (Advanced JSON) too */
 	const formData = {
 		get: () => data ?? {},
@@ -277,7 +274,7 @@
 	<Tabs tabs={CATALOG_PAGE_KINDS.map((k) => ({ id: k, label: CATALOG_LABELS[k]() }))} bind:value={tab} label={m['creator.catalog']()}>
 		{#snippet children()}
 			{#if loadError}<p class="error" role="alert">{loadError}</p>{/if}
-			<div class="layout" class:picked>
+			<div class="layout">
 				<aside class="list" data-testid="catalog-list">
 					<div class="filters">
 						<input type="search" bind:value={query} placeholder={m['creator.catalog_search']()} data-testid="catalog-search" />
@@ -301,7 +298,7 @@
 										<span class="hint">{e.id}{(e.content as Data).toon ? ` · ${(e.content as Data).toon}` : ''}</span>
 									</span>
 									<span class="marks">
-										{#if e.removed}<Badge tone="error">{m['creator.catalog_state_removed']()}</Badge>{:else if !e.live}<Badge tone="soon">{m['creator.catalog_state_new']()}</Badge>{:else if e.draft}<Badge tone="draft">{m['creator.catalog_state_draft']()}</Badge>{/if}
+										{#if e.removed}<span class="removed">{m['creator.catalog_state_removed']()}</span>{/if}
 										{#if e.physical}<span title={m['creator.catalog_physical_hint']()}><Badge tone="info">{m['creator.catalog_physical']()}</Badge></span>{/if}
 									</span>
 								</button>
@@ -357,13 +354,6 @@
 			max-height: none;
 		}
 	}
-	/* phones: the list or the opened entry (like the characters) */
-	@media (max-width: 767px) {
-		.layout.picked .list,
-		.layout:not(.picked) .detail {
-			display: none;
-		}
-	}
 	.list {
 		position: sticky;
 		top: 0.5rem;
@@ -394,11 +384,11 @@
 		gap: 0.5rem;
 		align-items: center;
 		padding: 0.3rem;
-		border: 1px solid var(--border-subtle);
+		border: 1px solid var(--tool-line);
 		cursor: pointer;
 	}
 	.item:hover {
-		border-color: var(--ink);
+		border-color: var(--tool-text);
 	}
 	.thumb {
 		width: 2.6rem;
@@ -430,6 +420,10 @@
 		align-items: flex-end;
 		gap: 0.15rem;
 	}
+	.removed {
+		color: var(--tool-stop);
+		font-size: var(--type-caption-size);
+	}
 	.detail {
 		display: flex;
 		flex-direction: column;
@@ -441,9 +435,9 @@
 		gap: 0.4rem;
 		align-items: center;
 		margin: 0;
-		color: var(--muted, inherit);
+		color: var(--tool-muted);
 	}
 	.error {
-		color: var(--error);
+		color: var(--tool-stop);
 	}
 </style>

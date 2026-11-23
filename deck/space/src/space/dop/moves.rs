@@ -1,7 +1,8 @@
 //! Each move as a path from the view it starts on to the shot it ends on: `pose` at progress 0 is the start, at 1 exactly
 //! the shot. Paths come in families – around the aim (glide, orbit, spiral, zoom), a straight dolly (push, pull), the head
 //! turning where the camera stands (truck, tilt, whip), a curve through a control point (in, crane), the trolley track
-//! (fly) – and shake adds unrest that is gone at both ends.
+//! (fly), a recorded take on its keys' times – and shake adds unrest that is gone at both ends. A rack focus keeps the
+//! frame; only the focus travels.
 use super::track::Path;
 use super::{wrap_pi, View};
 use crate::scene_camera::{focal_of, Lens, MoveKind, MoveSpec, Projection, Side, Turn};
@@ -13,6 +14,8 @@ pub struct Ctx<'a> {
     pub track: Option<&'a Path>,
     /// the show's time (s): shake's unrest
     pub secs: f64,
+    /// a fly-through along a timed track: each point on its time, the ways eased (track.rs `warp`) in place of the move's ease
+    pub knots: Option<&'a [super::track::Knot]>,
 }
 
 fn lerp(a: f32, b: f32, u: f32) -> f32 {
@@ -27,9 +30,15 @@ fn smooth(u: f32) -> f32 {
     u * u * (3.0 - 2.0 * u)
 }
 
-/// the lenses between two: focal length and view height in their logs; the projection changes halfway
+/// the lenses between two: focal length and view height in their logs; the projection changes halfway (the focus is
+/// the views', `focus`)
 pub fn lens(a: &Lens, b: &Lens, u: f32) -> Lens {
-    Lens { projection: if u < 0.5 { a.projection } else { b.projection }, focal: log_lerp(a.focal, b.focal, u), size: log_lerp(a.size, b.size, u) }
+    Lens { projection: if u < 0.5 { a.projection } else { b.projection }, focal: log_lerp(a.focal, b.focal, u), size: log_lerp(a.size, b.size, u), focus: None }
+}
+
+/// the focus distance between two views, in its log (each view's own, or its aim's); none while both focus at their aim
+pub fn focus(f: &View, t: &View, u: f32) -> Option<f32> {
+    (f.lens.focus.is_some() || t.lens.focus.is_some()).then(|| log_lerp(f.focus(), t.focus(), u))
 }
 
 /// around the aim: the aim straight, the angles the shorter way plus `extra` turns, the distance in its log
@@ -81,6 +90,24 @@ fn fly(f: &View, t: &View, u: f32, path: &Path) -> View {
     View::from_eye(eye, eye + look * distance, lens(&f.lens, &t.lens, u))
 }
 
+/// the share of a take's time over which it leaves the view it starts on and arrives on its end shot
+const TAKE_BLEND: f32 = 0.15;
+
+/// A take on its keys' times (`lin`, not eased): it leaves `f` over its first moments and settles on `t` (its own end shot)
+/// over its last, so nothing jumps; the aim's distance and the lens go from `f`'s to `t`'s meanwhile.
+fn take(f: &View, t: &View, lin: f32, k: &crate::scene_camera::Take) -> Option<View> {
+    let (eye, yaw, pitch) = super::take::at(k, lin)?;
+    let (first, last) = (super::take::at(k, 0.0)?, super::take::at(k, 1.0)?);
+    let w0 = 1.0 - smooth((lin / TAKE_BLEND).min(1.0));
+    let w1 = smooth(((lin - (1.0 - TAKE_BLEND)) / TAKE_BLEND).max(0.0));
+    let eye = eye + (f.eye() - first.0) * w0 + (t.eye() - last.0) * w1;
+    let yaw = yaw + wrap_pi(f.yaw - first.1) * w0 + wrap_pi(t.yaw - last.1) * w1;
+    let pitch = pitch + (f.pitch - first.2) * w0 + (t.pitch - last.2) * w1;
+    let u = 1.0 - w0;
+    let distance = log_lerp(f.distance, t.distance, u);
+    Some(View { target: eye - super::back(yaw, pitch) * distance, yaw, pitch, distance, lens: lens(&f.lens, &t.lens, u) })
+}
+
 /// unrest in −1..1, smooth, the same at the same time
 fn unrest(secs: f64, seed: f64) -> f32 {
     let s = secs + seed * 17.3;
@@ -93,7 +120,10 @@ pub fn pose(spec: &MoveSpec, f: &View, t: &View, lin: f32, ctx: &Ctx) -> View {
         return *t;
     }
     let lin = lin.max(0.0);
-    let u = spec.ease.at(lin);
+    let u = match ctx.knots {
+        Some(k) if spec.kind == MoveKind::Fly => super::track::warp(k, lin),
+        _ => spec.ease.at(lin),
+    };
     let turns = |rounds: f32| rounds * TAU * if spec.turn == Turn::Left { 1.0 } else { -1.0 };
     let v = match spec.kind {
         MoveKind::Cut => *t,
@@ -129,6 +159,13 @@ pub fn pose(spec: &MoveSpec, f: &View, t: &View, lin: f32, ctx: &Ctx) -> View {
             Some(p) => fly(f, t, u, p),
             None => around(f, t, u, 0.0),
         },
+        MoveKind::Take => match spec.take.as_ref().and_then(|k| take(f, t, lin, k)) {
+            Some(v) => v,
+            None => around(f, t, u, 0.0),
+        },
+        MoveKind::Rack => {
+            return View { lens: Lens { focus: focus(f, t, u), ..f.lens }, ..*f };
+        }
         MoveKind::Shake => {
             let mut v = around(f, t, u, 0.0);
             let env = (lin * PI).sin().sqrt();
@@ -138,7 +175,9 @@ pub fn pose(spec: &MoveSpec, f: &View, t: &View, lin: f32, ctx: &Ctx) -> View {
             v
         }
     };
-    blended(v, f, t, u).wrapped()
+    let mut v = blended(v, f, t, u).wrapped();
+    v.lens.focus = focus(f, t, u);
+    v
 }
 
 /// Between a perspective and an orthographic end the lens blends as a dolly zoom (camera.rs `projection_blend`): the eye
@@ -146,7 +185,7 @@ pub fn pose(spec: &MoveSpec, f: &View, t: &View, lin: f32, ctx: &Ctx) -> View {
 fn blended(mut v: View, f: &View, t: &View, u: f32) -> View {
     let end = |w: &View| (w.lens.fov_y(), w.lens.ortho().then_some(w.lens.size), w.distance);
     if let Some((fov, distance)) = crate::space::camera::projection_blend(end(f), end(t), u) {
-        v.lens = Lens { projection: Projection::Perspective, focal: focal_of(fov), size: v.lens.size };
+        v.lens = Lens { projection: Projection::Perspective, focal: focal_of(fov), size: v.lens.size, focus: v.lens.focus };
         v.distance = distance;
     }
     v

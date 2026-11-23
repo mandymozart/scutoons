@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The core rigs a deck carries without an account (#191 "core"): subject → the bundle's TOML (deck/native/rigs/).
-pub const CORE: [(&str, &str); 2] = [
+pub const CORE: [(&str, &str); 3] = [
+    ("character.default", include_str!("../../../native/rigs/default.toml")),
     ("character.catpope", include_str!("../../../native/rigs/catpope.toml")),
     ("item.incense_burner", include_str!("../../../native/rigs/incense_burner.toml")),
 ];
@@ -31,6 +32,9 @@ pub struct Bundle {
     /// the modules it plays: a code rig's policy (#408), a track's module (#430) – the `module:<id>` documents' descriptors
     #[serde(default, rename = "module", skip_serializing_if = "Vec::is_empty")]
     pub modules: Vec<deck_catalog::Descriptor>,
+    /// the rig's presets (`rig-preset:<id>` documents): what a scene's holder may play it on
+    #[serde(default, rename = "rig_preset", skip_serializing_if = "Vec::is_empty")]
+    pub rig_presets: Vec<super::RigPreset>,
 }
 
 /// A code rig's `@preset` target (#408): the policy's output (`policy.<out>`, streamed) chooses the track's preset by
@@ -320,13 +324,13 @@ impl Bundle {
     /// A rig for `subject` with nothing in it yet: what an editor opens for a character without a rig, silent until a
     /// track is added
     pub fn empty(subject: &str) -> Bundle {
-        let rig = Rig { subject: subject.to_string(), tracks: Vec::new(), routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None };
-        Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new() }
+        let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: Vec::new(), routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new() };
+        Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new(), rig_presets: Vec::new() }
     }
 
     /// How a rig with no track yet shows its character on the stage: its 2D picture (a card) – none is drawn for a
     /// rig that has tracks (its being is its graph) or one that is no character's.
-    // TODO(#491): the base rig's 3D model before the picture, once there is one
+    // TODO(#491): the default character rig's 3D model before the picture, once there is one
     pub fn stands_as(&self) -> Option<crate::cast::Form> {
         let c = self.rig.subject.strip_prefix("character.")?;
         (self.rig.tracks.is_empty() && !c.is_empty()).then_some(crate::cast::Form::Card)
@@ -359,6 +363,9 @@ impl Bundle {
 
     /// `play` with presets chosen per track (track → preset: a code rig's `@preset` outputs, the deck's replay #410)
     pub fn play_with(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<Played> {
+        if self.rig.extends.is_some() {
+            return self.extended()?.play_with(persona, mood, chosen);
+        }
         let lib = self.library();
         let character = self
             .rig

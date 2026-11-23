@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { ActionBar, Badge, PhoneBar, confirmDialog, region, type PhoneBarItem } from '@scutoons/ui';
+	import { Badge, Icon, confirmDialog, region } from '@scutoons/ui';
 	import type { ContentVersion, SceneDocument, WrappedContent } from '@scutoons/api';
 	import { scenesApi } from '$lib/api.ts';
+	import { publishItem } from '$lib/editor/publish-tree.ts';
 	import { NO_TOON, filterRows, publishOutcome, rowHint, sceneHref, sceneRows, sceneTitle, sceneToons, type PublishOutcome, type SceneFilter, type SceneRow } from '$lib/editor/scenes.ts';
 	import { getCreatorNav, usePageNav } from '$lib/nav.svelte.ts';
+	import { usePageDoc, useTabs } from '$lib/shell/shell.svelte.ts';
 	import { toast } from '$lib/toasts.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import SceneDetail from '$lib/components/scenes/scene-detail.svelte';
@@ -13,8 +15,8 @@
 	/**
 	 * The creator's Scenes area (#490 – the first slice of draft 3, research/SCENES.md §9; owner 2026-11-12 [scenes]):
 	 * the list beside the menu (one search, the toon incl. "no toon", Draft / Published), the open scene's facts and its
-	 * versions, and Publish – the server asks the core's check first (422 its problems, listed here; 503 the check is
-	 * not reachable). No editing here: the member's AI saves drafts through the MCP, the scene editor comes later.
+	 * versions, and Publish – the one Publish (publish-tree.ts: the scene with the drafts it plays, the core's check last;
+	 * its problems listed here). No editing here: the member's AI saves drafts through the MCP, the scene editor comes later.
 	 */
 	let { id }: { id: string | null } = $props();
 
@@ -76,11 +78,9 @@
 		const sceneId = id;
 		busy = true;
 		try {
-			await scenesApi.publish(sceneId, draft.version.id);
-			outcome = publishOutcome(null);
-			toast(m['creator.scenes_publish_ok'](), { type: 'success' });
-		} catch (e) {
-			outcome = publishOutcome(e);
+			const result = await publishItem(`scene:${sceneId}`);
+			if (!result) return;
+			outcome = publishOutcome(`scene:${sceneId}`, result);
 		} finally {
 			busy = false;
 		}
@@ -95,27 +95,32 @@
 		try {
 			await scenesApi.restore(sceneId, v.id);
 			outcome = null;
-			toast(m['creator.scenes_restored'](), { type: 'success' });
+			toast(m['creator.scenes_restored'](), { type: 'success', kind: 'history' });
 		} catch (e) {
 			toast(message(e), { type: 'error' });
 		}
 		await Promise.all([reload(), load(sceneId)]);
 	}
 
-	const items = $derived<PhoneBarItem[]>([
-		{ id: 'publish', icon: 'upload-cloud', label: m['creator.publish'](), primary: canPublish, disabled: !canPublish, run: () => void publish(), testid: 'scene-publish' }
-	]);
+	usePageDoc(() => ({ publish: publishMenu, unpublished: !!row && row.state !== 'published' }));
 	const states = $derived([
 		{ value: 'all' as const, label: m['creator.scenes_all']() },
 		{ value: 'draft' as const, label: m['creator.scenes_draft']() },
 		{ value: 'published' as const, label: m['creator.scenes_published']() }
 	]);
 
-	usePageNav({ sidebar: list, extra: () => (row ? [{ href: sceneHref(row.id), label: sceneTitle(row.facts) }] : []) });
+	useTabs(() => ({ tree: list }));
+	usePageNav({ extra: () => (row ? [{ href: sceneHref(row.id), label: sceneTitle(row.facts) }] : []) });
 </script>
 
 {#snippet badge(state: SceneRow['state'])}
 	{#if state === 'published'}<Badge tone="published">{m['creator.scenes_published']()}</Badge>{:else if state === 'draft'}<Badge tone="draft">{m['creator.scenes_draft']()}</Badge>{:else}<span title={m['creator.scenes_unpublished']()}><Badge tone="soon">{m['creator.scenes_draft']()}</Badge></span>{/if}
+{/snippet}
+
+{#snippet publishMenu()}
+	<div class="publish-menu">
+		<button type="button" class:primary={canPublish} disabled={!canPublish} onclick={() => void publish()} data-testid="scene-publish"><Icon name="upload-cloud" />{m['creator.publish']()}</button>
+	</div>
 {/snippet}
 
 {#snippet list()}
@@ -164,14 +169,13 @@
 			<p class="sc-empty">{m['creator.loading']()}</p>
 		{/if}
 	</main>
-	<ActionBar label={m['creator.page_actions']()} moreLabel={m['creator.more']()}>
-		{#snippet phone()}
-			<PhoneBar {items} label={m['creator.bar_actions']()} backLabel={m['creator.bar_back']()} />
-		{/snippet}
-	</ActionBar>
 </div>
 
 <style>
+	.publish-menu {
+		display: flex;
+		padding: var(--space-05);
+	}
 	.scene-page {
 		padding: 1.5rem 1rem;
 		max-width: 60rem;
@@ -198,12 +202,12 @@
 		align-items: center;
 		gap: 0.1rem 0.5rem;
 		padding: 0.4rem 1rem;
-		color: var(--ink);
+		color: var(--tool-text);
 		text-decoration: none;
-		border-top: var(--border-width-regular) solid var(--border-subtle);
+		border-top: var(--border-width-regular) solid var(--tool-line);
 	}
 	.item:hover {
-		outline: var(--border-width-regular) solid var(--ink);
+		outline: var(--border-width-regular) solid var(--tool-text);
 		outline-offset: calc(-1 * var(--border-width-regular));
 	}
 	.name {
@@ -214,7 +218,7 @@
 	}
 	.hint {
 		grid-column: 1 / -1;
-		color: var(--text-muted);
+		color: var(--tool-muted);
 		font-size: var(--type-caption-size);
 		white-space: nowrap;
 		overflow: hidden;
@@ -227,6 +231,6 @@
 		padding: 0.5rem 1rem;
 	}
 	.error {
-		color: var(--state-error);
+		color: var(--tool-stop);
 	}
 </style>

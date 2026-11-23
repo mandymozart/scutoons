@@ -528,6 +528,9 @@ page. Non-claimable types keep their direct redirect.
   - `membership` — physical product: signup + claim of that item (one owner, as before).
   - `promo` — PR code: **not claimable** (no item, no owner, reusable by many people), grants `catalog` and allows
     signup. Account = save progress across devices + optional promotional updates about new releases.
+  - An admin's **team invite** (admin → Users → Team invites, `member_invites`, #826) does NOT sign up: the address still
+    needs a signup code; when its account comes (or signs in) it gets the invite's crafts (Domain\Crafts). Whether an
+    invite should count as a signup code is the owner's call (#837).
 - `page`, `event`, `xr` → no signup.
 - `auth/request` for an email **without** an account and **without** a signup code → still `{status:"sent"}` (no user
   enumeration), but the mail says there is no account yet and how to get one (a code from a SCUTOONS product / promo).
@@ -802,6 +805,10 @@ slice and mute the audio, with a tiny overlay note."
   slices right away.
 
 ## Cast & "featuring" (2026-09-30, owner — concept, build after data refactor Phase C)
+
+**Now (2026-11-21, #709):** the chapter's `featuring` is gone (field, suggestions, `/cast?chapter=` ids, saved data –
+migration 2026-11-21-unread-relations); the season cast and the star stay, and the chapter's scenes still suggest
+missing cast entries (`sceneCastSuggestions`). The rest of this section is the history.
 
 The cast is an **editorial list**, not derived: non-VN chapters (plain vertical scroll) reference no characters, so a
 cast computed from scenes would be empty there.
@@ -1368,11 +1375,9 @@ listen, download; validation `validateAlbums` (inside `validateCatalog`) + `chec
 - **Music download stays** (owner): the toon page's music button + `/<toon>/download` unchanged; the download page now
   follows the album's `access.download` when the zip is an album's download (`members` = the membership blocker as
   before, `everyone` = open, `owners` = "Diesen Download gibt es nur für Besitzer der Platte.").
-- **Chapters**: `related_items` is stored and edited (creator chapter Meta); the reader shows nothing yet (candidate: the
-  chapter end beside the next-bar).
+- **Chapters**: the chapter's `related_items` went 2026-11-21 (#709, owner: "really pointless"); only the season has them.
 
-**Creator**: "Verwandte Items" / "Related items" – the season editor's own section (after Downloads) and the chapter
-Meta (under Featuring): chips with the item icon + name (UI language; the id in the tooltip), reorder (chevrons), remove
+**Creator**: "Verwandte Items" / "Related items" – the season editor's own section (after Downloads): chips with the item icon + name (UI language; the id in the tooltip), reorder (chevrons), remove
 (x), "Item hinzufügen …" lists the rest of the catalog (`/api/items/`, loaded once), an id not in the catalog is marked
 "nicht im Katalog" (`related-items-field.svelte`). Regular weight, Feather icons, tooltips on icon buttons.
 **Admin**: Catalog → Items: `format · album` and `plays <format>` badges; an "Albums" table (tracks, carriers, download,

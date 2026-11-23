@@ -35,22 +35,21 @@ PipeWire → cpal → null; null runs the engine on a timer, no device – the c
 `--api` / `--cdn` (or `DECK_API` / `DECK_CDN`) · `--windowed` · `--frames N` (quit after N frames and print the numbers –
 a check run) · `--screenshot FILE` (the last frame of a `--frames` run as a PNG) · `--pointer X,Y` (the pointer at a
 window pixel for a check run – a hovered button shows in the HUD; or `--pointer voice.index`: on that button) ·
-`--drag voice.index,0.3` (a check run's drag: pressed after 60 frames, pulled 0.3 of its range out over 30, held) · `--no-hud` · `--hud-bar` (start with the collapsed stats bar) · `--dev` (hot reload, below) ·
+`--drag voice.index,0.3` (a check run's drag: pressed after 60 frames, pulled 0.3 of its range out over 30, held) · `--hud` · `--hud-bar` (the collapsed stats bar) · `--no-hud` (the HUD to start with; none given: deck.toml's `hud = "full" | "bar" | "off"`, else off – deck-ui's `Mode::at_start`; F1 brings it, an error or an open page shows it anyway) · `--dev` (hot reload, below) ·
 `--modules` (what this build carries). Logs: `RUST_LOG`. `DECK_SIMD=baseline` – the audio batches without AVX2 (to compare).
 The graph's workloads: `cargo bench -p deck-native` (patcher | batch | batch AVX2, µs per block).
 
 Keys: **F1** the HUD → the collapsed stats bar (#209: one line across the whole top edge – FPS, CPU / frame, the audio's
-glitches / DSP load / limiter, the relay, the GPU backend; red when out of the green) → nothing · **F12** the conductor page (a locked-down browser window; #268) · **Ctrl+Q** quit (on the deck the stage starts again; a stop signal – SIGTERM, Ctrl+C – ends the same way, outputs dark, #263) · **Ctrl+Alt+Del** power off (`systemctl
+glitches / DSP load / limiter, the relay, the GPU backend; red when out of the green) → nothing · **F9** the editor (#609, `handoff.rs`: `deck-editor` next to `deck` starts on this session and scene and the stage quits; under deck-session exit code 11; a lean deck without the editor, or deck.toml's `editor = "locked"`, stays and says why on the HUD) · **Ctrl+Q** quit (on the deck the stage starts again; a stop signal – SIGTERM, Ctrl+C – ends the same way, outputs dark, #263) · **Ctrl+Alt+Del** power off (`systemctl
 poweroff`, the logo stays up; not in a `--windowed` stage) · Esc quits a `--windowed` stage · the tempo clock: **T** tap ·
 **+ / −** BPM · **Space** start / stop · **F3** the next source (internal → MIDI → Link → OSC → relay) · **K** the click · **F4** the
-quality settings page, **Shift+F4** the governor on / off ("Quality" below) · **F5** the scene list ("Scenes" below). **Volume up / down / mute** (the hardware keys, `volume.rs`, #253): the PipeWire default sink's volume in 5 % steps up to 100 % (`wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ -l 1.0`, `set-mute … toggle`) – so Chromium (F2) follows too – and `VOL ######.... 60%` / `VOL MUTED 60%` for about a second on the HUD, also with the HUD off (the bar appears for that second); WirePlumber keeps the level across reboots. `--show-volume` keeps the overlay on (a check run's screenshot). In a scene with a `space` node: a **mouse drag** turns the camera around the being (or, on a 3D
+quality settings page, **Shift+F4** the governor on / off ("Quality" below) · **F5** the scene list ("Scenes" below). **Volume up / down / mute** (the hardware keys, `volume.rs`, #253): the PipeWire default sink's volume in 5 % steps up to 100 % (`wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+ -l 1.0`, `set-mute … toggle`) – so the browser (the menu's OPEN CREATOR) follows too – and `VOL ######.... 60%` / `VOL MUTED 60%` for about a second on the HUD, also with the HUD off (the bar appears for that second); WirePlumber keeps the level across reboots. `--show-volume` keeps the overlay on (a check run's screenshot). In a scene with a `space` node: a **mouse drag** turns the camera around the being (or, on a 3D
 button, pulls it along its tether – out = more; a double click: back to the scene's value; a finger the same), the **wheel** / **↑ ↓** zoom, **← →** turn, **R** the camera's home; the pointer stays
-visible in the kiosk then. The HUD names the keys. F12 with `DECK_BROWSER` set (deck-session sets it to `deck-session browser`) starts that command on
-top of the running stage: the logo comes up until the browser's window takes the focus (cage shows the newest window),
-then the stage stops drawing and mutes; when the command exits the stage is back at once. Without `DECK_BROWSER` F12
-quits with exit code 10. If the display connection dies (cage went away) the stage logs "display lost" and exits with
+visible in the kiosk then. The HUD names the keys. If the display connection dies (cage went away) the stage logs "display lost" and exits with
 code **75** at once; `deck-session` ends on it with a non-zero exit, so deck-kiosk (Restart=on-failure) brings the
-kiosk back – no browser on a dead display (#257).
+kiosk back (#257). Any other exit starts the stage again – never the browser (#641); the Esc menu's **OPEN CREATOR**
+(only under deck-session) exits **12**, deck-session opens Chromium on the creator and starts the stage again on its
+session and scene once it closes.
 
 **Gamepad** (#228: the feature `gamepad`, `cargo run --release -p deck-native --features gamepad -- --windowed`; gilrs – a
 pad system that can't start is logged and the stage plays without one): the left stick drives the left stick of the
@@ -64,6 +63,17 @@ positive – not yet checked on a pad).
 with a white fill – `assets/SCUTOONS-logo-white.svg`, rendered with resvg) at half the width on black, a loading line at
 the top. The window's first frame is the splash (before the scene's shaders compile); it fades once every chapter
 node shows a slice and every music track is loaded (or failed), at the latest after 30 s.
+
+**The start** (#642, the rules in deck-ui `start.rs`): a deck with no session and no named scene starts on the start menu
+over the idle scene – PLAY (the sandbox toon's published scenes as demos, then the other published scenes: the API's
+`GET /scenes` once on a thread, plus the copies the deck keeps), JOIN A SHOW (the Live page, F6), SETTINGS, OPEN CREATOR,
+QUIT (RESTART on the Deck OS – deck-session starts the stage again – and SHUTDOWN, asked first: A shuts down, B cancels;
+logind with the polkit rule deck/os/rootfs/etc/polkit-1/rules.d/50-deck-power.rules). A conductor's push or cell, or the relay's clock while the deck follows it, drives the deck and the start menu
+gives way; a MIDI clock in does not. A deck with relay + outlet rejoins its session at the start; when the relay says no
+conductor is in (`roles.conductor`), it shows "waiting for <session>" with LEAVE (the idle scene, out of the session,
+the start menu). The main menu has PLAY too (under CONTINUE, the same page). F4 SETTINGS, F5 ON THIS DECK (the switcher: the
+deck's own scenes, not the published list) and F6 LIVE are pages of the menu, centred, driven by its keys, the pad
+(d-pad, A, B) and the pointer; their F-keys stay. A check run (`--frames`) skips the start unless `DECK_START=1`.
 
 **Pairing** (#180, CYBERDECKS.md §9): while deck-link's daemon says the deck waits for a member
 (`/run/deck-link/state` = `pending <code>`, read every 2 s – `DECK_LINK_DIR` elsewhere), a card in the lower right
@@ -87,7 +97,7 @@ the basic audio nodes (`osc`, `noise`, `fm`, `seq`, `click`, `mixer`, `fft`, `au
 | `sync` | the scene's sets and portraits from the API into the cache (#195 – below); no node kind | ureq, serde_json |
 | `chapter` | `chapter`, `chapter_music` (the library API + cache) | ureq, symphonia, ab_glyph, image/webp |
 | `live` | `outlet` (a Live outlet, #186 – below) | `chapter`, protocol, tungstenite |
-| `media` | `video` (a clip), video backgrounds and layers – the deck's own playback (deck-media: AV1, HAP, the frame for the heard time) | deck-media (rav1d, snap, symphonia, re_mp4, matroska-demuxer) |
+| `media` | `video` (a clip), video backgrounds and layers – the deck's own playback (deck-media: AV1, HAP, the frame for the heard time; H.264 / HEVC / VP9 on the GPU's decoder where it has one – Windows: Media Foundation, deck-media-hw) | deck-media (rav1d, snap, symphonia, re_mp4, matroska-demuxer), deck-media-hw (windows) |
 | `midi` | the tempo source `midi`, `midi_out` (MIDI clock in / out) | midir |
 | `outputs` | the scene's `[outputs]` (#211): parameters as outputs – MIDI out (a port, or the conductor as `deck.midi`), DMX fixtures through a USB-DMX widget, the clock-synced strobe; no node kind (below) | deck-outputs, adapters-dmx-usbpro, adapters-midi |
 | `osc` | the tempo source `osc` (`/tempo/*`) | rosc |
@@ -99,7 +109,7 @@ Default = `space`, `sync`, `chapter`, `live`, `midi`, `osc`, `outputs`, `events`
 (`core/src/stage.rs`, data only); `src/modules.rs` says which modules this build carries. A scene that needs a module
 the build lacks is refused at load with the feature's name (`this build of the stage does not carry the module 'space'
 (node space) – build deck-native with --features space`): the stage plays the test pattern and shows that in the HUD –
-it never exits for it (deck-session would fall back to the browser); a `--frames` check run exits 2. F3 onto a source
+it never exits for it (deck-session would only start it again); a `--frames` check run exits 2. F3 onto a source
 that isn't built says `NOT IN THIS BUILD`. **Scene-driven builds:** `cargo run -p deck-scene-features -- scenes/*.toml`
 prints the features a set of scenes needs (a folder = its `*.toml`; the core alone prints nothing). An image class
 (`deck/os/profiles.toml`: **full** = the deck + the editor, every module; **lean** = the deck only) adds its platform, its
@@ -159,6 +169,12 @@ A live tool may not crackle unnoticed, and should not crackle at all:
   machine's deck.toml binds them, counted from 1, after its plain keys: `[[audio_outlet]]` / `group = "cue"` / `channels = [3, 4]`.
   `main` without an entry plays on 1.., any other group without one is silent. The log prints each outlet's device channels
   ("audio: outlet 'cue' (cue): device channels [3, 4]"). Who assigns this at a venue: #330.
+  **The cue while a show is live** (#630, deck-engine `cue.rs`): every engine can carry a second, small engine summed onto
+  the `cue` pair after its limiters – a preview built on `DeckConfig::folded` (every group, pins set aside, folded onto one
+  stereo pair). The cue mix blends the device's main pair (the show) with it, 0 = show, 1 = preview. A cue that is not
+  mapped, or shares a channel with another group, is no cue: the preview is rendered for its meters and heard nowhere. In
+  the editor, while a show is live, the stage's graph is that preview beside an empty engine on the outlets (its clock held
+  to the show's, no MIDI clock out); a pre-listened cell takes the same place.
   **The editor's Audio tab** (deck/editor `routing.rs`, #565) sets all of this on the machine it runs on – host, device, buffer,
   the open rig's groups (and `main`) on the device's channels, a test tone per channel and per group on the settings shown,
   saved or not – and Apply writes them into deck.toml (`audio/deck_toml.rs`: the other keys and comments stay) and restarts the
@@ -168,11 +184,21 @@ A live tool may not crackle unnoticed, and should not crackle at all:
   is `backend::buffer_line` (WASAPI reports no range: "the device does not say"). With `pipewire` (the deck) its first host is **PipeWire**: the sinks
   (description, the channels the stage's stream opens with), picked by node name into `audio_device`; ALSA is listed but can't
   be picked (the stage plays PipeWire). The listing runs on a thread of its own ("listing…"), never in the frame.
+  **Device presets** (#633, deck-space `device_preset.rs`): the tab's PRESET section names the preset the machine plays with
+  (deck.toml `audio_preset` + `audio_preset_version`; the file then keeps only the keys that differ from it – `DeckAudio::resolved` /
+  `local`), offers the preset the core recommends for a device it lists (the catalog's before the factory's, then the most used,
+  then the one naming more of the device) and a newer version of the one in use, and "Save as preset" sends the settings as a draft
+  `device-preset:<id>` (a factory preset's child names it in `origin`). The factory presets are compiled in
+  (`deck/space/presets/device-presets.toml`); the catalog's are asked from `GET /api/library/device-presets` when the tab first
+  shows and kept beside deck.toml as `device-presets.json`, so the stage starts with them offline.
 - **Host and device**: `--audio-host default|wasapi|asio` (deck.toml `audio_host`), `--audio-device NAME` (a part of
   the name, any case; deck.toml `audio_device`), `--audio-list` prints the hosts, devices, formats and buffer ranges.
   On PipeWire the name picks the **sink** (`target.object`, #285): the first `Audio/Sink` node whose name or description
-  holds it – the X1's RME in the Pro Audio profile is `…pro-output-0`, so `audio_device = "Fireface"` finds it; no match
-  logs the sinks there are and the default sink plays.
+  holds it – the X1's RME in the Pro Audio profile is `…pro-output-0`, so `audio_device = "Fireface"` finds it. The saved
+  sink is watched (#617, `audio/pw_watch.rs`, the watch of `audio/watch.rs`): missing at the start or unplugged, the stream
+  never moves to another sink (`node.dont-reconnect`); the engine plays silent on the timer, the Audio panel says
+  "'…' not found / lost – running silent", and the sink's node appearing in the registry reopens it with the same engine
+  (the map, the buffer, the clock without a jump). No `audio_device`: the default sink plays, unwatched.
   The stream opens with the sink's channels (#318: `audio.position`, else `audio.channels` as AUX; at most 32) – the RME's
   Pro Audio sink is 20 channels, AUX0…AUX19, analog 1/2 first; a sink that says nothing is stereo. In class-compliant mode
   the RME plays the mixer preset stored in the unit: routing is fixed in TotalMix on Windows (driver mode), then back to CC
@@ -253,7 +279,7 @@ An input takes one link; an output feeds any number. Every control input can als
 | `shader` | in (video), a, b, c, d (control) | out (video) | `effect` = `kaleido` · `rgb_shift` · `invert` · `pass` · `fireflies` (draws on its own – a brightness, b drift speed, c size, d how many; the idle scene, #252), or `wgsl` = a file defining `fn effect(uv: vec2<f32>) -> vec4<f32>` (bindings: shaders/common.wgsl) |
 | `chapter` | in (video), next, hold, zoom, pulse (control) | out (video), text (video) | `toon`, `chapter`, `quality` = low · medium · high, `dialog` (true: set the dialog in), `start` (slice index), `threshold` (0.6), `min_hold` (1.5 s), `quantize` = off · beat · bar (a due cut waits for the tempo clock's next beat / bar); `hold` default 6 s |
 | `overlay` | in, top (video), opacity, pulse, shake (control) | out (video) | – |
-| `video` | speed (control, 1 = as recorded) | out (video) | `src` = the clip's file (MP4 / WebM with AV1, MOV with HAP), looped on the stage's clock, covering the picture |
+| `video` | speed (control, 1 = as recorded) | out (video) | `src` = the clip's file (MP4 / WebM with AV1 – or H.264, HEVC, VP9 where the GPU decodes them –, MOV with HAP), looped on the stage's clock, covering the picture; `start` / `end` (s) trim this use, the file stays whole (deck-media `Trim`) |
 | `screen` | in (video) | – | the window (one per scene) |
 | `lfo` | rate (Hz), depth | out (control, 0–depth) | `shape` = sine · saw · square, `phase` (0–1, where it starts) |
 | `tempo` | – | bpm, beat, bar (counts), phase, bar_phase (0–1), pulse (1 on the beat, gone by its middle) | `bpm` (120), `beats` per bar (4), `source` = internal · midi · link · osc · relay, `click` (false), `midi_in` / `midi_out` (a part of a port name; out = MIDI clock out), `midi_out_lead` (ms), `osc_port` (9001), `lead` (false: this deck sends the show clock's anchor; MIDI clock in leads anyway, #321) – one per scene |
@@ -564,7 +590,7 @@ with the token, ready, the cell, resume, the snapshot after a restart). Not yet:
   sine oscillators and FM voices run as one batch each (`voices.rs`: groups of eight voices in deck-core's `F8` lanes,
   the group's state in registers for the block; `fm` is true frequency modulation), every other node as a block of its
   own (`blocks.rs`, the patcher model for one-off nodes: saw / square / triangle on deck-core's mip-mapped wavetables,
-  noise on seeded xorshift / Kellet pink and the lowpass on a state-variable filter – `core/src/dsp.rs`, no fundsp;
+  noise on seeded xorshift / Kellet pink and the lowpass on a state-variable filter – `module/src/dsp` (the module SDK's units), no fundsp;
   sequencer, click, player with linear resampling, mixer, FFT tap, output). One preallocated stereo buffer of 128 frames
   per output port; the engine renders whole 128-frame quanta whatever the device asks for. `Build::patcher()` runs every
   node as a block (the engine before #183) – the reference the tests compare with: the batches agree with it bit for

@@ -30,7 +30,7 @@ fn wasm(file: &str) -> Vec<u8> {
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
         let out = std::process::Command::new(cargo)
             .current_dir(&root)
-            .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "walk-module", "-p", "fixture-module", "-p", "analog-module", "-p", "stepseq-module", "-p", "context-probe-module", "-p", "catpope-rig-module", "--target-dir"])
+            .args(["build", "--release", "--target", "wasm32-unknown-unknown", "-p", "walk-module", "-p", "fixture-module", "-p", "analog-module", "-p", "stepseq-module", "-p", "drumseq-module", "-p", "context-probe-module", "-p", "catpope-rig-module", "--target-dir"])
             .arg(&dir)
             .output()
             .expect("running cargo");
@@ -55,6 +55,10 @@ fn stepseq() -> Vec<u8> {
     wasm("stepseq_module.wasm")
 }
 
+fn drumseq() -> Vec<u8> {
+    wasm("drumseq_module.wasm")
+}
+
 fn analog() -> Vec<u8> {
     wasm("analog_module.wasm")
 }
@@ -68,9 +72,9 @@ const RATE: f64 = 48_000.0;
 struct Unbudgeted;
 
 impl ModuleSource for Unbudgeted {
-    fn open(&self, kind: deck_space::modreg::ModuleKind, rate: f64, seed: u64) -> anyhow::Result<Opened> {
+    fn open(&self, kind: deck_space::modreg::ModuleKind, rate: f64, seed: u64, assets: Vec<deck_module_host::AssetData>) -> anyhow::Result<Opened> {
         let loaded = Library::global().of_kind(kind).ok_or_else(|| anyhow::anyhow!("the module '{}' is not loaded", kind.spec().kind))?;
-        let instance = Instance::with_setup(&loaded, Setup::new(rate, seed).mode(Mode::Show).unbudgeted())?.into_host();
+        let instance = Instance::with_setup(&loaded, assets.into_iter().fold(Setup::new(rate, seed).mode(Mode::Show).unbudgeted(), Setup::asset))?.into_host();
         Ok(Opened { instance: Box::new(instance), layout: loaded.layout.clone(), params: loaded.desc.params.len() })
     }
 }
@@ -578,6 +582,35 @@ fn the_stepseq_plays_the_analog_synth_and_a_slider_is_a_pitch() {
     assert_eq!((low[0], low[1], low[3]), (high[0], high[1], high[3]), "the other steps do not move");
 }
 
+/// The drum machine rig's wiring: drumseq's lanes 1 – 4 cabled to four analog synths, at 160 BPM. Each synth alone starts
+/// to sound on its lane's first step of the default groove – the kick on step 1, the snare on 5, the closed hat on 1, the
+/// open hat on 15 (a step is 4500 frames) – and a lane with no cable plays nothing.
+#[test]
+fn the_drumseq_groove_plays_four_analog_lanes_on_the_clock() {
+    Library::global().load(&drumseq()).unwrap();
+    Library::global().load(&analog()).unwrap();
+    let scene = |heard: usize| {
+        let mut s = String::from("[[node]]\nid=\"tempo\"\nkind=\"tempo\"\nbpm=160\n[[node]]\nid=\"d\"\nkind=\"module:drumseq\"\n");
+        s += "[[node]]\nid=\"out\"\nkind=\"audio_out\"\nvolume=1\n";
+        for lane in 1..=4 {
+            s += &format!("[[node]]\nid=\"a{lane}\"\nkind=\"module:analog\"\n[[link]]\nfrom=\"d.lane{lane}\"\nto=\"a{lane}.notes\"\n");
+        }
+        if heard > 0 {
+            s += &format!("[[link]]\nfrom=\"a{heard}.out\"\nto=\"out.in\"\n");
+        }
+        Scene::parse(&s).unwrap()
+    };
+    let first = |lane: usize| render(&scene(lane), 2).iter().position(|v| v.abs() > 1e-6).map(|i| i / 2).unwrap_or_else(|| panic!("lane {lane} is silent"));
+    // the same synth on every lane: its sound starts the same time after its note (the event cable's quantum, the attack)
+    let late = first(1);
+    assert!(late < 2 * 128, "the kick sounds within two quanta of step 1: frame {late}");
+    for (lane, step) in [(2, 4), (3, 0), (4, 14)] {
+        let at = first(lane);
+        assert!(at.abs_diff(step * 4500 + late) <= 4, "lane {lane}: the first sound at frame {at}, its first step (step {}) at {}", step + 1, step * 4500);
+    }
+    assert!(render(&scene(0), 1).iter().all(|v| *v == 0.0), "nothing cabled to the output");
+}
+
 /// #430, the acceptance on the real modules: two stepseq + analog pairs in one graph stay apart – what the first synth plays
 /// does not change with the second sequencer – and a synth with no event cable stays silent
 #[test]
@@ -640,6 +673,56 @@ fn a_midi_world_node_cabled_to_a_synth_plays_it() {
     };
     assert!(play(true) > 0.05, "the MIDI note plays the synth");
     assert_eq!(play(false), 0.0, "without the cable nothing arrives");
+}
+
+/// A held chord on MIDI input 1, channel 1 plays analog at once, sounds while the keys are held and stops after they go
+/// up – the bytes through deck-events' MIDI adapter, the dispatcher's routes and the world node's port and channel
+#[cfg(feature = "events")]
+#[test]
+fn a_held_midi_chord_sounds_at_once_while_held_and_stops_on_release() {
+    use deck_events::adapters::midi::Midi;
+    Library::global().load(&analog()).unwrap();
+    let s = Scene::parse(
+        "[[node]]\nid=\"w\"\nkind=\"world\"\nsource=\"midi\"\nlisten=[\"midi.note\"]\nport=1\nchannel=1\n\
+         [[node]]\nid=\"a\"\nkind=\"module:analog\"\n[[node]]\nid=\"out\"\nkind=\"audio_out\"\nvolume=1\n\
+         [[link]]\nfrom=\"a.out\"\nto=\"out.in\"\n[[link]]\nfrom=\"w.events\"\nto=\"a.notes\"\n",
+    )
+    .unwrap();
+    modules::check(&s).unwrap();
+    let g = Graph::build(&s).unwrap();
+    let (mut e, mut h) = engine(&g, Build::detect(), Sequencing::InBlock, 2);
+    let mut midi = Midi::new(&mut h.events.names, Some("midi:keys"), 1);
+    let routing = h.events.take_routing();
+    let mut outlets = routing.outlets;
+    let mut keys = |down: bool, frame: usize| {
+        let mut out = Vec::new();
+        for key in [57, 60, 64] {
+            midi.feed(&[if down { 0x90 } else { 0x80 }, key, 100], frame as f64 / RATE, &mut out);
+        }
+        for ev in out {
+            for &t in routing.table.targets(ev.name) {
+                outlets[t as usize].push(ev.clone()).unwrap();
+            }
+        }
+    };
+    const BLOCK: usize = 512;
+    let blocks = |n: usize, e: &mut Engine| {
+        let mut peaks = Vec::new();
+        for _ in 0..n {
+            let mut buf = vec![0.0f32; BLOCK * 2];
+            e.render(&mut buf, 2, |x| x);
+            peaks.push(buf.iter().fold(0.0f32, |m, x| m.max(x.abs())));
+        }
+        peaks
+    };
+    keys(true, 0);
+    let held = blocks(94, &mut e); // ~1 s
+    assert!(held[..2].iter().any(|&p| p > 0.01), "a key down sounds at once, not on release: {:?}", &held[..4]);
+    assert!(held[90..].iter().all(|&p| p > 0.05), "the chord still sounds while held: {:?}", &held[90..]);
+    keys(false, 94 * BLOCK);
+    let after = blocks(141, &mut e); // ~1.5 s
+    assert!(after[0] > 0.01, "the release starts from the held sound");
+    assert!(after[120..].iter().all(|&p| p < 1e-3), "the chord stops after its keys go up: {:?}", &after[120..]);
 }
 
 /// #430: a note source as a silent track of a rig: stepseq on a track of its own (no strip, no outlet), its event cable to

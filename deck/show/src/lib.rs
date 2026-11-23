@@ -13,15 +13,21 @@
 //! - [`view`]: what the deck editor's Show and Perform workspaces draw: the matrix, the log in words, the inspector (#91).
 //! - [`choose`]: choosing what to flash (#471): every device of the tree, the filters, the prompt, what the flash names.
 //! - [`roles`]: the conductor's roles in the editor (#478): their filter in words, how many are here.
+/// a show one deck plays on its own, as its own conductor: Play's listing, the cells for its outlet
+pub mod alone;
 pub mod address;
+pub mod canvas;
 pub mod choose;
 pub mod conductor;
 pub mod dialog;
 pub mod document;
+/// a Library piece let go on the row's node view: the cell it becomes the piece of
+pub mod drops;
 pub mod face;
 pub mod far;
 pub mod flash;
 pub mod flashed;
+pub mod focus;
 /// a row as a node graph: the Show workspace's node view
 pub mod nodes;
 /// #551: a vote as cells of the launcher – what the right click on selected cells offers, the question in the cell inspector
@@ -30,6 +36,7 @@ pub mod ready;
 pub mod roles;
 /// #537: a show's rows (add, rename, remove) and a cell's mode and piece – the edits, the prompt, the picker's lines
 pub mod rows;
+pub mod sizes;
 /// #539: the toon's story events a row fires on – the API's answer read, the event picker's lines
 pub mod story;
 pub mod subtree;
@@ -40,9 +47,12 @@ pub mod view;
 /// #533: the vote's conductor side – what the relay said of the session's vote, the panel in words; #548: a row's question
 /// as `vote.open`, its result as the show's event
 pub mod vote;
+/// the wiring gestures of the rows band and the node view as row edits: take, land, let go, cut, insert
+pub mod wire_ops;
+pub mod wiring;
 
 pub use conductor::{Ask, Clock, Conductor, Entry, Logged, Now, Origin, Out, Says, Suggestion};
-pub use document::{parse, Cell, Face, Fire, How, Moment, Outlet, OutletKind, ParseError, Pinned, Row, Seat, Show, Values, Word};
+pub use document::{parse, Cell, Face, Fire, How, Moment, Outlet, OutletKind, ParseError, Pinned, Row, Seat, Show, Tempo, Values, Word};
 pub use flash::Assignment;
 pub use subtree::{ClockChoice, Subtree};
 pub use validate::{resolve, validate, Library, Lock, Problem};

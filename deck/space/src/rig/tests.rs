@@ -335,7 +335,7 @@ fn a_rig_flattens_into_one_scene() {
 fn more_than_four_tracks_chain_the_mixers() {
     let (lib, mut rig) = set();
     for i in 0..4 {
-        rig.tracks.push(Track { id: format!("air{i}"), instrument: "incense".into(), preset: None, gain: 1.0, pan: 0.0, mute: false });
+        rig.tracks.push(Track { id: format!("air{i}"), instrument: "incense".into(), preset: None, gain: 1.0, pan: 0.0, mute: false, takes: None });
     }
     let s = rig.flatten(&lib, None, None).unwrap();
     assert!(has_link(&s, "air1_hiss.out", "mix1.in4"), "the first four on mix1");
@@ -753,6 +753,22 @@ fn the_sound_and_the_clock_can_be_wired() {
     let beat = b.connected("clock:beat", "being:bounce").expect("a route").play(None, None).expect("it plays");
     assert!(beat.nodes.iter().any(|n| n.kind == "tempo"));
     assert!(beat.links.iter().any(|l| l.from == "tempo.beat" && l.to == "space.bounce"));
+}
+
+#[test]
+fn the_camera_s_focus_and_distance_are_outlets_a_rig_wires() {
+    let b = Bundle::core("character.catpope").expect("the core rig").expect("it reads");
+    let b = b.connected("camera:focus", "voice:voice.index").expect("in focus drives the voice");
+    let b = b.connected("camera:distance", "being:glow").expect("the distance drives the glow");
+    let played = b.play(None, None).expect("it plays");
+    for (id, slot, to) in [("camera_focus", "camera_focus.out", "voice_voice.index"), ("camera_distance", "camera_distance.out", "space.glow")] {
+        assert!(played.nodes.iter().any(|n| n.id == id && n.kind == "add"), "{id}: a node the stage sets");
+        assert!(played.links.iter().any(|l| l.from == slot && l.to == to), "{slot} → {to}");
+    }
+    let plain = Bundle::core("character.catpope").unwrap().unwrap().play(None, None).unwrap();
+    assert!(plain.nodes.iter().all(|n| !n.id.starts_with("camera_")), "no outlet node unless a route reads it");
+    assert!(b.connected("voice:voice.out", "camera:focus").is_err(), "an outlet is only a source");
+    assert!(b.connected("camera:blur", "being:glow").unwrap_err().contains("camera has no 'blur'"));
 }
 
 #[test]

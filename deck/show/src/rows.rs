@@ -126,8 +126,16 @@ pub enum Edit {
     Take { row: String, column: String, positions: Vec<(String, f32)> },
     /// the show's stage background, over what its pieces set (none: theirs)
     Background { to: Option<deck_space::Background> },
-    /// the show's toon
+    /// the show's master tempo, kept from the play pill (none: the clock as it is)
+    Tempo { to: Option<crate::document::Tempo> },
+    /// the show's home toon: first in its toons (moved there when it is named already)
     Toon { to: String },
+    /// #708: a toon the show uses beside its home, added at the end – or taken out when it is named (the last one stays)
+    ToggleToon { toon: String },
+    /// a wire from one cell's outlet into another's inlet in the row (wiring.rs); `replaces` = the wire it was lifted from
+    Wire { row: String, wire: crate::wiring::CellWire, replaces: Option<crate::wiring::CellWire> },
+    /// the wire goes
+    Unwire { row: String, wire: crate::wiring::CellWire },
 }
 
 /// An edit made: the changed document, what it did in words, the row to select after it.
@@ -279,6 +287,17 @@ pub fn edit(show: &Show, e: &Edit) -> Result<Edited, String> {
     edit_with(show, e, None)
 }
 
+/// `edits` made one after another as one change (one undo step): all of them or, at the first refused, none.
+pub fn edit_all(show: &Show, edits: &[Edit]) -> Result<Edited, String> {
+    let mut done = Edited { show: show.clone(), said: String::new(), row: None };
+    for e in edits {
+        let next = edit(&done.show, e)?;
+        let said = if done.said.is_empty() { next.said } else { format!("{}; {}", done.said, next.said) };
+        done = Edited { show: next.show, said, row: next.row.or(done.row) };
+    }
+    Ok(done)
+}
+
 /// [`edit`] with the knobs of the cell's piece (deck-space `piece::knobs`), which a value edit is checked against.
 pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited, String> {
     let before = crate::validate::validate(show);
@@ -291,7 +310,7 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
                 Some(a) => row_at(show, a)? + 1,
                 None => next.rows.len(),
             };
-            next.rows.insert(at, Row { id: id.clone(), fire: Default::default(), cells: Default::default(), addresses: vec![], r#where: Default::default() });
+            next.rows.insert(at, Row { id: id.clone(), fire: Default::default(), cells: Default::default(), addresses: vec![], r#where: Default::default(), wires: vec![], nodes: Default::default() });
             (format!("row {} {id} added: manual, every column keeps", at + 1), Some(id))
         }
         Edit::Rename { id, to } => {
@@ -444,14 +463,57 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
             let said = to.as_ref().map_or_else(|| "the show's background: none – its scenes', else black".to_string(), |b| format!("the show's background: {} – over every scene", b.text()));
             (said, None)
         }
+        Edit::Tempo { to } => {
+            next.tempo = *to;
+            let said = to.map_or_else(|| "the show's tempo: none – the clock as it is".to_string(), |t| format!("the show's tempo: {:.1} BPM, {}", t.bpm, t.source.name()));
+            (said, None)
+        }
         Edit::Toon { to } => {
-            next.toon = to.trim().to_string();
-            if next.toon.is_empty() {
+            let to = to.trim().to_string();
+            if to.is_empty() {
                 return Err(format!("not changed: show: {}", crate::validate::NO_TOON));
             }
-            (format!("the show's toon: {}", next.toon), None)
+            next.toons.retain(|t| *t != to);
+            next.toons.insert(0, to);
+            (toons_said(&next), None)
+        }
+        Edit::ToggleToon { toon } => {
+            let toon = toon.trim().to_string();
+            if next.toons.contains(&toon) {
+                if next.toons.len() == 1 {
+                    return Err(format!("not changed: the show keeps its one toon {toon} – pick another first"));
+                }
+                next.toons.retain(|t| *t != toon);
+            } else {
+                next.toons.push(toon);
+            }
+            (toons_said(&next), None)
+        }
+        Edit::Wire { row, wire, replaces } => {
+            let i = row_at(&next, row)?;
+            let wires = &mut next.rows[i].wires;
+            if let Some(old) = replaces {
+                wires.retain(|w| w != old);
+            }
+            if wires.contains(wire) {
+                return Err(format!("not changed: {} is wired already", wire.words()));
+            }
+            wires.push(wire.clone());
+            (format!("row {} {row}: wired {}", i + 1, wire.words()), Some(row.clone()))
+        }
+        Edit::Unwire { row, wire } => {
+            let i = row_at(&next, row)?;
+            let n = next.rows[i].wires.len();
+            next.rows[i].wires.retain(|w| w != wire);
+            if next.rows[i].wires.len() == n {
+                return Err(format!("not changed: {} is no wire of row {row}", wire.words()));
+            }
+            (format!("row {} {row}: unwired {}", i + 1, wire.words()), Some(row.clone()))
         }
     };
+    // a wire whose ends a change took away goes with it
+    let pruned = if matches!(e, Edit::Wire { .. }) { Vec::new() } else { crate::wiring::prune(&mut next) };
+    let said = if pruned.is_empty() { said } else { format!("{said}; unwired {}", pruned.join(", ")) };
     let added: Vec<String> = crate::validate::validate(&next).into_iter().filter(|p| !before.contains(p)).map(|p| p.to_string()).collect();
     match added.first() {
         Some(p) => Err(format!("not changed: {p}")),
@@ -531,6 +593,15 @@ pub fn cell_inspector(show: &Show, row: &str, column: &str) -> Option<CellInspec
     Some(CellInspector { title: format!("cell · row {} {row} · {}", i + 1, show.outlets.iter().find(|o| o.id == column).map_or(column, |o| o.name())), modes: modes(show, row, column), piece, shot, filter: cell_condition(show, row, column), knobs_of, warning })
 }
 
+/// what an edit of the toons says: the one toon, or the home first and the others
+fn toons_said(show: &Show) -> String {
+    match show.toons.as_slice() {
+        [one] => format!("the show's toon: {one}"),
+        [home, rest @ ..] => format!("the show's toons: {home} (home), {}", rest.join(", ")),
+        [] => String::new(),
+    }
+}
+
 /// One published scene the piece picker lists.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceView {
@@ -538,7 +609,7 @@ pub struct PieceView {
     pub address: String,
     /// the label chain for people: `Nave`
     pub label: String,
-    /// `scene:nave · v2`, `· newer draft`, `· template`
+    /// `scene:nave · v2`, `· newer draft`, `· template`, `· <toon>` in a book of several toons
     pub detail: String,
 }
 
@@ -558,9 +629,21 @@ pub fn pieces(book: &Book, query: &str, locale: &str) -> Vec<PieceView> {
             if !e.placeholders.as_ref().is_none_or(Vec::is_empty) {
                 detail.push_str(" · template");
             }
+            if let Some(toon) = &row.toon {
+                detail.push_str(&format!(" · {toon}"));
+            }
             Some(PieceView { address, label: row.chain, detail })
         })
         .collect()
+}
+
+/// what a cell playing a published scene says while that scene has a newer draft (the draft plays only where it is edited)
+pub const NEWER_DRAFT: &str = "a newer draft exists";
+
+/// `column`'s cell in `row` holds a published scene of `book` that has a newer draft: [`NEWER_DRAFT`] is said under it.
+pub fn newer_draft(show: &Show, row: &str, column: &str, book: &Book) -> bool {
+    let Some(piece) = show.rows.iter().find(|r| r.id == row).and_then(|r| piece_of(r.cells.get(column))) else { return false };
+    book.entries().iter().any(|e| e.address.as_deref() == Some(piece) && e.version.is_some() && e.origin.state == protocol::address_book::OriginState::Draft)
 }
 
 /// what marks a scene saved as a draft and never published: usable only in the editor where it is made, played on other
@@ -591,9 +674,9 @@ mod tests {
     use protocol::{LayerSrc, Message};
 
     /// the editor's new show (deck-editor show/mod.rs `EMPTY`): one role, no row yet
-    const NOTHING: &str = r#"{ "id": "new-show", "version": 1, "toon": "catpope", "outlets": [{ "id": "left" }], "rows": [] }"#;
+    const NOTHING: &str = r#"{ "id": "new-show", "version": 1, "toons": ["catpope"], "outlets": [{ "id": "left" }], "rows": [] }"#;
     /// two roles and a lamp, no row yet
-    const NEW: &str = r#"{ "id": "new-show", "version": 1, "toon": "catpope", "outlets": [{ "id": "left" }, { "id": "right" }, { "id": "lamps", "kind": "device" }], "rows": [] }"#;
+    const NEW: &str = r#"{ "id": "new-show", "version": 1, "toons": ["catpope"], "outlets": [{ "id": "left" }, { "id": "right" }, { "id": "lamps", "kind": "device" }], "rows": [] }"#;
 
     fn ed(show: &Show, e: Edit) -> Edited {
         edit(show, &e).unwrap_or_else(|why| panic!("{e:?}: {why}"))
@@ -610,9 +693,23 @@ mod tests {
         assert_eq!(edit(&show, &Edit::Toon { to: " ".into() }).unwrap_err(), "not changed: show: it names no toon – pick the show's toon");
         assert!(edit(&show, &Edit::Toon { to: "Cat Pope".into() }).unwrap_err().contains("is no toon id"));
         let set = ed(&show, Edit::Toon { to: " catpope ".into() });
-        assert_eq!((set.said.as_str(), set.show.toon.as_str()), ("the show's toon: catpope", "catpope"));
+        assert_eq!((set.said.as_str(), set.show.home()), ("the show's toon: catpope", "catpope"));
         assert!(crate::validate(&set.show).is_empty());
-        assert_eq!(serde_json::to_value(&set.show).unwrap()["toon"], "catpope", "kept with the document");
+        assert_eq!(serde_json::to_value(&set.show).unwrap()["toons"], serde_json::json!(["catpope"]), "kept with the document");
+    }
+
+    /// #708: a second toon beside the home, taken out again; the home moves first; the last toon stays
+    #[test]
+    fn a_show_uses_several_toons_the_first_its_home() {
+        let show = open(NOTHING).unwrap();
+        let two = ed(&show, Edit::ToggleToon { toon: "yellowmouse".into() });
+        assert_eq!((two.said.as_str(), two.show.toons.as_slice()), ("the show's toons: catpope (home), yellowmouse", &["catpope".to_string(), "yellowmouse".to_string()][..]));
+        let home = ed(&two.show, Edit::Toon { to: "yellowmouse".into() });
+        assert_eq!((home.show.home(), home.show.toons.len()), ("yellowmouse", 2));
+        let one = ed(&home.show, Edit::ToggleToon { toon: "yellowmouse".into() });
+        assert_eq!((one.said.as_str(), one.show.home()), ("the show's toon: catpope", "catpope"));
+        assert!(edit(&one.show, &Edit::ToggleToon { toon: "catpope".into() }).unwrap_err().contains("keeps its one toon"));
+        assert!(edit(&one.show, &Edit::ToggleToon { toon: "Yellow Mouse".into() }).unwrap_err().contains("is no toon id"));
     }
 
     /// #537's done-when, the core's half: from nothing to a row with a play cell naming a published scene, through the
@@ -672,6 +769,31 @@ mod tests {
         assert_eq!(edit(&show, &bad).unwrap_err(), "not changed: show: background: 'teal' is no colour: #rgb or #rrggbb");
         let off = ed(&set.show, Edit::Background { to: None });
         assert!(off.said.contains("none") && off.show.background.is_none());
+    }
+
+    #[test]
+    fn the_shows_tempo_is_kept_checked_and_round_trips() {
+        use crate::document::Tempo;
+        use deck_core::tempo::Source;
+        let show = parse(NOTHING).unwrap();
+        let set = ed(&show, Edit::Tempo { to: Some(Tempo { bpm: 96.0, source: Source::Midi }) });
+        assert_eq!(set.said, "the show's tempo: 96.0 BPM, midi");
+        let text = serde_json::to_string(&set.show).unwrap();
+        assert!(text.contains(r#""tempo":{"bpm":96.0,"source":"midi"}"#), "{text}");
+        assert_eq!(parse(&text).unwrap().tempo, Some(Tempo { bpm: 96.0, source: Source::Midi }));
+        assert!(!serde_json::to_string(&show).unwrap().contains("tempo"), "none: not written");
+        let slow = Edit::Tempo { to: Some(Tempo { bpm: 5.0, source: Source::Internal }) };
+        assert_eq!(edit(&show, &slow).unwrap_err(), "not changed: show: tempo: 5 BPM is out of 20-300");
+        let relay = Edit::Tempo { to: Some(Tempo { bpm: 120.0, source: Source::Relay }) };
+        assert!(edit(&show, &relay).unwrap_err().contains("the source 'relay' is none a show keeps"));
+        let off = ed(&set.show, Edit::Tempo { to: None });
+        assert!(off.show.tempo.is_none() && off.said.contains("none"));
+        assert_eq!(Tempo::of(900.0, Source::Osc), Tempo { bpm: 300.0, source: Source::Internal }, "kept within what a show keeps");
+        assert_eq!(Tempo::of(90.0, Source::Link), Tempo { bpm: 90.0, source: Source::Link });
+        // a source left out is the own clock
+        let mut v: serde_json::Value = serde_json::from_str(&text).unwrap();
+        v["tempo"] = serde_json::json!({ "bpm": 110 });
+        assert_eq!(parse(&v.to_string()).unwrap().tempo, Some(Tempo { bpm: 110.0, source: Source::Internal }));
     }
 
     #[test]
@@ -831,6 +953,18 @@ mod tests {
         assert_eq!(d[0], PieceView { address: "scene:duet".into(), label: "Duet".into(), detail: format!("scene:duet · {DRAFT}") });
         assert_eq!(d[1].label, "scene:crypt", "no name: its address");
         assert_eq!(draft_pieces(&drafts, "DUE").len(), 1, "found by its name or id");
+    }
+
+    #[test]
+    fn a_cell_of_a_published_scene_with_a_newer_draft_says_so() {
+        let show = open(include_str!("../fixtures/top-toy.show.json")).unwrap();
+        let book = Book::parse(BOOK).unwrap();
+        assert!(newer_draft(&show, "dialog", "left", &book), "scene:nave v2 has a newer draft");
+        assert!(!newer_draft(&show, "finale", "left", &book), "no piece");
+        let clean = BOOK.replace(r#""key": "scene:nave", "state": "draft""#, r#""key": "scene:nave", "state": "published""#);
+        assert!(!newer_draft(&show, "dialog", "left", &Book::parse(&clean).unwrap()), "published, no draft");
+        let unpublished = BOOK.replace(r#""state": "draft" }, "version": 2"#, r#""state": "draft" }"#);
+        assert!(!newer_draft(&show, "dialog", "left", &Book::parse(&unpublished).unwrap()), "a draft never published is a draft, not a newer one");
     }
 
     /// a toon's book as the API gives it: two published scenes (one a template), one not yet published, other kinds

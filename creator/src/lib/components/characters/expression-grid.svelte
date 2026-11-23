@@ -23,6 +23,8 @@
 	import { asset } from '$lib/utils/cdn.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import AssetDialog from '$lib/components/characters/asset-dialog.svelte';
+	import { library } from '$lib/editor/library.svelte.ts';
+	import { dropAsset, isAssetDrag } from '$lib/editor/library-drop.ts';
 
 	/**
 	 * The moods of one look (of one persona) – the portrait is the authored view: a live CDN preview per mood, ✓ found /
@@ -111,9 +113,24 @@
 		}
 	});
 
+	/** the cell a Library tile is dragged over */
+	let dropOn = $state<string | null>(null);
+
 	function openDialog(mood: string, view: string) {
 		dialog = { mood, view };
 		dialogOpen = true;
+	}
+
+	/** the cell's file from the Library: the slot on top, only square pictures pickable, Upload to the convention path */
+	function pickInLibrary(mood: string, view: string) {
+		const c = cell(mood, view);
+		library.startPick({
+			label: `${look.id} · ${moodLabel(mood, locale, moods)}${view === AUTHORED_VIEW ? '' : ` (${view})`}`,
+			kinds: ['image'],
+			square: view !== 'full',
+			path: c.convention,
+			onpick: (path) => onset(mood, view, path)
+		});
 	}
 
 	function addMood() {
@@ -172,6 +189,10 @@
 						class:requested={!!request}
 						title={c.path || c.convention}
 						onclick={() => openDialog(mood, view)}
+						ondragover={(e) => isAssetDrag(e) && (e.preventDefault(), (dropOn = `${mood} ${view}`))}
+						ondragleave={() => (dropOn = null)}
+						ondrop={(e) => ((dropOn = null), dropAsset(e, { kinds: ['image'], square: view !== 'full' }, (path) => onset(mood, view, path)))}
+						class:drop-on={dropOn === `${mood} ${view}`}
 						data-testid="cell-{mood}-{view}"
 						data-state={state}
 					>
@@ -215,6 +236,7 @@
 			request={requestFor(dialog.mood, dialog.view)}
 			onset={(path) => dialog && onset(dialog.mood, dialog.view, path)}
 			onrequest={(note) => dialog && onrequest(dialog.mood, dialog.view, note)}
+			onlibrary={() => dialog && pickInLibrary(dialog.mood, dialog.view)}
 		/>
 	{/key}
 {/if}
@@ -228,10 +250,10 @@
 		margin-bottom: 0.4rem;
 	}
 	.ok {
-		color: var(--ink);
+		color: var(--tool-text);
 	}
 	.bad {
-		color: var(--error);
+		color: var(--tool-stop);
 	}
 	.actions {
 		display: flex;
@@ -272,7 +294,11 @@
 	}
 	.std {
 		font-size: var(--type-caption-size);
-		color: var(--muted);
+		color: var(--tool-muted);
+	}
+	.cell.drop-on {
+		outline: 0.125rem dashed var(--tool-accent);
+		outline-offset: 0.0625rem;
 	}
 	.cell {
 		all: unset;
@@ -282,33 +308,32 @@
 		flex-direction: column;
 		gap: 0.2rem;
 		padding: 0.25rem;
-		border: 1px solid var(--border-subtle);
-		background: var(--paper);
+		border: 1px solid var(--tool-line);
+		background: transparent;
 		font-size: var(--type-caption-size);
 		line-height: var(--type-caption-line);
 	}
 	.cell:focus-visible {
-		outline: 2px solid var(--ink);
+		outline: 2px solid var(--tool-text);
 	}
 	.cell.state-found {
-		border-color: var(--ink);
+		border-color: var(--tool-text);
 	}
 	.cell.state-missing {
-		border: 1px solid var(--error);
-		border-left: 0.5rem solid var(--state-error);
-		color: var(--error);
+		border: 1px solid var(--tool-stop);
+		color: var(--tool-stop);
 	}
 	.cell.state-empty,
 	.cell.state-available {
-		border: 1px dashed var(--ink);
+		border: 1px dashed var(--tool-text);
 	}
 	.cell.state-empty {
-		color: var(--muted);
+		color: var(--tool-muted);
 	}
 	.thumb {
 		aspect-ratio: 1;
 		width: 100%;
-		background: var(--surface-hover);
+		background: var(--tool-hover);
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -335,7 +360,7 @@
 	.derived {
 		margin-left: auto;
 		font-size: var(--type-caption-size);
-		color: var(--muted);
+		color: var(--tool-muted);
 	}
 	.add-mood {
 		display: flex;

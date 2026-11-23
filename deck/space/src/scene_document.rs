@@ -10,7 +10,8 @@
 //! - its `location`: a reference `location:<id>`, or a placeholder (`id`, `fill`, `label`, `preview`) a use fills; the set
 //!   follows from the location (one set, §8.4; the lookup is scene_resolve.rs, #512). A scene without one names its set on its `space` node
 //!   (`set`, a neutral staging or a set not yet a location's); both at once is refused;
-//! - its `holder`s: places on its stage, each carrying an authored filler (`ref`) or a placeholder's filter (`fill`), one
+//! - its `holder`s: places on its stage, each carrying an authored filler (`ref`), a placeholder's filter (`fill`) or a
+//!   placed rig (`rig` alone: the rig stands there as its body, not replaceable from outside), one
 //!   filler (`take: one`) or a spawn zone's several (`take: many`, arranged by code – `arrange` – up to `max`), at a spot
 //!   (missing: the scene's spot), with the filler's rig or a pinned one, values and preset choices, `enter: start | join`;
 //! - its own graph (`node`, `link`: the space, mixers – the holders' rigs flatten in at resolve), `stage`, `outputs`.
@@ -225,9 +226,14 @@ pub struct Holder {
     /// a spawn zone's limit; none = any number
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<u32>,
-    /// the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`)
+    /// the rig its filler plays; none = the filler's own (`character:catpope` → `rig:character.catpope`). Without a
+    /// filler and a `fill` it is a placed rig: the rig stands there as its body, like a 3D model – not replaceable from
+    /// outside
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rig: Option<RigPin>,
+    /// the rig preset (`rig-preset:<id>`) its rig plays on; `values` set single knobs over it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
     /// values and preset choices only (SCENE-PACKAGE §2), by address: `"voice:voice.index": 4.0`,
     /// `"voice:@preset": "cathedral_voice.bright"`
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -244,6 +250,13 @@ pub struct Holder {
     /// the modules on its member's slots (deck-catalog `slot`: an item's `motion`, on top of its spot)
     #[serde(default, rename = "module", skip_serializing_if = "Vec::is_empty")]
     pub modules: Vec<deck_catalog::slot::Attach>,
+    /// how its member stands (`card`: 2D, `look`: 3D) over what the stage gives (cast.rs `form`); none = the stage's
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<crate::cast::Form>,
+    /// #817: the clip its member's 3D model plays, by name (its own model's `walk`, or the idle it adopted); none = its
+    /// character's idle – a name the file lacks is named at load (figure.rs `choose`) and the model plays its own
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip: Option<String>,
 }
 
 impl Holder {
@@ -252,7 +265,7 @@ impl Holder {
         let item = match (&self.filler, &self.fill) {
             (Some(r), _) => FillerRef::parse(r).is_ok_and(|f| f.kind == AddressKind::Item),
             (None, Some(f)) => !f.kind.is_empty() && f.kind.iter().all(|k| *k == AddressKind::Item),
-            (None, None) => false,
+            (None, None) => self.rig.as_ref().and_then(RigPin::subject).and_then(Place::of_subject).is_some_and(|p| p.kind == "item"),
         };
         if item {
             deck_catalog::slot::Entity::Item
@@ -493,6 +506,11 @@ impl Holder {
         self.fill.is_some()
     }
 
+    /// a placed rig: its rig stands there itself, no filler and no placeholder – nothing outside replaces it
+    pub fn is_placed(&self) -> bool {
+        self.filler.is_none() && self.fill.is_none() && self.rig.is_some()
+    }
+
     /// room for one more filler beside `taken`
     pub fn has_room(&self, taken: usize) -> bool {
         match self.take {
@@ -500,6 +518,31 @@ impl Holder {
             Take::Many => self.max.is_none_or(|m| taken < m as usize),
         }
     }
+}
+
+/// Why `id` is no scene id (none = it is one): the server's entity id rule `[a-z0-9][a-z0-9_-]{0,63}` (EntityKey::ID_PATTERN).
+pub fn id_problem(id: &str) -> Option<String> {
+    let ok = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+    let mut chars = id.chars();
+    if !chars.next().is_some_and(ok) || !chars.all(|c| ok(c) || matches!(c, '_' | '-')) {
+        return Some(format!("the id '{id}' is no scene id: lowercase letters, digits, '-' and '_', starting with a letter or digit"));
+    }
+    (id.len() > 64).then(|| format!("the id is {} characters long: at most 64", id.len()))
+}
+
+/// An id suggested from a scene's name: lowercase, every other run of characters one '-', at most 64 (empty for a name
+/// with nothing to keep).
+pub fn suggest_id(name: &str) -> String {
+    let mut id = String::new();
+    for c in name.chars().flat_map(char::to_lowercase) {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' {
+            id.push(c);
+        } else if !id.is_empty() && !id.ends_with('-') {
+            id.push('-');
+        }
+    }
+    let id = id.trim_matches(|c| c == '-' || c == '_');
+    id.chars().take(64).collect::<String>().trim_end_matches('-').to_string()
 }
 
 impl SceneDocument {
@@ -573,8 +616,8 @@ impl SceneDocument {
     /// `check`, and what a new scene needs beside it: an id a `scene:` key takes, a stage name, a toon, a cast.
     pub fn check_new(&self) -> Vec<String> {
         let mut out = Vec::new();
-        if !crate::rig::content::safe_id(&self.id) || self.id.contains('.') {
-            out.push(format!("the id '{}' is no scene id: letters, digits, '-' and '_'", self.id));
+        if let Some(why) = id_problem(&self.id) {
+            out.push(why);
         }
         if self.stage.name.trim().is_empty() {
             out.push("the scene needs a name".into());
@@ -718,7 +761,12 @@ impl SceneDocument {
             }
             match (&h.filler, &h.fill) {
                 (Some(_), Some(_)) => out.push(format!("{who}: an authored filler (`ref`) or a placeholder (`fill`), not both")),
-                (None, None) => out.push(format!("{who}: neither a filler (`ref`) nor a placeholder (`fill`)")),
+                (None, None) => match h.rig.as_ref().and_then(RigPin::subject).and_then(Place::of_subject) {
+                    Some(place) if !places.insert(place.clone()) => out.push(format!("{who}: {place} stands on this stage already (a second copy is reserved)")),
+                    Some(_) => {}
+                    None if h.rig.is_some() => {}
+                    None => out.push(format!("{who}: neither a filler (`ref`), a placeholder (`fill`) nor a placed rig (`rig`)")),
+                },
                 (Some(r), None) => match FillerRef::parse(r) {
                     Ok(f) if !HOLDER_KINDS.contains(&f.kind) => out.push(format!("{who}: {} cannot stand on a stage", a(f.kind))),
                     // the same filler twice on one stage: `#2` is reserved (address.rs)
@@ -765,6 +813,9 @@ impl SceneDocument {
                 if rig.subject().is_none() {
                     out.push(format!("{who}: the rig '{}' is no `rig:<subject>` (rig:character.catpope)", rig.rig));
                 }
+            }
+            if let Some(p) = h.preset.as_deref().filter(|p| !crate::device_preset::valid_id(p)) {
+                out.push(format!("{who}: '{p}' is no rig preset's id"));
             }
             for (path, value) in &h.values {
                 let ok = match (Address::leaf(path), value) {
@@ -917,6 +968,11 @@ mod tests {
         one(problems(r#"[{"id":"a","fill":{"kind":["item"]},"take":"many","arrange":{"kind":"cluster"},"max":1,"preview":["item:x","item:y"]}]"#, ""), "more previews");
         one(problems(r#"[{"id":"a","fill":{"kind":["item"]},"preview":"character:catpope"}]"#, ""), "its preview");
         one(problems(r#"[{"id":"a","ref":"item:x","rig":{"ref":"character.catpope"}}]"#, ""), "no `rig:<subject>`");
+        // a placed rig: the rig alone – once per stage, never a spawn zone, a malformed one named once
+        assert!(problems(r#"[{"id":"a","rig":{"ref":"rig:item.drum-machine"}}]"#, "").is_empty());
+        one(problems(r#"[{"id":"a","rig":{"ref":"rig:item.drum-machine"}},{"id":"b","ref":"item:drum-machine"}]"#, ""), "a second copy is reserved");
+        one(problems(r#"[{"id":"a","rig":{"ref":"rig:item.drum-machine"},"take":"many","arrange":{"kind":"row"}}]"#, ""), "needs `fill`");
+        one(problems(r#"[{"id":"a","rig":{"ref":"item.drum-machine"}}]"#, ""), "no `rig:<subject>`");
         one(problems(r#"[{"id":"a","ref":"item:x","values":{"voice_voice.index":1.0}}]"#, ""), "value 'voice_voice.index'");
         one(problems(r#"[{"id":"a","ref":"item:x","values":{"voice:@preset":1.0}}]"#, ""), "value 'voice:@preset'");
         one(problems(r#"[{"id":"where","ref":"item:x"}]"#, r#","location":{"id":"where","fill":{"kind":["location"]}}"#), "taken twice");
@@ -925,6 +981,17 @@ mod tests {
         assert!(SceneDocument::parse_json(both).unwrap().check()[0].contains("`set` is refused"));
         let bare = r#"{"format":2,"id":"x","location":"location:dom"}"#;
         assert!(SceneDocument::parse_json(bare).unwrap().check()[0].contains("needs a `space` node"));
+    }
+
+    /// a holder's form is one of the cast's two words, written back as read
+    #[test]
+    fn a_holders_form_is_card_or_look() {
+        let doc = |form: &str| SceneDocument::parse_json(&format!(r#"{{"format":2,"id":"x","holder":[{{"id":"a","ref":"character:catpope","form":"{form}"}}]}}"#));
+        let card = doc("card").unwrap();
+        assert_eq!(card.holders[0].form, Some(crate::cast::Form::Card));
+        assert!(card.to_json().unwrap().contains(r#""form": "card""#));
+        assert_eq!(doc("look").unwrap().holders[0].form, Some(crate::cast::Form::Look));
+        assert!(doc("3d").is_err() && doc("Card").is_err(), "an unknown word is refused");
     }
 
     /// #517: a listener names a story event a deck hears, a character reference and join / leave; anything else in the core's words
@@ -978,7 +1045,25 @@ mod tests {
         assert_eq!(doc.cast(), ["character:catpope", "character:nun.sister"]);
         assert_eq!(doc.check(), Vec::<String>::new());
         let bad = SceneDocument::new("a.b", "", Vec::new());
-        assert_eq!(bad.check_new()[..3], ["the id 'a.b' is no scene id: letters, digits, '-' and '_'", "the scene needs a name", "open a toon first: a scene without one is a template, in every toon's book"]);
+        assert_eq!(bad.check_new()[..3], ["the id 'a.b' is no scene id: lowercase letters, digits, '-' and '_', starting with a letter or digit", "the scene needs a name", "open a toon first: a scene without one is a template, in every toon's book"]);
+    }
+
+    #[test]
+    fn an_id_follows_the_servers_entity_rule_and_is_suggested_from_a_name() {
+        for ok in ["a", "nave", "0x", "night_nave-2", &"a".repeat(64)] {
+            assert_eq!(id_problem(ok), None, "{ok}");
+        }
+        for bad in ["", "Nave", "-a", "_a", "a.b", "a b", "ä", &"a".repeat(65)] {
+            assert!(id_problem(bad).is_some(), "{bad:?}");
+        }
+        assert_eq!(suggest_id("Night Nave"), "night-nave");
+        assert_eq!(suggest_id("  The  Nun's cell! "), "the-nun-s-cell");
+        assert_eq!(suggest_id("Ünïcode"), "n-code");
+        assert_eq!(suggest_id("???"), "");
+        assert!(suggest_id(&"ab ".repeat(40)).len() <= 64);
+        for name in ["Night Nave", "x_y", "9 lives", &"word ".repeat(30)] {
+            assert_eq!(id_problem(&suggest_id(name)), None, "{name}");
+        }
     }
 
     /// #243 / SCENES.md §8.2: a nudge names its control input as `input` in the TOML too (no alias)

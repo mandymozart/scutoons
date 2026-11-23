@@ -1,6 +1,10 @@
 //! Instruments, presets and character rigs (#191, research/INSTRUMENTS.md): the data a being's sound is made of.
 //! - instrument.rs – a patch of the node graph with its exposed parameters and a kind (drum, lead, pad, voice …)
 //! - preset.rs – values + routing changes + mappings for one instrument, with a parent (derivatives, lineage)
+//! - rig_preset.rs – a named set of every knob of one rig, saved on purpose, factory ones derived (`origin`)
+//! - extend.rs – a rig that extends another (`extends`), its take-over tracks and off flags; the default character rig
+//!   (`character.default`), the fallback
+//! - body.rs – a rig's 3D body (the model the stage draws where it stands) and the rigs attached at its body's spots
 //! - assign.rs – the assignment (#283): which characters have a default rig, a draft rig's bundle from the catalog
 //! - bundle.rs – a rig with what it names (scene-content's answer) → the played scene + the page's knobs
 //! - content.rs – scene-content's answer (its rigs, instruments, presets with their versions) → a bundle per holder
@@ -24,8 +28,10 @@
 //! lists every problem it finds at its cable, node or track (problem.rs), not the first alone.
 pub mod address;
 pub mod assign;
+pub mod extend;
 /// #477: a toon's address book (the server's), narrowed for the deck editor's typeahead
 pub mod book;
+pub mod body;
 pub mod build;
 pub mod edit;
 pub mod bundle;
@@ -37,6 +43,7 @@ pub mod horizon;
 pub mod instrument;
 pub mod policy;
 pub mod preset;
+pub mod rig_preset;
 pub mod template;
 pub mod validate;
 pub mod wiring;
@@ -47,6 +54,7 @@ pub use policy::Policy;
 pub use horizon::Prebuilt;
 pub use instrument::{Expose, Instrument, InstrumentKind, Patch};
 pub use preset::{Mapping, Preset, PresetBook, Resolved};
+pub use rig_preset::RigPreset;
 
 use crate::problem::Problems;
 use crate::world::{Source, World};
@@ -119,6 +127,12 @@ impl Rights {
 pub struct Rig {
     /// whose rig: `character.<id>` (`character.<id>.<persona>` for a persona's own) or `item.<id>` – KANON's subjects
     pub subject: String,
+    /// the core rig it extends (`character.default`): that rig's tracks and routes play under this one's own (extend.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extends: Option<String>,
+    /// the extended rig's tracks turned off – not compiled at all, so they cost nothing (the built-in voice: `["voice"]`)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub off: Vec<String>,
     #[serde(rename = "track")]
     pub tracks: Vec<Track>,
     /// sends and modulation between tracks, and to the being's look (`being:hue`) – everything is audiovisual
@@ -142,6 +156,12 @@ pub struct Rig {
     /// the stage's background while it plays, over its modules' and under a scene's or a show's
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<deck_catalog::Background>,
+    /// its 3D body: the model the stage draws where it stands (body.rs); none = its being
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<body::Body>,
+    /// the rigs carried at spots of its body (body.rs), each a body part of its own
+    #[serde(default, rename = "attach", skip_serializing_if = "Vec::is_empty")]
+    pub attached: Vec<body::Attached>,
 }
 
 /// One track: an instrument, its default preset, its mixer strip.
@@ -160,6 +180,9 @@ pub struct Track {
     pub pan: f32,
     #[serde(default)]
     pub mute: bool,
+    /// the extended rig's track this one takes over: that one is off, this one plays in its place
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub takes: Option<String>,
 }
 
 fn one() -> f32 {
@@ -254,6 +277,9 @@ impl Rig {
         if let Some(e) = self.background.as_ref().and_then(deck_catalog::Background::check) {
             out.push(&rig, format!("background: {e}"));
         }
+        for e in body::problems(&self.subject, self.body.as_ref(), &self.attached) {
+            out.push(&rig, e);
+        }
         for (id, d) in &lib.modules {
             if let Some(e) = d.background.as_ref().and_then(deck_catalog::Background::check) {
                 out.push(format!("module {id}"), format!("background: {e}"));
@@ -272,6 +298,9 @@ impl Rig {
             }
             if t.id == address::BEING {
                 out.push(&rig, format!("the track id '{}' is reserved for the being's look", t.id));
+            }
+            if t.id == address::SPOT {
+                out.push(&rig, format!("the track id '{}' is reserved for a model's spots", t.id));
             }
             if !lib.instruments.contains_key(&t.instrument) {
                 out.push(&rig, format!("unknown instrument \"{}\"", t.instrument));
@@ -303,6 +332,9 @@ impl Rig {
                     out.push(&at, e);
                 }
             }
+        }
+        for e in self.extends_problems() {
+            out.push(&rig, e);
         }
         if let Err(e) = self.check_policy(lib) {
             out.note(e);
@@ -350,7 +382,10 @@ impl Rig {
             Leaf::Source(..) => Err(format!("'{end}': a source only, nothing can feed it")),
             Leaf::Policy(_) if self.policy.is_some() => Ok(()),
             Leaf::Policy(_) => Err(format!("'{end}': no track 'policy' and no policy in this rig")),
+            Leaf::Member { track, member } if member == address::OPEN && is_to => self.track(&track).map(|_| ()).map_err(|e| format!("{e:#}")),
+            Leaf::Member { member, .. } if member == address::OPEN => Err(format!("'{end}': a track's gates are a target only")),
             Leaf::Member { .. } | Leaf::State(_) => Err(format!("'{end}' is not a port – a route joins ports (<track>:<node>.<port>)")),
+            Leaf::Spot(_) => Err(format!("'{end}' is a spot, a position on the model – a route joins ports (<track>:<node>.<port>)")),
         }
     }
 

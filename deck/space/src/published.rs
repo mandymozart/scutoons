@@ -8,8 +8,9 @@
 //!   ScenesController); format 2 (scene_document.rs).
 //! - **What it needs:** one `GET /library/scene-content?locations=…&characters=…&items=…` for its location's set and its
 //!   fillers' looks and rigs (the cast of the core's resolve step, and each holder's pinned rig); none when it names none.
-//! - **Resolved by the core:** `scene_resolve::resolve` with the answer's rigs (a rig not in it: the deck's core rig, else
-//!   the member stands silent – said in the notes) and the location's set (`push::Content::set_of`). A deck plays what is
+//! - **Resolved by the core:** `scene_resolve::resolve` with the answer's rigs (`SceneRigs::played`: a rig not in it is the
+//!   deck's core rig, a character's default rig, else the member stands silent – said in the notes; the API's publish
+//!   check resolves with the same rule, rig/validate.rs) and the location's set (`push::Content::set_of`). A deck plays what is
 //!   written: no previews, a placeholder no use fills stays empty.
 //! - **The cache, by version:** the document and scene-content's answer as they came, with the document's version
 //!   (`Kept`); resolved again at each load. A pinned version the cache has is played without asking; the published one is
@@ -27,11 +28,11 @@
 //!   to the `Cast`; the host drives the socket and loads the scene the cast changed to.
 use crate::relay::{Client, In, Options, Out, DECKS};
 use crate::rig::bundle::Bundle;
-use crate::rig::content::{safe_id, SceneRigs};
+use crate::rig::content::{asked, safe_id, SceneRigs};
 use crate::scene::Scene;
 use crate::scene_document::{FillerRef, SceneDocument};
 use crate::scene_play::{Playing, Recast};
-use crate::scene_resolve::{core_rigs, no_rigs, no_sets, resolve, Resolved};
+use crate::scene_resolve::{no_rigs, no_sets, resolve, Resolved};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -113,6 +114,37 @@ pub fn listed(cached: &str) -> Option<(SceneRef, String)> {
     Some((SceneRef { id: k.scene, version: Some(k.version) }, name))
 }
 
+/// scene-content's answer a host's cache file keeps (what its cast is drawn by: each look's form and model); none = no copy
+pub fn content_of(cached: &str) -> Option<crate::push::Content> {
+    serde_json::from_str::<Kept>(cached).ok().and_then(|k| serde_json::from_value(k.content).ok())
+}
+
+/// a host's cache file as Play lists it (deck-ui start.rs): the kept version, the stage's name, the toons.
+pub fn kept(cached: &str) -> Option<deck_ui::start::Listed> {
+    let k = serde_json::from_str::<Kept>(cached).ok().filter(|k| safe_id(&k.scene))?;
+    let (r, name) = listed(cached)?;
+    Some(deck_ui::start::Listed { id: r.id, name, toons: toons(&k.document), version: r.version, show: false })
+}
+
+/// the API's listing of the published scenes (`GET /scenes`: `{ scenes: [{ key: "scene:<id>", content }] }`) as Play
+/// lists it; a body that is not one: none.
+pub fn catalog(body: &str) -> Vec<deck_ui::start::Listed> {
+    let Ok(v) = serde_json::from_str::<Value>(body) else { return vec![] };
+    let rows = v.get("scenes").and_then(Value::as_array).cloned().unwrap_or_default();
+    rows.iter()
+        .filter_map(|r| {
+            let id = r.get("key")?.as_str()?.strip_prefix("scene:")?.to_string();
+            let doc = r.get("content").filter(|c| !c.is_null())?;
+            let name = doc.pointer("/stage/name").and_then(Value::as_str).map(str::trim).filter(|n| !n.is_empty()).unwrap_or(&id).to_string();
+            safe_id(&id).then(|| deck_ui::start::Listed { name, toons: toons(doc), id, version: None, show: false })
+        })
+        .collect()
+}
+
+fn toons(doc: &Value) -> Vec<String> {
+    doc.get("toons").and_then(Value::as_array).map(|t| t.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default()
+}
+
 /// What an editor opens of a host's cache file (a published copy or a draft's): the document as kept and scene-content's
 /// rigs and sets beside it, as the loader resolves them.
 #[derive(Debug, Clone)]
@@ -135,7 +167,7 @@ impl Opened {
 
     /// the rig `subject` scene-content gave it, else none
     pub fn rig(&self, subject: &str) -> Option<Bundle> {
-        rig_of(&self.rigs, subject)
+        self.rigs.served(subject)
     }
 
     /// the set location `id` names, as scene-content gave it
@@ -194,7 +226,7 @@ impl Cast {
         let doc = SceneDocument::from_value(k.document).map_err(|e| format!("scene:{}: the cached copy: {e:#}", k.scene))?;
         let rigs: SceneRigs = serde_json::from_value(k.content.clone()).unwrap_or_default();
         let sets: crate::push::Content = serde_json::from_value(k.content).unwrap_or_default();
-        let rig = |subject: &str, version: Option<&str>| rig_of(&rigs, subject).or_else(|| core_rigs(subject, version));
+        let rig = |subject: &str, version: Option<&str>| rigs.played(subject, version);
         let set = |location: &str| sets.set_of(location);
         let playing = Playing::start(doc, BTreeMap::new(), &rig, &set).map_err(|problems| format!("scene:{}: {}", k.scene, problems.join("; ")))?;
         Ok(Cast { playing, rigs, sets })
@@ -220,7 +252,7 @@ impl Cast {
             .filter_map(|m| {
                 let prefix = m.slots.clone()?;
                 let subject = FillerRef::parse(&m.filler).ok()?.rig_subject()?;
-                let bundle = rig_of(&self.rigs, &subject).or_else(|| core_rigs(&subject, None))?;
+                let bundle = self.rigs.played(&subject, None)?;
                 Some(crate::holders::Opened { place: m.place.clone(), bundle, prefix })
             })
             .collect()
@@ -229,7 +261,7 @@ impl Cast {
     /// an address action (the relay's `address`) on it
     pub fn word(&mut self, address: &str, action: &str) -> Recast {
         let (rigs, sets) = (&self.rigs, &self.sets);
-        let rig = |subject: &str, version: Option<&str>| rig_of(rigs, subject).or_else(|| core_rigs(subject, version));
+        let rig = |subject: &str, version: Option<&str>| rigs.played(subject, version);
         let set = |location: &str| sets.set_of(location);
         self.playing.word(address, action, &rig, &set)
     }
@@ -237,7 +269,7 @@ impl Cast {
     /// a story event (the VNEvent's JSON) against its listeners
     pub fn story(&mut self, event: &Value) -> Vec<Recast> {
         let (rigs, sets) = (&self.rigs, &self.sets);
-        let rig = |subject: &str, version: Option<&str>| rig_of(rigs, subject).or_else(|| core_rigs(subject, version));
+        let rig = |subject: &str, version: Option<&str>| rigs.played(subject, version);
         let set = |location: &str| sets.set_of(location);
         self.playing.story(event, &rig, &set)
     }
@@ -246,7 +278,7 @@ impl Cast {
     /// on; anything else is not the scene's
     pub fn came(&mut self, came: In) -> Vec<Recast> {
         match came {
-            In::Address { address, action } => vec![self.word(&address, &action)],
+            In::Address { address, action, .. } => vec![self.word(&address, &action)],
             In::Story(event) => self.story(&event.into()),
             _ => Vec::new(),
         }
@@ -267,6 +299,8 @@ pub struct CastLink {
     changed: bool,
     /// what the cast's words did, for the host's log, until it reads them
     said: Vec<String>,
+    /// what came of the session's live cameras, for the host's space (`Space::held`), until it takes them
+    held: Vec<crate::live_cameras::Held>,
 }
 
 impl CastLink {
@@ -280,7 +314,7 @@ impl CastLink {
         let mut o = Options::new(relay, protocol::Role::Musician, Some(DECKS));
         o.nick = Some(nick.to_string()).filter(|n| !n.trim().is_empty());
         o.device = Some(device.to_string()).filter(|d| !d.is_empty());
-        Some(Client::new(o).map(|relay| CastLink { relay, cast: None, now: 0.0, changed: false, said: Vec::new() }))
+        Some(Client::new(o).map(|relay| CastLink { relay, cast: None, now: 0.0, changed: false, said: Vec::new(), held: Vec::new() }))
     }
 
     /// the relay client, for a call of the host's socket at its clock `now` (ms)
@@ -328,6 +362,7 @@ impl CastLink {
         for o in self.relay.take() {
             match o {
                 Out::Deck(came @ (In::Address { .. } | In::Story(_))) => self.came(came),
+                Out::Deck(In::Held(h)) => self.held.push(h),
                 Out::Deck(_) => {}
                 o => out.push(o),
             }
@@ -354,6 +389,11 @@ impl CastLink {
     /// what the cast's words did since the host last asked, for its log
     pub fn said(&mut self) -> Vec<String> {
         std::mem::take(&mut self.said)
+    }
+
+    /// what came of the session's live cameras since the host last asked, for its space (`Space::held`)
+    pub fn held(&mut self) -> Vec<crate::live_cameras::Held> {
+        std::mem::take(&mut self.held)
     }
 }
 
@@ -522,29 +562,9 @@ fn loaded(resolved: Resolved, version: u32, mut notes: Vec<String>, cached: bool
 fn play(r: &SceneRef, doc: &SceneDocument, content: &Value) -> Result<Resolved, String> {
     let rigs: SceneRigs = serde_json::from_value(content.clone()).unwrap_or_default();
     let sets: crate::push::Content = serde_json::from_value(content.clone()).unwrap_or_default();
-    let rig = |subject: &str, version: Option<&str>| rig_of(&rigs, subject).or_else(|| core_rigs(subject, version));
+    let rig = |subject: &str, version: Option<&str>| rigs.played(subject, version);
     let set = |location: &str| sets.set_of(location);
     resolve(doc, &BTreeMap::new(), false, &rig, &set).map_err(|problems| format!("{r}: {}", problems.join("; ")))
-}
-
-/// The rig `subject` (`character.catpope`, `character.catpope.pope`, `item.incense_burner`) from scene-content's answer:
-/// the entry filed as it, else the asked character's or item's (a persona's rig is its character's when it has none).
-fn rig_of(answer: &SceneRigs, subject: &str) -> Option<Bundle> {
-    let entry = answer.rigs().map(|(_, _, e)| e).find(|e| e.id == subject).or_else(|| {
-        let (kind, id) = asked(subject)?;
-        if kind == "character" { answer.character(&id) } else { answer.item(&id) }
-    })?;
-    answer.bundle(entry).ok()
-}
-
-/// a rig subject → the kind and id scene-content is asked with (`character.catpope.pope` → `catpope-pope`)
-fn asked(subject: &str) -> Option<(&str, String)> {
-    let (kind, rest) = subject.split_once('.')?;
-    match kind {
-        "character" => Some((kind, rest.replacen('.', "-", 1))),
-        "item" => Some((kind, rest.to_string())),
-        _ => None,
-    }
 }
 
 /// scene-content's path for what `doc` needs (its location, its cast and each holder's pinned rig); None = nothing.
@@ -596,6 +616,35 @@ mod tests {
             "holder": [{ "id": "pope", "ref": "character:catpope" }],
             "stage": { "name": "Vigil" }, "node": [{ "id": "space", "kind": "space" }] })
         .to_string()
+    }
+
+    /// a kept copy's scene-content: what a browser deck draws its cast by
+    #[test]
+    fn a_kept_copy_gives_its_scene_content() {
+        let kept = serde_json::json!({ "scene": "nave", "version": 1, "document": {}, "content": { "characters": { "catpope": { "form": "look", "model": { "path": "characters/catpope/catpope-robe.glb" } } } } });
+        let c = content_of(&kept.to_string()).unwrap();
+        assert_eq!((c.look_form("catpope"), c.art("catpope").and_then(|a| a.model.as_ref()).map(|f| f.path.as_str())), (Some(crate::cast::Form::Look), Some("characters/catpope/catpope-robe.glb")));
+        assert!(content_of("not a copy").is_none());
+    }
+
+    /// Play's rows from the API's listing (a draft-only row has no content for a reader) and from a kept copy
+    #[test]
+    fn play_reads_the_listing_and_the_kept_copies() {
+        let nave: Value = serde_json::from_str(NAVE).unwrap();
+        let dunes = serde_json::json!({ "format": 2, "id": "sandy-dunes", "toons": ["sandbox"], "stage": { "name": "Dunes" }, "node": [] });
+        let body = serde_json::json!({ "status": "success", "scenes": [
+            { "key": "scene:nave", "content": nave }, { "key": "scene:sandy-dunes", "content": dunes },
+            { "key": "scene:draft", "content": null }, { "key": "scene:../x", "content": {} } ] })
+        .to_string();
+        let got = catalog(&body);
+        let ids: Vec<(&str, &str, &[String])> = got.iter().map(|l| (l.id.as_str(), l.name.as_str(), l.toons.as_slice())).collect();
+        assert_eq!(ids, [("nave", "Nave", &["catpope".to_string()][..]), ("sandy-dunes", "Dunes", &["sandbox".to_string()][..])]);
+        assert!(catalog("<html>").is_empty() && catalog("{}").is_empty(), "not a listing: nothing");
+        let file = serde_json::json!({ "scene": "nave", "version": 3, "document": nave }).to_string();
+        let k = kept(&file).expect("a kept copy");
+        assert_eq!((k.id.as_str(), k.version, k.toons.clone()), ("nave", Some(3), vec!["catpope".to_string()]));
+        let play = deck_ui::start::play_list(&got, &[k]);
+        assert_eq!(play.iter().map(|p| p.value.as_str()).collect::<Vec<_>>(), ["scene:sandy-dunes", "scene:nave"], "the demo first, the listing's nave once");
     }
 
     /// #568: Build opens a scene's cast – each member's rig and the prefix of its slots in the scene
@@ -680,6 +729,70 @@ mod tests {
         let l = play(load.answer(200, LOCATION));
         let space = l.scene.nodes.iter().find(|n| n.kind == "space").unwrap();
         assert_eq!(space.params.get("set").and_then(|v| v.as_str()), Some("cathedral"));
+    }
+
+    /// #815 (crows-rave v981): the API's publish check refuses what this loader refuses, in its words – it resolves with
+    /// the rigs scene-content gives the deck (`content`) under the same rule (`SceneRigs::played`)
+    #[test]
+    fn the_publish_check_refuses_what_the_deck_refuses() {
+        const CROWS: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/tests/fixtures/scenes/scene-content-crows.json"));
+        let rave = |values: Value| serde_json::json!({ "format": 2, "id": "rave", "holder": [{ "id": "wolf", "ref": "character:crow-wolf", "values": values }], "stage": { "name": "Rave" }, "node": [] });
+        // the deck: the document, then scene-content's answer → played, or the reason it is not
+        let deck = |doc: &Value, content: &str| -> Result<Loaded, String> {
+            let (mut load, _) = Load::start(SceneRef::parse("scene:rave").unwrap().unwrap(), None);
+            match load.answer(200, &published(&doc.to_string(), 1)) {
+                Step::Ask(path) => assert!(path.contains("characters=crow-wolf"), "{path}"),
+                Step::Fail(why) => return Err(why),
+                Step::Play(_) => panic!("crow-wolf's rig is asked for"),
+            }
+            match load.answer(200, content) {
+                Step::Play(l) => Ok(*l),
+                Step::Fail(why) => Err(why),
+                Step::Ask(p) => panic!("asked again: {p}"),
+            }
+        };
+        let check = |doc: &Value, content: Option<&str>| {
+            crate::rig::validate::Request { kind: "scenes".into(), id: "rave".into(), document: doc.clone(), content: content.map(|c| serde_json::from_str(c).unwrap()), ..Default::default() }.problems().unwrap()
+        };
+
+        // a crow without a rig of its own plays the default character rig: its voice is there, so the mute plays
+        let mute = rave(serde_json::json!({ "voice:voice.gain": 0.0 }));
+        let l = deck(&mute, CROWS).unwrap();
+        let voice = l.scene.nodes.iter().find(|n| n.id == "voice_voice").expect("the default rig's voice (alone on the stage: unprefixed)");
+        assert_eq!(voice.params.get("gain").and_then(toml::Value::as_float), Some(0.0), "the voice at 0");
+        assert_eq!(check(&mute, Some(CROWS)), Vec::<String>::new());
+
+        // a track's strip gain is no holder value: refused on both, in the same words
+        let strip = rave(serde_json::json!({ "voice:@gain": 0.0 }));
+        let why = deck(&strip, CROWS).unwrap_err();
+        let said = "holder wolf: value 'voice:@gain' is neither `<track>:<node>.<port>` with a number nor `<track>:@preset` with a preset";
+        assert_eq!(why, format!("scene:rave: {said}"));
+        assert_eq!(check(&strip, Some(CROWS)), [format!("scene rave: {said}")]);
+
+        // a crow with a rig of its own in the catalog (scene-content's): the deck plays that one, not the default – the
+        // check without the rigs passed the mute on the default rig's voice, with them it says the deck's reason
+        assert_eq!(check(&mute, None), Vec::<String>::new(), "without scene-content's answer: the default rig's voice");
+        let with_rig = |track: Value| {
+            let def = Bundle::core("character.default").unwrap().unwrap();
+            let mut c: Value = serde_json::from_str(CROWS).unwrap();
+            c["instruments"]["default_voice"] = serde_json::json!({ "id": "default_voice", "version": "0", "data": def.instruments[0] });
+            c["presets"]["default_voice.base"] = serde_json::json!({ "id": "default_voice.base", "version": "0", "data": def.presets[0] });
+            c["characters"]["crow-wolf"]["rig"] = serde_json::json!({ "id": "character.crow-wolf", "version": "0", "data": { "subject": "character.crow-wolf", "track": track },
+                "instruments": ["default_voice"], "presets": ["default_voice.base"] });
+            c.to_string()
+        };
+        // its singing track is called `song`: there is no `voice` track to mute
+        let song = with_rig(serde_json::json!([{ "id": "song", "instrument": "default_voice", "preset": "default_voice.base" }]));
+        let why = deck(&mute, &song).unwrap_err();
+        let said = "holder wolf: value 'voice:voice.gain' names no node of the rig character.crow-wolf";
+        assert_eq!(why, format!("scene:rave: {said}"));
+        assert_eq!(check(&mute, Some(&song)), [format!("scene rave: {said}")]);
+        // an empty rig of its own (extending nothing): the deck refuses the rig itself
+        let empty = with_rig(serde_json::json!([]));
+        let why = deck(&mute, &empty).unwrap_err();
+        let said = "holder wolf: rig character.crow-wolf: every track is muted";
+        assert_eq!(why, format!("scene:rave: {said}"));
+        assert_eq!(check(&mute, Some(&empty)), [format!("scene rave: {said}")]);
     }
 
     #[test]

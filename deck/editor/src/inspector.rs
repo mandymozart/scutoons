@@ -1,8 +1,9 @@
 //! The inspector (#456; owner 2026-11-09: "the right side is the inspector ... it should show what can be set on the current
 //! node"): what the selection is and what can be set on it – the rig, a track or a node. It draws and says where its fields
 //! landed; the values and their ranges are the core's.
-use crate::stage::Stage;
+use crate::stage::{Param, Stage};
 use crate::wires::Port;
+use deck_space::modreg::PageSpec;
 use deck_kit::editor::colour;
 use deck_kit::editor::controls::{self, Rect};
 use deck_kit::base::draw::DrawList;
@@ -24,13 +25,181 @@ pub enum Field {
     Knob(usize),
     /// an input of a node
     Param(usize, usize),
+    /// an area tab of a node's sections (node, area): its first page, pressed again its next page
+    Area(usize, usize),
     /// a far world node's address (by its graph node): a click opens the address book
     Address(usize),
     /// takes the selected track or node away
     Remove,
+    /// the selected track armed or disarmed (it takes the hand, its monitoring on)
+    Arm,
     /// the rig's stage background: a click on its value types it, on its swatch opens the colour picker
     Background,
     BackgroundColour,
+    /// one of the rig's presets: loaded into its working state
+    PresetLoad(usize),
+    /// the working state saved as a new preset (a name is typed)
+    PresetSaveAs,
+    /// the loaded preset saved: your own overwritten, a factory one derived
+    PresetSave,
+}
+
+/// The rig's preset line: its presets' names, the one loaded, whether the knobs left it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PresetLine {
+    /// a rig on its own is open (not a scene, not a member inside one)
+    pub shown: bool,
+    pub names: Vec<String>,
+    pub loaded: Option<usize>,
+    pub dirty: bool,
+    /// the loaded one is a factory preset: Save derives
+    pub factory: bool,
+}
+
+impl PresetLine {
+    /// the row's value: the loaded preset with a dot once a knob moved, or the working state
+    pub fn value(&self) -> String {
+        match self.loaded.and_then(|i| self.names.get(i)) {
+            Some(n) => format!("{n}{}", if self.dirty { " •" } else { "" }),
+            None => "none · the working state".into(),
+        }
+    }
+
+    /// the buttons: Save as preset always, Save once a loaded one is dirty
+    pub fn buttons(&self) -> Vec<(&'static str, Field)> {
+        let mut out = vec![("Save as preset", Field::PresetSaveAs)];
+        if self.loaded.is_some() && self.dirty {
+            out.push((if self.factory { "Save (derives)" } else { "Save" }, Field::PresetSave));
+        }
+        out
+    }
+}
+
+/// the PRESET section: the loaded one, the presets to load (as many as fit a row), the buttons
+fn presets(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, line: &PresetLine, out: &mut Vec<(Rect, Field)>) {
+    *y += controls::section(d, t, area.x, *y, area.w, "PRESET", false);
+    controls::row(d, t, area, y, "preset", &line.value());
+    let h = t.size.row - 4.0;
+    if !line.names.is_empty() {
+        let fit: Vec<&str> = line.names.iter().map(String::as_str).take(6).collect();
+        for (i, r) in controls::pills(d, t, area.x, *y + 2.0, h, &fit, line.loaded.unwrap_or(usize::MAX)).into_iter().enumerate() {
+            if r.x + r.w <= area.x + area.w {
+                out.push((r, Field::PresetLoad(i)));
+            }
+        }
+        *y += t.size.row;
+    }
+    let buttons = line.buttons();
+    let names: Vec<&str> = buttons.iter().map(|b| b.0).collect();
+    for (r, (_, f)) in controls::pills(d, t, area.x, *y + 2.0, h, &names, usize::MAX).into_iter().zip(buttons) {
+        out.push((r, f));
+    }
+    *y += t.size.row;
+}
+
+/// Which page of a node's sections the inspector shows: an area (its tab) and a page of it. One button per area, the
+/// Analog Four's way: a press on another area opens its first page, a press on the open one its next page.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Paging {
+    pub node: usize,
+    pub area: usize,
+    pub page: usize,
+}
+
+/// the areas of `pages` in their order, each with the indices of its pages
+pub fn areas(pages: &[PageSpec]) -> Vec<(&'static str, Vec<usize>)> {
+    let mut out: Vec<(&'static str, Vec<usize>)> = Vec::new();
+    for (i, p) in pages.iter().enumerate() {
+        match out.iter_mut().find(|(a, _)| *a == p.area) {
+            Some((_, list)) => list.push(i),
+            None => out.push((p.area, vec![i])),
+        }
+    }
+    out
+}
+
+impl Paging {
+    /// where `node` stands: this paging if it is that node's, else its first page
+    pub fn of(self, node: usize) -> Paging {
+        if self.node == node {
+            self
+        } else {
+            Paging { node, area: 0, page: 0 }
+        }
+    }
+
+    /// a press on area tab `area` of `node`, which has `count` pages
+    pub fn press(self, node: usize, area: usize, count: usize) -> Paging {
+        let now = self.of(node);
+        let page = if now.area == area { (now.page + 1) % count.max(1) } else { 0 };
+        Paging { node, area, page }
+    }
+
+    /// page `area/page` of `pages` opened on `node`
+    pub fn at(node: usize, pages: &[PageSpec], key: &str) -> Option<Paging> {
+        areas(pages).iter().enumerate().find_map(|(a, (_, list))| list.iter().position(|&i| pages[i].key == key).map(|page| Paging { node, area: a, page }))
+    }
+}
+
+/// the knobs' grid: two rows of four
+const COLUMNS: usize = 4;
+
+/// A node's sections: the area tabs, the open area's page names (the shown one bright) and its page as two rows of four
+/// knobs; a knob place without a parameter stays, so twin pages line up. The parameters it placed.
+#[allow(clippy::too_many_arguments)]
+fn sections(d: &mut DrawList, t: &Tokens, (area, y): (Rect, &mut f32), node: usize, pages: &[PageSpec], params: &[Param], paging: Paging, hot: Option<Field>, out: &mut Vec<(Rect, Field)>) {
+    let list = areas(pages);
+    let now = paging.of(node);
+    let a = now.area.min(list.len().saturating_sub(1));
+    let names: Vec<&str> = list.iter().map(|(n, _)| *n).collect();
+    let h = t.size.row - 4.0;
+    for (i, r) in controls::pills(d, t, area.x, *y, h, &names, a).into_iter().enumerate() {
+        out.push((r, Field::Area(node, i)));
+    }
+    *y += t.size.row;
+    let Some((_, in_area)) = list.get(a) else { return };
+    let shown = in_area[now.page.min(in_area.len() - 1)];
+    let small = t.size.small;
+    let mut x = area.x;
+    for &i in in_area {
+        let name = pages[i].page;
+        d.sans(x, *y, small, name, if i == shown { t.color.text } else { t.color.muted });
+        x += d.sans_width(small, name) + t.size.pad;
+    }
+    *y += small * 1.8;
+    let labels = knob_labels(&pages[shown].slots);
+    let cell = area.w / COLUMNS as f32;
+    let tall = (cell * 1.05).min(t.size.row * 3.2);
+    for (k, slot) in pages[shown].slots.iter().enumerate() {
+        let r = Rect { x: area.x + (k % COLUMNS) as f32 * cell, y: *y + (k / COLUMNS) as f32 * tall, w: cell, h: tall - t.size.pad * 0.5 };
+        let Some(p) = slot.and_then(|name| params.iter().find(|p| p.name == name)) else {
+            controls::knob(d, t, r, "", None, false);
+            continue;
+        };
+        let field = Field::Param(node, p.port);
+        let value = match &p.linked {
+            Some(from) => format!("< {from}"),
+            None => crate::number(p.value),
+        };
+        let f = if p.linked.is_some() { 0.0 } else { p.spec.norm(p.value) };
+        controls::knob(d, t, r, labels[k], Some((&value, f)), hot == Some(field));
+        if p.linked.is_none() {
+            out.push((r, field));
+        }
+    }
+    *y += tall * 2.0;
+}
+
+/// What a page's knobs say: their names without the prefix the page already names (`o1_wave` on OSC 1 is `wave`), the
+/// whole names where that would leave two the same.
+fn knob_labels(slots: &[Option<&'static str>]) -> Vec<&'static str> {
+    let short: Vec<&'static str> = slots.iter().map(|s| s.map_or("", |n| n.split_once('_').map_or(n, |(_, rest)| rest))).collect();
+    let unique = short.iter().enumerate().all(|(i, a)| a.is_empty() || !short[..i].contains(a));
+    if unique {
+        short
+    } else {
+        slots.iter().map(|s| s.unwrap_or("")).collect()
+    }
 }
 
 /// The stage background's row as a rig, a scene, a show or a module shows it: its own, else what it falls back to.
@@ -88,7 +257,16 @@ fn knobs(d: &mut DrawList, t: &Tokens, stage: &Stage, (area, y): (Rect, &mut f32
         let k = &stage.knobs[i];
         let v = stage.value(k);
         let f = crate::fraction(v, k.min, k.max, k.log);
-        let bar = controls::scrub(d, t, Rect { x: area.x, y: *y, w: area.w, h: t.size.row }, &k.label, &crate::number(v), f, hot == Some(Field::Knob(i)));
+        let r = Rect { x: area.x, y: *y, w: area.w, h: t.size.row };
+        // the live layer over it: the bar plays the live value, the mark and the first number are yours (what is saved)
+        let (text, hand) = match stage.live(k) {
+            Some(h) => (format!("{} · live {}", crate::number(h.hand), crate::number(h.live)), Some(crate::fraction(h.hand, k.min, k.max, k.log))),
+            None => (crate::number(v), None),
+        };
+        let bar = controls::scrub(d, t, r, &k.label, &text, f, hot == Some(Field::Knob(i)));
+        if let Some(h) = hand {
+            d.rect(r.x + (r.w - 2.0) * h.clamp(0.0, 1.0), r.y + 2.0, 2.0, r.h - 4.0, t.color.accent);
+        }
         out.push((bar, Field::Knob(i)));
         *y += t.size.row;
     }
@@ -104,8 +282,8 @@ fn port_line(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, p: &Port) {
     *y += t.size.tree_row;
 }
 
-/// draw it inside `area`; where its fields landed
-pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, stage: &Stage, sel: &Sel, hot: Option<Field>) -> Vec<(Rect, Field)> {
+/// draw it inside `area`; `edits` false (Play) leaves out the rows whose edits do not last: presets, Remove
+pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &PresetLine), sel: &Sel, (paging, edits): (Paging, bool), hot: Option<Field>) -> Vec<(Rect, Field)> {
     let mut out = Vec::new();
     let mut y = area.y;
     let row = t.size.row;
@@ -123,6 +301,9 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, stage: &Stage, sel: &Sel, 
             // the first rect that has the pointer takes the press: the swatch before its row
             out.push((swatch, Field::BackgroundColour));
             out.push((at, Field::Background));
+            if edits && line.shown && !stage.knobs.is_empty() {
+                presets(d, t, area, &mut y, line, &mut out);
+            }
             knobs(d, t, stage, (area, &mut y), None, hot, &mut out);
         }
         Sel::Track(id) => {
@@ -134,6 +315,13 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, stage: &Stage, sel: &Sel, 
                 controls::row(d, t, area, &mut y, "gain", &crate::number(track.gain));
                 controls::row(d, t, area, &mut y, "pan", &crate::number(track.pan));
                 controls::row(d, t, area, &mut y, "mute", if track.mute { "on" } else { "off" });
+                let armed = stage.monitor.is_armed(id);
+                let a = controls::toggle(d, t, Rect { x: area.x, y: y + 2.0, w: d.advance(t.size.font) * 6.0, h: t.size.row - 4.0 }, "Arm", armed);
+                out.push((a, Field::Arm));
+                if armed {
+                    d.text(a.x + a.w + t.size.pad, y + 5.0, t.size.small, "takes your hand · monitored", t.color.muted);
+                }
+                y += t.size.row;
                 if let Some(why) = stage.silent.get(id) {
                     let small = t.size.small;
                     for line in deck_kit::editor::info::wrap(why, (area.w / d.advance(small)).max(8.0) as usize).into_iter().take(4) {
@@ -142,7 +330,9 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, stage: &Stage, sel: &Sel, 
                     }
                     y += t.size.pad;
                 }
-                remove(d, t, area, &mut y, &mut out);
+                if edits {
+                    remove(d, t, area, &mut y, &mut out);
+                }
             }
             knobs(d, t, stage, (area, &mut y), Some(id), hot, &mut out);
         }
@@ -151,7 +341,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, stage: &Stage, sel: &Sel, 
             let id = stage.node_ids.get(*node).cloned().unwrap_or_default();
             controls::row(d, t, area, &mut y, "name", &id);
             controls::row(d, t, area, &mut y, "kind", stage.kind_name(*node));
-            if stage.ports.iter().any(|q| q.node == id && !q.track.is_empty()) {
+            if edits && stage.ports.iter().any(|q| q.node == id && !q.track.is_empty()) {
                 remove(d, t, area, &mut y, &mut out);
             }
             if let Some((_, _, address)) = stage.far(*node) {
@@ -164,7 +354,12 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, stage: &Stage, sel: &Sel, 
             if !params.is_empty() {
                 y += controls::section(d, t, area.x, y, area.w, "PARAMETERS", false);
             }
-            for p in params {
+            let pages = stage.kinds.get(*node).map_or(&[][..], |k| k.pages());
+            if !pages.is_empty() {
+                sections(d, t, (area, &mut y), *node, pages, &params, paging, hot, &mut out);
+            }
+            let on_a_page = |name: &str| pages.iter().any(|p| p.slots.contains(&Some(name)));
+            for p in params.iter().filter(|p| !on_a_page(p.name)) {
                 if y + row > area.y + area.h {
                     break;
                 }
@@ -218,5 +413,18 @@ mod tests {
         assert!(at.has(swatch.x + 1.0, swatch.y + 1.0) && swatch.w < at.w, "the swatch sits in its row");
         assert!((at.h - t.size.tree_row).abs() < 1e-3, "the row is what a click types into");
         assert!(y > at.y + at.h, "its note under it");
+    }
+
+    #[test]
+    fn the_preset_line_says_what_is_loaded_and_offers_save_once_dirty() {
+        let mut l = PresetLine { names: vec!["soft".into(), "dirty".into()], ..Default::default() };
+        assert_eq!((l.value().as_str(), l.buttons().len()), ("none · the working state", 1));
+        l.loaded = Some(1);
+        assert_eq!((l.value().as_str(), l.buttons().len()), ("dirty", 1), "clean: nothing to save");
+        l.dirty = true;
+        assert_eq!(l.value(), "dirty •");
+        assert_eq!(l.buttons()[1], ("Save", Field::PresetSave));
+        l.factory = true;
+        assert_eq!(l.buttons()[1].0, "Save (derives)");
     }
 }

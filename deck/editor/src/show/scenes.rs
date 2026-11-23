@@ -16,7 +16,7 @@ pub const NO_BOOK: &str = "the address book is still on its way";
 
 impl Host {
     /// the book's published scenes, then the drafts (none without a book)
-    pub(super) fn scene_list(&self) -> Vec<PieceView> {
+    pub(crate) fn scene_list(&self) -> Vec<PieceView> {
         let Some(b) = self.book.as_ref() else { return Vec::new() };
         let mut list = rows::pieces(b, "", LOCALE);
         list.extend(rows::draft_pieces(&self.drafts_unlisted(), ""));
@@ -36,16 +36,35 @@ impl Host {
         })
     }
 
-    /// A piece let go at (x, y): on a cell it selects the cell and becomes its piece, or the core says why not, there.
-    /// False = no cell there.
-    pub fn drop_piece(&mut self, piece: &str, x: f32, y: f32) -> bool {
-        let Some((r, c)) = self.drop_target(x, y) else { return false };
+    /// Pieces let go at (x, y): on a cell of the rows band, or in the node view where the core says the first lands
+    /// (node_drop.rs), the first selects the cell and becomes its piece, each next one the piece of the cell below (as
+    /// far as the rows go), or the core says why not, there; the last cell landed on stays selected. False = neither a
+    /// cell nor the node view there.
+    pub fn drop_pieces(&mut self, pieces: &[String], x: f32, y: f32) -> bool {
         let plan = view::plan(self.shown());
-        let (Some(row), Some(column)) = (plan.rows.get(r).map(|x| x.id.clone()), plan.columns.get(c).map(|x| x.id.clone())) else { return true };
-        self.select_cell(r, c, false);
-        if !self.edit_rows(&Edit::Piece { row, column, piece: piece.to_string() }) {
-            self.refused = Some((x, y, self.status.clone()));
+        let in_nodes = || pieces.first().and_then(|p| self.node_drop(p, (x, y)));
+        let target = self.drop_target(x, y).map(Ok).or_else(in_nodes);
+        let (r, c) = match target {
+            Some(Ok(_)) if self.locked => return self.drop_refused(super::live::LOCKED.into(), (x, y)),
+            Some(Ok(at)) => at,
+            Some(Err(why)) => return self.drop_refused(why, (x, y)),
+            None => return false,
+        };
+        let Some(column) = plan.columns.get(c).map(|x| x.id.clone()) else { return true };
+        let rows: Vec<String> = plan.rows.iter().skip(r).take(pieces.len()).map(|x| x.id.clone()).collect();
+        for (k, (row, piece)) in rows.into_iter().zip(pieces).enumerate() {
+            self.select_cell(r + k, c, false);
+            if !self.edit_rows(&Edit::Piece { row, column: column.clone(), piece: piece.clone() }) {
+                self.refused = Some((x, y));
+                break;
+            }
         }
+        true
+    }
+
+    fn drop_refused(&mut self, why: String, at: (f32, f32)) -> bool {
+        self.refuse(why);
+        self.refused = Some(at);
         true
     }
 
@@ -81,13 +100,6 @@ pub fn panel(d: &mut DrawList, t: &Tokens, host: &mut Host, lib: &mut Library, p
 /// the panel's height while it only says why there is no book (else it measures itself)
 pub fn note_height(t: &Tokens, host: &Host) -> Option<f32> {
     (host.show_toon().is_some() && host.book.is_none()).then_some(2.0 * t.size.pad + t.size.small * 1.6)
-}
-
-/// Over everything: the core's refusal where a piece was dropped.
-pub fn over(d: &mut DrawList, t: &Tokens, host: &Host, (w, _h): (f32, f32)) {
-    if let Some((x, y, why)) = &host.refused {
-        controls::chip(d, t, (*x, *y + 8.0), w, why, true);
-    }
 }
 
 #[cfg(test)]
@@ -136,9 +148,9 @@ pub(in crate::show) mod tests {
         lib.browser.press(r.x + 4.0, r.y + 4.0, now);
         let at = cell_at(host, row, column);
         lib.browser.drag_to(at.0, at.1);
-        assert!(lib.carrying().is_some(), "Show takes a scene");
+        assert!(lib.carried().is_some_and(|(_, takes)| takes.is_ok()), "Show takes a scene");
         let Some(Did::Drop { entry, at }) = lib.browser.release(at.0, at.1) else { panic!("a drop") };
-        assert!(host.drop_piece(&lib.entries[entry].address.clone(), at.0, at.1), "a cell under the pointer");
+        assert!(host.drop_pieces(&[lib.entries[entry].address.clone()], at.0, at.1), "a cell under the pointer");
         at
     }
 
@@ -165,8 +177,21 @@ pub(in crate::show) mod tests {
         assert_eq!((host.row, host.cell().map(String::as_str)), (0, Some("middle")), "the cell it landed on is selected");
         assert_eq!(host.refused, None);
         let before = host.shown().clone();
-        assert!(!host.drop_piece("scene:nave", 1.0, 1.0), "let go over nothing: nothing changes");
+        assert!(!host.drop_pieces(&["scene:nave".into()], 1.0, 1.0), "let go over nothing: nothing changes");
         assert_eq!(host.shown(), &before);
+    }
+
+    #[test]
+    fn several_scenes_dropped_fill_the_cell_and_the_ones_below() {
+        let mut host = with_book(VOTE);
+        let mut lib = Library::new(std::env::temp_dir().join("deck-editor-show-library"));
+        frame(&mut host, &mut lib);
+        let at = cell_at(&host, "opening", "middle");
+        assert!(host.drop_pieces(&["scene:vigil".into(), "scene:nave".into()], at.0, at.1));
+        let doc = serde_json::to_value(host.shown()).unwrap();
+        let piece = |r: usize| doc["rows"][r]["cells"]["middle"]["piece"].as_str().map(str::to_string);
+        assert_eq!((piece(0).as_deref(), piece(1).as_deref()), (Some("scene:vigil"), Some("scene:nave")), "one cell down each");
+        assert_eq!((host.row, host.refused), (1, None), "the last cell landed on is selected");
     }
 
     #[test]
@@ -176,12 +201,12 @@ pub(in crate::show) mod tests {
         let before = host.shown().clone();
         let at = drag(&mut host, &mut lib, "scene:nave", "crossroads", "lamps");
         assert!(host.status.starts_with("not changed: "), "{}", host.status);
-        assert_eq!(host.refused, Some((at.0, at.1, host.status.clone())), "the sentence where it was dropped");
+        assert_eq!(host.refused, Some(at), "the ring where it was dropped");
         assert_eq!(host.shown(), &before);
         drag(&mut host, &mut lib, "scene:nave", "crossroads", "left");
         assert!(host.status.starts_with("not changed: "), "an ask cell takes no piece: {}", host.status);
         assert_eq!(host.shown(), &before);
-        press(&mut host, false, |h| *h == Hit::RowAdd);
+        press(&mut host, |h| *h == Hit::RowAdd);
         assert_eq!(host.refused, None, "the next press clears it");
     }
 }

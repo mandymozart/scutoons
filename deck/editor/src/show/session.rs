@@ -1,18 +1,16 @@
 //! The Session sheet (#531; agents/research/SCENE-EVENTS.md §6.3, §6.7): the editor as conductor offers its session to a
-//! linked reader – the code and the link's state, the place a reader starts at (a toon, a chapter, a label typed; the
-//! label picker is a ticket), the link and its QR, Copy link, Open here; then the linked readers and the last story heard.
+//! linked reader – the code and the link's state, the place a reader starts at (a toon, a chapter, one of its labels), the link and its QR, Copy link, Open here; then the linked readers and the last story heard;
+//! then the session's live cameras, who holds each, and the QR of their list a phone scans.
 //! What it says is deck-ui `session::Panel`, filled by deck-space `session_panel` (the core's `reader_link`, the relay
 //! client's `Readers`, the QR); this file fetches the public library's lists (HTTP), lays the panel out and does what a
 //! press says: the clipboard and the system's opener are the platform's (periphery).
-use super::roles::Typing;
 use super::{Hit, Host};
 use deck_kit::base::draw::{self, DrawList};
-use deck_kit::base::text::Field;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect};
 use deck_space::linked::Readers;
 use deck_space::session_panel::{self, Facts};
-use deck_ui::session::{reader_line, Panel, Place};
+use deck_ui::session::{camera_line, reader_line, Panel, Place};
 use std::time::Duration;
 
 /// What the sheet keeps: the place picked, what there is to pick, a check run's readers.
@@ -20,8 +18,14 @@ use std::time::Duration;
 pub struct Session {
     pub place: Place,
     chapters: Vec<u32>,
+    /// the picked chapter's jump places (the core's `places`)
+    labels: Vec<String>,
     /// a check run's linked readers (`--linked`), in place of the relay's
     pub demo: Option<Readers>,
+    /// a check run's live cameras (`--cameras`), in place of the relay's
+    pub demo_cameras: Option<Vec<protocol::LiveCamera>>,
+    /// the live camera picked in the list (its id): the QR is its own
+    pub camera: Option<String>,
 }
 
 /// the public library's answer at `url` (the reader's own lists, no token)
@@ -55,7 +59,9 @@ impl Host {
         let base = deck_link::pairing::app_url();
         let s = &self.session;
         let state = self.link_line();
-        session_panel::panel(&Facts { base: &base, code, relay, state: &state, place: &s.place, toons: &self.toons.list, chapters: &s.chapters, readers: &readers })
+        let heard = self.link.as_ref().map(|l| l.cameras.lock().unwrap().clone());
+        let cameras = self.session.demo_cameras.clone().or(heard).unwrap_or_default();
+        session_panel::panel(&Facts { base: &base, code, relay, state: &state, place: &s.place, toons: &self.toons.list, chapters: &s.chapters, labels: &s.labels, readers: &readers, cameras: &cameras, picked: self.session.camera.as_deref() })
     }
 
     /// the sheet opened: the toons asked; the place starts at the show's toon
@@ -72,9 +78,20 @@ impl Host {
     pub(super) fn session_toon(&mut self, toon: &str) {
         self.session.place = Place { toon: toon.to_string(), chapter: None, label: String::new() };
         self.session.chapters.clear();
+        self.session.labels.clear();
         match get(&session_panel::toon_url(&self.api.base, toon)).and_then(|t| session_panel::chapters(&t)) {
             Ok(c) => self.session.chapters = c,
-            Err(e) => self.status = format!("{toon}: {e}"),
+            Err(e) => self.refuse(format!("{toon}: {e}")),
+        }
+    }
+
+    /// the picked chapter's jump places, from the public library's chapter (the core reads them)
+    pub(super) fn session_labels(&mut self, chapter: Option<u32>) {
+        self.session.labels.clear();
+        let (Some(n), toon) = (chapter, self.session.place.toon.clone()) else { return };
+        match get(&session_panel::chapter_url(&self.api.base, &toon, n)).and_then(|t| session_panel::labels(&t)) {
+            Ok(l) => self.session.labels = l,
+            Err(e) => self.refuse(format!("{toon} {n}: {e}")),
         }
     }
 
@@ -91,9 +108,16 @@ impl Host {
             Hit::SessionChapter(i) => {
                 if let Some(n) = self.session.chapters.get(i).copied() {
                     self.session.place.chapter = Some(n);
+                    self.session.place.label.clear();
+                    self.session_labels(Some(n));
                 }
             }
-            Hit::SessionLabel => self.typing = Some((Typing::ReaderLabel, Field::with(&self.session.place.label))),
+            // the first chip is the chapter's start, the others its labels
+            Hit::SessionLabel(i) => self.session.place.label = i.checked_sub(1).and_then(|l| self.session.labels.get(l).cloned()).unwrap_or_default(),
+            Hit::SessionCamera(i) => {
+                let id = self.session_panel().cameras.get(i).map(|c| c.id.clone());
+                self.session.camera = id.filter(|id| self.session.camera.as_ref() != Some(id));
+            }
             Hit::SessionCopy => {
                 let link = self.session_panel().link;
                 if link.is_empty() {
@@ -132,6 +156,19 @@ impl Host {
             r.heard("c4", join.as_object().unwrap_or(&serde_json::Map::new()));
         }
         self.session.demo = Some(r);
+    }
+}
+
+impl Host {
+    /// a check run (`--cameras ID=HOLDER,ID,ID=HOLDER~`): the session's cameras as the relay would list them – a holder by
+    /// its name, `~` away
+    pub fn session_cameras_demo(&mut self, cameras: &[(String, Option<String>)]) {
+        let list = cameras.iter().enumerate().map(|(i, (id, who))| {
+            let away = who.as_deref().is_some_and(|w| w.ends_with('~'));
+            let nick = who.as_deref().map(|w| w.trim_end_matches('~').to_string());
+            serde_json::json!({ "id": id, "holder": nick.as_ref().map(|_| format!("c{}", i + 4)), "nick": nick, "away": away.then_some(true) })
+        });
+        self.session.demo_cameras = serde_json::from_value(serde_json::Value::Array(list.collect())).ok();
     }
 }
 
@@ -180,23 +217,12 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, a: Rect, _pointer: (f
     let (rects, used) = pick(d, t, (x, y, cw), "Chapter", &chapters, chapter_on, if p.place.toon.is_empty() { "pick a toon" } else { "no chapters listed" });
     host.hits.extend(rects.into_iter().enumerate().map(|(i, r)| (r, Hit::SessionChapter(i))));
     y += used;
-    // the label: typed (empty: the chapter's start)
-    let lw = d.advance(small) * 9.0;
-    d.text(x, y + (row - small * 1.25) * 0.5, small, "Label", t.color.muted);
-    let field = Rect { x: x + lw, y: y + 2.0, w: (cw - lw).min(320.0), h: row - 4.0 };
-    let typing = host.typing.as_ref().filter(|(what, _)| *what == Typing::ReaderLabel).map(|(_, f)| format!("{}|", f.text));
-    d.round_rect(field.x, field.y, field.w, field.h, t.size.radius, t.color.control);
-    if typing.is_some() {
-        d.outline(field.x, field.y, field.w, field.h, (t.size.radius, 1.0), t.color.accent);
-    }
-    let (text, ink) = match (&typing, p.place.label.is_empty()) {
-        (Some(s), _) => (s.clone(), t.color.text),
-        (None, true) => ("the chapter's start".to_string(), t.color.muted),
-        (None, false) => (p.place.label.clone(), t.color.text),
-    };
-    d.text(field.x + 6.0, field.y + (field.h - font * 1.25) * 0.5, font, &fit(d, &text, font, field.w - 12.0), ink);
-    host.hits.push((field, Hit::SessionLabel));
-    y += row + pad * 0.5;
+    // the label: the chapter's start, or one of its labels (the core's jump places)
+    let names: Vec<String> = if p.place.chapter.is_some() { std::iter::once("start".to_string()).chain(p.labels.iter().cloned()).collect() } else { Vec::new() };
+    let label_on = if p.place.label.is_empty() { Some(0) } else { p.labels.iter().position(|l| *l == p.place.label).map(|i| i + 1) };
+    let (rects, used) = pick(d, t, (x, y, cw), "Label", &names, label_on, "pick a chapter");
+    host.hits.extend(rects.into_iter().enumerate().map(|(i, r)| (r, Hit::SessionLabel(i))));
+    y += used + pad * 0.5;
     d.text(x, y, font, &fit(d, &p.place_line(), font, cw), t.color.text);
     y += font * 1.6;
     d.text(x, y, small, &fit(d, &p.link_line(), small, cw), if p.has_link() { t.color.accent } else { t.color.muted });
@@ -206,7 +232,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, a: Rect, _pointer: (f
     let mut bx = x;
     for (word, hit) in [("Copy link", Hit::SessionCopy), ("Open here", Hit::SessionOpen)] {
         let r = Rect { x: bx, y, w: d.advance(font * 1.3) * word.chars().count() as f32 + 2.0 * pad, h: row };
-        super::perform::button(d, t, r, word, t.color.control, ink);
+        super::live::button(d, t, r, word, t.color.control, ink);
         if p.has_link() {
             host.hits.push((r, hit));
         }
@@ -222,9 +248,13 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, a: Rect, _pointer: (f
     }
     y = y.max(top + qr_side + pad);
 
-    // the linked readers now and the last story heard
+    // the linked readers now and the last story heard on the left; the live cameras, who holds each, and their list's QR
+    // a phone scans on the right
     d.rect(a.x, y - 4.0, a.w, 1.0, t.color.line);
-    d.text(x, y + 4.0, small, &fit(d, &p.readers_line().to_uppercase(), small, a.w - 2.0 * pad), t.color.muted);
+    let split = a.x + a.w * 0.4;
+    let col = a.w * 0.4 - 2.0 * pad;
+    let below = y;
+    d.text(x, y + 4.0, small, &fit(d, &p.readers_line().to_uppercase(), small, col), t.color.muted);
     y += row;
     for (i, r) in p.readers.iter().enumerate() {
         if y + row * 2.0 > a.y + a.h {
@@ -235,8 +265,42 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, a: Rect, _pointer: (f
         if r.drives {
             d.disc(x + 4.0, y + row * 0.5, 4.0, t.color.accent);
         }
-        d.text(x + 16.0, y + (row - font * 1.25) * 0.5, font, &fit(d, &reader_line(r), font, a.w - 2.0 * pad - 16.0), t.color.text);
+        d.text(x + 16.0, y + (row - font * 1.25) * 0.5, font, &fit(d, &reader_line(r), font, col - 16.0), t.color.text);
         y += row;
     }
-    d.text(x, y + 4.0, font, &fit(d, &p.last_line(), font, a.w - 2.0 * pad), if p.last.is_some() { t.color.text } else { t.color.muted });
+    d.text(x, y + 4.0, font, &fit(d, &p.last_line(), font, col), if p.last.is_some() { t.color.text } else { t.color.muted });
+    if p.code.is_empty() {
+        return;
+    }
+    let cx = split + pad;
+    let col = a.x + a.w - cx - pad;
+    let mut y = below;
+    d.rect(split, below - 4.0, 1.0, (a.y + a.h - below + 4.0).max(0.0), t.color.line);
+    d.text(cx, y + 4.0, small, &fit(d, &format!("LIVE CAMERAS · {}", p.cameras_line().to_uppercase()), small, col), t.color.muted);
+    y += row;
+    let side = (a.y + a.h - y - pad).clamp(0.0, 96.0);
+    let lw = if p.cameras_qr.n > 0 && side >= 72.0 {
+        let module = (side / (p.cameras_qr.n + 8) as f32).floor().max(1.0);
+        draw::qr(d, (a.x + a.w - side - pad, y), module, p.cameras_qr.n, &|mx, my| p.cameras_qr.dark.get(my * p.cameras_qr.n + mx).copied().unwrap_or(false));
+        col - side - pad
+    } else {
+        col
+    };
+    for (i, c) in p.cameras.iter().enumerate() {
+        if y + row > a.y + a.h {
+            d.text(cx, y + 2.0, small, &format!("{} more …", p.cameras.len() - i), t.color.muted);
+            break;
+        }
+        let r = Rect { x: cx, y, w: lw, h: row };
+        if p.picked == Some(i) {
+            d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, t.color.control);
+        }
+        if c.holder.is_some() {
+            d.disc(cx + 4.0, y + row * 0.5, 4.0, if c.away { t.color.muted } else { t.color.accent });
+        }
+        d.text(cx + 16.0, y + (row - small * 1.25) * 0.5, small, &fit(d, &camera_line(c), small, lw - 16.0), t.color.text);
+        host.hits.push((r, Hit::SessionCamera(i)));
+        y += row;
+    }
+    d.text(cx, y + 4.0, small, &fit(d, &p.cameras_link, small, lw), t.color.accent);
 }

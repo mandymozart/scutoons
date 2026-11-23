@@ -1,11 +1,13 @@
-//! The toolbar over the stage: pills in a row, nothing under them but the stage. Left the logo with the main menu's
-//! hamburger, the workspaces, the path of what is open (its steps go back up) with a word of status; the tempo pill
+//! The toolbar over the stage, and the window's title bar where the editor draws its own frame: pills in a row, nothing
+//! under them but the stage. Left the main menu's hamburger, Home, the tabs of the items open (tabs.rs: the front one carries
+//! the path inside it, its steps go back up; an overflow list with Close others / Close all); the tempo pill
 //! (the play button, the clock's BPM); right the sign-in, the load meters and the version, which keeps its
-//! place at any width (every build shows it, always).
+//! place at any width (every build shows it, always); on Windows the window buttons bare at the row's right end.
 use deck_core::load::{Reading, CPU_MEANS, GPU_MEANS};
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect};
+use deck_kit::editor::window::{self, Button, Side};
 pub use crate::sign_in::Signed;
 
 /// the pills' distance from the window's top
@@ -33,7 +35,7 @@ pub enum Action {
 /// the main menu, top down: what each line says, whether it leaves for the browser (no save: everything saves itself)
 pub const MENU: [(Action, &str, bool); 7] = [
     (Action::Open, "Open…", false),
-    (Action::New, "New show…", false),
+    (Action::New, "New…", false),
     (Action::Publish, "Publish in the creator", true),
     (Action::Settings, "Settings…", false),
     (Action::Audio, "Audio & inputs", false),
@@ -41,22 +43,55 @@ pub const MENU: [(Action, &str, bool); 7] = [
     (Action::Quit, "Quit to stage  F9", false),
 ];
 
+/// a tab's mark beside its name: its item plays (Play, #629), or it is the show live
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    None,
+    Playing,
+    Live,
+}
+
+/// one tab as the toolbar shows it: its kind's icon, its item's name, unsaved changes, a mark
+#[derive(Debug, Clone, Copy)]
+pub struct TabPill<'a> {
+    pub icon: &'static str,
+    pub name: &'a str,
+    pub dirty: bool,
+    pub mark: Mark,
+}
+
+/// the front tab's switch beside the tabs
+#[derive(Debug, Clone, Copy)]
+pub enum Modes<'a> {
+    /// a Scene, Asset, Module or medium's Edit / Play: one switch, Keep beside it while `keep`; its places the switch, then Keep
+    Switch { playing: bool, keep: bool },
+    /// a Show tab's Go live, or End and Lock: one pill each, `on` the one lit
+    Pills(&'a [&'a str], usize),
+}
+
+pub const EDIT: &str = "Edit";
+pub const PLAY: &str = "Play";
+pub const KEEP: &str = "Keep";
+
 /// what the toolbar shows
 pub struct Bar<'a> {
-    pub workspaces: &'a [&'a str],
-    pub workspace: usize,
-    /// the path of what is open: each step a pill that goes back to it
+    /// the items open, and the one in front (none: Home)
+    pub tabs: &'a [TabPill<'a>],
+    pub front: Option<usize>,
+    /// the path inside the front tab, after its name: each step a pill that goes back to it
     pub path: &'a [String],
-    pub status: &'a str,
+    /// the front tab's own switch
+    pub modes: Option<Modes<'a>>,
     /// the play button (Build): true = it starts playing
     pub play: Option<bool>,
     /// the tempo clock's BPM and whether it runs
     pub beat: Option<(f64, bool)>,
+    /// the beat dot and the bar meter (the core's `Beat`), the metronome on or off – none: no tempo clock plays
+    pub meter: Option<(deck_core::tempo::Beat, bool)>,
     pub clock: Clock,
     pub account: Signed,
     /// 0..1, the signing-in icon's breath (1 = still, reduce motion)
     pub pulse: f32,
-    pub logo_frame: usize,
     pub pointer: (f32, f32),
     /// the load meters (deck-core's load), each where it can be measured
     pub cpu: Option<Reading>,
@@ -68,6 +103,8 @@ pub struct Bar<'a> {
     pub slot: f32,
     /// a panic holds: the pill resumes
     pub panicked: bool,
+    /// the editor's own frame: where the window buttons go, and whether the window is maximised
+    pub window: Option<(Side, bool)>,
 }
 
 /// where the tempo comes from: the deck's own clock, or one it follows (locked, else still waiting for it)
@@ -75,6 +112,8 @@ pub struct Bar<'a> {
 pub enum Clock {
     Int,
     Ext { locked: bool },
+    /// a show is live (#630): the clock is its, locked
+    Live,
 }
 
 impl Clock {
@@ -82,6 +121,7 @@ impl Clock {
         match self {
             Clock::Int => "INT",
             Clock::Ext { .. } => "EXT",
+            Clock::Live => "LIVE",
         }
     }
 }
@@ -116,17 +156,32 @@ pub fn panic_label(panicked: bool) -> &'static str {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Placed {
     pub menu: Rect,
-    pub workspaces: Vec<Rect>,
+    pub home: Rect,
+    /// the tabs shown: which, its place, its close button
+    pub tabs: Vec<(usize, Rect, Rect)>,
+    /// the tab list (every tab, Close others, Close all) and how many tabs did not fit beside it
+    pub list: Option<Rect>,
+    pub hidden: usize,
     pub path: Vec<Rect>,
+    pub modes: Vec<Rect>,
     pub play: Option<Rect>,
     /// the place kept for the workspace's own pill
     pub slot: Rect,
     /// the panic pill, in every workspace
     pub panic: Rect,
     pub tempo: Rect,
+    /// inside it: the BPM (typed on) and the source's word (cycles the pick)
+    pub bpm: Rect,
+    pub source: Rect,
+    /// the metronome's button (none drawn: zero wide)
+    pub click: Rect,
     pub account: Rect,
     /// the load meters, where there was room for them
     pub meters: Option<Rect>,
+    /// the window buttons, when the editor draws its own frame
+    pub window: Vec<(Rect, Button)>,
+    /// every pill and control in the row: what is not the empty run the window drags by
+    pub solid: Vec<Rect>,
 }
 
 /// a pill's ground
@@ -165,6 +220,37 @@ fn inner_button(d: &mut DrawList, t: &Tokens, r: Rect, name: &'static str, color
     r
 }
 
+/// `c` at `a` of its strength
+fn faded(c: [f32; 4], a: f32) -> [f32; 4] {
+    [c[0], c[1], c[2], c[3] * a]
+}
+
+/// the beat dot: lit on the first part of each beat (the bar's first in the accent), dark between and while standing
+fn beat_dot(d: &mut DrawList, t: &Tokens, (x, y): (f32, f32), b: deck_core::tempo::Beat) {
+    let ink = match (b.lit, b.accent) {
+        (true, true) => t.color.accent,
+        (true, false) => t.color.text,
+        _ => faded(t.color.muted, 0.35),
+    };
+    d.disc(x, y, t.size.rem(0.24), ink);
+}
+
+/// the bar meter: a cell per beat of the bar, the beat now filled (the first in the accent), the others faint
+fn bar_meter(d: &mut DrawList, t: &Tokens, r: Rect, b: deck_core::tempo::Beat) {
+    let n = b.per_bar.max(1);
+    let gap = (r.w * 0.12 / n as f32).min(t.size.rem(0.18));
+    let w = (r.w - gap * (n - 1) as f32) / n as f32;
+    for i in 0..n {
+        let ink = match (i == b.beat, i == 0) {
+            (true, true) => t.color.accent,
+            (true, false) if b.running => t.color.text,
+            (true, false) => t.color.muted,
+            _ => faded(t.color.muted, 0.3),
+        };
+        d.round_rect(r.x + i as f32 * (w + gap), r.y, w, r.h, (r.h * 0.2).min(w * 0.5), ink);
+    }
+}
+
 pub fn draw(d: &mut DrawList, t: &Tokens, width: f32, b: &Bar) -> Placed {
     let (h, pad, px, small) = (t.size.top, t.size.pad, t.size.font, t.size.small);
     let gap = t.size.gap * 0.5;
@@ -173,23 +259,27 @@ pub fn draw(d: &mut DrawList, t: &Tokens, width: f32, b: &Bar) -> Placed {
     let inset = t.size.rem(0.29);
     let (ih, ir) = (h - 2.0 * inset, h * 0.5 - inset);
     let end = pad + inset;
-    let logo = t.size.rem(1.57);
     let y = margin(t);
     let mid = y + h * 0.5;
     let text_y = mid - px * 0.62;
     let small_y = mid - small * 0.62;
     let mut out = Placed::default();
     d.halo(t.color.ring());
-    // the logo and the hamburger
-    let first = Rect { x: t.size.gap, y, w: end + logo + pad + ih + inset, h };
+    // macOS's traffic lights (the system's) keep the row's start; Windows' buttons its end
+    let frame = |side: Side| if b.window.is_some_and(|(s, _)| s == side) { window::width(t) + gap } else { 0.0 };
+    let (lead_room, end_room) = (frame(Side::Left), frame(Side::Right));
+    // the hamburger
+    let first = Rect { x: t.size.gap + lead_room, y, w: ih + 2.0 * inset, h };
     pill(d, t, first);
-    d.logo(first.x + end, mid - logo * 0.5, logo, b.logo_frame);
-    out.menu = inner_button(d, t, Rect { x: first.x + first.w - inset - ih, y: y + inset, w: ih, h: ih }, "menu", t.color.text, b.pointer);
-    // the workspaces
-    let ws_w: f32 = b.workspaces.iter().map(|w| d.sans_width(small, w) + 2.0 * pad).sum::<f32>() + 2.0 * b.workspaces.len().saturating_sub(1) as f32 + 2.0 * inset;
-    let ws = Rect { x: first.x + first.w + gap, y, w: ws_w, h };
+    out.menu = inner_button(d, t, Rect { x: first.x + inset, y: y + inset, w: ih, h: ih }, "menu", t.color.text, b.pointer);
+    // Home: lit while nothing is open
+    let ws = Rect { x: first.x + first.w + gap, y, w: ih + 2.0 * inset, h };
     pill(d, t, ws);
-    out.workspaces = controls::pills_rounded(d, t, (ws.x + inset, y + inset, ih), b.workspaces, b.workspace, ir);
+    let home = Rect { x: ws.x + inset, y: y + inset, w: ih, h: ih };
+    if b.front.is_none() {
+        d.round_rect(home.x, home.y, home.w, home.h, ir, t.color.pressed);
+    }
+    out.home = inner_button(d, t, home, "home", if b.front.is_none() { t.color.pressed_text } else { t.color.text }, b.pointer);
     // the right pill: the account, the meters, the version
     let version_w = d.advance(px) * deck_native::BUILD.chars().count() as f32;
     // a meter's bar and its number: the widest the number gets
@@ -197,29 +287,24 @@ pub fn draw(d: &mut DrawList, t: &Tokens, width: f32, b: &Bar) -> Placed {
     let meters = reading("CPU", "48 kHz") + 2.0 * pad + reading("GPU", "240 fps");
     let lead = if b.play.is_some() { inset + ih + pad } else { end };
     // the clock as wide as its widest words: the row does not move when the source changes
-    let words = [Clock::Int, Clock::Ext { locked: true }].iter().map(|c| controls::label_width(d, t, c.word())).fold(0.0, f32::max);
+    let words = [Clock::Int, Clock::Ext { locked: true }, Clock::Live].iter().map(|c| controls::label_width(d, t, c.word())).fold(0.0, f32::max);
     let mark = t.size.rem(0.5);
-    let clock_w = lead + d.advance(px) * 5.0 + pad + words + mark + end;
+    let (dot_w, meter_w) = (t.size.rem(0.85), t.size.rem(3.0));
+    let clock_w = lead + dot_w + d.advance(px) * 5.0 + pad + meter_w + pad + words + mark + ih + end;
     // as wide in both states: the row does not move when it latches
     let panic_w = controls::label_width(d, t, panic_label(true)).max(controls::label_width(d, t, panic_label(false))) + 4.0 * pad;
     let tempo_w = clock_w + gap + panic_w;
     let right_of = |wide: bool| inset + ih + pad + if wide { meters + pad } else { 0.0 } + version_w + end;
     // the load meters only where the path keeps room of its own beside them
-    let wide = row(width, gap, ws.x + ws.w, tempo_w, b.slot, right_of(false)).path_w > meters + t.size.rem(17.0);
+    let room = width - end_room;
+    let wide = row(room, gap, ws.x + ws.w, tempo_w, b.slot, right_of(false)).path_w > meters + t.size.rem(17.0);
     let right_w = right_of(wide);
-    let r = row(width, gap, ws.x + ws.w, tempo_w, b.slot, right_w);
-    // the path, then the status in what is left
-    let path = Rect { x: r.path_x, y, w: r.path_w, h };
-    if path.w > 2.0 * h {
-        pill(d, t, path);
-        // each step at most its share of the pill (the status gets what they leave)
-        let share = (path.w - 2.0 * inset) / b.path.len().max(1) as f32 - 2.0 * pad - 14.0;
-        let steps: Vec<String> = b.path.iter().map(|s| controls::fit_sans(d, px, s, share.max(3.0 * px))).collect();
-        let crumbs = controls::breadcrumb_rounded(d, t, (path.x + inset, y + inset, ih), &steps, ir);
-        let last = crumbs.last().map_or(path.x + inset, |c| c.x + c.w);
-        out.path = crumbs.into_iter().filter(|c| c.x + c.w <= path.x + path.w).collect();
-        let status = controls::fit_sans(d, small, b.status, path.x + path.w - end - last - pad);
-        d.sans(last + pad, small_y, small, &status, t.color.muted);
+    let r = row(room, gap, ws.x + ws.w, tempo_w, b.slot, right_w);
+    // the tabs, the front one with its path (the state words are the status bar's)
+    let strip = Rect { x: r.path_x, y, w: r.path_w, h };
+    if strip.w > 2.0 * h && !b.tabs.is_empty() {
+        pill(d, t, strip);
+        tabs(d, t, Rect { x: strip.x + inset, y: y + inset, w: strip.w - 2.0 * inset, h: ih }, b, &mut out);
     }
     // the tempo: the play button, the clock's value and what it is
     let tempo = Rect { x: r.tempo_x, y, w: clock_w, h };
@@ -233,13 +318,28 @@ pub fn draw(d: &mut DrawList, t: &Tokens, width: f32, b: &Bar) -> Placed {
         Some((bpm, running)) => (format!("{bpm:.1}"), if running { t.color.text } else { t.color.muted }),
         None => ("–".to_string(), t.color.muted),
     };
-    let vw = d.text(tempo.x + lead, text_y, px, &value, ink);
-    let wx = tempo.x + lead + vw + pad;
+    let bx = tempo.x + lead + dot_w;
+    let vw = d.text(bx, text_y, px, &value, ink);
+    let meter_x = bx + d.advance(px) * 5.0 + pad;
+    if let Some((beat, _)) = b.meter {
+        beat_dot(d, t, (tempo.x + lead + dot_w * 0.35, mid), beat);
+        bar_meter(d, t, Rect { x: meter_x, y: mid - t.size.rem(0.19), w: meter_w, h: t.size.rem(0.38) }, beat);
+    }
+    let wx = meter_x + meter_w + pad;
     let ww = controls::label(d, t, wx, mid - t.size.label * 0.62, b.clock.word(), t.color.muted);
     if b.clock == (Clock::Ext { locked: false }) {
         d.disc(wx + ww + mark * 0.6, mid - t.size.label * 0.3, mark * 0.25, t.color.warn);
     }
+    if let Some((_, on)) = b.meter {
+        let at = Rect { x: tempo.x + clock_w - end - ih, y: y + inset, w: ih, h: ih };
+        if on {
+            d.round_rect(at.x, at.y, at.w, at.h, ir, t.color.pressed);
+        }
+        out.click = inner_button(d, t, at, if on { "metronome" } else { "metronome-off" }, if on { t.color.pressed_text } else { t.color.muted }, b.pointer);
+    }
     out.tempo = tempo;
+    out.bpm = Rect { x: bx - pad * 0.5, y, w: vw + pad, h };
+    out.source = Rect { x: wx - pad * 0.5, y, w: ww + pad, h };
     // the panic: red, always there, beside the tempo; latched it is ringed and says RESUME
     let panic = Rect { x: tempo.x + clock_w + gap, y, w: panic_w, h };
     let hot = panic.has(b.pointer.0, b.pointer.1);
@@ -278,8 +378,179 @@ pub fn draw(d: &mut DrawList, t: &Tokens, width: f32, b: &Bar) -> Placed {
         out.meters = Some(Rect { x: start, y, w: meters, h });
     }
     d.text(right.x + right.w - end - version_w, text_y, px, deck_native::BUILD, t.color.muted);
+    if let Some((Side::Right, maximised)) = b.window {
+        out.window = window::draw(d, t, room, y, maximised, b.pointer);
+    }
     d.halo(None);
+    // the path pill's ground is the run too: only its steps are controls
+    out.solid = [first, ws, tempo, panic, out.slot, right].into_iter().chain(out.tabs.iter().map(|t| t.1)).chain(out.list).chain(out.modes.iter().copied()).filter(|r| r.w > 0.0).collect();
     out
+}
+
+/// a tab's width: its icon, its name, a dot or a mark, its close button; the front one's path too
+fn tab_width(d: &DrawList, t: &Tokens, tab: &TabPill, path: &[String], h: f32) -> f32 {
+    let (px, pad) = (t.size.font, t.size.pad);
+    let icon = t.size.rem(1.0);
+    let steps: f32 = path.iter().map(|s| 14.0 + d.sans_width(px, s) + 2.0 * pad).sum();
+    let marks = if tab.dirty { t.size.rem(0.6) } else { 0.0 } + if tab.mark != Mark::None { t.size.rem(1.0) } else { 0.0 };
+    pad + icon + pad * 0.6 + d.sans_width(px, tab.name) + steps + marks + pad * 0.3 + h
+}
+
+/// the Edit / Play switch's width: its track and the longer word
+fn switch_width(d: &DrawList, t: &Tokens, h: f32) -> f32 {
+    let word = d.sans_width(t.size.small, EDIT).max(d.sans_width(t.size.small, PLAY));
+    h * 1.5 + t.size.pad * 2.5 + word
+}
+
+/// Edit / Play as one switch: a track whose knob goes right and green in Play, the mode's word beside it; Keep a pill
+/// after it while `keep`. Its places: the switch, then Keep.
+fn edit_play(d: &mut DrawList, t: &Tokens, (x, y, h): (f32, f32, f32), (playing, keep): (bool, bool), pointer: (f32, f32)) -> Vec<Rect> {
+    let w = switch_width(d, t, h);
+    let pill = Rect { x, y, w, h };
+    if pill.has(pointer.0, pointer.1) {
+        d.round_rect(x, y, w, h, h * 0.5, t.color.hover);
+    }
+    let th = h * 0.62;
+    let track = Rect { x: x + t.size.pad, y: y + (h - th) * 0.5, w: h * 1.5 - t.size.pad * 0.5, h: th };
+    controls::switch(d, t, track, playing);
+    let px = t.size.small;
+    let word = if playing { PLAY } else { EDIT };
+    d.sans(track.x + track.w + t.size.pad, y + (h - px * 1.25) * 0.5, px, word, if playing { t.color.go } else { t.color.text });
+    let mut out = vec![pill];
+    if keep {
+        out.extend(controls::pills_rounded(d, t, (x + w + 2.0, y, h), &[KEEP], usize::MAX, h * 0.5));
+    }
+    out
+}
+
+/// The tabs in `a` (the strip's inside): the front one always, the others in their order while they fit; the list's
+/// button at the end, counting the ones left out.
+fn tabs(d: &mut DrawList, t: &Tokens, a: Rect, b: &Bar, out: &mut Placed) {
+    let (px, pad, h) = (t.size.font, t.size.pad, a.h);
+    let radius = h * 0.5;
+    let list_w = h + d.sans_width(t.size.small, "+99");
+    let pills_w = |names: &[&str]| names.iter().map(|n| d.sans_width(t.size.small, n) + 2.0 * pad + 2.0).sum::<f32>();
+    let modes_w = match b.modes {
+        None => 0.0,
+        Some(Modes::Pills(names, _)) => pills_w(names) + pad,
+        Some(Modes::Switch { keep, .. }) => switch_width(d, t, h) + 2.0 + if keep { pills_w(&[KEEP]) } else { 0.0 } + pad,
+    };
+    let room = a.w - list_w - modes_w - 4.0;
+    let widths: Vec<f32> = b.tabs.iter().enumerate().map(|(i, tab)| tab_width(d, t, tab, if Some(i) == b.front { b.path } else { &[] }, h) + 2.0).collect();
+    let front_w = b.front.and_then(|f| widths.get(f)).copied().unwrap_or(0.0);
+    // the front tab's path shortens to fit before anything else gives way
+    let squeeze = (front_w - room).max(0.0);
+    let mut left = room - (front_w - squeeze);
+    let shown: Vec<bool> = widths
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            if Some(i) == b.front {
+                return true;
+            }
+            let fits = *w <= left;
+            if fits {
+                left -= w;
+            }
+            fits
+        })
+        .collect();
+    out.hidden = shown.iter().filter(|s| !**s).count();
+    let mut x = a.x;
+    let mid = a.y + h * 0.5;
+    let text_y = mid - px * 0.62;
+    for (i, tab) in b.tabs.iter().enumerate().filter(|(i, _)| shown[*i]) {
+        let front = Some(i) == b.front;
+        let w = if front { widths[i] - squeeze } else { widths[i] } - 2.0;
+        let r = Rect { x, y: a.y, w, h };
+        if front {
+            d.round_rect(r.x, r.y, r.w, r.h, radius, t.color.pressed);
+        } else if r.has(b.pointer.0, b.pointer.1) {
+            d.round_rect(r.x, r.y, r.w, r.h, radius, t.color.hover);
+        }
+        let ink = if front { t.color.pressed_text } else { t.color.text };
+        let icon = t.size.rem(1.0);
+        let mut cx = r.x + pad;
+        d.icon(cx, mid - icon * 0.5, icon, tab.icon, ink);
+        cx += icon + pad * 0.6;
+        let end = r.x + r.w - h;
+        cx += d.sans(cx, text_y, px, &controls::fit_sans(d, px, tab.name, (end - cx).max(px)), ink);
+        if tab.dirty {
+            d.disc(cx + t.size.rem(0.3), mid, t.size.rem(0.17), t.color.warn);
+            cx += t.size.rem(0.6);
+        }
+        match tab.mark {
+            Mark::Playing => d.icon(cx + t.size.rem(0.15), mid - t.size.rem(0.35), t.size.rem(0.7), "play-fill", t.color.go),
+            Mark::Live => d.disc(cx + t.size.rem(0.45), mid, t.size.rem(0.25), t.color.danger),
+            Mark::None => {}
+        }
+        if tab.mark != Mark::None {
+            cx += t.size.rem(1.0);
+        }
+        if front {
+            // the path inside the tab, each step back to it
+            for step in b.path {
+                if cx + 14.0 + 2.0 * px > end {
+                    break;
+                }
+                d.icon(cx + 1.0, mid - 6.0, 12.0, "next", t.color.muted);
+                cx += 14.0;
+                let fitted = controls::fit_sans(d, px, step, (end - cx - 2.0 * pad).max(px));
+                let sw = d.sans_width(px, &fitted) + 2.0 * pad;
+                if (Rect { x: cx, y: a.y, w: sw, h }).has(b.pointer.0, b.pointer.1) {
+                    d.round_rect(cx, a.y, sw, h, radius, t.color.hover);
+                }
+                d.sans(cx + pad, text_y, px, &fitted, ink);
+                out.path.push(Rect { x: cx, y: a.y, w: sw, h });
+                cx += sw;
+            }
+        }
+        let close = Rect { x: end, y: a.y, w: h, h };
+        if close.has(b.pointer.0, b.pointer.1) {
+            d.round_rect(close.x + 3.0, close.y + 3.0, close.w - 6.0, close.h - 6.0, radius, t.color.hover);
+        }
+        let s = t.size.rem(0.8);
+        d.icon(close.x + (h - s) * 0.5, mid - s * 0.5, s, "close", if front { t.color.pressed_text } else { t.color.muted });
+        out.tabs.push((i, r, close));
+        x += w + 2.0;
+    }
+    match b.modes {
+        Some(Modes::Pills(names, on)) => out.modes = controls::pills_rounded(d, t, (x + pad, a.y, h), names, on, radius),
+        Some(Modes::Switch { playing, keep }) => out.modes = edit_play(d, t, (x + pad, a.y, h), (playing, keep), b.pointer),
+        None => {}
+    }
+    // the list: every tab, Close others, Close all; the count of the ones left out
+    let list = Rect { x: a.x + a.w - list_w, y: a.y, w: list_w, h };
+    if list.has(b.pointer.0, b.pointer.1) {
+        d.round_rect(list.x, list.y, list.w, list.h, radius, t.color.hover);
+    }
+    let s = t.size.rem(1.0);
+    d.icon(list.x + (h - s) * 0.5, mid - s * 0.5, s, "down", t.color.text);
+    if out.hidden > 0 {
+        d.sans(list.x + h - pad * 0.3, mid - t.size.small * 0.62, t.size.small, &format!("+{}", out.hidden), t.color.text);
+    }
+    out.list = Some(list);
+}
+
+/// a line of the tab list
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ListLine {
+    Tab(usize),
+    CloseOthers,
+    CloseAll,
+}
+
+/// the tab list under its button: every tab (the front one marked), then Close others and Close all; its lines' places
+pub fn tab_list(d: &mut DrawList, t: &Tokens, at: Rect, tabs: &[TabPill], front: Option<usize>, pointer: (f32, f32)) -> Vec<(Rect, ListLine)> {
+    let names: Vec<String> = tabs.iter().enumerate().map(|(i, tab)| format!("{}{}{}", if Some(i) == front { "› " } else { "  " }, tab.name, if tab.dirty { " •" } else { "" })).collect();
+    let mut lines: Vec<controls::Action> = names.iter().map(|n| controls::Action { label: n, enabled: true, external: false }).collect();
+    lines.push(controls::Action { label: "Close others", enabled: front.is_some() && tabs.len() > 1, external: false });
+    lines.push(controls::Action { label: "Close all", enabled: !tabs.is_empty(), external: false });
+    let w = t.size.rem(17.0);
+    let x = (at.x + at.w - w).max(0.0);
+    let rects = controls::actions(d, t, (x, at.y + at.h + t.size.rem(0.43)), w, &lines, pointer);
+    let what = (0..tabs.len()).map(ListLine::Tab).chain([ListLine::CloseOthers, ListLine::CloseAll]);
+    rects.into_iter().zip(what).collect()
 }
 
 /// a main menu line: an action, or a panel of the workspace's list
@@ -329,14 +600,43 @@ mod tests {
         assert!(without.path_w > with.path_w, "no slot: the path is wider");
     }
 
+    const TABS: [TabPill<'static>; 2] = [TabPill { icon: "user", name: "catpope", dirty: false, mark: Mark::None }, TabPill { icon: "list", name: "duet", dirty: true, mark: Mark::Live }];
+
     /// the pill as the toolbar draws it for the host's core: where it is and what the bar says
     fn panic_pill(host: &crate::show::Host) -> (Rect, Vec<String>) {
         let t = Tokens::default();
         let mut d = DrawList::new(0.6);
         let path = vec!["main".to_string()];
-        let b = Bar { workspaces: &["Build", "Show"], workspace: 1, path: &path, status: "", play: None, beat: None, clock: Clock::Int, account: Signed::In, pulse: 1.0, logo_frame: 0, pointer: (0.0, 0.0), cpu: None, gpu: None, khz: None, fps: 60.0, slot: 0.0, panicked: host.sub.panicked() };
+        let b = Bar { tabs: &TABS, front: Some(1), path: &path, modes: None, play: None, beat: None, meter: None, clock: Clock::Int, account: Signed::In, pulse: 1.0, pointer: (0.0, 0.0), cpu: None, gpu: None, khz: None, fps: 60.0, slot: 0.0, panicked: host.sub.panicked(), window: None };
         let placed = draw(&mut d, &t, 1600.0, &b);
         (placed.panic, d.texts().iter().map(|s| s.to_string()).collect())
+    }
+
+    /// the bar with `modes`: the places beside the tabs and the words drawn
+    fn modes_drawn(modes: Modes) -> (Placed, Vec<String>) {
+        let t = Tokens::default();
+        let mut d = DrawList::new(0.6);
+        let path = vec!["main".to_string()];
+        let b = Bar { tabs: &TABS, front: Some(0), path: &path, modes: Some(modes), play: None, beat: None, meter: None, clock: Clock::Int, account: Signed::In, pulse: 1.0, pointer: (0.0, 0.0), cpu: None, gpu: None, khz: None, fps: 60.0, slot: 0.0, panicked: false, window: None };
+        let placed = draw(&mut d, &t, 1600.0, &b);
+        (placed, d.texts().iter().map(|s| s.to_string()).collect())
+    }
+
+    #[test]
+    fn edit_and_play_are_one_switch_with_keep_beside_it_while_playing() {
+        let (edit, words) = modes_drawn(Modes::Switch { playing: false, keep: false });
+        assert_eq!(edit.modes.len(), 1, "one control");
+        assert!(words.iter().any(|w| w == EDIT) && !words.iter().any(|w| w == PLAY || w == KEEP), "{words:?}");
+        let (play, words) = modes_drawn(Modes::Switch { playing: true, keep: true });
+        assert_eq!(play.modes.len(), 2, "the switch, then Keep");
+        assert!(words.iter().any(|w| w == PLAY) && words.iter().any(|w| w == KEEP) && !words.iter().any(|w| w == EDIT), "{words:?}");
+        assert_eq!(play.modes[0], edit.modes[0], "the switch keeps its place");
+        assert!(play.modes[1].x >= play.modes[0].x + play.modes[0].w, "Keep after the switch");
+        let front = edit.tabs.iter().find(|t| t.0 == 0).unwrap().1;
+        assert!(edit.modes[0].x >= front.x + front.w, "after the tabs");
+        assert!(edit.list.is_none_or(|l| play.modes[1].x + play.modes[1].w <= l.x), "before the list");
+        let (show, _) = modes_drawn(Modes::Pills(&["Go live"], 0));
+        assert_eq!(show.modes.len(), 1, "a Show tab keeps its pills");
     }
 
     #[test]
@@ -361,16 +661,16 @@ mod tests {
         let faces = deck_kit::base::fonts::Faces::shipped(deck_outlet::text::mono_ttf());
         let mut d = DrawList::with_widths(std::sync::Arc::new(faces.widths()));
         let path = vec!["1 Opening".to_string()];
-        let b = Bar { workspaces: &["Build", "Show"], workspace: 0, path: &path, status: "", play: Some(true), beat: Some((120.0, true)), clock: Clock::Int, account: Signed::Signing, pulse: 0.5, logo_frame: 0, pointer: (0.0, 0.0), cpu: Some(Reading { value: 0.2, peak: 0.3 }), gpu: Some(Reading { value: 0.1, peak: 0.1 }), khz: Some(48.0), fps: 60.0, slot: 0.0, panicked: false };
+        let b = Bar { tabs: &TABS, front: Some(0), path: &path, modes: None, play: Some(true), beat: Some((120.0, true)), meter: None, clock: Clock::Int, account: Signed::Signing, pulse: 0.5, pointer: (0.0, 0.0), cpu: Some(Reading { value: 0.2, peak: 0.3 }), gpu: Some(Reading { value: 0.1, peak: 0.1 }), khz: Some(48.0), fps: 60.0, slot: 0.0, panicked: false, window: None };
         draw(&mut d, &t, 1600.0, &b);
         let texts = d.texts();
-        for whole in [deck_native::BUILD, "1 Opening", "120.0", "INT", "48 kHz", "60 fps"] {
+        for whole in [deck_native::BUILD, "catpope", "1 Opening", "duet", "120.0", "INT", "48 kHz", "60 fps"] {
             assert!(texts.contains(&whole), "{whole}: {texts:?}");
         }
         let inset = t.size.rem(0.29);
         let inner = t.size.top * 0.5 - inset;
         let pressed: Vec<(f32, f32)> = d.prims().iter().filter_map(|p| if let Prim::Rect { r, h, color, .. } = *p { (color == t.color.pressed).then_some((r, h)) } else { None }).collect();
-        assert_eq!(pressed.len(), 2, "the workspace on and the path's last step");
+        assert_eq!(pressed.len(), 1, "the front tab, its path inside it");
         for (r, h) in pressed {
             assert!((r - inner).abs() < 0.01 && (h - (t.size.top - 2.0 * inset)).abs() < 0.01, "{r} {h}");
         }
@@ -380,7 +680,7 @@ mod tests {
         let t = Tokens::default();
         let mut d = DrawList::new(0.6);
         let path = vec!["main".to_string()];
-        let b = Bar { workspaces: &["Build"], workspace: 0, path: &path, status: "", play: None, beat: Some((128.0, true)), clock, account, pulse, logo_frame: 0, pointer: (0.0, 0.0), cpu: Some(Reading { value: 0.3, peak: 0.3 }), gpu: None, khz: Some(44.1), fps: 59.6, slot: 0.0, panicked: false };
+        let b = Bar { tabs: &TABS[..1], front: Some(0), path: &path, modes: None, play: None, beat: Some((128.0, true)), meter: Some((BEAT, false)), clock, account, pulse, pointer: (0.0, 0.0), cpu: Some(Reading { value: 0.3, peak: 0.3 }), gpu: None, khz: Some(44.1), fps: 59.6, slot: 0.0, panicked: false, window: None };
         let placed = draw(&mut d, &t, 1800.0, &b);
         (d, placed)
     }
@@ -404,6 +704,60 @@ mod tests {
     }
 
     #[test]
+    fn the_bpm_and_the_source_word_are_two_places_inside_the_tempo_pill() {
+        let (_, p) = drawn(Clock::Int, Signed::In, 1.0);
+        let inside = |r: Rect| r.x >= p.tempo.x && r.x + r.w <= p.tempo.x + p.tempo.w + 0.01 && r.w > 0.0;
+        assert!(inside(p.bpm) && inside(p.source), "{p:?}");
+        assert!(p.bpm.x + p.bpm.w <= p.source.x + 0.01, "the BPM first, then the word: {p:?}");
+        let (_, ext) = drawn(Clock::Ext { locked: true }, Signed::In, 1.0);
+        assert_eq!((ext.bpm, ext.source), (p.bpm, p.source), "they stay where they are whatever the source");
+    }
+
+    const BEAT: deck_core::tempo::Beat = deck_core::tempo::Beat { beat: 1, per_bar: 4, lit: true, accent: false, running: true };
+
+    fn with_meter(meter: Option<(deck_core::tempo::Beat, bool)>) -> (DrawList, Placed) {
+        let t = Tokens::default();
+        let mut d = DrawList::new(0.6);
+        let path = vec!["main".to_string()];
+        let b = Bar { tabs: &TABS[..1], front: Some(0), path: &path, modes: None, play: None, beat: Some((128.0, true)), meter, clock: Clock::Int, account: Signed::In, pulse: 1.0, pointer: (0.0, 0.0), cpu: None, gpu: None, khz: None, fps: 60.0, slot: 0.0, panicked: false, window: None };
+        let placed = draw(&mut d, &t, 1800.0, &b);
+        (d, placed)
+    }
+
+    /// the rounded cells and discs drawn in `ink`
+    fn inked(d: &DrawList, ink: [f32; 4]) -> usize {
+        use deck_kit::base::draw::Prim;
+        d.prims().iter().filter(|p| matches!(**p, Prim::Rect { color, .. } if color == ink)).count()
+    }
+
+    #[test]
+    fn the_pill_has_a_beat_dot_a_bar_meter_and_the_click_button() {
+        let t = Tokens::default();
+        let (none, p0) = with_meter(None);
+        let (on, p) = with_meter(Some((BEAT, true)));
+        assert_eq!(p0.tempo, p.tempo, "the pill keeps its width with or without a clock");
+        assert!(p0.click.w == 0.0 && p.click.w > 0.0, "the button only with a clock");
+        let inside = p.click.x >= p.tempo.x && p.click.x + p.click.w <= p.tempo.x + p.tempo.w + 0.01;
+        assert!(inside && p.source.x + p.source.w <= p.click.x + 0.01, "the button last in the pill: {p:?}");
+        // beat 2 of 4, lit: the dot and the meter's cell in the text's ink, three faint cells
+        assert_eq!(inked(&on, t.color.text), 2, "{:?}", on.prims());
+        assert_eq!(inked(&on, faded(t.color.muted, 0.3)), 3);
+        assert_eq!(inked(&none, t.color.text), 0);
+        let icon = |d: &DrawList| d.prims().iter().find_map(|x| if let deck_kit::base::draw::Prim::Icon { name, .. } = *x { name.starts_with("metronome").then_some(name) } else { None });
+        assert_eq!(icon(&on), Some("metronome"));
+        assert_eq!(icon(&with_meter(Some((BEAT, false))).0), Some("metronome-off"));
+        // the bar's first beat lit: the dot and its cell in the accent; a bar of 3 has three cells
+        let first = deck_core::tempo::Beat { beat: 0, per_bar: 3, accent: true, ..BEAT };
+        let (d, _) = with_meter(Some((first, false)));
+        assert_eq!((inked(&d, t.color.accent), inked(&d, faded(t.color.muted, 0.3))), (2, 2));
+        // standing: the dot dark
+        let still = deck_core::tempo::Beat { lit: false, running: false, ..BEAT };
+        let (d, _) = with_meter(Some((still, false)));
+        assert_eq!(inked(&d, t.color.text), 0);
+        assert_eq!(inked(&d, faded(t.color.muted, 0.35)), 1, "the dark dot");
+    }
+
+    #[test]
     fn the_account_icon_is_ink_red_or_breathing() {
         let t = Tokens::default();
         assert_eq!(account_ink(&drawn(Clock::Int, Signed::In, 1.0).0), t.color.text);
@@ -420,6 +774,78 @@ mod tests {
         assert!(placed.meters.is_some());
         let words = meters_words(Some(Reading { value: 0.07, peak: 0.12 }), None, Some(48.0), 60.0);
         assert!(words.contains("audio at 48 kHz") && words.contains("CPU 7 %, peak 12 %") && words.contains(CPU_MEANS) && words.contains("GPU not measured"), "{words}");
+    }
+
+    #[test]
+    fn the_bar_is_the_title_bar_buttons_at_the_end_the_run_drags_the_controls_do_not() {
+        use deck_kit::base::draw::Prim;
+        use deck_kit::editor::window::{Frame, Zone};
+        let t = Tokens::default();
+        let mut d = DrawList::new(0.6);
+        let path = vec!["main".to_string()];
+        let b = Bar { tabs: &TABS, front: Some(0), path: &path, modes: None, play: Some(true), beat: Some((120.0, true)), meter: None, clock: Clock::Int, account: Signed::In, pulse: 1.0, pointer: (0.0, 0.0), cpu: None, gpu: None, khz: None, fps: 60.0, slot: 0.0, panicked: false, window: Some((Side::Right, false)) };
+        let (width, height) = (1600.0, 900.0);
+        let p = draw(&mut d, &t, width, &b);
+        assert!(!d.prims().iter().any(|p| matches!(p, Prim::Logo { .. })), "no logo: the row starts with the menu");
+        assert!(p.menu.x < p.home.x);
+        let [min, max, close] = [p.window[0], p.window[1], p.window[2]];
+        assert_eq!((min.1, max.1, close.1), (Button::Minimise, Button::Maximise, Button::Close));
+        let right = p.solid.iter().map(|r| r.x + r.w).fold(0.0, f32::max);
+        assert!(right <= min.0.x, "the version pill makes room for the buttons");
+        assert!((close.0.x + close.0.w - (width - t.size.gap * 0.5)).abs() < 0.01, "close ends the row");
+        let f = Frame { size: (width, height), maximised: false, band: bottom(&t), buttons: p.window.clone(), solid: p.solid.clone() };
+        let mid = margin(&t) + t.size.top * 0.5;
+        let last = p.tabs.last().expect("the tabs").1;
+        assert_eq!(f.hit(last.x + last.w + 8.0, mid), Zone::Drag, "the tab strip's empty run");
+        let ws = p.solid[1];
+        assert_eq!(f.hit(ws.x + ws.w + t.size.gap * 0.25, mid), Zone::Drag, "the gap after Home");
+        for (r, what) in [(p.menu, "menu"), (p.home, "home"), (p.tabs[1].1, "a tab"), (p.tabs[0].2, "a close"), (p.list.unwrap(), "the tab list"), (p.path[0], "a path step"), (p.play.unwrap(), "play"), (p.tempo, "tempo"), (p.panic, "panic"), (p.account, "account")] {
+            assert_eq!(f.hit(r.x + r.w * 0.5, r.y + r.h * 0.5), Zone::App, "{what}");
+        }
+        assert_eq!(f.hit(close.0.x + 4.0, mid), Zone::Button(Button::Close));
+        let mut e = DrawList::new(0.6);
+        assert!(draw(&mut e, &t, width, &Bar { window: None, ..b }).window.is_empty(), "fullscreen and the decks: no buttons");
+    }
+
+    fn with_tabs(tabs: &[TabPill], front: Option<usize>, width: f32) -> (DrawList, Placed) {
+        let t = Tokens::default();
+        let mut d = DrawList::new(0.6);
+        let path = vec!["analog".to_string()];
+        let b = Bar { tabs, front, path: &path, modes: None, play: None, beat: None, meter: None, clock: Clock::Int, account: Signed::In, pulse: 1.0, pointer: (0.0, 0.0), cpu: None, gpu: None, khz: None, fps: 60.0, slot: 0.0, panicked: false, window: None };
+        let p = draw(&mut d, &t, width, &b);
+        (d, p)
+    }
+
+    #[test]
+    fn nothing_open_lights_home_and_shows_no_tab_strip() {
+        let t = Tokens::default();
+        let (d, p) = with_tabs(&[], None, 1600.0);
+        assert!(p.tabs.is_empty() && p.list.is_none());
+        use deck_kit::base::draw::Prim;
+        assert!(d.prims().iter().any(|q| matches!(*q, Prim::Icon { name: "home", color, .. } if color == t.color.pressed_text)), "Home lit");
+    }
+
+    #[test]
+    fn the_front_tab_always_shows_the_rest_overflow_into_the_list() {
+        let names = ["nave", "catpope", "analog", "duet", "fireflies", "cathedral", "balkon", "yellowmouse", "walk", "drone"];
+        let tabs: Vec<TabPill> = names.iter().map(|n| TabPill { icon: "map", name: n, dirty: false, mark: Mark::None }).collect();
+        let (wide_d, wide) = with_tabs(&tabs, Some(9), 3840.0);
+        assert_eq!((wide.tabs.len(), wide.hidden), (10, 0), "room for all: {:?}", wide_d.texts());
+        let (d, narrow) = with_tabs(&tabs, Some(9), 1280.0);
+        assert!(narrow.hidden > 0 && narrow.tabs.len() + narrow.hidden == 10);
+        assert!(narrow.tabs.iter().any(|(i, ..)| *i == 9), "the front one stays");
+        assert!(d.texts().iter().any(|s| *s == format!("+{}", narrow.hidden)), "the list counts the ones left out");
+        let list = narrow.list.unwrap();
+        assert!(narrow.tabs.iter().all(|(_, r, c)| r.x + r.w <= list.x && c.x + c.w <= list.x), "no tab under the list");
+    }
+
+    #[test]
+    fn the_tab_list_has_every_tab_then_close_others_and_close_all() {
+        let t = Tokens::default();
+        let mut d = DrawList::new(0.6);
+        let lines = tab_list(&mut d, &t, Rect { x: 900.0, y: 8.0, w: 36.0, h: 36.0 }, &TABS, Some(1), (0.0, 0.0));
+        assert_eq!(lines.iter().map(|l| l.1).collect::<Vec<_>>(), [ListLine::Tab(0), ListLine::Tab(1), ListLine::CloseOthers, ListLine::CloseAll]);
+        assert!(d.texts().iter().any(|s| s.contains("› duet") && s.contains('•')), "the front one marked, its unsaved dot: {:?}", d.texts());
     }
 
     #[test]

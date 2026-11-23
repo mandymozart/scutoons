@@ -6,11 +6,20 @@
 //!   with a view height in metres (isometric views).
 //! - **Shot:** where the camera stands – aim, yaw and pitch in degrees, distance in metres, its lens. Picked from outside by
 //!   address: `scene:<id> > shot:<shot>` cuts to it (rig/address.rs `CameraWord`).
+//! - **Focus:** a distance only – no depth of field, the picture is always sharp. A lens's `focus` (m from the eye; none =
+//!   at the aim), or a shot's `focus_on` subject by address, which it follows. Every subject's "in focus" (`in_focus`) and
+//!   distance to the camera are parameter outlets a rig reads (`camera:focus`, `camera:distance`); a rack focus moves it.
 //! - **Track:** the trolley track a fly-through runs along: a start and an end point, points between them, each with an
-//!   optional Bézier handle (none = a smooth curve through its neighbours).
+//!   optional Bézier handle (none = a smooth curve through its neighbours) and its arrival time with an ease for the way
+//!   there (a fly-through synced to the music).
 //! - **Move:** a kind, the shot it ends on, a length in beats, bars or seconds, an ease, whether it waits for the bar line,
-//!   the move it chains to; `scene:<id> > move:<move>` plays it.
+//!   whether it repeats (once, loop, ping-pong), the move it chains to; `scene:<id> > move:<move>` plays it.
+//! - **Take:** a phone's pose stream recorded as a move (LIVE-CAMERAS.md §7): its keys – the eye and the look, each at
+//!   its time in beats, bars or seconds as the track's points have – thinned and smoothed by the core (space/dop take.rs).
+//! - **Phones:** the camera and each shot may be offered to a phone in a live session (LIVE-CAMERAS.md §4): who may take it
+//!   (the one condition control's filter) and how long without a pose before it returns. Unset: no phone takes it.
 use crate::rig::address::{word, Aim};
+use deck_core::units::{self, Refs, Unit};
 use crate::scene_document::Label;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -21,8 +30,6 @@ pub const FOCAL_PRESETS: [f32; 6] = [17.0, 30.0, 50.0, 70.0, 100.0, 150.0];
 pub const FOCAL_RANGE: (f32, f32) = (4.0, 1200.0);
 /// an orthographic view's height range (m)
 pub const SIZE_RANGE: (f32, f32) = (0.1, 500.0);
-/// the sensor a focal length is read on: full frame, 24 mm high
-pub const SENSOR_H_MM: f32 = 24.0;
 /// a shot's distance range (m)
 pub const DISTANCE_RANGE: (f32, f32) = (0.05, 500.0);
 /// the most rounds an orbit or a spiral turns
@@ -30,13 +37,28 @@ pub const MAX_ROUNDS: f32 = 16.0;
 
 /// The eye heights a camera stands at (m above the stage's floor; the cast's cards stand ~1.7 m): each looks level at
 /// its aim, the bird down from high above.
-pub const EYE_HEIGHTS: [(&str, f32); 7] = [("frog", 0.1), ("cat", 0.3), ("kid", 1.1), ("adult", 1.6), ("giant", 3.0), ("giraffe", 5.0), ("bird", 9.0)];
+pub const EYE_HEIGHTS: [(&str, f32); 7] = [("frog", 0.1), ("cat", 0.3), ("kid", 1.1), ("adult", 1.6), ("cyclops", 3.0), ("giraffe", 5.0), ("bird", 9.0)];
 /// the bird's look down (degrees)
 pub const BIRD_PITCH: f32 = 50.0;
 /// the default primary camera's eye height: adult
 pub const DEFAULT_HEIGHT: f32 = 1.6;
 /// a typed eye height's range (m)
 pub const HEIGHT_RANGE: (f32, f32) = (0.02, 100.0);
+/// a focus distance's range (m)
+pub const FOCUS_RANGE: (f32, f32) = (0.05, 1000.0);
+/// how far off the focus "in focus" reaches 0: this many times the focus distance, or that part of it
+pub const FOCUS_FALLOFF: f32 = 2.0;
+
+/// How sharp a subject `distance` m from the eye is with the focus at `focus` m (its "in focus" outlet, 0…1): 1 at the
+/// focus distance, falling off by a smooth step of the distances' ratio to 0 at `FOCUS_FALLOFF` times it (or that part of
+/// it) – the same in front and behind, as far as the ratio goes.
+pub fn in_focus(distance: f32, focus: f32) -> f32 {
+    if !(distance > 0.0 && focus > 0.0) {
+        return if distance <= 0.0 && focus <= 0.0 { 1.0 } else { 0.0 };
+    }
+    let r = ((distance / focus).ln().abs() / FOCUS_FALLOFF.ln()).min(1.0);
+    1.0 - r * r * (3.0 - 2.0 * r)
+}
 
 /// which preset an eye height is, if one
 pub fn height_preset(h: f32) -> Option<usize> {
@@ -77,6 +99,9 @@ pub struct Lens {
     /// the view's height in metres (orthographic)
     #[serde(default = "default_size")]
     pub size: f32,
+    /// metres from the eye to where it is sharp; none = at the aim
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<f32>,
 }
 
 fn default_focal() -> f32 {
@@ -89,7 +114,7 @@ fn default_size() -> f32 {
 
 impl Default for Lens {
     fn default() -> Lens {
-        Lens { projection: Projection::Perspective, focal: default_focal(), size: default_size() }
+        Lens { projection: Projection::Perspective, focal: default_focal(), size: default_size(), focus: None }
     }
 }
 
@@ -123,17 +148,20 @@ impl Lens {
         if !(SIZE_RANGE.0..=SIZE_RANGE.1).contains(&self.size) {
             out.push(format!("{who}: an orthographic view is {}–{} m high", SIZE_RANGE.0, SIZE_RANGE.1));
         }
+        if self.focus.is_some_and(|f| !(FOCUS_RANGE.0..=FOCUS_RANGE.1).contains(&f)) {
+            out.push(format!("{who}: the focus is {}–{} m away", FOCUS_RANGE.0, FOCUS_RANGE.1));
+        }
     }
 }
 
-/// the vertical field of view of a focal length in mm (rad)
+/// the vertical field of view of a focal length in mm on full frame (rad; deck-core `units`)
 pub fn fov_of(focal: f32) -> f32 {
-    2.0 * (SENSOR_H_MM / (2.0 * focal.max(1e-3))).atan()
+    units::fov_deg(f64::from(focal)).to_radians() as f32
 }
 
 /// the focal length in mm of a vertical field of view (rad)
 pub fn focal_of(fov_y: f32) -> f32 {
-    SENSOR_H_MM / (2.0 * (fov_y * 0.5).tan().max(1e-6))
+    units::focal_mm(f64::from(fov_y).to_degrees()) as f32
 }
 
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -158,6 +186,26 @@ pub struct ShotDef {
     /// `spot:<name>` – the shot keeps its angles and distance around it, wherever it stands
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aim: Option<String>,
+    /// what it keeps in focus by address, as `aim` names it: the focus follows it (its distance from the eye each frame)
+    /// in place of the lens's `focus`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_on: Option<String>,
+    /// a phone in a live session may take this shot as a camera of its own (`scene:<id> > shot:<id>`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phones: Option<Phones>,
+}
+
+/// Who may take a camera on a phone (LIVE-CAMERAS.md §4, §5): the one condition control's filter (any one fact; none:
+/// anyone with the code) and the time without a pose before it returns (none: only Leave, a take-over or the conductor).
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Phones {
+    #[serde(rename = "for", default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<std::collections::BTreeMap<String, serde_json::Value>>"))]
+    pub admits: Option<protocol::Admits>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_ms: Option<u64>,
 }
 
 impl ShotDef {
@@ -186,7 +234,8 @@ impl ShotDef {
     }
 }
 
-/// A point of the trolley track: where it is, and its Bézier handle (the way out of it; the way in is its mirror).
+/// A point of the trolley track: where it is, its Bézier handle (the way out of it; the way in is its mirror), and when a
+/// fly-through reaches it.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -195,6 +244,19 @@ pub struct TrackPoint {
     /// metres from `at`; none = a smooth curve through the neighbours
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handle: Option<[f32; 3]>,
+    /// when the fly-through arrives here, counted from its start (beats, bars or seconds); none = by the track's length
+    /// between the points that have one (the end without one: the move's length). The start has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time: Option<Length>,
+    /// the ease of the way here from the point before; none = an even speed
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ease: Option<Ease>,
+}
+
+impl TrackPoint {
+    pub fn at(at: [f32; 3]) -> TrackPoint {
+        TrackPoint { at, handle: None, time: None, ease: None }
+    }
 }
 
 /// The trolley track: its first point is the start, its last the end.
@@ -209,7 +271,37 @@ pub struct Track {
 impl Track {
     /// a straight track from `start` to `end`
     pub fn between(start: [f32; 3], end: [f32; 3]) -> Track {
-        Track { points: vec![TrackPoint { at: start, handle: None }, TrackPoint { at: end, handle: None }] }
+        Track { points: vec![TrackPoint::at(start), TrackPoint::at(end)] }
+    }
+
+    /// whether a point has its own arrival time
+    pub fn timed(&self) -> bool {
+        self.points.iter().any(|p| p.time.is_some())
+    }
+
+    /// how long a fly-through along it takes: the end's time, else the move's `length`
+    pub fn length(&self, length: Length) -> Length {
+        self.points.last().and_then(|p| p.time).unwrap_or(length)
+    }
+
+    fn problems(&self, out: &mut Vec<String>) {
+        if self.points.first().is_some_and(|p| p.time.is_some() || p.ease.is_some()) {
+            out.push("camera track: the start has no time – the move starts there".into());
+        }
+        let mut last: Option<Length> = None;
+        for (i, p) in self.points.iter().enumerate().skip(1) {
+            let Some(t) = p.time else { continue };
+            let v = t.value();
+            if !v.is_finite() || v <= 0.0 {
+                out.push(format!("camera track: point {}'s time is more than 0", i + 1));
+            }
+            match last {
+                Some(l) if l.unit() != t.unit() => out.push("camera track: its times share one unit (beats, bars or s)".into()),
+                Some(l) if v <= l.value() => out.push(format!("camera track: point {} arrives before the point ahead of it", i + 1)),
+                _ => {}
+            }
+            last = Some(t);
+        }
     }
 }
 
@@ -251,11 +343,15 @@ pub enum MoveKind {
     Follow,
     /// a handheld unrest on the way (`amount`)
     Shake,
-    // TODO(#606): rack focus, once the stage has a depth of field – a lens's focus distance beside `focal`
+    /// the frame stays, the focus shifts to the shot's (its `focus_on` subject, its lens's distance or its aim)
+    Rack,
+    /// a phone's recorded take (`take`): its eye and look on their times; it ends on its own shot
+    Take,
 }
 
 impl MoveKind {
-    pub const ALL: [MoveKind; 17] = [
+    /// the kinds a move is made from in the panel (a take only by recording)
+    pub const ALL: [MoveKind; 18] = [
         MoveKind::Cut,
         MoveKind::Glide,
         MoveKind::In,
@@ -273,6 +369,18 @@ impl MoveKind {
         MoveKind::Whip,
         MoveKind::Follow,
         MoveKind::Shake,
+        MoveKind::Rack,
+    ];
+
+    /// the kinds in the panel's groups: what travels, what changes the optics, the accents; each of `ALL` once
+    pub const GROUPS: [(&'static str, &'static str, &'static [MoveKind]); 3] = [
+        (
+            "locomotion",
+            "the camera travels",
+            &[MoveKind::Glide, MoveKind::In, MoveKind::Fly, MoveKind::CraneDown, MoveKind::CraneUp, MoveKind::Spiral, MoveKind::Push, MoveKind::Pull, MoveKind::Orbit, MoveKind::Truck, MoveKind::Follow],
+        ),
+        ("lens", "the optics change", &[MoveKind::Zoom, MoveKind::DollyZoom, MoveKind::Rack]),
+        ("accents", "", &[MoveKind::Cut, MoveKind::Tilt, MoveKind::Whip, MoveKind::Shake]),
     ];
 
     pub fn word(self) -> &'static str {
@@ -280,7 +388,7 @@ impl MoveKind {
             MoveKind::Cut => "cut",
             MoveKind::Glide => "glide",
             MoveKind::In => "in",
-            MoveKind::Fly => "fly",
+            MoveKind::Fly => "fly through",
             MoveKind::CraneDown => "crane down",
             MoveKind::CraneUp => "crane up",
             MoveKind::Spiral => "spiral",
@@ -294,6 +402,8 @@ impl MoveKind {
             MoveKind::Whip => "whip pan",
             MoveKind::Follow => "follow",
             MoveKind::Shake => "shake",
+            MoveKind::Rack => "rack focus",
+            MoveKind::Take => "take",
         }
     }
 
@@ -302,6 +412,7 @@ impl MoveKind {
         match self {
             MoveKind::Cut => Length::Seconds(0.0),
             MoveKind::Whip => Length::Beats(1.0),
+            MoveKind::Rack => Length::Beats(2.0),
             MoveKind::Orbit | MoveKind::Spiral | MoveKind::Fly => Length::Bars(4.0),
             _ => Length::Bars(2.0),
         }
@@ -310,7 +421,7 @@ impl MoveKind {
     pub fn ease(self) -> Ease {
         match self {
             MoveKind::Whip => Ease::Whip,
-            MoveKind::Orbit => Ease::Linear,
+            MoveKind::Orbit | MoveKind::Take => Ease::Linear,
             _ => Ease::InOut,
         }
     }
@@ -349,21 +460,48 @@ impl Length {
         }
     }
 
+    /// the unit it is counted in (deck-core `units`)
+    pub fn of_unit(self) -> Unit {
+        match self {
+            Length::Beats(_) => Unit::Beats,
+            Length::Bars(_) => Unit::Bars,
+            Length::Seconds(_) => Unit::Seconds,
+        }
+    }
+
+    /// `v` counted in `unit` (none: not a unit a length is counted in)
+    pub fn in_unit(unit: Unit, v: f32) -> Option<Length> {
+        match unit {
+            Unit::Beats => Some(Length::Beats(v)),
+            Unit::Bars => Some(Length::Bars(v)),
+            Unit::Seconds => Some(Length::Seconds(v)),
+            _ => None,
+        }
+    }
+
+    /// the units a length is counted in, as its switch shows them
+    pub const UNITS: [Unit; 3] = [Unit::Beats, Unit::Bars, Unit::Seconds];
+
+    /// the same length counted in `unit` at `bpm` and `per_bar` (the tempo it plays at)
+    pub fn to_unit(self, unit: Unit, per_bar: u32, bpm: f64) -> Option<Length> {
+        let v = units::convert(f64::from(self.value()), self.of_unit(), unit, &Length::refs(per_bar, bpm))?;
+        Length::in_unit(unit, v as f32)
+    }
+
+    fn refs(per_bar: u32, bpm: f64) -> Refs {
+        Refs { bpm: Some(bpm.max(1.0)), per_bar: Some(per_bar.max(1)), ..Refs::default() }
+    }
+
     /// in beats on a clock of `per_bar` beats a bar and `bpm`
     pub fn beats(self, per_bar: u32, bpm: f64) -> f64 {
-        match self {
-            Length::Beats(b) => f64::from(b),
-            Length::Bars(b) => f64::from(b) * f64::from(per_bar.max(1)),
-            Length::Seconds(s) => f64::from(s) * bpm / 60.0,
-        }
+        let r = Length::refs(per_bar, bpm);
+        units::convert(f64::from(self.value()), self.of_unit(), Unit::Beats, &r).unwrap_or(0.0)
     }
 
     /// in seconds at `bpm`
     pub fn seconds(self, per_bar: u32, bpm: f64) -> f64 {
-        match self {
-            Length::Seconds(s) => f64::from(s),
-            l => l.beats(per_bar, bpm) * 60.0 / bpm.max(1.0),
-        }
+        let r = Length::refs(per_bar, bpm);
+        units::convert(f64::from(self.value()), self.of_unit(), Unit::Seconds, &r).unwrap_or(0.0)
     }
 }
 
@@ -410,6 +548,30 @@ impl Ease {
     }
 }
 
+/// What a move does once it arrived: stays, runs again from its start, or runs back and forth – until another move, a
+/// cut, a hand on the view or the row's end. A move in beats or bars repeats on the bar line.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Repeat {
+    #[default]
+    Once,
+    Loop,
+    PingPong,
+}
+
+impl Repeat {
+    pub const ALL: [Repeat; 3] = [Repeat::Once, Repeat::Loop, Repeat::PingPong];
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Repeat::Once => "once",
+            Repeat::Loop => "loop",
+            Repeat::PingPong => "ping-pong",
+        }
+    }
+}
+
 /// When a move starts.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -451,6 +613,8 @@ pub struct MoveSpec {
     pub ease: Ease,
     #[serde(default)]
     pub start: Start,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub repeat: Repeat,
     /// orbit, spiral
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub rounds: f32,
@@ -468,6 +632,62 @@ pub struct MoveSpec {
     /// follow: what it keeps in the shot, as a shot's `aim` names it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follow: Option<String>,
+    /// take: the recorded keys
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take: Option<Take>,
+}
+
+/// A key of a recorded take: where the eye is and where it looks – yaw and pitch in degrees as a shot's (the eye stands at
+/// that turn and tilt from its aim) – and when, counted from the take's start.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TakeKey {
+    pub at: [f32; 3],
+    pub yaw: f32,
+    pub pitch: f32,
+    pub time: Length,
+}
+
+/// A recorded take: its keys in time, the first at 0, all in one unit; the last one's time is the move's length.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct Take {
+    #[serde(rename = "key")]
+    pub keys: Vec<TakeKey>,
+}
+
+/// the most keys a take keeps
+pub const TAKE_MAX_KEYS: usize = 2000;
+
+impl Take {
+    /// how long it plays: its last key's time
+    pub fn length(&self) -> Option<Length> {
+        self.keys.last().map(|k| k.time)
+    }
+
+    fn problems(&self, who: &str, out: &mut Vec<String>) {
+        if self.keys.len() < 2 {
+            out.push(format!("{who}: a take has two keys at least"));
+        }
+        if self.keys.len() > TAKE_MAX_KEYS {
+            out.push(format!("{who}: a take keeps {TAKE_MAX_KEYS} keys at most"));
+        }
+        if self.keys.iter().any(|k| k.at.iter().chain([&k.yaw, &k.pitch]).any(|v| !v.is_finite()) || !(-90.0..=90.0).contains(&k.pitch)) {
+            out.push(format!("{who}: its keys are numbers, the pitch −90–90°"));
+        }
+        let unit = self.keys.first().map(|k| k.time.unit());
+        if self.keys.iter().any(|k| Some(k.time.unit()) != unit) {
+            out.push(format!("{who}: its keys share one unit (beats, bars or s)"));
+        }
+        if self.keys.first().is_some_and(|k| k.time.value() != 0.0) {
+            out.push(format!("{who}: its first key is at 0"));
+        }
+        if self.keys.windows(2).any(|w| w[1].time.value().partial_cmp(&w[0].time.value()) != Some(std::cmp::Ordering::Greater)) {
+            out.push(format!("{who}: its keys follow each other in time"));
+        }
+    }
 }
 
 fn one() -> f32 {
@@ -501,7 +721,7 @@ fn is_default<T: Default + PartialEq>(v: &T) -> bool {
 impl MoveSpec {
     /// a move of `kind` with its usual length and ease
     pub fn of(kind: MoveKind) -> MoveSpec {
-        MoveSpec { kind, length: kind.length(), ease: kind.ease(), start: Start::Now, rounds: 1.0, turn: Turn::Left, side: Side::Left, height: crane_height(), amount: shake_amount(), follow: None }
+        MoveSpec { kind, length: kind.length(), ease: kind.ease(), start: Start::Now, repeat: Repeat::Once, rounds: 1.0, turn: Turn::Left, side: Side::Left, height: crane_height(), amount: shake_amount(), follow: None, take: None }
     }
 
     pub fn problems(&self, who: &str, out: &mut Vec<String>) {
@@ -520,6 +740,14 @@ impl MoveSpec {
         }
         if self.follow.is_some() != (self.kind == MoveKind::Follow) {
             out.push(format!("{who}: `follow` names the holder of a follow, and only of a follow"));
+        }
+        if self.repeat != Repeat::Once && matches!(self.kind, MoveKind::Cut | MoveKind::Follow) {
+            out.push(format!("{who}: a {} does not repeat", self.kind.word()));
+        }
+        match (&self.take, self.kind == MoveKind::Take) {
+            (Some(t), true) => t.problems(who, out),
+            (None, false) => {}
+            _ => out.push(format!("{who}: `take` holds the keys of a take, and only of a take")),
         }
     }
 }
@@ -572,11 +800,14 @@ pub struct SceneCamera {
     /// the modules on its slots (deck-catalog `slot`: `motion`, on top of its shots and moves)
     #[serde(default, rename = "module", skip_serializing_if = "Vec::is_empty")]
     pub modules: Vec<deck_catalog::slot::Attach>,
+    /// a phone in a live session may take the primary camera (`scene:<id>`)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phones: Option<Phones>,
 }
 
 impl Default for SceneCamera {
     fn default() -> SceneCamera {
-        SceneCamera { source: Source::Scene, lens: Lens::default(), height: DEFAULT_HEIGHT, shots: Vec::new(), track: None, moves: Vec::new(), modules: Vec::new() }
+        SceneCamera { source: Source::Scene, lens: Lens::default(), height: DEFAULT_HEIGHT, shots: Vec::new(), track: None, moves: Vec::new(), modules: Vec::new(), phones: None }
     }
 }
 
@@ -641,6 +872,9 @@ impl SceneCamera {
             if let Some(why) = s.aim.as_deref().and_then(|a| aim_problem(a, holders)) {
                 out.push(format!("{who}: {why}"));
             }
+            if let Some(why) = s.focus_on.as_deref().and_then(|a| aim_problem(a, holders)) {
+                out.push(format!("{who}: its focus is on {why}"));
+            }
         }
         if let Some(t) = &self.track {
             if t.points.len() < 2 {
@@ -649,6 +883,7 @@ impl SceneCamera {
             if t.points.iter().any(|p| p.at.iter().chain(p.handle.iter().flatten()).any(|v| !v.is_finite())) {
                 out.push("camera track: its points and handles are numbers".into());
             }
+            t.problems(out);
         }
         for m in &self.moves {
             let who = format!("move {}", m.id);
@@ -681,7 +916,7 @@ mod tests {
     use super::*;
 
     fn shot(id: &str) -> ShotDef {
-        ShotDef { id: id.into(), label: Label::new(), target: [0.0, 1.0, 0.0], yaw: 20.0, pitch: 8.0, distance: 3.0, lens: Lens::default(), aim: None }
+        ShotDef { id: id.into(), label: Label::new(), target: [0.0, 1.0, 0.0], yaw: 20.0, pitch: 8.0, distance: 3.0, lens: Lens::default(), aim: None, focus_on: None, phones: None }
     }
 
     #[test]
@@ -693,6 +928,13 @@ mod tests {
         assert!(fov_of(17.0) > fov_of(150.0));
         assert_eq!(Lens::focal(70.0).preset(), Some(3));
         assert_eq!(Lens::focal(85.0).preset(), None, "a typed value is no preset");
+    }
+
+    #[test]
+    fn the_move_groups_hold_every_kind_once() {
+        let grouped: Vec<MoveKind> = MoveKind::GROUPS.iter().flat_map(|(_, _, k)| k.iter().copied()).collect();
+        assert_eq!(grouped.len(), MoveKind::ALL.len());
+        assert!(MoveKind::ALL.iter().all(|k| grouped.contains(k)) && !grouped.contains(&MoveKind::Take));
     }
 
     #[test]
@@ -709,8 +951,49 @@ mod tests {
             }
         }
         assert_eq!(height_preset(2.2), None, "a typed height is no preset");
+        assert_eq!(EYE_HEIGHTS[4].0, "cyclops");
         assert_eq!(SceneCamera::default().height, DEFAULT_HEIGHT);
         assert_eq!(serde_json::to_string(&SceneCamera::default()).unwrap(), "{\"lens\":{\"projection\":\"perspective\",\"focal\":30.0,\"size\":4.0}}");
+    }
+
+    #[test]
+    fn in_focus_is_one_at_the_focus_and_falls_off_by_the_ratio() {
+        assert_eq!(in_focus(4.0, 4.0), 1.0);
+        assert_eq!(in_focus(8.0, 4.0), 0.0, "twice as far: out");
+        assert_eq!(in_focus(2.0, 4.0), 0.0, "half as far: out");
+        assert_eq!(in_focus(40.0, 4.0), 0.0);
+        assert!((in_focus(4.0 * 2f32.sqrt(), 4.0) - 0.5).abs() < 1e-5, "half way in the ratio: half");
+        assert!((in_focus(3.0, 4.0) - in_focus(4.0 * 4.0 / 3.0, 4.0)).abs() < 1e-5, "in front and behind alike, by the ratio");
+        let mut last = 1.0;
+        for i in 0..=40 {
+            let v = in_focus(4.0 + i as f32 * 0.1, 4.0);
+            assert!((0.0..=1.0).contains(&v) && v <= last + 1e-6, "falls off: {v}");
+            last = v;
+        }
+        assert_eq!(in_focus(0.0, 4.0), 0.0);
+    }
+
+    #[test]
+    fn focus_is_a_distance_or_a_subject_stored_and_checked() {
+        let mut c = SceneCamera { shots: vec![shot("wide"), shot("close")], ..SceneCamera::default() };
+        c.shots[0].lens.focus = Some(6.5);
+        c.shots[1].focus_on = Some("character:pope".into());
+        c.moves.push(MoveDef { id: "rack".into(), to: "close".into(), spec: MoveSpec { repeat: Repeat::PingPong, ..MoveSpec::of(MoveKind::Rack) }, then: None });
+        let mut out = Vec::new();
+        c.problems(&["pope"], &mut out);
+        assert!(out.is_empty(), "{out:?}");
+        let text = serde_json::to_string(&c).unwrap();
+        assert!(text.contains("\"focus\":6.5") && text.contains("\"focus_on\":\"character:pope\"") && text.contains("\"kind\":\"rack\""), "{text}");
+        assert_eq!(serde_json::from_str::<SceneCamera>(&text).unwrap(), c);
+        assert!(!serde_json::to_string(&Lens::default()).unwrap().contains("focus"), "at the aim is the default, not written");
+        c.shots[0].lens.focus = Some(0.0);
+        c.shots[1].focus_on = Some("ghost".into());
+        let mut out = Vec::new();
+        c.problems(&["pope"], &mut out);
+        let all = out.join(" | ");
+        for want in ["the focus is", "its focus is on 'ghost'"] {
+            assert!(all.contains(want), "{want}: {all}");
+        }
     }
 
     #[test]
@@ -759,5 +1042,39 @@ mod tests {
         for want in ["taken twice", "no shot of the camera", "the scene has none", "no holder of the scene", "focal length"] {
             assert!(all.contains(want), "{want}: {all}");
         }
+    }
+
+    #[test]
+    fn repeats_and_track_times_are_stored_and_checked() {
+        let mut c = SceneCamera { shots: vec![shot("wide")], ..SceneCamera::default() };
+        let mut t = Track::between([0.0; 3], [4.0, 0.0, 0.0]);
+        t.points.insert(1, TrackPoint { time: Some(Length::Bars(2.0)), ease: Some(Ease::Out), ..TrackPoint::at([2.0, 0.0, 0.0]) });
+        t.points[2].time = Some(Length::Bars(4.0));
+        c.track = Some(t);
+        c.moves.push(MoveDef { id: "fly".into(), to: "wide".into(), spec: MoveSpec { repeat: Repeat::PingPong, ..MoveSpec::of(MoveKind::Fly) }, then: None });
+        let mut out = Vec::new();
+        c.problems(&[], &mut out);
+        assert!(out.is_empty(), "{out:?}");
+        let text = serde_json::to_string(&c).unwrap();
+        assert!(text.contains("\"repeat\":\"ping_pong\"") && text.contains("\"time\":{\"bars\":2.0},\"ease\":\"out\""), "{text}");
+        assert_eq!(serde_json::from_str::<SceneCamera>(&text).unwrap(), c);
+        assert!(!serde_json::to_string(&MoveSpec::of(MoveKind::Glide)).unwrap().contains("repeat"), "once is the default, not written");
+        let track = c.track.as_ref().unwrap();
+        assert_eq!(track.length(Length::Bars(8.0)), Length::Bars(4.0), "the end's time is the fly-through's length");
+
+        let t = c.track.as_mut().unwrap();
+        t.points[1].time = Some(Length::Bars(5.0));
+        t.points[0].time = Some(Length::Bars(1.0));
+        c.moves[0].spec = MoveSpec { repeat: Repeat::Loop, ..MoveSpec::of(MoveKind::Cut) };
+        let mut out = Vec::new();
+        c.problems(&[], &mut out);
+        let all = out.join(" | ");
+        for want in ["the start has no time", "point 3 arrives before", "a cut does not repeat"] {
+            assert!(all.contains(want), "{want}: {all}");
+        }
+        c.track.as_mut().unwrap().points[2].time = Some(Length::Seconds(9.0));
+        let mut out = Vec::new();
+        c.problems(&[], &mut out);
+        assert!(out.join(" | ").contains("share one unit"), "{out:?}");
     }
 }

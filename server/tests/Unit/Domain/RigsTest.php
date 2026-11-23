@@ -79,9 +79,9 @@ final class RigsTest extends TestCase
     public function testTheMigratedCoreRigsAreValidCatalogEntries(): void
     {
         $store = $this->get(CatalogStore::class);
-        self::assertSame(['cathedral_voice', 'drone', 'incense'], array_column($store->rows('instruments'), 'id'));
-        self::assertSame(['cathedral_voice.base', 'cathedral_voice.bright', 'cathedral_voice.low', 'drone.base', 'incense.base'], array_column($store->rows('presets'), 'id'));
-        self::assertSame(['character.catpope', 'item.incense_burner'], array_column($store->rows('rigs'), 'id'));
+        self::assertSame(['cathedral_voice', 'drone', 'incense', 'default_voice'], array_column($store->rows('instruments'), 'id'));
+        self::assertSame(['cathedral_voice.base', 'cathedral_voice.bright', 'cathedral_voice.low', 'drone.base', 'incense.base', 'default_voice.base'], array_column($store->rows('presets'), 'id'));
+        self::assertSame(['character.catpope', 'item.incense_burner', 'character.default'], array_column($store->rows('rigs'), 'id'), 'in migration order: the core rigs of 2026-11-01-rigs_core, then the default character rig of 2026-11-22-rig-default');
         foreach (['instruments', 'presets', 'rigs'] as $kind) {
             foreach ($store->rows($kind) as $row) {
                 self::assertSame([], $this->problems($kind, $row['id'], self::o($row['data'])), "$kind {$row['id']}");
@@ -115,8 +115,22 @@ final class RigsTest extends TestCase
             }
         }
         self::assertSame($before, $this->db->all('SELECT id, data FROM catalog_presets ORDER BY id'), 'an edited row stays as edited');
-        self::assertSame(['character.catpope', 'item.incense_burner'], array_column($this->db->all('SELECT id FROM catalog_rigs ORDER BY id'), 'id'),
+        self::assertSame(['character.catpope', 'character.default', 'item.incense_burner'], array_column($this->db->all('SELECT id FROM catalog_rigs ORDER BY id'), 'id'),
             'INSERT IGNORE by id: a second run only fills what is missing (production runs each file once – schema_migrations)');
+    }
+
+    /** #819: the default character rig's voice opens on its trigger; a second run, or a row that has it, stays as it is */
+    public function testTheDefaultRigSingsOnlyWhenTriggered(): void
+    {
+        $routes = fn (): array => json_decode((string) $this->db->value("SELECT JSON_EXTRACT(data, '$.route') FROM catalog_rigs WHERE id = 'character.default'"), true);
+        $trigger = ['from' => 'trigger:sing', 'to' => 'voice:@open', 'scale' => 1.0, 'offset' => 0.0];
+        self::assertEquals([['from' => 'voice:ear.level', 'to' => 'being:mouth', 'scale' => 4.0, 'offset' => 0.0], $trigger], $routes(), 'the mouth route, then the trigger');
+        self::assertSame('migration:2026-11-23-rig-default-trigger', $this->db->value("SELECT updated_by FROM catalog_rigs WHERE id = 'character.default'"));
+        $before = $this->db->all('SELECT id, data FROM catalog_rigs ORDER BY id');
+        $sql = (string) file_get_contents(self::root() . '/migrations/mysql/2026-11-23-rig-default-trigger.mysql.sql');
+        $statement = rtrim(trim((string) preg_replace('/^--.*$/m', '', $sql)), ';');
+        $this->db->exec($statement);
+        self::assertSame($before, $this->db->all('SELECT id, data FROM catalog_rigs ORDER BY id'), 'idempotent: the trigger is there, nothing changes');
     }
 
     public function testTheKindsHaveHistoryUndoAndUses(): void

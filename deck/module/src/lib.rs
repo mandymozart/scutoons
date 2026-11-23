@@ -9,7 +9,7 @@
 //! #[port(input, audio, name = "in", channels = "any")]
 //! #[port(output, audio, name = "out", channels = "any")]
 //! struct Gain {
-//!     #[param(range = 0.0..2.0, default = 1.0, unit = "x", doc = "the gain")]
+//!     #[param(range = 0.0..2.0, default = 1.0, unit = "×", doc = "the gain")]
 //!     amount: f32,
 //! }
 //!
@@ -38,7 +38,10 @@ pub mod block;
 pub mod ctx;
 pub mod cv;
 pub mod ev;
+/// a golden render's hash
+pub mod golden;
 pub mod hdr;
+pub mod instances;
 pub mod io;
 pub mod layout;
 pub mod motion;
@@ -48,6 +51,8 @@ pub mod testing;
 
 #[cfg(feature = "host")]
 pub mod host;
+/// the DSP units (oscillators, filters, envelopes, delay, FFT): one copy for modules and the engine
+pub mod dsp;
 /// deterministic maths (libm): the same bits native and wasm (ABI-V2 §6)
 pub mod math;
 /// a one-pole step per block (ABI-V2 §2: the module smooths)
@@ -58,6 +63,7 @@ pub use ctx::{Asset, AssetSlot, CameraMotion, Character, Ctx, Face, Motion, Posi
 pub use deck_module_macros::Module;
 pub use ev::{Ev, Expr, Kind};
 pub use hdr::{AssetInfo, AssetKind, InHdr, OutHdr};
+pub use instances::{Instance, Table};
 pub use io::{InpMut, Planar, PlanarMut};
 pub use layout::{Layout, Sensor, Shape, ABI_VERSION, QUANTUM};
 pub use motion::{TransformIn, TransformOut};

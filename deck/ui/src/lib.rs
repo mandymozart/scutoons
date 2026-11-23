@@ -14,6 +14,12 @@ pub mod live;
 /// #386: the deck's own menu – the splash, the main menu, its pages and the way back (drawn with deck-kit's live components)
 pub mod menu;
 
+/// the deck's start – driven or not, rejoining, waiting for a conductor, what Play lists
+pub mod start;
+
+/// JOIN A SHOW's code page – a session code typed or picked, the relay's answer
+pub mod join;
+
 /// #531: the deck editor's Session panel – the session, the linked reader's link and QR, the linked readers
 pub mod session;
 
@@ -23,8 +29,14 @@ pub mod vote;
 /// #556: the ballot – the vote a deck may cast in, drawn by the deck over its scene: its words, its picture, its keys
 pub mod ballot;
 
+/// the messages: what the app says and its technical log, one ring the status bar and the Log read
+pub mod messages;
+
 /// #546: one condition, one look – a filter's facts, which are on, its words (a role's, a row address's, a cell's)
 pub mod filter;
+
+/// #609: F9 between the deck and the editor – why it stayed put
+pub mod handoff;
 
 /// text lines the HUD has room for (above the frame-time graph; #208: two audio lines + the glitch warning)
 pub const LINES: usize = 13;
@@ -50,6 +62,22 @@ impl Mode {
             Mode::Full => Mode::Bar,
             Mode::Bar => Mode::Off,
             Mode::Off => Mode::Full,
+        }
+    }
+
+    /// What a deck shows at its start: what was asked for (a flag, deck.toml's `hud`), else nothing – the HUD is a
+    /// debugger, F1 brings it; an error or an open page shows it anyway.
+    pub fn at_start(asked: Option<Mode>) -> Mode {
+        asked.unwrap_or(Mode::Off)
+    }
+
+    /// deck.toml's `hud`: `full` · `bar` · `off`
+    pub fn parse(word: &str) -> Option<Mode> {
+        match word.trim() {
+            "full" => Some(Mode::Full),
+            "bar" => Some(Mode::Bar),
+            "off" => Some(Mode::Off),
+            _ => None,
         }
     }
 }
@@ -140,6 +168,8 @@ pub struct Status {
     pub fft: Option<[f32; 4]>,
     pub music: Vec<String>,
     pub slices: Vec<String>,
+    /// #609: F9 just stayed put, and why (shown for a few seconds)
+    pub handoff: Option<handoff::Refusal>,
 }
 
 /// #423: characters the build label has room for (its raster is 8 px a character)
@@ -222,12 +252,15 @@ pub fn hud_lines(s: &Status) -> Vec<String> {
         live.push(format!("LIVE: {}", n.replace(['–', '—'], "-").to_uppercase()));
     }
     lines.push(format!("SCUTOONSDECK STAGE  {}", s.scene));
+    if let Some(r) = &s.handoff {
+        lines.extend(wrap(&r.hud_line(), COLS));
+    }
     // #208: a glitch flashes the warning right under the title for a few seconds (the adapter draws its row red)
     if !report.alert_line.is_empty() {
         lines.push(format!("{ALERT} {}", report.alert_line));
     }
     lines.extend(live.iter().flat_map(|l| wrap(l, COLS)));
-    lines.extend(["F12 WEB CTRL+ALT+ F2 SHELL / DEL OFF".into(), "T TAP +/- BPM SPACE RUN F3 SRC K CLICK".into(), format!("GPU {gpu}")]);
+    lines.extend(["F9 EDITOR CTRL+ALT+ F2 SHELL / DEL OFF".into(), "T TAP +/- BPM SPACE RUN F3 SRC K CLICK".into(), format!("GPU {gpu}")]);
     // #220: the quality now, the level chosen, the governor; the keys
     if let Some(q) = &s.quality {
         lines.push(format!("Q {} {:.2}X OF {} {} F4 SET", q.level, q.render, q.ceiling, if q.auto { "AUTO" } else { "FIXED" }).to_uppercase());
@@ -282,6 +315,9 @@ pub fn bar_items(s: &Status) -> Vec<Item> {
     if !relay.is_empty() {
         out.push(item(relay.replace(['–', '—'], "-").to_uppercase(), false));
     }
+    if let Some(r) = &s.handoff {
+        out.push(item(r.hud_line(), true));
+    }
     out.push(item("F1".into(), false));
     out
 }
@@ -330,6 +366,14 @@ mod tests {
     fn f1_cycles_full_bar_off() {
         assert_eq!([Mode::Full.next(), Mode::Bar.next(), Mode::Off.next()], [Mode::Bar, Mode::Off, Mode::Full]);
         assert_eq!(Mode::default(), Mode::Full);
+    }
+
+    #[test]
+    fn a_deck_starts_without_the_hud_unless_asked() {
+        assert_eq!(Mode::at_start(None), Mode::Off, "the debugger is F1's");
+        assert_eq!(Mode::at_start(Mode::parse("full")), Mode::Full);
+        assert_eq!(Mode::at_start(Mode::parse(" bar ")), Mode::Bar);
+        assert_eq!(Mode::at_start(Mode::parse("loud")), Mode::Off);
     }
 
     #[test]

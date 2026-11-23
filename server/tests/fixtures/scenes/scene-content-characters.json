@@ -1,0 +1,100 @@
+{
+    "sets": {},
+    "locations": {},
+    "characters": {
+        "catpope": {
+            "character": "catpope",
+            "persona": "regular",
+            "look": "default",
+            "portraits": {
+                "neutral": {
+                    "path": "characters/catpope/catpope_portrait-neutral.webp",
+                    "size": null
+                }
+            },
+            "full": {
+                "neutral": {
+                    "path": "characters/catpope/catpope_full-neutral.webp",
+                    "size": null
+                }
+            },
+            "form": "card",
+            "model": {
+                "path": "characters/catpope/catpope-robe.glb",
+                "size": null
+            },
+            "idle": {
+                "path": "characters/animations/catpope-idle.glb",
+                "size": null
+            },
+            "clip": null
+        },
+        "toptoy": {
+            "character": "toptoy",
+            "persona": "regular",
+            "look": "default",
+            "portraits": {
+                "neutral": {
+                    "path": "characters/toptoy/toptoy_portrait-neutral.webp",
+                    "size": null
+                }
+            },
+            "full": {
+                "neutral": {
+                    "path": "characters/toptoy/toptoy_full-neutral.webp",
+                    "size": null
+                }
+            },
+            "form": null,
+            "model": {
+                "path": "characters/toptoy/toptoy.glb",
+                "size": null
+            },
+            "idle": null,
+            "clip": "walk"
+        },
+        "boy": {
+            "character": "boy",
+            "persona": "regular",
+            "look": "default",
+            "portraits": {},
+            "full": {},
+            "form": null,
+            "model": null,
+            "idle": null,
+            "clip": null
+        },
+        "mellowmantis": {
+            "character": "mellowmantis",
+            "persona": "regular",
+            "look": "default",
+            "portraits": {
+                "neutral": {
+                    "path": "characters/mellowmantis/mellowmantis_portrait-neutral.webp",
+                    "size": null
+                }
+            },
+            "full": {
+                "neutral": {
+                    "path": "characters/mellowmantis/mellowmantis_full-neutral.webp",
+                    "size": null
+                }
+            },
+            "form": null,
+            "model": {
+                "path": "characters/mellowmantis/mellowmantis.glb",
+                "size": null
+            },
+            "idle": null,
+            "clip": null
+        }
+    },
+    "items": {},
+    "instruments": {},
+    "presets": {},
+    "missing": {
+        "sets": [],
+        "locations": [],
+        "characters": []
+    }
+}

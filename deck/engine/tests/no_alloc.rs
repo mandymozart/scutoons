@@ -127,6 +127,25 @@ fn the_waves_and_the_noise_render_without_allocating() {
     }
 }
 
+/// the singing voice – its glide, vibrato, breath noise and formant updates on a seq's notes – allocates nothing either
+#[test]
+fn a_singing_voice_renders_without_allocating() {
+    let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let scene = Scene::parse(
+        "[[node]]\nid = \"s\"\nkind = \"seq\"\nbpm = 150.0\nsteps = [64, 0, 67, 71, 76]\n\
+         [[node]]\nid = \"sing\"\nkind = \"voice\"\nvowel = 1.5\nglide = 0.08\nbreath = 0.3\ngain = 0.2\n\
+         [[node]]\nid = \"sway\"\nkind = \"lfo\"\nrate = 0.7\ndepth = 2.5\n\
+         [[node]]\nid = \"v\"\nkind = \"fm\"\ngain = 0.1\n[[node]]\nid = \"fft\"\nkind = \"fft\"\n[[node]]\nid = \"m\"\nkind = \"mixer\"\n[[node]]\nid = \"out\"\nkind = \"audio_out\"\n\
+         [[link]]\nfrom = \"s.cv\"\nto = \"sing.cv\"\n[[link]]\nfrom = \"sway\"\nto = \"sing.vowel\"\noffset = 2.5\n\
+         [[link]]\nfrom = \"sing\"\nto = \"m.in1\"\n[[link]]\nfrom = \"v\"\nto = \"m.in2\"\n[[link]]\nfrom = \"m\"\nto = \"fft.in\"\n[[link]]\nfrom = \"m\"\nto = \"out.in\"\n",
+    )
+    .unwrap();
+    let graph = Graph::build(&scene).unwrap();
+    for build in [Build::detect(), Build { batch: true, avx2: false }] {
+        renders_without_allocating(&graph, build);
+    }
+}
+
 /// #319: the control half at block rate – LFOs of every shape on two levels, the helpers, a smoother on an FFT, an LFO
 /// into an oscillator's pitch and gain – with the frame thread turning bases, sending values and switching LFO shapes
 /// between the blocks
@@ -295,5 +314,104 @@ fn thirty_two_channels_render_without_allocating() {
         assert_eq!(CALLS.load(Ordering::SeqCst), 0, "allocations / frees with 32 channels ({})", build.label());
         let loud = (0..32).filter(|&c| handles.device.peak(c) > 1e-4).count();
         assert!(loud >= 3, "the 32 speakers carry the panned source (and the send): {loud} channels are loud");
+    }
+}
+
+/// A held MIDI chord through a MIDI world node's port and channel into a module's note input: the event host's live
+/// notes (on at key down, off at key up) cost no allocation – a stand-in module that counts what it is given
+#[cfg(all(feature = "events", feature = "modules"))]
+mod live_notes {
+    use super::*;
+    use deck_engine::{register_module, DeckConfig, ModuleInstance, ModuleSource, Opened, Seams, Sequencing};
+    use deck_module_host::{Ev, EvKind, InBind, Layout};
+    use std::sync::atomic::AtomicU32;
+
+    const KEYS: &str = r#"{"abi":2,"name":"t_keys","version":"1","params":[],"ports":[
+        {"name":"notes","dir":"in","type":"event","names":["music.note"],"capacity":16},
+        {"name":"out","dir":"out","type":"audio","channels":2}]}"#;
+
+    static ONS: AtomicU32 = AtomicU32::new(0);
+    static OFFS: AtomicU32 = AtomicU32::new(0);
+
+    struct Keys;
+
+    impl ModuleInstance for Keys {
+        fn silenced(&self) -> bool {
+            false
+        }
+        fn set_character(&mut self, _: &str, _: &str, _: &str) {}
+        fn set_vars(&mut self, _: &[(String, f32)]) {}
+        fn set_tempo(&mut self, _: &deck_core::tempo::TempoMap) {}
+        fn set_param(&mut self, _: usize, _: f32) {}
+        fn set_control_in(&mut self, _: usize, _: f32) {}
+        fn set_audio_in(&mut self, _: usize, _: &[&[f32]]) {}
+        fn process(&mut self, _: f64, _: u32) -> bool {
+            true
+        }
+        fn read_audio_out(&mut self, _: usize, _: usize, dst: &mut [f32]) {
+            dst.fill(0.0);
+        }
+        fn set_events_in(&mut self, _: usize, events: &[Ev]) -> usize {
+            for e in events {
+                match e.kind() {
+                    Some(EvKind::NoteOn) => ONS.fetch_add(1, Ordering::Relaxed),
+                    Some(EvKind::NoteOff) => OFFS.fetch_add(1, Ordering::Relaxed),
+                    _ => 0,
+                };
+            }
+            events.len()
+        }
+    }
+
+    struct Source(Layout);
+
+    impl ModuleSource for Source {
+        fn open(&self, _: deck_space::modreg::ModuleKind, _: f64, _: u64, _: Vec<deck_module_host::AssetData>) -> anyhow::Result<Opened> {
+            let params = self.0.inputs.iter().filter(|b| matches!(b, InBind::Param(_))).count();
+            Ok(Opened { instance: Box::new(Keys), layout: self.0.clone(), params })
+        }
+    }
+
+    #[test]
+    fn a_held_midi_chord_into_a_module_renders_without_allocating() {
+        use deck_events::adapters::midi_in::Inputs;
+        use deck_events::Time;
+        let _turn = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let d: deck_catalog::Descriptor = serde_json::from_str(KEYS).unwrap();
+        let layout = Layout::of(&d).unwrap();
+        register_module(&d, &layout);
+        let scene = "[[node]]\nid=\"w\"\nkind=\"world\"\nsource=\"midi\"\nlisten=[\"midi.note\"]\nport=1\nchannel=1\n\
+                     [[node]]\nid=\"k\"\nkind=\"module:t_keys\"\n[[link]]\nfrom=\"w.events\"\nto=\"k.notes\"\n";
+        let graph = Graph::build(&Scene::parse(scene).unwrap()).unwrap();
+        let mut seams = Seams::with_deck(DeckConfig::device(2));
+        seams.modules = Some(Arc::new(Source(layout)));
+        let (mut engine, mut handles) = Engine::build_seams(&graph, 48_000.0, 1.0, Build::detect(), Sequencing::InBlock, &seams).unwrap();
+        // the deck's live MIDI in (one keyboard, port 1), its events stamped `now` as they arrive
+        let mut midi = Inputs::new(handles.events.names.clone());
+        assert_eq!(midi.sync(&["Keys".to_string()], Time::Now, &mut Vec::new()).len(), 1);
+        let routing = handles.events.take_routing();
+        let mut outlets = routing.outlets;
+        let mut buf = vec![0.0f32; 128 * 2];
+        CALLS.store(0, Ordering::SeqCst);
+        for round in 0..20 {
+            // the platform's side, outside the measure: the bytes through the adapter into the dispatcher's rings
+            let mut out = Vec::new();
+            for key in [57, 60, 64, 72] {
+                let status = if round % 2 == 0 { 0x90 } else { 0x80 } | u8::from(key == 72);
+                midi.feed(1, &[status, key, 100], Time::Now, &mut out);
+            }
+            for ev in out {
+                for &t in routing.table.targets(ev.name) {
+                    outlets[t as usize].push(ev.clone()).unwrap();
+                }
+            }
+            measure(true);
+            for _ in 0..8 {
+                engine.render(&mut buf, 2, |x| x);
+            }
+            measure(false);
+        }
+        assert_eq!(CALLS.load(Ordering::SeqCst), 0, "allocations / frees in the event host's live notes");
+        assert_eq!((ONS.load(Ordering::Relaxed), OFFS.load(Ordering::Relaxed)), (30, 30), "ten chords on channel 1, each held and released; channel 2 stays out");
     }
 }

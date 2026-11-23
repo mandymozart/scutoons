@@ -5,9 +5,10 @@
 //!   · `422 { errors: [{ file, line, column, level, message }] }` – the files break a rule, or rustc's errors
 //!   · `503 { error: "live_show" }` while the relay reports a live session · `503 { error: "busy" }` when the queue is full
 //!     or the wait too long · `401` without the token · `400` / `413` for a body that is not one
-//! `POST /validate` (header `X-Build-Token`, #313) `{ kind: instruments | presets | rigs | scenes | uses, id, document, instruments?, presets?,
+//! `POST /validate` (header `X-Build-Token`, #313) `{ kind: instruments | presets | rigs | scenes | uses | spots, id, document, instruments?, presets?,
 //!   modules?, scenes?, book? }` (`modules`: a code rig's policy descriptor, #408; kind `scenes`: a `scene:<id>` document before its publish, #243;
-//!   kind `uses`: a use `{ scene, with }` with its scene in `scenes` and the toon's book in `book`, #504)
+//!   kind `uses`: a use `{ scene, with }` with its scene in `scenes` and the toon's book in `book`, #504; kind `spots`: a model
+//!   version's spots, `id` the asset's, with the module it is the body of in `modules`)
 //!   → `200 { problems: [..], warnings?: [..] }` (none = valid) – deck-space's own checks (rig/validate.rs), the words the creator shows;
 //!   the API asks before every catalog write of the three kinds. No queue and no live-show refusal: a check is
 //!   microseconds of the core, never rustc. `400` for a body that is not such a request, `401` without the token.
@@ -299,7 +300,7 @@ mod tests {
     #[tokio::test]
     async fn validate_answers_a_shows_problems() {
         let s = Service::new(config(2, 100), Fake::new());
-        let body = serde_json::json!({ "kind": "shows", "id": "t", "document": { "id": "t", "version": 1, "toon": "catpope", "outlets": [], "rows": [], "seats": [
+        let body = serde_json::json!({ "kind": "shows", "id": "t", "document": { "id": "t", "version": 1, "toons": ["catpope"], "outlets": [], "rows": [], "seats": [
             { "id": "a", "show": { "id": "x", "version": 1 }, "word": "follow" } ] }, "shows": [] }).to_string();
         let r = s.handle(&validate(Some("sesame"), &body)).await;
         let answer: serde_json::Value = serde_json::from_str(&r.body).unwrap();
@@ -353,6 +354,20 @@ mod tests {
         assert_eq!(fake.started.load(Ordering::SeqCst), 0, "no compile");
     }
 
+    /// a model's spots as the API sends them (server/tests/fixtures/assets/spots.json) through the route
+    #[tokio::test]
+    async fn validate_answers_a_models_spots_problems() {
+        let service = Service::new(config(0, 100), Fake::new());
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/tests/fixtures/assets/spots.json");
+        let set: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        for case in set["cases"].as_array().unwrap() {
+            let r = service.handle(&validate(Some("sesame"), &case["request"].to_string())).await;
+            assert_eq!(r.status, 200, "{}: {}", case["name"], r.body);
+            let v: serde_json::Value = serde_json::from_str(&r.body).unwrap();
+            assert_eq!(v, json!({ "problems": case["problems"] }), "{}", case["name"]);
+        }
+    }
+
     /// #414: a code rig as the API sends it – the rig, what it names and the descriptor of its policy module from the
     /// catalog's `module:<id>` document (server/tests/fixtures/rigs/validate-code-rig.json, the request ValidateByCoreTest
     /// builds from the catalog): the real core accepts it with `modules`, refuses it without, and says what it warns about
@@ -400,7 +415,7 @@ mod tests {
         assert!(v["problems"][0].as_str().unwrap().starts_with("instrument x: missing field"), "{}", r.body);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_compile_answers_with_the_module() {
         let fake = Fake::new();
         let service = Arc::new(Service::new(config(2, 100), fake.clone()));
@@ -415,7 +430,7 @@ mod tests {
         assert_eq!(v["descriptor"]["name"], "fake");
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn rustcs_errors_are_a_422_with_places() {
         let fake = Fake::new();
         *fake.result.lock().unwrap() = Some(Err(vec![Diag::error("lib.rs", 3, 9, "cannot find value `x`")]));
@@ -439,7 +454,7 @@ mod tests {
         assert_eq!(fake.started.load(Ordering::SeqCst), 0, "rustc never started");
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_show_that_starts_while_waiting_stops_the_wait() {
         let fake = Fake::new();
         let service = Arc::new(Service::new(config(2, 2000), fake.clone()));
@@ -455,7 +470,7 @@ mod tests {
         assert_eq!(fake.started.load(Ordering::SeqCst), 1);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn one_compile_at_a_time_a_short_queue_then_busy() {
         let fake = Fake::new();
         let service = Arc::new(Service::new(config(1, 200), fake.clone()));
@@ -465,9 +480,9 @@ mod tests {
         let waiting = spawn(service.clone());
         tokio::time::sleep(Duration::from_millis(50)).await;
         // the queue (1) is full: the third is turned away at once
-        let t = std::time::Instant::now();
+        let t = tokio::time::Instant::now();
         assert_eq!(status(&service.handle(&post(Some("sesame"), GOOD)).await), (503, "busy".into()));
-        assert!(t.elapsed() < Duration::from_millis(100));
+        assert_eq!(t.elapsed(), Duration::ZERO, "no wait at all");
         // the waiting one gives up after the wait while the first still runs
         assert_eq!(status(&waiting.await.unwrap()), (503, "busy".into()));
         assert_eq!(fake.started.load(Ordering::SeqCst), 1, "only one compile ever ran at once");
@@ -480,7 +495,7 @@ mod tests {
         assert_eq!(again.await.unwrap().status, 200);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_waiting_request_gets_the_slot_when_it_frees() {
         let fake = Fake::new();
         let service = Arc::new(Service::new(config(2, 5000), fake.clone()));

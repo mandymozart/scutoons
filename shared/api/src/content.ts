@@ -40,7 +40,22 @@ export interface ContentIndexEntity {
 	latest_author?: string | null;
 	/** the newest version is the same document as the published one (a restore …): nothing new for readers (owner D6) */
 	same_as_published?: boolean;
+	/** a factory module: read-only, built in the catalog – never a line of a publish list */
+	read_only?: boolean;
 }
+
+/** a bulk publish's answer with `partial`: what went live, what was refused (and why), what needs a review */
+export interface PartialPublish {
+	status: string;
+	published: { key: string; version: ContentVersion }[];
+	refused: { key: string; code: string; reason: string }[];
+	review: string[];
+	/** with `with_dependencies`: the draft dependencies it took along, each with the key that needs it */
+	added?: { key: string; needed_by: string }[];
+}
+
+/** a draft dependency a Publish takes along (`/entities/publish/plan`): its index row and the key that needs it */
+export type PublishDependency = ContentIndexEntity & { needed_by: string };
 
 /** A submit for review (server `/api/reviews`, docs/API.md "Reviews"), pinned to one version */
 export interface ContentReview {
@@ -168,6 +183,14 @@ export function createContentApi(client: ApiClient) {
 		restoreVersion: (key: string, id: number, message?: string) =>
 			client.post<{ status: string; version: ContentVersion }>(`${at(key)}/restore`, { id, message }),
 
+		/** The History (#687): one change undone – `content` is the core's revert of version `version`'s step – as a new draft (409 when `base` is stale) */
+		revertChange: (key: string, version: number, content: unknown, base: number) =>
+			client.post<{ status: string; unchanged: boolean; version: ContentVersion }>(`${at(key)}/revert`, { version, content, base }),
+
+		/** The History (#687): back to version `version` – its document as a new draft (409 when `base` is stale) */
+		revertTo: (key: string, version: number, base: number) =>
+			client.post<{ status: string; unchanged: boolean; version: ContentVersion }>(`${at(key)}/revert-to`, { version, base }),
+
 		listVersions: (key: string) => client.get<{ status: string; versions: ContentVersion[] }>(`${at(key)}/versions`),
 
 		/** Review before publish: this account's rules, the open submits it reviews, its own submits */
@@ -196,9 +219,11 @@ export function createContentApi(client: ApiClient) {
 				message: message || undefined
 			}),
 
-		/** Several documents live at once (one transaction) */
-		publishMany: (versions: { key: string; version?: number }[]) =>
-			client.post<{ status: string; published: { key: string; version: ContentVersion }[] }>('/entities/publish', { versions }),
+		/** Several documents in dependency order, each unit on its own: what can go live goes live, the rest is named with its reason */
+		publishPartial: (versions: { key: string; version?: number }[]) => client.post<PartialPublish>('/entities/publish', { versions, partial: true }),
+
+		/** The unpublished draft dependencies a Publish of these takes along, transitively (the server's one rule) */
+		publishPlan: (versions: { key: string; version?: number }[]) => client.post<{ status: string; entities: PublishDependency[] }>('/entities/publish/plan', { versions }),
 
 		/** Every catalog entry of a kind as a document: its newest version, draft / live / physical */
 		catalogDocs: (kind: CatalogDocKind) => client.get<{ status: string; kind: CatalogDocKind; entries: CatalogDoc[] }>(`/catalog/docs/${kind}`),

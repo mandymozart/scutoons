@@ -16,8 +16,7 @@
 
 	/**
 	 * The selected place (agents/MAP.md §4.3–4.5): id (editable until the first publish), names, position, toons, hidden
-	 * (an unlockLocation event unlocks it – owner 2026-10-11), the
-	 * card's chapter link, the reader map's view of it (zoom ≥ 200 % + a centre shift; "Use the current view" takes the
+	 * (an unlockLocation event unlocks it – owner 2026-10-11), the reader map's view of it (zoom ≥ 200 % + a centre shift; "Use the current view" takes the
 	 * canvas's), the image (PlaceImage), where it is used, delete.
 	 */
 	let {
@@ -112,7 +111,7 @@
 </script>
 
 <h2>{mapName(place.name, locale) || place.id}</h2>
-<div class="tab" data-tab="place">
+<div class="group">
 <label class="field">
 	<span>{m['creator.map_id']()}</span>
 	<input type="text" value={place.id} disabled={locked} title={locked ? m['creator.map_id_locked']() : undefined} onchange={(e) => changeId(e.currentTarget.value)} data-testid="place-id" />
@@ -155,27 +154,12 @@
 </fieldset>
 </div>
 
-<div class="tab" data-tab="place">
+<div class="group">
 <label class="check"><input type="checkbox" checked={!!place.hidden} onchange={(e) => editPlace(doc, place.id, (p) => { if (e.currentTarget.checked) p.hidden = true; else delete p.hidden; })} data-testid="place-hidden" /> {m['creator.map_hidden']()}</label>
 {#if place.hidden}<p class="hint">{m['creator.map_hidden_by_event']()}</p>{/if}
 </div>
 
-<div class="tab" data-tab="place">
-<fieldset>
-	<legend>{m['creator.map_chapter_link']()}</legend>
-	<div class="row">
-		<select value={place.chapter?.toon ?? ''} onchange={(e) => editPlace(doc, place.id, (p) => { const t = e.currentTarget.value; if (!t) delete p.chapter; else p.chapter = { toon: t, number: p.chapter?.number ?? 1 }; })} aria-label={m['creator.map_chapter_link']()}>
-			<option value="">{m['creator.map_chapter_none']()}</option>
-			{#each toons as t (t.id)}<option value={t.id}>{t.name}</option>{/each}
-		</select>
-		{#if place.chapter}
-			<label class="field small"><span>{m['creator.map_chapter']()}</span><input type="number" min="0" value={place.chapter.number} onchange={(e) => editPlace(doc, place.id, (p) => p.chapter && (p.chapter.number = Math.max(0, Math.round(Number(e.currentTarget.value)))))} /></label>
-		{/if}
-	</div>
-</fieldset>
-</div>
-
-<div class="tab" data-tab="place">
+<div class="group">
 <!-- where routes run into and out of the diorama (BACKLOG 10.66 (4), owner 2026-10-12: "the computed ones first, then
      adjustable"): computed toward the neighbouring waypoints; dragging a gate's handle on the canvas sets it -->
 <fieldset data-testid="place-gates">
@@ -187,7 +171,7 @@
 </fieldset>
 </div>
 
-<div class="tab" data-tab="view">
+<div class="group">
 <fieldset data-testid="place-view">
 	<legend>{m['creator.map_place_view']()}</legend>
 	<p class="hint">{m['creator.map_place_view_hint']()}</p>
@@ -204,11 +188,11 @@
 </fieldset>
 </div>
 
-<div class="tab" data-tab="image">
+<div class="group">
 <PlaceImage {doc} {place} {bust} />
 </div>
 
-<div class="tab" data-tab="place">
+<div class="group">
 <fieldset>
 	<legend>{m['creator.map_used_in']()}</legend>
 	{#if usedBy.length}<p>{m['creator.map_used_in_routes']({ routes: usedBy.join(', ') })}</p>{/if}
@@ -219,12 +203,11 @@
 </div>
 
 <style>
-	/* the phone sheet's tabs (map-builder.svelte, UI-CONCEPTS E.10) show one group; elsewhere the wrappers are invisible */
-	.tab {
+	.group {
 		display: contents;
 	}
 	.kanon-link {
-		color: var(--ink);
+		color: var(--tool-text);
 		align-self: flex-start;
 	}
 </style>

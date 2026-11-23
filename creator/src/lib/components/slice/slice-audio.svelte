@@ -202,8 +202,8 @@
 					<p class="warn">{m['creator.sample_not_in_library']({ id: sample.id })}</p>
 				{/if}
 				<div class="sc-fields" data-cols="2" data-density="dense">
-					<PropField {doc} path={[...samplesPath, i, 'volume']} label={m['creator.field_volume']()} type="number" step={0.05} min={0} max={1} placeholder="1" />
-					<PropField {doc} path={[...samplesPath, i, 'delay']} label={m['creator.field_delay']()} type="number" step={100} placeholder="0" />
+					<PropField {doc} path={[...samplesPath, i, 'volume']} label={m['creator.field_volume']()} type="number" unit={{ kind: 'volume', dimension: 'level', stored: 'linear' }} step={0.05} min={0} max={1} placeholder="1" />
+					<PropField {doc} path={[...samplesPath, i, 'delay']} label={m['creator.field_delay']()} type="number" unit={{ kind: 'duration', dimension: 'time', stored: 'ms' }} step={100} placeholder="0" />
 					<div class="field">
 						<label for="tt-{i}">{m['creator.trigger']()}</label>
 						<select id="tt-{i}" value={sample.trigger?.type ?? ''} onchange={(e) => setTriggerType(i, e.currentTarget.value)}>
@@ -250,12 +250,12 @@
 		gap: 0.3rem;
 		width: 4.5rem;
 		padding: 0.4rem 0.25rem;
-		border: var(--border-width-regular) solid var(--ink);
+		border: var(--border-width-regular) solid var(--tool-text);
 	}
 	/* held from an earlier slice: faint, dashed – moving the fader sets it here */
 	.strip.held {
 		border-style: dashed;
-		color: var(--text-muted);
+		color: var(--tool-muted);
 	}
 	.strip.held .fader {
 		opacity: 0.45;
@@ -283,7 +283,7 @@
 	}
 	/* a sample = one line until opened, the VN events' look (vn-events.svelte) */
 	.sample {
-		border: 1px solid var(--border-muted);
+		border: 1px solid var(--tool-line);
 		padding: 0.4rem;
 		display: flex;
 		flex-direction: column;
@@ -327,7 +327,7 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-		color: var(--text-muted);
+		color: var(--tool-muted);
 	}
 	.line .sum {
 		flex: 1 1 auto;
@@ -353,10 +353,10 @@
 		font-weight: var(--font-weight-regular);
 		text-transform: uppercase;
 		letter-spacing: var(--tracking-label);
-		color: var(--ink);
+		color: var(--tool-text);
 	}
 	.warn {
-		color: var(--warn);
+		color: var(--tool-warn);
 		font-size: var(--type-caption-size);
 		line-height: var(--type-caption-line);
 	}

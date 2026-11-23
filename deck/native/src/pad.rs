@@ -6,7 +6,7 @@
 //! triangle 3), hands it to the controls once a frame something changed and does what they answer: a stick's values on
 //! the being's knobs, the space's ring on the selection. Built with `--features gamepad`; without a pad nothing happens.
 use deck_space::controls::{Controls as Sticks, Selection};
-use deck_space::gamepad::{PadEvent, PadEvents, AXES, BACK, NEXT};
+use deck_space::gamepad::{PadEvent, PadEvents, AXES, BACK, NEXT, SING};
 use deck_space::graph::Graph;
 use deck_space::space::values::Knobs;
 use deck_space::space::Space;
@@ -16,7 +16,7 @@ use deck_space::space::Space;
 pub enum Input {
     /// axis `index` (0..3) at −1..1, y down
     Axis { index: usize, value: f32 },
-    /// button `index` (NEXT, BACK) pressed or let go
+    /// button `index` (NEXT, BACK, SING) pressed or let go
     Button { index: usize, pressed: bool },
     /// the pad went away: everything at rest
     Gone,
@@ -34,6 +34,8 @@ pub struct Pad {
     axes: [f32; 4],
     buttons: [bool; 4],
     changed: bool,
+    /// the left stick as the menu's d-pad: pushed left / right, up / down (-1, 0, 1)
+    pushed: [i8; 2],
 }
 
 impl Pad {
@@ -54,7 +56,7 @@ impl Pad {
     /// The pad's state without a reader: the being's knobs. Tests build it this way (no hardware).
     fn with_paths(_graph: &Graph, space: &Space) -> Pad {
         let paths = space.hand_paths();
-        Pad { gilrs: None, sticks: Sticks::new(paths.as_slice()), paths, hand: space.picked(), axes: [0.0; 4], buttons: [false; 4], changed: false }
+        Pad { gilrs: None, sticks: Sticks::new(paths.as_slice()), paths, hand: space.picked(), axes: [0.0; 4], buttons: [false; 4], changed: false, pushed: [0; 2] }
     }
 
     /// This frame's pad events into the pad's state, then the frame; what the deck's menu gets (#386: Start, the d-pad,
@@ -63,11 +65,30 @@ impl Pad {
         let mut to_menu = Vec::new();
         let Some(mut reader) = self.gilrs.take() else { return to_menu };
         while let Some(event) = reader.next_event() {
+            // an open menu has the left stick for its arrows (a push is one step); the scene does not hear it then
+            if menu {
+                if let gilrs::EventType::AxisChanged(axis, value, _) = event.event {
+                    let slot = match axis {
+                        gilrs::Axis::LeftStickX => Some(0),
+                        gilrs::Axis::LeftStickY => Some(1),
+                        _ => None,
+                    };
+                    if let Some(slot) = slot {
+                        to_menu.extend(stick_step(&mut self.pushed[slot], value, slot == 0));
+                        continue;
+                    }
+                }
+            }
             if let Some(i) = menu_input(&event.event) {
                 to_menu.push(i);
                 if menu {
                     continue;
                 }
+            }
+            // the shoulder buttons step through the cast as Tab / Shift+Tab do (#496): RB the next, LB the one before
+            if let Some(back) = shoulder(&event.event) {
+                space.key("Tab", back);
+                continue;
             }
             if let Some(input) = from_gilrs(&event.event) {
                 self.input(input);
@@ -106,6 +127,9 @@ impl Pad {
                 PadEvent::Move(side, dx, dy) => self.drive(side, dx, dy, space, ctl),
                 PadEvent::Up(side) => self.sticks.stick_up(side),
                 PadEvent::Cycle { .. } => space.select_named(&self.sticks.selection().name()),
+                PadEvent::Sing(on) => {
+                    space.sing(on);
+                }
             }
         }
         events
@@ -149,6 +173,15 @@ pub fn from_gilrs(event: &gilrs::EventType) -> Option<Input> {
     }
 }
 
+/// a pressed shoulder button as a step through the cast: Some(true) = LB (the one before), Some(false) = RB (the next)
+pub fn shoulder(event: &gilrs::EventType) -> Option<bool> {
+    match *event {
+        gilrs::EventType::ButtonPressed(gilrs::Button::LeftTrigger, _) => Some(true),
+        gilrs::EventType::ButtonPressed(gilrs::Button::RightTrigger, _) => Some(false),
+        _ => None,
+    }
+}
+
 /// #386: a pressed button as the deck's menu takes it – Start opens it, the d-pad chooses, A (south) takes, B (east)
 /// goes back
 pub fn menu_input(event: &gilrs::EventType) -> Option<deck_ui::menu::Input> {
@@ -166,6 +199,27 @@ pub fn menu_input(event: &gilrs::EventType) -> Option<deck_ui::menu::Input> {
     })
 }
 
+/// a left-stick axis as one menu step per push: past 0.6 it steps (right, up), past -0.6 the other way, and the stick has
+/// to come back under 0.3 before it steps again; `x` = the horizontal axis (gilrs says y up)
+pub fn stick_step(pushed: &mut i8, value: f32, x: bool) -> Option<deck_ui::menu::Input> {
+    use deck_ui::menu::Input;
+    if value.abs() < 0.3 {
+        *pushed = 0;
+        return None;
+    }
+    let now = if value >= 0.6 { 1 } else if value <= -0.6 { -1 } else { return None };
+    if *pushed == now {
+        return None;
+    }
+    *pushed = now;
+    Some(match (x, now) {
+        (true, 1) => Input::Right,
+        (true, _) => Input::Left,
+        (false, 1) => Input::Up,
+        (false, _) => Input::Down,
+    })
+}
+
 /// a stick axis (gilrs: y up) as the standard mapping's (y down)
 pub fn axis_input(axis: gilrs::Axis, value: f32) -> Option<Input> {
     let (index, sign) = match axis {
@@ -178,14 +232,65 @@ pub fn axis_input(axis: gilrs::Axis, value: f32) -> Option<Input> {
     Some(Input::Axis { index, value: sign * value })
 }
 
-/// the selection buttons: south (A / cross) forward, north (Y / triangle) back
+/// the selection buttons: south (A / cross) forward, north (Y / triangle) back; west (X / square) sings while held
 pub fn button_input(button: gilrs::Button, pressed: bool) -> Option<Input> {
     let index = match button {
         gilrs::Button::South => NEXT,
         gilrs::Button::North => BACK,
+        gilrs::Button::West => SING,
         _ => return None,
     };
     Some(Input::Button { index, pressed })
+}
+
+/// #813: the menu's own pad reader, for while no scene's pad is there – the deck starts idle (#787 / #788), and a scene's
+/// [`Pad`] only exists over a space. It hears only what the menu takes: Start, the d-pad, A, B and, while the menu is
+/// open, the left stick as its arrows. While a scene's pad reads, this one is only drained (nothing doubles, nothing old
+/// is left for later).
+pub struct MenuPad {
+    gilrs: gilrs::Gilrs,
+    pushed: [i8; 2],
+}
+
+impl MenuPad {
+    /// The reader, or None when the pad system can't start (logged once; the menu still has the keys)
+    pub fn new() -> Option<MenuPad> {
+        match gilrs::Gilrs::new() {
+            Ok(gilrs) => Some(MenuPad { gilrs, pushed: [0; 2] }),
+            Err(e) => {
+                tracing::warn!("menu gamepad off: {e}");
+                None
+            }
+        }
+    }
+
+    /// This frame's events as the menu's inputs (`open`: the menu shows, the left stick steps it)
+    pub fn poll(&mut self, open: bool) -> Vec<deck_ui::menu::Input> {
+        let mut to_menu = Vec::new();
+        while let Some(event) = self.gilrs.next_event() {
+            to_menu.extend(menu_event(&event.event, open, &mut self.pushed));
+        }
+        to_menu
+    }
+
+    /// This frame's events thrown away: a scene's pad reads them
+    pub fn drain(&mut self) {
+        while self.gilrs.next_event().is_some() {}
+        self.pushed = [0; 2];
+    }
+}
+
+/// one gilrs event as the menu takes it with no scene: a button (Start, d-pad, A, B), or while `open` a left-stick step
+pub fn menu_event(event: &gilrs::EventType, open: bool, pushed: &mut [i8; 2]) -> Option<deck_ui::menu::Input> {
+    if let gilrs::EventType::AxisChanged(axis, value, _) = *event {
+        let slot = match axis {
+            gilrs::Axis::LeftStickX => 0,
+            gilrs::Axis::LeftStickY => 1,
+            _ => return None,
+        };
+        return if open { stick_step(&mut pushed[slot], value, slot == 0) } else { None };
+    }
+    menu_input(event)
 }
 
 #[cfg(test)]
@@ -211,6 +316,21 @@ mod tests {
         (g, space, ctl)
     }
 
+    /// an open menu's left stick: one step per push, up (gilrs: y up) and right positive, and back under 0.3 to step again
+    #[test]
+    fn the_left_stick_steps_the_menu_once_per_push() {
+        use deck_ui::menu::Input;
+        let mut held = 0;
+        assert_eq!(stick_step(&mut held, 0.4, true), None, "not far enough");
+        assert_eq!(stick_step(&mut held, 0.9, true), Some(Input::Right));
+        assert_eq!(stick_step(&mut held, 1.0, true), None, "still pushed: no second step");
+        assert_eq!(stick_step(&mut held, 0.5, true), None, "not back to rest yet");
+        assert_eq!(stick_step(&mut held, 0.1, true), None);
+        assert_eq!(stick_step(&mut held, -0.9, true), Some(Input::Left));
+        let mut y = 0;
+        assert_eq!((stick_step(&mut y, 0.9, false), stick_step(&mut y, 0.0, false), stick_step(&mut y, -0.9, false)), (Some(Input::Up), None, Some(Input::Down)));
+    }
+
     /// the gamepad's layout: the sticks' axes (y flipped to the mapping's), the buttons that cycle, and nothing else
     #[test]
     fn the_standard_layout_maps_sticks_and_buttons() {
@@ -218,6 +338,7 @@ mod tests {
         assert_eq!(axis_input(gilrs::Axis::RightStickX, 0.5), Some(Input::Axis { index: 2, value: 0.5 }));
         assert_eq!(axis_input(gilrs::Axis::LeftZ, 1.0), None, "a trigger isn't a stick");
         assert_eq!(button_input(gilrs::Button::North, true), Some(Input::Button { index: 3, pressed: true }));
+        assert_eq!(button_input(gilrs::Button::West, false), Some(Input::Button { index: 2, pressed: false }), "X sings");
         assert_eq!(button_input(gilrs::Button::Start, true), None);
     }
 

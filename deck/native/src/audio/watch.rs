@@ -4,7 +4,7 @@
 //! count – and the timer stops. The audio path only takes the engine once (a wait-free pop) and stamps when its next frame
 //! is heard; everything else runs on the watch's thread. deck.toml is never written here.
 use super::backend::Feed;
-use crate::clock::now_ns;
+use super::time::{Sleeper, Time};
 use anyhow::Result;
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -17,6 +17,9 @@ pub const EVERY: Duration = Duration::from_secs(2);
 
 /// frames per timer block
 const BLOCK: usize = 512;
+
+/// how long an opened device may take to call back before it takes the engine anyway
+const FIRST_CALL: Duration = Duration::from_millis(500);
 
 /// What the watch says of the device.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,6 +62,7 @@ pub struct Hand {
     next: rtrb::Consumer<Feed>,
     back: Sender<Feed>,
     heard: Arc<AtomicU64>,
+    resume: Arc<AtomicU64>,
 }
 
 impl Held {
@@ -78,10 +82,14 @@ impl Held {
         self.feed.as_mut()
     }
 
-    /// the frame after this callback's is heard at `ns`: the watch's heartbeat, and where the timer goes on from
+    /// the frame after this callback's is heard at `ns`: the watch's heartbeat, and – once the feed plays here – where
+    /// the timer goes on from
     pub fn heard(&self, ns: u64) {
         if let Some(h) = &self.hand {
             h.heard.store(ns, Ordering::Relaxed);
+            if self.feed.is_some() {
+                h.resume.store(ns, Ordering::Relaxed);
+            }
         }
     }
 }
@@ -99,6 +107,8 @@ impl Drop for Held {
 enum Wake {
     /// the stream of this opening says its device is gone
     Lost(u64),
+    /// the host says a device appeared: look now, not at the next tick
+    Look,
     Stop,
 }
 
@@ -112,12 +122,25 @@ impl Lost {
     }
 }
 
+/// A host's device events: the saved device may be there now.
+#[derive(Clone)]
+pub struct Waker(Sender<Wake>);
+
+impl Waker {
+    pub fn look(&self) {
+        let _ = self.0.send(Wake::Look);
+    }
+}
+
 /// What an opening gets from the watch: a hand per callback built, the lost signal.
 pub struct Link {
     give: Option<rtrb::Producer<Feed>>,
     back_tx: Sender<Feed>,
     back: Receiver<Feed>,
     heard: Arc<AtomicU64>,
+    /// when the feed's next frame is heard: the timer's schedule at the hand-over, then the callbacks that play it
+    /// (#638: not the heartbeat – a stream lost before its callback took the engine has stamped only silence)
+    resume: Arc<AtomicU64>,
     wake: Sender<Wake>,
     opening: u64,
 }
@@ -126,7 +149,7 @@ impl Link {
     pub fn hand(&mut self) -> Hand {
         let (tx, rx) = rtrb::RingBuffer::new(1);
         self.give = Some(tx);
-        Hand { next: rx, back: self.back_tx.clone(), heard: self.heard.clone() }
+        Hand { next: rx, back: self.back_tx.clone(), heard: self.heard.clone(), resume: self.resume.clone() }
     }
 
     pub fn lost(&self) -> Lost {
@@ -156,39 +179,75 @@ pub trait Port: Send {
     fn find(&mut self) -> Option<Found>;
     /// a playing stream on it at `rate`, its callbacks' hands from `link`
     fn open(&mut self, rate: u32, link: &mut Link) -> Result<Opened>;
+    /// a host that hears its devices come and go wakes the watch with this (the tick looks anyway)
+    fn watch(&mut self, _waker: Waker) {}
 }
 
-/// The engine on a timer thread, its blocks heard on their schedule from `from_ns` on. A schedule in the past (a device
-/// that went quiet) is caught up a block a millisecond, so the frames keep their time.
+/// The engine on a timer thread, its blocks heard on their schedule from `from_ns` on. Every wake plays all the blocks
+/// due by then, so a schedule in the past (a device that went quiet) or a late wake (a loaded machine) is caught up and
+/// the frames keep their time; ending it plays what is due too, in the thread that takes the engine, so the device
+/// takes it where the time is (#638: a block a wake fell behind by the wakes lost, the device came back with a jump).
 pub struct Timer {
     stop: Arc<AtomicBool>,
-    thread: Option<JoinHandle<Feed>>,
+    thread: Option<JoinHandle<(Feed, u64)>>,
+    schedule: Schedule,
+    time: Time,
+}
+
+/// A timer's blocks: block `k` is heard at `at(k)`.
+#[derive(Clone, Copy)]
+struct Schedule {
+    from_ns: u64,
+    rate: u32,
+    channels: usize,
+}
+
+impl Schedule {
+    fn at(&self, k: u64) -> u64 {
+        self.from_ns + k * BLOCK as u64 * 1_000_000_000 / u64::from(self.rate)
+    }
+
+    /// plays the blocks due by now from block `k` on – the first one always, the ones behind it while the feed holds
+    /// them (a ring's render thread keeps up between wakes, never run dry by a burst) and a second's at most (a long
+    /// stall is caught up a second a wake); the next block
+    fn due(&self, feed: &mut Feed, buf: &mut [f32], mut k: u64, now: u64) -> u64 {
+        for n in 0..(self.rate as usize).div_ceil(BLOCK).max(1) {
+            if self.at(k) > now || (n > 0 && !feed.holds(BLOCK)) {
+                break;
+            }
+            feed.play(buf, self.channels, self.at(k), |x| x);
+            k += 1;
+        }
+        k
+    }
 }
 
 impl Timer {
-    pub fn start(mut feed: Feed, rate: u32, channels: usize, from_ns: u64) -> std::io::Result<Timer> {
+    pub fn start(time: Time, mut feed: Feed, rate: u32, channels: usize, from_ns: u64) -> std::io::Result<Timer> {
         feed.on_timer();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
+        let schedule = Schedule { from_ns, rate, channels };
+        let me = time.sleeper();
         let thread = std::thread::Builder::new().name("audio-null".into()).spawn(move || {
             let mut buf = vec![0.0f32; BLOCK * channels];
-            let at = |k: u64| from_ns + k * BLOCK as u64 * 1_000_000_000 / u64::from(rate);
             let mut k = 0;
             while !flag.load(Ordering::Relaxed) {
-                feed.play(&mut buf, channels, at(k), |x| x);
-                k += 1;
-                let wait = at(k).saturating_sub(now_ns()).max(1_000_000);
-                std::thread::sleep(Duration::from_nanos(wait));
+                k = schedule.due(&mut feed, &mut buf, k, me.now_ns());
+                me.sleep_until(schedule.at(k).max(me.now_ns() + 1_000_000), &flag);
             }
-            feed
+            (feed, k)
         })?;
-        Ok(Timer { stop, thread: Some(thread) })
+        Ok(Timer { stop, thread: Some(thread), schedule, time })
     }
 
-    /// stops it and takes the feed back
-    pub fn end(mut self) -> Option<Feed> {
+    /// stops it and takes the feed back, what is due played, with when its next frame is heard
+    pub fn end(mut self) -> Option<(Feed, u64)> {
         self.stop.store(true, Ordering::Relaxed);
-        self.thread.take()?.join().ok()
+        let (mut feed, k) = self.thread.take()?.join().ok()?;
+        let mut buf = vec![0.0f32; BLOCK * self.schedule.channels];
+        let k = self.schedule.due(&mut feed, &mut buf, k, self.time.now_ns());
+        Some((feed, self.schedule.at(k)))
     }
 }
 
@@ -207,17 +266,19 @@ pub struct Watch {
 
 impl Watch {
     /// Watches `port` with this feed (built for `rate`, `channels`): `found` opens it at once, else the timer plays.
-    pub fn start(port: Box<dyn Port>, feed: Feed, rate: u32, channels: usize, found: Option<Found>, every: Duration) -> std::io::Result<Watch> {
+    pub fn start(time: Time, mut port: Box<dyn Port>, feed: Feed, rate: u32, channels: usize, found: Option<Found>, every: Duration) -> std::io::Result<Watch> {
         let (wake_tx, wake) = mpsc::channel();
+        port.watch(Waker(wake_tx.clone()));
         let (back_tx, back) = mpsc::channel();
         let notes = Notes::default();
-        let link = Link { give: None, back_tx, back, heard: Arc::new(AtomicU64::new(0)), wake: wake_tx.clone(), opening: 0 };
+        let link = Link { give: None, back_tx, back, heard: Arc::new(AtomicU64::new(0)), resume: Arc::new(AtomicU64::new(0)), wake: wake_tx.clone(), opening: 0 };
         let (ready_tx, ready) = mpsc::channel();
         let said = notes.clone();
+        let me = time.sleeper();
         let thread = std::thread::Builder::new().name("audio-watch".into()).spawn(move || {
             let name = found.as_ref().map_or_else(|| port.name(), |f| f.name.clone());
-            let mut run = Run { port, rate, channels, link, notes: said, name, state: State::Gone, tried: None };
-            run.silent(feed, now_ns());
+            let mut run = Run { port, rate, channels, link, notes: said, name, state: State::Gone, tried: None, time, me };
+            run.silent(feed, run.me.now_ns());
             match found {
                 Some(_) => run.open(false),
                 None => run.notes.set(format!("'{}' not found – running silent, waiting for it", run.name), true),
@@ -268,18 +329,23 @@ struct Run {
     /// the last failed opening's reason (said once)
     tried: Option<String>,
     state: State,
+    time: Time,
+    /// the watch thread's own waits
+    me: Sleeper,
 }
 
 impl Run {
     fn watch(&mut self, wake: &Receiver<Wake>, every: Duration) {
-        let mut tick = Instant::now() + every;
+        let every = every.as_nanos() as u64;
+        let mut tick = self.me.now_ns() + every;
         loop {
-            match wake.recv_timeout(tick.saturating_duration_since(Instant::now())) {
+            match self.me.recv_until(wake, tick) {
                 Ok(Wake::Stop) | Err(RecvTimeoutError::Disconnected) => return,
                 Ok(Wake::Lost(opening)) if opening == self.link.opening => self.lost(),
                 Ok(Wake::Lost(_)) => {}
+                Ok(Wake::Look) => self.look(),
                 Err(RecvTimeoutError::Timeout) => {
-                    tick = Instant::now() + every;
+                    tick = self.me.now_ns() + every;
                     self.tick();
                 }
             }
@@ -297,19 +363,25 @@ impl Run {
                     *seen = heard;
                 }
             }
-            State::Silent(_) => {
-                if let Some(f) = self.port.find() {
-                    self.name = f.name;
-                    self.open(true);
-                }
-            }
+            State::Silent(_) => self.look(),
             State::Gone => {}
+        }
+    }
+
+    /// silent: the device opened if it is there
+    fn look(&mut self) {
+        if !matches!(self.state, State::Silent(_)) {
+            return;
+        }
+        if let Some(f) = self.port.find() {
+            self.name = f.name;
+            self.open(true);
         }
     }
 
     /// the timer plays the feed from `from_ns` on
     fn silent(&mut self, feed: Feed, from_ns: u64) {
-        self.state = match Timer::start(feed, self.rate, self.channels, from_ns) {
+        self.state = match Timer::start(self.time.clone(), feed, self.rate, self.channels, from_ns) {
             Ok(t) => State::Silent(t),
             Err(e) => {
                 tracing::error!("audio: no timer thread ({e}) – the engine stops");
@@ -318,9 +390,11 @@ impl Run {
         };
     }
 
-    /// The device opens first (silent until the engine arrives), then the timer hands the engine over.
+    /// The device opens first (silent until the engine arrives) and calls back, then the timer hands the engine over –
+    /// not before: the frames due while a device starts up are the timer's (#638: they were nobody's, the clock jumped).
     fn open(&mut self, back: bool) {
         self.link.opening += 1;
+        self.link.heard.store(0, Ordering::Relaxed);
         let opened = match self.port.open(self.rate, &mut self.link) {
             Ok(o) => o,
             Err(e) => {
@@ -333,15 +407,18 @@ impl Run {
             }
         };
         self.tried = None;
+        let heard = self.link.heard.clone();
+        self.me.poll_until(self.me.now_ns() + FIRST_CALL.as_nanos() as u64, || heard.load(Ordering::Relaxed) != 0);
         let State::Silent(timer) = std::mem::replace(&mut self.state, State::Gone) else { return };
-        let Some(mut feed) = timer.end() else {
+        let Some((mut feed, next)) = timer.end() else {
             tracing::error!("audio: the timer ended without the engine");
             return;
         };
         feed.on_device(opened.wasapi);
         let Some(give) = self.link.give.as_mut() else { return };
+        self.link.resume.store(next, Ordering::Relaxed);
         if let Err(rtrb::PushError::Full(feed)) = give.push(feed) {
-            self.silent(feed, now_ns());
+            self.silent(feed, next);
             return;
         }
         self.state = State::Playing { _stream: opened.stream, seen: self.link.heard.load(Ordering::Relaxed) };
@@ -356,11 +433,11 @@ impl Run {
             return;
         }
         self.state = State::Gone;
-        let from = self.link.heard.load(Ordering::Relaxed);
+        let from = self.link.resume.load(Ordering::Relaxed);
         match self.link.back.recv_timeout(Duration::from_secs(1)) {
             Ok(feed) => {
                 self.notes.set(format!("'{}' lost – running silent, waiting for it", self.name), true);
-                self.silent(feed, if from > 0 { from } else { now_ns() });
+                self.silent(feed, if from > 0 { from } else { self.me.now_ns() });
             }
             Err(_) => self.notes.set(format!("'{}' lost, and the engine with it – Apply restarts the sound", self.name), true),
         }
@@ -368,30 +445,36 @@ impl Run {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
+    use super::super::time::virtual_clock::Virtual;
     use super::*;
     use crate::graph::Graph;
     use crate::scene::Scene;
     use std::sync::atomic::AtomicUsize;
 
-    const RATE: u32 = 48_000;
+    pub(in crate::audio) const RATE: u32 = 48_000;
     const FAKE_BLOCK: usize = 256;
+    /// how far a hand-over may move the clock; on the virtual clock it moves 0.7 ms every run, loaded or not
+    const MOVE_MS: f64 = 2.0;
 
-    /// A device that can be plugged in and pulled out; what it plays lands in `peaks`.
+    /// A device that can be plugged in and pulled out; what it plays lands in `peaks`. It and the watch run on its
+    /// virtual clock: the test moves the time.
     #[derive(Clone)]
-    struct Fake {
+    pub(in crate::audio) struct Fake {
+        pub(in crate::audio) clock: Arc<Virtual>,
         there: Arc<AtomicBool>,
         /// pulled while playing: its callbacks stop
-        quiet: Arc<AtomicBool>,
-        opens: Arc<AtomicUsize>,
+        pub(in crate::audio) quiet: Arc<AtomicBool>,
+        pub(in crate::audio) opens: Arc<AtomicUsize>,
         peaks: Arc<Mutex<Vec<f32>>>,
         lost: Arc<Mutex<Option<Lost>>>,
         channels: usize,
     }
 
     impl Fake {
-        fn new(there: bool, channels: usize) -> Fake {
+        pub(in crate::audio) fn new(there: bool, channels: usize) -> Fake {
             Fake {
+                clock: Virtual::new(),
                 there: Arc::new(AtomicBool::new(there)),
                 quiet: Arc::new(AtomicBool::new(false)),
                 opens: Arc::new(AtomicUsize::new(0)),
@@ -399,6 +482,10 @@ mod tests {
                 lost: Arc::new(Mutex::new(None)),
                 channels,
             }
+        }
+
+        pub(in crate::audio) fn time(&self) -> Time {
+            Time::Virtual(self.clock.clone())
         }
 
         fn plug(&self, there: bool) {
@@ -409,9 +496,47 @@ mod tests {
         fn take_peaks(&self) -> Vec<f32> {
             std::mem::replace(&mut *self.peaks.lock().unwrap(), vec![0.0; self.channels])
         }
+
+        /// a playing stream: its callbacks on the device's own clock, quiet while it is pulled
+        pub(in crate::audio) fn stream(&self, mut held: Held) -> FakeStream {
+            self.opens.fetch_add(1, Ordering::Relaxed);
+            let stop = Arc::new(AtomicBool::new(false));
+            let me = self.clone();
+            let halt = stop.clone();
+            let clock = self.time().sleeper();
+            let thread = std::thread::spawn(move || {
+                let ch = me.channels;
+                let mut buf = vec![0.0f32; FAKE_BLOCK * ch];
+                let t0 = clock.now_ns();
+                let at = |k: u64| t0 + k * FAKE_BLOCK as u64 * 1_000_000_000 / u64::from(RATE);
+                let mut k = 0;
+                while !halt.load(Ordering::Relaxed) {
+                    if me.quiet.load(Ordering::Relaxed) {
+                        clock.sleep_until(clock.now_ns() + 1_000_000, &halt);
+                        continue;
+                    }
+                    let heard = at(k) + 1_000_000;
+                    match held.feed() {
+                        Some(f) => f.play(&mut buf, ch, heard, |x| x),
+                        None => buf.fill(0.0),
+                    }
+                    held.heard(heard + FAKE_BLOCK as u64 * 1_000_000_000 / u64::from(RATE));
+                    let mut peaks = me.peaks.lock().unwrap();
+                    for frame in buf.chunks_exact(ch) {
+                        for (p, x) in peaks.iter_mut().zip(frame) {
+                            *p = p.max(x.abs());
+                        }
+                    }
+                    drop(peaks);
+                    k += 1;
+                    clock.sleep_until(at(k), &halt);
+                }
+            });
+            FakeStream { stop, thread: Some(thread) }
+        }
     }
 
-    struct FakeStream {
+    pub(in crate::audio) struct FakeStream {
         stop: Arc<AtomicBool>,
         thread: Option<JoinHandle<()>>,
     }
@@ -437,47 +562,13 @@ mod tests {
         fn open(&mut self, rate: u32, link: &mut Link) -> Result<Opened> {
             anyhow::ensure!(self.there.load(Ordering::Relaxed), "not there");
             anyhow::ensure!(rate == RATE, "{rate} Hz");
-            self.opens.fetch_add(1, Ordering::Relaxed);
             *self.lost.lock().unwrap() = Some(link.lost());
-            let mut held = Held::handed(link.hand());
-            let stop = Arc::new(AtomicBool::new(false));
-            let me = self.clone();
-            let halt = stop.clone();
-            let thread = std::thread::spawn(move || {
-                let ch = me.channels;
-                let mut buf = vec![0.0f32; FAKE_BLOCK * ch];
-                let t0 = now_ns();
-                let at = |k: u64| t0 + k * FAKE_BLOCK as u64 * 1_000_000_000 / u64::from(RATE);
-                let mut k = 0;
-                while !halt.load(Ordering::Relaxed) {
-                    if me.quiet.load(Ordering::Relaxed) {
-                        std::thread::sleep(Duration::from_millis(1));
-                        continue;
-                    }
-                    // the device's own clock: a late callback (a loaded machine) does not move when its frames are heard
-                    let heard = at(k) + 1_000_000;
-                    match held.feed() {
-                        Some(f) => f.play(&mut buf, ch, heard, |x| x),
-                        None => buf.fill(0.0),
-                    }
-                    held.heard(heard + FAKE_BLOCK as u64 * 1_000_000_000 / u64::from(RATE));
-                    let mut peaks = me.peaks.lock().unwrap();
-                    for frame in buf.chunks_exact(ch) {
-                        for (p, x) in peaks.iter_mut().zip(frame) {
-                            *p = p.max(x.abs());
-                        }
-                    }
-                    drop(peaks);
-                    k += 1;
-                    std::thread::sleep(Duration::from_nanos(at(k).saturating_sub(now_ns())));
-                }
-            });
-            Ok(Opened { stream: Box::new(FakeStream { stop, thread: Some(thread) }), wasapi: false })
+            Ok(Opened { stream: Box::new(self.stream(Held::handed(link.hand()))), wasapi: false })
         }
     }
 
     /// a test tone on the group `cue`, which the saved map puts on channels 3 and 4
-    fn engine(channels: usize) -> (super::super::Engine, super::super::Handles) {
+    pub(in crate::audio) fn engine(channels: usize) -> (super::super::Engine, super::super::Handles) {
         let map = [deck_engine::OutletMap { group: "cue".into(), channels: vec![3, 4] }];
         assert_eq!(super::super::backend::map_channels(&map), 4);
         let tone = deck_engine::Tone::Group("cue".into());
@@ -485,18 +576,20 @@ mod tests {
         super::super::Engine::build_mapped(&graph, RATE as f32, 1.0, super::super::detect_build(), deck_engine::Sequencing::InBlock, channels, &map).unwrap()
     }
 
-    fn wait(what: &str, secs: u64, mut ok: impl FnMut() -> bool) {
-        let end = Instant::now() + Duration::from_secs(secs);
+    /// `ok` checked every virtual millisecond, for `secs` of virtual time at most
+    pub(in crate::audio) fn wait(clock: &Virtual, what: &str, secs: u64, mut ok: impl FnMut() -> bool) {
+        let end = clock.now_ns() + secs * 1_000_000_000;
+        clock.settle();
         while !ok() {
-            assert!(Instant::now() < end, "waited {secs} s for {what}");
-            std::thread::sleep(Duration::from_millis(5));
+            assert!(clock.now_ns() < end, "waited {secs} s for {what}");
+            clock.advance(Duration::from_millis(1));
         }
     }
 
-    fn plays_the_map(fake: &Fake) {
+    pub(in crate::audio) fn plays_the_map(fake: &Fake) {
         fake.take_peaks();
         let mut p = vec![0.0f32; fake.channels];
-        wait("the tone", 10, || {
+        wait(&fake.clock, "the tone", 10, || {
             for (a, b) in p.iter_mut().zip(fake.take_peaks()) {
                 *a = a.max(b);
             }
@@ -505,7 +598,7 @@ mod tests {
         assert!(p[0] == 0.0 && p[1] == 0.0, "the tone on 3 and 4 only: {p:?}");
     }
 
-    fn away(notes: &Notes) -> bool {
+    pub(in crate::audio) fn away(notes: &Notes) -> bool {
         notes.get().is_some_and(|n| n.away)
     }
 
@@ -518,15 +611,15 @@ mod tests {
         let fake = Fake::new(false, 8);
         let (engine, handles) = engine(4);
         let feed = Feed::new(engine, true, Some(128)).unwrap();
-        let watch = Watch::start(Box::new(fake.clone()), feed, RATE, 4, None, Duration::from_millis(50)).unwrap();
+        let watch = Watch::start(fake.time(), Box::new(fake.clone()), feed, RATE, 4, None, Duration::from_millis(50)).unwrap();
         let notes = watch.notes();
         assert_eq!(notes.get().map(|n| (n.text, n.away)), Some(("'UCX' not found – running silent, waiting for it".into(), true)));
         let rendered = handles.clock.rendered();
-        wait("the timer to play", 5, || handles.clock.rendered() > rendered + 4096);
+        wait(&fake.clock, "the timer to play", 5, || handles.clock.rendered() > rendered + 4096);
         assert_eq!(fake.opens.load(Ordering::Relaxed), 0);
 
         fake.plug(true);
-        wait("the device back", 5, || back(&notes));
+        wait(&fake.clock, "the device back", 5, || back(&notes));
         assert_eq!(fake.opens.load(Ordering::Relaxed), 1);
         plays_the_map(&fake);
         drop(watch);
@@ -538,7 +631,7 @@ mod tests {
         let (engine, handles) = engine(4);
         let feed = Feed::new(engine, false, None).unwrap();
         let found = fake.clone().find();
-        let watch = Watch::start(Box::new(fake.clone()), feed, RATE, 4, found, Duration::from_millis(50)).unwrap();
+        let watch = Watch::start(fake.time(), Box::new(fake.clone()), feed, RATE, 4, found, Duration::from_millis(50)).unwrap();
         let notes = watch.notes();
         assert_eq!(notes.get(), None, "there at the start: nothing to say");
         plays_the_map(&fake);
@@ -550,33 +643,52 @@ mod tests {
         };
         let o0 = offset();
         let mut worst = 0.0f64;
+        // a fifth of a second of the engine's own frames (the timer's or the device's, not the wall's), the clock checked
+        // all along
         let mut track = |label: &str| {
-            let d = (offset() - o0).abs();
-            worst = worst.max(d);
-            assert!(d < 40.0, "{label}: the clock moved {d:.1} ms");
+            let to = handles.clock.rendered() + u64::from(RATE / 5);
+            wait(&fake.clock, label, 10, || {
+                let d = offset() - o0;
+                worst = worst.max(d.abs());
+                assert!(d.abs() < MOVE_MS, "{label}: the clock moved {d:+.1} ms");
+                handles.clock.rendered() >= to
+            });
         };
 
+        // pulled: its callbacks stop, its error callback says so
         fake.plug(false);
-        std::thread::sleep(Duration::from_millis(300));
         fake.lost.lock().unwrap().as_ref().unwrap().now();
-        wait("the loss said", 5, || away(&notes));
+        wait(&fake.clock, "the loss said", 5, || away(&notes));
         assert!(notes.get().unwrap().text.contains("'Fake UCX II' lost – running silent"));
-        for _ in 0..40 {
-            std::thread::sleep(Duration::from_millis(5));
-            track("silent");
-        }
+        // the stream is closed once the loss is said: what it played before is not the silent phase's
+        fake.take_peaks();
+        track("silent");
         assert!(fake.take_peaks().iter().all(|&p| p == 0.0), "nothing plays while it is away");
 
         fake.plug(true);
-        wait("the device back", 5, || back(&notes));
+        wait(&fake.clock, "the device back", 5, || back(&notes));
         plays_the_map(&fake);
-        for _ in 0..40 {
-            std::thread::sleep(Duration::from_millis(5));
-            track("back");
-        }
-        assert_eq!(fake.opens.load(Ordering::Relaxed), 2);
+        track("back");
+        assert_eq!(fake.opens.load(Ordering::Relaxed), 2, "opened once more only: {:?}", notes.get());
         drop(watch);
         eprintln!("the clock moved {worst:.1} ms at most");
+    }
+
+    /// #638: a schedule half a second in the past is caught up by the time the timer ends, however few its wakes were –
+    /// the device that takes the engine then goes on where the time is, without a jump
+    #[test]
+    fn a_timer_ends_with_its_schedule_caught_up() {
+        let (engine, handles) = engine(4);
+        let feed = Feed::new(engine, false, None).unwrap();
+        let clock = Virtual::new();
+        let from = clock.now_ns() - 500_000_000;
+        let timer = Timer::start(Time::Virtual(clock.clone()), feed, RATE, 4, from).unwrap();
+        clock.settle();
+        let before = clock.now_ns();
+        assert!(timer.end().is_some(), "the engine back");
+        let due = (before - from) * u64::from(RATE) / 1_000_000_000;
+        let rendered = handles.clock.rendered();
+        assert!(rendered + 2 * BLOCK as u64 >= due, "{rendered} of the {due} frames due were played");
     }
 
     #[test]
@@ -585,13 +697,15 @@ mod tests {
         let (engine, _handles) = engine(4);
         let feed = Feed::new(engine, true, None).unwrap();
         let found = fake.clone().find();
-        let watch = Watch::start(Box::new(fake.clone()), feed, RATE, 4, found, Duration::from_millis(50)).unwrap();
+        let watch = Watch::start(fake.time(), Box::new(fake.clone()), feed, RATE, 4, found, Duration::from_millis(50)).unwrap();
         let notes = watch.notes();
+        plays_the_map(&fake);
         fake.quiet.store(true, Ordering::Relaxed);
         fake.there.store(false, Ordering::Relaxed);
-        wait("the silence noticed", 5, || away(&notes));
+        wait(&fake.clock, "the silence noticed", 5, || away(&notes));
         fake.plug(true);
-        wait("the device back", 5, || back(&notes));
+        wait(&fake.clock, "the device back", 5, || back(&notes));
         plays_the_map(&fake);
+        assert_eq!(fake.opens.load(Ordering::Relaxed), 2, "opened once more only: {:?}", notes.get());
     }
 }

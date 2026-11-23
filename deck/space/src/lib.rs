@@ -4,22 +4,29 @@
 //! (space/) is the feature `being`, its GPU passes and the scene renderer every deck draws with (stage.rs) `gpu`, the loaders on threads and from files `native`. rig/ = the
 //! instruments, presets and character rigs a being's sound is made of (#191, research/INSTRUMENTS.md).
 pub use deck_catalog::{background, Background, Layer};
+pub mod asset_edits;
+pub mod asset_spots;
 pub mod cast;
 pub mod context;
 pub mod controls;
 pub mod deck;
+pub mod device_preset;
 pub mod devices;
+pub mod edit_play;
 pub mod far;
 pub mod fetched;
 pub mod gamepad;
 pub mod gesture;
 pub mod holders;
+pub mod instances;
 pub mod linked;
+pub mod live_cameras;
 pub mod graph;
 pub mod library;
 pub mod world;
 pub mod modreg;
 pub mod mood;
+pub mod node_assets;
 pub mod params;
 pub mod piece;
 pub mod published;

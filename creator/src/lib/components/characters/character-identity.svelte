@@ -1,34 +1,28 @@
 <script lang="ts">
 	import { CloseIcon } from '@scutoons/ui';
-	import type { CreditPerson, RegistryCharacter } from '@scutoons/content';
+	import type { RegistryCharacter } from '@scutoons/content';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 	import { editCharacter, type ToonInfo } from '$lib/editor/characters.ts';
 	import { cleanText, toHex } from '$lib/editor/character-form.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import LocaleMapField from '$lib/components/fields/locale-map-field.svelte';
-	import { mapPlaces, mapRegions } from '$lib/editor/map.ts';
+	import { mapPlaces } from '$lib/editor/map.ts';
 	import { contentApi } from '$lib/api.ts';
 	import { mapName } from '@scutoons/content';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 
 	/**
 	 * A character's identity (character level): name and description per language of its toons, colour, testo, own
-	 * toon, voice, tags, tendencies.
+	 * toon, home, tags, tendencies.
 	 */
 	let {
 		registry,
 		character,
 		languages,
-		toons,
-		people
-	}: { registry: ContentDoc; character: RegistryCharacter; languages: string[]; toons: ToonInfo[]; people: CreditPerson[] } = $props();
+		toons
+	}: { registry: ContentDoc; character: RegistryCharacter; languages: string[]; toons: ToonInfo[] } = $props();
 
 	const id = $derived(character.id);
-	// the map's regions (agents/MAP.md §8.10): where the character comes from and where it is registered
-	let regions = $state<{ id: string; name: unknown }[]>([]);
-	$effect(() => {
-		void mapRegions().then((list) => (regions = list));
-	});
 	const regionName = (r: { id: string; name: unknown }) => mapName(r.name as Record<string, string>, getLocale()) || r.id;
 	// the avatar's home (agents/research/CAVE.md D1): a map place (a missing one is added in the map builder) and the home
 	// scene – what the home looks like, set per avatar
@@ -80,25 +74,6 @@
 			</select>
 		</label>
 		<label>
-			{m['creator.characters_voiced_by']()}
-			<select value={character.voiced_by ?? ''} onchange={(e) => setField('voiced_by', e.currentTarget.value)} data-testid="character-voiced-by">
-				<option value="">–</option>
-				{#each people.filter((p) => !p.merged_into).sort((a, b) => a.name.localeCompare(b.name)) as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
-				{#if character.voiced_by && !people.some((p) => p.id === character.voiced_by)}<option value={character.voiced_by}>{character.voiced_by} (?)</option>{/if}
-			</select>
-		</label>
-		{#each [['origin', m['creator.characters_origin']()], ['residence', m['creator.characters_residence']()]] as [field, label] (field)}
-			{@const value = character[field as 'origin' | 'residence']}
-			<label>
-				{label}
-				<select value={value ?? ''} onchange={(e) => setField(field as 'origin' | 'residence', e.currentTarget.value)} data-testid="character-{field}">
-					<option value="">–</option>
-					{#each regions as r (r.id)}<option value={r.id}>{regionName(r)}</option>{/each}
-					{#if value && !regions.some((r) => r.id === value)}<option {value}>{value} (?)</option>{/if}
-				</select>
-			</label>
-		{/each}
-		<label>
 			{m['creator.characters_home']()}
 			<select value={character.home ?? ''} onchange={(e) => setField('home', e.currentTarget.value)} data-testid="character-home">
 				<option value="">–</option>
@@ -131,17 +106,11 @@
 	.sc-fields {
 		--fields-fill-min: 11.875rem;
 	}
-	/* phones: one field per row (two columns cut the selects: "Cat Pope · catpop") */
-	@media (max-width: 767px) {
-		.sc-fields {
-			--fields-fill-min: 100%;
-		}
-	}
 	label {
 		font-size: var(--type-caption-size);
 		text-transform: uppercase;
 		letter-spacing: var(--tracking-label);
-		color: var(--ink);
+		color: var(--tool-text);
 		font-weight: var(--font-weight-regular);
 		display: flex;
 		flex-direction: column;
@@ -162,7 +131,7 @@
 		width: 2rem;
 		height: 2rem;
 		padding: 0;
-		border: 2px solid var(--border-muted, #ccc);
+		border: 2px solid var(--tool-line);
 		background: transparent;
 		cursor: pointer;
 		flex: none;

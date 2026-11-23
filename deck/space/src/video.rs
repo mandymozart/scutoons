@@ -1,16 +1,31 @@
 //! A video on the deck's own playback (deck-media): a clip's player and its frame queue. Where there are threads
 //! (`native`) the player decodes ahead on one of its own and the frame's thread only picks; else both happen on the
-//! frame's thread. The stage's clock gives the heard time, the queue the frame for it.
-use deck_media::{Clip, Frames, Picture, Player, Software};
+//! frame's thread. The stage's clock gives the heard time, the queue the frame for it. What plays is a `Playback` (an
+//! asset's edits and a use's trim, deck-core `asset_edit`): its span looped on the player's laps, at its speed.
+use deck_core::asset_edit::{Edits, Playback};
+use deck_core::trim::Trim;
+use deck_media::{Clip, Frames, Picture, Player, Span};
 use std::sync::Arc;
 
 /// how many decoded frames wait at most, and how far ahead of the heard time they reach (s)
 const QUEUE: usize = 6;
 const AHEAD: f64 = 0.2;
 
+/// How long after its heard time (s) a picture drawn now shows: at the next refresh, one frame interval `dt` later with
+/// a FIFO swap chain – a video picks the frame heard then, not the one heard while it is drawn.
+pub fn shown_ahead(dt: f32) -> f64 {
+    f64::from(dt.clamp(0.0, 0.05))
+}
+
 pub struct Movie {
     width: u32,
     height: u32,
+    /// the file's length, s
+    length: f64,
+    /// its frames a second (its frames over its length)
+    fps: f64,
+    /// what plays: the span, its speed, the fades, the gain, the crop
+    play: Playback,
     /// the shown frame's place in the stream; none yet: −1
     shown: i64,
     inner: Inner,
@@ -22,26 +37,28 @@ enum Inner {
     Thread(threaded::Ahead),
 }
 
-fn player(bytes: Vec<u8>) -> Result<(Player, u32, u32), String> {
+fn player(bytes: Vec<u8>) -> Result<(Player, u32, u32, f64, f64), String> {
     let clip = Clip::open(bytes.into()).map_err(|e| e.0)?;
-    let mut p = Player::new(&clip, Box::new(Software::default())).map_err(|e| e.0)?;
+    let mut p = Player::open(&clip).map_err(|e| e.0)?;
     p.ahead = AHEAD;
     let (w, h) = (p.track().width, p.track().height);
-    Ok((p, w, h))
+    let length = p.length();
+    let fps = if length > 0.0 { p.track().samples.len() as f64 / length } else { 0.0 };
+    Ok((p, w, h, length, fps))
 }
 
 impl Movie {
     /// the clip in `bytes`, decoded on the caller's thread
     pub fn open(bytes: Vec<u8>) -> Result<Movie, String> {
-        let (p, width, height) = player(bytes)?;
-        Ok(Movie { width, height, shown: -1, inner: Inner::Here(Box::new(p), Frames::new(QUEUE)) })
+        let (p, width, height, length, fps) = player(bytes)?;
+        Ok(Movie { width, height, length, fps, play: Playback::whole(length), shown: -1, inner: Inner::Here(Box::new(p), Frames::new(QUEUE)) })
     }
 
     /// the clip in `bytes`, decoded ahead on a thread of its own
     #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
     pub fn spawn(bytes: Vec<u8>, name: &str) -> Result<Movie, String> {
-        let (p, width, height) = player(bytes)?;
-        Ok(Movie { width, height, shown: -1, inner: Inner::Thread(threaded::Ahead::start(p, name)) })
+        let (p, width, height, length, fps) = player(bytes)?;
+        Ok(Movie { width, height, length, fps, play: Playback::whole(length), shown: -1, inner: Inner::Thread(threaded::Ahead::start(p, name)) })
     }
 
     /// width over height
@@ -49,7 +66,50 @@ impl Movie {
         self.width as f32 / self.height.max(1) as f32
     }
 
-    /// The picture for the heard time `heard` (s) when it is another than the one shown.
+    /// its size in pixels
+    pub fn size(&self) -> (u32, u32) {
+        (self.width, self.height)
+    }
+
+    /// its frames a second
+    pub fn fps(&self) -> f64 {
+        self.fps
+    }
+
+    /// the file's length, s
+    pub fn length(&self) -> f64 {
+        self.length
+    }
+
+    pub fn playback(&self) -> Playback {
+        self.play
+    }
+
+    /// what plays from now on (the span from its in point again)
+    pub fn set_playback(&mut self, play: Playback) {
+        if play == self.play {
+            return;
+        }
+        self.play = play;
+        self.shown = -1;
+        let span = Span { start: play.start, end: play.end, speed: play.speed };
+        match &mut self.inner {
+            Inner::Here(p, frames) => {
+                p.set_span(span);
+                frames.clear();
+            }
+            #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
+            Inner::Thread(a) => a.set_span(span),
+        }
+    }
+
+    /// a use's in and out points on the file, the asset as it is
+    pub fn set_trim(&mut self, trim: Trim) {
+        self.set_playback(Edits::NONE.playback(trim, self.length, 0.0));
+    }
+
+    /// The picture for `heard` s since the use started (its span looped at its speed: the player decodes the next lap
+    /// ahead across the out point) when it is another than the one shown.
     pub fn next_picture(&mut self, heard: f64) -> Option<Arc<Picture>> {
         let (pos, pic) = match &mut self.inner {
             Inner::Here(p, frames) => {
@@ -68,79 +128,37 @@ impl Movie {
     }
 }
 
-/// A video's texture: the frames go into it one after another.
 #[cfg(feature = "gpu")]
-pub struct Texture {
-    pub view: wgpu::TextureView,
-    tex: wgpu::Texture,
-    key: (u32, u32, wgpu::TextureFormat),
-}
-
-/// Frame `pic` into `slot`'s texture – the one there when size and format match, else a new one (then true: a bind
-/// group over the old view is stale). HAP's blocks go up as they are where the device samples BC (and the size is whole
-/// blocks), else as RGBA; `srgb`: the texture decodes sRGB (the space's pictures) or not (the stage's passes).
-/// TODO(#329): HAP Q's YCoCg and AV1's planes converted in a shader instead of on the CPU.
+mod gpu;
 #[cfg(feature = "gpu")]
-pub fn upload(device: &wgpu::Device, queue: &wgpu::Queue, pic: &Picture, srgb: bool, slot: &mut Option<Texture>) -> bool {
-    use deck_media::Format;
-    use wgpu::TextureFormat as T;
-    let bc = device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC) && pic.width % 4 == 0 && pic.height % 4 == 0;
-    let rgba;
-    let (pic, format, row) = match (pic.format, bc) {
-        (Format::Bc1, true) => (pic, if srgb { T::Bc1RgbaUnormSrgb } else { T::Bc1RgbaUnorm }, pic.width / 4 * 8),
-        (Format::Bc3, true) => (pic, if srgb { T::Bc3RgbaUnormSrgb } else { T::Bc3RgbaUnorm }, pic.width / 4 * 16),
-        _ => {
-            rgba = pic.to_rgba();
-            (&rgba, if srgb { T::Rgba8UnormSrgb } else { T::Rgba8Unorm }, pic.width * 4)
-        }
-    };
-    let key = (pic.width, pic.height, format);
-    let size = wgpu::Extent3d { width: pic.width, height: pic.height, depth_or_array_layers: 1 };
-    let fresh = slot.as_ref().is_none_or(|t| t.key != key);
-    if fresh {
-        let tex = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("video"),
-            size,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        *slot = Some(Texture { view: tex.create_view(&Default::default()), tex, key });
-    }
-    let t = slot.as_ref().expect("made above");
-    let rows = if pic.compressed() { pic.height / 4 } else { pic.height };
-    queue.write_texture(
-        wgpu::TexelCopyTextureInfo { texture: &t.tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-        &pic.data,
-        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(row), rows_per_image: Some(rows) },
-        size,
-    );
-    fresh
-}
+pub use gpu::{install_held, upload, upscale_to, Converter, CopyHeld, Texture};
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod threaded {
-    use deck_media::{Frames, Picture, Player};
+    use deck_media::{Frames, Picture, Player, Span};
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    /// the frames the thread has, and a span asked for that it has not taken yet (its frames are not shown)
+    struct Shared {
+        frames: Frames,
+        span: Option<Span>,
+    }
+
     /// The decoding thread and what it shares: the heard time it decodes for, the frames it has, its last error.
     pub struct Ahead {
         heard: Arc<AtomicU64>,
-        frames: Arc<Mutex<Frames>>,
+        shared: Arc<Mutex<Shared>>,
         stop: Arc<AtomicBool>,
     }
 
     impl Ahead {
         pub fn start(mut player: Player, name: &str) -> Ahead {
             let heard = Arc::new(AtomicU64::new(0f64.to_bits()));
-            let frames = Arc::new(Mutex::new(Frames::new(super::QUEUE)));
+            let shared = Arc::new(Mutex::new(Shared { frames: Frames::new(super::QUEUE), span: None }));
             let stop = Arc::new(AtomicBool::new(false));
-            let (h, shared, s) = (heard.clone(), frames.clone(), stop.clone());
+            let (h, both, s) = (heard.clone(), shared.clone(), stop.clone());
             let label = name.to_string();
             std::thread::Builder::new()
                 .name(format!("video {name}"))
@@ -148,10 +166,19 @@ mod threaded {
                     let mut mine = Frames::new(super::QUEUE);
                     let mut failed = false;
                     while !s.load(Ordering::Relaxed) {
+                        if let Some(span) = both.lock().unwrap().span.take() {
+                            player.set_span(span);
+                            mine.clear();
+                        }
                         let t = f64::from_bits(h.load(Ordering::Relaxed));
                         match player.fill(t, &mut mine) {
                             Ok(0) => std::thread::sleep(Duration::from_millis(4)),
-                            Ok(_) => *shared.lock().unwrap() = mine.clone(),
+                            Ok(_) => {
+                                let mut b = both.lock().unwrap();
+                                if b.span.is_none() {
+                                    b.frames = mine.clone();
+                                }
+                            }
                             Err(e) if !failed => {
                                 failed = true;
                                 tracing::warn!("video {label}: {e}");
@@ -161,13 +188,20 @@ mod threaded {
                     }
                 })
                 .expect("a thread");
-            Ahead { heard, frames, stop }
+            Ahead { heard, shared, stop }
         }
 
         pub fn frame_for(&mut self, heard: f64) -> Option<(i64, Arc<Picture>)> {
             self.heard.store(heard.to_bits(), Ordering::Relaxed);
-            let mut f = self.frames.lock().unwrap();
-            f.frame_for(heard).map(|f| (f.pos, f.picture.clone()))
+            let mut b = self.shared.lock().unwrap();
+            b.frames.frame_for(heard).map(|f| (f.pos, f.picture.clone()))
+        }
+
+        /// the span from now on: the frames of the last one go at once
+        pub fn set_span(&mut self, span: Span) {
+            let mut b = self.shared.lock().unwrap();
+            b.frames.clear();
+            b.span = Some(span);
         }
     }
 
@@ -200,6 +234,22 @@ mod tests {
         let later = print(m.next_picture(0.5)).expect("the seventh frame");
         assert_ne!(first, later);
         assert_eq!(print(m.next_picture(1.0)), Some(first), "looped: one second later the first again");
+    }
+
+    #[test]
+    fn a_trimmed_use_shows_only_its_span_and_loops_back_to_its_in_point() {
+        let mut whole = Movie::open(clip()).unwrap();
+        let at = |m: &mut Movie, t: f64| {
+            m.shown = -1;
+            print(m.next_picture(t))
+        };
+        let (half, seventh) = (at(&mut whole, 0.5), at(&mut whole, 7.0 / 12.0));
+        let mut m = Movie::open(clip()).unwrap();
+        m.set_trim(Trim::new(0.5, 0.75));
+        assert!((m.length() - 1.0).abs() < 1e-3, "the file stays a second long");
+        assert_eq!(at(&mut m, 0.0), half, "its first picture is the in point's");
+        assert_eq!(at(&mut m, 1.0 / 12.0), seventh);
+        assert_eq!(at(&mut m, 0.25), half, "a quarter second later it is back at the in point");
     }
 
     #[cfg(all(feature = "native", not(target_arch = "wasm32")))]

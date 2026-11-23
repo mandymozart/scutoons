@@ -14,9 +14,29 @@
 			"types": "./src/assign.ts",
 			"default": "./src/assign.ts"
 		},
+		"./units": {
+			"types": "./src/units.ts",
+			"default": "./src/units.ts"
+		},
+		"./history": {
+			"types": "./src/history.ts",
+			"default": "./src/history.ts"
+		},
+		"./places": {
+			"types": "./src/places.ts",
+			"default": "./src/places.ts"
+		},
 		"./hand": {
 			"types": "./src/hand.ts",
 			"default": "./src/hand.ts"
+		},
+		"./model": {
+			"types": "./src/model.ts",
+			"default": "./src/model.ts"
+		},
+		"./log": {
+			"types": "./src/log.ts",
+			"default": "./src/log.ts"
 		},
 		"./vote-stage": {
 			"types": "./src/vote-stage.ts",

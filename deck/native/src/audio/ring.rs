@@ -24,6 +24,9 @@ pub const BLOCK: usize = 256;
 const _: () = assert!(BLOCK % deck_engine::QUANTUM == 0);
 /// the ring's size in frames (× the device's channels in samples): the cap + the largest device buffer we expect, with room
 pub const CAPACITY: usize = 16_384;
+/// the render thread's sleep when no callback wakes it (ms): the callback unparks it after every copy, and an unpark
+/// before the park is kept (std's token), so this only bounds a stopped device's idle loop – not 1000 FIFO wake-ups a second
+const WAKE_MS: u64 = 10;
 /// the device's buffer before its first callback says it (WASAPI shared runs ~1056 frames)
 const FIRST_GUESS: u32 = 1024;
 
@@ -47,6 +50,25 @@ pub struct Feed {
     /// the ring had audio once (an empty ring before the first block is no underrun)
     primed: bool,
     render: Option<std::thread::Thread>,
+    /// the deck image's low C-state latency request while the audio runs (`/dev/cpu_dma_latency`, held open)
+    _latency: Option<std::fs::File>,
+}
+
+/// The deck image's C-state latency request (deck/os deck-session: `DECK_CPU_DMA_LATENCY` in µs, usually 0): held while the
+/// file stays open – deep C-state exits stop delaying the audio's wake-ups. Unset (a dev PC) = None.
+fn latency_request() -> Option<std::fs::File> {
+    let us: i32 = std::env::var("DECK_CPU_DMA_LATENCY").ok()?.trim().parse().ok()?;
+    use std::io::Write;
+    match std::fs::OpenOptions::new().write(true).open("/dev/cpu_dma_latency").and_then(|mut f| f.write_all(&us.to_ne_bytes()).map(|_| f)) {
+        Ok(f) => {
+            tracing::info!("audio: CPU wake-up latency held at {us} µs while the audio runs");
+            Some(f)
+        }
+        Err(e) => {
+            tracing::warn!("audio: no CPU wake-up latency request ({e})");
+            None
+        }
+    }
 }
 
 /// The render thread's half: renders blocks into the ring until it holds the device's buffer + the lead.
@@ -72,7 +94,7 @@ pub fn pair(mut engine: Engine, first_guess: Option<u32>) -> (Feed, Renderer) {
     let chans = engine.device_channels();
     let shared = Arc::new(Shared { stamp: SeqLock::default(), stop: AtomicBool::new(false), glitches: mon.shared.clone() });
     let (tx, rx) = rtrb::RingBuffer::new(CAPACITY * chans);
-    let feed = Feed { ring: rx, chans, shared: shared.clone(), mon, taken: 0, primed: false, render: None };
+    let feed = Feed { ring: rx, chans, shared: shared.clone(), mon, taken: 0, primed: false, render: None, _latency: None };
     let renderer = Renderer {
         engine,
         ring: tx,
@@ -90,15 +112,20 @@ pub fn pair(mut engine: Engine, first_guess: Option<u32>) -> (Feed, Renderer) {
 /// The feed for a device callback, its renderer running on a thread of its own at audio priority.
 pub fn spawn(engine: Engine, first_guess: Option<u32>) -> std::io::Result<Feed> {
     let (mut feed, mut renderer) = pair(engine, first_guess);
+    feed._latency = latency_request();
     let handle = std::thread::Builder::new().name("audio-render".into()).spawn(move || {
         match super::priority::raise() {
             Ok(how) => tracing::info!("audio: the render thread runs at {how}"),
             Err(e) => tracing::warn!("audio: the render thread at normal priority ({e})"),
         }
+        match super::priority::pin_audio() {
+            Some(Ok(on)) => tracing::info!("audio: the render thread on the audio core ({on})"),
+            Some(Err(e)) => tracing::warn!("audio: the render thread not pinned ({e})"),
+            None => {}
+        }
         while !renderer.shared.stop.load(Ordering::Relaxed) {
             renderer.fill(now_ns());
-            // the callback unparks it after each copy; the timeout keeps it going if a wake-up is lost
-            std::thread::park_timeout(Duration::from_millis(1));
+            std::thread::park_timeout(Duration::from_millis(WAKE_MS));
         }
     })?;
     feed.render = Some(handle.thread().clone());
@@ -147,6 +174,11 @@ impl Renderer {
 }
 
 impl Feed {
+    /// the ring holds `frames` to copy now
+    pub fn holds(&self, frames: usize) -> bool {
+        self.ring.slots() >= frames * self.chans
+    }
+
     pub fn glitches(&self) -> &Glitches {
         &self.mon.shared
     }
@@ -216,9 +248,15 @@ mod tests {
         assert!(DeviceClass::Native.policy().cap as usize + 4096 <= CAPACITY, "the cap and a big device buffer fit the ring");
     }
 
+    /// an engine for a device of `channels` channels with no channel map – never the machine's deck.toml (#627: its map
+    /// silenced main here)
+    fn no_map(g: &Graph, channels: usize) -> anyhow::Result<(Engine, super::super::Handles)> {
+        Engine::build_mapped(g, 48_000.0, 1.0, super::super::detect_build(), deck_engine::Sequencing::InBlock, channels, &[])
+    }
+
     fn halves() -> (Feed, Renderer) {
         let g = Graph::build(&Scene::parse(OSC).unwrap()).unwrap();
-        let (e, _) = Engine::build(&g, 48_000.0, 1.0).unwrap();
+        let (e, _) = no_map(&g, 2).unwrap();
         let (mut feed, r) = pair(e, None);
         feed.mon.settle = 0;
         (feed, r)
@@ -240,12 +278,16 @@ mod tests {
     #[test]
     fn the_callback_copies_across_the_wrap_and_counts_frames() {
         let (mut feed, mut r) = halves();
+        // the callbacks are timed on a virtual clock, 10 ms apart and instant: a loaded machine's real stalls are no glitch
+        let clock = super::super::time::virtual_clock::Virtual::new();
+        feed.mon.time = super::super::time::Time::Virtual(clock.clone());
         let mut out = vec![0.0f32; 480 * 2];
         let mut first = None;
         // 200 callbacks of 480 frames = 96 000 frames through a 16 384-frame ring: it wraps several times
         for k in 0..200u64 {
             r.fill(k * 10_000_000);
             feed.play(&mut out, 2, 1_000_000_000 + k * 10_000_000, |x| x);
+            clock.advance(std::time::Duration::from_millis(10));
             first.get_or_insert(out[2 * deck_core::limiter::LOOK + 40]);
             assert!(out.iter().any(|x| *x != 0.0), "callback {k}: sound");
         }
@@ -291,7 +333,7 @@ from=\"o\"
 to=\"out.in\"
 ";
         let g = Graph::build(&Scene::parse(scene).unwrap()).unwrap();
-        let (e, h) = Engine::build_for(&g, 48_000.0, 1.0, 6).unwrap();
+        let (e, h) = no_map(&g, 6).unwrap();
         assert_eq!(h.device.channels(), 6);
         let (mut feed, mut r) = pair(e, None);
         feed.mon.settle = 0;
@@ -313,7 +355,7 @@ to=\"out.in\"
     #[test]
     fn blocks_are_stamped_through_the_ring() {
         let g = Graph::build(&Scene::parse(OSC).unwrap()).unwrap();
-        let (e, h) = Engine::build(&g, 48_000.0, 1.0).unwrap();
+        let (e, h) = no_map(&g, 2).unwrap();
         let (mut feed, mut r) = pair(e, None);
         r.fill(0);
         let mut out = vec![0.0f32; 480 * 2];

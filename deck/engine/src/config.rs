@@ -7,6 +7,8 @@
 //! The engine decides everything from it – the adapter only reports the count.
 use super::layout::{self, Layout};
 use serde::{Deserialize, Serialize};
+// the channel map and its rules are the device presets': one definition, the engine plays it
+pub use deck_space::device_preset::{check_outlets, MapProblem, OutletMap, MAX_DEVICE_CHANNELS};
 
 /// What an outlet with more channels than the device channels it is given does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -20,13 +22,6 @@ pub enum Fold {
     Drop,
 }
 
-/// The device channels an outlet group plays on, counted from 1, in the group's channel order.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OutletMap {
-    pub group: String,
-    pub channels: Vec<usize>,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DeckConfig {
     pub name: String,
@@ -35,7 +30,8 @@ pub struct DeckConfig {
     /// the device channels' names ("Out 1" … a Fireface's "ADAT 3"); a missing name is the channel's number
     #[serde(default)]
     pub names: Vec<String>,
-    /// group → device channels; `main` without an entry plays on channels 1.., any other group without one is silent
+    /// group → device channels; `main` without an entry plays on channels 1.., the metronome's `click` where main does, any
+    /// other group without one is silent
     #[serde(default)]
     pub outlets: Vec<OutletMap>,
     /// speaker layouts of this venue, over the built-ins of the same name (layout.rs)
@@ -43,10 +39,11 @@ pub struct DeckConfig {
     pub layouts: Vec<Layout>,
     #[serde(default)]
     pub fold: Fold,
+    /// every outlet plays by its group: a scene's pinned device channels (`first`, `channels`) are set aside (a preview, `folded`)
+    #[serde(default)]
+    pub unpinned: bool,
 }
 
-/// the most device channels (the engine's channel limit, plan 2.6)
-pub const MAX_DEVICE_CHANNELS: usize = 32;
 
 impl Default for DeckConfig {
     fn default() -> DeckConfig {
@@ -62,7 +59,7 @@ impl DeckConfig {
 
     /// a device with `channels` channels (what its backend reports), nothing configured: `main` plays on its first channels
     pub fn device(channels: usize) -> DeckConfig {
-        DeckConfig { name: format!("{channels}-channel device"), channels: channels.clamp(1, MAX_DEVICE_CHANNELS), names: Vec::new(), outlets: Vec::new(), layouts: Vec::new(), fold: Fold::Speakers }
+        DeckConfig { name: format!("{channels}-channel device"), channels: channels.clamp(1, MAX_DEVICE_CHANNELS), names: Vec::new(), outlets: Vec::new(), layouts: Vec::new(), fold: Fold::Speakers, unpinned: false }
     }
 
     /// the group plays on these device channels (counted from 1)
@@ -70,6 +67,13 @@ impl DeckConfig {
         self.outlets.retain(|o| o.group != group);
         self.outlets.push(OutletMap { group: group.to_string(), channels: channels.to_vec() });
         self
+    }
+
+    /// A preview's device (cue.rs): two channels that every one of `groups` plays on, folded by the speaker tables, pins set
+    /// aside – a scene of any width as one stereo pair.
+    pub fn folded(groups: &[String]) -> DeckConfig {
+        let deck = groups.iter().fold(DeckConfig::device(2), |d, g| d.with_outlet(g, &[1, 2]));
+        DeckConfig { name: "the cue's stereo fold".into(), unpinned: true, ..deck }
     }
 
     pub fn with_layout(mut self, layout: Layout) -> DeckConfig {
@@ -95,51 +99,11 @@ impl DeckConfig {
         let listed: Vec<usize> = match self.outlets.iter().find(|o| o.group == group) {
             Some(o) => o.channels.clone(),
             None if group == "main" => (1..=width).collect(),
+            None if deck_space::device_preset::on_main_by_default(group) => return self.channels_of("main", width),
             None => Vec::new(),
         };
         listed.into_iter().map(|c| (c >= 1 && c <= self.channels).then(|| c - 1)).collect()
     }
-}
-
-/// What is wrong with a machine's channel map (deck.toml's `[[audio_outlet]]`) on a device: the map is refused while there is one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum MapProblem {
-    Unnamed,
-    Twice(String),
-    Outside { group: String, channel: usize, device: usize },
-    Repeated { group: String, channel: usize },
-}
-
-impl std::fmt::Display for MapProblem {
-    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        match self {
-            MapProblem::Unnamed => write!(f, "an outlet group without a name"),
-            MapProblem::Twice(g) => write!(f, "the group '{g}' is mapped twice"),
-            MapProblem::Outside { group, channel, device } => write!(f, "'{group}': channel {channel} is not on the device (it has 1–{device})"),
-            MapProblem::Repeated { group, channel } => write!(f, "'{group}': channel {channel} is listed twice"),
-        }
-    }
-}
-
-/// The problems of `outlets` on a device of `device` channels: every group once and named, its channels counted from 1 within
-/// the device, none twice in a group. Two groups may share a channel (they sum there).
-pub fn check_outlets(outlets: &[OutletMap], device: usize) -> Vec<MapProblem> {
-    let mut out = Vec::new();
-    for (i, o) in outlets.iter().enumerate() {
-        if o.group.trim().is_empty() {
-            out.push(MapProblem::Unnamed);
-        } else if outlets[..i].iter().any(|p| p.group == o.group) {
-            out.push(MapProblem::Twice(o.group.clone()));
-        }
-        for (k, &c) in o.channels.iter().enumerate() {
-            if c < 1 || c > device {
-                out.push(MapProblem::Outside { group: o.group.clone(), channel: c, device });
-            } else if o.channels[..k].contains(&c) {
-                out.push(MapProblem::Repeated { group: o.group.clone(), channel: c });
-            }
-        }
-    }
-    out
 }
 
 /// A test tone on a machine's device: one device channel (counted from 1), or where an outlet group plays.
@@ -195,18 +159,13 @@ mod tests {
     }
 
     #[test]
-    fn a_channel_map_is_checked_against_the_device() {
-        let map = |g: &str, c: &[usize]| OutletMap { group: g.into(), channels: c.to_vec() };
-        assert!(check_outlets(&[map("main", &[1, 2]), map("cue", &[3, 4])], 4).is_empty());
-        assert!(check_outlets(&[map("main", &[1, 2]), map("cue", &[1, 2])], 2).is_empty(), "two groups may share channels");
-        assert_eq!(check_outlets(&[map("cue", &[3, 4])], 2), [
-            MapProblem::Outside { group: "cue".into(), channel: 3, device: 2 },
-            MapProblem::Outside { group: "cue".into(), channel: 4, device: 2 },
-        ]);
-        assert_eq!(check_outlets(&[map("cue", &[3]), map("cue", &[4])], 8), [MapProblem::Twice("cue".into())]);
-        assert_eq!(check_outlets(&[map("main", &[1, 1])], 8), [MapProblem::Repeated { group: "main".into(), channel: 1 }]);
-        assert_eq!(check_outlets(&[map(" ", &[1]), map("x", &[0])], 8)[0], MapProblem::Unnamed);
-        assert_eq!(check_outlets(&[map("x", &[0])], 8)[0].to_string(), "'x': channel 0 is not on the device (it has 1–8)");
+    fn the_metronome_plays_where_main_does_until_it_is_routed() {
+        let on = |c: &[usize]| c.iter().map(|&c| Some(c)).collect::<Vec<_>>();
+        assert_eq!(DeckConfig::stereo().channels_of("click", 2), on(&[0, 1]));
+        let rack = DeckConfig::device(8).with_outlet("main", &[3, 4]);
+        assert_eq!(rack.channels_of("click", 2), on(&[2, 3]), "main's entry");
+        assert_eq!(rack.clone().with_outlet("click", &[7, 8]).channels_of("click", 2), on(&[6, 7]), "routed: its own");
+        assert_eq!(rack.with_outlet("click", &[]).channels_of("click", 2), [], "an empty entry silences it");
     }
 
     #[test]

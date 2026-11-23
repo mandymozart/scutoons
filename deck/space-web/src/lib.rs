@@ -35,12 +35,20 @@
 //! - **The phone's voting screen (#549):** `VoteView` – the audience start (deck-space `audience`: its own relay client as
 //!   an audience phone, `device: phone`, its proof) on the light start (deck-space `stage::Light`: the ballot on deck-kit's
 //!   2D, no scene, no sound); the page brings the socket, the proof's fetch and the wake lock.
+//! - **The Library (#698):** `Library` – deck-catalog's shelf for the creator's Library (library.rs).
+//! - **The Log (#767):** `Log` – deck-ui's messages for the creator's Log tab and status bar (log.rs).
+//! - **A model's facts (#773):** `model_facts` – a GLB's bones, clips, spots and what it lacks, for the creator's 3D place (model.rs).
 #![cfg(target_arch = "wasm32")]
 
+mod library;
 mod link;
+mod log;
+mod model;
 mod outlet;
 mod scene;
 mod vote;
+/// the browser's video decoders behind deck-media
+mod webcodecs;
 
 use deck_space::controls::{Controls, Midi, Selection};
 use deck_space::graph::{Graph, Kind};
@@ -203,6 +211,101 @@ pub fn rig_catalog_bundle(request: &str) -> Result<String, JsValue> {
     deck_space::rig::assign::catalog_bundle_json(request).map_err(|e| JsValue::from_str(&format!("{e:#}")))
 }
 
+/// deck-core `units` for the web kit's unit-switch field (@scutoons/ui `UnitField`): `refs` is `Refs::from_wire`'s
+/// `[fps, bpm, per_bar, pixels, metres, web, em]`, NaN = not known. The ids of `dimension`'s units it can be read in.
+#[wasm_bindgen]
+pub fn units_offered(dimension: &str, refs: &[f64]) -> Vec<String> {
+    use deck_core::units::{Dimension, Refs};
+    Dimension::of_id(dimension).map_or_else(Vec::new, |d| d.offered(&Refs::from_wire(refs)).iter().map(|u| u.id().to_string()).collect())
+}
+
+/// `v` from the unit `from` into `to` (ids); NaN when it cannot be
+#[wasm_bindgen]
+pub fn units_convert(v: f64, from: &str, to: &str, refs: &[f64]) -> f64 {
+    use deck_core::units::{convert, Refs, Unit};
+    Unit::of_id(from).zip(Unit::of_id(to)).and_then(|(a, b)| convert(v, a, b, &Refs::from_wire(refs))).unwrap_or(f64::NAN)
+}
+
+/// the unit a value is shown in: `chosen` (an id, may be empty) if it can be offered, else `fallback`'s dimension's
+#[wasm_bindgen]
+pub fn units_pick(chosen: &str, fallback: &str, refs: &[f64]) -> String {
+    use deck_core::units::{pick, Refs, Unit};
+    Unit::of_id(fallback).map_or_else(String::new, |f| pick(Unit::of_id(chosen), f, &Refs::from_wire(refs)).id().to_string())
+}
+
+/// `v` in `unit` as a person reads it ("12 px"), its number alone (`number`), its word, on its steps (`round`)
+#[wasm_bindgen]
+pub fn units_show(v: f64, unit: &str) -> String {
+    deck_core::units::Unit::of_id(unit).map_or_else(|| v.to_string(), |u| deck_core::units::show(v, u))
+}
+
+#[wasm_bindgen]
+pub fn units_number(v: f64, unit: &str) -> String {
+    deck_core::units::Unit::of_id(unit).map_or_else(|| v.to_string(), |u| deck_core::units::number(v, u))
+}
+
+#[wasm_bindgen]
+pub fn units_word(unit: &str) -> String {
+    deck_core::units::Unit::of_id(unit).map_or("", |u| u.word()).to_string()
+}
+
+#[wasm_bindgen]
+pub fn units_decimals(unit: &str) -> u32 {
+    deck_core::units::Unit::of_id(unit).map_or(2, |u| u.decimals() as u32)
+}
+
+#[wasm_bindgen]
+pub fn units_step(unit: &str) -> f64 {
+    deck_core::units::Unit::of_id(unit).map_or(1.0, |u| u.step())
+}
+
+#[wasm_bindgen]
+pub fn units_round(v: f64, unit: &str) -> f64 {
+    deck_core::units::Unit::of_id(unit).map_or(v, |u| u.round(v))
+}
+
+/// a typed value in `unit` (or a unit of its dimension it names): `[value, unit id]`, empty when it is no value
+#[wasm_bindgen]
+pub fn units_parse(text: &str, unit: &str) -> Vec<String> {
+    use deck_core::units::{parse, Unit};
+    Unit::of_id(unit).and_then(|u| parse(text, u)).map_or_else(Vec::new, |(v, u)| vec![v.to_string(), u.id().to_string()])
+}
+
+/// deck-core `places::jump_labels`: a chapter's `groups` (JSON list) → its jump places, in order, each once
+#[wasm_bindgen]
+pub fn jump_labels(groups: &str) -> Result<Vec<String>, JsValue> {
+    let g: Vec<serde_json::Value> = serde_json::from_str(groups).map_err(err)?;
+    Ok(deck_core::places::jump_labels(&g))
+}
+
+/// deck-core `history` for the creator's History (#687): `versions` = `[{ id, author, at_ms, message }]` → its steps as JSON
+#[wasm_bindgen]
+pub fn history_steps(versions: &str) -> Result<String, JsValue> {
+    let v: Vec<deck_core::history::Saved> = serde_json::from_str(versions).map_err(err)?;
+    Ok(json(&deck_core::history::steps(&v)))
+}
+
+/// what changed between two documents, in words (deck-core `history::describe`) as JSON
+#[wasm_bindgen]
+pub fn history_describe(before: &str, after: &str) -> Result<String, JsValue> {
+    let (a, b): (serde_json::Value, serde_json::Value) = (serde_json::from_str(before).map_err(err)?, serde_json::from_str(after).map_err(err)?);
+    Ok(json(&deck_core::history::describe(&a, &b)))
+}
+
+/// the change `before` → `after` undone on `current` (deck-core `history::revert`): `{ doc, applied, kept }` as JSON
+#[wasm_bindgen]
+pub fn history_revert(before: &str, after: &str, current: &str) -> Result<String, JsValue> {
+    let parse = |s: &str| serde_json::from_str::<serde_json::Value>(s).map_err(err);
+    Ok(json(&deck_core::history::revert(&parse(before)?, &parse(after)?, &parse(current)?)))
+}
+
+/// the prompt's numbers for going back to version `point` (deck-core `history::back_to`) as JSON
+#[wasm_bindgen]
+pub fn history_back_to(versions: &str, point: f64, me: &str) -> Result<String, JsValue> {
+    let v: Vec<deck_core::history::Saved> = serde_json::from_str(versions).map_err(err)?;
+    Ok(json(&deck_core::history::back_to(&v, point as i64, me)))
+}
+
 /// #412: a bundle's face (deck-space `Rig::describe`): its tracks and what a code rig's policy owns of them, as JSON – the
 /// Assignment tab marks the rows from it.
 #[wasm_bindgen]
@@ -225,9 +328,9 @@ pub fn rig_module_instrument(request: &str) -> Result<String, JsValue> {
     deck_space::rig::assign::module_instrument_json(request).map_err(|e| JsValue::from_str(&format!("{e:#}")))
 }
 
-/// a set's .glb and its images as the browser decoded them (`encoded_images`) into the space
-pub(crate) fn set_from_page(space: &mut Space, glb_bytes: &[u8], images: js_sys::Array) -> Result<(), JsValue> {
-    let mut decoded: HashMap<usize, image::RgbaImage> = HashMap::new();
+/// a .glb's images as the browser decoded them (`encoded_images`): [index, width, height, RGBA8, …] by glTF index
+fn decoded_images(images: js_sys::Array) -> HashMap<usize, image::RgbaImage> {
+    let mut decoded = HashMap::new();
     let items: Vec<JsValue> = images.iter().collect();
     for c in items.chunks_exact(4) {
         let (Some(i), Some(w), Some(h)) = (c[0].as_f64(), c[1].as_f64(), c[2].as_f64()) else { continue };
@@ -236,6 +339,12 @@ pub(crate) fn set_from_page(space: &mut Space, glb_bytes: &[u8], images: js_sys:
             decoded.insert(i as usize, img);
         }
     }
+    decoded
+}
+
+/// a set's .glb and its images as the browser decoded them (`encoded_images`) into the space
+pub(crate) fn set_from_page(space: &mut Space, glb_bytes: &[u8], images: js_sys::Array) -> Result<(), JsValue> {
+    let mut decoded = decoded_images(images);
     let (max, hide) = space.set_options();
     let hide = hide.to_vec();
     let model = glb::parse_with(glb_bytes, max, &hide, &mut |i, _| decoded.remove(&i).ok_or_else(|| anyhow::anyhow!("not decoded by the browser")));
@@ -250,14 +359,15 @@ pub(crate) fn set_from_page(space: &mut Space, glb_bytes: &[u8], images: js_sys:
 
 /// the pictures the stage asks for (the heads' portraits, #495 the cards' full views and item pictures), `ASK` values
 /// each: slot, then where scene-content holds it – the entry's kind (`characters`, `items`), its id, the field, the
-/// mood ("" = the field is the file); a media picture's kind is "" and its id its path – so the page only looks up and
-/// fetches what the core named
+/// mood ("" = the field is the file); a media picture's kind is "" and its id its path; a character without art is asked
+/// as the default character (the space's `drawn_as`) – so the page only looks up and fetches what the core named
 pub(crate) fn portrait_asks(space: &mut Space) -> js_sys::Array {
     let out = js_sys::Array::new();
     for (slot, p) in space.portraits.requests() {
+        let id = if p.kind == "characters" { space.drawn_as(&p.id) } else { &p.id };
         out.push(&JsValue::from(slot as u32));
         out.push(&JsValue::from_str(if p.kind == deck_space::cast::MEDIA { "" } else { p.kind }));
-        out.push(&JsValue::from_str(&p.id));
+        out.push(&JsValue::from_str(id));
         out.push(&JsValue::from_str(p.field()));
         out.push(&JsValue::from_str(&p.mood));
     }
@@ -266,6 +376,35 @@ pub(crate) fn portrait_asks(space: &mut Space) -> js_sys::Array {
 
 /// the values of one ask in `portrait_asks`
 pub(crate) const ASK: usize = 5;
+
+/// the cast's 3D models the stage asks for, `FIGURE_ASK` values each: slot, then where scene-content holds the file – the
+/// kind (`characters`), the character whose model it is (`drawn_as`), the field (`model`), the field of its idle (`idle`,
+/// #817: a library animation, when the entry names one); a rig's body: kind "", its model's CDN path, no fields
+pub(crate) fn figure_asks(space: &mut Space) -> js_sys::Array {
+    let out = js_sys::Array::new();
+    for (slot, file) in space.figures.requests() {
+        let entry = !file.kind().is_empty();
+        out.push(&JsValue::from(slot as u32));
+        out.push(&JsValue::from_str(file.kind()));
+        out.push(&JsValue::from_str(file.id()));
+        out.push(&JsValue::from_str(if entry { "model" } else { "" }));
+        out.push(&JsValue::from_str(if entry { "idle" } else { "" }));
+    }
+    out
+}
+
+/// the values of one ask in `figure_asks`
+pub(crate) const FIGURE_ASK: usize = 5;
+
+/// a figure's .glb and its images as the browser decoded them (`encoded_images`) into its slot, with its idle's .glb
+pub(crate) fn figure_from_page(space: &mut Space, slot: usize, glb_bytes: &[u8], images: js_sys::Array, idle: Option<&[u8]>) {
+    let mut decoded = decoded_images(images);
+    let figure = deck_space::space::figure::read(glb_bytes, idle, &mut |i, _| decoded.remove(&i).ok_or_else(|| anyhow::anyhow!("not decoded by the browser")));
+    if let Err(e) = &figure {
+        web_sys::console::warn_1(&JsValue::from_str(&format!("figure: {e:#} – the member keeps its being")));
+    }
+    space.figures.deliver(slot, figure.map_err(|e| format!("{e:#}")));
+}
 
 /// a set that does not come does not hold the splash longer than this (s)
 pub(crate) const SPLASH_AT_MOST: f32 = 5.0;
@@ -523,7 +662,7 @@ impl SpaceView {
         self.age += dt;
         self.fade.step(self.cover && self.age < SPLASH_AT_MOST, dt);
         let tick = Tick { graph: &self.graph, input: &|_, _, d| d, tempo: &self.beat, time, dt };
-        self.stage.frame(&self.device, &self.queue, &mut enc, &view, &tick, &Over { hud: None, splash: (self.fade.alpha, false), label_centred: true, hud_at: None }, Some(&mut self.space));
+        self.stage.frame(&self.device, &self.queue, &mut enc, &view, &tick, &Over { hud: None, splash: (self.fade.alpha, false), label_centred: true, label_hidden: false, hud_at: None }, Some(&mut self.space));
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);
         Ok(())

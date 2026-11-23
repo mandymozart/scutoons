@@ -112,7 +112,7 @@ Wordmark always "SCUTOONS" and always the logo file, never re-set in type.
   never with the absolute #N next to it: the chapter page's tab title ("<toon> · <label>: <title>"), the coming-soon
   heading, the end actions in the box, the start button's "S2 K1", the list's "#1". The toon page's list is grouped
   by season, each under its heading `#season-S` (one season: as before). No "featuring" in the reader (owner 2026-09-30: the reader must stay super logical
-  and simple; the data – `Chapter.featuring`, the creator's featuring field, `/cast?chapter=` – stays for later).
+  and simple; the data went too, 2026-11-21, #709).
 - **Coming-soon page** (owner 2026-10-05): with a key visual the page is a fullscreen teaser (`chapter-teaser.svelte`):
   the key visual video fills the window and starts **with sound, once** – no loop; at the end "Nochmal ansehen" in the
   centre (reduced motion: "Abspielen" before it starts) (owner 2026-10-08); a tap anywhere on the playing video toggles
@@ -821,8 +821,8 @@ The creator is a hierarchy: **toon → season → chapter → group (scene) → 
   "up" (the parent level), page status / filters, secondary actions, primary action right-most.
 - **URLs follow the hierarchy.** The existing routes map cleanly and stay: `/<toon>`, `/<toon>/season/<n>`,
   `/<toon>/chapter/<n>` (a chapter belongs to its season; the breadcrumb shows it), `/<toon>/cast|credits|toon`,
-  `/characters?tab=moods|wanted&id=`. Inside the chapter the selection is in the query:
-  `/<toon>/chapter/2?group=scene-14&slice=3` (`group` = the group's label or scene name, else its number;
+  `/characters?tab=wanted&id=`. Inside the chapter the selection is in the query:
+  `/<toon>/chapter/2?group=scene-14&slice=3` (`group` = the group's id, else its number;
   `slice` 1-based; `?section=audio`). Deep links, crumbs and back/forward all work through the URL.
 - **Keyboard:** Alt+ArrowUp = one level up (the parent crumb); Alt+ArrowDown = the first child in the page's list.
 - **Names, not files:** the UI never shows storage keys (`chapter2.json` …): one mapping `entityLabel()` in
@@ -945,6 +945,9 @@ Three kinds, three places; none moves the layout:
 - **Save draft and Publish ask for the versions' note** in one dialog (`DocSession.askNote`, `askDialog`): Save draft
   always when something is unsaved; Publish only when it saves unsaved changes first – the note, then the publish
   checklist (publish-tree.ts); nothing unsaved = the checklist only. Cancel stops the save / publish.
+- **One Publish everywhere** (owner 2026-11-22, #803): every Publish button – the dashboard, the bar, a toon, a module, a rig, a scene,
+  a step of the History – is `publishAndLog` (publish-tree.ts): the scope's drafts plus the unpublished drafts they need (the server names them,
+  `POST /entities/publish/plan`), one checklist ("needed by …" on those lines), the ordered partial publish, the Log's Publishes lines.
 - **The field holds a suggestion, selected**: typing replaces it, Enter takes it, an emptied field saves without a note
   ("Save without note"). Deterministic, nothing sent anywhere: `creator/src/lib/editor/version-note.ts` diffs each
   dirty file's stored version against the edited one (`chapterChanges` / `groupChanges` / `metaChanges`), then
@@ -1046,6 +1049,18 @@ Three kinds, three places; none moves the layout:
   `text-size`, `stroke`, `letter-spacing`, `line-height` – X and Y switch together). Rotation stays °. Text boxes, placed
   items and slice collage pieces (X / Y / W of the slice; outline, shadow and blur – kind `effect` – of the piece's
   width, px by default); a score piece keeps % / staff spaces, opacity stays %.
+- **The core's units** (2026-11-20 [design], #679): the catalogue and conversions live once in deck-core `units` (time s · ms ·
+  frames · beats · bars; length px · % · m of a reference (pt · rem on a web reference, em on a font size); angle mm · °; level dB · % · ×; tempo BPM); a unit whose reference is
+  unknown (frames without a frame rate, px without the source's size) is not offered. deck-kit: `editor::units` (`scrub`,
+  `exact`: the field with its unit segments at its end; `Prefs`: the choice per kind, the editor's settings) – the Asset
+  tab's crop (px of the SOURCE, whole; stored as parts), fades (s · frames), loudness (dB · %) and the trim readout (s ·
+  frames · beats at the clock), the DOP's move length (beats · bars · s: switching converts at the clock's tempo – the
+  stored unit changes, as beats follow the tempo) and focal length (mm · °, typed in either). Svelte: ScrubNumber's
+  `units` built by `coreUnits` from the wasm (`@scutoons/live-deck/units` → space-web `units_*`), the creator's
+  `UnitNumber`; the music crossfade (stored ms, s by default). The slice lengths above are the core's too (#697): pt (4/3 px)
+  and rem (16 px) are length units on a web reference, em on a font-size reference (in place of %); length-units.ts only says
+  what a stored number is a part of. `PropField unit={…}` puts a number on the unit field: the event fx / text box durations and
+  delays and the sample delay (ms; one choice `duration`), the sample volume (× · % · dB, kind `volume`).
 - Pilot: the text box inspector. `PropField` stays for page forms.
 - **The piece inspector** (collage, `PieceInspector` – slices and the score stage): the head "Shape / Character / Image
   · name" + Remove; a character's mood + view (avatar / portrait / full) outside the fold – a view without a file of
@@ -1313,6 +1328,10 @@ labels the levels 1x / 2x / 3x for the later slice images. Used by the season tr
 
 
 ## Brutalist tools (owner rule, 2026-10-01)
+
+> **Superseded 2026-11-19** (RULES H9, law.md [editor-style], epic #626): the tools move to the editor style of deck-kit's
+> editor module and the OSCT editor; the creator becomes desktop-only. This section stays the reference for what is built
+> until #626's tokens and kit land, then it is rewritten and moved to `agents/archive/`.
 
 > "The UI should use the font sizes I used in the reader even in all the admin tools (creator, admin, embassy, shop).
 > I don't like the tiny stuff; the font doesn't look good too small." · "I want clear brutalism, not something in

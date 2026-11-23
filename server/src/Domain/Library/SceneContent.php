@@ -26,7 +26,8 @@ use stdClass;
  *   document is in `missing.locations`. Which set a scene plays is the deck core's (scene_resolve.rs), not this answer's.
  * - **Characters**: a registry id (`catpope`), an old VN id (`plf` → its character and persona, ContentTables::LEGACY_CHARACTER_IDS) or `<character>-<persona>`
  *   (`catpope-biker`, the deck's stand-ins) – that persona's (else `regular`'s) default look, its `portrait` per mood and
- *   (#495, a stage's card) its `full` view per mood.
+ *   (#495, a stage's card) its `full` view per mood; the look's `form` (`card` / `look`, null = the stage decides) and its
+ *   3D `model` (the look's, else the persona's, `{ path, size }`; null = none – the deck draws its default character).
  * - **Items** (#495): `items.<id>.picture` – the catalog item's picture (its `icon`), what a stage shows as the item's card;
  *   null when it has none. An item the catalog and the rigs both do not know is in `missing.items`.
  * - **Rigs** (#258, agents/research/INSTRUMENTS.md §6): each character's `rig` – the persona's own
@@ -37,7 +38,8 @@ use stdClass;
  *   `version` = a hash of the stored data, so a deck's cache skips what it has. `{ rig: data, instrument: […], preset: […] }`
  *   is a deck-space `rig::Bundle` (its the_servers_scene_content_reads_as_bundles test reads this answer). A code rig (`policy`,
  *   #408 / #414) also names its policy module, `modules: [id]`; the top-level `modules` map (there only when a rig has one)
- *   holds its descriptor as `data` (`Bundle.module`) – never its sources.
+ *   holds its descriptor as `data` (`Bundle.module`) – never its sources. An item whose rig names a 3D body (`body.model`,
+ *   deck-space rig/body.rs) has it as `items.<id>.body` (`{ path, size }`): the file the deck syncs and draws the rig as.
  * - `&presets=<ids>` adds factory presets to the top-level map with their ancestors; an unknown id lands in
  *   `missing.presets`. Everything is public like the catalog and the registry (readers save nothing, #302).
  */
@@ -49,6 +51,8 @@ final class SceneContent
     private const RIG_KINDS = ['instruments' => 'instruments', 'presets' => 'presets', 'rigs' => 'rigs', 'modules' => 'modules'];
     /** a set's media as scene-content names them (the render ladder's rungs 1–3) → the home scene's fields */
     private const SET_MEDIA = ['model' => 'model', 'video' => 'video', 'still' => 'image'];
+    /** a look's form words (deck-space cast.rs `Form`) */
+    private const FORMS = ['card', 'look'];
 
     public function __construct(
         private readonly Library $library,
@@ -77,7 +81,7 @@ final class SceneContent
             }
         }
         $answer = self::compose($sets, fn(string $id) => $this->catalog->get('home-scenes', $id), $characters, is_array($registry) ? $registry : [], $locations, fn(string $id) => $places[$id] ?? null);
-        $answer = self::withRigs($answer, $items, fn(string $kind, string $id) => $this->stored($kind, $id), $presets);
+        $answer = self::withRigs($answer, $items, fn(string $kind, string $id) => $this->stored($kind, $id), $presets, fn(string $subject) => $this->rigPresets($subject));
         $answer = self::withItemPictures($answer, $items, fn(string $id) => $this->item($id));
         $sizes = $this->registry->available() ? $this->registry->sizesOf(self::paths($answer)) : [];
         return self::withSizes($answer, $sizes);
@@ -158,17 +162,39 @@ final class SceneContent
     }
 
     /**
+     * a rig's presets in the catalog (`rig-preset:<id>` published, deck-space RigPreset), by id; none – or no table yet
+     * @return list<stdClass>
+     */
+    private function rigPresets(string $subject): array
+    {
+        try {
+            $rows = $this->catalog->rows('rig-presets');
+        } catch (\Throwable) {
+            return [];
+        }
+        $out = [];
+        foreach ($rows as $row) {
+            $data = CatalogStore::reader($row['data'], false);
+            if ($data instanceof stdClass && ($data->rig ?? null) === $subject) $out[] = $data;
+        }
+        return $out;
+    }
+
+    /**
      * The answer with the rigs (pure – SceneContentRigsTest): `characters.<id>.rig`, `items`, `instruments`, `presets`
-     * (+ the asked `$presets` with their ancestors, #270), `missing.items`, `missing.presets`.
+     * (+ the asked `$presets` with their ancestors, #270), `missing.items`, `missing.presets`. A rig with presets of its own
+     * (#677) carries them as `rig_presets` (the documents), and its `version` covers them.
      *
      * @param array{sets: array<string, mixed>, locations?: array<string, array{set: ?string}>, characters: array<string, mixed>, missing: array{sets: list<string>, locations?: list<string>, characters: list<string>}} $answer
      * @param list<string> $items
      * @param callable(string, string): ?string $stored (kind instruments | presets | rigs, id) → the stored JSON
      * @param list<string> $presets
+     * @param ?callable(string): list<stdClass> $rigPresets a rig's subject → its presets' documents
      * @return array<string, mixed>
      */
-    public static function withRigs(array $answer, array $items, callable $stored, array $presets = []): array
+    public static function withRigs(array $answer, array $items, callable $stored, array $presets = [], ?callable $rigPresets = null): array
     {
+        $rigPresets ??= fn(string $subject): array => [];
         $out = ['instruments' => [], 'presets' => []];
         // a preset and its ancestors, root first (a loop or a missing parent stops the walk – the catalog refuses both);
         // their instruments come along. [] when the preset itself is unknown
@@ -183,7 +209,7 @@ final class SceneContent
             }
             return array_reverse($chain);
         };
-        $rig = function (string $subject) use ($stored, &$out, $lineage): ?array {
+        $rig = function (string $subject) use ($stored, &$out, $lineage, $rigPresets): ?array {
             $json = $stored('rigs', $subject);
             $data = $json !== null ? CatalogStore::reader($json, false) : null;
             if (!$data instanceof stdClass) return null;
@@ -206,13 +232,15 @@ final class SceneContent
             $instruments = array_values(array_unique($instruments));
             foreach ($instruments as $i) self::entry($stored, 'instruments', $i, $out);
             $have = fn(string $kind) => fn(string $id) => isset($out[$kind][$id]);
+            $own = $rigPresets($subject);
+            usort($own, fn(stdClass $a, stdClass $b) => strcmp((string) ($a->id ?? ''), (string) ($b->id ?? '')));
             return [
                 'id' => $subject,
-                'version' => self::version((string) $json),
+                'version' => self::version($own === [] ? (string) $json : $json . json_encode($own, CatalogStore::JSON_FLAGS)),
                 'data' => $data,
                 'instruments' => array_values(array_filter($instruments, $have('instruments'))),
                 'presets' => array_values(array_filter(array_values(array_unique($presets)), $have('presets'))),
-            ] + ($modules === [] ? [] : ['modules' => $modules]);
+            ] + ($modules === [] ? [] : ['modules' => $modules]) + ($own === [] ? [] : ['rig_presets' => $own]);
         };
         foreach ($answer['characters'] as $id => $c) {
             $persona = is_string($c['persona'] ?? null) ? $c['persona'] : 'regular';
@@ -223,7 +251,7 @@ final class SceneContent
         foreach (array_values(array_unique($items)) as $id) {
             $found = $rig("item.$id");
             if ($found === null) $answer['missing']['items'][] = $id;
-            else $answer['items'][$id] = ['rig' => $found];
+            else $answer['items'][$id] = ['rig' => $found] + (($body = self::body($found['data'])) === null ? [] : ['body' => $body]);
         }
         // #270: the asked presets (a member's own derivatives, or factory ones) with their ancestors
         $answer['missing']['presets'] = [];
@@ -331,7 +359,7 @@ final class SceneContent
                 $out['missing']['characters'][] = $id;
                 continue;
             }
-            [$character, $persona, $look] = $found;
+            [$character, $persona, $look, $personaModel, $idle] = $found;
             // per view: mood → file (the heads' portraits; #495 a stage's card shows the full view)
             $views = ['portrait' => [], 'full' => []];
             foreach (is_array($look['images'] ?? null) ? $look['images'] : [] as $mood => $files) {
@@ -348,9 +376,20 @@ final class SceneContent
                 'look' => is_string($look['id'] ?? null) ? $look['id'] : null,
                 'portraits' => (object) $views['portrait'],
                 'full' => (object) $views['full'],
+                'form' => in_array($look['form'] ?? null, self::FORMS, true) ? $look['form'] : null,
+                'model' => self::model($look['model'] ?? null) ?? self::model($personaModel),
+                // #817: the persona's idle – a library animation (a file the deck fetches) or a clip of its own model by name
+                'idle' => self::model($idle['animation'] ?? null),
+                'clip' => is_string($idle['clip'] ?? null) && trim($idle['clip']) !== '' ? trim($idle['clip']) : null,
             ];
         }
         return $out;
+    }
+
+    /** @return ?array{path: string, size: null} */
+    private static function model(mixed $path): ?array
+    {
+        return is_string($path) && trim($path) !== '' ? ['path' => trim($path), 'size' => null] : null;
     }
 
     /**
@@ -371,11 +410,11 @@ final class SceneContent
     }
 
     /**
-     * A deck's character name → [registry id, persona id, its default look]: the id itself, an old VN id, or
+     * A deck's character name → [registry id, persona id, its default look, the persona's model, its idle]: the id itself, an old VN id, or
      * `<character>-<persona>` (the first split whose left part is a character with that persona)
      *
      * @param array<string, array<mixed>> $byId
-     * @return array{0: string, 1: string, 2: array<mixed>}|null
+     * @return array{0: string, 1: string, 2: array<mixed>, 3: mixed, 4: array<mixed>}|null
      */
     private static function resolve(string $id, array $byId): ?array
     {
@@ -393,10 +432,22 @@ final class SceneContent
                 if (!is_array($p) || ($p['id'] ?? null) !== $persona) continue;
                 $looks = array_values(array_filter(is_array($p['looks'] ?? null) ? $p['looks'] : [], 'is_array'));
                 $default = array_values(array_filter($looks, fn(array $l) => ($l['default'] ?? false) === true))[0] ?? $looks[0] ?? [];
-                return [$character, $persona, $default];
+                $idle = is_array($p['animations'] ?? null) && is_array($p['animations']['idle'] ?? null) ? $p['animations']['idle'] : [];
+                return [$character, $persona, $default, $p['model'] ?? null, $idle];
             }
         }
         return null;
+    }
+
+    /**
+     * a rig's 3D body as a file (`{ path }`, its size filled later), null when it names none
+     * @return ?array{path: string}
+     */
+    public static function body(mixed $rig): ?array
+    {
+        $body = $rig instanceof stdClass ? ($rig->body ?? null) : null;
+        $model = $body instanceof stdClass ? ($body->model ?? null) : null;
+        return is_string($model) && $model !== '' ? ['path' => $model] : null;
     }
 
     /**
@@ -408,8 +459,15 @@ final class SceneContent
     {
         $paths = [];
         foreach ($answer['sets'] as $s) foreach (array_keys(self::SET_MEDIA) as $m) foreach ((array) ($s[$m] ?? []) as $f) $paths[] = $f['path'];
-        foreach ($answer['characters'] as $c) foreach ([...array_values((array) $c['portraits']), ...array_values((array) ($c['full'] ?? []))] as $f) $paths[] = $f['path'];
-        foreach ($answer['items'] ?? [] as $i) if (is_array($i['picture'] ?? null)) $paths[] = $i['picture']['path'];
+        foreach ($answer['characters'] as $c) {
+            foreach ([...array_values((array) $c['portraits']), ...array_values((array) ($c['full'] ?? []))] as $f) $paths[] = $f['path'];
+            if (is_array($c['model'] ?? null)) $paths[] = $c['model']['path'];
+            if (is_array($c['idle'] ?? null)) $paths[] = $c['idle']['path'];
+        }
+        foreach ($answer['items'] ?? [] as $i) {
+            if (is_array($i['picture'] ?? null)) $paths[] = $i['picture']['path'];
+            if (is_array($i['body'] ?? null)) $paths[] = $i['body']['path'];
+        }
         return array_values(array_unique($paths));
     }
 
@@ -431,9 +489,12 @@ final class SceneContent
         foreach ($answer['characters'] as $id => $c) {
             $answer['characters'][$id]['portraits'] = $fill($c['portraits']);
             if (isset($c['full'])) $answer['characters'][$id]['full'] = $fill($c['full']);
+            if (is_array($c['model'] ?? null)) $answer['characters'][$id]['model'] = ['path' => $c['model']['path'], 'size' => $sizes[$c['model']['path']] ?? null];
+            if (is_array($c['idle'] ?? null)) $answer['characters'][$id]['idle'] = ['path' => $c['idle']['path'], 'size' => $sizes[$c['idle']['path']] ?? null];
         }
         foreach ($answer['items'] ?? [] as $id => $i) {
             if (is_array($i['picture'] ?? null)) $answer['items'][$id]['picture'] = ['path' => $i['picture']['path'], 'size' => $sizes[$i['picture']['path']] ?? null];
+            if (is_array($i['body'] ?? null)) $answer['items'][$id]['body'] = ['path' => $i['body']['path'], 'size' => $sizes[$i['body']['path']] ?? null];
         }
         return $answer;
     }

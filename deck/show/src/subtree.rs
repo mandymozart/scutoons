@@ -85,6 +85,8 @@ pub struct Subtree {
     reported: Option<SeatState>,
     /// #478: who sits where under which name (presence's `who`), by client id
     who: BTreeMap<String, protocol::Present>,
+    /// the live cameras offered to its session's phones
+    cameras: Vec<protocol::LiveCamera>,
     /// #478 slice 3: how many sit in each role, as the relay last counted them (its `roles` to the conductor); none = no
     /// count yet
     counts: Option<BTreeMap<String, u64>>,
@@ -131,6 +133,7 @@ impl Subtree {
             clients: 0,
             reported: None,
             who: BTreeMap::new(),
+            cameras: Vec::new(),
             counts: None,
             moved: BTreeMap::new(),
             vote: crate::vote::Board::default(),
@@ -236,9 +239,19 @@ impl Subtree {
         self.done(outs, ms)
     }
 
+    /// The live cameras its scenes offer to phones (live_cameras.rs `offered`), for its session: sent when they changed;
+    /// the relay client sends them again at every welcome
+    pub fn offer_cameras(&mut self, cameras: Vec<protocol::LiveCamera>) -> Vec<Envelope> {
+        if self.cameras == cameras {
+            return vec![];
+        }
+        self.cameras.clone_from(&cameras);
+        vec![message(Message::Cameras(protocol::Cameras { cameras }), None)]
+    }
+
     /// #478: the roles this conductor gives out, for its session (sent when it joins and with every new show)
     fn roles(&self) -> Envelope {
-        message(Message::Roles(protocol::Roles { roles: self.conductor.show().roles() }), None)
+        message(Message::Roles(protocol::Roles { roles: self.conductor.show().roles(), conductor: None }), None)
     }
 
     /// #478: who is here as `role: name` (owner 2026-11-10: "Rolle, Doppelpunkt, eingetragener Name"), by role then name;
@@ -339,14 +352,23 @@ impl Subtree {
         let t = self.anchor.as_ref()?;
         let at = t.at.unwrap_or(ms as i64);
         let beat = if t.running { t.beat + (ms as i64 - at) as f64 * t.bpm / 60_000.0 } else { t.beat };
-        Some(crate::conductor::Clock { bpm: t.bpm, beat, per_bar: t.per_bar.max(1) as u32 })
+        Some(crate::conductor::Clock { bpm: t.bpm, beat, per_bar: t.per_bar.max(1) as u32, running: t.running })
     }
 
     fn wire(&mut self, outs: Vec<Out>, ms: u64) -> Vec<Envelope> {
         outs.into_iter()
             .flat_map(|o| match o {
                 Out::Send(e) => vec![*e],
-                Out::Address(a) => self.address(&a.address, &a.action, a.filter, ms),
+                Out::Address(a) => match deck_space::rig::address::PhoneCamera::parse(&a.address, &a.action) {
+                    // LIVE-CAMERAS.md §5a: a phone becomes that camera – the relay picks it by the row's filter
+                    Some(Ok(camera)) => vec![message(Message::CameraForce(protocol::CameraForce { client: String::new(), camera, r#where: a.filter }), None)],
+                    Some(Err(_)) => vec![],
+                    None => self.address(&a.address, &a.action, a.filter, ms),
+                },
+                Out::Camera { column, address, action, beat } => {
+                    let only = protocol::Filter { group: Some(column), ..Default::default() };
+                    self.address_on(&address, &action, Some(only), beat, ms)
+                }
                 Out::Ask(a) => self.ask(&a, ms),
                 Out::Seat { seat, word, says, at } => {
                     let (says, row) = match says {
@@ -494,10 +516,15 @@ impl Subtree {
 
     /// `kind:id > action`, filtered, down this subtree. The log line comes when the answers are in (or after [`ANSWER_MS`]).
     pub fn address(&mut self, address: &str, action: &str, filter: Option<protocol::Filter>, ms: u64) -> Vec<Envelope> {
+        self.address_on(address, action, filter, None, ms)
+    }
+
+    /// `address`, played on `beat` of the show clock (a cell's camera cut on its row's moment)
+    pub fn address_on(&mut self, address: &str, action: &str, filter: Option<protocol::Filter>, beat: Option<f64>, ms: u64) -> Vec<Envelope> {
         self.next_address += 1;
         let id = format!("{}/{}", self.conductor.show().id, self.next_address);
         self.asked.insert(id.clone(), Asked { address: address.to_string(), action: action.to_string(), since: ms, reached: 0, passed: 0, answered: 0 });
-        vec![message(Message::Address(Address { id, address: address.to_string(), action: action.to_string(), r#where: filter }), None)]
+        vec![message(Message::Address(Address { id, address: address.to_string(), action: action.to_string(), r#where: filter, beat }), None)]
     }
 
     /// The operator's flash to every device, the tree resolved to exact versions (`validate::resolve`).

@@ -8,6 +8,8 @@ pub mod chapter;
 pub mod clock;
 pub mod cpu;
 pub mod gpu;
+/// #609: F9 – the deck and the editor hand over to each other
+pub mod handoff;
 pub mod host;
 pub mod live;
 pub mod modules;
@@ -35,6 +37,8 @@ pub use deck_space::{build_label, graph, hud, pairing, params, scene, splash};
 
 #[cfg(feature = "chapter")]
 pub mod library;
+#[cfg(all(feature = "modules", feature = "chapter"))]
+pub mod assets;
 #[cfg(feature = "space")]
 pub mod space;
 #[cfg(feature = "sync")]

@@ -15,7 +15,6 @@ use Scutoons\Domain\ApiError;
  *                                        one language-neutral document each, texts as locale maps (NeutralDoc, agents/NEUTRAL.md)
  *   season:<toon>:<n>:<l>  chapter:<toon>:<n>:<l>
  *                                        the legacy per-locale documents: read while the entity has no neutral document
- *   locations:<toon>:<l>  routes:<toon>:<l>                            the map
  *   cast:<toon>  credits:<toon>                                        language-neutral, per toon
  *   season-script:<toon>:<n>:<l>  chapter-script:<toon>:<n>:<l>
  *                                        a season's / a chapter's screenplay per locale (creator material, CREATOR_ONLY_KINDS;
@@ -34,7 +33,7 @@ use Scutoons\Domain\ApiError;
  *   scene:<id>                                                     one deck scene (#243, research/SCENES.md §3; through /api/scenes, the
  *                                                                  content editors; `scene:` = the deck scene only, never a chapter group – SCENES §8.2)
  *   (`map` = the SCUTOONS world map's own settings – size, layers –, its places and routes are documents of their own:
- *   agents/MAP.md, agents/MAP-DOCUMENTS.md, WorldMapDocs; `locations:*` / `routes:*` are the old per-toon map, read-only)
+ *   agents/MAP.md, agents/MAP-DOCUMENTS.md, WorldMapDocs)
  *
  *   item:<id>  recipe:<id>  album:<id>  product:<id>  edition:<id>
  *                                        a catalog entry as its own versioned document (agents/CATALOG-IN-CREATOR.md):
@@ -56,8 +55,6 @@ final class EntityKey
         'toon-settings' => [true, false, true],
         'season' => [true, true, true],
         'chapter' => [true, true, true],
-        'locations' => [true, false, true],
-        'routes' => [true, false, true],
         'cast' => [true, false, false],
         'credits' => [true, false, false],
         'season-script' => [true, true, true],
@@ -97,7 +94,7 @@ final class EntityKey
     public const KANON_SUBJECT_PATTERN = '#^(?:toon\.[a-z0-9_-]{1,64}|place\.[a-z0-9][a-z0-9_-]{0,63}|character\.[a-z0-9][a-z0-9_-]{0,63}(?:\.[a-z0-9][a-z0-9-]{0,63}){0,2})$#';
     /** document kind → catalog kind (CatalogStore::KINDS) of the catalog documents `<kind>:<id>` */
     public const CATALOG_KINDS = ['item' => 'items', 'recipe' => 'recipes', 'album' => 'albums', 'product' => 'products', 'edition' => 'editions', 'home-scene' => 'home-scenes', 'airlift-carrier' => 'airlift-carriers',
-        'instrument' => 'instruments', 'preset' => 'presets', 'rig' => 'rigs', 'module' => 'modules'];
+        'instrument' => 'instruments', 'preset' => 'presets', 'rig' => 'rigs', 'module' => 'modules', 'device-preset' => 'device-presets', 'rig-preset' => 'rig-presets'];
     /**
      * a catalog document's id: the widest catalog id rule (CatalogValidator checks the kind's own rule on save) – dots
      * for presets (`cathedral_voice.bright`) and rigs (`rig:character.catpope`); one segment, so a key never reads two ways

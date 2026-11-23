@@ -4,9 +4,13 @@
 // (`rules.face`), the policy template (`rules.policyTemplate`), the coverage. This only holds the draft and asks.
 import { onMount } from 'svelte';
 import { emptyRig, policyOf, setPolicy, type ModuleFiles, type RigCoverage, type RigDesigner, type RigDoc, type RigFace } from '@scutoons/rig-designer';
-import { api, getDraft, library, publishVersion, putDraft } from '$lib/api.ts';
+import { api, getDraft, library, putDraft } from '$lib/api.ts';
+import { publishItem } from '$lib/editor/publish-tree.ts';
 import type { EditTarget } from '$lib/editor/edit-key.ts';
-import { NO_RIG_LISTS, bundleRequest, coverageRequest, createRigStore, moduleIdsOf, rigLists, templateRequest, type CatalogEntryLike, type RigLists, type RigResult } from '$lib/editor/rig-assign.ts';
+import { Autosaver } from '$lib/editor/autosaver.ts';
+import { m } from '$lib/paraglide/messages.js';
+import { toast } from '$lib/toasts.ts';
+import { NO_RIG_LISTS, bundleRequest, coverageRequest, createRigStore, moduleIdsOf, rigKey, rigLists, templateRequest, type CatalogEntryLike, type RigLists, type RigResult } from '$lib/editor/rig-assign.ts';
 
 /** the core's rig rules (shared/live-deck `assign`): JSON in and out, a throw carries the core's words */
 export interface RigRules {
@@ -35,8 +39,15 @@ export class RigSession {
 	/** the deck half's engine, once it runs */
 	host: PlayHost | null = null;
 	private saved = $state('null');
+	private lastSave: RigResult = { ok: true };
+	private readonly saver = new Autosaver(async () => {
+		if (!this.dirty) return true;
+		this.lastSave = await this.save();
+		toast(this.lastSave.ok ? `${m['creator.saved']()} · ${this.subject}` : this.lastSave.message, { type: this.lastSave.ok ? 'success' : 'error', kind: 'save' });
+		return this.lastSave.ok;
+	});
 	private characters: { id: string; personas?: { id: string }[] }[] = [];
-	private readonly store = createRigStore({ getDraft, putDraft, publishVersion });
+	private readonly store = createRigStore({ getDraft, putDraft });
 
 	constructor(
 		readonly subject: string,
@@ -114,9 +125,17 @@ export class RigSession {
 		await this.hear();
 	}
 
+	/** an edit: heard at once, saved as a draft a moment after the last one (the creator's autosave) */
 	change(next: RigDoc): void {
 		this.rig = next;
 		void this.hear();
+		this.saver.schedule();
+	}
+
+	/** saves what waits now, one save at a time (autosaver.ts); posts a Saves line */
+	async flush(): Promise<RigResult> {
+		const ok = await this.saver.flush();
+		return ok ? { ok: true } : this.lastSave;
 	}
 
 	create(): void {
@@ -126,20 +145,24 @@ export class RigSession {
 	async save(): Promise<RigResult> {
 		if (!this.rig || this.busy) return { ok: true };
 		this.busy = true;
-		const r = await this.store.save(this.subject, $state.snapshot(this.rig));
+		const draft = $state.snapshot(this.rig);
+		const r = await this.store.save(this.subject, draft);
 		this.busy = false;
 		if (!r.ok) return r;
-		this.saved = JSON.stringify(this.rig);
+		this.saved = JSON.stringify(draft);
 		await this.loadLists();
 		return r;
 	}
 
-	async publish(): Promise<RigResult> {
+	/** the one Publish (publish-tree.ts): the rig with the drafts it plays, the checklist, the Log's Publishes lines */
+	async publish(): Promise<void> {
 		this.busy = true;
-		const r = await this.store.publish(this.subject);
-		this.busy = false;
-		if (r.ok) await this.loadLists();
-		return r;
+		try {
+			const result = await publishItem(rigKey(this.subject));
+			if (result?.published.length) await this.loadLists();
+		} finally {
+			this.busy = false;
+		}
 	}
 
 	/** the first files of a new policy `module:<id>` for this rig, written by the core from its tracks (throws its words) */

@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { publishTree } from '$lib/editor/publish-tree.ts';
 	import { publishLabel } from '$lib/editor/reviews.svelte.ts';
 	import { onMount } from 'svelte';
-	import { ActionBar, CloseIcon, Icon, PhoneBar, confirmDialog, shellDock, useDock, type PhoneBarItem } from '@scutoons/ui';
+	import { CloseIcon, Icon, confirmDialog } from '@scutoons/ui';
 	import SourceMark from '$lib/components/text/source-mark.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -15,26 +14,17 @@
 	import { entities, Language, NEUTRAL_LOCALE, parseEntityKey, previewText, Status, toonLanguages, withToonLanguages } from '@scutoons/content';
 	import type { SequenceItem, ToonLanguages } from '@scutoons/content';
 	import { fileLabel, fileLabels } from '$lib/labels.ts';
-	import FileStatus from '$lib/components/status/file-status.svelte';
 	import ChapterBadges from '$lib/components/status/chapter-badges.svelte';
-	import { flowWidth, getCreatorNav, usePageNav } from '$lib/nav.svelte.ts';
-	import FlowDock from '$lib/components/flow/flow-dock.svelte';
+	import { getCreatorNav } from '$lib/nav.svelte.ts';
+	import { usePageDoc, useTabs } from '$lib/shell/shell.svelte.ts';
+	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
+	import FlowTab from '$lib/components/flow/flow-tab.svelte';
 	import { listLanguage, otherTexts } from '$lib/editor/text-language.svelte.ts';
 
 	const toonId = $derived(page.params.toonId as string);
 	const nav = getCreatorNav();
-	// the toon's Flow (owner 2026-10-06): a round button in the top bar like the chapter's; `?flow=1` opens it, and so
-	// does a Flow the last page docked (the same panel goes on with this toon – UI-CONCEPTS E.3 b)
-	let flowOpen = $state(page.url.searchParams.get('flow') === '1' || shellDock.has('flow'));
-	// docked on the right like the chapter's Flow: the page makes room for it (left of Ask, drags wider); mounted by the
-	// shell (`kind: 'flow'`), the next page's Flow takes it over
-	const flowSize = flowWidth();
-	const flowProps = () => ({ input: { level: 'toon' as const, toon: toonId }, onclose: () => (flowOpen = false) });
-	useDock(() =>
-		flowOpen ? { kind: 'flow', content: { component: FlowDock, props: flowProps }, size: flowSize, title: m['creator.flow'](), icon: 'git-merge', close: () => (flowOpen = false) } : null
-	);
-	// the toon's settings are its Settings tab (CREATOR-NAV.md §2a – the toon pill went); the big title row stays gone
-	usePageNav({ actions: flowToggle });
+	// the toon's Flow is a tab; Publish the bar's Publish menu
+	useTabs(() => ({ flow: flowTab }));
 	/** the toon's display name in the UI language (never the id as a title) */
 	const toonName = $derived(nav.toonName(toonId));
 
@@ -55,8 +45,6 @@
 	let message = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	let addLanguage = $state<string>('');
-	/** chapter docs saved on this page because their status follows the season (published with the season) */
-	let followersSaved = $state<ContentDoc[]>([]);
 
 	/** the edited (maybe unsaved) languages */
 	const edited = $derived<ToonLanguages | null>(index && !index.loading ? toonLanguages(index.data[NEUTRAL_LOCALE]) : null);
@@ -86,7 +74,6 @@
 			? sequence.filter((item) => chapters[item.number] && !chapters[item.number].loading && chapterSyncChanges(chapters[item.number]).length).map((item) => chapters[item.number])
 			: []
 	);
-	const anyDirty = $derived(pageDocs.some((d) => d.dirty) || followers.length > 0);
 
 	async function load() {
 		const doc = toonIndexDoc(toonId);
@@ -226,6 +213,8 @@
 		}
 		busy = true;
 		try {
+			// what waits is saved first: the season is saved below
+			if (!(await session.flush())) return;
 			const chapter = toonDoc(entities.chapter(toonId, number), langs);
 			chapter.create(() => newChapterDoc(number, langs!.languages, author));
 			season.edit((file) => {
@@ -243,63 +232,28 @@
 		}
 	}
 
-	/** Drops what a language-neutral chapter no longer stores and saves those chapters as drafts; returns them. */
-	async function saveFollowers(): Promise<ContentDoc[]> {
-		const changed: ContentDoc[] = [];
-		for (const item of sequence) {
-			const doc = chapters[item.number];
-			if (!doc || doc.loading || !season) continue;
-			if (syncChapter(doc) && doc.dirty) {
-				await doc.save('status from the season');
-				changed.push(doc);
-			}
+	// ── Autosave / publish: the toon's index entry (languages), the season, and the chapters whose fields follow it ──
+	/** the languages changed with this save: the files are edited in the new ones afterwards */
+	let reloadAfter = false;
+	/** chapters a language-neutral chapter's sync changed: saved along (published with the season) */
+	let synced: ContentDoc[] = [];
+	const session = new DocSession({
+		docs: () => pageDocs,
+		companions: () => synced,
+		beforeSave: () => {
+			reloadAfter = languagesChanged;
+			synced = followers.filter((doc) => syncChapter(doc) && doc.dirty);
+		},
+		afterSave: () => {
+			if (reloadAfter && index) void loadFiles(toonLanguages(index.data[NEUTRAL_LOCALE]));
+			reloadAfter = false;
 		}
-		return changed;
-	}
+	});
+	useAutosave(session);
+	// Publish on the toon page: everything of the toon with a draft as a list to tick (publish-tree.ts)
+	const publishAll = () => session.publishTree({ kind: 'toon', toon: toonId }, m['creator.publish_tree_title']({ name: toonName }));
 
-	// ── Save / publish: the toon's index entry (languages), the season ──────────────────────────────────
-	async function saveAll(): Promise<boolean> {
-		busy = true;
-		error = null;
-		try {
-			const reload = languagesChanged;
-			for (const doc of pageDocs) if (doc.dirty) await doc.save();
-			followersSaved = [...followersSaved, ...(await saveFollowers()).filter((d) => !followersSaved.includes(d))];
-			// changed languages: the files are edited in the new ones from now on
-			if (reload && index) await loadFiles(toonLanguages(index.data[NEUTRAL_LOCALE]));
-			return true;
-		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
-			return false;
-		} finally {
-			busy = false;
-		}
-	}
-
-	// Publish on the toon page: everything of the toon with a draft as a list to tick (BACKLOG 10.60, publish-tree.ts) –
-	// the page's own files saved first; what went live reloads
-	async function publishAll() {
-		if (anyDirty && !(await saveAll())) return;
-		busy = true;
-		try {
-			const result = await publishTree({ kind: 'toon', toon: toonId }, m['creator.publish_tree_title']({ name: toonName }));
-			if (!result) return;
-			const live = new Set(result.published);
-			for (const doc of [...pageDocs, ...followersSaved]) if (doc.stored.some((l) => live.has(doc.key(l)))) await doc.load();
-			followersSaved = [];
-			message = result.message;
-		} catch (e) {
-			error = e instanceof Error ? e.message : String(e);
-		} finally {
-			busy = false;
-		}
-	}
-
-	// the bar (UI-CONCEPTS E.10, the editors' one bar – every width since 2026-10-12): Save · Publish; New chapter is the list's last row
-	const phoneItems = $derived<PhoneBarItem[]>([
-		{ id: 'save', icon: 'save', label: m['creator.save_short'](), primary: anyDirty, badge: anyDirty ? '•' : undefined, disabled: busy || !anyDirty, run: saveAll, testid: 'save-draft' },
-		{ id: 'publish', icon: 'upload-cloud', label: m['creator.publish'](), disabled: busy, run: publishAll, testid: 'publish' }
-	]);
+	usePageDoc(() => ({ saving: busy || session.anySaving, unpublished: pageDocs.some((d) => d.unpublished.length > 0), publish: publishMenu }));
 </script>
 
 <div class="creator-page">
@@ -327,7 +281,6 @@
 							>
 						</h2>
 					</div>
-					<FileStatus doc={season} />
 				</div>
 
 				<ol class="chapter-list" aria-label={m['creator.chapters']()} data-testid="chapter-list">
@@ -347,7 +300,7 @@
 							<ChapterBadges {season} number={item.number} {doc} />
 						</li>
 					{/each}
-					<!-- the list's add row (like the map's "+ Layer"): the bar keeps Save · Publish -->
+					<!-- the list's add row (like the map's "+ Layer") -->
 					<li class="chapter-row add-row">
 						<button type="button" class="ghost add" onclick={createChapter} disabled={busy || !season || season.loading || languagesChanged} data-testid="new-chapter"><Icon name="plus" /> {m['creator.new_chapter']()}</button>
 					</li>
@@ -379,32 +332,36 @@
 							</li>
 						{/if}
 					</ul>
-					<FileStatus doc={index} />
-					{#if languagesChanged}<p class="hint warn">{m['creator.languages_unsaved']()}</p>{/if}
 				</section>
 			{/if}
 			{#if message}<p class="hint">{message}</p>{/if}
 			{#if error}<p class="error">{error}</p>{/if}
 		</section>
 	</main>
-	<!-- Bottom action bar: back to the toons · new chapter · save / publish (languages, season) -->
-	<ActionBar label={m['creator.page_actions']()} moreLabel={m['creator.more']()}>
-		{#snippet phone()}
-			<PhoneBar items={phoneItems} label={m['creator.bar_actions']()} backLabel={m['creator.bar_back']()} />
-		{/snippet}
-	</ActionBar>
 </div>
-{#snippet flowToggle()}
-	<button type="button" class="sc-round" aria-pressed={flowOpen} title={m['creator.flow_toon_open']()} aria-label={m['creator.flow_toon_open']()} onclick={() => (flowOpen = !flowOpen)} data-testid="flow-toggle"><Icon name="git-merge" /></button>
+{#snippet flowTab()}
+	<FlowTab input={{ level: 'toon', toon: toonId }} />
+{/snippet}
+{#snippet publishMenu()}
+	<div class="publish-menu">
+		<button type="button" disabled={busy} onclick={publishAll} data-testid="publish"><Icon name="upload-cloud" />{m['creator.publish']()}</button>
+	</div>
 {/snippet}
 
 <style>
+	.publish-menu {
+		display: flex;
+		gap: var(--space-05);
+		padding: var(--space-05);
+	}
 	.browser {
+		box-sizing: border-box;
+		margin: 0 auto;
 		padding: 1.5rem 1rem;
-		max-width: 81rem;
+		max-width: 60rem;
 	}
 	.season-missing {
-		border: 2px dashed var(--border-muted);
+		border: 2px dashed var(--tool-line);
 		padding: 1rem;
 		margin: 1rem 0;
 	}
@@ -420,7 +377,7 @@
 		list-style: none;
 		margin: 0;
 		padding: 0;
-		border-top: var(--border-width-regular) solid var(--ink);
+		border-top: var(--border-width-regular) solid var(--tool-text);
 	}
 	.chapter-row {
 		position: relative;
@@ -429,19 +386,19 @@
 		gap: var(--space-1);
 		min-height: var(--control-height);
 		padding: var(--space-05) 0;
-		border-bottom: var(--border-width-hairline) solid var(--ink);
+		border-bottom: var(--border-width-hairline) solid var(--tool-text);
 	}
 	/* the chapter's number = its URL and release order (owner 2026-10-03): in ink, not muted */
 	.chapter-row .num {
 		flex: none;
 		min-width: 2.5em;
-		color: var(--ink);
+		color: var(--tool-text);
 		font-variant-numeric: tabular-nums;
 	}
 	.row-link {
 		flex: 1;
 		min-width: 0;
-		color: var(--ink);
+		color: var(--tool-text);
 		text-decoration: none;
 		overflow-wrap: anywhere;
 	}
@@ -453,16 +410,16 @@
 	}
 	/* no title in the chosen language: the source's, muted */
 	.row-link.fallback {
-		color: var(--text-muted);
+		color: var(--tool-muted);
 	}
 	.chapter-row:hover .row-link {
 		text-decoration: underline;
 	}
 	.error {
-		color: var(--error);
+		color: var(--tool-stop);
 	}
 	.season-title a {
-		color: var(--ink);
+		color: var(--tool-text);
 		text-decoration: none;
 	}
 	.season-title a:hover {
@@ -496,10 +453,5 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-	}
-	.warn {
-		color: var(--ink);
-		border-left: 2px solid var(--primary-cyan);
-		padding-left: 0.5rem;
 	}
 </style>

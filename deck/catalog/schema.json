@@ -41,6 +41,25 @@
       ],
       "type": "string"
     },
+    "Attached": {
+      "additionalProperties": false,
+      "description": "A rig carried at a spot of this rig's body.",
+      "properties": {
+        "rig": {
+          "description": "the rig: `rig:<subject>` (`rig:item.takeyari-exhaust`)",
+          "type": "string"
+        },
+        "spot": {
+          "description": "the spot of this rig's body it rides (`exhaust_left`: the model's `spot_exhaust_left`)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rig",
+        "spot"
+      ],
+      "type": "object"
+    },
     "Background": {
       "additionalProperties": false,
       "description": "One of a colour, an image or a video.",
@@ -69,6 +88,28 @@
       },
       "type": "object"
     },
+    "Body": {
+      "additionalProperties": false,
+      "description": "What a rig looks like on a stage: its own model.",
+      "properties": {
+        "height": {
+          "description": "how tall it stands, metres; none = its kind's card height",
+          "format": "float",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "model": {
+          "description": "the model: a `.glb` by its CDN path from the root (`characters/takeyari-drum/takeyari-drum-regular.glb`)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model"
+      ],
+      "type": "object"
+    },
     "Bundle": {
       "additionalProperties": false,
       "properties": {
@@ -95,6 +136,13 @@
         },
         "rig": {
           "$ref": "#/$defs/Rig"
+        },
+        "rig_preset": {
+          "description": "the rig's presets (`rig-preset:<id>` documents): what a scene's holder may play it on",
+          "items": {
+            "$ref": "#/$defs/RigPreset"
+          },
+          "type": "array"
         }
       },
       "required": [
@@ -275,6 +323,13 @@
           "$ref": "#/$defs/Scope",
           "default": "graph"
         },
+        "sections": {
+          "description": "modules only: its parameters' pages in order (area by area); none = they group by their names' prefixes",
+          "items": {
+            "$ref": "#/$defs/Section"
+          },
+          "type": "array"
+        },
         "slot": {
           "description": "modules only: the entity's slot it is built for (`camera.motion`, slot.rs); none = a rig's track module",
           "type": [
@@ -296,6 +351,70 @@
       },
       "required": [
         "name"
+      ],
+      "type": "object"
+    },
+    "DevicePreset": {
+      "additionalProperties": false,
+      "description": "A device preset: the catalog document `device-preset:<id>` and an entry of the factory file.",
+      "properties": {
+        "buffer": {
+          "description": "frames per device period; none = the device's default",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "device": {
+          "description": "deck.toml's `audio_device`: a part of the device's name; none = the device the preset is recommended for",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "factory": {
+          "description": "one of the presets every deck ships with: read-only, only the factory file sets it",
+          "type": "boolean"
+        },
+        "hardware": {
+          "$ref": "#/$defs/Hardware"
+        },
+        "host": {
+          "description": "deck.toml's `audio_host` (default · asio · wasapi); none = the platform's default",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "`[a-z0-9][a-z0-9_.-]{0,63}`; a factory preset's is `<hardware>.<driver>` ('rme-ucx2.asio')",
+          "type": "string"
+        },
+        "name": {
+          "description": "what a person reads ('RME Fireface UCX II · ASIO')",
+          "type": "string"
+        },
+        "origin": {
+          "description": "the preset this one was derived from",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "outlets": {
+          "description": "the outlet groups on the device's channels (deck.toml's `[[audio_outlet]]`)",
+          "items": {
+            "$ref": "#/$defs/OutletMap"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "hardware"
       ],
       "type": "object"
     },
@@ -367,6 +486,46 @@
       "required": [
         "name"
       ],
+      "type": "object"
+    },
+    "Hardware": {
+      "additionalProperties": false,
+      "description": "The hardware a preset is for: everything it names must hold for a device, and it names at least one thing.",
+      "properties": {
+        "channels": {
+          "description": "the output channels the driver reports",
+          "format": "uint",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "driver": {
+          "description": "the driver layer that lists it, lowercase: asio · wasapi · pipewire · alsa · coreaudio",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "names": {
+          "description": "parts of the device's name, any case: one of them is in its name or description ('Fireface')",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "usb": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Usb"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
       "type": "object"
     },
     "Instrument": {
@@ -559,6 +718,27 @@
       ],
       "type": "object"
     },
+    "OutletMap": {
+      "description": "The device channels an outlet group plays on, counted from 1, in the group's channel order.",
+      "properties": {
+        "channels": {
+          "items": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "group",
+        "channels"
+      ],
+      "type": "object"
+    },
     "ParamDesc": {
       "properties": {
         "choices": {
@@ -600,6 +780,20 @@
         "port": {
           "description": "the value is also an input port of this name (a control input is both)",
           "type": "boolean"
+        },
+        "section": {
+          "description": "the page it sits on (`SRC/OSC 1`, one of the descriptor's `sections`); empty = none",
+          "type": "string"
+        },
+        "slot": {
+          "description": "its knob on that page: 0 … 7, two rows of four (twin pages put one idea on one knob)",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "unit": {
           "description": "Hz, s, dB, ratio, px …",
@@ -645,7 +839,7 @@
     "PortDesc": {
       "properties": {
         "capacity": {
-          "description": "event ports: records per block (1 … `MAX_EVENT_CAPACITY`)",
+          "description": "event ports: records per block (1 … `MAX_EVENT_CAPACITY`); an instance table: the instances it holds (1 …\n`MAX_INSTANCE_CAPACITY`)",
           "format": "uint16",
           "maximum": 65535,
           "minimum": 0,
@@ -735,6 +929,11 @@
         {
           "const": "event",
           "description": "events out (deck-events' model): a module's notes and triggers, not a graph cable",
+          "type": "string"
+        },
+        {
+          "const": "instances",
+          "description": "a control module's instance table (shapes placed, turned, scaled, coloured) the space draws – an output, not a\ngraph cable (deck-module `instances`)",
           "type": "string"
         }
       ]
@@ -828,6 +1027,13 @@
       "additionalProperties": false,
       "description": "A character's (or object's) set of tracks.",
       "properties": {
+        "attach": {
+          "description": "the rigs carried at spots of its body (body.rs), each a body part of its own",
+          "items": {
+            "$ref": "#/$defs/Attached"
+          },
+          "type": "array"
+        },
         "background": {
           "anyOf": [
             {
@@ -839,12 +1045,37 @@
           ],
           "description": "the stage's background while it plays, over its modules' and under a scene's or a show's"
         },
+        "body": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Body"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "its 3D body: the model the stage draws where it stands (body.rs); none = its being"
+        },
+        "extends": {
+          "description": "the core rig it extends (`character.default`): that rig's tracks and routes play under this one's own (extend.rs)",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "moods": {
           "additionalProperties": {
             "$ref": "#/$defs/Variant"
           },
           "description": "mood (the `moods` registry's ids) → overrides (applied after the persona's)",
           "type": "object"
+        },
+        "off": {
+          "description": "the extended rig's tracks turned off – not compiled at all, so they cost nothing (the built-in voice: `[\"voice\"]`)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "personas": {
           "additionalProperties": {
@@ -922,6 +1153,47 @@
       "required": [
         "subject",
         "track"
+      ],
+      "type": "object"
+    },
+    "RigPreset": {
+      "additionalProperties": false,
+      "properties": {
+        "factory": {
+          "description": "read-only: saving it makes a derived preset",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "`[a-z0-9][a-z0-9_.-]{0,63}`; a saved one's is `<rig subject>.<slug of its name>`",
+          "type": "string"
+        },
+        "name": {
+          "description": "what a person reads (\"soft\")",
+          "type": "string"
+        },
+        "origin": {
+          "description": "the preset this one was derived from",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rig": {
+          "description": "the rig it is for: its subject (`character.catpope`)",
+          "type": "string"
+        },
+        "values": {
+          "additionalProperties": {
+            "format": "float",
+            "type": "number"
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "rig",
+        "name"
       ],
       "type": "object"
     },
@@ -1026,6 +1298,22 @@
       ],
       "type": "string"
     },
+    "Section": {
+      "description": "A named page of a module's parameters, the Analog Four's way: an area (one button, `SRC`) and one of its pages\n(`OSC 1`; pressed again, the next). Descriptor metadata only: the parameters' order and the module's layout stay.",
+      "properties": {
+        "area": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "area",
+        "page"
+      ],
+      "type": "object"
+    },
     "Track": {
       "additionalProperties": false,
       "description": "One track: an instrument, its default preset, its mixer strip.",
@@ -1056,11 +1344,41 @@
             "string",
             "null"
           ]
+        },
+        "takes": {
+          "description": "the extended rig's track this one takes over: that one is off, this one plays in its place",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
         "id",
         "instrument"
+      ],
+      "type": "object"
+    },
+    "Usb": {
+      "additionalProperties": false,
+      "description": "A USB device's ids, where the OS reports them.",
+      "properties": {
+        "product": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "vendor": {
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "vendor",
+        "product"
       ],
       "type": "object"
     },

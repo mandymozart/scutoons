@@ -15,18 +15,24 @@
 //! deck-space (#198): the same code on the deck (deck-native) and in the browser (deck/space-web). What is native stays
 //! behind the feature `native` (the set's loader thread and file, the portraits') or in deck-native (the relay link, a
 //! `Wire`); a host without threads hands a set in with `set_arrived`.
+pub mod anatomy;
+pub mod animation;
 pub mod backdrop;
 pub mod being;
 pub mod camera;
 pub mod decks;
 pub mod dop;
+pub mod drawn;
 pub mod feel;
+pub mod figure;
+pub mod focus;
 pub mod glb;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub mod label;
 pub mod layers;
 pub mod meshopt;
+pub mod model_facts;
 pub mod motion;
 pub mod pick;
 pub mod place;
@@ -34,6 +40,8 @@ pub mod portrait;
 pub mod post;
 #[cfg(feature = "gpu")]
 pub mod post_gpu;
+pub mod sing;
+pub mod spots;
 pub mod stream;
 pub mod sync;
 pub mod values;
@@ -44,7 +52,7 @@ use crate::graph::Graph;
 use crate::params;
 use crate::tempo;
 use anyhow::Result;
-use crate::cast::{self, Form, Who};
+use crate::cast::{self, Drawing, Form, Who};
 use being::{Being, Hit, Look, Sphere, TubeVertex};
 use label::Label;
 use camera::{Orbit, Shot};
@@ -97,6 +105,8 @@ const FRAME_MARGIN: f32 = 0.08;
 
 /// where the being floats when the set has no such spot (or there is no set)
 const FALLBACK_ANCHOR: Vec3 = Vec3::new(0.0, 1.4, 0.0);
+/// #816: knobs a node of the scene's own graph shows at most when the scene names none
+const SCENE_KNOBS: usize = 4;
 /// the glow's light in the room (#204): reach (m) and strength by default, and how many beings light it at most
 pub const GLOW_RANGE: f32 = 7.0;
 pub const GLOW_LIGHT: f32 = 1.0;
@@ -150,12 +160,32 @@ pub struct Cast {
     /// #495: who stands there, and as what (cast.rs `form`: the stage's 3D and who it is)
     pub who: Who,
     pub form: Form,
+    /// the form its holder chose (its look node's `form`); none = its look's
+    pub chosen: Option<Form>,
+    /// the form its character's look takes (scene-content's `form`, `set_looks`); none = the stage's
+    pub look: Option<Form>,
     /// where its feet are: the spot on the set's floor (the being floats `lift` above it)
     pub feet: Vec3,
     /// its card's pictures: a character's full view per mood of its being, an item's one picture
     pub pictures: Vec<usize>,
     /// where its motion module puts it this frame (none: its spot)
     pub moved: Option<motion::Pose>,
+    /// the character whose 3D model draws it (scene-content names one: `set_looks`); none = its being
+    pub model: Option<String>,
+    /// a placed rig: it stands there itself, in 3D (its look node's `rig`)
+    pub placed: bool,
+    /// its rig's body: the model by CDN path that draws it in 3D, over its character's (its look node's `body`)
+    pub body: Option<String>,
+    /// its body's height in metres; none = its kind's card height
+    pub height: Option<f32>,
+    /// its figure's slot (figure.rs), asked for once it stands as its look
+    pub figure: Option<usize>,
+    /// #817: the clip its figure plays, by name – its holder's `clip`, else its character's idle clip (`set_looks`)
+    pub clip: Option<String>,
+    /// its holder's `clip` (the look node's)
+    held_clip: Option<String>,
+    /// `clip` as its figure's clip, once the figure is here (`Figure::choose`); None = not chosen yet
+    played: Option<Option<usize>>,
 }
 
 /// One card on the stage this frame (#495): an upright picture with its feet on its spot, turned to the eye around the
@@ -182,7 +212,9 @@ const CARD_HOP: f32 = 0.15;
 impl Cast {
     /// the cast of `graph`: a being per `look` node – the node's look (its `being` table), its body the nodes of its rig
     /// (the ids under its prefix, `<prefix>look`), its core the look node; empty = the scene's one being is the space's
-    pub fn of(graph: &Graph, portraits: &mut Portraits) -> Vec<Cast> {
+    /// each node's holder: the index of the `look` node whose rig it is part of (the ids under its prefix,
+    /// `<prefix>look`), none = the scene's own (its FX, buses, chains – drawn by the scene's being, #816)
+    pub fn owners(graph: &Graph) -> Vec<Option<usize>> {
         let looks: Vec<(usize, &str)> = graph
             .nodes
             .iter()
@@ -191,10 +223,18 @@ impl Cast {
             .map(|(i, n)| (i, n.id.strip_suffix(crate::scene::look_id("").as_str()).unwrap_or_default()))
             .collect();
         // a node is the being's whose prefix is the longest that names it (holders `a` and `a_b`: `a_b_voice` is a_b's)
-        let owner = |k: usize| looks.iter().filter(|(_, p)| !p.is_empty() && graph.nodes[k].id.starts_with(p)).max_by_key(|(_, p)| p.len()).map(|(i, _)| *i);
+        (0..graph.nodes.len())
+            .map(|k| looks.iter().filter(|(_, p)| !p.is_empty() && graph.nodes[k].id.starts_with(p)).max_by_key(|(_, p)| p.len()).map(|(i, _)| *i))
+            .collect()
+    }
+
+    pub fn of(graph: &Graph, portraits: &mut Portraits) -> Vec<Cast> {
+        let owners = Cast::owners(graph);
+        let owner = |k: usize| owners[k];
+        let looks: Vec<usize> = graph.nodes.iter().enumerate().filter(|(_, n)| n.kind == crate::graph::Kind::Look).map(|(i, _)| i).collect();
         looks
             .iter()
-            .map(|&(i, _)| {
+            .map(|&i| {
                 let n = &graph.nodes[i];
                 let look: Look = n.params.get("being").and_then(|v| v.clone().try_into().ok()).unwrap_or_default();
                 let mut being = Being::part(graph, &look, Some(i), &|k| owner(k) == Some(i));
@@ -205,12 +245,18 @@ impl Cast {
                 };
                 // #495: who it is (a look node of #492 without `who` is its character's)
                 let who = n.str("who").and_then(Who::parse).unwrap_or_else(|| Who::Character(look.character.clone()));
+                // a placed rig is never a card: no picture to ask for
+                let placed = n.str("rig").is_some();
                 let pictures = match &who {
+                    _ if placed => Vec::new(),
                     Who::Character(c) => portraits.request_view(c, cast::CARD_VIEW, &being.moods),
                     Who::Item(id) => vec![portraits.picture(cast::Picture::item(id))],
                 };
                 let (holder, spot) = (n.str("holder").unwrap_or_default().to_string(), n.str("spot").map(String::from));
-                Cast { being, holder, spot, at, who, form: Form::Card, feet: Vec3::ZERO, pictures, moved: None }
+                let chosen = n.str("form").and_then(Form::parse);
+                let held_clip = n.str("clip").map(String::from);
+                let (body, height) = (n.str("body").map(String::from), n.params.get("height").and_then(|v| v.as_float()).map(|h| h as f32));
+                Cast { being, holder, spot, at, who, form: Form::Card, chosen, look: None, feet: Vec3::ZERO, pictures, moved: None, model: None, placed, body, height, figure: None, clip: held_clip.clone(), held_clip, played: None }
             })
             .collect()
     }
@@ -275,7 +321,13 @@ pub struct Space {
     graph: Graph,
     /// the heads' sprites
     pub portraits: Portraits,
+    /// the cast's own 3D models (manual until a deck gives it a loader)
+    pub figures: figure::Figures,
+    /// scene-content's answer the cast was last drawn by (`set_looks`)
+    looks: Option<crate::push::Content>,
     pub join: Join,
+    /// the outlet (column) this deck plays for: an address filtered to a column's group reaches the link by it
+    pub column: Option<String>,
     /// a deck: what it streams of its being
     stream: Option<stream::Stream>,
     /// the session's relay link (deck-native's link.rs)
@@ -304,11 +356,25 @@ pub struct Space {
     /// the scene's primary camera playing: its shots and moves
     pub dop: dop::Dop,
     /// a camera word for a scene not (yet) on this stage: tried once more when the next scene's camera arrives
-    camera_pending: Option<(String, String)>,
+    camera_pending: Option<(String, String, Option<f64>)>,
     /// the modules on the camera's and the members' slots
     pub motions: motion::Motions,
     /// when the scene's row started (s, beat): what a motion module counts its row time from
     row_from: Option<(f32, f64)>,
+    /// the scene camera's focus this frame: metres from the eye
+    pub focus: f32,
+    /// the subjects whose rigs read the focus's outlets (`camera:focus`, `camera:distance`)
+    focus_outlets: Vec<focus::Outlet>,
+    /// the subjects whose rigs read `trigger:sing` (sing.rs): what opens them
+    triggers: Vec<sing::Trigger>,
+    /// a phone holds this deck's camera: the picture follows it (live_cameras.rs `Follow`), the deck's own view put
+    /// aside, not changed – it returns when the phone lets go
+    pub held: Option<crate::live_cameras::Follow>,
+    /// the live camera it follows (its id: this scene's primary camera or one of its shots); a move played over it
+    held_by: Option<String>,
+    held_moved: bool,
+    /// the modules' instance tables (drawn.rs)
+    drawn: drawn::Drawn,
 }
 
 /// Called on the loader thread with a set's file before it is read: the sync (sync.rs) returns once that file is
@@ -360,6 +426,25 @@ fn load_set(path: PathBuf, _max: u32, _hide: Vec<String>, _gate: Option<Gate>) -
 }
 
 impl Space {
+    /// #816: on a stage of holders the scene's being is the scene's own graph – every node no holder's rig owns (its FX,
+    /// buses, chains), with its hoses, points and knobs; the holders' beings are their rigs'. None of its own: bodiless.
+    fn scene_part(graph: &Graph, look: &Look) -> Being {
+        let owners = Cast::owners(graph);
+        // at most SCENE_KNOBS knobs a node unless the scene names its own (`[being] expose`): a synth's ninety parameters
+        // as knobs flooded the stage (the X1 at 14 fps, its main thread at 99 %)
+        let mut look = look.clone();
+        if look.expose.is_empty() {
+            look.expose = graph
+                .nodes
+                .iter()
+                .enumerate()
+                .filter(|(k, _)| owners[*k].is_none())
+                .flat_map(|(_, n)| n.kind.inputs().iter().filter(|i| i.ty == crate::graph::PortType::Control).take(SCENE_KNOBS).map(move |i| format!("{}.{}", n.id, i.name)))
+                .collect();
+        }
+        Being::part(graph, &look, graph.first(crate::graph::Kind::Space), &|k| owners[k].is_none())
+    }
+
     /// The space node `node` of `graph`: its being from the graph + `look`, its set's 3D loading on a thread of its own
     /// (from `sets`, the `--sets` folder), its head's sprites from `portraits`.
     pub fn new(graph: &Graph, node: usize, look: &Look, sets: &Path, portraits: Portraits) -> Space {
@@ -370,7 +455,7 @@ impl Space {
     pub fn with_gate(graph: &Graph, node: usize, look: &Look, sets: &Path, mut portraits: Portraits, gate: Option<Gate>) -> Space {
         let n = &graph.nodes[node];
         let cast = Cast::of(graph, &mut portraits);
-        let mut being = if cast.is_empty() { Being::new(graph, look) } else { Being::part(graph, look, None, &|_| false) };
+        let mut being = if cast.is_empty() { Being::new(graph, look) } else { Space::scene_part(graph, look) };
         being.head.sprites = portraits.request(&look.character, &being.moods);
         for p in &being.feel.problems {
             tracing::warn!("being: {p} – left out");
@@ -431,7 +516,10 @@ impl Space {
             notice: None,
             graph: graph.clone(),
             portraits,
+            figures: figure::Figures::manual(),
+            looks: None,
             join,
+            column: None,
             stream: None,
             link: None,
             note: String::new(),
@@ -451,6 +539,13 @@ impl Space {
             camera_pending: None,
             motions: motion::Motions::default(),
             row_from: None,
+            focus: 0.0,
+            focus_outlets: focus::outlets(graph),
+            triggers: sing::triggers(graph),
+            held: None,
+            held_by: None,
+            held_moved: false,
+            drawn: drawn::Drawn::default(),
         };
         space.place_cast();
         space
@@ -481,6 +576,87 @@ impl Space {
     /// an editor's attachments changed: those still attached run on as they were, the row's time too
     pub fn edit_motions(&mut self, list: Vec<(motion::Target, deck_catalog::slot::Attach)>) {
         self.motions.set(list);
+    }
+
+    /// a phone's pose for the camera it holds (relay.rs `Out::HandPose` of the camera's holder): the first one takes
+    /// the camera over from the view the deck has now; false: late or malformed
+    pub fn held_pose(&mut self, t: f64, p: &[f64], q: &[f64]) -> bool {
+        let eye = self.camera.eye();
+        let deck = (eye, crate::live_cameras::look_rotation(eye, self.camera.aim()));
+        self.held.get_or_insert_with(Default::default).pose(t, p, q, deck)
+    }
+
+    /// A camera of the session's phones (relay.rs `In::Held`): one of this scene's – its primary camera, or a shot, whose
+    /// first pose starts from that shot's view – is followed while a phone holds it; one at a time, the first held. Another
+    /// phone taking it goes on from the view held now; free again, the deck's own camera returns.
+    pub fn held(&mut self, h: crate::live_cameras::Held) {
+        use crate::live_cameras::{camera_of, look_rotation, Held};
+        let (Held::Holder { camera, .. } | Held::Pose { camera, .. } | Held::Recenter { camera }) = &h;
+        let (scene, shot) = camera_of(camera);
+        let mine = match &self.dop.scene {
+            Some(place) => crate::rig::address::Target::parse(scene).is_ok_and(|t| t.picks_up(place)),
+            None => crate::rig::address::Target::parse(scene).is_ok_and(|t| t.kind == "scene"),
+        };
+        let from_shot = shot.map(|s| self.dop.camera.shot(s).map(dop::View::of_shot));
+        if !mine || matches!(from_shot, Some(None)) || self.held_by.as_ref().is_some_and(|c| c != camera) {
+            return;
+        }
+        match h {
+            Held::Holder { holder: None, .. } => {
+                self.held_by = None;
+                self.held_release();
+            }
+            Held::Holder { camera, holder: Some(_) } => match self.held.as_mut() {
+                Some(f) if self.held_by.is_some() => f.handover(),
+                _ => self.held_by = Some(camera),
+            },
+            Held::Pose { camera, pose } => {
+                let anchor = match from_shot.flatten() {
+                    Some(v) => (v.eye(), look_rotation(v.eye(), v.target)),
+                    None => (self.camera.eye(), look_rotation(self.camera.eye(), self.camera.aim())),
+                };
+                self.held_by = Some(camera);
+                self.held.get_or_insert_with(Default::default).pose(pose.t, &pose.p, &pose.q, anchor);
+            }
+            Held::Recenter { .. } => self.held_recenter(),
+        }
+    }
+
+    /// the live camera this deck follows now, if a phone holds one of its scene's
+    pub fn held_camera(&self) -> Option<&str> {
+        self.held_by.as_deref()
+    }
+
+    /// the holder's Recenter: its next pose is the view now
+    pub fn held_recenter(&mut self) {
+        if let Some(f) = self.held.as_mut() {
+            f.recenter();
+        }
+    }
+
+    /// the phone let go (or the camera returned to its owner): the deck's own camera again
+    pub fn held_release(&mut self) {
+        self.held = None;
+    }
+
+    /// the held view over everything the deck's camera did this frame, with the deck's lens. A move that plays meanwhile
+    /// plays over it (LIVE-CAMERAS.md §6, [delegated]); when it ends the phone goes on from where the move ended.
+    fn follow_held(&mut self, dt: f32) {
+        let Some(f) = self.held.as_mut() else { return };
+        if self.dop.director.moving() {
+            self.held_moved = true;
+            f.step(dt);
+            return;
+        }
+        if std::mem::take(&mut self.held_moved) {
+            let eye = self.camera.eye();
+            f.rebase((eye, crate::live_cameras::look_rotation(eye, self.camera.aim())));
+        }
+        f.step(dt);
+        let (fov_y, ortho) = self.camera.over.map_or((self.camera.fov_y, self.camera.ortho), |o| (o.fov_y, o.ortho));
+        if let Some(over) = f.over(fov_y, ortho) {
+            self.camera.over = Some(over);
+        }
     }
 
     /// The motion modules this frame, on top of what the shot, the move or the spot made: the camera's while the view is
@@ -583,12 +759,86 @@ impl Space {
             let row = Vec3::X * (k as f32 - (n as f32 - 1.0) * 0.5) * CAST_SPACING;
             c.feet = spot.unwrap_or(self.being.anchor - Vec3::Y * self.lift + row) + c.at;
             c.being.anchor = c.feet + Vec3::Y * self.lift;
-            let form = cast::form(&c.who, stage_3d);
+            let form = cast::form_rigged(&c.who, stage_3d, c.chosen, c.look, cast::Rigged { placed: c.placed, body: c.body.is_some() });
             changed |= form != c.form;
             c.form = form;
+            // its rig's body draws it before its character's model
+            if form == Form::Look && c.figure.is_none() {
+                if let Some(path) = &c.body {
+                    c.figure = Some(self.figures.request_body(path));
+                } else if let Some(model) = &c.model {
+                    c.figure = Some(self.figures.request(c.who.character(), model));
+                }
+            }
         }
         if changed {
             self.generation += 1;
+        }
+    }
+
+    /// Each character member's look form from scene-content's answer (cast.rs `form`: under its holder's choice), and the
+    /// model that draws it in 3D (its own, else the default character's when it has no art – push.rs `drawn_as`).
+    pub fn set_looks(&mut self, content: &crate::push::Content) {
+        for c in &mut self.cast {
+            let character = c.who.character();
+            c.look = content.look_form(character);
+            c.model = content.model_of(character).map(String::from);
+            c.clip = c.held_clip.clone().or_else(|| content.art(character).and_then(|a| a.clip.clone()));
+            c.played = None;
+        }
+        self.looks = Some(content.clone());
+        self.place_cast();
+    }
+
+    /// #817: each member's clip by name, once its figure is here; a name the file lacks is said once, the figure plays its own
+    fn choose_clips(&mut self) {
+        for c in &mut self.cast {
+            let Some(f) = c.played.is_none().then(|| c.figure.and_then(|s| self.figures.get(s))).flatten() else { continue };
+            c.played = Some(f.choose(c.clip.as_deref()).unwrap_or_else(|why| {
+                tracing::warn!("figure of {}: {why} – it plays its own", c.holder);
+                f.clip
+            }));
+        }
+    }
+
+    /// the character whose pictures draw `character` (push.rs `drawn_as`, once scene-content answered)
+    pub fn drawn_as<'a>(&self, character: &'a str) -> &'a str {
+        self.looks.as_ref().map_or(character, |c| c.drawn_as(character))
+    }
+
+    /// what draws a member this frame (cast.rs `drawing`): a look whose model is here draws it, else its being
+    pub fn drawing(&self, c: &Cast) -> Drawing {
+        cast::drawing(c.form, c.figure.is_some_and(|s| self.figures.ready(s)))
+    }
+
+    /// how many members `write_figures` writes at most
+    pub fn figures_drawn(&self) -> usize {
+        self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model).count()
+    }
+
+    /// The members drawn as their figures this frame (into `out`, cleared first; its capacity `figures_drawn` – no
+    /// allocation): feet on the spot (a module's place over it), the card's height, facing the scene camera's eye; only
+    /// its own look's inputs move it, as they move a card – `bounce` hops it, `pulse`, `glow` and `hue` light it.
+    pub fn write_figures(&self, out: &mut Vec<figure::FigureDraw>) {
+        out.clear();
+        let shot = self.scene_camera();
+        let (sy, cy) = shot.yaw.sin_cos();
+        let (sp, cp) = shot.pitch.sin_cos();
+        let eye = shot.target + shot.distance * Vec3::new(cp * sy, sp, cp * cy);
+        for c in self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model) {
+            let Some((slot, f)) = c.figure.and_then(|s| Some((s, self.figures.get(s)?))) else { continue };
+            let at = c.moved.map_or(c.feet, |m| m.position);
+            let to_eye = eye - at;
+            let mut yaw = to_eye.x.atan2(to_eye.z);
+            let mut scale = Vec3::ONE;
+            if let Some(m) = c.moved {
+                yaw += m.rotation.y;
+                scale = m.scale;
+            }
+            let height = c.height.unwrap_or_else(|| cast::card_height(&c.who));
+            let feet = at + Vec3::Y * c.being.bounce * CARD_HOP * height;
+            // TODO(#491): the look's `mouth` opens the mouth once a model carries blend shapes
+            out.push(figure::FigureDraw { slot, clip: c.played.unwrap_or(f.clip), world: figure::placed(f, feet, yaw, height, scale), glow: c.being.glow, hue: c.being.hue, pulse: c.being.pulse });
         }
     }
 
@@ -659,6 +909,8 @@ impl Space {
     /// #517: whether the deck's playing scene listens to story events (scene_play.rs `Playing::listens`): the link asks the
     /// session for them while it does (nothing without a link, or on the conductor)
     pub fn ask_story(&mut self, on: bool) {
+        // a stage whose subjects sing on a text line hears the story too (sing.rs)
+        let on = on || self.sings();
         if let Some(l) = self.link.as_ref().filter(|_| self.join == Join::Deck && self.story != on) {
             l.story(on);
             self.story = on;
@@ -702,8 +954,12 @@ impl Space {
             }
         }
         self.portraits.poll();
+        if self.figures.poll() {
+            self.generation += 1;
+        }
+        self.choose_clips();
         #[cfg(feature = "media")]
-        self.portraits.play(f64::from(time));
+        self.portraits.play(f64::from(time) + crate::video::shown_ahead(dt));
         self.clock = time;
         self.light = ctl.input(self.node, "light", params::default(crate::graph::Kind::Space, "light"));
         self.post_knobs = post::Knobs::read(&*ctl, self.node);
@@ -720,6 +976,16 @@ impl Space {
         }
         self.camera.step(dt);
         self.move_by_modules(&dop::Clock::of(time, beat));
+        self.follow_held(dt);
+        if !directed {
+            self.focus = self.settled_focus();
+        }
+        let at = |m: Option<usize>| match m {
+            Some(i) => self.cast.get(i).map(|c| self.member_sphere(c).0),
+            None => Some(self.being.focus().0),
+        };
+        focus::push(&self.focus_outlets, self.camera.eye(), self.focus, &at, ctl);
+        sing::push(&mut self.triggers, time, ctl);
         // #209: the knobs face the camera; #224: and fold into its view close up
         self.being.eye = Some(self.camera.eye());
         self.being.frame = Some(self.camera.frame(self.view.0 / self.view.1));
@@ -814,14 +1080,21 @@ impl Space {
         let member = |hit: &dyn Fn(&Cast) -> bool| self.cast.iter().find(|c| hit(c)).map(|c| self.member_sphere(c).0);
         match Aim::parse(aim).ok()? {
             Aim::Holder(h) => member(&|c| c.holder == h),
+            Aim::Who(w) if self.cast.is_empty() => (self.alone_subject().as_deref() == Some(w.as_str())).then(|| self.being.focus().0),
             Aim::Who(w) => member(&|c| c.who.place() == w),
             Aim::Spot(n) => self.spots.iter().find(|(s, _)| *s == n).map(|(_, at)| *at + Vec3::Y * crate::scene_camera::DEFAULT_HEIGHT),
         }
     }
 
+    /// a rig played alone: its character as a subject (`character:<id>`), the space's own being
+    fn alone_subject(&self) -> Option<String> {
+        let c = &self.being.look.character;
+        (!c.is_empty()).then(|| format!("character:{c}"))
+    }
+
     /// what a shot can aim at on this stage: who fills each holder (`character:<id>`, `item:<id>`), then the set's spots
     pub fn aim_choices(&self) -> Vec<String> {
-        let who = self.cast.iter().map(|c| c.who.place());
+        let who = self.cast.iter().map(|c| c.who.place()).chain(self.alone_subject().filter(|_| self.cast.is_empty()));
         let spots = self.spots.iter().map(|(n, _)| format!("{}:{n}", crate::rig::address::SPOT));
         let mut out: Vec<String> = who.chain(spots).collect();
         out.dedup();
@@ -891,6 +1164,7 @@ impl Space {
         let shot = self.scene_camera();
         self.camera.look_through(shot);
         self.dop.viewing = dop::Viewing::Primary;
+        self.dop.focus_shot = None;
     }
 
     /// an eased glide back to the free view the camera left; a move playing stops where it is
@@ -898,6 +1172,7 @@ impl Space {
         self.dop.director.interrupt();
         self.camera.go_free();
         self.dop.viewing = dop::Viewing::Free;
+        self.dop.focus_shot = None;
     }
 
     /// what the stage looks through now
@@ -929,8 +1204,8 @@ impl Space {
             self.open_on_scene_camera();
         }
         // a camera word that came before its scene (a show row's cell picks the shot of a scene that starts with it)
-        if let Some((address, action)) = self.camera_pending.take() {
-            if let Some(Ok(said)) = self.dop.word(&address, &action) {
+        if let Some((address, action, beat)) = self.camera_pending.take() {
+            if let Some(Ok(said)) = self.dop.word_on(&address, &action, beat) {
                 tracing::info!("{address} > {said} (as the scene arrived)");
             }
         }
@@ -943,6 +1218,7 @@ impl Space {
         self.dop.current = Some(id.to_string());
         self.camera.look_through(shot_of(&v));
         self.dop.viewing = dop::Viewing::Shot(id.to_string());
+        self.dop.focus_shot = None;
     }
 
     /// where the ray through view pixel (`x`, `y`) meets the level `height` in front of the eye (a track point dragged)
@@ -952,11 +1228,44 @@ impl Space {
         (ray.dir.y.abs() > 1e-4 && t > 0.0).then(|| ray.origin + ray.dir * t)
     }
 
+    /// how far along the line from `eye` toward `dir` the ray through view pixel (`x`, `y`) passes closest (m; a focus
+    /// marker dragged)
+    pub fn along_sight(&self, x: f32, y: f32, eye: Vec3, dir: Vec3) -> Option<f32> {
+        let ray = self.camera.ray(x, y, self.view.0, self.view.1);
+        let d = dir.try_normalize()?;
+        let w = eye - ray.origin;
+        let (b, e) = (d.dot(ray.dir), ray.dir.dot(w));
+        let denom = ray.dir.length_squared() - b * b;
+        let s = (b * e - ray.dir.length_squared() * d.dot(w)) / denom;
+        (denom.abs() > 1e-6 && s > 0.0).then_some(s)
+    }
+
+    /// the subject (`character:<id>`, `item:<id>`) whose middle is nearest view pixel (`x`, `y`), within `reach` pixels
+    pub fn subject_at(&self, x: f32, y: f32, reach: f32) -> Option<String> {
+        let alone = self.alone_subject().filter(|_| self.cast.is_empty()).map(|w| (self.being.focus().0, w));
+        self.cast
+            .iter()
+            .map(|c| (self.member_sphere(c).0, c.who.place()))
+            .chain(alone)
+            .filter_map(|(at, who)| {
+                let (px, py) = self.to_pixel(at)?;
+                let d = ((px - x).powi(2) + (py - y).powi(2)).sqrt();
+                (d <= reach).then_some((d, who))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, w)| w)
+    }
+
     /// An address action for the scene's camera (`scene:nave > shot:wide`, `> move:intro`): whether it was one.
     pub fn camera_word(&mut self, address: &str, action: &str) -> bool {
-        match self.dop.word(address, action) {
+        self.camera_word_on(address, action, None)
+    }
+
+    /// `camera_word`, played from `beat` of the show clock (a show cell's cut on its row's bar or phrase; none: now)
+    pub fn camera_word_on(&mut self, address: &str, action: &str, beat: Option<f64>) -> bool {
+        match self.dop.word_on(address, action, beat) {
             None if crate::rig::address::CameraWord::parse(action).is_some() && address.starts_with("scene:") => {
-                self.camera_pending = Some((address.to_string(), action.to_string()));
+                self.camera_pending = Some((address.to_string(), action.to_string(), beat));
                 true
             }
             None => false,
@@ -966,7 +1275,7 @@ impl Space {
             }
             Some(Err(e)) => {
                 tracing::warn!("{address} > {action}: {e} – kept for the next scene");
-                self.camera_pending = Some((address.to_string(), action.to_string()));
+                self.camera_pending = Some((address.to_string(), action.to_string(), beat));
                 true
             }
         }
@@ -977,19 +1286,67 @@ impl Space {
         if !self.dop.director.active() {
             return false;
         }
-        let now = dop::View::of(&self.camera);
+        let mut now = dop::View::of(&self.camera);
+        // a phone holds the camera: a move starts from the phone's view
+        if let Some((eye, rot)) = self.held.as_ref().and_then(|f| f.view()).filter(|_| !self.held_moved) {
+            now = dop::View::from_eye(eye, eye + rot * Vec3::NEG_Z, now.lens);
+        }
+        now.lens.focus = Some(self.focus).filter(|f| *f > 0.0);
         let c = &self.dop.camera;
-        let named = c.shots.iter().filter_map(|s| s.aim.clone()).chain(c.moves.iter().filter_map(|m| m.spec.follow.clone()));
+        let named = c.shots.iter().flat_map(|s| [s.aim.clone(), s.focus_on.clone()]).flatten().chain(c.moves.iter().filter_map(|m| m.spec.follow.clone()));
         let at: Vec<(String, Vec3)> = named.filter_map(|a| self.aim_point(&a).map(|p| (a, p))).collect();
         let subject = |aim: &str| at.iter().find(|(a, _)| a == aim).map(|(_, p)| *p);
         match self.dop.step(clock, now, &subject) {
             Some(v) => {
                 self.camera.far_back = self.dop.director.blending(clock);
                 v.apply(&mut self.camera);
+                self.focus = v.focus();
                 true
             }
             None => false,
         }
+    }
+
+    /// Where the focus is while no move plays (m from the eye): the shot that holds it (dop `focus_holder`) – its subject's
+    /// distance from the eye now (a follow focus), else its lens's, else its aim's; free, at the aim.
+    fn settled_focus(&self) -> f32 {
+        let eye = self.camera.eye();
+        let Some(s) = self.dop.focus_holder() else {
+            let primary = self.dop.viewing == dop::Viewing::Primary;
+            return primary.then_some(self.dop.camera.lens.focus).flatten().unwrap_or(self.camera.distance);
+        };
+        let on = s.focus_on.as_deref().and_then(|a| self.aim_point(a)).map(|p| eye.distance(p));
+        on.or(s.lens.focus).unwrap_or_else(|| self.shot_view(&s.id).map_or(self.camera.distance, |v| eye.distance(v.target)))
+    }
+
+    /// Where shot `id` is focused: on its subject where it stands, else its focus distance along its line of sight, else
+    /// its aim (the scene view's focus marker).
+    pub fn shot_focus_point(&self, id: &str) -> Option<Vec3> {
+        let v = self.shot_view(id)?;
+        Some(self.dop.focus_on(id).and_then(|a| self.aim_point(&a)).unwrap_or_else(|| v.focus_point()))
+    }
+
+    /// the focus this frame as a point: the focus distance along the camera's line of sight
+    pub fn focus_point(&self) -> Vec3 {
+        let eye = self.camera.eye();
+        eye + (self.camera.target - eye).try_normalize().unwrap_or(Vec3::NEG_Z) * self.focus
+    }
+
+    /// every subject's outlets now – its address, how sharp it is, its distance from the eye (m): the cast, else the
+    /// space's own being (`scene`)
+    pub fn focus_values(&self) -> Vec<(String, f32, f32)> {
+        let eye = self.camera.eye();
+        if self.cast.is_empty() {
+            let (s, d) = focus::values(eye, self.focus, self.being.focus().0);
+            return vec![(self.alone_subject().unwrap_or_else(|| "scene".into()), s, d)];
+        }
+        self.cast
+            .iter()
+            .map(|c| {
+                let (s, d) = focus::values(eye, self.focus, self.member_sphere(c).0);
+                (c.who.place(), s, d)
+            })
+            .collect()
     }
 
     fn focus_goal(&self, distance: f32) -> Vec3 {
@@ -1082,8 +1439,10 @@ impl Space {
     /// one did; the set and the camera stay, the renderer sizes its buffers anew.
     pub fn replace_being(&mut self, graph: &Graph, look: &Look) {
         self.cast = Cast::of(graph, &mut self.portraits);
+        self.focus_outlets = focus::outlets(graph);
+        self.triggers = sing::triggers(graph);
         self.picked = None;
-        let mut being = if self.cast.is_empty() { Being::new(graph, look) } else { Being::part(graph, look, None, &|_| false) };
+        let mut being = if self.cast.is_empty() { Being::new(graph, look) } else { Space::scene_part(graph, look) };
         being.head.sprites = self.portraits.request(&look.character, &being.moods);
         being.anchor = self.being.anchor;
         self.being = being;
@@ -1136,8 +1495,13 @@ impl Space {
                 In::Synced { client, synced } => self.sync.answer(client, synced),
                 // a story this deck did not ask for (the conductor hears every reader's) is not its scene's
                 In::Story(_) if !self.story => {}
-                In::Address { address, action } if self.camera_word(&address, &action) => {}
+                In::Held(h) => self.held(h),
+                In::Address { address, action, beat } if self.camera_word_on(&address, &action, beat) => {}
                 cast @ (In::Address { .. } | In::Story(_)) => {
+                    // a text line opens its character's trigger here, whether the scene listens or not
+                    if let In::Story(s) = &cast {
+                        self.sing_line(&serde_json::Value::Object(s.clone()));
+                    }
                     if self.cast_in.len() == CAST_CAP {
                         self.cast_in.pop_front();
                     }
@@ -1299,11 +1663,18 @@ impl Space {
         n
     }
 
-    /// every being drawn in 3D: this deck's own first (on a stage of several holders, the cast's instead – #492; only the
-    /// members standing as their look, #495: a card is no body), then the decks'
+    /// the cast members drawn as their beings (not the scene's own graph, not the other decks')
+    pub fn cast_beings(&self) -> usize {
+        self.cast.iter().filter(|c| self.drawing(c) == Drawing::Being).count()
+    }
+
+    /// every being drawn in 3D: this deck's own first (on a stage of several holders the scene's own graph when it has
+    /// nodes no holder owns – #816 – then the cast's, #492; only the members standing as their look, #495: a card is no
+    /// body, nor a look drawn by its model), then the decks'
     pub fn beings(&self) -> impl Iterator<Item = &Being> {
-        let own = self.cast.is_empty().then_some(&self.being);
-        let looks = self.cast.iter().filter(|c| c.form == Form::Look).map(|c| &c.being);
+        // #816: the scene's own graph is drawn beside the cast when it has nodes of its own
+        let own = (self.cast.is_empty() || !self.being.points.is_empty()).then_some(&self.being);
+        let looks = self.cast.iter().filter(|c| self.drawing(c) == Drawing::Being).map(|c| &c.being);
         own.into_iter().chain(looks).chain(self.others.iter().map(|r| &r.being))
     }
 
@@ -2216,6 +2587,11 @@ mod tests {
     /// burner (an item) whose own LFO kicks its pulse; with a 3D set (`set`, its spots handed in as if it had loaded) or
     /// none
     fn stage(set: bool) -> (Graph, Space, Table) {
+        stage_chosen(set, ["", ""])
+    }
+
+    /// the stage with the left and right holders' chosen forms (a `form = "card"` line on each look, or none)
+    fn stage_chosen(set: bool, forms: [&str; 2]) -> (Graph, Space, Table) {
         let text = format!(
             r#"
 [[node]]
@@ -2232,6 +2608,7 @@ id = "left_look"
 kind = "look"
 holder = "left"
 who = "character:catpope"
+{}
 spot = "spot_left"
 at = [0.0, 0.0, 0.0]
 being = {{ character = "catpope", expose = ["left_lfo.rate"] }}
@@ -2240,6 +2617,7 @@ id = "right_look"
 kind = "look"
 holder = "right"
 who = "character:mute"
+{}
 spot = "spot_right"
 being = {{ character = "mute" }}
 [[node]]
@@ -2259,7 +2637,9 @@ to = "left_look.glow"
 from = "burner_lfo"
 to = "burner_look.pulse"
 "#,
-            if set { "set = \"stage.glb\"" } else { "" }
+            if set { "set = \"stage.glb\"" } else { "" },
+            forms[0],
+            forms[1]
         );
         let scene = Scene::parse(&text).unwrap();
         let g = Graph::build(&scene).unwrap();
@@ -2269,7 +2649,7 @@ to = "burner_look.pulse"
             // the set "loaded": its spots, no file read (the loader thread's answer is dropped)
             space.set_rx = None;
             let spots = vec![("spot_left".to_string(), Vec3::new(-2.0, 0.0, 0.0)), ("spot_right".to_string(), Vec3::new(2.0, 0.0, 0.0))];
-            space.set_arrived(Ok(glb::Model { vertices: Vec::new(), indices: Vec::new(), draws: Vec::new(), images: Vec::new(), spots, min: Vec3::ZERO, max: Vec3::ONE }));
+            space.set_arrived(Ok(glb::Model { vertices: Vec::new(), normals: Vec::new(), indices: Vec::new(), draws: Vec::new(), images: Vec::new(), spots, min: Vec3::ZERO, max: Vec3::ONE, anatomy: Default::default() }));
         }
         let ctl = Table::new(&g);
         (g, space, ctl)
@@ -2283,7 +2663,7 @@ to = "burner_look.pulse"
         let g = Graph::build(&scene).unwrap();
         let node = g.first(crate::graph::Kind::Space).unwrap();
         let mut space = Space::new(&g, node, &scene.being, Path::new("/nowhere"), Portraits::manual());
-        assert_eq!((space.cast.len(), space.cards(), space.beings().count()), (1, 1, 0));
+        assert_eq!((space.cast.len(), space.cards(), space.cast_beings()), (1, 1, 0));
         assert_eq!(space.cast[0].who, Who::Character("yellowmouse".into()));
         let mut ctl = Table::new(&g);
         run(&mut space, &mut ctl, 3, &mut |_| {});
@@ -2314,8 +2694,10 @@ to = "burner_look.pulse"
         assert_eq!(ids(&space.cast[1].being), ["right_look"]);
         assert_eq!((space.cast[0].being.look.character.as_str(), space.cast[1].being.look.character.as_str()), ("catpope", "mute"));
         assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Look, Form::Look, Form::Card]);
-        assert_eq!((space.beings().count(), space.cards()), (2, 1), "the characters' beings, not the space's own; the item a card");
-        assert!(space.being.points.is_empty() && space.being.buttons.is_empty(), "the space's own being has no body to draw or turn");
+        assert_eq!((space.cast_beings(), space.cards()), (2, 1), "the characters' beings, not the space's own; the item a card");
+        let owners = Cast::owners(&g);
+        assert!(space.being.points.iter().all(|p| owners[p.node].is_none()), "#816: the space's own being is the scene's own nodes, none of a holder's");
+        assert!(ids(&space.being).iter().all(|id| !id.starts_with("left_") && !id.starts_with("right_")), "{:?}", ids(&space.being));
         assert_eq!(space.cast[0].feet, Vec3::new(-2.0, 0.0, 0.0), "on its spot in the set");
         assert_eq!(space.cast[0].being.anchor, Vec3::new(-2.0, space.lift, 0.0), "the being floats over it");
         let mut glows = (Vec::new(), Vec::new());
@@ -2334,7 +2716,101 @@ to = "burner_look.pulse"
         let generation = space.generation;
         space.set_arrived(Err(anyhow::anyhow!("gone")));
         assert!(!space.stage_3d() && space.generation > generation, "the renderer sizes its buffers anew");
-        assert_eq!((space.beings().count(), space.cards()), (0, 3));
+        assert_eq!((space.cast_beings(), space.cards()), (0, 3));
+    }
+
+    /// a holder's chosen form wins over the stage: a card on a 3D stage, a look on a stage without a set
+    #[test]
+    fn a_holders_chosen_form_wins_over_the_stage() {
+        let (_g, space, _ctl) = stage_chosen(true, ["form = \"card\"", ""]);
+        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Card, Form::Look, Form::Card]);
+        let (_g, space, _ctl) = stage_chosen(false, ["", "form = \"look\""]);
+        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Card, Form::Look, Form::Card]);
+        assert_eq!((space.cast_beings(), space.cards()), (1, 2));
+    }
+
+    /// a character look's own form stands where its holder chose none; the holder's choice still wins
+    #[test]
+    fn a_looks_own_form_stands_under_the_holders() {
+        let content = crate::push::Content::parse(r#"{"characters":{"catpope":{"form":"card"},"mute":{"form":"look"}}}"#).unwrap();
+        let (_g, mut space, _ctl) = stage_chosen(true, ["", "form = \"card\""]);
+        space.set_looks(&content);
+        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Card, Form::Card, Form::Card], "her look's card on a 3D stage; the holder's card over the look's 3D");
+        let (_g, mut space, _ctl) = stage_chosen(false, ["", ""]);
+        space.set_looks(&content);
+        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Card, Form::Look, Form::Card], "the look's 3D on a stage without a set");
+    }
+
+    /// a look whose character has a 3D model draws that model once it is here – its feet on its spot, as tall as its
+    /// card; one whose model can't be had keeps its being; a member without art asks for the default character's model
+    #[test]
+    fn a_look_with_a_model_draws_its_figure() {
+        let content = crate::push::Content::parse(r#"{"characters":{"catpope":{"model":{"path":"characters/catpope/catpope-robe.glb"}},"mute":{},"mellowmantis":{"model":{"path":"characters/mellowmantis/mellowmantis.glb"}}}}"#).unwrap();
+        let (_g, mut space, mut ctl) = stage(true);
+        space.set_looks(&content);
+        let asked = space.figures.requests();
+        assert_eq!(asked.iter().map(|(_, c)| c.id()).collect::<Vec<_>>(), ["catpope", "mellowmantis"], "mute has no art: the default character's model");
+        assert_eq!(space.drawn_as("mute"), "mellowmantis");
+        let drawings = |s: &Space| s.cast.iter().map(|c| s.drawing(c)).collect::<Vec<_>>();
+        assert_eq!(drawings(&space), [Drawing::Being, Drawing::Being, Drawing::Card], "until its model is here: its being");
+        space.figures.deliver(asked[0].0, figure::read(&anatomy::bones::glb(), None, &mut |_, _| anyhow::bail!("no images")).map_err(|e| e.to_string()));
+        space.figures.deliver(asked[1].0, Err("no file".into()));
+        let generation = space.generation;
+        run(&mut space, &mut ctl, 1, &mut |_| {});
+        assert!(space.generation > generation, "the renderer sizes its buffers anew");
+        assert_eq!(drawings(&space), [Drawing::Model, Drawing::Being, Drawing::Card]);
+        assert_eq!((space.cast_beings(), space.figures_drawn(), space.cards()), (1, 1, 1));
+        let mut out = Vec::with_capacity(space.figures_drawn());
+        space.write_figures(&mut out);
+        let [d] = &out[..] else { panic!("one figure: {out:?}") };
+        let f = space.figures.get(d.slot).unwrap();
+        let feet = d.world.transform_point3(f.feet);
+        assert!((feet - space.cast[0].feet).length() < 1e-4, "on its spot: {feet}");
+        let top = d.world.transform_point3(f.feet + Vec3::Y * f.height);
+        assert!((top.y - feet.y - cast::card_height(&space.cast[0].who)).abs() < 1e-4, "as tall as its card: {top}");
+    }
+
+    /// a placed rig stands in 3D even on a stage without a set and asks for its body by the model's path, drawn as it
+    /// once it is here, as tall as the body says; one without a body stands as its being; neither asks for a picture
+    #[test]
+    fn a_placed_rig_stands_as_its_body() {
+        let text = r#"
+[[node]]
+id = "space"
+kind = "space"
+[[node]]
+id = "drums_look"
+kind = "look"
+holder = "drums"
+who = "item:drum-machine"
+rig = "item.drum-machine"
+body = "characters/takeyari-drum/takeyari-drum-regular.glb"
+height = 1.0
+[[node]]
+id = "bell_look"
+kind = "look"
+holder = "bell"
+who = "item:bell"
+rig = "item.bell"
+"#;
+        let scene = Scene::parse(text).unwrap();
+        let g = Graph::build(&scene).unwrap();
+        let node = g.first(crate::graph::Kind::Space).unwrap();
+        let mut space = Space::new(&g, node, &scene.being, Path::new("/nowhere"), Portraits::manual());
+        let mut ctl = Table::new(&g);
+        space.set_looks(&crate::push::Content::default());
+        assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Look, Form::Look], "no set, still 3D");
+        assert!(space.portraits.requests().is_empty(), "a placed rig has no card");
+        let asked = space.figures.requests();
+        assert_eq!(asked.iter().map(|(_, a)| a.clone()).collect::<Vec<_>>(), [figure::Ask::Body("characters/takeyari-drum/takeyari-drum-regular.glb".into())]);
+        space.figures.deliver(asked[0].0, figure::read(&anatomy::bones::glb(), None, &mut |_, _| anyhow::bail!("no images")).map_err(|e| e.to_string()));
+        run(&mut space, &mut ctl, 1, &mut |_| {});
+        assert_eq!(space.cast.iter().map(|c| space.drawing(c)).collect::<Vec<_>>(), [Drawing::Model, Drawing::Being]);
+        let mut out = Vec::with_capacity(space.figures_drawn());
+        space.write_figures(&mut out);
+        let f = space.figures.get(out[0].slot).unwrap();
+        let (feet, top) = (out[0].world.transform_point3(f.feet), out[0].world.transform_point3(f.feet + Vec3::Y * f.height));
+        assert!((top.y - feet.y - 1.0).abs() < 1e-4, "the body's height: {}", top.y - feet.y);
     }
 
     /// #495 (owner 2026-11-12: "We fall back to 2d in all cases"): a stage with no set – every member a card, its feet on
@@ -2345,7 +2821,7 @@ to = "burner_look.pulse"
         let (_g, mut space, mut ctl) = stage(false);
         assert!(!space.stage_3d());
         assert_eq!(space.cast.iter().map(|c| c.form).collect::<Vec<_>>(), [Form::Card, Form::Card, Form::Card]);
-        assert_eq!((space.beings().count(), space.cards()), (0, 3), "no bodies: cards");
+        assert_eq!((space.cast_beings(), space.cards()), (0, 3), "no bodies: cards");
         // the pictures the stage asks for: a character's full view per mood, an item's one picture
         let asked = space.portraits.requests();
         let full = |id: &str| asked.iter().filter(|(_, p)| p.id == id && p.view == cast::CARD_VIEW).count();
@@ -2384,6 +2860,6 @@ to = "burner_look.pulse"
         let (s, t) = space.capacity();
         let (mut spheres, mut tubes) = (Vec::with_capacity(s), Vec::with_capacity(t));
         space.write(&mut spheres, &mut tubes);
-        assert!(spheres.is_empty(), "no bodies drawn");
+        assert_eq!(space.cast_beings(), 0, "no character bodies drawn – only the scene's own graph (#816)");
     }
 }

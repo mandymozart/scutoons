@@ -65,7 +65,7 @@ final class AssetsApiTest extends TestCase
     {
         @mkdir($this->dir . '/cdn/catpope/videos', 0777, true);
         foreach (['480p', '720p'] as $m) file_put_contents($this->dir . "/cdn/catpope/videos/clip.$m.mp4", "\0\0\0\x18ftypmp42$m");
-        $this->get(EntityStore::class)->insertPublished(EntityKey::parse('chapter:catpope:1:de'), '{"groups":[{"slices":[{"video":{"src":"videos/clip.720p.mp4"}}]}]}', null);
+        $this->get(EntityStore::class)->insertPublished(EntityKey::parse('chapter:catpope:1:de'), '{"groups":[{"id":"g1","slices":[{"video":{"src":"videos/clip.720p.mp4"}}]}]}', null);
         $this->get(AssetImporter::class)->import($this->get(AssetStorages::class)->local());
         $this->get(AssetUsages::class)->rebuild();
     }
@@ -132,6 +132,24 @@ final class AssetsApiTest extends TestCase
         $meta = self::json($this->request('PUT', "/api/assets/$id", $creator + ['Content-Type' => 'application/json'], '{"title":"The clip","tags":["prologue"]}'));
         self::assertSame(['The clip', ['prologue']], [$meta['asset']['title'], $meta['asset']['tags']]);
 
+        // #651: the edit list as the deck's core wrote it, a file's time map as it measured it; the list and the detail carry them
+        $json = $creator + ['Content-Type' => 'application/json'];
+        $edits = ['start' => 1.5, 'speed' => 2.0, 'crop' => ['left' => 0.1, 'top' => 0.0, 'right' => 0.0, 'bottom' => 0.0]];
+        $set = $this->request('PUT', "/api/assets/$id", $json, (string) json_encode(['edits' => $edits, 'times' => ['catpope/videos/clip.480p.mp4' => ['offset' => 0.5, 'fps' => 24]]]));
+        self::assertSame(200, $set->getStatusCode(), (string) $set->getBody());
+        $detail = self::json($this->request('GET', "/api/assets/$id", $creator));
+        self::assertEquals($edits, $detail['asset']['edits'], 'the numbers as sent (2.0 reads back as 2)');
+        $files = array_column($detail['versions'][0]['renditions'], null, 'path');
+        self::assertEquals(['offset' => 0.5, 'fps' => 24.0], $files['catpope/videos/clip.480p.mp4']['time']);
+        self::assertArrayNotHasKey('time', $files['catpope/videos/clip.720p.mp4'], 'not measured: no map');
+        self::assertEquals($edits, self::json($this->request('GET', '/api/assets?kind=video', $creator))['items'][0]['edits']);
+        foreach (['{"edits":"fast"}', '{"edits":[1]}', '{"edits":{"speed":"2"}}', '{"edits":{"crop":[0.1]}}', '{"times":{"x.mp4":{"offset":1}}}'] as $bad) {
+            self::assertSame(422, $this->request('PUT', "/api/assets/$id", $json, $bad)->getStatusCode(), $bad);
+        }
+        $none = self::json($this->request('PUT', "/api/assets/$id", $json, '{"edits":null}'));
+        self::assertNull($none['asset']['edits'] ?? null);
+        self::assertArrayNotHasKey('edits', self::json($this->request('GET', "/api/assets/$id", $creator))['asset']);
+
         // the vector library (agents/research/VECTORS.md "The API"): an SVG + its shape row; kind=shape lists only those
         $svg = '<svg width="296" height="1422" viewBox="0 0 296 1422" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M0 0h1v1z" fill="#FF0000"/></svg>';
         $shapeUp = $this->request('PUT', '/api/assets/upload?path=catpope/vectors/crescent-chain.svg&tags=band,crescent', $creator + ['Content-Type' => 'image/svg+xml'], $svg);
@@ -155,7 +173,7 @@ final class AssetsApiTest extends TestCase
         self::assertSame(0, self::json($this->request('GET', '/api/assets?kind=shape', $creator))['pagination']['total']);
 
         // a creator save re-indexes the entity: the chapter now uses the 480p file instead
-        $put = $this->request('PUT', '/api/entities/chapter:catpope:1:de', $creator + ['Content-Type' => 'application/json'], '{"content":' . self::chapterJson(['groups' => [['slices' => [['image' => 'images/s.webp', 'width' => 390, 'height' => 600, 'video' => ['src' => 'videos/clip.480p.mp4']]]]]]) . '}');
+        $put = $this->request('PUT', '/api/entities/chapter:catpope:1:de', $creator + ['Content-Type' => 'application/json'], '{"content":' . self::chapterJson(['groups' => [['id' => 'g1', 'slices' => [['image' => 'images/s.webp', 'width' => 390, 'height' => 600, 'video' => ['src' => 'videos/clip.480p.mp4']]]]]]) . '}');
         self::assertSame(200, $put->getStatusCode(), (string) $put->getBody());
         $detail = self::json($this->request('GET', "/api/assets/$id", $creator));
         self::assertEqualsCanonicalizing([['catpope/videos/clip.720p.mp4', 'published'], ['catpope/videos/clip.480p.mp4', 'draft']], array_map(fn($u) => [$u['path'], $u['state']], $detail['usages']));

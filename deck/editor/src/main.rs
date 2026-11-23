@@ -17,29 +17,47 @@ mod book;
 mod colour;
 mod dop;
 mod empty;
+mod frame;
 mod gpu_time;
 mod grid;
+mod history;
+mod history_panel;
+mod home;
+mod idle;
 mod library;
+mod live_tabs;
+mod log;
 mod logo;
+mod media;
+mod media_draw;
+mod media_tab;
 mod mixer;
 mod module;
 mod inspector;
 mod latency;
 mod panels;
+mod play;
+mod posters;
 mod published;
 mod routing;
 mod stage;
 mod tokens;
 mod ui;
+mod rig_presets;
 mod rigs;
 mod saving;
 mod scene;
 mod scene_parts;
+mod scene_prompt;
 mod scene_stage;
 mod settings;
 mod show;
 mod slots;
+mod status;
 mod sign_in;
+mod tab_view;
+mod tabs;
+mod take;
 mod tools;
 mod toon;
 mod wires;
@@ -72,6 +90,26 @@ pub fn cache_dir() -> PathBuf {
 
 struct Args {
     rig: String,
+    /// `--rig` was given: its tab opens (else the last tabs or Home; a check run without item flags starts on Home)
+    rig_given: bool,
+    /// the tabs a check run opens (`--open scene:nave,character:catpope`; `home`: none), the one in front (`--tab`, an
+    /// address or an index), the most tabs at once
+    tabs: Option<Vec<String>>,
+    front: Option<String>,
+    tab_cap: Option<usize>,
+    /// a check run's tab list open at the start
+    tab_list: bool,
+    /// where the tabs are remembered: a check run's own file (`--tabs-file`, a warm start tried by hand), else none in a
+    /// check run and the cache's otherwise
+    tabs_file: Option<PathBuf>,
+    /// a check run's inputs from outside (play.rs `Input::parse`), at this frame; its Stop at that frame
+    inputs: Vec<String>,
+    input_at: Option<u64>,
+    stop_at: Option<u64>,
+    /// a check run's solos and arm (`--solo TRACK`, `--arm TRACK`), pressed at frame 12
+    monitor: Vec<(bool, String)>,
+    /// a check run's press on Home's New (scene | show | module) at its start
+    home_new: Option<String>,
     /// fullscreen on the current monitor (a deck's kiosk), else a 1280×720 window
     fullscreen: bool,
     /// the inspector's tab at the start: inspector | text; audio opens the Audio panel
@@ -79,6 +117,10 @@ struct Args {
     audio: bool,
     frames: Option<u64>,
     screenshot: Option<PathBuf>,
+    /// a check run types this on the toolbar's BPM (its screenshots)
+    tempo_type: Option<String>,
+    /// a check run turns the metronome on (its screenshots)
+    click: bool,
     tokens: Option<PathBuf>,
     volume: f32,
     /// the window's logical size (the gate is measured at 1920,1080)
@@ -93,8 +135,21 @@ struct Args {
     view: Option<usize>,
     /// a check run's level: enter this track
     enter: Option<String>,
-    /// a parameter group opened on the level entered (`o1/o2`)
+    /// parameter groups opened on the level entered, comma-separated in turn (`o1/o2`; `SRC,SRC/OSC 2`: an area, then its page)
     open: Option<String>,
+    /// the selected node's inspector opened on this page of its sections (`SRC/OSC 2`)
+    page: Option<String>,
+    /// a check run's pointer, logical pixels: what it hovers
+    pointer: Option<(f32, f32)>,
+    /// #609: the hand-off this editor came with (its scene goes back to the stage), a check run's F9 at frame N
+    handoff: deck_native::handoff::Handoff,
+    f9_at: Option<u64>,
+    /// `--asset NODE[,play]`: the scene's video node opened in its Asset tab (its use), played at once with `,play`
+    asset: Option<(String, bool)>,
+    /// `--asset-edits JSON`: the open medium's asset edits as if the registry had answered them (deck-space asset_edits)
+    asset_edits: Option<String>,
+    /// `--units KIND=UNIT,…`: the unit each kind of value is read in (crop=px, focal=deg), as if chosen
+    units: Vec<(String, deck_core::units::Unit)>,
     /// a check run's selection: this graph node's id, or a track's
     select: Option<String>,
     /// a check run's knob pull on the stage, in Play
@@ -138,12 +193,20 @@ struct Args {
     settings: bool,
     /// a check run's panic pill, pressed at the start
     panic: bool,
+    /// a check run's Go live, pressed on each of these shows' tabs in turn (live_tabs.rs); then the lock
+    go_live: Vec<String>,
+    lock: bool,
     /// a check run shows the save pill in this state: saving, offline or conflict (its screenshots)
     save_state: Option<String>,
     /// a check run's tools pill folded at the start
     tools_folded: bool,
     /// a check run's panels closed in every workspace, and the main menu open
     closed: Vec<String>,
+    /// the Log panel open in every workspace
+    log: bool,
+    /// the History panel open in Build and Show; a check run's ask on its step (`revert:N` | `back:N`, `:confirm` stores it)
+    history: bool,
+    history_ask: Option<history_panel::ScriptAsk>,
     main_menu: bool,
     /// a check run's colour picker on the shown background: open | pick | drop:X,Y | take:X,Y (colour.rs `script_colour`)
     colour: Option<String>,
@@ -152,6 +215,10 @@ struct Args {
     /// a check run's library in the list mode, filtered by a query
     library_find: Option<String>,
     library_list: bool,
+    /// a check run's Library shows the levels single
+    library_single: bool,
+    /// a check run's Library starts with these cards chosen (addresses)
+    library_choose: Vec<String>,
     library_related: bool,
     /// a check run's view: panned by (dx, dy) pixels at the start, then looking through the scene's camera if asked
     pan: Option<(f32, f32)>,
@@ -160,18 +227,32 @@ struct Args {
     dop: Option<String>,
     /// a check run's scene document (JSON) opened in Build
     scene_file: Option<PathBuf>,
+    /// a check run's rig preset steps (rig_presets.rs `script_presets`)
+    rig_preset: Option<String>,
     /// a check run's node view: its direction, a zoom once it is framed
     nodes: Option<deck_kit::base::graph::Direction>,
     node_zoom: Option<f32>,
 }
 
 fn args() -> Result<Args> {
-    let mut a = Args { module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Build, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, save_state: None, tools_folded: false, closed: Vec::new(), main_menu: false, colour: None, library_drag: None, library_find: None, library_list: false, library_related: false, pan: None, camera: false, dop: None, scene_file: None, nodes: None, node_zoom: None, open: None };
+    let mut a = Args { rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, colour: None, library_drag: None, library_find: None, library_list: false, library_single: false, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new() };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut val = || it.next().with_context(|| format!("{k} needs a value"));
         match k.as_str() {
-            "--rig" => a.rig = val()?,
+            "--rig" => {
+                a.rig = val()?;
+                a.rig_given = true;
+            }
+            "--tab-cap" => a.tab_cap = Some(val()?.parse()?),
+            "--tab-list" => a.tab_list = true,
+            "--tabs-file" => a.tabs_file = Some(PathBuf::from(val()?)),
+            "--input" => a.inputs.push(val()?),
+            "--input-at" => a.input_at = Some(val()?.parse()?),
+            "--stop-at" => a.stop_at = Some(val()?.parse()?),
+            "--solo" => a.monitor.push((false, val()?)),
+            "--arm" => a.monitor.push((true, val()?)),
+            "--home-new" => a.home_new = Some(val()?),
             "--frames" => a.frames = Some(val()?.parse()?),
             "--screenshot" => a.screenshot = Some(PathBuf::from(val()?)),
             "--tokens" => a.tokens = Some(PathBuf::from(val()?)),
@@ -179,19 +260,22 @@ fn args() -> Result<Args> {
             "--wire" => a.wire = true,
             "--fullscreen" => a.fullscreen = true,
             "--panic" => a.panic = true,
+            "--tempo-type" => a.tempo_type = Some(val()?),
+            "--click" => a.click = true,
+            "--go-live" => a.go_live = val()?.split(',').map(str::to_string).collect(),
+            "--lock" => a.lock = true,
             "--colour" => a.colour = Some(val()?),
             "--library-drag" => {
                 let v = val()?;
                 let p: Vec<&str> = v.split(',').collect();
-                let hold = p.last() == Some(&"hold");
-                let at = match (p.get(1), p.get(2)) {
-                    (Some(x), Some(y)) if *x != "hold" => Some((x.parse()?, y.parse()?)),
-                    _ => None,
-                };
-                a.library_drag = Some((p[0].to_string(), at, hold));
+                let hold = p.len() > 1 && p.last() == Some(&"hold");
+                let to = library::DragTo::parse(&p[1..p.len() - usize::from(hold)])?;
+                a.library_drag = Some((p[0].to_string(), to, hold));
             }
             "--library-find" => a.library_find = Some(val()?),
             "--library-list" => a.library_list = true,
+            "--library-single" => a.library_single = true,
+            "--library-choose" => a.library_choose = val()?.split(',').map(str::to_string).collect(),
             "--library-related" => a.library_related = true,
             "--save-state" => a.save_state = Some(val()?),
             "--tools-folded" => a.tools_folded = true,
@@ -202,7 +286,17 @@ fn args() -> Result<Args> {
                 a.wire = false;
             }
             "--play" => a.wire = false,
-            "--open" => a.open = Some(val()?),
+            // items to open as tabs, else (no address in it) parameter groups on the level entered
+            "--open" => {
+                let v = val()?;
+                let items: Vec<String> = v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(String::from).collect();
+                if !items.is_empty() && items.iter().all(|i| i == "home" || tabs::Kind::of(i).is_some()) {
+                    a.tabs = Some(items);
+                } else {
+                    a.open = Some(v);
+                }
+            }
+            "--page" => a.page = Some(val()?),
             "--enter" => {
                 a.enter = Some(val()?);
                 a.wire = true;
@@ -214,16 +308,33 @@ fn args() -> Result<Args> {
                 a.wire = true;
             }
             "--draft" => a.draft = Some(PathBuf::from(val()?)),
+            // the inspector's tab, the Audio panel, else the editor's tab in front (an address or an index)
             "--tab" => match val()? {
                 v if v.eq_ignore_ascii_case("audio") => a.audio = true,
-                v => a.tab = TABS.iter().find(|(_, n)| n.eq_ignore_ascii_case(&v)).map(|(t, _)| *t).context("--tab inspector | text | audio")?,
+                v => match TABS.iter().find(|(_, n)| n.eq_ignore_ascii_case(&v)) {
+                    Some((t, _)) => a.tab = *t,
+                    None => a.front = Some(v),
+                },
             },
-            "--workspace" => a.workspace = show::Workspace::parse(&val()?).context("--workspace build | module | show | perform")?,
+            "--workspace" => a.workspace = show::Workspace::parse(&val()?).context("--workspace scene | asset | module | show | home")?,
             "--show" => match val()? {
                 v if v.ends_with(".json") => a.show_file = Some(PathBuf::from(v)),
                 v => a.show_id = Some(v),
             },
             "--relay" => a.relay = Some(val()?),
+            "--handoff" => a.handoff = deck_native::handoff::Handoff::take(std::path::Path::new(&val()?)),
+            "--f9" => a.f9_at = Some(val()?.parse()?),
+            "--asset" => {
+                let v = val()?;
+                a.asset = Some(v.strip_suffix(",play").map_or((v.clone(), false), |n| (n.to_string(), true)));
+            }
+            "--asset-edits" => a.asset_edits = Some(val()?),
+            "--units" => {
+                for pair in val()?.split(',') {
+                    let (kind, id) = pair.split_once('=').context("--units KIND=UNIT,…")?;
+                    a.units.push((kind.trim().to_string(), deck_core::units::Unit::of_id(id.trim()).context("--units: a unit id (s, frames, px, percent, deg, mm, db, gain …)")?));
+                }
+            }
             "--api" => a.api = val()?,
             "--toon" => a.toon = Some(val()?),
             "--book" => a.book = Some(PathBuf::from(val()?)),
@@ -263,6 +374,14 @@ fn args() -> Result<Args> {
             "--node-zoom" => a.node_zoom = Some(val()?.parse()?),
             "--dop" => a.dop = Some(val()?),
             "--scene-file" => a.scene_file = Some(PathBuf::from(val()?)),
+            "--rig-preset" => a.rig_preset = Some(val()?),
+            "--log" => a.log = true,
+            "--history" => a.history = true,
+            "--history-ask" => {
+                a.history = true;
+                a.history_ask = Some(history_panel::ScriptAsk::parse(&val()?).context("--history-ask revert:N | back:N[:confirm]")?);
+            }
+            "--log-info" => {}
             "--close" => a.closed.extend(val()?.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from)),
             "--main-menu" => a.main_menu = true,
             "--open-build" => a.script.open_build = true,
@@ -292,6 +411,8 @@ fn args() -> Result<Args> {
             "--who-move" => a.script.who_move = val()?.split_once('=').map(|(c, r)| (c.to_string(), r.to_string())),
             "--who-menu" => a.script.who_menu = Some(val()?),
             "--linked" => a.script.linked = val()?.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from).collect(),
+            "--camera-pick" => a.script.camera_pick = Some(val()?),
+            "--cameras" => a.script.cameras = val()?.split(',').map(str::trim).filter(|n| !n.is_empty()).map(|c| c.split_once('=').map_or((c.to_string(), None), |(id, who)| (id.to_string(), Some(who.to_string())))).collect(),
             "--reader-place" => {
                 let v = val()?;
                 let mut p = v.splitn(3, ',');
@@ -308,7 +429,21 @@ fn args() -> Result<Args> {
                 a.script.author = Some((row, column, p.next().filter(|s| !s.is_empty())));
             }
             "--in-place" => a.script.in_place = Some(val()?),
+            "--node-select" => a.script.node_select = val()?.split('+').map(String::from).collect(),
+            "--node-frame" => a.script.node_frame = true,
+            "--node-box" => {
+                let v: Vec<f32> = val()?.split(',').map(|x| x.trim().parse()).collect::<Result<_, _>>()?;
+                a.script.node_box = Some(v.try_into().map_err(|_| anyhow::anyhow!("--node-box X0,Y0,X1,Y1 (fractions of the canvas)"))?);
+            }
+            "--node-pin" => a.script.node_pin = Some(val()?.parse()?),
+            "--node-wire" => a.script.node_wire = Some(val()?),
+            "--band-drag" => {
+                let v = val()?;
+                let (edge, by) = v.rsplit_once(',').context("--band-drag EDGE,PIXELS (column:ID, row:ID or heads)")?;
+                a.script.band_drag = Some((edge.to_string(), by.trim().parse()?));
+            }
             "--known-shots" => a.script.known_shots = val()?.split_once('=').map(|(s, ids)| (s.to_string(), ids.split('+').map(String::from).collect())),
+            "--wiring" => a.script.wiring = Some(val()?),
             "--cell" => a.script.cell = val()?.split_once(',').map(|(r, c)| (r.trim().to_string(), c.trim().to_string())),
             "--question" => {
                 let v = val()?;
@@ -321,19 +456,36 @@ fn args() -> Result<Args> {
                 a.gesture = Some((from.to_string(), to.to_string()));
                 a.wire = true;
             }
+            "--pointer" => {
+                let v = val()?;
+                let (x, y) = v.split_once(',').with_context(|| format!("--pointer takes X,Y, not {v}"))?;
+                a.pointer = Some((x.trim().parse()?, y.trim().parse()?));
+            }
             "--size" => {
                 let v = val()?;
                 let (w, h) = v.split_once([',', 'x']).with_context(|| format!("--size takes W,H, not {v}"))?;
                 a.size = Some((w.trim().parse()?, h.trim().parse()?));
             }
             "--help" | "-h" => {
-                println!("deck-editor [--rig catpope] [--fullscreen] [--frames N] [--screenshot FILE] [--tokens FILE] [--size W,H] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]]");
+                println!("deck-editor [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
                 std::process::exit(0);
             }
             other => anyhow::bail!("unknown argument {other}"),
         }
     }
     a.script.character.clone_from(&a.rig);
+    if !a.inputs.is_empty() && a.input_at.is_none() {
+        a.input_at = Some(40);
+    }
+    // #609: the hand-off wins over the flags – they are how the editor was started, it is where the stage left off
+    if let Some(r) = a.handoff.relay.clone() {
+        a.relay = Some(r);
+    }
+    match a.handoff.show.clone() {
+        Some(v) if v.ends_with(".json") => (a.show_file, a.show_id) = (Some(PathBuf::from(v)), None),
+        Some(v) => (a.show_file, a.show_id) = (None, Some(v)),
+        None => {}
+    }
     Ok(a)
 }
 
@@ -360,6 +512,11 @@ enum Hit {
     Panic,
     /// the toolbar's tempo pill, its account icon, its meters
     Tempo,
+    /// inside the tempo pill: the BPM (a press types on it), the source's word (a press picks the next source)
+    TempoBpm,
+    TempoSource,
+    /// the metronome's button in the tempo pill
+    TempoClick,
     Account,
     Meters,
     Tab(Tab),
@@ -369,18 +526,23 @@ enum Hit {
     Param(usize, usize),
     /// a far world node's address in the inspector (#477)
     Address(usize),
+    /// an area tab of a node's sections (node, area)
+    Area(usize, usize),
     /// the mixer's level tab, a strip's fader, a strip's mute
     MixerTab(usize),
     GainText(mixer::Target),
     /// a mixer strip: selects what it is the level of; moving its fader does not
     StripSelect(mixer::Target),
-    Fader(mixer::Target, Rect),
+    Fader(mixer::Target, controls::Fader),
     Mute(usize),
+    Solo(usize),
+    /// the selected track armed or disarmed
+    Arm,
     Balance(usize),
     /// a highest-peak readout: a strip's, or the output's
     Peak(Option<mixer::Target>),
-    /// the Play / Wire switch (true = Wire)
-    Mode(bool),
+    /// the Edit / Play switch: a press flips it
+    Switch,
     /// a port, by its index in the stage's list
     Port(usize),
     /// a node's parameter group on its ring, by its index in this frame's list
@@ -393,8 +555,14 @@ enum Hit {
     Body(usize),
     /// the view gizmo: an axis (0 1 2 = +x +y +z, 3 4 5 = the minus sides), or its ball
     Axis(Option<usize>),
-    /// #91: a workspace pill in the top bar
-    Workspace(show::Workspace),
+    /// a Show tab's live switch: Go live, End, Lock (live_tabs.rs)
+    Live(live_tabs::Press),
+    /// the toolbar's Home, a tab (its close), the tab list; a press on Home's page
+    Home,
+    TabFront(usize),
+    TabClose(usize),
+    TabList,
+    HomePress(home::Press),
     /// Build's rig row: the rig picker
     RigPick,
     /// Build's Add, the inspector's Remove
@@ -403,6 +571,14 @@ enum Hit {
     Background,
     /// a background's swatch: the colour picker
     BackgroundColour,
+    /// the rig's presets (rig_presets.rs): load one, save the working state as one, save the loaded one
+    PresetLoad(usize),
+    PresetSaveAs,
+    PresetSave,
+    /// Play: what it changed becomes the working state (not dropped on Stop)
+    Keep,
+    /// a scene member's rig preset (its index in the member's presets; `usize::MAX` = none)
+    ScenePreset(usize),
     /// the Audio panel's settings, map and tones
     Routing(routing::Field),
     /// #568: Build linked to a show cell – its knobs into the cell, back to Show
@@ -424,8 +600,8 @@ enum Hit {
 #[derive(Clone, Copy, PartialEq)]
 enum Drag {
     Knob(usize, f32, f32),
-    /// a strip's fader: which, its travel's rect
-    Fader(mixer::Target, Rect),
+    /// a strip's fader: which, the hand on it
+    Fader(mixer::Target, controls::FaderGrip),
     /// a strip's pan: which, the pointer's start, the start's value, now
     Balance(usize, f32, f32, f32),
     /// a node's parameter: node, port, the pointer's start, the start's 0..1
@@ -452,6 +628,8 @@ enum Drag {
     Dop(dop::Num, f32, f32),
     /// a point of the trolley track on the stage (scene_stage.rs), or its handle
     TrackPoint(usize, bool),
+    /// a shot's focus marker on the stage
+    Focus(usize),
     /// a parallax layer's handle: which, the pointer's start, its depth then
     LayerDepth(usize, f32, f32),
 }
@@ -478,10 +656,16 @@ enum Editing {
     Gain(mixer::Target),
     Background,
     SceneBackground,
+    /// a new rig preset's name
+    PresetName,
     Focal,
     Height,
     /// a layer's picture
     SceneLayer(usize),
+    /// the Log panel's find
+    LogFind,
+    /// the master BPM on the toolbar's pill
+    Tempo,
 }
 
 /// a value being typed, in place of its field
@@ -509,14 +693,6 @@ struct Menu {
 }
 
 /// a sentence at the place of a gesture, for a few seconds
-struct Notice {
-    text: String,
-    x: f32,
-    y: f32,
-    until: Instant,
-    bad: bool,
-}
-
 /// the inspector's state and this frame's hit rectangles
 struct Panel {
     tab: Tab,
@@ -552,13 +728,27 @@ struct App {
     ui_ms: Vec<f32>,
     frame_ms: Vec<f32>,
     latency: latency::Probe,
+    /// the window's own frame (Windows, windowed): the toolbar is its title bar
+    own_frame: Option<deck_kit::editor::window::Side>,
+    frame: frame::Own,
     exit: i32,
+    /// #609: F9 or the main menu's Quit to stage – the next frame hands over
+    to_deck: bool,
     clipboard: Option<arboard::Clipboard>,
     token_changes: u32,
-    /// the Wire side: the ports show, a drag from one is a cable
+    /// Edit (the Wire side: the ports show, a drag from one is a cable); off: Play (play.rs)
     wire: bool,
+    /// the front tab's Play: what Edit left, what reached it from outside
+    play: play::Play,
     marks: Vec<Mark>,
-    notice: Option<Notice>,
+    /// the messages: the status bar's newest and counts, the Log panel's lines
+    log: log::Log,
+    /// the Log panel's places and the status bar's that open it, this frame
+    log_hits: Vec<(Rect, log::Press)>,
+    opens_log: Vec<Rect>,
+    /// the front document's saved steps (history.rs) and its panel's places this frame
+    history: history::History,
+    history_hits: Vec<(Rect, history_panel::Press)>,
     /// the rigs before each change: ctrl+z
     undo: Vec<deck_space::rig::Bundle>,
     draft: rigs::Copy,
@@ -584,22 +774,35 @@ struct App {
     /// the main menu is open; its lines this frame
     main_menu: bool,
     menu_lines: Vec<(Rect, bar::Line)>,
+    /// the items open (tabs.rs, tab_view.rs), where a later start finds them, the tab list open and its lines
+    tabs: tabs::Tabs<tab_view::Kept>,
+    tabs_file: Option<PathBuf>,
+    tab_list: bool,
+    tab_lines: Vec<(Rect, bar::ListLine)>,
+    /// Home's panels: only what every view has
+    home_panels: panels::Panels,
+    /// Home's stage: the deck's idle scene
+    idle: Option<idle::Idle>,
     /// the tree's rows this frame: the level each one goes to (empty = the rig), what it selects
     rows: Vec<(Vec<String>, inspector::Sel)>,
     /// what the inspector shows
     sel: inspector::Sel,
+    /// the inspector's page of a node's sections
+    paging: inspector::Paging,
     /// the level the mixer shows; none = the one the stage is at
     mixer_tab: Option<usize>,
     /// a value being typed
     edit: Option<ValueEdit>,
     /// the last press on a field: for a double click
     last_field: Option<(Editing, Instant)>,
-    /// #91: Build, Show or Perform; the show's conductor and what the show workspaces show
+    /// #91: what the front tab draws with; the show's conductor and what a Show tab shows
     workspace: show::Workspace,
     show: show::Host,
     /// #477: the toon's address book, of the toon open now (toon.rs) – the toon and whether signed in when it was asked
     book: book::Loader,
-    book_key: (Option<String>, bool),
+    book_key: (Vec<String>, bool),
+    /// the shown show and the tempo it keeps, as last taken by the clock
+    show_tempo: Option<(String, Option<deck_show::Tempo>)>,
     rig_toon: toon::RigToon,
     auth: sign_in::Auth,
     rigs: rigs::Rigs,
@@ -611,11 +814,19 @@ struct App {
     published: published::Published,
     /// Build edits this scene (scene.rs); none = a rig
     scene: Option<scene::SceneView>,
+    /// a phone's take being recorded from Build's DOP panel (take.rs)
+    take: Option<deck_space::space::dop::take::Recorder>,
+    /// the video nodes' cards: their live frames (posters.rs)
+    posters: posters::Posters,
+    /// the medium in front, in its Asset tab (media.rs)
+    media: media::Media,
     /// the scene tree's last press, for a double one
     last_row: Option<(deck_space::scene_edit::Part, Instant)>,
     /// Build's grid & snap (grid.rs)
     grid: grid::GridSnap,
     colour: colour::Colour,
+    /// Home's New scene: its name and id asked first (scene_prompt.rs)
+    scene_prompt: Option<scene_prompt::ScenePrompt>,
     /// the workspace the last frame saved in: leaving one saves what it edits
     saved_in: show::Workspace,
     /// a check run saves nothing by itself (it never writes to the server)
@@ -631,7 +842,13 @@ struct App {
 const LOCALE: &str = "en";
 
 fn main() {
-    tracing_subscriber::fmt().with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,wgpu_core=warn,wgpu_hal=error,naga=warn".into())).init();
+    use tracing_subscriber::layer::SubscriberExt;
+    use tracing_subscriber::util::SubscriberInitExt;
+    use tracing_subscriber::Layer;
+    let filter = tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,wgpu_core=warn,wgpu_hal=error,naga=warn".into());
+    // the technical log goes to stderr and into the Log panel (info there only with --log-info)
+    let info = std::env::args().any(|a| a == "--log-info");
+    tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_filter(filter)).with(log::Tech::new(info)).init();
     match run() {
         Ok(code) => std::process::exit(code),
         Err(e) => {
@@ -643,6 +860,8 @@ fn main() {
 
 fn run() -> Result<i32> {
     let args = args()?;
+    // `DECK_MODULES` before the rig: a draft naming `module:<name>` finds its kind
+    deck_native::module_host::autoload();
     deck_space::space::motion::install(deck_engine::motion::opener(|id| {
         deck_native::module_host::autoload();
         deck_native::module_host::Library::global().get(id).map(|l| l.host())
@@ -668,12 +887,15 @@ fn run() -> Result<i32> {
     let stage = stage::Stage::new(base, plays, args.volume)?;
     let panels_file = args.frames.is_none().then(|| cache_dir().join("editor-panels.json"));
     let remembered = panels_file.as_deref().map(panels::load).unwrap_or_default();
-    let mut build = panels::Panels::new(&panels::BUILD);
+    let mut build = panels::Panels::with_play(&panels::BUILD, &panels::BUILD_PLAY);
     let settings_file = args.frames.is_none().then(|| settings::file(&cache));
     let app_colour = colour::Colour::load(args.frames.is_none().then(|| colour::file(&cache)));
     let mut app_settings = settings_file.as_deref().map(settings::load).unwrap_or_default();
     app_settings.look.theme = args.theme.unwrap_or(app_settings.look.theme);
     app_settings.look.base = args.ui_size.unwrap_or(app_settings.look.base);
+    for (kind, unit) in &args.units {
+        app_settings.units.set(kind, *unit);
+    }
     let tokens = tokens::Watched::new(args.tokens.clone().unwrap_or_else(tokens::default_path), app_settings.look);
     let event_loop = EventLoop::new().context("no event loop (no display?)")?;
     let wire = args.wire;
@@ -697,14 +919,18 @@ fn run() -> Result<i32> {
     app_show.nodes.direction = args.nodes.unwrap_or(app_settings.node_flow);
     app_show.nodes.zoom_once = args.node_zoom;
     app_show.knobs.rigs.clone_from(&args.rigs);
+    if args.frames.is_none() {
+        app_show.keep_views_in(cache_dir().join("editor-show-views.json"));
+    }
     if let Some(f) = &args.story {
         app_show.story_from_file(f);
     }
     if let Some(name) = &args.demo {
         app_show.open_demo(name).map_err(anyhow::Error::msg)?;
     }
-    let app_book = book::Loader::new(&args.api, args.toon.as_deref(), args.book.as_deref(), auth.token(), &cache);
-    let book_key = (args.toon.clone(), auth.token().is_some());
+    let forced: Vec<String> = args.toon.iter().cloned().collect();
+    let app_book = book::Loader::new(&args.api, &forced, args.book.as_deref(), auth.token(), &cache);
+    let book_key = (forced, auth.token().is_some());
     let mut app_module = module::Module::new(&args.api, &cache, args.module.clone());
     app_module.autosaves = args.frames.is_none();
     let mut app_library = library::Library::new(cache.clone());
@@ -714,37 +940,56 @@ fn run() -> Result<i32> {
         }
     }
     let app_published = published::Published::new(&args.api, &cache);
-    if let Some(p) = remembered.get("build") {
-        build.floats.restore(p);
-    }
-    if let Some(p) = remembered.get("module") {
-        app_module.panels.floats.restore(p);
-    }
+    build.recall("build", &remembered);
+    app_module.panels.recall("module", &remembered);
     if let Some(p) = remembered.get("show") {
         app_show.show_panels.floats.restore(p);
-    }
-    if let Some(p) = remembered.get("perform") {
-        app_show.perform_panels.floats.restore(p);
     }
     if args.audio {
         build.floats.reopen("audio");
     }
     if args.tools_folded {
-        for p in [&mut build.floats, &mut app_module.panels.floats, &mut app_show.show_panels.floats, &mut app_show.perform_panels.floats] {
+        for p in [&mut build.floats, &mut app_module.panels.floats, &mut app_show.show_panels.floats] {
             p.set_collapsed("tools", true);
         }
     }
     if args.settings {
-        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels, &mut app_show.perform_panels] {
+        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels] {
             p.floats.reopen(panels::SETTINGS);
         }
     }
+    if args.log {
+        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels] {
+            p.floats.reopen(log::PANEL);
+        }
+    }
+    if args.history {
+        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels] {
+            p.floats.reopen(history_panel::PANEL);
+        }
+    }
     for id in &args.closed {
-        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels, &mut app_show.perform_panels] {
+        for p in [&mut build, &mut app_module.panels, &mut app_show.show_panels] {
             p.floats.close(id);
         }
     }
     let main_menu = args.main_menu;
+    let app_tabs = tabs::Tabs::new(args.tab_cap.unwrap_or_else(|| tabs::cap_for(tabs::memory_mib(), std::env::var("DECK_EDITOR_TABS").ok().as_deref())));
+    let tabs_file = args.tabs_file.clone().or_else(|| args.frames.is_none().then(|| tabs::file(&cache)));
+    let tab_list = args.tab_list;
+    let mut home_panels = panels::Panels::new(&panels::HOME);
+    if args.log {
+        home_panels.floats.reopen(log::PANEL);
+    }
+    if args.settings {
+        home_panels.floats.reopen(panels::SETTINGS);
+    }
+    let own_frame = frame::own(args.fullscreen);
+    let pointer = args.pointer;
+    // a check run asks no server for presets
+    let app_routing = routing::Page::new(deck_native::audio::backend::DeckAudio::read());
+    let app_routing = if args.frames.is_none() { app_routing.with_api(&args.api) } else { app_routing };
+    let app_history = history::History::new(std::sync::Arc::new(show::api::Api::new(args.api.clone())));
     let mut app = App {
         panel: Panel { tab: args.tab, field: text::Field::with("Grüße an die Bühne – type here"), drag: None, hits: Vec::new(), field_rect: Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, advance: 8.0 },
         args,
@@ -761,19 +1006,29 @@ fn run() -> Result<i32> {
         settings_file,
         settings_hits: Vec::new(),
         mods: ModifiersState::empty(),
-        cursor: (0.0, 0.0),
+        cursor: pointer.unwrap_or_default(),
         last: None,
         started: Instant::now(),
+        posters: Default::default(),
+        media: Default::default(),
         frames: 0,
         ui_ms: Vec::new(),
         frame_ms: Vec::new(),
         latency: latency::Probe::from_env(),
+        own_frame,
+        frame: frame::Own::default(),
         exit: 0,
+        to_deck: false,
         clipboard: arboard::Clipboard::new().map_err(|e| tracing::warn!("no clipboard: {e}")).ok(),
         token_changes: 0,
         wire,
+        play: play::Play::default(),
         marks: Vec::new(),
-        notice: None,
+        log: log::Log::default(),
+        log_hits: Vec::new(),
+        opens_log: Vec::new(),
+        history: app_history,
+        history_hits: Vec::new(),
         undo: Vec::new(),
         draft,
         reach: Vec::new(),
@@ -789,8 +1044,15 @@ fn run() -> Result<i32> {
         panels_moved: false,
         main_menu,
         menu_lines: Vec::new(),
+        tabs: app_tabs,
+        tabs_file,
+        tab_list,
+        tab_lines: Vec::new(),
+        home_panels,
+        idle: None,
         rows: Vec::new(),
         sel: inspector::Sel::Rig,
+        paging: inspector::Paging::default(),
         mixer_tab: None,
         edit: None,
         last_field: None,
@@ -800,17 +1062,20 @@ fn run() -> Result<i32> {
         show: app_show,
         book: app_book,
         book_key,
+        show_tempo: None,
         rig_toon,
         auth,
         rigs,
         carry: None,
-        routing: routing::Page::new(deck_native::audio::backend::DeckAudio::read()),
+        routing: app_routing,
         module: app_module,
         published: app_published,
         scene: None,
+        take: None,
         last_row: None,
         grid: grid::GridSnap::load(app_grid_file),
         colour: app_colour,
+        scene_prompt: None,
         tools: tools::Tools::default(),
         library: app_library,
         library_open: None,
@@ -880,19 +1145,19 @@ impl App {
     /// the panels of the workspace shown
     fn panels(&self) -> &panels::Panels {
         match self.workspace {
-            show::Workspace::Build => &self.build,
+            show::Workspace::Stage => &self.build,
             show::Workspace::Module => &self.module.panels,
             show::Workspace::Show => &self.show.show_panels,
-            show::Workspace::Perform => &self.show.perform_panels,
+            show::Workspace::Home | show::Workspace::Media => &self.home_panels,
         }
     }
 
     fn panels_mut(&mut self) -> &mut panels::Panels {
         match self.workspace {
-            show::Workspace::Build => &mut self.build,
+            show::Workspace::Stage => &mut self.build,
             show::Workspace::Module => &mut self.module.panels,
             show::Workspace::Show => &mut self.show.show_panels,
-            show::Workspace::Perform => &mut self.show.perform_panels,
+            show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
         }
     }
 
@@ -900,10 +1165,10 @@ impl App {
     fn remember_panels(&mut self) {
         let Some(file) = &self.panels_file else { return };
         let mut all = panels::Remembered::new();
-        all.insert("build".into(), self.build.floats.places());
-        all.insert("module".into(), self.module.panels.floats.places());
+        self.build.remember("build", &mut all);
+        self.module.panels.remember("module", &mut all);
         all.insert("show".into(), self.show.show_panels.floats.places());
-        all.insert("perform".into(), self.show.perform_panels.floats.places());
+        all.insert("home".into(), self.home_panels.floats.places());
         panels::save(file, &all);
     }
 
@@ -911,15 +1176,13 @@ impl App {
     fn menu_why_not(&self, a: bar::Action) -> Option<&'static str> {
         use bar::Action as A;
         match a {
-            A::Open if self.workspace == show::Workspace::Perform => Some("Perform runs the show open: open another in Show or Build."),
             A::Open if self.workspace == show::Workspace::Module => Some(module::draw::PICK),
-            A::Open | A::Audio | A::Settings => None,
-            A::New if self.workspace == show::Workspace::Show => None,
-            A::New => Some("A new show starts in Show; a new rig in the creator."),
+            A::Audio if self.workspace != show::Workspace::Stage && !self.tabs.list.iter().any(|t| matches!(t.kind, tabs::Kind::Scene | tabs::Kind::Character)) => Some("The Audio panel is a Scene's or a character's: open one."),
+            A::Open | A::Audio | A::Settings | A::New => None,
             A::Publish => Some("The editor opens no browser yet: publish the saved draft in the creator."),
             A::Account => Some("The editor opens no browser yet: the account is on scutoons.com."),
-            A::Quit if std::env::var_os("DECK_SWAP").is_some() => None,
-            A::Quit => Some("Only when the editor was opened from the deck (F9 goes back to its stage)."),
+            A::Quit if deck_native::handoff::sibling(deck_native::handoff::App::Deck).is_some() => None,
+            A::Quit => Some("No stage next to this editor (deck is not installed here)."),
         }
     }
 
@@ -932,9 +1195,8 @@ impl App {
 
     /// a press on the tools pill, or an option its menu or a key picked
     fn tool_press(&mut self, p: tools::Press) {
-        let (x, y) = self.cursor;
         if let Some(why) = tools::later(p) {
-            return self.say(why.to_string(), x, y, false);
+            return self.note(why.to_string());
         }
         match p {
             tools::Press::Tool(tool) => self.tools.tool = tool,
@@ -987,17 +1249,23 @@ impl App {
         }
         let (x, y) = self.cursor;
         match (a, self.workspace) {
-            (A::Open, show::Workspace::Build) => self.open_rigs(x, y),
+            (A::Open, show::Workspace::Stage | show::Workspace::Home) => self.open_rigs(x, y),
             (A::Open, _) => self.show.press(show::Hit::Load),
-            (A::New, _) => self.show.press(show::Hit::Sheet(show::Sheet::NewShow)),
+            (A::New, show::Workspace::Show) => self.show.press(show::Hit::Sheet(show::Sheet::NewShow)),
+            // New is Home's: a scene, a module, a show
+            (A::New, _) => self.home(),
             (A::Audio, _) => {
-                self.workspace = show::Workspace::Build;
+                if self.workspace != show::Workspace::Stage {
+                    if let Some(i) = self.tabs.list.iter().position(|t| matches!(t.kind, tabs::Kind::Scene | tabs::Kind::Character)) {
+                        self.activate(i);
+                    }
+                }
                 self.build.floats.reopen("audio");
                 self.panels_moved = true;
             }
             (A::Settings, _) => self.open_settings(),
             // the next frame leaves, as F9 does
-            (A::Quit, _) => self.exit = 11,
+            (A::Quit, _) => self.to_deck = true,
             _ => {}
         }
     }
@@ -1009,9 +1277,33 @@ impl App {
         self.change_settings(|s| s.look = next);
     }
 
+    /// the node view's switches, its clock, its focus tone and the stills of the pieces its nodes play (settings.rs,
+    /// library.rs); a check run's pointer stays where it was put
+    fn follow_nodes(&mut self) {
+        let m = self.settings.motion;
+        if self.args.script.node_wire.is_none() || self.show.nodes.hand.is_none() {
+            self.show.cursor = self.args.pointer.unwrap_or(self.cursor);
+        }
+        let n = &mut self.show.nodes;
+        n.secs = self.started.elapsed().as_secs_f32();
+        n.motion = show::nodes::Motion { activity: m.allows(m.signal_flow), reveal: m.allows(m.hover_reveal), flash: m.allows(m.focus_flash), previews: m.allows(m.live_previews) };
+        if let (Some(hz), Some(volume)) = (n.take_tone(), self.settings.sound.focus()) {
+            self.stage.ui_tone(hz, volume);
+        }
+        n.pictures.clear();
+        if n.motion.previews {
+            self.library.pictures.want_stills(&n.wanted);
+            for k in &n.wanted {
+                if let Some(id) = self.library.pictures.of(k) {
+                    n.pictures.insert(k.clone(), id);
+                }
+            }
+        }
+    }
+
     /// the settings changed: kept, and the look applied at once
     fn change_settings(&mut self, f: impl FnOnce(&mut settings::Settings)) {
-        let was = self.settings;
+        let was = self.settings.clone();
         f(&mut self.settings);
         if self.settings == was {
             return;
@@ -1070,11 +1362,19 @@ impl App {
             }
         }
         Some(match self.hit(x, y) {
-            Hit::Menu => Help::new("Menu", "Open, publish, day or night, the settings, the audio and the account; the workspace's panels; back to the deck's stage."),
-            Hit::Tempo => Help::new(format!("{} BPM", self.stage.beat.map_or_else(|| "–".to_string(), |(b, _)| format!("{b:.1}"))), match self.stage.beat {
-                Some((_, true)) => "INT: the deck's own tempo clock runs; it sets the tempo of what plays here.",
-                Some((_, false)) => "INT: the deck's own tempo clock, standing.",
-                None => "No tempo clock plays here.",
+            Hit::Menu => Help::new("Menu", "Open, publish, day or night, the settings, the audio and the account; this view's panels; back to the deck's stage."),
+            Hit::TempoClick => Help::new(
+                if self.stage.pill.is_some_and(|p| p.click) { "Click on" } else { "Click off" },
+                "The metronome: a tick on every beat, higher on the bar's first, on its own bus (the click outlet group, on the main out until the Audio tab routes it). Click to turn it on or off.",
+            ),
+            Hit::Tempo | Hit::TempoBpm | Hit::TempoSource => Help::new(format!("{} BPM", self.stage.beat.map_or_else(|| "–".to_string(), |(b, _)| format!("{b:.1}"))), match (self.stage.beat, self.stage.pill) {
+                _ if self.stage.held() => "LIVE: the live show's clock, locked – what plays here follows it.",
+                _ if self.stage.live => "LIVE: locked while the show is live; it follows the show's clock once the relay sends it.",
+                (_, Some(p)) if p.external && !p.locked => "EXT: waiting for the tempo source. Click the BPM to type a tempo and take the clock back; click EXT for the next source.",
+                (_, Some(p)) if p.external => "EXT: the tempo comes from outside the deck (MIDI clock in, Link). Click the BPM to type a tempo and take the clock back; click EXT for the next source.",
+                (Some((_, true)), _) => "INT: the deck's own tempo clock runs. Click the BPM to type a tempo; click INT to follow MIDI clock in or Link.",
+                (Some((_, false)), _) => "INT: the deck's own tempo clock, standing. Click the BPM to type a tempo.",
+                (None, _) => "No tempo clock plays here.",
             }),
             Hit::Account => {
                 let line = self.auth.line(&deck_link::pairing::app_url());
@@ -1089,7 +1389,20 @@ impl App {
             Hit::Panic if self.show.sub.panicked() => Help::new("Resume", "The panic holds. Press to bring every deck back to the cells the show holds now."),
             Hit::Panic => Help::new("Panic", "Black and silence on every deck below this conductor and on this stage, until you resume here. Shift+Esc too."),
             Hit::Ground => return None,
-            Hit::Workspace(_) => Help::new("Workspaces", "Build: rigs and scenes. Module: a module's code in your editor, built here, heard on the stage, saved as a draft. Show: rows, cells, seats, saved through /api/shows. Perform: the matrix, GO, the log."),
+            Hit::Live(live_tabs::Press::Go) => Help::new("Go live", "This show joins the relay: its decks, the readers and the vote. Only one show is live; another live show is asked to end first."),
+            Hit::Live(live_tabs::Press::End) => Help::new("End", "The show leaves the relay, its decks and readers with it. The tab stays open; the lock comes off."),
+            Hit::Live(live_tabs::Press::Lock) => Help::new(if self.show.locked { "Unlock" } else { "Lock" }, "Against edits during a live night: launching, GO, the session and the vote stay; every edit of the show is refused until unlocked."),
+            Hit::Home => Help::new("Home", "Recent, the library, New and the deck's state. The tabs stay open behind it."),
+            Hit::TabFront(i) if self.tabs.front == Some(i) => Help::new(self.tabs.list.get(i)?.name.clone(), "In front: it runs on the stage. Click to go back to its top."),
+            Hit::TabFront(i) => {
+                let tab = self.tabs.list.get(i)?;
+                Help::new(tab.name.clone(), format!("A {} in a {} tab, kept as you left it. Click to bring it to the front.", tab.kind.word(), tab.kind.view().word()))
+            }
+            Hit::TabClose(i) => Help::new(format!("Close {}", self.tabs.list.get(i)?.name), "What it changed is saved; it goes to Home's Recent."),
+            Hit::TabList => Help::new("Tabs", "Every tab open, and Close others, Close all (all closed: Home)."),
+            Hit::HomePress(home::Press::Docs) => Help::new("Help", "Copies the link to the creator's docs."),
+            Hit::HomePress(home::Press::New(_)) => Help::new("New", "A new scene (in a show's composer), a module (from one of the catalog's) or a show, in a tab of its own."),
+            Hit::HomePress(_) => Help::new("Open", "Opens it in a tab, or brings its tab to the front."),
             Hit::Port(i) => {
                 let p = self.stage.ports.get(i)?;
                 let what = format!("{} {}.", if p.input { "An input," } else { "An output," }, p.ty);
@@ -1108,8 +1421,8 @@ impl App {
             Hit::Crumb(0) => Help::new("rig", "Back to the rig, every track one body."),
             Hit::Row(_) => Help::new("Tree", "The rig, its tracks and their nodes. In Wire a click goes to that level."),
             Hit::Crumb(d) => Help::new(self.stage.path.get(d - 1)?.clone(), "Back to this level. Esc or shift+tab goes one level up."),
-            Hit::Mode(false) => Help::new("Play", "Play it as a deck shows it: every node, knobs turn on the stage."),
-            Hit::Mode(true) => Help::new("Stop", "Back to the wiring: the body holds still, the ports show, one level of the tree at a time."),
+            Hit::Switch if self.playing() => Help::new("Edit · Play", "Playing: it runs as a deck would, the panels that play are out and Edit's rest. A click goes back to Edit, its panels as you left them; what you changed while playing is dropped unless you Keep it."),
+            Hit::Switch => Help::new("Edit · Play", "Editing: the body holds still, the ports show, inputs from outside only light their ports. A click plays it as a deck would, with Play's own panels – what you change there is remembered for this kind of tab."),
             Hit::Axis(Some(a)) => Help::new(format!("{}{}", if a < 3 { "+" } else { "-" }, ["X", "Y", "Z"][a % 3]), "Click to look along this axis, drag to orbit."),
             Hit::Axis(None) => Help::new("View", "Drag to orbit, click an axis to look along it."),
             Hit::Stage if self.wire => Help::new("Stage", "Left drag orbits; middle or right drag, Shift + drag or two fingers pan; the wheel zooms, F frames. Right click finds any port."),
@@ -1121,14 +1434,15 @@ impl App {
                 Help::new(title, text)
             }
             Hit::Param(n, p) => Help::new(self.stage.param(n, p)?.name, "Drag or use the wheel to set it in the engine."),
+            Hit::Area(..) => Help::new("Area", "One button per area, the Analog Four's way: a press opens its first page, a press again its next page. Twin pages put one idea on the same knob."),
             Hit::Address(_) => Help::new("Address", "Click: the toon's address book. A pick becomes the holder this far world node listens to."),
             Hit::GainText(_) => Help::new("Level", "In dB. Double click to type a value, enter to set it, esc to leave it."),
             Hit::StripSelect(_) => Help::new("Strip", "Click to show what it belongs to in the inspector and on the stage."),
             Hit::MixerTab(_) => Help::new("Level", "The mixer at this level of the tree: the rig's tracks, or the gains inside a track."),
-            Hit::Fader(mixer::Target::Track(i), _) => Help::new(self.stage.strips.get(i)?.track.clone(), "The track's level. Drag it; it goes into the draft when you let go."),
+            Hit::Fader(mixer::Target::Track(i), _) => Help::new(self.stage.strips.get(i)?.track.clone(), "The track's level. Press anywhere on it or drag it; it goes into the draft when you let go."),
             Hit::Fader(mixer::Target::Inner(i), _) => {
                 let s = self.stage.inner.get(i)?;
-                Help::new(format!("{}:{}", s.track, s.label), format!("How much of {} goes on. Drag it; it goes into the draft when you let go.", s.source))
+                Help::new(format!("{}:{}", s.track, s.label), format!("How much of {} goes on. Press anywhere on it or drag it; it goes into the draft when you let go.", s.source))
             }
             Hit::Balance(i) => Help::new(format!("Pan {}", self.stage.strips.get(i)?.track), "Left and right on a stereo pair. Drag it; it applies when you let go."),
             Hit::Peak(_) => Help::new("Highest peak", "The loudest moment in dB, red once it went over 0. Click to clear it."),
@@ -1136,19 +1450,27 @@ impl App {
             Hit::Add => Help::new("Add", "Inside a track: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
+            Hit::PresetLoad(_) => Help::new("Load preset", "Puts every knob where this preset has it: the rig's working state, which saves itself as the rig's draft. A dot says a knob moved since. Ctrl+z takes it back."),
+            Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig as a new preset of yours, under the name you type. A draft – publish it in the creator."),
+            Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
+            Hit::Keep => Help::new("Keep", "What you changed while playing becomes the working state: Stop keeps it and it saves itself. Values from outside are not kept."),
+            Hit::ScenePreset(_) => Help::new("Rig preset", "The member plays its rig on this preset; the scene's values are single knobs over it. None = the rig's own values."),
             Hit::Remove => Help::new("Remove", "Takes the selected node or track away, its cables with it (delete does the same). Ctrl+z takes it back."),
             Hit::Mute(i) => Help::new(format!("Mute {}", self.stage.strips.get(i)?.track), "Takes the track out of the sound."),
-            Hit::ToCell => Help::new(show::build::TO_CELL, "Writes the knobs as Build has them now into the show cell this rig was opened from; the show checks their ranges."),
-            Hit::BackToShow => Help::new(show::build::BACK, "The Show workspace, the linked cell selected."),
+            Hit::Solo(i) => Help::new(format!("Solo {}", self.stage.strips.get(i)?.track), "Only the soloed tracks are heard (and an armed one). For this session; not saved with the rig."),
+            Hit::Arm => Help::new("Arm", "This track takes your hand in Edit, and its monitoring is on: you hear it through another's solo. One at a time; not saved."),
+            Hit::ToCell => Help::new(show::build::TO_CELL, "Writes the knobs as this tab has them now into the show cell this rig was opened from; the show checks their ranges."),
+            Hit::BackToShow => Help::new(show::build::BACK, "The show's tab, the linked cell selected."),
             Hit::SceneKnob(_) => Help::new("Value in the scene", "Drag to set this member's knob in the scene; the stage plays it when you let go; the scene saves itself as a draft."),
             Hit::SceneClear(_) => Help::new("Its rig's value", "Takes the scene's value off: the member plays its rig's own."),
             Hit::SceneInto => Help::new("Open as rig", "One level down: the member's rig alone on the stage, the scene's values on its knobs. Esc or the scene's line takes them back into the scene."),
             Hit::Way(empty::Way::Modules) => Help::new("Start from modules", "Add at the rig: a track playing a module or an instrument of the catalog; the rig saves itself as its first draft."),
-            Hit::Way(empty::Way::NewModule) => Help::new("New module", "A module of the character's own as a draft, opened in the Module workspace: write it, build it, hear it, then add it here as a track."),
+            Hit::Way(empty::Way::NewModule) => Help::new("New module", "A module of the character's own as a draft, opened in a tab of its own: write it, build it, hear it, then add it here as a track."),
             Hit::SceneField(scene::Field::Background) => Help::new("Background", "The stage's background in this scene: a colour (#rrggbb), an image's media path laid over the stage, or a video's (it does not play yet). Empty = its rigs', else black; a show over it wins."),
             Hit::Dop(dop::Field::Focal) => Help::new("Focal length", "Type a focal length in mm for the extreme cases; the presets are 17, 30, 50, 70, 100 and 150."),
             Hit::Dop(dop::Field::Preview) => Help::new("Preview", "Plays the move from where the camera is now to the selected shot on this stage; a hand on the view stops it."),
-            Hit::Dop(_) => Help::new("DOP", "The scene's camera: its lens, its shots (a show row picks one by scene:<id> > shot:<id>), a move to preview or keep (scene:<id> > move:<id>), the trolley track."),
+            Hit::Dop(dop::Field::Fold(_)) => Help::new("Camera tools", "Click a section to open or close it; Alt-click opens or closes all of them. Each tab keeps its own."),
+            Hit::Dop(_) => Help::new("Camera tools", "The scene's camera: its lens, its shots (a show row picks one by scene:<id> > shot:<id>), a move to preview or keep (scene:<id> > move:<id>), the trolley track."),
             Hit::SceneField(scene::Field::AddStack | scene::Field::AddLayer | scene::Field::Picture | scene::Field::Anchor) => Help::new("Parallax layers", "Pictures standing in the 3D at their depths, fitted to the scene camera's view there: a far matte, layers behind and around the 3D, strips at the edges in front. Drop a picture from the library on a layer's handle; drag the handle up or down to move it in depth – it is fitted anew."),
             Hit::SceneField(_) => Help::new("Slot or video", "A slot's filter (every chip on holds), its preview from the toon's book; a video node's place and knobs. The core refuses what does not fit, in its words."),
                         Hit::Field(_) | Hit::Nothing => return None,
@@ -1207,6 +1529,9 @@ impl App {
         if self.module.dragging() {
             return self.module.drag_to(x, &mut self.stage);
         }
+        if self.media.drag.is_some() {
+            return self.media_drag_to(x);
+        }
         if self.grid.scrub_to(x) {
             return;
         }
@@ -1217,6 +1542,7 @@ impl App {
             Some(Drag::SceneKnob(i, x0, v0)) => self.scene_knob_to(i, x0, v0, x),
             Some(Drag::Dop(n, x0, v0)) => self.dop_scrub_to(n, x0, v0, x),
             Some(Drag::TrackPoint(i, handle)) => self.track_point_to(i, handle, x, y),
+            Some(Drag::Focus(i)) => self.focus_to(i, x, y),
             Some(Drag::LayerDepth(l, y0, d0)) => self.layer_depth_to(l, y0, d0, y),
             Some(Drag::Param(node, port, x0, f0)) => {
                 if let Some(p) = self.stage.param(node, port) {
@@ -1234,7 +1560,7 @@ impl App {
                 let s = self.scale();
                 self.stage.pointer(x * s, y * s);
             }
-            Some(Drag::Fader(i, r)) => self.fader_to(i, r, y),
+            Some(Drag::Fader(i, grip)) => self.fader_to(i, grip.at(y)),
             Some(Drag::Balance(i, x0, v0, _)) => self.panel.drag = Some(Drag::Balance(i, x0, v0, (v0 + (x - x0) / 40.0).clamp(-1.0, 1.0))),
             Some(Drag::Right(lx, ly)) => {
                 if (x - lx).abs() + (y - ly).abs() > 3.0 {
@@ -1265,8 +1591,22 @@ impl App {
         }
     }
 
+    /// the window's own frame takes a press on its edge, a window button or the toolbar's empty run; an open menu,
+    /// a typed field or the colour taker has the press first
+    fn frame_press(&mut self) -> bool {
+        if self.scene_prompt.is_some() || self.edit.is_some() || self.menu.is_some() || self.main_menu || self.colour.taking() {
+            return false;
+        }
+        let Some(w) = self.window.clone() else { return false };
+        self.frame.press(&w, self.cursor, self.started.elapsed().as_secs_f64())
+    }
+
     fn press(&mut self) {
         let (x, y) = self.cursor;
+        if let Some(p) = self.scene_prompt.as_mut() {
+            let outcome = p.press(x, y);
+            return self.scene_prompt_done(outcome);
+        }
         // a click elsewhere finishes the typing
         if let Some(e) = &self.edit {
             if e.at.has(x, y) {
@@ -1285,6 +1625,17 @@ impl App {
             let d = self.colour.press(x, y);
             return self.colour_do(d);
         }
+        // the tab list takes the press while it is open, as the main menu does
+        if self.tab_list {
+            self.tab_list = false;
+            match self.tab_lines.iter().find(|(r, _)| r.has(x, y)).map(|(_, l)| *l) {
+                Some(bar::ListLine::Tab(i)) => self.activate(i),
+                Some(bar::ListLine::CloseOthers) => self.close_others(),
+                Some(bar::ListLine::CloseAll) => self.close_all(),
+                None => {}
+            }
+            return;
+        }
         // the main menu takes the press while it is open: a line does what it says, anywhere else closes it
         if self.main_menu {
             match self.menu_lines.iter().find(|(r, _)| r.has(x, y)).map(|(_, l)| *l) {
@@ -1295,15 +1646,21 @@ impl App {
             }
             return;
         }
+        if self.press_history(x, y) || self.press_status(x, y) {
+            return;
+        }
         // a panel's handle takes it in the hand, its chevron folds it, its close closes it
         if self.panels_mut().floats.press(x, y) {
             self.panels_moved = true;
             return;
         }
+        if self.press_log(x, y) {
+            return;
+        }
         if self.workspace == show::Workspace::Show && self.show.nodes.space && self.show.nodes_grab(x, y) {
             return;
         }
-        self.library.refused = None;
+        self.library.browser.keys = (self.mods.shift_key(), self.mods.control_key() || self.mods.super_key());
         match self.library.browser.press(x, y, library::now()) {
             Some(did) => return self.library_did(did),
             None => self.library.browser.stop_typing(),
@@ -1315,14 +1672,25 @@ impl App {
         if let Some(p) = self.tools.press(x, y) {
             return self.tool_press(p);
         }
-        if self.workspace == show::Workspace::Module {
+        if self.workspace == show::Workspace::Media {
+            if self.media_press(x, y) {
+                return;
+            }
+        } else if self.workspace == show::Workspace::Module {
+            if let Some(module::Hit::Unit(kind, unit)) = self.module.hit(x, y) {
+                return self.change_settings(|s| s.units.set(kind, unit));
+            }
             if let Some(h) = self.module.hit(x, y) {
                 return self.module.press(h, x, &self.stage);
             }
             if self.panels().floats.covers(x, y) {
                 return;
             }
-        } else if self.workspace != show::Workspace::Build {
+        } else if self.workspace == show::Workspace::Home {
+            if self.panels().floats.covers(x, y) {
+                return;
+            }
+        } else if self.workspace != show::Workspace::Stage {
             // #551: the right click's typeahead on the selected cells takes the press while it is open
             if self.show.context_press(x, y) {
                 return;
@@ -1338,15 +1706,19 @@ impl App {
                 return;
             }
         } else if self.grid.press(x, y) {
+            if let Some(u) = self.grid.take_unit() {
+                self.change_settings(|s| s.units.set(dop::DISTANCE_UNIT, u));
+            }
             return;
         }
         match self.hit(x, y) {
-            Hit::Workspace(w) => {
-                if self.workspace == show::Workspace::Module && w != show::Workspace::Module {
-                    self.module.leave(&mut self.stage);
-                }
-                self.workspace = w;
-            }
+            Hit::Live(p) => self.live_press(p),
+            Hit::Home => self.home(),
+            Hit::TabFront(i) if self.tabs.front == Some(i) => self.tab_top(),
+            Hit::TabFront(i) => self.activate(i),
+            Hit::TabClose(i) => self.close_tab(i),
+            Hit::TabList => self.tab_list = true,
+            Hit::HomePress(p) => self.home_press(p),
             Hit::Menu => self.main_menu = true,
             Hit::Panic => self.panic_pill(),
             Hit::Account => {
@@ -1356,12 +1728,19 @@ impl App {
                     None if line.is_empty() => "signed in".to_string(),
                     None => line,
                 };
-                self.say(said, x, y, self.auth.state() == sign_in::Signed::Out);
+                if self.auth.state() == sign_in::Signed::Out {
+                    self.refuse(said, x, y);
+                } else {
+                    self.note(said);
+                }
             }
             Hit::Tempo | Hit::Meters => {}
+            Hit::TempoBpm => self.tempo_edit(x, y),
+            Hit::TempoSource => self.tempo_pick(x, y),
+            Hit::TempoClick => self.tempo_click(),
             Hit::Ground => {}
-            Hit::Crumb(i) if self.workspace != show::Workspace::Build => self.show.press(show::Hit::Crumb(i)),
-            Hit::Routing(f) => routing::act(&mut self.routing, &mut self.stage, f),
+            Hit::Crumb(i) if self.workspace != show::Workspace::Stage => self.show.press(show::Hit::Crumb(i)),
+            Hit::Routing(f) => routing::act(&mut self.routing, &mut self.stage, &self.args.api, f),
             Hit::Tab(t) => {
                 self.panel.tab = t;
                 self.focus(false);
@@ -1388,6 +1767,11 @@ impl App {
                 }
             }
             Hit::Address(n) => self.open_book(n, x, y),
+            Hit::Area(n, a) => {
+                let pages = self.stage.kinds.get(n).map_or(&[][..], |k| k.pages());
+                let count = inspector::areas(pages).get(a).map_or(1, |(_, list)| list.len());
+                self.paging = self.paging.press(n, a, count);
+            }
             Hit::Field(_) => {
                 let col = ((x - self.panel.field_rect.x) / self.panel.advance).round().max(0.0) as usize;
                 let to = self.panel.field.byte_at_char(col);
@@ -1395,7 +1779,7 @@ impl App {
                 self.panel.drag = Some(Drag::Select);
                 self.focus(true);
             }
-            Hit::Mode(on) => self.wire = on,
+            Hit::Switch => self.set_play(!self.playing()),
             Hit::Port(i) => {
                 let p = &self.stage.ports[i];
                 if p.input && !p.cables.is_empty() {
@@ -1405,7 +1789,7 @@ impl App {
                             self.reach = self.at_level(reach);
                             self.panel.drag = Some(Drag::Grab(i));
                         }
-                        Err(sentence) => self.say(sentence, x, y, true),
+                        Err(sentence) => self.refuse(sentence, x, y),
                     }
                 } else {
                     let reach = wires::reachable(&self.stage.bundle, &self.stage.ports, p);
@@ -1447,9 +1831,12 @@ impl App {
                 }
             }
             Hit::Peak(None) => self.stage.master_max = 0.0,
-            Hit::Fader(i, r) => {
-                self.panel.drag = Some(Drag::Fader(i, r));
-                self.fader_to(i, r, y);
+            Hit::Fader(i, f) => {
+                let (grip, jumped) = f.press(y);
+                self.panel.drag = Some(Drag::Fader(i, grip));
+                if let Some(to) = jumped {
+                    self.fader_to(i, to);
+                }
             }
             Hit::Balance(i) => {
                 if let Some(s) = self.stage.strips.get(i) {
@@ -1463,6 +1850,18 @@ impl App {
                     let muted = self.stage.bundle.rig.tracks.iter().find(|t| t.id == track).is_some_and(|t| t.mute);
                     let done = wires::set_mute(&self.stage.bundle, &track, !muted);
                     self.change(done, format!("{track}: {}", if muted { "on" } else { "muted" }), x, y);
+                }
+            }
+            Hit::Solo(i) => {
+                if let Some(track) = self.stage.strips.get(i).map(|s| s.track.clone()) {
+                    let on = self.stage.solo(&track);
+                    self.note(format!("{track}: {}", if on { "solo" } else { "solo off" }));
+                }
+            }
+            Hit::Arm => {
+                if let inspector::Sel::Track(track) = self.sel.clone() {
+                    let on = self.stage.arm(&track);
+                    self.note(format!("{track}: {}", if on { "armed, monitored" } else { "disarmed" }));
                 }
             }
             Hit::Row(i) if self.scene.as_ref().is_some_and(|v| i < v.rows.len()) => {
@@ -1541,8 +1940,16 @@ impl App {
                 self.begin_edit(Editing::Background, Hit::Background, now);
             }
             Hit::BackgroundColour => self.colour_open(colour::Target::Rig),
+            Hit::PresetLoad(i) => self.preset_load(i),
+            Hit::PresetSaveAs => {
+                let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
+                self.begin_edit(Editing::PresetName, Hit::PresetSaveAs, name);
+            }
+            Hit::PresetSave => self.preset_save(),
+            Hit::Keep => self.keep_play(),
+            Hit::ScenePreset(i) => self.scene_preset(i),
             Hit::ToCell => self.knobs_to_cell(),
-            Hit::BackToShow => self.workspace = show::Workspace::Show,
+            Hit::BackToShow => self.go_show(),
             Hit::SceneKnob(i) => {
                 if let Some(v) = self.scene_knob(i) {
                     self.panel.drag = Some(Drag::SceneKnob(i, x, v));
@@ -1580,6 +1987,9 @@ impl App {
             return;
         }
         if self.workspace == show::Workspace::Show && button == MouseButton::Middle && self.show.nodes_grab(x, y) {
+            return;
+        }
+        if self.workspace == show::Workspace::Show && button == MouseButton::Right && self.mods.control_key() && self.show.nodes_cut(x, y) {
             return;
         }
         // #551: Show's right click on a cell of the rows band is the same typeahead, on the selected cells of a row
@@ -1658,10 +2068,85 @@ impl App {
             }
             Editing::Background => self.rig_background(&text),
             Editing::SceneBackground => self.scene_background(&text),
+            Editing::PresetName => self.preset_save_as(&text),
             Editing::Focal => self.dop_focal(&text),
             Editing::Height => self.dop_height(&text),
             Editing::SceneLayer(l) => self.scene_layer(l, &text),
+            Editing::LogFind => self.log.find = text,
+            Editing::Tempo => self.tempo_typed(&text),
         }
+    }
+
+    /// the master BPM: typed in place on the pill (a live show's clock holds it back)
+    fn tempo_edit(&mut self, x: f32, y: f32) {
+        if self.stage.held() || self.stage.live {
+            return self.refuse("the live show's clock sets the tempo while it is live".into(), x, y);
+        }
+        let Some((bpm, _)) = self.stage.beat else { return self.refuse("no tempo clock plays here".into(), x, y) };
+        self.begin_edit(Editing::Tempo, Hit::TempoBpm, deck_core::units::number(bpm, deck_core::units::Unit::Bpm));
+    }
+
+    /// what was typed on the pill, in BPM, into the deck's clock
+    fn tempo_typed(&mut self, text: &str) {
+        let (x, y) = self.cursor;
+        use deck_core::units::{convert, parse, Refs, Unit};
+        let typed = parse(text, Unit::Bpm).and_then(|(v, u)| convert(v, u, Unit::Bpm, &Refs::default()));
+        let Some(bpm) = typed.filter(|v| *v > 0.0) else { return self.refuse(format!("'{text}': a tempo in BPM"), x, y) };
+        let held = deck_core::tempo::clamp_bpm(bpm);
+        let source = self.stage.pill.map_or(deck_core::tempo::Source::Internal, |p| p.source).typed();
+        self.stage.set_bpm(held);
+        self.keep_tempo(held, source);
+        let said = if (held - bpm).abs() > 1e-9 { format!("tempo: {held:.0} BPM ({bpm:.0} is out of {:.0}-{:.0})", deck_core::tempo::MIN_BPM, deck_core::tempo::MAX_BPM) } else { format!("tempo: {held:.1} BPM") };
+        self.note(said);
+    }
+
+    /// the pill's source word: the next pick - own clock, MIDI clock in, Link (the show clock is the deck's)
+    fn tempo_pick(&mut self, x: f32, y: f32) {
+        if self.stage.held() || self.stage.live {
+            return self.refuse("the live show's clock sets the tempo while it is live".into(), x, y);
+        }
+        let now = self.stage.pill.map_or(deck_core::tempo::Source::Internal, |p| p.source);
+        let next = now.next_pick(&stage::Stage::picks());
+        self.stage.pick_clock(next);
+        if let Some((bpm, _)) = self.stage.beat {
+            self.keep_tempo(bpm, next);
+        }
+        self.note(match next {
+            deck_core::tempo::Source::Internal => "tempo: the deck's own clock".to_string(),
+            s => format!("tempo: follows {} - it sets the BPM; type one to take it back", pick_name(s)),
+        });
+    }
+
+    /// the metronome on or off (the pill's button)
+    fn tempo_click(&mut self) {
+        let on = !self.stage.pill.is_some_and(|p| p.click);
+        self.stage.set_click(on);
+        self.note(if on { "click on: the metronome on its own bus" } else { "click off" }.to_string());
+    }
+
+    /// in the Show workspace the pill's tempo is the show's: kept in its document, saved with it
+    fn keep_tempo(&mut self, bpm: f64, source: deck_core::tempo::Source) {
+        if self.workspace == show::Workspace::Show {
+            let to = deck_show::Tempo::of(bpm, source);
+            self.show.keep_tempo(to);
+            self.show_tempo = Some(self.show.tempo());
+        }
+    }
+
+    /// a show opened in the Show workspace sets the clock to the tempo it keeps (once per document and tempo; a live
+    /// show's clock holds it back)
+    fn take_show_tempo(&mut self) {
+        if self.workspace != show::Workspace::Show || self.stage.held() || self.stage.live {
+            return;
+        }
+        let kept = self.show.tempo();
+        if self.show_tempo.as_ref() == Some(&kept) {
+            return;
+        }
+        if let Some(t) = &kept.1 {
+            self.stage.take_saved(t);
+        }
+        self.show_tempo = Some(kept);
     }
 
     /// the rig's background as typed or picked: into the rig, the undo and the draft
@@ -1676,7 +2161,7 @@ impl App {
                     self.undo.push(before);
                 }
             }
-            Err(e) => self.say(e, x, y, true),
+            Err(e) => self.refuse(e, x, y),
         }
     }
 
@@ -1686,9 +2171,9 @@ impl App {
         match view.edit.set_background(text) {
             Ok(said) => {
                 self.replay_scene();
-                self.say(said, x, y, false);
+                self.note(said);
             }
-            Err(e) => self.say(e, x, y, true),
+            Err(e) => self.refuse(e, x, y),
         }
     }
 
@@ -1697,7 +2182,7 @@ impl App {
         let Some(id) = self.stage.node_ids.get(node) else { return };
         let Some(p) = self.stage.ports.iter().find(|q| q.input && q.node == *id && q.name == name) else { return };
         let Some((_, local)) = p.address.split_once(':') else { return };
-        let done = wires::set_value(&self.stage.bundle, &p.track, local, self.stage.controls.input(node, name, 0.0));
+        let done = wires::set_value(&self.stage.bundle, &p.track, local, self.stage.saved(node, name));
         self.store(done);
     }
 
@@ -1710,12 +2195,16 @@ impl App {
                 self.stage.bundle = next;
                 self.drafted(x, y);
             }
-            Err(sentence) => self.say(sentence, x, y, true),
+            Err(sentence) => self.refuse(sentence, x, y),
         }
     }
 
     /// the rig as it plays into its copy; outside a scene it saves itself (inside, the scene takes its knobs)
     fn drafted(&mut self, x: f32, y: f32) {
+        // Play's changes are dropped on Stop: no copy, no save
+        if self.playing() {
+            return;
+        }
         self.keep_copy(x, y);
         if self.scene.is_none() {
             self.rigs.auto.edit(Instant::now());
@@ -1728,7 +2217,7 @@ impl App {
             rigs::Copy::Outbox => self.rigs.keep(base, now),
             rigs::Copy::File(f) => {
                 if let Err(e) = wires::save_draft(f, base, now, self.rigs.auto.version) {
-                    self.say(format!("{e:#}"), x, y, true);
+                    self.refuse(format!("{e:#}"), x, y);
                 }
             }
             rigs::Copy::Nothing => {}
@@ -1787,9 +2276,8 @@ impl App {
         }
     }
 
-    /// a fader under the pointer: the engine at once
-    fn fader_to(&mut self, target: mixer::Target, r: Rect, y: f32) {
-        let f = (1.0 - (y - r.y) / r.h).clamp(0.0, 1.0);
+    /// a fader at `f` of its track: the engine at once
+    fn fader_to(&mut self, target: mixer::Target, f: f32) {
         let gain = mixer::position_gain(f);
         match target {
             mixer::Target::Track(i) => {
@@ -1843,7 +2331,7 @@ impl App {
             return typeahead::Typeahead::new(Vec::new(), x, y).with_note(why.unwrap_or_default());
         };
         let kinds = deck_space::world::FAR_HOLDERS;
-        let row = |i: usize| book.row(i, LOCALE).map(|r| typeahead::Item { id: i, label: r.chain, detail: format!("{}{}", r.kind.as_str(), if r.draft { " · draft" } else { "" }) });
+        let row = |i: usize| book.row(i, LOCALE).map(|r| typeahead::Item { id: i, label: r.chain, detail: format!("{}{}{}", r.kind.as_str(), if r.draft { " · draft" } else { "" }, r.toon.map(|t| format!(" · {t}")).unwrap_or_default()) });
         let items = book.find("", &kinds, LOCALE).into_iter().filter_map(row).collect();
         let found = book.clone();
         let ta = typeahead::Typeahead::found_by(items, x, y, move |q| found.find(q, &kinds, LOCALE));
@@ -1864,27 +2352,30 @@ impl App {
             return;
         }
         self.rig_toon.poll();
-        let build = self.workspace == show::Workspace::Build;
-        let toon = toon::wanted(self.args.toon.as_deref(), build, self.rig_toon.toon.as_deref(), self.show.show_toon());
+        let build = self.workspace == show::Workspace::Stage;
+        let toons = toon::wanted(self.args.toon.as_deref(), build, self.rig_toon.toon.as_deref(), &self.show.shown().toons);
         let token = self.auth.token();
-        let key = (toon, token.is_some());
+        let key = (toons, token.is_some());
         if key != self.book_key {
-            self.book = book::Loader::new(&self.args.api, key.0.as_deref(), None, token, &cache_dir());
+            self.book = book::Loader::new(&self.args.api, &key.0, None, token, &cache_dir());
             self.book_key = key;
         }
     }
 
-    /// Build's rig on the server (rigs.rs): what its threads answered goes onto the stage and into the notice
+    /// Build's rig on the server (rigs.rs): what its threads answered goes onto the stage and into the messages
     fn follow_rigs(&mut self) {
         let (x, y) = self.cursor;
         for e in self.rigs.poll(self.auth.token().is_some()) {
             match e {
                 rigs::Event::Opened(subject, opened) => {
                     let (base, plays) = *opened;
+                    let (key, name) = tab_view::rig_key(&subject);
+                    self.adopt(&key, &name);
+                    self.workspace = show::Workspace::Stage;
                     self.drop_scene();
                     self.stage.path.clear();
                     if let Err(err) = self.stage.replay(plays) {
-                        self.say(format!("{err:#}"), x, y, true);
+                        self.refuse(format!("{err:#}"), x, y);
                         continue;
                     }
                     self.stage.base = base;
@@ -1900,7 +2391,8 @@ impl App {
                         _ => self.keep_copy(x, y),
                     }
                 }
-                rigs::Event::Say(text, bad) => self.say(text, x, y, bad),
+                rigs::Event::Say(text, true) => self.refuse(text, x, y),
+                rigs::Event::Say(text, false) => self.note(text),
             }
         }
     }
@@ -1912,18 +2404,20 @@ impl App {
         }
         let Some(asked) = self.show.to_build.take() else { return };
         let (x, y) = self.cursor;
-        self.workspace = show::Workspace::Build;
         if let show::build::ToBuild::Scene(o) = asked {
             return self.open_scene(*o);
         }
-        self.drop_scene();
         match asked {
             show::build::ToBuild::Scene(_) => {}
             show::build::ToBuild::Play(o, set) => {
                 let subject = o.bundle.rig.subject.clone();
+                let (key, name) = tab_view::rig_key(&subject);
+                self.adopt(&key, &name);
+                self.workspace = show::Workspace::Stage;
+                self.drop_scene();
                 self.stage.path.clear();
                 if let Err(err) = self.stage.replay(o.bundle.clone()) {
-                    return self.say(format!("{err:#}"), x, y, true);
+                    return self.refuse(format!("{err:#}"), x, y);
                 }
                 self.stage.base = o.bundle;
                 for (path, v) in set {
@@ -1936,12 +2430,10 @@ impl App {
                 (self.undo, self.sel, self.armed) = (Vec::new(), inspector::Sel::Rig, None);
                 self.draft = rigs::Copy::Outbox;
                 self.leveled = !self.wire;
-                let line = self.show.status.clone();
-                self.say(line, x, y, false);
             }
             show::build::ToBuild::Server(subject) => {
                 if let Err(e) = self.rigs.open(&subject) {
-                    self.say(format!("{subject}: {e}"), x, y, true);
+                    self.refuse(format!("{subject}: {e}"), x, y);
                 }
             }
         }
@@ -1959,16 +2451,16 @@ impl App {
             }
             let id = self.show.compose.id.clone();
             if let Err(err) = self.stage.play_scene(&id, scene) {
-                self.say(format!("scene:{id}: {err:#}"), x, y, true);
+                self.refuse(format!("scene:{id}: {err:#}"), x, y);
             }
         }
-        if self.workspace == show::Workspace::Build && self.stage.scene.is_some() && self.scene.is_none() {
+        if self.workspace == show::Workspace::Stage && self.stage.scene.is_some() && self.scene.is_none() {
             if let Err(err) = self.stage.replay(self.stage.bundle.clone()) {
-                self.say(format!("{err:#}"), x, y, true);
+                self.refuse(format!("{err:#}"), x, y);
             }
             self.stage.scene = None;
         }
-        if self.workspace == show::Workspace::Build && self.scene.as_ref().is_some_and(|v| v.inside.is_none() && !v.shown) {
+        if self.workspace == show::Workspace::Stage && self.scene.as_ref().is_some_and(|v| v.inside.is_none() && !v.shown) {
             self.replay_scene();
         }
     }
@@ -1977,15 +2469,15 @@ impl App {
     fn knobs_to_cell(&mut self) {
         let positions: Vec<(String, f32)> = self.stage.knobs.iter().map(|k| (k.path.clone(), self.stage.value(k))).collect();
         let done = self.show.values_to_cell(&positions);
-        let (x, y) = self.cursor;
-        let line = self.show.status.clone();
-        self.say(line, x, y, !done);
+        if !done {
+            self.show.bad = true;
+        }
     }
 
     /// the rig picker: the toon's rigs on the server, the local copy when it differs; why there are none inside it
     fn open_rigs(&mut self, x: f32, y: f32) {
         let registry = std::fs::read_to_string(toon::kept(&cache_dir())).unwrap_or_default();
-        let (items, note) = self.rigs.items(self.book_key.0.as_deref(), &registry, &self.auth.line(&deck_link::pairing::app_url()));
+        let (items, note) = self.rigs.items(self.book_key.0.first().map(String::as_str), &registry, &self.auth.line(&deck_link::pairing::app_url()));
         let mut ta = typeahead::Typeahead::new(items, x, y);
         if let Some(n) = note {
             ta = ta.with_note(n);
@@ -2005,7 +2497,7 @@ impl App {
                 Some(rigs::Choice::Server(subject)) => {
                     self.leave_view();
                     if let Err(e) = self.rigs.open(&subject) {
-                        self.say(e, x, y, true);
+                        self.refuse(e, x, y);
                     }
                 }
                 Some(rigs::Choice::Local) => {
@@ -2101,6 +2593,7 @@ impl App {
             Some(Drag::SceneKnob(..) | Drag::LayerDepth(..)) => return self.scene_settled(),
             Some(Drag::Dop(n, ..)) => return self.dop_settled(n),
             Some(Drag::TrackPoint(..)) => return self.track_settled(),
+            Some(Drag::Focus(i)) => return self.focus_settled(i),
             // a knob or a parameter let go: its value goes into the draft
             Some(Drag::Knob(i, ..)) => {
                 if let Some(k) = self.stage.knobs.get(i) {
@@ -2163,26 +2656,50 @@ impl App {
                 let before = self.stage.bundle.clone();
                 if self.take(next, x, y) {
                     self.undo.push(before);
-                    self.say(text, x, y, false);
+                    self.note(text);
                 }
             }
-            Err(sentence) => self.say(sentence, x, y, true),
+            Err(sentence) => self.refuse(sentence, x, y),
         }
     }
 
     /// a changed rig on the stage and in the draft; false and the sentence when it does not play
     fn take(&mut self, next: deck_space::rig::Bundle, x: f32, y: f32) -> bool {
         if let Err(e) = self.stage.replay(next) {
-            self.say(format!("{e:#}"), x, y, true);
+            self.refuse(format!("{e:#}"), x, y);
             return false;
         }
         self.drafted(x, y);
         true
     }
 
-    fn say(&mut self, text: String, x: f32, y: f32, bad: bool) {
-        tracing::info!("wire: {}{text}", if bad { "refused: " } else { "" });
-        self.notice = Some(Notice { text, x, y, until: Instant::now() + std::time::Duration::from_secs(6), bad });
+    /// #609: F9 – hands the session, the show and the stage's scene to the deck and quits; no deck next to this editor (or
+    /// a failed start) stays and says why in the status bar. True = the editor is leaving.
+    fn hand_off(&mut self, el: &ActiveEventLoop) -> bool {
+        use deck_native::handoff::{self, App, Handoff};
+        let show = self.args.show_file.as_ref().map(|p| p.display().to_string()).or_else(|| self.args.show_id.clone());
+        let h = Handoff { relay: self.args.relay.clone(), show, ..self.args.handoff.clone() };
+        match handoff::go(App::Editor, h, handoff::own_args(std::env::args().skip(1)), &deck_native::switcher::deck_toml()) {
+            Ok(code) => {
+                self.exit = code;
+                el.exit();
+                true
+            }
+            Err(r) => {
+                log::post(deck_ui::messages::Level::Warn, "editor", r.sentence());
+                false
+            }
+        }
+    }
+
+    /// what the editor did or found, to the status bar and the Log
+    fn note(&mut self, text: String) {
+        log::post(deck_ui::messages::Level::Info, "editor", text);
+    }
+
+    /// a press or a drop refused at (x, y): a short ring there, the sentence to the status bar and the Log
+    fn refuse(&mut self, text: String, x: f32, y: f32) {
+        self.log.refuse(text, (x, y));
     }
 
     fn take_back(&mut self) {
@@ -2193,6 +2710,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
+        self.script_history();
         self.script_colour();
         self.script_library();
         self.show.script(self.frames, &self.args.script);
@@ -2200,8 +2718,11 @@ impl App {
             self.knobs_to_cell();
         }
         self.script_scene();
+        self.script_presets();
         self.script_dop();
         self.script_slots();
+        self.script_media();
+        self.media_saved();
         const START: u64 = 60;
         if self.args.pull {
             let s = self.scale();
@@ -2327,9 +2848,10 @@ impl App {
         self.show.panic_pill();
         if self.show.sub.panicked() {
             self.stage.panic();
+            self.media.panic();
         } else if let Err(err) = self.stage.resume() {
             let (x, y) = self.cursor;
-            self.say(format!("{err:#}"), x, y, true);
+            self.refuse(format!("{err:#}"), x, y);
         }
     }
 
@@ -2381,15 +2903,21 @@ impl App {
 
     fn redraw(&mut self, el: &ActiveEventLoop) {
         self.latency.frame();
+        if self.frames == 0 {
+            self.start_tabs();
+        }
         let dir = self.show.nodes.direction;
         if dir != self.settings.node_flow {
             self.change_settings(|s| s.node_flow = dir);
         }
         self.follow_toon();
         self.follow_rigs();
+        self.follow_history();
         self.follow_modules();
+        self.script_play();
         self.autosave();
-        if self.workspace == show::Workspace::Module {
+        // Home lists the catalog's modules too (a check run's come from --catalog)
+        if self.workspace == show::Workspace::Module || (self.workspace == show::Workspace::Home && self.autosaves) {
             self.module.enter();
         }
         self.module.poll(&mut self.stage);
@@ -2398,8 +2926,10 @@ impl App {
         }
         self.follow_cell();
         self.follow_scene();
+        self.follow_tabs();
+        self.take_frame();
         if let Some(f) = self.show.demo_book.take() {
-            self.book = book::Loader::new(&self.args.api, None, Some(&f), None, &cache_dir());
+            self.book = book::Loader::new(&self.args.api, &[], Some(&f), None, &cache_dir());
             self.args.book = Some(f);
         }
         self.book.poll();
@@ -2407,32 +2937,57 @@ impl App {
         self.show.book.clone_from(&self.book.book);
         self.show.book_why = self.book_why();
         if let Some(view) = self.scene.as_ref() {
-            let shots = view.edit.camera().shots.iter().map(|s| (s.id.clone(), dop::shot_words(s))).collect();
+            let camera = view.edit.camera();
+            let shots = camera.shots.iter().map(|s| (s.id.clone(), dop::shot_words(s))).collect();
             self.show.cameras.insert(view.edit.key(), shots);
+            self.show.offer_cameras(view.edit.key(), deck_space::live_cameras::offered(&view.edit.key(), &camera));
         }
         self.follow_library();
-        // the main menu's Quit to stage: as F9
-        if self.exit == 11 {
-            el.exit();
-            return;
-        }
         if std::mem::take(&mut self.panels_moved) {
             self.remember_panels();
         }
         if self.frames == 0 {
             self.script_save_state();
+            self.script_live();
         }
+        self.follow_live();
+        self.follow_cue();
         if self.frames == 0 && self.args.panic {
             self.panic_pill();
         }
+        if self.frames == 2 && self.args.click {
+            self.tempo_click();
+        }
+        if self.frames == 4 {
+            if let Some(typed) = self.args.tempo_type.clone() {
+                self.tempo_edit(0.0, 0.0);
+                if let Some(e) = self.edit.as_mut() {
+                    e.field = text::Field::with(&typed);
+                    e.field.focused = true;
+                }
+            }
+        }
+        self.take_show_tempo();
+        self.play_panels();
         let help = self.help_now();
+        let preset_line = self.preset_line();
         self.show.help.clone_from(&help);
         let enabled: Vec<(bar::Action, bool)> = bar::MENU.iter().map(|(a, ..)| (*a, self.menu_why_not(*a).is_none())).collect();
-        let grab = panels::cursor(&self.panels().floats, self.cursor);
-        let pill = self.save_pill();
+        let band = (self.workspace == show::Workspace::Show).then(|| self.show.band_cursor(self.cursor.0, self.cursor.1)).flatten();
+        let grab = frame::cursor(&self.frame.frame, self.cursor).or(band).unwrap_or_else(|| panels::cursor(&self.panels().floats, self.cursor));
+        self.take_messages();
+        let words = self.state_words();
         let account = self.auth.state();
+        let (path, crumb_base) = self.tab_path();
+        let pills = self.tab_pills();
+        let home_page = (self.workspace == show::Workspace::Home).then(|| {
+            let (recent, library, deck) = self.home_lines();
+            let why = library.is_empty().then(|| self.book_why().unwrap_or_else(|| "the library comes with a toon: sign in, or open a character of one".into()));
+            (recent, library, deck, why)
+        });
         let fps = self.fps();
         let look = self.looking();
+        self.follow_nodes();
         let (Some(window), Some(gpu), Some(ui)) = (self.window.clone(), self.gpu.as_mut(), self.ui.as_mut()) else { return };
         self.stage.space.being.hold(self.wire, false);
         // Wire shows a level of the tree, Play every node
@@ -2466,13 +3021,29 @@ impl App {
             }
         }
         // a module loads after the first frames: its groups show then
-        if let Some(group) = self.args.open.clone() {
+        // a node of a module selects once its module has loaded (the first frame may not have it)
+        if let Some(id) = self.args.select.clone() {
+            if let Some(n) = self.stage.node_ids.iter().position(|x| *x == id) {
+                self.sel = inspector::Sel::Node(n);
+                self.args.select = None;
+            }
+        }
+        if let (Some(key), inspector::Sel::Node(n)) = (self.args.page.clone(), &self.sel) {
+            let n = *n;
+            if let Some(p) = self.stage.kinds.get(n).and_then(|k| inspector::Paging::at(n, k.pages(), &key)) {
+                self.paging = p;
+                self.args.page = None;
+            }
+        }
+        // `--open AREA,AREA/PAGE`: one at a time, each once its cluster shows (a page shows inside its open area)
+        if let Some(open) = self.args.open.clone() {
+            let (group, rest) = open.split_once(',').map_or((open.as_str(), None), |(g, r)| (g, Some(r.to_string())));
             let nodes: Vec<usize> = self.stage.space.being.clusters().iter().filter(|c| c.name == group).map(|c| c.node).collect();
             if !nodes.is_empty() {
-                self.args.open = None;
+                self.args.open = rest;
             }
             for n in nodes {
-                self.stage.toggle_group(n, &group);
+                self.stage.toggle_group(n, group);
             }
         }
         if self.frames == 20 && self.args.camera {
@@ -2506,7 +3077,7 @@ impl App {
         let open = Some((t.size.rem(22.0), settings::height(t)));
         self.tools.shots = self.stage.space.dop.camera.shots.iter().map(|s| s.id.clone()).collect();
         let shots = &self.tools.shots;
-        for (p, ws) in [(&mut self.build, show::Workspace::Build), (&mut self.module.panels, show::Workspace::Module), (&mut self.show.show_panels, show::Workspace::Show), (&mut self.show.perform_panels, show::Workspace::Perform)] {
+        for (p, ws) in [(&mut self.build, show::Workspace::Stage), (&mut self.module.panels, show::Workspace::Module), (&mut self.show.show_panels, show::Workspace::Show), (&mut self.home_panels, show::Workspace::Home)] {
             p.settings = open;
             p.tools = Some(tools::size(t, ws, shots));
         }
@@ -2517,72 +3088,68 @@ impl App {
         // the stage at its viewport's size in pixels
         let [r, g, b, _] = t.color.stage;
         self.stage.space.set_ground([r, g, b]);
-        let show_bg = matches!(self.workspace, show::Workspace::Show | show::Workspace::Perform).then(|| self.show.sub.conductor().show().background.clone()).flatten();
+        let show_bg = matches!(self.workspace, show::Workspace::Show).then(|| self.show.sub.conductor().show().background.clone()).flatten();
         self.stage.wear(show_bg.as_ref());
         self.stage.ask_pixel(self.colour.dropper.map(|_| ((self.cursor.0 * scale) as u32, (self.cursor.1 * scale) as u32)));
-        let (stage_view, fresh) = self.stage.frame(&gpu.device, &gpu.queue, &mut enc, ((stage_w * scale) as u32, (stage_h * scale) as u32), dt);
+        let tempo_now = self.stage.controls.tempo;
+        let stage_px = ((stage_w * scale) as u32, (stage_h * scale) as u32);
+        let (stage_view, fresh) = self.stage.frame(&gpu.device, &gpu.queue, &mut enc, stage_px, dt);
+        if self.workspace == show::Workspace::Home {
+            if self.idle.is_none() {
+                self.idle = idle::Idle::new(&gpu.device, &gpu.queue, stage_px).map_err(|e| tracing::warn!("the idle scene: {e:#}")).ok();
+            }
+            if let Some(i) = self.idle.as_mut() {
+                i.frame(&gpu.device, &gpu.queue, &mut enc, (stage_view, stage_px), dt, &tempo_now);
+            }
+        }
         if fresh {
             ui.set_stage(&gpu.device, stage_view);
         }
         // the UI: everything in logical pixels, the pass scales
         let t0 = Instant::now();
         ui.begin();
-        ui.stage(stage_x, top, stage_w, stage_h);
+        // a medium is shown on its own: no stage behind it
+        if self.workspace != show::Workspace::Media {
+            ui.stage(stage_x, top, stage_w, stage_h);
+        }
         self.show.frame();
         self.panel.hits.clear();
         self.marks.clear();
         self.clusters.clear();
         let (pad, font, row) = (t.size.pad, t.size.font, t.size.row);
-        // the toolbar: the path of what is open and a word of status (Build: the numbers of the gates, a broken tokens
-        // file first: the pill cuts from the end)
-        let build = self.workspace == show::Workspace::Build;
-        let (path, status) = if build {
-            let glitches = self.stage.glitches();
-            let status = format!(
-                "{}{}",
-                self.tokens.problem.as_ref().map(|p| format!("{p} – ")).unwrap_or_default(),
-                if glitches > 0 { format!("{glitches} glitches") } else { String::new() },
-            );
-            let status = if self.undo.is_empty() { status } else { format!("{} change{}{}{status}", self.undo.len(), if self.undo.len() == 1 { "" } else { "s" }, if status.is_empty() { "" } else { " · " }) };
-            let open = self.scene.as_ref().map_or_else(|| self.stage.bundle.rig.subject.clone(), |v| v.crumb());
-            let path: Vec<String> = std::iter::once(open).chain(self.stage.path.iter().cloned()).collect();
-            let join = |a: String| if status.is_empty() { a } else { format!("{a} · {status}") };
-            let status = match (self.show.build_line(), &self.scene) {
-                (Some(l), _) => join(l),
-                (None, Some(v)) => join(v.title()),
-                (None, None) => status.clone(),
-            };
-            (path, status)
-        } else if self.workspace == show::Workspace::Module {
-            (vec![self.module.open.as_ref().map_or_else(|| "module".to_string(), module::Open::key)], self.stage.audio.clone())
-        } else if self.workspace == show::Workspace::Show {
-            let row = self.show.shown().rows.get(self.show.row).map(|r| format!("{} {}", self.show.row + 1, r.id)).unwrap_or_default();
-            (self.show.crumbs().into_iter().chain(std::iter::once(row).filter(|r| !r.is_empty())).collect(), self.show.link_line())
-        } else {
-            (vec![self.show.sub.conductor().show().id.clone()], self.show.link_line())
+        // the toolbar: the tabs, the front one's path inside it (the state words are the status bar's)
+        let build = self.workspace == show::Workspace::Stage;
+        // a Scene or Asset tab's Edit · Play: the stage's, or a medium's
+        let edits = build || (self.workspace == show::Workspace::Media && self.media.open.as_ref().is_some_and(|o| o.length().is_some())) || (self.workspace == show::Workspace::Module && self.module.open.is_some());
+        let playing = match self.workspace {
+            show::Workspace::Media => self.media.open.as_ref().is_some_and(|o| o.playing),
+            show::Workspace::Module => self.module.heard,
+            _ => self.play.playing(),
         };
-        let status = match pill {
-            Some(p) if status.is_empty() => p,
-            Some(p) => format!("{p} · {status}"),
-            None => status,
-        };
-        let names = show::WORKSPACES.map(|(_, n)| n);
-        // reduce motion stills the animated logo
-        let logo_frame = if self.settings.motion.allows(true) { ((self.started.elapsed().as_secs_f32() / logo::SECONDS).fract() * logo::FRAMES as f32) as usize } else { 0 };
-        let slot = if matches!(self.workspace, show::Workspace::Build | show::Workspace::Module) { 0.0 } else { show::author::view_width(ui, t, &self.show, self.workspace) };
+        let tab_pills: Vec<bar::TabPill> = pills.iter().map(|(name, icon, dirty, mark)| bar::TabPill { icon, name, dirty: *dirty, mark: *mark }).collect();
+        let shows = matches!(self.workspace, show::Workspace::Show);
+        // a Scene or Asset tab's Edit · Play; a Show tab's Go live, or End and Lock
+        let (live_words, live_on, live_presses) = live_tabs::switch(self.show.live(), self.show.locked);
+        // Play on the stage: Keep takes what it changed into the working state
+        let keeps = build && playing;
+        let slot = if shows { show::author::view_width(ui, t) } else { 0.0 };
         // the signing-in icon breathes, unless motion is reduced
         let pulse = if self.settings.motion.allows(true) { 0.5 + 0.5 * (self.started.elapsed().as_secs_f32() * std::f32::consts::TAU / 1.6).cos() } else { 1.0 };
         let spec = bar::Bar {
-            workspaces: &names,
-            workspace: self.workspace.index(),
+            tabs: &tab_pills,
+            front: self.tabs.front,
             path: &path,
-            status: &status,
-            play: build.then_some(self.wire),
+            modes: if edits { Some(bar::Modes::Switch { playing, keep: keeps }) } else { shows.then_some(bar::Modes::Pills(live_words, live_on)) },
+            play: None,
             beat: self.stage.beat,
-            clock: bar::Clock::Int,
+            meter: self.stage.pill.map(|p| (p.beat, p.click)),
+            clock: match self.stage.pill {
+                _ if self.stage.live || self.stage.held() => bar::Clock::Live,
+                Some(p) if p.external => bar::Clock::Ext { locked: p.locked },
+                _ => bar::Clock::Int,
+            },
             account,
             pulse,
-            logo_frame,
             pointer: self.cursor,
             cpu: self.cpu.as_ref().and_then(|c| c.reading()),
             gpu: self.gpu_load.reading(),
@@ -2590,26 +3157,42 @@ impl App {
             fps,
             slot,
             panicked: self.show.sub.panicked(),
+            window: self.own_frame.map(|s| (s, window.is_maximized())),
         };
         let placed = bar::draw(ui, t, wf, &spec);
+        if self.own_frame.is_some() {
+            self.frame.frame = deck_kit::editor::window::Frame { size: (wf, hf), maximised: window.is_maximized(), band: bar_bottom, buttons: placed.window.clone(), solid: placed.solid.clone() };
+        }
         self.panel.hits.push((placed.menu, Hit::Menu));
         self.panel.hits.push((placed.panic, Hit::Panic));
         self.panel.hits.push((placed.account, Hit::Account));
         self.panel.hits.push((placed.tempo, Hit::Tempo));
+        self.panel.hits.push((placed.bpm, Hit::TempoBpm));
+        self.panel.hits.push((placed.source, Hit::TempoSource));
+        if placed.click.w > 0.0 {
+            self.panel.hits.push((placed.click, Hit::TempoClick));
+        }
         if let Some(r) = placed.meters {
             self.panel.hits.push((r, Hit::Meters));
         }
-        for (r, (w, _)) in placed.workspaces.iter().zip(show::WORKSPACES) {
-            self.panel.hits.push((*r, Hit::Workspace(w)));
-        }
-        if let Some(r) = placed.play {
-            self.panel.hits.push((r, Hit::Mode(!self.wire)));
+        self.panel.hits.push((placed.home, Hit::Home));
+        let mode_hits: Vec<Hit> = if edits { [Hit::Switch, Hit::Keep].into_iter().take(1 + usize::from(keeps)).collect() } else { live_presses.iter().map(|p| Hit::Live(*p)).collect() };
+        for (r, h) in placed.modes.iter().zip(mode_hits) {
+            self.panel.hits.push((*r, h));
         }
         // a step of the path goes back to it (Show's last one is the row: it goes nowhere)
         for (i, r) in placed.path.iter().enumerate() {
             if build || i + 1 < path.len() {
-                self.panel.hits.push((*r, Hit::Crumb(i)));
+                self.panel.hits.push((*r, Hit::Crumb(i + crumb_base)));
             }
+        }
+        // a tab's close before the tab under it
+        for &(i, r, close) in &placed.tabs {
+            self.panel.hits.push((close, Hit::TabClose(i)));
+            self.panel.hits.push((r, Hit::TabFront(i)));
+        }
+        if let Some(r) = placed.list {
+            self.panel.hits.push((r, Hit::TabList));
         }
         self.show.view_slot = placed.slot;
         'build: {
@@ -2618,16 +3201,56 @@ impl App {
             self.show.flow = self.settings.motion.allows(self.settings.motion.signal_flow).then(|| self.started.elapsed().as_secs_f32());
             match self.workspace {
                 show::Workspace::Show => show::author::draw(ui, t, &mut self.show, wf, hf, self.cursor),
-                show::Workspace::Module => module::draw::draw(ui, t, &mut self.module, &self.stage, (wf, hf), self.cursor, help.as_ref()),
-                _ => show::perform::draw(ui, t, &mut self.show, wf, hf, self.cursor),
+                show::Workspace::Module => module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref()),
+                show::Workspace::Home => {
+                    self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[]);
+                    if let Some((recent, library, deck, why)) = &home_page {
+                        let page = home::Home { recent, library, deck, library_why: why.as_deref() };
+                        for (r, p) in home::draw(ui, t, (wf, hf), bar_bottom, &page, self.cursor) {
+                            self.panel.hits.push((r, Hit::HomePress(p)));
+                        }
+                    }
+                }
+                show::Workspace::Media => {
+                    self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[]);
+                    let shown = self.media.frame(&gpu.device, &gpu.queue, dt).map(|(view, fresh)| {
+                        ui.set_card(&gpu.device, media::CARD, view, fresh);
+                    });
+                    if let (Some(r), Some(())) = (media_draw::draw(ui, t, &mut self.media, (wf, hf), bar_bottom, &media_draw::Reading { prefs: &self.settings.units, tempo: self.stage.beat.map(|(b, _)| (b, self.stage.per_bar)) }), shown) {
+                        ui.card(media::CARD, r.x, r.y, r.w, r.h);
+                    }
+                }
+                show::Workspace::Stage => {}
             }
             break 'build;
         }
         self.grid.follow(self.scene.as_ref(), &self.stage, self.args.grid.as_deref());
         self.grid.draw_stage(ui, t, &self.stage.space, Rect { x: stage_x, y: top, w: stage_w, h: stage_h }, scale);
         if let Some(view) = self.scene.as_mut() {
+            // the `video` nodes with a file: their live frames on their cards
+            let doc = &view.edit.doc;
+            let nodes: Vec<(String, String, deck_core::trim::Trim)> = view.edit.videos().into_iter().filter(|&v| doc.nodes[v].kind == "video").filter_map(|v| Some((doc.nodes[v].id.clone(), view.edit.video_src(v)?.to_string(), view.edit.video_trim(v)))).collect();
+            let index = |id: &str| doc.nodes.iter().position(|n| n.id == id);
+            let mut posters = Vec::new();
+            for (id, f) in self.posters.frame(&gpu.device, &gpu.queue, &nodes) {
+                let Some(v) = index(&id) else { continue };
+                posters.push((v, match f {
+                    posters::Frame::Live(tex, fresh) => {
+                        ui.set_card(&gpu.device, &id, tex, fresh);
+                        None
+                    }
+                    posters::Frame::Not(why) => Some(why.to_string()),
+                }));
+            }
+            ui.keep_cards(&nodes.iter().map(|(id, _, _)| id.as_str()).collect::<Vec<_>>());
+            view.posters = posters;
             let carry = self.carry.as_ref().and_then(|c| c.at);
             scene_stage::draw(ui, t, view, &self.stage.space, Rect { x: stage_x, y: top, w: stage_w, h: stage_h }, scale, carry);
+            for &(r, v) in &view.poster_rects {
+                ui.card(&view.edit.doc.nodes[v].id, r.x, r.y, r.w, r.h);
+            }
+        } else {
+            ui.keep_cards(&[]);
         }
         // Build's panels and what each asks for this frame; the view gizmo is a place no panel covers
         let gizmo = Rect { x: wf * 0.5 - 40.0, y: bar_bottom + 16.0, w: 80.0, h: 80.0 };
@@ -2693,6 +3316,7 @@ impl App {
                     }
                 }
             }
+            let mut lit_nodes: Vec<String> = Vec::new();
             for (index, q) in self.stage.ports.iter().enumerate().filter(|(i, _)| self.stage.visible[*i]) {
                 let Some(node) = self.stage.node_ids.iter().position(|n| *n == q.node) else { continue };
                 let Some(world) = being.port_world(node, &q.name, q.input) else { continue };
@@ -2702,6 +3326,14 @@ impl App {
                     continue;
                 }
                 self.marks.push(Mark { port: index, x: mx, y: my });
+                // an input from outside reached it: lit, with what came (Edit takes none in)
+                if let Some(a) = self.play.lit(&q.address).filter(|_| q.input).or_else(|| self.play.lit(&q.node).filter(|_| !lit_nodes.contains(&q.node))) {
+                    lit_nodes.push(q.node.clone());
+                    let fade = 1.0 - a.at.elapsed().as_secs_f32() / play::LIT.as_secs_f32();
+                    let c = t.color.accent;
+                    ui.ring(mx, my, 9.0 + 4.0 * (1.0 - fade), [c[0], c[1], c[2], c[3] * fade.max(0.2)]);
+                    controls::chip(ui, t, (mx + 12.0, my - 26.0), wf, &a.words, false);
+                }
             }
             for c in being.clusters() {
                 let Some((sx, sy)) = self.stage.space.to_pixel(being.cluster_world(c)) else { continue };
@@ -2716,7 +3348,7 @@ impl App {
                     ui.disc(cx, cy, 8.0, t.color.bright);
                 }
                 let small = font * 0.75;
-                let label = format!("{} {}", c.name, c.count);
+                let label = format!("{} {}", c.label(), c.count);
                 let w = ui.advance(small) * label.chars().count() as f32;
                 let left = self.stage.space.to_pixel(being.points[c.point].pos).is_some_and(|(px, _)| sx < px);
                 ui.text(if left { cx - w - 12.0 } else { cx + 12.0 }, cy - small * 0.6, small, &label, t.color.bright);
@@ -2904,8 +3536,10 @@ impl App {
             let line = controls::fit(&line, ((pick.w - 12.0) / ui.advance(small)) as usize);
             ui.text(pick.x + 6.0, pick.y + (pick.h - small * 1.25) * 0.5, small, &line, t.color.text);
             self.panel.hits.push((pick, Hit::RigPick));
-            for (r, h) in controls::pills(ui, t, pick.x + pick.w + pad, y, row - 4.0, &["Add"], usize::MAX).into_iter().zip([Hit::Add]) {
-                self.panel.hits.push((r, h));
+            if !self.play.playing() {
+                for (r, h) in controls::pills(ui, t, pick.x + pick.w + pad, y, row - 4.0, &["Add"], usize::MAX).into_iter().zip([Hit::Add]) {
+                    self.panel.hits.push((r, h));
+                }
             }
             y += row + pad / 2.0;
             if self.show.build.is_none() && self.scene.is_some() {
@@ -2944,11 +3578,12 @@ impl App {
                             Some(Drag::SceneKnob(i, ..)) => Some(scene::Field::Knob(i)),
                             _ => None,
                         };
-                        for (r, field) in scene::inspect(ui, t, area, view, hot) {
+                        for (r, field) in scene::inspect(ui, t, area, view, (hot, !self.play.playing())) {
                             let hit = match field {
                                 scene::Field::Knob(i) => Hit::SceneKnob(i),
                                 scene::Field::Clear(i) => Hit::SceneClear(i),
                                 scene::Field::Into => Hit::SceneInto,
+                                scene::Field::Preset(i) => Hit::ScenePreset(i),
                                 f => Hit::SceneField(f),
                             };
                             self.panel.hits.push((r, hit));
@@ -2960,14 +3595,20 @@ impl App {
                             self.panel.hits.push((r, Hit::Way(way)));
                         }
                     } else {
-                        for (r, field) in inspector::draw(ui, t, area, &self.stage, &self.sel, hot) {
+                        let line = &preset_line;
+                        for (r, field) in inspector::draw(ui, t, area, (&self.stage, line), &self.sel, (self.paging, !self.play.playing()), hot) {
                             let hit = match field {
                                 inspector::Field::Knob(i) => Hit::Knob(i),
                                 inspector::Field::Param(n, p) => Hit::Param(n, p),
                                 inspector::Field::Address(n) => Hit::Address(n),
+                                inspector::Field::Area(n, a) => Hit::Area(n, a),
                                 inspector::Field::Remove => Hit::Remove,
+                                inspector::Field::Arm => Hit::Arm,
                                 inspector::Field::Background => Hit::Background,
                                 inspector::Field::BackgroundColour => Hit::BackgroundColour,
+                                inspector::Field::PresetLoad(i) => Hit::PresetLoad(i),
+                                inspector::Field::PresetSaveAs => Hit::PresetSaveAs,
+                                inspector::Field::PresetSave => Hit::PresetSave,
                             };
                             self.panel.hits.push((r, hit));
                         }
@@ -3029,6 +3670,7 @@ impl App {
                     mixer::Part::GainText(target) => Hit::GainText(target),
                     mixer::Part::Fader(i, f) => Hit::Fader(i, f),
                     mixer::Part::Mute(i) => Hit::Mute(i),
+                    mixer::Part::Solo(i) => Hit::Solo(i),
                     mixer::Part::Pan(i) => Hit::Balance(i),
                     mixer::Part::Peak(p) => Hit::Peak(p),
                 };
@@ -3050,7 +3692,8 @@ impl App {
                         Some(Drag::Dop(n, ..)) => Some(n),
                         _ => None,
                     };
-                    for (r, f) in dop::draw(ui, t, o.area, view, playing, hot) {
+                    let us = dop::Units::of(&self.settings.units);
+                    for (r, f) in dop::draw(ui, t, o.area, view, playing, us, hot) {
                         self.panel.hits.push((r, Hit::Dop(f)));
                     }
                 }
@@ -3064,7 +3707,7 @@ impl App {
         for r in self.build.grounds(&panels::BUILD.map(|s| s.id)) {
             self.panel.hits.push((r, Hit::Ground));
         }
-        // over the panels: a cable in the hand, where it would land, a notice
+        // over the panels: a cable in the hand, where it would land
         if self.wire {
             if let Some(Drag::Cable(a)) = self.panel.drag {
                 if let Some(m) = self.marks.iter().find(|m| m.port == a) {
@@ -3084,31 +3727,11 @@ impl App {
                 }
             }
         }
-        if self.notice.as_ref().is_some_and(|n| Instant::now() > n.until) {
-            self.notice = None;
-        }
-        if let Some(n) = &self.notice {
-            controls::chip(ui, t, (n.x + 14.0, n.y - 34.0), wf, &n.text, n.bad);
-        }
-        if let Some(c) = &self.carry {
-            c.draw(ui, t, wf);
-        }
         // over everything else: what is being typed, the typeahead
         if let Some(e) = &self.edit {
-            let px = font;
-            let adv = ui.advance(px);
-            let tx = e.at.x + 6.0;
-            ui.round_rect(e.at.x, e.at.y, e.at.w.max(52.0), e.at.h, t.size.radius, t.color.control);
-            ui.outline(e.at.x, e.at.y, e.at.w.max(52.0), e.at.h, (t.size.radius, 1.0), t.color.accent);
-            if let Some((a, b)) = e.field.selection() {
-                let (ca, cb) = (e.field.chars_before(a) as f32, e.field.chars_before(b) as f32);
-                ui.rect(tx + ca * adv, e.at.y + 2.0, (cb - ca) * adv, e.at.h - 4.0, t.color.selection);
-            }
-            let (shown, column) = e.field.shown();
-            ui.text(tx, e.at.y + (e.at.h - px * 1.25) * 0.5, px, &shown, t.color.text);
-            ui.rect(tx + column as f32 * adv, e.at.y + 3.0, 1.5, e.at.h - 6.0, t.color.text);
+            draw_edit(ui, t, e, font);
         }
-        self.grid.popover(ui, t, (wf, hf));
+        self.grid.popover(ui, t, (wf, hf), dop::Units::of(&self.settings.units).distance);
         if let Some(m) = self.menu.as_mut() {
             m.ta.draw(ui, t, (wf, hf));
         }
@@ -3119,7 +3742,7 @@ impl App {
             let cursor = self.cursor;
             match self.workspace {
                 show::Workspace::Show => show::scenes::panel(ui, t, &mut self.show, &mut self.library, cursor),
-                show::Workspace::Build | show::Workspace::Module => {
+                show::Workspace::Stage | show::Workspace::Module => {
                     let panels = if build { &mut self.build } else { &mut self.module.panels };
                     match panels.open(ui, t, library::PANEL, cursor, 0) {
                         Some(o) => {
@@ -3129,8 +3752,12 @@ impl App {
                         None => self.library.browser.hits.clear(),
                     }
                 }
-                show::Workspace::Perform => self.library.browser.hits.clear(),
+                show::Workspace::Home | show::Workspace::Media => self.library.browser.hits.clear(),
             }
+        }
+        // the card in the hand, over every workspace's panels
+        if let Some(c) = &self.carry {
+            c.draw(ui, t, wf);
         }
         // the tools pill, over the workspace's panels
         {
@@ -3138,10 +3765,10 @@ impl App {
             let ws = self.workspace;
             let state = tools::State { tool: self.tools.tool, two_d: self.show.two_d, grid: self.grid.settings().grid, look };
             let panels = match ws {
-                show::Workspace::Build => &mut self.build,
+                show::Workspace::Stage => &mut self.build,
                 show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
-                show::Workspace::Perform => &mut self.show.perform_panels,
+                show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
             let mut places = Vec::new();
             if let Some(o) = panels.open(ui, t, "tools", cursor, 0) {
@@ -3155,12 +3782,12 @@ impl App {
         self.settings_hits.clear();
         {
             let cursor = self.cursor;
-            let s = self.settings;
+            let s = self.settings.clone();
             let ws = match self.workspace {
-                show::Workspace::Build => &mut self.build,
+                show::Workspace::Stage => &mut self.build,
                 show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
-                show::Workspace::Perform => &mut self.show.perform_panels,
+                show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
             if let Some(o) = ws.open(ui, t, panels::SETTINGS, cursor, 0) {
                 let mut places = settings::draw(ui, t, o.area, &s);
@@ -3168,21 +3795,54 @@ impl App {
                 self.settings_hits = places;
             }
         }
+        // the Log panel and the status bar, in every workspace
+        {
+            let typing = self.edit.as_ref().filter(|e| e.what == Editing::LogFind).map(|e| e.field.text.clone());
+            let ws = match self.workspace {
+                show::Workspace::Stage => &mut self.build,
+                show::Workspace::Module => &mut self.module.panels,
+                show::Workspace::Show => &mut self.show.show_panels,
+                show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
+            };
+            (self.log_hits, self.opens_log) = status::draw(ui, t, (wf, hf), &self.log, ws, (typing.as_deref(), &words), self.cursor);
+        }
         self.tools.draw_menu(ui, t, (wf, hf), self.cursor);
         let value = self.colour.target().and_then(|target| colour::value(target, &self.stage, self.scene.as_ref(), &self.show));
         self.colour.draw(ui, t, (wf, hf), value, self.cursor);
-        self.library.over(ui, t, wf);
+        self.log.draw_ring(ui, t);
+        {
+            let ws = match self.workspace {
+                show::Workspace::Stage => &mut self.build,
+                show::Workspace::Module => &mut self.module.panels,
+                show::Workspace::Show => &mut self.show.show_panels,
+                show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
+            };
+            self.history_hits = history_panel::draw_all(ui, t, (wf, hf), ws, &self.history, self.cursor);
+        }
+        if let Some(p) = self.scene_prompt.as_mut() {
+            p.draw(ui, t, (wf, hf));
+        }
         // the main menu over everything, the workspace's panels under its lines
         self.menu_lines.clear();
         if self.main_menu {
             let listed = match self.workspace {
-                show::Workspace::Build => &self.build,
+                show::Workspace::Stage => &self.build,
                 show::Workspace::Module => &self.module.panels,
                 show::Workspace::Show => &self.show.show_panels,
-                show::Workspace::Perform => &self.show.perform_panels,
+                show::Workspace::Home | show::Workspace::Media => &self.home_panels,
             }
             .listed();
             self.menu_lines = bar::menu(ui, t, placed.menu, &|a| enabled.iter().any(|(b, on)| *b == a && *on), &listed, self.cursor);
+        }
+        self.tab_lines.clear();
+        if self.tab_list {
+            if let Some(at) = placed.list {
+                self.tab_lines = bar::tab_list(ui, t, at, &tab_pills, self.tabs.front, self.cursor);
+            }
+        }
+        // the toolbar's BPM is typed on in every workspace; the build stage draws the typing in its own pass
+        if let (false, Some(e)) = (build, self.edit.as_ref().filter(|e| e.what == Editing::Tempo)) {
+            draw_edit(ui, t, e, font);
         }
         window.set_cursor(grab);
         // the pass: logical pixels → the surface's, through the screen uniform
@@ -3228,6 +3888,14 @@ impl App {
             el.exit();
             return;
         }
+        // the main menu's Quit to stage, a check run's F9: as F9 – here, before the next frame is prepared (a prepared
+        // frame dropped unpresented panics in wgpu)
+        if std::mem::take(&mut self.to_deck) || self.args.f9_at.is_some_and(|n| self.frames >= n) {
+            self.args.f9_at = None;
+            if self.hand_off(el) {
+                return;
+            }
+        }
         // the wait for the display comes now, so the pointer events that arrive meanwhile reach the next frame
         if let Some(g) = self.gpu.as_mut() {
             let asked = Instant::now();
@@ -3245,7 +3913,11 @@ impl ApplicationHandler for App {
         if self.window.is_some() {
             return;
         }
-        let window = match host::window(el, "SCUTOONS editor", !self.args.fullscreen) {
+        let mut attrs = host::attributes("SCUTOONS editor", !self.args.fullscreen);
+        if self.own_frame.is_some() {
+            attrs = frame::undecorated(attrs);
+        }
+        let window = match el.create_window(attrs).map(Arc::new) {
             Ok(w) => w,
             Err(e) => {
                 tracing::error!("no window: {e}");
@@ -3279,23 +3951,37 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::DroppedFile(path) => self.library_file(&path),
             WindowEvent::Resized(s) => {
                 if let Some(g) = self.gpu.as_mut() {
                     g.resize(s.width, s.height);
                 }
             }
             WindowEvent::ScaleFactorChanged { .. } => {}
-            WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
+            WindowEvent::ModifiersChanged(m) => {
+                self.mods = m.state();
+                self.show.nodes.shift = self.mods.shift_key();
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 self.latency.event(self.panels().floats.dragging());
                 let s = self.scale();
                 self.pointer(position.x as f32 / s, position.y as f32 / s);
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => self.press(),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
+                if !self.frame_press() {
+                    self.press();
+                }
+            }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: button @ (MouseButton::Middle | MouseButton::Right), .. } => self.press_view(button),
             WindowEvent::MouseInput { state: ElementState::Released, .. } => {
+                if let Some(w) = self.window.clone() {
+                    if self.frame.release(&w, el, self.cursor) {
+                        return;
+                    }
+                }
                 self.show.release();
                 self.module.release();
+                self.media_release();
                 self.release()
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -3314,10 +4000,10 @@ impl ApplicationHandler for App {
                 if self.workspace == show::Workspace::Show && self.show.nodes_wheel(self.cursor, (across, steps), fingers, self.mods.control_key()) {
                     return;
                 }
-                if self.workspace != show::Workspace::Build && self.show.band_wheel(self.cursor.0, self.cursor.1, band) {
+                if self.workspace != show::Workspace::Stage && self.show.band_wheel(self.cursor.0, self.cursor.1, band) {
                     return;
                 }
-                if self.workspace != show::Workspace::Build && self.show.wheel(self.cursor.0, self.cursor.1, steps) {
+                if self.workspace != show::Workspace::Stage && self.show.wheel(self.cursor.0, self.cursor.1, steps) {
                     return;
                 }
                 if let (show::Workspace::Module, Some(module::Hit::Param(i))) = (self.workspace, self.module.hit(self.cursor.0, self.cursor.1)) {
@@ -3365,6 +4051,8 @@ impl ApplicationHandler for App {
                     self.panic_pill();
                 }
             }
+            WindowEvent::KeyboardInput { event, .. } if self.history.asking.is_some() => self.history_prompt_key(&event),
+            WindowEvent::KeyboardInput { event, .. } if self.scene_prompt.is_some() => self.scene_prompt_key(&event),
             WindowEvent::KeyboardInput { event, .. } if self.edit.is_some() => self.edit_key(&event),
             WindowEvent::KeyboardInput { event, .. } if self.menu.is_some() => self.menu_key(&event),
             WindowEvent::KeyboardInput { event, .. } if self.library.browser.typing.is_some() => self.library_key(&event),
@@ -3389,13 +4077,10 @@ impl ApplicationHandler for App {
             }
             WindowEvent::KeyboardInput { event, .. } if self.workspace == show::Workspace::Show && event.logical_key == Key::Named(NamedKey::Space) && !self.panel.field.focused && self.show.nodes_space(event.state == ElementState::Pressed) => {}
             // #471: the flash list's typed filter has the keys while it is focused
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && matches!(self.workspace, show::Workspace::Show | show::Workspace::Perform) && self.show.key(&event.logical_key, self.mods.control_key() || self.mods.super_key(), self.workspace == show::Workspace::Show) => {}
-            // #560: F9 – back to the stage (deck-session swaps; elsewhere F9 does nothing): exit code 11
-            WindowEvent::KeyboardInput { event, .. }
-                if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::F9) && std::env::var_os("DECK_SWAP").is_some() =>
-            {
-                self.exit = 11;
-                el.exit();
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.workspace == show::Workspace::Show && self.show.key(&event.logical_key, self.mods.control_key() || self.mods.super_key()) => {}
+            // #609: F9 – the stage instead of the editor, on this session and show (deck-native handoff.rs)
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::F9) => {
+                self.to_deck = true;
             }
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && !self.panel.field.focused {
@@ -3420,11 +4105,11 @@ impl ApplicationHandler for App {
                 } else if let Some(step) = (event.state == ElementState::Pressed && self.mods.control_key()).then(|| size_key(&event.logical_key)).flatten() {
                     let theme = self.tokens.look.theme;
                     self.look(theme, step);
-                } else if event.state == ElementState::Pressed && event.logical_key == Key::Character("z".into()) && self.mods.control_key() {
-                    self.take_back();
-                } else if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Delete) && self.workspace == show::Workspace::Build {
+                } else if event.state == ElementState::Pressed && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("z")) && self.mods.control_key() {
+                    self.history_key(self.mods.shift_key());
+                } else if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Delete) && self.workspace == show::Workspace::Stage {
                     self.remove_selected();
-                } else if let Some(tool) = (event.state == ElementState::Pressed && self.workspace == show::Workspace::Build && !self.mods.control_key()).then(|| if let Key::Character(c) = &event.logical_key { tools::tool_key(c) } else { None }).flatten() {
+                } else if let Some(tool) = (event.state == ElementState::Pressed && self.workspace == show::Workspace::Stage && !self.mods.control_key()).then(|| if let Key::Character(c) = &event.logical_key { tools::tool_key(c) } else { None }).flatten() {
                     self.tools.tool = tool;
                 } else if let Some(l) = (event.state == ElementState::Pressed && !self.mods.control_key()).then(|| tools::look_key(&event.logical_key, self.stage.space.dop.camera.shots.len())).flatten() {
                     self.look_to(l);
@@ -3449,6 +4134,32 @@ impl ApplicationHandler for App {
 /// a number as someone types it: a point or a German comma, a typographic minus
 pub(crate) fn typed_number(text: &str) -> Option<f32> {
     text.trim().replace(',', ".").replace('−', "-").parse().ok().filter(|v: &f32| v.is_finite())
+}
+
+/// the value being typed, over its field
+fn draw_edit(ui: &mut ui::Ui, t: &deck_kit::base::tokens::Tokens, e: &ValueEdit, px: f32) {
+    let adv = ui.advance(px);
+    let tx = e.at.x + 6.0;
+    ui.round_rect(e.at.x, e.at.y, e.at.w.max(52.0), e.at.h, t.size.radius, t.color.control);
+    ui.outline(e.at.x, e.at.y, e.at.w.max(52.0), e.at.h, (t.size.radius, 1.0), t.color.accent);
+    if let Some((a, b)) = e.field.selection() {
+        let (ca, cb) = (e.field.chars_before(a) as f32, e.field.chars_before(b) as f32);
+        ui.rect(tx + ca * adv, e.at.y + 2.0, (cb - ca) * adv, e.at.h - 4.0, t.color.selection);
+    }
+    let (shown, column) = e.field.shown();
+    ui.text(tx, e.at.y + (e.at.h - px * 1.25) * 0.5, px, &shown, t.color.text);
+    ui.rect(tx + column as f32 * adv, e.at.y + 3.0, 1.5, e.at.h - 6.0, t.color.text);
+}
+
+/// a tempo source in words
+fn pick_name(s: deck_core::tempo::Source) -> &'static str {
+    match s {
+        deck_core::tempo::Source::Midi => "the MIDI clock in",
+        deck_core::tempo::Source::Link => "Ableton Link",
+        deck_core::tempo::Source::Relay => "the show clock",
+        deck_core::tempo::Source::Osc => "OSC",
+        deck_core::tempo::Source::Internal => "the deck's own clock",
+    }
 }
 
 /// the port under (x, y): the nearest one, the being's points lie close together

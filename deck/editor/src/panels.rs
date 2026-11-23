@@ -16,52 +16,100 @@ const TR: Corner = Corner::TopRight;
 const BL: Corner = Corner::BottomLeft;
 const BR: Corner = Corner::BottomRight;
 
+// the panels every view has alike, defined once
+const LOG: Spec = spec("log", "Log", "entry", "Every message, newest first, and the technical log: filter, find, copy all, save as a file.", Place::at(BR, 0.0, 0.0).closed());
+const HISTORY: Spec = spec(crate::history_panel::PANEL, "History", "clock", "The open rig's, scene's, show's or module's saved steps: who, when, what changed; revert one or go back to a point, always asked first.", Place::at(TR, 0.0, 0.0).closed());
+const SETTINGS_PANEL: Spec = spec("settings", "Settings", "settings", "Day or night, motion & feedback, sound and the UI size: this machine's, remembered.", Place::at(TR, 0.0, 0.0).closed());
+
 // The order is the order of growth: an earlier panel leaves a later one the room it asks for, so the ones whose content
 // scrolls well come first and the ones of a fixed size last.
-pub const BUILD: [Spec; 9] = [
+/// the stage editor's: a Scene tab and a character's Asset tab
+pub const BUILD: [Spec; 11] = [
     spec("tree", "Rig", "tree", "The rig, its tracks and their nodes. In Wire a click goes to that level.", Place::at(TL, 0.0, 0.0)),
     spec("library", "Library", "grid", "Modules and instruments to drop on the stage as a track, characters to open, the assets; filter, related to the rig open.", Place::at(BL, 0.0, 0.0)),
     spec("inspector", "Inspector", "inspector", "What is selected: its values as scrub numbers; the rig picker and Save.", Place::at(TR, 0.0, 0.0)).essential(),
     spec("audio", "Audio", "activity", "The sound card, its inputs and outputs, the map and the test tones.", Place::at(BL, 740.0, 0.0).folded()),
     spec("info", "Info", "info", "What is under the pointer: its name and what it does.", Place::at(BL, 450.0, 0.0)),
     spec("mixer", "Mixer", "sliders", "One strip per track at the level of the tree shown; inside a track its gains.", Place::at(BR, 0.0, 0.0)),
-    spec("dop", "DOP", "camera", "The scene's camera: its lens, its shots, the moves between them and the trolley track.", Place::at(TL, 340.0, 0.0)),
-    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this workspace offers.", Place::at(TR, 360.0, 0.0)).inline().essential(),
-    spec("settings", "Settings", "settings", "Day or night, motion & feedback, sound and the UI size: this machine's, remembered.", Place::at(TR, 0.0, 0.0).closed()),
+    spec("dop", "Camera tools", "dop-camera", "The scene's camera: its lens, its shots, the moves between them and the trolley track.", Place::at(TL, 340.0, 0.0)),
+    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this view offers.", Place::at(TR, 360.0, 0.0)).inline().essential(),
+    HISTORY,
+    LOG,
+    SETTINGS_PANEL,
 ];
 
-pub const SHOW: [Spec; 9] = [
+/// a Show tab's: authoring and running at once – the rows band is the cue matrix (a row's ▶ fires it, a cell's ▶ launches
+/// it by hand); Next, Stage now and Session are the optional panels of a running show
+pub const SHOW: [Spec; 14] = [
     spec("outline", "Outline", "nodes", "The conductors, the roles this one gives out and the rows of the document shown.", Place::at(TL, 0.0, 0.0)),
     spec("inspector", "Inspector", "inspector", "The row, the role or the cells selected; Load, Flash and Save.", Place::at(TR, 0.0, 0.0)).essential(),
-    spec("sheet", "Sheet", "layers", "The sheet open: cues, problems, who is here, a picker or the flash list.", Place::at(TL, 320.0, 0.0)).essential(),
+    spec("sheet", "Sheet", "layers", "The sheet open: cues, problems, who is here, the session, the vote, a picker or the flash list.", Place::at(TL, 320.0, 0.0)).essential(),
     spec("nodes", "Nodes", "node", "What comes from far, the cells of the row and what the row sends, over the stage.", Place::at(TL, 320.0, 0.0)),
-    spec("library", "Library", "grid", "The toon's scenes, characters and items: drag one onto a cell, a double click opens a scene in Build.", Place::at(BR, 0.0, 0.0)),
-    spec("rows", "Rows", "list", "The rows of the show: what fires each one and every column's cell.", Place::at(BL, 0.0, 0.0)).essential(),
+    spec("library", "Library", "grid", "The toon's scenes, characters and items: drag one onto a cell, a double click opens it as a tab.", Place::at(BR, 0.0, 0.0)),
+    spec("rows", "Rows", "list", "The rows of the show: what fires each one and every column's cell; a row's ▶ fires it, a cell's ▶ launches it.", Place::at(BL, 0.0, 0.0)).essential(),
+    spec("session", "Session", "activity", "This conductor, its seats, the linked readers, the vote and the outlets.", Place::at(TL, 0.0, 0.0).closed()),
+    spec("now", "Stage now", "eye", "What plays on each outlet now.", Place::at(TL, 320.0, 0.0).closed()),
     spec("info", "Info", "info", "What is under the pointer: its name and what it does.", Place::at(BR, 440.0, 0.0).folded()),
-    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this workspace offers.", Place::at(TR, 380.0, 0.0)).inline(),
-    spec("settings", "Settings", "settings", "Day or night, motion & feedback, sound and the UI size: this machine's, remembered.", Place::at(TR, 0.0, 0.0).closed()),
+    spec("next", "Next", "play", "The suggestion with GO and Drop, else GO; the seats.", Place::at(TR, 360.0, 0.0).closed()),
+    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this view offers.", Place::at(TR, 380.0, 0.0)).inline(),
+    HISTORY,
+    LOG,
+    SETTINGS_PANEL,
 ];
 
-pub const MODULE: [Spec; 6] = [
+pub const MODULE: [Spec; 9] = [
     spec("library", "Library", "grid", "The catalog's modules with their previews: a click opens one's working copy.", Place::at(TL, 0.0, 0.0)),
-    spec("module", "Module", "code", "The module open: its working copy, Open in editor, Build, what happened last, its parameters.", Place::at(TR, 0.0, 0.0)).essential(),
+    spec("drives", "Drives", "activity", "What the module drives while it plays: each control output as a lamp, its value and its trace.", Place::at(BL, 0.0, 200.0).closed()),
+    spec("module", "Module", "code", "The module open: its working copy, Open in editor, Build, its parameters.", Place::at(TR, 0.0, 0.0)).essential(),
     spec("problems", "Problems", "alert", "The last build's problems: a click opens the code there.", Place::at(BL, 0.0, 0.0)),
     spec("info", "Info", "info", "What is under the pointer: its name and what it does.", Place::at(BR, 0.0, 0.0).folded()),
-    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this workspace offers.", Place::at(TR, 420.0, 0.0)).inline(),
-    spec("settings", "Settings", "settings", "Day or night, motion & feedback, sound and the UI size: this machine's, remembered.", Place::at(TR, 0.0, 0.0).closed()),
+    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this view offers.", Place::at(TR, 420.0, 0.0)).inline(),
+    HISTORY,
+    LOG,
+    SETTINGS_PANEL,
 ];
 
-pub const PERFORM: [Spec; 9] = [
-    spec("rail", "Session", "nodes", "This conductor, its seats, the relay, the linked readers, the vote and the outlets.", Place::at(TL, 0.0, 0.0)),
-    spec("side", "Next", "play", "The suggestion with GO and Drop, else GO; the seats.", Place::at(TR, 0.0, 0.0)).essential(),
-    spec("sheet", "Show runner", "layers", "The show runner's sheet open: the session for linked readers, or the vote.", Place::at(TL, 300.0, 0.0)).essential(),
-    spec("now", "Stage now", "eye", "What plays on each outlet now.", Place::at(TL, 300.0, 0.0)),
-    spec("log", "Log", "entry", "What happened, newest first.", Place::at(BR, 0.0, 0.0).folded()),
-    spec("matrix", "Cues", "list", "Rows × outlets: the row's play fires it, a cell's play launches it by hand.", Place::at(BL, 0.0, 0.0)).essential(),
-    spec("info", "Info", "info", "What is under the pointer: its name and what it does.", Place::at(BR, 120.0, 0.0).folded()),
-    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this workspace offers.", Place::at(TR, 360.0, 0.0)).inline(),
-    spec("settings", "Settings", "settings", "Day or night, motion & feedback, sound and the UI size: this machine's, remembered.", Place::at(TR, 0.0, 0.0).closed()),
+/// A tab kind's Play preset before the viewer changed it: the panels that do nothing while playing close, the ones
+/// that play open where they are put.
+pub struct PlaySet {
+    pub kind: &'static str,
+    pub closes: &'static [&'static str],
+    pub opens: &'static [(&'static str, Place)],
+}
+
+/// a Scene or Asset tab playing: the tree's edits, the Library's drops and History's steps are dropped on Stop; only a
+/// scene has a camera to work
+pub const BUILD_PLAY: [PlaySet; 2] = [
+    PlaySet {
+        kind: "scene",
+        closes: &["tree", crate::library::PANEL, crate::history_panel::PANEL],
+        opens: &[("dop", Place::at(TL, 0.0, 0.0)), ("mixer", Place::at(BL, 0.0, 0.0)), ("info", Place::at(BR, 0.0, 0.0))],
+    },
+    PlaySet { kind: "asset", closes: &["tree", crate::library::PANEL, crate::history_panel::PANEL, "dop"], opens: &[("mixer", Place::at(BL, 0.0, 0.0)), ("info", Place::at(BR, 0.0, 0.0))] },
 ];
+
+/// a module playing: what it drives shows, the catalog and History rest
+pub const MODULE_PLAY: [PlaySet; 1] = [PlaySet { kind: "module", closes: &[crate::library::PANEL, crate::history_panel::PANEL], opens: &[("drives", Place::at(BL, 0.0, 200.0))] }];
+
+/// Play's places over Edit's `edit`: the preset's panels closed and opened, the rest where Edit has them
+pub fn play_preset(edit: &BTreeMap<String, Place>, set: &PlaySet) -> BTreeMap<String, Place> {
+    let mut p = edit.clone();
+    for id in set.closes {
+        if let Some(place) = p.get_mut(*id) {
+            place.closed = true;
+        }
+    }
+    for (id, place) in set.opens {
+        p.insert((*id).to_string(), *place);
+    }
+    p
+}
+
+/// a running show's panels in a Show tab: closed until the show goes live (or the panel list opens one)
+pub const OPTIONAL: [&str; 3] = ["session", "now", "next"];
+
+/// Home's: only what every view has
+pub const HOME: [Spec; 2] = [LOG, SETTINGS_PANEL];
 
 /// a content height before it was ever drawn: as tall as the room lets it be, the next frame its own
 const UNMEASURED: f32 = 10_000.0;
@@ -89,6 +137,12 @@ pub struct Panels {
     pub settings: Option<(f32, f32)>,
     /// the tools pill's content size (tools.rs)
     pub tools: Option<(f32, f32)>,
+    /// the workspace's Play presets, one per tab kind that plays
+    play: &'static [PlaySet],
+    /// Play shows for this tab kind; Edit's places kept aside until Stop
+    playing: Option<(String, BTreeMap<String, Place>)>,
+    /// Play's places per tab kind as the viewer left them
+    plays: BTreeMap<String, BTreeMap<String, Place>>,
 }
 
 /// the settings have a main menu line of their own, so the menu's panel list leaves them out
@@ -96,7 +150,60 @@ pub const SETTINGS: &str = "settings";
 
 impl Panels {
     pub fn new(specs: &[Spec]) -> Panels {
-        Panels { floats: Floats::new(specs), measured: HashMap::from([(crate::library::PANEL, LIBRARY_START)]), known: Vec::new(), grew: false, settings: None, tools: None }
+        Panels { floats: Floats::new(specs), measured: HashMap::from([(crate::library::PANEL, LIBRARY_START)]), known: Vec::new(), grew: false, settings: None, tools: None, play: &[], playing: None, plays: BTreeMap::new() }
+    }
+
+    /// a workspace that plays: Play shows its tab kind's own preset, remembered per tab kind
+    pub fn with_play(specs: &[Spec], sets: &'static [PlaySet]) -> Panels {
+        Panels { play: sets, ..Panels::new(specs) }
+    }
+
+    /// the tab kind whose Play preset shows, if one does
+    pub fn play_kind(&self) -> Option<&str> {
+        self.playing.as_ref().map(|(k, _)| k.as_str())
+    }
+
+    /// The panels as the mode wants them: Play for tab kind `kind` (its places as the viewer left them, else the preset
+    /// over Edit's), or Edit (none, or a kind without Play) – Play's places kept for its kind, Edit's back. True when
+    /// they changed.
+    pub fn show_mode(&mut self, kind: Option<&str>) -> bool {
+        let set = kind.and_then(|k| self.play.iter().find(|s| s.kind == k));
+        if self.play_kind() == set.map(|s| s.kind) {
+            return false;
+        }
+        if let Some((was, edit)) = self.playing.take() {
+            self.plays.insert(was, self.floats.places());
+            self.floats.restore(&edit);
+        }
+        if let Some(set) = set {
+            let edit = self.floats.places();
+            let play = self.plays.get(set.kind).cloned().unwrap_or_else(|| play_preset(&edit, set));
+            self.floats.restore(&play);
+            self.playing = Some((set.kind.to_string(), edit));
+        }
+        true
+    }
+
+    /// the places to keep under `name`: Edit's (also while Play shows), Play's per tab kind under `name.play.<kind>`
+    pub fn remember(&self, name: &str, all: &mut Remembered) {
+        let now = self.floats.places();
+        let kind = self.play_kind();
+        all.insert(name.to_string(), self.playing.as_ref().map_or_else(|| now.clone(), |(_, edit)| edit.clone()));
+        for (k, p) in self.plays.iter().filter(|(k, _)| Some(k.as_str()) != kind) {
+            all.insert(format!("{name}.play.{k}"), p.clone());
+        }
+        if let Some(k) = kind {
+            all.insert(format!("{name}.play.{k}"), now);
+        }
+    }
+
+    /// the places kept under `name`: Edit's shown, Play's per tab kind for when it plays
+    pub fn recall(&mut self, name: &str, all: &Remembered) {
+        if let Some(p) = all.get(name) {
+            self.floats.restore(p);
+        }
+        let prefix = format!("{name}.play.");
+        self.plays = all.iter().filter_map(|(k, p)| Some((k.strip_prefix(prefix.as_str())?.to_string(), p.clone()))).collect();
     }
 
     /// the main menu's panel list: the panels that close, and whether each is open
@@ -123,10 +230,12 @@ impl Panels {
     pub fn layout(&mut self, d: &DrawList, t: &Tokens, (size, top): ((f32, f32), f32), fixed: &[Rect], shown: &[(&'static str, f32, Option<f32>)]) {
         let m = Metrics::of(t, d);
         self.floats.measure_names(|name| d.sans_width(t.size.font, name));
-        let extra = self.settings.map(|(w, h)| (SETTINGS, w, Some(h))).into_iter().chain(self.tools.map(|(w, h)| ("tools", w, Some(h))));
+        let extra = self.settings.map(|(w, h)| (SETTINGS, w, Some(h))).into_iter().chain(self.tools.map(|(w, h)| ("tools", w, Some(h)))).chain([(crate::log::PANEL, crate::log::WIDTH, None), (HISTORY.id, crate::history_panel::WIDTH, None)]);
         let shown: Vec<(&'static str, f32, Option<f32>)> = shown.iter().copied().chain(extra).collect();
         self.known = shown.iter().filter(|(_, _, h)| h.is_some()).map(|(id, ..)| *id).collect();
         let shown: Vec<Shown> = shown.iter().map(|&(id, w, h)| Shown { id, content: (w, h.unwrap_or_else(|| self.measured.get(id).copied().unwrap_or(UNMEASURED))) }).collect();
+        // the status bar keeps the bottom edge
+        let size = (size.0, size.1 - deck_kit::editor::status::reserve(t));
         self.floats.layout(Self::room(size, top, m.gap), fixed, &shown, m);
     }
 
@@ -206,7 +315,7 @@ mod tests {
     use super::*;
 
     fn workspaces() -> [(&'static str, &'static [Spec]); 4] {
-        [("build", &BUILD), ("module", &MODULE), ("show", &SHOW), ("perform", &PERFORM)]
+        [("build", &BUILD), ("module", &MODULE), ("show", &SHOW), ("live", &SHOW)]
     }
 
     /// what each workspace's panels ask for on a typical frame (the sheet and its twin are never shown together)
@@ -215,7 +324,8 @@ mod tests {
             "build" => vec![("tree", 220.0, Some(200.0)), ("library", 412.0, Some(300.0)), ("inspector", 280.0, Some(900.0)), ("audio", 300.0, Some(500.0)), ("info", 260.0, Some(100.0)), ("mixer", 560.0, Some(112.0))],
             "module" => vec![("library", 412.0, Some(400.0)), ("module", 360.0, Some(700.0)), ("problems", 700.0, Some(200.0)), ("info", 260.0, Some(100.0))],
             "show" => vec![("outline", 280.0, Some(500.0)), ("inspector", 320.0, Some(1200.0)), ("nodes", 760.0, Some(360.0)), ("library", 412.0, Some(220.0)), ("rows", 900.0, Some(160.0)), ("info", 260.0, Some(100.0))],
-            _ => vec![("rail", 220.0, Some(400.0)), ("side", 300.0, Some(300.0)), ("now", 700.0, Some(90.0)), ("log", 520.0, Some(160.0)), ("matrix", 1000.0, Some(200.0)), ("info", 260.0, Some(100.0))],
+            // a running show with its optional panels open (the node view gives them its room)
+            _ => vec![("outline", 280.0, Some(300.0)), ("inspector", 320.0, Some(600.0)), ("rows", 1000.0, Some(200.0)), ("session", 220.0, Some(400.0)), ("now", 700.0, Some(90.0)), ("info", 260.0, Some(100.0)), ("next", 320.0, Some(300.0))],
         }
     }
 
@@ -241,9 +351,13 @@ mod tests {
             for size in [(1920.0, 1080.0), (1600.0, 900.0), (1280.0, 720.0), (1024.0, 640.0)] {
                 let mut p = Panels::new(specs);
                 p.tools = Some((8.0 * t.size.row, t.size.row));
+                p.floats.reopen(crate::log::PANEL);
+                for id in OPTIONAL.iter().filter(|_| name == "live") {
+                    p.floats.reopen(id);
+                }
                 let mut shown = typical(name);
                 p.layout(&d, &t, (size, 52.0), &[], &shown);
-                shown.push(("tools", 0.0, None));
+                shown.extend([("tools", 0.0, None), (crate::log::PANEL, 0.0, None)]);
                 let room = Panels::room(size, 52.0, t.size.gap);
                 let rects: Vec<Rect> = shown.iter().map(|(id, ..)| p.floats.view(id).unwrap().whole).collect();
                 for (i, a) in rects.iter().enumerate() {
@@ -282,7 +396,6 @@ mod tests {
         assert_eq!(essentials(&BUILD), ["inspector", "tools"]);
         assert_eq!(essentials(&MODULE), ["module"]);
         assert_eq!(essentials(&SHOW), ["inspector", "sheet", "rows"]);
-        assert_eq!(essentials(&PERFORM), ["side", "sheet", "matrix"]);
         for (name, specs) in workspaces() {
             let p = Panels::new(specs);
             let listed = p.listed();
@@ -300,7 +413,15 @@ mod tests {
             let mut p = Panels::new(specs);
             let shown = typical(name);
             for (id, _, open) in p.listed() {
-                assert!(open, "{name}: {id} starts open");
+                if id == crate::log::PANEL || id == HISTORY.id {
+                    assert!(!open, "{name}: {id} starts closed");
+                    continue;
+                }
+                if (matches!(name, "show" | "live") && OPTIONAL.contains(&id)) || (name == "module" && id == "drives") {
+                    assert!(!open, "{name}: {id} is a running show's or Play's, it starts closed");
+                    p.flip(id);
+                }
+                assert!(p.listed().iter().any(|(i, _, open)| *i == id && *open), "{name}: {id} open");
                 p.flip(id);
                 p.layout(&d, &t, ((1600.0, 900.0), 52.0), &[], &shown);
                 assert!(p.floats.view(id).is_none(), "{name}: {id} closed");
@@ -344,6 +465,75 @@ mod tests {
         assert!(p.floats.press(pill.whole.x + 2.0, pill.whole.y + 2.0));
         p.floats.release();
         assert!(!p.floats.collapsed("tools"), "a click on the wrench opens it");
+    }
+
+    #[test]
+    fn play_shows_its_own_preset_and_stop_brings_edit_back() {
+        let mut p = Panels::with_play(&BUILD, &BUILD_PLAY);
+        p.floats.toggle("mixer");
+        let edit = p.floats.places();
+        assert!(p.show_mode(Some("scene")), "Play: the panels change");
+        assert_eq!(p.play_kind(), Some("scene"));
+        for id in BUILD_PLAY[0].closes {
+            assert!(p.floats.closed(id), "{id} rests in Play");
+        }
+        assert!(!p.floats.closed("dop") && !p.floats.collapsed("mixer") && !p.floats.closed("info"), "what plays is out");
+        assert_eq!(p.floats.places()["mixer"].corner, BL);
+        assert_eq!(p.floats.places()["dop"].corner, TL);
+        assert!(!p.show_mode(Some("scene")), "already Play: nothing changes");
+        p.floats.reopen("tree");
+        assert!(p.show_mode(None), "Stop");
+        assert_eq!(p.floats.places(), edit, "Edit's layout as it was");
+        assert!(p.show_mode(Some("scene")));
+        assert!(!p.floats.closed("tree"), "the viewer's own Play is remembered for scenes");
+        p.show_mode(None);
+        p.show_mode(Some("asset"));
+        assert!(p.floats.closed("tree"), "an asset tab has a Play of its own");
+        assert!(p.floats.closed("dop") && !p.floats.closed("mixer"), "no camera to work in an asset");
+        p.show_mode(None);
+        assert_eq!(p.floats.places(), edit);
+    }
+
+    #[test]
+    fn a_module_plays_with_its_drives_out() {
+        let mut p = Panels::with_play(&MODULE, &MODULE_PLAY);
+        assert!(p.floats.closed("drives"), "Edit: nothing drives yet");
+        p.show_mode(Some("module"));
+        assert!(!p.floats.closed("drives") && p.floats.closed(crate::library::PANEL));
+        p.show_mode(None);
+        assert!(p.floats.closed("drives") && !p.floats.closed(crate::library::PANEL));
+        for (specs, sets) in [(&BUILD[..], &BUILD_PLAY[..]), (&MODULE[..], &MODULE_PLAY[..])] {
+            for s in sets {
+                for id in s.closes.iter().chain(s.opens.iter().map(|(id, _)| id)) {
+                    assert!(specs.iter().any(|x| x.id == *id && !x.essential), "{}: {id} is a panel of its workspace that closes", s.kind);
+                }
+            }
+        }
+        let mut home = Panels::new(&HOME);
+        assert!(!home.show_mode(Some("x")) && home.play_kind().is_none(), "a workspace without Play stays");
+        assert!(!p.show_mode(Some("scene")) && p.play_kind().is_none(), "a kind without Play is Edit");
+    }
+
+    #[test]
+    fn edit_and_play_places_are_kept_apart_in_the_cache() {
+        let mut p = Panels::with_play(&BUILD, &BUILD_PLAY);
+        p.show_mode(Some("asset"));
+        p.floats.reopen(crate::library::PANEL);
+        p.show_mode(None);
+        p.show_mode(Some("scene"));
+        p.floats.toggle("mixer");
+        let mut all = Remembered::new();
+        p.remember("build", &mut all);
+        assert!(!all["build"]["tree"].closed, "Edit's places, also while Play shows");
+        assert!(all["build.play.scene"]["mixer"].collapsed && all["build.play.scene"]["tree"].closed);
+        assert!(!all["build.play.asset"][crate::library::PANEL].closed);
+        let mut q = Panels::with_play(&BUILD, &BUILD_PLAY);
+        q.recall("build", &all);
+        assert!(!q.floats.closed("tree"), "Edit shows at the start");
+        q.show_mode(Some("scene"));
+        assert!(q.floats.collapsed("mixer"), "Play as the viewer left it");
+        q.show_mode(Some("asset"));
+        assert!(!q.floats.closed(crate::library::PANEL));
     }
 
     #[test]

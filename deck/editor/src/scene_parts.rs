@@ -105,7 +105,7 @@ pub fn inspect_video(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView,
     controls::row(d, t, area, &mut y, "id", &n.id);
     controls::row(d, t, area, &mut y, "kind", &n.kind);
     controls::row(d, t, area, &mut y, "plays at", e.plays_at(v).as_deref().unwrap_or("nowhere"));
-    pills(d, t, area, &mut y, &["Remove", "Play at"], &[Field::Remove, Field::Plays], &mut out);
+    pills(d, t, area, &mut y, &["Remove", "Play at", "Open"], &[Field::Remove, Field::Plays, Field::Asset], &mut out);
     let knobs = e.video_knobs(v);
     if knobs.is_empty() {
         return out;
@@ -219,9 +219,9 @@ impl crate::App {
         match done.and_then(|()| view.refresh()) {
             Ok(()) => {
                 self.replay_scene();
-                self.say(said, x, y, false);
+                self.note(said);
             }
-            Err(why) => self.say(why, x, y, true),
+            Err(why) => self.refuse(why, x, y),
         }
     }
 
@@ -231,7 +231,7 @@ impl crate::App {
             return;
         };
         match (f, view.sel) {
-            (Field::Slot(_), _) => self.say("drop a module from the library on the slot".into(), x, y, false),
+            (Field::Slot(_), _) => self.note("drop a module from the library on the slot".into()),
             (Field::Detach(i), _) => {
                 if let Some(on) = crate::scene::member_slots(view) {
                     self.slot_detach(on, i, x, y);
@@ -261,6 +261,7 @@ impl crate::App {
                 view.sel = Part::Scene;
                 self.scene_changed(done, "the slot left the scene".into(), x, y);
             }
+            (Field::Asset, Part::Video(v)) => self.open_video_use(v),
             (Field::Remove, Part::Video(v)) => {
                 let done = view.edit.remove_video(v);
                 view.sel = Part::Scene;
@@ -418,7 +419,7 @@ impl crate::App {
                 Ok(())
             };
             if let Err(why) = done {
-                self.say(why, x, y, true);
+                self.refuse(why, x, y);
             }
         }
         self.scene_changed(Ok(()), "the scene's slots, video and layers".into(), x, y);
@@ -455,12 +456,12 @@ mod tests {
         view.sel = Part::Slot(s);
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 320.0, h: 2000.0 };
-        let fields = crate::scene::inspect(&mut d, &t, area, &view, None);
+        let fields = crate::scene::inspect(&mut d, &t, area, &view, (None, true));
         let facts = fields.iter().filter(|(_, f)| matches!(f, Field::Fact(_))).count();
         assert_eq!(facts, HOLDER_KINDS.len(), "one chip a kind, nothing named yet");
         assert!([Field::Fill, Field::Empty, Field::Remove, Field::Refs, Field::Parent].iter().all(|f| fields.iter().any(|(_, x)| x == f)));
         view.edit.flip(s, &FillFact::Ref("item:incense_burner".into())).unwrap();
-        let named = crate::scene::inspect(&mut d, &t, area, &view, None).iter().filter(|(_, f)| matches!(f, Field::Fact(_))).count();
+        let named = crate::scene::inspect(&mut d, &t, area, &view, (None, true)).iter().filter(|(_, f)| matches!(f, Field::Fact(_))).count();
         assert_eq!(named, HOLDER_KINDS.len() + 1, "a reference on the list is a chip");
         assert!(view.edit.fill(s, "character:catpope").is_err(), "an item slot refuses a character");
         view.edit.fill(s, "item:incense_burner").unwrap();
@@ -469,12 +470,12 @@ mod tests {
         assert!(played.nodes.iter().any(|n| n.id.starts_with("slot_")), "the preview's rig plays: {:?}", played.nodes.iter().map(|n| &n.id).collect::<Vec<_>>());
         let v = view.edit.add_video("test_pattern").unwrap();
         view.sel = Part::Video(v);
-        let fields = crate::scene::inspect(&mut d, &t, area, &view, None);
+        let fields = crate::scene::inspect(&mut d, &t, area, &view, (None, true));
         assert!(fields.iter().any(|(_, f)| *f == Field::Plays) && fields.iter().any(|(_, f)| *f == Field::Knob(0)));
         let k = view.edit.video_knobs(v)[0].clone();
         video_knob_to(&mut view, v, 0, crate::SCRUB_PX, k.value);
         assert!(view.edit.video_knobs(v)[0].set, "a drag sets the scene's value");
-        assert!(crate::scene::inspect(&mut d, &t, area, &view, None).iter().any(|(_, f)| *f == Field::Clear(0)));
+        assert!(crate::scene::inspect(&mut d, &t, area, &view, (None, true)).iter().any(|(_, f)| *f == Field::Clear(0)));
         deck_space::graph::Graph::build(&view.scene().unwrap()).expect("the stage builds it");
     }
 }

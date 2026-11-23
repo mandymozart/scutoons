@@ -41,6 +41,8 @@ enum Plays {
     Listener,
     /// call 1 traps; the restart's job returns 42; the swapped-in call takes the held notes again
     Restarting,
+    /// its table: one segment at x = the call's number (a control-domain module)
+    Drawer,
 }
 
 struct Fake {
@@ -62,6 +64,7 @@ struct Fake {
     persona: String,
     mood_index: u32,
     senses: (f32, f32, f32),
+    table: Vec<deck_module::Instance>,
 }
 
 struct Job(u32);
@@ -136,6 +139,7 @@ impl ModuleInstance for Fake {
                 self.trapped = true;
                 return false;
             }
+            Plays::Drawer => self.table = vec![deck_module::Instance::new(deck_module::instances::shape::SEGMENT, [self.calls as f32, 0.0, 0.0])],
             _ => {}
         }
         self.swap = false;
@@ -160,6 +164,9 @@ impl ModuleInstance for Fake {
     fn events_out(&self, port: usize) -> &[Ev] {
         self.ev_out.get(port).map_or(&[], |v| v.as_slice())
     }
+    fn instances(&self) -> &[deck_module::Instance] {
+        &self.table
+    }
     fn swapping(&self) -> bool {
         self.swap
     }
@@ -175,7 +182,7 @@ impl ModuleInstance for Fake {
 }
 
 /// the stand-in modules by name: descriptor JSON (ABI v2) and behaviour
-const MODULES: [(&str, &str, Plays); 5] = [
+const MODULES: [(&str, &str, Plays); 6] = [
     (
         "t_wide",
         r#"{"abi":2,"name":"t_wide","version":"1","params":[{"name":"p","min":0,"max":1,"default":0.5}],"ports":[
@@ -210,6 +217,12 @@ const MODULES: [(&str, &str, Plays); 5] = [
             {"name":"notes","dir":"in","type":"event","names":["music.note"]}]}"#,
         Plays::Restarting,
     ),
+    (
+        "t_drawer",
+        r#"{"abi":2,"name":"t_drawer","version":"1","domain":"control","params":[],"ports":[
+            {"name":"shapes","dir":"out","type":"instances","capacity":4}]}"#,
+        Plays::Drawer,
+    ),
 ];
 
 /// the stand-ins registered as node kinds, opened by kind; every instance's `Seen` in open order
@@ -233,7 +246,7 @@ fn layouts() -> &'static [(ModuleKind, Layout, Plays)] {
 }
 
 impl ModuleSource for Source {
-    fn open(&self, kind: ModuleKind, _rate: f64, seed: u64) -> Result<Opened> {
+    fn open(&self, kind: ModuleKind, _rate: f64, seed: u64, _assets: Vec<deck_module_host::AssetData>) -> Result<Opened> {
         let (_, layout, plays) = layouts().iter().find(|(k, ..)| *k == kind).ok_or_else(|| anyhow!("not a stand-in"))?;
         let seen = Arc::new(Mutex::new(Seen { seed, ..Seen::default() }));
         self.opened.lock().unwrap().push((kind.spec().kind.to_string(), seen.clone()));
@@ -256,6 +269,7 @@ impl ModuleSource for Source {
             persona: String::new(),
             mood_index: 0,
             senses: (0.0, 0.0, 0.0),
+            table: Vec::new(),
         };
         let params = layout.inputs.iter().filter(|b| matches!(b, InBind::Param(_))).count();
         Ok(Opened { instance: Box::new(fake), layout: layout.clone(), params })
@@ -358,6 +372,18 @@ fn a_control_module_steps_in_the_control_half() {
         let seen = seen.lock().unwrap();
     assert_eq!(seen.calls, [(0.0, Q as u32), (Q as f64, Q as u32), (2.0 * Q as f64, Q as u32), (3.0 * Q as f64, Q as u32)], "once per block");
     assert!(seen.control.iter().all(|&v| v == 0.7), "its control input from the control half's table: {:?}", seen.control);
+}
+
+/// a drawing module's table reaches the frame thread after each step: one table per node, the latest step's
+#[test]
+fn a_control_module_s_instance_table_goes_to_the_frame_thread_each_step() {
+    let text = format!("{POLICY}[[node]]\nid=\"sky\"\nkind=\"module:t_drawer\"\n");
+    let (mut e, h, _) = build(&text, 2);
+    assert_eq!(h.instances.iter().map(|t| (t.node.as_str(), t.capacity())).collect::<Vec<_>>(), [("sky", 4)], "the policy draws nothing");
+    for k in 1..=3 {
+        quantum(&mut e, 2);
+        assert_eq!(h.instances[0].with(|rows| rows.iter().map(|r| r.position[0]).collect::<Vec<_>>()), [k as f32]);
+    }
 }
 
 /// #409: the deck's live context reaches every module node at the next block's start – the audio half's block and the
@@ -559,6 +585,52 @@ mod events {
         assert_eq!((got[2].0, got[2].1, got[2].2, got[2].3), (4.0 * q, 0, Some(EvKind::NoteOn), 57.0));
         assert_eq!(seen.events[0].1.v[1], 1.0, "a velocity the source lacks is 1");
         assert_eq!(seen.late, 1);
+    }
+
+    /// a live MIDI key (a note with no length) is held until its key up; the world node hears its port and channel only
+    #[test]
+    fn a_live_midi_chord_is_held_until_its_keys_go_up_on_the_world_nodes_port_and_channel() {
+        use deck_events::adapters::midi::Midi;
+        let text = "[[node]]\nid=\"w\"\nkind=\"world\"\nsource=\"midi\"\nlisten=[\"midi.note\"]\nport=1\nchannel=1\n\
+                    [[node]]\nid=\"li\"\nkind=\"module:t_listener\"\n[[link]]\nfrom=\"w.events\"\nto=\"li.notes\"\n";
+        let (mut e, mut h, src) = build(text, 2);
+        let (mut one, mut two) = (Midi::new(&mut h.events.names, Some("midi:keys"), 1), Midi::new(&mut h.events.names, Some("midi:pads"), 2));
+        let routing = h.events.take_routing();
+        let mut outlets = routing.outlets;
+        let mut send = |m: &mut Midi, bytes: &[u8], frame: u64| {
+            let mut out = Vec::new();
+            assert!(m.feed(bytes, frame as f64 / f64::from(RATE), &mut out));
+            for ev in out {
+                for &t in routing.table.targets(ev.name) {
+                    outlets[t as usize].push(ev.clone()).unwrap();
+                }
+            }
+        };
+        for key in [60, 64, 67] {
+            send(&mut one, &[0x90, key, 100], 10);
+        }
+        send(&mut one, &[0x91, 72, 100], 10);
+        send(&mut two, &[0x90, 48, 100], 10);
+        for _ in 0..2 {
+            quantum(&mut e, 2);
+        }
+        for key in [60, 64, 67, 72] {
+            send(&mut one, &[0x80 | (key == 72) as u8, key, 0], 2 * Q as u64 + 5);
+        }
+        send(&mut two, &[0x80, 48, 0], 2 * Q as u64 + 5);
+        for _ in 0..2 {
+            quantum(&mut e, 2);
+        }
+        let seen = src.seen(0);
+        let seen = seen.lock().unwrap();
+        let q = Q as f64;
+        let got: Vec<(f64, u32, Option<EvKind>, f32)> = seen.events.iter().map(|(at, ev)| (*at, ev.frame, ev.kind(), ev.v[3])).collect();
+        let on = |key: f32| (0.0, 10, Some(EvKind::NoteOn), key);
+        assert_eq!(&got[..3], [on(60.0), on(64.0), on(67.0)], "the chord sounds on its frame and stays: no off from a length");
+        assert_eq!(got.len(), 6, "channel 2 and input 2 are not this node's: {got:?}");
+        assert!(got[3..].iter().all(|g| (g.0, g.1, g.2) == (2.0 * q, 5, Some(EvKind::NoteOff))), "the keys go up on their frame: {got:?}");
+        let ids = |kind: EvKind| seen.events.iter().filter(|(_, ev)| ev.kind() == Some(kind)).map(|(_, ev)| ev.id).collect::<Vec<_>>();
+        assert_eq!(ids(EvKind::NoteOn), ids(EvKind::NoteOff), "each off ends its own key");
     }
 
     #[test]

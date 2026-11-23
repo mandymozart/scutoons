@@ -23,7 +23,7 @@ path = "src/main.rs"
 default = ["bundled", "asio"]
 bundled = ["space", "sync", "chapter", "live", "midi", "osc", "outputs", "events", "media"]
 # the deck's own video playback (deck-media): the `video` node, video backgrounds and layers – only when a scene plays video
-media = ["deck-space/media", "deck-space/native"]
+media = ["deck-space/media", "deck-space/native", "dep:deck-media-hw"]
 # the 3D space and the deck's being (#188): glTF rooms (meshopt, WebP), the orbit camera, the 3D buttons and their labels –
 # deck-space's (deck/space, #198), with its GPU passes and its loaders on threads
 space = ["deck-space/being", "deck-engine/space", "deck-space/gpu", "deck-space/native", "dep:serde_json", "image/webp"]
@@ -32,8 +32,8 @@ space = ["deck-space/being", "deck-engine/space", "deck-space/gpu", "deck-space/
 # and the conductor's pushes (`scene.sync` → `deck.synced`, #195)
 sync = ["dep:ureq", "dep:serde_json", "dep:protocol"]
 # a chapter from scutoons.com (library API + disk cache): `chapter` (its slices, the dialog set in the reader's fonts)
-# and `chapter_music` (its music, decoded with symphonia)
-chapter = ["dep:ureq", "dep:serde_json", "dep:symphonia", "image/webp"]
+# and `chapter_music` (its music, decoded by deck-media)
+chapter = ["dep:ureq", "dep:serde_json", "dep:deck-media", "dep:deck-catalog", "image/webp"]
 # a Live outlet (#186): the `outlet` node joins the relay as `output` of this deck's outlet, preloads the show media with
 # the deck token (deck-link) and renders the outlet's cells natively (live/); slices and text come from `chapter`
 live = ["chapter", "dep:protocol", "dep:deck-show", "dep:tungstenite", "dep:rustls", "dep:wtransport", "dep:webpki-roots", "dep:tokio"]
@@ -71,6 +71,8 @@ gamepad = ["space", "dep:gilrs"]
 deck-core = { workspace = true, features = ["analysis", "tempo"] }
 # the scene model (graph, params, scene) and – with `space` – the 3D space itself (#198: shared with the browser)
 deck-space = { path = "../space", default-features = false, features = ["gpu"] }
+# the hardware video decoders (Media Foundation on Windows, VA-API on Linux) offered to deck-media at start (`media`)
+deck-media-hw = { path = "../media/hw", optional = true }
 deck-events = { path = "../events", optional = true }
 # #317: the audio engine, the control domain and the FFT half – the universal core's; this crate keeps the device I/O
 deck-engine = { path = "../engine" }
@@ -100,7 +102,8 @@ pollster = "0.4"
 bytemuck = { version = "1", features = ["derive"] }
 cpal = "0.15"
 rtrb = "0.3"
-symphonia = { version = "0.5", default-features = false, features = ["mp3", "wav", "pcm"], optional = true }
+# the chapter music and module slot assets: the general-purpose loader and its decode (#782)
+deck-media = { path = "../media", optional = true }
 ureq = { version = "2", optional = true }
 # --screenshot (png); the chapter's slices and the rooms' textures add webp
 image = { version = "0.25", default-features = false, features = ["png"] }
@@ -135,7 +138,8 @@ gilrs = { version = "0.11.1", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # the audio threads in MMCSS "Pro Audio" (#208, audio/priority.rs) – the version cpal and wgpu already pull
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading"] }
+# … and COM on a thread that loads an ASIO driver (cpal sets COM up for WASAPI only; audio/backend.rs `asio_lock`)
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Threading", "Win32_System_Com"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 pipewire = { version = "0.10", optional = true, features = ["v0_3_50"] }

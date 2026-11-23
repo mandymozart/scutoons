@@ -96,11 +96,11 @@
 		queueMicrotask(fitHeight);
 	});
 	let outlineList = $state<HTMLElement>();
-	/** the text (and the index) reach down to 1rem above the bottom action bar – never under it */
+	/** the text (and the index) reach down to 1rem above the status bar – never under it */
 	function fitHeight() {
 		if (!area) return;
-		const bar = document.querySelector<HTMLElement>('.sc-action-bar');
-		const barHeight = bar ? bar.getBoundingClientRect().height : 0;
+		const bar = document.querySelector<HTMLElement>('[data-testid="status-bar"]');
+		const barHeight = bar ? Math.max(0, window.innerHeight - bar.getBoundingClientRect().top) : 0;
 		textHeight = Math.max(15 * rem(), Math.floor(window.innerHeight - area.getBoundingClientRect().top - barHeight - rem()));
 		// the outline's list scrolls down to the bar exactly (owner 2026-10-03); its heading stays above it
 		if (outlineList) outlineHeight = Math.max(7.5 * rem(), Math.floor(window.innerHeight - outlineList.getBoundingClientRect().top - barHeight));
@@ -476,7 +476,7 @@
 		box-sizing: border-box;
 		min-width: 0;
 		padding: 1rem 0 0;
-		border-right: var(--border-width-regular) solid var(--ink);
+		border-right: var(--border-width-regular) solid var(--tool-text);
 	}
 	.layout.folded .side {
 		padding: 0;
@@ -499,7 +499,7 @@
 		flex: none;
 	}
 	.rules-link {
-		color: var(--ink);
+		color: var(--tool-text);
 	}
 	/* narrower: the outline above the text (no rail, no divider) */
 	@media (max-width: 900px) {
@@ -530,9 +530,9 @@
 		height: var(--script-height, calc(100vh - 16rem));
 		box-sizing: border-box;
 		padding: var(--space-05) var(--space-075);
-		border: 2px solid var(--ink);
-		background: var(--paper);
-		color: var(--ink);
+		border: 2px solid var(--tool-text);
+		background: transparent;
+		color: var(--tool-text);
 		resize: none;
 	}
 	/* a Kanon text is prose: it wraps (KANON.md §5) */

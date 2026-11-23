@@ -21,8 +21,8 @@ use std::sync::Arc;
 
 /// the scene list's button, the sheet's buttons
 pub const NEW: &str = "new scene";
-const BUTTONS: [(&str, ComposeHit); 4] = [("Load", ComposeHit::Load), ("Play", ComposeHit::Play), ("Build", ComposeHit::Build), ("Close", ComposeHit::Close)];
-const NO_RIGS: &str = "the toon's rigs come from the server: sign in, or wait for Build's list";
+const BUTTONS: [(&str, ComposeHit); 4] = [("Load", ComposeHit::Load), ("Play", ComposeHit::Play), ("Open", ComposeHit::Build), ("Close", ComposeHit::Close)];
+const NO_RIGS: &str = "the toon's rigs come from the server: sign in, or wait for the rigs' list";
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum ComposeHit {
@@ -238,7 +238,7 @@ impl Host {
                 self.sheet = None;
                 self.typing = None;
             }
-            Err(p) => self.status = format!("not played: {}", p.join("; ")),
+            Err(p) => self.refuse(format!("not played: {}", p.join("; "))),
         }
     }
 
@@ -247,10 +247,10 @@ impl Host {
         let doc = self.compose_document();
         let problems = doc.check_new();
         if !problems.is_empty() {
-            self.status = format!("not opened: {}", problems.join("; "));
+            self.refuse(format!("not opened: {}", problems.join("; ")));
             return;
         }
-        self.status = format!("scene:{}: open in Build", doc.id);
+        self.status = format!("scene:{}: open in a tab", doc.id);
         self.to_build = Some(super::build::ToBuild::Scene(Box::new(super::build::SceneOpen { doc, base: self.compose.base, kept: None, note: None, save: None })));
         self.build = None;
         self.sheet = None;
@@ -262,7 +262,7 @@ impl Host {
     fn compose_load(&mut self) {
         let id = self.compose.id.clone();
         if id.is_empty() {
-            self.status = "type the scene's id first".into();
+            self.refuse("type the scene's id first".into());
             return;
         }
         if let Some((doc, auto)) = self.take_unsent(&id) {
@@ -288,7 +288,7 @@ impl Host {
                 self.status = format!("scene:{id} loaded: {} on its stage", c.cast.len());
             }
             Ok(None) => self.status = format!("scene:{id} is not on the server: a new one"),
-            Err(e) => self.status = format!("not loaded: {e}"),
+            Err(e) => self.refuse(format!("not loaded: {e}")),
         }
     }
 }
@@ -315,7 +315,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, a: Rect, pointer: (f3
     for (label, hit) in BUTTONS {
         let bw = d.advance(font * 1.3) * label.chars().count() as f32 + 2.0 * pad;
         let r = Rect { x: bx, y: y + 4.0, w: bw, h: bh };
-        super::perform::button(d, t, r, label, if r.has(pointer.0, pointer.1) { t.color.hover } else { t.color.control }, t.color.text);
+        super::live::button(d, t, r, label, if r.has(pointer.0, pointer.1) { t.color.hover } else { t.color.control }, t.color.text);
         host.hits.push((r, Hit::Compose(hit)));
         bx += bw + pad * 0.5;
     }
@@ -390,7 +390,7 @@ mod tests {
     }
 
     fn compose(host: &mut super::Host, hit: ComposeHit) {
-        press(host, false, |h| *h == Hit::Compose(hit));
+        press(host, |h| *h == Hit::Compose(hit));
     }
 
     /// the panel model: "new scene" opens the sheet, id and name typed, two of the toon's rigs picked (a location's

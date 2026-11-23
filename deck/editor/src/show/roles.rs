@@ -25,8 +25,6 @@ pub enum Typing {
     Label(String),
     /// a client's name (its id)
     Nick(String),
-    /// #531: the label a linked reader starts at (the Session sheet)
-    ReaderLabel,
     /// #537: a row's name (its id); the piece picker's query (or, without a book, the piece typed)
     RowName(String),
     /// a column's name, a group's, typed in its head
@@ -45,6 +43,9 @@ pub enum Typing {
     /// the new show's name; the toon picker's query (toons.rs)
     NewName,
     ToonFind,
+    /// the node view: a group's label, a note's text (by id)
+    NodeGroup(String),
+    Note(String),
 }
 
 /// What a prompt asks before it is done.
@@ -56,6 +57,8 @@ pub enum Ask {
     RemoveRow(String),
     /// kick this client
     Kick(String),
+    /// Go live while this other show is live: it ends first (live.rs)
+    EndLive(String),
 }
 
 impl Host {
@@ -68,13 +71,16 @@ impl Host {
                 self.role = done.role;
                 self.changed(done.show);
             }
-            Err(why) => self.status = why,
+            Err(why) => self.refuse(why),
         }
     }
 
     /// The shown document after an edit: the conductor this editor runs takes it (its session hears the roles at once); a
     /// sub conductor's document shown here changes only here.
     pub(super) fn changed(&mut self, show: deck_show::Show) {
+        if self.locked {
+            return self.refuse(super::live::LOCKED.into());
+        }
         if self.path.is_empty() {
             let out = self.sub.edited(show);
             self.send(out);
@@ -109,6 +115,7 @@ impl Host {
                     self.status = said;
                     self.send(out);
                 }
+                Some(Ask::EndLive(_)) => self.live_asked = true,
                 None => {}
             },
             Hit::AskNo => self.asking = None,
@@ -133,9 +140,10 @@ impl Host {
                         self.status = said;
                         self.send(out);
                     }
-                    Typing::ReaderLabel => self.session.place.label = text.trim().to_string(),
                     Typing::RowName(id) => {
-                        self.edit_rows(&deck_show::rows::Edit::Rename { id, to: text });
+                        let at = self.shown().rows.iter().position(|r| r.id == id);
+                        self.edit_rows(&deck_show::rows::Edit::Rename { id: id.clone(), to: text });
+                        self.row_renamed(at, &id);
                     }
                     Typing::ColumnName(_) | Typing::GroupName(_) => self.name_typed(&what, &text),
                     Typing::Event => self.event_typed(&text),
@@ -143,6 +151,12 @@ impl Host {
                     Typing::SceneId | Typing::SceneName | Typing::SceneCast => self.compose_typed(&what, &text),
                     Typing::NewName | Typing::ToonFind => self.toon_typed(&what, &text),
                     Typing::Background => self.set_background(&text),
+                    Typing::NodeGroup(group) => {
+                        self.edit_canvas(&deck_show::canvas::Edit::GroupLabel { group, to: text });
+                    }
+                    Typing::Note(note) => {
+                        self.edit_canvas(&deck_show::canvas::Edit::NoteText { note, to: text });
+                    }
                 }
             }
             Key::Named(NamedKey::Escape) => self.typing = None,
@@ -157,8 +171,19 @@ impl Host {
             Ok(to) => {
                 self.edit_rows(&deck_show::rows::Edit::Background { to });
             }
-            Err(why) => self.status = format!("not changed: {why}"),
+            Err(why) => self.refuse(format!("not changed: {why}")),
         }
+    }
+
+    /// The shown show's id and the tempo it keeps.
+    pub fn tempo(&self) -> (String, Option<deck_show::Tempo>) {
+        let show = self.shown();
+        (show.id.clone(), show.tempo)
+    }
+
+    /// The play pill's tempo kept in the shown show (saved with it); refused in its words.
+    pub fn keep_tempo(&mut self, to: deck_show::Tempo) -> bool {
+        self.shown().tempo == Some(to) || self.edit_rows(&deck_show::rows::Edit::Tempo { to: Some(to) })
     }
 
     /// The prompt asked now, in deck-show's words.
@@ -170,6 +195,7 @@ impl Host {
             }
             Ask::RemoveRow(id) => Some(deck_show::rows::remove_prompt(self.shown(), id)),
             Ask::Kick(client) => Some(deck_show::roles::kick_prompt(&self.sub, client)),
+            Ask::EndLive(other) => Some(super::live::end_prompt(other, &self.sub.conductor().show().id)),
         }
     }
 }

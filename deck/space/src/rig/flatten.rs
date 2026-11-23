@@ -7,7 +7,7 @@
 //! descriptor), its parameters and seed, the context it starts with (character, persona, mood – the live one is #409's),
 //! and the strips its `@gain` targets drive; routes reach it as `policy:<port>`.
 //! The being's `character` (from the subject) and `expose` (the instruments' shown parameters) come along.
-use super::address::{node_port, Address, Leaf};
+use super::address::{node_port, Address, Leaf, CAMERA, OPEN, SOURCES, TRIGGER};
 use super::instrument::canonical;
 use super::policy::{self, Member};
 use super::wiring::Home;
@@ -51,9 +51,18 @@ impl Rig {
 
     /// `flatten_with`, and where each link of the scene is written (#433, wiring.rs `Home`), one per link in order
     pub fn flatten_homes(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<(Scene, Vec<Home>)> {
+        match self.extended(lib)? {
+            Some((rig, lib)) => rig.flatten_plain(&lib, persona, mood, chosen, true),
+            None => self.flatten_plain(lib, persona, mood, chosen, false),
+        }
+    }
+
+    /// `flatten_homes` of a rig that extends none (`extended`: the rig it extended was folded in)
+    fn flatten_plain(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, extended: bool) -> Result<(Scene, Vec<Home>)> {
         self.check(lib)?;
         let played = self.play_with(lib, persona, mood, chosen)?;
-        if played.is_empty() {
+        // an extended rig whose every track is off or taken over leaves the being alone; muting every own track is refused
+        if played.is_empty() && !(extended && self.tracks.is_empty()) {
             bail!("rig {}: every track is muted", self.subject);
         }
         let mut scene = Scene::parse("")?;
@@ -76,29 +85,51 @@ impl Rig {
         self.policy_node(lib, &played, persona, mood, &mut scene)?;
         let playing = |t: &str| played.iter().any(|p| p.track == t) || (t == policy::NODE && self.policy.is_some());
         let mut clock = false;
-        // a route end as the compiled slot it lands on, and the track it is off with (`check` refused every other form)
-        let end = |s: &str| -> Option<(String, Option<String>)> {
-            match Address::leaf(s).ok()? {
+        // the camera's outlets and the triggers for the rig's subject: a node each that the stage sets every frame
+        // (space/focus.rs, space/sing.rs)
+        let mut outlets: Vec<String> = Vec::new();
+        // a route end as the compiled slots it lands on, and the track it is off with (`check` refused every other form);
+        // `<track>:@open` lands on the `open` of each of the track's sequencers
+        let ends = |s: &str| -> Vec<(String, Option<String>)> {
+            let Ok(leaf) = Address::leaf(s) else { return Vec::new() };
+            let one = match leaf {
                 Leaf::Port { track: Some(t), node, port } => Some((prefixed(&t, &format!("{node}.{port}")), Some(t))),
                 Leaf::Policy(port) => Some((format!("{}.{port}", policy::NODE), Some(policy::NODE.to_string()))),
                 Leaf::Being(input) => Some((format!("space.{input}"), None)),
                 Leaf::Source(scope, name) => super::address::source_slot(&scope, &name).map(|slot| (slot.to_string(), None)),
+                Leaf::Member { track, member } if member == OPEN => {
+                    let nodes = played.iter().filter(|p| p.track == track).flat_map(|p| &p.patch.nodes);
+                    let gated = nodes.filter(|n| crate::graph::Kind::parse(&n.kind).is_some_and(|k| k.input(OPEN).is_some()));
+                    return gated.map(|n| (prefixed(&track, &format!("{}.{OPEN}", n.id)), Some(track.clone()))).collect();
+                }
                 _ => None,
-            }
+            };
+            one.into_iter().collect()
         };
+        let set_by_stage = |n: &str| SOURCES.iter().any(|(s, _, slot)| (*s == CAMERA || *s == TRIGGER) && slot.starts_with(&format!("{n}.")));
         for (index, r) in self.routes.iter().enumerate() {
-            let (Some((from, ft)), Some((to, tt))) = (end(&r.from), end(&r.to)) else { continue };
-            // a route from or to a muted track is off with it
-            if !ft.as_deref().is_none_or(playing) || !tt.as_deref().is_none_or(playing) {
-                continue;
+            let Some((from, ft)) = ends(&r.from).into_iter().next() else { continue };
+            for (to, tt) in ends(&r.to) {
+                // a route from or to a muted track is off with it
+                if !ft.as_deref().is_none_or(playing) || !tt.as_deref().is_none_or(playing) {
+                    continue;
+                }
+                clock |= from.starts_with("tempo.");
+                if let Some((n, _)) = from.split_once('.').filter(|(n, _)| set_by_stage(n)) {
+                    if !outlets.iter().any(|o| o == n) {
+                        outlets.push(n.to_string());
+                    }
+                }
+                scene.links.push(link(from.clone(), to, r.scale, r.offset));
+                homes.push(Home::Route { index });
             }
-            clock |= from.starts_with("tempo.");
-            scene.links.push(link(from, to, r.scale, r.offset));
-            homes.push(Home::Route { index });
         }
         // the clock joins the rig's scene only when a route reads it
         if clock {
             scene.nodes.push(node("tempo", "tempo", &[]));
+        }
+        for n in &outlets {
+            scene.nodes.push(node(n, "add", &[]));
         }
         // the being moves only by the routes its rig wires: no default breath with the sum's level (#492, owner 2026-11-12
         // [rigs]: "Breath with my loudness is a demo remain. Only if i decided the wiring" – `sound:level → being:pulse`)

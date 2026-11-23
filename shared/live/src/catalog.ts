@@ -15,6 +15,14 @@ export type AssetDesc = {
 /** what an asset slot holds once the host has filled it: planar f32 PCM, raw bytes, or a small RGBA8 image (ABI-V2 §1.5) */
 export type AssetKind = "pcm" | "bytes" | "image";
 
+/** A rig carried at a spot of this rig's body. */
+export type Attached = {
+	/** the rig: `rig:<subject>` (`rig:item.takeyari-exhaust`) */
+	rig: string;
+	/** the spot of this rig's body it rides (`exhaust_left`: the model's `spot_exhaust_left`) */
+	spot: string;
+};
+
 /** One of a colour, an image or a video. */
 export type Background = {
 	/** `#rgb` or `#rrggbb` */
@@ -25,12 +33,22 @@ export type Background = {
 	video?: string | null;
 };
 
+/** What a rig looks like on a stage: its own model. */
+export type Body = {
+	/** how tall it stands, metres; none = its kind's card height */
+	height?: number | null;
+	/** the model: a `.glb` by its CDN path from the root (`characters/takeyari-drum/takeyari-drum-regular.glb`) */
+	model: string;
+};
+
 export type Bundle = {
 	instrument?: Instrument[];
 	/** the modules it plays: a code rig's policy (#408), a track's module (#430) – the `module:<id>` documents' descriptors */
 	module?: Descriptor[];
 	preset?: Preset[];
 	rig: Rig;
+	/** the rig's presets (`rig-preset:<id>` documents): what a scene's holder may play it on */
+	rig_preset?: RigPreset[];
 };
 
 /** The catalog as a document: `kinds.json`. The API merges the published modules' descriptors into `kinds`. */
@@ -80,11 +98,34 @@ export type Descriptor = {
 	/** a scene owns it once: never inside an instrument */
 	scene_only?: boolean;
 	scope?: Scope;
+	/** modules only: its parameters' pages in order (area by area); none = they group by their names' prefixes */
+	sections?: Section[];
 	/** modules only: the entity's slot it is built for (`camera.motion`, slot.rs); none = a rig's track module */
 	slot?: string | null;
 	version?: string;
 	/** capabilities the kind uses when they are there (#312): without one it runs on, the sensor reads "absent" */
 	wants?: string[];
+};
+
+/** A device preset: the catalog document `device-preset:<id>` and an entry of the factory file. */
+export type DevicePreset = {
+	/** frames per device period; none = the device's default */
+	buffer?: number | null;
+	/** deck.toml's `audio_device`: a part of the device's name; none = the device the preset is recommended for */
+	device?: string | null;
+	/** one of the presets every deck ships with: read-only, only the factory file sets it */
+	factory?: boolean;
+	hardware: Hardware;
+	/** deck.toml's `audio_host` (default · asio · wasapi); none = the platform's default */
+	host?: string | null;
+	/** `[a-z0-9][a-z0-9_.-]{0,63}`; a factory preset's is `<hardware>.<driver>` ('rme-ucx2.asio') */
+	id: string;
+	/** what a person reads ('RME Fireface UCX II · ASIO') */
+	name: string;
+	/** the preset this one was derived from */
+	origin?: string | null;
+	/** the outlet groups on the device's channels (deck.toml's `[[audio_outlet]]`) */
+	outlets?: OutletMap[];
 };
 
 export type Dir = "in" | "out";
@@ -104,6 +145,17 @@ export type FactoryPreset = {
 	name: string;
 	/** parameter name → value; a parameter not named keeps its default */
 	values?: { [key: string]: number };
+};
+
+/** The hardware a preset is for: everything it names must hold for a device, and it names at least one thing. */
+export type Hardware = {
+	/** the output channels the driver reports */
+	channels?: number | null;
+	/** the driver layer that lists it, lowercase: asio · wasapi · pipewire · alsa · coreaudio */
+	driver?: string | null;
+	/** parts of the device's name, any case: one of them is in its name or description ('Fireface') */
+	names?: string[];
+	usb?: Usb | null;
 };
 
 export type Instrument = {
@@ -147,6 +199,12 @@ export type NodeDef = {
 	[key: string]: unknown;
 };
 
+/** The device channels an outlet group plays on, counted from 1, in the group's channel order. */
+export type OutletMap = {
+	channels: number[];
+	group: string;
+};
+
 export type ParamDesc = {
 	/** a string parameter's values (`osc.wave`); min / max / default are then unused */
 	choices?: string[];
@@ -159,6 +217,10 @@ export type ParamDesc = {
 	name: string;
 	/** the value is also an input port of this name (a control input is both) */
 	port?: boolean;
+	/** the page it sits on (`SRC/OSC 1`, one of the descriptor's `sections`); empty = none */
+	section?: string;
+	/** its knob on that page: 0 … 7, two rows of four (twin pages put one idea on one knob) */
+	slot?: number | null;
 	/** Hz, s, dB, ratio, px … */
 	unit?: string;
 };
@@ -174,7 +236,7 @@ export type Policy = {
 };
 
 export type PortDesc = {
-	/** event ports: records per block (1 … `MAX_EVENT_CAPACITY`) */
+	/** event ports: records per block (1 … `MAX_EVENT_CAPACITY`); an instance table: the instances it holds (1 … `MAX_INSTANCE_CAPACITY`) */
 	capacity?: number;
 	/** audio ports: how many channels the port carries */
 	channels?: Channels | null;
@@ -200,7 +262,7 @@ export type PortDesc = {
 };
 
 /** a port's type; a link joins ports of one type (`cv` = pitch / gate carried in an audio port, see `seq`) */
-export type PortType = "audio" | "control" | "cv" | "video" | "event";
+export type PortType = "audio" | "control" | "cv" | "video" | "event" | "instances";
 
 export type Preset = {
 	id: string;
@@ -223,10 +285,18 @@ export type Preset = {
 
 /** A character's (or object's) set of tracks. */
 export type Rig = {
+	/** the rigs carried at spots of its body (body.rs), each a body part of its own */
+	attach?: Attached[];
 	/** the stage's background while it plays, over its modules' and under a scene's or a show's */
 	background?: Background | null;
+	/** its 3D body: the model the stage draws where it stands (body.rs); none = its being */
+	body?: Body | null;
+	/** the core rig it extends (`character.default`): that rig's tracks and routes play under this one's own (extend.rs) */
+	extends?: string | null;
 	/** mood (the `moods` registry's ids) → overrides (applied after the persona's) */
 	moods?: { [key: string]: Variant };
+	/** the extended rig's tracks turned off – not compiled at all, so they cost nothing (the built-in voice: `["voice"]`) */
+	off?: string[];
 	/** persona → overrides (applied first) */
 	personas?: { [key: string]: Variant };
 	/** a code rig (#408): the control module that drives the tracks (policy.rs); none = the tables alone */
@@ -239,6 +309,20 @@ export type Rig = {
 	/** whose rig: `character.<id>` (`character.<id>.<persona>` for a persona's own) or `item.<id>` – KANON's subjects */
 	subject: string;
 	track: Track[];
+};
+
+export type RigPreset = {
+	/** read-only: saving it makes a derived preset */
+	factory?: boolean;
+	/** `[a-z0-9][a-z0-9_.-]{0,63}`; a saved one's is `<rig subject>.<slug of its name>` */
+	id: string;
+	/** what a person reads ("soft") */
+	name: string;
+	/** the preset this one was derived from */
+	origin?: string | null;
+	/** the rig it is for: its subject (`character.catpope`) */
+	rig: string;
+	values?: { [key: string]: number };
 };
 
 /** What a holder may do (owner 2026-10-30: "the definition says who may save, copy or change it"). */
@@ -262,6 +346,12 @@ export type Route = {
 /** where a kind stands: usable in a scene / instrument graph, a helper only the batch evaluator runs, or planned */
 export type Scope = "graph" | "internal" | "planned";
 
+/** A named page of a module's parameters, the Analog Four's way: an area (one button, `SRC`) and one of its pages (`OSC 1`; pressed again, the next). Descriptor metadata only: the parameters' order and the module's layout stay. */
+export type Section = {
+	area: string;
+	page: string;
+};
+
 /** One track: an instrument, its default preset, its mixer strip. */
 export type Track = {
 	gain?: number;
@@ -271,6 +361,14 @@ export type Track = {
 	/** −1 left … 1 right */
 	pan?: number;
 	preset?: string | null;
+	/** the extended rig's track this one takes over: that one is off, this one plays in its place */
+	takes?: string | null;
+};
+
+/** A USB device's ids, where the OS reports them. */
+export type Usb = {
+	product: number;
+	vendor: number;
 };
 
 /** A persona's or a mood's overrides: another preset per track, and single values (`<track>:<node>.<port>`). */

@@ -63,6 +63,7 @@ Locally `http://localhost:9000/api` (`VITE_API_URL`; the qr app on :9001). Publi
 | GET | `/decks/lan-cert` | a deck token | the venue certificate for `deck-tls` – see "The venue certificate" |
 | GET | `/decks/media?path=live/<toon>/<file>` | a deck token or a sign-in | a show medium as a short signed link (#470, #484) – see "Decks" |
 | GET | `/addresses/<toon>` | creator, admin, live; a deck token | the toon's address book (#477): the document of `server/schema/api/address-book.schema.json` itself, `ETag` = its `version`, `If-None-Match` → 304; `404 unknown_toon` (Domain\Addresses\AddressBook); a scene entry carries its `placeholders` (#504), a template (a scene with no toon, the core's `is_template`) is in every book |
+| GET | `/addresses?toons=<a>,<b>` | the same | several toons' books in one answer (#708, `AddressBooks` of the same schema): one scan, what every one holds alike (regions, toons, templates, variables, shared items and products) once in `shared` as the home writes it, a section per toon in the asked order (the first is the home), one `ETag` over all; `400 invalid_toons` (none, more than 8, a bad id) · `404 unknown_toon` |
 | GET/POST | `/validate/` | – | PUBLIC URL (printed): legacy, backwards compatible – success for any existing, unexpired, unrevoked code (claimed or not); CORS `*` |
 | GET | `/keys/keys.php` | – | PUBLIC URL (printed): the public key of the certificate signatures |
 | * | `/admin/*` | admin | the admin API – see "Admin API" |
@@ -330,6 +331,51 @@ In code (`src/Domain/Roles/Roles.php`): `has($user, 'creator')`, `of($userId)`, 
 `RequireRole` middleware. Granting: admin API `PUT|DELETE /api/admin/users/{id}/roles/{role}`, the legacy SPA "Users"
 view (`generate/users.php`, `generate/user-roles.php`), or `php bin/console roles grant|revoke|list <email> [role]`.
 
+## Crafts (2026-11-24, #826 – migrations `2026-11-24-crafts`, `2026-11-24-seed-crafts`)
+
+What a member does (show runner, illustrator, video editor, writer, translator, animator, sound designer, developer) and
+so which creator workspaces they start with – access stays with the roles. Not the catalog recipes' "crafting": in code
+`Domain\Crafts\Crafts`, tables `crafts (id, position, name locale map, icon, workspaces = creator workspace ids)`,
+`member_crafts (user_id, craft_id, source invite|admin|member)`, `member_invites`, `users.crafts_asked_at`.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/crafts` | `{ crafts: [{ id, name, icon, workspaces }] }` (signed in) |
+| GET | `/me/crafts` | `{ crafts, invited, workspaces, ask, can_edit }` – `workspaces` resolved by the server, in the crafts' order |
+| PUT | `/me/crafts` | `{ crafts: [id] }` – the member's own answer only while `ask` (first login), else admins only: `403 crafts_locked`; not with an AI connection |
+| PUT | `/admin/users/{id}/crafts` | `{ crafts }` → `{ crafts: [{ id, source }] }`; the member's question stays open if it was |
+| GET/POST | `/admin/member-invites` | list · `{ email, crafts }` → 201 `{ invite }` (one per address, a second replaces; `409 has_account`) |
+| DELETE | `/admin/member-invites/{id}` | only while open (`409 accepted`) |
+
+An invite signs no one up (the address still needs a signup code, #837); when that address's account is created or signs
+in, the invite is accepted and gives the member its crafts (`source: invite`, shown as "from your invite"). No invite mail yet.
+
+## Workspace layouts (2026-11-24, #827 – migration `2026-11-24-workspace-layouts`)
+
+A member's saved creator workspaces: what Reset goes back to and a new device starts from; a row with a `name` is an own
+workspace made from another one (`kind`). `Domain\Layouts\WorkspaceLayouts`, tables `member_layouts (user_id, workspace,
+kind, name, layout, saved_at)` and `craft_layouts (craft_id, workspace, layout)` – a craft's default, configuration in the DB.
+The layout is the creator's floating panels' JSON `{ places, tabs, stage }`: the server checks only that outer shape (no
+other key, each an object) and ≤ 32 KB; the creator's readers check the inside when they load it. Own rows only.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/me/layouts` | `{ available, layouts: [{ workspace, kind, name, layout, saved_at }], defaults: [{ workspace, craft, layout }] }` – `defaults` per workspace from the member's first craft (crafts' order) that has one; before the migration `available: false`, empty |
+| PUT | `/me/layouts/{workspace}` | `{ layout, name?, kind? }` → `{ layout }`; a new own workspace needs `name` + `kind`; at most 60 rows (`409 too_many_layouts`); `400 bad_layout`, `413 layout_too_large`; not with an AI connection; `503 not_available` before the migration |
+| DELETE | `/me/layouts/{workspace}` | `{ deleted }` – back to the default (an own workspace is gone); not with an AI connection |
+
+## Resume across devices (2026-11-24, #838 – migration `2026-11-24-member-sessions`)
+
+The creator's resume state per member and device (open items, their workspaces, panels, views, scroll), so another device
+can offer to continue. `Domain\Layouts\DeviceSessions`, table `member_sessions (user_id, device_id, device_name, state,
+updated_at)`; the device id is random and kept in the browser. The server checks only that `state` is an object and
+≤ 256 KB; at most 12 devices per member (the oldest goes). Own rows only.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/me/session?device=<id>` | `{ available, mine: { device, name, state, updated_at } \| null, other: … \| null }` – `other` is the newest other device; before the migration `available: false`; `400 bad_device` |
+| PUT | `/me/session` | `{ device, name, state }` → `{ session }`; `400 bad_device` / `bad_state`, `413 state_too_large`; not with an AI connection; `503 not_available` before the migration |
+
 ## Embassy (`/api/embassy/*`, roles `liaison` / `ambassador`)
 
 The partner network app (embassy.scutoons.com, agents/EMBASSY.md). Domain rules: `src/Domain/Embassy/Embassy.php`,
@@ -578,6 +624,8 @@ library (below); everything here needs a content editor: role `creator` – or, 
 | GET | `/catalog/items/<id>/placements` | (creator) `{ status, item, limits: { placements, max_world }, placements: [{ key, toon, count }], total, owners }` – where the item is placed (each chapter / scene with the more of its newest and its published version; neutral documents only) and how many accounts own it · 404 `unknown_item` |
 | GET | `/entities/<key>/versions?limit=` | `{ versions: [{ id, status, created_at, author, author_email, message, size }] }` newest first |
 | POST | `/entities/<key>/publish` | `{ version? }` (default: newest) → `{ version }` · 404 for a version of another key |
+| POST | `/entities/publish` | `{ versions: [{ key, version? }], partial: true, with_dependencies? }` → `{ published: [{ key, version }], refused: [{ key, code, reason }], review: [key], added: [{ key, needed_by }] }` – every Publish of the creator (#803): dependency order (`PublishOrder`: modules → instruments → presets → rigs → … → content → deck scenes through the core's check), each unit on its own, what depends on a refusal skipped with the reason; `with_dependencies` takes the unpublished draft dependencies along (`PublishDependencies`). Without `partial`: all or nothing, no scenes |
+| POST | `/entities/publish/plan` | `{ versions: [{ key, version? }] }` → `{ entities: [index row + needed_by] }` – the unpublished draft dependencies a Publish of these takes along, transitively (a scene → its modules, fillers, rigs, rig presets; a rig → instruments, presets, policy module; a preset → instrument, parent; an instrument → modules); factory modules, removals and drafts equal to the published document are never named |
 | POST | `/entities/<key>/unpublish` | → `{ unpublished: n }` |
 | POST | `/entities/<key>/restore` | `{ id, message? }` → `{ version }` – that version (of this key) as the newest **draft** |
 
@@ -790,6 +838,8 @@ Handshake, then approval, then data (agents/research/CYBERDECKS.md §9). Code: `
 `show:<id>` in entity_versions; `/api/entities` refuses `show:` keys (403, `role: live`) – creator and admin do not imply `live`.
 - `GET /api/shows` every show with its newest draft · `GET /api/shows/<id>[?draft=1]` published / newest, wrapped ·
   `GET /api/shows/<id>?v=<n>` the document at the version a seat pins (404 `unknown_version`) · `GET /api/shows/<id>/versions`
+- `GET /api/shows/published[?toon=<toon>]` → `{ shows: [{ key, content }] }`: the published shows (with `?toon=` those whose home – the first of `toons`, #708 – it is), public like the published
+  scenes (a deck's Play lists them and plays one on its own, #686); never a draft, no `live` role needed
 - `PUT /api/shows/<id> { content, base?, message? }` a new draft; `content.id` must be `<id>` (422); the server stamps
   `content.version` (1, then +1 on every change; an unchanged document keeps its number)
 - `POST /api/shows/<id>/publish { version? }` asks the Rust core (deck-show, the build service's `POST /validate` with
@@ -1010,7 +1060,8 @@ is the format of every answer). Implementation: `Domain\Library\Library` + `Libr
 | `/library/toons/<toon>/cast[?chapter=<n>]` | `{ registry, cast }`: `characters` reduced to the toon's cast (or the characters the chapter references; legacy ids mapped) + `cast:<toon>`; `null` where missing. Resolve with `resolveCast()` |
 | `/library/toons/<toon>/credits` | `{ credits, people, roles }`: `credits:<toon>`, the referenced people (+ `merged_into` targets), the roles · 404 without credits |
 | `/library/characters` | the whole character registry (entity `characters`), e.g. the avatar bodies |
-| `/library/scene-content?sets=<id,…>&locations=<id,…>&characters=<id,…>&items=<id,…>&presets=<id,…>` | what a deck's scene needs (#195, #258, #270, `Domain\Library\SceneContent`): `{ sets: { <id>: { name, model: { low, medium, high }, video: { … }, still: { … } } }, locations: { <id>: { set } }, characters: { <id>: { character, persona, look, portraits: { <mood>: … }, full: { <mood>: … }, rig } }, items: { <id>: { rig, picture } }, instruments: { <id>: { id, version, data } }, presets: { <id>: { id, version, data } }, missing: { sets, locations, characters, items, presets } }`, each file `{ path, size }` (CDN root, `size` from the asset registry or null). #495: `full` = the look's full view per mood and `picture` = the catalog item's `icon` (null without one) – what a stage shows as a member's 2D card; an item with a picture but no rig is answered with `rig: null`. Sets = the catalog's home scenes, their media per rung of the render ladder (research/SCENES.md §9.4): `model` (rung 1, `.glb`, `src` = medium), `video` (rung 2, the loop), `still` (rung 3, the home scene's `image`, `src` = 1080p) – a level without a variant gets `src`, none = `{}`. **Built (#512) `locations=`**: each place's `set` (`place:<id>`, a home scene id; owner 2026-11-10 [live]: a location is exactly one set) as `locations.<id>.set` (null: it names none), its set answered in `sets` beside the asked ones; a place with no published document (or removed) is in `missing.locations`. Which set a scene plays is the deck core's resolve step (deck-space scene_resolve.rs; `push::Content::set_of`), not this answer's; a character = a registry id, an old VN id (`plf`) or `<character>-<persona>` → that persona's default look. **Rigs:** a character's `rig` = the catalog's `character.<id>.<persona>`, else `character.<id>`, else `null`; an item's = `item.<id>` (none = `missing.items`). A rig is `{ id, version, data, instruments: [ids], presets: [ids] }` – `data` = deck-space's `Rig`, the presets every one it names **with their ancestors** (root first); each instrument / preset once in the top-level maps, `data` = its `Instrument` / `Preset`. `version` = 16 hex of the stored data's SHA-256 (a deck's cache skips what it has). `{ rig: data, instrument: [...], preset: [...] }` is a `deck_space::rig::Bundle` (deck-space's `the_servers_scene_content_reads_as_bundles` reads `tests/fixtures/rigs/scene-content.json`, written by SceneContentRigsTest). **Code rigs** (#414): a rig with a `policy` also has `modules: [id]` (absent otherwise) and the top-level `modules: { <id>: { id, version, data } }` (absent when no rig has one) holds the policy module's **descriptor** as `data` (`Bundle.module`; never its sources) – a module that is gone or not compiled yet is left out; the presets its `@preset` outputs choose from come with the rig's `presets` (`scene-content-code-rig.json`). **`presets=`**: more factory presets for the map, each with its ancestors (and their instruments); an unknown id lands in `missing.presets`. Maps stay objects, `1.0` stays `1.0`. ≤ 32 ids each, `400 invalid_ids`. Public; a deck token passes (DeckTokenScope) |
+| `/library/scene-content?sets=<id,…>&locations=<id,…>&characters=<id,…>&items=<id,…>&presets=<id,…>` | what a deck's scene needs (#195, #258, #270, `Domain\Library\SceneContent`): `{ sets: { <id>: { name, model: { low, medium, high }, video: { … }, still: { … } } }, locations: { <id>: { set } }, characters: { <id>: { character, persona, look, portraits: { <mood>: … }, full: { <mood>: … }, rig } }, items: { <id>: { rig, picture } }, instruments: { <id>: { id, version, data } }, presets: { <id>: { id, version, data } }, missing: { sets, locations, characters, items, presets } }`, each file `{ path, size }` (CDN root, `size` from the asset registry or null). #495: `full` = the look's full view per mood and `picture` = the catalog item's `icon` (null without one) – what a stage shows as a member's 2D card; an item with a picture but no rig is answered with `rig: null`. Sets = the catalog's home scenes, their media per rung of the render ladder (research/SCENES.md §9.4): `model` (rung 1, `.glb`, `src` = medium), `video` (rung 2, the loop), `still` (rung 3, the home scene's `image`, `src` = 1080p) – a level without a variant gets `src`, none = `{}`. **Built (#512) `locations=`**: each place's `set` (`place:<id>`, a home scene id; owner 2026-11-10 [live]: a location is exactly one set) as `locations.<id>.set` (null: it names none), its set answered in `sets` beside the asked ones; a place with no published document (or removed) is in `missing.locations`. Which set a scene plays is the deck core's resolve step (deck-space scene_resolve.rs; `push::Content::set_of`), not this answer's; a character = a registry id, an old VN id (`plf`) or `<character>-<persona>` → that persona's default look. **Rigs:** a character's `rig` = the catalog's `character.<id>.<persona>`, else `character.<id>`, else `null`; an item's = `item.<id>` (none = `missing.items`). A rig is `{ id, version, data, instruments: [ids], presets: [ids] }` – `data` = deck-space's `Rig`, the presets every one it names **with their ancestors** (root first); each instrument / preset once in the top-level maps, `data` = its `Instrument` / `Preset`. `version` = 16 hex of the stored data's SHA-256 (a deck's cache skips what it has). `{ rig: data, instrument: [...], preset: [...] }` is a `deck_space::rig::Bundle` (deck-space's `the_servers_scene_content_reads_as_bundles` reads `tests/fixtures/rigs/scene-content.json`, written by SceneContentRigsTest). **Code rigs** (#414): a rig with a `policy` also has `modules: [id]` (absent otherwise) and the top-level `modules: { <id>: { id, version, data } }` (absent when no rig has one) holds the policy module's **descriptor** as `data` (`Bundle.module`; never its sources) – a module that is gone or not compiled yet is left out; the presets its `@preset` outputs choose from come with the rig's `presets` (`scene-content-code-rig.json`). **Rig presets** (#677): a rig with published `rig-preset:<id>` documents of its own also has `rig_presets: [documents]` (absent otherwise, `Bundle.rig_preset`), and its `version` covers them. **`presets=`**: more factory presets for the map, each with its ancestors (and their instruments); an unknown id lands in `missing.presets`. Maps stay objects, `1.0` stays `1.0`. ≤ 32 ids each, `400 invalid_ids`. Public; a deck token passes (DeckTokenScope) |
+| `/library/device-presets` | the catalog's device presets (#633, `Domain\Library\DevicePresets`): `{ presets: [{ version, document }] }` – `document` = deck-space's `DevicePreset`, `version` = the published `device-preset:<id>` version's id (it only grows: a deck naming an older one is offered the newer; 0 = an admin write without a document). The factory presets are not in it: they ship with the deck. Public; ETag |
 | `/events/` | the entity `events` |
 
 - **Locale** `?locale=xx` (default: the toon's `sourceLanguage`): per document the asked locale, else the source
@@ -1191,7 +1242,7 @@ zone). Content editors (creator, admin):
 |---|---|---|
 | GET | `/assets?q=&folder=&kind=&tag=&state=used\|unused&res=&files=&tiles=hide\|only\|all&page=&page_size=&sort=` | `{ items: [asset summary], pagination, folders, cdn, tiles_hidden }` – current versions with their renditions and use counts; `folder` = a top-level folder, or with a `/` a path prefix (`characters/catpope` = the character and its persona folders); map tiles (`<set>/<z>/<x>_<y>` below a `/map/` folder) are hidden unless `tiles=only\|all`, `tiles_hidden` counts them; `kind=shape` = the vector library (assets with a shape row), each row with `shape: { tile, mask, colors }` |
 | GET | `/assets/lookup?path=` | `{ asset: detail \| null, rendition }` – the asset a CDN path belongs to |
-| GET / PUT | `/assets/{id}` | detail `{ asset, versions: [{ …, renditions }], usages, jobs }` · PUT `{ title?, tags?, shape? }` – `shape` an object `{ tile, mask, colors, source?, derived? }` makes / updates the shape row (422 `invalid_shape`: tile x \| y \| null, colors #RRGGBB), `null` removes it; a shape's detail has `asset.shape` |
+| GET / PUT | `/assets/{id}` | detail `{ asset, versions: [{ …, renditions }], usages, jobs }` · PUT `{ title?, tags?, shape?, edits?, times?, spots? }` – `shape` an object `{ tile, mask, colors, source?, derived? }` makes / updates the shape row (422 `invalid_shape`: tile x \| y \| null, colors #RRGGBB), `null` removes it; a shape's detail has `asset.shape` · `edits` (#651, agents/ASSETS.md "Edits") an object of numbers (+ `crop`, an object of numbers) as the deck's core wrote it, `null` = none (422 `invalid_edits`), `times` `{ path: { offset, fps } }` a current file's measured time map (422 `invalid_times`); 503 `not_available` before migration 2026-11-20-asset-edits; the detail and list items carry `edits`, renditions `time: { offset, fps }` · `spots` (#724, agents/ASSETS.md "Spots") the current version's spots as the deck's core wrote them `{ file?: { nodes, bones, spots }, hand?: [..] }`, `null` = none – the core checks them before the save (422 `invalid_spots` + `problems`, the core's sentences; 503 without the build service or before migration 2026-11-21-asset-spots); each version of the detail carries its `spots` |
 | PUT | `/assets/upload?path=&title=&tags=` | raw body = the file → 201 detail + `uploaded`; 409 `exists`, 422 `invalid_path` / `invalid_type` / `content_mismatch` / `unsafe_svg` / `empty_file`, 413 `file_too_large` (`ASSET_UPLOAD_MAX_BYTES`) |
 | GET | `/assets/missing` · `/assets/orphans` | uses of unknown files · current files nothing uses |
 

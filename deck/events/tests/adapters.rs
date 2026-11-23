@@ -1,6 +1,6 @@
 //! The adapters (EVENTS.md §12): the story's events (no TypeScript copy any more, #377; shared/live-deck/test/fixtures/
 //! events.json is written from here and a stale file fails), the relay's moments, raw MIDI, the big-payload guard.
-use deck_events::adapters::midi::{hz, Midi};
+use deck_events::adapters::midi::{hz, Midi, Recorder, NOTE_OFF};
 use deck_events::adapters::relay::{self, RelayClock};
 use deck_events::adapters::story::from_story;
 use deck_events::adapters::{to_json, AdapterError};
@@ -132,18 +132,20 @@ fn a_cue_carries_its_actions_as_children() {
 }
 
 #[test]
-fn midi_note_on_and_off_become_one_note_with_a_duration() {
+fn midi_key_down_is_a_held_note_and_key_up_its_off() {
     let mut n = Names::new();
-    let mut m = Midi::new(&mut n, Some("midi:keys"));
+    let mut m = Midi::new(&mut n, Some("midi:keys"), 1);
     let mut out = Vec::new();
     assert!(m.feed(&[0x91, 69, 127], 1.0, &mut out));
-    assert!(out.is_empty(), "a note is born when it ends");
+    let on = &out[0];
+    assert_eq!((n.name(on.name), on.start, on.dur), ("midi.note", Time::Seconds(1.0), None), "a key down plays at once, held");
+    let p = |e: &deck_events::Event, k: &str| e.props.get(n.get(k).unwrap()).unwrap();
+    assert_eq!((p(on, "pitch"), p(on, "vel"), p(on, "note"), p(on, "ch"), p(on, "port")), (440.0, 1.0, 69.0, 1.0, 1.0));
+    assert_eq!(on.source.as_deref(), Some("midi:keys"));
     assert!(m.feed(&[0x81, 69, 0], 1.75, &mut out));
-    let e = &out[0];
-    assert_eq!((n.name(e.name), e.start, e.dur), ("midi.note", Time::Seconds(1.0), Some(Time::Seconds(0.75))));
-    let p = |k: &str| e.props.get(n.get(k).unwrap()).unwrap();
-    assert_eq!((p("pitch"), p("vel"), p("note"), p("ch")), (440.0, 1.0, 69.0, 1.0));
-    assert_eq!(e.source.as_deref(), Some("midi:keys"));
+    let off = &out[1];
+    assert_eq!((n.name(off.name), off.start, off.dur), (NOTE_OFF, Time::Seconds(1.75), None));
+    assert_eq!((p(off, "note"), p(off, "ch"), p(off, "port")), (69.0, 1.0, 1.0));
     assert!((hz(60) - 261.6256).abs() < 1e-3);
 
     // note on with velocity 0 is an off; an off without an on is ignored (consumed, no event)
@@ -151,23 +153,48 @@ fn midi_note_on_and_off_become_one_note_with_a_duration() {
     m.feed(&[0x90, 60, 64], 2.0, &mut out);
     m.feed(&[0x90, 60, 0], 2.5, &mut out);
     assert!(m.feed(&[0x80, 60, 0], 3.0, &mut out));
-    assert_eq!(out.len(), 1);
+    assert_eq!(out.iter().map(|e| n.name(e.name)).collect::<Vec<_>>(), ["midi.note", NOTE_OFF]);
     assert_eq!(out[0].props.get(n.get("vel").unwrap()), Some(64.0 / 127.0));
+}
+
+#[test]
+fn the_recorder_makes_the_live_stream_one_note_with_a_duration() {
+    let mut n = Names::new();
+    let mut m = Midi::new(&mut n, Some("midi:keys"), 2);
+    let mut rec = Recorder::new(&mut n);
+    let (mut live, mut recorded) = (Vec::new(), Vec::new());
+    m.feed(&[0x91, 69, 127], 1.0, &mut live);
+    m.feed(&[0x91, 72, 100], 1.25, &mut live);
+    m.feed(&[0x81, 69, 0], 1.75, &mut live);
+    for e in &live {
+        assert!(rec.take(e, &mut recorded));
+    }
+    assert_eq!(recorded.len(), 1, "a note is recorded when it ends");
+    let e = &recorded[0];
+    assert_eq!((n.name(e.name), e.start, e.dur), ("midi.note", Time::Seconds(1.0), Some(Time::Seconds(0.75))));
+    let p = |k: &str| e.props.get(n.get(k).unwrap()).unwrap();
+    assert_eq!((p("pitch"), p("vel"), p("note"), p("ch"), p("port")), (440.0, 1.0, 69.0, 1.0, 2.0));
+    assert_eq!(e.source.as_deref(), Some("midi:keys"));
+    rec.end_all(Time::Seconds(2.0), &mut recorded);
+    assert_eq!(recorded[1].dur, Some(Time::Seconds(0.75)), "the one still held ends at the end");
+    let done = recorded[1].clone();
+    assert!(!rec.take(&done, &mut recorded), "a recorded note is no live event");
 }
 
 #[test]
 fn midi_retrigger_release_cc_and_the_rest() {
     let mut n = Names::new();
-    let mut m = Midi::new(&mut n, None);
+    let mut m = Midi::new(&mut n, None, 1);
     let mut out = Vec::new();
+    let names = |out: &[deck_events::Event], n: &Names| out.iter().map(|e| n.name(e.name).to_string()).collect::<Vec<_>>();
     m.feed(&[0x90, 50, 100], 0.0, &mut out);
     m.feed(&[0x90, 50, 90], 1.0, &mut out);
-    assert_eq!((out.len(), out[0].dur), (1, Some(Time::Seconds(1.0))), "struck again: the first ends there");
+    assert_eq!(names(&out, &n), ["midi.note", NOTE_OFF, "midi.note"], "struck again: the first ends there");
     m.feed(&[0x90, 52, 80], 1.5, &mut out);
     m.release_all(2.0, &mut out);
-    assert_eq!(out.len(), 3, "the two held notes end");
+    assert_eq!(names(&out[4..], &n), [NOTE_OFF, NOTE_OFF], "the two held notes end");
     m.release_all(3.0, &mut out);
-    assert_eq!(out.len(), 3, "nothing is held any more");
+    assert_eq!(out.len(), 6, "nothing is held any more");
 
     out.clear();
     assert!(m.feed(&[0xB2, 7, 127], 4.0, &mut out));
@@ -195,4 +222,43 @@ fn a_story_event_reaches_another_deck_through_the_relay_and_is_adapted_there() {
     // and the relay's message typed: it is a Story(Loose)
     let typed: protocol::Envelope = serde_json::from_value(env).unwrap();
     assert!(matches!(typed.message, protocol::Message::Story(_)));
+}
+
+/// a deck's MIDI inputs as ports – the labels, the numbering at the first listing and after it, a device gone and back
+#[test]
+fn midi_inputs_are_numbered_by_label_and_keep_their_numbers() {
+    use deck_events::adapters::midi_in::{label, labels, Change, Inputs};
+    assert_eq!(label("Elektron Analog Four MKII:Elektron Analog Four MKII MIDI 1 24:0").as_deref(), Some("Elektron Analog Four MKII:Elektron Analog Four MKII MIDI 1"), "ALSA's client:port goes");
+    assert_eq!(label("Midi Through:Midi Through Port-0 14:0"), None, "ALSA's loopback is no input");
+    assert_eq!(label("Fireface UCX II (24057600)").as_deref(), Some("Fireface UCX II (24057600)"));
+    let l = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(labels(&l(&["Keys", "Keys"])), [Some("Keys".to_string()), Some("Keys #2".to_string())]);
+
+    let mut n = Names::new();
+    Midi::new(&mut n, None, 1); // the adapter's names, as the engine has them interned
+    let mut inputs = Inputs::new(n.clone());
+    let mut out = Vec::new();
+    let opened = |c: &[Change]| c.iter().filter_map(|c| if let Change::Opened { port, label, .. } = c { Some((*port, label.clone())) } else { None }).collect::<Vec<_>>();
+    let first = inputs.sync(&l(&["Fireface UCX II", "Midi Through Port-0 14:0", "Elektron Analog Four MKII"]), Time::Now, &mut out);
+    assert_eq!(opened(&first), [(1, "Elektron Analog Four MKII".to_string()), (2, "Fireface UCX II".to_string())], "sorted by label at the start");
+    assert!(matches!(first[0], Change::Opened { index: 2, .. }), "the index is the listing's");
+    assert!(inputs.sync(&l(&["Elektron Analog Four MKII", "Fireface UCX II"]), Time::Now, &mut out).is_empty(), "the same devices: nothing");
+
+    // port 2, channel 3: a held key, then the device goes – its note ends there, port 1's stays
+    assert!(inputs.feed(2, &[0x92, 60, 100], Time::Now, &mut out));
+    assert!(inputs.feed(1, &[0x90, 64, 100], Time::Now, &mut out));
+    let k = |e: &deck_events::Event, key: &str| e.props.get(n.get(key).unwrap()).unwrap();
+    assert_eq!((k(&out[0], "port"), k(&out[0], "ch"), k(&out[0], "note")), (2.0, 2.0, 60.0));
+    assert_eq!((out[0].start, out[0].source.as_deref()), (Time::Now, None), "live: now, nothing to free on the audio thread");
+    out.clear();
+    let gone = inputs.sync(&l(&["Elektron Analog Four MKII"]), Time::Now, &mut out);
+    assert_eq!(gone, [Change::Closed { port: 2, label: "Fireface UCX II".into() }]);
+    assert_eq!(out.len(), 1, "only the gone device's held note ends");
+    assert_eq!((n.name(out[0].name), k(&out[0], "port"), k(&out[0], "note")), (NOTE_OFF, 2.0, 60.0));
+    assert!(!inputs.feed(2, &[0x90, 60, 100], Time::Now, &mut out), "a gone device plays nothing");
+
+    // a new device takes the next number; the old one comes back on its own
+    let back = inputs.sync(&l(&["Keystep", "Elektron Analog Four MKII", "Fireface UCX II"]), Time::Now, &mut out);
+    assert_eq!(opened(&back), [(3, "Keystep".to_string()), (2, "Fireface UCX II".to_string())]);
+    assert_eq!(inputs.present().collect::<Vec<_>>(), [(1, "Elektron Analog Four MKII"), (2, "Fireface UCX II"), (3, "Keystep")]);
 }
