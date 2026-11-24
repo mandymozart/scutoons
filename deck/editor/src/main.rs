@@ -1422,7 +1422,7 @@ impl App {
             });
         }
         if self.workspace == show::Workspace::Show {
-            if let Some((name, text)) = show::dialog::help(&self.show, x, y) {
+            if let Some((name, text)) = show::dialog::help(&self.show, x, y).or_else(|| show::band::help(&self.show, x, y)) {
                 return Some(Help::new(name, text));
             }
         }

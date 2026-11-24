@@ -4,7 +4,9 @@
 //! empty one is a stop slot. A row's head holds its ▶, its number, its name and – auto or suggest – its fire tag, which
 //! says only what the name does not; a column's head its group, its name, who takes it and its small stop. The edges
 //! between columns and rows show only under the pointer, as a handle to drag; a double click fits (sizing.rs). What plays
-//! is the text colour with the bar's progress, what waits for its moment is ringed, a cell started off its row has a corner mark.
+//! is the text colour with the bar's progress, what waits for its moment is ringed, a standing suggestion's head too; a question
+//! cell carries the kit's chip "ask", a cell started off its row a dot in the text colour – no hue, no side bar (RULES H10,
+//! H11); what each means is the Info view's (`help`).
 //! The selection shows: the row as a soft band (no bar on its side, RULES H10), a column as a band from its head to its last row,
 //! a group's head, a cell outlined; names are typed in place in their heads. Every word and state is deck-show's view.rs
 //! (`matrix_at`) and every size limit its sizes.rs; this file lays them out and names the places.
@@ -105,6 +107,29 @@ pub fn fire_tag(d: &mut DrawList, t: &Tokens, (x, y, w): (f32, f32, f32), chip: 
     let h = cards::tag_height(t);
     ticks(d, (trail, y + h * 0.28, h * 0.44), chip.moment, t.color.muted);
     r.w
+}
+
+/// the chip on a question cell
+const ASK: &str = "ask";
+
+/// What the Info view says of the band's quiet marks under `(x, y)`: a question cell, a cell started off its row, a
+/// standing suggestion's row
+pub fn help(host: &Host, x: f32, y: f32) -> Option<(String, String)> {
+    let m = if host.path.is_empty() { deck_show::view::matrix(&host.sub) } else { deck_show::view::plan(host.shown()) };
+    match host.hit(x, y)? {
+        Hit::Cell(i, c) | Hit::Launch(i, c) => {
+            let cell = m.rows.get(i)?.cells.get(c)?;
+            if cell.off_row {
+                Some(("Started off its row".into(), "This cell was started by hand while another row played.".into()))
+            } else if cell.ask.is_some() {
+                Some(("Question".into(), "A question to the readers: their answers decide what plays here.".into()))
+            } else {
+                None
+            }
+        }
+        Hit::Row(i) if m.rows.get(i)?.suggested => Some(("Suggested".into(), "The story suggests this row: it waits for GO.".into())),
+        _ => None,
+    }
 }
 
 /// a far node's or a question's link: its two ports and the signal it carries
@@ -218,20 +243,24 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, area: Rect, (m, runs)
                     State::Queued => d.outline(whole.x, whole.y, whole.w, whole.h, (t.size.radius, 1.0), t.color.text),
                     State::Idle => d.outline(whole.x, whole.y, whole.w, whole.h, (t.size.radius, 1.0), t.color.line),
                 }
-                if cell.ask.is_some() {
-                    d.rect(whole.x, whole.y + t.size.radius, 2.0, whole.h - 2.0 * t.size.radius, t.color.text);
-                }
                 launcher(d, t, c0, rad, cell.state, on_launcher);
                 let tx = c0.0 + rad + pad * 0.75;
-                d.text(tx, c0.1 - font * 0.62, font, &fit(d, &words, font, whole.x + whole.w - tx - pad), t.color.text);
+                let mut room = whole.x + whole.w - tx - pad;
+                if cell.ask.is_some() {
+                    let cw = controls::badge_width(d, t, ASK);
+                    // the words first: the chip only where they fit whole beside it
+                    if room - cw - pad * 0.5 >= d.advance(font) * words.chars().count() as f32 {
+                        controls::chip_in(d, t, (whole.x + whole.w - pad * 0.5 - cw, c0.1 - controls::badge_height(t) * 0.5), ASK, "rest");
+                        room -= cw + pad * 0.5;
+                    }
+                }
+                d.text(tx, c0.1 - font * 0.62, font, &fit(d, &words, font, room), t.color.text);
                 if let Some((words, color)) = note(t, host, (r, c), m, cell) {
                     let y = (c0.1 + rad + pad * 0.4).min(whole.y + whole.h - pad * 0.5 - t.size.label * 1.5);
                     cards::status(d, t, (whole.x + pad, y, whole.w - 2.0 * pad), &words, color);
                 }
                 if cell.off_row {
-                    let (mx, my) = (whole.x + whole.w - pad * 0.9, whole.y + pad * 0.9);
-                    d.ring(mx, my, 4.0, t.color.warn);
-                    d.disc(mx, my, 2.0, t.color.warn);
+                    d.disc(whole.x + whole.w - pad * 0.7, whole.y + whole.h - pad * 0.7, 2.5, t.color.text);
                 }
                 if let (State::Playing, Some(p)) = (cell.state, cell.progress) {
                     let (bx, bw) = (whole.x + pad, whole.w - 2.0 * pad);
@@ -348,7 +377,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, area: Rect, (m, runs)
             d.round_rect(whole.x, whole.y, whole.w, whole.h, t.size.radius, t.color.hover);
         }
         if r.suggested {
-            d.outline(whole.x, whole.y, whole.w, whole.h, (t.size.radius, 2.0), t.color.warn);
+            d.outline(whole.x, whole.y, whole.w, whole.h, (t.size.radius, 1.0), t.color.text);
         }
         push(host, whole, &l.heads_left, Hit::Row(i));
         let rr = (h0 * 0.26).min(t.size.rem(1.0));
@@ -461,6 +490,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, area: Rect, (m, runs)
 mod tests {
     use super::super::rows::tests::{host_with, press, H, W};
     use super::super::{author, Hit, Host};
+    use super::{help, Rect};
     use deck_kit::base::draw::DrawList;
     use deck_kit::base::tokens::Tokens;
     use deck_show::view::{self, State};
@@ -614,10 +644,30 @@ mod tests {
         host.sub.on_wire(&protocol::Envelope::new("reader", protocol::Message::Story(story)), 5);
         let texts = frame(&mut host);
         assert!(texts.iter().any(|t| t == view::WAITS), "a standing suggestion waits for GO: {texts:?}");
+        let mid = |r: Rect| (r.x + r.w * 0.5, r.y + r.h * 0.5);
+        let i = view::matrix(&host.sub).rows.iter().position(|r| r.suggested).expect("a suggested row");
+        let (x, y) = mid(place(&host, Hit::Row(i)).unwrap());
+        assert_eq!(help(&host, x, y).map(|h| h.0).as_deref(), Some("Suggested"), "its meaning is the Info view's");
         // a cell started off its row: the corner mark, no word
         press(&mut host, |h| *h == Hit::Launch(2, 1));
         let texts = frame(&mut host);
         assert!(view::matrix(&host.sub).rows[2].cells[1].off_row && !texts.iter().any(|t| t.contains("hand")), "no word for it: {texts:?}");
+        let (x, y) = mid(place(&host, Hit::Cell(2, 1)).unwrap());
+        assert_eq!(help(&host, x, y).map(|h| h.0).as_deref(), Some("Started off its row"));
+    }
+
+    #[test]
+    fn the_bands_marks_have_no_hue_and_no_side_bar() {
+        let mut host = host_with(SLOTS);
+        let story = serde_json::json!({ "id": "meet" }).as_object().cloned().unwrap();
+        host.sub.on_wire(&protocol::Envelope::new("reader", protocol::Message::Story(story)), 5);
+        press(&mut host, |h| *h == Hit::Launch(2, 1));
+        host.two_d = false;
+        let (mut d, t) = (DrawList::new(0.6), Tokens::default());
+        host.hits.clear();
+        author::draw(&mut d, &t, &mut host, W, H, (0.0, 0.0));
+        let warn_marks = d.prims().iter().filter(|p| matches!(p, deck_kit::base::draw::Prim::Outline { color, .. } if *color == t.color.warn)).count();
+        assert_eq!(warn_marks, 0, "a suggestion and an off-row cell are not outlined in the warning's hue");
     }
 
     #[test]
@@ -689,6 +739,11 @@ mod tests {
             let dots = d.prims().iter().filter(|p| matches!(p, Prim::Rect { color, r, .. } if *color == bead && *r > 0.0)).count();
             (wire, dots)
         };
+        let mut d = DrawList::new(0.6);
+        host.hits.clear();
+        author::draw(&mut d, &t, &mut host, W, H, (0.0, 0.0));
+        let bars = d.prims().iter().filter(|p| matches!(p, Prim::Rect { w, color, .. } if *w <= 2.0 && *color == t.color.text)).count();
+        assert_eq!(bars, 0, "a question's cell has no side bar (H10)");
         host.flow = None;
         let (wire, still) = drawn(&mut host);
         assert_eq!(wire, deck_kit::base::wire::SAMPLES, "one wire, left to right");
