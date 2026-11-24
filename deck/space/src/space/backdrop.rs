@@ -1,8 +1,8 @@
 //! The stage's background on the space (deck-catalog `Background`, the one that won): a colour is what the space clears
 //! to and fades into; an image is laid over the drawn stage, cover-fit (deck-core `fit::cover`), its transparency kept.
 //! Its picture comes through the portraits' loader (`Picture::media`) – a video's frames too (deck-media, the `media`
-//! feature; without it the ground shows, said once). With no colour set the space clears to its ground (black; the
-//! editor's `stage` token).
+//! feature; without it the ground shows, said once). With no colour set the space clears to its ground (black; in the
+//! editor its `stage` token, white by day).
 use crate::cast::Picture;
 use crate::Background;
 

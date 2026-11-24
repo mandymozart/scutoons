@@ -5,9 +5,9 @@
  */
 :root,
 [data-theme='night'] {
-	--editor-stage: #000000;
 	--editor-bright: #f3f3f0;
 	--editor-danger: #c0392b;
+	--editor-stage: #000000;
 	--editor-surface: #000000;
 	--editor-surface-head: #f3f3f00d;
 	--editor-line: #3a4034;
@@ -53,9 +53,9 @@
 }
 
 [data-theme='day'] {
-	--editor-stage: #000000;
 	--editor-bright: #f3f3f0;
 	--editor-danger: #c0392b;
+	--editor-stage: #ffffff;
 	--editor-surface: #ffffff;
 	--editor-surface-head: #1719160d;
 	--editor-line: #d9decf;

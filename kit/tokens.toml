@@ -13,8 +13,6 @@
 # The web tokens are generated from this file: npm run editor-tokens -w @scutoons/tokens (README.md).
 
 [color]
-# behind the stage (the creator's day stage is white: shared/tokens/tool-colours.css)
-stage = "#000000"
 # light ink: text over the stage and on a coloured ground
 bright = "#f3f3f0"
 danger = "#c0392b"
@@ -49,6 +47,8 @@ panel_h = 3.4
 spacing = 0.15
 
 [night.color]
+# behind everything, where no scene sets its own background: black by night, white by day (the deck and the creator)
+stage = "#000000"
 # the stage colour, opaque: at panel_opacity the ground of a floating panel and the bar, at popover_opacity of a menu, a popover, a dialog;
 # opaque only as the ink ring
 surface = "#000000"
@@ -80,6 +80,7 @@ strips = ["#00d1ff", "#f0a030", "#b36bff", "#4cc35a", "#ff6b8a", "#e6d24a"]
 ink_ring = true
 
 [day.color]
+stage = "#ffffff"
 surface = "#ffffff"
 surface_head = "#1719160d"
 line = "#d9decf"

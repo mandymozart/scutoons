@@ -9,6 +9,7 @@ test('reads both looks with the same roles, the tables and the sizes from kit/to
 	const t = parse(toml);
 	assert.deepEqual(Object.keys(t.day.colors).sort(), Object.keys(t.night.colors).sort());
 	assert.equal(t.night.colors.stage, '#000000');
+	assert.equal(t.day.colors.stage, '#ffffff', 'the stage is white by day, in the deck and the creator');
 	assert.equal(t.night.colors.control, '#f3f3f00f', 'a control stands on the text colour at 6 %');
 	assert.equal(t.day.colors.selected, '#17191629', 'a selected item: text at 16 %');
 	assert.equal(t.night.panelOpacity, 0.85);

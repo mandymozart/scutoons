@@ -144,6 +144,14 @@ impl Colors {
         alpha(self.surface, self.popover_opacity.clamp(0.0, 1.0))
     }
 
+    /// the ink of marks drawn straight on the stage (the grid, handles, a port's dot, its label): the light ink over a
+    /// dark `ground` (the stage by night, a scene's own dark background), the day's ink over a light one
+    pub fn stage_ink(&self, ground: Rgba) -> Rgba {
+        let dark = kit().day.text;
+        let ground = [ground[0], ground[1], ground[2], 1.0];
+        if contrast(self.bright, ground) >= contrast(dark, ground) { self.bright } else { dark }
+    }
+
     /// the colour of the group at `i`, round the six
     pub fn group(&self, i: usize) -> Rgba {
         self.groups[i % self.groups.len()]
@@ -732,8 +740,24 @@ mod tests {
     }
 
     #[test]
-    fn the_stage_stays_black_in_both_looks() {
-        assert_eq!(Colors::day().stage, Colors::night().stage);
+    fn the_stage_is_black_by_night_and_white_by_day() {
+        assert_eq!(Colors::night().stage, DARK_STAGE);
+        assert_eq!(Colors::day().stage, BRIGHT_STAGE);
+        // a panel by day over its own stage is the surface, never a grey
+        let c = Colors::day();
+        let ground = on(c.panel(), c.stage);
+        assert!(ground.iter().zip(c.surface).all(|(a, b)| (a - b).abs() < 1e-5), "{ground:?}");
+    }
+
+    #[test]
+    fn marks_on_the_stage_take_the_ink_that_reads_over_it() {
+        let (day, night) = (Colors::day(), Colors::night());
+        assert_eq!(night.stage_ink(night.stage), night.bright, "night unchanged: the light ink over black");
+        assert_eq!(day.stage_ink(day.stage), day.text, "by day the ink over white");
+        assert_eq!(day.stage_ink(rgb(0x102030)), day.bright, "a scene's own dark background keeps the light ink");
+        for c in [&day, &night] {
+            assert!(contrast(c.stage_ink(c.stage), c.stage) >= 7.0);
+        }
     }
 
     #[test]
