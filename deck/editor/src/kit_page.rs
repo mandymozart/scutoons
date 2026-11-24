@@ -41,7 +41,7 @@ pub fn head(d: &mut DrawList, t: &Tokens, x: f32, y: f32, h: f32, name: &str, no
 
 /// The page over the whole window `(w, h)`: the stage's ground, the title, the states' heads and every row.
 pub fn draw(d: &mut DrawList, t: &Tokens, (w, h): (f32, f32)) {
-    d.rect(0.0, 0.0, w, h, t.color.surface);
+    d.rect(0.0, 0.0, w, h, t.color.stage);
     let (pad, ch) = (t.size.rem(1.4), t.size.row);
     d.sans(pad, pad, t.size.title, "Kit · palette D", t.color.text);
     d.sans(pad + t.size.rem(9.5), pad + t.size.rem(0.2), t.size.small, "kit/tokens.toml – the deck draws every row with its own components", t.color.muted);
