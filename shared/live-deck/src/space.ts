@@ -1,10 +1,6 @@
-// space.ts (#198): the deck's being in 3D – deck-space compiled to wasm (deck/space-web: the same code as the native
-// stage) drawing into a canvas, WebGPU where the browser has an adapter, else WebGL2. One state with the page: every
-// frame the deck's values go in (`set`), what the being's buttons turned comes back (`changes` → `deck.setParam(…,
-// 'being')`). The set and the portraits come from scene-content and the CDN, decoded by the browser.
-//
-// The wasm and its glue are files the host serves (`base`: space_web.js + space_web_bg.wasm, build:wasm) and imports at
-// run time – a build without them still runs the deck, the page says the 3D is missing.
+// space.ts: the deck's being in 3D – deck-space as wasm (deck/space-web) in a canvas, WebGPU else WebGL2. Every frame the
+// deck's values go in (`set`), what the being's buttons turned comes back (`changes`); the set and the portraits come
+// from scene-content and the CDN. The wasm is served beside the host (`base`) – without it the deck runs, the 3D is missing.
 import type { DeckControlsView } from './controls.ts';
 import type { Deck } from './deck.ts';
 import type { DeckPushView } from './sync.ts';
@@ -19,6 +15,8 @@ export type { MonitorItem, MonitorReport, MonitorView } from '@scutoons/live-cor
 export interface SpaceView {
 	backend(): string;
 	adapter(): string;
+	set_label_hidden?(hidden: boolean): void;
+	build?(): string;
 	resize(w: number, h: number): void;
 	set_being(deckGraph: string, values: string): void;
 	set(path: string, value: number): boolean;
@@ -275,6 +273,7 @@ export interface SpaceOptions {
 	prefer?: 'auto' | 'webgl2';
 	/** device pixels per CSS pixel at most (a phone's 3× costs fill rate for little) */
 	maxScale?: number;
+	labelHidden?: boolean;
 	onStatus?: (s: string) => void;
 }
 
@@ -333,6 +332,7 @@ export class SpaceStage {
 			canvas = stageCanvas(o);
 			view = await mod.SpaceView.create(canvas, graph, values, 'webgl2');
 		}
+		if (o.labelHidden) view.set_label_hidden?.(true);
 		const s = new SpaceStage(o, mod, view);
 		s.canvas = canvas;
 		s.display = [canvas.width, canvas.height];

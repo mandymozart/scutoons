@@ -155,6 +155,7 @@ export class EngineHost {
 				rigging: o.rigging,
 				prefer: o.prefer,
 				maxScale: o.maxScale,
+				labelHidden: o.labelHidden,
 				onStatus: (s) => {
 					this.log.push('3d', s);
 					this.hooks.spaceStatus?.(s);

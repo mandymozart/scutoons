@@ -486,6 +486,8 @@ pub struct SpaceView {
     governor: Governor,
     presets: Presets,
     gpu_class: Gpu,
+    /// the engine's build is not drawn on the picture (the page shows it in a menu of its own)
+    label_hidden: bool,
 }
 
 #[wasm_bindgen]
@@ -528,7 +530,7 @@ impl SpaceView {
         let meters = graph.nodes.iter().map(|n| vec![0.0; n.kind.outputs().len()]).collect();
         // a browser's WebGPU adapter often has no name (privacy): the backend alone then
         let adapter = if name.is_empty() { backend.to_string() } else { format!("{name} ({backend})") };
-        Ok(SpaceView { space, graph, page, meters, beat: tempo::Now::default(), surface, device, queue, config, stage, fade: Fade { alpha: 1.0 }, cover: true, age: 0.0, backend: backend.into(), adapter, canvas: element, display, governor, presets, gpu_class: gpu })
+        Ok(SpaceView { space, graph, page, meters, beat: tempo::Now::default(), surface, device, queue, config, stage, fade: Fade { alpha: 1.0 }, cover: true, age: 0.0, backend: backend.into(), adapter, canvas: element, display, governor, presets, gpu_class: gpu, label_hidden: false })
     }
 
     /// no set is coming: the splash goes
@@ -544,6 +546,16 @@ impl SpaceView {
     /// the adapter's name and backend (the page's status line)
     pub fn adapter(&self) -> String {
         self.adapter.clone()
+    }
+
+    /// hide the build label the stage draws in its corner (the page shows `build()` itself); drawn by default
+    pub fn set_label_hidden(&mut self, hidden: bool) {
+        self.label_hidden = hidden;
+    }
+
+    /// the engine's build (`0.1.0.r…`), the string the label draws
+    pub fn build(&self) -> String {
+        deck_space::BUILD.to_string()
     }
 
     /// the display's new size in device pixels (the canvas' box × the page's pixel ratio); the canvas itself gets the
@@ -662,7 +674,7 @@ impl SpaceView {
         self.age += dt;
         self.fade.step(self.cover && self.age < SPLASH_AT_MOST, dt);
         let tick = Tick { graph: &self.graph, input: &|_, _, d| d, tempo: &self.beat, time, dt };
-        self.stage.frame(&self.device, &self.queue, &mut enc, &view, &tick, &Over { hud: None, splash: (self.fade.alpha, false), label_centred: true, label_hidden: false, hud_at: None }, Some(&mut self.space));
+        self.stage.frame(&self.device, &self.queue, &mut enc, &view, &tick, &Over { hud: None, splash: (self.fade.alpha, false), label_centred: true, label_hidden: self.label_hidden, hud_at: None }, Some(&mut self.space));
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);
         Ok(())

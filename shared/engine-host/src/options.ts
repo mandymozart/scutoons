@@ -14,7 +14,6 @@ export interface EngineHostOptions {
 	nick?: string;
 	/** a relay session (`ws://host/live/CODE`); none = the deck plays and draws alone */
 	relay?: string;
-	/** the relay session token */
 	token?: string;
 	/** WebGL2 only */
 	prefer?: 'auto' | 'webgl2';
@@ -22,6 +21,8 @@ export interface EngineHostOptions {
 	rigging?: boolean;
 	/** the 3D's pixel ratio cap */
 	maxScale?: number;
+	/** the engine's build label off the picture: the page shows the view's `build()` itself */
+	labelHidden?: boolean;
 	/** play the character's core rig instead of the fixed patch (the viewer's `?rig=1`), also after a character switch */
 	rigs?: boolean;
 	/** live-core's transport: 'auto' (shared when the page is cross-origin isolated, else transfer – default) or forced */
@@ -46,7 +47,6 @@ export function deckOptions(o: EngineHostOptions, onStatus: (s: string) => void)
 		cdn: folder(o.cdn),
 		onStatus,
 		onSynced: o.onSynced,
-		// #366: the relay client from the host's wasm folder (loaded when the deck joins)
 		wasm: folder(o.wasmBase)
 	};
 }
