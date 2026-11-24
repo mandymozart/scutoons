@@ -5,7 +5,7 @@
  * and on a grey ground behind content on the stage. No signal hue: on, focus, active and selected are the text colour,
  * the one primary action is the pressed fill, colour says only ok (go), warning (warn) and error (stop).
  *
- *   ground          the stage: everything on the stage stands on it (black at night; white by day in the creator)
+ *   ground          the stage: everything on the stage stands on it (black at night, white by day)
  *   panel           a floating panel's see-through ground (the surface, the stage colour, × panel opacity)
  *   halo            text-shadow on a panel's text: the ink ring of its ground's colour (none by day)
  *   icon-halo       the same ring on icons and SVGs on a panel (filter: drop-shadow)
@@ -56,9 +56,8 @@
 	--tool-over-light: rgb(255 255 255 / 0.8);
 	--tool-checker: var(--editor-hover);
 }
-/* day: the creator's stage is white (the deck keeps its black stage behind its own day panels); no halo by day */
+/* no halo by day */
 [data-theme='day'] {
-	--tool-ground: #ffffff;
 	--tool-icon-halo: none;
 }
 /* the colour-blind mode: ok blue, warning yellow / orange, error vermillion */
