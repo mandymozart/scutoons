@@ -197,18 +197,25 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, s: &Settings, pointer: (f3
     out.push((Rect { x: track.x, y, w: track.w, h: row }, Press::Volume(0.0)));
     y += row;
     y += controls::section(d, t, area.x, y, area.w, "UI size (1rem)", false);
+    // − and + are round icon buttons standing alone (H4); the size between them, a press on it back to 100 %
     let h = t.size.row - 4.0;
-    let third = (area.w - 2.0 * pad) / 3.0;
+    let mid = (area.w - 2.0 * (h + pad)).max(0.0);
     let size = format!("{} px · {} %", s.look.base.round(), s.look.percent());
-    let fits = ((third - pad) / d.advance(t.size.small)).max(0.0) as usize;
+    let fits = ((mid - pad) / d.advance(t.size.small)).max(0.0) as usize;
     let size = if size.chars().count() <= fits { size } else { format!("{} %", s.look.percent()) };
-    for (i, (label, step)) in [("-", -1), (size.as_str(), 0), ("+", 1)].into_iter().enumerate() {
-        let r = Rect { x: area.x + i as f32 * (third + pad), y, w: third, h };
-        d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, if i == 1 { t.color.control } else { t.color.within });
-        let tw = d.advance(t.size.small) * label.chars().count() as f32;
-        d.text(r.x + (r.w - tw) * 0.5, r.y + (r.h - t.size.small * 1.25) * 0.5, t.size.small, label, t.color.text);
+    let minus = Rect { x: area.x, y, w: h, h };
+    let plus = Rect { x: area.x + area.w - h, y, w: h, h };
+    for (r, icon, step) in [(minus, "minus", -1), (plus, "plus", 1)] {
+        controls::icon_button_in(d, t, r, icon, "alone");
+        if r.has(pointer.0, pointer.1) {
+            controls::icon_button_in(d, t, r, icon, "hover");
+        }
         out.push((r, Press::Size(step)));
     }
+    let r = Rect { x: minus.x + h + pad, y, w: mid, h };
+    let tw = d.advance(t.size.small) * size.chars().count() as f32;
+    d.text(r.x + (r.w - tw) * 0.5, r.y + (r.h - t.size.small * 1.25) * 0.5, t.size.small, &size, if r.has(pointer.0, pointer.1) { t.color.bright } else { t.color.text });
+    out.push((r, Press::Size(0)));
     out
 }
 

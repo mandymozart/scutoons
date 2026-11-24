@@ -1404,7 +1404,7 @@ impl App {
                 deck_kit::editor::floats::Chrome::Handle if self.panels().floats.staged(spec.id) => "On the stage: drag the handle to float it again.",
                 deck_kit::editor::floats::Chrome::Handle => "Drag the handle to move it; it stays where you let it go, on top. Let go on a screen edge or corner: it takes the stage there.",
                 deck_kit::editor::floats::Chrome::Fold => "Click to fold it to its pill or open it again.",
-                deck_kit::editor::floats::Chrome::Close => "Click to close it; the ☰ menu's Views bring it back.",
+                deck_kit::editor::floats::Chrome::Close => "Click to close it; the menu's Views bring it back.",
                 deck_kit::editor::floats::Chrome::Edge(_) => "Drag to resize it; only the walls stop it, and it keeps its size.",
                 deck_kit::editor::floats::Chrome::Scroll => "Click the track to jump there; drag the thumb to scroll.",
             };
@@ -3358,9 +3358,19 @@ impl App {
                     self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[]);
                     // a workspace opened empty says so on its stage
                     if let Some(words) = &empty_words {
-                        let (px, w) = (t.size.font, ui.sans_width(t.size.font, words));
+                        // the font has no ☰: the kit's menu icon stands in its place
+                        let px = t.size.font;
+                        let parts: Vec<&str> = words.split('☰').collect();
+                        let w = parts.iter().map(|p| ui.sans_width(px, p)).sum::<f32>() + (parts.len() - 1) as f32 * px;
+                        let (mut x, y) = ((wf - w) * 0.5, hf * 0.5 - px);
                         ui.halo(t.color.ring());
-                        ui.sans((wf - w) * 0.5, hf * 0.5 - px, px, words, t.color.muted);
+                        for (i, part) in parts.iter().enumerate() {
+                            if i > 0 {
+                                ui.icon(x + px * 0.1, y + px * 0.225, px * 0.8, "menu", t.color.muted);
+                                x += px;
+                            }
+                            x += ui.sans(x, y, px, part, t.color.muted);
+                        }
                         ui.halo(None);
                     }
                 }
@@ -3606,7 +3616,10 @@ impl App {
             const R: f32 = 24.0;
             let (gx, gy) = (gizmo.x + gizmo.w * 0.5, gizmo.y + gizmo.h * 0.5);
             let axes = self.stage.space.camera.axes();
-            ui.disc(gx, gy, R + 12.0, [t.color.surface_head[0], t.color.surface_head[1], t.color.surface_head[2], 0.55]);
+            // on the kit's see-through panel ground, never a grey disc (H11)
+            if let Some(ground) = t.kit("panel", "rest").ground {
+                ui.disc(gx, gy, R + 12.0, ground);
+            }
             // back to front to draw; the front ones are hit first
             let mut ends: Vec<(f32, usize)> = (0..6).map(|a| (if a < 3 { axes[a].2 } else { -axes[a % 3].2 }, a)).collect();
             ends.sort_by(|a, b| a.0.total_cmp(&b.0));
