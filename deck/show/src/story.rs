@@ -136,16 +136,16 @@ pub fn parse(json: &str, toon: &str) -> Result<Vec<StoryEvent>, String> {
 /// Why there is no list: the HTTP status (none: no answer at all) and what the transport said.
 pub fn refused(status: Option<u16>, detail: &str) -> String {
     match status {
-        Some(401) => "the story events: not signed in – the editor's token is SCUTOONS_TOKEN".into(),
-        Some(403) => "the story events need a token with the role creator, admin or live (GET /api/creator/story-events)".into(),
-        Some(code) => format!("the story events: HTTP {code}"),
+        Some(401) => "the story events: sign in to see them".into(),
+        Some(403) => "the story events: your account needs the role creator, admin or live".into(),
+        Some(code) => format!("the story events did not load (error {code})"),
         None => format!("the story events: {detail}"),
     }
 }
 
 /// what the picker says where the editor knows no toon
 pub fn no_toon() -> String {
-    "no toon – the editor lists a toon's story events with --toon <toon>".into()
+    "no toon – the story events belong to a toon".into()
 }
 
 /// what the question picker says when no story question matches
@@ -475,9 +475,9 @@ mod tests {
     #[test]
     fn the_picker_says_why_there_is_no_list() {
         assert!(refused(Some(403), "").contains("creator"));
-        assert!(refused(Some(401), "").contains("SCUTOONS_TOKEN"));
-        assert_eq!(refused(Some(500), ""), "the story events: HTTP 500");
+        assert_eq!(refused(Some(401), ""), "the story events: sign in to see them");
+        assert_eq!(refused(Some(500), ""), "the story events did not load (error 500)");
         assert_eq!(refused(None, "offline"), "the story events: offline");
-        assert!(no_toon().contains("--toon"));
+        assert!(!no_toon().contains("--"), "no command-line flag in the UI");
     }
 }

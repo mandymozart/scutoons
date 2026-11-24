@@ -432,7 +432,7 @@ mod tests {
         assert_eq!(Purpose::Build.takes(Kind::Module), Ok(()));
         assert_eq!(Purpose::Show.takes(Kind::Scene), Ok(()));
         assert_eq!(Purpose::Build.takes(Kind::Scene), Err("scenes cannot be dropped on a rig: a show's row plays it, a rig plays modules and instruments".into()));
-        assert_eq!(Purpose::Build.takes(Kind::Character), Err("characters on a rig become a world node: not built yet".into()), "planned, not landing yet");
+        assert_eq!(Purpose::Build.takes(Kind::Character), Err("characters on a rig will become a world node – not yet".into()), "planned, not landing yet");
         assert_eq!(Purpose::Show.takes(Kind::Place), Ok(()), "a place is a piece");
         assert_eq!(Purpose::Show.takes(Kind::Module), Err("modules cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
         assert_eq!(Purpose::Module.takes(Kind::Module), Err("modules cannot be dropped here: a double click opens a module".into()));

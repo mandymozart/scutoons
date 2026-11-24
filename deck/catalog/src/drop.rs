@@ -128,7 +128,7 @@ pub fn lands(view: View, kind: Kind) -> Result<Outcome, String> {
     if outcome.built() {
         Ok(outcome)
     } else {
-        Err(format!("{} {} become {}: not built yet", kind.word(), view.at(), outcome.words()))
+        Err(format!("{} {} will become {} – not yet", kind.word(), view.at(), outcome.words()))
     }
 }
 
@@ -192,9 +192,9 @@ mod tests {
     fn a_planned_outcome_not_built_yet_is_refused_in_its_words() {
         assert_eq!(lands(View::ShowRow, Kind::Place), Ok(Outcome::Piece));
         assert_eq!(lands(View::Rig, Kind::Module), Ok(Outcome::Track));
-        assert_eq!(lands(View::ShowRow, Kind::Image), Err("images in a Show row become a reference node: not built yet".into()));
-        assert_eq!(lands(View::Rig, Kind::Character), Err("characters on a rig become a world node: not built yet".into()));
-        assert_eq!(lands(View::Rig, Kind::Model), Err("3d models on a rig become a body on a node: not built yet".into()));
+        assert_eq!(lands(View::ShowRow, Kind::Image), Err("images in a Show row will become a reference node – not yet".into()));
+        assert_eq!(lands(View::Rig, Kind::Character), Err("characters on a rig will become a world node – not yet".into()));
+        assert_eq!(lands(View::Rig, Kind::Model), Err("3d models on a rig will become a body on a node – not yet".into()));
         assert_eq!(lands(View::Rig, Kind::Scene), plan(View::Rig, Kind::Scene).map(|_| Outcome::Track), "a refusal stays the plan's");
         for view in [View::ShowRow, View::Rig, View::Scene] {
             for (k, r) in table(view) {

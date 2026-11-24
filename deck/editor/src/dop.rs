@@ -729,7 +729,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, a: Rect, view: &SceneView, playing: Pl
     let on = usize::from(cam.source == Source::Handheld);
     pills_row(d, t, a, &mut y, &["Scene camera", "Handheld"], on, &[Field::Source(Source::Scene), Field::Source(Source::Handheld)], &mut out);
     if cam.source == Source::Handheld {
-        caption(d, t, a, &mut y, "a phone steers it – not built yet; the shots and moves wait");
+        caption(d, t, a, &mut y, "a phone steers it – later; the shots and moves wait");
     }
     y += t.size.pad * 0.5;
     d.rect(a.x, y - t.size.edge, a.w, t.size.edge, t.color.line);

@@ -37,7 +37,8 @@ pub fn post(level: Level, source: &str, text: impl Into<String>) {
     }
 }
 
-/// The technical log: the `tracing` lines at warn and error (and info when asked) go to the inbox as source `tech`.
+/// The technical log: the `tracing` lines at warn and error (and info when asked) go to the inbox as source `tech`. A
+/// line with a `standing` field (its key) stands in the Log and never takes the status line.
 pub struct Tech {
     info: bool,
 }
@@ -51,6 +52,7 @@ impl Tech {
 #[derive(Default)]
 struct Fields {
     message: String,
+    standing: Option<String>,
     rest: Vec<String>,
 }
 
@@ -66,6 +68,8 @@ impl Visit for Fields {
     fn record_str(&mut self, field: &Field, value: &str) {
         if field.name() == "message" {
             self.message = value.to_string();
+        } else if field.name() == "standing" {
+            self.standing = Some(value.to_string());
         } else {
             self.rest.push(format!("{}={value}", field.name()));
         }
@@ -75,14 +79,14 @@ impl Visit for Fields {
 impl<S: tracing::Subscriber> Layer<S> for Tech {
     fn on_event(&self, event: &tracing::Event<'_>, _: Context<'_, S>) {
         let meta = event.metadata();
+        let mut f = Fields::default();
+        event.record(&mut f);
         let level = match *meta.level() {
             tracing::Level::ERROR => Level::Error,
             tracing::Level::WARN => Level::Warn,
             tracing::Level::INFO if self.info => Level::Info,
             _ => return,
         };
-        let mut f = Fields::default();
-        event.record(&mut f);
         // the GPU stack's chatter is not the editor's (its `log` lines name their crate in `log.target`)
         let gpu = |s: &str| ["wgpu", "naga"].iter().any(|p| s.starts_with(p));
         if level < Level::Error && (gpu(meta.target()) || f.rest.iter().any(|r| r.strip_prefix("log.target=").is_some_and(gpu))) {
@@ -91,8 +95,12 @@ impl<S: tracing::Subscriber> Layer<S> for Tech {
         // one line in the bar and the Log: what follows the first line goes to the detail
         let (text, more) = f.message.split_once('\n').map_or((f.message.as_str(), ""), |(a, b)| (a, b));
         let detail = std::iter::once(meta.target().to_string()).chain(f.rest).chain((!more.trim().is_empty()).then(|| more.split_whitespace().collect::<Vec<_>>().join(" "))).collect::<Vec<_>>().join(" ");
+        let mut m = Message::new(level, messages::TECH, text.trim_end(), now()).with_detail(detail).with_kind(Kind::Technical);
+        if let Some(key) = f.standing {
+            m = m.standing(key);
+        }
         if let Ok(mut inbox) = INBOX.lock() {
-            inbox.push(Message::new(level, messages::TECH, text.trim_end(), now()).with_detail(detail).with_kind(Kind::Technical));
+            inbox.push(m);
         }
     }
 }
@@ -256,11 +264,14 @@ pub fn draw(d: &mut DrawList, t: &Tokens, a: Rect, log: &Log, typing: Option<&st
 mod tests {
     use super::*;
 
+    // one test for the inbox, which is the process's: tests apart would take each other's lines
     #[test]
-    fn a_warning_and_an_error_from_tracing_reach_the_log_as_technical_lines() {
+    fn a_warning_and_an_error_from_tracing_reach_the_log_as_technical_lines_and_a_standing_one_stays_off_the_status_line() {
         use tracing_subscriber::layer::SubscriberExt;
         let subscriber = tracing_subscriber::registry().with(Tech::new(false));
         tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!(standing = "audio.pipewire", "Sound plays through ALSA: this build has no PipeWire.");
+            tracing::warn!(standing = "audio.pipewire", "Sound plays through ALSA: this build has no PipeWire.");
             tracing::info!("not asked for");
             tracing::warn!(file = "x.toml", "autosave: the draft did not write");
             tracing::error!("sync: refused");
@@ -269,10 +280,14 @@ mod tests {
         log.take_inbox();
         let tech: Vec<&Message> = log.all.shown(&Filter { level: Levels::Technical, ..Filter::default() }, "").into_iter().filter(|m| m.text != "not asked for").collect();
         assert!(tech.iter().any(|m| m.level == Level::Error && m.text == "sync: refused"));
-        let w = tech.iter().find(|m| m.level == Level::Warn).expect("the warning");
+        let w = tech.iter().find(|m| m.level == Level::Warn && !m.is_standing()).expect("the warning");
         assert_eq!(w.text, "autosave: the draft did not write");
         assert!(w.detail.as_deref().is_some_and(|d| d.contains("file=x.toml")), "{:?}", w.detail);
         assert!(log.all.shown(&Filter::default(), "not asked for").is_empty(), "info only when asked");
+        let standing = log.all.shown(&Filter::default(), "PipeWire");
+        assert_eq!(standing.len(), 1, "one line under its key");
+        assert!(standing[0].is_standing() && standing[0].level == Level::Warn);
+        assert_eq!(log.all.newest().map(|m| m.text.as_str()), Some("sync: refused"), "the status line shows only passing lines");
     }
 
     #[test]

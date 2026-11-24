@@ -167,7 +167,7 @@ mod tests {
     fn a_card_show_does_not_take_says_the_cores_sentence_at_the_pointer_and_lights_nothing() {
         let mut host = host(Direction::Lr);
         let why = deck_catalog::drop::lands(deck_catalog::drop::View::ShowRow, deck_catalog::library::Kind::Image).unwrap_err();
-        assert_eq!(why, "images in a Show row become a reference node: not built yet");
+        assert_eq!(why, "images in a Show row will become a reference node – not yet");
         carry(&mut host, Err(&why), "node:wall");
         let d = frame(&mut host);
         assert_eq!(lit(&d), 0);

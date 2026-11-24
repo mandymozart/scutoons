@@ -210,7 +210,7 @@ pub fn problems(entity: Entity, list: &[Attach], who: &str, out: &mut Vec<String
         let at = format!("{who}: module '{}'", a.module);
         match of(entity).find(|s| s.domain.word() == a.slot) {
             None => out.push(format!("{at}: {} has no slot '{}' ({})", a_entity(entity), a.slot, of(entity).map(|s| s.domain.word()).collect::<Vec<_>>().join(", "))),
-            Some(s) if !s.built => out.push(format!("{at}: the slot {} is not built yet", s.name())),
+            Some(s) if !s.built => out.push(format!("{at}: the slot {} does nothing yet", s.name())),
             Some(_) => {}
         }
         if taken.contains(&a.slot.as_str()) {
@@ -298,7 +298,7 @@ mod tests {
         p.params.insert("depth".into(), f32::NAN);
         problems(Entity::Camera, &[Attach::new("motion", "dolly"), p, Attach::new("picture", "x"), Attach::new("control", "pick")], "camera", &mut out);
         let all = out.join(" | ");
-        for want in ["holds one module", "lowercase word", "is a number", "a camera has no slot 'picture'", "camera.control is not built yet"] {
+        for want in ["holds one module", "lowercase word", "is a number", "a camera has no slot 'picture'", "camera.control does nothing yet"] {
             assert!(all.contains(want), "{want}: {all}");
         }
 
