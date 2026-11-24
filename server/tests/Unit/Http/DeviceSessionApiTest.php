@@ -165,6 +165,24 @@ final class DeviceSessionApiTest extends TestCase
         self::assertSame('403 not_for_ai', self::error($this->put($ai, self::STUDIO, self::STATE)));
     }
 
+    public function testTheEditorTokenMayWriteItsDeviceRowButADeckTokenOnlyReads(): void
+    {
+        // the native editor (`sce_`) writes the deck's row (#873); a paired deck (`scd_`) never writes
+        \Scutoons\Http\EditorTokenScope::guard('PUT', '/api/me/session');
+        \Scutoons\Http\EditorTokenScope::guard('GET', '/api/me/session');
+        \Scutoons\Http\DeckTokenScope::guard('GET', '/api/me/session');
+        $refused = 0;
+        foreach ([[\Scutoons\Http\DeckTokenScope::class, 'PUT'], [\Scutoons\Http\EditorTokenScope::class, 'POST'], [\Scutoons\Http\EditorTokenScope::class, 'DELETE']] as [$scope, $method]) {
+            try {
+                $scope::guard($method, '/api/me/session');
+            } catch (\Scutoons\Domain\ApiError $e) {
+                self::assertSame(403, $e->status);
+                $refused++;
+            }
+        }
+        self::assertSame(3, $refused);
+    }
+
     public function testWithoutTheMigrationNothingThrows(): void
     {
         [$member] = $this->session('early@scutoons.test');
