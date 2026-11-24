@@ -49,6 +49,9 @@ M3 and P3's second card had no recommendation – the "1" is read as their first
 
 **Open now:** P2b (scope: the path or a switch – settles T3 and P2) · V3 (do the tile's ring, the Views state and the open select follow the chip) · P1b (enough to follow a cable) · C1b (products and editions as the item's Sold part; where Sold filters) · S1 (the one workspace's name – a new card) · the deck half.
 
+## The deck half – asked, not drawn yet
+- **The Scene editor** (NOTES.md note 35, relayed 2026-11-24): making things in a scene – tools on the stage (T2), creating a slot, dragging in from the Library (L3). A screen of the next round, from today's deck Scene workspace; waits for the rest of the deck half.
+
 ## Not drawn in round 1
 - **Note 1** beyond C1's one line: the other places with a line per language (the cast's role, an experience's title, the Storyboard's fixed languages) – a fix by the rule, no picture needed unless you want one.
 - **Note 5** (the switcher's Publish button) – built today (#902).
