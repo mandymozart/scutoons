@@ -46,7 +46,7 @@ pub fn section(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, rows: &[Sl
                 out.push((r, Part::Slot(i)));
             }
             (None, false) => {
-                d.text(r.x + 8.0, text_y, t.size.font, &format!("{} – not built yet", s.slot), t.color.muted);
+                d.text(r.x + 8.0, text_y, t.size.font, &format!("{} – does nothing yet", s.slot), t.color.muted);
             }
         }
         *y += h + 6.0;

@@ -78,8 +78,8 @@ pub struct Panel {
 
 /// the words before a place is whole
 pub const PICK: &str = "pick a toon and a chapter";
-/// the words without a session (the editor joins one as its conductor with `--relay`)
-pub const NO_SESSION: &str = "no session – join one with --relay ws://host:port/live/CODE";
+/// the words without a session
+pub const NO_SESSION: &str = "no session – Go live starts one";
 
 /// a reader as people read it: its name, else its client id
 pub fn who(r: &Reader) -> String {

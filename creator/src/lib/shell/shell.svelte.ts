@@ -75,6 +75,8 @@ class Shell {
 	/** the ☰ menu is open, and which of its lines has its panel open beside it */
 	menu = $state(false);
 	menuSub = $state<MenuSub | null>(null);
+	/** the engine's build, once a Monitor has loaded it (the ☰ build line shows it beside the creator's) */
+	engineBuild = $state('');
 	/** Search lies on the overlay level (Alt Space, Cmd Space; Esc closes) */
 	launcher = $state(false);
 	/** what Search starts with (a key typed in the switcher) */

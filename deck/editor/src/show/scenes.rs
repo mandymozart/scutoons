@@ -157,7 +157,7 @@ pub(in crate::show) mod tests {
     #[test]
     fn the_library_lists_the_books_scenes_and_characters_or_why_there_are_none() {
         let mut host = host_with(VOTE);
-        host.book_why = Some("no address book – the editor reads one with --toon <toon> (or --book FILE)".into());
+        host.book_why = Some("no address book – it comes with a toon".into());
         let mut lib = Library::new(std::env::temp_dir().join("deck-editor-show-library"));
         frame(&mut host, &mut lib);
         assert!(lib.browser.hits.is_empty(), "without a book: the note, no card");

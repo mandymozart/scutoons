@@ -116,7 +116,9 @@
 		{/if}
 		<hr />
 		<MenuItem icon="user" label={who} title={roles.join(' · ')} data-testid="menu-who" />
-		<MenuItem muted title={m['shell.version']()} data-testid="menu-build"><span class="build">{build}</span></MenuItem>
+		<MenuItem muted title={m['shell.version']()} data-testid="menu-build"
+			><span class="build">{build}</span>{#if shell.engineBuild}<span class="build" data-testid="menu-engine-build"> · {m['shell.deck_word']()} {shell.engineBuild}</span>{/if}</MenuItem
+		>
 	{/snippet}
 </Menu>
 

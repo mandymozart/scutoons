@@ -475,9 +475,9 @@ mod tests {
         assert_eq!(o.pick(&show, 0).unwrap().show.question("q1").unwrap().story.as_ref().map(|s| s.event.as_str()), Some("ch3.door"));
 
         // no list: one line says why, a pick says it too
-        let o = offers(&show, "opening", &cols(&["left"]), Err("no toon – the editor lists a toon's story events with --toon <toon>"), "en");
+        let o = offers(&show, "opening", &cols(&["left"]), Err("no toon – the story events belong to a toon"), "en");
         assert_eq!(labels(&o), [NEW, STORY]);
-        assert_eq!(o.pick(&show, 1).unwrap_err(), "no toon – the editor lists a toon's story events with --toon <toon>");
+        assert_eq!(o.pick(&show, 1).unwrap_err(), "no toon – the story events belong to a toon");
         assert_eq!(o.find("story"), [1]);
     }
 }

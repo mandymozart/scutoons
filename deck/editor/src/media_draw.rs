@@ -63,7 +63,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Media, (w, h): (f32, f32), top
             d.text(stage.x, stage.y + stage.h * 0.5, font, &controls::fit(why, (stage.w / d.advance(font)) as usize), t.color.danger);
         }
         Body::Model => {
-            d.text(stage.x, stage.y + stage.h * 0.5, font, "a 3D set: its preview on a stage of its own is not built yet", t.color.muted);
+            d.text(stage.x, stage.y + stage.h * 0.5, font, "a 3D set – no preview here yet", t.color.muted);
         }
         Body::Video(_) | Body::Image(_) => {
             card = aspect.map(|a| fit(stage, a));

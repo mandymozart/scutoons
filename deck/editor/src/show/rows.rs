@@ -610,7 +610,7 @@ pub(super) mod tests {
     #[test]
     fn a_row_is_removed_after_its_prompt_and_without_a_book_the_piece_is_typed() {
         let mut host = Host::new(None, None, None, "http://127.0.0.1:9/api".into());
-        host.book_why = Some("no address book – the editor reads one with --toon <toon> (or --book FILE)".into());
+        host.book_why = Some("no address book – it comes with a toon".into());
         press(&mut host, |h| *h == Hit::RowAdd);
         press(&mut host, |h| *h == Hit::RowAdd);
         assert_eq!(host.shown().rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["row", "row-2"]);

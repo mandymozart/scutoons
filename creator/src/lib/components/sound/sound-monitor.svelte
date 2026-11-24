@@ -3,8 +3,9 @@
 	// the sound (from the stage's Play button: the browser holds sound back until a gesture); the mood chip and the
 	// performance at its foot. The deck's stage is black by day too: what lies on it takes the night colours. The page keeps
 	// it (sound-workspace.svelte) and lends it to wherever the Monitor view is shown.
-	import { EngineStage } from '@scutoons/engine-host';
+	import { EngineStage, type EngineHost } from '@scutoons/engine-host';
 	import { API_URL, CDN_SERVER } from '$lib/config.ts';
+	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import type { SoundReadout } from '$lib/editor/sound-readout.svelte.ts';
 	import MoodChip from '$lib/components/sound/mood-chip.svelte';
@@ -12,8 +13,14 @@
 	let { character, readout }: { character: string; readout: SoundReadout } = $props();
 
 	// #425: `rigging` – the core's empty rigging stage: the being and its knobs, no room, set or scene behind it (owner 2026-11-08)
+	// `labelHidden`: the engine's build is not drawn on the picture; the ☰ menu's build line shows it
 	// svelte-ignore state_referenced_locally
-	const options = { api: API_URL, cdn: `${CDN_SERVER}/`, wasmBase: '/live/', character, nick: 'creator', rigs: true, rigging: true } as const;
+	const options = { api: API_URL, cdn: `${CDN_SERVER}/`, wasmBase: '/live/', character, nick: 'creator', rigs: true, rigging: true, labelHidden: true } as const;
+
+	function mounted(h: EngineHost): void {
+		readout.moods = h.moods;
+		shell.engineBuild ||= h.space?.view.build?.() ?? '';
+	}
 
 	$effect(() => {
 		const h = readout.host;
@@ -24,7 +31,7 @@
 </script>
 
 <div class="stage" data-theme="night" data-testid="sound-deck">
-	<EngineStage {options} gate bind:host={readout.host} onmounted={(h) => (readout.moods = h.moods)} />
+	<EngineStage {options} gate bind:host={readout.host} onmounted={mounted} />
 	<div class="foot">
 		<MoodChip moods={readout.moods} portrait={(md) => readout.host?.deck?.face(md)?.path ?? ''} playing={readout.snap.mood} value={readout.mood} onpick={(v) => readout.pickMood(v)} />
 		<span class="perf" data-testid="sound-status" title="{m['creator.sound_perf']()}: {stats.state} · {stats.perf}">{stats.state} · <span data-testid="sound-fps">{stats.perf}</span></span>

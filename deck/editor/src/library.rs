@@ -811,7 +811,7 @@ impl crate::App {
                 };
                 match choice {
                     Some(c) => self.added(c, at.0, at.1),
-                    None => self.refuse(format!("{} is not built yet: it has no track to play", e.address), at.0, at.1),
+                    None => self.refuse(format!("{} has no track to play yet", e.address), at.0, at.1),
                 }
             }
             _ => {}

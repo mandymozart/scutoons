@@ -159,6 +159,6 @@ mod tests {
             d.holders[0].modules.push(Attach::new("motion", "walker"));
             Ok(())
         });
-        assert!(r.unwrap_err().contains("character.motion is not built yet"));
+        assert!(r.unwrap_err().contains("character.motion does nothing yet"));
     }
 }

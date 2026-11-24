@@ -207,7 +207,14 @@ pub use super::deck_toml::DeckAudio;
 
 pub fn start(o: &Options, factory: &mut Factory) -> Result<Running> {
     let order: &[Choice] = match o.choice {
-        Choice::Auto => &[Choice::PipeWire, Choice::Cpal, Choice::Null],
+        // PipeWire is tried only where it is built in: Windows and macOS never have it, so nothing is said there
+        Choice::Auto if cfg!(all(target_os = "linux", feature = "pipewire")) => &[Choice::PipeWire, Choice::Cpal, Choice::Null],
+        Choice::Auto => {
+            if cfg!(target_os = "linux") {
+                tracing::warn!(standing = "audio.pipewire", "Sound plays through ALSA: this build has no PipeWire.");
+            }
+            &[Choice::Cpal, Choice::Null]
+        }
         Choice::PipeWire => &[Choice::PipeWire],
         Choice::Cpal => &[Choice::Cpal],
         Choice::Null => &[Choice::Null],
@@ -765,7 +772,10 @@ fn cpal_stream(
 
 #[cfg(not(all(target_os = "linux", feature = "pipewire")))]
 fn pipewire_for(_: &Options, _: &mut Factory) -> Result<Running> {
-    bail!("built without the pipewire feature")
+    if cfg!(target_os = "linux") {
+        bail!("this build has no PipeWire")
+    }
+    bail!("PipeWire exists on Linux only")
 }
 
 /// the saved sink watched (#617), else the default sink
