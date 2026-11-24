@@ -103,7 +103,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, view: &mut SceneView, space: &Space, a
         }
     }
     videos(d, t, ink, view, area);
-    layers(d, t, ink, view, space, area, scale, carry);
+    layers(d, t, view, space, area, scale, carry);
     camera(d, t, ink, view, space, area, scale);
 }
 
@@ -248,7 +248,8 @@ pub const DEPTH_PER_PX: f32 = 0.05;
 
 /// The parallax layers outlined where they stand (an empty place brighter), each with its handle at its left edge –
 /// its picture's name and its depth; handles of layers that stand alike are stacked far to near.
-fn layers(d: &mut DrawList, t: &Tokens, ink: [f32; 4], view: &mut SceneView, space: &Space, area: Rect, scale: f32, carry: Option<(f32, f32)>) {
+fn layers(d: &mut DrawList, t: &Tokens, view: &mut SceneView, space: &Space, area: Rect, scale: f32, carry: Option<(f32, f32)>) {
+    let ink = stage_ink(t, space);
     let mut planes = Vec::new();
     space.layer_planes(true, &mut planes);
     let stack = view.edit.doc.stage.layers.len() as f32;
