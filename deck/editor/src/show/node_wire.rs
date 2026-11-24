@@ -92,7 +92,7 @@ impl Host {
 
     /// ctrl + the right button pressed on the canvas: a cut starts
     pub fn nodes_cut(&mut self, x: f32, y: f32) -> bool {
-        if !self.two_d || self.sheet.is_some() || !self.nodes.shown || !self.nodes.canvas.has(x, y) {
+        if !self.nodes_free() || !self.nodes.shown || !self.nodes.canvas.has(x, y) {
             return false;
         }
         self.nodes.hand = Some(Hand::Cut(vec![(x, y)]));

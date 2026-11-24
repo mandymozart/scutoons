@@ -28,7 +28,7 @@ impl NodeView {
 impl Host {
     /// the node view's canvas is what lies under `at`: shown, and no other panel over it there
     fn over_nodes(&self, at: (f32, f32)) -> bool {
-        self.two_d && self.sheet.is_none() && self.nodes.shown && self.nodes.canvas.has(at.0, at.1) && !self.show_panels.floats.covered(PANEL, at.0, at.1)
+        self.nodes_free() && self.nodes.shown && self.nodes.canvas.has(at.0, at.1) && !self.show_panels.floats.covered(PANEL, at.0, at.1)
     }
 
     /// what `piece` let go at `at` would change, as the core says; none: the node view is not there
