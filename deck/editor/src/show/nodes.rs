@@ -59,9 +59,9 @@ fn spore_canvas(c: &canvas::Canvas) -> protocol::spore_network::Canvas {
 
 
 impl Host {
-    /// the view may take input: drawn in 2D, no sheet over it
-    fn nodes_free(&self) -> bool {
-        self.two_d && self.sheet.is_none()
+    /// the view may take input: drawn in 2D with no sheet over it, or taken full
+    pub(super) fn nodes_free(&self) -> bool {
+        (self.two_d && self.sheet.is_none()) || self.show_panels.full.as_deref() == Some(super::author::NODES)
     }
 
     /// the wheel over the canvas: a notch (or a pinch) zooms round the pointer, a touchpad's two fingers pan

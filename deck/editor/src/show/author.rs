@@ -27,6 +27,14 @@ pub const SHEETS: [(&str, &str, &str, Sheet); 6] = [
 
 /// the panel every sheet shows in
 pub const SHEET_PANEL: &str = "sheet";
+/// the Spores: the selected row's nodes in 2D
+pub const NODES: &str = "nodes";
+
+/// a sheet that shows in the sheet panel: the slot's Find hangs under its slot, a dialog lies on the overlay level
+/// (dialog.rs)
+fn in_panel(s: Sheet) -> bool {
+    s != Sheet::Event && !s.dialog()
+}
 
 pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, w: f32, h: f32, pointer: (f32, f32)) {
     let (prims, hits) = (d.prims().len(), host.hits.len());
@@ -53,16 +61,22 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
     // #478: the roles this conductor gives out, with how many are in each (the running top only: a sub conductor's
     // document shown here runs elsewhere)
     let roles = deck_show::roles::roles(&show, host.path.is_empty().then_some(&host.sub));
+    // a view taken full or put on the stage is drawn whatever else shows: the sheet panel with no sheet open shows the
+    // Cues, Spores show in 3D too
+    let given = |id: &str| host.show_panels.full.as_deref() == Some(id) || host.show_panels.stage.has(id);
+    if given(SHEET_PANEL) && !host.sheet.is_some_and(in_panel) {
+        host.sheet = Some(Sheet::Cues);
+    }
     let sheet = host.sheet;
 
     // the panels shown and what each asks for: the rows band as its whole table, scrolled once it cannot grow
     let band_size = super::band::table(t, &band, true, &host.view_sizes()).size();
     let mut shown: Vec<(&'static str, f32, Option<f32>)> = vec![("outline", t.size.tree * 1.3, None), ("inspector", 340.0, None)];
-    // the slot's Find hangs under its slot, a dialog lies on the overlay level (dialog.rs): neither is in the sheet panel
-    if sheet.is_some_and(|s| s != Sheet::Event && !s.dialog()) {
+    if sheet.is_some_and(in_panel) {
         shown.push((SHEET_PANEL, 640.0, Some(440.0)));
-    } else if host.two_d {
-        shown.push(("nodes", 960.0, Some(560.0)));
+    }
+    if (host.two_d && !sheet.is_some_and(in_panel)) || given(NODES) {
+        shown.push((NODES, 960.0, Some(560.0)));
     }
     // the library: drawn by the editor over these panels (scenes.rs `panel`)
     shown.extend([(crate::library::PANEL, crate::library::WIDTH, super::scenes::note_height(t, host)), ("rows", band_size.0, Some(band_size.1)), ("info", 260.0, Some(small * 1.4 * 6.0))]);
@@ -106,7 +120,7 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
         host.show_panels.close(d, o, &mut host.hits);
     }
     host.nodes.shown = false;
-    if let Some(o) = host.show_panels.open(d, t, "nodes", pointer, host.hits.len()) {
+    if let Some(o) = host.show_panels.open(d, t, NODES, pointer, host.hits.len()) {
         let far = host.row_links(&sel);
         let mut g = deck_show::nodes::row_graph(&show, host.row, &far);
         if host.nodes.motion.activity && host.path.is_empty() {
@@ -228,4 +242,30 @@ fn row_side(d: &mut DrawList, t: &Tokens, host: &mut Host, (show, sel, seats): (
         y += t.size.row;
     }
     y
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deck_ui::stage::ViewState;
+
+    /// every view of a Show the ☰ Views can take full is drawn in its box over the overlay, never an empty one: Spores in
+    /// 3D too, the sheet panel with the Cues when no sheet is open
+    #[test]
+    fn every_view_taken_full_is_drawn_in_its_box() {
+        let t = Tokens::default();
+        for id in ["outline", "inspector", NODES, "rows", "session", "now", "next", "info", SHEET_PANEL] {
+            let mut host = Host::new(None, None, None, "http://127.0.0.1:9/api".into());
+            // taken full from the 3D view: Spores show all the same
+            host.two_d = false;
+            host.show_panels.set_view(id, ViewState::Full);
+            let mut d = DrawList::new(0.6);
+            draw(&mut d, &t, &mut host, 1600.0, 900.0, (0.0, 0.0));
+            assert!(host.show_panels.drawn_range(id).is_some_and(|(a, b)| b > a), "{id} taken full draws nothing");
+            if id == SHEET_PANEL {
+                assert_eq!(host.sheet, Some(Sheet::Cues));
+                assert!(d.texts().contains(&"TRIGGER"), "the cue sheet in the box");
+            }
+        }
+    }
 }
