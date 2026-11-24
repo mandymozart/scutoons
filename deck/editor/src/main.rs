@@ -3218,7 +3218,9 @@ impl App {
         let tempo_now = self.stage.controls.tempo;
         let stage_px = ((stage_w * scale) as u32, (stage_h * scale) as u32);
         let (stage_view, fresh) = self.stage.frame(&gpu.device, &gpu.queue, &mut enc, stage_px, dt);
-        if self.workspace == show::Workspace::Home {
+        // Home's stage is the idle scene, fireflies on black, where the stage is dark; by day it is the white stage alone
+        let home_idles = deck_kit::base::tokens::luminance(t.color.stage) < 0.5;
+        if self.workspace == show::Workspace::Home && home_idles {
             if self.idle.is_none() {
                 self.idle = idle::Idle::new(&gpu.device, &gpu.queue, stage_px).map_err(|e| tracing::warn!("the idle scene: {e:#}")).ok();
             }
@@ -3232,8 +3234,8 @@ impl App {
         // the UI: everything in logical pixels, the pass scales
         let t0 = Instant::now();
         ui.begin();
-        // a medium is shown on its own: no stage behind it
-        if self.workspace != show::Workspace::Media {
+        // a medium is shown on its own: no stage behind it; Home by day shows the stage's colour alone
+        if self.workspace != show::Workspace::Media && (self.workspace != show::Workspace::Home || home_idles) {
             ui.stage(stage_x, top, stage_w, stage_h);
         }
         self.show.frame();
@@ -3389,6 +3391,8 @@ impl App {
         }
         self.grid.follow(self.scene.as_ref(), &self.stage, self.args.grid.as_deref());
         self.grid.draw_stage(ui, t, &self.stage.space, Rect { x: stage_x, y: top, w: stage_w, h: stage_h }, scale);
+        // marks drawn straight on the stage: the ink that reads over it (light by night, the ink over the day's white)
+        let ink = scene_stage::stage_ink(t, &self.stage.space);
         if let Some(view) = self.scene.as_mut() {
             // the `video` nodes with a file: their live frames on their cards
             let doc = &view.edit.doc;
@@ -3456,7 +3460,7 @@ impl App {
                             continue;
                         }
                         self.bodies.push((bx, by, track.id.clone(), inspector::Sel::Track(track.id.clone())));
-                        ui.text(bx - 16.0, by + 18.0, font, &track.id, t.color.bright);
+                        ui.text(bx - 16.0, by + 18.0, font, &track.id, ink);
                     }
                 }
             } else {
@@ -3474,7 +3478,7 @@ impl App {
                             continue;
                         }
                         let name = p.address.split_once(':').and_then(|(_, r)| r.split_once('.')).map_or("", |(n, _)| n).to_string();
-                        ui.text(bx - 16.0, by + 18.0, font, &name, t.color.bright);
+                        ui.text(bx - 16.0, by + 18.0, font, &name, ink);
                         self.bodies.push((bx, by, name, inspector::Sel::Node(n)));
                     }
                 }
@@ -3493,7 +3497,7 @@ impl App {
                 if let Some(a) = self.play.lit(&q.address).filter(|_| q.input).or_else(|| self.play.lit(&q.node).filter(|_| !lit_nodes.contains(&q.node))) {
                     lit_nodes.push(q.node.clone());
                     let fade = 1.0 - a.at.elapsed().as_secs_f32() / play::LIT.as_secs_f32();
-                    let c = t.color.bright;
+                    let c = ink;
                     ui.ring(mx, my, 9.0 + 4.0 * (1.0 - fade), [c[0], c[1], c[2], c[3] * fade.max(0.2)]);
                     controls::chip(ui, t, (mx + 12.0, my - 26.0), wf, &a.words, false);
                 }
@@ -3506,15 +3510,15 @@ impl App {
                 }
                 self.clusters.push((cx, cy, c.node, c.name, c.count));
                 if c.open {
-                    ui.ring(cx, cy, 8.0, t.color.bright);
+                    ui.ring(cx, cy, 8.0, ink);
                 } else {
-                    ui.disc(cx, cy, 8.0, t.color.bright);
+                    ui.disc(cx, cy, 8.0, ink);
                 }
                 let small = font * 0.75;
                 let label = format!("{} {}", c.label(), c.count);
                 let w = ui.advance(small) * label.chars().count() as f32;
                 let left = self.stage.space.to_pixel(being.points[c.point].pos).is_some_and(|(px, _)| sx < px);
-                ui.text(if left { cx - w - 12.0 } else { cx + 12.0 }, cy - small * 0.6, small, &label, t.color.bright);
+                ui.text(if left { cx - w - 12.0 } else { cx + 12.0 }, cy - small * 0.6, small, &label, ink);
             }
             let under = nearest(&self.marks, self.cursor.0, self.cursor.1);
             let small = font * 0.75;
@@ -3529,7 +3533,7 @@ impl App {
                 let dot = (gap * 0.4).clamp(2.0, 6.0);
                 let near = self.marks[k].distance(self.cursor) < 110.0;
                 let hover = under == Some(index);
-                let b = t.color.bright;
+                let b = ink;
                 let c = if q.input { b } else { [b[0], b[1], b[2], 0.7] };
                 let dragging = self.menu.is_some() || self.armed.is_some() || matches!(self.panel.drag, Some(Drag::Cable(_) | Drag::Grab(_)));
                 // what the typeahead still shows, else what the cable in the hand may reach
@@ -3539,14 +3543,14 @@ impl App {
                     None => self.reach.get(index).copied().unwrap_or(false),
                 };
                 if self.armed == Some(index) {
-                    ui.ring(mx, my, 13.0, t.color.bright);
+                    ui.ring(mx, my, 13.0, ink);
                 }
                 let c = if dragging && !open { [c[0], c[1], c[2], 0.22] } else { c };
                 if dragging && open {
-                    ui.ring(mx, my, 10.0, t.color.bright);
+                    ui.ring(mx, my, 10.0, ink);
                 }
                 if hover {
-                    ui.ring(mx, my, 11.0, t.color.bright);
+                    ui.ring(mx, my, 11.0, ink);
                 }
                 if q.input && q.cables.is_empty() {
                     ui.ring(mx, my, dot, c);
@@ -3559,7 +3563,7 @@ impl App {
                     let lx = if q.input { mx - w - 10.0 } else { mx + 10.0 };
                     let r = Rect { x: lx, y: my - small * 0.6, w, h: small * 1.2 };
                     if !labels.iter().any(|o| o.x < r.x + r.w && r.x < o.x + o.w && o.y < r.y + r.h && r.y < o.y + o.h) {
-                        ui.text(lx, my - small * 0.6, small, &q.name, t.color.bright);
+                        ui.text(lx, my - small * 0.6, small, &q.name, ink);
                         labels.push(r);
                     }
                 }
@@ -3583,7 +3587,7 @@ impl App {
                     Some(l) => (l.words(), matches!(l.holder, deck_show::far::Holder::Outlet(_) | deck_show::far::Holder::Here)),
                     None => (format!("{id} ← off stage · {address}"), false),
                 };
-                let c = if held { t.color.bright } else { t.color.muted };
+                let c = if held { ink } else { t.color.muted };
                 let flow = self.settings.motion.allows(self.settings.motion.signal_flow).then(|| self.started.elapsed().as_secs_f32());
                 show::band::wire(ui, t, (from, to), (t.size.rem(1.0), flow), c);
                 let w = ui.advance(font * 0.85) * words.chars().count() as f32 + 12.0;
@@ -3606,7 +3610,7 @@ impl App {
                 if let Some((sx, sy)) = being.point_world(n).and_then(|w| self.stage.space.to_pixel(w)) {
                     let (bx, by) = (sx / scale + stage_x, sy / scale + top);
                     if !covered(&self.build.floats, bx, by) {
-                        ui.ring(bx, by, 20.0, t.color.bright);
+                        ui.ring(bx, by, 20.0, ink);
                     }
                 }
             }
@@ -3653,7 +3657,7 @@ impl App {
             if let Some(label) = label {
                 let small = font * 0.75;
                 let w = ui.advance(small) * label.chars().count() as f32;
-                ui.text(gx - w * 0.5, gy + R + 12.0 + small * 0.4, small, &label, t.color.bright);
+                ui.text(gx - w * 0.5, gy + R + 12.0 + small * 0.4, small, &label, ink);
             }
         }
         // the rig's tree: the rig, its tracks, the nodes of the one entered
@@ -3878,14 +3882,14 @@ impl App {
         if self.wire {
             if let Some(Drag::Cable(a)) = self.panel.drag {
                 if let Some(m) = self.marks.iter().find(|m| m.port == a) {
-                    ui.cable((m.x, m.y), self.cursor, t.color.bright);
+                    ui.cable((m.x, m.y), self.cursor, ink);
                 }
             }
             if let Some(Drag::Grab(a)) = self.panel.drag {
                 let from = self.stage.ports.get(a).and_then(|p| p.cables.last()).map(|c| c.from.clone());
                 let source = from.and_then(|f| self.stage.ports.iter().position(|p| p.address == f));
                 if let Some(m) = source.and_then(|s| self.marks.iter().find(|m| m.port == s)) {
-                    ui.cable((m.x, m.y), self.cursor, t.color.bright);
+                    ui.cable((m.x, m.y), self.cursor, ink);
                 }
             }
             if matches!(self.panel.drag, Some(Drag::Cable(_) | Drag::Grab(_))) {

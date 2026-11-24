@@ -128,7 +128,7 @@ impl GridSnap {
     pub fn draw_stage(&self, ui: &mut DrawList, t: &Tokens, space: &Space, area: Rect, scale: f32) {
         let s = self.settings();
         let to_area = |l: &ScreenLine| clip(area, (area.x + l.0 .0 / scale, area.y + l.0 .1 / scale), (area.x + l.1 .0 / scale, area.y + l.1 .1 / scale));
-        let [r, g, b, _] = t.color.bright;
+        let [r, g, b, _] = crate::scene_stage::stage_ink(t, space);
         for l in space.grid_pixels(&s, REACH) {
             if let Some((a, z)) = to_area(&l) {
                 ui.segment(a, z, 1.0, if l.2 { [r, g, b, 0.5] } else { [r, g, b, 0.2] });

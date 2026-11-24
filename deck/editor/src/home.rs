@@ -1,6 +1,6 @@
 //! What opens items from nothing (decisions/deck.md [workspaces]): New (a scene, a module, a show – the ☰ menu's New …),
 //! the recent items (the switcher's Last opened) and the help's link (the ☰ menu's Docs). While no tab is open the deck's
-//! idle scene plays behind Home (fireflies on black).
+//! idle scene plays behind Home by night (fireflies on black); by day Home stands on the white stage.
 
 /// where the help is (creator.scutoons.com/docs, #624): a press opens it in the browser, or copies it
 pub const DOCS: &str = "https://creator.scutoons.com/docs";
