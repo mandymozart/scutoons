@@ -619,13 +619,7 @@ impl Show {
             Default::default()
         });
         #[cfg(all(feature = "events", feature = "midi"))]
-        let hardware = {
-            let paths: Vec<_> = graph.nodes.iter().flat_map(|node| node.kind.inputs().iter()
-                .filter(|port| port.ty == graph::PortType::Control).map(move |port| format!("{}.{}", node.id, port.name))).collect();
-            let mut controls = deck_space::controls::Controls::new(&paths);
-            if let Some(venue) = environment.venue() { controls.load_text(&venue.midi); }
-            controls
-        };
+        let hardware = environment.controls(&graph);
         #[cfg(feature = "outputs")]
         let venue_outputs = environment.venue().and_then(|venue| venue.outputs.as_ref());
         #[cfg(feature = "outputs")]

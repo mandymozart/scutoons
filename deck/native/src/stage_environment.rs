@@ -37,6 +37,20 @@ impl StageEnvironment {
         self.venues.get(&self.active)
     }
 
+    #[cfg(all(feature = "events", feature = "midi"))]
+    pub fn controls(&self, graph: &deck_space::graph::Graph) -> deck_space::controls::Controls {
+        let paths: Vec<_> = graph.nodes.iter().flat_map(|node| {
+            node.kind.inputs().iter()
+                .filter(|port| port.ty == deck_space::graph::PortType::Control)
+                .map(move |port| format!("{}.{}", node.id, port.name))
+        }).collect();
+        let mut controls = deck_space::controls::Controls::new(&paths);
+        if let Some(venue) = self.venue() {
+            controls.load_text(&venue.midi);
+        }
+        controls
+    }
+
     pub fn edit(&mut self, line: &str) -> Result<()> {
         let args: Vec<_> = line.split_whitespace().collect();
         match args.as_slice() {
