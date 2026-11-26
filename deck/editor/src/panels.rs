@@ -132,6 +132,13 @@ pub struct Open {
     hits: usize,
 }
 
+impl Open {
+    /// The viewport for content that fits itself, such as the Spores canvas.
+    pub fn visible_area(&self) -> Rect {
+        self.view.content
+    }
+}
+
 /// one workspace's panels
 pub struct Panels {
     pub floats: Floats,

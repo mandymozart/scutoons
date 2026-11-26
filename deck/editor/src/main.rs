@@ -3533,7 +3533,8 @@ impl App {
         let (mixer_w, mixer_h) = mixer::size(t, &self.stage, &view);
         let info_h = t.size.small * 1.4 * 6.0;
         let dop_h = self.scene.as_ref().map_or(t.size.row * 2.0, |v| dop::height(t, v));
-        let shown = [("tree", t.size.tree, None), (library::PANEL, library::WIDTH, None), ("inspector", t.size.inspector, None), ("audio", 320.0, None), ("info", 260.0, Some(info_h)), ("mixer", mixer_w, Some(mixer_h)), ("dop", dop::WIDTH, Some(dop_h))];
+        let spores_height = (self.panel.tab == Tab::Spores && self.scene.is_none()).then_some(t.size.rem(24.0));
+        let shown = [("tree", t.size.tree, None), (library::PANEL, library::WIDTH, None), ("inspector", t.size.inspector, spores_height), ("audio", 320.0, None), ("info", 260.0, Some(info_h)), ("mixer", mixer_w, Some(mixer_h)), ("dop", dop::WIDTH, Some(dop_h))];
         self.build.layout(ui, t, ((wf, hf), bar_bottom), &[gizmo], &shown);
         let covered = |floats: &deck_kit::editor::floats::Floats, x: f32, y: f32| y < bar_bottom || floats.covers(x, y);
         // the Wire side: the ports around the being's points, the core's list on this frame's places (not under a panel)
@@ -3876,10 +3877,12 @@ impl App {
                     }
                 }
                 Tab::Spores => {
-                    let area = Rect { x: a.x, y, w: a.w, h: (a.y + a.h - y).max(0.0) };
-                    if self.scene.is_none() {
+                    let visible = o.visible_area();
+                    let top = y.max(visible.y);
+                    let area = Rect { y: top, h: (visible.y + visible.h - top).max(0.0), ..visible };
+                    if self.scene.is_none() && area.h >= row {
                         self.rig_spores.draw(ui, t, &self.stage.bundle, area, self.cursor, self.started.elapsed().as_secs_f32());
-                    } else {
+                    } else if self.scene.is_some() {
                         ui.text(a.x, y, t.size.small, "Open a rig to weave it in Spores.", t.color.muted);
                     }
                 }
