@@ -56,13 +56,37 @@ Each is an id-keyed, platform-wide, creator-only document (`<kind>:<id>`), as `c
   never grey – replaces the 2026-10 look rule; about `character:catpope`, `skill:catpope-look`". What the owner means by stored
   decisions is question 2.
 
+### 2a. Where a skill is stored (checked 2026-11-26)
+
+| Place | Versions | Drafts, publish, restore | Text can be compared | In the Library, with "used in" | Verdict |
+|---|---|---|---|---|---|
+| **A document** `skill:<id>` in `entity_versions`, the text inside it | every save, a number to pin | yes – what every document has | yes (`compare_versions`) | yes | **this one** |
+| A `SKILL.md` file in the asset registry | per replace, at the same path | no | no | as a file only | no – a file has no draft, no publish, no review |
+| A folder in the repository (`.agents/skills/`) | git | no | yes | no | only for the other family, below |
+
+- **The document is the skill; the folder is its travel form.** Name, description, licence, compatibility, our metadata and the
+  markdown text are fields of the document. Export writes the standard's folder from it; import reads one into a draft (§6).
+- **A skill's files are Library files, pinned by asset and version number** – reference pictures, example texts. Not by path: a
+  replaced file keeps its path (ASSETS.md "replace"), so a path is not a version. Gap: the registry may purge an archived file
+  version a published skill still names (§9).
+- **Scripts in an imported folder are kept as files and never run** – not by the server, not by a deck, not by a driver.
+- **Two families that never mix:** *content skills* (how to draw Cat Pope, a look's rules, an agent spore's task) are production
+  content – the database, edited in the creator, served by the API (RULES E3). *Agent skills* (how a coding agent works on this
+  repository, like `.agents/skills/feature-plan-and-integration`) are part of the code – the repository, versioned by git. The same
+  open format, two homes; neither is copied into the other. The same split holds for decisions: a `decision` document is about
+  content; the owner's decisions about how the project is built stay in `agents/decisions/`.
+
 ## 3. Versions and pins
 
-1. **The stamped number for all five kinds** – the mechanism of shows and scenes (`saveStamped`): a number that goes up when the
-   content changes. No second versioning.
+1. **The stamped number for all five kinds** – the mechanism of shows and scenes (`saveStamped`): a number the server raises on
+   every save that changes the document. With autosave that is every edit, so the number counts changes, not releases
+   (a scene at 412 is normal). No second number: people see the *published* versions as a stack with date, who and note; the
+   number is the address (`skill:catpope-look@37`), as `scene:<id>@<v>` is.
 2. **A use pins `{address, version}`** – a spore's skill, a generator's prompt, a slot's generator, a driver's model – as a show's seat
-   pins its scene. Default: the published version at the moment of weaving; "follow the published one" is a tick on the pin.
-   A newer published version shows as a quiet mark on the spore; taking it is one press, never silent.
+   pins its scene and a place its rig. Default: the published version at the moment of weaving. **A pin stays until it is pulled,
+   on confirmation** (owner 2026-11-08, on rigs: *"They stay if not pulled on confirmation. It could really affect setups."*) – so
+   no "follow the newest" setting. A newer published version shows as a quiet mark on the spore; Pull names what changes
+   (the versions' notes) and asks. A copy is a branch (the same decision: *"Derivatives are basically branches."*).
 3. **Publish means "the one others get by default".** Drafts are visible to everyone (collaboration), just not picked by default.
 4. **The purge keeps what is pinned.** Gap: today it would delete a pinned older draft. Either a pin may only name a version that
    was published once, or the purge reads the pins. Recommended: both – pins name published versions, the purge keeps them.
@@ -70,6 +94,35 @@ Each is an id-keyed, platform-wide, creator-only document (`<kind>:<id>`), as `c
    seed and the params it has today. That is the reproducibility, and it is the refinement loop's memory (§4).
 6. **Retired, never deleted:** a document a run or a pin names gets `retired` (greyed in the picker, with its successor); the
    tombstone `removed` stays for what nothing ever used.
+
+### 3a. The canvas that holds a workflow – what is versioned (checked 2026-11-26)
+
+Two different things are called a canvas, and they are stored differently:
+
+| | The Spores view of a show, a scene, a rig, a story | A spore generator |
+|---|---|---|
+| What the graph is | a **projection** of documents that exist anyway; a cable is a line in its listener's own document (NETWORK.md §1: *"the documents are the logic, the graph is a projection"*) | the **document itself**: its spores and cables are its content |
+| What is stored | only the dressing – groups, notes, what is folded – inside the document it dresses (a show's `nodes`, `deck/show` document.rs) | `generator:<id>`: the weave + the same dressing |
+| Its version | the document's own | the generator's own stamped number |
+
+For the generator's document:
+- **One document, two parts:** `weave` (spores with their type, driver and settings; cables; the output spore; every pin) and
+  `canvas` (positions, groups and their colours, notes, folds – the type the show's `nodes` already is, `deck/show` canvas.rs).
+  One document, so a restore brings back the picture with the logic.
+- **Moving a spore raises the number**, as it does for a show today – one stamping rule for every document, no special case. It
+  costs nothing: pins name published versions, and publishing is a deliberate act.
+- **Runs are not in the document.** A run is a record beside it (kept until deleted, 2026-11-22). Otherwise every run would be a
+  new version of the workflow.
+- **A run freezes what it ran:** the generator's number – a draft's too, since one runs a draft to try it – and the map of
+  everything resolved, in the shape a scene package's `from` has (`{"skill:catpope-look": 37, "model:catpope-lora": 4}`,
+  SCENE-PACKAGE.md §3). Gap: the purge must keep a draft version a kept run names; when the clean-up removes the run, the version
+  is free again (§9, #927).
+- **A slot pins `generator:<id>@<v>`**, a published one. An automated slot keeps running the version it pinned until pulled.
+- **A generator inside a generator** (a "hair → 3D" part reused in many characters, AI-HOOKS §0a) is a pin like any other.
+- **Its validity is the core's**, once, on save (`/validate`, RULES A6): an output that fits its slot, pins that exist, no loop.
+  The canvas is the deck's widget in both apps (owner 2026-11-26: *"no duplicate logic for the spores"*).
+- **The address is taken today:** the index lists the provider adapters as `generator:<id>` (`UniverseIndex.php` 244–245). They
+  become `driver:<id>` before the `generator` kind arrives (§9).
 
 ## 4. Refining a skill
 
@@ -145,6 +198,10 @@ Each is an id-keyed, platform-wide, creator-only document (`<kind>:<id>`), as `c
 | Weights larger than the registry takes | external location + hash on the card |
 | The canvas that weaves all this | #764 (the deck's canvas in the creator) – this concept's UI waits for it or starts with pages and pickers |
 | "Used in" reads addresses without versions | the index reads `address@version` |
+| A run of a draft names a version the purge would delete | the purge keeps versions a kept run names (#927) |
+| A published skill names a file version the registry may purge | the registry keeps file versions a published document names |
+| `generator:<id>` is the provider adapters' address in the index today | they become `driver:<id>` – with the `generator` kind's ticket, not in lap 1 |
+| A prompt's slots could become a second template language | the slots use the one text-variable syntax that exists (EXPRESSIONS.md) – to check against what lap 1 built |
 | Who says a generator's weave is valid (an output that fits its slot, a pin that exists) | the core, once, on save through `/validate` (RULES A6) – no PHP or TS check of its own; a skill's and a prompt's form is a schema shared by the contract mechanisms |
 
 ## 10. Rounds (a proposal for the tickets – none filed yet)
