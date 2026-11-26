@@ -126,7 +126,7 @@ Each is an id-keyed, platform-wide, creator-only document (`<kind>:<id>`), as `c
    or also how a skill should be used? → Recommended: a `decision` kind as in §2, about content and skills alike.
 3. **Answered 2026-11-26: LLMs and APIs get drivers** (owner: *"llm and apis get adapters to (or drivers) not sure what we called it"*) – the word is driver (2026-11-21: what runs a spore); a driver's code toward one API is its adapter. So "any LLM" is a driver per LLM or API beside the image and video ones, not only the member's AI through the MCP. Asked as: widen the MCP beyond Claude? – still open as its own point, not needed for this.
 4. **Names:** spore generator = "generator", provider adapter = "driver"? → Yes.
-5. **Who publishes a skill?** → Every creator, as with moods (§5 a); the review rule per kind later.
+5. **Answered 2026-11-26: every creator can publish skills** (owner: *"eveyr creator can publish skills"*) – §5 (a), no review step, no new right. Asked as: who publishes a skill?
 6. **Do decks run LLM or agent spores live in a show**, or is all of this creator-side? → Creator-side for now; a deck gets results, not skills.
 7. **A skill's language:** one text, or per language like the Kanon? → One text (it is read by a tool, not a reader); a `language` line in its metadata.
 8. **Prompt as its own kind**, or a small skill? → Its own kind: it has slots and one target, a skill has neither.
