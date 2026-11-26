@@ -37,17 +37,24 @@ impl SporeGroup {
 
     pub(super) fn card(&self, base: &sp::Weave) -> (sp::Spore, Vec<sp::Problem>) {
         let mut issues = Vec::new();
-        let items: Vec<_> = self.interface.iter().filter_map(|entry| {
+        let items: Vec<_> = self.interface.iter().map(|entry| {
             let resolved = base.spores.iter().find(|node| node.id == entry.member)
                 .and_then(|node| node.interface.as_ref()?.items.iter().find(|item| item.id == entry.item));
             if let Some(item) = resolved {
                 let mut item = item.clone();
                 item.id.clone_from(&entry.id);
-                return Some(item);
+                return item;
             }
             issues.push(sp::Problem { at: self.id.clone(), severity: sp::Severity::Warning,
                 text: format!("Missing Interface item {}.{}.", entry.member, entry.item) });
-            None
+            let end = sp::End { spore: entry.member.clone(), port: entry.item.clone() };
+            let (dir, signal) = base.threads.iter().find_map(|wire| {
+                if wire.from == end { Some((sp::Direction::Out, wire.signal)) }
+                else if wire.to == end { Some((sp::Direction::In, wire.signal)) } else { None }
+            }).or_else(|| base.stubs.iter().find(|stub| stub.local.as_ref() == Some(&end)).map(|stub| (stub.side, stub.signal)))
+                .unwrap_or((sp::Direction::In, sp::Signal::Far));
+            sp::InterfaceItem { id: entry.id.clone(), label: format!("Missing: {}.{}", entry.member, entry.item),
+                dir, signal, accepts: sp::InterfaceAccepts::One, min: None, max: None, default: None, value: None, unit: None }
         }).collect();
         let ports = items.iter().map(|item| sp::Port {
             id: item.id.clone(), label: item.label.clone(), signal: item.signal, dir: item.dir,
@@ -63,7 +70,15 @@ impl SporeGroup {
     }
 
     fn fold(&self, weave: &mut sp::Weave) {
-        let (card, issues) = self.card(weave);
+        let (card, mut issues) = self.card(weave);
+        let mut crossing = |end: &sp::End, id: &str| {
+            let port = self.port(end);
+            if port.is_none() {
+                issues.push(sp::Problem { at: self.id.clone(), severity: sp::Severity::Warning,
+                    text: format!("Crossing cable '{id}' has no group binding for {}.{}.", end.spore, end.port) });
+            }
+            port
+        };
         let mut internal = HashSet::new();
         weave.threads.retain_mut(|thread| {
             let from = self.contains(&thread.from.spore);
@@ -73,11 +88,11 @@ impl SporeGroup {
                 return false;
             }
             if from {
-                let Some(port) = self.port(&thread.from) else { return false };
+                let Some(port) = crossing(&thread.from, &thread.id) else { return false };
                 thread.from = port;
             }
             if to {
-                let Some(port) = self.port(&thread.to) else { return false };
+                let Some(port) = crossing(&thread.to, &thread.id) else { return false };
                 thread.to = port;
             }
             true
@@ -85,7 +100,7 @@ impl SporeGroup {
         weave.stubs.retain_mut(|stub| {
             if internal.contains(&stub.thread) { return false; }
             if let Some(local) = stub.local.as_mut().filter(|end| self.contains(&end.spore)) {
-                let Some(port) = self.port(local) else { return false };
+                let Some(port) = crossing(local, &stub.thread) else { return false };
                 *local = port;
             }
             true
@@ -256,6 +271,22 @@ fn a_group_reports_unresolved_audio_instead_of_borrowing_the_parent_bus() {
     assert_eq!(inlet.thread, format!("group-interface:{}", item.id));
     assert_eq!(inlet.bus.as_ref().unwrap().channels, None);
     assert!(inside.problems.iter().any(|problem| problem.at == "mix" && problem.text.contains("Audio width is unresolved")));
+    // A stale member interface can coexist with a crossing thread from its former port.
+    let group = &grouped.rig.spore_groups[0];
+    let mut base = super::weave::rig_weave(&view);
+    let edge = base.threads.iter().find(|t| group.contains(&t.from.spore) != group.contains(&t.to.spore)).unwrap().clone();
+    let local = if group.contains(&edge.from.spore) { &edge.from } else { &edge.to };
+    let group_port = group.port(local).unwrap();
+    let member = base.spores.iter_mut().find(|s| s.id == local.spore).unwrap();
+    member.interface.as_mut().unwrap().items.retain(|i| i.id != local.port);
+    let mut unbound = group.clone();
+    unbound.interface.retain(|e| e.id != group_port.port);
+    let mut without = base.clone();
+    unbound.fold(&mut without);
+    assert!(without.problems.iter().any(|p| p.text.contains(&edge.id) && p.text.contains("no group binding")));
+    group.fold(&mut base);
+    assert!(base.spores.iter().find(|s| s.id == group.id).unwrap().ports.iter().any(|p| p.id == group_port.port && p.label.starts_with("Missing:")));
+    assert!(base.threads.iter().any(|t| t.id == edge.id && (t.from == group_port || t.to == group_port)));
     grouped.rig.spore_groups[0].interface[0].member = "missing".into();
     assert!(grouped.spores("drone").unwrap().problems.iter().any(|problem| problem.at == "group-1" && problem.text.contains("Missing Interface item")));
 }
