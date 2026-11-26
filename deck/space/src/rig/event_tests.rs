@@ -257,3 +257,18 @@ fn an_instrument_without_out_is_a_document_like_any() {
     assert_eq!(i.out, None);
     assert!(!serde_json::to_string(&i).unwrap().contains("\"out\""), "no `out` key");
 }
+
+#[test]
+fn spore_cut_removes_only_the_selected_cable_and_connect_checks_the_candidate() {
+    use protocol::spore_network::{End, Signal};
+    let mut bundle = bundle(TWO_PAIRS, "");
+    bundle.rig.routes[1].to = bundle.rig.routes[0].to.clone();
+    let root = super::weave::rig_weave(&bundle.play(None, None).unwrap().wire_view("").unwrap());
+    let second = root.threads.iter().filter(|thread| thread.signal == Signal::Event).nth(1).unwrap();
+    let cut = bundle.cut_spore_wire("", second).unwrap();
+    assert_eq!(cut.rig.routes, bundle.rig.routes[..1]);
+    assert!(cut.cut_spore_wire("", second).is_err());
+    assert!(cut.connect_spore_wire("", &second.from, &End { spore: second.to.spore.clone(), port: "missing".into() }).is_err());
+    let restored = cut.connect_spore_wire("", &second.from, &second.to).unwrap();
+    assert_eq!(restored.rig.routes, bundle.rig.routes);
+}

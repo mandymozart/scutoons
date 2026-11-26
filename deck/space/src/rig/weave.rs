@@ -154,6 +154,92 @@ pub fn rig_weave(view: &View) -> sp::Weave {
     sp::Weave { scope: sp::Scope::Rig, context, levels, spores, threads, stubs, problems, canvas: None }
 }
 
+fn wire_endpoint(view: &View, end: &sp::End, input: bool) -> Result<String, String> {
+    let node = view.nodes.iter().find(|node| node.id == end.spore)
+        .ok_or_else(|| format!("No spore '{}'.", end.spore))?;
+    let ports = if input { &node.inputs } else { &node.outputs };
+    if !ports.iter().any(|port| port.name == end.port) {
+        return Err(format!("No wiring port '{}.{}'.", end.spore, end.port));
+    }
+    if node.kind == "track" {
+        return Ok(format!("{}:{}", node.id, end.port));
+    }
+    if let Some((track, _)) = view.context.split_once(':') {
+        return Ok(format!("{track}:{}.{}", node.id, end.port));
+    }
+    if view.levels.last().is_some_and(|level| level.starts_with("track:")) {
+        return Ok(format!("{}:{}.{}", view.context, node.id, end.port));
+    }
+    if node.id == "policy" {
+        return Ok(format!("policy:{}", end.port));
+    }
+    if node.id == "being" && input {
+        return Ok(format!("being:{}", end.port));
+    }
+    Err(format!("Spore '{}' has no authored rig address.", end.spore))
+}
+
+impl super::Bundle {
+    /// Connect two projected ports on the current rig. A failed edit leaves this bundle untouched.
+    pub fn connect_spore_wire(&self, context: &str, from: &sp::End, to: &sp::End) -> Result<Self, String> {
+        let view = self.spore_wire_view(context)?;
+        let candidate = self.connected(&wire_endpoint(&view, from, false)?, &wire_endpoint(&view, to, true)?)?;
+        candidate.validate_spore_edit()
+    }
+
+    /// Cut the exact authored edge from the viewed snapshot, even when other cables have the same receiver.
+    pub fn cut_spore_wire(&self, context: &str, expected: &sp::Thread) -> Result<Self, String> {
+        let view = self.spore_wire_view(context)?;
+        let home = self.current_spore_home(&view, expected)?;
+        self.without_spore_wire(home)?.validate_spore_edit()
+    }
+
+    fn spore_wire_view(&self, context: &str) -> Result<View, String> {
+        self.play(None, None).and_then(|played| played.wire_view(context)).map_err(|why| format!("{why:#}"))
+    }
+
+    fn validate_spore_edit(self) -> Result<Self, String> {
+        self.play(None, None).map_err(|why| format!("{why:#}"))?;
+        Ok(self)
+    }
+
+    fn current_spore_home<'a>(&self, view: &View, expected: &'a sp::Thread) -> Result<&'a sp::Home, String> {
+        let home = expected.home.as_ref().ok_or("This cable has no editable source edge.")?;
+        if !rig_weave(view).threads.contains(expected) {
+            return Err("The cable changed since it was selected.".into());
+        }
+        let id: usize = expected.id.parse().map_err(|_| "Invalid cable identity.")?;
+        let readonly = view.links.iter().find(|link| link.id == id).map(|link| link.readonly)
+            .or_else(|| view.stubs.iter().find(|stub| stub.id == id).map(|stub| stub.readonly))
+            .ok_or("The cable is no longer projected.")?;
+        if let Some(why) = readonly {
+            return Err(format!("This cable is read-only ({why})."));
+        }
+        Ok(home)
+    }
+
+    fn without_spore_wire(&self, home: &sp::Home) -> Result<Self, String> {
+        let mut candidate = self.clone();
+        if home.doc == format!("rig:{}", self.rig.subject) {
+            let index = authored_edge_index(&home.path, "/route/", candidate.rig.routes.len())?;
+            candidate.rig.routes.remove(index);
+        } else if let Some(id) = home.doc.strip_prefix("instrument:") {
+            let instrument = candidate.instruments.iter_mut().find(|instrument| instrument.id == id)
+                .ok_or("The instrument has no editable document.")?;
+            let index = authored_edge_index(&home.path, "/link/", instrument.links.len())?;
+            instrument.links.remove(index);
+        } else {
+            return Err("This cable has no editable rig or instrument document.".into());
+        }
+        Ok(candidate)
+    }
+}
+
+fn authored_edge_index(path: &str, prefix: &str, count: usize) -> Result<usize, String> {
+    path.strip_prefix(prefix).and_then(|index| index.parse().ok()).filter(|&index| index < count)
+        .ok_or_else(|| "The authored cable is no longer at its projected home.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

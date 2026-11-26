@@ -350,6 +350,17 @@ impl Played {
                         _ => {}
                     }
                 }
+                // Public event ports must remain available after their last route is cut.
+                for (index, node) in w.nodes.iter().enumerate().filter(|(_, node)| !node.track.is_empty()) {
+                    let Some(box_index) = at(index) else { continue };
+                    let box_node = &mut boxes[box_index].1;
+                    for pin in node.inputs.iter().filter(|pin| pin.ty == "event") {
+                        port(&mut box_node.inputs, &name(index, &pin.name), pin.ty);
+                    }
+                    for pin in node.outputs.iter().filter(|pin| pin.ty == "event") {
+                        port(&mut box_node.outputs, &name(index, &pin.name), pin.ty);
+                    }
+                }
                 view.nodes = boxes.into_iter().map(|(_, n)| n).collect();
             }
             Level::Track(t) => {
