@@ -13,11 +13,13 @@
 pub mod config;
 pub mod engine;
 pub mod fixture;
+mod overlay;
 pub mod shape;
 pub mod strobe;
 #[cfg(feature = "host")]
 pub mod host;
 
 pub use config::{parse, MidiPort, Plan};
+pub use overlay::scene_plan;
 pub use engine::{Engine, Out, Timed};
 pub use strobe::Clock;
