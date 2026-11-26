@@ -94,6 +94,28 @@ existing camera and holder slots.
 
 **Lap 3 – roll-out.** XR's engine copy at OSCT's sound; sound modules in XR; the reader.
 
+## Lap 2 build order and answers
+
+Lap 1 passed on `5856e28a4` (#960). Continue on the same local epic branch. #961 is the first rig slice. Its acceptance is split into five independently testable steps after Claude's plan review.
+
+1. **Project the source edge.** Map the existing rig wiring `Home` into `Thread.home` using the owning document address and a JSON pointer to the authored edge. The current projection drops this information. Test an authored route, an instrument link and the corresponding border representation. Generated and bound links have no authored home. A preset link can have a home and still be read-only under the current core rules. Never infer permission from the presence of a home.
+2. **Share the wire intent.** Define connect, cut by ID, and reconnect by ID plus new endpoint in `deck/spores`. Native Deck and WASM consume the same intent. Lift selects the actual cable, including the second of two feeding one input. Test that selection and cancellation in the shared hand and compile the WASM consumer.
+3. **Apply connect and exact cut in the core.** Use `Bundle::connected` and `Bundle::cut`, resolve from the current projection and validate before accepting a changed bundle. Prove a cut removes only the selected edge and a rejected operation changes nothing.
+4. **Apply reconnect atomically.** Require the selected thread and its expected source edge to match the current document revision. Stage the cut and new connection in one candidate bundle. Prove success, refusal of stale or incompatible input, and preservation of the old edge on failure. Leave cross-document reconnect unavailable where the save path cannot commit it atomically.
+5. **Prove gesture to projection.** Run a headless fixture through the real hand, rig edit and re-projection, including Escape. This step needs no running editor or server.
+
+Then build the native Deck rig host and its save/undo path. Follow with Creator's WASM rig host and versioned drafts. Save inter-track routes to the rig and intra-track links to the instrument. Persist preset changes only through a writable preset draft. Refuse writes to missing, read-only or stale owners, and retain the previous native editor until the shared path has parity. Verify reload in each host.
+
+Next edit XR rules through the existing OSCT logic operations. Use one undo step per accepted edit in the experience session, preserve rules whose authoritative document cannot be edited from this host, and keep the vendored package untouched.
+
+Then build the spore and Inspector face editors, including choice, order and Create face from selection. **Recommendation for the open ownership decision:** keep a module default and save a per-spore Inspector override only when explicitly customized. Unedited instances inherit the default and a reset removes the override. This lets a local Inspector rewire leave sibling instances alone. This is a product choice for the owner. Until confirmed, defer face persistence, including the XR Inspector write. The rig and XR rules paths can proceed independently.
+
+In Deck only, split body picking and anchor persistence from the device mapping. Verify a pore and its control after reload. The hardware mapping belongs to the venue/deck stage environment. Verify MIDI and DMX independently and prove that two venues using one rig keep separate assignments.
+
+**Cut from Lap 2:** story controls, any default behavior for bare model drops, inter-deck audio streaming, and reader/XR sound rollout. Story stays on the shared Spores view. Lap 1 review notes are separate from the cable slice. Keep the reviewed commits and both worktrees as they stand during this work.
+
+**Pass criteria:** native and WASM rig edits exercise the same Rust operations and reload successfully, XR rule edits save and undo/redo through the existing experience session, and face and body changes round-trip once their storage plan is approved. Include real host evidence, `npm run check` and fresh full default-tier `npm run deck:ci` in independent review.
+
 ## Not in this
 - OSCT's audio engine: SCUTOONS' sound runs in the deck's engine; only the words and the Interface are shared.
 - Moving XR's rule logic into Rust.
