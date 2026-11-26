@@ -77,8 +77,8 @@ pub struct BorderRow {
 
 pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
     w.stubs.iter().enumerate().filter_map(|(i, stub)| {
-        let thread = w.threads.iter().find(|thread| thread.id == stub.thread)?;
-        let local = match stub.side { Direction::In => &thread.to, Direction::Out => &thread.from };
+        let thread = w.threads.iter().find(|thread| thread.id == stub.thread);
+        let local = stub.local.as_ref().or_else(|| thread.map(|thread| match stub.side { Direction::In => &thread.to, Direction::Out => &thread.from }))?;
         let spore = w.spores.iter().find(|spore| spore.id == local.spore)?;
         let item = spore.interface.as_ref().and_then(|interface| interface.items.iter().find(|item| item.id == local.port));
         let port = spore.ports.iter().find(|port| port.id == local.port);
@@ -88,7 +88,7 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
         } else {
             StubTarget::Address {
                 address: stub.far.clone(),
-                far: thread.crosses.is_some_and(|crosses| crosses != sp::Transport::Same),
+                far: stub.crosses.or_else(|| thread.and_then(|t| t.crosses)).is_some_and(|crosses| crosses != sp::Transport::Same),
             }
         };
         Some(BorderRow { stub: i, side: stub.side, label: label.clone(), signal: signal(stub.signal), local: local.clone(), target })
@@ -106,6 +106,7 @@ pub struct Drawn {
 fn unused_hidden(w: &Weave, spore: &sp::Spore, port: &sp::Port) -> bool {
     let is_port = |end: &sp::End| end.spore == spore.id && end.port == port.id;
     port.hidden == Some(true) && !w.threads.iter().any(|thread| is_port(&thread.from) || is_port(&thread.to))
+        && !w.stubs.iter().any(|stub| stub.local.as_ref().is_some_and(is_port))
 }
 
 pub fn hidden_count(w: &Weave, spore: &sp::Spore) -> usize {

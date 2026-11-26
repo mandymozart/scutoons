@@ -412,7 +412,7 @@
 			]
 		},
 		"Stub": {
-			"description": "A thread that leaves the level. Its local item is on the from end for out and the to end for in.",
+			"description": "A cable that leaves the level. Its local item is named directly or by the from end of its thread for out and the to end for in.",
 			"type": "object",
 			"properties": {
 				"thread": {
@@ -434,6 +434,12 @@
 				},
 				"bus": {
 					"$ref": "#/definitions/StubBus"
+				},
+				"local": {
+					"$ref": "#/definitions/End"
+				},
+				"crosses": {
+					"$ref": "#/definitions/Transport"
 				}
 			},
 			"required": [

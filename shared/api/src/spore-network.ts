@@ -125,7 +125,7 @@ export interface StubBus {
 	channels: number;
 }
 
-/** A thread that leaves the level. Its local item is on the from end for out and the to end for in. */
+/** A cable that leaves the level. Its local item is named directly or by the from end of its thread for out and the to end for in. */
 export interface Stub {
 	/** The thread's id; its spore at the level's edge is a `far` spore. */
 	thread: string;
@@ -135,6 +135,8 @@ export interface Stub {
 	label: string;
 	signal: Signal;
 	bus?: StubBus;
+	local?: End;
+	crosses?: Transport;
 }
 
 export type Severity = 'error' | 'warning';

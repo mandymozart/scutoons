@@ -23,7 +23,15 @@
 	import FlowTab from '$lib/components/flow/flow-tab.svelte';
 	import { listLanguage, otherTexts } from '$lib/editor/text-language.svelte.ts';
 
+	import { sporeScope } from '$lib/spores/scope.svelte.ts';
+	import { storyOffer } from '$lib/spores/story-navigation.svelte.ts';
+
 	const toonId = $derived(page.params.toonId as string);
+	$effect(() => {
+		const address = `toon:${toonId}`;
+		sporeScope.set(storyOffer(address, address));
+		return () => sporeScope.drop(address);
+	});
 	const nav = getCreatorNav();
 	// the toon's Flow is a tab; Publish is the bar's
 	useTabs(() => ({ flow: flowTab }));

@@ -83,9 +83,9 @@
 	import { SHOT_PARAM } from '$lib/editor/storyboard-handover.ts';
 	import { shownCharacterName, textLanguage } from '$lib/editor/text-language.svelte.ts';
 	import { exprContext, fieldKey } from '$lib/editor/expr-context.svelte.ts';
-	import { chapterFlow } from '@scutoons/content';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
-	import { storyWeave } from '$lib/spores/story.ts';
+	import { chapterAddress } from '$lib/spores/story.ts';
+	import { projectStoryChapter, storyOffer } from '$lib/spores/story-navigation.svelte.ts';
 
 	/** `languages`: the toon's source + languages (ToonIndex, loaded by the page) – every file is edited in these */
 	let { toon, chapterNumber, languages }: { toon: string; chapterNumber: number; languages: ToonLanguages } = $props();
@@ -329,20 +329,16 @@
 	const sporesAddress = $derived(`chapter:${toon}/${chapterNumber}`);
 	$effect(() => {
 		const address = sporesAddress;
-		sporeScope.set({
-			address,
-			weave: () => {
-				const p = flowProps().input;
-				if (!p.groups || !p.reach) return null;
-				const flow = chapterFlow(p.groups, { chapter: p.chapter, toon: p.toon, reach: p.reach, name: p.name, text: p.text, facts: p.facts, nextChapter: p.nextChapter });
-				const levels = [
-					{ address: 'network', label: 'SCUTOONS' },
-					{ address: `toon:${p.toon}`, label: p.toon },
-					{ address, label: `${p.chapter}` }
-				];
-				return storyWeave(flow, { context: address, levels });
-			}
-		});
+		const start = chapterAddress(toon, chapterNumber, SEASON);
+		sporeScope.set(storyOffer(address, start, (target) => {
+			const groupAddress = target.startsWith(`${start}/g`) ? target.slice(start.length + 2) : null;
+			if (target !== start && (groupAddress === null || !/^\d+$/.test(groupAddress))) return null;
+			const p = flowProps().input;
+			const group = groupAddress === null ? undefined : Number(groupAddress);
+			if (!p.groups || !p.reach || (group !== undefined && !p.groups[group])) return null;
+			return projectStoryChapter(p.toon, SEASON, p.chapter, p.groups,
+				{ chapter: p.chapter, toon: p.toon, reach: p.reach, name: p.name, text: p.text, facts: p.facts, nextChapter: p.nextChapter }, group);
+		}));
 		return () => sporeScope.drop(address);
 	});
 	// the Reader (UI-CONCEPTS E.6): the viewer's draft preview at the open group / slice (the chapter's start on its meta /

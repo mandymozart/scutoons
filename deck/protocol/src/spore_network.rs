@@ -406,7 +406,7 @@ pub struct StubBus {
 	pub channels: u64,
 }
 
-/// A thread that leaves the level. Its local item is on the from end for out and the to end for in.
+/// A cable that leaves the level. Its local item is named directly or by the from end of its thread for out and the to end for in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stub {
 	/// The thread's id; its spore at the level's edge is a `far` spore.
@@ -419,6 +419,10 @@ pub struct Stub {
 	pub signal: Signal,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub bus: Option<StubBus>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub local: Option<End>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub crosses: Option<Transport>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
