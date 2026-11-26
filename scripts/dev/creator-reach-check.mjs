@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// The creator's reachability labels and the "next group needs a label" reminder (owner 2026-10-06, @scutoons/content
+// The creator's reachability labels (owner 2026-10-06, @scutoons/content
 // reach.ts, agents/DATA.md "Linked groups") in headless Chrome as the local test user: a test chain is saved as a DRAFT
 // of sandbox chapter 8, the chapter editor shows it, and the draft rows are removed again afterwards (the dev DB is as
 // before). Nothing is saved from the editor.
-//   - group A's script always jumps and continues into group B (no label): the reminder + "Give it a label"; B is
+//   - group A's script always jumps and continues into group B; B is
 //     labelled "unreachable" in the tree; A's event after the jump is "unreachable"; a test of a variable set nowhere
 //     in the toon is "never true"; a divert loop with no way out is "endless loop" – each also a Problems warning
 //   - the Spores panel shows the chapter in the deck's WASM widget
@@ -35,21 +35,21 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t = (de, en = de) => ({ de, en });
 const slice = (n) => ({ image: `../catpope/s1/c2/s1c2-slice-${n}.webp`, width: 390, height: 625 });
 const msg = (text, extra = {}) => ({ type: 'showMessage', params: { text: t(text), wait: true }, ...extra });
-// A jumps to C (so C – labelled, something leads there – is reachable)
+// A jumps to C (so C is reachable)
 const jump = { type: 'jumpTo', params: { target: { type: 'chapter', value: '8', label: 'reach-c' } } };
 const content = (base) => ({
 	...base,
 	groups: [
 		{
-			label: 'reach-a',
+			id: 'reach-a',
 			continues: true,
 			renderer: { type: 'vertical' },
 			slices: [slice(9)],
 			events: [msg('A1', { if: { variable: 'reach_check_set_nowhere', op: 'set' } }), jump, msg('after the jump')]
 		},
-		{ renderer: { type: 'vertical' }, slices: [slice(10)] },
+		{ id: 'reach-b', renderer: { type: 'vertical' }, slices: [slice(10)] },
 		{
-			label: 'reach-c',
+			id: 'reach-c',
 			renderer: { type: 'vertical' },
 			slices: [slice(11)],
 			events: [{ type: 'label', params: { name: 'round' } }, msg('C1'), { type: 'divert', params: { to: 'round' } }]
@@ -115,18 +115,19 @@ try {
 	await until('document.readyState === "complete"');
 	await js(`localStorage.setItem('scutoons_session', ${JSON.stringify(token)})`);
 	await send('Page.navigate', { url: `${CREATOR}/sandbox/chapter/8?group=reach-a` });
+	await until('!!' + q('vn-events'), 30000);
+	if (!(await js('!!' + q('chapter-tree')))) {
+		await js(q('menu-button') + '?.click(), true');
+		await js(q('menu-views') + '?.click(), true');
+		await js(q('views-tab-tree') + '?.click(), true');
+	}
 	check(await until(`!!${q('chapter-tree')} && !!${q('vn-events')}`, 30000), 'the chapter editor opens group reach-a (its script)');
 	// the toon's documents load in the background: the "never true" label needs them
 	const chips = await until(`(() => { const t = (s) => [...document.querySelectorAll(s)].map((x) => x.innerText.trim()); const c = { tree1: t('[data-testid="group-1"] .sc-chip'), tree2: t('[data-testid="group-2"] .sc-chip'), events: [0, 1, 2].map((i) => t('[data-testid="event-' + i + '"] .sc-chip')) }; return c.events[0].length ? c : null; })()`, 20000);
-	check(chips?.tree1.some((x) => /unreachable|unerreichbar/i.test(x)) && !chips?.tree2.length, 'tree: group 2 (after A, which always jumps; no label) is labelled unreachable, C (A jumps there) is not', JSON.stringify(chips));
+	check(chips?.tree1.some((x) => /unreachable|unerreichbar/i.test(x)) && !chips?.tree2.length, 'tree: group 2 (after A, which always jumps) is labelled unreachable, C (A jumps there) is not', JSON.stringify(chips));
 	check(chips?.events[0].some((x) => /never true|nie wahr/i.test(x)), 'event 1: its test of a variable set nowhere is "never true"', JSON.stringify(chips?.events));
 	check(chips?.events[1].length === 0, 'event 2 (the jump) has no label');
 	check(chips?.events[2].some((x) => /unreachable|unerreichbar/i.test(x)), 'event 3 (after the jump) is "unreachable"', JSON.stringify(chips?.events));
-	check(!!(await js(`!!${q('next-label-hint')}`)), 'the reminder: the next group needs a label');
-	if (process.env.REACH_SHOT) writeFileSync(process.env.REACH_SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
-	await js(`${q('next-label-add')}.click(), true`);
-	const labelled = await until(`!${q('next-label-hint')} ? [...document.querySelectorAll('[data-testid="group-1"]')].map((b) => b.innerText).join('') : null`, 5000);
-	check(labelled && /scene-2/.test(labelled), `"Give it a label": the next group is named, the reminder goes (${labelled?.trim().split(/\s+/)[0]})`);
 	// group C: the loop
 	await js(`${q('group-2')}.click(), true`);
 	const loop = await until(`(() => { const c = [...document.querySelectorAll('[data-testid="event-2"] .sc-chip')].map((x) => x.innerText.trim()); return c.length ? c : null; })()`, 8000);

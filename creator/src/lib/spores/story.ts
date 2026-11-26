@@ -145,7 +145,7 @@ export function storyWeave(flow: StoryGraph, at: StoryLevel): Weave {
 		const picture = node.image && at.picture?.(node.image, node.toon ?? toonAt(at));
 		return {
 			id: node.id, kind: node.kind, family: family(node), label: node.name ?? word(node.kind),
-			detail: detail(node, word), address: enter ?? `${at.context}/${node.id}`, driver: 'reader',
+			detail: detail(node, word), address: target ?? `${at.context}/${node.id}`, driver: 'reader',
 			ports: pins, ...(picture ? { picture } : {}), ...(enter ? { enter } : {})
 		};
 	});

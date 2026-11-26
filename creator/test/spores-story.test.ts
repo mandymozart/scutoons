@@ -68,6 +68,12 @@ test('a picture and a slice keep their separate media and navigation addresses',
 	});
 	assert.equal(weave.spores[0].picture, image.path);
 	assert.equal(weave.spores[0].enter, `${level}/s1`);
+	const slice = storyWeave({ nodes: [node], edges: [] }, {
+		context: level + '/s1',
+		levels: [...weave.levels, { address: level + '/s1', label: '2' }]
+	});
+	assert.equal(slice.spores[0].enter, undefined);
+	assert.equal(slice.spores[0].address, level + '/s1');
 });
 
 
