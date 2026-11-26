@@ -802,7 +802,8 @@
 							"dir": "out",
 							"many": true
 						}
-					]
+					],
+					"enter": "experience:demo/scene:poster/target:cat"
 				},
 				{
 					"id": "event:cat/0:tap",
@@ -1091,16 +1092,16 @@
 				{
 					"thread": "stub:var:hasKey>far:logic:back:hasKey",
 					"side": "out",
+					"signal": "control",
 					"far": "experience:demo/scene:back",
-					"label": "hasKey → read in the rules of Back",
-					"signal": "control"
+					"label": "hasKey → read in the rules of Back"
 				},
 				{
 					"thread": "goto:rule:scene:poster#0:do:0>back",
 					"side": "out",
+					"signal": "scene",
 					"far": "experience:demo/scene:back",
-					"label": "→ Back · goto",
-					"signal": "scene"
+					"label": "→ Back · goto"
 				}
 			],
 			"problems": []

@@ -1,9 +1,10 @@
+import { apply } from '../osct/editor/src/lib/logic/apply';
 import type { Spores } from '@scutoons/api';
 import { pluginCodeUses } from '../osct/editor/src/lib/logic/plugin-code';
 import { levelName } from '../osct/editor/src/lib/logic/navigation';
 import { levelsOf, project, type LogicContent, type LogicScene } from '../osct/editor/src/lib/logic/project';
 import { coreRegistry } from '../osct/editor/src/lib/logic/registry';
-import type { Context, GraphEdge, GraphNode, Home, PortSpec, Signal } from '../osct/editor/src/lib/logic/types';
+import type { Context, GraphEdge, GraphNode, Home, Op, PortSpec, Signal } from '../osct/editor/src/lib/logic/types';
 import type { EntityData } from '../osct/engine/src/types';
 import { logicRules } from '../osct/shared/types/logic';
 import type * as api from './network-api';
@@ -133,6 +134,12 @@ export const projectXr: typeof api.projectXr = (document, address) => {
 		if (pick?.kind === 'group') return `${root}/group:${pick.group}`;
 		return `${addressOf(root, context)}/box:${n.id}`;
 	};
+	const entryAddress = (node: GraphNode): string | undefined => {
+		if (node.enter) return addressOf(root, node.enter);
+		const pick = node.pick;
+		if (context.level !== 'scene' || node.kind !== 'rule' || pick?.kind !== 'node') return undefined;
+		return addressOf(root, { level: 'entity', scene: context.scene, target: pick.target, path: [] });
+	};
 	const spores: Spores.Spore[] = view.nodes.map((n) => ({
 		id: n.id,
 		kind: n.kind,
@@ -142,7 +149,7 @@ export const projectXr: typeof api.projectXr = (document, address) => {
 		address: nodeAddress(n),
 		driver: 'xr',
 		ports: n.ports.map(port),
-		...(n.enter ? { enter: addressOf(root, n.enter) } : {}),
+		...(entryAddress(n) ? { enter: entryAddress(n) } : {}),
 		...(n.preview ? { picture: n.preview } : {})
 	}));
 	// the experience's groups frame their scenes on the canvas – the one place a spore's group is kept (#763); the group
@@ -198,4 +205,64 @@ export const projectXr: typeof api.projectXr = (document, address) => {
 		problems: view.problems.map((p) => ({ at: p.node ?? '', severity: p.severity, text: p.short ?? p.message })),
 		...(groups.length ? { canvas: { groups } } : {})
 	};
+};
+
+export const editXrWire: typeof api.editXrWire = (document, address, edit) => {
+	const snapshot = structuredClone(document);
+	const { content, id, configuration } = logicContent(snapshot);
+	const root = `experience:${id}`;
+	const context = contextOf(root, address);
+	if (!id || addressOf(root, context) !== address || !levelsOf(content, context).some((level) => addressOf(root, level) === address)) {
+		return { ok: false, reason: 'Open an authored level to edit its rules.' };
+	}
+	const viewed = project(content, context);
+	const end = (value: Spores.End): [string, string] => [value.spore, value.port];
+	const op: Op = edit.kind === 'weave'
+		? { op: 'connect', from: end(edit.from), to: end(edit.to) }
+		: { op: 'disconnect', edge: edit.thread };
+	const old = edit.kind === 'weave' ? null : viewed.edges.find((edge) => edge.id === edit.thread && edge.home);
+	if (edit.kind !== 'weave' && !old) return { ok: false, reason: 'This cable has no editable rule at this level.' };
+	const first = apply(op, content, context);
+	if (!first.ok) return first;
+	const second = edit.kind === 'reconnect' && old
+		? apply({ op: 'connect', from: old.from, to: end(edit.to) }, first.content, context)
+		: null;
+	if (second && !second.ok) return second;
+	const entities = obj(configuration.entities);
+	const entries = list(configuration.entries).map(obj);
+	const targets = new Set<string>();
+	for (const update of [...first.changed, ...(second?.changed ?? [])]) {
+		const entry = entries.find((entry) => str(entry?.scene) === update.scene && str(obj(entry?.target)?.id) === update.target);
+		const target = obj(entry?.target);
+		if (!target) return { ok: false, reason: 'The target has no authored entity in this experience.' };
+		const ref = str(obj(target.entity)?.ref);
+		if (ref) {
+			if (!entities || !Object.hasOwn(entities, ref)) return { ok: false, reason: 'The entity is outside this experience.' };
+			entities[ref] = update.entity;
+			for (const entry of entries) {
+				const peer = obj(entry?.target);
+				if (str(obj(peer?.entity)?.ref) === ref) targets.add(str(peer?.id));
+			}
+		} else {
+			target.entity = update.entity;
+			targets.add(update.target);
+		}
+	}
+	const owner = (change: { doc: 'scene'; scene: string } | { doc: 'experience' }) => change.doc === 'experience'
+		? obj(configuration.experience)
+		: list(configuration.scenes).map(obj).find((scene) => str(scene?.id) === change.scene);
+	for (const update of [...first.logic, ...(second?.logic ?? [])]) {
+		const doc = owner(update);
+		if (!doc) return { ok: false, reason: 'The rule document is outside this experience.' };
+		doc.logic = { ...obj(doc.logic), rules: update.rules };
+	}
+	for (const update of [...first.canvas, ...(second?.canvas ?? [])]) {
+		const doc = owner(update);
+		if (!doc) return { ok: false, reason: 'The canvas document is outside this experience.' };
+		const logic = { ...obj(doc.logic) };
+		if (update.canvas) logic.canvas = update.canvas;
+		else delete logic.canvas;
+		doc.logic = logic;
+	}
+	return { ok: true, configuration, targets: [...targets].filter(Boolean) };
 };

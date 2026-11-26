@@ -8,7 +8,7 @@
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
 	import { experienceFacts, experienceHref, experienceKey, experienceOutline, pluginRows, titleIn } from '$lib/editor/experiences.ts';
 	import { entityOf, entitySlot, experienceFiles, nodeDocPath, targetDocPath, targetPlace, targetsSharing, type NodeRef, type PartAction, type XrFile } from '$lib/editor/xr-nodes.ts';
-	import { projectXr } from '@scutoons/xr-engine/network';
+	import { editXrWire, projectXr } from '@scutoons/xr-engine/network';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import {
 		xrAddNode,
@@ -264,7 +264,7 @@
 		}
 	}
 
-	// The read-only Spores tab follows the current context within this experience.
+	// The Spores tab follows the current context within this experience.
 	const sporesAddress = $derived(id ? `experience:${id}` : '');
 	let sporeLocation = $state<{ root: string; target: string }>();
 	$effect(() => {
@@ -281,7 +281,22 @@
 				sporeLocation = { root: address, target };
 			}
 		};
-		sporeScope.set({ address, weave, enter: navigate, level: navigate });
+		sporeScope.set({
+			address, weave, enter: navigate, level: navigate,
+			apply: (edit) => {
+				if (!doc || !content || edit.kind === 'set' || edit.kind === 'fire') return;
+				const current = weave();
+				if (!current) return;
+				const result = editXrWire({ ...($state.snapshot(content) as object), id }, current.context, edit);
+				if (!result.ok) {
+					problems = [result.reason];
+					return;
+				}
+				doc.set(['configuration'], result.configuration);
+				problems = [];
+				for (const target of result.targets) showEdits(target);
+			}
+		});
 		return () => sporeScope.drop(address);
 	});
 

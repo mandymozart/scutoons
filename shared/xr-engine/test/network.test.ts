@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { projectXr } from '../src/network.ts';
+import { editXrWire, projectXr } from '../src/network.ts';
 import { doc } from './network-fixture.ts';
 
 test('the experience level: its scenes, the goto between them, the plugin, in the contract', () => {
@@ -85,4 +85,18 @@ test('SCUTOONS listens to events: no weave says hear (OSCT 6.0 listens itself)',
 	}
 	const plugin = projectXr(doc, 'experience:demo/scene:poster').spores.find((s) => s.kind === 'plugin');
 	assert.ok(plugin?.ports.some((p) => p.id === 'listens' && p.label === 'listens'));
+});
+
+test('a Spores cut changes the owning XR rule and reprojects without mutating the original', () => {
+	const context = 'experience:demo/scene:poster';
+	const before = projectXr(doc, context);
+	const stubIds = new Set(before.stubs.map((stub) => stub.thread));
+	const edge = before.threads.find((thread) => thread.home?.path.endsWith('/do/1') && !stubIds.has(thread.id));
+	assert.ok(edge);
+	const cut = editXrWire(doc, context, { kind: 'cut', thread: edge.id });
+	assert.ok(cut.ok, cut.ok ? undefined : cut.reason);
+	assert.deepEqual(cut.targets, ['cat']);
+	assert.ok(!projectXr({ ...doc, configuration: cut.configuration }, context).threads.some((thread) => thread.id === edge.id));
+	assert.deepEqual(projectXr(doc, context), before);
+	assert.equal(editXrWire(doc, 'experience:other', { kind: 'cut', thread: edge.id }).ok, false);
 });

@@ -6,12 +6,12 @@ import { projectXr } from '../src/network.ts';
 import { doc } from './network-fixture.ts';
 
 const file = new URL('../../../server/schema/api/spore-network.vectors.json', import.meta.url);
-const text = readFileSync(file, 'utf8');
+const text = readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
 const view = projectXr(doc, 'experience:demo/scene:poster');
 const mark = '\n\t\t{\n\t\t\t"scope": "xr"';
-const close = text.lastIndexOf('\n\t]');
+const close = text.indexOf('\n\t]', text.indexOf(mark));
 const base = text.includes(mark) ? `${text.slice(0, text.indexOf(mark) - 1)}${text.slice(close)}` : text;
-const end = base.lastIndexOf('\n\t]');
+const end = base.indexOf('\n\t]');
 const entry = JSON.stringify(view, null, '\t')
 	.split('\n')
 	.map((line) => `\t\t${line}`)
