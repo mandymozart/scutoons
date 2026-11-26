@@ -50,16 +50,11 @@ pub fn chip(d: &mut DrawList, t: &Tokens, at: (f32, f32), max_x: f32, text: &str
 pub fn status_chip(d: &mut DrawList, t: &Tokens, row: Rect, zoom: f32, text: &str, bad: bool) {
     let px = t.size.small * zoom;
     let pad = t.size.pad * zoom;
-    let chars = ((row.w - 2.0 * pad) / d.advance(px)).max(0.0) as usize;
-    let text = fit(text, chars);
+    let text = fit_sans(d, px, text, (row.w - 2.0 * pad).max(0.0));
     let w = (d.sans_width(px, &text) + 2.0 * pad).min(row.w);
     let h = row.h * 0.8;
-    let y = row.y + (row.h - h) * 0.5;
-    let ink = if bad { t.color.stop } else { t.color.warn };
-    let mut ground = ink;
-    ground[3] *= 0.12;
-    d.round_rect(row.x, y, w, h, h * 0.5, ground);
-    d.sans(row.x + pad, y + (h - px * 1.25) * 0.5, px, &text, ink);
+    let r = Rect { y: row.y + (row.h - h) * 0.5, w, h, ..row };
+    paint_chip(d, t, r, (px, pad), &text, if bad { "error" } else { "warning" });
 }
 
 /// a small uppercase label, letter-spaced; the width it took
@@ -402,15 +397,20 @@ pub fn chip_in(d: &mut DrawList, t: &Tokens, (x, y): (f32, f32), text: &str, sta
     let px = t.size.label;
     let h = t.size.tree_row - 8.0 * t.size.edge;
     let r = Rect { x, y, w: d.sans_width(px, text) + t.size.pad * 2.5, h };
+    paint_chip(d, t, r, (px, t.size.pad * 1.25), text, state);
+    r
+}
+
+fn paint_chip(d: &mut DrawList, t: &Tokens, r: Rect, (px, pad): (f32, f32), text: &str, state: &str) {
     let s = t.kit("chip", state);
+    let radius = r.h * 0.5;
     if let Some(g) = s.ground {
-        d.round_rect(r.x, r.y, r.w, r.h, h * 0.5, s.faded(g));
+        d.round_rect(r.x, r.y, r.w, r.h, radius, s.faded(g));
     }
     if let Some(b) = s.border {
-        d.outline(r.x, r.y, r.w, r.h, (h * 0.5, t.size.edge), s.faded(b));
+        d.outline(r.x, r.y, r.w, r.h, (radius, t.size.edge), s.faded(b));
     }
-    d.sans(r.x + t.size.pad * 1.25, r.y + (h - px * 1.25) * 0.5, px, text, s.faded(s.text.unwrap_or(t.color.muted)));
-    r
+    d.sans(r.x + pad, r.y + (r.h - px * 1.25) * 0.5, px, text, s.faded(s.text.unwrap_or(t.color.muted)));
 }
 
 /// a field in a state: `kind` the kit's `field` (boxed: a value in a form, a search) or `select_quiet` (a filter or a

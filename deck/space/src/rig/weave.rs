@@ -199,6 +199,10 @@ mod tests {
         let labels: Vec<_> = weave.stubs.iter().filter(|stub| stub.signal == sp::Signal::Audio && stub.side == sp::Direction::In)
             .filter_map(|stub| stub.bus.as_ref().map(|bus| bus.label.as_str())).collect();
         assert!(labels.contains(&"voice"));
+        let sum = rig_weave(&played.wire_view("fft").unwrap());
+        let unknown = sum.stubs.iter().find(|stub| stub.side == sp::Direction::In && stub.signal == sp::Signal::Audio).unwrap();
+        assert!(unknown.bus.as_ref().is_some_and(|bus| bus.label.is_empty() && bus.channels == 2));
+        assert!(sum.problems.iter().any(|problem| problem.at == unknown.thread && problem.text.contains("incoming audio bus")));
     }
 
 }
