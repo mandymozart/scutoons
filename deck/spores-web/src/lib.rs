@@ -220,6 +220,11 @@ impl Spores {
         }
     }
 
+    pub fn pointer_double(&mut self, x: f32, y: f32) -> bool {
+        let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
+        hit.is_some_and(|hit| self.handle(Event::DoublePress { hit }))
+    }
+
     pub fn pointer_up(&mut self) {
         self.handle(Event::Release);
     }
@@ -240,6 +245,7 @@ impl Spores {
         }
         let key = match key {
             "Tab" => Key::Tab,
+            "Enter" => Key::Enter,
             "Escape" => Key::Escape,
             "f" | "F" => Key::Frame,
             "g" | "G" if ctrl => Key::Group,

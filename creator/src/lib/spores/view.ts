@@ -6,11 +6,13 @@
 interface SporesWidget {
 	backend(): string;
 	set_theme(night: boolean): void;
+	set_language(language: string): void;
 	resize(w: number, h: number, scale: number): void;
 	set_weave(json: string): void;
 	pointer_move(x: number, y: number): void;
 	pointer_down(x: number, y: number, button: number, shift: boolean): void;
 	pointer_up(): void;
+	pointer_double(x: number, y: number): boolean;
 	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
 	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
 	selection(): string;
@@ -24,10 +26,17 @@ interface SporesModule {
 }
 
 /** what the widget hands back: a gesture of deck-spores input.rs, as JSON */
-export interface SporeGesture {
-	kind: string;
-	[k: string]: unknown;
-}
+export type SporeGesture =
+	| { kind: 'level' | 'enter' | 'follow'; address: string }
+	| { kind: 'set'; spore: string; item: string; value: number }
+	| { kind: 'fire'; spore: string; item: string }
+	| { kind: 'fold'; spore: string }
+	| { kind: 'group'; spores: string[] }
+	| { kind: 'note'; near: string | null }
+	| { kind: 'renameGroup' | 'recolourGroup' | 'foldGroup'; group: number }
+	| { kind: 'editNote'; note: number }
+	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
+	| { kind: 'takeSpore'; spore: string; at: [number, number] };
 
 const modules = new Map<string, Promise<SporesModule>>();
 
@@ -76,6 +85,7 @@ export class SporesView {
 		}
 		this.widget = widget;
 		widget.set_theme(this.night);
+		widget.set_language(document.documentElement.lang);
 		if (this.weave) widget.set_weave(this.weave);
 		this.observer = new ResizeObserver(() => this.fit());
 		this.observer.observe(this.host);
@@ -129,7 +139,7 @@ export class SporesView {
 
 	private bind() {
 		const c = this.canvas;
-		const at = (e: PointerEvent | WheelEvent) => {
+		const at = (e: MouseEvent) => {
 			const r = c.getBoundingClientRect();
 			return [e.clientX - r.left, e.clientY - r.top] as const;
 		};
@@ -144,6 +154,9 @@ export class SporesView {
 		const up = (e: PointerEvent) => {
 			if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId);
 			this.widget?.pointer_up();
+		};
+		const double = (e: MouseEvent) => {
+			if (this.widget?.pointer_double(...at(e))) e.preventDefault();
 		};
 		const wheel = (e: WheelEvent) => {
 			// a pinch comes as a wheel with ctrl; a mouse notch zooms, a trackpad's two fingers pan
@@ -161,6 +174,8 @@ export class SporesView {
 		c.addEventListener('pointermove', move);
 		c.addEventListener('pointerdown', down);
 		c.addEventListener('pointerup', up);
+		c.addEventListener('pointercancel', up);
+		c.addEventListener('dblclick', double);
 		c.addEventListener('wheel', wheel, { passive: false });
 		c.addEventListener('keydown', keydown);
 		c.addEventListener('keyup', keyup);
@@ -168,6 +183,8 @@ export class SporesView {
 			c.removeEventListener('pointermove', move);
 			c.removeEventListener('pointerdown', down);
 			c.removeEventListener('pointerup', up);
+			c.removeEventListener('pointercancel', up);
+			c.removeEventListener('dblclick', double);
 			c.removeEventListener('wheel', wheel);
 			c.removeEventListener('keydown', keydown);
 			c.removeEventListener('keyup', keyup);
