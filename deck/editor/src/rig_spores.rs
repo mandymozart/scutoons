@@ -31,6 +31,7 @@ pub struct RigSpores {
     area: Option<Rect>,
     hits: Vec<(Rect, Hit)>,
     hand: WireDrag,
+    left_pressed: bool,
     last_press: Option<(Hit, std::time::Instant)>,
     pending: Option<Gesture>,
     pub body_target: Option<(String, String, String)>,
@@ -199,6 +200,7 @@ impl RigSpores {
 
     pub fn press(&mut self, cursor: (f32, f32), shift: bool, alt: bool, edit: bool) -> bool {
         if !self.at(cursor) { return false; }
+        self.left_pressed = true;
         if let Some((_, action)) = self.face_hits.iter().rev().find(|(rect, _)| rect.has(cursor.0, cursor.1)) {
             if edit { self.choose_face(action.clone()); }
             return true;
@@ -246,7 +248,7 @@ impl RigSpores {
     }
 
     pub fn pointer(&mut self, cursor: (f32, f32)) -> bool {
-        if !self.at(cursor) && self.hand.hand().is_none() { return false; }
+        if !self.left_pressed { return false; }
         let (_, gesture) = self.state.handle(Event::Drag { at: cursor });
         if let Some(gesture @ Gesture::Set { .. }) = gesture { self.pending = Some(gesture); }
         true
@@ -270,6 +272,10 @@ impl RigSpores {
         }
         self.state.handle(Event::Wheel { at: cursor, delta, fingers, pinch });
         true
+    }
+
+    pub fn take_release(&mut self, left: bool) -> bool {
+        left && std::mem::take(&mut self.left_pressed)
     }
 
     pub fn release(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool) -> (bool, Option<Result<Bundle, String>>) {
@@ -318,4 +324,22 @@ fn authored_face(spore: &protocol::spore_network::Spore) -> AuthoredFaces {
         item: item.id.clone(), port: true, control: weave::default_control(item), anchor: None,
     }).collect();
     AuthoredFaces { spore: rows.clone(), inspector: rows, body: Vec::new() }
+}
+
+#[cfg(test)]
+mod pointer_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_left_press_in_spores_owns_its_release() {
+        let mut panel = RigSpores { area: Some(Rect { x: 0., y: 0., w: 100., h: 100. }), ..Default::default() };
+        assert!(!panel.press((120., 30.), false, false, true));
+        assert!(!panel.pointer((20., 30.)));
+        assert!(!panel.take_release(true));
+        assert!(panel.press((20., 30.), false, false, true));
+        assert!(!panel.take_release(false));
+        assert!(panel.pointer((120., 30.)));
+        assert!(panel.take_release(true));
+        assert!(!panel.take_release(true));
+    }
 }

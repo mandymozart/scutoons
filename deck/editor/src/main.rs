@@ -4328,17 +4328,19 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: button @ (MouseButton::Middle | MouseButton::Right), .. } => self.press_view(button),
-            WindowEvent::MouseInput { state: ElementState::Released, .. } => {
+            WindowEvent::MouseInput { state: ElementState::Released, button, .. } => {
+                if self.rig_spores.take_release(button == MouseButton::Left) {
+                    let (_, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
+                    if let Some(change) = change {
+                        self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
+                    }
+                    return;
+                }
                 if let Some(w) = self.window.clone() {
                     if self.frame.release(&w, el, self.cursor) {
                         return;
                     }
                 }
-                let (took, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
-                if let Some(change) = change {
-                    self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
-                }
-                if took { return; }
                 self.show.release();
                 self.module.release();
                 self.media_release();
