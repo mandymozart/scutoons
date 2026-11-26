@@ -30,7 +30,7 @@
 
 	function controls(item: Spores.InterfaceItem) {
 		const choices: ('scrub' | 'toggle' | 'knob')[] = item.signal === 'control' && item.dir === 'in' ? ['scrub', 'toggle', 'knob'] : [];
-		return [{ value: '', label: m['shell.spores_none']() }, ...choices.map((choice) => ({ value: choice, label: m[`shell.spores_${choice}`]() }))];
+		return [{ value: '', label: m['shell.spore_face_none']() }, ...choices.map((choice) => ({ value: choice, label: m[`shell.spores_${choice}`]() }))];
 	}
 </script>
 
