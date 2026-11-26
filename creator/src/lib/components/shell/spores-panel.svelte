@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { Button } from '@scutoons/ui/editor';
 	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { dispatchSporeGesture } from '$lib/spores/dispatch.ts';
@@ -20,6 +21,7 @@
 
 	const weave = $derived(sporeScope.offer?.weave() ?? null);
 	let selected = $state('');
+	let faceOpen = $state(false);
 	const spore = $derived(weave?.spores.find((node) => node.id === selected));
 
 	function ongesture(gesture: SporeGesture) {
@@ -30,7 +32,10 @@
 		if (!host || !canvas) return;
 		const v = new SporesView(host, canvas, ongesture, '/live/', (ids) => {
 			const next = ids[0] ?? '';
-			if (next !== selected) selected = next;
+			if (next !== selected) {
+				selected = next;
+				faceOpen = false;
+			}
 		});
 		view = v;
 		v.theme(shell.settings.theme !== 'day');
@@ -57,7 +62,10 @@
 			</ul>
 		{/if}
 		{#if spore?.interface && sporeScope.offer?.editFace}
-			<div class="face-tools" inert={sporeScope.offer?.busy}><SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} /></div>
+			<div class="face-tools" class:expanded={faceOpen} inert={sporeScope.offer?.busy}>
+				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{getLocale() === 'de' ? 'Sporenfläche' : 'Spore face'}</Button>
+				{#if faceOpen}<SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} />{/if}
+			</div>
 		{/if}
 		{#if sporeScope.offer?.busy}<p class="sc-empty" role="status">{getLocale() === 'de' ? 'Wird gespeichert …' : 'Saving …'}</p>{/if}
 		{#if failed}
@@ -73,9 +81,12 @@
 		position: absolute;
 		right: 0.5rem;
 		bottom: 0.5rem;
-		width: min(28rem, calc(100% - 1rem));
+
 		background: var(--tool-panel);
 		text-shadow: var(--tool-halo);
+	}
+	.face-tools.expanded {
+		width: min(28rem, calc(100% - 1rem));
 	}
 	.spores-frame {
 		box-sizing: border-box;
