@@ -17,7 +17,7 @@ use deck_spores::{paint::faded, view, Hit, State};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
 use deck_spores::weave::Drawn;
 use protocol::spore_network::{Canvas, Weave};
-use deck_spores::hand::{Hand, WireIntent};
+use deck_spores::hand::{Hand, WireDrag, WireIntent};
 use std::collections::HashMap;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -61,7 +61,7 @@ pub struct Spores {
     scale: f32,
     state: State,
     weave: Option<Drawn>,
-    hand: Option<Hand>,
+    hand: WireDrag,
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
     gestures: Vec<serde_json::Value>,
@@ -137,7 +137,7 @@ impl Spores {
             scale: 1.0,
             state: State::default(),
             weave: None,
-            hand: None,
+            hand: WireDrag::default(),
             hits: Vec::new(),
             cursor: (0.0, 0.0),
             gestures: Vec::new(),
@@ -208,7 +208,7 @@ impl Spores {
             self.state.selected.clear();
             self.state.focus = None;
         }
-        self.hand = None;
+        self.hand.cancel();
         self.weave = Some(drawn);
         Ok(())
     }
@@ -235,7 +235,7 @@ impl Spores {
                 .filter(|(_, distance)| *distance < 5.0)
                 .min_by(|a, b| a.1.total_cmp(&b.1));
             if let Some(hand) = near.and_then(|(thread, _)| Hand::lift(&self.state.graph, thread)) {
-                self.hand = Some(hand);
+                self.hand.start(Some(hand), self.cursor);
                 return;
             }
         }
@@ -256,9 +256,8 @@ impl Spores {
     pub fn pointer_up(&mut self, x: f32, y: f32) {
         self.cursor = (x, y);
         self.handle(Event::Release);
-        let Some(hand) = self.hand.take() else { return };
         let target = self.state.pins.iter().rev().find(|(_, rect)| rect.has(x, y)).map(|(pin, _)| *pin);
-        let Some(drop) = hand.release(&self.state.graph, target) else { return };
+        let Some(drop) = self.hand.finish(&self.state.graph, target, self.cursor) else { return };
         let Some(drawn) = &self.weave else { return };
         let Some(intent) = drop.intent(drawn, &self.state.opened_ports) else { return };
         let gesture = match intent {
@@ -270,7 +269,7 @@ impl Spores {
     }
 
     pub fn pointer_cancel(&mut self) {
-        self.hand = None;
+        self.hand.cancel();
         self.handle(Event::Release);
     }
 
@@ -297,7 +296,7 @@ impl Spores {
             "g" | "G" if ctrl => Key::Group,
             _ => return false,
         };
-        if matches!(key, Key::Escape) && self.hand.take().is_some() {
+        if matches!(key, Key::Escape) && self.hand.cancel() {
             self.handle(Event::Release);
             return true;
         }
@@ -323,7 +322,7 @@ impl Spores {
         }
         if let Some(g) = g {
             if let Gesture::TakePin(pin) = g {
-                self.hand = Hand::take(&self.state.graph, pin);
+                self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
             }
             self.gestures.push(gesture_json(&g));
         }
@@ -350,9 +349,9 @@ impl Spores {
         let weave = self.weave.as_ref().map(|drawn| &drawn.weave);
         let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
-        let lent = view::Lent { weave, german: self.german, flow: Some(secs as f32), lifted: self.hand.and_then(|hand| hand.lifted), marked: &[], editing: &none };
+        let lent = view::Lent { weave, german: self.german, flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
-        if let Some(hand) = self.hand {
+        if let Some(hand) = self.hand.hand() {
             let zoom = laid.cam.view.zoom;
             let ink = t.color.signals.of(hand.signal);
             let radius = t.size.rem(0.32) * zoom;

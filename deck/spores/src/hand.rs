@@ -44,6 +44,34 @@ impl Drop {
     }
 }
 
+/// Pointer lifecycle shared by hosts. Releasing a click or cancelling never writes a cable.
+#[derive(Default)]
+pub struct WireDrag {
+    held: Option<(Hand, (f32, f32))>,
+}
+
+impl WireDrag {
+    pub fn start(&mut self, hand: Option<Hand>, at: (f32, f32)) {
+        self.held = hand.map(|hand| (hand, at));
+    }
+
+    pub fn hand(&self) -> Option<Hand> {
+        self.held.map(|(hand, _)| hand)
+    }
+
+    pub fn cancel(&mut self) -> bool {
+        self.held.take().is_some()
+    }
+
+    pub fn finish(&mut self, graph: &Graph, pin: Option<Pin>, at: (f32, f32)) -> Option<Drop> {
+        let (hand, from) = self.held.take()?;
+        if (at.0 - from.0).hypot(at.1 - from.1) < crate::pick::DRAG {
+            return None;
+        }
+        hand.release(graph, pin)
+    }
+}
+
 impl Hand {
     pub fn take(graph: &Graph, pin: Pin) -> Option<Self> {
         let (from, lifted) = if pin.1 {

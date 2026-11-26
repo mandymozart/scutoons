@@ -40,3 +40,65 @@ pub fn answer(input: &[u8]) -> Result<String, String> {
         "picture": format!("{hash:016x}"),
     }).to_string())
 }
+
+#[cfg(test)]
+mod rig_tests {
+    use deck_space::rig::{Bundle, weave::rig_weave};
+    use deck_spores::hand::{Hand, WireDrag, WireIntent};
+    use deck_spores::weave::{Drawn, graph};
+    use std::collections::HashSet;
+
+    fn project(bundle: &Bundle) -> Drawn {
+        graph(&rig_weave(&bundle.play(None, None).unwrap().wire_view("drone").unwrap()))
+    }
+
+    fn pin(drawn: &Drawn, name: &str, out: bool, port: &str) -> (usize, bool, usize) {
+        let (index, node) = drawn.graph.nodes.iter().enumerate().find(|(_, node)| node.id == name).unwrap();
+        let ports = if out { &node.outs } else { &node.ins };
+        (index, out, ports.iter().position(|pin| pin.label == port).unwrap())
+    }
+
+    fn apply(bundle: &Bundle, drawn: &Drawn, intent: WireIntent) -> Bundle {
+        let thread = |id: &str| drawn.weave.threads.iter().find(|thread| thread.id == id).unwrap();
+        match intent {
+            WireIntent::Connect { from, to } => bundle.connect_spore_wire("drone", &from, &to),
+            WireIntent::Cut { thread: id } => bundle.cut_spore_wire("drone", thread(&id)),
+            WireIntent::Reconnect { thread: id, to } => bundle.reconnect_spore_wire("drone", thread(&id), &to),
+        }.unwrap()
+    }
+
+    #[test]
+    fn the_spores_hand_edits_the_rig_and_reprojects_without_losing_an_adjacent_cable() {
+        let bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        let initial = project(&bundle);
+        let opened = HashSet::new();
+        let mut drag = WireDrag::default();
+        let start = (0.0, 0.0);
+        let finish = (32.0, 0.0);
+        drag.start(Hand::take(&initial.graph, pin(&initial, "fifth", true, "out")), start);
+        let add = drag.finish(&initial.graph, Some(pin(&initial, "mix", false, "in1")), finish)
+            .unwrap().intent(&initial, &opened).unwrap();
+        let with_two = apply(&bundle, &initial, add);
+        let drawn = project(&with_two);
+        let inlet = pin(&drawn, "mix", false, "in1");
+        let into: Vec<_> = drawn.graph.links.iter().enumerate()
+            .filter(|(_, link)| link.to == (inlet.0, inlet.2)).map(|(index, _)| index).collect();
+        assert_eq!(into.len(), 2);
+
+        drag.start(Hand::lift(&drawn.graph, into[1]), start);
+        assert!(drag.cancel());
+        assert!(drag.finish(&drawn.graph, None, finish).is_none());
+
+        drag.start(Hand::lift(&drawn.graph, into[1]), start);
+        let cut = drag.finish(&drawn.graph, None, finish).unwrap().intent(&drawn, &opened).unwrap();
+        assert_eq!(apply(&with_two, &drawn, cut), bundle);
+
+        drag.start(Hand::lift(&drawn.graph, into[1]), start);
+        let move_to = pin(&drawn, "mix", false, "in3");
+        let reconnect = drag.finish(&drawn.graph, Some(move_to), finish).unwrap().intent(&drawn, &opened).unwrap();
+        let moved = project(&apply(&with_two, &drawn, reconnect));
+        assert!(moved.weave.threads.iter().any(|edge| edge.from.spore == "drone" && edge.to.port == "in1"));
+        assert!(moved.weave.threads.iter().any(|edge| edge.from.spore == "fifth" && edge.to.port == "in3"));
+        assert!(!moved.weave.threads.iter().any(|edge| edge.from.spore == "fifth" && edge.to.port == "in1"));
+    }
+}
