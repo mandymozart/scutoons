@@ -127,6 +127,26 @@ fn every_scenario_reports_the_same_native_and_in_wasm32_with_and_without_simd128
     }
 }
 
+#[test]
+fn the_spores_widget_paints_and_hits_the_same_in_native_and_both_wasm_builds() {
+    let vectors: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../server/schema/api/spore-network.vectors.json"
+    )).unwrap();
+    let rig = vectors["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap();
+    let input = serde_json::to_vec(rig).unwrap();
+    let native = deck_headless::spores::answer(&input).expect("native widget");
+    let report: serde_json::Value = serde_json::from_str(&native).unwrap();
+    assert_eq!(report["levels"], 2);
+    assert_eq!(report["borders"], 2);
+    assert!(report["hits"].as_array().unwrap().iter().any(|hit| {
+        hit[0].as_str().is_some_and(|name| name.contains("Knob"))
+    }));
+    for (simd, module, ..) in modules() {
+        let wasm = run_wasm(module, engine(), "hl_spores", &input);
+        assert_eq!(wasm, native, "Spores widget (simd128={simd})");
+    }
+}
+
 /// `hl_bones`' answer: a matrix per line
 fn matrices(answer: &str) -> Vec<[f32; 16]> {
     answer

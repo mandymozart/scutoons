@@ -31,6 +31,8 @@ deck-ui = { path = "../ui" }
 deck-show = { path = "../show" }
 # #734: the MIDI adapter and its recorded form (the `midi_notes` step)
 deck-events = { path = "../events" }
+deck-kit = { path = "../kit" }
+deck-spores = { path = "../spores" }
 protocol = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
