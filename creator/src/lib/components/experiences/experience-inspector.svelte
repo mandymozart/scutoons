@@ -2,15 +2,46 @@
 	import { ScrubNumber, Section, Toggle } from '@scutoons/ui/editor';
 	import { inspection, type Field, type NodeRef } from '$lib/editor/xr-nodes.ts';
 	import { m } from '$lib/paraglide/messages.js';
+	import type { Spores } from '@scutoons/api';
+	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
 
 	/**
 	 * The Inspector tab: what is selected on the stage or in the Tree, as the experience stores it – a node's name,
 	 * placement, light and each component's parameters as fields (a change shows on the stage at once and is saved a
 	 * moment later); its files, and a target with its entry, read only so far (parts are added with the Tree's footer).
 	 */
-	let { configuration, selected, onedit }: { configuration: unknown; selected: NodeRef | null; onedit: (at: (string | number)[], value: string | number | boolean) => void } = $props();
+	let { configuration, selected, onedit, faceSpore = null, onface }: {
+		configuration: unknown; selected: NodeRef | null; onedit: (at: (string | number)[], value: string | number | boolean) => void;
+		faceSpore?: Spores.Spore | null; onface?: (face: Spores.Faces | null) => void;
+	} = $props();
 
 	const shown = $derived(inspection(configuration, selected));
+	type FaceField = Field & { faceControl?: Spores.Control; faceMin?: number; faceMax?: number; facePort?: boolean };
+	const groups = $derived.by<{ label: string; fields: FaceField[] }[]>(() => {
+		if (!shown || !faceSpore?.faces) return shown?.groups ?? [];
+		const face = faceSpore.faces.inspector;
+		const fields = new Map<string, Field>();
+		for (const group of shown.groups) {
+			for (const field of group.fields) {
+				const name = field.at.at(-1);
+				if (field.at[0] === 'assets' && !fields.has('src')) fields.set('src', field);
+				if (typeof name === 'string' && field.at[0] === 'components') fields.set(`p:${group.label}.${name}`, field);
+				if (typeof name === 'string' && (field.at[0] === 'light' || field.at[0] === 'params')) fields.set(`p:${name}`, field);
+			}
+		}
+		return [...shown.groups.filter((group) => group.label === 'node'), {
+			label: faceSpore.label,
+			fields: face.flatMap((entry) => {
+				const field = fields.get(entry.item);
+				const item = faceSpore?.interface?.items.find((item) => item.id === entry.item);
+				if (!item) return [];
+				const row: FaceField = field
+					? { ...field, kind: entry.control ? field.kind : 'readonly' }
+					: { at: ['interface', entry.item], kind: 'readonly', label: item.label, value: item.value ?? item.default ?? '' };
+				return [{ ...row, faceControl: entry.control, faceMin: item.min, faceMax: item.max, facePort: entry.port }];
+			})
+		}];
+	});
 	const step = (f: Field) => (f.at[0] === 'place' ? 1 : f.at.includes('scale') ? 0.01 : f.at.includes('rotation') ? 1 : f.at.includes('position') ? 0.001 : undefined);
 </script>
 
@@ -19,13 +50,17 @@
 		<p class="sc-empty">{m['creator.experiences_inspector_none']()}</p>
 	{:else}
 		<p class="head"><span class="title">{shown.title}</span> <span class="muted">{shown.kind}</span></p>
-		{#each shown.groups as g, i (`${i}-${g.label}`)}
+		{#each groups as g, i (`${i}-${g.label}`)}
 			<Section id="xr-inspector-{g.label}" label={g.label} open>
 				<div class="rows">
 					{#each g.fields as f (f.at.join('.'))}
 						{@const id = `xr-${f.at.join('-')}`}
-						<label class="label" for={id}>{f.label}</label>
-						{#if f.kind === 'number'}
+						<label class="label" for={id}>{f.label}{#if f.facePort}<span class="muted"> ◦</span>{/if}</label>
+						{#if f.kind === 'number' && f.faceControl === 'toggle'}
+							{@const min = f.faceMin ?? 0}
+							{@const max = f.faceMax ?? 1}
+							<Toggle {id} label={f.label} on={Number(f.value) >= (min + max) * 0.5} onchange={(on) => onedit(f.at, on ? max : min)} />
+						{:else if f.kind === 'number'}
 							<ScrubNumber {id} value={f.value as number} label={f.label} step={step(f)} onchange={(v) => v !== undefined && onedit(f.at, v)} testid="xr-field-{f.at.join('.')}" />
 						{:else if f.kind === 'text'}
 							<input {id} type="text" value={f.value} onchange={(e) => onedit(f.at, e.currentTarget.value)} data-testid="xr-field-{f.at.join('.')}" />
@@ -40,6 +75,7 @@
 				</div>
 			</Section>
 		{/each}
+		{#if faceSpore?.interface?.items.length && onface}<SporeFaceEditor spore={faceSpore} onedit={onface} inspectorOnly />{/if}
 	{/if}
 </div>
 

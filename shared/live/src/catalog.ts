@@ -23,6 +23,13 @@ export type Attached = {
 	spot: string;
 };
 
+/** The face the author chose for one spore. An absent entry uses the Interface. */
+export type AuthoredFaces = {
+	body: FaceEntrySchema[];
+	inspector: FaceEntrySchema[];
+	spore: FaceEntrySchema[];
+};
+
 /** One of a colour, an image or a video. */
 export type Background = {
 	/** `#rgb` or `#rrggbb` */
@@ -39,6 +46,16 @@ export type Body = {
 	height?: number | null;
 	/** the model: a `.glb` by its CDN path from the root (`characters/takeyari-drum/takeyari-drum-regular.glb`) */
 	model: string;
+	/** An authored control sits on a triangle of this body, in barycentric coordinates. */
+	pores?: BodyPore[];
+};
+
+export type BodyPore = {
+	context: string;
+	item: string;
+	spore: string;
+	triangle: number;
+	weights: number[];
 };
 
 export type Bundle = {
@@ -139,12 +156,25 @@ export type Expose = {
 	range?: number[] | null;
 };
 
+export type FaceEntrySchema = {
+	anchor?: string | null;
+	control?: string | null;
+	item: string;
+	port: boolean;
+};
+
 /** a module's one factory preset (ABI-V2 §2); every other preset is a DB document (deck-space's rig `Preset`) */
 export type FactoryPreset = {
 	doc?: string;
 	name: string;
 	/** parameter name → value; a parameter not named keeps its default */
 	values?: { [key: string]: number };
+};
+
+export type GroupItem = {
+	id: string;
+	item: string;
+	member: string;
 };
 
 /** The hardware a preset is for: everything it names must hold for a device, and it names at least one thing. */
@@ -304,6 +334,9 @@ export type Rig = {
 	rights?: Rights;
 	/** sends and modulation between tracks, and to the being's look (`being:hue`) – everything is audiovisual */
 	route?: Route[];
+	/** Faces chosen on this rig's canvas, keyed by the spore's stable rig-relative identity. */
+	spore_faces?: { [key: string]: AuthoredFaces };
+	spore_groups?: SporeGroup[];
 	/** the two corner sticks of the phone deck, `[[x, y], [x, y]]` (left, right) as addresses of its knobs (`<track>:<node>.<port>`, a code rig's `policy:<param>`; "" = none); none = the first four knobs (#191, #432) */
 	sticks?: string[][] | null;
 	/** whose rig: `character.<id>` (`character.<id>.<persona>` for a persona's own) or `item.<id>` – KANON's subjects */
@@ -350,6 +383,15 @@ export type Scope = "graph" | "internal" | "planned";
 export type Section = {
 	area: string;
 	page: string;
+};
+
+/** An authored group belongs to this rig's canvas at one level. */
+export type SporeGroup = {
+	context: string;
+	id: string;
+	interface: GroupItem[];
+	label: string;
+	members: string[];
 };
 
 /** One track: an instrument, its default preset, its mixer strip. */

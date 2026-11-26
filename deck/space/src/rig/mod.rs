@@ -47,6 +47,8 @@ pub mod rig_preset;
 pub mod template;
 pub mod validate;
 pub mod weave;
+pub mod spore_face;
+pub mod spore_group;
 pub mod wiring;
 
 pub use bundle::{Bundle, Diff, Knob, Played, PresetChoice, Stream};
@@ -163,6 +165,11 @@ pub struct Rig {
     /// the rigs carried at spots of its body (body.rs), each a body part of its own
     #[serde(default, rename = "attach", skip_serializing_if = "Vec::is_empty")]
     pub attached: Vec<body::Attached>,
+    /// Faces chosen on this rig's canvas, keyed by the spore's stable rig-relative identity.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spore_faces: BTreeMap<String, spore_face::AuthoredFaces>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spore_groups: Vec<spore_group::SporeGroup>,
 }
 
 /// One track: an instrument, its default preset, its mixer strip.

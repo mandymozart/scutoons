@@ -81,12 +81,17 @@ impl<D: Devices> Hub<D> {
 
     /// wait up to `wait` for bytes, then feed everything queued; how many messages
     pub fn pump(&mut self, wait: Duration, send: &mut impl FnMut(Event)) -> usize {
+        self.pump_raw(wait, send, &mut |_| {})
+    }
+
+    fn pump_raw(&mut self, wait: Duration, send: &mut impl FnMut(Event), raw: &mut impl FnMut(Msg)) -> usize {
         let first = match self.rx.recv_timeout(wait) {
             Ok(m) => m,
             Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => return 0,
         };
         let mut n = 0;
         for m in std::iter::once(first).chain(std::iter::from_fn(|| self.rx.try_recv().ok())) {
+            raw(m);
             self.inputs.feed(m.port, &m.bytes[..usize::from(m.len)], Time::Now, &mut self.out);
             n += 1;
         }
@@ -116,7 +121,7 @@ impl Drop for Thread {
 }
 
 /// The hub on its own thread, its events into `inlet`.
-pub fn spawn<D: Devices>(devices: D, names: Names, inlet: Inlet) -> std::io::Result<Thread> {
+pub fn spawn<D: Devices>(devices: D, names: Names, inlet: Inlet, hardware: SyncSender<[u8; 3]>) -> std::io::Result<Thread> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
     let handle = std::thread::Builder::new().name("midi-in".into()).spawn(move || {
@@ -130,7 +135,11 @@ pub fn spawn<D: Devices>(devices: D, names: Names, inlet: Inlet) -> std::io::Res
         }
         let mut listed = Instant::now();
         while !flag.load(Ordering::Relaxed) {
-            hub.pump(Duration::from_millis(100), &mut send);
+            hub.pump_raw(Duration::from_millis(100), &mut send, &mut |msg| {
+                if msg.len == 3 && matches!(msg.bytes[0] & 0xf0, 0xb0 | 0xe0) {
+                    let _ = hardware.try_send(msg.bytes);
+                }
+            });
             if listed.elapsed() >= RESCAN {
                 hub.scan(&mut send);
                 listed = Instant::now();

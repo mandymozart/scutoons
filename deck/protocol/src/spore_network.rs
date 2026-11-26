@@ -275,6 +275,8 @@ pub struct InterfaceItem {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub default: Option<f64>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub value: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub unit: Option<String>,
 	pub accepts: InterfaceAccepts,
 }

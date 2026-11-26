@@ -344,6 +344,8 @@ struct Show {
     /// #236: the hosts' sequencer and dispatcher threads (a scene with a `walk` / `events` node), their drop counters
     #[cfg(feature = "events")]
     events: Option<audio::dispatch::Running>,
+    #[cfg(all(feature = "events", feature = "midi"))]
+    hardware: deck_space::controls::Controls,
     /// the scene's space node (#188): the camera, the being, the pointer; #322: the rig it plays (the core replays it on the mood)
     space: Option<render::Space>,
     rig: Option<deck_native::rig::Player>,
@@ -609,10 +611,29 @@ impl Show {
         };
         let tempo = tempo::Tempo::new(tempo_cfg, shared, rate);
         // #211: the scene's [outputs] – a wrong table or a missing device never stops the scene: the HUD says why
+        #[cfg(any(feature = "outputs", all(feature = "events", feature = "midi")))]
+        let environment_path = deck_native::stage_environment::StageEnvironment::path();
+        #[cfg(any(feature = "outputs", all(feature = "events", feature = "midi")))]
+        let environment = deck_native::stage_environment::StageEnvironment::read(&environment_path).unwrap_or_else(|error| {
+            tracing::warn!("stage environment: {error:#}");
+            Default::default()
+        });
+        #[cfg(all(feature = "events", feature = "midi"))]
+        let hardware = {
+            let paths: Vec<_> = graph.nodes.iter().flat_map(|node| node.kind.inputs().iter()
+                .filter(|port| port.ty == graph::PortType::Control).map(move |port| format!("{}.{}", node.id, port.name))).collect();
+            let mut controls = deck_space::controls::Controls::new(&paths);
+            if let Some(venue) = environment.venue() { controls.load_text(&venue.midi); }
+            controls
+        };
         #[cfg(feature = "outputs")]
-        let (outputs, outputs_note) = match &scene.outputs {
+        let venue_outputs = environment.venue().and_then(|venue| venue.outputs.as_ref());
+        #[cfg(feature = "outputs")]
+        let (outputs, outputs_note) = match venue_outputs.or(scene.outputs.as_ref()) {
             Some(table) => {
-                let dir = args.scene.as_deref().filter(|p| p.exists()).and_then(|p| p.parent());
+                let dir = if venue_outputs.is_some() { environment_path.parent() } else {
+                    args.scene.as_deref().filter(|p| p.exists()).and_then(|p| p.parent())
+                };
                 let switch = deck_native::outputs::Switch { transition: scene.stage.transition, secs: scene.stage.transition_secs };
                 match deck_native::outputs::Outputs::start_after(table, dir, &graph, tempo.shared(), prev, switch) {
                     Ok(o) => (o, None),
@@ -654,6 +675,8 @@ impl Show {
             glitch_log,
             #[cfg(feature = "events")]
             events,
+            #[cfg(all(feature = "events", feature = "midi"))]
+            hardware,
             space,
             rig: deck_native::rig::Player::of(args.scene.as_deref(), scene),
             #[cfg(feature = "live")]
@@ -1170,6 +1193,18 @@ impl App {
         let beat = self.show.tempo.frame(&self.moment);
         #[cfg(all(feature = "live", feature = "space"))]
         self.show.show_link.after(&mut self.show.tempo);
+        #[cfg(all(feature = "events", feature = "midi"))]
+        if let Some(events) = &self.show.events {
+            for bytes in events.hardware_midi() {
+                if let deck_space::controls::Midi::Set(path, normalized) = self.show.hardware.midi(&bytes) {
+                    let (node, port) = deck_space::rig::address::node_port(path);
+                    if let Some(kind) = self.show.graph.nodes.iter().find(|entry| entry.id == node).map(|entry| entry.kind) {
+                        let value = deck_space::params::spec(kind, port).value(normalized);
+                        self.show.controls.set_path(&self.show.graph, path, value);
+                    }
+                }
+            }
+        }
         self.show.controls.update(dt, self.lead(), &beat);
         #[cfg(feature = "outputs")]
         self.dying.take_if(|(_, until)| Instant::now() >= *until);

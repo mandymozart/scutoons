@@ -8,7 +8,8 @@
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
 	import { experienceFacts, experienceHref, experienceKey, experienceOutline, pluginRows, titleIn } from '$lib/editor/experiences.ts';
 	import { entityOf, entitySlot, experienceFiles, nodeDocPath, targetDocPath, targetPlace, targetsSharing, type NodeRef, type PartAction, type XrFile } from '$lib/editor/xr-nodes.ts';
-	import { editXrWire, projectXr } from '@scutoons/xr-engine/network';
+	import { editXrInspectorFace, editXrWire, projectXr, xrInspectorSpore } from '@scutoons/xr-engine/network';
+	import type { Spores } from '@scutoons/api';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import {
 		xrAddNode,
@@ -81,6 +82,12 @@
 	});
 
 	const content = $derived(doc && !doc.loading ? (doc.data[NEUTRAL_LOCALE] ?? null) : null);
+	function onface(face: Spores.Faces | null) {
+		if (!doc || !content || !id || !scene || !selected?.path) return;
+		const result = editXrInspectorFace({ ...($state.snapshot(content) as object), id }, scene, selected.target, selected.path, face);
+		if (result.ok) doc.set(['configuration'], result.configuration);
+		else problems = [result.reason];
+	}
 	const unknown = $derived(!!doc && !doc.loading && !doc.error && doc.source[NEUTRAL_LOCALE] === 'missing');
 
 	/** a new poster: its title asked, its first draft saved, then it opens */
@@ -100,6 +107,9 @@
 	const facts = $derived(content && id ? experienceFacts(content, id) : null);
 	const scenes = $derived(experienceOutline((content as { configuration?: unknown } | null)?.configuration).scenes);
 	const scene = $derived(scenes.find((s) => s.id === picked)?.id ?? scenes[0]?.id ?? '');
+	const faceSpore = $derived(content && id && scene && selected?.path
+		? xrInspectorSpore({ ...($state.snapshot(content) as object), id }, scene, selected.target, selected.path)
+		: null);
 	const configuration = $derived((content as { configuration?: unknown } | null)?.configuration);
 	const plugins = $derived(pluginRows((content as { plugins?: unknown } | null)?.plugins));
 	const base = $derived(doc?.base[NEUTRAL_LOCALE] ?? null);
@@ -284,7 +294,7 @@
 		sporeScope.set({
 			address, weave, enter: navigate, level: navigate,
 			apply: (edit) => {
-				if (!doc || !content || edit.kind === 'set' || edit.kind === 'fire') return;
+				if (!doc || !content || edit.kind === 'set' || edit.kind === 'fire' || edit.kind === 'group') return;
 				const current = weave();
 				if (!current) return;
 				const result = editXrWire({ ...($state.snapshot(content) as object), id }, current.context, edit);
@@ -312,7 +322,7 @@
 {/snippet}
 
 {#snippet inspector()}
-	<ExperienceInspector {configuration} {selected} {onedit} />
+	<ExperienceInspector {configuration} {selected} {onedit} {faceSpore} {onface} />
 {/snippet}
 
 {#snippet meta()}

@@ -161,6 +161,8 @@ pub struct View {
     pub stubs: Vec<Stub>,
     #[serde(skip)]
     pub(super) authored_homes: Vec<Option<protocol::spore_network::Home>>,
+    #[serde(skip)]
+    pub(super) authored_faces: std::collections::BTreeMap<String, super::spore_face::AuthoredFaces>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -187,6 +189,8 @@ pub struct ViewLink {
     pub input: String,
     #[serde(rename = "type")]
     pub ty: &'static str,
+    #[serde(skip)]
+    pub channels: Option<u8>,
     pub scale: f32,
     pub offset: f32,
     /// the slot whose value flows on it (`WireLink::value`)
@@ -306,7 +310,7 @@ impl Played {
                 None
             }
         };
-        let mut view = View { context: context.trim().to_string(), levels: vec!["rig".to_string()], nodes: Vec::new(), links: Vec::new(), stubs: Vec::new(), authored_homes: self.authored_homes.clone() };
+        let mut view = View { context: context.trim().to_string(), levels: vec!["rig".to_string()], nodes: Vec::new(), links: Vec::new(), stubs: Vec::new(), authored_homes: self.authored_homes.clone(), authored_faces: self.authored_faces.clone() };
         match &level {
             Level::Rig => {
                 // the boxes: the tracks in their order, the policy, the being, a plain scene's own nodes
@@ -334,7 +338,7 @@ impl Played {
                             let (out, input) = (name(l.from, &l.out), name(l.to, &l.input));
                             port(&mut boxes[a].1.outputs, &out, l.ty);
                             port(&mut boxes[b].1.inputs, &input, l.ty);
-                            view.links.push(ViewLink { id: k, from: a, out, to: b, input, ty: l.ty, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro });
+                            view.links.push(ViewLink { id: k, from: a, out, to: b, input, ty: l.ty, channels: l.channels, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro });
                         }
                         (Some(a), None) => {
                             let out = name(l.from, &l.out);
@@ -371,7 +375,7 @@ impl Played {
                 for (k, l) in w.links.iter().enumerate() {
                     let (h, ro) = (home(k), readonly(l, &home(k)));
                     match (at(l.from), at(l.to)) {
-                        (Some(a), Some(b)) => view.links.push(ViewLink { id: k, from: a, out: l.out.clone(), to: b, input: l.input.clone(), ty: l.ty, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro }),
+                        (Some(a), Some(b)) => view.links.push(ViewLink { id: k, from: a, out: l.out.clone(), to: b, input: l.input.clone(), ty: l.ty, channels: l.channels, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro }),
                         (Some(a), None) => view.stubs.push(Stub { id: k, node: a, port: l.out.clone(), input: false, other: leaf(l.to, &l.input), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro }),
                         (None, Some(b)) => view.stubs.push(Stub { id: k, node: b, port: l.input.clone(), input: true, other: leaf(l.from, &l.out), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro }),
                         (None, None) => {}

@@ -7,7 +7,6 @@ use anyhow::{bail, Context, Result};
 use deck_native::audio::{self, backend};
 use deck_native::clock::{self, Moment};
 use deck_native::control::Controls;
-use deck_native::space::portrait::Portraits;
 use deck_native::space::Space;
 use deck_native::tempo::{self, Tempo};
 use deck_space::deck::Deck;
@@ -39,6 +38,7 @@ pub struct Knob {
 
 pub struct Stage {
     pub controls: Controls,
+    hardware: deck_space::controls::Controls,
     pub space: Space,
     gpu: Option<SpaceGpu>,
     texture: Option<(wgpu::Texture, wgpu::TextureView, (u32, u32))>,
@@ -242,6 +242,7 @@ impl Stage {
         self.path.clear();
         let same = self.scene.as_deref() == Some(id);
         self.take(ready, same)?;
+        self.space.set_editor_body(None);
         self.space.dop.scene = Some(format!("scene:{id}"));
         if !same {
             self.space.open_on_scene_camera();
@@ -422,7 +423,10 @@ impl Stage {
         }
         let cache = crate::cache_dir();
         // the rig editor's stage is empty ([rigs] 2026-11-08): no set around the being
-        let mut space = Space::with_gate(&graph, node, &scene.being, &cache.join("sets"), Portraits::local(&cache.join("portraits")), None);
+        let (portraits, gate, figures) = deck_native::space::figures::local(&cache.join("portraits"));
+        let mut space = Space::with_gate(&graph, node, &scene.being, &cache.join("sets"), portraits, gate);
+        space.figures = figures;
+        space.set_editor_body(bundle.rig.body.clone());
         let own_background = scene.stage.background.clone();
         space.set_background(own_background.clone());
         space.set_layers(&scene.stage.layers);
@@ -488,9 +492,18 @@ impl Stage {
         let summed: Vec<(usize, usize)> = inner.iter().filter(|s: &&Inner| s.before_gain).map(|s| s.from).collect();
         inner.retain(|s: &Inner| s.before_gain || !summed.contains(&s.from));
         let master = sum.as_deref().and_then(|s| slot(s, true)).map(|(n, p, _)| (n, p));
-        let node_ids = graph.nodes.iter().map(|n| n.id.clone()).collect();
-        let kinds = graph.nodes.iter().map(|n| n.kind).collect();
-        Stage { controls, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
+        let node_ids: Vec<_> = graph.nodes.iter().map(|n| n.id.clone()).collect();
+        let kinds: Vec<_> = graph.nodes.iter().map(|n| n.kind).collect();
+        let paths: Vec<_> = node_ids.iter().zip(&kinds).flat_map(|(node, kind)| {
+            kind.inputs().iter().filter(|port| port.ty == deck_space::graph::PortType::Control)
+                .map(move |port| format!("{node}.{}", port.name))
+        }).collect();
+        let mut hardware = deck_space::controls::Controls::new(&paths);
+        use deck_native::stage_environment::StageEnvironment;
+        if let Ok(environment) = StageEnvironment::read(&StageEnvironment::path()) {
+            if let Some(venue) = environment.venue() { hardware.load_text(&venue.midi); }
+        }
+        Stage { controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
     }
 
     /// A show went live or ended (#630): what plays here becomes a preview on the cue, or plays on its outlets again –
@@ -700,13 +713,36 @@ impl Stage {
 
     /// a MIDI message into the rig's MIDI world nodes (through the dispatcher, as the deck's MIDI adapter does)
     pub fn take_midi(&mut self, bytes: &[u8]) -> bool {
-        let (Some(m), Some(run)) = (self.midi.as_mut(), self._events.as_ref()) else { return false };
+        let mapped = self.take_hardware_midi(bytes);
+        let (Some(m), Some(run)) = (self.midi.as_mut(), self._events.as_ref()) else { return mapped };
         let mut out = Vec::new();
         let fed = m.feed(bytes, self.started.elapsed().as_secs_f64(), &mut out);
         for e in out {
             run.inlet.send(e);
         }
-        fed
+        fed || mapped
+    }
+
+    fn take_hardware_midi(&mut self, bytes: &[u8]) -> bool {
+        let deck_space::controls::Midi::Set(path, normalized) = self.hardware.midi(bytes) else { return false };
+        let path = path.to_string();
+        let Some((node, port, _, _)) = self.slot(&path) else { return false };
+        let kind = self.kinds[node];
+        let value = params::spec(kind, kind.inputs()[port].name).value(normalized);
+        self.set_slot(&path, value)
+    }
+
+    pub fn load_hardware_midi(&mut self, patch: &str) {
+        self.hardware.load_text(patch);
+        if patch.is_empty() { return; }
+        if let Some(handles) = &mut self.handles {
+            let update = if let Some(events) = &mut self._events {
+                events.enable_hardware_midi(handles.core_mut().events.names.clone())
+            } else {
+                handles.start_events().map(|events| self._events = events)
+            };
+            if let Err(error) = update { tracing::warn!("MIDI input: {error}"); }
+        }
     }
 
     /// A value from outside on a control input named by its compiled slot (`drone_osc.freq`), inside its range: it goes
@@ -858,6 +894,8 @@ impl Stage {
 
     /// the stage's texture view this frame, drawn at `size`: the clock, the controls, the being, the GPU
     pub fn frame(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, size: (u32, u32), dt: f32) -> (&wgpu::TextureView, bool) {
+        let messages: Vec<_> = self._events.iter().flat_map(|events| events.hardware_midi()).collect();
+        for bytes in messages { self.take_hardware_midi(&bytes); }
         let size = (size.0.max(1), size.1.max(1));
         let mut fresh = false;
         if self.texture.as_ref().is_none_or(|t| t.2 != size) {

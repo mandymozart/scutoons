@@ -231,7 +231,7 @@ fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, r
             Side::Out => node.outs.get(i),
         });
         let value = shown.control_value(&node.id, &row.item.id).or_else(|| pin.and_then(|p| p.value.as_deref()?.parse::<f64>().ok()))
-            .or(row.item.default).unwrap_or(0.0);
+            .or(row.item.value).or(row.item.default).unwrap_or(0.0);
         let (min, max) = (row.item.min.unwrap_or(0.0), row.item.max.unwrap_or(1.0));
         let fraction = if max > min { ((value - min) / (max - min)).clamp(0.0, 1.0) as f32 } else { 0.0 };
         let y = body.y + 2.0 * rem + (i as f32 + 0.2) * h;

@@ -172,6 +172,9 @@
 				"default": {
 					"type": "number"
 				},
+				"value": {
+					"type": "number"
+				},
 				"unit": {
 					"type": "string"
 				},

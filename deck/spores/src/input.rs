@@ -249,7 +249,10 @@ impl State {
         let id = &self.drawn.get(node)?.0;
         let spore = w.spores.iter().find(|spore| &spore.id == id)?;
         let item = spore.interface.as_ref()?.items.get(item)?;
-        if item.signal == Signal::Audio || !spore.faces.as_ref()?.spore.iter().any(|row| row.item == item.id && row.control == Some(action)) {
+        if item.signal == Signal::Audio || !spore.faces.as_ref().map_or_else(
+            || crate::weave::default_control(item) == Some(action),
+            |face| face.spore.iter().any(|row| row.item == item.id && row.control == Some(action)),
+        ) {
             return None;
         }
         if action == Control::Button {
@@ -260,7 +263,7 @@ impl State {
         let value = self.graph.nodes.get(node).zip(index).and_then(|(node, i)| {
             let pins = match item.dir { Direction::In => &node.ins, Direction::Out => &node.outs };
             pins.get(i)?.value.as_deref()?.parse::<f64>().ok()
-        }).or(item.default).unwrap_or(0.0);
+        }).or(item.value).or(item.default).unwrap_or(0.0);
         if action == Control::Toggle {
             let (min, max) = (item.min.unwrap_or(0.0), item.max.unwrap_or(1.0));
             if min > max { return None; }

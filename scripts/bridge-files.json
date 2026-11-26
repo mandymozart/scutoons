@@ -13,6 +13,7 @@
 		"creator/src/lib/components/sound/signal-strip.svelte": "ui: draws the signal strip's model",
 		"creator/src/lib/components/sound/sound-monitor.svelte": "ui: the Monitor view – the engine stage, the mood chip, the performance line",
 		"creator/src/lib/components/sound/sound-views.svelte": "ui: Sound design's views as the workspace host's tabs; keeps the deck's element while no view shows it",
+		"creator/src/lib/components/sound/rig-spores-offer.svelte": "adapter: shared Rust rig edits and versioned Creator drafts",
 		"creator/src/lib/components/sound/sound-workspace.svelte": "ui: the sound workspace (the module, its drafts, the code view)",
 		"creator/src/lib/components/storyboard/phone-pairing.svelte": "ui: the handheld camera's pairing panel – the QR, the link's state and the core's rung; hands hand-link.ts to the pairing (#469)",
 		"creator/src/lib/handheld/hand-link.ts": "adapter: the handheld camera's relay link (live-deck HandLink on the core's relay client) – the page's plain calls in, the core's envelopes out (#469)",

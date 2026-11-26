@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { dispatchSporeGesture } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 
 	/**
 	 * The Spores tab (#763): the front item's weave of the spore network, drawn by the Spores widget (deck-spores in
@@ -17,6 +19,8 @@
 	let failed = $state('');
 
 	const weave = $derived(sporeScope.offer?.weave() ?? null);
+	let selected = $state('');
+	const spore = $derived(weave?.spores.find((node) => node.id === selected));
 
 	function ongesture(gesture: SporeGesture) {
 		dispatchSporeGesture(sporeScope.offer, gesture);
@@ -24,7 +28,10 @@
 
 	onMount(() => {
 		if (!host || !canvas) return;
-		const v = new SporesView(host, canvas, ongesture);
+		const v = new SporesView(host, canvas, ongesture, '/live/', (ids) => {
+			const next = ids[0] ?? '';
+			if (next !== selected) selected = next;
+		});
 		view = v;
 		v.theme(shell.settings.theme !== 'day');
 		v.start().catch((e) => (failed = String(e)));
@@ -41,7 +48,7 @@
 
 <div class="spores-frame">
 	<div class="spores" bind:this={host} data-testid="spores">
-		<canvas bind:this={canvas} class:hidden={!weave} aria-describedby={weave?.problems.length ? 'spores-diagnostics' : undefined}></canvas>
+		<canvas bind:this={canvas} class:hidden={!weave} inert={sporeScope.offer?.busy} aria-busy={sporeScope.offer?.busy} aria-describedby={weave?.problems.length ? 'spores-diagnostics' : undefined}></canvas>
 		{#if weave?.problems.length}
 			<ul class="spores-diagnostics" id="spores-diagnostics" data-testid="spores-diagnostics">
 				{#each weave.problems as problem}
@@ -49,6 +56,10 @@
 				{/each}
 			</ul>
 		{/if}
+		{#if spore?.interface && sporeScope.offer?.editFace}
+			<div class="face-tools" inert={sporeScope.offer?.busy}><SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} /></div>
+		{/if}
+		{#if sporeScope.offer?.busy}<p class="sc-empty" role="status">{getLocale() === 'de' ? 'Wird gespeichert …' : 'Saving …'}</p>{/if}
 		{#if failed}
 			<p class="sc-empty">{m['shell.spores_failed']()}</p>
 		{:else if !weave}
@@ -58,6 +69,14 @@
 </div>
 
 <style>
+	.face-tools {
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.5rem;
+		width: min(28rem, calc(100% - 1rem));
+		background: var(--tool-panel);
+		text-shadow: var(--tool-halo);
+	}
 	.spores-frame {
 		box-sizing: border-box;
 		height: 100%;

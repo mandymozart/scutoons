@@ -62,6 +62,7 @@ pub struct Spores {
     state: State,
     weave: Option<Drawn>,
     hand: WireDrag,
+    control_edit: Option<Gesture>,
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
     gestures: Vec<serde_json::Value>,
@@ -138,6 +139,7 @@ impl Spores {
             state: State::default(),
             weave: None,
             hand: WireDrag::default(),
+            control_edit: None,
             hits: Vec::new(),
             cursor: (0.0, 0.0),
             gestures: Vec::new(),
@@ -209,6 +211,7 @@ impl Spores {
             self.state.focus = None;
         }
         self.hand.cancel();
+        self.control_edit = None;
         self.weave = Some(drawn);
         Ok(())
     }
@@ -256,6 +259,9 @@ impl Spores {
     pub fn pointer_up(&mut self, x: f32, y: f32) {
         self.cursor = (x, y);
         self.handle(Event::Release);
+        if let Some(edit) = self.control_edit.take() {
+            self.gestures.push(gesture_json(&edit));
+        }
         let target = self.state.pins.iter().rev().find(|(_, rect)| rect.has(x, y)).map(|(pin, _)| *pin);
         let Some(drop) = self.hand.finish(&self.state.graph, target, self.cursor) else { return };
         let Some(drawn) = &self.weave else { return };
@@ -270,6 +276,7 @@ impl Spores {
 
     pub fn pointer_cancel(&mut self) {
         self.hand.cancel();
+        self.control_edit = None;
         self.handle(Event::Release);
     }
 
@@ -296,7 +303,7 @@ impl Spores {
             "g" | "G" if ctrl => Key::Group,
             _ => return false,
         };
-        if matches!(key, Key::Escape) && self.hand.cancel() {
+        if matches!(key, Key::Escape) && (self.hand.cancel() | self.control_edit.take().is_some() | self.state.cancel_control_drag()) {
             self.handle(Event::Release);
             return true;
         }
@@ -312,6 +319,7 @@ impl Spores {
 
     fn handle(&mut self, e: Event) -> bool {
         let toggle_ports = matches!(e, Event::Press { hit: Hit::HiddenPorts(_), .. });
+        let drag = matches!(e, Event::Drag { .. });
         let (took, g) = self.state.handle_weave(e, self.weave.as_ref().map(|drawn| &drawn.weave));
         if toggle_ports {
             if let Some(drawn) = &mut self.weave {
@@ -321,6 +329,10 @@ impl Spores {
             }
         }
         if let Some(g) = g {
+            if drag && matches!(g, Gesture::Set { .. }) {
+                self.control_edit = Some(g);
+                return took;
+            }
             if let Gesture::TakePin(pin) = g {
                 self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
             }

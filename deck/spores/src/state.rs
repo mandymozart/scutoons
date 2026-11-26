@@ -110,6 +110,12 @@ pub struct State {
 }
 
 impl State {
+    pub fn cancel_control_drag(&mut self) -> bool {
+        self.control_drag.take().is_some()
+    }
+}
+
+impl State {
     pub fn frame(&mut self) {
         self.frame_on(self.bounds);
     }

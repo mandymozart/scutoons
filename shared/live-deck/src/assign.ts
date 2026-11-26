@@ -19,3 +19,13 @@ export async function loadRigRules(base: string): Promise<RigRulesView> {
 	const mod = await spaceModule(base);
 	return { coverage: mod.rig_coverage, bundle: mod.rig_catalog_bundle, face: mod.rig_face, policyTemplate: mod.rig_policy_template, moduleInstrument: mod.rig_module_instrument };
 }
+
+/** The rig editor's Spores projection and cable ops, directly from the Rust core. */
+export async function loadRigSpores(base: string) {
+	const mod = await spaceModule(base);
+	const spores = mod as unknown as {
+		rig_spores(bundle: string, context: string): string;
+		rig_spores_edit(bundle: string, context: string, edit: string): string;
+	};
+	return { project: spores.rig_spores, edit: spores.rig_spores_edit };
+}

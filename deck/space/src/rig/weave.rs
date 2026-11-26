@@ -47,14 +47,24 @@ pub(super) fn add_interfaces(played: &Played, wiring: &Wiring, level: &Level, vi
                     signal: sp::Signal::Control, dir: sp::Direction::In,
                     min: min.is_finite().then_some(f64::from(min)), max: max.is_finite().then_some(f64::from(max)),
                     default: default.is_finite().then_some(f64::from(default)),
+                    value: exposed.map(|knob| knob.value).filter(|value| value.is_finite()).map(f64::from),
                     unit: None, accepts: multiplicity(PortType::Control),
                 });
             }
         }
-        items.extend(node.outputs.iter().filter(|port| port.ty == "audio").map(|port| sp::InterfaceItem {
-            id: port.name.clone(), label: port.name.clone(), dir: sp::Direction::Out, signal: sp::Signal::Audio,
-            min: None, max: None, default: None, unit: None, accepts: multiplicity(PortType::Audio),
-        }));
+        for (dir, ports) in [(sp::Direction::In, &node.inputs), (sp::Direction::Out, &node.outputs)] {
+            for port in ports {
+                let Some(signal) = signal(port.ty) else { continue };
+                if signal == sp::Signal::Control || items.iter().any(|item| item.id == port.name) { continue; }
+                let accepts = match port.ty {
+                    "audio" => multiplicity(PortType::Audio),
+                    "event" => multiplicity(PortType::Event),
+                    _ => sp::InterfaceAccepts::One,
+                };
+                items.push(sp::InterfaceItem { id: port.name.clone(), label: port.name.clone(), dir, signal,
+                    min: None, max: None, default: None, value: None, unit: None, accepts });
+            }
+        }
         if !items.is_empty() {
             node.interface = Some(sp::Interface { items });
         }
@@ -93,22 +103,17 @@ pub fn rig_weave(view: &View) -> sp::Weave {
                 Some(sp::Port { id: port.name.clone(), label: port.name.clone(), signal: signal(port.ty)?, dir, hidden: None, matter: None, many: None })
             })).collect();
         let interface = node.interface.clone();
-        let faces = interface.as_ref().map(|interface| {
+        if let Some(interface) = &interface {
             for item in &interface.items {
                 if !ports.iter().any(|p| p.id == item.id && p.dir == item.dir) {
                     ports.push(sp::Port { id: item.id.clone(), label: item.label.clone(), signal: item.signal,
                         dir: item.dir, many: Some(item.accepts == sp::InterfaceAccepts::Many), hidden: None, matter: None });
                 }
             }
-            let face = interface.items.iter().map(|item| sp::FaceEntry {
-                item: item.id.clone(), port: true, anchor: None,
-                control: (item.dir == sp::Direction::In && item.signal == sp::Signal::Control).then_some(sp::Control::Knob),
-            }).collect();
-            sp::Faces { spore: face, inspector: Vec::new(), body: Vec::new() }
-        });
+        }
         let family = if is_track { sp::Family::Container } else if node.world.is_some() { sp::Family::World } else { sp::Family::Sound };
         sp::Spore { id: node.id.clone(), kind: node.kind.clone(), family, label: node.id.clone(),
-            address, driver: sp::Driver::Deck, ports, enter, detail: None, picture: None, interface, faces }
+            address, driver: sp::Driver::Deck, ports, enter, detail: None, picture: None, interface, faces: view.authored_faces.get(&super::spore_face::face_key(view, node)).map(sp::Faces::from) }
     }).collect();
     let end = |i: usize, port: &str| Some(sp::End { spore: view.nodes.get(i)?.id.clone(), port: port.into() });
     let home = |id| view.authored_homes.get(id).cloned().flatten();
@@ -158,7 +163,9 @@ fn wire_endpoint(view: &View, end: &sp::End, input: bool) -> Result<String, Stri
     let node = view.nodes.iter().find(|node| node.id == end.spore)
         .ok_or_else(|| format!("No spore '{}'.", end.spore))?;
     let ports = if input { &node.inputs } else { &node.outputs };
-    if !ports.iter().any(|port| port.name == end.port) {
+    let direction = if input { sp::Direction::In } else { sp::Direction::Out };
+    let exposed = node.interface.as_ref().is_some_and(|interface| interface.items.iter().any(|item| item.id == end.port && item.dir == direction));
+    if !exposed && !ports.iter().any(|port| port.name == end.port) {
         return Err(format!("No wiring port '{}.{}'.", end.spore, end.port));
     }
     if node.kind == "track" {
@@ -183,26 +190,27 @@ impl super::Bundle {
     /// Connect two projected ports on the current rig. A failed edit leaves this bundle untouched.
     pub fn connect_spore_wire(&self, context: &str, from: &sp::End, to: &sp::End) -> Result<Self, String> {
         let view = self.spore_wire_view(context)?;
-        let candidate = self.connected(&wire_endpoint(&view, from, false)?, &wire_endpoint(&view, to, true)?)?;
+        let candidate = self.connected(&wire_endpoint(&view, &self.member_end(context, from), false)?,
+            &wire_endpoint(&view, &self.member_end(context, to), true)?)?;
         candidate.validate_spore_edit()
     }
 
     /// Cut the exact authored edge from the viewed snapshot, even when other cables have the same receiver.
     pub fn cut_spore_wire(&self, context: &str, expected: &sp::Thread) -> Result<Self, String> {
         let view = self.spore_wire_view(context)?;
-        let home = self.current_spore_home(&view, expected)?;
+        let home = self.current_spore_home(context, &view, expected)?;
         self.without_spore_wire(home)?.validate_spore_edit()
     }
 
     /// Move an authored cable within a single writable document, or leave the original bundle intact.
     pub fn reconnect_spore_wire(&self, context: &str, expected: &sp::Thread, to: &sp::End) -> Result<Self, String> {
         let view = self.spore_wire_view(context)?;
-        let home = self.current_spore_home(&view, expected)?;
+        let home = self.current_spore_home(context, &view, expected)?;
         if &expected.to == to {
             return Ok(self.clone());
         }
-        let from = wire_endpoint(&view, &expected.from, false)?;
-        let to = wire_endpoint(&view, to, true)?;
+        let from = wire_endpoint(&view, &self.member_end(context, &expected.from), false)?;
+        let to = wire_endpoint(&view, &self.member_end(context, to), true)?;
         let (scale, offset, map) = if home.doc == format!("rig:{}", self.rig.subject) {
             let edge = &self.rig.routes[authored_edge_index(&home.path, "/route/", self.rig.routes.len())?];
             (edge.scale, edge.offset, Vec::new())
@@ -231,8 +239,67 @@ impl super::Bundle {
         Err("Reconnect needs both edges in the same document.".into())
     }
 
+    /// Assign a checked Interface control value through the existing rig edit rules.
+    pub fn set_spore_control(&self, context: &str, spore: &str, item: &str, value: f64) -> Result<Self, String> {
+        let view = self.spore_wire_view(context)?;
+        let end = self.member_end(context, &sp::End { spore: spore.into(), port: item.into() });
+        let node = view.nodes.iter().find(|node| node.id == end.spore).ok_or("The spore no longer exists.")?;
+        let spec = node.interface.as_ref().and_then(|interface| interface.items.iter().find(|entry| entry.id == end.port))
+            .ok_or("The control no longer belongs to the Interface.")?;
+        if spec.dir != sp::Direction::In || spec.signal != sp::Signal::Control || !value.is_finite()
+            || spec.min.is_some_and(|min| value < min) || spec.max.is_some_and(|max| value > max) {
+            return Err("The control value is outside its Interface range.".into());
+        }
+        let (track, path) = if node.kind == "track" {
+            (node.id.as_str(), end.port)
+        } else {
+            let track = view.context.split(':').next().filter(|track| !track.is_empty()).ok_or("The control has no track.")?;
+            (track, format!("{}.{}", node.id, end.port))
+        };
+        self.value_set(track, &path, value as f32)?.validate_spore_edit()
+    }
+
+    pub fn place_body_pore(&self, pore: super::body::BodyPore) -> Result<Self, String> {
+        let weave = self.spores(&pore.context).map_err(|why| format!("{why:#}"))?;
+        let valid = weave.spores.iter().find(|spore| spore.id == pore.spore).and_then(|spore| spore.interface.as_ref())
+            .is_some_and(|interface| interface.items.iter().any(|item| item.id == pore.item && item.signal == sp::Signal::Control && item.dir == sp::Direction::In));
+        if !valid { return Err("A pore needs an addressable control input.".into()); }
+        let mut next = self.clone();
+        let body = next.rig.body.as_mut().ok_or("This rig has no authored body model.")?;
+        body.pores.retain(|existing| (existing.context.as_str(), existing.spore.as_str(), existing.item.as_str())
+            != (pore.context.as_str(), pore.spore.as_str(), pore.item.as_str()));
+        body.pores.push(pore);
+        if let Some(problem) = body.problems().into_iter().next() { return Err(problem); }
+        Ok(next)
+    }
+
+    /// Change the presentation of one spore, leaving its Interface and sibling faces intact.
+    pub fn set_spore_face(&self, context: &str, id: &str, face: Option<super::spore_face::AuthoredFaces>) -> Result<Self, String> {
+        let view = self.spore_wire_view(context)?;
+        let mut projected = self.spores(context).map_err(|why| format!("{why:#}"))?.spores.into_iter().find(|spore| spore.id == id)
+            .ok_or("The spore no longer has a projection.")?;
+        let mut next = self.clone();
+        let key = if projected.kind == "group" {
+            format!("group:{id}")
+        } else {
+            let node = view.nodes.iter().find(|node| node.id == id).ok_or("The spore no longer exists.")?;
+            super::spore_face::face_key(&view, node)
+        };
+        if let Some(face) = face {
+            projected.faces = Some(sp::Faces::from(&face));
+            let problems = protocol::spore_checks::interface_problems(&projected);
+            if let Some(problem) = problems.first() {
+                return Err(problem.text.clone());
+            }
+            next.rig.spore_faces.insert(key, face);
+        } else {
+            next.rig.spore_faces.remove(&key);
+        }
+        Ok(next)
+    }
+
     fn spore_wire_view(&self, context: &str) -> Result<View, String> {
-        self.play(None, None).and_then(|played| played.wire_view(context)).map_err(|why| format!("{why:#}"))
+        self.play(None, None).and_then(|played| played.wire_view(self.group_context(context))).map_err(|why| format!("{why:#}"))
     }
 
     fn validate_spore_edit(self) -> Result<Self, String> {
@@ -240,12 +307,15 @@ impl super::Bundle {
         Ok(self)
     }
 
-    fn current_spore_home<'a>(&self, view: &View, expected: &'a sp::Thread) -> Result<&'a sp::Home, String> {
+    fn current_spore_home<'a>(&self, context: &str, view: &View, expected: &'a sp::Thread) -> Result<&'a sp::Home, String> {
         let home = expected.home.as_ref().ok_or("This cable has no editable source edge.")?;
-        if !rig_weave(view).threads.contains(expected) {
+        if !self.spores(context).map_err(|why| format!("{why:#}"))?.threads.contains(expected) {
             return Err("The cable changed since it was selected.".into());
         }
         let id: usize = expected.id.parse().map_err(|_| "Invalid cable identity.")?;
+        if home.doc.starts_with("rig:") && view.authored_homes.iter().filter(|candidate| candidate.as_ref() == Some(home)).count() != 1 {
+            return Err("This cable is one branch of a shared authored route.".into());
+        }
         let readonly = view.links.iter().find(|link| link.id == id).map(|link| link.readonly)
             .or_else(|| view.stubs.iter().find(|stub| stub.id == id).map(|stub| stub.readonly))
             .ok_or("The cable is no longer projected.")?;
@@ -291,7 +361,7 @@ mod tests {
         let index = interface.items.iter().find(|item| item.id == "voice.index").unwrap();
         assert_eq!((index.min, index.max, index.accepts), (Some(0.0), Some(8.0), sp::InterfaceAccepts::One));
         assert!(interface.items.iter().any(|item| item.dir == sp::Direction::Out && item.signal == sp::Signal::Audio));
-        assert!(voice.faces.as_ref().unwrap().spore.iter().any(|entry| entry.item == index.id && entry.control == Some(sp::Control::Knob)));
+        assert!(voice.faces.is_none(), "the widget presents the Interface when a spore has no authored face");
         assert!(protocol::spore_checks::interface_problems(voice).is_empty());
     }
 
@@ -337,4 +407,24 @@ mod tests {
         assert!(sum.problems.iter().any(|problem| problem.at == unknown.thread && problem.text.contains("incoming audio bus")));
     }
 
+}
+
+#[cfg(test)]
+#[test]
+fn a_spore_face_round_trips_without_changing_the_interface_or_its_siblings() {
+    use super::spore_face::AuthoredFaces;
+    let bundle = super::Bundle::core("character.catpope").unwrap().unwrap();
+    let before = rig_weave(&bundle.play(None, None).unwrap().wire_view("").unwrap());
+    let face = AuthoredFaces {
+        spore: vec![sp::FaceEntry { item: "voice.index".into(), port: true, control: Some(sp::Control::Knob), anchor: None }],
+        inspector: vec![sp::FaceEntry { item: "voice.ratio".into(), port: false, control: Some(sp::Control::Scrub), anchor: None }],
+        body: Vec::new(),
+    };
+    let edited = bundle.set_spore_face("", "voice", Some(face.clone())).unwrap();
+    let restored: super::Bundle = toml::from_str(&toml::to_string(&edited).unwrap()).unwrap();
+    let after = rig_weave(&restored.play(None, None).unwrap().wire_view("").unwrap());
+    assert_eq!(after.spores[0].faces, Some(sp::Faces::from(&face)));
+    assert_eq!(after.spores[0].interface, before.spores[0].interface);
+    assert_eq!(after.spores[1..], before.spores[1..]);
+    assert_eq!(restored.set_spore_face("", "voice", None).unwrap(), bundle);
 }

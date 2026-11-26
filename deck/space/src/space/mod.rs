@@ -328,6 +328,7 @@ pub struct Space {
     pub portraits: Portraits,
     /// the cast's own 3D models (manual until a deck gives it a loader)
     pub figures: figure::Figures,
+    editor_body: Option<(crate::rig::body::Body, usize)>,
     /// scene-content's answer the cast was last drawn by (`set_looks`)
     looks: Option<crate::push::Content>,
     pub join: Join,
@@ -522,6 +523,7 @@ impl Space {
             graph: graph.clone(),
             portraits,
             figures: figure::Figures::manual(),
+            editor_body: None,
             looks: None,
             join,
             column: None,
@@ -818,7 +820,40 @@ impl Space {
 
     /// how many members `write_figures` writes at most
     pub fn figures_drawn(&self) -> usize {
-        self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model).count()
+        self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model).count() + usize::from(self.editor_body.is_some())
+    }
+
+    /// The single rig's mesh on the editor stage. The loader is supplied by the native host.
+    pub fn set_editor_body(&mut self, body: Option<crate::rig::body::Body>) {
+        if self.editor_body.as_ref().map(|(body, _)| body) == body.as_ref() { return; }
+        self.editor_body = body.map(|body| {
+            let slot = self.figures.request_body(&body.model);
+            (body, slot)
+        });
+        self.generation += 1;
+    }
+
+    fn body_draws(&self, model: &str) -> Vec<figure::FigureDraw> {
+        let mut draws = Vec::new();
+        self.write_figures(&mut draws);
+        draws.retain(|draw| self.editor_body.as_ref().is_some_and(|(body, slot)| *slot == draw.slot && body.model == model)
+            || self.cast.iter().any(|member| member.figure == Some(draw.slot) && member.body.as_deref() == Some(model)));
+        draws
+    }
+
+    /// Pick the posed surface of an authored rig body.
+    pub fn pick_body_surface(&self, model: &str, ray: &camera::Ray, secs: f32) -> Option<(usize, [f32; 3])> {
+        self.body_draws(model).iter().filter_map(|draw| self.figures.get(draw.slot)?.pick_surface(draw, secs, ray))
+            .min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, triangle, weights)| (triangle, weights))
+    }
+
+    pub fn body_pore_points(&self, body: &crate::rig::body::Body, secs: f32) -> Vec<(usize, Vec3)> {
+        self.body_draws(&body.model).iter().flat_map(|draw| {
+            body.pores.iter().enumerate().filter_map(move |(index, pore)| {
+                let point = self.figures.get(draw.slot)?.surface_point(draw, secs, pore.triangle, pore.weights)?;
+                Some((index, point))
+            })
+        }).collect()
     }
 
     /// The members drawn as their figures this frame (into `out`, cleared first; its capacity `figures_drawn` – no
@@ -830,6 +865,14 @@ impl Space {
         let (sy, cy) = shot.yaw.sin_cos();
         let (sp, cp) = shot.pitch.sin_cos();
         let eye = shot.target + shot.distance * Vec3::new(cp * sy, sp, cp * cy);
+        if let Some((body, slot)) = &self.editor_body {
+            if let Some(figure) = self.figures.get(*slot) {
+                let feet = self.being.anchor - Vec3::Y * self.lift;
+                let toward = eye - feet;
+                let world = figure::placed(figure, feet, toward.x.atan2(toward.z), body.height.unwrap_or(1.6), Vec3::ONE);
+                out.push(figure::FigureDraw { slot: *slot, clip: figure.clip, world, glow: self.being.glow, hue: self.being.hue, pulse: self.being.pulse });
+            }
+        }
         for c in self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model) {
             let Some((slot, f)) = c.figure.and_then(|s| Some((s, self.figures.get(s)?))) else { continue };
             let at = c.moved.map_or(c.feet, |m| m.position);

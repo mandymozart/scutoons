@@ -1,0 +1,231 @@
+use protocol::spore_network as sp;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GroupItem {
+    pub id: String,
+    pub member: String,
+    pub item: String,
+}
+
+/// An authored group belongs to this rig's canvas at one level.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SporeGroup {
+    pub id: String,
+    pub label: String,
+    pub context: String,
+    pub members: Vec<String>,
+    pub interface: Vec<GroupItem>,
+}
+
+impl SporeGroup {
+    fn contains(&self, id: &str) -> bool {
+        self.members.iter().any(|member| member == id)
+    }
+
+    fn port(&self, end: &sp::End) -> Option<sp::End> {
+        self.interface.iter().find(|entry| entry.member == end.spore && entry.item == end.port)
+            .map(|entry| sp::End { spore: self.id.clone(), port: entry.id.clone() })
+    }
+
+    pub(super) fn card(&self, base: &sp::Weave) -> (sp::Spore, Vec<sp::Problem>) {
+        let mut issues = Vec::new();
+        let items: Vec<_> = self.interface.iter().filter_map(|entry| {
+            let resolved = base.spores.iter().find(|node| node.id == entry.member)
+                .and_then(|node| node.interface.as_ref()?.items.iter().find(|item| item.id == entry.item));
+            if let Some(item) = resolved {
+                let mut item = item.clone();
+                item.id.clone_from(&entry.id);
+                return Some(item);
+            }
+            issues.push(sp::Problem { at: self.id.clone(), severity: sp::Severity::Warning,
+                text: format!("Missing Interface item {}.{}.", entry.member, entry.item) });
+            None
+        }).collect();
+        let ports = items.iter().map(|item| sp::Port {
+            id: item.id.clone(), label: item.label.clone(), signal: item.signal, dir: item.dir,
+            hidden: None, many: Some(item.accepts == sp::InterfaceAccepts::Many), matter: None,
+        }).collect();
+        let address = format!("rig/group:{}", self.id);
+        let spore = sp::Spore {
+            id: self.id.clone(), kind: "group".into(), family: sp::Family::Container, label: self.label.clone(),
+            address: address.clone(), enter: Some(address), driver: sp::Driver::Deck, ports, detail: None,
+            picture: None, interface: Some(sp::Interface { items }), faces: None,
+        };
+        (spore, issues)
+    }
+
+    fn fold(&self, weave: &mut sp::Weave) {
+        let (card, issues) = self.card(weave);
+        let mut internal = HashSet::new();
+        weave.threads.retain_mut(|thread| {
+            let from = self.contains(&thread.from.spore);
+            let to = self.contains(&thread.to.spore);
+            if from && to {
+                internal.insert(thread.id.clone());
+                return false;
+            }
+            if from {
+                let Some(port) = self.port(&thread.from) else { return false };
+                thread.from = port;
+            }
+            if to {
+                let Some(port) = self.port(&thread.to) else { return false };
+                thread.to = port;
+            }
+            true
+        });
+        weave.stubs.retain_mut(|stub| {
+            if internal.contains(&stub.thread) { return false; }
+            if let Some(local) = stub.local.as_mut().filter(|end| self.contains(&end.spore)) {
+                let Some(port) = self.port(local) else { return false };
+                *local = port;
+            }
+            true
+        });
+        weave.spores.retain(|node| !self.contains(&node.id));
+        weave.spores.push(card);
+        weave.problems.extend(issues);
+    }
+
+    fn inside(&self, mut weave: sp::Weave, view: &super::wiring::View) -> sp::Weave {
+        let (card, issues) = self.card(&weave);
+        let context = card.address.clone();
+        for item in card.interface.iter().flat_map(|interface| &interface.items) {
+            let binding = self.interface.iter().find(|entry| entry.id == item.id).expect("a projected Interface item has a binding");
+            let local = sp::End { spore: binding.member.clone(), port: binding.item.clone() };
+            let bus = (item.signal == sp::Signal::Audio).then(|| {
+                weave.stubs.iter().find(|stub| stub.local.as_ref() == Some(&local)).and_then(|stub| stub.bus.clone())
+                    .or_else(|| view.links.iter().find_map(|link| {
+                        let (node, pin) = if item.dir == sp::Direction::In { (link.to, &link.input) } else { (link.from, &link.out) };
+                        if view.nodes.get(node)?.id != local.spore || *pin != local.port { return None; }
+                        Some(sp::StubBus { label: view.context.clone(), channels: u64::from(link.channels?) })
+                    }))
+                    .or_else(|| {
+                        let node = view.nodes.iter().find(|node| node.id == local.spore)?;
+                        let kind = crate::graph::Kind::parse(&node.kind)?;
+                        let pins = if item.dir == sp::Direction::In { kind.inputs() } else { kind.outputs() };
+                        let pin = pins.iter().find(|pin| pin.name == local.port)?;
+                        match pin.channels {
+                            Some(deck_catalog::Channels::Count(channels)) => Some(sp::StubBus { label: view.context.clone(), channels: u64::from(channels) }),
+                            None => Some(sp::StubBus { label: view.context.clone(), channels: 2 }),
+                            Some(deck_catalog::Channels::Any(_)) => None,
+                        }
+                    })
+                    .or_else(|| view.stubs.iter().find_map(|stub| stub.bus.clone()))
+            }).flatten();
+            weave.stubs.push(sp::Stub {
+                thread: format!("group-interface:{}", item.id), side: item.dir,
+                far: None, label: item.label.clone(), signal: item.signal, bus, local: Some(local), crosses: None,
+            });
+        }
+        weave.spores.retain(|node| self.contains(&node.id));
+        weave.threads.retain(|thread| self.contains(&thread.from.spore) && self.contains(&thread.to.spore));
+        weave.stubs.retain(|stub| stub.local.as_ref().is_some_and(|local| self.contains(&local.spore)));
+        weave.problems.extend(issues);
+        weave.context = context.clone();
+        weave.levels.push(sp::Level { address: context, label: self.label.clone() });
+        weave
+    }
+}
+
+impl super::Bundle {
+    pub(super) fn group_context<'a>(&'a self, context: &'a str) -> &'a str {
+        context.strip_prefix("group:").and_then(|id| self.rig.spore_groups.iter().find(|group| group.id == id))
+            .map_or(context, |group| group.context.as_str())
+    }
+
+    pub(super) fn member_end(&self, context: &str, end: &sp::End) -> sp::End {
+        self.rig.spore_groups.iter().find(|group| group.context == context && group.id == end.spore)
+            .and_then(|group| group.interface.iter().find(|item| item.id == end.port))
+            .map_or_else(|| end.clone(), |item| sp::End { spore: item.member.clone(), port: item.item.clone() })
+    }
+
+    /// Project a rig level and its canvas-local groups from authored data.
+    pub fn spores(&self, context: &str) -> anyhow::Result<sp::Weave> {
+        let played = self.play(None, None)?;
+        if let Some(id) = context.strip_prefix("group:") {
+            let group = self.rig.spore_groups.iter().find(|group| group.id == id)
+                .ok_or_else(|| anyhow::anyhow!("Unknown Spores group '{id}'."))?;
+            let view = played.wire_view(&group.context)?;
+            let base = super::weave::rig_weave(&view);
+            return Ok(group.inside(base, &view));
+        }
+        let mut weave = super::weave::rig_weave(&played.wire_view(context)?);
+        for group in self.rig.spore_groups.iter().filter(|group| group.context == context) {
+            group.fold(&mut weave);
+            if let Some(card) = weave.spores.last_mut() {
+                card.faces = self.rig.spore_faces.get(&format!("group:{}", group.id)).map(sp::Faces::from);
+            }
+        }
+        Ok(weave)
+    }
+
+    /// Create one canvas-local group from selected spores and their current public items.
+    pub fn group_spores(&self, context: &str, members: &[String]) -> Result<Self, String> {
+        if context.starts_with("group:") { return Err("Create a group at its owning canvas level.".into()); }
+        let weave = self.spores(context).map_err(|why| format!("{why:#}"))?;
+        let selected: HashSet<_> = members.iter().collect();
+        if selected.len() < 2 { return Err("Select at least two spores.".into()); }
+        let nodes: Vec<_> = weave.spores.iter().filter(|node| selected.contains(&node.id)).collect();
+        if nodes.len() != selected.len() || nodes.iter().any(|node| node.kind == "group" || node.family == sp::Family::Far) {
+            return Err("Every selected spore must belong to this canvas.".into());
+        }
+        let id = (1..).map(|i| format!("group-{i}"))
+            .find(|id| !self.rig.spore_groups.iter().any(|group| group.id == *id) && !weave.spores.iter().any(|node| node.id == *id))
+            .expect("a finite canvas has a free group ID");
+        let interface = nodes.iter().flat_map(|node| {
+            node.interface.iter().flat_map(|interface| &interface.items).map(move |item| (node, item))
+        }).enumerate().map(|(index, (node, item))| GroupItem {
+            id: format!("item-{}", index + 1), member: node.id.clone(), item: item.id.clone(),
+        }).collect();
+        let group = SporeGroup { label: id.clone(), id, context: context.into(),
+            members: nodes.iter().map(|node| node.id.clone()).collect(), interface };
+        for thread in &weave.threads {
+            if group.contains(&thread.from.spore) != group.contains(&thread.to.spore) {
+                let selected_end = if group.contains(&thread.from.spore) { &thread.from } else { &thread.to };
+                if group.port(selected_end).is_none() {
+                    return Err("A crossing cable needs a public group Interface item.".into());
+                }
+            }
+        }
+        let mut next = self.clone();
+        next.rig.spore_groups.push(group);
+        Ok(next)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_local_group_keeps_its_interface_and_outside_wires_when_reloaded() {
+    use super::Bundle;
+    let bundle = Bundle::core("character.catpope").unwrap().unwrap();
+    let edited = bundle.group_spores("drone", &["drone".into(), "fifth".into()]).unwrap();
+    let reload: Bundle = toml::from_str(&toml::to_string(&edited).unwrap()).unwrap();
+    let parent = reload.spores("drone").unwrap();
+    let group = parent.spores.iter().find(|spore| spore.kind == "group").unwrap();
+    assert_eq!(parent.spores.len(), 2);
+    assert_eq!(parent.threads.iter().filter(|thread| thread.from.spore == group.id).count(), 2);
+    let inside = reload.spores("group:group-1").unwrap();
+    assert_eq!(inside.spores.len(), 2);
+    assert_eq!(inside.context, group.address);
+    let items = &group.interface.as_ref().unwrap().items;
+    assert!(items.iter().all(|item| inside.stubs.iter().any(|stub| stub.thread == format!("group-interface:{}", item.id))));
+}
+
+#[cfg(test)]
+#[test]
+fn a_group_preserves_the_parent_bus_for_an_unconnected_mixer_input() {
+    let bundle = super::Bundle::core("character.catpope").unwrap().unwrap();
+    let mut grouped = bundle.group_spores("drone", &["mix".into(), "fifth".into()]).unwrap();
+    let inside = grouped.spores("group:group-1").unwrap();
+    let inlet = inside.stubs.iter().find(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in3")).unwrap();
+    assert!(inlet.bus.as_ref().is_some_and(|bus| !bus.label.is_empty() && bus.channels > 0));
+    grouped.rig.spore_groups[0].interface[0].member = "missing".into();
+    assert!(grouped.spores("drone").unwrap().problems.iter().any(|problem| problem.at == "group-1" && problem.text.contains("Missing Interface item")));
+}

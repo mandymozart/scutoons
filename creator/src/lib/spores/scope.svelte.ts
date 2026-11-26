@@ -10,6 +10,8 @@ export interface Offer extends SporeHandlers {
 	address: string;
 	/** its weave, computed when the tab draws (null: nothing to show yet) */
 	weave: () => Spores.Weave | null;
+	editFace?: (spore: string, face: Spores.Faces | null) => void;
+	busy?: boolean;
 }
 
 class Scope {

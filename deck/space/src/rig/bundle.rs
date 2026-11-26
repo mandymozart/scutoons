@@ -151,6 +151,8 @@ pub struct Played {
     pub homes: Vec<super::wiring::Home>,
     #[serde(skip)]
     pub(super) authored_homes: Vec<Option<protocol::spore_network::Home>>,
+    #[serde(skip)]
+    pub(super) authored_faces: BTreeMap<String, super::spore_face::AuthoredFaces>,
 }
 
 /// A track's strip in the played scene: the mixer input that sets its level and the output that feeds it.
@@ -280,7 +282,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new() };
+        let played = Played { rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
         Ok(played.with_facts())
     }
 
@@ -328,7 +330,7 @@ impl Bundle {
     /// A rig for `subject` with nothing in it yet: what an editor opens for a character without a rig, silent until a
     /// track is added
     pub fn empty(subject: &str) -> Bundle {
-        let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: Vec::new(), routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new() };
+        let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: Vec::new(), routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new() };
         Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new(), rig_presets: Vec::new() }
     }
 
@@ -361,19 +363,19 @@ impl Bundle {
         deck_catalog::background::resolve(None, None, self.rig.background.as_ref(), self.modules.iter().find_map(|d| d.background.as_ref()))
     }
 
-    fn authored_wire_home(&self, home: &super::wiring::Home, link: &LinkDef) -> Option<protocol::spore_network::Home> {
+    fn authored_wire_home<'a>(&self, home: &'a super::wiring::Home, link: &LinkDef, next_link: &mut BTreeMap<&'a str, usize>) -> Option<protocol::spore_network::Home> {
         use super::{flatten::prefixed, wiring::Home};
         let (doc, path) = match home {
             Home::Route { index } => (format!("rig:{}", self.rig.subject), format!("/route/{index}")),
             Home::Instrument { track } => {
                 let instrument = &self.rig.tracks.iter().find(|t| &t.id == track)?.instrument;
                 let instrument = self.instruments.iter().find(|i| &i.id == instrument)?;
-                let mut matches = instrument.links.iter().enumerate().filter(|(_, edge)| {
+                let next = next_link.entry(track.as_str()).or_default();
+                let (index, _) = instrument.links.iter().enumerate().skip(*next).find(|(_, edge)| {
                     prefixed(track, &edge.from) == link.from && prefixed(track, &edge.to) == link.to
                         && edge.scale == link.scale && edge.offset == link.offset && edge.map == link.map
-                });
-                let (index, _) = matches.next()?;
-                if matches.next().is_some() { return None; }
+                })?;
+                *next = index + 1;
                 (format!("instrument:{}", instrument.id), format!("/link/{index}"))
             }
             Home::Preset { .. } | Home::Compiled | Home::Bound => return None,
@@ -505,8 +507,9 @@ impl Bundle {
         };
         let text = toml::to_string(&doc).context("writing the flattened scene")?;
         let engine = super::engine::lower(&scene)?;
-        let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(home, link)).collect();
-        let played = Played { rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes };
+        let mut next_link = BTreeMap::new();
+        let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(home, link, &mut next_link)).collect();
+        let played = Played { rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
         Ok(played.with_facts())
     }
 

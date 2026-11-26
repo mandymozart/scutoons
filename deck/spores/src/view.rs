@@ -157,14 +157,20 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
     }).collect();
     let faces: Vec<Vec<_>> = g.nodes.iter().map(|node| {
         let Some((w, spore)) = weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id).map(|spore| (w, spore))) else { return Vec::new() };
-        let Some((face, interface)) = spore.faces.as_ref().zip(spore.interface.as_ref()) else { return Vec::new() };
-        face.spore.iter().filter_map(|entry| {
-            let (item_index, item) = interface.items.iter().enumerate().find(|(_, item)| item.id == entry.item)?;
-            let pin = if entry.port {
-                weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id))
-                    .filter(|port| port.dir == item.dir).position(|port| port.id == item.id).map(|i| (item.dir, i))
-            } else { None };
-            Some(FaceRow { item, item_index, control: entry.control, pin })
+        let Some(interface) = spore.interface.as_ref() else { return Vec::new() };
+        let pin = |item: &protocol::spore_network::InterfaceItem| {
+            weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id))
+                .filter(|port| port.dir == item.dir).position(|port| port.id == item.id).map(|i| (item.dir, i))
+        };
+        if let Some(face) = &spore.faces {
+            return face.spore.iter().filter_map(|entry| {
+                let (item_index, item) = interface.items.iter().enumerate().find(|(_, item)| item.id == entry.item)?;
+                Some(FaceRow { item, item_index, control: entry.control, pin: if entry.port { pin(item) } else { None } })
+            }).collect();
+        }
+        interface.items.iter().enumerate().filter_map(|(item_index, item)| {
+            let pin = pin(item)?;
+            Some(FaceRow { item, item_index, control: weave::default_control(item), pin: Some(pin) })
         }).collect()
     }).collect();
     let problems: Vec<Vec<_>> = g.nodes.iter().map(|node| {
@@ -505,4 +511,30 @@ mod tests {
         assert_eq!(state.handle_weave(Event::Press { hit, at: (r.x, r.y) }, Some(&w)).1,
                    Some(Gesture::Level(w.levels[1].address.clone())));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_long_default_face_expands_without_hiding_wired_items() {
+    use protocol::spore_network::{Direction, Interface, InterfaceAccepts, InterfaceItem, Port, Signal};
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+    let mut weave: Weave = serde_json::from_value(fixture["weaves"][0].clone()).unwrap();
+    let spore = &mut weave.spores[0];
+    spore.ports = (0..8).map(|i| Port {
+        id: format!("input{i}"), label: format!("Input {i}"), signal: Signal::Control, dir: Direction::In,
+        hidden: None, many: None, matter: None,
+    }).collect();
+    spore.interface = Some(Interface { items: spore.ports.iter().map(|port| InterfaceItem {
+        id: port.id.clone(), label: port.label.clone(), signal: port.signal, dir: port.dir,
+        min: Some(0.0), max: Some(1.0), default: Some(0.0), value: None, unit: None, accepts: InterfaceAccepts::One,
+    }).collect() });
+    spore.faces = None;
+    let id = spore.id.clone();
+    weave.threads[0].to = protocol::spore_network::End { spore: id.clone(), port: "input7".into() };
+    let spore = &weave.spores[0];
+    assert_eq!(weave::hidden_count(&weave, spore), 1);
+    let compact: Vec<_> = weave::visible_ports(&weave, spore, false).map(|port| port.id.as_str()).collect();
+    assert_eq!(compact, ["input0", "input1", "input2", "input3", "input4", "input5", "input7"]);
+    assert_eq!(weave::visible_ports(&weave, spore, true).count(), 8);
+    assert_eq!(spore.interface.as_ref().unwrap().items.len(), 8);
 }

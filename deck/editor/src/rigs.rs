@@ -297,7 +297,7 @@ pub fn changed(base: &Bundle, now: &Bundle, versions: &BTreeMap<String, u64>) ->
 }
 
 /// the changed documents first, then the rig on `base`: the first refusal stops it; the versions the documents got
-fn save(api: &Api, key: &str, rig: &Value, base: Option<u64>, others: &[(String, Value, Option<u64>)]) -> (Result<u64, Refusal>, Vec<(String, u64)>) {
+fn save(api: &Api, key: &str, rig: &Value, base: Option<u64>, others: &[(String, Value, Option<u64>)], rig_changed: bool) -> (Result<u64, Refusal>, Vec<(String, u64)>) {
     let mut got = Vec::new();
     for (k, content, on) in others {
         match api.save_draft(k, content, *on, MESSAGE) {
@@ -305,7 +305,11 @@ fn save(api: &Api, key: &str, rig: &Value, base: Option<u64>, others: &[(String,
             Err(e) => return (Err(e), got),
         }
     }
-    (api.save_draft(key, rig, base, MESSAGE), got)
+    let answer = match base.filter(|_| !rig_changed) {
+        Some(version) => Ok(version),
+        None => api.save_draft(key, rig, base, MESSAGE),
+    };
+    (answer, got)
 }
 
 enum Listing {
@@ -640,11 +644,25 @@ impl Rigs {
         let mut others = changed(base, now, &versions);
         others.retain(|(_, v, _)| !catalog.iter().any(|c| serde_json::from_value::<deck_space::rig::Instrument>(v.clone()).is_ok_and(|i| &i == c)));
         let (api, key, sent) = (self.api.clone(), format!("rig:{}", now.rig.subject), now.clone());
+        let rig_changed = base.rig != now.rig;
         let rig = serde_json::to_value(&now.rig).unwrap_or_default();
         self.auto.send(at, move |on| {
-            let (answer, got) = save(&Api::new(api), &key, &rig, on, &others);
+            let (answer, got) = save(&Api::new(api), &key, &rig, on, &others, rig_changed);
             ((got, sent), answer)
         });
+    }
+
+    pub fn check_spores_write(&self, base: &Bundle, next: &Bundle) -> Result<(), String> {
+        let empty = BTreeMap::new();
+        let versions = match &self.listing { Listing::Ready(catalog) => &catalog.versions, _ => &empty };
+        let others = changed(base, next, versions);
+        if (base.rig != next.rig || !others.is_empty()) && self.auto.version.is_none() {
+            return Err("Open a writable rig draft before editing in Spores.".into());
+        }
+        if let Some((key, ..)) = others.iter().find(|(_, _, base)| base.is_none()) {
+            return Err(format!("{key} has no writable catalog version."));
+        }
+        Ok(())
     }
 
     /// the rig row's line: the subject and its version (where its save stands: the toolbar's pill)
@@ -788,7 +806,7 @@ mod tests {
     /// no API (nothing listens on port 9): the save is offline and says where it tried
     #[test]
     fn an_offline_save_keeps_the_local_copy() {
-        let (saved, _) = save(&Api::new("http://127.0.0.1:9/api".into()), "rig:character.catpope", &serde_json::json!({}), Some(12), &[]);
+        let (saved, _) = save(&Api::new("http://127.0.0.1:9/api".into()), "rig:character.catpope", &serde_json::json!({}), Some(12), &[], true);
         let Err(Refusal::Offline(why)) = saved else { panic!("{saved:?}") };
         assert!(why.starts_with("http://127.0.0.1:9/api/entities/rig:character.catpope"), "{why}");
     }

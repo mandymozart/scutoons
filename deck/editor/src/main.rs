@@ -530,9 +530,10 @@ enum Tab {
     Rig,
     Text,
     Spores,
+    Hardware,
 }
 
-const TABS: [(Tab, &str); 3] = [(Tab::Rig, "Inspector"), (Tab::Spores, "Spores"), (Tab::Text, "Text")];
+const TABS: [(Tab, &str); 4] = [(Tab::Rig, "Inspector"), (Tab::Spores, "Spores"), (Tab::Hardware, "Hardware"), (Tab::Text, "Text")];
 /// a scrub-number's travel for the knob's whole range (pixels)
 const SCRUB_PX: f32 = 240.0;
 
@@ -764,6 +765,9 @@ struct App {
     settings_hits: Vec<(Rect, settings::Press)>,
     panel: Panel,
     rig_spores: rig_spores::RigSpores,
+    pore_hits: Vec<(Rect, usize)>,
+    pore_view: Option<Rect>,
+    hardware_venue: String,
     mods: ModifiersState,
     cursor: (f32, f32),
     last: Option<Instant>,
@@ -1059,6 +1063,10 @@ fn run() -> Result<i32> {
     let creator = args.creator_session.as_deref().map(creator_cards::Loader::from_file).unwrap_or_default();
     let mut app = App {
         rig_spores: rig_spores::RigSpores::default(),
+        pore_hits: Vec::new(),
+        pore_view: None,
+        hardware_venue: deck_native::stage_environment::StageEnvironment::read(&deck_native::stage_environment::StageEnvironment::path())
+            .map_or_else(|_| String::new(), |environment| environment.active),
         panel: Panel { tab: args.tab, field: text::Field::with("Grüße an die Bühne – type here"), drag: None, hits: Vec::new(), field_rect: Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, advance: 8.0 },
         args,
         window: None,
@@ -1848,6 +1856,9 @@ impl App {
             Hit::Crumb(i) if self.workspace != show::Workspace::Stage => self.show.press(show::Hit::Crumb(i)),
             Hit::Routing(f) => routing::act(&mut self.routing, &mut self.stage, &self.args.api, f),
             Hit::Tab(t) => {
+                if t == Tab::Hardware && self.panel.tab != t {
+                    self.panel.field = text::Field::default();
+                }
                 self.panel.tab = t;
                 self.focus(false);
             }
@@ -2774,6 +2785,46 @@ impl App {
         }
     }
 
+    fn body_pore_press(&mut self) -> bool {
+        if self.play.playing() || self.scene.is_some() || !matches!(self.hit(self.cursor.0, self.cursor.1), Hit::Stage | Hit::Port(_)) {
+            return false;
+        }
+        let (x, y) = self.cursor;
+        let Some(view) = self.pore_view.filter(|view| view.has(x, y)) else { return false };
+        if let Some((context, spore, item)) = self.rig_spores.body_target.take() {
+            let result = self.stage.bundle.rig.body.as_ref().ok_or_else(|| "This rig has no authored body model.".to_string()).and_then(|body| {
+                let ray = self.stage.space.camera.ray(x - view.x, y - view.y, view.w, view.h);
+                let (triangle, weights) = self.stage.space.pick_body_surface(&body.model, &ray, self.started.elapsed().as_secs_f32())
+                    .ok_or_else(|| "Click a visible triangle of the rig's model.".to_string())?;
+                self.stage.bundle.place_body_pore(deck_space::rig::body::BodyPore { context, spore, item, triangle, weights })
+            });
+            self.change_spores(result, "Placed body pore".into(), x, y);
+            return true;
+        }
+        let Some(index) = self.pore_hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, index)| *index) else { return false };
+        let Some(pore) = self.stage.bundle.rig.body.as_ref().and_then(|body| body.pores.get(index)) else { return false };
+        let done = self.stage.bundle.spores(&pore.context).map_err(|why| format!("{why:#}")).and_then(|weave| {
+            let item = weave.spores.iter().find(|spore| spore.id == pore.spore)
+                .and_then(|spore| spore.interface.as_ref()?.items.iter().find(|item| item.id == pore.item))
+                .ok_or_else(|| "The pore's control is missing.".to_string())?;
+            let (min, max) = (item.min.unwrap_or(0.0), item.max.unwrap_or(1.0));
+            let value = if item.value.or(item.default).unwrap_or(min) >= (min + max) * 0.5 { min } else { max };
+            self.stage.bundle.set_spore_control(&pore.context, &pore.spore, &pore.item, value)
+        });
+        self.change_spores(done, "Set body pore control".into(), x, y);
+        true
+    }
+
+    fn change_spores(&mut self, done: Result<deck_space::rig::Bundle, String>, text: String, x: f32, y: f32) {
+        let done = done.and_then(|next| {
+            if matches!(self.draft, rigs::Copy::Outbox) {
+                self.rigs.check_spores_write(&self.stage.bundle, &next)?;
+            }
+            Ok(next)
+        });
+        self.change(done, text, x, y);
+    }
+
     /// a changed rig on the stage and in the draft; false and the sentence when it does not play
     fn take(&mut self, next: deck_space::rig::Bundle, x: f32, y: f32) -> bool {
         if let Err(e) = self.stage.replay(next) {
@@ -2969,6 +3020,25 @@ impl App {
     /// a key while the field has the focus
     fn key(&mut self, k: &KeyEvent) {
         if k.state != ElementState::Pressed {
+            return;
+        }
+        if self.panel.tab == Tab::Hardware && k.logical_key == Key::Named(NamedKey::Enter) {
+            use deck_native::stage_environment::StageEnvironment;
+            let path = StageEnvironment::path();
+            let result = StageEnvironment::read(&path).and_then(|mut environment| {
+                environment.edit(&self.panel.field.text)?;
+                environment.save(&path)?;
+                Ok(environment)
+            });
+            match result {
+                Ok(environment) => {
+                    self.stage.load_hardware_midi(environment.venue().map_or("", |venue| venue.midi.as_str()));
+                    self.hardware_venue = environment.active;
+                    self.panel.field = text::Field::default();
+                    self.note("Saved the stage environment".into());
+                }
+                Err(error) => self.refuse(format!("{error:#}"), self.cursor.0, self.cursor.1),
+            }
             return;
         }
         let (ctrl, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
@@ -3245,6 +3315,21 @@ impl App {
         self.show.frame();
         self.panel.hits.clear();
         self.rig_spores.clear_area();
+        self.pore_hits.clear();
+        self.pore_view = (self.workspace == show::Workspace::Stage && stage_w > 0.0 && stage_h > 0.0)
+            .then_some(Rect { x: stage_x, y: top, w: stage_w, h: stage_h });
+        if let (Some(view), Some(body)) = (self.pore_view, &self.stage.bundle.rig.body) {
+            let matrix = self.stage.space.camera.view_proj(view.w / view.h);
+            for (index, at) in self.stage.space.body_pore_points(body, self.started.elapsed().as_secs_f32()) {
+                let clip = matrix * at.extend(1.0);
+                if clip.w <= 0.0 || clip.z < 0.0 || clip.z > clip.w { continue; }
+                let x = view.x + (clip.x / clip.w + 1.0) * view.w * 0.5;
+                let y = view.y + (1.0 - clip.y / clip.w) * view.h * 0.5;
+                if !view.has(x, y) { continue; }
+                ui.disc(x, y, 5.0, t.color.selection);
+                self.pore_hits.push((Rect { x: x - 8.0, y: y - 8.0, w: 16.0, h: 16.0 }, index));
+            }
+        }
         self.marks.clear();
         self.clusters.clear();
         let (pad, font, row) = (t.size.pad, t.size.font, t.size.row);
@@ -3792,12 +3877,23 @@ impl App {
                 }
                 Tab::Spores => {
                     let area = Rect { x: a.x, y, w: a.w, h: (a.y + a.h - y).max(0.0) };
-                    self.rig_spores.draw(ui, t, &self.stage.bundle, area, self.cursor, self.started.elapsed().as_secs_f32());
+                    if self.scene.is_none() {
+                        self.rig_spores.draw(ui, t, &self.stage.bundle, area, self.cursor, self.started.elapsed().as_secs_f32());
+                    } else {
+                        ui.text(a.x, y, t.size.small, "Open a rig to weave it in Spores.", t.color.muted);
+                    }
                 }
-                Tab::Text => {
+                Tab::Text | Tab::Hardware => {
                     let cols = (a.w / ui.advance(font * 0.85)) as usize;
-                    ui.text(a.x, y, font * 0.85, &controls::fit("umlauts, dead keys, IME · shift+arrows · ctrl+a/c/x/v", cols), t.color.muted);
-                    y += row * 0.8;
+                    let help = if self.panel.tab == Tab::Hardware {
+                        [format!("Venue · {}", if self.hardware_venue.is_empty() { "None" } else { &self.hardware_venue }),
+                            "venue <name>".into(), "cc <channel> <controller> <node.port>".into(), "dmx <channel> <node.port>".into()]
+                            .into_iter().collect::<Vec<_>>()
+                    } else { vec!["umlauts, dead keys, IME · shift+arrows · ctrl+a/c/x/v".into()] };
+                    for line in help {
+                        ui.text(a.x, y, font * 0.85, &controls::fit(&line, cols), t.color.muted);
+                        y += row * 0.8;
+                    }
                     let (fx, fw) = (a.x, a.w);
                     let focused = self.panel.field.focused;
                     ui.rect(fx, y, fw, row, t.color.control);
@@ -4220,10 +4316,11 @@ impl ApplicationHandler for App {
                 self.pointer(cursor.0, cursor.1);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
-                if self.rig_spores.press(self.cursor, self.mods.shift_key(), !self.play.playing()) {
+                if self.rig_spores.press(self.cursor, self.mods.shift_key(), self.mods.alt_key(), !self.play.playing() && self.scene.is_none()) {
+                    if self.rig_spores.body_target.is_some() { self.note("Click the model to place the pore. Escape cancels.".into()); }
                     return;
                 }
-                if !self.frame_press() {
+                if !self.frame_press() && !self.body_pore_press() {
                     self.press();
                 }
             }
@@ -4234,9 +4331,9 @@ impl ApplicationHandler for App {
                         return;
                     }
                 }
-                let (took, change) = self.rig_spores.release(self.cursor, &self.stage.bundle);
+                let (took, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
                 if let Some(change) = change {
-                    self.change(change, "Edited rig cable".into(), self.cursor.0, self.cursor.1);
+                    self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
                 }
                 if took { return; }
                 self.show.release();

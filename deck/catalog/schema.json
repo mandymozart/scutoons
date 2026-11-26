@@ -61,6 +61,36 @@
       ],
       "type": "object"
     },
+    "AuthoredFaces": {
+      "additionalProperties": false,
+      "description": "The face the author chose for one spore. An absent entry uses the Interface.",
+      "properties": {
+        "body": {
+          "items": {
+            "$ref": "#/$defs/FaceEntrySchema"
+          },
+          "type": "array"
+        },
+        "inspector": {
+          "items": {
+            "$ref": "#/$defs/FaceEntrySchema"
+          },
+          "type": "array"
+        },
+        "spore": {
+          "items": {
+            "$ref": "#/$defs/FaceEntrySchema"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "spore",
+        "inspector",
+        "body"
+      ],
+      "type": "object"
+    },
     "Background": {
       "additionalProperties": false,
       "description": "One of a colour, an image or a video.",
@@ -104,10 +134,53 @@
         "model": {
           "description": "the model: a `.glb` by its CDN path from the root (`characters/takeyari-drum/takeyari-drum-regular.glb`)",
           "type": "string"
+        },
+        "pores": {
+          "description": "An authored control sits on a triangle of this body, in barycentric coordinates.",
+          "items": {
+            "$ref": "#/$defs/BodyPore"
+          },
+          "type": "array"
         }
       },
       "required": [
         "model"
+      ],
+      "type": "object"
+    },
+    "BodyPore": {
+      "additionalProperties": false,
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        },
+        "spore": {
+          "type": "string"
+        },
+        "triangle": {
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "weights": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "context",
+        "spore",
+        "item",
+        "triangle",
+        "weights"
       ],
       "type": "object"
     },
@@ -465,6 +538,34 @@
       ],
       "type": "object"
     },
+    "FaceEntrySchema": {
+      "additionalProperties": false,
+      "properties": {
+        "anchor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "control": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "item": {
+          "type": "string"
+        },
+        "port": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "item",
+        "port"
+      ],
+      "type": "object"
+    },
     "FactoryPreset": {
       "description": "a module's one factory preset (ABI-V2 §2); every other preset is a DB document (deck-space's rig `Preset`)",
       "properties": {
@@ -486,6 +587,26 @@
       },
       "required": [
         "name"
+      ],
+      "type": "object"
+    },
+    "GroupItem": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "item": {
+          "type": "string"
+        },
+        "member": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "member",
+        "item"
       ],
       "type": "object"
     },
@@ -1123,6 +1244,19 @@
           },
           "type": "array"
         },
+        "spore_faces": {
+          "additionalProperties": {
+            "$ref": "#/$defs/AuthoredFaces"
+          },
+          "description": "Faces chosen on this rig's canvas, keyed by the spore's stable rig-relative identity.",
+          "type": "object"
+        },
+        "spore_groups": {
+          "items": {
+            "$ref": "#/$defs/SporeGroup"
+          },
+          "type": "array"
+        },
         "sticks": {
           "description": "the two corner sticks of the phone deck, `[[x, y], [x, y]]` (left, right) as addresses of its knobs\n(`<track>:<node>.<port>`, a code rig's `policy:<param>`; \"\" = none); none = the first four knobs (#191, #432)",
           "items": {
@@ -1312,6 +1446,41 @@
       "required": [
         "area",
         "page"
+      ],
+      "type": "object"
+    },
+    "SporeGroup": {
+      "additionalProperties": false,
+      "description": "An authored group belongs to this rig's canvas at one level.",
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "interface": {
+          "items": {
+            "$ref": "#/$defs/GroupItem"
+          },
+          "type": "array"
+        },
+        "label": {
+          "type": "string"
+        },
+        "members": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "context",
+        "members",
+        "interface"
       ],
       "type": "object"
     },

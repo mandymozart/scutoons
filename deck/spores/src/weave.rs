@@ -119,9 +119,18 @@ pub struct Drawn {
     pub weave: Weave,
 }
 
+const DEFAULT_FACE_ROWS: usize = 6;
+
+pub fn default_control(item: &sp::InterfaceItem) -> Option<sp::Control> {
+    (item.dir == Direction::In && item.signal == sp::Signal::Control).then_some(sp::Control::Knob)
+}
+
 fn unused_hidden(w: &Weave, spore: &sp::Spore, port: &sp::Port) -> bool {
     let is_port = |end: &sp::End| end.spore == spore.id && end.port == port.id;
-    port.hidden == Some(true) && !w.threads.iter().any(|thread| is_port(&thread.from) || is_port(&thread.to))
+    let item = spore.interface.as_ref().and_then(|interface| interface.items.iter().position(|item| item.dir == port.dir && item.id == port.id));
+    let hidden_by_face = item.is_some_and(|index| spore.faces.as_ref().map_or(index >= DEFAULT_FACE_ROWS,
+        |face| !face.spore.iter().any(|row| row.item == port.id && row.port)));
+    (port.hidden == Some(true) || hidden_by_face) && !w.threads.iter().any(|thread| is_port(&thread.from) || is_port(&thread.to))
         && !w.stubs.iter().any(|stub| stub.local.as_ref().is_some_and(is_port))
 }
 

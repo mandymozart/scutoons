@@ -76,7 +76,8 @@ export class SporesView {
 		private host: HTMLElement,
 		private canvas: HTMLCanvasElement,
 		private ongesture: (g: SporeGesture) => void,
-		private base = '/live/'
+		private base = '/live/',
+		private onselection?: (ids: string[]) => void
 	) {}
 
 	/** loads and starts; WebGPU where the browser has an adapter, else WebGL2. The backend's name. */
@@ -105,6 +106,7 @@ export class SporesView {
 			if (this.stopped || !this.widget) return;
 			const gestures = JSON.parse(this.widget.frame(now / 1000)) as SporeGesture[];
 			for (const g of gestures) this.ongesture(g);
+			if (this.onselection) this.onselection(this.selection());
 			this.raf = requestAnimationFrame(frame);
 		};
 		this.raf = requestAnimationFrame(frame);

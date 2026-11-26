@@ -165,6 +165,72 @@ fn mirror_of(graph: &Graph) -> Mirror {
     m
 }
 
+/// The core's Spores weave for a rig draft, without starting audio or a renderer.
+#[wasm_bindgen]
+pub fn rig_spores(bundle: &str, context: &str) -> Result<String, JsValue> {
+    let result = (|| -> Result<String, String> {
+        let bundle: deck_space::rig::Bundle = serde_json::from_str(bundle).map_err(|why| why.to_string())?;
+        let weave = bundle.spores(context).map_err(|why| format!("{why:#}"))?;
+        serde_json::to_string(&weave).map_err(|why| why.to_string())
+    })();
+    result.map_err(|why| JsValue::from_str(&why))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum RigCableEdit {
+    Weave { from: protocol::spore_network::End, to: protocol::spore_network::End },
+    Cut { expected: protocol::spore_network::Thread },
+    Set { spore: String, item: String, value: f64 },
+    Face { spore: String, face: Option<deck_space::rig::spore_face::AuthoredFaces> },
+    Group { spores: Vec<String> },
+    Reconnect { expected: protocol::spore_network::Thread, to: protocol::spore_network::End },
+}
+
+/// Apply a Spores cable edit using the same Rust methods as the native editor. The caller owns draft persistence.
+#[wasm_bindgen]
+pub fn rig_spores_edit(bundle: &str, context: &str, edit: &str) -> Result<String, JsValue> {
+    let result = (|| -> Result<String, String> {
+        let bundle: deck_space::rig::Bundle = serde_json::from_str(bundle).map_err(|why| why.to_string())?;
+        let edit: RigCableEdit = serde_json::from_str(edit).map_err(|why| why.to_string())?;
+        let next = match edit {
+            RigCableEdit::Weave { from, to } => bundle.connect_spore_wire(context, &from, &to),
+            RigCableEdit::Cut { expected } => bundle.cut_spore_wire(context, &expected),
+            RigCableEdit::Set { spore, item, value } => bundle.set_spore_control(context, &spore, &item, value),
+            RigCableEdit::Group { spores } => bundle.group_spores(context, &spores),
+            RigCableEdit::Face { spore, face } => {
+                let view = bundle.spores(context).map_err(|why| format!("{why:#}"))?;
+                let body = view.spores.into_iter().find(|node| node.id == spore)
+                    .and_then(|node| node.faces.map(|faces| faces.body)).unwrap_or_default();
+                if face.as_ref().map_or(&[][..], |face| face.body.as_slice()) != body.as_slice() {
+                    return Err("The body face is edited in Deck.".into());
+                }
+                bundle.set_spore_face(context, &spore, face)
+            }
+            RigCableEdit::Reconnect { expected, to } => bundle.reconnect_spore_wire(context, &expected, &to),
+        }?;
+        let mut docs = Vec::new();
+        if bundle.rig != next.rig {
+            docs.push(serde_json::json!({ "key": format!("rig:{}", next.rig.subject), "content": next.rig }));
+        }
+        for (before, after) in bundle.instruments.iter().zip(&next.instruments) {
+            if before != after {
+                docs.push(serde_json::json!({ "key": format!("instrument:{}", after.id), "content": after }));
+            }
+        }
+        for (before, after) in bundle.presets.iter().zip(&next.presets) {
+            if before != after {
+                docs.push(serde_json::json!({ "key": format!("preset:{}", after.id), "content": after }));
+            }
+        }
+        if docs.len() > 1 {
+            return Err("This edit needs an atomic save across documents.".into());
+        }
+        serde_json::to_string(&docs.pop()).map_err(|why| why.to_string())
+    })();
+    result.map_err(|why| JsValue::from_str(&why))
+}
+
 /// A character's rig played for a persona and a mood (#191, deck-space `rig::Bundle`): `bundle` = the rig with its
 /// instruments and presets as JSON (scene-content's answer), `persona` / `mood` empty = none. Returns JSON: the
 /// flattened scene (`scene` TOML, `nodes`, `links`), `character`, `knobs` (path, label, min, max, value, log) and

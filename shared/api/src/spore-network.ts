@@ -49,6 +49,7 @@ export interface InterfaceItem {
 	min?: number;
 	max?: number;
 	default?: number;
+	value?: number;
 	unit?: string;
 	accepts: InterfaceAccepts;
 }
