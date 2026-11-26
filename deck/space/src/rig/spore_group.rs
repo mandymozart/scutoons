@@ -230,7 +230,18 @@ fn a_group_reports_unresolved_audio_instead_of_borrowing_the_parent_bus() {
     let bundle = super::Bundle::core("character.catpope").unwrap().unwrap();
     let mut grouped = bundle.group_spores("drone", &["mix".into(), "fifth".into()]).unwrap();
     let inside = grouped.spores("group:group-1").unwrap();
-    assert!(!inside.stubs.iter().any(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in3")));
+    let inlet = inside.stubs.iter().find(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in3")).unwrap();
+    assert_eq!(inlet.bus.as_ref().unwrap().channels, 2);
+
+    let mut view = grouped.play(None, None).unwrap().wire_view("drone").unwrap();
+    let mut base = super::weave::rig_weave(&view);
+    view.nodes.iter_mut().find(|node| node.id == "mix").unwrap().kind = "bus".into();
+    let mixer = base.spores.iter_mut().find(|node| node.id == "mix").unwrap();
+    mixer.interface.as_mut().unwrap().items.iter_mut().find(|item| item.id == "in3").unwrap().id = "in".into();
+    let group = &mut grouped.rig.spore_groups[0];
+    group.interface.iter_mut().find(|item| item.member == "mix" && item.item == "in3").unwrap().item = "in".into();
+    let inside = group.inside(base, &view);
+    assert!(!inside.stubs.iter().any(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in")));
     assert!(inside.problems.iter().any(|problem| problem.at == "mix" && problem.text.contains("Audio width is unresolved")));
     grouped.rig.spore_groups[0].interface[0].member = "missing".into();
     assert!(grouped.spores("drone").unwrap().problems.iter().any(|problem| problem.at == "group-1" && problem.text.contains("Missing Interface item")));
