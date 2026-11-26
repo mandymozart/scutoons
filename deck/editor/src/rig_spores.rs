@@ -140,7 +140,7 @@ impl RigSpores {
             return;
         }
         let face = authored_face(&spore);
-        let rows = if self.face_inspector { &face.inspector } else { &face.spore };
+        let rows = if self.face_inspector { face.inspector } else { face.spore }.unwrap_or_else(|| default_face_rows(&spore));
         let available = spore.interface.as_ref().map_or(0, |interface| interface.items.len());
         let room = ((area.h * 0.55 / row) as usize).max(2);
         let count = available.min(room - 1);
@@ -172,12 +172,15 @@ impl RigSpores {
         if matches!(action, FacePress::Slot) { self.face_inspector = !self.face_inspector; return; }
         let Some(spore) = self.face_spore() else { return };
         let mut face = authored_face(spore);
-        let rows = if self.face_inspector { &mut face.inspector } else { &mut face.spore };
+        let slot = if self.face_inspector { &mut face.inspector } else { &mut face.spore };
+        if matches!(action, FacePress::Reset) {
+            *slot = None;
+            let keep = face.spore.is_some() || face.inspector.is_some() || !face.body.is_empty();
+            self.face_change = Some((spore.id.clone(), keep.then_some(face)));
+            return;
+        }
+        let rows = slot.get_or_insert_with(|| default_face_rows(spore));
         match action {
-            FacePress::Reset => {
-                self.face_change = Some((spore.id.clone(), None));
-                return;
-            }
             FacePress::Include(item) => {
                 if let Some(index) = rows.iter().position(|row| row.item == item) { rows.remove(index); }
                 else { rows.push(FaceEntry { item, port: true, control: None, anchor: None }); }
@@ -311,10 +314,13 @@ fn authored_face(spore: &protocol::spore_network::Spore) -> AuthoredFaces {
     if let Some(face) = &spore.faces {
         return AuthoredFaces { spore: face.spore.clone(), inspector: face.inspector.clone(), body: face.body.clone() };
     }
-    let rows: Vec<_> = spore.interface.iter().flat_map(|interface| &interface.items).map(|item| FaceEntry {
+    AuthoredFaces { spore: None, inspector: None, body: Vec::new() }
+}
+
+fn default_face_rows(spore: &protocol::spore_network::Spore) -> Vec<FaceEntry> {
+    spore.interface.iter().flat_map(|interface| &interface.items).map(|item| FaceEntry {
         item: item.id.clone(), port: true, control: weave::default_control(item), anchor: None,
-    }).collect();
-    AuthoredFaces { spore: rows.clone(), inspector: rows, body: Vec::new() }
+    }).collect()
 }
 
 #[cfg(test)]

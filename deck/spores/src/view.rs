@@ -162,8 +162,8 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
             weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id))
                 .filter(|port| port.dir == item.dir).position(|port| port.id == item.id).map(|i| (item.dir, i))
         };
-        if let Some(face) = &spore.faces {
-            return face.spore.iter().filter_map(|entry| {
+        if let Some(rows) = spore.faces.as_ref().and_then(|face| face.spore.as_ref()) {
+            return rows.iter().filter_map(|entry| {
                 let (item_index, item) = interface.items.iter().enumerate().find(|(_, item)| item.id == entry.item)?;
                 Some(FaceRow { item, item_index, control: entry.control, pin: if entry.port { pin(item) } else { None } })
             }).collect();

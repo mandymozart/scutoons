@@ -6,10 +6,12 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthoredFaces {
-    #[cfg_attr(feature = "schema", schemars(with = "Vec<FaceEntrySchema>"))]
-    pub spore: Vec<sp::FaceEntry>,
-    #[cfg_attr(feature = "schema", schemars(with = "Vec<FaceEntrySchema>"))]
-    pub inspector: Vec<sp::FaceEntry>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<Vec<FaceEntrySchema>>"))]
+    pub spore: Option<Vec<sp::FaceEntry>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<Vec<FaceEntrySchema>>"))]
+    pub inspector: Option<Vec<sp::FaceEntry>>,
     #[cfg_attr(feature = "schema", schemars(with = "Vec<FaceEntrySchema>"))]
     pub body: Vec<sp::FaceEntry>,
 }

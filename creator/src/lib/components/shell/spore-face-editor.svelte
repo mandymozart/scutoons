@@ -8,8 +8,14 @@
 	const slot = $derived(inspectorOnly ? 'inspector' : selectedSlot);
 	const items = $derived(spore.interface?.items ?? []);
 	const defaults = $derived(items.map((item): Spores.FaceEntry => ({ item: item.id, port: true, ...(item.signal === 'control' && item.dir === 'in' ? { control: 'knob' } : {}) })));
-	const face = $derived(spore.faces ?? { spore: defaults, inspector: defaults, body: [] });
-	const rows = $derived(face[slot]);
+	const face: Spores.Faces = $derived(spore.faces ?? { body: [] });
+	const rows = $derived(face[slot] ?? defaults);
+
+	function reset() {
+		const next = { ...face };
+		delete next[slot];
+		onedit(next.spore || next.inspector || next.body.length ? next : null);
+	}
 
 	function replace(index: number, entry: Spores.FaceEntry) {
 		onedit({ ...face, [slot]: rows.map((row, at) => at === index ? entry : row) });
@@ -23,7 +29,7 @@
 	}
 
 	function controls(item: Spores.InterfaceItem) {
-		const choices: Spores.Control[] = item.signal === 'control' && item.dir === 'in' ? ['scrub', 'toggle', 'knob'] : [];
+		const choices: ('scrub' | 'toggle' | 'knob')[] = item.signal === 'control' && item.dir === 'in' ? ['scrub', 'toggle', 'knob'] : [];
 		return [{ value: '', label: m['shell.spores_none']() }, ...choices.map((choice) => ({ value: choice, label: m[`shell.spores_${choice}`]() }))];
 	}
 </script>
@@ -32,7 +38,7 @@
 	<div class="face-editor">
 		<div class="face-actions">
 			{#if !inspectorOnly}<Select label={m['shell.spores_face']()} value={slot} options={[{ value: 'spore', label: m['shell.spores_face']() }, { value: 'inspector', label: m['shell.spores_inspector']() }]} onchange={(next) => (selectedSlot = next === 'inspector' ? 'inspector' : 'spore')} />{/if}
-			<Button variant="quiet" disabled={!spore.faces} onclick={() => onedit(face.body.length ? { ...face, [slot]: defaults } : null)}>{m['shell.spores_reset']()}</Button>
+			<Button variant="quiet" disabled={!face[slot]} onclick={reset}>{m['shell.spores_reset']()}</Button>
 		</div>
 		{#each rows as row, index (row.item)}
 			{@const item = items.find((entry) => entry.id === row.item)}

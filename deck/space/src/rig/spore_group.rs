@@ -230,8 +230,8 @@ fn a_local_group_keeps_its_interface_and_outside_wires_when_reloaded() {
     let edited = bundle.group_spores("drone", &["drone".into(), "fifth".into()]).unwrap();
     let item = edited.rig.spore_groups[0].interface[0].id.clone();
     let face = super::spore_face::AuthoredFaces {
-        spore: vec![sp::FaceEntry { item, port: true, control: None, anchor: None }],
-        inspector: Vec::new(),
+        spore: Some(vec![sp::FaceEntry { item, port: true, control: None, anchor: None }]),
+        inspector: None,
         body: Vec::new(),
     };
     let edited = edited.set_spore_face("drone", "group-1", Some(face.clone())).unwrap();

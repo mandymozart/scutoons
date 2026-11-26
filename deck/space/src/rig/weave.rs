@@ -420,8 +420,8 @@ fn a_spore_face_round_trips_without_changing_the_interface_or_its_siblings() {
     let bundle = super::Bundle::core("character.catpope").unwrap().unwrap();
     let before = rig_weave(&bundle.play(None, None).unwrap().wire_view("").unwrap());
     let face = AuthoredFaces {
-        spore: vec![sp::FaceEntry { item: "voice.index".into(), port: true, control: Some(sp::Control::Knob), anchor: None }],
-        inspector: vec![sp::FaceEntry { item: "voice.ratio".into(), port: false, control: Some(sp::Control::Scrub), anchor: None }],
+        spore: Some(vec![sp::FaceEntry { item: "voice.index".into(), port: true, control: Some(sp::Control::Knob), anchor: None }]),
+        inspector: Some(vec![sp::FaceEntry { item: "voice.ratio".into(), port: false, control: Some(sp::Control::Scrub), anchor: None }]),
         body: Vec::new(),
     };
     let edited = bundle.set_spore_face("", "voice", Some(face.clone())).unwrap();

@@ -336,8 +336,10 @@ pub struct FaceEntry {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Faces {
-	pub spore: Vec<FaceEntry>,
-	pub inspector: Vec<FaceEntry>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub spore: Option<Vec<FaceEntry>>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub inspector: Option<Vec<FaceEntry>>,
 	pub body: Vec<FaceEntry>,
 }
 

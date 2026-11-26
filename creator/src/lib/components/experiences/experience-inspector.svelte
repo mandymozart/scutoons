@@ -19,7 +19,7 @@
 	const shown = $derived(inspection(configuration, selected));
 	type FaceField = Field & { faceControl?: Spores.Control; faceMin?: number; faceMax?: number; facePort?: boolean };
 	const groups = $derived.by<{ label: string; fields: FaceField[] }[]>(() => {
-		if (!shown || !faceSpore?.faces) return shown?.groups ?? [];
+		if (!shown || !faceSpore?.faces?.inspector) return shown?.groups ?? [];
 		const face = faceSpore.faces.inspector;
 		const fields = new Map<string, Field>();
 		for (const group of shown.groups) {

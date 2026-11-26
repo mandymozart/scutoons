@@ -249,9 +249,9 @@ impl State {
         let id = &self.drawn.get(node)?.0;
         let spore = w.spores.iter().find(|spore| &spore.id == id)?;
         let item = spore.interface.as_ref()?.items.get(item)?;
-        if item.signal == Signal::Audio || !spore.faces.as_ref().map_or_else(
+        if item.signal == Signal::Audio || !spore.faces.as_ref().and_then(|face| face.spore.as_ref()).map_or_else(
             || crate::weave::default_control(item) == Some(action),
-            |face| face.spore.iter().any(|row| row.item == item.id && row.control == Some(action)),
+            |face| face.iter().any(|row| row.item == item.id && row.control == Some(action)),
         ) {
             return None;
         }
@@ -313,7 +313,7 @@ mod tests {
         let source = file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap();
         let mut w: Weave = serde_json::from_value(source.clone()).unwrap();
         let spore = &mut w.spores[0];
-        spore.faces.as_mut().unwrap().spore[0].control = Some(Control::Button);
+        spore.faces.as_mut().unwrap().spore.as_mut().unwrap()[0].control = Some(Control::Button);
         spore.interface.as_mut().unwrap().items[1].max = Some(1.0);
         spore.interface.as_mut().unwrap().items[1].default = Some(0.5);
         let id = spore.id.clone();

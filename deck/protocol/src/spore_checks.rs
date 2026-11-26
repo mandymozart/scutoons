@@ -16,7 +16,7 @@ pub fn interface_problems(spore: &Spore) -> Vec<Problem> {
         }
     }
     if let Some(faces) = &spore.faces {
-        for entry in faces.spore.iter().chain(&faces.inspector).chain(&faces.body) {
+        for entry in faces.spore.iter().flatten().chain(faces.inspector.iter().flatten()).chain(&faces.body) {
             match items.iter().find(|item| item.id == entry.item) {
                 None => report(format!("{}: face item is missing from the Interface.", entry.item)),
                 Some(item) if item.signal == Signal::Audio && entry.control.is_some() => {

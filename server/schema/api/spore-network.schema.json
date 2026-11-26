@@ -262,8 +262,6 @@
 				}
 			},
 			"required": [
-				"spore",
-				"inspector",
 				"body"
 			]
 		},

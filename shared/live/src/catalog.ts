@@ -26,8 +26,8 @@ export type Attached = {
 /** The face the author chose for one spore. An absent entry uses the Interface. */
 export type AuthoredFaces = {
 	body: FaceEntrySchema[];
-	inspector: FaceEntrySchema[];
-	spore: FaceEntrySchema[];
+	inspector?: FaceEntrySchema[] | null;
+	spore?: FaceEntrySchema[] | null;
 };
 
 /** One of a colour, an image or a video. */

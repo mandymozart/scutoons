@@ -342,7 +342,7 @@ export const editXrInspectorFace: typeof api.editXrInspectorFace = (document, sc
 		node.id = `spore-face-${n}`;
 	}
 	const key = inspectorKey(scene, target, str(node.id));
-	if (face) faces[key] = { spore: spore.faces?.spore ?? [], inspector: rows, body: [] };
+	if (face?.inspector || spore.faces?.spore) faces[key] = { ...(spore.faces?.spore ? { spore: spore.faces.spore } : {}), ...(face?.inspector ? { inspector: rows } : {}), body: [] };
 	else delete faces[key];
 	if (Object.keys(faces).length) canvas.sporeFaces = faces;
 	else delete canvas.sporeFaces;

@@ -68,8 +68,8 @@ export interface FaceEntry {
 }
 
 export interface Faces {
-	spore: FaceEntry[];
-	inspector: FaceEntry[];
+	spore?: FaceEntry[];
+	inspector?: FaceEntry[];
 	body: FaceEntry[];
 }
 

@@ -75,18 +75,22 @@
           "items": {
             "$ref": "#/$defs/FaceEntrySchema"
           },
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "spore": {
           "items": {
             "$ref": "#/$defs/FaceEntrySchema"
           },
-          "type": "array"
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
-        "spore",
-        "inspector",
         "body"
       ],
       "type": "object"
