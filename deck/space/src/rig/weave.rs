@@ -174,7 +174,7 @@ mod tests {
         assert_eq!(track.threads[0].signal, sp::Signal::Audio);
         let stub = &track.stubs[0];
         assert_eq!((stub.signal, stub.far.as_deref()), (sp::Signal::Audio, None));
-        assert_eq!(stub.bus.as_ref().map(|bus| (bus.label.as_str(), bus.channels)), Some(("voice", 2)));
+        assert_eq!(stub.bus.as_ref().map(|bus| (bus.label.as_str(), bus.channels)), Some(("rig", 2)));
         assert_eq!(stub.local.as_ref().map(|end| end.spore.as_str()), Some("voice"));
     }
 }

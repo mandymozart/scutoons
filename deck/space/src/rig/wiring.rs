@@ -385,8 +385,7 @@ impl Played {
             }
         }
         let bus_label = match &level {
-            Level::Rig => "rig",
-            Level::Track(track) => track,
+            Level::Rig | Level::Track(_) => "rig",
             Level::Node(id) => w.nodes.iter().find(|node| &node.id == id)
                 .map(|node| node.track.as_str()).filter(|track| !track.is_empty()).unwrap_or("rig"),
         };
