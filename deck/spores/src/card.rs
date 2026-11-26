@@ -96,6 +96,55 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
     fold
 }
 
+/// The editor's border-card copy, shared by the two widget hosts.
+const INTERFACE_TITLES: [[&str; 2]; 2] = [["Interface · in", "Interface · out"], ["Interface · Eingang", "Interface · Ausgang"]];
+
+pub fn border(d: &mut DrawList, t: &Tokens, border: &crate::view::Border, cam: &Cam, german: bool) -> Vec<(Rect, crate::Hit)> {
+    use crate::weave::StubTarget;
+    use protocol::spore_network::Direction;
+    let r = cam.rect(border.rect);
+    let z = cam.view.zoom;
+    let pad = t.size.pad * z;
+    let font = t.size.font * z;
+    let small = t.size.small * z;
+    let is_inlet = border.side == Direction::In;
+    let radius = t.size.radius * z;
+    let head = border.head_height * z;
+    d.round_rect(r.x, r.y, r.w, r.h, radius, t.color.control);
+    d.outline(r.x, r.y, r.w, r.h, (radius, t.size.edge), t.color.line);
+    d.sans(r.x + pad, r.y + (head - font * 1.25) * 0.5, font, INTERFACE_TITLES[usize::from(german)][usize::from(!is_inlet)], t.color.text);
+    let mut hits = Vec::with_capacity(border.rows.len());
+    for (i, row) in border.rows.iter().enumerate() {
+        let h = border.row_height * z;
+        let row_rect = Rect { y: r.y + head + i as f32 * h, h, ..r };
+        let ink = t.color.signals.of(row.signal);
+        d.rect(row_rect.x, row_rect.y, row_rect.w, t.size.edge, t.color.line);
+        d.sans(r.x + pad, row_rect.y + h * 0.12, font, &sans_fit(d, &row.label, font, r.w - 2.0 * pad), t.color.text);
+        let sub_y = row_rect.y + h * 0.55;
+        match &row.target {
+            StubTarget::Address { address: Some(address), far } => {
+                let chars = ((r.w - 2.0 * pad) / d.advance(small)).max(0.0) as usize;
+                d.text(r.x + pad, sub_y, small, &controls::fit(address, chars), t.color.muted);
+                if *far {
+                    controls::dashed(d, row_rect, 4.0 * z, t.size.edge, t.color.muted);
+                }
+            }
+            StubTarget::Audio(Some(bus)) => {
+                let suffix = if german { "Kan." } else { "ch" };
+                let label = format!("↑ {} · {} {suffix}", bus.label, bus.channels);
+                let meter = r.w * 0.15;
+                d.sans(r.x + pad, sub_y, small, &sans_fit(d, &label, small, r.w - 3.0 * pad - meter), t.color.muted);
+                d.round_rect(r.x + r.w - pad - meter, sub_y + small * 0.4, meter, small * 0.22, small * 0.11, faded(ink, 0.25));
+            }
+            _ => {}
+        }
+        let pin = cam.s(crate::view::border_pin(border, i));
+        d.pin(pin, font * 0.32, (row.signal.shape(), (1.0, 0.0)), ink, t.color.surface);
+        hits.push((row_rect, crate::Hit::Stub(row.stub)));
+    }
+    hits
+}
+
 /// the picture of what it plays, under its pins
 fn preview(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, h): ((f32, f32), f32, f32), z: f32, v: &dyn Seen) {
     let (true, false, Some(key)) = (v.previews(), n.collapsed, n.picture.as_deref()) else { return };

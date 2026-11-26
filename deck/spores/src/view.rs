@@ -127,6 +127,12 @@ fn borders(w: Option<&Weave>, bounds: Rect, metrics: &Metrics) -> Vec<Border> {
     }).collect()
 }
 
+pub fn border_pin(border: &Border, i: usize) -> (f32, f32) {
+    let r = border.rect;
+    let x = if border.side == Side::In { r.x + r.w } else { r.x };
+    (x, r.y + border.head_height + (i as f32 + 0.5) * border.row_height)
+}
+
 pub struct Laid {
     pub canvas: Rect,
     pub placed: Vec<Placed>,
@@ -145,7 +151,9 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames,
     let placed = graph::layout(g, dir, &metrics);
     s.shown = true;
     s.canvas = canvas;
-    s.bounds = graph::bounds(&placed);
+    let bounds = graph::bounds(&placed);
+    let borders = borders(weave, bounds, &metrics);
+    s.bounds = graph::bounds_of(std::iter::once(bounds).chain(borders.iter().map(|border| border.rect)));
     s.drawn = g.nodes.iter().zip(&placed).map(|(x, p)| (x.id.clone(), p.rect)).collect();
     s.order = graph::order(&placed, dir);
     s.tones = g.nodes.iter().map(focus::tone).collect();
@@ -187,7 +195,6 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames,
     s.blob = Some(s.blob.map_or(world, |b| (b.0 + (world.0 - b.0) * 0.12, b.1 + (world.1 - b.1) * 0.12)));
     let (on, now) = (s.motion.reveal, s.secs);
     paint::follow(&mut s.reveals, hover.filter(|_| on), now);
-    let borders = borders(weave, s.bounds, &metrics);
     Laid { canvas, placed, cam, frames, wires, borders }
 }
 
@@ -195,6 +202,7 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames,
 /// drawn) and those it marks (lit), the text of a note being typed
 pub struct Lent<'a> {
     pub weave: Option<&'a Weave>,
+    pub german: bool,
     pub flow: Option<f32>,
     pub lifted: Option<usize>,
     pub marked: &'a [usize],
@@ -205,7 +213,7 @@ pub struct Lent<'a> {
 /// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
 /// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
 pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
-    let Laid { canvas, placed, cam, frames, wires, .. } = laid;
+    let Laid { canvas, placed, cam, frames, wires, borders } = laid;
     let canvas = *canvas;
     let mut hits = vec![(canvas, Hit::Canvas)];
     d.rect(canvas.x, canvas.y, canvas.w, 1.0, t.color.line);
@@ -223,15 +231,36 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let lit = s.hover.as_deref() == Some(&format!("wire:{i}")) || pinned(*i) || lent.marked.contains(i);
         paint::wire(d, t, (l, w), (cam, s.motion.activity, lent.flow), lit);
     }
+    for border in borders {
+        let inlet = border.side == Side::In;
+        for (i, row) in border.rows.iter().enumerate() {
+            let pins = lent.weave.and_then(|w| w.spores.iter().find(|s| s.id == row.local.spore)).map(|s| &s.ports);
+            let local = g.node(&row.local.spore).zip(pins).and_then(|(node, ports)| {
+                let index = ports.iter().filter(|p| p.dir == row.side).position(|p| p.id == row.local.port)?;
+                let spots = if inlet { &placed[node].ins } else { &placed[node].outs };
+                spots.get(index).map(|p| cam.s(*p))
+            });
+            if let Some(local) = local {
+                let pin = cam.s(border_pin(border, i));
+                let (from, to) = if inlet { (pin, local) } else { (local, pin) };
+                let wire = Wire::hang(from, to, cam.unit * cam.view.zoom);
+                let link = graph::Link::new((0, 0), (0, 0), row.signal);
+                paint::wire(d, t, (&link, &wire), (cam, false, None), false);
+            }
+        }
+    }
     let groups = doc.groups.as_deref().unwrap_or_default();
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
-        let enterable = lent.weave.and_then(|w| w.spores.get(i)).is_some_and(|spore| spore.id == node.id && spore.enter.is_some());
+        let enterable = lent.weave.is_some_and(|w| w.spores.iter().any(|spore| spore.id == node.id && spore.enter.is_some()));
         let r = crate::card::card(d, t, (node, p, tint, enterable), cam, &*s);
         hits.push((r.body, Hit::Node(i)));
         if let Some(f) = r.fold {
             hits.push((f, Hit::Fold(i)));
         }
+    }
+    for border in borders {
+        hits.extend(crate::card::border(d, t, border, cam, lent.german));
     }
     for ((i, out, k), r) in &s.pins {
         hits.push((*r, Hit::Pin(*i, *out, *k)));
@@ -288,12 +317,20 @@ mod tests {
         let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &Canvas::default(), Some(&w)), (-1.0, -1.0), area);
         assert_eq!(laid.borders.iter().map(|b| b.rows.len()).collect::<Vec<_>>(), [2, 1]);
         let [left, right] = laid.borders.as_slice() else { panic!("expected two border cards") };
-        for p in laid.placed {
+        for p in &laid.placed {
             assert!(left.rect.x + left.rect.w < p.rect.x);
             assert!(right.rect.x > p.rect.x + p.rect.w);
         }
         assert_eq!(left.rect.y + left.rect.h * 0.5, right.rect.y + right.rect.h * 0.5);
         assert!(matches!(&right.rows[0].target, weave::StubTarget::Audio(Some(bus)) if bus.channels == 2));
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &Canvas::default()), lent, (-1.0, -1.0));
+        let rows: Vec<_> = hits.into_iter().filter(|(_, h)| matches!(h, Hit::Stub(_))).collect();
+        assert_eq!(rows.len(), 3);
+        let (r, hit) = rows[0];
+        assert_eq!(state.handle_weave(Event::Press { hit, at: (r.x, r.y) }, Some(&w)).1,
+                   Some(Gesture::Follow(w.stubs[0].far.clone().unwrap())));
     }
 
     #[test]

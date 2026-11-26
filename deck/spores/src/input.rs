@@ -47,6 +47,8 @@ pub enum Gesture {
     Level(String),
     /// Open a spore's inside.
     Enter(String),
+    /// Follow the address carried by a border row.
+    Follow(String),
     /// fold or open a spore, or a group's pill (`group:<id>`)
     Fold(String),
     /// group these spores
@@ -167,6 +169,9 @@ impl State {
 
     fn press(&mut self, hit: Hit, at: (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let gesture = match hit {
+            Hit::Stub(i) => weave.and_then(|w| w.stubs.get(i))
+                .filter(|stub| stub.signal != protocol::spore_network::Signal::Audio)
+                .and_then(|stub| stub.far.clone()).map(Gesture::Follow),
             Hit::Level(i) => weave.and_then(|w| w.levels.get(i)).map(|level| Gesture::Level(level.address.clone())),
             Hit::Flow(d) => {
                 self.direction = d;

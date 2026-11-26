@@ -24,6 +24,7 @@ pub enum Hit {
     Flow(deck_kit::base::graph::Direction),
     Fit,
     Level(usize),
+    Stub(usize),
     /// the empty canvas: the selection goes
     Canvas,
     /// a spore drawn (its index in the graph shown), alone or added

@@ -1,6 +1,7 @@
 //! A weave (the spore contract: protocol::spore_network) as the graph the widget lays out and paints: a spore a node with
 //! its ports as pins (inlets and outlets in their order), a thread a link between them, the canvas's groups as frames
 //! and its folds on the nodes. The head's small word is the spore's family (its type stays in the detail).
+use std::collections::HashSet;
 use deck_kit::base::graph::{Graph, Link, Node, Pin};
 use deck_kit::base::signal::Signal;
 use protocol::spore_network::{self as sp, Direction, Weave};
@@ -70,6 +71,7 @@ pub struct BorderRow {
     pub side: Direction,
     pub label: String,
     pub signal: Signal,
+    pub local: sp::End,
     pub target: StubTarget,
 }
 
@@ -89,7 +91,7 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
                 far: thread.crosses.is_some_and(|crosses| crosses != sp::Transport::Same),
             }
         };
-        Some(BorderRow { stub: i, side: stub.side, label: label.clone(), signal: signal(stub.signal), target })
+        Some(BorderRow { stub: i, side: stub.side, label: label.clone(), signal: signal(stub.signal), local: local.clone(), target })
     }).collect()
 }
 
@@ -103,12 +105,29 @@ pub struct Drawn {
 /// The graph of `w`, and its canvas's groups as frames (a group's index, its spores' indices). A thread whose end is not
 /// a port of its spore is left out.
 pub fn graph(w: &Weave) -> Drawn {
+    let stub_threads: HashSet<_> = w.stubs.iter().map(|stub| stub.thread.as_str()).collect();
+    let mut used = HashSet::new();
+    let mut outside = HashSet::new();
+    for thread in &w.threads {
+        if let Some(stub) = w.stubs.iter().find(|stub| stub.thread == thread.id) {
+            let (local, remote) = match stub.side {
+                Direction::In => (&thread.to, &thread.from),
+                Direction::Out => (&thread.from, &thread.to),
+            };
+            used.insert(local.spore.as_str());
+            outside.insert(remote.spore.as_str());
+        } else {
+            used.insert(thread.from.spore.as_str());
+            used.insert(thread.to.spore.as_str());
+        }
+    }
     let folded = w.canvas.as_ref().and_then(|c| c.folded.as_ref());
     let groups = w.canvas.as_ref().and_then(|c| c.groups.as_deref()).unwrap_or_default();
     let group_of = |id: &str| groups.iter().position(|g| g.spores.iter().any(|s| s == id));
     let nodes: Vec<Node> = w
         .spores
         .iter()
+        .filter(|s| s.family != sp::Family::Far || !outside.contains(s.id.as_str()) || used.contains(s.id.as_str()))
         .map(|s| {
             let pins = |dir: Direction| s.ports.iter().filter(|p| p.dir == dir).map(|p| Pin::new(p.label.clone(), signal(p.signal))).collect();
             Node {
@@ -126,13 +145,14 @@ pub fn graph(w: &Weave) -> Drawn {
         })
         .collect();
     let end = |e: &sp::End, dir: Direction| -> Option<(usize, usize)> {
-        let i = w.spores.iter().position(|s| s.id == e.spore)?;
-        let k = w.spores[i].ports.iter().filter(|p| p.dir == dir).position(|p| p.id == e.port)?;
+        let i = nodes.iter().position(|n| n.id == e.spore)?;
+        let k = w.spores.iter().find(|s| s.id == e.spore)?.ports.iter().filter(|p| p.dir == dir).position(|p| p.id == e.port)?;
         Some((i, k))
     };
     let links = w
         .threads
         .iter()
+        .filter(|t| !stub_threads.contains(t.id.as_str()))
         .filter_map(|t| {
             let mut l = Link::new(end(&t.from, Direction::Out)?, end(&t.to, Direction::In)?, signal(t.signal));
             l.value = t.label.clone().filter(|v| !v.is_empty());
@@ -163,7 +183,8 @@ mod tests {
         for raw in file["weaves"].as_array().unwrap() {
             let w: Weave = serde_json::from_value(raw.clone()).unwrap();
             let g = graph(&w).graph;
-            assert_eq!((g.nodes.len(), g.links.len()), (w.spores.len(), w.threads.len()), "{}", w.context);
+            let stubs = border_rows(&w);
+            assert_eq!(g.links.len() + stubs.len(), w.threads.len(), "{}", w.context);
         }
     }
 

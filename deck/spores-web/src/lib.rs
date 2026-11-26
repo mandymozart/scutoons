@@ -62,6 +62,7 @@ pub struct Spores {
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
     gestures: Vec<serde_json::Value>,
+    german: bool,
     backend: &'static str,
 }
 
@@ -136,6 +137,7 @@ impl Spores {
             hits: Vec::new(),
             cursor: (0.0, 0.0),
             gestures: Vec::new(),
+            german: false,
             backend,
         };
         out.set_clear(see_through);
@@ -150,6 +152,10 @@ impl Spores {
     fn set_clear(&mut self, see_through: bool) {
         let c = self.tokens.color.surface;
         self.clear = if see_through { wgpu::Color::TRANSPARENT } else { wgpu::Color { r: c[0].into(), g: c[1].into(), b: c[2].into(), a: 1.0 } };
+    }
+
+    pub fn set_language(&mut self, language: &str) {
+        self.german = language == "de";
     }
 
     /// night (the default) or day
@@ -274,7 +280,7 @@ impl Spores {
         let weave = self.weave.as_ref().map(|drawn| &drawn.weave);
         let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
-        let lent = view::Lent { weave, flow: Some(secs as f32), lifted: None, marked: &[], editing: &none };
+        let lent = view::Lent { weave, german: self.german, flow: Some(secs as f32), lifted: None, marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
         d.clip(None);
         self.hits = hits;
@@ -333,6 +339,7 @@ fn gesture_json(g: &Gesture) -> serde_json::Value {
     match g {
         Gesture::Level(address) => json!({ "kind": "level", "address": address }),
         Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
+        Gesture::Follow(address) => json!({ "kind": "follow", "address": address }),
         Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
         Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),
         Gesture::Note(near) => json!({ "kind": "note", "near": near }),
