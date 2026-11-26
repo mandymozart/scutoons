@@ -51,6 +51,20 @@ pub struct WireDrag {
 }
 
 impl WireDrag {
+    /// Shift-press the closest drawn cable on the canvas. Pins and cards take priority.
+    pub fn press_wire(&mut self, graph: &Graph, wires: &[(usize, deck_kit::base::wire::Wire)], hit: Option<crate::Hit>, shift: bool, at: (f32, f32)) -> bool {
+        if !shift || !matches!(hit, None | Some(crate::Hit::Canvas)) { return false; }
+        let closest = wires.iter().map(|(index, wire)| (*index, deck_kit::base::canvas::to_line(&wire.points(), at)))
+            .filter(|(_, distance)| *distance < 5.0).min_by(|a,b| a.1.total_cmp(&b.1));
+        let Some(hand) = closest.and_then(|(index, _)| Hand::lift(graph, index)) else { return false };
+        self.start(Some(hand), at);
+        true
+    }
+
+    pub fn key(&mut self, key: crate::input::Key) -> bool {
+        matches!(key, crate::input::Key::Escape) && self.cancel()
+    }
+
     pub fn start(&mut self, hand: Option<Hand>, at: (f32, f32)) {
         self.held = hand.map(|hand| (hand, at));
     }

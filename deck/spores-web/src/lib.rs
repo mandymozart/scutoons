@@ -232,16 +232,7 @@ impl Spores {
         }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
         // Shift-drag an individual wire to choose among multiple cables feeding one inlet.
-        if shift && hit.is_none_or(|hit| hit == Hit::Canvas) {
-            let near = self.state.wires.iter()
-                .map(|(thread, wire)| (*thread, deck_kit::base::canvas::to_line(&wire.points(), (x, y))))
-                .filter(|(_, distance)| *distance < 5.0)
-                .min_by(|a, b| a.1.total_cmp(&b.1));
-            if let Some(hand) = near.and_then(|(thread, _)| Hand::lift(&self.state.graph, thread)) {
-                self.hand.start(Some(hand), self.cursor);
-                return;
-            }
-        }
+        if self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) { return; }
         if let Some(hit) = hit {
             let hit = match hit {
                 Hit::Node(i) if shift => Hit::NodeAlso(i),
@@ -303,7 +294,7 @@ impl Spores {
             "g" | "G" if ctrl => Key::Group,
             _ => return false,
         };
-        if matches!(key, Key::Escape) && (self.hand.cancel() | self.control_edit.take().is_some() | self.state.cancel_control_drag()) {
+        if matches!(key, Key::Escape) && (self.hand.key(Key::Escape) | self.control_edit.take().is_some() | self.state.cancel_control_drag()) {
             self.handle(Event::Release);
             return true;
         }

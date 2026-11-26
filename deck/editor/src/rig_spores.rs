@@ -215,16 +215,7 @@ impl RigSpores {
                 return true;
             }
         }
-        if edit && shift && hit == Hit::Canvas {
-            let near = self.state.wires.iter()
-                .map(|(thread, wire)| (*thread, deck_kit::base::canvas::to_line(&wire.points(), cursor)))
-                .filter(|(_, distance)| *distance < 5.0)
-                .min_by(|a, b| a.1.total_cmp(&b.1));
-            if let Some(hand) = near.and_then(|(thread, _)| Hand::lift(&drawn.graph, thread)) {
-                self.hand.start(Some(hand), cursor);
-                return true;
-            }
-        }
+        if edit && self.hand.press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, cursor) { return true; }
         let now = std::time::Instant::now();
         let double = self.last_press.take().is_some_and(|(prior, at)| prior == hit && now.duration_since(at).as_millis() <= 350);
         let event = if double && matches!(hit, Hit::Node(_)) {
@@ -259,7 +250,7 @@ impl RigSpores {
         if self.body_target.take().is_some() { return true; }
         if self.face_change.take().is_some() { return true; }
         if self.pending.take().is_some() { return true; }
-        if !self.hand.cancel() && !control { return false; }
+        if !self.hand.key(deck_spores::input::Key::Escape) && !control { return false; }
         self.state.handle(Event::Release);
         true
     }

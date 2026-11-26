@@ -85,15 +85,20 @@ mod rig_tests {
             .filter(|(_, link)| link.to == (inlet.0, inlet.2)).map(|(index, _)| index).collect();
         assert_eq!(into.len(), 2);
 
-        drag.start(Hand::lift(&drawn.graph, into[1]), start);
-        assert!(drag.cancel());
+        let wires = [
+            (into[0], deck_kit::base::wire::Wire::hang((0., 40.), (100., 70.), 10.)),
+            (into[1], deck_kit::base::wire::Wire::hang(start, (100., 70.), 10.)),
+        ];
+        let press = |drag: &mut WireDrag| assert!(drag.press_wire(&drawn.graph, &wires, Some(deck_spores::Hit::Canvas), true, start));
+        press(&mut drag);
+        assert!(drag.key(deck_spores::input::Key::Escape));
         assert!(drag.finish(&drawn.graph, None, finish).is_none());
 
-        drag.start(Hand::lift(&drawn.graph, into[1]), start);
+        press(&mut drag);
         let cut = drag.finish(&drawn.graph, None, finish).unwrap().intent(&drawn, &opened).unwrap();
         assert_eq!(apply(&with_two, &drawn, cut), bundle);
 
-        drag.start(Hand::lift(&drawn.graph, into[1]), start);
+        press(&mut drag);
         let move_to = pin(&drawn, "mix", false, "in3");
         let reconnect = drag.finish(&drawn.graph, Some(move_to), finish).unwrap().intent(&drawn, &opened).unwrap();
         let moved = project(&apply(&with_two, &drawn, reconnect));
