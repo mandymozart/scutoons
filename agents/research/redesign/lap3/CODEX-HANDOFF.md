@@ -12,7 +12,13 @@
 | The reference for look and behaviour | the pictures `shots/F1…F5`, `P1`, `P1b` (night and day); for how faces behave, OSCT's running prototype on this PC: `C:\Development\osct\osct\agents\design\claw-faces\` (its `HANDOFF.md` says how to start it). It is another project's – read, never changed |
 | The tickets | #930–#958 on the epic, in build order; each with What · Files · Done when · Stop and say so, and its model |
 | The prompt | `codex-lap1-prompt.txt` |
-| The runner | `codex-lap1-run.ps1` – one `codex exec` per ticket on that ticket's model; started by the owner. Not run yet |
+| The runner | `codex-lap1-run.ps1` – one `codex exec` per ticket on that ticket's model. **Probed 2026-11-26: in Codex's own sandbox it cannot work on this PC** – git refuses the checkout ("dubious ownership", the sandbox is another user) and `gh` is not signed in there. Its `-Sandbox` switch is the owner's to set |
+
+## Starting it (the owner gave the go-ahead on 2026-11-26: "Yes, start is fine")
+Not started by the lap 3 session, because the only unattended way it could start is without Codex's sandbox, and that is the owner's choice. Two ways:
+1. **The Codex app** (how #923 and OSCT's sound lap ran): open `C:\Development\scutoons-codex-929`, model `gpt-6.2-astra`, effort high, paste `codex-lap1-prompt.txt`. One session builds the whole lap on the strongest model.
+2. **The runner**, in your own terminal: `agentsesearchedesign\lap3\codex-lap1-run.ps1 -Sandbox danger-full-access` – one run per ticket on that ticket's model, as you, unsandboxed. It waits while less than 8 GB of memory is free.
+Before either: no other worker should be compiling on this PC (workspace ORCHESTRATION §2: workers one after another) – ask the deck orchestrator for a slot or start it when the night's run is idle.
 
 ## The tickets
 | Step | Tickets | What |

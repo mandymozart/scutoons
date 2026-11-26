@@ -28,6 +28,8 @@ Hard limits:
 - A change of dependencies ships its package-lock.json in the same commit.
 - Deck logic is Rust in the one core; the browser draws. A rule that exists in Rust is never written again in TypeScript
   (RULES A1, A2, A6). A new file that touches the engine from the web needs its line in scripts/bridge-files.json.
+- This PC is shared with other agents: install with `npm ci`, run one test or build command at a time, give cargo no
+  extra jobs, and start no dev server or browser unless a ticket asks for a look – then stop it again.
 - Run the tests a ticket names before its commit. Before the lap is called done: `npm run check` and `npm run deck:ci`.
 - Try the creator only on a stack of your own (its own database name and ports on 127.0.0.1; never the one on :9000),
   signed in as agent@scutoons.test (`npm run dev:test-user`). Never kill a server you did not start; stop the ones you did.
