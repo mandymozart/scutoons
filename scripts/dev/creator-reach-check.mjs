@@ -6,9 +6,7 @@
 //   - group A's script always jumps and continues into group B (no label): the reminder + "Give it a label"; B is
 //     labelled "unreachable" in the tree; A's event after the jump is "unreachable"; a test of a variable set nowhere
 //     in the toon is "never true"; a divert loop with no way out is "endless loop" – each also a Problems warning
-//   - the Flow panel (read-only graph) follows the selection (group level), and on the chapter level shows the same
-//     statuses, the jump's edge, and a box opens its group; its first view is 1:1, edge labels don't overlap, no intro line
-//   - the season's and the toon's Flow dock on the right and push the page; the dead things are words
+//   - the Spores panel shows the chapter in the deck's WASM widget
 //
 //   node scripts/dev/creator-reach-check.mjs        (creator :10000, API :9000, MariaDB container)
 //   REACH_SHOT=<file.png>: a screenshot of the group section
@@ -133,38 +131,12 @@ try {
 	await js(`${q('group-2')}.click(), true`);
 	const loop = await until(`(() => { const c = [...document.querySelectorAll('[data-testid="event-2"] .sc-chip')].map((x) => x.innerText.trim()); return c.length ? c : null; })()`, 8000);
 	check(loop?.some((x) => /endless loop|endlosschleife/i.test(x)), 'group C: the divert back with no way out is "endless loop"', JSON.stringify(loop));
-	// the Flow panel (owner 2026-10-06, read-only): the same statuses as the chips; a box opens its group
-	await js(`${q('menu-button')}.click(), true`); await js(`${q('menu-views')}.click(), true`); await js(`${q('views-tab-flow')}.click(), true`);
-	// the level follows the selection (group C open: its group level, every event of its script); then up to the chapter
-	const groupLevel = await until(`document.querySelector('[data-testid="flow-panel"]')?.dataset.level === 'group' && document.querySelector('[data-testid="flow-node-g2e1"]')?.className.includes('kind-run') ? true : null`, 20000);
-	check(groupLevel, 'Flow panel: group C open – its group level (the message as a run)');
-	await js(`${q('flow-level-chapter')}.click(), true`);
-	const flow = await until(`(() => { const c = (id) => document.querySelector('[data-testid="flow-node-' + id + '"]')?.className ?? ''; return c('g0') && c('g2e2') ? { a: c('g0'), b: c('g1'), c: c('g2'), jump: c('g0e1'), loop: c('g2e2') } : null; })()`, 20000);
-	check(/is-reachable/.test(flow?.a) && /is-unreachable/.test(flow?.b) && /is-reachable/.test(flow?.c) && /is-reachable/.test(flow?.jump), 'Flow panel: A and C reachable, group 2 unreachable (like the tree)', JSON.stringify(flow));
-	check(/is-loop/.test(flow?.loop), 'Flow panel: the divert back in C is an endless loop', JSON.stringify(flow));
-	// edges are drawn once the boxes are measured (a moment after the boxes): wait for it
-	const edge = await until(`[...document.querySelectorAll('.svelte-flow__edge')].some((e) => e.getAttribute('data-id')?.startsWith('g0e1>g2')) || null`, 5000);
-	check(edge, 'Flow panel: the jump leads to group C');
-	await js(`${q('group-0')}.click(), true`);
-	await sleep(500);
-	await js(`document.querySelector('[data-testid="flow-node-g2"]').click(), true`);
-	check(await until(`location.search.includes('group=reach-c') || null`, 5000), 'Flow panel: a box opens its group in the editor');
-	// labels of edges never overlap (dagre lays them out like boxes); the first view is readable (1:1); no intro line
-	await js(`${q('group-0')}.click(), true`);
-	await sleep(300);
-	await js(`${q('flow-level-chapter')}?.click(), true`);
-	const view = await until(`(() => { const vp = document.querySelector('.svelte-flow__viewport'); const labels = [...document.querySelectorAll('.svelte-flow__edge-label')].map((l) => l.getBoundingClientRect()); if (!vp || !document.querySelector('.svelte-flow__node')) return null; let overlaps = 0; for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) { const a = labels[i], b = labels[j]; if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) overlaps++; } return { transform: vp.style.transform, overlaps, hint: !!document.querySelector('[data-testid="flow-panel"] p.hint:not(.error)') }; })()`, 10000);
-	check(view && /scale\(1\)/.test(view.transform) && view.overlaps === 0 && !view.hint, 'Flow panel: the first view at 1:1, no edge labels on top of each other, no intro line', JSON.stringify(view));
-	// images in the Flow (owner 2026-10-06): a group's box shows its first slice (the low variant), lazily; nothing broken
-	const pics = await until(`(() => { const img = document.querySelector('[data-testid="flow-pic-g0"] img'); if (!img || !img.complete) return null; const all = [...document.querySelectorAll('.svelte-flow .pic img')]; return { first: img.naturalWidth > 0 ? img.getAttribute('src') : '', broken: all.filter((i) => i.complete && i.naturalWidth === 0).length, slots: document.querySelectorAll('.svelte-flow .pic').length }; })()`, 10000);
-	check(pics && pics.first.endsWith('s1c2-slice-9.webp') && pics.broken === 0, 'Flow panel: group A shows its first slice as a picture, no broken image', JSON.stringify(pics));
-	// the season's and the toon's Flow dock on the right and push the page (like the chapter's Flow and the Ask panel)
-	const pushed = (sel) => `(() => { const dock = document.querySelector('[data-testid="toon-flow"]')?.closest('aside'); const page = document.querySelector('${sel}'); if (!dock || !page || !document.querySelector('.svelte-flow__node')) return null; const d = dock.getBoundingClientRect(), p = page.getBoundingClientRect(); return { dockLeft: Math.round(d.left), pageRight: Math.round(p.right), zoom: document.querySelector('.svelte-flow__viewport')?.style.transform }; })()`;
-	for (const [what, url, sel] of [['season', `${CREATOR}/sandbox/season/1?flow=1`, '.meta-page .content'], ['toon', `${CREATOR}/sandbox?flow=1`, '.creator-page']]) {
-		await send('Page.navigate', { url });
-		const g = await until(pushed(sel), 30000);
-		check(g && g.pageRight <= g.dockLeft + 1 && /scale\(1\)/.test(g.zoom), `${what} Flow: docked, the page makes room (page ends ${g?.pageRight}, dock starts ${g?.dockLeft}), first view 1:1`, JSON.stringify(g));
-	}
+	// The chapter's projection is drawn by the same Spores widget as the universe.
+	await js(`${q('menu-button')}.click(), true`);
+	await js(`${q('menu-views')}.click(), true`);
+	await js(`${q('views-tab-weave')}.click(), true`);
+	const canvas = await until(`(() => { const c = document.querySelector('[data-testid="spores"] canvas:not(.hidden)'); return c && c.width > 1 && c.height > 1 ? true : null; })()`, 20000);
+	check(canvas, 'the chapter opens its weave in Spores');
 	check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
 } catch (error) {
 	check(false, 'the run', String(error?.stack ?? error));
