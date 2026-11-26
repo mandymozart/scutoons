@@ -194,6 +194,7 @@
 		"winnow": "via toml",
 		"zmij": "via serde_json: float formatting",
 		"deck-headless": "core (the headless host)",
+		"deck-spores": "core (the platform-free Spores widget; the headless host compares its paint and hits across targets, #957)",
 		"deck-outlet": "core (the Live outlet's logic)",
 		"deck-ui": "core (the deck's UI model)",
 		"deck-show": "core (the show core, #89 – the headless host fires a show's rows at its deck, #467)",
