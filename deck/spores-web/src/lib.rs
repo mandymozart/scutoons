@@ -273,7 +273,7 @@ impl Spores {
         let canvas = Rect { x: 0.0, y: t.size.row, w: lw, h: (lh - t.size.row).max(0.0) };
         let laid = view::lay(t, &mut self.state, (g, frames, doc), self.cursor, canvas);
         let none = |_: &str| None;
-        let lent = view::Lent { flow: Some(secs as f32), lifted: None, marked: &[], editing: &none };
+        let lent = view::Lent { weave: self.weave.as_ref().map(|drawn| &drawn.weave), flow: Some(secs as f32), lifted: None, marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
         d.clip(None);
         self.hits = hits;
@@ -331,6 +331,7 @@ fn gesture_json(g: &Gesture) -> serde_json::Value {
     use serde_json::json;
     match g {
         Gesture::Level(address) => json!({ "kind": "level", "address": address }),
+        Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
         Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
         Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),
         Gesture::Note(near) => json!({ "kind": "note", "near": near }),

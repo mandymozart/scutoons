@@ -24,7 +24,7 @@ pub struct Boxed {
 
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
 /// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
-pub fn card(d: &mut DrawList, t: &Tokens, (n, p, tint): (&Node, &Placed, Option<Rgb>), cam: &Cam, v: &dyn Seen) -> Boxed {
+pub fn card(d: &mut DrawList, t: &Tokens, (n, p, tint, enterable): (&Node, &Placed, Option<Rgb>, bool), cam: &Cam, v: &dyn Seen) -> Boxed {
     let z = cam.view.zoom;
     let body = cam.rect(p.rect);
     let (o, w, h) = ((body.x, body.y), body.w, body.h);
@@ -50,7 +50,7 @@ pub fn card(d: &mut DrawList, t: &Tokens, (n, p, tint): (&Node, &Placed, Option<
         faded(kind, if n.far { BORDER_FAR } else { BORDER })
     };
     d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
-    let fold = head_line(d, t, n, (o, w, head), kind, z);
+    let fold = head_line(d, t, n, (o, w, head), kind, z, enterable);
     preview(d, t, n, (o, w, h), z, v);
     pins(d, t, n, p, cam, w);
     if let Some(a) = v.flashing(&n.id) {
@@ -66,7 +66,7 @@ fn meet(a: Rect, b: Rect) -> Rect {
 }
 
 /// the head: the kind's icon, the name (cut with an ellipsis), the kind's word small, the fold at its end; the fold's place
-fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32) -> Option<Rect> {
+fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32, enterable: bool) -> Option<Rect> {
     let (font, small, pad) = (t.size.font * z, t.size.small * z, t.size.pad * z);
     let fs = (12.0 * z).clamp(9.0, 18.0);
     let fold = (z >= 0.45).then_some(Rect { x: o.0 + w - pad - fs, y: o.1 + (head - fs) * 0.5, w: fs, h: fs });
@@ -79,7 +79,12 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
     let is = font * 1.1;
     d.icon(o.0 + pad, o.1 + (head - is) * 0.5, is, icons::of_kind(n.kind), kind);
     let x = o.0 + pad + is + pad * 0.7;
-    let end = fold.map_or(o.0 + w - pad, |f| f.x - pad * 0.6);
+    let mut end = fold.map_or(o.0 + w - pad, |f| f.x - pad * 0.6);
+    if enterable {
+        end -= fs;
+        d.icon(end, o.1 + (head - fs) * 0.5, fs, "maximize", t.color.muted);
+        end -= pad * 0.6;
+    }
     let word_w = if n.kind.is_empty() { 0.0 } else { d.sans_width(small, n.kind) };
     let room = (end - x).max(0.0);
     let word_w = if word_w <= room * 0.45 { word_w } else { 0.0 };
@@ -221,7 +226,7 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, (n, &p, None), &cam, &v);
+        card(&mut d, &t, (n, &p, None, false), &cam, &v);
         d
     }
 

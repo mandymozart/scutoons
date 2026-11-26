@@ -12,6 +12,7 @@ use protocol::spore_network::Weave;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Tab,
+    Enter,
     Escape,
     /// F: frame
     Frame,
@@ -36,6 +37,7 @@ pub enum Event {
     Key { key: Key, at: (f32, f32) },
     /// a press on what the last paint returned, the pointer at
     Press { hit: Hit, at: (f32, f32) },
+    DoublePress { hit: Hit },
 }
 
 /// what the host does to its documents (the widget changed nothing for it)
@@ -43,6 +45,8 @@ pub enum Event {
 pub enum Gesture {
     /// Open a level on the breadcrumb path.
     Level(String),
+    /// Open a spore's inside.
+    Enter(String),
     /// fold or open a spore, or a group's pill (`group:<id>`)
     Fold(String),
     /// group these spores
@@ -113,13 +117,16 @@ impl State {
                 self.shift = down;
                 (false, None)
             }
-            Event::Key { key, at } => self.key(key, at),
+            Event::Key { key, at } => self.key(key, at, weave),
+            Event::DoublePress { hit: Hit::Node(i) } => enter(weave, self.drawn.get(i).map(|(id, _)| id.as_str())),
+            Event::DoublePress { .. } => (false, None),
             Event::Press { hit, at } => self.press(hit, at, weave),
         }
     }
 
-    fn key(&mut self, key: Key, (x, y): (f32, f32)) -> (bool, Option<Gesture>) {
+    fn key(&mut self, key: Key, (x, y): (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         match key {
+            Key::Enter => enter(weave, self.focus.as_deref()),
             Key::Tab if !self.order.is_empty() => {
                 let len = self.order.len();
                 let at = self.focus.as_ref().and_then(|f| self.order.iter().position(|&i| self.drawn.get(i).is_some_and(|(id, _)| id == f)));
@@ -206,6 +213,13 @@ impl State {
     }
 }
 
+fn enter(weave: Option<&Weave>, id: Option<&str>) -> (bool, Option<Gesture>) {
+    let target = weave.zip(id)
+        .and_then(|(w, id)| w.spores.iter().find(|s| s.id == id))
+        .and_then(|spore| spore.enter.clone());
+    (target.is_some(), target.map(Gesture::Enter))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,6 +232,23 @@ mod tests {
             drawn: vec![("a".into(), r(10.0)), ("b".into(), r(80.0)), ("c".into(), r(150.0))],
             order: vec![0, 1, 2],
             ..State::default()
+        }
+    }
+
+    #[test]
+    fn double_press_and_enter_open_only_spores_with_an_inside() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let w: Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        let mut s = State::default();
+        let r = Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 };
+        s.drawn = w.spores.iter().map(|spore| (spore.id.clone(), r)).collect();
+        let at = (5.0, 5.0);
+        for (i, spore) in w.spores.iter().enumerate() {
+            let hit = Hit::Node(i);
+            let expected = spore.enter.clone().map(Gesture::Enter);
+            assert!(matches!(s.handle_weave(Event::Press { hit, at }, Some(&w)).1, Some(Gesture::TakeSpore { .. })));
+            assert_eq!(s.handle_weave(Event::DoublePress { hit }, Some(&w)).1, expected);
+            assert_eq!(s.handle_weave(Event::Key { key: Key::Enter, at }, Some(&w)).1, expected);
         }
     }
 

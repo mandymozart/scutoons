@@ -15,7 +15,7 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::colour;
 use deck_kit::editor::controls::{self, Rect};
-use protocol::spore_network::{Canvas, Level};
+use protocol::spore_network::{Canvas, Level, Weave};
 
 /// The head in `a` (its height is the row's): the direction, Fit, Group (with a selection) and Note, the zoom and the
 /// signals the graph shows. What can be pressed.
@@ -164,6 +164,7 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc): (&Graph, &Frames, &Canva
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
 /// drawn) and those it marks (lit), the text of a note being typed
 pub struct Lent<'a> {
+    pub weave: Option<&'a Weave>,
     pub flow: Option<f32>,
     pub lifted: Option<usize>,
     pub marked: &'a [usize],
@@ -195,7 +196,8 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     let groups = doc.groups.as_deref().unwrap_or_default();
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
-        let r = crate::card::card(d, t, (node, p, tint), cam, &*s);
+        let enterable = lent.weave.and_then(|w| w.spores.get(i)).is_some_and(|spore| spore.id == node.id && spore.enter.is_some());
+        let r = crate::card::card(d, t, (node, p, tint, enterable), cam, &*s);
         hits.push((r.body, Hit::Node(i)));
         if let Some(f) = r.fold {
             hits.push((f, Hit::Fold(i)));
@@ -235,7 +237,6 @@ mod tests {
     use super::*;
     use crate::input::{Event, Gesture};
     use deck_kit::base::tokens::{BASE, Theme};
-    use protocol::spore_network::Weave;
 
     #[test]
     fn breadcrumbs_are_ordered_and_open_the_pressed_level() {
