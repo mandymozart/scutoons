@@ -102,9 +102,26 @@ pub struct Drawn {
     pub weave: Weave,
 }
 
+fn unused_hidden(w: &Weave, spore: &sp::Spore, port: &sp::Port) -> bool {
+    let is_port = |end: &sp::End| end.spore == spore.id && end.port == port.id;
+    port.hidden == Some(true) && !w.threads.iter().any(|thread| is_port(&thread.from) || is_port(&thread.to))
+}
+
+pub fn hidden_count(w: &Weave, spore: &sp::Spore) -> usize {
+    spore.ports.iter().filter(|port| unused_hidden(w, spore, port)).count()
+}
+
+pub fn visible_ports<'a>(w: &'a Weave, spore: &'a sp::Spore, opened: bool) -> impl Iterator<Item = &'a sp::Port> {
+    spore.ports.iter().filter(move |port| opened || !unused_hidden(w, spore, port))
+}
+
 /// The graph of `w`, and its canvas's groups as frames (a group's index, its spores' indices). A thread whose end is not
 /// a port of its spore is left out.
 pub fn graph(w: &Weave) -> Drawn {
+    graph_with_hidden(w, &HashSet::new())
+}
+
+pub fn graph_with_hidden(w: &Weave, opened: &HashSet<String>) -> Drawn {
     let stub_threads: HashSet<_> = w.stubs.iter().map(|stub| stub.thread.as_str()).collect();
     let mut used = HashSet::new();
     let mut outside = HashSet::new();
@@ -129,7 +146,7 @@ pub fn graph(w: &Weave) -> Drawn {
         .iter()
         .filter(|s| s.family != sp::Family::Far || !outside.contains(s.id.as_str()) || used.contains(s.id.as_str()))
         .map(|s| {
-            let pins = |dir: Direction| s.ports.iter().filter(|p| p.dir == dir).map(|p| Pin::new(p.label.clone(), signal(p.signal))).collect();
+            let pins = |dir: Direction| visible_ports(w, s, opened.contains(&s.id)).filter(|p| p.dir == dir).map(|p| Pin::new(p.label.clone(), signal(p.signal))).collect();
             Node {
                 id: s.id.clone(),
                 title: s.label.clone(),
@@ -146,7 +163,8 @@ pub fn graph(w: &Weave) -> Drawn {
         .collect();
     let end = |e: &sp::End, dir: Direction| -> Option<(usize, usize)> {
         let i = nodes.iter().position(|n| n.id == e.spore)?;
-        let k = w.spores.iter().find(|s| s.id == e.spore)?.ports.iter().filter(|p| p.dir == dir).position(|p| p.id == e.port)?;
+        let spore = w.spores.iter().find(|s| s.id == e.spore)?;
+        let k = visible_ports(w, spore, opened.contains(&spore.id)).filter(|p| p.dir == dir).position(|p| p.id == e.port)?;
         Some((i, k))
     };
     let links = w
@@ -228,7 +246,7 @@ mod tests {
     fn a_rig_keeps_its_ports_in_order_its_group_and_its_signals() {
         let Drawn { graph: g, frames, .. } = graph(&weave("rig"));
         let osc = g.nodes.iter().find(|n| n.id == "voice_osc").unwrap();
-        assert_eq!((osc.kind, osc.ins.len(), osc.outs.len(), osc.outs[0].signal), ("sound", 2, 1, Signal::Audio));
+        assert_eq!((osc.kind, osc.ins.len(), osc.outs.len(), osc.outs[0].signal), ("sound", 1, 1, Signal::Audio));
         assert_eq!(frames, vec![(0, vec![1, 2])], "the voice group frames osc and sum");
         let l = &g.links[0];
         assert_eq!((l.from, l.to), ((0, 0), (1, 0)), "midi's note into osc's note");

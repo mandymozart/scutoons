@@ -140,6 +140,7 @@ pub struct Laid {
     pub frames: Vec<Frame>,
     pub wires: Vec<(usize, Wire)>,
     pub borders: Vec<Border>,
+    pub hidden_counts: Vec<usize>,
 }
 
 /// The canvas in `canvas` laid out: the graph's layout in the view's direction, framed while it was not zoomed or panned
@@ -148,7 +149,11 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames,
     let unit = t.size.rem(1.0);
     let dir = s.direction;
     let metrics = Metrics { preview: if s.motion.previews { 5.0 * unit } else { 0.0 }, ..Metrics::of(unit) };
-    let placed = graph::layout(g, dir, &metrics);
+    let hidden_counts: Vec<_> = g.nodes.iter().map(|node| {
+        weave.and_then(|w| w.spores.iter().find(|s| s.id == node.id).map(|s| weave::hidden_count(w, s))).unwrap_or(0)
+    }).collect();
+    let footers: Vec<_> = hidden_counts.iter().map(|count| if *count > 0 { 2.0 * unit } else { 0.0 }).collect();
+    let placed = graph::layout_with_extra(g, dir, &metrics, &footers);
     s.shown = true;
     s.canvas = canvas;
     let bounds = graph::bounds(&placed);
@@ -195,7 +200,7 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames,
     s.blob = Some(s.blob.map_or(world, |b| (b.0 + (world.0 - b.0) * 0.12, b.1 + (world.1 - b.1) * 0.12)));
     let (on, now) = (s.motion.reveal, s.secs);
     paint::follow(&mut s.reveals, hover.filter(|_| on), now);
-    Laid { canvas, placed, cam, frames, wires, borders }
+    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts }
 }
 
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
@@ -213,7 +218,7 @@ pub struct Lent<'a> {
 /// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
 /// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
 pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
-    let Laid { canvas, placed, cam, frames, wires, borders } = laid;
+    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts } = laid;
     let canvas = *canvas;
     let mut hits = vec![(canvas, Hit::Canvas)];
     d.rect(canvas.x, canvas.y, canvas.w, 1.0, t.color.line);
@@ -234,12 +239,15 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     for border in borders {
         let inlet = border.side == Side::In;
         for (i, row) in border.rows.iter().enumerate() {
-            let pins = lent.weave.and_then(|w| w.spores.iter().find(|s| s.id == row.local.spore)).map(|s| &s.ports);
-            let local = g.node(&row.local.spore).zip(pins).and_then(|(node, ports)| {
-                let index = ports.iter().filter(|p| p.dir == row.side).position(|p| p.id == row.local.port)?;
+            let local = (|| {
+                let w = lent.weave?;
+                let spore = w.spores.iter().find(|s| s.id == row.local.spore)?;
+                let node = g.node(&row.local.spore)?;
+                let ports = weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id));
+                let index = ports.filter(|p| p.dir == row.side).position(|p| p.id == row.local.port)?;
                 let spots = if inlet { &placed[node].ins } else { &placed[node].outs };
                 spots.get(index).map(|p| cam.s(*p))
-            });
+            })();
             if let Some(local) = local {
                 let pin = cam.s(border_pin(border, i));
                 let (from, to) = if inlet { (pin, local) } else { (local, pin) };
@@ -253,8 +261,14 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
         let enterable = lent.weave.is_some_and(|w| w.spores.iter().any(|spore| spore.id == node.id && spore.enter.is_some()));
-        let r = crate::card::card(d, t, (node, p, tint, enterable), cam, &*s);
+        let has_footer = hidden_counts[i] > 0 && !node.collapsed;
+        let card = crate::card::Card { node, placed: p, tint, enterable, has_footer };
+        let r = crate::card::card(d, t, card, cam, &*s);
         hits.push((r.body, Hit::Node(i)));
+        if has_footer {
+            let chip = crate::card::hidden_ports(d, t, r.body, cam.view.zoom, hidden_counts[i], s.opened_ports.contains(&node.id), cursor);
+            hits.push((chip, Hit::HiddenPorts(i)));
+        }
         if let Some(f) = r.fold {
             hits.push((f, Hit::Fold(i)));
         }
@@ -296,6 +310,34 @@ mod tests {
     use super::*;
     use crate::input::{Event, Gesture};
     use deck_kit::base::tokens::{BASE, Theme};
+
+    #[test]
+    fn the_hidden_port_chip_opens_unused_ports_and_wired_ports_stay_visible() {
+        use protocol::spore_network::Signal;
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let mut w: Weave = serde_json::from_value(file["weaves"][1].clone()).unwrap();
+        let spore = w.spores.iter_mut().find(|s| s.id == "voice_osc").unwrap();
+        spore.ports[0].hidden = Some(true);
+        let hidden = spore.ports[1].clone();
+        spore.ports.push(protocol::spore_network::Port { id: "fine".into(), ..hidden.clone() });
+        spore.ports.push(protocol::spore_network::Port { id: "gain".into(), signal: Signal::Control, hidden: None, ..hidden });
+        let drawn = weave::graph(&w);
+        let index = drawn.graph.node("voice_osc").unwrap();
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut state = State::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let doc = w.canvas.as_ref().unwrap();
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, doc, Some(&w)), (-1.0, -1.0), area);
+        assert_eq!(laid.placed[index].ins.len() + laid.placed[index].outs.len(), 3);
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, doc), lent, (-1.0, -1.0));
+        let (r, hit) = hits.into_iter().find(|(_, hit)| *hit == Hit::HiddenPorts(index)).unwrap();
+        state.handle_weave(Event::Press { hit, at: (r.x, r.y) }, Some(&w));
+        let shown = weave::graph_with_hidden(&w, &state.opened_ports);
+        let laid = lay(&t, &mut state, (&shown.graph, &shown.frames, doc, Some(&w)), (-1.0, -1.0), area);
+        assert_eq!(laid.placed[index].ins.len() + laid.placed[index].outs.len(), 5);
+    }
 
     #[test]
     fn stub_cards_are_centred_outside_the_spores() {

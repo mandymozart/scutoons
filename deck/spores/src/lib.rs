@@ -25,6 +25,7 @@ pub enum Hit {
     Fit,
     Level(usize),
     Stub(usize),
+    HiddenPorts(usize),
     /// the empty canvas: the selection goes
     Canvas,
     /// a spore drawn (its index in the graph shown), alone or added

@@ -169,6 +169,14 @@ impl State {
 
     fn press(&mut self, hit: Hit, at: (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let gesture = match hit {
+            Hit::HiddenPorts(i) => {
+                if let Some(id) = self.id(i) {
+                    if !self.opened_ports.remove(&id) {
+                        self.opened_ports.insert(id);
+                    }
+                }
+                None
+            }
             Hit::Stub(i) => weave.and_then(|w| w.stubs.get(i))
                 .filter(|stub| stub.signal != protocol::spore_network::Signal::Audio)
                 .and_then(|stub| stub.far.clone()).map(Gesture::Follow),

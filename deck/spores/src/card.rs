@@ -22,9 +22,17 @@ pub struct Boxed {
     pub fold: Option<Rect>,
 }
 
+pub struct Card<'a> {
+    pub node: &'a Node,
+    pub placed: &'a Placed,
+    pub tint: Option<Rgb>,
+    pub enterable: bool,
+    pub has_footer: bool,
+}
+
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
 /// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
-pub fn card(d: &mut DrawList, t: &Tokens, (n, p, tint, enterable): (&Node, &Placed, Option<Rgb>, bool), cam: &Cam, v: &dyn Seen) -> Boxed {
+pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enterable, has_footer }: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
     let z = cam.view.zoom;
     let body = cam.rect(p.rect);
     let (o, w, h) = ((body.x, body.y), body.w, body.h);
@@ -51,7 +59,8 @@ pub fn card(d: &mut DrawList, t: &Tokens, (n, p, tint, enterable): (&Node, &Plac
     };
     d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
     let fold = head_line(d, t, n, (o, w, head), kind, z, enterable);
-    preview(d, t, n, (o, w, h), z, v);
+    let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
+    preview(d, t, n, (o, w, h - footer), z, v);
     pins(d, t, n, p, cam, w);
     if let Some(a) = v.flashing(&n.id) {
         flash(d, t, (o, w, h), radius, kind, a);
@@ -94,6 +103,20 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
         d.sans(end - word_w, o.1 + (head - small * 1.25) * 0.5, small, n.kind, t.color.muted);
     }
     fold
+}
+
+/// A card's footer toggles ports that have no cable.
+pub fn hidden_ports(d: &mut DrawList, t: &Tokens, body: Rect, zoom: f32, count: usize, open: bool, cursor: (f32, f32)) -> Rect {
+    let h = t.size.rem(1.45) * zoom;
+    let pad = t.size.pad * zoom;
+    let font = t.size.small * zoom;
+    let label = format!("{}{count}", if open { "−" } else { "+" });
+    let w = d.sans_width(font, &label) + 2.0 * pad;
+    let r = Rect { x: body.x + pad, y: body.y + body.h - h - pad * 0.5, w, h };
+    let state = if r.has(cursor.0, cursor.1) { "hover" } else { "rest" };
+    let ink = controls::tab_frame(d, t, r, h * 0.5, state);
+    d.sans(r.x + pad, r.y + (h - font * 1.25) * 0.5, font, &label, ink);
+    r
 }
 
 /// The editor's border-card copy, shared by the two widget hosts.
@@ -275,7 +298,7 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, (n, &p, None, false), &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, enterable: false, has_footer: false }, &cam, &v);
         d
     }
 

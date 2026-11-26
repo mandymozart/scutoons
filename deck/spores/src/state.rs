@@ -48,6 +48,8 @@ pub struct State {
     /// graph (another level) until the view is zoomed or panned by hand
     pub framed: Option<Framed>,
     pub touched: bool,
+    /// Cards whose unused ports have been opened, by spore ID.
+    pub opened_ports: std::collections::HashSet<String>,
     /// the canvas drawn last, on screen; whether it was drawn this frame
     pub canvas: Rect,
     pub shown: bool,

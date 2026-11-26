@@ -184,7 +184,10 @@ impl Spores {
     /// The weave to show (the spore contract's JSON); a new level lets the selection go.
     pub fn set_weave(&mut self, json: &str) -> Result<(), JsValue> {
         let w: Weave = serde_json::from_str(json).map_err(err)?;
-        let drawn = deck_spores::weave::graph(&w);
+        if self.weave.as_ref().is_some_and(|old| old.weave.context != w.context || old.weave.scope != w.scope) {
+            self.state.opened_ports.clear();
+        }
+        let drawn = deck_spores::weave::graph_with_hidden(&w, &self.state.opened_ports);
         if self.weave.as_ref().is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id))) {
             self.state.selected.clear();
             self.state.focus = None;
@@ -253,7 +256,14 @@ impl Spores {
     }
 
     fn handle(&mut self, e: Event) -> bool {
+        let toggle_ports = matches!(e, Event::Press { hit: Hit::HiddenPorts(_), .. });
         let (took, g) = self.state.handle_weave(e, self.weave.as_ref().map(|drawn| &drawn.weave));
+        if toggle_ports {
+            if let Some(drawn) = &mut self.weave {
+                let next = deck_spores::weave::graph_with_hidden(&drawn.weave, &self.state.opened_ports);
+                drawn.graph = next.graph;
+            }
+        }
         if let Some(g) = g {
             self.gestures.push(gesture_json(&g));
         }
