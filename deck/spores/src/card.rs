@@ -179,13 +179,14 @@ pub fn border(d: &mut DrawList, t: &Tokens, border: &crate::view::Border, cam: &
             }
             StubTarget::Audio(Some(bus)) => {
                 let suffix = if german { "Kan." } else { "ch" };
-                let label = if bus.label.is_empty() {
-                    format!("{} {suffix}", bus.channels)
-                } else if bus.label == "scene" && german {
-                    format!("↑ Szene · {} {suffix}", bus.channels)
-                } else {
-                    let direction = if row.side == Side::In { "↓" } else { "↑" };
-                    format!("{direction} {} · {} {suffix}", bus.label, bus.channels)
+                let label = match bus.channels {
+                    None => if german { "Kanalzahl offen" } else { "Channel count unresolved" }.into(),
+                    Some(channels) if bus.label.is_empty() => format!("{channels} {suffix}"),
+                    Some(channels) if bus.label == "scene" && german => format!("↑ Szene · {channels} {suffix}"),
+                    Some(channels) => {
+                        let direction = if row.side == Side::In { "↓" } else { "↑" };
+                        format!("{direction} {} · {channels} {suffix}", bus.label)
+                    }
                 };
                 let meter = r.w * 0.15;
                 d.sans(r.x + pad, sub_y, small, &sans_fit(d, &label, small, r.w - 3.0 * pad - meter), t.color.muted);

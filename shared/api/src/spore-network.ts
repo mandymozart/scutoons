@@ -123,7 +123,7 @@ export interface Thread {
 
 export interface StubBus {
 	label: string;
-	channels: number;
+	channels?: number;
 }
 
 /** A cable that leaves the level. Its local item is named directly or by the from end of its thread for out and the to end for in. */

@@ -405,7 +405,8 @@ pub struct Thread {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StubBus {
 	pub label: String,
-	pub channels: u64,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub channels: Option<u64>,
 }
 
 /// A cable that leaves the level. Its local item is named directly or by the from end of its thread for out and the to end for in.

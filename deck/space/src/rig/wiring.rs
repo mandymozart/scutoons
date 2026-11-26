@@ -423,7 +423,7 @@ impl Played {
                 ""
             };
             stub.bus = link.channels.map(|channels| protocol::spore_network::StubBus {
-                label: label.into(), channels: u64::from(channels),
+                label: label.into(), channels: Some(u64::from(channels)),
             });
         }
         super::weave::add_interfaces(self, &w, &level, &mut view);

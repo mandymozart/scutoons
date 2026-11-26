@@ -384,7 +384,7 @@ mod tests {
         assert!(instrument_home.path.starts_with("/link/"));
         let stub = &track.stubs[0];
         assert_eq!((stub.signal, stub.far.as_deref()), (sp::Signal::Audio, None));
-        assert_eq!(stub.bus.as_ref().map(|bus| (bus.label.as_str(), bus.channels)), Some(("character.catpope", 2)));
+        assert_eq!(stub.bus.as_ref().map(|bus| (bus.label.as_str(), bus.channels)), Some(("character.catpope", Some(2))));
         assert_eq!(stub.local.as_ref().map(|end| end.spore.as_str()), Some("voice"));
     }
     #[test]
@@ -407,7 +407,7 @@ mod tests {
         assert!(labels.contains(&"voice"));
         let sum = rig_weave(&played.wire_view("fft").unwrap());
         let unknown = sum.stubs.iter().find(|stub| stub.side == sp::Direction::In && stub.signal == sp::Signal::Audio).unwrap();
-        assert!(unknown.bus.as_ref().is_some_and(|bus| bus.label.is_empty() && bus.channels == 2));
+        assert!(unknown.bus.as_ref().is_some_and(|bus| bus.label.is_empty() && bus.channels == Some(2)));
         assert!(sum.problems.iter().any(|problem| problem.at == unknown.thread && problem.text.contains("incoming audio bus")));
     }
 

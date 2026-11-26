@@ -106,7 +106,7 @@ impl SporeGroup {
                     .or_else(|| view.links.iter().find_map(|link| {
                         let (node, pin) = if item.dir == sp::Direction::In { (link.to, &link.input) } else { (link.from, &link.out) };
                         if view.nodes.get(node)?.id != local.spore || *pin != local.port { return None; }
-                        Some(sp::StubBus { label: view.context.clone(), channels: u64::from(link.channels?) })
+                        Some(sp::StubBus { label: view.context.clone(), channels: Some(u64::from(link.channels?)) })
                     }))
                     .or_else(|| {
                         let node = view.nodes.iter().find(|node| node.id == local.spore)?;
@@ -114,19 +114,21 @@ impl SporeGroup {
                         let pins = if item.dir == sp::Direction::In { kind.inputs() } else { kind.outputs() };
                         let pin = pins.iter().find(|pin| pin.name == local.port)?;
                         match pin.channels {
-                            Some(deck_catalog::Channels::Count(channels)) => Some(sp::StubBus { label: view.context.clone(), channels: u64::from(channels) }),
-                            None => Some(sp::StubBus { label: view.context.clone(), channels: 2 }),
+                            Some(deck_catalog::Channels::Count(channels)) => Some(sp::StubBus { label: view.context.clone(), channels: Some(u64::from(channels)) }),
+                            None => Some(sp::StubBus { label: view.context.clone(), channels: Some(2) }),
                             Some(deck_catalog::Channels::Any(_)) => None,
                         }
                     })
             }).flatten();
-            if item.signal == sp::Signal::Audio && bus.is_none() {
+            let bus = if item.signal == sp::Signal::Audio && bus.is_none() {
                 issues.push(sp::Problem {
                     at: local.spore.clone(), severity: sp::Severity::Warning,
                     text: format!("Audio width is unresolved for '{}'.", item.label),
                 });
-                continue;
-            }
+                Some(sp::StubBus { label: view.context.clone(), channels: None })
+            } else {
+                bus
+            };
             weave.stubs.push(sp::Stub {
                 thread: format!("group-interface:{}", item.id), side: item.dir,
                 far: None, label: item.label.clone(), signal: item.signal, bus, local: Some(local), crosses: None,
@@ -238,17 +240,21 @@ fn a_group_reports_unresolved_audio_instead_of_borrowing_the_parent_bus() {
     let mut grouped = bundle.group_spores("drone", &["mix".into(), "fifth".into()]).unwrap();
     let inside = grouped.spores("group:group-1").unwrap();
     let inlet = inside.stubs.iter().find(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in3")).unwrap();
-    assert_eq!(inlet.bus.as_ref().unwrap().channels, 2);
+    assert_eq!(inlet.bus.as_ref().unwrap().channels, Some(2));
 
     let mut view = grouped.play(None, None).unwrap().wire_view("drone").unwrap();
     let mut base = super::weave::rig_weave(&view);
     view.nodes.iter_mut().find(|node| node.id == "mix").unwrap().kind = "bus".into();
     let mixer = base.spores.iter_mut().find(|node| node.id == "mix").unwrap();
+    mixer.ports.iter_mut().find(|port| port.id == "in3").unwrap().id = "in".into();
     mixer.interface.as_mut().unwrap().items.iter_mut().find(|item| item.id == "in3").unwrap().id = "in".into();
     let group = &mut grouped.rig.spore_groups[0];
     group.interface.iter_mut().find(|item| item.member == "mix" && item.item == "in3").unwrap().item = "in".into();
     let inside = group.inside(base, &view);
-    assert!(!inside.stubs.iter().any(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in")));
+    let inlet = inside.stubs.iter().find(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in")).unwrap();
+    let item = group.interface.iter().find(|item| item.member == "mix" && item.item == "in").unwrap();
+    assert_eq!(inlet.thread, format!("group-interface:{}", item.id));
+    assert_eq!(inlet.bus.as_ref().unwrap().channels, None);
     assert!(inside.problems.iter().any(|problem| problem.at == "mix" && problem.text.contains("Audio width is unresolved")));
     grouped.rig.spore_groups[0].interface[0].member = "missing".into();
     assert!(grouped.spores("drone").unwrap().problems.iter().any(|problem| problem.at == "group-1" && problem.text.contains("Missing Interface item")));
