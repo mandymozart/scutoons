@@ -141,9 +141,9 @@ impl Rig {
             }
             for TrackPatch { track, .. } in &played {
                 let inst = lib.instrument(&self.tracks.iter().find(|t| &t.id == track).expect("played").instrument)?;
-                scene.being.expose.extend(inst.expose.iter().map(|e| prefixed(track, &super::instrument::canonical(&e.path))));
+                scene.being.expose.extend(inst.expose.iter().filter(|e| !inst.event_item(&e.path)).map(|e| prefixed(track, &super::instrument::canonical(&e.path))));
                 // #424: the knobs' hover names – the labels the instrument gave its exposed parameters
-                for e in inst.expose.iter().filter(|e| !e.label.is_empty()) {
+                for e in inst.expose.iter().filter(|e| !e.label.is_empty() && !inst.event_item(&e.path)) {
                     scene.being.labels.insert(prefixed(track, &super::instrument::canonical(&e.path)), e.label.clone());
                 }
             }

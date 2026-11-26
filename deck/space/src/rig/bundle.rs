@@ -127,6 +127,8 @@ pub struct Played {
     pub character: String,
     #[serde(skip)]
     pub(super) rig_subject: String,
+    #[serde(skip)]
+    pub(super) public_events: std::collections::BTreeSet<String>,
     pub knobs: Vec<Knob>,
     pub tracks: Vec<TrackPlays>,
     /// the corner sticks' pairs, `[[x, y], [x, y]]` (left, right) as knob paths: the rig's `sticks`, else its first four
@@ -282,7 +284,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
+        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
         Ok(played.with_facts())
     }
 
@@ -433,6 +435,7 @@ impl Bundle {
             .into_iter()
             .map(|t| TrackPlays { track: t.track, preset: t.preset })
             .collect();
+        let mut public_events = std::collections::BTreeSet::new();
         let mut knobs = Vec::new();
         for t in self.rig.tracks.iter().filter(|t| !t.mute) {
             let inst = lib.instrument(&t.instrument)?;
@@ -441,6 +444,10 @@ impl Bundle {
                 let id = format!("{}_{node}", t.id);
                 let n = scene.nodes.iter().find(|n| n.id == id).context("an exposed node is in the scene")?;
                 let kind = Kind::parse(&n.kind).context("a checked kind")?;
+                if inst.event_item(&e.path) {
+                    public_events.insert(format!("{id}.{port}"));
+                    continue;
+                }
                 let spec = params::spec(kind, port);
                 let [min, max] = e.range.unwrap_or([spec.min, spec.max]);
                 let v = n.params.get(port);
@@ -509,7 +516,7 @@ impl Bundle {
         let engine = super::engine::lower(&scene)?;
         let mut next_link = BTreeMap::new();
         let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(home, link, &mut next_link)).collect();
-        let played = Played { rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
+        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
         Ok(played.with_facts())
     }
 

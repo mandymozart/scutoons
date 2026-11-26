@@ -24,11 +24,13 @@ const INSTRUMENTS: &str = r#"
     [[instrument]]
     id = "seq"
     kind = "pad"
+    expose = [{path="seq.notes"}]
     node = [{ id = "seq", kind = "module:ev_seq" }]
     [[instrument]]
     id = "synth"
     kind = "pad"
     out = "synth.out"
+    expose = [{path="synth.notes"}]
     node = [{ id = "synth", kind = "module:ev_synth" }]
 "#;
 
@@ -289,4 +291,27 @@ fn spore_reconnect_is_atomic() {
     let bad = End { spore: selected.to.spore.clone(), port: "missing".into() };
     assert!(bundle.reconnect_spore_wire("", selected, &bad).is_err());
     assert_eq!(bundle.rig.routes, original);
+}
+
+#[test]
+fn track_boundary_hides_internal_event_cables() {
+    register();
+    let mut rig: Bundle = toml::from_str(r#"
+        [rig]
+        subject = "character.two"
+        track = [{id="both", instrument="pair"}]
+        [[instrument]]
+        id="pair"
+        kind="pad"
+        out="synth.out"
+        node=[{id="seq",kind="module:ev_seq"},{id="synth",kind="module:ev_synth"}]
+        link=[{from="seq.notes",to="synth.notes"}]
+    "#).unwrap();
+    let projected = |b: &Bundle| b.play(None,None).unwrap().wire_view("").unwrap().nodes.into_iter().find(|n| n.id=="both").unwrap();
+    let track = projected(&rig);
+    assert!(!track.inputs.iter().chain(&track.outputs).any(|p| p.ty=="event"));
+    rig.instruments[0].expose.push(super::instrument::Expose { path:"seq.notes".into(), range:None,label:Default::default() });
+    let track = projected(&rig);
+    assert!(track.outputs.iter().any(|p|p.name=="seq.notes"));
+    assert!(!track.inputs.iter().any(|p|p.name=="synth.notes"));
 }
