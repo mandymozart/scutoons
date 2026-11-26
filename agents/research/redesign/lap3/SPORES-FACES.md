@@ -1,4 +1,4 @@
-<!-- status: concept, round 1 (2026-11-26, lap 3, epic #903) – one wiring for the deck, the creator and XR in the deck's Spores widget, with OSCT's model of a module (Interface · Inside · three faces). Decided by the owner: one widget for all wiring, Flow and the other graph views gone, Module no workspace of its own (NOTES.md notes 36, 37). Everything under "The model in SCUTOONS" and "The laps" is the proposal the tickets are cut from. Read for it: OSCT feature/373-sound-lap1 (f32e398f), SCUTOONS main 99ca65565, the XR session's drafts (wip/482-xr-experiences-7f10f7). Screens: draft.html F1–F4. -->
+<!-- status: lap 1 implemented locally on feature/929-spores-lap1 (#929). The model below includes subsequent proposals. -->
 # One wiring – spores with faces
 
 ## The owner's words (2026-11-26)
@@ -27,8 +27,8 @@ The prototype (`agents/design/claw-faces/`) shows all four views of one network 
 |---|---|---|
 | Module | module → instrument → rig, layers of one mechanism (law.md) | none |
 | Interface | three partial ones: an instrument's `expose` (path, label, range – `deck/space/src/rig/instrument.rs`), a module's registered ports with ranges and defaults (`modreg.rs` `ModuleDef`), and `RigFace` / `Addressable` – "what a rig lists to the editor" (`rig/face.rs`) | one named thing with items for inlets, outlets and events; "how many wires" (the engine has the rule: a control inlet one, audio and events many) |
-| Inside | decided 2026-11-09: "an instrument is entered, like a lower level of a tree … from outside only the outlets"; the core has the levels (`rig/wiring.rs` `wire_view`: Rig · Track · Node) and the contract has them (`Weave.levels`, `Spore.enter`, `stubs`) | the widget drops all three when it draws (`deck/spores/src/weave.rs`) |
-| Spore face | a spore's card: pins with a read-only value | controls on the card; the choice of items (the contract's `Port.hidden` exists and is dropped) |
+| Inside | decided 2026-11-09: "an instrument is entered, like a lower level of a tree … from outside only the outlets"; the core has the levels (`rig/wiring.rs` `wire_view`: Rig · Track · Node) and the contract has them (`Weave.levels`, `Spore.enter`, `stubs`) | Spores draws the trail and border cards and exposes entry through its host |
+| Spore face | a spore's card: pins with a read-only value | Spores draws face controls and holds unused hidden ports behind a per-card reveal |
 | Inspector face | the deck's Inspector with a track's knobs | the choice and order of items |
 | Body, pore | the Rigging workspace wires **on the being in 3D** already (ports on the model, cables as hoses – `deck/editor/src/wires.rs`); the contract knows a pore (`Matter::Organic`); a rig has a `Body` and `Attached` parts | placing a pore by a click; controls on the body |
 | A link's end | an **address** – `/deck:left/scene:nave/character:catpope/analog:synth.volume` (one parser, `deck/space/src/rig/address.rs`); a far end is a world node | none – this is where SCUTOONS reaches further: OSCT's `{at, item}` is the relative address |
@@ -74,9 +74,11 @@ An event or a control value is a message: it can be sent to any address, across 
 In the contract: a stub that carries audio names its bus and its channel count instead of a far address (ticket K4).
 
 ## Dragging into a scene (the deck's Scene workspace)
-Read from the code: a slot is added only through the Inspector's Add pill (a typeahead: slot · character | persona | look | item, video · kind), and only while nothing plays. A drop from the Library fills a slot that already exists and never makes one; with no fitting slot it refuses ("no empty slot on this stage takes …"). A dropped image needs an empty layer first. Model, video and audio entries are refused on a scene.
-
-Proposed, and drawn on F4: **a drop makes what it needs.** A character or an item dropped on the stage makes its slot at that spot and fills it; an image makes its layer; a video its video node; a module attaches to the member it is dropped on, or to the scene when dropped on the empty stage. Open: what a bare 3D model becomes in a scene (an item without a catalog entry, or a new holder kind).
+In lap 1, a character or item drop can create and fill a slot in one scene document edit. The drop places the
+new member at the pointer's floor intersection when the ray reaches the floor and uses the first staging spot
+otherwise. An image fills a free layer or creates its layer, adding the default stack on a bare stage. A video
+creates a file player with its source set. Model and Audio remain refused on a scene. Module drops address the
+existing camera and holder slots.
 
 ## The laps
 **Lap 1 – the widget learns levels and the Interface; Flow is Spores. Local only.**
@@ -86,7 +88,7 @@ Proposed, and drawn on F4: **a drop makes what it needs.** A character or an ite
 - The rig's wiring reaches the widget as a weave (read only), with its Interface from `expose`.
 - XR's weave gets its levels and `enter`.
 - The deck's Scene: a drop makes its slot, layer or video node.
-- **Proof:** one weave fixture with two levels, border ports and a knob renders the same native and in wasm; in the local creator Flow opens Spores, a chapter is entered and left by the path; in the deck a character dropped on an empty stage stands there.
+- **Proof:** one weave fixture with two levels, border ports and a knob renders the same native and in wasm; in the local creator a chapter is entered from `/spores` and left by its breadcrumb; in the deck a character dropped on an empty stage stands there.
 
 **Lap 2 – faces nailed in, editing.** Weaving a rig in the Spores view **in both apps** (the core's ops through wasm in the creator); XR's rules edited in it (ops into OSCT's logic package) and the Inspector face rewired in the XR editor's Inspector; the Inspector face's choice and order; "Create face from selection"; **in the deck editor only:** the body – pores placed by a click on the model, controls on the body; the mapping of MIDI and DMX on the hardware layer (P3).
 

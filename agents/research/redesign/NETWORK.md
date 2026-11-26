@@ -1,6 +1,15 @@
-Status: research + design drafts 2026-11-21 for #763 (epic #626), round 4 for the owner's review (§10–§12) – nothing built; the build starts once #482 (XR in SCUTOONS) reaches its logic parts (owner 2026-11-21). Drafts: network.html (?v=1–4 round 1, ?v=5–6 round 2: C, ?v=7–9 and 11–12 round 3: B + the Reception tab, ?v=10 the scope, ?v=13 latency), restyled to the node-canvas dogma; the maps in the kit's own look.
+Status: Spores lap 1 implemented locally on `feature/929-spores-lap1` (#929). The historical design drafts below record the scope and Reception proposals.
 
-# One network, many scopes: Flow, Logic and the deck's nodes as one view
+# One network, many scopes in Spores
+
+The creator opens the story weave at `/spores`. The deck's Rust widget draws the same contract in the browser through
+WASM. It renders the level trail, entry affordances, border stubs, configurable spore faces and hidden ports. Audio border
+rows name the parent bus and show its channels when the projector knows their count. Story and XR scope offers can enter
+a spore and return through the level trail. Generate offers read-only weaves for the available generators.
+
+The rig's read-only projector exposes rig, track and node contexts. Its instrument controls come from the registry and
+the instrument's exposed parameters. The widget consumes the spore face today. Inspector and body face configuration,
+rig editing through the weave, and cross-scope writes remain later work.
 
 The owner, 2026-11-21 (#763): *"how we globalize the flow and logic into one, in the end i could just have that tab open anywhere
 and when going thrugh the creator it will contextualize as it does with the xr experience, all of these can be connected in the end.
