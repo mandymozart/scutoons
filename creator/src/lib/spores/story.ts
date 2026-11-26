@@ -93,7 +93,7 @@ export function storyWeave(flow: { nodes: readonly FlowNode[]; edges: readonly F
 		.filter((e) => byId.get(e.to)?.kind === 'exit')
 		.map((e) => {
 			const far = byId.get(e.to)!;
-			return { thread: e.id, side: 'out', far: farOf(far), label: `→ ${far.name ?? farOf(far)}` };
+			return { thread: e.id, side: 'out', signal: signal(e, far), far: farOf(far), label: `→ ${far.name ?? farOf(far)}` };
 		});
 	const problems: Spores.Problem[] = flow.nodes
 		.filter((n) => n.status === 'never' || n.status === 'stuck' || n.status === 'loop' || n.status === 'unreachable')

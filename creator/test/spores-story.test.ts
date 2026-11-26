@@ -32,7 +32,7 @@ test('a choice carries its text, a jump out is a scene thread with a stub named 
 	assert.equal(w.threads.find((t) => t.id === 'e1')?.label, 'wait');
 	const jump = w.threads.find((t) => t.id === 'e2');
 	assert.deepEqual([jump?.signal, jump?.crosses], ['scene', 'navigation']);
-	assert.deepEqual(w.stubs, [{ thread: 'e2', side: 'out', far: 'xr:dune-ar', label: '→ xr:dune-ar' }]);
+	assert.deepEqual(w.stubs, [{ thread: 'e2', side: 'out', signal: 'scene', far: 'xr:dune-ar', label: '→ xr:dune-ar' }]);
 });
 
 test('a box that can never be reached is a problem at it', () => {

@@ -133,7 +133,8 @@
 					"thread": "e2",
 					"side": "out",
 					"far": "show:sandbox-demo/row/4",
-					"label": "→ show Sandbox demo · row 4 fires"
+					"label": "→ show Sandbox demo · row 4 fires",
+					"signal": "event"
 				}
 			],
 			"problems": [
@@ -315,7 +316,20 @@
 					"label": "Cathedral voice",
 					"address": "rig:catpope/cathedral_voice",
 					"driver": "deck",
-					"ports": [],
+					"ports": [
+						{
+							"id": "out",
+							"label": "out",
+							"signal": "audio",
+							"dir": "out"
+						},
+						{
+							"id": "level",
+							"label": "level",
+							"signal": "control",
+							"dir": "out"
+						}
+					],
 					"interface": {
 						"items": [
 							{
@@ -424,10 +438,87 @@
 							}
 						]
 					}
+				},
+				{
+					"id": "voice_bus",
+					"kind": "stub",
+					"family": "far",
+					"label": "voice bus",
+					"address": "",
+					"driver": "deck",
+					"ports": [
+						{
+							"id": "in",
+							"label": "",
+							"signal": "audio",
+							"dir": "in"
+						}
+					]
+				},
+				{
+					"id": "far_level",
+					"kind": "stub",
+					"family": "far",
+					"label": "Duck gain",
+					"address": "deck:left/scene:nave/duck.gain",
+					"driver": "deck",
+					"ports": [
+						{
+							"id": "in",
+							"label": "",
+							"signal": "far",
+							"dir": "in"
+						}
+					]
 				}
 			],
-			"threads": [],
-			"stubs": [],
+			"threads": [
+				{
+					"id": "out",
+					"from": {
+						"spore": "cathedral_voice",
+						"port": "out"
+					},
+					"to": {
+						"spore": "voice_bus",
+						"port": "in"
+					},
+					"signal": "audio",
+					"crosses": "same"
+				},
+				{
+					"id": "level",
+					"from": {
+						"spore": "cathedral_voice",
+						"port": "level"
+					},
+					"to": {
+						"spore": "far_level",
+						"port": "in"
+					},
+					"signal": "control",
+					"crosses": "relay"
+				}
+			],
+			"stubs": [
+				{
+					"thread": "out",
+					"side": "out",
+					"signal": "audio",
+					"label": "out",
+					"bus": {
+						"label": "voice",
+						"channels": 2
+					}
+				},
+				{
+					"thread": "level",
+					"side": "out",
+					"signal": "control",
+					"label": "level",
+					"far": "deck:left/scene:nave/duck.gain"
+				}
+			],
 			"problems": []
 		},
 		{
@@ -945,16 +1036,43 @@
 					"thread": "stub:var:hasKey>far:logic:back:hasKey",
 					"side": "out",
 					"far": "experience:demo/scene:back",
-					"label": "hasKey → read in the rules of Back"
+					"label": "hasKey → read in the rules of Back",
+					"signal": "control"
 				},
 				{
 					"thread": "goto:rule:scene:poster#0:do:0>back",
 					"side": "out",
 					"far": "experience:demo/scene:back",
-					"label": "→ Back · goto"
+					"label": "→ Back · goto",
+					"signal": "scene"
 				}
 			],
 			"problems": []
+		}
+	],
+	"audioStubProblems": [
+		{
+			"stub": {
+				"thread": "out",
+				"side": "out",
+				"signal": "audio",
+				"label": "out"
+			},
+			"problem": "Audio stub needs a bus."
+		},
+		{
+			"stub": {
+				"thread": "out",
+				"side": "out",
+				"signal": "audio",
+				"label": "out",
+				"bus": {
+					"label": "voice",
+					"channels": 2
+				},
+				"far": "deck:left/scene:nave/duck.gain"
+			},
+			"problem": "Audio stub cannot cross to a far end."
 		}
 	]
 }

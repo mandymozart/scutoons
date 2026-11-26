@@ -120,14 +120,21 @@ export interface Thread {
 	count?: number;
 }
 
-/** A thread that leaves the level, named by its far end; following it changes the weave's scope. */
+export interface StubBus {
+	label: string;
+	channels: number;
+}
+
+/** A thread that leaves the level. Its local item is on the from end for out and the to end for in. */
 export interface Stub {
 	/** The thread's id; its spore at the level's edge is a `far` spore. */
 	thread: string;
 	side: Direction;
-	/** The far end's address. */
-	far: string;
+	/** The outside address of a non-audio stub. */
+	far?: string;
 	label: string;
+	signal: Signal;
+	bus?: StubBus;
 }
 
 export type Severity = 'error' | 'warning';

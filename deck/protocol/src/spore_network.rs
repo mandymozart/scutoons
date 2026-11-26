@@ -400,15 +400,25 @@ pub struct Thread {
 	pub count: Option<u64>,
 }
 
-/// A thread that leaves the level, named by its far end; following it changes the weave's scope.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StubBus {
+	pub label: String,
+	pub channels: u64,
+}
+
+/// A thread that leaves the level. Its local item is on the from end for out and the to end for in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stub {
 	/// The thread's id; its spore at the level's edge is a `far` spore.
 	pub thread: String,
 	pub side: Direction,
-	/// The far end's address.
-	pub far: String,
+	/// The outside address of a non-audio stub.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub far: Option<String>,
 	pub label: String,
+	pub signal: Signal,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub bus: Option<StubBus>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

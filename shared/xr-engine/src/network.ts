@@ -186,7 +186,7 @@ export const projectXr: typeof api.projectXr = (document, address) => {
 			...(path ? { home: { doc, path } } : {}),
 			crosses: s.far.level === 'scene' || s.far.level === 'entity' ? (s.edge.signal === 'scene' ? 'navigation' : 'savegame') : 'same'
 		});
-		return { thread: id, side: s.side, far, label: s.label };
+		return { thread: id, side: s.side, signal, far, label: s.label };
 	});
 	return {
 		scope: 'xr',

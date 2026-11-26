@@ -395,8 +395,24 @@
 			],
 			"description": "A thread woven between two spores' ports."
 		},
+		"StubBus": {
+			"type": "object",
+			"properties": {
+				"label": {
+					"type": "string"
+				},
+				"channels": {
+					"type": "integer",
+					"minimum": 1
+				}
+			},
+			"required": [
+				"label",
+				"channels"
+			]
+		},
 		"Stub": {
-			"description": "A thread that leaves the level, named by its far end; following it changes the weave's scope.",
+			"description": "A thread that leaves the level. Its local item is on the from end for out and the to end for in.",
 			"type": "object",
 			"properties": {
 				"thread": {
@@ -408,17 +424,23 @@
 				},
 				"far": {
 					"type": "string",
-					"description": "The far end's address."
+					"description": "The outside address of a non-audio stub."
 				},
 				"label": {
 					"type": "string"
+				},
+				"signal": {
+					"$ref": "#/definitions/Signal"
+				},
+				"bus": {
+					"$ref": "#/definitions/StubBus"
 				}
 			},
 			"required": [
 				"thread",
 				"side",
-				"far",
-				"label"
+				"label",
+				"signal"
 			]
 		},
 		"Severity": {

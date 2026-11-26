@@ -40,6 +40,25 @@ pub fn family(f: sp::Family) -> &'static str {
     }
 }
 
+/// Contract problems found when a weave is presented to the widget.
+pub fn problems(w: &Weave) -> Vec<sp::Problem> {
+    let mut problems = Vec::new();
+    for stub in w.stubs.iter().filter(|stub| stub.signal == sp::Signal::Audio) {
+        let mut report = |text: &str| problems.push(sp::Problem {
+            at: stub.thread.clone(),
+            severity: sp::Severity::Error,
+            text: text.into(),
+        });
+        if stub.bus.is_none() {
+            report("Audio stub needs a bus.");
+        }
+        if stub.far.is_some() || w.threads.iter().any(|t| t.id == stub.thread && t.crosses == Some(sp::Transport::Relay)) {
+            report("Audio stub cannot cross to a far end.");
+        }
+    }
+    problems
+}
+
 /// The graph of `w`, and its canvas's groups as frames (a group's index, its spores' indices). A thread whose end is not
 /// a port of its spore is left out.
 pub fn graph(w: &Weave) -> (Graph, Vec<(usize, Vec<usize>)>) {
@@ -102,6 +121,22 @@ mod tests {
             let w: Weave = serde_json::from_value(raw.clone()).unwrap();
             let (g, _) = graph(&w);
             assert_eq!((g.nodes.len(), g.links.len()), (w.spores.len(), w.threads.len()), "{}", w.context);
+        }
+    }
+
+    #[test]
+    fn only_local_audio_stubs_with_a_bus_are_valid() {
+        let file: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+        let raw = file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap();
+        let mut w: Weave = serde_json::from_value(raw.clone()).unwrap();
+        assert!(problems(&w).is_empty());
+        for case in file["audioStubProblems"].as_array().unwrap() {
+            w.stubs[0] = serde_json::from_value(case["stub"].clone()).unwrap();
+            let actual = problems(&w);
+            assert_eq!(actual.len(), 1);
+            assert_eq!(actual[0].at, w.stubs[0].thread);
+            assert_eq!(actual[0].severity, sp::Severity::Error);
+            assert_eq!(actual[0].text, case["problem"].as_str().unwrap());
         }
     }
 
