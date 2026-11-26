@@ -214,7 +214,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames): (&Graph,
     let doc = host.shown().rows.get(host.row).map(|r| r.nodes.clone()).unwrap_or_default();
     let spores = spore_canvas(&doc);
     let (typing, cursor, flow) = (host.typing.clone(), host.cursor, host.flow);
-    let laid = deck_spores::view::lay(t, &mut host.nodes, (g, frames, &spores), cursor, canvas);
+    let laid = deck_spores::view::lay(t, &mut host.nodes, (g, frames, &spores, None), cursor, canvas);
     let (lifted, marked) = node_wire::marks(host);
     let editing = |id: &str| match &typing {
         Some((Typing::Note(x), field)) if x == id => Some(field.text.clone()),

@@ -6,6 +6,7 @@ use crate::focus;
 use crate::paint::{self, Cam, Frame};
 use crate::pick;
 use crate::state::{At, Frames};
+use crate::weave::{self, BorderRow};
 use crate::{Hit, State};
 use deck_kit::base::canvas::to_line;
 use deck_kit::base::draw::DrawList;
@@ -15,7 +16,7 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::colour;
 use deck_kit::editor::controls::{self, Rect};
-use protocol::spore_network::{Canvas, Level, Weave};
+use protocol::spore_network::{Canvas, Direction as Side, Level, Weave};
 
 /// The head in `a` (its height is the row's): the direction, Fit, Group (with a selection) and Note, the zoom and the
 /// signals the graph shows. What can be pressed.
@@ -99,17 +100,45 @@ pub fn pins(g: &Graph, placed: &[Placed], cam: &Cam, canvas: Rect, reach: f32) -
 
 /// what `lay` worked out for `paint` (and a host's overlays): the canvas on screen, where the spores are, the camera, the
 /// open groups' frames, the threads on screen
+pub struct Border {
+    pub side: Side,
+    pub rect: Rect,
+    pub rows: Vec<BorderRow>,
+    pub row_height: f32,
+    pub head_height: f32,
+}
+
+fn borders(w: Option<&Weave>, bounds: Rect, metrics: &Metrics) -> Vec<Border> {
+    let Some(w) = w else { return Vec::new() };
+    let (inlets, outlets): (Vec<_>, Vec<_>) = weave::border_rows(w).into_iter().partition(|row| row.side == Side::In);
+    let row_height = metrics.line * 1.5;
+    [(Side::In, inlets), (Side::Out, outlets)].into_iter().filter_map(|(side, rows)| {
+        if rows.is_empty() {
+            return None;
+        }
+        let w = metrics.width;
+        let h = metrics.head + row_height * rows.len() as f32;
+        let x = match side {
+            Side::In => bounds.x - metrics.gap - w,
+            Side::Out => bounds.x + bounds.w + metrics.gap,
+        };
+        let y = bounds.y + (bounds.h - h) * 0.5;
+        Some(Border { side, rect: Rect { x, y, w, h }, rows, row_height, head_height: metrics.head })
+    }).collect()
+}
+
 pub struct Laid {
     pub canvas: Rect,
     pub placed: Vec<Placed>,
     pub cam: Cam,
     pub frames: Vec<Frame>,
     pub wires: Vec<(usize, Wire)>,
+    pub borders: Vec<Border>,
 }
 
 /// The canvas in `canvas` laid out: the graph's layout in the view's direction, framed while it was not zoomed or panned
 /// by hand, the reveals following what the pointer (`cursor`) is on, and the state's record of what is where.
-pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc): (&Graph, &Frames, &Canvas), cursor: (f32, f32), canvas: Rect) -> Laid {
+pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames, &Canvas, Option<&Weave>), cursor: (f32, f32), canvas: Rect) -> Laid {
     let unit = t.size.rem(1.0);
     let dir = s.direction;
     let metrics = Metrics { preview: if s.motion.previews { 5.0 * unit } else { 0.0 }, ..Metrics::of(unit) };
@@ -158,7 +187,8 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc): (&Graph, &Frames, &Canva
     s.blob = Some(s.blob.map_or(world, |b| (b.0 + (world.0 - b.0) * 0.12, b.1 + (world.1 - b.1) * 0.12)));
     let (on, now) = (s.motion.reveal, s.secs);
     paint::follow(&mut s.reveals, hover.filter(|_| on), now);
-    Laid { canvas, placed, cam, frames, wires }
+    let borders = borders(weave, s.bounds, &metrics);
+    Laid { canvas, placed, cam, frames, wires, borders }
 }
 
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
@@ -175,7 +205,7 @@ pub struct Lent<'a> {
 /// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
 /// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
 pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
-    let Laid { canvas, placed, cam, frames, wires } = laid;
+    let Laid { canvas, placed, cam, frames, wires, .. } = laid;
     let canvas = *canvas;
     let mut hits = vec![(canvas, Hit::Canvas)];
     d.rect(canvas.x, canvas.y, canvas.w, 1.0, t.color.line);
@@ -237,6 +267,34 @@ mod tests {
     use super::*;
     use crate::input::{Event, Gesture};
     use deck_kit::base::tokens::{BASE, Theme};
+
+    #[test]
+    fn stub_cards_are_centred_outside_the_spores() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let mut w: Weave = serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == "xr").unwrap().clone()).unwrap();
+        for stub in &mut w.stubs {
+            stub.side = Side::In;
+            let t = w.threads.iter_mut().find(|t| t.id == stub.thread).unwrap();
+            std::mem::swap(&mut t.from, &mut t.to);
+        }
+        let source: Weave = serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap().clone()).unwrap();
+        w.spores.extend(source.spores);
+        w.threads.push(source.threads[0].clone());
+        w.stubs.push(source.stubs[0].clone());
+        let drawn = weave::graph(&w);
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut state = State::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &Canvas::default(), Some(&w)), (-1.0, -1.0), area);
+        assert_eq!(laid.borders.iter().map(|b| b.rows.len()).collect::<Vec<_>>(), [2, 1]);
+        let [left, right] = laid.borders.as_slice() else { panic!("expected two border cards") };
+        for p in laid.placed {
+            assert!(left.rect.x + left.rect.w < p.rect.x);
+            assert!(right.rect.x > p.rect.x + p.rect.w);
+        }
+        assert_eq!(left.rect.y + left.rect.h * 0.5, right.rect.y + right.rect.h * 0.5);
+        assert!(matches!(&right.rows[0].target, weave::StubTarget::Audio(Some(bus)) if bus.channels == 2));
+    }
 
     #[test]
     fn breadcrumbs_are_ordered_and_open_the_pressed_level() {

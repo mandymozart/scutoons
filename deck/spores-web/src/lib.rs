@@ -271,9 +271,10 @@ impl Spores {
         let levels = self.weave.as_ref().map_or(&[][..], |drawn| drawn.weave.levels.as_slice());
         let mut hits = view::head(&mut d, t, &self.state, (g, levels), area, self.cursor);
         let canvas = Rect { x: 0.0, y: t.size.row, w: lw, h: (lh - t.size.row).max(0.0) };
-        let laid = view::lay(t, &mut self.state, (g, frames, doc), self.cursor, canvas);
+        let weave = self.weave.as_ref().map(|drawn| &drawn.weave);
+        let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
-        let lent = view::Lent { weave: self.weave.as_ref().map(|drawn| &drawn.weave), flow: Some(secs as f32), lifted: None, marked: &[], editing: &none };
+        let lent = view::Lent { weave, flow: Some(secs as f32), lifted: None, marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
         d.clip(None);
         self.hits = hits;

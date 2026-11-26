@@ -59,6 +59,40 @@ pub fn problems(w: &Weave) -> Vec<sp::Problem> {
     problems
 }
 
+/// The display target of a border row.
+pub enum StubTarget {
+    Audio(Option<sp::StubBus>),
+    Address { address: Option<String>, far: bool },
+}
+
+pub struct BorderRow {
+    pub stub: usize,
+    pub side: Direction,
+    pub label: String,
+    pub signal: Signal,
+    pub target: StubTarget,
+}
+
+pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
+    w.stubs.iter().enumerate().filter_map(|(i, stub)| {
+        let thread = w.threads.iter().find(|thread| thread.id == stub.thread)?;
+        let local = match stub.side { Direction::In => &thread.to, Direction::Out => &thread.from };
+        let spore = w.spores.iter().find(|spore| spore.id == local.spore)?;
+        let item = spore.interface.as_ref().and_then(|interface| interface.items.iter().find(|item| item.id == local.port));
+        let port = spore.ports.iter().find(|port| port.id == local.port);
+        let label = item.map(|item| &item.label).or_else(|| port.map(|port| &port.label)).unwrap_or(&stub.label);
+        let target = if stub.signal == sp::Signal::Audio {
+            StubTarget::Audio(stub.bus.clone())
+        } else {
+            StubTarget::Address {
+                address: stub.far.clone(),
+                far: thread.crosses.is_some_and(|crosses| crosses != sp::Transport::Same),
+            }
+        };
+        Some(BorderRow { stub: i, side: stub.side, label: label.clone(), signal: signal(stub.signal), target })
+    }).collect()
+}
+
 /// The graph and the contract metadata used by the widget and its hosts.
 pub struct Drawn {
     pub graph: Graph,
