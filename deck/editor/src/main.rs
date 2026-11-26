@@ -70,6 +70,7 @@ mod take;
 mod tools;
 mod toon;
 mod wires;
+mod rig_spores;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -528,9 +529,10 @@ fn args() -> Result<Args> {
 enum Tab {
     Rig,
     Text,
+    Spores,
 }
 
-const TABS: [(Tab, &str); 2] = [(Tab::Rig, "Inspector"), (Tab::Text, "Text")];
+const TABS: [(Tab, &str); 3] = [(Tab::Rig, "Inspector"), (Tab::Spores, "Spores"), (Tab::Text, "Text")];
 /// a scrub-number's travel for the knob's whole range (pixels)
 const SCRUB_PX: f32 = 240.0;
 
@@ -761,6 +763,7 @@ struct App {
     settings_file: Option<PathBuf>,
     settings_hits: Vec<(Rect, settings::Press)>,
     panel: Panel,
+    rig_spores: rig_spores::RigSpores,
     mods: ModifiersState,
     cursor: (f32, f32),
     last: Option<Instant>,
@@ -1055,6 +1058,7 @@ fn run() -> Result<i32> {
     let app_history = history::History::new(std::sync::Arc::new(show::api::Api::new(args.api.clone())));
     let creator = args.creator_session.as_deref().map(creator_cards::Loader::from_file).unwrap_or_default();
     let mut app = App {
+        rig_spores: rig_spores::RigSpores::default(),
         panel: Panel { tab: args.tab, field: text::Field::with("Grüße an die Bühne – type here"), drag: None, hits: Vec::new(), field_rect: Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, advance: 8.0 },
         args,
         window: None,
@@ -3240,6 +3244,7 @@ impl App {
         }
         self.show.frame();
         self.panel.hits.clear();
+        self.rig_spores.clear_area();
         self.marks.clear();
         self.clusters.clear();
         let (pad, font, row) = (t.size.pad, t.size.font, t.size.row);
@@ -3785,6 +3790,10 @@ impl App {
                         }
                     }
                 }
+                Tab::Spores => {
+                    let area = Rect { x: a.x, y, w: a.w, h: (a.y + a.h - y).max(0.0) };
+                    self.rig_spores.draw(ui, t, &self.stage.bundle, area, self.cursor, self.started.elapsed().as_secs_f32());
+                }
                 Tab::Text => {
                     let cols = (a.w / ui.advance(font * 0.85)) as usize;
                     ui.text(a.x, y, font * 0.85, &controls::fit("umlauts, dead keys, IME · shift+arrows · ctrl+a/c/x/v", cols), t.color.muted);
@@ -4203,9 +4212,17 @@ impl ApplicationHandler for App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.latency.event(self.panels().floats.dragging());
                 let s = self.scale();
-                self.pointer(position.x as f32 / s, position.y as f32 / s);
+                let cursor = (position.x as f32 / s, position.y as f32 / s);
+                if self.rig_spores.pointer(cursor) {
+                    self.cursor = cursor;
+                    return;
+                }
+                self.pointer(cursor.0, cursor.1);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
+                if self.rig_spores.press(self.cursor, self.mods.shift_key(), !self.play.playing()) {
+                    return;
+                }
                 if !self.frame_press() {
                     self.press();
                 }
@@ -4217,6 +4234,11 @@ impl ApplicationHandler for App {
                         return;
                     }
                 }
+                let (took, change) = self.rig_spores.release(self.cursor, &self.stage.bundle);
+                if let Some(change) = change {
+                    self.change(change, "Edited rig cable".into(), self.cursor.0, self.cursor.1);
+                }
+                if took { return; }
                 self.show.release();
                 self.module.release();
                 self.media_release();
@@ -4235,6 +4257,9 @@ impl ApplicationHandler for App {
                 };
                 let band = if self.mods.shift_key() { (steps, 0.0) } else { (across, steps) };
                 let fingers = matches!(delta, MouseScrollDelta::PixelDelta(_));
+                if self.rig_spores.wheel(self.cursor, (across, steps), fingers, self.mods.control_key()) {
+                    return;
+                }
                 if self.workspace == show::Workspace::Show && self.show.nodes_wheel(self.cursor, (across, steps), fingers, self.mods.control_key()) {
                     return;
                 }
@@ -4289,6 +4314,8 @@ impl ApplicationHandler for App {
                     self.panic_pill();
                 }
             }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed
+                && event.logical_key == Key::Named(NamedKey::Escape) && self.rig_spores.escape() => {}
             // Esc in a Show's dialog: a field typed stops, the confirm steps back, else it closes
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && self.workspace == show::Workspace::Show && self.show.dialog() => self.show.dialog_escape(),
             // the window's focus: a newer version of the open show is asked for at once (H19)
