@@ -71,6 +71,7 @@ mod tools;
 mod toon;
 mod wires;
 mod rig_spores;
+mod spore_gesture;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -2815,6 +2816,13 @@ impl App {
         true
     }
 
+    fn finish_spore_drag(&mut self) {
+        let (_, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
+        if let Some(change) = change {
+            self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
+        }
+    }
+
     fn change_spores(&mut self, done: Result<deck_space::rig::Bundle, String>, text: String, x: f32, y: f32) {
         let done = done.and_then(|next| {
             if matches!(self.draft, rigs::Copy::Outbox) {
@@ -2872,6 +2880,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
+        if self.script_spore_gesture() { return; }
         self.script_history();
         self.script_colour();
         self.script_library();
@@ -4330,10 +4339,7 @@ impl ApplicationHandler for App {
             WindowEvent::MouseInput { state: ElementState::Pressed, button: button @ (MouseButton::Middle | MouseButton::Right), .. } => self.press_view(button),
             WindowEvent::MouseInput { state: ElementState::Released, button, .. } => {
                 if self.rig_spores.take_release(button == MouseButton::Left) {
-                    let (_, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
-                    if let Some(change) = change {
-                        self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
-                    }
+                    self.finish_spore_drag();
                     return;
                 }
                 if let Some(w) = self.window.clone() {

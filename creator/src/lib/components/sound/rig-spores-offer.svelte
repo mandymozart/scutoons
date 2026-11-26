@@ -2,11 +2,11 @@
 	import { onMount } from 'svelte';
 	import { loadRigRules, loadRigSpores } from '@scutoons/live-deck/assign';
 	import type { Spores } from '@scutoons/api';
-	import type { RigDoc } from '@scutoons/rig-designer';
 	import { getDraft, putDraft } from '$lib/api.ts';
-	import { bundleRequest, rigKey } from '$lib/editor/rig-assign.ts';
+	import { bundleRequest } from '$lib/editor/rig-assign.ts';
 	import type { RigSession } from '$lib/editor/rig-session.svelte.ts';
-	import { cableEdit, faceEdit, type FaceEdit, type SporeOp } from '$lib/spores/dispatch.ts';
+	import { faceEdit, type FaceEdit, type SporeOp } from '$lib/spores/dispatch.ts';
+	import { applyRigSporeEdit } from '$lib/spores/rig-edits.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import { toast } from '$lib/toasts.ts';
@@ -48,24 +48,9 @@
 		if (!bundle || !editor || !weave || busy) return;
 		busy = true;
 		try {
-			const source = bundle;
-			const edit = cableEdit(weave, operation);
-			if (!edit) return;
-			const changed = JSON.parse(editor.edit(source, context, JSON.stringify(edit))) as { key: string; content: RigDoc } | null;
-			if (!changed) return;
-			if (changed.key === rigKey(session.subject)) {
-				session.change(changed.content);
-				const saved = await session.flush();
-				if (!saved.ok) throw new Error(saved.message);
-			} else {
-				const draft = await getDraft(changed.key);
-				const catalog = [...session.lists.instrumentDocs, ...session.lists.presetDocs];
-				if (bundle !== source || !catalog.some((entry) => JSON.stringify(entry) === JSON.stringify(draft.content))) {
-					throw new Error(m['shell.spores_stale']());
-				}
-				await putDraft(changed.key, changed.content, draft.version.id, 'Spores cable edit');
-				await session.reload();
-			}
+			await applyRigSporeEdit(bundle, context, weave, operation, {
+				editor, session, getDraft, putDraft, currentBundle: () => bundle, staleMessage: m['shell.spores_stale']()
+			});
 		} catch (e) {
 			toast(e instanceof Error ? e.message : String(e), { type: 'error' });
 		} finally {

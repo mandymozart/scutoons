@@ -51,13 +51,77 @@ impl RigSpores {
         self.area.is_some_and(|area| area.has(cursor.0, cursor.1))
     }
 
+    /// Coordinates from the last painted frame, for the editor's scripted gestures.
+    pub(crate) fn pin_point(&self, address: &str, out: bool) -> Option<(f32, f32)> {
+        let (node, label) = address.rsplit_once('.')?;
+        let graph = &self.drawn.as_ref()?.graph;
+        let i = graph.nodes.iter().position(|n| n.id == node)?;
+        let pins = if out {
+            &graph.nodes[i].outs
+        } else {
+            &graph.nodes[i].ins
+        };
+        let k = pins.iter().position(|p| p.label == label)?;
+        let (_, r) = self.state.pins.iter().find(|(at, _)| *at == (i, out, k))?;
+        Some((r.x + r.w / 2., r.y + r.h / 2.))
+    }
+
+    pub(crate) fn control_point(&self, spore: &str, item: &str) -> Option<(f32, f32)> {
+        let drawn = self.drawn.as_ref()?;
+        let node = drawn.graph.nodes.iter().position(|n| n.id == spore)?;
+        let slot = drawn
+            .weave
+            .spores
+            .iter()
+            .find(|s| s.id == spore)?
+            .interface
+            .as_ref()?
+            .items
+            .iter()
+            .position(|i| i.id == item)?;
+        let (rect, _) = self
+            .hits
+            .iter()
+            .find(|(_, hit)| matches!(hit, Hit::Control(n, i, _) if *n == node && *i == slot))?;
+        Some((rect.x + rect.w * 0.5, rect.y + rect.h * 0.5))
+    }
+
+    pub(crate) fn wire_point(&self, from: &str, to: &str) -> Option<(f32, f32)> {
+        let drawn = self.drawn.as_ref()?;
+        let edge = drawn.graph.links.iter().position(|wire| {
+            let a = &drawn.graph.nodes[wire.from.0];
+            let b = &drawn.graph.nodes[wire.to.0];
+            format!("{}.{}", a.id, a.outs[wire.from.1].label) == from
+                && format!("{}.{}", b.id, b.ins[wire.to.1].label) == to
+        })?;
+        let (_, wire) = self.state.wires.iter().find(|(index, _)| *index == edge)?;
+        let points = wire.points();
+        points.get(points.len() / 2).copied()
+    }
+
+    pub(crate) fn frame_pins(&mut self, from: &str, to: &str) {
+        if let (Some(a), Some(b)) = (self.pin_point(from, true), self.pin_point(to, false)) {
+            let canvas = self.state.canvas;
+            let center = ((a.0 + b.0) / 2. - canvas.x, (a.1 + b.1) / 2. - canvas.y);
+            let ratio = (canvas.w * 0.55 / (a.0 - b.0).abs().max(1.))
+                .min(canvas.h * 0.48 / (a.1 - b.1).abs().max(1.));
+            self.state
+                .view
+                .zoom_to(center, (self.state.view.zoom * ratio).min(1.2));
+            self.state
+                .view
+                .pan_by((canvas.w / 2. - center.0, canvas.h / 2. - center.1));
+            self.state.touched = true;
+        }
+    }
+
     fn refresh_ports(&mut self) {
         if let Some(drawn) = &mut self.drawn {
             *drawn = weave::graph_with_hidden(&drawn.weave, &self.state.opened_ports);
         }
     }
 
-    fn navigate(&mut self, address: &str) {
+    pub(crate) fn navigate(&mut self, address: &str) {
         let Some(drawn) = &self.drawn else { return };
         if !drawn.weave.levels.iter().any(|level| level.address == address)
             && !drawn.weave.spores.iter().any(|spore| spore.enter.as_deref() == Some(address)) {
