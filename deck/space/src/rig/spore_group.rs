@@ -21,6 +21,8 @@ pub struct SporeGroup {
     pub context: String,
     pub members: Vec<String>,
     pub interface: Vec<GroupItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub faces: Option<super::spore_face::AuthoredFaces>,
 }
 
 impl SporeGroup {
@@ -55,7 +57,7 @@ impl SporeGroup {
         let spore = sp::Spore {
             id: self.id.clone(), kind: "group".into(), family: sp::Family::Container, label: self.label.clone(),
             address: address.clone(), enter: Some(address), driver: sp::Driver::Deck, ports, detail: None,
-            picture: None, interface: Some(sp::Interface { items }), faces: None,
+            picture: None, interface: Some(sp::Interface { items }), faces: self.faces.as_ref().map(sp::Faces::from),
         };
         (spore, issues)
     }
@@ -165,9 +167,6 @@ impl super::Bundle {
         let mut weave = super::weave::rig_weave(&played.wire_view(context)?);
         for group in self.rig.spore_groups.iter().filter(|group| group.context == context) {
             group.fold(&mut weave);
-            if let Some(card) = weave.spores.last_mut() {
-                card.faces = self.rig.spore_faces.get(&format!("group:{}", group.id)).map(sp::Faces::from);
-            }
         }
         Ok(weave)
     }
@@ -191,7 +190,7 @@ impl super::Bundle {
             id: format!("item-{}", index + 1), member: node.id.clone(), item: item.id.clone(),
         }).collect();
         let group = SporeGroup { label: id.clone(), id, context: context.into(),
-            members: nodes.iter().map(|node| node.id.clone()).collect(), interface };
+            members: nodes.iter().map(|node| node.id.clone()).collect(), interface, faces: None };
         for thread in &weave.threads {
             if group.contains(&thread.from.spore) != group.contains(&thread.to.spore) {
                 let selected_end = if group.contains(&thread.from.spore) { &thread.from } else { &thread.to };
@@ -212,7 +211,15 @@ fn a_local_group_keeps_its_interface_and_outside_wires_when_reloaded() {
     use super::Bundle;
     let bundle = Bundle::core("character.catpope").unwrap().unwrap();
     let edited = bundle.group_spores("drone", &["drone".into(), "fifth".into()]).unwrap();
+    let item = edited.rig.spore_groups[0].interface[0].id.clone();
+    let face = super::spore_face::AuthoredFaces {
+        spore: vec![sp::FaceEntry { item, port: true, control: None, anchor: None }],
+        inspector: Vec::new(),
+        body: Vec::new(),
+    };
+    let edited = edited.set_spore_face("drone", "group-1", Some(face.clone())).unwrap();
     let reload: Bundle = toml::from_str(&toml::to_string(&edited).unwrap()).unwrap();
+    assert_eq!(reload.rig.spore_groups[0].faces.as_ref(), Some(&face));
     let parent = reload.spores("drone").unwrap();
     let group = parent.spores.iter().find(|spore| spore.kind == "group").unwrap();
     assert_eq!(parent.spores.len(), 2);

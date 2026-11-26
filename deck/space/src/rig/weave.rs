@@ -279,21 +279,25 @@ impl super::Bundle {
         let mut projected = self.spores(context).map_err(|why| format!("{why:#}"))?.spores.into_iter().find(|spore| spore.id == id)
             .ok_or("The spore no longer has a projection.")?;
         let mut next = self.clone();
-        let key = if projected.kind == "group" {
-            format!("group:{id}")
-        } else {
-            let node = view.nodes.iter().find(|node| node.id == id).ok_or("The spore no longer exists.")?;
-            super::spore_face::face_key(&view, node)
-        };
-        if let Some(face) = face {
-            projected.faces = Some(sp::Faces::from(&face));
+        if let Some(face) = &face {
+            projected.faces = Some(sp::Faces::from(face));
             let problems = protocol::spore_checks::interface_problems(&projected);
             if let Some(problem) = problems.first() {
                 return Err(problem.text.clone());
             }
-            next.rig.spore_faces.insert(key, face);
+        }
+        if projected.kind == "group" {
+            let group = next.rig.spore_groups.iter_mut().find(|group| group.id == id)
+                .ok_or("The group no longer exists.")?;
+            group.faces = face;
         } else {
-            next.rig.spore_faces.remove(&key);
+            let node = view.nodes.iter().find(|node| node.id == id).ok_or("The spore no longer exists.")?;
+            let key = super::spore_face::face_key(&view, node);
+            if let Some(face) = face {
+                next.rig.spore_faces.insert(key, face);
+            } else {
+                next.rig.spore_faces.remove(&key);
+            }
         }
         Ok(next)
     }

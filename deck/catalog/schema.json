@@ -1456,6 +1456,16 @@
         "context": {
           "type": "string"
         },
+        "faces": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthoredFaces"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "id": {
           "type": "string"
         },

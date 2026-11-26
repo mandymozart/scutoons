@@ -388,6 +388,7 @@ export type Section = {
 /** An authored group belongs to this rig's canvas at one level. */
 export type SporeGroup = {
 	context: string;
+	faces?: AuthoredFaces | null;
 	id: string;
 	interface: GroupItem[];
 	label: string;
