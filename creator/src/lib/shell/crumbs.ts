@@ -36,7 +36,7 @@ export function routeCrumbs(route: string, params: Record<string, string | undef
 		if (area === 'toon') out.push({ href: '/toons', label: m['creator.toons']() }, { href: `/${subject.slice(5)}`, label: nav.toonName(subject.slice(5)) });
 		out.push({ href: `/kanon/${subject}`, label: fileLabel(entities.kanon(subject)) });
 	}
-	if (route === '/flow') out.push({ href: '/flow', label: m['creator.flow_universe']() });
+	if (route === '/spores') out.push({ href: '/spores', label: m['shell.panel_spores']() });
 	if (!toonId) return out;
 	out.push({ href: `/${toonId}`, label: nav.toonName(toonId) });
 	// a chapter's season: the season whose sequence lists it (none lists it / still loading: no season step)

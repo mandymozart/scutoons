@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { sporeScope } from '$lib/spores/scope.svelte.ts';
+	import { storyOffer } from '$lib/spores/story-navigation.svelte.ts';
 	import { coverLetteringOn, coverLines, entities, previewText, type Cover, type SeasonTrailer } from '@scutoons/content';
 	import { CoverArt } from '@scutoons/reader';
 	import { Icon } from '@scutoons/ui';
@@ -17,10 +19,8 @@
 	import SupportersField from '$lib/components/fields/supporters-field.svelte';
 	import RelatedItemsField from '$lib/components/fields/related-items-field.svelte';
 	import { getCreatorNav } from '$lib/nav.svelte.ts';
-	import { useTabs } from '$lib/shell/shell.svelte.ts';
 	import { fileLabel } from '$lib/labels.ts';
 	import { listLanguage } from '$lib/editor/text-language.svelte.ts';
-	import FlowTab from '$lib/components/flow/flow-tab.svelte';
 
 	/**
 	 * Season meta (the entity season:<toon>:<N>, ONE language-neutral document – agents/NEUTRAL.md), cleaned up like the
@@ -83,14 +83,13 @@
 		writeTrailer({ loop: next.src, variants: next.variants, sources: undefined }, 'trailer-media');
 	}
 
-	// the season's chapters are rows of the Toon tree (toon-panel.svelte); its Flow is a tab
-	useTabs(() => ({ flow: flowTab }));
+	$effect(() => {
+		const address = `season:${toon}/${number}`;
+		sporeScope.set(storyOffer(address, address));
+		return () => sporeScope.drop(address);
+	});
 	const nav = getCreatorNav();
 </script>
-
-{#snippet flowTab()}
-	<FlowTab input={{ level: 'toon', toon, season: number }} />
-{/snippet}
 
 <MetaPage
 	{toon}

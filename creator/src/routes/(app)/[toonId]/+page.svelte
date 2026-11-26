@@ -16,13 +16,12 @@
 	import { fileLabel, fileLabels } from '$lib/labels.ts';
 	import ChapterBadges from '$lib/components/status/chapter-badges.svelte';
 	import { getCreatorNav } from '$lib/nav.svelte.ts';
-	import { usePageDoc, useTabs } from '$lib/shell/shell.svelte.ts';
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
 	import { pageRedo, pageUndo } from '$lib/editor/history.svelte.ts';
 	import { getCreatorSession } from '$lib/session.svelte.ts';
-	import FlowTab from '$lib/components/flow/flow-tab.svelte';
 	import { listLanguage, otherTexts } from '$lib/editor/text-language.svelte.ts';
 
+	import { usePageDoc } from '$lib/shell/shell.svelte.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { storyOffer } from '$lib/spores/story-navigation.svelte.ts';
 
@@ -33,8 +32,6 @@
 		return () => sporeScope.drop(address);
 	});
 	const nav = getCreatorNav();
-	// the toon's Flow is a tab; Publish is the bar's
-	useTabs(() => ({ flow: flowTab }));
 	/** the toon's display name in the UI language (never the id as a title) */
 
 	/** Native names for the language picker (codes = the `Language` enum). */
@@ -357,10 +354,6 @@
 		</section>
 	</main>
 </div>
-{#snippet flowTab()}
-	<FlowTab input={{ level: 'toon', toon: toonId }} />
-{/snippet}
-
 <style>
 	.browser {
 		box-sizing: border-box;

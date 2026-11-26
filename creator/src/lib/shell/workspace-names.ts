@@ -11,7 +11,7 @@ const NAMES: Record<WorkspaceKind, () => string> = {
 	experience: () => m['shell.ws_experience'](),
 	catalog: () => m['shell.ws_catalog'](),
 	map: () => m['shell.ws_map'](),
-	flow: () => m['shell.ws_flow'](),
+	spores: () => m['shell.panel_spores'](),
 	sound: () => m['shell.ws_sound'](),
 	text: () => m['shell.ws_text'](),
 	generate: () => m['shell.ws_generate'](),

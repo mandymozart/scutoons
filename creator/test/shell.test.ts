@@ -34,7 +34,7 @@ test('a route reads as the address of the item it edits; Home is none', () => {
 	assert.equal(addressOf('/scenes/duet'), 'scene:duet');
 	assert.equal(addressOf('/experiences'), AREAS.experiences);
 	assert.equal(addressOf('/experiences/poster-catpope'), 'experience:poster-catpope');
-	assert.equal(addressOf('/flow'), AREAS.flow);
+	assert.equal(addressOf('/spores'), AREAS.spores);
 	assert.equal(addressOf('/catalog/items'), 'catalog:items');
 	assert.equal(addressOf('/catalog/items', '?id=camera'), 'item:camera');
 	assert.equal(addressOf('/catalog/recipes', '?id=repair'), 'recipe:repair');
@@ -58,7 +58,7 @@ test('an address leads back to its page, and every route round-trips', () => {
 		['/scenes/duet', ''],
 		['/experiences', ''],
 		['/experiences/poster-catpope', ''],
-		['/flow', ''],
+		['/spores', ''],
 		['/catalog/items', '?id=camera'],
 		['/catalog/recipes', ''],
 		['/kanon/character.catpope', '']
@@ -177,24 +177,24 @@ test('machine settings: day by default (owner 2026-11-21), every field checked',
 	assert.equal(clampScale(NaN), 1);
 });
 
-const TABS = ['toon', 'tree', 'inspector', 'kanon', 'moods', 'flow', 'preview', 'log', 'timeline', 'library', 'settings'].map((id) => ({ id, name: id, icon: 'x', about: '' }));
+const TABS = ['toon', 'tree', 'inspector', 'kanon', 'moods', 'weave', 'preview', 'log', 'timeline', 'library', 'settings'].map((id) => ({ id, name: id, icon: 'x', about: '' }));
 
 test('a workspace is a preset: its panels hold only the tabs with content, Library, Settings and the Log everywhere', () => {
-	const specs = panelSpecs('chapter', availableTabs(['tree', 'flow'], 'catpope'), TABS);
+	const specs = panelSpecs('chapter', availableTabs(['tree'], 'catpope'), TABS);
 	const ids = specs.map((p) => p.id);
 	assert.deepEqual(ids, ['left', 'right', 'library', 'settings']);
 	assert.deepEqual(specs[0].tabs, ['toon', 'tree']);
-	assert.deepEqual(specs[1].tabs, ['log', 'flow', 'weave'], 'the inspector without content is not offered; the Log and the Spores tab are the shell’s own');
+	assert.deepEqual(specs[1].tabs, ['log', 'weave'], 'the inspector without content is not offered; the Log and the Spores tab are the shell’s own');
 	assert.ok(!ids.includes('preview'), 'a panel without a tab with content goes');
 	assert.equal(specs.find((p) => p.id === 'settings')?.place.closed, true);
 	assert.deepEqual(panelSpecs('experience', availableTabs(['tree', 'inspector', 'experience', 'scenes'], null), TABS).find((p) => p.id === 'right')?.tabs, ['inspector', 'experience', 'weave'], 'the XR workspace offers its weave (#763)');
 });
 
 test('a tab with content that no preset panel holds gets a closed panel of its own', () => {
-	const specs = panelSpecs('map', availableTabs(['tree', 'flow'], null), TABS);
-	const flow = specs.find((p) => p.id === 'flow');
-	assert.deepEqual(flow?.tabs, ['flow']);
-	assert.equal(flow?.place.closed, true);
+	const specs = panelSpecs('map', availableTabs(['tree', 'timeline'], null), TABS);
+	const added = specs.find((p) => p.id === 'timeline');
+	assert.deepEqual(added?.tabs, ['timeline']);
+	assert.equal(added?.place.closed, true);
 	assert.ok(!specs.some((p) => p.tabs?.includes('toon')), 'the Toon only with a toon');
 });
 
@@ -230,8 +230,8 @@ test('an address as the Log’s scope: a toon’s items under the toon, a chapte
 });
 
 test('every workspace kind has a preset; canvas views fill their cell', () => {
-	for (const kind of ['home', 'toon', 'chapter', 'storyboard', 'character', 'catalog', 'map', 'scene', 'flow', 'sound', 'text', 'generate', 'help']) assert.ok(PRESETS[kind as keyof typeof PRESETS], kind);
-	assert.ok(isCanvas('flow') && isCanvas('preview') && isCanvas('sheet') && isCanvas('3d') && isCanvas('canvas') && !isCanvas('log') && !isCanvas('expressions'));
+	for (const kind of ['home', 'toon', 'chapter', 'storyboard', 'character', 'catalog', 'map', 'scene', 'spores', 'sound', 'text', 'generate', 'help']) assert.ok(PRESETS[kind as keyof typeof PRESETS], kind);
+	assert.ok(isCanvas('weave') && isCanvas('preview') && isCanvas('sheet') && isCanvas('3d') && isCanvas('canvas') && !isCanvas('log') && !isCanvas('expressions'));
 	assert.equal(clampSplit(0.9), 0.75);
 	assert.equal(clampSplit(Number.NaN), 0.5);
 });
@@ -293,7 +293,7 @@ test('the character workspace: views as tabs (Sheet on the stage, Expressions, 3
 });
 
 test('view settings: per workspace, every field checked', () => {
-	assert.deepEqual(readViews({ chapter: { stage: ['flow', 'preview'], split: 0.9, clear: false }, map: { stage: 3, clear: 'no' }, bad: 1 }), { chapter: { split: 0.75, clear: false }, map: {} }, 'the stage lives with the panels now');
+	assert.deepEqual(readViews({ chapter: { stage: ['weave', 'preview'], split: 0.9, clear: false }, map: { stage: 3, clear: 'no' }, bad: 1 }), { chapter: { split: 0.75, clear: false }, map: {} }, 'the stage lives with the panels now');
 	assert.deepEqual(readViews([]), {});
 	assert.deepEqual(readSettings({ views: { home: { clear: true } } }).views, { home: { clear: true } });
 });
@@ -416,8 +416,8 @@ test('crafts: the welcome and the row show the crafts\' workspaces, flat; used o
 	assert.equal(welcome.length, ROW.length, 'then every other: crafts never hide a workspace');
 	assert.deepEqual(workspaceRow(NO_USE, [], starts).map((r) => r.kind), ['scene', 'map', 'catalog'], 'only theirs, the crafts\' order before use');
 	const tabs = [{ address: 'chapter:catpope:3', href: '/catpope/chapter/3', label: 'Chapter 3' }];
-	const use = { uses: { catalog: 4, flow: 1 }, last: { flow: { address: 'flow', href: '/flow' } } };
-	assert.deepEqual(workspaceRow(use, tabs, starts).map((r) => r.kind), ['catalog', 'flow', 'scene', 'map', 'chapter'], 'most used first; a used or open workspace outside the crafts stays');
+	const use = { uses: { catalog: 4, spores: 1 }, last: { spores: { address: 'spores:universe', href: '/spores' } } };
+	assert.deepEqual(workspaceRow(use, tabs, starts).map((r) => r.kind), ['catalog', 'spores', 'scene', 'map', 'chapter'], 'most used first; a used or open workspace outside the crafts stays');
 	assert.deepEqual(workspaceRow(NO_USE, [], []).map((r) => r.kind), [...ROW], 'no crafts: every workspace');
 });
 

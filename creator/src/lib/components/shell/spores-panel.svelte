@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { dispatchSporeGesture } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
@@ -25,8 +26,7 @@
 		if (!host || !canvas) return;
 		const v = new SporesView(host, canvas, ongesture);
 		view = v;
-		const night = document.documentElement.dataset.theme !== 'day';
-		v.theme(night);
+		v.theme(shell.settings.theme !== 'day');
 		v.start().catch((e) => (failed = String(e)));
 		return () => v.stop();
 	});
@@ -34,18 +34,28 @@
 	$effect(() => {
 		view?.show(weave);
 	});
+	$effect(() => {
+		view?.theme(shell.settings.theme !== 'day');
+	});
 </script>
 
-<div class="spores" bind:this={host} data-testid="spores">
-	<canvas bind:this={canvas} class:hidden={!weave}></canvas>
-	{#if failed}
-		<p class="sc-empty">{m['shell.spores_failed']()}</p>
-	{:else if !weave}
-		<p class="sc-empty">{m['shell.spores_none']()}</p>
-	{/if}
+<div class="spores-frame">
+	<div class="spores" bind:this={host} data-testid="spores">
+		<canvas bind:this={canvas} class:hidden={!weave}></canvas>
+		{#if failed}
+			<p class="sc-empty">{m['shell.spores_failed']()}</p>
+		{:else if !weave}
+			<p class="sc-empty">{m['shell.spores_none']()}</p>
+		{/if}
+	</div>
 </div>
 
 <style>
+	.spores-frame {
+		box-sizing: border-box;
+		height: 100%;
+		padding-block: var(--stage-top, 0rem) var(--stage-bottom, 0rem);
+	}
 	.spores {
 		position: relative;
 		width: 100%;

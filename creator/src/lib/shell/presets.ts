@@ -33,7 +33,6 @@ export type TabId =
 	| 'voice'
 	| 'cast'
 	| 'generations'
-	| 'flow'
 	/** #763: the front item's weave of the spore network (its own id: 'spores' is the Generate workspace's list) */
 	| 'weave'
 	| 'preview'
@@ -107,8 +106,8 @@ const LOG: PresetPanel = { id: 'log', tabs: ['log'], place: at('bottom-right', 0
 /** every workspace's preset (research/redesign/PLAN.md §4) */
 export const PRESETS: Record<WorkspaceKind | 'home', Preset> = {
 	home: { panels: [library({})] },
-	toon: { panels: [left(['toon', 'tree']), right(['flow', 'log'], FOLDED), preview(FOLDED), library()] },
-	chapter: { panels: [left(['toon', 'tree', 'filmstrip']), right(['inspector', 'log', 'flow', 'weave']), preview(FOLDED), library()] },
+	toon: { panels: [left(['toon', 'tree']), right(['weave', 'log'], FOLDED), preview(FOLDED), library()] },
+	chapter: { panels: [left(['toon', 'tree', 'filmstrip']), right(['inspector', 'log', 'weave']), preview(FOLDED), library()] },
 	storyboard: { panels: [left(['filmstrip']), right(['inspector', 'script', 'rhythm', 'generate', 'handheld', 'output', 'log']), foot(['timeline']), library()] },
 	character: { main: 'sheet', panels: [{ ...right(['kanon', 'expressions', 'rig', 'voice', 'cast', 'generations']), size: { w: 34, h: 'fill' } }, views(['sheet', '3d']), library()] },
 	catalog: { panels: [left(['tree']), right(['log'], FOLDED), library()] },
@@ -117,7 +116,7 @@ export const PRESETS: Record<WorkspaceKind | 'home', Preset> = {
 	scene: { panels: [right(['facts'], {}, 30), library()], clear: false },
 	// the XR editor (#482): the stage is the experience, the whole window; the panels float over it
 	experience: { panels: [left(['tree']), right(['inspector', 'experience', 'weave']), foot(['scenes']), library()], clear: false },
-	flow: { panels: [right(['log'], FOLDED)] },
+	spores: { main: 'weave', panels: [right(['weave', 'log'], FOLDED)] },
 	// the module editor on the host (lap 2 T10): the code on the stage; the monitor at the right with its meters and knobs
 	// under it; the compile's Problems and Console at the bottom left; Parameters · Nodes · Assignment folded beside the Log
 	sound: {

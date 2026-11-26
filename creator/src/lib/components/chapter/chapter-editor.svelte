@@ -34,7 +34,7 @@
 	import type { CharacterChoices } from '$lib/components/characters/character-ref-field.svelte';
 	import { fillSliceSize, knownImages } from '$lib/editor/images.ts';
 	import { seasonStatusOf, syncChapter } from '$lib/editor/visibility.ts';
-	import { validateFile, validateNeutral, chapterReach, toonFacts, factNames, type ChapterReach, type FlowNode, type Problem, type ToonFacts } from '@scutoons/content';
+	import { validateFile, validateNeutral, chapterReach, toonFacts, factNames, type ChapterReach, type Problem, type ToonFacts } from '@scutoons/content';
 	import { loadIncoming, loadOtherChapters, loadToonDocs } from '$lib/editor/toon-facts.ts';
 	import { applyGroupRename, groupRenameProblem, planGroupRename } from '$lib/editor/group-rename.ts';
 	import { JumpPlaces, setJumpPlaces } from '$lib/editor/jump-places.svelte.ts';
@@ -74,7 +74,6 @@
 	import { useProblems } from '$lib/log/problems.svelte.ts';
 	import { problemMessage, problemPlace } from '$lib/log/problem-words.ts';
 	import { log } from '$lib/log/log.svelte.ts';
-	import FlowTab from '$lib/components/flow/flow-tab.svelte';
 	import PreviewTab from '$lib/components/reader/preview-tab.svelte';
 	import ClipMenu from '$lib/components/page/clip-menu.svelte';
 	import { toast } from '$lib/toasts.ts';
@@ -262,7 +261,7 @@
 	$effect(() => () => exprContext.setVariables(null));
 	/** the chapter's reachability for the labels in the tree / slice list / event lists – debounced while editing */
 	let reach = $state<ChapterReach | null>(null);
-	/** the groups `reach` was computed from (the Flow panel draws exactly what the chips say) */
+	/** the groups `reach` was computed from (Spores draws exactly what the chips say) */
 	let reachGroups = $state.raw<any[] | null>(null);
 	$effect(() => {
 		const snapshot = $state.snapshot(groups);
@@ -306,25 +305,6 @@
 		void view.seams;
 		view.savePrefs();
 	});
-	// the Flow, the Preview (the reader) and Problems are panel tabs (lib/shell/panels.ts)
-	const flowProps = () => ({
-		input: {
-			level: 'chapter' as const,
-			groups: reachGroups,
-			reach,
-			chapter: chapterNumber,
-			current: view.section === 'group' || view.section === 'slice' ? view.groupIndex : -1,
-			slice: view.section === 'slice' ? view.sliceIndex : -1,
-			who: flowWho,
-			toon,
-			registry: registryOf(registry),
-			facts,
-			nextChapter: flowNextChapter,
-			name: flowName,
-			text: flowText,
-			onopen: openFlowNode
-		}
-	});
 	// the Spores tab (#763): this chapter's story as a weave, offered while the chapter is open
 	const sporesAddress = $derived(`chapter:${toon}/${chapterNumber}`);
 	$effect(() => {
@@ -333,11 +313,10 @@
 		sporeScope.set(storyOffer(address, start, (target) => {
 			const groupAddress = target.startsWith(`${start}/g`) ? target.slice(start.length + 2) : null;
 			if (target !== start && (groupAddress === null || !/^\d+$/.test(groupAddress))) return null;
-			const p = flowProps().input;
 			const group = groupAddress === null ? undefined : Number(groupAddress);
-			if (!p.groups || !p.reach || (group !== undefined && !p.groups[group])) return null;
-			return projectStoryChapter(p.toon, SEASON, p.chapter, p.groups,
-				{ chapter: p.chapter, toon: p.toon, reach: p.reach, name: p.name, text: p.text, facts: p.facts, nextChapter: p.nextChapter }, group);
+			if (!reachGroups || !reach || (group !== undefined && !reachGroups[group])) return null;
+			return projectStoryChapter(toon, SEASON, chapterNumber, reachGroups,
+				{ chapter: chapterNumber, toon, reach, name: flowName, text: flowText, facts, nextChapter: flowNextChapter }, group);
 		}));
 		return () => sporeScope.drop(address);
 	});
@@ -362,7 +341,7 @@
 		log.selection = item && group >= 0 ? `${item}/groups/${group}${view.section === 'slice' && view.sliceIndex >= 0 ? `/slices/${view.sliceIndex}` : ''}` : null;
 		return () => (log.selection = null);
 	});
-	useTabs(() => ({ tree, filmstrip: groups.length ? slicesTab : null, flow: flowTab, preview: previewTab, inspector: view.section === 'slice' && activeDoc && activeSlice ? inspectorTab : null }));
+	useTabs(() => ({ tree, filmstrip: groups.length ? slicesTab : null, preview: previewTab, inspector: view.section === 'slice' && activeDoc && activeSlice ? inspectorTab : null }));
 	let canvas = $state<StripCanvas | null>(null);
 	/**
 	 * Ctrl / Cmd + wheel over the slice area zooms the canvas (also with the zoom flyout closed; a trackpad's pinch is the
@@ -699,7 +678,7 @@
 		}
 	}
 
-	// ── Flow panel (owner 2026-10-06, read-only): a box opens its place in the editor – navigation only ──────────
+	// ── Story projection for Spores ──────────
 	/** a group's name in the graph (the tree's) and a text in the header's language (a choice's label) */
 	const flowName = (g: any, i: number) => groupName(groups[i] ?? g, i);
 	const flowText = (v: unknown): string => {
@@ -709,29 +688,13 @@
 		const pick = [displayLocale, languages.source, ...Object.keys(map)].map((l) => map[l]).find((t) => typeof t === 'string' && t.trim());
 		return typeof pick === 'string' ? pick : '';
 	};
-	/** a character key of the graph (`boy`, `catpope·cat`) as its name in the header's language */
-	const flowWho = (key: string): string => {
-		const [id, persona] = key.split('·');
-		return shownCharacterName(registryIndex.get(id), persona) || key;
-	};
-	/** the chapter the follow-up bar leads to after the last group: the season's next one (the Flow's next-chapter picture) */
+	/** the chapter the follow-up bar leads to after the last group: the season's next one (the next-chapter stub) */
 	const flowNextChapter = $derived.by(() => {
 		const items: any[] = (season.get(season.primary, ['sequence']) as any[] | undefined) ?? [];
 		const numbers = items.filter((i) => (i?.type ?? 'chapter') === 'chapter' && Number.isFinite(Number(i?.number))).map((i) => Number(i.number));
 		const at = numbers.indexOf(chapterNumber);
 		return at >= 0 ? numbers[at + 1] : undefined;
 	});
-	async function openFlowNode(node: FlowNode) {
-		if (!node.path) return;
-		gotoProblem({ level: 'info', file: chapter.entity, locale: null, path: node.path, message: '' });
-		// a script's event: scroll its row into view (the group's VN list)
-		const [, , list, index] = node.path;
-		if (list === 'events' && typeof index === 'number') {
-			await tick();
-			document.querySelector(`[data-testid="vn-events"] [data-testid="event-${index}"]`)?.scrollIntoView({ block: 'center' });
-		}
-	}
-
 	// ── Editing actions (lib/editor/slice-edit.ts) ────────────────────────────────────────────────────────────
 	/** the chapter's group ids: a jump's group and the random list (CUTOVER 10.27) */
 	const groupIds = () => groups.map((g: any) => g?.id).filter((id: unknown): id is string => typeof id === 'string' && !!id);
@@ -987,9 +950,6 @@
 <!-- right-click in a copy region: Copy · Cut · Paste · Paste settings (BACKLOG 10.39 step 8) -->
 <ClipMenu />
 
-{#snippet flowTab()}
-	<FlowTab {...flowProps()} />
-{/snippet}
 {#snippet previewTab()}
 	<PreviewTab {...readerProps()} />
 {/snippet}

@@ -42,7 +42,6 @@ export function tabSpecs(kind?: WorkspaceKind | 'home' | string): TabSpec[] {
 		{ id: 'voice', name: m['character.voice'](), icon: 'mic', about: m['character.voice_about']() },
 		{ id: 'cast', name: m['character.cast'](), icon: 'users', about: m['character.cast_about']() },
 		{ id: 'generations', name: m['character.generations'](), icon: 'zap', about: m['character.generations_about']() },
-		{ id: 'flow', name: m['creator.flow'](), icon: 'git-merge', about: m['shell.panel_flow_about']() },
 		{ id: 'weave', name: m['shell.panel_spores'](), icon: 'share-2', about: m['shell.panel_spores_about']() },
 		{ id: 'preview', name: m['shell.panel_preview'](), icon: 'smartphone', about: m['shell.panel_preview_about']() },
 		{ id: 'log', name: m['shell.panel_log'](), icon: 'list', about: m['shell.panel_log_about'](), aliases: ['problems'] },
