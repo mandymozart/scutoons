@@ -57,6 +57,21 @@ export interface Interface {
 	items: InterfaceItem[];
 }
 
+export type Control = 'scrub' | 'pills' | 'toggle' | 'button' | 'knob' | 'wave' | 'scope' | 'level' | 'steps';
+
+export interface FaceEntry {
+	item: string;
+	port: boolean;
+	control?: Control;
+	anchor?: string;
+}
+
+export interface Faces {
+	spore: FaceEntry[];
+	inspector: FaceEntry[];
+	body: FaceEntry[];
+}
+
 /** A spore: one thing of a level – a group, a rule, a cell, a module, a generator. Its `kind` is its spore type, registered by a scope's projector, a plugin, a component or a module. */
 export interface Spore {
 	/** Unique within the view. */
@@ -70,6 +85,7 @@ export interface Spore {
 	address: string;
 	driver: Driver;
 	interface?: Interface;
+	faces?: Faces;
 	ports: Port[];
 	/** The address of the level a double-click opens; none: a leaf. */
 	enter?: string;

@@ -284,6 +284,61 @@ pub struct Interface {
 	pub items: Vec<InterfaceItem>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Control {
+	#[serde(rename = "scrub")]
+	Scrub,
+	#[serde(rename = "pills")]
+	Pills,
+	#[serde(rename = "toggle")]
+	Toggle,
+	#[serde(rename = "button")]
+	Button,
+	#[serde(rename = "knob")]
+	Knob,
+	#[serde(rename = "wave")]
+	Wave,
+	#[serde(rename = "scope")]
+	Scope,
+	#[serde(rename = "level")]
+	Level,
+	#[serde(rename = "steps")]
+	Steps,
+}
+
+impl Control {
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			Control::Scrub => "scrub",
+			Control::Pills => "pills",
+			Control::Toggle => "toggle",
+			Control::Button => "button",
+			Control::Knob => "knob",
+			Control::Wave => "wave",
+			Control::Scope => "scope",
+			Control::Level => "level",
+			Control::Steps => "steps",
+		}
+	}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FaceEntry {
+	pub item: String,
+	pub port: bool,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub control: Option<Control>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub anchor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Faces {
+	pub spore: Vec<FaceEntry>,
+	pub inspector: Vec<FaceEntry>,
+	pub body: Vec<FaceEntry>,
+}
+
 /// A spore: one thing of a level – a group, a rule, a cell, a module, a generator. Its `kind` is its spore type, registered by a scope's projector, a plugin, a component or a module.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Spore {
@@ -300,6 +355,8 @@ pub struct Spore {
 	pub driver: Driver,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub interface: Option<Interface>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub faces: Option<Faces>,
 	pub ports: Vec<Port>,
 	/// The address of the level a double-click opens; none: a leaf.
 	#[serde(default, skip_serializing_if = "Option::is_none")]

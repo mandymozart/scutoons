@@ -366,6 +366,63 @@
 								"accepts": "one"
 							}
 						]
+					},
+					"faces": {
+						"spore": [
+							{
+								"item": "notes",
+								"port": true
+							},
+							{
+								"item": "brightness",
+								"port": true,
+								"control": "knob"
+							},
+							{
+								"item": "out",
+								"port": true
+							}
+						],
+						"inspector": [
+							{
+								"item": "brightness",
+								"port": true,
+								"control": "knob"
+							},
+							{
+								"item": "width",
+								"port": true,
+								"control": "knob"
+							},
+							{
+								"item": "glide",
+								"port": true,
+								"control": "knob"
+							},
+							{
+								"item": "level",
+								"port": false,
+								"control": "level"
+							}
+						],
+						"body": [
+							{
+								"item": "notes",
+								"port": true,
+								"anchor": "head"
+							},
+							{
+								"item": "brightness",
+								"port": false,
+								"control": "knob",
+								"anchor": "chest"
+							},
+							{
+								"item": "out",
+								"port": true,
+								"anchor": "body"
+							}
+						]
 					}
 				}
 			],

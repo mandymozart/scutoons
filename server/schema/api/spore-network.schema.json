@@ -201,6 +201,69 @@
 				"items"
 			]
 		},
+		"Control": {
+			"type": "string",
+			"enum": [
+				"scrub",
+				"pills",
+				"toggle",
+				"button",
+				"knob",
+				"wave",
+				"scope",
+				"level",
+				"steps"
+			]
+		},
+		"FaceEntry": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string"
+				},
+				"port": {
+					"type": "boolean"
+				},
+				"control": {
+					"$ref": "#/definitions/Control"
+				},
+				"anchor": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"item",
+				"port"
+			]
+		},
+		"Faces": {
+			"type": "object",
+			"properties": {
+				"spore": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/FaceEntry"
+					}
+				},
+				"inspector": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/FaceEntry"
+					}
+				},
+				"body": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/FaceEntry"
+					}
+				}
+			},
+			"required": [
+				"spore",
+				"inspector",
+				"body"
+			]
+		},
 		"Spore": {
 			"type": "object",
 			"properties": {
@@ -230,6 +293,9 @@
 				},
 				"interface": {
 					"$ref": "#/definitions/Interface"
+				},
+				"faces": {
+					"$ref": "#/definitions/Faces"
 				},
 				"ports": {
 					"type": "array",
