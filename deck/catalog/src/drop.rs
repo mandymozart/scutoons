@@ -49,6 +49,12 @@ pub enum Outcome {
     Slot,
     /// a scene's parallax layer
     Layer,
+    /// a new slot for the character or item
+    MakeSlot { kind: Kind },
+    /// a new parallax layer
+    MakeLayer,
+    /// a new video player
+    MakeVideo,
     /// the Modules of the scene's camera or a member
     Modules,
 }
@@ -74,6 +80,9 @@ impl Outcome {
             Outcome::PictureSource => "a picture source",
             Outcome::Slot => "a slot's piece",
             Outcome::Layer => "a layer",
+            Outcome::MakeSlot { .. } => "a new slot",
+            Outcome::MakeLayer => "a new layer",
+            Outcome::MakeVideo => "a video player",
             Outcome::Modules => "a member's Modules",
         }
     }
@@ -116,10 +125,26 @@ pub fn plan(view: View, kind: Kind) -> Result<Outcome, String> {
 
         (View::Scene, Character | Item) => return Ok(Slot),
         (View::Scene, Image) => return Ok(Layer),
+        (View::Scene, Video) => return Ok(MakeVideo),
         (View::Scene, Module) => return Ok(Modules),
         (View::Scene, _) => "its slots take characters and items, its layers pictures, the Modules of its camera and members modules",
     };
     Err(format!("{} cannot be dropped {}: {why}", kind.word(), view.at()))
+}
+
+/// The scene targets available at the point of the drop.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SceneSite {
+    pub fitting_slot: bool,
+    pub empty_layer: bool,
+}
+
+pub fn scene_plan(kind: Kind, site: SceneSite) -> Result<Outcome, String> {
+    Ok(match plan(View::Scene, kind)? {
+        Outcome::Slot if !site.fitting_slot => Outcome::MakeSlot { kind },
+        Outcome::Layer if !site.empty_layer => Outcome::MakeLayer,
+        outcome => outcome,
+    })
 }
 
 /// whether `kind` let go on `view` lands today: the plan's outcome when it is built, else the sentence why not
@@ -184,8 +209,24 @@ mod tests {
         assert_eq!(ok(Kind::Image), Ok(Outcome::Layer));
         assert_eq!(ok(Kind::Module), Ok(Outcome::Modules));
         let refused: Vec<Kind> = table(View::Scene).into_iter().filter(|(_, r)| r.is_err()).map(|(k, _)| k).collect();
-        assert_eq!(refused, [Kind::Toon, Kind::Scene, Kind::Show, Kind::Place, Kind::Instrument, Kind::Rig, Kind::Generator, Kind::Kanon, Kind::Person, Kind::Audio, Kind::Video, Kind::Model, Kind::Animation, Kind::File]);
+        assert_eq!(refused, [Kind::Toon, Kind::Scene, Kind::Show, Kind::Place, Kind::Instrument, Kind::Rig, Kind::Generator, Kind::Kanon, Kind::Person, Kind::Audio, Kind::Model, Kind::Animation, Kind::File]);
         assert_eq!(ok(Kind::Audio), Err("audio cannot be dropped on a scene: its slots take characters and items, its layers pictures, the Modules of its camera and members modules".into()));
+    }
+
+    #[test]
+    fn a_scene_can_plan_new_targets() {
+        let empty = SceneSite::default();
+        for kind in [Kind::Character, Kind::Item] {
+            assert_eq!(scene_plan(kind, empty), Ok(Outcome::MakeSlot { kind }));
+        }
+        assert_eq!(scene_plan(Kind::Image, empty), Ok(Outcome::MakeLayer));
+        assert_eq!(scene_plan(Kind::Video, empty), Ok(Outcome::MakeVideo));
+        let occupied = SceneSite { fitting_slot: true, empty_layer: true };
+        assert_eq!(scene_plan(Kind::Character, occupied), Ok(Outcome::Slot));
+        assert_eq!(scene_plan(Kind::Image, occupied), Ok(Outcome::Layer));
+        for kind in [Kind::Model, Kind::Audio] {
+            assert_eq!(scene_plan(kind, empty), plan(View::Scene, kind));
+        }
     }
 
     #[test]
