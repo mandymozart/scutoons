@@ -157,4 +157,30 @@ pub fn rows(d: &mut DrawList, t: &Tokens, g: &mut Grid, (pad, w): (f32, f32)) {
             d.pin(end, t.size.rem(0.32), (Signal::Picture.shape(), (1.0, 0.0)), t.color.signals.picture, t.color.surface);
         }
     });
+    let h = t.size.rem(20.0);
+    d.rect(pad, g.y, w - 2.0 * pad, t.size.edge, t.color.line);
+    head(d, t, pad, g.y, h, "Interface", "one weave");
+    cathedral(d, t, Rect { x: g.at(0), y: g.y + unit * 0.5, w: w - g.at(0) - pad, h: h - unit });
+    g.y += h;
+}
+
+fn cathedral(d: &mut DrawList, t: &Tokens, a: Rect) {
+    use deck_spores::{view, weave, State};
+    use protocol::spore_network::{Canvas, Weave};
+
+    let json = include_str!("../../../server/schema/api/spore-network.vectors.json");
+    let vectors: serde_json::Value = serde_json::from_str(json).expect("shared weaves");
+    let raw = vectors["weaves"].as_array().and_then(|v| v.iter().find(|w| w["context"] == "rig:catpope")).expect("shared Cathedral voice weave");
+    let w: Weave = serde_json::from_value(raw.clone()).expect("Cathedral voice weave");
+    let drawn = weave::graph(&w);
+    let empty = Canvas::default();
+    let doc = w.canvas.as_ref().unwrap_or(&empty);
+    let mut state = State::default();
+    let pointer = (-1.0, -1.0);
+    view::head(d, t, &state, (&drawn.graph, &w.levels), a, pointer);
+    let canvas = Rect { y: a.y + t.size.row, h: a.h - t.size.row, ..a };
+    let laid = view::lay(t, &mut state, (&drawn.graph, &drawn.frames, doc, Some(&w)), pointer, canvas);
+    let lent = view::Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+    view::paint(d, t, &mut state, (&drawn.graph, &laid, doc), lent, pointer);
+    d.clip(None);
 }

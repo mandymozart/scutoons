@@ -304,6 +304,14 @@
 			"context": "rig:catpope",
 			"levels": [
 				{
+					"address": "network",
+					"label": "Universe"
+				},
+				{
+					"address": "character:catpope",
+					"label": "Cat Pope"
+				},
+				{
 					"address": "rig:catpope",
 					"label": "rig catpope"
 				}
@@ -482,6 +490,22 @@
 							"dir": "in"
 						}
 					]
+				},
+				{
+					"id": "far_notes",
+					"kind": "stub",
+					"family": "far",
+					"label": "Sequencer",
+					"address": "rig:catpope/analog:seq.notes",
+					"driver": "deck",
+					"ports": [
+						{
+							"id": "out",
+							"label": "Notes",
+							"signal": "far",
+							"dir": "out"
+						}
+					]
 				}
 			],
 			"threads": [
@@ -510,6 +534,19 @@
 					},
 					"signal": "control",
 					"crosses": "relay"
+				},
+				{
+					"id": "notes",
+					"from": {
+						"spore": "far_notes",
+						"port": "out"
+					},
+					"to": {
+						"spore": "cathedral_voice",
+						"port": "notes"
+					},
+					"signal": "event",
+					"crosses": "same"
 				}
 			],
 			"stubs": [
@@ -529,6 +566,13 @@
 					"signal": "control",
 					"label": "level",
 					"far": "deck:left/scene:nave/duck.gain"
+				},
+				{
+					"thread": "notes",
+					"side": "in",
+					"signal": "event",
+					"label": "Notes",
+					"far": "rig:catpope/analog:seq.notes"
 				}
 			],
 			"problems": []
