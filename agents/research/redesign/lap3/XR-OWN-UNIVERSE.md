@@ -1,4 +1,4 @@
-<!-- status: research, 2026-11-26 – nothing built; two ways open: own format (R1–R4) or OSCT's format with an own editor ("The other way"). Lap 3 notes 57–59. -->
+<!-- status: research, 2026-11-26 – nothing built; recommended: the own format (R1–R4) – OSCT's format would give SCUTOONS two kinds of face (note 60); the four points in "Open" wait for the owner. Lap 3 notes 57–60. -->
 # XR in SCUTOONS' own universe – what it takes to stop keeping OSCT's format
 
 ## The owner's words (2026-11-26)
@@ -77,7 +77,7 @@ So "a face per spore, the default is the Interface" is what OSCT stores (a patch
 - Two names for one thing at the edge: OSCT's `node` face = SCUTOONS' spore face; OSCT's patches vs lap 2's full lists – one of the two is converted on every read and write.
 - Rig faces in the deck stay SCUTOONS' own either way – OSCT's format is only XR's.
 
-**Recommended:** keep OSCT's format **for XR's content for now**, own the editor. It is the cheaper way while OSCT leads on exactly this (faces, compounds, pores, sound), and it keeps the owner's two projects speaking one language. Lap 2 changes little: finding 15's fix (faces beside `configuration`) holds until the copy reaches 6.10, then they move into OSCT's `canvas.faces`. **The trigger to switch to the own format (R1–R4):** the first thing SCUTOONS must store inside XR's content that OSCT will not take – most likely a rule reaching beyond one experience (an address in another scene, deck or toon) or a deck engine module in XR.
+~~Recommended: keep OSCT's format for XR's content for now, own the editor.~~ **Withdrawn the same hour (note 60).** The owner: *"Because our SCUTOONS Inspector faces are something else. And then we would already have two types just in SCUTOONS."* It holds in the code: OSCT's face is a patch over a **sound module's** Interface (`canvas.faces[box].node/inspector`); SCUTOONS' Inspector face is a choice of **any node's** parameters – lap 2's XR Inspector face lists a light's kind, intensity and colour (`network.ts:280-345`), and the deck's rig faces are full lists per spore (`AuthoredFaces`). Kept in OSCT's format, XR's faces would be a second kind beside the rigs' – two face models in one universe, converted at every edge. **Recommended now: the own format (R1–R4) – one face model for rigs, XR nodes and story spores.** OSCT stays a source of ideas (its compounds, pores, mappings are worth reading when R2 designs the document).
 
 ## Open – the owner's
 1. **Where XR's rules run:** TypeScript in `shared/xr-engine` (as today, rewritten in SCUTOONS' terms) or the Rust core through WASM (one evaluator for the deck and XR; the creator already runs rig edits that way). Recommended: rules **edited** through the same ops as rigs from R3; **evaluation** stays TypeScript until the deck's engine runs in the reader (R4), then decided again.
