@@ -205,6 +205,10 @@ pub struct Card {
 
 /// between the cast's beings when the set has no spot for them (or there is no set): across the view, metres
 const CAST_SPACING: f32 = 1.4;
+fn cast_row_offset(index: usize, count: usize) -> Vec3 {
+    Vec3::X * (index as f32 - (count as f32 - 1.0) * 0.5) * CAST_SPACING
+}
+
 /// #495: a card's width over its height while its picture is not here (a figure's standee)
 const CARD_ASPECT: f32 = 0.45;
 /// #495: how high a bounce of 1 lifts a card, a fraction of its height
@@ -757,7 +761,7 @@ impl Space {
         let mut changed = false;
         for (k, c) in self.cast.iter_mut().enumerate() {
             let spot = c.spot.as_ref().and_then(|s| self.spots.iter().find(|(name, _)| name == s)).map(|(_, p)| *p);
-            let row = Vec3::X * (k as f32 - (n as f32 - 1.0) * 0.5) * CAST_SPACING;
+            let row = cast_row_offset(k, n);
             c.feet = spot.unwrap_or(self.being.anchor - Vec3::Y * self.lift + row) + c.at;
             c.being.anchor = c.feet + Vec3::Y * self.lift;
             let form = cast::form_rigged(&c.who, stage_3d, c.chosen, c.look, cast::Rigged { placed: c.placed, body: c.body.is_some() });

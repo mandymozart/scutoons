@@ -415,6 +415,11 @@ impl crate::App {
     /// A book entry let go on the scene: a slot under it takes it as its preview, elsewhere the first slot that admits
     /// it; the core's words where it was let go when none does.
     pub(crate) fn scene_drop(&mut self, address: &str, kind: deck_catalog::library::Kind, x: f32, y: f32) {
+        if self.play.playing() {
+            return self.refuse("stop the scene before dropping a Library card".into(), x, y);
+        }
+        let (sx, sy) = self.stage_pixel(x, y);
+        let at = self.stage.space.new_member_offset(sx, sy);
         let Some(view) = self.scene.as_mut() else { return };
         if kind == deck_catalog::library::Kind::Image {
             let layer = match under(&view.marks, x, y) {
@@ -429,11 +434,11 @@ impl crate::App {
             view.sel = Part::Layer(l);
             return self.scene_changed(done, format!("{address} fills the layer"), x, y);
         }
-        let slot = match under(&view.marks, x, y) {
-            Some(Mark::Slot(s)) => Ok(s),
-            _ => view.edit.slot_for(address),
+        let target = match under(&view.marks, x, y) {
+            Some(Mark::Slot(slot)) => Some(slot),
+            _ => None,
         };
-        match slot.and_then(|s| view.edit.fill(s, address).map(|()| s)) {
+        match view.edit.drop_filler(kind, address, target, at) {
             Ok(s) => {
                 view.sel = Part::Slot(s);
                 let id = view.edit.doc.holders[s].id.clone();

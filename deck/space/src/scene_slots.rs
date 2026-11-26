@@ -94,15 +94,28 @@ impl SceneEdit {
 
     /// A slot taking one `kind`, at the first staging spot no holder takes: its holder's place. Err: the core's words.
     pub fn add_slot(&mut self, kind: AddressKind) -> Result<usize, String> {
+        self.add_slot_with(kind, None, None)
+    }
+
+    /// Add a holder and its preview in the same checked document change.
+    pub fn add_slot_at(&mut self, kind: AddressKind, filler: &str, at: Option<[f32; 3]>) -> Result<usize, String> {
+        self.add_slot_with(kind, Some(filler), at)
+    }
+
+    fn add_slot_with(&mut self, kind: AddressKind, filler: Option<&str>, at: Option<[f32; 3]>) -> Result<usize, String> {
         if !HOLDER_KINDS.contains(&kind) {
             return Err(format!("a slot on the stage takes a character, a persona, a look or an item, not a {}", kind.as_str()));
         }
         let taken = |d: &crate::scene_document::SceneDocument, id: &str| d.holders.iter().any(|h| h.id == id) || d.location_placeholder().is_some_and(|p| p.id == id);
         let id = (1..).map(|n| if n == 1 { "slot".to_string() } else { format!("slot_{n}") }).find(|id| !taken(&self.doc, id)).unwrap_or_default();
-        let spot = STAGING_SPOTS.iter().find(|s| !self.doc.holders.iter().any(|h| h.spot.as_deref() == Some(**s))).map(|s| s.to_string());
+        let spot = at.is_none().then(|| STAGING_SPOTS.iter().find(|s| !self.doc.holders.iter().any(|h| h.spot.as_deref() == Some(**s))).map(|s| s.to_string())).flatten();
         let fill = Fill { kind: vec![kind], refs: Vec::new(), parent: None };
+        if let Some(filler) = filler {
+            fill.admits(filler)?;
+        }
+        let preview = filler.map(|filler| Fillers::One(filler.into()));
         self.change(|d| {
-            d.holders.push(Holder { id, spot, fill: Some(fill), ..Holder::default() });
+            d.holders.push(Holder { id, spot, at, fill: Some(fill), preview, ..Holder::default() });
             Ok(())
         })?;
         Ok(self.doc.holders.len() - 1)
@@ -123,6 +136,25 @@ impl SceneEdit {
         }
         facts.extend(parents.into_iter().map(|p| (FillFact::Parent(p.clone()), fill.parent.as_ref() == Some(p))));
         Some(FillQuestion { words: fill_words(fill), facts })
+    }
+
+    /// Fill the slot under a drop, another fitting slot, or a new one at the pointer.
+    pub fn drop_filler(&mut self, kind: deck_catalog::library::Kind, filler: &str, target: Option<usize>, at: Option<[f32; 3]>) -> Result<usize, String> {
+        use deck_catalog::drop::{Outcome, SceneSite, scene_plan};
+        let slot = target.filter(|&i| self.slot(i).is_some_and(|(_, fill)| fill.admits(filler).is_ok()))
+            .or_else(|| self.slot_for(filler).ok());
+        match scene_plan(kind, SceneSite { fitting_slot: slot.is_some(), empty_layer: false })? {
+            Outcome::Slot => {
+                let i = slot.expect("a fitting slot");
+                self.fill(i, filler)?;
+                Ok(i)
+            }
+            Outcome::MakeSlot { kind } => {
+                let kind = if kind == deck_catalog::library::Kind::Item { AddressKind::Item } else { AddressKind::Character };
+                self.add_slot_at(kind, filler, at)
+            }
+            _ => Err("a scene slot takes a character or item".into()),
+        }
     }
 
     /// One fact of slot `slot`'s filter on or off (a parent is one: another replaces it). Err: the core's words – a filter
@@ -226,6 +258,18 @@ mod tests {
         let mut d = SceneDocument::new("solo", "Solo", vec!["catpope".into()]);
         d.recast(&["character:catpope".into()]);
         SceneEdit::open(d, Some(1), &core_rigs, &no_sets).expect("it plays").0
+    }
+
+    #[test]
+    fn a_placed_slot_and_its_preview_change_together() {
+        let mut edit = SceneEdit::open(SceneDocument::new("empty", "Empty", vec![]), None, &core_rigs, &no_sets).unwrap().0;
+        let at = Some([1.0, 0.0, 2.0]);
+        assert!(edit.add_slot_at(AddressKind::Character, "item:hat", at).is_err());
+        assert!(edit.doc.holders.is_empty());
+        let i = edit.add_slot_at(AddressKind::Character, "character:catpope", at).unwrap();
+        let holder = &edit.doc.holders[i];
+        assert_eq!(holder.at, at);
+        assert_eq!(holder.preview.as_ref().unwrap().list(), ["character:catpope"]);
     }
 
     #[test]

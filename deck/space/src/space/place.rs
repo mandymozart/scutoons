@@ -30,6 +30,14 @@ impl Space {
         (ray.dir.y.abs() > 1e-4 && t > 0.0).then(|| ray.origin + ray.dir * t)
     }
 
+    /// A new member's offset in the cast row with its feet at the pointer's floor hit.
+    pub fn new_member_offset(&self, x: f32, y: f32) -> Option<[f32; 3]> {
+        let row = self.being.anchor - Vec3::Y * self.lift
+            + super::cast_row_offset(self.cast.len(), self.cast.len() + 1);
+        let hit = self.on_level(x, y, self.floor_point().y)?;
+        Some((hit - row).to_array())
+    }
+
     /// Where a holder that plays nothing (an empty slot, `k` of `of`) would stand on the screen as a card `height`
     /// metres tall: on its set's spot, else in the cast's row (after its members; centred when there are none), moved by
     /// `at`. (left, top, width, height) in view pixels; None while its feet are behind the eye.
