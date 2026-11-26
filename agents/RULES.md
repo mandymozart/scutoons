@@ -57,10 +57,8 @@ Old section names in code comments (until 2026-11-03): "Backlog" = C · "Git, se
 
 ## B · Sessions, orchestration, models (workspace rules: C:\Development\agents\ORCHESTRATION.md)
 - **B1** At most TWO local sessions at a time across all projects; workers one after another; no cloud sessions. (2026-11-02 [no-cloud]: "no cloud sessions anymore please we have credits")
-- **B2** A worker: one issue, its own worktree, branch `<kind>/<issue>-<short-title>` (kind feature · fix · chore · wip; never a generated name), a brief by
-  the template, no merge, no push, no attribution line. (2026-11-01 [branch-names], 2026-11-02 [no-cloud])
-- **B3** Only the orchestrator merges a worker branch, into local `main`, after the checks and the diff check (A7), and only on the owner's word ("merge"; for a
-  night shift the owner's hand-over is that word: "just merge to main, but do not push"). Owner-requested drafts are never merged by agents. (2026-10-06 [night-runs], 2026-10-12 [worktree-requests]; "merge" wording [rules-only])
+- **B2** A worker uses its own worktree and a brief by the template. Standalone issues use `<kind>/<issue>-<short-title>` (kind feature · fix · chore · wip). Epic tickets follow D3. Workers leave merges and pushes to the authorized integrator and omit attribution lines. (2026-11-01 [branch-names], 2026-11-02 [no-cloud], 2026-11-26 [epic-branch])
+- **B3** The orchestrator integrates after the checks and diff review (A7). A standalone branch or the epic branch goes into local `main` only on the owner's word. A ticket branch for an epic is integrated into that epic branch under D3. Owner-requested drafts are reserved for owner review and merge. (2026-10-06 [night-runs], 2026-10-12 [worktree-requests], 2026-11-26 [epic-branch])
 - **B4** Never push — a push to `main` deploys; the owner pushes, or says "push" (then one push per finished step is fine, Actions minutes don't matter). (2026-10-06 [night-runs], 2026-11-01 [public-repo])
 - **B5** Model per task: the cheapest that passes (`C:\Development\agents\models.json`); Opus for engine fundamentals and design; the model of a started session is set with Complexity M and L = Opus 5.5 high from the start (owner 2026-11-04 [models]); workers go through the Agent tool at night (ORCHESTRATION "Starting a worker").
   `set_session_model` (ORCHESTRATION "Starting a worker"). (2026-11-01 workspace §11 [models]; Opus rule [rules-only])
@@ -83,6 +81,7 @@ Old section names in code comments (until 2026-11-03): "Backlog" = C · "Git, se
 ## D · Git
 - **D1** `main` = production. Workers use their own worktree (B2); the shared checkout `C:\Development\scutoons` is not switched by a worker. Own `npm install` per worktree (GOTCHAS). Owner-requested worktree drafts get their own DB `SCUTOONS_DB_NAME=scutoons_<x>`. (2026-11-02 [no-cloud], 2026-10-06 [worktree-requests])
 - **D2** The repo is public; Actions minutes are free (2026-11-01 [public-repo]); per-app deploy jobs stay, docs-only pushes start no deploy (2026-10-20 [process]).
+- **D3** Give each epic one integration branch cut from `main` and name it in the epic handover. Work directly on it or branch a ticket from it when isolation helps. Merge completed ticket branches into the epic branch after checks and diff review. When the owner authorizes integration to `main`, integrate the epic through its one branch. (2026-11-26 [epic-branch])
 
 ## E · Data, migrations
 - **E1** The owner never runs migrations by hand: a file in `server/migrations/mysql/` runs with the deploy; check / dry-run / apply over the MCP (`migration_status`, `plan_migrations`, `apply_migrations`). Never ask for phpMyAdmin. (2026-10-12 [migrations])
