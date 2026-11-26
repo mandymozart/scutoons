@@ -119,6 +119,8 @@ Six cards answered, each with his words; the other eighteen are open (SCREENS.md
 
 48. **Lap 1 passed its second review (2026-11-26).** Codex reported "Lap 1 fixes ready for review" (nine fix commits, tip `5856e28a4`, all on the epic's one branch). Round 2 on #960, by the lap loop (`C:\Developmentgents\workflows\lap-loop.md`, written the same day on the owner's word and kept with the Codex hand-over in the new `workflows/` folder): `npm run check` and the whole `npm run deck:ci` green in the reviewer's own run; every must-fix finding fixed – statuses as the kit's chip inside the card, a card opens its editor, pictures, the slice level, the bus labels, the two weave faults. **Verdict: PASS.** Open: one point for the owner (the fix commits' subjects start with `#929`, against RULES C5), six notes for lap 2 or the merge, and the merge itself – his word; main has to be merged into the branch first. Not done by the reviewer: driving the UI.
 
+49. **Decided: no merge yet – the epic stays on its branch until the plan is finished.** Asked whether the passed lap 1 should be merged into local main: first *"Yes, merge"*, taken back at once: *"Not – stay on the epic branch till we finished the plan."* → `feature/929-spores-lap1` is not merged after lap 1. Laps 2 and 3 of SPORES-FACES.md are built on the same branch; the merge comes when the whole plan is done and reviewed. Nothing was merged.
+
 ## Open questions for the planning session
 - Note 9: does the Storyboard move to the deck, and when – before or after its concept (a)?
 - Note 17: the module editor in the app – back in, or still the deck's and the external editor's?
