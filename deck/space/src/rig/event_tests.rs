@@ -272,3 +272,21 @@ fn spore_cut_removes_only_the_selected_cable_and_connect_checks_the_candidate() 
     let restored = cut.connect_spore_wire("", &second.from, &second.to).unwrap();
     assert_eq!(restored.rig.routes, bundle.rig.routes);
 }
+
+#[test]
+fn spore_reconnect_is_atomic() {
+    use protocol::spore_network::{End, Signal};
+    let bundle = bundle(TWO_PAIRS, "");
+    let original = bundle.rig.routes.clone();
+    let root = super::weave::rig_weave(&bundle.play(None, None).unwrap().wire_view("").unwrap());
+    let selected = root.threads.iter().filter(|thread| thread.signal == Signal::Event).nth(1).unwrap();
+    let moved = bundle.reconnect_spore_wire("", selected, &root.threads[0].to).unwrap();
+    assert_eq!(moved.rig.routes[0], original[0]);
+    assert_eq!(moved.rig.routes[1].from, original[1].from);
+    assert_eq!(moved.rig.routes[1].to, original[0].to);
+    assert_eq!(moved.rig.routes[1].scale, original[1].scale);
+    assert!(moved.reconnect_spore_wire("", selected, &root.threads[0].to).is_err());
+    let bad = End { spore: selected.to.spore.clone(), port: "missing".into() };
+    assert!(bundle.reconnect_spore_wire("", selected, &bad).is_err());
+    assert_eq!(bundle.rig.routes, original);
+}

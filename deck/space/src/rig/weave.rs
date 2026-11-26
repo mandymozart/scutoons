@@ -194,6 +194,43 @@ impl super::Bundle {
         self.without_spore_wire(home)?.validate_spore_edit()
     }
 
+    /// Move an authored cable within a single writable document, or leave the original bundle intact.
+    pub fn reconnect_spore_wire(&self, context: &str, expected: &sp::Thread, to: &sp::End) -> Result<Self, String> {
+        let view = self.spore_wire_view(context)?;
+        let home = self.current_spore_home(&view, expected)?;
+        if &expected.to == to {
+            return Ok(self.clone());
+        }
+        let from = wire_endpoint(&view, &expected.from, false)?;
+        let to = wire_endpoint(&view, to, true)?;
+        let (scale, offset, map) = if home.doc == format!("rig:{}", self.rig.subject) {
+            let edge = &self.rig.routes[authored_edge_index(&home.path, "/route/", self.rig.routes.len())?];
+            (edge.scale, edge.offset, Vec::new())
+        } else {
+            let id = home.doc.strip_prefix("instrument:").ok_or("This cable has no editable document.")?;
+            let instrument = self.instruments.iter().find(|instrument| instrument.id == id)
+                .ok_or("The instrument has no editable document.")?;
+            let edge = &instrument.links[authored_edge_index(&home.path, "/link/", instrument.links.len())?];
+            (edge.scale, edge.offset, edge.map.clone())
+        };
+        let cut = self.without_spore_wire(home)?;
+        let mut next = cut.connected_scaled(&from, &to, scale, offset)?;
+        if home.doc == format!("rig:{}", self.rig.subject) && cut.instruments == next.instruments {
+            return next.validate_spore_edit();
+        }
+        if let Some(id) = home.doc.strip_prefix("instrument:").filter(|_| cut.rig == next.rig) {
+            let out_of_scope = cut.instruments.iter().zip(&next.instruments)
+                .any(|(before, after)| before.id != id && before != after);
+            if !out_of_scope {
+                let edge = next.instruments.iter_mut().find(|instrument| instrument.id == id)
+                    .and_then(|instrument| instrument.links.last_mut()).ok_or("No replacement instrument cable.")?;
+                edge.map = map;
+                return next.validate_spore_edit();
+            }
+        }
+        Err("Reconnect needs both edges in the same document.".into())
+    }
+
     fn spore_wire_view(&self, context: &str) -> Result<View, String> {
         self.play(None, None).and_then(|played| played.wire_view(context)).map_err(|why| format!("{why:#}"))
     }

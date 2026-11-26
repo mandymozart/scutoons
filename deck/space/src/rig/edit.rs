@@ -445,9 +445,13 @@ impl Bundle {
     /// A cable drawn between two `track:node.port` ends, on the document that holds it (#431): inside one track its
     /// instrument's `link`, between tracks the rig's `route`.
     pub fn connected(&self, from: &str, to: &str) -> Result<Bundle, String> {
+        self.connected_scaled(from, to, 1.0, 0.0)
+    }
+
+    pub(super) fn connected_scaled(&self, from: &str, to: &str, scale: f32, offset: f32) -> Result<Bundle, String> {
         match inside_track(from, to)? {
-            Some((track, f, t)) => self.on_instrument(&track, &Op::Connect { from: f, to: t, scale: 1.0, offset: 0.0 }),
-            None => self.on_rig(&Op::Connect { from: from.to_string(), to: to.to_string(), scale: 1.0, offset: 0.0 }),
+            Some((track, f, t)) => self.on_instrument(&track, &Op::Connect { from: f, to: t, scale, offset }),
+            None => self.on_rig(&Op::Connect { from: from.to_string(), to: to.to_string(), scale, offset }),
         }
     }
 
