@@ -30,3 +30,7 @@ Open work: GitHub issues + the board "SCUTOONS" (RULES C). Decisions: agents/dec
 - Local verification entered a chapter and an XR scene and returned through their breadcrumbs. The native editor created and filled a slot on an empty stage. The three Library drop scenarios and the native/WASM paint and hit comparison passed.
 - Green checks were `npm run check`, `npm run deck:ci`, PHPUnit (684 tests, 8404 assertions) and PHPStan. Local preview servers were stopped.
 - The optional empty-stage module drop (#956) needs an authored scene-wide attachment target. GitHub screenshot upload was unavailable. The native kit and empty-stage captures are under the local temporary folder `scutoons-929`.
+
+The Lap 1 review fixes were verified at `66d8a6482` on the same local branch. Story cards show reachability diagnostics and pictures, support slice navigation and can open their editors. The review also corrected parent-bus labels, season lookup, localization and missing-port diagnostics.
+
+Full Deck CI and the production Spores WASM build passed on that commit. All 465 Creator tests and 10 live reachability smoke assertions passed during the follow-up. The epic has the findings and verification details (comment 7189289603).
