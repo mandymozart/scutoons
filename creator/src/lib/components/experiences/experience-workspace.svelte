@@ -264,17 +264,24 @@
 		}
 	}
 
-	// the Spores tab (#763): the experience's logic as a weave from its top level (its scenes, groups, plugins and what
-	// joins them – OSCT's projection), offered while the experience is open; read only
-	// until the scope's ops exist. A scene's own level is entered from there (its weave is empty without rules of its own).
+	// The read-only Spores tab follows the current context within this experience.
 	const sporesAddress = $derived(id ? `experience:${id}` : '');
+	let sporeLocation = $state<{ root: string; target: string }>();
 	$effect(() => {
 		const address = sporesAddress;
 		if (!address) return;
-		sporeScope.set({
-			address,
-			weave: () => (content && id ? projectXr({ ...($state.snapshot(content) as object), id }, address) : null)
-		});
+		const weave = () => content && id ? projectXr(
+			{ ...($state.snapshot(content) as object), id },
+			sporeLocation?.root === address ? sporeLocation.target : address
+		) : null;
+		const navigate = (target: string) => {
+			const current = weave();
+			if (current?.levels.some((level) => level.address === target) ||
+				current?.spores.some((spore) => spore.enter === target)) {
+				sporeLocation = { root: address, target };
+			}
+		};
+		sporeScope.set({ address, weave, enter: navigate, level: navigate });
 		return () => sporeScope.drop(address);
 	});
 

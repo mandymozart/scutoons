@@ -35,6 +35,17 @@ test('the scene level: the node rule, its home as a JSON pointer into the shared
 	assert.ok(view.stubs.some((s) => s.far === 'experience:demo/scene:back'), JSON.stringify(view.stubs));
 });
 
+test('an experience, scene and target form a navigable breadcrumb trail', () => {
+	const root = projectXr(doc, 'experience:demo');
+	const scene = root.spores.find((spore) => spore.enter === 'experience:demo/scene:poster');
+	assert.ok(scene?.enter);
+	const poster = projectXr(doc, scene.enter);
+	const node = poster.spores.find((spore) => spore.enter?.includes('/target:cat'));
+	assert.ok(node?.enter);
+	const target = projectXr(doc, node.enter);
+	assert.deepEqual(target.levels.map((level) => level.address), [root.context, poster.context, target.context]);
+});
+
 test('every thread joins spores and ports of the weave; an unknown address falls back to the experience', () => {
 	for (const at of ['experience:demo', 'experience:demo/scene:poster', 'experience:demo/scene:back', 'experience:demo/scene:poster/target:cat']) {
 		const view = projectXr(doc, at);
