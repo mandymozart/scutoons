@@ -117,6 +117,8 @@ Six cards answered, each with his words; the other eighteen are open (SCREENS.md
 
 47. **Decided: fix it first.** Asked whether lap 1 may go in without what Flow could do: *"Tell Codex to fix it first."* · on how: *"Link it to the review findings in the ticket. A short reply should be enough to bounce it back. No need to do this again."* → lap 1 is not merged before the review's findings are fixed; bounced back with one comment on #929 that points at the findings on #960 by number – no new tickets, no second write-up.
 
+48. **Lap 1 passed its second review (2026-11-26).** Codex reported "Lap 1 fixes ready for review" (nine fix commits, tip `5856e28a4`, all on the epic's one branch). Round 2 on #960, by the lap loop (`C:\Developmentgents\workflows\lap-loop.md`, written the same day on the owner's word and kept with the Codex hand-over in the new `workflows/` folder): `npm run check` and the whole `npm run deck:ci` green in the reviewer's own run; every must-fix finding fixed – statuses as the kit's chip inside the card, a card opens its editor, pictures, the slice level, the bus labels, the two weave faults. **Verdict: PASS.** Open: one point for the owner (the fix commits' subjects start with `#929`, against RULES C5), six notes for lap 2 or the merge, and the merge itself – his word; main has to be merged into the branch first. Not done by the reviewer: driving the UI.
+
 ## Open questions for the planning session
 - Note 9: does the Storyboard move to the deck, and when – before or after its concept (a)?
 - Note 17: the module editor in the app – back in, or still the deck's and the external editor's?
