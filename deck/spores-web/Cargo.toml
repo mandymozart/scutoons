@@ -13,6 +13,9 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[dev-dependencies]
+deck-kit = { path = "../kit" }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 deck-spores = { path = "../spores" }
 deck-kit = { path = "../kit", features = ["editor", "icons"] }

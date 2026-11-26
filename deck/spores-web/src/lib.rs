@@ -4,18 +4,22 @@
 //! `resize` in device pixels, the pointer in CSS pixels, `frame` on every animation frame.
 #![cfg(target_arch = "wasm32")]
 
+mod hand;
+
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::fonts::{Faces, Widths};
-use deck_kit::base::graph::Graph;
+use deck_kit::base::graph::{Direction, Graph};
+use deck_kit::base::wire::Wire;
 use deck_kit::base::screen::{Face, Layer, Pictures, Screen};
 use deck_kit::base::tokens::{Theme, Tokens};
 use deck_kit::editor::controls::Rect;
 use deck_kit::egui::epaint::{ClippedPrimitive, TextureId};
 use deck_spores::input::{Event, Gesture, Key};
-use deck_spores::{view, Hit, State};
+use deck_spores::{paint::faded, state::At, view, Hit, State};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
 use deck_spores::weave::Drawn;
-use protocol::spore_network::{Canvas, Weave};
+use protocol::spore_network::{Canvas, Direction as Side, End, Weave};
+use hand::{Drop, Hand};
 use std::collections::HashMap;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -59,6 +63,7 @@ pub struct Spores {
     scale: f32,
     state: State,
     weave: Option<Drawn>,
+    hand: Option<Hand>,
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
     gestures: Vec<serde_json::Value>,
@@ -134,6 +139,7 @@ impl Spores {
             scale: 1.0,
             state: State::default(),
             weave: None,
+            hand: None,
             hits: Vec::new(),
             cursor: (0.0, 0.0),
             gestures: Vec::new(),
@@ -192,6 +198,7 @@ impl Spores {
             self.state.selected.clear();
             self.state.focus = None;
         }
+        self.hand = None;
         self.weave = Some(drawn);
         Ok(())
     }
@@ -225,8 +232,38 @@ impl Spores {
         hit.is_some_and(|hit| self.handle(Event::DoublePress { hit }))
     }
 
-    pub fn pointer_up(&mut self) {
+    pub fn pointer_up(&mut self, x: f32, y: f32) {
+        self.cursor = (x, y);
         self.handle(Event::Release);
+        let Some(hand) = self.hand.take() else { return };
+        let target = self.state.pins.iter().rev().find(|(_, rect)| rect.has(x, y)).map(|(pin, _)| *pin);
+        let Some(drop) = hand.release(&self.state.graph, target) else { return };
+        let Some(drawn) = &self.weave else { return };
+        let gesture = match drop {
+            Drop::Weave { from, to } => {
+                let (Some(from), Some(to)) = (self.end(drawn, from), self.end(drawn, to)) else { return };
+                serde_json::json!({ "kind": "weave", "from": from, "to": to })
+            }
+            Drop::Cut(i) => {
+                let Some(thread) = drawn.thread_ids.get(i) else { return };
+                serde_json::json!({ "kind": "cut", "thread": thread })
+            }
+        };
+        self.gestures.push(gesture);
+    }
+
+    pub fn pointer_cancel(&mut self) {
+        self.hand = None;
+        self.handle(Event::Release);
+    }
+
+    fn end(&self, drawn: &Drawn, pin: At) -> Option<End> {
+        let id = &drawn.graph.nodes.get(pin.0)?.id;
+        let spore = drawn.weave.spores.iter().find(|spore| &spore.id == id)?;
+        let side = if pin.1 { Side::Out } else { Side::In };
+        let port = deck_spores::weave::visible_ports(&drawn.weave, spore, self.state.opened_ports.contains(id))
+            .filter(|p| p.dir == side).nth(pin.2)?;
+        Some(End { spore: id.clone(), port: port.id.clone() })
     }
 
     /// the wheel at (x, y): `pinch` a trackpad's pinch (zooms), a trackpad's scroll pans (`fingers`), a mouse's notch zooms
@@ -268,9 +305,13 @@ impl Spores {
             if let Some(drawn) = &mut self.weave {
                 let next = deck_spores::weave::graph_with_hidden(&drawn.weave, &self.state.opened_ports);
                 drawn.graph = next.graph;
+                drawn.thread_ids = next.thread_ids;
             }
         }
         if let Some(g) = g {
+            if let Gesture::TakePin(pin) = g {
+                self.hand = Hand::take(&self.state.graph, pin);
+            }
             self.gestures.push(gesture_json(&g));
         }
         took
@@ -296,8 +337,24 @@ impl Spores {
         let weave = self.weave.as_ref().map(|drawn| &drawn.weave);
         let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
-        let lent = view::Lent { weave, german: self.german, flow: Some(secs as f32), lifted: None, marked: &[], editing: &none };
+        let lent = view::Lent { weave, german: self.german, flow: Some(secs as f32), lifted: self.hand.and_then(|hand| hand.lifted), marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
+        if let Some(hand) = self.hand {
+            let zoom = laid.cam.view.zoom;
+            let ink = t.color.signals.of(hand.signal);
+            let radius = t.size.rem(0.32) * zoom;
+            for (pin, r) in &self.state.pins {
+                let mid = (r.x + r.w * 0.5, r.y + r.h * 0.5);
+                if *pin == hand.from {
+                    let step = laid.cam.unit * zoom;
+                    let wire = if laid.cam.dir == Direction::Lr { Wire::hang(mid, self.cursor, step) } else { Wire::drop(mid, self.cursor, step) };
+                    d.wire(&wire, 1.6 * zoom * hand.signal.weight(), ink, &[]);
+                } else if hand.fits(g, *pin) {
+                    d.disc(mid.0, mid.1, radius * 2.2, faded(ink, 0.25));
+                    d.ring(mid.0, mid.1, radius * 1.7, faded(ink, 0.9));
+                }
+            }
+        }
         d.clip(None);
         self.hits = hits;
         self.screen.set(0, Some(Layer { list: d, scale: self.scale, grid: self.scale, face: Face::Mono }));

@@ -2,6 +2,8 @@
 // deck's modules), sizes its canvas to the panel, runs its frames and hands it the pointer, the wheel and the keys. Every
 // decision is the widget's; this only moves events in and the gestures out.
 
+import type { Spores } from '@scutoons/api';
+
 /** the wasm module's widget (deck/spores-web) */
 interface SporesWidget {
 	backend(): string;
@@ -11,7 +13,8 @@ interface SporesWidget {
 	set_weave(json: string): void;
 	pointer_move(x: number, y: number): void;
 	pointer_down(x: number, y: number, button: number, shift: boolean): void;
-	pointer_up(): void;
+	pointer_up(x: number, y: number): void;
+	pointer_cancel(): void;
 	pointer_double(x: number, y: number): boolean;
 	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
 	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
@@ -29,6 +32,8 @@ interface SporesModule {
 export type SporeGesture =
 	| { kind: 'level' | 'enter' | 'follow'; address: string }
 	| { kind: 'set'; spore: string; item: string; value: number }
+	| { kind: 'weave'; from: Spores.End; to: Spores.End }
+	| { kind: 'cut'; thread: string }
 	| { kind: 'fire'; spore: string; item: string }
 	| { kind: 'fold'; spore: string }
 	| { kind: 'group'; spores: string[] }
@@ -153,8 +158,9 @@ export class SporesView {
 		};
 		const up = (e: PointerEvent) => {
 			if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId);
-			this.widget?.pointer_up();
+			this.widget?.pointer_up(...at(e));
 		};
+		const cancel = () => this.widget?.pointer_cancel();
 		const double = (e: MouseEvent) => {
 			if (this.widget?.pointer_double(...at(e))) e.preventDefault();
 		};
@@ -174,7 +180,7 @@ export class SporesView {
 		c.addEventListener('pointermove', move);
 		c.addEventListener('pointerdown', down);
 		c.addEventListener('pointerup', up);
-		c.addEventListener('pointercancel', up);
+		c.addEventListener('pointercancel', cancel);
 		c.addEventListener('dblclick', double);
 		c.addEventListener('wheel', wheel, { passive: false });
 		c.addEventListener('keydown', keydown);
@@ -183,7 +189,7 @@ export class SporesView {
 			c.removeEventListener('pointermove', move);
 			c.removeEventListener('pointerdown', down);
 			c.removeEventListener('pointerup', up);
-			c.removeEventListener('pointercancel', up);
+			c.removeEventListener('pointercancel', cancel);
 			c.removeEventListener('dblclick', double);
 			c.removeEventListener('wheel', wheel);
 			c.removeEventListener('keydown', keydown);

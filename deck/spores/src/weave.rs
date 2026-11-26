@@ -99,6 +99,7 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
 pub struct Drawn {
     pub graph: Graph,
     pub frames: Vec<(usize, Vec<usize>)>,
+    pub thread_ids: Vec<String>,
     pub weave: Weave,
 }
 
@@ -167,20 +168,20 @@ pub fn graph_with_hidden(w: &Weave, opened: &HashSet<String>) -> Drawn {
         let k = visible_ports(w, spore, opened.contains(&spore.id)).filter(|p| p.dir == dir).position(|p| p.id == e.port)?;
         Some((i, k))
     };
-    let links = w
+    let (links, thread_ids) = w
         .threads
         .iter()
         .filter(|t| !stub_threads.contains(t.id.as_str()))
         .filter_map(|t| {
             let mut l = Link::new(end(&t.from, Direction::Out)?, end(&t.to, Direction::In)?, signal(t.signal));
             l.value = t.label.clone().filter(|v| !v.is_empty());
-            Some(l)
+            Some((l, t.id.clone()))
         })
-        .collect();
+        .unzip();
     let frames = (0..groups.len()).map(|k| (k, nodes.iter().enumerate().filter(|(_, n)| n.group == Some(k)).map(|(i, _)| i).collect())).collect();
     let mut weave = w.clone();
     weave.problems.extend(problems(w));
-    Drawn { graph: Graph { nodes, links }, frames, weave }
+    Drawn { graph: Graph { nodes, links }, frames, thread_ids, weave }
 }
 
 #[cfg(test)]
