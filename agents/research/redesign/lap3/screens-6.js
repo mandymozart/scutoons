@@ -3,10 +3,10 @@
 document.head.insertAdjacentHTML('beforeend', '<style>:root,[data-theme]{--tool-panel:color-mix(in srgb,var(--tool-ground) 92%,transparent)} .q.done{background:#e4f3dd;border:2px solid #4c8f39;color:#1d2a16} .q.done b{color:#2f6a1f}</style>');
 const Q_RE = /<div class="q" style="([^"]*)"><b>Owner decides:[\s\S]*?<\/ol>(?:<div class="why">[\s\S]*?<\/div>)?<\/div>/g;
 /* notes: one per card on the screen, in order; undefined leaves that card as it is */
-const decide = (id, notes, extra = '') => {
+const decide = (id, notes, extra = '', date = '2026-11-24') => {
   const s = S.find(x => x.id === id); if (!s) return;
   const r = s.render;
-  s.render = () => { let k = 0; return r().replace(Q_RE, (m, style) => { const t = notes[k++]; return t === undefined ? m : `<div class="q done" style="${style}"><b>Decided 2026-11-24</b>${t}</div>`; }) + extra; };
+  s.render = () => { let k = 0; return r().replace(Q_RE, (m, style) => { const t = notes[k++]; return t === undefined ? m : `<div class="q done" style="${style}"><b>Decided ${date}</b>${t}</div>`; }) + extra; };
 };
 
 decide('M1', ['Both apps get both: the … on the hovered or picked row, and the right click – the same menu either way.']);
@@ -29,6 +29,6 @@ decide('P3', ['The hardware layer lives with the deck and the venue (the stage e
 
 /* 2026-11-26: who weaves where (NOTES.md note 42) */
 const done = (x, y, w, t) => `<div class="q done" style="left:${x}px;top:${y}px;width:${w}"><b>Decided 2026-11-26</b>${t}</div>`;
-decide('F2', ['Both apps: the creator and the deck editor draw the same weave, so both can weave – cables, a spore\'s inside, its Interface, its spore and Inspector faces. The body is the deck editor\'s alone.']);
+decide('F2', ['Both apps: the creator and the deck editor draw the same weave, so both can weave – cables, a spore\'s inside, its Interface, its spore and Inspector faces. The body is the deck editor\'s alone.'], '', '2026-11-26');
 decide('F3', [undefined], done(600, 636, '36rem', 'In the XR editor the Inspector face can be rewired, in its Inspector. The body is not wired here: a pore on the model is made in the deck editor (or comes with the model) and is only played in XR – body wiring is the deck editor\'s for now.'));
-decide('F1', [undefined], done(740, 590, '30rem', 'Spore face and Inspector face: set in both apps (and the Inspector face in the XR editor). Body: the deck editor only, for now.'));
+decide('F1', ['A face per spore. A spore without one shows its module\'s whole Interface – that is the default. Several modules selected together can get one face: a group. A rig is the same from outside, with more routing inside.'], done(740, 590, '30rem', 'Spore face and Inspector face: set in both apps (and the Inspector face in the XR editor). Body: the deck editor only, for now.'), '2026-11-26');
