@@ -1,4 +1,4 @@
-<!-- status: research, 2026-11-26 – nothing built; the refactor's laps wait for the owner's answers in "Open". Lap 3 notes 57–58. -->
+<!-- status: research, 2026-11-26 – nothing built; two ways open: own format (R1–R4) or OSCT's format with an own editor ("The other way"). Lap 3 notes 57–59. -->
 # XR in SCUTOONS' own universe – what it takes to stop keeping OSCT's format
 
 ## The owner's words (2026-11-26)
@@ -53,6 +53,31 @@ Each lap is proven on its own; tickets of about an hour, cut by Codex, reviewed 
 
 ## What it replaces, once agreed
 decisions/xr.md 2026-11-11 (shape A: OSCT's configuration kept as it is) · 2026-11-20 (OSCT's surface model is the source) · 2026-11-21 (unchanged copy at OSCT 8525607b; follow OSCT's editor; logic package as the projector) · 2026-11-22 (the logic package keeps `hears`, translated at its edge) · 2026-11-23 (the copy moves to OSCT 6.x) · decisions/deck.md 2026-11-10 (take OSCT's data and table structure; a shared core later) · `research/XR.md` §4.1, §4.3, §5.1, §9.1, §10.5 · `research/XR-SHARED-CORE.md` §5 · `shared/xr-engine/README.md` · `CATALOG.md` (the kind `experience`) · SPORES-FACES.md point 8 and lap 3 · CODEX-HANDOFF.md's "never edit `osct/`" · the XR session's `redesign/xr/PLAN.md` steps A (catch up with OSCT 6.20.1) and E (replace from OSCT) – that plan belongs to the XR session (worktree `482-xr-experiences`), it is not edited from here.
+
+## The other way – keep OSCT's format, let the editors part (asked 2026-11-26, note 59)
+The owner: *"Since I also introduced faces in OSCT – can we go the other way and try to keep OSCT format? But the editor would really start to divert."* Read in `C:\Development\osct\osct` (branch `feature/373-sound-lap2`, app 6.28.0, content schema **6.10**; OSCT's `develop` is at 6.4; SCUTOONS' copy is 6.0 at 6.3.2 – 202 commits behind, 49 of them about sound, faces, interfaces):
+
+**OSCT already stores what lap 2 built – in its own shape:**
+| | OSCT 6.10 (`shared/types/logic.ts`, `sound.ts`) | SCUTOONS lap 2 |
+|---|---|---|
+| Interface | `InterfaceItem { signal, direction, min, max, default, unit, integer, defaultFrom, accepts }` per module spec | `InterfaceItem` in the spore network – the same words (lap 3 took them from OSCT) |
+| Faces | `logic.canvas.faces[box] = { node?: FacePatch, inspector?: FacePatch }` – a **patch over the default face** (`defaultFace(item)`), per box | `AuthoredFaces { spore, inspector, body }` – full lists, per spore; in XR written as `sporeFaces` into OSCT's canvas, which 6.0's guard rejects (finding 15) |
+| Group with a face | `SoundCompound { members, interface: name → { at, item } }` in `logic.sound.compounds` | `spore_group`: members, Interface entries `{ id, member, item }`, a face – the same idea |
+| Body | `SoundPore { item, meshes, point, normal, radius, gesture, … }` on a node's sound component | `Body.pores` on the rig |
+| Controls | `FACE_CONTROLS` none · knob · scrub · button · pills · toggle · wave · scope · level · steps | the same set |
+| Cables | `SoundLink { from, to, depth, range, curve }` | threads; no range or curve yet |
+
+So "a face per spore, the default is the Interface" is what OSCT stores (a patch over the default), and "a group with a face" is OSCT's compound. **Keeping OSCT's format is possible for XR** – it means: share the format, not the editor.
+
+**What it takes:** the copy catches up to OSCT 6.10 (the XR session's step A, now further: 6.0 → 6.10, and 6.10 is still on an OSCT feature branch, not on `develop`); lap 2's XR faces are written as OSCT's `canvas.faces` (spore face = OSCT's `node`), groups as OSCT's compounds; everything SCUTOONS-only lives beside `configuration` (shape A, as decided 2026-11-11); SCUTOONS' editor is its own (the Spores widget, the kit) and reads and writes OSCT's format at its edge.
+
+**Where it hurts – the editors parting is not the problem, the format is:**
+- OSCT's guard refuses every field it does not know (`canvasProblems`: "unknown field of a canvas"). Anything SCUTOONS needs *inside* the XR content – a rule whose end is an address in another scene, deck or toon; a module of the deck's engine; a rig – has to be in OSCT's schema first, or it lives beside it and the reader joins the two.
+- OSCT moves fast (6.0 → 6.10 in three days, 202 commits); each catch-up is a copy and a check; between them SCUTOONS reads only the older version.
+- Two names for one thing at the edge: OSCT's `node` face = SCUTOONS' spore face; OSCT's patches vs lap 2's full lists – one of the two is converted on every read and write.
+- Rig faces in the deck stay SCUTOONS' own either way – OSCT's format is only XR's.
+
+**Recommended:** keep OSCT's format **for XR's content for now**, own the editor. It is the cheaper way while OSCT leads on exactly this (faces, compounds, pores, sound), and it keeps the owner's two projects speaking one language. Lap 2 changes little: finding 15's fix (faces beside `configuration`) holds until the copy reaches 6.10, then they move into OSCT's `canvas.faces`. **The trigger to switch to the own format (R1–R4):** the first thing SCUTOONS must store inside XR's content that OSCT will not take – most likely a rule reaching beyond one experience (an address in another scene, deck or toon) or a deck engine module in XR.
 
 ## Open – the owner's
 1. **Where XR's rules run:** TypeScript in `shared/xr-engine` (as today, rewritten in SCUTOONS' terms) or the Rust core through WASM (one evaluator for the deck and XR; the creator already runs rig edits that way). Recommended: rules **edited** through the same ops as rigs from R3; **evaluation** stays TypeScript until the deck's engine runs in the reader (R4), then decided again.
