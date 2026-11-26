@@ -125,6 +125,8 @@ Six cards answered, each with his words; the other eighteen are open (SCREENS.md
 
 51. **Decided: Codex writes the tickets.** Asked who writes lap 2's plan section and tickets – Codex with this session's review, or this session: *"Codex writes the tickets."* → Codex writes the plan and the tickets of laps 2 and 3; this session reviews them before a ticket is built (the lap loop's plan review) and the built lap after it. The plan review on #961 stands at FIX until Codex revises it.
 
+52. **Decided: a group with a face is this canvas's first.** Asked whether such a group is only this canvas's at first or can be used again from the start: first *"Reusable at once"*, taken back before anything was written: *"Stop. No – this canvas first. It's a low level."* → a group with a face lives on the canvas it was made on; it is not a Library item and not a module. Its Interface is stored on the group (the contract's `Group` gains it) and its face shows when the group is folded. "Keep as a module" – the group used again elsewhere – is a later step, and with it the question of an instrument without a sound outlet. (My reading of "it's a low level": a group's face is a low-level thing of the canvas, below a module.)
+
 ## Open questions for the planning session
 - Note 9: does the Storyboard move to the deck, and when – before or after its concept (a)?
 - Note 17: the module editor in the app – back in, or still the deck's and the external editor's?
