@@ -125,6 +125,8 @@ pub struct Played {
     pub links: Vec<LinkDef>,
     /// the head's character (from `character.<id>[.<persona>]`), empty for an item's rig
     pub character: String,
+    #[serde(skip)]
+    pub(super) rig_subject: String,
     pub knobs: Vec<Knob>,
     pub tracks: Vec<TrackPlays>,
     /// the corner sticks' pairs, `[[x, y], [x, y]]` (left, right) as knob paths: the rig's `sticks`, else its first four
@@ -276,7 +278,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new() };
+        let played = Played { rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new() };
         Ok(played.with_facts())
     }
 
@@ -470,7 +472,7 @@ impl Bundle {
         };
         let text = toml::to_string(&doc).context("writing the flattened scene")?;
         let engine = super::engine::lower(&scene)?;
-        let played = Played { scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes };
+        let played = Played { rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes };
         Ok(played.with_facts())
     }
 

@@ -24,6 +24,7 @@ pub enum Hit {
     Flow(deck_kit::base::graph::Direction),
     Fit,
     Level(usize),
+    OpenEditor(usize),
     Stub(usize),
     HiddenPorts(usize),
     Control(usize, usize, protocol::spore_network::Control),

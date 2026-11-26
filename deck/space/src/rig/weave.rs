@@ -126,6 +126,10 @@ pub fn rig_weave(view: &View) -> sp::Weave {
                 problems.push(sp::Problem { at: thread.clone(), severity: sp::Severity::Warning,
                     text: "The audio width is resolved when the bus is built.".into() });
             }
+            if stub.input && stub.bus.as_ref().is_some_and(|bus| bus.label.is_empty()) {
+                problems.push(sp::Problem { at: thread.clone(), severity: sp::Severity::Warning,
+                    text: "The incoming audio bus is unknown.".into() });
+            }
             (None, None)
         } else {
             match Address::parse(&stub.other) {
@@ -174,7 +178,27 @@ mod tests {
         assert_eq!(track.threads[0].signal, sp::Signal::Audio);
         let stub = &track.stubs[0];
         assert_eq!((stub.signal, stub.far.as_deref()), (sp::Signal::Audio, None));
-        assert_eq!(stub.bus.as_ref().map(|bus| (bus.label.as_str(), bus.channels)), Some(("rig", 2)));
+        assert_eq!(stub.bus.as_ref().map(|bus| (bus.label.as_str(), bus.channels)), Some(("character.catpope", 2)));
         assert_eq!(stub.local.as_ref().map(|end| end.spore.as_str()), Some("voice"));
     }
+    #[test]
+    fn the_rig_border_names_its_scene_bus() {
+        let played = Bundle::core("character.catpope").unwrap().unwrap().play(None, None).unwrap();
+        for context in [None, Some("Cathedral")] {
+            let weave = rig_weave(&played.wire_view_in_scene("", context).unwrap());
+            let bus = weave.stubs.iter().find(|stub| stub.signal == sp::Signal::Audio && stub.side == sp::Direction::Out)
+                .and_then(|stub| stub.bus.as_ref()).unwrap();
+            assert_eq!(bus.label, context.unwrap_or("scene"));
+        }
+    }
+
+    #[test]
+    fn audio_into_a_node_names_its_source_track() {
+        let played = Bundle::core("character.catpope").unwrap().unwrap().play(None, None).unwrap();
+        let weave = rig_weave(&played.wire_view("mix1").unwrap());
+        let labels: Vec<_> = weave.stubs.iter().filter(|stub| stub.signal == sp::Signal::Audio && stub.side == sp::Direction::In)
+            .filter_map(|stub| stub.bus.as_ref().map(|bus| bus.label.as_str())).collect();
+        assert!(labels.contains(&"voice"));
+    }
+
 }

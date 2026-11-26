@@ -160,6 +160,17 @@ impl Spores {
         self.clear = if see_through { wgpu::Color::TRANSPARENT } else { wgpu::Color { r: c[0].into(), g: c[1].into(), b: c[2].into(), a: 1.0 } };
     }
 
+    /// Blit the browser's small decoded story pictures into the kit atlas.
+    pub fn set_story_pictures(&mut self, keys: Vec<String>, rgba: &[u8]) {
+        const W: usize = 128;
+        const H: usize = 72;
+        let count = keys.len().min(64);
+        if rgba.len() != count * W * H * 4 { return; }
+        self.state.pictures = keys.into_iter().take(count).enumerate().map(|(i, key)| (key, i as u64)).collect();
+        let thumbs = rgba.chunks_exact(W * H * 4).enumerate().map(|(i, pixels)| (i as u64, pixels));
+        self.screen.set_pictures(pictures().with_thumbs(PICTURES_W as usize, [W, H], thumbs));
+    }
+
     pub fn set_language(&mut self, language: &str) {
         self.german = language == "de";
     }
@@ -193,6 +204,7 @@ impl Spores {
         if self.weave.as_ref().is_some_and(|old| old.weave.context != w.context || old.weave.scope != w.scope) {
             self.state.opened_ports.clear();
         }
+        self.state.motion.previews = w.scope == protocol::spore_network::Scope::Story;
         let drawn = deck_spores::weave::graph_with_hidden(&w, &self.state.opened_ports);
         if self.weave.as_ref().is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id))) {
             self.state.selected.clear();
@@ -415,6 +427,7 @@ fn gesture_json(g: &Gesture) -> serde_json::Value {
     use serde_json::json;
     match g {
         Gesture::Level(address) => json!({ "kind": "level", "address": address }),
+        Gesture::OpenEditor(address) => json!({ "kind": "openEditor", "address": address }),
         Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
         Gesture::Follow(address) => json!({ "kind": "follow", "address": address }),
         Gesture::Set { spore, item, value } => json!({ "kind": "set", "spore": spore, "item": item, "value": value }),

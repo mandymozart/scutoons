@@ -11,6 +11,7 @@ interface SporesWidget {
 	set_language(language: string): void;
 	resize(w: number, h: number, scale: number): void;
 	set_weave(json: string): void;
+	set_story_pictures(keys: string[], rgba: Uint8Array): void;
 	pointer_move(x: number, y: number): void;
 	pointer_down(x: number, y: number, button: number, shift: boolean): void;
 	pointer_up(x: number, y: number): void;
@@ -30,7 +31,7 @@ interface SporesModule {
 
 /** what the widget hands back: a gesture of deck-spores input.rs, as JSON */
 export type SporeGesture =
-	| { kind: 'level' | 'enter' | 'follow'; address: string }
+	| { kind: 'level' | 'enter' | 'follow' | 'openEditor'; address: string }
 	| { kind: 'set'; spore: string; item: string; value: number }
 	| { kind: 'weave'; from: Spores.End; to: Spores.End }
 	| { kind: 'cut'; thread: string }
@@ -67,6 +68,8 @@ export class SporesView {
 	private observer: ResizeObserver | null = null;
 	private weave: string | null = null;
 	private night = true;
+	private pictures: string[] = [];
+	private imageRequest?: AbortController;
 
 	constructor(
 		private host: HTMLElement,
@@ -92,6 +95,7 @@ export class SporesView {
 		widget.set_theme(this.night);
 		widget.set_language(document.documentElement.lang);
 		if (this.weave) widget.set_weave(this.weave);
+		void this.loadPictures();
 		this.observer = new ResizeObserver(() => this.fit());
 		this.observer.observe(this.host);
 		this.fit();
@@ -107,9 +111,50 @@ export class SporesView {
 	}
 
 	/** the weave to draw (the contract's JSON) */
-	show(weave: object | null) {
+	show(weave: Spores.Weave | null) {
 		this.weave = weave ? JSON.stringify(weave) : null;
 		if (this.widget && this.weave) this.widget.set_weave(this.weave);
+		const pictures = weave?.scope === 'story' ? [...new Set(weave.spores.flatMap((spore) => spore.picture ? [spore.picture] : []))].slice(0, 64) : [];
+		if (pictures.length !== this.pictures.length || pictures.some((url, i) => url !== this.pictures[i])) {
+			this.pictures = pictures;
+			void this.loadPictures();
+		}
+	}
+
+	private async loadPictures() {
+		this.imageRequest?.abort();
+		const widget = this.widget;
+		if (!widget) return;
+		const request = new AbortController();
+		this.imageRequest = request;
+		const width = 128, height = 72;
+		const bytes = width * height * 4;
+		const results = await Promise.all(this.pictures.map(async (url) => {
+			try {
+				const response = await fetch(url, { signal: request.signal });
+				if (!response.ok) return null;
+				const bitmap = await createImageBitmap(await response.blob());
+				try {
+					const canvas = document.createElement('canvas');
+					canvas.width = width;
+					canvas.height = height;
+					const context = canvas.getContext('2d');
+					if (!context) return null;
+					const scale = Math.max(width / bitmap.width, height / bitmap.height);
+					context.drawImage(bitmap, (width - bitmap.width * scale) / 2, (height - bitmap.height * scale) / 2, bitmap.width * scale, bitmap.height * scale);
+					return { url, data: context.getImageData(0, 0, width, height).data };
+				} finally {
+					bitmap.close();
+				}
+			} catch {
+				return null;
+			}
+		}));
+		if (request.signal.aborted || this.widget !== widget) return;
+		const ready = results.filter((result) => result !== null);
+		const rgba = new Uint8Array(ready.length * bytes);
+		ready.forEach(({ data }, i) => rgba.set(data, i * bytes));
+		widget.set_story_pictures(ready.map(({ url }) => url), rgba);
 	}
 
 	theme(night: boolean) {
@@ -124,6 +169,7 @@ export class SporesView {
 
 	stop() {
 		this.stopped = true;
+		this.imageRequest?.abort();
 		cancelAnimationFrame(this.raf);
 		this.observer?.disconnect();
 		this.unbind?.();

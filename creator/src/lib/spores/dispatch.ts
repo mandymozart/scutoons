@@ -4,6 +4,7 @@ export type SporeOp = Extract<SporeGesture, { kind: 'weave' | 'cut' | 'set' | 'f
 
 export interface SporeHandlers {
 	enter?: (address: string) => void;
+	openEditor?: (address: string) => void;
 	level?: (address: string) => void;
 	apply?: (op: SporeOp) => void;
 }
@@ -13,6 +14,9 @@ export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: Spore
 		case 'enter':
 		case 'follow':
 			offer?.enter?.(gesture.address);
+			break;
+		case 'openEditor':
+			offer?.openEditor?.(gesture.address);
 			break;
 		case 'level':
 			offer?.level?.(gesture.address);

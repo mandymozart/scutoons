@@ -46,6 +46,22 @@ pub fn chip(d: &mut DrawList, t: &Tokens, at: (f32, f32), max_x: f32, text: &str
     d.sans(x + 8.0, at.1 + 5.0, px, text, if bad { t.color.bright } else { t.color.text });
 }
 
+/// A status chip inside a zoomed card, sized and clipped to the available row.
+pub fn status_chip(d: &mut DrawList, t: &Tokens, row: Rect, zoom: f32, text: &str, bad: bool) {
+    let px = t.size.small * zoom;
+    let pad = t.size.pad * zoom;
+    let chars = ((row.w - 2.0 * pad) / d.advance(px)).max(0.0) as usize;
+    let text = fit(text, chars);
+    let w = (d.sans_width(px, &text) + 2.0 * pad).min(row.w);
+    let h = row.h * 0.8;
+    let y = row.y + (row.h - h) * 0.5;
+    let ink = if bad { t.color.stop } else { t.color.warn };
+    let mut ground = ink;
+    ground[3] *= 0.12;
+    d.round_rect(row.x, y, w, h, h * 0.5, ground);
+    d.sans(row.x + pad, y + (h - px * 1.25) * 0.5, px, &text, ink);
+}
+
 /// a small uppercase label, letter-spaced; the width it took
 pub fn label(d: &mut DrawList, t: &Tokens, x: f32, y: f32, text: &str, color: [f32; 4]) -> f32 {
     d.set(Font::Sans, x, y, t.size.label, &text.to_uppercase(), color, t.size.spacing)

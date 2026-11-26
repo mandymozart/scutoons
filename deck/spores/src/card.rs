@@ -28,6 +28,7 @@ const DIVIDE: f32 = 0.22;
 pub struct Boxed {
     pub body: Rect,
     pub fold: Option<Rect>,
+    pub editor: Option<Rect>,
     pub controls: Vec<(Rect, usize, Control)>,
 }
 
@@ -36,13 +37,15 @@ pub struct Card<'a> {
     pub placed: &'a Placed,
     pub tint: Option<Rgb>,
     pub enterable: bool,
+    pub openable: bool,
+    pub problem_rows: usize,
     pub has_footer: bool,
     pub face: &'a [FaceRow<'a>],
 }
 
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
 /// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
-pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enterable, has_footer, face }: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
+pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enterable, openable, problem_rows, has_footer, face }: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
     let z = cam.view.zoom;
     let body = cam.rect(p.rect);
     let (o, w, h) = ((body.x, body.y), body.w, body.h);
@@ -68,15 +71,15 @@ pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enter
         faded(kind, if n.far { BORDER_FAR } else { BORDER })
     };
     d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
-    let fold = head_line(d, t, n, (o, w, head), kind, z, enterable);
+    let (fold, editor) = head_line(d, t, n, (o, w, head), kind, z, (enterable, openable));
     let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
-    preview(d, t, n, (o, w, h - footer), z, v);
+    preview(d, t, n, (o, w, h - footer - problem_rows as f32 * t.size.rem(2.0) * z), z, v);
     pins(d, t, n, p, cam, w, face);
     let controls = if n.collapsed { Vec::new() } else { face_rows(d, t, n, body, cam, face, v) };
     if let Some(a) = v.flashing(&n.id) {
         flash(d, t, (o, w, h), radius, kind, a);
     }
-    Boxed { body, fold, controls }
+    Boxed { body, fold, editor, controls }
 }
 
 /// where two rectangles overlap (none: an empty one)
@@ -86,7 +89,7 @@ fn meet(a: Rect, b: Rect) -> Rect {
 }
 
 /// the head: the kind's icon, the name (cut with an ellipsis), the kind's word small, the fold at its end; the fold's place
-fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32, enterable: bool) -> Option<Rect> {
+fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32, (enterable, openable): (bool, bool)) -> (Option<Rect>, Option<Rect>) {
     let (font, small, pad) = (t.size.font * z, t.size.small * z, t.size.pad * z);
     let fs = (12.0 * z).clamp(9.0, 18.0);
     let fold = (z >= 0.45).then_some(Rect { x: o.0 + w - pad - fs, y: o.1 + (head - fs) * 0.5, w: fs, h: fs });
@@ -94,7 +97,7 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
         d.icon(f.x, f.y, f.w, if n.collapsed { "next" } else { "down" }, t.color.muted);
     }
     if z < 0.3 {
-        return fold;
+        return (fold, None);
     }
     let is = font * 1.1;
     d.icon(o.0 + pad, o.1 + (head - is) * 0.5, is, icons::of_kind(n.kind), kind);
@@ -105,15 +108,23 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
         d.icon(end, o.1 + (head - fs) * 0.5, fs, "maximize", t.color.muted);
         end -= pad * 0.6;
     }
-    let word_w = if n.kind.is_empty() { 0.0 } else { d.sans_width(small, n.kind) };
+    let editor = openable.then(|| {
+        end -= fs;
+        let r = Rect { x: end, y: o.1 + (head - fs) * 0.5, w: fs, h: fs };
+        d.icon(r.x, r.y, fs, "window-restore", t.color.text);
+        end -= pad * 0.6;
+        r
+    });
+    let word = if openable && !n.detail.is_empty() { &n.detail } else { n.kind };
+    let word_w = d.sans_width(small, word);
     let room = (end - x).max(0.0);
     let word_w = if word_w <= room * 0.45 { word_w } else { 0.0 };
     let name_room = (room - word_w - if word_w > 0.0 { pad } else { 0.0 }).max(0.0);
     d.sans(x, o.1 + (head - font * 1.25) * 0.5, font, &sans_fit(d, &n.title, font, name_room), t.color.text);
     if word_w > 0.0 {
-        d.sans(end - word_w, o.1 + (head - small * 1.25) * 0.5, small, n.kind, t.color.muted);
+        d.sans(end - word_w, o.1 + (head - small * 1.25) * 0.5, small, word, t.color.muted);
     }
-    fold
+    (fold, editor)
 }
 
 /// A card's footer toggles ports that have no cable.
@@ -155,7 +166,10 @@ pub fn border(d: &mut DrawList, t: &Tokens, border: &crate::view::Border, cam: &
         d.rect(row_rect.x, row_rect.y, row_rect.w, t.size.edge, t.color.line);
         d.sans(r.x + pad, row_rect.y + h * 0.12, font, &sans_fit(d, &row.label, font, r.w - 2.0 * pad), t.color.text);
         let sub_y = row_rect.y + h * 0.55;
-        match &row.target {
+        if row.local.is_none() {
+            controls::status_chip(d, t, Rect { x: r.x + pad, y: sub_y, w: r.w - 2.0 * pad, h: h * 0.42 }, z,
+                if german { "Anschluss fehlt" } else { "Missing local port" }, true);
+        } else { match &row.target {
             StubTarget::Address { address: Some(address), far } => {
                 let chars = ((r.w - 2.0 * pad) / d.advance(small)).max(0.0) as usize;
                 d.text(r.x + pad, sub_y, small, &controls::fit(address, chars), t.color.muted);
@@ -165,12 +179,20 @@ pub fn border(d: &mut DrawList, t: &Tokens, border: &crate::view::Border, cam: &
             }
             StubTarget::Audio(Some(bus)) => {
                 let suffix = if german { "Kan." } else { "ch" };
-                let label = format!("↑ {} · {} {suffix}", bus.label, bus.channels);
+                let label = if bus.label.is_empty() {
+                    format!("{} {suffix}", bus.channels)
+                } else if bus.label == "scene" && german {
+                    format!("↑ Szene · {} {suffix}", bus.channels)
+                } else {
+                    let direction = if row.side == Side::In { "↓" } else { "↑" };
+                    format!("{direction} {} · {} {suffix}", bus.label, bus.channels)
+                };
                 let meter = r.w * 0.15;
                 d.sans(r.x + pad, sub_y, small, &sans_fit(d, &label, small, r.w - 3.0 * pad - meter), t.color.muted);
                 d.round_rect(r.x + r.w - pad - meter, sub_y + small * 0.4, meter, small * 0.22, small * 0.11, faded(ink, 0.25));
             }
             _ => {}
+        }
         }
         let pin = cam.s(crate::view::border_pin(border, i));
         d.pin(pin, font * 0.32, (row.signal.shape(), (1.0, 0.0)), ink, t.color.surface);
@@ -360,7 +382,7 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, Card { node: n, placed: &p, tint: None, enterable: false, has_footer: false, face: &[] }, &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
         d
     }
 

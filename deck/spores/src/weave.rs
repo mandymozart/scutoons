@@ -44,12 +44,16 @@ pub fn family(f: sp::Family) -> &'static str {
 /// Contract problems found when a weave is presented to the widget.
 pub fn problems(w: &Weave) -> Vec<sp::Problem> {
     let mut problems: Vec<_> = w.spores.iter().flat_map(protocol::spore_checks::interface_problems).collect();
-    for stub in w.stubs.iter().filter(|stub| stub.signal == sp::Signal::Audio) {
+    for stub in &w.stubs {
         let mut report = |text: &str| problems.push(sp::Problem {
             at: stub.thread.clone(),
             severity: sp::Severity::Error,
             text: text.into(),
         });
+        if local_end(w, stub).is_none() {
+            report("Stub has no matching local port.");
+        }
+        if stub.signal != sp::Signal::Audio { continue; }
         if stub.bus.is_none() {
             report("Audio stub needs a bus.");
         }
@@ -71,18 +75,30 @@ pub struct BorderRow {
     pub side: Direction,
     pub label: String,
     pub signal: Signal,
-    pub local: sp::End,
+    pub local: Option<sp::End>,
     pub target: StubTarget,
 }
 
+fn local_end<'a>(w: &'a Weave, stub: &'a sp::Stub) -> Option<&'a sp::End> {
+    let thread = w.threads.iter().find(|thread| thread.id == stub.thread);
+    let end = stub.local.as_ref().or_else(|| thread.map(|thread| match stub.side {
+        Direction::In => &thread.to,
+        Direction::Out => &thread.from,
+    }))?;
+    let spore = w.spores.iter().find(|spore| spore.id == end.spore)?;
+    spore.ports.iter().any(|port| port.dir == stub.side && port.id == end.port).then_some(end)
+}
+
 pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
-    w.stubs.iter().enumerate().filter_map(|(i, stub)| {
+    w.stubs.iter().enumerate().map(|(i, stub)| {
         let thread = w.threads.iter().find(|thread| thread.id == stub.thread);
-        let local = stub.local.as_ref().or_else(|| thread.map(|thread| match stub.side { Direction::In => &thread.to, Direction::Out => &thread.from }))?;
-        let spore = w.spores.iter().find(|spore| spore.id == local.spore)?;
-        let item = spore.interface.as_ref().and_then(|interface| interface.items.iter().find(|item| item.id == local.port));
-        let port = spore.ports.iter().find(|port| port.id == local.port);
-        let label = item.map(|item| &item.label).or_else(|| port.map(|port| &port.label)).unwrap_or(&stub.label);
+        let local = local_end(w, stub);
+        let label = local.and_then(|local| {
+            let spore = w.spores.iter().find(|spore| spore.id == local.spore)?;
+            spore.interface.as_ref().and_then(|interface| interface.items.iter().find(|item| item.id == local.port))
+                .map(|item| &item.label)
+                .or_else(|| spore.ports.iter().find(|port| port.id == local.port).map(|port| &port.label))
+        }).unwrap_or(&stub.label);
         let target = if stub.signal == sp::Signal::Audio {
             StubTarget::Audio(stub.bus.clone())
         } else {
@@ -91,7 +107,7 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
                 far: stub.crosses.or_else(|| thread.and_then(|t| t.crosses)).is_some_and(|crosses| crosses != sp::Transport::Same),
             }
         };
-        Some(BorderRow { stub: i, side: stub.side, label: label.clone(), signal: signal(stub.signal), local: local.clone(), target })
+        BorderRow { stub: i, side: stub.side, label: label.clone(), signal: signal(stub.signal), local: local.cloned(), target }
     }).collect()
 }
 
@@ -181,7 +197,11 @@ pub fn graph_with_hidden(w: &Weave, opened: &HashSet<String>) -> Drawn {
         .unzip();
     let frames = (0..groups.len()).map(|k| (k, nodes.iter().enumerate().filter(|(_, n)| n.group == Some(k)).map(|(i, _)| i).collect())).collect();
     let mut weave = w.clone();
-    weave.problems.extend(problems(w));
+    for problem in problems(w) {
+        if !weave.problems.contains(&problem) {
+            weave.problems.push(problem);
+        }
+    }
     Drawn { graph: Graph { nodes, links }, frames, thread_ids, weave }
 }
 
@@ -195,6 +215,18 @@ mod tests {
         let file: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
         let raw = file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == scope).unwrap().clone();
         serde_json::from_value(raw).unwrap()
+    }
+
+    #[test]
+    fn opening_hidden_ports_keeps_one_problem_and_a_broken_stub_stays_visible() {
+        let mut w = weave("story");
+        let stub = &mut w.stubs[0];
+        stub.local = Some(sp::End { spore: "missing".into(), port: "ghost".into() });
+        let id = stub.thread.clone();
+        let drawn = graph(&w);
+        assert!(border_rows(&drawn.weave)[0].local.is_none());
+        assert!(drawn.weave.problems.iter().any(|problem| problem.at == id && problem.text.contains("local port")));
+        assert_eq!(graph(&drawn.weave).weave.problems, drawn.weave.problems);
     }
 
     #[test]

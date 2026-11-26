@@ -143,6 +143,7 @@ pub struct Laid<'a> {
     pub borders: Vec<Border>,
     pub hidden_counts: Vec<usize>,
     pub faces: Vec<Vec<FaceRow<'a>>>,
+    pub problems: Vec<Vec<&'a protocol::spore_network::Problem>>,
 }
 
 /// The canvas in `canvas` laid out: the graph's layout in the view's direction, framed while it was not zoomed or panned
@@ -166,6 +167,9 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
             Some(FaceRow { item, item_index, control: entry.control, pin })
         }).collect()
     }).collect();
+    let problems: Vec<Vec<_>> = g.nodes.iter().map(|node| {
+        weave.into_iter().flat_map(|w| &w.problems).filter(|problem| problem.at == node.id).collect()
+    }).collect();
     let footers: Vec<_> = g.nodes.iter().zip(&faces).zip(&hidden_counts).map(|((node, face), count)| {
         let footer = if *count > 0 { 2.0 * unit } else { 0.0 };
         let card_rows = face.len();
@@ -175,7 +179,7 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
             (card_rows + unlisted).saturating_sub(node.ins.len().max(node.outs.len()))
         } else { card_rows };
         footer + (additional as f32 * metrics.line / unit).ceil() * unit
-    }).collect();
+    }).zip(&problems).map(|(footer, problems)| footer + problems.len() as f32 * 2.0 * unit).collect();
     let mut placed = graph::layout_with_extra(g, dir, &metrics, &footers);
     if dir == Direction::Lr {
         for ((p, face), node) in placed.iter_mut().zip(&faces).zip(&g.nodes) {
@@ -239,7 +243,7 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
     s.blob = Some(s.blob.map_or(world, |b| (b.0 + (world.0 - b.0) * 0.12, b.1 + (world.1 - b.1) * 0.12)));
     let (on, now) = (s.motion.reveal, s.secs);
     paint::follow(&mut s.reveals, hover.filter(|_| on), now);
-    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces }
+    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems }
 }
 
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
@@ -257,7 +261,7 @@ pub struct Lent<'a> {
 /// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
 /// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
 pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid<'_>, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
-    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces } = laid;
+    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems } = laid;
     let canvas = *canvas;
     let mut hits = vec![(canvas, Hit::Canvas)];
     d.rect(canvas.x, canvas.y, canvas.w, 1.0, t.color.line);
@@ -280,10 +284,11 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         for (i, row) in border.rows.iter().enumerate() {
             let local = (|| {
                 let w = lent.weave?;
-                let spore = w.spores.iter().find(|s| s.id == row.local.spore)?;
-                let node = g.node(&row.local.spore)?;
+                let local = row.local.as_ref()?;
+                let spore = w.spores.iter().find(|s| s.id == local.spore)?;
+                let node = g.node(&local.spore)?;
                 let ports = weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id));
-                let index = ports.filter(|p| p.dir == row.side).position(|p| p.id == row.local.port)?;
+                let index = ports.filter(|p| p.dir == row.side).position(|p| p.id == local.port)?;
                 let spots = if inlet { &placed[node].ins } else { &placed[node].outs };
                 spots.get(index).map(|p| cam.s(*p))
             })();
@@ -300,25 +305,26 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
         let enterable = lent.weave.is_some_and(|w| w.spores.iter().any(|spore| spore.id == node.id && spore.enter.is_some()));
+        let openable = lent.weave.is_some_and(|w| w.scope == protocol::spore_network::Scope::Story &&
+            w.spores.iter().any(|spore| spore.id == node.id && matches!(spore.kind.as_str(), "toon" | "chapter" | "group" | "slice")));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
-        let card = crate::card::Card { node, placed: p, tint, enterable, has_footer, face: &faces[i] };
+        let card = crate::card::Card { node, placed: p, tint, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
-        if let Some(w) = lent.weave {
-            let px = t.size.small * cam.view.zoom;
-            let pad = t.size.pad * cam.view.zoom;
-            for (line, problem) in w.problems.iter().filter(|p| p.at == node.id).enumerate() {
-                let ink = match problem.severity {
-                    protocol::spore_network::Severity::Error => t.color.stop,
-                    protocol::spore_network::Severity::Warning => t.color.warn,
-                };
-                let text = &problem.text;
-                let y = r.body.y - (line + 1) as f32 * (px * 1.25 + pad);
-                let width = d.sans_width(px, text) + 2.0 * pad;
-                d.round_rect(r.body.x, y, width, px * 1.25, pad, t.color.surface);
-                d.sans(r.body.x + pad, y, px, text, ink);
+        if !node.collapsed {
+            let z = cam.view.zoom;
+            let pad = t.size.pad * z;
+            let row = t.size.rem(2.0) * z;
+            let bottom = r.body.y + r.body.h - if has_footer { row } else { 0.0 };
+            let top = bottom - problems[i].len() as f32 * row;
+            for (line, problem) in problems[i].iter().enumerate() {
+                let rect = Rect { x: r.body.x + pad, y: top + line as f32 * row, w: (r.body.w - 2.0 * pad).max(0.0), h: row };
+                controls::status_chip(d, t, rect, z, &problem.text, problem.severity == protocol::spore_network::Severity::Error);
             }
         }
         hits.push((r.body, Hit::Node(i)));
+        if let Some(editor) = r.editor {
+            hits.push((editor, Hit::OpenEditor(i)));
+        }
         if has_footer {
             let chip = crate::card::hidden_ports(d, t, r.body, cam.view.zoom, hidden_counts[i], s.opened_ports.contains(&node.id), cursor);
             hits.push((chip, Hit::HiddenPorts(i)));
@@ -395,7 +401,7 @@ mod tests {
         use protocol::spore_network::{Problem, Severity};
         let vectors: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
         let mut w: Weave = serde_json::from_value(vectors["weaves"][0].clone()).unwrap();
-        w.problems.push(Problem { at: w.spores[0].id.clone(), severity: Severity::Warning, text: "Unreachable test spore".into() });
+        w.problems.push(Problem { at: w.spores[0].id.clone(), severity: Severity::Warning, text: "Unreachable".into() });
         let drawn = weave::graph(&w);
         let t = Tokens::new(Theme::Night, BASE);
         let mut state = State::default();
@@ -406,7 +412,7 @@ mod tests {
         let mut d = DrawList::new(0.6);
         let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, pointer);
-        assert!(d.texts().contains(&"Unreachable test spore"));
+        assert!(d.texts().contains(&"Unreachable"));
     }
 
     #[test]

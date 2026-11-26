@@ -224,6 +224,8 @@ export interface ChapterFlow {
 }
 
 export interface FlowOptions {
+	/** Give each slice a card in the group weave so it can be entered. */
+	sliceCards?: boolean;
 	/** the chapter's number: a jump to this chapter leads to its groups instead of an exit */
 	chapter?: number;
 	/** the chapter's toon: a chapter target naming another toon (`target.toon`) is an exit; none = any toon-named one is */
@@ -665,6 +667,13 @@ class Builder {
 	 * the runs that branch with their key points (chapter level). `from(k)` = the box they hang off; `only` = one slice;
 	 * `points`: a divert into the group's script draws that point as a stub when the script isn't drawn.
 	 */
+	slice(gi: number, k: number): string {
+		const slice = this.groups[gi]?.slices?.[k];
+		const image = sliceImage(slice, k, { group: gi, toon: this.options.toon });
+		return this.add({ id: `g${gi}s${k}`, kind: 'slice', status: this.reach.slices[gi]?.[k] ?? 'unreachable',
+			group: gi, slice: k, path: ['groups', gi, 'slices', k], name: String(k + 1), ...(image ? { image } : {}) });
+	}
+
 	triggers(gi: number, o: { detail: boolean; from: (k: number) => string; only?: number; points?: boolean }) {
 		const g = this.groups[gi];
 		const slices: any[] = Array.isArray(g?.slices) ? g.slices : [];
@@ -777,7 +786,13 @@ export function groupFlow(groups: readonly any[], gi: number, options: FlowOptio
 		b.edge(stub, head, e.kind, { ...(e.label ? { label: e.label } : {}), ...(e.branch ? { branch: e.branch } : {}), ...(e.condition ? { condition: e.condition } : {}), ...(e.never ? { never: true } : {}), status: e.status });
 	}
 	const out = b.groupScript(gi, true);
-	b.triggers(gi, { detail: true, from: () => head });
+	const slices = options.sliceCards && Array.isArray(groups[gi]?.slices) ? groups[gi].slices : [];
+	const cards = slices.map((_: unknown, k: number) => {
+		const card = b.slice(gi, k);
+		b.edge(head, card, 'then');
+		return card;
+	});
+	b.triggers(gi, { detail: true, from: (k) => cards[k] ?? head });
 	b.after(gi, out);
 	return b.done();
 }
@@ -793,8 +808,7 @@ export function sliceFlow(groups: readonly any[], gi: number, k: number, options
 	const slice = Array.isArray(g?.slices) ? g.slices[k] : undefined;
 	if (!slice) return b.done();
 	const group = b.group(gi, true);
-	const image = sliceImage(slice, k, { group: gi, ...(options.toon ? { toon: options.toon } : {}) });
-	const head = b.add({ id: `g${gi}s${k}`, kind: 'slice', status: reach.slices[gi]?.[k] ?? 'unreachable', group: gi, slice: k, path: ['groups', gi, 'slices', k], name: `${k + 1}`, ...(image ? { image } : {}) });
+	const head = b.slice(gi, k);
 	b.edge(group, head, 'then');
 	// the group's script events that reveal one of this slice's text boxes
 	const boxes = new Set<string>((Array.isArray(slice.dialog) ? slice.dialog : []).map((d: any) => d?.id).filter((id: unknown): id is string => typeof id === 'string'));

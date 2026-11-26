@@ -256,6 +256,11 @@ impl Played {
     /// One level of the wiring (#433, MODULE-WIRING §4): see `View`. Errors when the scene does not build as a graph
     /// or `context` names nothing.
     pub fn wire_view(&self, context: &str) -> Result<View> {
+        self.wire_view_in_scene(context, None)
+    }
+
+    /// Project wiring with the parent scene name when the host has one.
+    pub fn wire_view_in_scene(&self, context: &str, scene: Option<&str>) -> Result<View> {
         let w = self.wiring()?;
         let level = self.level(context)?;
         let is_rig = !self.tracks.is_empty();
@@ -385,13 +390,23 @@ impl Played {
             }
         }
         let bus_label = match &level {
-            Level::Rig | Level::Track(_) => "rig",
+            Level::Rig => scene.filter(|name| !name.is_empty()).unwrap_or("scene"),
+            Level::Track(_) => if self.rig_subject.is_empty() { "rig" } else { &self.rig_subject },
             Level::Node(id) => w.nodes.iter().find(|node| &node.id == id)
                 .map(|node| node.track.as_str()).filter(|track| !track.is_empty()).unwrap_or("rig"),
         };
         for stub in view.stubs.iter_mut().filter(|stub| stub.ty == "audio") {
-            stub.bus = w.links[stub.id].channels.map(|channels| protocol::spore_network::StubBus {
-                label: bus_label.into(), channels: u64::from(channels),
+            let link = &w.links[stub.id];
+            let source = &w.nodes[link.from];
+            let label = if !stub.input {
+                bus_label
+            } else if !source.track.is_empty() {
+                source.track.as_str()
+            } else {
+                ""
+            };
+            stub.bus = link.channels.map(|channels| protocol::spore_network::StubBus {
+                label: label.into(), channels: u64::from(channels),
             });
         }
         super::weave::add_interfaces(self, &w, &level, &mut view);

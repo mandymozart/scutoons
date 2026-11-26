@@ -74,6 +74,36 @@ pub struct Pictures {
     pub thumbs: HashMap<u64, Rect>,
 }
 
+impl Pictures {
+    /// Pack equally sized RGBA thumbnails beneath the icons and logo.
+    pub fn with_thumbs<'a>(&self, width: usize, [tw, th]: [usize; 2], thumbs: impl ExactSizeIterator<Item = (u64, &'a [u8])>) -> Self {
+        let [bw, bh] = self.size;
+        let w = bw.max(width);
+        let cols = (w / tw).max(1);
+        let h = bh + thumbs.len().div_ceil(cols) * th;
+        let mut rgba = vec![0; w * h * 4];
+        for y in 0..bh {
+            rgba[y * w * 4..(y * w + bw) * 4].copy_from_slice(&self.rgba[y * bw * 4..(y + 1) * bw * 4]);
+        }
+        let uv = |x: f32, y: f32| pos2(x / w as f32, y / h as f32);
+        let rescale = |r: &Rect| Rect::from_min_max(uv(r.min.x * bw as f32, r.min.y * bh as f32), uv(r.max.x * bw as f32, r.max.y * bh as f32));
+        let mut result = Self { size: [w, h], rgba: Vec::new(), icons: self.icons.iter().map(|(k, r)| (*k, rescale(r))).collect(),
+            frames: self.frames.iter().map(rescale).collect(), thumbs: HashMap::new() };
+        for (i, (key, bytes)) in thumbs.enumerate() {
+            if bytes.len() != tw * th * 4 { continue; }
+            let (x, y) = (i % cols * tw, bh + i / cols * th);
+            for (line, row) in bytes.chunks_exact(tw * 4).enumerate() {
+                let start = ((y + line) * w + x) * 4;
+                rgba[start..start + row.len()].copy_from_slice(row);
+            }
+            result.thumbs.insert(key, Rect::from_min_max(uv(x as f32 + 0.5, y as f32 + 0.5),
+                uv((x + tw) as f32 - 0.5, (y + th) as f32 - 0.5)));
+        }
+        result.rgba = rgba;
+        result
+    }
+}
+
 /// What sets the mono face.
 enum Text {
     /// the screen's own glyph atlas (the decks)

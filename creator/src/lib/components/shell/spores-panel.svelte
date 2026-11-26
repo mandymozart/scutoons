@@ -41,7 +41,14 @@
 
 <div class="spores-frame">
 	<div class="spores" bind:this={host} data-testid="spores">
-		<canvas bind:this={canvas} class:hidden={!weave}></canvas>
+		<canvas bind:this={canvas} class:hidden={!weave} aria-describedby={weave?.problems.length ? 'spores-diagnostics' : undefined}></canvas>
+		{#if weave?.problems.length}
+			<ul class="spores-diagnostics" id="spores-diagnostics" data-testid="spores-diagnostics">
+				{#each weave.problems as problem}
+					<li>{weave.spores.find((spore) => spore.id === problem.at)?.label ?? problem.at}: {problem.text}</li>
+				{/each}
+			</ul>
+		{/if}
 		{#if failed}
 			<p class="sc-empty">{m['shell.spores_failed']()}</p>
 		{:else if !weave}
@@ -69,6 +76,13 @@
 	}
 	.hidden {
 		visibility: hidden;
+	}
+	.spores-diagnostics {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		clip-path: inset(50%);
+		overflow: hidden;
 	}
 	.sc-empty {
 		position: absolute;

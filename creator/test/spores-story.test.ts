@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FlowEdge, FlowNode } from '@scutoons/content';
-import { storyWeave } from '../src/lib/spores/story.ts';
+import { parseStoryChapter, storyEditorHref, storyWeave } from '../src/lib/spores/story.ts';
 
 const nodes: FlowNode[] = [
 	{ id: 'g0', kind: 'group', status: 'reachable', name: 'Arrival', count: 3 },
@@ -54,4 +54,27 @@ test('toon, season, chapter and group containers expose their inside address', (
 		levels: [{ address: 'network', label: 'SCUTOONS' }, { address: 'toon:sandbox', label: 'sandbox' }, { address: 'chapter:sandbox/1/2', label: '2' }]
 	});
 	assert.deepEqual(weave.spores.map((spore) => spore.enter), ['toon:sandbox', 'season:sandbox/1', undefined, 'chapter:sandbox/1/2/g4']);
+});
+
+
+test('a picture and a slice keep their separate media and navigation addresses', () => {
+	const image = { kind: 'slice', path: 's2/c8/intro.webp', group: 0, slice: 1 } as const;
+	const node: FlowNode = { id: 'g0s1', kind: 'slice', status: 'reachable', group: 0, slice: 1, image };
+	const level = 'chapter:sandbox/2/8/g0';
+	const weave = storyWeave({ nodes: [node], edges: [] }, {
+		context: level,
+		levels: [{ address: 'chapter:sandbox/2/8', label: '8' }, { address: level, label: 'Arrival' }],
+		picture: (image) => image.kind === 'slice' ? image.path : undefined
+	});
+	assert.equal(weave.spores[0].picture, image.path);
+	assert.equal(weave.spores[0].enter, `${level}/s1`);
+});
+
+
+test('a breadcrumb address opens the existing editor route with the authored group id', () => {
+	const address = 'chapter:sandbox/2/8/g0/s1';
+	assert.deepEqual(parseStoryChapter(address), { toon: 'sandbox', chapter: 8, group: 0, slice: 1 });
+	assert.equal(storyEditorHref(address, 'intro & arrival'), '/sandbox/chapter/8?group=intro+%26+arrival&slice=2');
+	assert.equal(storyEditorHref('toon:sandbox'), '/sandbox');
+	assert.equal(storyEditorHref('chapter:sandbox/2/8'), '/sandbox/chapter/8');
 });

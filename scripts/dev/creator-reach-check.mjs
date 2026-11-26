@@ -137,6 +137,8 @@ try {
 	await js(`${q('views-tab-weave')}.click(), true`);
 	const canvas = await until(`(() => { const c = document.querySelector('[data-testid="spores"] canvas:not(.hidden)'); return c && c.width > 1 && c.height > 1 ? true : null; })()`, 20000);
 	check(canvas, 'the chapter opens its weave in Spores');
+	const problems = await until("document.querySelector('[data-testid=spores-diagnostics]')?.textContent || null", 20000);
+	check(/unreachable|unerreichbar/i.test(problems ?? ''), 'Spores exposes the unreachable card diagnostic', problems ?? '');
 	check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
 } catch (error) {
 	check(false, 'the run', String(error?.stack ?? error));

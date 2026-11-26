@@ -83,7 +83,7 @@
 	import { shownCharacterName, textLanguage } from '$lib/editor/text-language.svelte.ts';
 	import { exprContext, fieldKey } from '$lib/editor/expr-context.svelte.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
-	import { chapterAddress } from '$lib/spores/story.ts';
+	import { chapterAddress, parseStoryChapter } from '$lib/spores/story.ts';
 	import { findStorySeason, projectStoryChapter, storyOffer } from '$lib/spores/story-navigation.svelte.ts';
 
 	/** `languages`: the toon's source + languages (ToonIndex, loaded by the page) – every file is edited in these */
@@ -313,23 +313,29 @@
 		let active = true;
 		void findStorySeason(current.toon, current.chapter).then((entry) => {
 			if (active) resolvedStorySeason = { ...current, ...entry };
-		}).catch(() => {});
+		}).catch((error) => console.warn('Spores chapter season:', error));
 		return () => { active = false; };
 	});
 	$effect(() => {
 		const address = sporesAddress;
-		const placement = resolvedStorySeason?.toon === toon && resolvedStorySeason.chapter === chapterNumber
-			? resolvedStorySeason : undefined;
-		const sporesSeason = placement?.season;
-		const start = chapterAddress(toon, chapterNumber, sporesSeason);
+		const start = chapterAddress(toon, chapterNumber);
 		sporeScope.set(storyOffer(address, start, (target) => {
-			const groupAddress = target.startsWith(`${start}/g`) ? target.slice(start.length + 2) : null;
-			if (target !== start && (groupAddress === null || !/^\d+$/.test(groupAddress))) return null;
-			const group = groupAddress === null ? undefined : Number(groupAddress);
+			const location = parseStoryChapter(target);
+			if (!location || location.toon !== toon || location.chapter !== chapterNumber) return null;
+			const { group, slice } = location;
 			if (!reachGroups || !reach || (group !== undefined && !reachGroups[group])) return null;
+			if (slice !== undefined && !reachGroups[group!]?.slices?.[slice]) return null;
+			const placement = resolvedStorySeason?.toon === toon && resolvedStorySeason.chapter === chapterNumber
+				? resolvedStorySeason : undefined;
+			const sequence = (season.get(season.primary, ['sequence']) as { type?: string; number?: number }[] | undefined) ?? [];
+			const chapters = sequence.filter((entry) => (entry?.type ?? 'chapter') === 'chapter').map((entry) => Number(entry.number));
+			const at = chapters.indexOf(chapterNumber);
+			const editorSeason = Number(season.get(season.primary, ['number'])) || SEASON;
+			const sporesSeason = at >= 0 ? editorSeason : placement?.season;
+			const nextChapter = sporesSeason === editorSeason && chapters.length ? (at >= 0 ? chapters[at + 1] : undefined) : placement?.nextChapter;
 			return projectStoryChapter(toon, sporesSeason, chapterNumber, reachGroups,
-				{ chapter: chapterNumber, toon, reach, name: flowName, text: flowText, facts, nextChapter: placement?.nextChapter }, group);
-		}));
+				{ chapter: chapterNumber, toon, reach, name: flowName, text: flowText, facts, nextChapter }, group, undefined, slice);
+		}, () => reachGroups ?? []));
 		return () => sporeScope.drop(address);
 	});
 	// the Reader (UI-CONCEPTS E.6): the viewer's draft preview at the open group / slice (the chapter's start on its meta /

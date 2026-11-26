@@ -43,6 +43,7 @@ pub enum Event {
 /// what the host does to its documents (the widget changed nothing for it)
 #[derive(Debug, Clone, PartialEq)]
 pub enum Gesture {
+    OpenEditor(String),
     /// Open a level on the breadcrumb path.
     Level(String),
     /// Open a spore's inside.
@@ -183,6 +184,9 @@ impl State {
 
     fn press(&mut self, hit: Hit, at: (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let gesture = match hit {
+            Hit::OpenEditor(i) => self.id(i).and_then(|id| {
+                weave?.spores.iter().find(|spore| spore.id == id).map(|spore| Gesture::OpenEditor(spore.address.clone()))
+            }),
             Hit::Control(node, item, action) => self.press_control(weave, node, item, action, at),
             Hit::HiddenPorts(i) => {
                 if let Some(id) = self.id(i) {
@@ -258,7 +262,10 @@ impl State {
             pins.get(i)?.value.as_deref()?.parse::<f64>().ok()
         }).or(item.default).unwrap_or(0.0);
         if action == Control::Toggle {
-            return Some(Gesture::Set { spore: id.clone(), item: item.id.clone(), value: if value >= 0.5 { 0.0 } else { 1.0 } });
+            let (min, max) = (item.min.unwrap_or(0.0), item.max.unwrap_or(1.0));
+            if min > max { return None; }
+            let next = if value >= min * 0.5 + max * 0.5 { min } else { max };
+            return (next != value).then(|| Gesture::Set { spore: id.clone(), item: item.id.clone(), value: next });
         }
         if matches!(action, Control::Knob | Control::Scrub) {
             let min = item.min.unwrap_or(0.0);

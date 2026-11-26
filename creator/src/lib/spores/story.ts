@@ -1,5 +1,5 @@
 import type { Spores } from '@scutoons/api';
-import type { FlowEdge, FlowNode } from '@scutoons/content';
+import type { FlowEdge, FlowImage, FlowNode } from '@scutoons/content';
 
 type Weave = Spores.Weave;
 type Spore = Spores.Spore;
@@ -12,6 +12,8 @@ export interface StoryLevel {
 	context: string;
 	levels: Spores.Level[];
 	nextChapter?: number;
+	picture?: (image: FlowImage, toon?: string) => string | undefined;
+	word?: (value: string) => string;
 	problemText?: (status: StoryNode['status']) => string;
 }
 
@@ -40,6 +42,25 @@ export const ROOT_LEVEL: Spores.Level = { address: 'network', label: 'SCUTOONS' 
 export const chapterAddress = (toon: string, chapter: number, season?: number) =>
 	`chapter:${toon}/${season === undefined ? chapter : `${season}/${chapter}`}`;
 
+export function parseStoryChapter(address: string) {
+	const match = /^chapter:([^/]+)\/(?:(\d+)\/)?(\d+)(?:\/g(\d+)(?:\/s(\d+))?)?$/.exec(address);
+	if (!match) return undefined;
+	const [, toon, , chapter, group, slice] = match;
+	return { toon, chapter: Number(chapter), group: group === undefined ? undefined : Number(group), slice: slice === undefined ? undefined : Number(slice) };
+}
+
+export function storyEditorHref(address: string, groupId?: string): string | undefined {
+	const toon = /^toon:([^/]+)$/.exec(address)?.[1];
+	if (toon) return '/' + encodeURIComponent(toon);
+	const location = parseStoryChapter(address);
+	if (!location) return undefined;
+	const query = new URLSearchParams();
+	if (location.group !== undefined) query.set('group', groupId || String(location.group + 1));
+	if (location.slice !== undefined) query.set('slice', String(location.slice + 1));
+	const suffix = query.toString();
+	return '/' + encodeURIComponent(location.toon) + '/chapter/' + location.chapter + (suffix ? '?' + suffix : '');
+}
+
 function toonAt(at: StoryLevel): string | undefined {
 	return at.levels.find((level) => level.address.startsWith('toon:'))?.address.slice(5);
 }
@@ -49,8 +70,12 @@ function inside(n: StoryNode, at: StoryLevel): string | undefined {
 	if (n.kind === 'toon' && toon) return `toon:${toon}`;
 	if (n.kind === 'season' && toon && n.season !== undefined) return `season:${toon}/${n.season}`;
 	if (n.kind === 'chapter' && toon && n.chapter !== undefined) return chapterAddress(toon, n.chapter, n.season);
-	const chapter = at.levels.find((level) => level.address.startsWith('chapter:') && !/\/g\d+$/.test(level.address));
-	if (n.kind === 'group' && chapter && n.group !== undefined) return `${chapter.address}/g${n.group}`;
+	const chapter = at.levels.find((level) => level.address.startsWith('chapter:') && !/\/g\d+(?:\/s\d+)?$/.test(level.address));
+	if (n.group !== undefined && chapter) {
+		const group = `${chapter.address}/g${n.group}`;
+		if (n.kind === 'group') return group;
+		if (n.kind === 'slice' && n.slice !== undefined) return `${group}/s${n.slice}`;
+	}
 }
 
 function farOf(n: StoryNode, at: StoryLevel): string {
@@ -65,15 +90,15 @@ function farOf(n: StoryNode, at: StoryLevel): string {
 }
 
 /** a box's detail line: its kind and, where it has one, its count or status */
-function detail(n: StoryNode): string {
-	const parts: string[] = [n.kind];
+function detail(n: StoryNode, word: (value: string) => string): string {
+	const parts: string[] = [word(n.kind)];
 	if (n.count !== undefined) parts.push(String(n.count));
-	if (n.status && n.status !== 'reachable') parts.push(String(n.status));
 	return parts.join(' · ');
 }
 
 /** Project the story's existing graph into the widget's weave. */
 export function storyWeave(flow: StoryGraph, at: StoryLevel): Weave {
+	const word = at.word ?? ((value: string) => value);
 	const byId = new Map(flow.nodes.map((node) => [node.id, node]));
 	const ports = new Map<string, Spores.Port[]>();
 	const threads: Thread[] = [];
@@ -83,7 +108,7 @@ export function storyWeave(flow: StoryGraph, at: StoryLevel): Weave {
 		const id = dir === 'in' ? `in:${type}` : type;
 		const list = ports.get(node.id) ?? [];
 		if (!list.some((port) => port.id === id)) {
-			list.push({ id, signal: type, dir, label: dir === 'in' ? 'enter' : type === 'scene' ? 'leads to' : 'on', ...(dir === 'in' ? { many: true } : {}) });
+			list.push({ id, signal: type, dir, label: word(dir === 'in' ? 'enter' : type === 'scene' ? 'leads to' : 'on'), ...(dir === 'in' ? { many: true } : {}) });
 			ports.set(node.id, list);
 		}
 		return { spore: node.id, port: id };
@@ -107,7 +132,7 @@ export function storyWeave(flow: StoryGraph, at: StoryLevel): Weave {
 		} else {
 			threads.push({
 				id: e.id, from: end(from, 'out', type), to: end(to, 'in', type), signal: type,
-				...(label ? { label } : {}), ...(e.count && e.count > 1 ? { count: e.count } : {})
+				...(label ? { label: e.label ? label : word(label) } : {}), ...(e.count && e.count > 1 ? { count: e.count } : {})
 			});
 		}
 	}
@@ -117,10 +142,11 @@ export function storyWeave(flow: StoryGraph, at: StoryLevel): Weave {
 		const target = inside(node, at);
 		const enter = target === at.context ? undefined : target;
 		const pins = (ports.get(node.id) ?? []).sort((a, b) => a.dir.localeCompare(b.dir));
+		const picture = node.image && at.picture?.(node.image, node.toon ?? toonAt(at));
 		return {
-			id: node.id, kind: node.kind, family: family(node), label: node.name ?? node.kind,
-			detail: detail(node), address: enter ?? `${at.context}/${node.id}`, driver: 'reader',
-			ports: pins, ...(enter ? { enter } : {})
+			id: node.id, kind: node.kind, family: family(node), label: node.name ?? word(node.kind),
+			detail: detail(node, word), address: enter ?? `${at.context}/${node.id}`, driver: 'reader',
+			ports: pins, ...(picture ? { picture } : {}), ...(enter ? { enter } : {})
 		};
 	});
 	const problems: Spores.Problem[] = local.filter((node) => ['never', 'stuck', 'loop', 'unreachable'].includes(node.status))

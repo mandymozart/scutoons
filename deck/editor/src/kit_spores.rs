@@ -101,7 +101,7 @@ pub fn rows(d: &mut DrawList, t: &Tokens, g: &mut Grid, (pad, w): (f32, f32)) {
                 let n = Node { title: "from the shot".into(), kind: "group", ..spore(false, true) };
                 let p = Placed { rect: Rect { x: 0.0, y: 0.0, w: r.w.min(t.size.rem(11.0)), h: t.size.rem(2.0) }, ins: vec![(0.0, unit)], outs: vec![(r.w.min(t.size.rem(11.0)), unit)] };
                 let tint = deck_kit::editor::colour::rgb(&deck_kit::base::tokens::to_hex(t.color.group(0)));
-                deck_spores::card::card(d, t, deck_spores::card::Card { node: &n, placed: &p, tint, enterable: false, has_footer: false, face: &[] }, &c, &Still::default());
+                deck_spores::card::card(d, t, deck_spores::card::Card { node: &n, placed: &p, tint, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &c, &Still::default());
             }
             _ => {}
         }
@@ -120,7 +120,7 @@ pub fn rows(d: &mut DrawList, t: &Tokens, g: &mut Grid, (pad, w): (f32, f32)) {
         let size = (r.w.min(t.size.rem(11.0)), if n.collapsed { t.size.rem(2.0) } else { r.h - unit });
         let p = Placed { rect: Rect { x: unit * 0.5, y: 0.0, w: size.0, h: size.1 }, ins: vec![(unit * 0.5, size.1 * 0.6)], outs: vec![(unit * 0.5 + size.0, size.1 * 0.6)] };
         let from = d.prims().len();
-        deck_spores::card::card(d, t, deck_spores::card::Card { node: &n, placed: &p, tint: None, enterable: false, has_footer: false, face: &[] }, &cam(r.x, r.y), &v);
+        deck_spores::card::card(d, t, deck_spores::card::Card { node: &n, placed: &p, tint: None, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam(r.x, r.y), &v);
         if i == 4 {
             d.fade_from(from, t.kit("tile", "disabled").opacity);
         }

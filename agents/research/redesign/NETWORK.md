@@ -270,9 +270,9 @@ it on the split stage (#765's two-way split), instead of rows inside the graph. 
 | Q15 | Per-message receipts from the relay (who received what, with latency) – wanted, at what cost? | counts per role and group first (cheap, partly there); receipts sampled, only while the Reception view is open |
 | Q16 | Show single users (signed-in accounts) in the Reception view, or groups only? | groups by default; a user only on search, and only for the show's creators (privacy) |
 
-## Lap 1 story editor differences (#946)
+## Lap 1 story navigation (#946)
 
-Entering a spore changes the weave scope. Opening the corresponding toon, chapter or group in the Creator editor still uses the Creator's navigation. The story weave omits separate slice levels, box pictures and the old counters. Spores shows reachability warnings and errors on their associated cards. Generate opens read-only weaves and omits the prototype's add and remove controls.
+Double-click enters a story scope, down to a slice. The open-in-editor icon on a toon, chapter, group or slice opens that item in Creator. Cards show story pictures when their thumbnail is available and put reach diagnostics in the card layout. The old minimap and counters remain out of lap 1. Generate offers read-only weaves.
 
 ## 11 · The scope drafted, Reception as a tab, its later maps, the style
 
