@@ -30,7 +30,7 @@
 				if (typeof name === 'string' && (field.at[0] === 'light' || field.at[0] === 'params')) fields.set(`p:${name}`, field);
 			}
 		}
-		return [...shown.groups.filter((group) => group.label === 'node'), {
+		return [{
 			label: faceSpore.label,
 			fields: face.flatMap((entry) => {
 				const item = faceSpore?.interface?.items.find((item) => item.id === entry.item);
@@ -42,7 +42,7 @@
 					: { at: ['interface', entry.item], kind: 'readonly', label: item.label, value: item.value ?? item.default ?? '' };
 				return [{ ...row, faceControl: entry.control, faceMin: item.min, faceMax: item.max, facePort: entry.port }];
 			})
-		}];
+		}, ...shown.groups];
 	});
 	const step = (f: Field) => (f.at[0] === 'place' ? 1 : f.at.includes('scale') ? 0.01 : f.at.includes('rotation') ? 1 : f.at.includes('position') ? 0.001 : undefined);
 </script>
@@ -53,10 +53,11 @@
 	{:else}
 		<p class="head"><span class="title">{shown.title}</span> <span class="muted">{shown.kind}</span></p>
 		{#each groups as g, i (`${i}-${g.label}`)}
-			<Section id="xr-inspector-{g.label}" label={g.label} open>
+			{@const authoredFace = i === 0 && !!faceSpore?.faces?.inspector}
+			<Section id={authoredFace ? 'xr-inspector-face' : `xr-inspector-${g.label}`} label={g.label} open>
 				<div class="rows">
 					{#each g.fields as f (f.at.join('.'))}
-						{@const id = `xr-${f.at.join('-')}`}
+						{@const id = `xr-${authoredFace ? 'face-' : ''}${f.at.join('-')}`}
 						<label class="label" for={id}>{f.label}{#if f.facePort}<span class="muted"> ◦</span>{/if}</label>
 						{#if f.kind === 'number' && f.faceControl === 'toggle'}
 							{@const min = f.faceMin ?? 0}
