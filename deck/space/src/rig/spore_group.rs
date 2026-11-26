@@ -94,7 +94,7 @@ impl SporeGroup {
     }
 
     fn inside(&self, mut weave: sp::Weave, view: &super::wiring::View) -> sp::Weave {
-        let (card, issues) = self.card(&weave);
+        let (card, mut issues) = self.card(&weave);
         let context = card.address.clone();
         for item in card.interface.iter().flat_map(|interface| &interface.items) {
             let binding = self.interface.iter().find(|entry| entry.id == item.id).expect("a projected Interface item has a binding");
@@ -117,8 +117,14 @@ impl SporeGroup {
                             Some(deck_catalog::Channels::Any(_)) => None,
                         }
                     })
-                    .or_else(|| view.stubs.iter().find_map(|stub| stub.bus.clone()))
             }).flatten();
+            if item.signal == sp::Signal::Audio && bus.is_none() {
+                issues.push(sp::Problem {
+                    at: local.spore.clone(), severity: sp::Severity::Warning,
+                    text: format!("Audio width is unresolved for '{}'.", item.label),
+                });
+                continue;
+            }
             weave.stubs.push(sp::Stub {
                 thread: format!("group-interface:{}", item.id), side: item.dir,
                 far: None, label: item.label.clone(), signal: item.signal, bus, local: Some(local), crosses: None,
@@ -220,12 +226,12 @@ fn a_local_group_keeps_its_interface_and_outside_wires_when_reloaded() {
 
 #[cfg(test)]
 #[test]
-fn a_group_preserves_the_parent_bus_for_an_unconnected_mixer_input() {
+fn a_group_reports_unresolved_audio_instead_of_borrowing_the_parent_bus() {
     let bundle = super::Bundle::core("character.catpope").unwrap().unwrap();
     let mut grouped = bundle.group_spores("drone", &["mix".into(), "fifth".into()]).unwrap();
     let inside = grouped.spores("group:group-1").unwrap();
-    let inlet = inside.stubs.iter().find(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in3")).unwrap();
-    assert!(inlet.bus.as_ref().is_some_and(|bus| !bus.label.is_empty() && bus.channels > 0));
+    assert!(!inside.stubs.iter().any(|stub| stub.local.as_ref().is_some_and(|end| end.spore == "mix" && end.port == "in3")));
+    assert!(inside.problems.iter().any(|problem| problem.at == "mix" && problem.text.contains("Audio width is unresolved")));
     grouped.rig.spore_groups[0].interface[0].member = "missing".into();
     assert!(grouped.spores("drone").unwrap().problems.iter().any(|problem| problem.at == "group-1" && problem.text.contains("Missing Interface item")));
 }
