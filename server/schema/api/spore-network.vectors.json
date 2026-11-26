@@ -299,6 +299,81 @@
 			}
 		},
 		{
+			"scope": "rig",
+			"context": "rig:catpope",
+			"levels": [
+				{
+					"address": "rig:catpope",
+					"label": "rig catpope"
+				}
+			],
+			"spores": [
+				{
+					"id": "cathedral_voice",
+					"kind": "instrument",
+					"family": "sound",
+					"label": "Cathedral voice",
+					"address": "rig:catpope/cathedral_voice",
+					"driver": "deck",
+					"ports": [],
+					"interface": {
+						"items": [
+							{
+								"id": "notes",
+								"label": "Notes",
+								"signal": "event",
+								"dir": "in",
+								"accepts": "one"
+							},
+							{
+								"id": "brightness",
+								"label": "Brightness",
+								"signal": "control",
+								"dir": "in",
+								"min": 0.0,
+								"max": 8.0,
+								"default": 2.0,
+								"accepts": "one"
+							},
+							{
+								"id": "width",
+								"label": "Width",
+								"signal": "control",
+								"dir": "in",
+								"default": 0.0,
+								"accepts": "one"
+							},
+							{
+								"id": "glide",
+								"label": "Glide",
+								"signal": "control",
+								"dir": "in",
+								"default": 0.5,
+								"accepts": "one"
+							},
+							{
+								"id": "out",
+								"label": "out",
+								"signal": "audio",
+								"dir": "out",
+								"accepts": "one"
+							},
+							{
+								"id": "level",
+								"label": "level",
+								"signal": "control",
+								"dir": "out",
+								"accepts": "one"
+							}
+						]
+					}
+				}
+			],
+			"threads": [],
+			"stubs": [],
+			"problems": []
+		},
+		{
 			"scope": "network",
 			"context": "network",
 			"levels": [

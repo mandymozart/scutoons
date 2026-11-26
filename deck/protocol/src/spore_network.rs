@@ -245,6 +245,45 @@ pub struct Port {
 	pub matter: Option<Matter>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InterfaceAccepts {
+	#[serde(rename = "one")]
+	One,
+	#[serde(rename = "many")]
+	Many,
+}
+
+impl InterfaceAccepts {
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			InterfaceAccepts::One => "one",
+			InterfaceAccepts::Many => "many",
+		}
+	}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InterfaceItem {
+	pub id: String,
+	pub label: String,
+	pub signal: Signal,
+	pub dir: Direction,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub min: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub max: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub default: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub unit: Option<String>,
+	pub accepts: InterfaceAccepts,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Interface {
+	pub items: Vec<InterfaceItem>,
+}
+
 /// A spore: one thing of a level – a group, a rule, a cell, a module, a generator. Its `kind` is its spore type, registered by a scope's projector, a plugin, a component or a module.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Spore {
@@ -259,6 +298,8 @@ pub struct Spore {
 	/// What the spore is, in the one grammar.
 	pub address: String,
 	pub driver: Driver,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub interface: Option<Interface>,
 	pub ports: Vec<Port>,
 	/// The address of the level a double-click opens; none: a leaf.
 	#[serde(default, skip_serializing_if = "Option::is_none")]

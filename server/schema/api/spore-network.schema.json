@@ -141,6 +141,66 @@
 				"dir"
 			]
 		},
+		"InterfaceAccepts": {
+			"type": "string",
+			"enum": [
+				"one",
+				"many"
+			]
+		},
+		"InterfaceItem": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"signal": {
+					"$ref": "#/definitions/Signal"
+				},
+				"dir": {
+					"$ref": "#/definitions/Direction"
+				},
+				"min": {
+					"type": "number"
+				},
+				"max": {
+					"type": "number"
+				},
+				"default": {
+					"type": "number"
+				},
+				"unit": {
+					"type": "string"
+				},
+				"accepts": {
+					"$ref": "#/definitions/InterfaceAccepts"
+				}
+			},
+			"required": [
+				"id",
+				"label",
+				"signal",
+				"dir",
+				"accepts"
+			]
+		},
+		"Interface": {
+			"type": "object",
+			"properties": {
+				"items": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/InterfaceItem"
+					}
+				}
+			},
+			"required": [
+				"items"
+			]
+		},
 		"Spore": {
 			"type": "object",
 			"properties": {
@@ -167,6 +227,9 @@
 				},
 				"driver": {
 					"$ref": "#/definitions/Driver"
+				},
+				"interface": {
+					"$ref": "#/definitions/Interface"
 				},
 				"ports": {
 					"type": "array",

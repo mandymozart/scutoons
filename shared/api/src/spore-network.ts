@@ -39,6 +39,24 @@ export interface Port {
 	matter?: Matter;
 }
 
+export type InterfaceAccepts = 'one' | 'many';
+
+export interface InterfaceItem {
+	id: string;
+	label: string;
+	signal: Signal;
+	dir: Direction;
+	min?: number;
+	max?: number;
+	default?: number;
+	unit?: string;
+	accepts: InterfaceAccepts;
+}
+
+export interface Interface {
+	items: InterfaceItem[];
+}
+
 /** A spore: one thing of a level – a group, a rule, a cell, a module, a generator. Its `kind` is its spore type, registered by a scope's projector, a plugin, a component or a module. */
 export interface Spore {
 	/** Unique within the view. */
@@ -51,6 +69,7 @@ export interface Spore {
 	/** What the spore is, in the one grammar. */
 	address: string;
 	driver: Driver;
+	interface?: Interface;
 	ports: Port[];
 	/** The address of the level a double-click opens; none: a leaf. */
 	enter?: string;
