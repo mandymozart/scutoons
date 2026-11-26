@@ -110,6 +110,14 @@ fn routes_are_rig_level_cables_and_track_level_stubs() {
     let stubs: Vec<(&str, &str, bool, &str, &Home)> = track.stubs.iter().map(|s| (track.nodes[s.node].id.as_str(), s.port.as_str(), s.input, s.other.as_str(), &s.home)).collect();
     // in the scene's link order: the strip into the sum first, the route after it
     assert_eq!(stubs, [("synth", "out", false, "sum", &Home::Compiled), ("synth", "notes", true, "a_seq:seq.notes", &Home::Route { index: 0 })]);
+    let root = super::weave::rig_weave(&rig);
+    let border = super::weave::rig_weave(&track);
+    let route = root.threads[0].home.as_ref().unwrap();
+    assert_eq!(route.path, "/route/0");
+    assert_eq!(route.doc, format!("rig:{}", p.rig_subject));
+    let authored_stub = border.threads.iter().find(|thread| thread.id == track.stubs[1].id.to_string()).unwrap();
+    assert_eq!(authored_stub.home.as_ref(), Some(route));
+    assert!(border.threads.iter().all(|thread| thread.id != track.stubs[0].id.to_string()));
     let module = p.wire_view("a_synth:synth").unwrap();
     assert_eq!(module.stubs.iter().map(|s| s.other.as_str()).collect::<Vec<_>>(), ["sum", "a_seq:seq.notes"], "another track's end by its rig-level leaf");
 }

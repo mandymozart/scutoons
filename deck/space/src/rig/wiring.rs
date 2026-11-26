@@ -159,6 +159,8 @@ pub struct View {
     pub nodes: Vec<ViewNode>,
     pub links: Vec<ViewLink>,
     pub stubs: Vec<Stub>,
+    #[serde(skip)]
+    pub(super) authored_homes: Vec<Option<protocol::spore_network::Home>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -304,7 +306,7 @@ impl Played {
                 None
             }
         };
-        let mut view = View { context: context.trim().to_string(), levels: vec!["rig".to_string()], nodes: Vec::new(), links: Vec::new(), stubs: Vec::new() };
+        let mut view = View { context: context.trim().to_string(), levels: vec!["rig".to_string()], nodes: Vec::new(), links: Vec::new(), stubs: Vec::new(), authored_homes: self.authored_homes.clone() };
         match &level {
             Level::Rig => {
                 // the boxes: the tracks in their order, the policy, the being, a plain scene's own nodes

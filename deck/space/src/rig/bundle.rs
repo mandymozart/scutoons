@@ -149,6 +149,8 @@ pub struct Played {
     /// #433: where each of `links` is written (wiring.rs `Home`), one per link – the editor's, not the page's
     #[serde(skip)]
     pub homes: Vec<super::wiring::Home>,
+    #[serde(skip)]
+    pub(super) authored_homes: Vec<Option<protocol::spore_network::Home>>,
 }
 
 /// A track's strip in the played scene: the mixer input that sets its level and the output that feeds it.
@@ -278,7 +280,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new() };
+        let played = Played { rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new() };
         Ok(played.with_facts())
     }
 
@@ -359,6 +361,26 @@ impl Bundle {
         deck_catalog::background::resolve(None, None, self.rig.background.as_ref(), self.modules.iter().find_map(|d| d.background.as_ref()))
     }
 
+    fn authored_wire_home(&self, home: &super::wiring::Home, link: &LinkDef) -> Option<protocol::spore_network::Home> {
+        use super::{flatten::prefixed, wiring::Home};
+        let (doc, path) = match home {
+            Home::Route { index } => (format!("rig:{}", self.rig.subject), format!("/route/{index}")),
+            Home::Instrument { track } => {
+                let instrument = &self.rig.tracks.iter().find(|t| &t.id == track)?.instrument;
+                let instrument = self.instruments.iter().find(|i| &i.id == instrument)?;
+                let mut matches = instrument.links.iter().enumerate().filter(|(_, edge)| {
+                    prefixed(track, &edge.from) == link.from && prefixed(track, &edge.to) == link.to
+                        && edge.scale == link.scale && edge.offset == link.offset && edge.map == link.map
+                });
+                let (index, _) = matches.next()?;
+                if matches.next().is_some() { return None; }
+                (format!("instrument:{}", instrument.id), format!("/link/{index}"))
+            }
+            Home::Preset { .. } | Home::Compiled | Home::Bound => return None,
+        };
+        Some(protocol::spore_network::Home { doc, path })
+    }
+
     pub fn play(&self, persona: Option<&str>, mood: Option<&str>) -> Result<Played> {
         self.play_with(persona, mood, &BTreeMap::new())
     }
@@ -366,7 +388,18 @@ impl Bundle {
     /// `play` with presets chosen per track (track → preset: a code rig's `@preset` outputs, the deck's replay #410)
     pub fn play_with(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<Played> {
         if self.rig.extends.is_some() {
-            return self.extended()?.play_with(persona, mood, chosen);
+            let expanded = self.extended()?;
+            let mut played = expanded.play_with(persona, mood, chosen)?;
+            let inherited = expanded.rig.routes.len() - self.rig.routes.len();
+            for (home, authored) in played.homes.iter().zip(&mut played.authored_homes) {
+                if let super::wiring::Home::Route { index } = home {
+                    *authored = index.checked_sub(inherited).map(|index| protocol::spore_network::Home {
+                        doc: format!("rig:{}", self.rig.subject),
+                        path: format!("/route/{index}"),
+                    });
+                }
+            }
+            return Ok(played);
         }
         let lib = self.library();
         let character = self
@@ -472,7 +505,8 @@ impl Bundle {
         };
         let text = toml::to_string(&doc).context("writing the flattened scene")?;
         let engine = super::engine::lower(&scene)?;
-        let played = Played { rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes };
+        let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(home, link)).collect();
+        let played = Played { rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes };
         Ok(played.with_facts())
     }
 

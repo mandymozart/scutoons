@@ -111,9 +111,10 @@ pub fn rig_weave(view: &View) -> sp::Weave {
             address, driver: sp::Driver::Deck, ports, enter, detail: None, picture: None, interface, faces }
     }).collect();
     let end = |i: usize, port: &str| Some(sp::End { spore: view.nodes.get(i)?.id.clone(), port: port.into() });
-    let threads = view.links.iter().filter_map(|link| {
+    let home = |id| view.authored_homes.get(id).cloned().flatten();
+    let mut threads: Vec<_> = view.links.iter().filter_map(|link| {
         Some(sp::Thread { id: link.id.to_string(), from: end(link.from, &link.out)?, to: end(link.to, &link.input)?,
-            signal: signal(link.ty)?, label: None, home: None, crosses: None, count: None })
+            signal: signal(link.ty)?, label: None, home: home(link.id), crosses: None, count: None })
     }).collect();
     let mut problems = Vec::new();
     let stubs = view.stubs.iter().filter_map(|stub| {
@@ -143,6 +144,11 @@ pub fn rig_weave(view: &View) -> sp::Weave {
                 }
             }
         };
+        if let Some(home) = home(stub.id) {
+            let remote = sp::End { spore: format!("far:{thread}"), port: stub.other.clone() };
+            let (from, to) = if stub.input { (remote, local.clone()) } else { (local.clone(), remote) };
+            threads.push(sp::Thread { id: thread.clone(), from, to, signal, label: None, home: Some(home), crosses, count: None });
+        }
         Some(sp::Stub { thread, side, far, label: stub.port.clone(), signal, bus: stub.bus.clone(), local: Some(local), crosses })
     }).collect();
     sp::Weave { scope: sp::Scope::Rig, context, levels, spores, threads, stubs, problems, canvas: None }
@@ -176,6 +182,9 @@ mod tests {
         assert_eq!(track.levels[0].address, root.context);
         assert_eq!(track.levels.last().unwrap().address, track.context);
         assert_eq!(track.threads[0].signal, sp::Signal::Audio);
+        let instrument_home = track.threads.iter().find_map(|thread| thread.home.as_ref()).unwrap();
+        assert!(instrument_home.doc.starts_with("instrument:"));
+        assert!(instrument_home.path.starts_with("/link/"));
         let stub = &track.stubs[0];
         assert_eq!((stub.signal, stub.far.as_deref()), (sp::Signal::Audio, None));
         assert_eq!(stub.bus.as_ref().map(|bus| (bus.label.as_str(), bus.channels)), Some(("character.catpope", 2)));
