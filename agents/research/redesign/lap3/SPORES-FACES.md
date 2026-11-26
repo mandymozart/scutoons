@@ -47,6 +47,7 @@ So the model is not new to SCUTOONS – it names what the deck has in three plac
 7. **The body has pores.** On the spore face and in the Inspector an item connects through a port; on the body it connects through a pore – for a cable and for a hand alike (owner, 2026-11-26: "the body has pores"; before it, 2026-11-22: a pore where it connects to organic matter).
 8. **XR is a scope like the others.** Its levels are the experience, a scene, a target's node – entered the same way; a found target is a spore's outlet; its sound modules (when the engine copy reaches OSCT's sound) are spores with the same Interface. Nothing of XR's rules moves into Rust: the projector stays OSCT's logic package.
 9. **Module gets no workspace.** A module is made and wired where it is used: dropped from the Library onto a holder, a camera or the stage, entered in Spores.
+10. **A face is per spore.** Without a face, the spore presents its module's full Interface. Several selected modules can become a group with one face and an Interface drawn from the selected member items. The folded group presents its face. Its Inside shows the members and the same Interface at the borders. A rig presents the same contract outside, with its own routing inside. Owner decision recorded on #929, comment 7191823918.
 
 ## Who weaves where (decided 2026-11-26)
 *"Creator and deck editor render the same spore weave, so both can weave. And the XR editor has an Inspector where the Inspector face can be rewired too. But I would not let the XR editor wire the body. Body wiring is for now the deck editor’s responsibility, since it is our long-term editing goal."*
@@ -108,13 +109,22 @@ Then build the native Deck rig host and its save/undo path. Follow with Creator'
 
 Next edit XR rules through the existing OSCT logic operations. Use one undo step per accepted edit in the experience session, preserve rules whose authoritative document cannot be edited from this host, and keep the vendored package untouched.
 
-Then build the spore and Inspector face editors, including choice, order and Create face from selection. **Recommendation for the open ownership decision:** keep a module default and save a per-spore Inspector override only when explicitly customized. Unedited instances inherit the default and a reset removes the override. This lets a local Inspector rewire leave sibling instances alone. This is a product choice for the owner. Until confirmed, defer face persistence, including the XR Inspector write. The rig and XR rules paths can proceed independently.
+Then build the spore and Inspector face editors, including choice, order and Create face from selection. Persist explicit face choices on each spore. With no such choice, render its full Interface. Reset removes the custom face and restores that default. Verify per-spore edits leave siblings alone and that XR Inspector rewiring saves and undoes through the existing session.
+
+### Create face from selection
+
+The owner settled per-spore ownership, the full-Interface default, and the group/rig contract. The four answers below are proposed build choices for Claude's plan review. Product choices remain pending owner confirmation where they change the recorded design.
+
+- **a · Storage.** Store the group's authored Interface in the owning canvas document, on the group record keyed by a stable group ID. Each exposed item keeps a stable group-local ID and a reference to the member spore and Interface item. Store the group's face separately on that same record. Project the same IDs on the folded card and the Inside border. A missing member item leaves a visible broken reference, so a rename or removal cannot silently redirect a wire. Legacy frame-only groups still load.
+- **b · Reuse.** Keep the group local to its canvas in Lap 2. Defer promotion to a reusable module or instrument. This preserves ordinary event and control groups without introducing a silent audio outlet or changing the instrument contract.
+- **c · Rig Interface.** Project one Interface from existing explicitly exposed items and declared public ports. Keep track membership, persona and mood selection, and policy internals in their existing views. Include a mood or policy value only when the core already exposes it as a stable, typed, addressable item. Render an exposed finite choice with pills. Preserve the current RigFace behavior while moving eligible entries to the common projection.
+- **d · Long defaults.** Reuse the hidden-port affordance to cap the default card's visible rows. A single expansion reveals the full Interface in stable order. This is presentation state. It leaves the full Interface addressable, keeps the Inside border complete, and leaves authored face choices untouched.
 
 In Deck only, split body picking and anchor persistence from the device mapping. Verify a pore and its control after reload. The hardware mapping belongs to the venue/deck stage environment. Verify MIDI and DMX independently and prove that two venues using one rig keep separate assignments.
 
 **Cut from Lap 2:** story controls, any default behavior for bare model drops, inter-deck audio streaming, and reader/XR sound rollout. Story stays on the shared Spores view. Lap 1 review notes are separate from the cable slice. Keep the reviewed commits and both worktrees as they stand during this work.
 
-**Pass criteria:** native and WASM rig edits exercise the same Rust operations and reload successfully, XR rule edits save and undo/redo through the existing experience session, and face and body changes round-trip once their storage plan is approved. Include real host evidence, `npm run check` and fresh full default-tier `npm run deck:ci` in independent review.
+**Pass criteria:** native and WASM rig edits exercise the same Rust operations and reload successfully, XR rule edits save and undo/redo through the existing experience session, and face and body changes round-trip once the remaining proposals pass review. Verify a group's exposed IDs and outside cables survive fold, enter and reload, a missing member stays diagnosable, and expanding a long default reveals all items without changing the authored Interface. Include real host evidence, `npm run check` and fresh full default-tier `npm run deck:ci` in independent review.
 
 ## Not in this
 - OSCT's audio engine: SCUTOONS' sound runs in the deck's engine; only the words and the Interface are shared.
@@ -124,5 +134,5 @@ In Deck only, split body picking and anchor persistence from the device mapping.
 ## Open
 0. Audio between decks as a stream – not planned; today only events and levels cross. Say if it should be researched.
 1. What a bare 3D model dropped into a scene becomes.
-2. (who may change an Interface: answered 2026-11-26 – both apps weave.) Whether the Inspector face is stored per spore (as OSCT plans, a derivative of the module's default) or only per module.
+2. Face ownership is settled in model point 10. The group storage, reuse, rig Interface and default-card proposals are in “Create face from selection”.
 3. Whether a story spore (a chapter, a choice) gets controls at all, or only ports.
