@@ -38,6 +38,49 @@ pub fn paths(graph: &Graph) -> Vec<String> {
     out
 }
 
+/// Venue DMX bindings extend the current scene. A venue can cover several
+/// rigs, so an unavailable source is reported without disabling the other lamps.
+pub fn scene_table(scene: Option<&toml::Table>, venue: Option<&toml::Table>, known: &[String]) -> (Option<toml::Table>, Option<String>) {
+    let Some(venue) = venue else { return (scene.cloned(), None) };
+    let mut table = scene.cloned().unwrap_or_default();
+    let mut missing = Vec::new();
+    for (key, value) in venue {
+        if key != "map" {
+            table.entry(key.clone()).or_insert_with(|| value.clone());
+            continue;
+        }
+        let Some(rows) = value.as_array() else {
+            return (scene.cloned(), Some("Invalid venue output map.".into()));
+        };
+        for row in rows {
+            if let Some(path) = row.get("from").and_then(toml::Value::as_str) {
+                if !known.iter().any(|p| p == path) {
+                    missing.push(path.to_string());
+                    continue;
+                }
+            }
+            if let Some(maps) = table.entry("map").or_insert_with(|| toml::Value::Array(Vec::new())).as_array_mut() {
+                maps.push(row.clone());
+            }
+        }
+    }
+    let note = (!missing.is_empty()).then(|| format!("Skipped venue outputs: {}", missing.join(", ")));
+    (Some(table), note)
+}
+
+#[cfg(test)]
+#[test]
+fn missing_venue_source_keeps_scene_lights_and_valid_venue_bindings() {
+    let scene = "dmx = 'auto'\nmap = [{from='light.level',to=[{dmx=1}]}]".parse().unwrap();
+    let venue = "map = [{from='voice.index',to=[{dmx=12}]},{from='light.level',to=[{dmx=13}]}]".parse().unwrap();
+    let known = vec!["light.level".into()];
+    let (table, note) = scene_table(Some(&scene), Some(&venue), &known);
+    let table = table.unwrap();
+    assert_eq!(table["map"].as_array().unwrap().len(), 2);
+    assert!(note.unwrap().contains("voice.index"));
+    assert!(deck_outputs::parse(&table, Some(&known), &|_| Err("no file".into())).is_ok());
+}
+
 fn slot(graph: &Graph, path: &str) -> Option<Slot> {
     let (id, port) = path.split_once('.')?;
     let (i, n) = graph.nodes.iter().enumerate().find(|(_, n)| n.id == id)?;

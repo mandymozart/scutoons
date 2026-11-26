@@ -623,14 +623,16 @@ impl Show {
         #[cfg(feature = "outputs")]
         let venue_outputs = environment.venue().and_then(|venue| venue.outputs.as_ref());
         #[cfg(feature = "outputs")]
-        let (outputs, outputs_note) = match venue_outputs.or(scene.outputs.as_ref()) {
+        let (table, venue_note) = deck_native::outputs::scene_table(scene.outputs.as_ref(), venue_outputs, &deck_native::outputs::paths(&graph));
+        #[cfg(feature = "outputs")]
+        let (outputs, outputs_note) = match table.as_ref() {
             Some(table) => {
-                let dir = if venue_outputs.is_some() { environment_path.parent() } else {
+                let dir = if scene.outputs.is_none() { environment_path.parent() } else {
                     args.scene.as_deref().filter(|p| p.exists()).and_then(|p| p.parent())
                 };
                 let switch = deck_native::outputs::Switch { transition: scene.stage.transition, secs: scene.stage.transition_secs };
                 match deck_native::outputs::Outputs::start_after(table, dir, &graph, tempo.shared(), prev, switch) {
-                    Ok(o) => (o, None),
+                    Ok(o) => (o, venue_note),
                     Err(e) => {
                         tracing::error!("outputs off: {e:#}");
                         (None, Some(format!("{e:#}")))
