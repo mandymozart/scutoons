@@ -12,6 +12,7 @@ export interface StoryLevel {
 	context: string;
 	levels: Spores.Level[];
 	nextChapter?: number;
+	problemText?: (status: StoryNode['status']) => string;
 }
 
 const CONTAINERS = new Set(['group', 'slice', 'chapter', 'season', 'toon']);
@@ -123,6 +124,6 @@ export function storyWeave(flow: StoryGraph, at: StoryLevel): Weave {
 		};
 	});
 	const problems: Spores.Problem[] = local.filter((node) => ['never', 'stuck', 'loop', 'unreachable'].includes(node.status))
-		.map((node) => ({ at: node.id, severity: node.status === 'stuck' ? 'error' : 'warning', text: node.status }));
+		.map((node) => ({ at: node.id, severity: node.status === 'stuck' ? 'error' : 'warning', text: at.problemText?.(node.status) ?? node.status }));
 	return { scope: 'story', context: at.context, levels: at.levels, spores, threads, stubs, problems };
 }

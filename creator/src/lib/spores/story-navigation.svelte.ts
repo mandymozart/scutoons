@@ -1,11 +1,11 @@
-import { chapterFlow, groupFlow, toonFlow, universeFlow, type FlowIndex, type FlowOptions } from '@scutoons/content';
+import { chapterFlow, groupFlow, toonFlow, universeFlow, toonFlowKeys, type FlowIndex, type FlowOptions } from '@scutoons/content';
 import type { Spores } from '@scutoons/api';
-import { api } from '$lib/api.ts';
+import { api, contentIndex, getDraft } from '$lib/api.ts';
 import { loadToonFlow, pickText } from '$lib/editor/toon-flow.ts';
 import { m } from '$lib/paraglide/messages.js';
 import { getLocale } from '$lib/paraglide/runtime.js';
 import type { Offer } from './scope.svelte.ts';
-import { ROOT_LEVEL, chapterAddress, storyWeave, type StoryNode } from './story.ts';
+import { ROOT_LEVEL, chapterAddress, storyWeave as weaveStory, type StoryGraph, type StoryLevel, type StoryNode } from './story.ts';
 
 const TOON = /^toon:([^/]+)$/;
 const SEASON = /^season:([^/]+)\/(\d+)$/;
@@ -13,6 +13,36 @@ const CHAPTER = /^chapter:([^/]+)\/(?:(\d+)\/)?(\d+)(?:\/g(\d+))?$/;
 
 const toonLevel = (toon: string, label = toon): Spores.Level => ({ address: `toon:${toon}`, label });
 const seasonLevel = (toon: string, number: number): Spores.Level => ({ address: `season:${toon}/${number}`, label: m['creator.season']({ number }) });
+
+function storyWeave(graph: StoryGraph, level: StoryLevel): Spores.Weave {
+	return weaveStory(graph, { ...level, problemText: (status) => {
+		switch (status) {
+			case 'unreachable': return m['creator.reach_unreachable']();
+			case 'never': return m['creator.reach_never']();
+			case 'loop': return m['creator.reach_loop']();
+			case 'stuck': return m['creator.reach_stuck']();
+			default: return status;
+		}
+	} });
+}
+
+export async function findStorySeason(
+	toon: string,
+	chapter: number
+): Promise<{ season?: number; nextChapter?: number }> {
+	const keys = toonFlowKeys((await contentIndex(toon)).entities.filter((entity) => entity.kind === 'season'));
+	const candidates = await Promise.all([...keys].map(async ([entity, key]) => {
+		const number = Number(entity.split(':').at(-1));
+		const { content } = await getDraft(key);
+		const sequence = (content as { sequence?: { type?: string; number?: number }[] } | null)?.sequence;
+		const chapters = Array.isArray(sequence)
+			? sequence.filter((item) => (item?.type ?? 'chapter') === 'chapter').map((item) => Number(item?.number))
+			: [];
+		return { number, chapters };
+	}));
+	const season = candidates.sort((a, b) => a.number - b.number).find((item) => item.chapters.includes(chapter));
+	return season ? { season: season.number, nextChapter: season.chapters[season.chapters.indexOf(chapter) + 1] } : {};
+}
 
 export function projectStoryChapter(
 	toon: string,

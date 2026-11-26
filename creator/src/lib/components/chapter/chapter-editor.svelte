@@ -84,7 +84,7 @@
 	import { exprContext, fieldKey } from '$lib/editor/expr-context.svelte.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { chapterAddress } from '$lib/spores/story.ts';
-	import { projectStoryChapter, storyOffer } from '$lib/spores/story-navigation.svelte.ts';
+	import { findStorySeason, projectStoryChapter, storyOffer } from '$lib/spores/story-navigation.svelte.ts';
 
 	/** `languages`: the toon's source + languages (ToonIndex, loaded by the page) – every file is edited in these */
 	let { toon, chapterNumber, languages }: { toon: string; chapterNumber: number; languages: ToonLanguages } = $props();
@@ -307,16 +307,28 @@
 	});
 	// the Spores tab (#763): this chapter's story as a weave, offered while the chapter is open
 	const sporesAddress = $derived(`chapter:${toon}/${chapterNumber}`);
+	let resolvedStorySeason = $state<{ toon: string; chapter: number; season?: number; nextChapter?: number }>();
+	$effect(() => {
+		const current = { toon, chapter: chapterNumber };
+		let active = true;
+		void findStorySeason(current.toon, current.chapter).then((entry) => {
+			if (active) resolvedStorySeason = { ...current, ...entry };
+		}).catch(() => {});
+		return () => { active = false; };
+	});
 	$effect(() => {
 		const address = sporesAddress;
-		const start = chapterAddress(toon, chapterNumber, SEASON);
+		const placement = resolvedStorySeason?.toon === toon && resolvedStorySeason.chapter === chapterNumber
+			? resolvedStorySeason : undefined;
+		const sporesSeason = placement?.season;
+		const start = chapterAddress(toon, chapterNumber, sporesSeason);
 		sporeScope.set(storyOffer(address, start, (target) => {
 			const groupAddress = target.startsWith(`${start}/g`) ? target.slice(start.length + 2) : null;
 			if (target !== start && (groupAddress === null || !/^\d+$/.test(groupAddress))) return null;
 			const group = groupAddress === null ? undefined : Number(groupAddress);
 			if (!reachGroups || !reach || (group !== undefined && !reachGroups[group])) return null;
-			return projectStoryChapter(toon, SEASON, chapterNumber, reachGroups,
-				{ chapter: chapterNumber, toon, reach, name: flowName, text: flowText, facts, nextChapter: flowNextChapter }, group);
+			return projectStoryChapter(toon, sporesSeason, chapterNumber, reachGroups,
+				{ chapter: chapterNumber, toon, reach, name: flowName, text: flowText, facts, nextChapter: placement?.nextChapter }, group);
 		}));
 		return () => sporeScope.drop(address);
 	});
@@ -688,13 +700,6 @@
 		const pick = [displayLocale, languages.source, ...Object.keys(map)].map((l) => map[l]).find((t) => typeof t === 'string' && t.trim());
 		return typeof pick === 'string' ? pick : '';
 	};
-	/** the chapter the follow-up bar leads to after the last group: the season's next one (the next-chapter stub) */
-	const flowNextChapter = $derived.by(() => {
-		const items: any[] = (season.get(season.primary, ['sequence']) as any[] | undefined) ?? [];
-		const numbers = items.filter((i) => (i?.type ?? 'chapter') === 'chapter' && Number.isFinite(Number(i?.number))).map((i) => Number(i.number));
-		const at = numbers.indexOf(chapterNumber);
-		return at >= 0 ? numbers[at + 1] : undefined;
-	});
 	// ── Editing actions (lib/editor/slice-edit.ts) ────────────────────────────────────────────────────────────
 	/** the chapter's group ids: a jump's group and the random list (CUTOVER 10.27) */
 	const groupIds = () => groups.map((g: any) => g?.id).filter((id: unknown): id is string => typeof id === 'string' && !!id);
