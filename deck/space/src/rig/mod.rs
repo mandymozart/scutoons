@@ -46,6 +46,7 @@ pub mod preset;
 pub mod rig_preset;
 pub mod template;
 pub mod validate;
+pub mod weave;
 pub mod wiring;
 
 pub use bundle::{Bundle, Diff, Knob, Played, PresetChoice, Stream};

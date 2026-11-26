@@ -87,6 +87,8 @@ pub struct WireLink {
     pub input: String,
     #[serde(rename = "type")]
     pub ty: &'static str,
+    #[serde(skip)]
+    pub channels: Option<u8>,
     pub scale: f32,
     pub offset: f32,
     /// the path whose value flows on the cable – the output's `node.port` (an audio output's is its block's peak)
@@ -203,6 +205,8 @@ pub struct Stub {
     pub other: String,
     #[serde(rename = "type")]
     pub ty: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bus: Option<protocol::spore_network::StubBus>,
     pub value: String,
     pub home: Home,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -326,12 +330,12 @@ impl Played {
                         (Some(a), None) => {
                             let out = name(l.from, &l.out);
                             port(&mut boxes[a].1.outputs, &out, l.ty);
-                            view.stubs.push(Stub { id: k, node: a, port: out, input: false, other: leaf(l.to, &l.input), ty: l.ty, value: l.value.clone(), home: h, readonly: ro });
+                            view.stubs.push(Stub { id: k, node: a, port: out, input: false, other: leaf(l.to, &l.input), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro });
                         }
                         (None, Some(b)) => {
                             let input = name(l.to, &l.input);
                             port(&mut boxes[b].1.inputs, &input, l.ty);
-                            view.stubs.push(Stub { id: k, node: b, port: input, input: true, other: leaf(l.from, &l.out), ty: l.ty, value: l.value.clone(), home: h, readonly: ro });
+                            view.stubs.push(Stub { id: k, node: b, port: input, input: true, other: leaf(l.from, &l.out), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro });
                         }
                         // inside one box, or inside the sum
                         _ => {}
@@ -348,8 +352,8 @@ impl Played {
                     let (h, ro) = (home(k), readonly(l, &home(k)));
                     match (at(l.from), at(l.to)) {
                         (Some(a), Some(b)) => view.links.push(ViewLink { id: k, from: a, out: l.out.clone(), to: b, input: l.input.clone(), ty: l.ty, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro }),
-                        (Some(a), None) => view.stubs.push(Stub { id: k, node: a, port: l.out.clone(), input: false, other: leaf(l.to, &l.input), ty: l.ty, value: l.value.clone(), home: h, readonly: ro }),
-                        (None, Some(b)) => view.stubs.push(Stub { id: k, node: b, port: l.input.clone(), input: true, other: leaf(l.from, &l.out), ty: l.ty, value: l.value.clone(), home: h, readonly: ro }),
+                        (Some(a), None) => view.stubs.push(Stub { id: k, node: a, port: l.out.clone(), input: false, other: leaf(l.to, &l.input), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro }),
+                        (None, Some(b)) => view.stubs.push(Stub { id: k, node: b, port: l.input.clone(), input: true, other: leaf(l.from, &l.out), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro }),
                         (None, None) => {}
                     }
                 }
@@ -371,12 +375,23 @@ impl Played {
                     // a node's insides are the engine's (a module's: its Rust): nothing here is edited
                     let ro = Some("module");
                     if l.from == i {
-                        view.stubs.push(Stub { id: k, node: 0, port: l.out.clone(), input: false, other: other(l.to, &l.input), ty: l.ty, value: l.value.clone(), home: h, readonly: ro });
+                        view.stubs.push(Stub { id: k, node: 0, port: l.out.clone(), input: false, other: other(l.to, &l.input), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro });
                     } else if l.to == i {
-                        view.stubs.push(Stub { id: k, node: 0, port: l.input.clone(), input: true, other: other(l.from, &l.out), ty: l.ty, value: l.value.clone(), home: h, readonly: ro });
+                        view.stubs.push(Stub { id: k, node: 0, port: l.input.clone(), input: true, other: other(l.from, &l.out), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro });
                     }
                 }
             }
+        }
+        let bus_label = match &level {
+            Level::Rig => "rig",
+            Level::Track(track) => track,
+            Level::Node(id) => w.nodes.iter().find(|node| &node.id == id)
+                .map(|node| node.track.as_str()).filter(|track| !track.is_empty()).unwrap_or("rig"),
+        };
+        for stub in view.stubs.iter_mut().filter(|stub| stub.ty == "audio") {
+            stub.bus = w.links[stub.id].channels.map(|channels| protocol::spore_network::StubBus {
+                label: bus_label.into(), channels: u64::from(channels),
+            });
         }
         Ok(view)
     }
@@ -445,13 +460,22 @@ impl Played {
             .enumerate()
             .map(|(k, l)| {
                 let (f, t) = (&g.nodes[l.from.0], &g.nodes[l.to.0]);
-                let out = f.kind.outputs()[l.from.1].name;
+                let output = &f.kind.outputs()[l.from.1];
+                let out = output.name;
+                let channels = if l.ty == PortType::Audio {
+                    match output.channels {
+                        Some(deck_catalog::Channels::Count(n)) => Some(n),
+                        None => Some(2), // ABI v1 uses a stereo pair.
+                        Some(deck_catalog::Channels::Any(_)) => None,
+                    }
+                } else { None };
                 WireLink {
                     from: l.from.0,
                     out: out.to_string(),
                     to: l.to.0,
                     input: t.kind.inputs()[l.to.1].name.to_string(),
                     ty: port_type(l.ty),
+                    channels,
                     scale: l.scale,
                     offset: l.offset,
                     value: format!("{}.{out}", f.id),
