@@ -37,3 +37,21 @@ fn venue_supplies_the_device_for_scene_and_venue_mappings() {
         1.0, 0.5, &[(1, 255), (12, 128)],
     );
 }
+
+#[test]
+fn venue_overrides_a_rest_channel_while_the_scene_still_flashes() {
+    check_frame(
+        "dmx='auto'\nfixture=[{id='s',profile='strobe',address=1}]\nstrobe=[{fixture='s',trigger='level.out',duration=250}]",
+        "map=[{from='rate.out',to=[{dmx=2}]}]",
+        1.0, 0.5, &[(1, 255), (2, 128)],
+    );
+}
+
+#[test]
+fn venue_overrides_either_byte_without_requantizing_the_other() {
+    check_frame(
+        "dmx='auto'\nmap=[{from='level.out',to=[{dmx=3,bits=16},{dmx=5,bits=16}]}]",
+        "map=[{from='rate.out',to=[{dmx=4},{dmx=5}]}]",
+        510.0 / 65535.0, 0.5, &[(3, 1), (4, 128), (5, 128), (6, 254)],
+    );
+}

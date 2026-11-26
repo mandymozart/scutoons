@@ -12,7 +12,7 @@
 
 use std::collections::HashMap;
 
-use crate::config::{Input, MidiKind, MidiPort, Plan, StrobePlan, Wire};
+use crate::config::{DmxByte, Input, MidiKind, MidiPort, Plan, StrobePlan, Wire};
 use crate::shape::{self, Smooth};
 use crate::strobe::{Clock, Strobe};
 
@@ -121,7 +121,9 @@ impl Engine {
         let Some(f) = &mut self.fade else { return };
         let start = *f.start.get_or_insert(at);
         let k = if f.secs <= 0.0 { 1.0 } else { ((at - start) / f.secs).clamp(0.0, 1.0) as f32 };
-        let mine = |ch: u16| self.plan.targets.iter().any(|t| matches!(t.wire, Wire::Dmx { ch: c, fine } if c == ch || fine == Some(ch))) || self.plan.strobes.iter().any(|s| s.flash == ch || s.rest.iter().any(|r| r.0 == ch));
+        let mine = |ch: u16| self.plan.targets.iter().any(|t| t.wire.dmx_channels().any(|c| c == ch))
+            || self.plan.strobes.iter().any(|s| s.flash == ch)
+            || self.plan.rest.iter().any(|r| r.0 == ch);
         let orphans: Vec<(u16, f32)> = f.from.iter().filter(|(&ch, _)| !mine(ch)).map(|(&ch, &a)| (ch, a)).collect();
         for (ch, a) in orphans {
             let v = shape::to_8bit(a * (1.0 - k));
@@ -148,11 +150,11 @@ impl Engine {
         if !self.rested {
             // the strobes' other channels to rest, the flash channels dark
             self.rested = true;
+            for &(ch, value) in &self.plan.rest {
+                out.push(Timed { at: now, out: Out::Dmx { ch, value, now: false } });
+                self.levels.insert(ch, f32::from(value) / 255.0);
+            }
             for s in &self.plan.strobes {
-                for &(ch, value) in &s.rest {
-                    out.push(Timed { at: now, out: Out::Dmx { ch, value, now: false } });
-                    self.levels.insert(ch, f32::from(value) / 255.0);
-                }
                 out.push(Timed { at: now, out: Out::Dmx { ch: s.flash, value: 0, now: false } });
                 self.levels.insert(s.flash, 0.0);
             }
@@ -216,21 +218,26 @@ impl Engine {
                 x *= t.gain_floor + (1.0 - t.gain_floor) * g;
             }
             let wire = t.wire;
-            let mut y = self.smooth[k].step(x, FRAME_S as f32);
-            if let Wire::Dmx { ch, .. } = wire {
-                y = self.faded(ch, y, at);
-            }
+            let y = self.smooth[k].step(x, FRAME_S as f32);
             let prev = self.sent[k];
             match wire {
-                Wire::Dmx { ch, fine: None } => {
-                    let v = shape::to_8bit(y);
+                Wire::Dmx { ch, fine: None } | Wire::Dmx16Byte { ch, .. } => {
+                    let level = match wire {
+                        Wire::Dmx16Byte { byte, .. } => {
+                            let (coarse, fine) = shape::split_16bit(y);
+                            f32::from(match byte { DmxByte::Coarse => coarse, DmxByte::Fine => fine }) / 255.0
+                        }
+                        _ => y,
+                    };
+                    let v = shape::to_8bit(self.faded(ch, level, at));
                     if prev != Some(u16::from(v)) {
                         out.push(Timed { at, out: Out::Dmx { ch, value: v, now: false } });
                         self.sent[k] = Some(u16::from(v));
                     }
                 }
                 Wire::Dmx { ch, fine: Some(fine) } => {
-                    let (c, f) = shape::split_16bit(y);
+                    let (c, f) = shape::split_16bit(self.faded(ch, y, at));
+                    self.levels.insert(fine, f32::from(f) / 255.0);
                     let v = u16::from(c) << 8 | u16::from(f);
                     if prev != Some(v) {
                         if prev.map(|p| (p >> 8) as u8) != Some(c) {

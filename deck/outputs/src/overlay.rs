@@ -1,4 +1,4 @@
-use crate::config::{parse, parse_with_dmx, Loader, Plan, Wire};
+use crate::config::{parse, parse_with_dmx, DmxByte, Loader, Plan, Wire};
 
 /// Parse the two namespaces separately so a venue fixture can have the same
 /// name as a scene fixture. Overlay their resolved physical DMX channels.
@@ -52,31 +52,26 @@ pub fn scene_plan(
         }
     };
 
-    let channels = |wire| match wire {
-        Wire::Dmx { ch, fine } => [Some(ch), fine],
-        Wire::Midi { .. } => [None, None],
-    };
-    let venue_channels: std::collections::HashSet<_> = patch
-        .targets
-        .iter()
-        .flat_map(|target| channels(target.wire).into_iter().flatten())
-        .chain(patch.strobes.iter().flat_map(|strobe| {
-            std::iter::once(strobe.flash).chain(strobe.rest.iter().map(|&(channel, _)| channel))
-        }))
+    let venue_channels: std::collections::HashSet<_> = patch.targets.iter()
+        .flat_map(|target| target.wire.dmx_channels())
+        .chain(patch.strobes.iter().map(|strobe| strobe.flash))
+        .chain(patch.rest.iter().map(|&(ch, _)| ch))
         .collect();
-    plan.targets.retain(|target| {
-        !channels(target.wire)
-            .into_iter()
-            .flatten()
-            .any(|channel| venue_channels.contains(&channel))
+    plan.targets.retain_mut(|target| {
+        if let Wire::Dmx { ch, fine: Some(fine) } = target.wire {
+            target.wire = match (venue_channels.contains(&ch), venue_channels.contains(&fine)) {
+                (true, true) => return false,
+                (false, true) => Wire::Dmx16Byte { ch, byte: DmxByte::Coarse },
+                (true, false) => Wire::Dmx16Byte { ch: fine, byte: DmxByte::Fine },
+                (false, false) => target.wire,
+            };
+            return true;
+        }
+        !target.wire.dmx_channels().any(|ch| venue_channels.contains(&ch))
     });
-    plan.strobes.retain(|strobe| {
-        !venue_channels.contains(&strobe.flash)
-            && !strobe
-                .rest
-                .iter()
-                .any(|(channel, _)| venue_channels.contains(channel))
-    });
+    plan.strobes.retain(|strobe| !venue_channels.contains(&strobe.flash));
+    plan.rest.retain(|(ch, _)| !venue_channels.contains(ch));
+    plan.rest.extend(patch.rest);
 
     let offset = plan.paths.len();
     for target in &mut patch.targets {
@@ -114,6 +109,17 @@ pub fn scene_plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overriding_the_flash_keeps_the_other_channels_at_rest() {
+        let scene = "dmx='auto'\nfixture=[{id='s',profile='lamp.toml',address=1}]\nstrobe=[{fixture='s',trigger='level.out'}]".parse().unwrap();
+        let venue = "map=[{from='level.out',to=[{dmx=1}]}]".parse().unwrap();
+        let profile = |_: &str| Ok("name='lamp'\nchannels={lamp=1,speed=2}\nstrobe={flash='lamp',rest={speed=37}}".into());
+        let (plan, note) = scene_plan(Some((&scene, &profile)), Some((&venue, &|_| unreachable!())), &["level.out".into()]).unwrap();
+        assert_eq!(note, None);
+        assert!(plan.strobes.is_empty());
+        assert_eq!(plan.rest, [(2, 37)]);
+    }
 
     #[test]
     fn venue_wins_by_physical_channel() {

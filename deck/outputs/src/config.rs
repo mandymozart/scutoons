@@ -65,6 +65,21 @@ pub enum Wire {
     Midi { port: MidiPort, channel: u8, kind: MidiKind },
     /// absolute channels of the universe (1-based); `fine` for 16 bit
     Dmx { ch: u16, fine: Option<u16> },
+    /// The byte still owned by this target after a partial venue override.
+    Dmx16Byte { ch: u16, byte: DmxByte },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DmxByte { Coarse, Fine }
+
+impl Wire {
+    pub(crate) fn dmx_channels(self) -> impl Iterator<Item = u16> {
+        match self {
+            Self::Dmx { ch, fine } => [Some(ch), fine],
+            Self::Dmx16Byte { ch, .. } => [Some(ch), None],
+            Self::Midi { .. } => [None, None],
+        }.into_iter().flatten()
+    }
 }
 
 /// One target of a parameter.
@@ -95,8 +110,6 @@ pub struct StrobePlan {
     /// the absolute flash channel
     pub flash: u16,
     pub level: u8,
-    /// the other channels' resting values (absolute channel, value)
-    pub rest: Vec<(u16, u8)>,
     pub rate: Rate,
     pub rate_in: Option<Input>,
     pub level_in: Option<Input>,
@@ -114,6 +127,8 @@ pub struct Plan {
     pub paths: Vec<String>,
     pub targets: Vec<Target>,
     pub strobes: Vec<StrobePlan>,
+    /// Fixed strobe channels can remain active even when another mapping owns the flash.
+    pub rest: Vec<(u16, u8)>,
     /// s
     pub lead: f64,
     /// the USB-DMX widget: None = no DMX out, Some("") = the first widget found
@@ -124,7 +139,7 @@ pub struct Plan {
 
 impl Plan {
     pub fn is_empty(&self) -> bool {
-        self.targets.is_empty() && self.strobes.is_empty()
+        self.targets.is_empty() && self.strobes.is_empty() && self.rest.is_empty()
     }
 
     pub fn uses_conductor(&self) -> bool {
@@ -390,11 +405,11 @@ pub(crate) fn parse_with_dmx(table: &toml::Table, known: Option<&[String]>, load
         if let Some(other) = flash_channels.insert(flash, s.fixture.clone()) {
             errors.push(format!("{at}: DMX channel {flash} already flashes for '{other}'"));
         }
+        plan.rest.extend(spec.rest.iter().map(|(c, v)| (abs(c), *v)));
         plan.strobes.push(StrobePlan {
             fixture: s.fixture.clone(),
             flash,
             level: spec.level,
-            rest: spec.rest.iter().map(|(c, v)| (abs(c), *v)).collect(),
             rate: Rate { neutral, mode, max_hz },
             rate_in,
             level_in,
@@ -443,11 +458,9 @@ pub(crate) fn parse_with_dmx(table: &toml::Table, known: Option<&[String]>, load
     // two targets writing one DMX channel fight every frame
     let mut written: BTreeMap<u16, usize> = BTreeMap::new();
     for (k, t) in plan.targets.iter().enumerate() {
-        if let Wire::Dmx { ch, fine } = t.wire {
-            for c in [Some(ch), fine].into_iter().flatten() {
-                if let Some(first) = written.insert(c, k) {
-                    errors.push(format!("outputs.map: DMX channel {c} is written by '{}' and '{}'", plan.paths[plan.targets[first].source], plan.paths[t.source]));
-                }
+        for c in t.wire.dmx_channels() {
+            if let Some(first) = written.insert(c, k) {
+                errors.push(format!("outputs.map: DMX channel {c} is written by '{}' and '{}'", plan.paths[plan.targets[first].source], plan.paths[t.source]));
             }
         }
     }
@@ -685,7 +698,7 @@ to = [
         assert_eq!(plan.targets[6].wire, Wire::Dmx { ch: 100, fine: Some(101) });
         assert!(plan.uses_conductor());
         let s = &plan.strobes[0];
-        assert_eq!((s.flash, s.level, s.rest.clone()), (10, 255, vec![(12, 0), (11, 0)]));
+        assert_eq!((s.flash, s.level, plan.rest.clone()), (10, 255, vec![(12, 0), (11, 0)]));
         assert_eq!(strobe::DIVISIONS[s.rate.neutral].name, "1/8");
         assert_eq!(s.rate.max_hz, None, "no cap unless asked");
         assert_eq!(s.rate_in.as_ref().unwrap().shape.input, (0.0, 2.0));
