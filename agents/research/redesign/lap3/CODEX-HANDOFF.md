@@ -19,7 +19,7 @@
 |---|---|---|
 | K · the contract | #930 #931 #959 #932 | a spore's Interface and its faces in the weave schema; an audio stub names its bus, not an address; their problems, once, in Rust |
 | W · the widget, levels | #933 #934 #935 #936 #937 #938 | keeps levels, enter, stubs; the path; entering; the Interface as border cards with the far end's address; hidden ports |
-| C · the node face | #939 #940 #941 | controls on a card, their gestures, the kit page's sample |
+| C · the spore face | #939 #940 #941 | controls on a card, their gestures, the kit page's sample |
 | H · the browser's hand, the creator | #942 #943 #944 #945 | the new gestures across wasm; a lifted cable drawn and dropped; the scope takes enter, level and ops; the story weave can be entered |
 | F · Flow is Spores | #946 #947 #948 | Flow and Generate show the Spores view; the Flow renderer and its two packages go |
 | R · the rig | #949 #950 | a rig's wiring as a weave, read only; an instrument's Interface from `expose` |
@@ -33,9 +33,9 @@
 Never push, never merge, no deploy, no production or staging writes · commits end `Refs #N`, no AI attribution · generated files only through `npm run generate` · `shared/xr-engine/osct/` is never edited · deck logic stays in Rust, no TS twin · `npm run check` and `npm run deck:ci` before the lap is called done · the creator only on a stack of its own, as `agent@scutoons.test`.
 
 ## What lap 1 leaves alone – decided or still open
-- Rewiring a rig stays native-only (decisions/deck.md 2026-11-22); the rig's weave is read only here.
+- Rewiring: lap 1 builds none – the rig's weave is read only here. The rule behind it changed on 2026-11-26 (both apps weave; SPORES-FACES.md "Who weaves where"), so lap 2 weaves a rig in the creator too; lap 1 only must not close that door (the scope's `apply(op)` of #944 is the door).
 - XR's rules are not edited; nothing under `osct/` changes. XR's own lap (the XR session's plan, X1–X6) is not part of this.
-- No face is stored: a face comes from the scope's projector. Open with the owner (draft F1, F2): a face per spore or per module; who may change an Interface.
+- No face is stored: a face comes from the scope's projector. Open with the owner (draft F1): a face per spore or per module. Decided 2026-11-26: both apps weave; the XR editor rewires the Inspector face; the body is the deck editor's alone.
 - A bare 3D model dropped into a scene stays refused (draft F4's card).
 - The owner has not seen F1–F4 when this was written. If he changes the model, the tickets it touches are rewritten before Codex starts.
 

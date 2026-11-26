@@ -52,7 +52,7 @@ M3 and P3's second card had no recommendation – the "1" is read as their first
 ## Round 3 – one wiring, spores with faces (2026-11-26; NOTES.md notes 36, 37, 40; SPORES-FACES.md)
 | Id | Screen | From | Asks |
 |---|---|---|---|
-| F1 | A module's three faces: the Interface as a table, the node face (a card with a control), the Inspector face, the body face (a dial, a port, a pore) | 36 | a face per spore or per module |
+| F1 | A module's three faces: the Interface as a table, the spore face (a card with a control), the Inspector face, the body (a dial, a port, a pore) | 36 | a face per spore or per module |
 | F2 | Inside a module: the Interface as two cards at the level's borders, the address of each far end under its item, a knob that fans out inside | 36, 40; replaces P1b's edge ports | who may change an Interface |
 | F3 | XR in the same Spores view: a target as a spore, OSCT's sound modules, a pore on the model, a far end to a show's row | 36; the XR session's X5 | when XR joins |
 | F4 | The deck's Scene: a drop from the Library makes its slot, layer or video node; a module on a member or the scene | 35, 37 | a bare 3D model dropped into a scene |

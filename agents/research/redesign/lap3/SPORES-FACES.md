@@ -13,9 +13,9 @@
 | **Module** | a unit of logic (a sampler, an LFO, a follower) | seven built-in types, one table (`shared/types/sound.ts`) |
 | **Interface** | what a module offers: items with a name, a signal (control · audio · event), a direction, a range and default, and how many wires it accepts | yes – but only from the built-in table, never stored |
 | **Inside** | what is wired within a module made of modules; entered as one more level, the Interface standing as two cards at the level's borders | drawn and in the prototype; not in code |
-| **Node face** | the module's card on the canvas, with its own choice of the Interface's items as ports and controls | plain cards with every port, no controls |
+| **Node face** (in SCUTOONS: the **spore face**) | the module's card on the canvas, with its own choice of the Interface's items as ports and controls | plain cards with every port, no controls |
 | **Inspector face** | its section in the Inspector | rows of numbers for every item |
-| **Body face** | what is on the 3D model; a port there is a **pore** | pores as press zones (a pore wins over the node's tap); no controls, not placeable in the editor |
+| **Body face** (in SCUTOONS: the **body**) | what is on the 3D model; a port there is a **pore** | pores as press zones (a pore wins over the node's tap); no controls, not placeable in the editor |
 | Port and control | two switches per item and face: where a wire plugs in · where a hand sets the value | drawn |
 | A link | `{from: {at, item}, to: {at, item}, depth}` – inside one experience | yes |
 | Create face from selection, macros, the mapping tool | | drawn only |
@@ -28,24 +28,36 @@ The prototype (`agents/design/claw-faces/`) shows all four views of one network 
 | Module | module → instrument → rig, layers of one mechanism (law.md) | none |
 | Interface | three partial ones: an instrument's `expose` (path, label, range – `deck/space/src/rig/instrument.rs`), a module's registered ports with ranges and defaults (`modreg.rs` `ModuleDef`), and `RigFace` / `Addressable` – "what a rig lists to the editor" (`rig/face.rs`) | one named thing with items for inlets, outlets and events; "how many wires" (the engine has the rule: a control inlet one, audio and events many) |
 | Inside | decided 2026-11-09: "an instrument is entered, like a lower level of a tree … from outside only the outlets"; the core has the levels (`rig/wiring.rs` `wire_view`: Rig · Track · Node) and the contract has them (`Weave.levels`, `Spore.enter`, `stubs`) | the widget drops all three when it draws (`deck/spores/src/weave.rs`) |
-| Node face | a spore's card: pins with a read-only value | controls on the card; the choice of items (the contract's `Port.hidden` exists and is dropped) |
+| Spore face | a spore's card: pins with a read-only value | controls on the card; the choice of items (the contract's `Port.hidden` exists and is dropped) |
 | Inspector face | the deck's Inspector with a track's knobs | the choice and order of items |
-| Body face, pore | the Rigging workspace wires **on the being in 3D** already (ports on the model, cables as hoses – `deck/editor/src/wires.rs`); the contract knows a pore (`Matter::Organic`); a rig has a `Body` and `Attached` parts | placing a pore by a click; controls on the body |
+| Body, pore | the Rigging workspace wires **on the being in 3D** already (ports on the model, cables as hoses – `deck/editor/src/wires.rs`); the contract knows a pore (`Matter::Organic`); a rig has a `Body` and `Attached` parts | placing a pore by a click; controls on the body |
 | A link's end | an **address** – `/deck:left/scene:nave/character:catpope/analog:synth.volume` (one parser, `deck/space/src/rig/address.rs`); a far end is a world node | none – this is where SCUTOONS reaches further: OSCT's `{at, item}` is the relative address |
 | Where a module lives | a holder's Modules slot, a scene's `modules`, a rig placed in a scene | dragging one in (below) |
 
 So the model is not new to SCUTOONS – it names what the deck has in three places and adds two things the deck lacks: **faces as a choice of the Interface**, and **the Inside shown with the Interface at its borders**.
 
 ## The model in SCUTOONS
+**One module, three faces: the spore face, the Inspector face, the body – and the body has pores** (owner, 2026-11-26). OSCT says node face and body face; SCUTOONS says spore face and body. What connects on a body is a pore.
 1. **One widget draws every wiring**: the deck's Spores widget (`deck/spores`), native in the deck and through wasm in the creator. Flow, the Generate stub, the Sound design's Nodes tab and OSCT's own Logic canvas (never shown in SCUTOONS) are not drawn any more.
 2. **One contract, a projector and ops per scope** (as `spore_network` says today): each scope turns its own documents into a weave and takes edits back as ops – story (the creator), XR (OSCT's logic package), rig and show (the Rust core). The widget never knows a document.
 3. **A spore has an Interface.** The weave carries it: items with id, label, signal, direction, range, default, unit and `accepts`. For a rig it is read from `expose` and the module's ports; for XR from OSCT's module table; for a story spore it is its ports.
-4. **Three faces, each a choice of the Interface.** A face entry = an item, whether it has a port, and a control from one fixed set (scrub · pills · toggle · button · knob, and displays: wave · scope · level · steps), plus its place (a slot on the card · section and order in the Inspector · an anchor on the model). The node face and the Inspector face are the editor's; the body face is content.
+4. **Three faces, each a choice of the Interface.** A face entry = an item, whether it has a port, and a control from one fixed set (scrub · pills · toggle · button · knob, and displays: wave · scope · level · steps), plus its place (a slot on the card · section and order in the Inspector · an anchor on the model). The spore face and the Inspector face are the editor's; the body is content.
 5. **The Inside is one more level.** Entering a spore (double press, Enter) shows what is wired in it; its Interface stands at the level's borders – inlets left, outlets right. A cable that leaves the level ends there, named by the address of its other end. This is P1b's edge port: one thing, not two.
 6. **Every end of an event or a control wire is an address** (audio is different – see "Audio goes up, not across"). A wire is stored in the listener's own document as today; what a border port shows is the far end's address, shortened to what differs from here. A far end (another scene, deck, toon) is dashed.
-7. **Port and pore.** A port connects to something cybernetic, a pore to something organic (decided 2026-11-22); on a body both sit on the model, the pore where a reader or a performer touches.
+7. **The body has pores.** On the spore face and in the Inspector an item connects through a port; on the body it connects through a pore – for a cable and for a hand alike (owner, 2026-11-26: "the body has pores"; before it, 2026-11-22: a pore where it connects to organic matter).
 8. **XR is a scope like the others.** Its levels are the experience, a scene, a target's node – entered the same way; a found target is a spore's outlet; its sound modules (when the engine copy reaches OSCT's sound) are spores with the same Interface. Nothing of XR's rules moves into Rust: the projector stays OSCT's logic package.
 9. **Module gets no workspace.** A module is made and wired where it is used: dropped from the Library onto a holder, a camera or the stage, entered in Spores.
+
+## Who weaves where (decided 2026-11-26)
+*"Creator and deck editor render the same spore weave, so both can weave. And the XR editor has an Inspector where the Inspector face can be rewired too. But I would not let the XR editor wire the body. Body wiring is for now the deck editor’s responsibility, since it is our long-term editing goal."*
+| | Deck editor | Creator | XR editor (in the creator) |
+|---|---|---|---|
+| The weave: cables, a spore's inside, its Interface | weaves | weaves – the same widget, the same ops into the core | weaves XR's rules (lap 2) |
+| The spore face | sets | sets | sets |
+| The Inspector face | sets | sets | **rewired in the XR editor's Inspector** |
+| The body – ports, pores and controls on the 3D model | **here only**, for now | – | – (a pore made in the deck or brought by the model is played, not placed) |
+
+This replaces "rig rewiring stays native only" (2026-11-22) and the reading "an instrument's knobs are set only in the deck" (P3). What stays the deck's alone is the body.
 
 ## Audio goes up, not across
 The owner, on F2: *"Far end for audio behaves not like the addresses. There needs to be some audio concept too."*
@@ -76,7 +88,7 @@ Proposed, and drawn on F4: **a drop makes what it needs.** A character or an ite
 - The deck's Scene: a drop makes its slot, layer or video node.
 - **Proof:** one weave fixture with two levels, border ports and a knob renders the same native and in wasm; in the local creator Flow opens Spores, a chapter is entered and left by the path; in the deck a character dropped on an empty stage stands there.
 
-**Lap 2 – faces nailed in, editing.** Rewiring a rig in the Spores view; XR's rules edited in it (ops into OSCT's logic package); the Inspector face's choice and order; "Create face from selection"; pores placed by a click on the model; the mapping of MIDI and DMX on the hardware layer (P3).
+**Lap 2 – faces nailed in, editing.** Weaving a rig in the Spores view **in both apps** (the core's ops through wasm in the creator); XR's rules edited in it (ops into OSCT's logic package) and the Inspector face rewired in the XR editor's Inspector; the Inspector face's choice and order; "Create face from selection"; **in the deck editor only:** the body – pores placed by a click on the model, controls on the body; the mapping of MIDI and DMX on the hardware layer (P3).
 
 **Lap 3 – roll-out.** XR's engine copy at OSCT's sound; sound modules in XR; the reader.
 
@@ -88,5 +100,5 @@ Proposed, and drawn on F4: **a drop makes what it needs.** A character or an ite
 ## Open
 0. Audio between decks as a stream – not planned; today only events and levels cross. Say if it should be researched.
 1. What a bare 3D model dropped into a scene becomes.
-2. Whether the Inspector face is stored per spore (as OSCT plans, a derivative of the module's default) or only per module.
+2. (who may change an Interface: answered 2026-11-26 – both apps weave.) Whether the Inspector face is stored per spore (as OSCT plans, a derivative of the module's default) or only per module.
 3. Whether a story spore (a chapter, a choice) gets controls at all, or only ports.
