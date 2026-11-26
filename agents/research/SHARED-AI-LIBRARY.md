@@ -1,4 +1,4 @@
-Status 2026-11-26: concept draft for the owner, round 1 (#924) – nothing decided, nothing built; §8 holds the questions. Run by the feature plan and integration cycle (`.agents/skills/feature-plan-and-integration/SKILL.md`): this is its plan phase.
+Status 2026-11-26: concept, round 1 (#924) – handed to Codex for lap 1 on the owner's word the same day: the server and MCP part only (#925–#928), with the recommendations of questions 2, 7, 8 assumed (the owner to confirm); question 3 answered; the UI rounds wait for the answers and designs; nothing built yet. §8 holds the questions. Run by the feature plan and integration cycle (`.agents/skills/feature-plan-and-integration/SKILL.md`): this is its plan phase.
 
 # The shared AI library – skills, prompts, spore generators, models and decisions as versioned Library things
 
@@ -100,7 +100,7 @@ Each is an id-keyed, platform-wide, creator-only document (`<kind>:<id>`), as `c
 - **Ours go into `metadata`:** the address, the version, the output kinds it suits. The body stays plain markdown – no tool's own
   extensions.
 - **Import / export is the folder** (a zip): a skill made elsewhere drops into the Library; ours leaves as a valid folder.
-- **A driver renders it for its tool:** a text LLM gets name + description first and the text when used; an image or video tool gets
+- **Every LLM and API gets a driver** (owner 2026-11-26), as the image and video tools have. **A driver renders a skill for its tool:** a text LLM gets name + description first and the text when used; an image or video tool gets
   it compiled into the prompt it sends; the "by hand" driver shows it as the instruction to follow (the manual node of 2026-11-20).
 - **The member's own AI reads them through the MCP** (RULES G2): skills as MCP resources and prompts, served from the Library in place
   of the code in `tools/mcp/src/prompts.ts`. The MCP is an open protocol, so "any LLM" needs no second door – but the 2026-10-09
@@ -124,7 +124,7 @@ Each is an id-keyed, platform-wide, creator-only document (`<kind>:<id>`), as `c
 1. **"also how we can handle." – handle what?** The line was cut off.
 2. **Stored decisions – whose, about what?** Creative decisions about the content (a look, a style, what a character never does),
    or also how a skill should be used? → Recommended: a `decision` kind as in §2, about content and skills alike.
-3. **Any LLM through the MCP:** widen the 2026-10-09 "Claude only" decision to any MCP client? → Yes; nothing in-app changes (G2 holds).
+3. **Answered 2026-11-26: LLMs and APIs get drivers** (owner: *"llm and apis get adapters to (or drivers) not sure what we called it"*) – the word is driver (2026-11-21: what runs a spore); a driver's code toward one API is its adapter. So "any LLM" is a driver per LLM or API beside the image and video ones, not only the member's AI through the MCP. Asked as: widen the MCP beyond Claude? – still open as its own point, not needed for this.
 4. **Names:** spore generator = "generator", provider adapter = "driver"? → Yes.
 5. **Who publishes a skill?** → Every creator, as with moods (§5 a); the review rule per kind later.
 6. **Do decks run LLM or agent spores live in a show**, or is all of this creator-side? → Creator-side for now; a deck gets results, not skills.
