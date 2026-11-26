@@ -1,4 +1,4 @@
-<!-- status: decided 2026-11-26 (the own format, the four recommendations in "Open") – nothing built; laps R1–R4 on their own epic #976 after #929. Lap 3 notes 57–61. -->
+<!-- status: decided 2026-11-26 (the own format, the four recommendations in "Open"). R1 passed plan review in round 2 and tickets #977, #978 and #979 are filed. Implementation waits for the owner's #929 integration into main and a new XR epic branch. Lap 3 notes 57–61. -->
 # XR in SCUTOONS' own universe – what it takes to stop keeping OSCT's format
 
 ## The owner's words (2026-11-26)
@@ -87,7 +87,11 @@ So "a face per spore, the default is the Interface" is what OSCT stores (a patch
 
 ## R1 plan
 
-**Review draft for #976.** Build on one new #976 epic branch cut from `main` after #929 is merged. This section is the plan review input. The ticket labels below are local to the plan. File the tickets after the plan passes review.
+**R1 passed plan review in round 2 at `947e2c425`.** All three tickets wait for the owner to integrate #929 into `main` and for a new #976 epic branch cut from the resulting `main`. [Round 2 review](https://github.com/mandymozart/scutoons/issues/976#issuecomment-7203756654)
+
+The build order is [R1-A #977](https://github.com/mandymozart/scutoons/issues/977) → [R1-B #978](https://github.com/mandymozart/scutoons/issues/978) → [R1-D #979](https://github.com/mandymozart/scutoons/issues/979).
+
+Review note 6 is in R1-A and R1-D. R1-A records a playable local experience with two scenes, an observable rule and audible output. R1-D repeats the host comparison on that same content. The face vector provides the separate authored-face proof.
 
 ### Model and scope
 
@@ -105,7 +109,7 @@ R1 leaves catalog storage, published content, the import, rule semantics, and ex
 - Both hosts call `shared/xr-engine/src/load.ts`. Current `osct/engine/src/content/game-config.ts` reads the JSON, checks schema compatibility, prepares readable content with `skipUnknownFeatures`, calls `assertGameConfiguration` from `osct/shared/guards/game-config.ts`, and applies the checked value. Refused inputs clear the previous configuration and return structured errors. Preserve schema-major refusal, unknown-feature handling, asset URL resolution, switches for target and component handling, and the order of validation relative to state and plugin loading. Check the actual diagnostics from fixtures before changing ownership.
 - `shared/xr-engine/src/network.ts` and `tree.ts` depend on the moved implementation. `shared/content/src/xr.ts`, `server/schema/content/catalog.schema.json` and `server/src/Domain/Catalog/CatalogValidator.php` describe or validate catalog storage. `tools/mcp/src/xr.ts` and `xr-import.ts` handle the current incoming format. Their contracts stay in use through R1.
 
-### Ticket drafts in build order
+### Tickets in build order
 
 Each ticket is about an hour. If its stop condition holds, record the failing path and fixture on #976 and leave dependent work pending.
 
