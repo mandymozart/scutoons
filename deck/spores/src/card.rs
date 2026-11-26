@@ -9,6 +9,13 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::colour::{self, Rgb};
 use deck_kit::editor::controls::{self, Rect};
 use deck_kit::editor::icons;
+use protocol::spore_network::{Control, Direction as Side, InterfaceItem};
+
+pub struct FaceRow<'a> {
+    pub item: &'a InterfaceItem,
+    pub control: Option<Control>,
+    pub pin: Option<(Side, usize)>,
+}
 
 /// how strong the kind's colour is: in the border, the head's tint, the line under the head
 const BORDER: f32 = 0.55;
@@ -28,11 +35,12 @@ pub struct Card<'a> {
     pub tint: Option<Rgb>,
     pub enterable: bool,
     pub has_footer: bool,
+    pub face: &'a [FaceRow<'a>],
 }
 
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
 /// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
-pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enterable, has_footer }: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
+pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enterable, has_footer, face }: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
     let z = cam.view.zoom;
     let body = cam.rect(p.rect);
     let (o, w, h) = ((body.x, body.y), body.w, body.h);
@@ -61,7 +69,10 @@ pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enter
     let fold = head_line(d, t, n, (o, w, head), kind, z, enterable);
     let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
     preview(d, t, n, (o, w, h - footer), z, v);
-    pins(d, t, n, p, cam, w);
+    pins(d, t, n, p, cam, w, face);
+    if !n.collapsed && !face.is_empty() {
+        face_rows(d, t, n, body, cam, face);
+    }
     if let Some(a) = v.flashing(&n.id) {
         flash(d, t, (o, w, h), radius, kind, a);
     }
@@ -186,8 +197,50 @@ fn preview(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, h): ((f32, f32), f32, 
     }
 }
 
+pub fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>]) {
+    let rem = cam.unit * cam.view.zoom;
+    let font = t.size.small * cam.view.zoom;
+    let pad = t.size.pad * cam.view.zoom;
+    let h = 1.5 * rem;
+    for (i, row) in rows.iter().enumerate() {
+        let pin = row.pin.and_then(|(side, i)| match side {
+            Side::In => node.ins.get(i),
+            Side::Out => node.outs.get(i),
+        });
+        let value = pin.and_then(|p| p.value.as_deref()?.parse::<f64>().ok())
+            .or(row.item.default).unwrap_or(0.0);
+        let (min, max) = (row.item.min.unwrap_or(0.0), row.item.max.unwrap_or(1.0));
+        let fraction = if max > min { ((value - min) / (max - min)).clamp(0.0, 1.0) as f32 } else { 0.0 };
+        let y = body.y + 2.0 * rem + (i as f32 + 0.2) * h;
+        let control = Rect { x: body.x + body.w - 3.0 * rem, y, w: 2.0 * rem, h };
+        let hide_label = matches!(row.control, Some(Control::Button));
+        if !hide_label {
+            let cap = if row.control.is_some() { body.w - 4.0 * rem } else { body.w - 2.0 * pad };
+            let label = sans_fit(d, &row.item.label, font, cap);
+            let x = if row.item.dir == Side::Out && row.control.is_none() { body.x + body.w - pad - d.sans_width(font, &label) } else { body.x + pad };
+            d.sans(x, y + (h - font * 1.25) * 0.5, font, &label, t.color.text);
+        }
+        let meter = Rect { y: y + h * 0.42, h: h * 0.16, ..control };
+        match row.control {
+            Some(Control::Knob) => controls::inline_knob(d, t, control, fraction, false),
+            Some(Control::Toggle) => { controls::switch(d, t, Rect { y: y + h * 0.2, h: h * 0.6, ..control }, value >= 0.5); }
+            Some(Control::Button) => {
+                controls::pill_tab(d, t, (body.x + pad, y, h), None, &row.item.label, "rest");
+            }
+            Some(Control::Scrub | Control::Pills) => {
+                controls::level_bar(d, t, meter, fraction, t.color.muted);
+                d.text(control.x, y, font, &format!("{value:.2}"), t.color.text);
+            }
+            Some(Control::Level | Control::Wave | Control::Scope | Control::Steps) => {
+                controls::level_bar(d, t, meter, fraction, t.color.signals.of(crate::weave::signal(row.item.signal)));
+            }
+            None => {}
+        }
+    }
+}
+
 /// the pins on the card's edge in their signal's colour; open and near enough, each its label and its value in mono
-fn pins(d: &mut DrawList, t: &Tokens, n: &Node, p: &Placed, cam: &Cam, w: f32) {
+fn pins(d: &mut DrawList, t: &Tokens, n: &Node, p: &Placed, cam: &Cam, w: f32, face: &[FaceRow<'_>]) {
     let z = cam.view.zoom;
     let (small, pad) = (t.size.small * z, t.size.pad * z);
     let r = t.size.rem(0.32) * z;
@@ -196,13 +249,14 @@ fn pins(d: &mut DrawList, t: &Tokens, n: &Node, p: &Placed, cam: &Cam, w: f32) {
     let ink = faded(t.color.text, 0.8);
     for (pins, at, inlet) in [(&n.ins, &p.ins, true), (&n.outs, &p.outs, false)] {
         let mut drawn: Vec<(f32, f32)> = Vec::new();
-        for (pin, q) in pins.iter().zip(at) {
+        for (index, (pin, q)) in pins.iter().zip(at).enumerate() {
             let q = cam.s(*q);
             if !drawn.contains(&q) {
                 d.pin(q, r, (pin.signal.shape(), flow), t.color.signals.of(pin.signal), t.color.control);
                 drawn.push(q);
             }
-            if !labels {
+            let side = if inlet { Side::In } else { Side::Out };
+            if !labels || face.iter().any(|row| row.pin == Some((side, index))) {
                 continue;
             }
             if cam.dir == Direction::Tb {
@@ -298,7 +352,7 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, Card { node: n, placed: &p, tint: None, enterable: false, has_footer: false }, &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, enterable: false, has_footer: false, face: &[] }, &cam, &v);
         d
     }
 

@@ -2,6 +2,7 @@
 //! the canvas in two phases – `lay` (the layout, the framing, what the pointer is on, where spores, ports and threads
 //! are) and `paint` (frames, reveals, threads, cards, notes, values, the box), which returns what can be pressed. A host
 //! draws its own overlays (a wire in the hand, a drop) between `paint` and clearing the clip.
+use crate::card::FaceRow;
 use crate::focus;
 use crate::paint::{self, Cam, Frame};
 use crate::pick;
@@ -133,7 +134,7 @@ pub fn border_pin(border: &Border, i: usize) -> (f32, f32) {
     (x, r.y + border.head_height + (i as f32 + 0.5) * border.row_height)
 }
 
-pub struct Laid {
+pub struct Laid<'a> {
     pub canvas: Rect,
     pub placed: Vec<Placed>,
     pub cam: Cam,
@@ -141,19 +142,57 @@ pub struct Laid {
     pub wires: Vec<(usize, Wire)>,
     pub borders: Vec<Border>,
     pub hidden_counts: Vec<usize>,
+    pub faces: Vec<Vec<FaceRow<'a>>>,
 }
 
 /// The canvas in `canvas` laid out: the graph's layout in the view's direction, framed while it was not zoomed or panned
 /// by hand, the reveals following what the pointer (`cursor`) is on, and the state's record of what is where.
-pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames, &Canvas, Option<&Weave>), cursor: (f32, f32), canvas: Rect) -> Laid {
+pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames, &Canvas, Option<&'a Weave>), cursor: (f32, f32), canvas: Rect) -> Laid<'a> {
     let unit = t.size.rem(1.0);
     let dir = s.direction;
     let metrics = Metrics { preview: if s.motion.previews { 5.0 * unit } else { 0.0 }, ..Metrics::of(unit) };
     let hidden_counts: Vec<_> = g.nodes.iter().map(|node| {
         weave.and_then(|w| w.spores.iter().find(|s| s.id == node.id).map(|s| weave::hidden_count(w, s))).unwrap_or(0)
     }).collect();
-    let footers: Vec<_> = hidden_counts.iter().map(|count| if *count > 0 { 2.0 * unit } else { 0.0 }).collect();
-    let placed = graph::layout_with_extra(g, dir, &metrics, &footers);
+    let faces: Vec<Vec<_>> = g.nodes.iter().map(|node| {
+        let Some((w, spore)) = weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id).map(|spore| (w, spore))) else { return Vec::new() };
+        let Some((face, interface)) = spore.faces.as_ref().zip(spore.interface.as_ref()) else { return Vec::new() };
+        face.spore.iter().filter_map(|entry| {
+            let item = interface.items.iter().find(|item| item.id == entry.item)?;
+            let pin = if entry.port {
+                weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id))
+                    .filter(|port| port.dir == item.dir).position(|port| port.id == item.id).map(|i| (item.dir, i))
+            } else { None };
+            Some(FaceRow { item, control: entry.control, pin })
+        }).collect()
+    }).collect();
+    let footers: Vec<_> = g.nodes.iter().zip(&faces).zip(&hidden_counts).map(|((node, face), count)| {
+        let footer = if *count > 0 { 2.0 * unit } else { 0.0 };
+        let card_rows = face.len();
+        let unmatched = |dir, count| (0..count).filter(|&i| !face.iter().any(|r| r.pin == Some((dir, i)))).count();
+        let additional = if dir == Direction::Lr {
+            let unlisted = unmatched(Side::In, node.ins.len()).max(unmatched(Side::Out, node.outs.len()));
+            (card_rows + unlisted).saturating_sub(node.ins.len().max(node.outs.len()))
+        } else { card_rows };
+        footer + (additional as f32 * metrics.line / unit).ceil() * unit
+    }).collect();
+    let mut placed = graph::layout_with_extra(g, dir, &metrics, &footers);
+    if dir == Direction::Lr {
+        for ((p, face), node) in placed.iter_mut().zip(&faces).zip(&g.nodes) {
+            if node.collapsed || face.is_empty() { continue; }
+            for (side, pins) in [(Side::In, &mut p.ins), (Side::Out, &mut p.outs)] {
+                let mut extra = face.len();
+                for (i, pin) in pins.iter_mut().enumerate() {
+                    let row = face.iter().position(|r| r.pin == Some((side, i))).unwrap_or_else(|| {
+                        let row = extra;
+                        extra += 1;
+                        row
+                    });
+                    pin.1 = p.rect.y + metrics.head + (row as f32 + 0.7) * metrics.line;
+                }
+            }
+        }
+    }
     s.shown = true;
     s.canvas = canvas;
     let bounds = graph::bounds(&placed);
@@ -200,7 +239,7 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames,
     s.blob = Some(s.blob.map_or(world, |b| (b.0 + (world.0 - b.0) * 0.12, b.1 + (world.1 - b.1) * 0.12)));
     let (on, now) = (s.motion.reveal, s.secs);
     paint::follow(&mut s.reveals, hover.filter(|_| on), now);
-    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts }
+    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces }
 }
 
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
@@ -217,8 +256,8 @@ pub struct Lent<'a> {
 /// The canvas painted as `lay` left it: the line under the head, the groups' grounds, the reveals, the threads, the
 /// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
 /// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
-pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
-    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts } = laid;
+pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid<'_>, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
+    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces } = laid;
     let canvas = *canvas;
     let mut hits = vec![(canvas, Hit::Canvas)];
     d.rect(canvas.x, canvas.y, canvas.w, 1.0, t.color.line);
@@ -262,7 +301,7 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
         let enterable = lent.weave.is_some_and(|w| w.spores.iter().any(|spore| spore.id == node.id && spore.enter.is_some()));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
-        let card = crate::card::Card { node, placed: p, tint, enterable, has_footer };
+        let card = crate::card::Card { node, placed: p, tint, enterable, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
         hits.push((r.body, Hit::Node(i)));
         if has_footer {
@@ -310,6 +349,30 @@ mod tests {
     use super::*;
     use crate::input::{Event, Gesture};
     use deck_kit::base::tokens::{BASE, Theme};
+
+    #[test]
+    fn cathedral_face_lays_three_rows_and_leaves_unfaced_cards_alone() {
+        use protocol::spore_network::Control;
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let t = Tokens::new(Theme::Night, BASE);
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let doc = Canvas::default();
+        let raw = file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap();
+        let w: Weave = serde_json::from_value(raw.clone()).unwrap();
+        let drawn = weave::graph(&w);
+        let mut state = State::default();
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&w)), (-1.0, -1.0), area);
+        let face = &laid.faces[drawn.graph.node("cathedral_voice").unwrap()];
+        assert_eq!(face.len(), 3);
+        assert_eq!(face.iter().filter(|r| r.control == Some(Control::Knob)).count(), 1);
+        assert!(face.iter().all(|r| r.pin.is_some()));
+
+        let story: Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        let plain = weave::graph(&story);
+        let laid = lay(&t, &mut state, (&plain.graph, &plain.frames, &doc, Some(&story)), (-1.0, -1.0), area);
+        assert!(laid.faces.iter().all(Vec::is_empty));
+        assert_eq!(laid.placed, graph::layout(&plain.graph, state.direction, &Metrics::of(t.size.rem(1.0))));
+    }
 
     #[test]
     fn the_hidden_port_chip_opens_unused_ports_and_wired_ports_stay_visible() {

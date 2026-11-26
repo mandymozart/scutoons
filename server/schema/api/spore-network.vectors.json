@@ -318,6 +318,18 @@
 					"driver": "deck",
 					"ports": [
 						{
+							"id": "notes",
+							"label": "Notes",
+							"signal": "event",
+							"dir": "in"
+						},
+						{
+							"id": "brightness",
+							"label": "Brightness",
+							"signal": "control",
+							"dir": "in"
+						},
+						{
 							"id": "out",
 							"label": "out",
 							"signal": "audio",
