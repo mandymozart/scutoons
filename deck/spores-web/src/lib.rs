@@ -350,6 +350,8 @@ fn gesture_json(g: &Gesture) -> serde_json::Value {
         Gesture::Level(address) => json!({ "kind": "level", "address": address }),
         Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
         Gesture::Follow(address) => json!({ "kind": "follow", "address": address }),
+        Gesture::Set { spore, item, value } => json!({ "kind": "set", "spore": spore, "item": item, "value": value }),
+        Gesture::Fire { spore, item } => json!({ "kind": "fire", "spore": spore, "item": item }),
         Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
         Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),
         Gesture::Note(near) => json!({ "kind": "note", "near": near }),

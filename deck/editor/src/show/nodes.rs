@@ -136,7 +136,7 @@ impl Host {
     fn nodes_gesture(&mut self, g: Gesture) {
         let c = self.shown().rows.get(self.row).map(|r| r.nodes.clone()).unwrap_or_default();
         match g {
-            Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) => {}
+            Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) | Gesture::Set { .. } | Gesture::Fire { .. } => {}
             Gesture::TakeSpore { id, from } => self.nodes.hand = Some(Hand::Node { node: id, from }),
             Gesture::TakePin(at) => self.pin_press(at),
             Gesture::Fold(node) => {

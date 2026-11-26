@@ -26,6 +26,7 @@ pub enum Hit {
     Level(usize),
     Stub(usize),
     HiddenPorts(usize),
+    Control(usize, usize, protocol::spore_network::Control),
     /// the empty canvas: the selection goes
     Canvas,
     /// a spore drawn (its index in the graph shown), alone or added
@@ -50,6 +51,9 @@ pub enum Hit {
 pub trait Seen {
     /// selected, by id
     fn selected(&self, id: &str) -> bool;
+    fn control_value(&self, _spore: &str, _item: &str) -> Option<f64> {
+        None
+    }
     /// under the pointer, by id
     fn hovered(&self, _id: &str) -> bool {
         false

@@ -158,12 +158,12 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
         let Some((w, spore)) = weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id).map(|spore| (w, spore))) else { return Vec::new() };
         let Some((face, interface)) = spore.faces.as_ref().zip(spore.interface.as_ref()) else { return Vec::new() };
         face.spore.iter().filter_map(|entry| {
-            let item = interface.items.iter().find(|item| item.id == entry.item)?;
+            let (item_index, item) = interface.items.iter().enumerate().find(|(_, item)| item.id == entry.item)?;
             let pin = if entry.port {
                 weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id))
                     .filter(|port| port.dir == item.dir).position(|port| port.id == item.id).map(|i| (item.dir, i))
             } else { None };
-            Some(FaceRow { item, control: entry.control, pin })
+            Some(FaceRow { item, item_index, control: entry.control, pin })
         }).collect()
     }).collect();
     let footers: Vec<_> = g.nodes.iter().zip(&faces).zip(&hidden_counts).map(|((node, face), count)| {
@@ -308,6 +308,7 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
             let chip = crate::card::hidden_ports(d, t, r.body, cam.view.zoom, hidden_counts[i], s.opened_ports.contains(&node.id), cursor);
             hits.push((chip, Hit::HiddenPorts(i)));
         }
+        hits.extend(r.controls.into_iter().map(|(rect, item, action)| (rect, Hit::Control(i, item, action))));
         if let Some(f) = r.fold {
             hits.push((f, Hit::Fold(i)));
         }

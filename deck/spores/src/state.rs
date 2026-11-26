@@ -40,6 +40,16 @@ impl Default for Motion {
     }
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct ControlDrag {
+    pub spore: String,
+    pub item: String,
+    pub at: (f32, f32),
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct State {
     pub view: View,
@@ -50,6 +60,7 @@ pub struct State {
     pub touched: bool,
     /// Cards whose unused ports have been opened, by spore ID.
     pub opened_ports: std::collections::HashSet<String>,
+    pub(crate) control_drag: Option<ControlDrag>,
     /// the canvas drawn last, on screen; whether it was drawn this frame
     pub canvas: Rect,
     pub shown: bool,
@@ -206,6 +217,9 @@ impl State {
 }
 
 impl Seen for State {
+    fn control_value(&self, spore: &str, item: &str) -> Option<f64> {
+        self.control_drag.as_ref().filter(|drag| drag.spore == spore && drag.item == item).map(|drag| drag.value)
+    }
     fn selected(&self, id: &str) -> bool {
         self.selected.iter().any(|s| s == id)
     }

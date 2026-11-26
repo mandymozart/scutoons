@@ -13,6 +13,7 @@ use protocol::spore_network::{Control, Direction as Side, InterfaceItem};
 
 pub struct FaceRow<'a> {
     pub item: &'a InterfaceItem,
+    pub item_index: usize,
     pub control: Option<Control>,
     pub pin: Option<(Side, usize)>,
 }
@@ -27,6 +28,7 @@ const DIVIDE: f32 = 0.22;
 pub struct Boxed {
     pub body: Rect,
     pub fold: Option<Rect>,
+    pub controls: Vec<(Rect, usize, Control)>,
 }
 
 pub struct Card<'a> {
@@ -70,13 +72,11 @@ pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enter
     let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
     preview(d, t, n, (o, w, h - footer), z, v);
     pins(d, t, n, p, cam, w, face);
-    if !n.collapsed && !face.is_empty() {
-        face_rows(d, t, n, body, cam, face);
-    }
+    let controls = if n.collapsed { Vec::new() } else { face_rows(d, t, n, body, cam, face, v) };
     if let Some(a) = v.flashing(&n.id) {
         flash(d, t, (o, w, h), radius, kind, a);
     }
-    Boxed { body, fold }
+    Boxed { body, fold, controls }
 }
 
 /// where two rectangles overlap (none: an empty one)
@@ -197,7 +197,8 @@ fn preview(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, h): ((f32, f32), f32, 
     }
 }
 
-pub fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>]) {
+fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>], shown: &dyn Seen) -> Vec<(Rect, usize, Control)> {
+    let mut hits = Vec::new();
     let rem = cam.unit * cam.view.zoom;
     let font = t.size.small * cam.view.zoom;
     let pad = t.size.pad * cam.view.zoom;
@@ -207,7 +208,7 @@ pub fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Ca
             Side::In => node.ins.get(i),
             Side::Out => node.outs.get(i),
         });
-        let value = pin.and_then(|p| p.value.as_deref()?.parse::<f64>().ok())
+        let value = shown.control_value(&node.id, &row.item.id).or_else(|| pin.and_then(|p| p.value.as_deref()?.parse::<f64>().ok()))
             .or(row.item.default).unwrap_or(0.0);
         let (min, max) = (row.item.min.unwrap_or(0.0), row.item.max.unwrap_or(1.0));
         let fraction = if max > min { ((value - min) / (max - min)).clamp(0.0, 1.0) as f32 } else { 0.0 };
@@ -221,11 +222,12 @@ pub fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Ca
             d.sans(x, y + (h - font * 1.25) * 0.5, font, &label, t.color.text);
         }
         let meter = Rect { y: y + h * 0.42, h: h * 0.16, ..control };
+        let mut hit = control;
         match row.control {
             Some(Control::Knob) => controls::inline_knob(d, t, control, fraction, false),
             Some(Control::Toggle) => { controls::switch(d, t, Rect { y: y + h * 0.2, h: h * 0.6, ..control }, value >= 0.5); }
             Some(Control::Button) => {
-                controls::pill_tab(d, t, (body.x + pad, y, h), None, &row.item.label, "rest");
+                hit = controls::pill_tab(d, t, (body.x + pad, y, h), None, &row.item.label, "rest");
             }
             Some(Control::Scrub | Control::Pills) => {
                 controls::level_bar(d, t, meter, fraction, t.color.muted);
@@ -236,7 +238,13 @@ pub fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Ca
             }
             None => {}
         }
+        if row.item.signal != protocol::spore_network::Signal::Audio {
+            if let Some(action @ (Control::Knob | Control::Scrub | Control::Toggle | Control::Button)) = row.control {
+                hits.push((hit, row.item_index, action));
+            }
+        }
     }
+    hits
 }
 
 /// the pins on the card's edge in their signal's colour; open and near enough, each its label and its value in mono
