@@ -252,11 +252,13 @@ fn default_duration() -> f64 {
     30.0
 }
 
-struct Placed {
+pub(crate) struct Placed {
     address: u16,
     profile: Profile,
     max_hz: Option<f64>,
 }
+
+pub(crate) type Fixtures = BTreeMap<String, Placed>;
 
 /// Reads a profile file the scene names (relative to the scene); the host's file system.
 pub type Loader<'a> = &'a dyn Fn(&str) -> Result<String, String>;
@@ -264,10 +266,13 @@ pub type Loader<'a> = &'a dyn Fn(&str) -> Result<String, String>;
 /// Parse and check the scene's `[outputs]` table. `known`: the deck's parameter paths (None = not checked); `load`:
 /// reads a profile file that is not built in. Every problem is one line of the error list.
 pub fn parse(table: &toml::Table, known: Option<&[String]>, load: Loader<'_>) -> Result<Plan, Vec<String>> {
-    parse_with_dmx(table, known, load, None)
+    parse_layer(table, known, load, None, Fixtures::new()).map(|(plan, _)| plan)
 }
 
-pub(crate) fn parse_with_dmx(table: &toml::Table, known: Option<&[String]>, load: Loader<'_>, fallback_dmx: Option<&str>) -> Result<Plan, Vec<String>> {
+pub(crate) fn parse_layer(
+    table: &toml::Table, known: Option<&[String]>, load: Loader<'_>,
+    fallback_dmx: Option<&str>, mut inherited: Fixtures,
+) -> Result<(Plan, Fixtures), Vec<String>> {
     let raw: Raw = toml::Value::Table(table.clone()).try_into().map_err(|e: toml::de::Error| vec![format!("outputs: {}", e.message())])?;
     let mut errors = Vec::new();
     let mut plan = Plan { dmx: raw.dmx.or_else(|| fallback_dmx.map(str::to_owned)).map(|d| if d == "auto" { String::new() } else { d }), midi: raw.midi, ..Plan::default() };
@@ -327,6 +332,10 @@ pub(crate) fn parse_with_dmx(table: &toml::Table, known: Option<&[String]>, load
     if !fixtures.is_empty() && plan.dmx.is_none() {
         errors.push("outputs: fixtures need a DMX out – set outputs.dmx (\"auto\" = the first USB-DMX widget found)".into());
     }
+
+    // Local declarations shadow inherited names and have their own placement checks and profile loader.
+    inherited.extend(fixtures);
+    let fixtures = inherited;
 
     let mut paths: Vec<String> = Vec::new();
     let mut source = |path: &str, at: &str, errors: &mut Vec<String>| -> usize {
@@ -465,7 +474,7 @@ pub(crate) fn parse_with_dmx(table: &toml::Table, known: Option<&[String]>, load
         }
     }
     if errors.is_empty() {
-        Ok(plan)
+        Ok((plan, fixtures))
     } else {
         Err(errors)
     }

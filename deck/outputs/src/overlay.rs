@@ -1,4 +1,4 @@
-use crate::config::{parse, parse_with_dmx, DmxByte, Loader, Plan, Wire};
+use crate::config::{parse_layer, DmxByte, Fixtures, Loader, Plan, Wire};
 
 /// Parse the two namespaces separately so a venue fixture can have the same
 /// name as a scene fixture. Overlay their resolved physical DMX channels.
@@ -8,10 +8,10 @@ pub fn scene_plan(
     known: &[String],
 ) -> Result<(Plan, Option<String>), String> {
     let venue_dmx = venue.and_then(|(table, _)| table.get("dmx")?.as_str());
-    let mut plan = match scene {
-        Some((table, load)) => parse_with_dmx(table, Some(known), load, venue_dmx)
+    let (mut plan, fixtures) = match scene {
+        Some((table, load)) => parse_layer(table, Some(known), load, venue_dmx, Fixtures::new())
             .map_err(|errs| format!("the scene's [outputs]:\n  {}", errs.join("\n  ")))?,
-        None => Plan::default(),
+        None => (Plan::default(), Fixtures::new()),
     };
     let Some((table, load)) = venue else {
         return Ok((plan, None));
@@ -42,8 +42,8 @@ pub fn scene_plan(
             false
         });
     }
-    let mut patch = match parse(&table, Some(known), load) {
-        Ok(patch) => patch,
+    let mut patch = match parse_layer(&table, Some(known), load, None, fixtures) {
+        Ok((patch, _)) => patch,
         Err(errors) => {
             return Ok((
                 plan,
@@ -109,6 +109,18 @@ pub fn scene_plan(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inherited_fixtures_keep_their_defining_documents_profile() {
+        let scene = "dmx='auto'\nfixture=[{id='wash',profile='lamp.toml',address=2}]".parse().unwrap();
+        let venue = "fixture=[{id='other',profile='lamp.toml',address=10}]\nmap=[{from='level.out',to=[{dmx='wash.dim'},{dmx='other.dim'}]}]".parse().unwrap();
+        let scene_load = |_: &str| Ok("name='scene'\nchannels={dim=1}".into());
+        let venue_load = |_: &str| Ok("name='venue'\nchannels={dim=3}".into());
+        let (plan, note) = scene_plan(Some((&scene, &scene_load)), Some((&venue, &venue_load)), &["level.out".into()]).unwrap();
+        assert_eq!(note, None);
+        let channels: Vec<_> = plan.targets.iter().flat_map(|target| target.wire.dmx_channels()).collect();
+        assert_eq!(channels, [2, 12]);
+    }
 
     #[test]
     fn overriding_the_flash_keeps_the_other_channels_at_rest() {

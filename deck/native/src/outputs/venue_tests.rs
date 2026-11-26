@@ -55,3 +55,12 @@ fn venue_overrides_either_byte_without_requantizing_the_other() {
         510.0 / 65535.0, 0.5, &[(3, 1), (4, 128), (5, 128), (6, 254)],
     );
 }
+
+#[test]
+fn venue_uses_scene_fixtures_until_a_local_declaration_shadows_them() {
+    let scene = "dmx='auto'\nfixture=[{id='wash',profile='dimmer',address=2}]\nmap=[{from='level.out',to=[{dmx='wash.dimmer'}]}]";
+    let mappings = "map=[{from='rate.out',to=[{dmx='wash.dimmer'},{dmx=13}]}]";
+    check_frame(scene, mappings, 1.0, 0.5, &[(2, 128), (13, 128)]);
+    let venue = format!("fixture=[{{id='wash',profile='dimmer',address=12}}]\n{mappings}");
+    check_frame(scene, &venue, 1.0, 0.5, &[(2, 255), (12, 128), (13, 128)]);
+}
