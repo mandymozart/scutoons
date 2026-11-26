@@ -171,6 +171,8 @@ pub struct ViewNode {
     pub outputs: Vec<WirePort>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub world: Option<WireWorld>,
+    #[serde(skip)]
+    pub(super) interface: Option<protocol::spore_network::Interface>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -301,7 +303,7 @@ impl Played {
         match &level {
             Level::Rig => {
                 // the boxes: the tracks in their order, the policy, the being, a plain scene's own nodes
-                let mut boxes: Vec<(Group, ViewNode)> = self.tracks.iter().map(|t| (Group::Track(t.track.clone()), ViewNode { id: t.track.clone(), kind: "track".into(), inputs: Vec::new(), outputs: Vec::new(), world: None })).collect();
+                let mut boxes: Vec<(Group, ViewNode)> = self.tracks.iter().map(|t| (Group::Track(t.track.clone()), ViewNode { id: t.track.clone(), kind: "track".into(), inputs: Vec::new(), outputs: Vec::new(), world: None, interface: None })).collect();
                 for n in &w.nodes {
                     let g = group(n);
                     if g != Group::Sum && !boxes.iter().any(|(b, _)| *b == g) {
@@ -311,7 +313,7 @@ impl Played {
                             _ => n.id.clone(),
                         };
                         let own = matches!(g, Group::Own(_));
-                        boxes.push((g, ViewNode { id, kind: n.kind.clone(), inputs: if own { n.inputs.clone() } else { Vec::new() }, outputs: if own { n.outputs.clone() } else { Vec::new() }, world: n.world.clone() }));
+                        boxes.push((g, ViewNode { id, kind: n.kind.clone(), inputs: if own { n.inputs.clone() } else { Vec::new() }, outputs: if own { n.outputs.clone() } else { Vec::new() }, world: n.world.clone(), interface: None }));
                     }
                 }
                 let groups: Vec<Group> = boxes.iter().map(|(g, _)| g.clone()).collect();
@@ -346,7 +348,7 @@ impl Played {
             Level::Track(t) => {
                 view.levels.push(format!("track:{t}"));
                 let inside: Vec<usize> = (0..w.nodes.len()).filter(|&i| group(&w.nodes[i]) == Group::Track(t.clone())).collect();
-                view.nodes = inside.iter().map(|&i| ViewNode { id: local(&w.nodes[i]), kind: w.nodes[i].kind.clone(), inputs: w.nodes[i].inputs.clone(), outputs: w.nodes[i].outputs.clone(), world: w.nodes[i].world.clone() }).collect();
+                view.nodes = inside.iter().map(|&i| ViewNode { id: local(&w.nodes[i]), kind: w.nodes[i].kind.clone(), inputs: w.nodes[i].inputs.clone(), outputs: w.nodes[i].outputs.clone(), world: w.nodes[i].world.clone(), interface: None }).collect();
                 let at = |i: usize| inside.iter().position(|&x| x == i);
                 for (k, l) in w.links.iter().enumerate() {
                     let (h, ro) = (home(k), readonly(l, &home(k)));
@@ -367,7 +369,7 @@ impl Played {
                 } else {
                     view.levels.push(format!("module:{}", n.id));
                 }
-                view.nodes.push(ViewNode { id: local(n), kind: n.kind.clone(), inputs: n.inputs.clone(), outputs: n.outputs.clone(), world: n.world.clone() });
+                view.nodes.push(ViewNode { id: local(n), kind: n.kind.clone(), inputs: n.inputs.clone(), outputs: n.outputs.clone(), world: n.world.clone(), interface: None });
                 // the other end of a cable: inside the same track its own `node.port`, else its rig-level leaf
                 let other = |j: usize, p: &str| -> String { if !n.track.is_empty() && w.nodes[j].track == n.track { format!("{}.{p}", local(&w.nodes[j])) } else { leaf(j, p) } };
                 for (k, l) in w.links.iter().enumerate() {
@@ -393,6 +395,7 @@ impl Played {
                 label: bus_label.into(), channels: u64::from(channels),
             });
         }
+        super::weave::add_interfaces(self, &w, &level, &mut view);
         Ok(view)
     }
 }

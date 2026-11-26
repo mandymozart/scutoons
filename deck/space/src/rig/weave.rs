@@ -1,5 +1,6 @@
 //! Read-only projection of the core's rig wiring as one level of the Spores contract.
-use super::{address::Address, wiring::View};
+use super::{address::Address, bundle::Played, wiring::{Level, View, Wiring}};
+use crate::graph::{accepts_multiple, Kind, PortType};
 use protocol::spore_network as sp;
 
 fn signal(port_type: &str) -> Option<sp::Signal> {
@@ -10,6 +11,58 @@ fn signal(port_type: &str) -> Option<sp::Signal> {
         "video" => sp::Signal::Picture,
         _ => return None,
     })
+}
+
+pub(super) fn add_interfaces(played: &Played, wiring: &Wiring, level: &Level, view: &mut View) {
+    for node in &mut view.nodes {
+        let track = match level {
+            Level::Rig if node.kind == "track" => node.id.as_str(),
+            Level::Track(track) => track,
+            Level::Node(id) => match wiring.nodes.iter().find(|n| &n.id == id) {
+                Some(n) if !n.track.is_empty() => n.track.as_str(),
+                _ => continue,
+            },
+            _ => continue,
+        };
+        let prefix = format!("{track}_");
+        let sources = || wiring.nodes.iter().filter(|n| n.track == track);
+        let has_exposed_items = sources().any(|n| played.knobs.iter().any(|k| {
+            k.path.rsplit_once('.').is_some_and(|(id, _)| id == n.id)
+        }));
+        let mut items = Vec::new();
+        for source in sources() {
+            let id = source.id.strip_prefix(&prefix).unwrap_or(&source.id);
+            if node.kind != "track" && id != node.id { continue; }
+            let Some(kind) = Kind::parse(&source.kind) else { continue };
+            for port in kind.inputs().iter().filter(|p| p.ty == PortType::Control) {
+                let path = format!("{}.{}", source.id, port.name);
+                let exposed = played.knobs.iter().find(|knob| knob.path == path);
+                if has_exposed_items && exposed.is_none() { continue; }
+                let spec = crate::params::spec(kind, port.name);
+                let (min, max) = exposed.map_or((spec.min, spec.max), |knob| (knob.min, knob.max));
+                let default = spec.default.max(min).min(max);
+                items.push(sp::InterfaceItem {
+                    id: if node.kind == "track" { format!("{id}.{}", port.name) } else { port.name.into() },
+                    label: exposed.and_then(|knob| super::bundle::pick_label(&knob.label, "en")).unwrap_or(port.name).into(),
+                    signal: sp::Signal::Control, dir: sp::Direction::In,
+                    min: min.is_finite().then_some(f64::from(min)), max: max.is_finite().then_some(f64::from(max)),
+                    default: default.is_finite().then_some(f64::from(default)),
+                    unit: None, accepts: multiplicity(PortType::Control),
+                });
+            }
+        }
+        items.extend(node.outputs.iter().filter(|port| port.ty == "audio").map(|port| sp::InterfaceItem {
+            id: port.name.clone(), label: port.name.clone(), dir: sp::Direction::Out, signal: sp::Signal::Audio,
+            min: None, max: None, default: None, unit: None, accepts: multiplicity(PortType::Audio),
+        }));
+        if !items.is_empty() {
+            node.interface = Some(sp::Interface { items });
+        }
+    }
+}
+
+fn multiplicity(ty: PortType) -> sp::InterfaceAccepts {
+    if accepts_multiple(ty) { sp::InterfaceAccepts::Many } else { sp::InterfaceAccepts::One }
 }
 
 fn level_address(level: &str) -> String {
@@ -35,13 +88,27 @@ pub fn rig_weave(view: &View) -> sp::Weave {
             Some(level_address(&format!("module:{id}")))
         } else { None };
         let address = enter.clone().unwrap_or_else(|| format!("{context}/{}", node.id));
-        let ports = [(sp::Direction::In, &node.inputs), (sp::Direction::Out, &node.outputs)].into_iter()
+        let mut ports: Vec<_> = [(sp::Direction::In, &node.inputs), (sp::Direction::Out, &node.outputs)].into_iter()
             .flat_map(|(dir, ports)| ports.iter().filter_map(move |port| {
                 Some(sp::Port { id: port.name.clone(), label: port.name.clone(), signal: signal(port.ty)?, dir, hidden: None, matter: None, many: None })
             })).collect();
+        let interface = node.interface.clone();
+        let faces = interface.as_ref().map(|interface| {
+            for item in &interface.items {
+                if !ports.iter().any(|p| p.id == item.id && p.dir == item.dir) {
+                    ports.push(sp::Port { id: item.id.clone(), label: item.label.clone(), signal: item.signal,
+                        dir: item.dir, many: Some(item.accepts == sp::InterfaceAccepts::Many), hidden: None, matter: None });
+                }
+            }
+            let face = interface.items.iter().map(|item| sp::FaceEntry {
+                item: item.id.clone(), port: true, anchor: None,
+                control: (item.dir == sp::Direction::In && item.signal == sp::Signal::Control).then_some(sp::Control::Knob),
+            }).collect();
+            sp::Faces { spore: face, inspector: Vec::new(), body: Vec::new() }
+        });
         let family = if is_track { sp::Family::Container } else if node.world.is_some() { sp::Family::World } else { sp::Family::Sound };
         sp::Spore { id: node.id.clone(), kind: node.kind.clone(), family, label: node.id.clone(),
-            address, driver: sp::Driver::Deck, ports, enter, detail: None, picture: None, interface: None, faces: None }
+            address, driver: sp::Driver::Deck, ports, enter, detail: None, picture: None, interface, faces }
     }).collect();
     let end = |i: usize, port: &str| Some(sp::End { spore: view.nodes.get(i)?.id.clone(), port: port.into() });
     let threads = view.links.iter().filter_map(|link| {
@@ -81,6 +148,19 @@ pub fn rig_weave(view: &View) -> sp::Weave {
 mod tests {
     use super::*;
     use crate::rig::Bundle;
+
+    #[test]
+    fn cathedral_voice_projects_its_exposed_parameters_from_the_core() {
+        let played = Bundle::core("character.catpope").unwrap().unwrap().play(None, None).unwrap();
+        let root = rig_weave(&played.wire_view("").unwrap());
+        let voice = root.spores.iter().find(|spore| spore.id == "voice").unwrap();
+        let interface = voice.interface.as_ref().unwrap();
+        let index = interface.items.iter().find(|item| item.id == "voice.index").unwrap();
+        assert_eq!((index.min, index.max, index.accepts), (Some(0.0), Some(8.0), sp::InterfaceAccepts::One));
+        assert!(interface.items.iter().any(|item| item.dir == sp::Direction::Out && item.signal == sp::Signal::Audio));
+        assert!(voice.faces.as_ref().unwrap().spore.iter().any(|entry| entry.item == index.id && entry.control == Some(sp::Control::Knob)));
+        assert!(protocol::spore_checks::interface_problems(voice).is_empty());
+    }
 
     #[test]
     fn the_same_rig_projects_a_track_and_its_inside_with_an_audio_bus() {
