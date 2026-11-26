@@ -119,3 +119,14 @@ test('the XR Inspector saves one spore face and preserves its sibling and Interf
 	assert.equal(xrInspectorSpore(restored, 'poster', 'cat', [0])?.faces, undefined);
 	assert.deepEqual(xrInspectorSpore(restored, 'poster', 'cat', [1])?.faces, face);
 });
+
+test('an XR Inspector parameter can be edited from its schema default', () => {
+	const light = { type: 'light', name: 'key', assets: [] };
+	const source = structuredClone(doc);
+	source.configuration.entities.overlay.children.push({ ...light, components: [] });
+	const before = xrInspectorSpore(source, 'poster', 'cat', [1]);
+	assert.deepEqual(before?.parameterFields['p:intensity'], { at: ['light', 'intensity'], kind: 'number', value: 0.25 });
+	Object.assign(source.configuration.entities.overlay.children[1], { light: { intensity: 0.75 } });
+	const after = xrInspectorSpore(source, 'poster', 'cat', [1]);
+	assert.equal(after?.parameterFields['p:intensity'].value, 0.75);
+});

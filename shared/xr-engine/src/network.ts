@@ -1,4 +1,4 @@
-import { nodePorts } from '../osct/editor/src/lib/logic/spec-ports';
+import { nodePorts, nodeSpecs } from '../osct/editor/src/lib/logic/spec-ports';
 import { apply } from '../osct/editor/src/lib/logic/apply';
 import type { Spores } from '@scutoons/api';
 import { pluginCodeUses } from '../osct/editor/src/lib/logic/plugin-code';
@@ -287,6 +287,22 @@ export const xrInspectorSpore: typeof api.xrInspectorSpore = (document, scene, t
 	const key = inspectorKey(scene, target, str(obj(node)?.id));
 	const specs = nodePorts(node, content.plugins ?? []);
 	const faces = obj(authorCanvas(configuration)?.sporeFaces)?.[key] as Spores.Faces | undefined;
+	const parameterFields: api.XrInspectorSpore['parameterFields'] = {};
+	for (const { prefix, owner, spec } of nodeSpecs(node, content.plugins ?? [])) {
+		const index = node.components?.findIndex((component) => component.type === owner) ?? -1;
+		const base = !prefix ? [node.type === 'light' ? 'light' : 'params']
+			: index >= 0 ? ['components', index] : ['material', 'params'];
+		for (const [name, parameter] of Object.entries(spec.params)) {
+			const id = `p:${prefix}${name}`;
+			if (parameterFields[id]) continue;
+			const at = [...base, name];
+			const stored = at.reduce<unknown>((value, part) => typeof part === 'number' ? list(value)[part] : obj(value)?.[part], node);
+			const value = typeof stored === typeof parameter.default ? stored as string | number | boolean : parameter.default;
+			const kind = parameter.kind === 'number' || parameter.kind === 'color' ? parameter.kind
+				: parameter.kind === 'boolean' ? 'bool' : parameter.kind === 'string' ? 'text' : 'readonly';
+			parameterFields[id] = { at, kind, value };
+		}
+	}
 	const items: Spores.InterfaceItem[] = specs.map((spec) => {
 		const type = spec.type;
 		const range = type?.kind === 'number' || type?.kind === 'integer' ? { min: type.min, max: type.max }
@@ -294,7 +310,7 @@ export const xrInspectorSpore: typeof api.xrInspectorSpore = (document, scene, t
 		return { id: spec.id, label: spec.label, signal: SIGNAL[spec.signal], dir: spec.dir, accepts: spec.many ? 'many' : 'one', ...range };
 	});
 	return { id: key, address, label: node.name ?? node.type, kind: 'node', family: 'entity', driver: 'xr',
-		ports: specs.map(port), interface: { items }, ...(faces ? { faces } : {}) };
+		ports: specs.map(port), interface: { items }, parameterFields, ...(faces ? { faces } : {}) };
 };
 
 export const editXrInspectorFace: typeof api.editXrInspectorFace = (document, scene, target, path, face) => {

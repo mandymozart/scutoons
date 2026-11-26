@@ -22,5 +22,9 @@ export type XrWireResult = { ok: false; reason: string } | { ok: true; configura
 /** Apply a wire edit as one set of changes to this experience's configuration. */
 export declare function editXrWire(document: unknown, context: string, edit: XrWireEdit): XrWireResult;
 
-export declare function xrInspectorSpore(document: unknown, scene: string, target: string, path: number[]): Spores.Spore | null;
+export type XrInspectorSpore = Spores.Spore & {
+	parameterFields: Record<string, { at: (string | number)[]; kind: 'number' | 'bool' | 'text' | 'color' | 'readonly'; value: string | number | boolean }>;
+};
+
+export declare function xrInspectorSpore(document: unknown, scene: string, target: string, path: number[]): XrInspectorSpore | null;
 export declare function editXrInspectorFace(document: unknown, scene: string, target: string, path: number[], face: Spores.Faces | null): XrWireResult;

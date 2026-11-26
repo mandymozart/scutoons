@@ -2,6 +2,7 @@
 	import { ScrubNumber, Section, Toggle } from '@scutoons/ui/editor';
 	import { inspection, type Field, type NodeRef } from '$lib/editor/xr-nodes.ts';
 	import { m } from '$lib/paraglide/messages.js';
+	import type { XrInspectorSpore } from '@scutoons/xr-engine/network';
 	import type { Spores } from '@scutoons/api';
 	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
 
@@ -12,7 +13,7 @@
 	 */
 	let { configuration, selected, onedit, faceSpore = null, onface }: {
 		configuration: unknown; selected: NodeRef | null; onedit: (at: (string | number)[], value: string | number | boolean) => void;
-		faceSpore?: Spores.Spore | null; onface?: (face: Spores.Faces | null) => void;
+		faceSpore?: XrInspectorSpore | null; onface?: (face: Spores.Faces | null) => void;
 	} = $props();
 
 	const shown = $derived(inspection(configuration, selected));
@@ -32,9 +33,10 @@
 		return [...shown.groups.filter((group) => group.label === 'node'), {
 			label: faceSpore.label,
 			fields: face.flatMap((entry) => {
-				const field = fields.get(entry.item);
 				const item = faceSpore?.interface?.items.find((item) => item.id === entry.item);
 				if (!item) return [];
+				const parameter = faceSpore.parameterFields[entry.item];
+				const field = parameter ? { ...parameter, label: item.label } : fields.get(entry.item);
 				const row: FaceField = field
 					? { ...field, kind: entry.control ? field.kind : 'readonly' }
 					: { at: ['interface', entry.item], kind: 'readonly', label: item.label, value: item.value ?? item.default ?? '' };
@@ -61,7 +63,7 @@
 							{@const max = f.faceMax ?? 1}
 							<Toggle {id} label={f.label} on={Number(f.value) >= (min + max) * 0.5} onchange={(on) => onedit(f.at, on ? max : min)} />
 						{:else if f.kind === 'number'}
-							<ScrubNumber {id} value={f.value as number} label={f.label} step={step(f)} onchange={(v) => v !== undefined && onedit(f.at, v)} testid="xr-field-{f.at.join('.')}" />
+							<ScrubNumber {id} value={f.value as number} min={f.faceMin} max={f.faceMax} label={f.label} step={step(f)} onchange={(v) => v !== undefined && onedit(f.at, v)} testid="xr-field-{f.at.join('.')}" />
 						{:else if f.kind === 'text'}
 							<input {id} type="text" value={f.value} onchange={(e) => onedit(f.at, e.currentTarget.value)} data-testid="xr-field-{f.at.join('.')}" />
 						{:else if f.kind === 'color'}
