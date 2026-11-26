@@ -24,13 +24,18 @@ export const OUR_SPORES: readonly SporeKind[] = [
 	{ id: 'reference', icon: 'image', hook: false }
 ];
 
-export const GEN_SPORES: readonly SporeKind[] = [
-	{ id: 'image', icon: 'image', hook: true },
-	{ id: 'upscale', icon: 'maximize', hook: true },
-	{ id: 'video', icon: 'film', hook: true },
-	{ id: 'model3d', icon: 'box', hook: true },
-	{ id: 'rig', icon: 'git-branch', hook: true },
-	{ id: 'voice', icon: 'mic', hook: true }
+export interface GeneratorKind extends SporeKind {
+	inputs: readonly string[];
+	output: OutputFormat;
+}
+
+export const GEN_SPORES: readonly GeneratorKind[] = [
+	{ id: 'image', icon: 'image', hook: true, inputs: ['prompt', 'reference'], output: 'picture' },
+	{ id: 'upscale', icon: 'maximize', hook: true, inputs: ['picture'], output: 'picture' },
+	{ id: 'video', icon: 'film', hook: true, inputs: ['picture', 'prompt'], output: 'video' },
+	{ id: 'model3d', icon: 'box', hook: true, inputs: ['picture'], output: 'model' },
+	{ id: 'rig', icon: 'git-branch', hook: true, inputs: ['model'], output: 'model' },
+	{ id: 'voice', icon: 'mic', hook: true, inputs: ['text'], output: 'sound' }
 ];
 
 export const sporeKind = (id: string): SporeKind | undefined => [...OUR_SPORES, ...GEN_SPORES].find((k) => k.id === id);

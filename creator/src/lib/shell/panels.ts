@@ -29,8 +29,6 @@ export function tabSpecs(kind?: WorkspaceKind | 'home' | string): TabSpec[] {
 		{ id: 'inspector', name: m['creator.inspector'](), icon: 'sliders', about: m['shell.panel_inspector_about']() },
 		{ id: 'sheet', name: m['character.view_sheet'](), icon: 'user', about: m['character.view_sheet_about']() },
 		{ id: '3d', name: m['character.view_3d'](), icon: 'box', about: m['character.view_3d_about']() },
-		{ id: 'canvas', name: m['shell.gen_canvas'](), icon: 'share-2', about: m['shell.gen_canvas_about']() },
-		{ id: 'spores', name: m['shell.gen_spores'](), icon: 'plus-circle', about: m['shell.gen_spores_about']() },
 		{ id: 'runs', name: m['shell.gen_runs'](), icon: 'play', about: m['shell.gen_runs_about']() },
 		{ id: 'kanon', name: m['creator.kanon'](), icon: 'file-text', about: m['shell.panel_kanon_about']() },
 		{ id: 'outline', name: m['shell.panel_outline'](), icon: 'list', about: m['shell.panel_outline_about']() },

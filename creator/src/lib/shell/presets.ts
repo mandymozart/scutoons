@@ -134,7 +134,7 @@ export const PRESETS: Record<WorkspaceKind | 'home', Preset> = {
 	},
 	// the writing page (lap 2 C14): the text on the stage, the Outline and the Facts (with the Versions) folded at rest
 	text: { panels: [left(['outline', 'tree'], FOLDED), { ...right(['facts', 'history', 'log'], FOLDED, 20), size: { w: 22, h: 20 } }] },
-	generate: { main: 'canvas', panels: [left(['spores', 'canvas']), right(['runs', 'log'], FOLDED), library()] },
+	generate: { main: 'weave', panels: [left(['weave']), right(['runs', 'log'], FOLDED), library()] },
 	help: { panels: [] }
 };
 

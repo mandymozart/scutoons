@@ -276,7 +276,7 @@ test('one workspace model: a main view on the stage + panels; a main view always
 		assert.deepEqual(presetStart(kind as keyof typeof PRESETS), { stage: { layout: 'one', slots: [preset.main] } });
 	}
 	assert.equal(PRESETS.character.main, 'sheet');
-	assert.equal(PRESETS.generate.main, 'canvas');
+	assert.equal(PRESETS.generate.main, 'weave');
 });
 
 test('the character workspace: views as tabs (Sheet on the stage, Expressions, 3D), no Tree; the old Moods tabs open Expressions', () => {
@@ -361,7 +361,7 @@ test('a removed workspace leaves stored state quietly: tabs, uses, picks naming 
 	assert.deepEqual(readPicks([{ id: 'item:characters:wanted', kind: 'item', label: 'Wanted', icon: 'users', address: 'characters:wanted', href: '/characters?tab=wanted' }]), []);
 	assert.ok(!fits('characters:wanted', 'character'));
 	assert.ok(ROW.includes('generate'));
-	assert.equal(workspaceRow(NO_USE, []).find((r) => r.kind === 'generate')?.href, '/generate', 'Generate starts on an empty canvas');
+	assert.equal(workspaceRow(NO_USE, []).find((r) => r.kind === 'generate')?.href, '/generate', 'Generate opens its read-only weave');
 	assert.equal(workspaceOf('generator:new'), 'generate');
 	assert.equal(workspaceRow(NO_USE, []).find((r) => r.kind === 'experience')?.href, '/experiences', 'XR is in the row and starts on its list');
 	assert.ok(fits('experience:poster', 'experience'));
