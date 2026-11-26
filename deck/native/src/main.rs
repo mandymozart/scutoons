@@ -621,26 +621,11 @@ impl Show {
         #[cfg(all(feature = "events", feature = "midi"))]
         let hardware = environment.controls(&graph);
         #[cfg(feature = "outputs")]
-        let venue_outputs = environment.venue().and_then(|venue| venue.outputs.as_ref());
-        #[cfg(feature = "outputs")]
-        let (table, venue_note) = deck_native::outputs::scene_table(scene.outputs.as_ref(), venue_outputs, &deck_native::outputs::paths(&graph));
-        #[cfg(feature = "outputs")]
-        let (outputs, outputs_note) = match table.as_ref() {
-            Some(table) => {
-                let dir = if scene.outputs.is_none() { environment_path.parent() } else {
-                    args.scene.as_deref().filter(|p| p.exists()).and_then(|p| p.parent())
-                };
-                let switch = deck_native::outputs::Switch { transition: scene.stage.transition, secs: scene.stage.transition_secs };
-                match deck_native::outputs::Outputs::start_after(table, dir, &graph, tempo.shared(), prev, switch) {
-                    Ok(o) => (o, venue_note),
-                    Err(e) => {
-                        tracing::error!("outputs off: {e:#}");
-                        (None, Some(format!("{e:#}")))
-                    }
-                }
-            }
-            None => (None, None),
-        };
+        let (outputs, outputs_note) = deck_native::outputs::start_scene(
+            scene.outputs.as_ref().map(|table| (table, args.scene.as_deref().filter(|p| p.exists()).and_then(|p| p.parent()))),
+            environment.venue().and_then(|venue| venue.outputs.as_ref()).map(|table| (table, environment_path.parent())),
+            &graph, tempo.shared(), prev, deck_native::outputs::Switch { transition: scene.stage.transition, secs: scene.stage.transition_secs },
+        );
         #[cfg(not(feature = "outputs"))]
         let outputs_note = scene.outputs.as_ref().map(|_| {
             tracing::warn!("this build of the stage does not carry the module 'outputs' – the scene's [outputs] is off");

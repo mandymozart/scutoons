@@ -38,47 +38,135 @@ pub fn paths(graph: &Graph) -> Vec<String> {
     out
 }
 
-/// Venue DMX bindings extend the current scene. A venue can cover several
-/// rigs, so an unavailable source is reported without disabling the other lamps.
-pub fn scene_table(scene: Option<&toml::Table>, venue: Option<&toml::Table>, known: &[String]) -> (Option<toml::Table>, Option<String>) {
-    let Some(venue) = venue else { return (scene.cloned(), None) };
-    let mut table = scene.cloned().unwrap_or_default();
+/// Parse the two namespaces separately so a venue fixture can have the same
+/// name as a scene fixture. Overlay their resolved physical DMX channels.
+fn scene_plan(
+    scene: Option<(&toml::Table, deck_outputs::config::Loader<'_>)>,
+    venue: Option<(&toml::Table, deck_outputs::config::Loader<'_>)>,
+    known: &[String],
+) -> Result<(Plan, Option<String>)> {
+    let mut plan = match scene {
+        Some((table, load)) => deck_outputs::parse(table, Some(known), load)
+            .map_err(|errs| anyhow!("the scene's [outputs]:\n  {}", errs.join("\n  ")))?,
+        None => Plan::default(),
+    };
+    let Some((table, load)) = venue else { return Ok((plan, None)) };
+    let mut table = table.clone();
+    if let Some(dmx) = &plan.dmx {
+        table.entry("dmx").or_insert_with(|| if dmx.is_empty() { "auto".into() } else { dmx.clone().into() });
+    }
+    if let Some(midi) = &plan.midi {
+        table.entry("midi").or_insert_with(|| midi.clone().into());
+    }
     let mut missing = Vec::new();
-    for (key, value) in venue {
-        if key != "map" {
-            table.entry(key.clone()).or_insert_with(|| value.clone());
-            continue;
-        }
-        let Some(rows) = value.as_array() else {
-            return (scene.cloned(), Some("Invalid venue output map.".into()));
-        };
-        for row in rows {
-            if let Some(path) = row.get("from").and_then(toml::Value::as_str) {
-                if !known.iter().any(|p| p == path) {
-                    missing.push(path.to_string());
-                    continue;
-                }
-            }
-            if let Some(maps) = table.entry("map").or_insert_with(|| toml::Value::Array(Vec::new())).as_array_mut() {
-                maps.push(row.clone());
-            }
+    if let Some(rows) = table.get_mut("map").and_then(toml::Value::as_array_mut) {
+        rows.retain(|row| {
+            let Some(path) = row.get("from").and_then(toml::Value::as_str) else { return true };
+            if known.iter().any(|p| p == path) { return true; }
+            missing.push(path.to_string());
+            false
+        });
+    }
+    let mut patch = match deck_outputs::parse(&table, Some(known), load) {
+        Ok(patch) => patch,
+        Err(errors) => return Ok((plan, Some(format!("Skipped venue outputs: {}", errors.join("; "))))),
+    };
+
+    use deck_outputs::config::Wire;
+    let channels = |wire| match wire {
+        Wire::Dmx { ch, fine } => [Some(ch), fine],
+        Wire::Midi { .. } => [None, None],
+    };
+    let venue_channels: std::collections::HashSet<_> = patch.targets.iter()
+        .flat_map(|target| channels(target.wire).into_iter().flatten())
+        .chain(patch.strobes.iter().flat_map(|strobe| std::iter::once(strobe.flash).chain(strobe.rest.iter().map(|&(channel, _)| channel))))
+        .collect();
+    plan.targets.retain(|target| !channels(target.wire).into_iter().flatten().any(|channel| venue_channels.contains(&channel)));
+    plan.strobes.retain(|strobe| !venue_channels.contains(&strobe.flash)
+        && !strobe.rest.iter().any(|(channel, _)| venue_channels.contains(channel)));
+
+    let offset = plan.paths.len();
+    for target in &mut patch.targets {
+        target.source += offset;
+        for gain in &mut target.gains { gain.source += offset; }
+    }
+    for strobe in &mut patch.strobes {
+        for input in [&mut strobe.rate_in, &mut strobe.level_in, &mut strobe.trigger].into_iter().flatten() {
+            input.source += offset;
         }
     }
+    plan.paths.extend(patch.paths);
+    plan.targets.extend(patch.targets);
+    plan.strobes.extend(patch.strobes);
+    plan.dmx = patch.dmx.or(plan.dmx);
+    plan.midi = patch.midi.or(plan.midi);
+    if scene.is_none() || table.contains_key("lead") { plan.lead = patch.lead; }
+
     let note = (!missing.is_empty()).then(|| format!("Skipped venue outputs: {}", missing.join(", ")));
-    (Some(table), note)
+    Ok((plan, note))
+}
+
+fn profile(dir: Option<&Path>, name: &str) -> Result<String, String> {
+    let path = dir.map_or_else(|| Path::new(name).to_path_buf(), |dir| dir.join(name));
+    std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Start the scene and venue together, using each document's own profile directory.
+pub fn start_scene(
+    scene: Option<(&toml::Table, Option<&Path>)>,
+    venue: Option<(&toml::Table, Option<&Path>)>,
+    graph: &Graph, tempo: Arc<Shared>, before: &mut Option<Outputs>, switch: Switch,
+) -> (Option<Outputs>, Option<String>) {
+    let scene_load = |name: &str| profile(scene.and_then(|(_, dir)| dir), name);
+    let venue_load = |name: &str| profile(venue.and_then(|(_, dir)| dir), name);
+    let known = paths(graph);
+    let scene = scene.map(|(table, _)| (table, &scene_load as deck_outputs::config::Loader<'_>));
+    let venue = venue.map(|(table, _)| (table, &venue_load as deck_outputs::config::Loader<'_>));
+    match scene_plan(scene, venue, &known).and_then(|(plan, note)| {
+        Outputs::start_plan(plan, graph, tempo, before, switch).map(|outputs| (outputs, note))
+    }) {
+        Ok(result) => result,
+        Err(error) => {
+            tracing::error!("outputs off: {error:#}");
+            (None, Some(format!("{error:#}")))
+        }
+    }
 }
 
 #[cfg(test)]
 #[test]
-fn missing_venue_source_keeps_scene_lights_and_valid_venue_bindings() {
-    let scene = "dmx = 'auto'\nmap = [{from='light.level',to=[{dmx=1}]}]".parse().unwrap();
-    let venue = "map = [{from='voice.index',to=[{dmx=12}]},{from='light.level',to=[{dmx=13}]}]".parse().unwrap();
-    let known = vec!["light.level".into()];
-    let (table, note) = scene_table(Some(&scene), Some(&venue), &known);
-    let table = table.unwrap();
-    assert_eq!(table["map"].as_array().unwrap().len(), 2);
-    assert!(note.unwrap().contains("voice.index"));
-    assert!(deck_outputs::parse(&table, Some(&known), &|_| Err("no file".into())).is_ok());
+fn venue_wins_by_channel_and_keeps_both_fixture_namespaces() {
+    use deck_outputs::config::Wire;
+    let scene = r#"
+dmx = 'auto'
+fixture = [{id='wash',profile='dimmer',address=2}]
+map = [{from='scene.level',to=[{dmx=12},{dmx='wash.dimmer'},{dmx=13}]}]
+"#.parse().unwrap();
+    let venue = r#"
+fixture = [{id='wash',profile='dimmer',address=12}]
+map = [{from='venue.level',to=[{dmx='wash.dimmer'}]},{from='missing.level',to=[{dmx=13}]}]
+"#.parse().unwrap();
+    let known = vec!["scene.level".into(), "venue.level".into()];
+    let load = |_: &str| Err("no file".into());
+    let (plan, note) = scene_plan(Some((&scene, &load)), Some((&venue, &load)), &known).unwrap();
+    assert!(note.unwrap().contains("missing.level"));
+    let targets: Vec<_> = plan.targets.iter().map(|target| (&plan.paths[target.source], target.wire)).collect();
+    assert_eq!(targets, vec![
+        (&known[0], Wire::Dmx { ch: 2, fine: None }),
+        (&known[0], Wire::Dmx { ch: 13, fine: None }),
+        (&known[1], Wire::Dmx { ch: 12, fine: None }),
+    ]);
+
+    use adapters_dmx_usbpro::{mock::Widget, DmxUsbProAdapter};
+    let widget = Widget::default();
+    let ports = Ports { dmx: Some(Box::new(DmxUsbProAdapter::with_opener("overlay", None, widget.opener()))), ..Ports::default() };
+    let slots = vec![Slot::Out(0, 0); plan.paths.len()];
+    let outputs = Outputs::launch(plan, ports, slots, None, String::new(), Arc::default(), (None, None, false)).unwrap();
+    outputs.values.set(0, 1.0);
+    outputs.values.set(1, 0.5);
+    assert!(widget.wait_frame(std::time::Duration::from_secs(5), |frame| {
+        frame[1] == 255 && (127..=128).contains(&frame[11]) && frame[12] == 255
+    }).is_some(), "scene channels and the venue override share a live DMX frame");
 }
 
 fn slot(graph: &Graph, path: &str) -> Option<Slot> {
@@ -149,11 +237,12 @@ impl Outputs {
     /// plan; anything else ends `before` dark first (its port is free for the new one).
     pub fn start_after(table: &toml::Table, dir: Option<&Path>, graph: &Graph, tempo: Arc<Shared>, before: &mut Option<Outputs>, switch: Switch) -> Result<Option<Outputs>> {
         let known = paths(graph);
-        let load = |name: &str| -> Result<String, String> {
-            let p = dir.map_or_else(|| Path::new(name).to_path_buf(), |d| d.join(name));
-            std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))
-        };
-        let plan = deck_outputs::parse(table, Some(&known), &load).map_err(|errs| anyhow!("the scene's [outputs]:\n  {}", errs.join("\n  ")))?;
+        let plan = deck_outputs::parse(table, Some(&known), &|name| profile(dir, name))
+            .map_err(|errs| anyhow!("the scene's [outputs]:\n  {}", errs.join("\n  ")))?;
+        Self::start_plan(plan, graph, tempo, before, switch)
+    }
+
+    fn start_plan(plan: Plan, graph: &Graph, tempo: Arc<Shared>, before: &mut Option<Outputs>, switch: Switch) -> Result<Option<Outputs>> {
         if plan.is_empty() {
             return Ok(None);
         }
