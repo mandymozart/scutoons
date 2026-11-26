@@ -1,4 +1,4 @@
-use crate::config::{parse, Loader, Plan, Wire};
+use crate::config::{parse, parse_with_dmx, Loader, Plan, Wire};
 
 /// Parse the two namespaces separately so a venue fixture can have the same
 /// name as a scene fixture. Overlay their resolved physical DMX channels.
@@ -7,8 +7,9 @@ pub fn scene_plan(
     venue: Option<(&toml::Table, Loader<'_>)>,
     known: &[String],
 ) -> Result<(Plan, Option<String>), String> {
+    let venue_dmx = venue.and_then(|(table, _)| table.get("dmx")?.as_str());
     let mut plan = match scene {
-        Some((table, load)) => parse(table, Some(known), load)
+        Some((table, load)) => parse_with_dmx(table, Some(known), load, venue_dmx)
             .map_err(|errs| format!("the scene's [outputs]:\n  {}", errs.join("\n  ")))?,
         None => Plan::default(),
     };

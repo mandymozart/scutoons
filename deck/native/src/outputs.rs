@@ -66,6 +66,9 @@ pub fn start_scene(
 }
 
 #[cfg(test)]
+mod venue_tests;
+
+#[cfg(test)]
 #[test]
 fn venue_wins_by_channel_and_keeps_both_fixture_namespaces() {
     let scene = r#"

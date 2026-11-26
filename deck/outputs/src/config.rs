@@ -249,9 +249,13 @@ pub type Loader<'a> = &'a dyn Fn(&str) -> Result<String, String>;
 /// Parse and check the scene's `[outputs]` table. `known`: the deck's parameter paths (None = not checked); `load`:
 /// reads a profile file that is not built in. Every problem is one line of the error list.
 pub fn parse(table: &toml::Table, known: Option<&[String]>, load: Loader<'_>) -> Result<Plan, Vec<String>> {
+    parse_with_dmx(table, known, load, None)
+}
+
+pub(crate) fn parse_with_dmx(table: &toml::Table, known: Option<&[String]>, load: Loader<'_>, fallback_dmx: Option<&str>) -> Result<Plan, Vec<String>> {
     let raw: Raw = toml::Value::Table(table.clone()).try_into().map_err(|e: toml::de::Error| vec![format!("outputs: {}", e.message())])?;
     let mut errors = Vec::new();
-    let mut plan = Plan { dmx: raw.dmx.map(|d| if d == "auto" { String::new() } else { d }), midi: raw.midi, ..Plan::default() };
+    let mut plan = Plan { dmx: raw.dmx.or_else(|| fallback_dmx.map(str::to_owned)).map(|d| if d == "auto" { String::new() } else { d }), midi: raw.midi, ..Plan::default() };
     if !(0.0..=1000.0).contains(&raw.lead) {
         errors.push(format!("outputs.lead {} ms: 0…1000", raw.lead));
     }
