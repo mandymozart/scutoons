@@ -24,13 +24,10 @@ Open work: GitHub issues + the board "SCUTOONS" (RULES C). Decisions: agents/dec
 
 ## Last run
 
-2026-11-26, Codex implemented Spores lap 1 (#929) in `C:/Development/scutoons-codex-929` on `feature/929-spores-lap1`. The branch is local. The epic has the ticket results and #960 tracks Claude's review.
+2026-11-26, Spores Lap 2 (#929) on `feature/929-spores-lap1` in `C:/Development/scutoons-codex-929`. The epic branch is local. Lap 1 passed Claude's review in #960. #961 is split into #962–#966, and #967–#974 track the remaining Lap 2 slices.
 
-- The creator opens story scopes at `/spores`. Story, XR and Generate share the deck's Rust Spores widget via WASM. The rig projector exposes its read-only levels and instrument Interface.
-- Local verification entered a chapter and an XR scene and returned through their breadcrumbs. The native editor created and filled a slot on an empty stage. The three Library drop scenarios and the native/WASM paint and hit comparison passed.
-- Green checks were `npm run check`, `npm run deck:ci`, PHPUnit (684 tests, 8404 assertions) and PHPStan. Local preview servers were stopped.
-- The optional empty-stage module drop (#956) needs an authored scene-wide attachment target. GitHub screenshot upload was unavailable. The native kit and empty-stage captures are under the local temporary folder `scutoons-929`.
-
-The Lap 1 review fixes were verified at `66d8a6482` on the same local branch. Story cards show reachability diagnostics and pictures, support slice navigation and can open their editors. The review also corrected parent-bus labels, season lookup, localization and missing-port diagnostics.
-
-Full Deck CI and the production Spores WASM build passed on that commit. All 465 Creator tests and 10 live reachability smoke assertions passed during the follow-up. The epic has the findings and verification details (comment 7189289603).
+- Deck and Creator use the shared Rust cable hand and rig edits. Creator saves writes to versioned owner drafts. XR wire changes use the pinned OSCT logic operations and Creator history.
+- Per-spore faces, canvas-local groups, Deck body pores and venue-owned MIDI/DMX maps are implemented. #975 records the residual Lap 1 notes and the old review checkout.
+- Source tip `369f9e5ea` passed `npm run check` and `npm run deck:ci -- --all --fresh` in 2954 seconds. Production space and Spores WASM builds passed, including the exported Rust cable proof.
+- Creator browser proof covered connect, cut, reload, XR undo and redo, Inspector defaults, and the folded group and its Inside view. The Deck editor rendered the weave and saved and reopened a scratch control edit. Direct native cable captures and physical MIDI/DMX device checks remain outstanding.
+- The epic branch rule is recorded in RULES D3. #929 has the review and evidence record.
