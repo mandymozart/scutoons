@@ -1,4 +1,4 @@
-Work in C:\Development\scutoons-codex-929 on the branch feature/929-spores-lap1 (it is checked out there; run `npm install` once first – every worktree has its own).
+Work in C:\Development\scutoons-codex-929 on the branch feature/929-spores-lap1 (it is checked out there; run `npm ci` once first – every worktree has its own install).
 
 Read first, in this order:
 1. AGENTS.md, CLAUDE.md, then agents/RULES.md (whole) – sections A (the one core), B, C, F and J bind you most
