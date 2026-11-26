@@ -49,6 +49,16 @@ M3 and P3's second card had no recommendation – the "1" is read as their first
 
 **Open now:** P2b (scope: the path or a switch – settles T3 and P2) · V3 (do the tile's ring, the Views state and the open select follow the chip) · P1b (enough to follow a cable) · C1b (products and editions as the item's Sold part; where Sold filters) · S1 (the one workspace's name – a new card) · the deck half.
 
+## Round 3 – one wiring, spores with faces (2026-11-26; NOTES.md notes 36, 37, 40; SPORES-FACES.md)
+| Id | Screen | From | Asks |
+|---|---|---|---|
+| F1 | A module's three faces: the Interface as a table, the node face (a card with a control), the Inspector face, the body face (a dial, a port, a pore) | 36 | a face per spore or per module |
+| F2 | Inside a module: the Interface as two cards at the level's borders, the address of each far end under its item, a knob that fans out inside | 36, 40; replaces P1b's edge ports | who may change an Interface |
+| F3 | XR in the same Spores view: a target as a spore, OSCT's sound modules, a pore on the model, a far end to a show's row | 36; the XR session's X5 | when XR joins |
+| F4 | The deck's Scene: a drop from the Library makes its slot, layer or video node; a module on a member or the scene | 35, 37 | a bare 3D model dropped into a scene |
+
+**XR's own sheets X1–X6** are the XR session's, on its branch `wip/482-xr-experiences-7f10f7` (`agents/research/redesign/xr/`): the workspace on lap 3's tree, toolbar and corner word (X1), starting an experience (X2, X3), the Experience tab (X4), the Spores tab (X5), in and out of XR (X6). They belong to this round by the owner's word (note 40) and load into this draft page once that branch is merged. Against lap 3's decisions: X1's "Replace · Library" beside the printed picture is two ways into one slot (L3 decided one); X5 becomes F3's first lap.
+
 ## The deck half – asked, not drawn yet
 - **The Scene editor** (NOTES.md note 35, relayed 2026-11-24): making things in a scene – tools on the stage (T2), creating a slot, dragging in from the Library (L3). A screen of the next round, from today's deck Scene workspace; waits for the rest of the deck half.
 
