@@ -429,6 +429,10 @@ impl crate::App {
             let done = view.edit.drop_picture(address, target).map(|i| view.sel = Part::Layer(i));
             return self.scene_changed(done, format!("{address} fills the layer"), x, y);
         }
+        if kind == deck_catalog::library::Kind::Video {
+            let done = view.edit.add_video_file(address).map(|i| view.sel = Part::Video(i));
+            return self.scene_changed(done, format!("{address} plays in a new video node"), x, y);
+        }
         let target = match under(&view.marks, x, y) {
             Some(Mark::Slot(slot)) => Some(slot),
             _ => None,

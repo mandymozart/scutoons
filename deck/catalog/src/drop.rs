@@ -63,7 +63,7 @@ impl Outcome {
     /// a drop of it lands today; the others are planned and refused until their ticket is built
     pub fn built(self) -> bool {
         // TODO(#717) Reference; TODO(#445) Body; TODO(#335) Sketch; the other rig nodes have no ticket yet
-        matches!(self, Outcome::Piece | Outcome::Track | Outcome::Slot | Outcome::Layer | Outcome::Modules)
+        matches!(self, Outcome::Piece | Outcome::Track | Outcome::Slot | Outcome::Layer | Outcome::MakeVideo | Outcome::Modules)
     }
 
     /// what it is called in a sentence
