@@ -9,7 +9,7 @@
 //   - the Spores panel shows the chapter in the deck's WASM widget
 //
 //   node scripts/dev/creator-reach-check.mjs        (creator :10000, API :9000, MariaDB container)
-//   REACH_SHOT=<file.png>: a screenshot of the group section
+//   REACH_SHOT=<file.png>: a screenshot with the Spores panel open
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -140,6 +140,7 @@ try {
 	check(canvas, 'the chapter opens its weave in Spores');
 	const problems = await until("document.querySelector('[data-testid=spores-diagnostics]')?.textContent || null", 20000);
 	check(/unreachable|unerreichbar/i.test(problems ?? ''), 'Spores exposes the unreachable card diagnostic', problems ?? '');
+	if (process.env.REACH_SHOT) writeFileSync(process.env.REACH_SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
 	check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
 } catch (error) {
 	check(false, 'the run', String(error?.stack ?? error));

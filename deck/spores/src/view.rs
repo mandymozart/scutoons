@@ -389,7 +389,8 @@ mod tests {
         assert_eq!(face.iter().filter(|r| r.control == Some(Control::Knob)).count(), 1);
         assert!(face.iter().all(|r| r.pin.is_some()));
 
-        let story: Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        let mut story: Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        story.problems.clear();
         let plain = weave::graph(&story);
         let laid = lay(&t, &mut state, (&plain.graph, &plain.frames, &doc, Some(&story)), (-1.0, -1.0), area);
         assert!(laid.faces.iter().all(Vec::is_empty));
@@ -409,6 +410,11 @@ mod tests {
         let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
         let pointer = (-1.0, -1.0);
         let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&w)), pointer, area);
+        let first = drawn.graph.node(&w.spores[0].id).unwrap();
+        let metrics = Metrics::of(t.size.rem(1.0));
+        let base = graph::layout(&drawn.graph, state.direction, &metrics);
+        let rows = w.problems.iter().filter(|problem| problem.at == w.spores[0].id).count();
+        assert_eq!(laid.placed[first].rect.h, base[first].rect.h + rows as f32 * 2.0 * t.size.rem(1.0));
         let mut d = DrawList::new(0.6);
         let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, pointer);
