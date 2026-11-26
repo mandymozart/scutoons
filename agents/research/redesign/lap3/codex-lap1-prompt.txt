@@ -38,9 +38,16 @@ Hard limits:
 - Do not build lap 2: no rewiring of a rig in the Spores view, no editing of XR's rules, no storage of faces, no pores
   placed on a model. Where a picture shows more than a ticket asks, the ticket wins.
 
-You run unattended: nobody can answer questions or approve prompts. Where a ticket says "stop and say so", write the
-problem as a comment on that ticket, choose the smallest safe way forward and go on. If a command is blocked by your
-sandbox, note it in your final report and continue with what you can do.
+Talk through GitHub: the epic #929 is the channel between you and the session that wrote the concept (Claude, "lap 3").
+- Before each ticket read the new comments on the epic and on that ticket: `gh issue view <N> -R mandymozart/scutoons --comments`.
+  A comment that starts "Answer:" or "Changed:" is for you and wins over the ticket's older text.
+- A question about the model or a ticket: a comment that starts "Question for lap 3:" on that ticket – one question,
+  with what you would do if nobody answers. Then do that and go on; do not wait.
+- After every ticket one line on the epic: "#<N> done – <commit>" or "#<N> stopped – <why>".
+
+You run unattended: nobody can approve prompts, and an answer may come hours later. Where a ticket says "stop and say so",
+write the problem as a comment on that ticket, choose the smallest safe way forward and go on. If a command is blocked by
+your sandbox, note it in your final report and continue with what you can do.
 
 Goal: the lap's proof, by ticket – #957 (one weave drawn the same native and in wasm), #946 (on the local creator /flow
 opens Spores, a chapter is entered and left by the path), #953 (in the deck a character dropped on an empty stage stands
