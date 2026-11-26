@@ -8,6 +8,7 @@
 	import type { RigSession } from '$lib/editor/rig-session.svelte.ts';
 	import { cableEdit, faceEdit, type FaceEdit, type SporeOp } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
+	import { m } from '$lib/paraglide/messages.js';
 	import { toast } from '$lib/toasts.ts';
 
 	let { session, address }: { session: RigSession; address: string } = $props();
@@ -60,7 +61,7 @@
 				const draft = await getDraft(changed.key);
 				const catalog = [...session.lists.instrumentDocs, ...session.lists.presetDocs];
 				if (bundle !== source || !catalog.some((entry) => JSON.stringify(entry) === JSON.stringify(draft.content))) {
-					throw new Error('The catalog document changed. Reload it before editing.');
+					throw new Error(m['shell.spores_stale']());
 				}
 				await putDraft(changed.key, changed.content, draft.version.id, 'Spores cable edit');
 				await session.reload();

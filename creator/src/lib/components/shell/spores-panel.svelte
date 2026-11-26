@@ -7,7 +7,6 @@
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
-	import { getLocale } from '$lib/paraglide/runtime.js';
 
 	/**
 	 * The Spores tab (#763): the front item's weave of the spore network, drawn by the Spores widget (deck-spores in
@@ -63,11 +62,11 @@
 		{/if}
 		{#if spore?.interface && sporeScope.offer?.editFace}
 			<div class="face-tools" class:expanded={faceOpen} inert={sporeScope.offer?.busy}>
-				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{getLocale() === 'de' ? 'Sporenfläche' : 'Spore face'}</Button>
+				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{m['shell.spores_face']()}</Button>
 				{#if faceOpen}<SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} />{/if}
 			</div>
 		{/if}
-		{#if sporeScope.offer?.busy}<p class="sc-empty" role="status">{getLocale() === 'de' ? 'Wird gespeichert …' : 'Saving …'}</p>{/if}
+		{#if sporeScope.offer?.busy}<p class="sc-empty" role="status">{m['creator.saving']()}</p>{/if}
 		{#if failed}
 			<p class="sc-empty">{m['shell.spores_failed']()}</p>
 		{:else if !weave}
