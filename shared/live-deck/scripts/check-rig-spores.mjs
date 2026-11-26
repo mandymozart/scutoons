@@ -8,6 +8,21 @@ initSync({ module: readFileSync(new URL('../wasm/space_web_bg.wasm', import.meta
 
 const context = 'drone';
 const bundle = JSON.parse(core_rig('character.catpope'));
+const source = JSON.stringify(bundle);
+for (const [locale, scene, rig, warning] of [
+    ['en', 'scene', 'rig', 'The incoming audio bus is unknown.'],
+    ['de', 'Szene', 'Rig', 'Der eingehende Audiobus ist unbekannt.'],
+]) {
+    for (const [level, label] of [['', scene], ['mix1', rig]]) {
+        const weave = JSON.parse(rig_spores(source, level, locale));
+        assert.ok(weave.stubs.some(stub => stub.side === 'out' && stub.signal === 'audio' && stub.bus?.label === label));
+    }
+    const fft = JSON.parse(rig_spores(source, 'fft', locale));
+    const input = fft.stubs.find(stub => stub.side === 'in' && stub.signal === 'audio');
+    assert.ok(fft.problems.some(problem => problem.at === input.thread && problem.severity === 'warning' && problem.text === warning));
+}
+console.log('WASM rig Spores bus labels and incoming-audio warning passed in English and German.');
+
 const project = (source) => JSON.parse(rig_spores(JSON.stringify(source), context));
 const edit = (source, operation) => JSON.parse(rig_spores_edit(JSON.stringify(source), context, JSON.stringify(operation)));
 function replace(source, change) {

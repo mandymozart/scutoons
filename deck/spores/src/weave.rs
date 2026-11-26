@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use deck_kit::base::graph::{Graph, Link, Node, Pin};
 use deck_kit::base::signal::Signal;
 use protocol::spore_network::{self as sp, Direction, Weave};
+use protocol::spore_text::Language;
 
 /// the contract's signal as the one table's
 pub fn signal(s: sp::Signal) -> Signal {
@@ -43,6 +44,10 @@ pub fn family(f: sp::Family) -> &'static str {
 
 /// Contract problems found when a weave is presented to the widget.
 pub fn problems(w: &Weave) -> Vec<sp::Problem> {
+    problems_with_language(w, Language::English)
+}
+
+fn problems_with_language(w: &Weave, language: Language) -> Vec<sp::Problem> {
     let mut problems: Vec<_> = w.spores.iter().flat_map(protocol::spore_checks::interface_problems).collect();
     for stub in &w.stubs {
         let mut report = |text: &str| problems.push(sp::Problem {
@@ -51,7 +56,7 @@ pub fn problems(w: &Weave) -> Vec<sp::Problem> {
             text: text.into(),
         });
         if local_end(w, stub).is_none() {
-            report("Stub has no matching local port.");
+            report(language.text().unmatched_local_port);
         }
         if stub.signal != sp::Signal::Audio { continue; }
         if stub.bus.is_none() {
@@ -149,6 +154,10 @@ pub fn graph(w: &Weave) -> Drawn {
 }
 
 pub fn graph_with_hidden(w: &Weave, opened: &HashSet<String>) -> Drawn {
+    graph_with_language(w, opened, Language::English)
+}
+
+pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Language) -> Drawn {
     let stub_threads: HashSet<_> = w.stubs.iter().map(|stub| stub.thread.as_str()).collect();
     let mut used = HashSet::new();
     let mut outside = HashSet::new();
@@ -206,7 +215,7 @@ pub fn graph_with_hidden(w: &Weave, opened: &HashSet<String>) -> Drawn {
         .unzip();
     let frames = (0..groups.len()).map(|k| (k, nodes.iter().enumerate().filter(|(_, n)| n.group == Some(k)).map(|(i, _)| i).collect())).collect();
     let mut weave = w.clone();
-    for problem in problems(w) {
+    for problem in problems_with_language(w, language) {
         if !weave.problems.contains(&problem) {
             weave.problems.push(problem);
         }
@@ -227,15 +236,22 @@ mod tests {
     }
 
     #[test]
-    fn opening_hidden_ports_keeps_one_problem_and_a_broken_stub_stays_visible() {
+    fn localized_spores_problem_for_an_unmatched_local_port_is_not_duplicated() {
         let mut w = weave("story");
         let stub = &mut w.stubs[0];
         stub.local = Some(sp::End { spore: "missing".into(), port: "ghost".into() });
         let id = stub.thread.clone();
-        let drawn = graph(&w);
-        assert!(border_rows(&drawn.weave)[0].local.is_none());
-        assert!(drawn.weave.problems.iter().any(|problem| problem.at == id && problem.text.contains("local port")));
-        assert_eq!(graph(&drawn.weave).weave.problems, drawn.weave.problems);
+        let opened = HashSet::new();
+        for (language, text) in [
+            (Language::English, "Stub has no matching local port."),
+            (Language::German, "Kein passender lokaler Anschluss für diese Verbindung."),
+        ] {
+            let drawn = graph_with_language(&w, &opened, language);
+            assert!(border_rows(&drawn.weave)[0].local.is_none());
+            assert!(drawn.weave.problems.iter().any(|problem|
+                problem.at == id && problem.severity == sp::Severity::Error && problem.text == text));
+            assert_eq!(graph_with_language(&drawn.weave, &opened, language).weave.problems, drawn.weave.problems);
+        }
     }
 
     #[test]

@@ -173,15 +173,23 @@ impl super::Bundle {
 
     /// Project a rig level and its canvas-local groups from authored data.
     pub fn spores(&self, context: &str) -> anyhow::Result<sp::Weave> {
+        self.spores_with_language(context, protocol::spore_text::Language::English)
+    }
+
+    pub fn spores_with_language(&self, context: &str, language: protocol::spore_text::Language) -> anyhow::Result<sp::Weave> {
         let played = self.play(None, None)?;
+        let project = |level| {
+            let view = played.wire_view_with_language(level, None, language)?;
+            let weave = super::weave::rig_weave_with_language(&view, language);
+            Ok::<_, anyhow::Error>((view, weave))
+        };
         if let Some(id) = context.strip_prefix("group:") {
             let group = self.rig.spore_groups.iter().find(|group| group.id == id)
                 .ok_or_else(|| anyhow::anyhow!("Unknown Spores group '{id}'."))?;
-            let view = played.wire_view(&group.context)?;
-            let base = super::weave::rig_weave(&view);
+            let (view, base) = project(&group.context)?;
             return Ok(group.inside(base, &view));
         }
-        let mut weave = super::weave::rig_weave(&played.wire_view(context)?);
+        let (_, mut weave) = project(context)?;
         for group in self.rig.spore_groups.iter().filter(|group| group.context == context) {
             group.fold(&mut weave);
         }

@@ -167,10 +167,11 @@ fn mirror_of(graph: &Graph) -> Mirror {
 
 /// The core's Spores weave for a rig draft, without starting audio or a renderer.
 #[wasm_bindgen]
-pub fn rig_spores(bundle: &str, context: &str) -> Result<String, JsValue> {
+pub fn rig_spores(bundle: &str, context: &str, locale: Option<String>) -> Result<String, JsValue> {
     let result = (|| -> Result<String, String> {
         let bundle: deck_space::rig::Bundle = serde_json::from_str(bundle).map_err(|why| why.to_string())?;
-        let weave = bundle.spores(context).map_err(|why| format!("{why:#}"))?;
+        let language = protocol::spore_text::Language::from_tag(locale.as_deref().unwrap_or("en"));
+        let weave = bundle.spores_with_language(context, language).map_err(|why| format!("{why:#}"))?;
         serde_json::to_string(&weave).map_err(|why| why.to_string())
     })();
     result.map_err(|why| JsValue::from_str(&why))

@@ -9,6 +9,7 @@ use deck_spores::{
     weave::{self, Drawn},
 };
 use protocol::spore_network::{Control, Direction, FaceEntry, Signal};
+use protocol::spore_text::Language;
 use deck_space::rig::spore_face::AuthoredFaces;
 
 #[derive(Clone)]
@@ -24,6 +25,7 @@ enum FacePress {
 
 #[derive(Default)]
 pub struct RigSpores {
+    language: Language,
     state: State,
     basis: Option<Bundle>,
     drawn: Option<Drawn>,
@@ -43,6 +45,10 @@ pub struct RigSpores {
 }
 
 impl RigSpores {
+    pub fn with_language(language: Language) -> Self {
+        Self { language, ..Self::default() }
+    }
+
     pub fn clear_area(&mut self) {
         self.area = None;
     }
@@ -117,7 +123,7 @@ impl RigSpores {
 
     fn refresh_ports(&mut self) {
         if let Some(drawn) = &mut self.drawn {
-            *drawn = weave::graph_with_hidden(&drawn.weave, &self.state.opened_ports);
+            *drawn = weave::graph_with_language(&drawn.weave, &self.state.opened_ports, self.language);
         }
     }
 
@@ -151,10 +157,10 @@ impl RigSpores {
             self.pending = None;
             self.face_change = None;
             self.basis = Some(bundle.clone());
-            self.drawn = bundle.spores(&self.context).or_else(|_| {
+            self.drawn = bundle.spores_with_language(&self.context, self.language).or_else(|_| {
                 self.context.clear();
-                bundle.spores("")
-            }).ok().map(|w| weave::graph_with_hidden(&w, &self.state.opened_ports));
+                bundle.spores_with_language("", self.language)
+            }).ok().map(|w| weave::graph_with_language(&w, &self.state.opened_ports, self.language));
         }
         self.area = Some(area);
         self.hits.clear();
@@ -169,7 +175,7 @@ impl RigSpores {
         self.hits = view::head(d, t, &self.state, (&drawn.graph, &drawn.weave.levels), head, cursor);
         let laid = view::lay(t, &mut self.state, (&drawn.graph, &drawn.frames, doc, Some(&drawn.weave)), cursor, canvas);
         let lent = view::Lent {
-            weave: Some(&drawn.weave), german: false, flow: Some(secs),
+            weave: Some(&drawn.weave), german: matches!(self.language, Language::German), flow: Some(secs),
             lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &|_| None,
         };
         self.hits.extend(view::paint(d, t, &mut self.state, (&drawn.graph, &laid, doc), lent, cursor));
@@ -388,8 +394,37 @@ fn default_face_rows(spore: &protocol::spore_network::Spore) -> Vec<FaceEntry> {
 }
 
 #[cfg(test)]
-mod pointer_tests {
+mod tests {
     use super::*;
+
+    #[test]
+    fn localized_spores_buses_and_warning_follow_the_editor_projection() {
+        use protocol::spore_network::Severity;
+
+        let bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        let tokens = Tokens::default();
+        let area = Rect { x: 0., y: 0., w: 1440., h: 960. };
+        for (language, scene, rig, warning) in [
+            (Language::English, "↑ scene · 2 ch", "↑ rig · 2 ch", "The incoming audio bus is unknown."),
+            (Language::German, "↑ Szene · 2 Kan.", "↑ Rig · 2 Kan.", "Der eingehende Audiobus ist unbekannt."),
+        ] {
+            let draw_at = |context: &str| {
+                let mut panel = RigSpores { context: context.into(), ..RigSpores::with_language(language) };
+                let mut draw = DrawList::new(0.6);
+                panel.draw(&mut draw, &tokens, &bundle, area, (-1., -1.), 0.);
+                (panel.drawn.unwrap().weave, draw)
+            };
+            for (context, label) in [("", scene), ("mix1", rig)] {
+                let (_, draw) = draw_at(context);
+                assert!(draw.texts().contains(&label), "{:?}", draw.texts());
+            }
+
+            let (weave, _) = draw_at("fft");
+            let stub = weave.stubs.iter().find(|stub| stub.side == Direction::In && stub.signal == Signal::Audio).unwrap();
+            assert!(weave.problems.iter().any(|problem|
+                problem.at == stub.thread && problem.severity == Severity::Warning && problem.text == warning));
+        }
+    }
 
     #[test]
     fn only_a_left_press_in_spores_owns_its_release() {

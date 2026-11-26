@@ -9,6 +9,7 @@
 	import { applyRigSporeEdit } from '$lib/spores/rig-edits.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { m } from '$lib/paraglide/messages.js';
+	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { toast } from '$lib/toasts.ts';
 
 	let { session, address }: { session: RigSession; address: string } = $props();
@@ -25,7 +26,7 @@
 	});
 	const weave = $derived.by(() => {
 		try {
-			return bundle && editor ? JSON.parse(editor.project(bundle, context)) as Spores.Weave : null;
+			return bundle && editor ? JSON.parse(editor.project(bundle, context, getLocale())) as Spores.Weave : null;
 		} catch {
 			return null;
 		}

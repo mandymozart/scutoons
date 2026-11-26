@@ -17,6 +17,7 @@ use deck_spores::{paint::faded, view, Hit, State};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
 use deck_spores::weave::Drawn;
 use protocol::spore_network::{Canvas, Weave};
+use protocol::spore_text::Language;
 use deck_spores::hand::{Hand, WireDrag, WireIntent};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -66,7 +67,7 @@ pub struct Spores {
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
     gestures: Vec<serde_json::Value>,
-    german: bool,
+    language: Language,
     backend: &'static str,
 }
 
@@ -143,7 +144,7 @@ impl Spores {
             hits: Vec::new(),
             cursor: (0.0, 0.0),
             gestures: Vec::new(),
-            german: false,
+            language: Language::English,
             backend,
         };
         out.set_clear(see_through);
@@ -172,7 +173,7 @@ impl Spores {
     }
 
     pub fn set_language(&mut self, language: &str) {
-        self.german = language == "de";
+        self.language = Language::from_tag(language);
     }
 
     /// night (the default) or day
@@ -205,7 +206,7 @@ impl Spores {
             self.state.opened_ports.clear();
         }
         self.state.motion.previews = w.scope == protocol::spore_network::Scope::Story;
-        let drawn = deck_spores::weave::graph_with_hidden(&w, &self.state.opened_ports);
+        let drawn = deck_spores::weave::graph_with_language(&w, &self.state.opened_ports, self.language);
         if self.weave.as_ref().is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id))) {
             self.state.selected.clear();
             self.state.focus = None;
@@ -314,7 +315,7 @@ impl Spores {
         let (took, g) = self.state.handle_weave(e, self.weave.as_ref().map(|drawn| &drawn.weave));
         if toggle_ports {
             if let Some(drawn) = &mut self.weave {
-                let next = deck_spores::weave::graph_with_hidden(&drawn.weave, &self.state.opened_ports);
+                let next = deck_spores::weave::graph_with_language(&drawn.weave, &self.state.opened_ports, self.language);
                 drawn.graph = next.graph;
                 drawn.thread_ids = next.thread_ids;
             }
@@ -352,7 +353,7 @@ impl Spores {
         let weave = self.weave.as_ref().map(|drawn| &drawn.weave);
         let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
-        let lent = view::Lent { weave, german: self.german, flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };
+        let lent = view::Lent { weave, german: matches!(self.language, Language::German), flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
         if let Some(hand) = self.hand.hand() {
             let zoom = laid.cam.view.zoom;

@@ -267,6 +267,10 @@ impl Played {
 
     /// Project wiring with the parent scene name when the host has one.
     pub fn wire_view_in_scene(&self, context: &str, scene: Option<&str>) -> Result<View> {
+        self.wire_view_with_language(context, scene, protocol::spore_text::Language::English)
+    }
+
+    pub(super) fn wire_view_with_language(&self, context: &str, scene: Option<&str>, language: protocol::spore_text::Language) -> Result<View> {
         let w = self.wiring()?;
         let level = self.level(context)?;
         let is_rig = !self.tracks.is_empty();
@@ -406,11 +410,12 @@ impl Played {
                 }
             }
         }
+        let text = language.text();
         let bus_label = match &level {
-            Level::Rig => scene.filter(|name| !name.is_empty()).unwrap_or("scene"),
-            Level::Track(_) => if self.rig_subject.is_empty() { "rig" } else { &self.rig_subject },
+            Level::Rig => scene.filter(|name| !name.is_empty()).unwrap_or(text.scene_bus),
+            Level::Track(_) => if self.rig_subject.is_empty() { text.rig_bus } else { &self.rig_subject },
             Level::Node(id) => w.nodes.iter().find(|node| &node.id == id)
-                .map(|node| node.track.as_str()).filter(|track| !track.is_empty()).unwrap_or("rig"),
+                .map(|node| node.track.as_str()).filter(|track| !track.is_empty()).unwrap_or(text.rig_bus),
         };
         for stub in view.stubs.iter_mut().filter(|stub| stub.ty == "audio") {
             let link = &w.links[stub.id];

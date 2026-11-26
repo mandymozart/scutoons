@@ -2,6 +2,7 @@
 use super::{address::Address, bundle::Played, wiring::{Level, View, Wiring}};
 use crate::graph::{accepts_multiple, Kind, PortType};
 use protocol::spore_network as sp;
+use protocol::spore_text::Language;
 
 fn signal(port_type: &str) -> Option<sp::Signal> {
     Some(match port_type {
@@ -84,6 +85,10 @@ fn level_address(level: &str) -> String {
 }
 
 pub fn rig_weave(view: &View) -> sp::Weave {
+    rig_weave_with_language(view, Language::English)
+}
+
+pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::Weave {
     let levels: Vec<_> = view.levels.iter().map(|level| sp::Level {
         label: level.split_once(':').map_or(level.as_str(), |(_, label)| label).into(),
         address: level_address(level),
@@ -134,7 +139,7 @@ pub fn rig_weave(view: &View) -> sp::Weave {
             }
             if stub.input && stub.bus.as_ref().is_some_and(|bus| bus.label.is_empty()) {
                 problems.push(sp::Problem { at: thread.clone(), severity: sp::Severity::Warning,
-                    text: "The incoming audio bus is unknown.".into() });
+                    text: language.text().unknown_incoming_audio_bus.into() });
             }
             (None, None)
         } else {
@@ -388,14 +393,20 @@ mod tests {
         assert_eq!(stub.local.as_ref().map(|end| end.spore.as_str()), Some("voice"));
     }
     #[test]
-    fn the_rig_border_names_its_scene_bus() {
-        let played = Bundle::core("character.catpope").unwrap().unwrap().play(None, None).unwrap();
-        for context in [None, Some("Cathedral")] {
-            let weave = rig_weave(&played.wire_view_in_scene("", context).unwrap());
-            let bus = weave.stubs.iter().find(|stub| stub.signal == sp::Signal::Audio && stub.side == sp::Direction::Out)
-                .and_then(|stub| stub.bus.as_ref()).unwrap();
-            assert_eq!(bus.label, context.unwrap_or("scene"));
+    fn localized_spores_buses_keep_authored_names() {
+        let mut played = Bundle::core("character.catpope").unwrap().unwrap().play(None, None).unwrap();
+        for (language, fallback) in [(Language::English, "scene"), (Language::German, "Szene")] {
+            for scene in [None, Some(""), Some("scene"), Some("Cathedral")] {
+                let view = played.wire_view_with_language("", scene, language).unwrap();
+                let weave = rig_weave_with_language(&view, language);
+                let bus = weave.stubs.iter().find(|stub| stub.signal == sp::Signal::Audio && stub.side == sp::Direction::Out)
+                    .and_then(|stub| stub.bus.as_ref()).unwrap();
+                assert_eq!(bus.label, scene.filter(|name| !name.is_empty()).unwrap_or(fallback));
+            }
         }
+        played.rig_subject = "rig".into();
+        let view = played.wire_view_with_language("voice", None, Language::German).unwrap();
+        assert!(view.stubs.iter().any(|stub| !stub.input && stub.bus.as_ref().is_some_and(|bus| bus.label == "rig")));
     }
 
     #[test]

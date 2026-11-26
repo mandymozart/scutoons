@@ -182,7 +182,6 @@ pub fn border(d: &mut DrawList, t: &Tokens, border: &crate::view::Border, cam: &
                 let label = match bus.channels {
                     None => if german { "Kanalzahl offen" } else { "Channel count unresolved" }.into(),
                     Some(channels) if bus.label.is_empty() => format!("{channels} {suffix}"),
-                    Some(channels) if bus.label == "scene" && german => format!("↑ Szene · {channels} {suffix}"),
                     Some(channels) => {
                         let direction = if row.side == Side::In { "↓" } else { "↑" };
                         format!("{direction} {} · {channels} {suffix}", bus.label)
