@@ -1074,5 +1074,83 @@
 			},
 			"problem": "Audio stub cannot cross to a far end."
 		}
-	]
+	],
+	"interfaceProblems": {
+		"spore": {
+			"id": "invalid-interface",
+			"kind": "instrument",
+			"family": "sound",
+			"label": "Invalid Interface",
+			"address": "rig:invalid/voice",
+			"driver": "deck",
+			"ports": [],
+			"interface": {
+				"items": [
+					{
+						"id": "range",
+						"label": "range",
+						"signal": "control",
+						"dir": "in",
+						"accepts": "one",
+						"min": 2.0,
+						"max": 1.0
+					},
+					{
+						"id": "default",
+						"label": "default",
+						"signal": "control",
+						"dir": "in",
+						"accepts": "one",
+						"min": 0.0,
+						"max": 1.0,
+						"default": 2.0
+					},
+					{
+						"id": "out",
+						"label": "out",
+						"signal": "audio",
+						"dir": "out",
+						"accepts": "one"
+					}
+				]
+			},
+			"faces": {
+				"spore": [
+					{
+						"item": "missing",
+						"port": true
+					},
+					{
+						"item": "out",
+						"port": true,
+						"control": "knob"
+					}
+				],
+				"inspector": [],
+				"body": []
+			}
+		},
+		"expected": [
+			{
+				"at": "invalid-interface",
+				"severity": "error",
+				"text": "range: minimum is above maximum."
+			},
+			{
+				"at": "invalid-interface",
+				"severity": "error",
+				"text": "default: default is outside its range."
+			},
+			{
+				"at": "invalid-interface",
+				"severity": "error",
+				"text": "missing: face item is missing from the Interface."
+			},
+			{
+				"at": "invalid-interface",
+				"severity": "error",
+				"text": "out: audio cannot have a face control."
+			}
+		]
+	}
 }

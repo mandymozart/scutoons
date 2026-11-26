@@ -42,7 +42,7 @@ pub fn family(f: sp::Family) -> &'static str {
 
 /// Contract problems found when a weave is presented to the widget.
 pub fn problems(w: &Weave) -> Vec<sp::Problem> {
-    let mut problems = Vec::new();
+    let mut problems: Vec<_> = w.spores.iter().flat_map(protocol::spore_checks::interface_problems).collect();
     for stub in w.stubs.iter().filter(|stub| stub.signal == sp::Signal::Audio) {
         let mut report = |text: &str| problems.push(sp::Problem {
             at: stub.thread.clone(),
@@ -122,6 +122,16 @@ mod tests {
             let (g, _) = graph(&w);
             assert_eq!((g.nodes.len(), g.links.len()), (w.spores.len(), w.threads.len()), "{}", w.context);
         }
+    }
+
+    #[test]
+    fn invalid_interface_items_and_face_entries_are_reported_at_the_spore() {
+        let file: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+        let case = &file["interfaceProblems"];
+        let mut w = weave("rig");
+        w.spores = vec![serde_json::from_value(case["spore"].clone()).unwrap()];
+        let expected: Vec<sp::Problem> = serde_json::from_value(case["expected"].clone()).unwrap();
+        assert_eq!(problems(&w), expected);
     }
 
     #[test]
