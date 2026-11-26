@@ -85,7 +85,11 @@
 	function onface(face: Spores.Faces | null) {
 		if (!doc || !content || !id || !scene || !selected?.path) return;
 		const result = editXrInspectorFace({ ...($state.snapshot(content) as object), id }, scene, selected.target, selected.path, face);
-		if (result.ok) doc.edit((file) => { file.configuration = result.configuration; });
+		if (result.ok) doc.edit((file) => {
+			file.configuration = result.configuration;
+			if (Object.keys(result.sporeFaces).length) file.sporeFaces = result.sporeFaces;
+			else delete file.sporeFaces;
+		});
 		else problems = [result.reason];
 	}
 	const unknown = $derived(!!doc && !doc.loading && !doc.error && doc.source[NEUTRAL_LOCALE] === 'missing');

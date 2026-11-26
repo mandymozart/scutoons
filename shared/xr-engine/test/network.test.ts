@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { editXrInspectorFace, editXrWire, projectXr, xrInspectorSpore } from '../src/network.ts';
-import { doc } from './network-fixture.ts';
+import { doc, readerSource as source, readerFace as face } from './network-fixture.ts';
+import { loadGameConfiguration } from '../osct/engine/src/content/game-config';
 
 test('the experience level: its scenes, the goto between them, the plugin, in the contract', () => {
 	const view = projectXr(doc, 'experience:demo');
@@ -108,7 +109,7 @@ test('the XR Inspector saves one spore face and preserves its sibling and Interf
 	const face = { inspector: [{ item: item.id, port: false }], body: [] };
 	const changed = editXrInspectorFace(doc, 'poster', 'cat', [0], face);
 	assert.ok(changed.ok, changed.ok ? undefined : changed.reason);
-	const restored = JSON.parse(JSON.stringify({ ...doc, configuration: changed.configuration }));
+	const restored = JSON.parse(JSON.stringify({ ...doc, configuration: changed.configuration, sporeFaces: changed.sporeFaces }));
 	const after = xrInspectorSpore(restored, 'poster', 'cat', [0]);
 	assert.deepEqual(after?.faces, face);
 	assert.deepEqual(after?.interface, before.interface);
@@ -146,4 +147,17 @@ test('XR text face parameters use the node’s authored text and color fields', 
 	const fields = xrInspectorSpore(source, 'poster', 'cat', [1])?.parameterFields;
 	assert.deepEqual(fields?.['p:text'], { at: ['text'], kind: 'text', value: 'A line' });
 	assert.deepEqual(fields?.['p:color'], { at: ['color'], kind: 'color', value: '#804020' });
+});
+
+test('a saved SCUTOONS Inspector face survives a reload through the XR reader', async () => {
+	const result = editXrInspectorFace(source, 'poster', 'lamp', [], face);
+	assert.ok(result.ok);
+	const saved = JSON.parse(JSON.stringify({ ...source, configuration: result.configuration, sporeFaces: result.sporeFaces }));
+	const vector = JSON.parse(readFileSync(new URL('./xr-face-document.vector.json', import.meta.url), 'utf8'));
+	assert.deepEqual(saved, vector);
+	assert.equal(await loadGameConfiguration({ bundled: async () => vector.configuration }), null);
+	assert.deepEqual(xrInspectorSpore(saved, 'poster', 'lamp', [])?.faces, face);
+	const reset = editXrInspectorFace(saved, 'poster', 'lamp', [], null);
+	assert.ok(reset.ok);
+	assert.deepEqual(reset.sporeFaces, {});
 });

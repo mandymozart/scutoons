@@ -261,15 +261,12 @@ export const editXrWire: typeof api.editXrWire = (document, address, edit) => {
 		const doc = owner(update);
 		if (!doc) return { ok: false, reason: 'The canvas document is outside this experience.' };
 		const logic = { ...obj(doc.logic) };
-		const faces = obj(logic.canvas)?.sporeFaces;
-		if (update.canvas || faces) logic.canvas = { ...update.canvas, ...(faces ? { sporeFaces: faces } : {}) };
+		if (update.canvas) logic.canvas = update.canvas;
 		else delete logic.canvas;
 		doc.logic = logic;
 	}
 	return { ok: true, configuration, targets: [...targets].filter(Boolean) };
 };
-
-const authorCanvas = (configuration: Obj) => obj(obj(obj(configuration.experience)?.logic)?.canvas);
 
 function entityAt(content: LogicContent, scene: string, target: string, path: number[]) {
 	let node = content.scenes.find((entry) => entry.id === scene)?.targets.find((entry) => entry.id === target)?.entity;
@@ -280,13 +277,13 @@ function entityAt(content: LogicContent, scene: string, target: string, path: nu
 const inspectorKey = (scene: string, target: string, nodeId: string) => `scene:${scene}/target:${target}/part:${nodeId}`;
 
 export const xrInspectorSpore: typeof api.xrInspectorSpore = (document, scene, target, path) => {
-	const { content, configuration, id } = logicContent(document);
+	const { content, id } = logicContent(document);
 	const node = entityAt(content, scene, target, path);
 	if (!node) return null;
 	const address = addressOf(`experience:${id}`, { level: 'entity', scene, target, path });
 	const key = inspectorKey(scene, target, str(obj(node)?.id));
 	const specs = nodePorts(node, content.plugins ?? []);
-	const faces = obj(authorCanvas(configuration)?.sporeFaces)?.[key] as Spores.Faces | undefined;
+	const faces = obj(obj(document)?.sporeFaces)?.[key] as Spores.Faces | undefined;
 	const parameterFields: api.XrInspectorSpore['parameterFields'] = {};
 	for (const { prefix, owner, spec } of nodeSpecs(node, content.plugins ?? [])) {
 		const index = node.components?.findIndex((component) => component.type === owner) ?? -1;
@@ -322,11 +319,8 @@ export const editXrInspectorFace: typeof api.editXrInspectorFace = (document, sc
 		return { ok: false, reason: 'The Inspector face must use distinct items from this Interface.' };
 	}
 	const { configuration, content } = logicContent(structuredClone(document));
-	const experience = obj(configuration.experience);
-	if (!experience) return { ok: false, reason: 'The experience has no authored configuration.' };
-	const logic = { ...obj(experience.logic) };
-	const canvas = { ...obj(logic.canvas) };
-	const faces = { ...obj(canvas.sporeFaces) };
+	if (!obj(configuration.experience)) return { ok: false, reason: 'The experience has no authored configuration.' };
+	const faces = { ...obj(obj(document)?.sporeFaces) } as Record<string, Spores.Faces>;
 	const node = obj(entityAt(content, scene, target, path));
 	if (!node) return { ok: false, reason: 'The Inspector spore no longer exists.' };
 	if (face && !str(node.id)) {
@@ -344,10 +338,5 @@ export const editXrInspectorFace: typeof api.editXrInspectorFace = (document, sc
 	const key = inspectorKey(scene, target, str(node.id));
 	if (face?.inspector || spore.faces?.spore) faces[key] = { ...(spore.faces?.spore ? { spore: spore.faces.spore } : {}), ...(face?.inspector ? { inspector: rows } : {}), body: [] };
 	else delete faces[key];
-	if (Object.keys(faces).length) canvas.sporeFaces = faces;
-	else delete canvas.sporeFaces;
-	if (Object.keys(canvas).length) logic.canvas = canvas;
-	else delete logic.canvas;
-	experience.logic = logic;
-	return { ok: true, configuration, targets: [] };
+	return { ok: true, configuration, sporeFaces: faces, targets: [] };
 };

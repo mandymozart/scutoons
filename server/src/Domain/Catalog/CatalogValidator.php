@@ -139,7 +139,7 @@ final class CatalogValidator
     private static function experience(array $experience): array
     {
         $p = [];
-        $extra = array_diff(array_keys($experience), ['id', 'type', 'title', 'toons', 'source', 'assets', 'configuration', 'plugins', CatalogStore::ACCEPTED_WARNINGS]);
+        $extra = array_diff(array_keys($experience), ['id', 'type', 'title', 'toons', 'source', 'assets', 'configuration', 'plugins', 'sporeFaces', CatalogStore::ACCEPTED_WARNINGS]);
         if ($extra) $p[] = 'an experience has no field ' . implode(', ', $extra);
         if (!in_array($experience['type'] ?? null, self::experienceTypes(), true)) $p[] = 'type must be one of ' . implode(', ', self::experienceTypes());
         $title = $experience['title'] ?? null;
@@ -157,6 +157,9 @@ final class CatalogValidator
         }
         $assets = $experience['assets'] ?? null;
         if (!is_string($assets) || !preg_match(self::XR_ASSETS_FOLDER, $assets)) $p[] = 'assets must be the CDN folder of its files (`xr/<id>/<build>`, no slash at either end)';
+        if (array_key_exists('sporeFaces', $experience) && !self::isObject($experience['sporeFaces'])) {
+            $p[] = 'sporeFaces must be an object keyed by XR node address';
+        }
         $config = $experience['configuration'] ?? null;
         if (!self::isObject($config)) {
             $p[] = 'configuration must be OSCT\'s game configuration (an object)';

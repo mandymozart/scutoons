@@ -27,4 +27,11 @@ export type XrInspectorSpore = Spores.Spore & {
 };
 
 export declare function xrInspectorSpore(document: unknown, scene: string, target: string, path: number[]): XrInspectorSpore | null;
-export declare function editXrInspectorFace(document: unknown, scene: string, target: string, path: number[], face: Spores.Faces | null): XrWireResult;
+export type XrFaceResult = { ok: false; reason: string } | {
+	ok: true;
+	configuration: Record<string, unknown>;
+	sporeFaces: Record<string, Spores.Faces>;
+	targets: string[];
+};
+
+export declare function editXrInspectorFace(document: unknown, scene: string, target: string, path: number[], face: Spores.Faces | null): XrFaceResult;

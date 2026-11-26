@@ -2,8 +2,8 @@
 // view (run once when the projector changes on purpose; network.test.ts checks they agree). The other views keep their
 // hand-written layout: the xr view is the views list's last entry, an older one is cut first. Test-only.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { projectXr } from '../src/network.ts';
-import { doc } from './network-fixture.ts';
+import { editXrInspectorFace, projectXr } from '../src/network.ts';
+import { doc, readerSource, readerFace } from './network-fixture.ts';
 
 const file = new URL('../../../server/schema/api/spore-network.vectors.json', import.meta.url);
 const text = readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
@@ -19,3 +19,9 @@ const entry = JSON.stringify(view, null, '\t')
 writeFileSync(file, `${base.slice(0, end)},\n${entry}${base.slice(end)}`);
 JSON.parse(readFileSync(file, 'utf8'));
 console.log(`xr view: ${view.spores.length} spores, ${view.threads.length} threads, ${view.stubs.length} stubs, ${view.problems.length} problems`);
+
+// A complete saved SCUTOONS experience, including the field beside the reader configuration.
+const result = editXrInspectorFace(readerSource, 'poster', 'lamp', [], readerFace);
+if (!result.ok) throw new Error(result.reason);
+const document = { ...readerSource, configuration: result.configuration, sporeFaces: result.sporeFaces };
+writeFileSync(new URL('./xr-face-document.vector.json', import.meta.url), JSON.stringify(document, null, '\t') + '\n');
