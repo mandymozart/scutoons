@@ -17,7 +17,9 @@
 ## Starting it (the owner gave the go-ahead on 2026-11-26: "Yes, start is fine")
 Not started by the lap 3 session, because the only unattended way it could start is without Codex's sandbox, and that is the owner's choice. Two ways:
 1. **The Codex app** (how #923 and OSCT's sound lap ran): open `C:\Development\scutoons-codex-929`, model `gpt-6.2-astra`, effort high, paste `codex-lap1-prompt.txt`. One session builds the whole lap on the strongest model.
-2. **The runner**, in your own terminal: `agentsesearchedesign\lap3\codex-lap1-run.ps1 -Sandbox danger-full-access` – one run per ticket on that ticket's model, as you, unsandboxed. It waits while less than 8 GB of memory is free.
+2. **The runner**, in your own terminal: `agents
+esearch
+edesign\lap3\codex-lap1-run.ps1 -Sandbox danger-full-access` – one run per ticket on that ticket's model, as you, unsandboxed. It waits while less than 8 GB of memory is free.
 Before either: no other worker should be compiling on this PC (workspace ORCHESTRATION §2: workers one after another) – ask the deck orchestrator for a slot or start it when the night's run is idle.
 
 ## The tickets
@@ -47,6 +49,14 @@ Never push, never merge, no deploy, no production or staging writes · commits e
 
 ## Others in the repo
 The creator orchestrator and the deck orchestrator work in `C:\Development\scutoons` and its worktrees and merge into local main. Codex's checkout is its own; no other agent edits there while it runs (RULES B7). Files both sides may touch: `deck/editor/src/main.rs`, `deck/editor/src/scene_stage.rs`, `creator/src/lib/shell/panels.ts`, `presets.ts` – when the lap is taken back, main is merged into the branch first.
+
+## How it runs and ends (owner, 2026-11-26)
+*"Free to go. Review at the end by Claude."* · *"After self review. One branch for the epic. We only merge when it's done and reviewed."* · *"Communicate through GitHub epic."*
+1. **One branch for the epic** – `feature/929-spores-lap1`; no branch per ticket (this replaces RULES B2's branch per issue for this epic).
+2. **The channel is the epic #929**: Codex asks with "Question for lap 3:" on a ticket and leaves a line per ticket on the epic; answers start "Answer:", changes "Changed:".
+3. **Codex reviews its own work** when the tickets are done, fixes what it finds, and ends its report with "Lap 1 ready for review".
+4. **Claude reviews** – #960 – as below.
+5. **Merged only when done and reviewed**, on the owner's word.
 
 ## Taking it back
 Read Codex's report on #929, then the diff, not the report alone. Run each ticket's "Done when" yourself; `npm run check`, `npm run deck:ci`. Check the limits (nothing pushed or merged, no attribution lines, no file under `osct/`, lockfile with the dependency change). Write on #929 what works, what does not and what was cut – lap 2's tickets come from that. The owner decides the merge.

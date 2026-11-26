@@ -19,8 +19,9 @@ Size: a ticket is about an hour of work. If one runs clearly past that, stop, co
 what is left and why, and go on with the next ticket that does not need it. Do not grow a ticket.
 
 Hard limits:
-- Local only. Never push. Never merge into main or any other branch. No deploy. No writes to production or staging –
-  not through the SCUTOONS MCP either.
+- One branch for the whole epic: every ticket commits on feature/929-spores-lap1. No branch per ticket, no other worktree.
+- Local only. Never push. Never merge into main or any other branch – the epic is merged only when it is done and
+  reviewed, by the owner's word. No deploy. No writes to production or staging – not through the SCUTOONS MCP either.
 - One commit per ticket at least; every commit message ends "Refs #<ticket>" (the last one of a ticket "Fixes #<ticket>"),
   and carries no AI attribution line of any kind. Commit only the paths you changed, by name – never `git add -A`.
 - Generated files are never edited by hand: change server/schema/api/*.json and run `npm run generate`.
@@ -52,4 +53,10 @@ your sandbox, note it in your final report and continue with what you can do.
 Goal: the lap's proof, by ticket – #957 (one weave drawn the same native and in wasm), #946 (on the local creator /flow
 opens Spores, a chapter is entered and left by the path), #953 (in the deck a character dropped on an empty stage stands
 there). If time runs short, cut in this order: #956, #955, #954, #948, #951 – and say so.
-Report on epic #929 what works, what does not, what you cut, and every question a ticket left open.
+
+When the last ticket is done, review your own work before you report: read the whole diff of the branch against main
+once as a reviewer would – a rule written twice (Rust and TypeScript), a generated file edited by hand, a file under
+shared/xr-engine/osct/, a test that was weakened to pass, a commit without its ticket, leftovers (debug output, dead
+code, a server still running). Fix what you find in commits of their own ("Refs #958") and list it in the report.
+Then report on epic #929: what works, what does not, what you cut, what your own review found, and every question a
+ticket left open. End the report with the line "Lap 1 ready for review". The review after yours is Claude's (#960).

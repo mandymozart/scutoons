@@ -111,6 +111,8 @@ Six cards answered, each with his words; the other eighteen are open (SCREENS.md
 
 44. **The go-ahead for Codex – and why it is not running yet.** Asked whether F5 says what he meant about audio, so Codex can start on #929: *"Yes, start is fine"*. → F5 stands; lap 1 may start. Before starting it the runner was probed with one harmless run in Codex's own sandbox: **git refuses the checkout** ("detected dubious ownership" – the sandbox runs as another user) **and gh is not signed in there** (401), so no ticket can be read and nothing committed. Starting it unsandboxed, or changing git's and gh's settings for the sandbox user, is the owner's decision, not an agent's: not started. The way that worked before (#923, OSCT's lap) is the Codex app with the prompt.
 
+45. **How lap 1 runs and ends.** Asked whether the tickets are set up in chunks of at most an hour: checked – 30 tickets, each with its model line, "about an hour", "Done when" and "Stop and say so". Then: *"And free to go. Review at the end by Claude."* · *"After self review. One branch for the epic. We only merge when it's done and reviewed."* · *"Communicate through GitHub epic."* → Codex may start; it works on **one branch for the whole epic** (`feature/929-spores-lap1`, no branch per ticket); when the tickets are done it **reviews its own work first**; then **Claude reviews** (#960); **nothing is merged before the epic is done and reviewed**. Codex and the lap 3 session talk through the epic #929.
+
 ## Open questions for the planning session
 - Note 9: does the Storyboard move to the deck, and when – before or after its concept (a)?
 - Note 17: the module editor in the app – back in, or still the deck's and the external editor's?
