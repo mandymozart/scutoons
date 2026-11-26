@@ -1,5 +1,6 @@
 // Run after the production space-web build. These calls execute the exported Rust ops in WebAssembly.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { initSync, core_rig, rig_spores, rig_spores_edit } from '../wasm/space_web.js';
 
@@ -26,3 +27,20 @@ const moved = replace(connected, edit(connected, { kind: 'reconnect', expected, 
 assert.ok(project(moved).threads.some((thread) => thread.from.spore === 'fifth' && thread.to.port === 'in3'));
 assert.throws(() => edit(moved, { kind: 'cut', expected }), /changed|no longer/);
 console.log('WASM rig Spores connect, exact cut, reconnect and stale refusal passed.');
+
+const update = (operation, at) => {
+    const change = JSON.parse(rig_spores_edit(JSON.stringify(bundle), at, JSON.stringify(operation)));
+    const [kind] = change.key.split(':');
+    const next = kind === 'rig' ? { ...bundle, rig: change.content } :
+        { ...bundle, [kind]: bundle[kind].map(doc => doc.id === change.content.id ? change.content : doc) };
+    return JSON.parse(rig_spores(JSON.stringify(next), at));
+};
+const native = execFileSync('cargo', ['run', '--quiet', '-p', 'deck-space', '--example', 'spore-parity'], {
+    cwd: new URL('../../../deck/', import.meta.url), encoding: 'utf8',
+});
+assert.deepEqual([
+    project(connected), project(replace(connected, edit(connected, { kind: 'cut', expected }))),
+    update({ kind: 'set', spore: 'voice', item: 'voice.index', value: 4 }, ''),
+    update({ kind: 'group', spores: ['drone', 'fifth'] }, context),
+], JSON.parse(native));
+console.log('Native/WASM projections match after connect, cut, set and group.');

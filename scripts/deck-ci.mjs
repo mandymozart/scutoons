@@ -164,6 +164,8 @@ const steps = touched
 					env: { RUSTC_WRAPPER: '' },
 					after: () => gate(`${target}/wasm32-unknown-unknown/wasm-web/space_web.wasm`)
 				}),
+                step('Bind the tested space-web build', 'wasm-bindgen', [`${target}/wasm32-unknown-unknown/wasm-web/space_web.wasm`, '--target', 'web', '--out-dir', resolve(root, 'shared/live-deck/wasm')], deck),
+                step('Native and WASM rig edits', process.execPath, ['shared/live-deck/scripts/check-rig-spores.mjs'], root),
 				// build checks for the browser, one build: the Live outlet's logic (plan, composer, crossfade, text layout, routing; #378)
 				// and the deck's UI model (the HUD's lines, the bar's items, the F1 mode; #374)
 				step('🎭 deck-outlet + deck-ui wasm32', 'cargo', ['build', '--target', 'wasm32-unknown-unknown', '-p', 'deck-outlet', '-p', 'deck-ui'], deck),
