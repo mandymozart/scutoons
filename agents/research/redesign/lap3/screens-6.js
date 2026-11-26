@@ -25,4 +25,10 @@ decide('S2', ['The engine\'s own view inside the creator through wasm, as the Sp
 decide('S3', ['One timeline component of the kit for all four uses, in both apps – built once, starting with the Storyboard\'s.']);
 decide('S4', ['Yes – one thing that plays (a clip), three ways to say when: by an event (spores), by being launched (a grid), by its place in time (a timeline).']);
 decide('P1', ['One view: Flow is the story level of Spores (universe → toon → season → chapter → its events); the Flow workspace becomes a preset of it. Flow\'s own renderer and the Generate stub go.']);
-decide('P3', ['The hardware layer lives with the deck and the venue (the stage environment): the show says "Brightness", this deck says which knob or lamp.', 'Only in the deck – taken from your "1"; the creator shows the finished knobs. The creator\'s Parameters and Assignment tabs go with the rest of Sound design.']);
+decide('P3', ['The hardware layer lives with the deck and the venue (the stage environment): the show says "Brightness", this deck says which knob or lamp.', 'Changed 2026-11-26: both apps weave – "creator and deck editor render the same spore weave, so both can weave". (My reading of your "1" here was "only in the deck".) What stays the deck\'s alone is the body. The creator\'s old Sound design tabs still go: weaving happens in Spores.']);
+
+/* 2026-11-26: who weaves where (NOTES.md note 42) */
+const done = (x, y, w, t) => `<div class="q done" style="left:${x}px;top:${y}px;width:${w}"><b>Decided 2026-11-26</b>${t}</div>`;
+decide('F2', ['Both apps: the creator and the deck editor draw the same weave, so both can weave – cables, a spore\'s inside, its Interface, its spore and Inspector faces. The body is the deck editor\'s alone.']);
+decide('F3', [undefined], done(600, 636, '36rem', 'In the XR editor the Inspector face can be rewired, in its Inspector. The body is not wired here: a pore on the model is made in the deck editor (or comes with the model) and is only played in XR – body wiring is the deck editor\'s for now.'));
+decide('F1', [undefined], done(740, 590, '30rem', 'Spore face and Inspector face: set in both apps (and the Inspector face in the XR editor). Body: the deck editor only, for now.'));

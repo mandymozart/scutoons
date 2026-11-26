@@ -1,0 +1,46 @@
+Work in C:\Development\scutoons-codex-929 on the branch feature/929-spores-lap1 (it is checked out there; run `npm install` once first – every worktree has its own).
+
+Read first, in this order:
+1. AGENTS.md, CLAUDE.md, then agents/RULES.md (whole) – sections A (the one core), B, C, F and J bind you most
+2. agents/research/redesign/lap3/SPORES-FACES.md – "The model in SCUTOONS", "Audio goes up, not across", then "The laps" (you build lap 1 only)
+3. agents/research/redesign/lap3/CODEX-HANDOFF.md
+4. The pictures agents/research/redesign/lap3/shots/F1-night.png … F5-night.png, P1-night.png, P1b-night.png
+5. agents/GOTCHAS.md when a tool misbehaves
+
+Then build lap 1 of epic #929, ticket by ticket, in this order:
+#930, #931, #959, #932, #933, #934, #935, #936, #937, #938, #939, #940, #941, #942, #943, #944, #945, #946, #947, #948, #949, #950, #951, #952, #953, #954, #955, #957, #958.
+#956 is a stretch: only if everything else is done. Read each ticket with: gh issue view <number> -R mandymozart/scutoons
+
+Models: every ticket names a model and an effort. Started by the runner (codex-lap1-run.ps1) you are already on the right one.
+If you build the whole lap in one session, you must be on gpt-6.2-astra with high effort – the strongest any ticket names;
+never build a ticket marked "gpt-6.2-astra · high" on a smaller model or a lower effort.
+
+Size: a ticket is about an hour of work. If one runs clearly past that, stop, commit what is green, write on the ticket
+what is left and why, and go on with the next ticket that does not need it. Do not grow a ticket.
+
+Hard limits:
+- Local only. Never push. Never merge into main or any other branch. No deploy. No writes to production or staging –
+  not through the SCUTOONS MCP either.
+- One commit per ticket at least; every commit message ends "Refs #<ticket>" (the last one of a ticket "Fixes #<ticket>"),
+  and carries no AI attribution line of any kind. Commit only the paths you changed, by name – never `git add -A`.
+- Generated files are never edited by hand: change server/schema/api/*.json and run `npm run generate`.
+- Never edit a file under shared/xr-engine/osct/ – it is an unchanged copy of another project.
+- A change of dependencies ships its package-lock.json in the same commit.
+- Deck logic is Rust in the one core; the browser draws. A rule that exists in Rust is never written again in TypeScript
+  (RULES A1, A2, A6). A new file that touches the engine from the web needs its line in scripts/bridge-files.json.
+- Run the tests a ticket names before its commit. Before the lap is called done: `npm run check` and `npm run deck:ci`.
+- Try the creator only on a stack of your own (its own database name and ports on 127.0.0.1; never the one on :9000),
+  signed in as agent@scutoons.test (`npm run dev:test-user`). Never kill a server you did not start; stop the ones you did.
+- Move each ticket on the board when you start and finish it: `npm run backlog -- set <N> "In progress"`, then
+  `npm run backlog -- set <N> "Review on staging"`.
+- Do not build lap 2: no rewiring of a rig in the Spores view, no editing of XR's rules, no storage of faces, no pores
+  placed on a model. Where a picture shows more than a ticket asks, the ticket wins.
+
+You run unattended: nobody can answer questions or approve prompts. Where a ticket says "stop and say so", write the
+problem as a comment on that ticket, choose the smallest safe way forward and go on. If a command is blocked by your
+sandbox, note it in your final report and continue with what you can do.
+
+Goal: the lap's proof, by ticket – #957 (one weave drawn the same native and in wasm), #946 (on the local creator /flow
+opens Spores, a chapter is entered and left by the path), #953 (in the deck a character dropped on an empty stage stands
+there). If time runs short, cut in this order: #956, #955, #954, #948, #951 – and say so.
+Report on epic #929 what works, what does not, what you cut, and every question a ticket left open.
