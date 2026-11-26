@@ -42,10 +42,24 @@ So the model is not new to SCUTOONS – it names what the deck has in three plac
 3. **A spore has an Interface.** The weave carries it: items with id, label, signal, direction, range, default, unit and `accepts`. For a rig it is read from `expose` and the module's ports; for XR from OSCT's module table; for a story spore it is its ports.
 4. **Three faces, each a choice of the Interface.** A face entry = an item, whether it has a port, and a control from one fixed set (scrub · pills · toggle · button · knob, and displays: wave · scope · level · steps), plus its place (a slot on the card · section and order in the Inspector · an anchor on the model). The node face and the Inspector face are the editor's; the body face is content.
 5. **The Inside is one more level.** Entering a spore (double press, Enter) shows what is wired in it; its Interface stands at the level's borders – inlets left, outlets right. A cable that leaves the level ends there, named by the address of its other end. This is P1b's edge port: one thing, not two.
-6. **Every end is an address.** A wire is stored in the listener's own document as today; what a border port shows is the far end's address, shortened to what differs from here. A far end (another scene, deck, toon) is dashed.
+6. **Every end of an event or a control wire is an address** (audio is different – see "Audio goes up, not across"). A wire is stored in the listener's own document as today; what a border port shows is the far end's address, shortened to what differs from here. A far end (another scene, deck, toon) is dashed.
 7. **Port and pore.** A port connects to something cybernetic, a pore to something organic (decided 2026-11-22); on a body both sit on the model, the pore where a reader or a performer touches.
 8. **XR is a scope like the others.** Its levels are the experience, a scene, a target's node – entered the same way; a found target is a spore's outlet; its sound modules (when the engine copy reaches OSCT's sound) are spores with the same Interface. Nothing of XR's rules moves into Rust: the projector stays OSCT's logic package.
 9. **Module gets no workspace.** A module is made and wired where it is used: dropped from the Library onto a holder, a camera or the stage, entered in Spores.
+
+## Audio goes up, not across
+The owner, on F2: *"Far end for audio behaves not like the addresses. There needs to be some audio concept too."*
+
+An event or a control value is a message: it can be sent to any address, across scenes, decks and the relay, and the newest one wins. A sound is a stream inside **one audio context** – one deck's engine, or one reader's browser in XR. It has no address and never crosses the relay. So an audio end behaves by other rules, all of them decided on 2026-11-02 and built in the engine; the Spores view only has to show them:
+1. **An audio outlet enters the bus of the level above.** A module's `out` → its instrument → the track (a bus: fader, pan, mute and solo, sends) → the rig's bus → the scene's bus → the master. Leaving a level, audio goes *up*, never sideways to a named far thing.
+2. **At the border an audio item shows its bus, not an address**: the bus's name, how many channels the cable carries, a level meter – and the sends that leave the bus (to a named bus of the same scene: an echo, a room).
+3. **Several cables into one audio inlet are summed**; a control inlet takes one. A cable carries n channels (n → n unless a down-mix is asked for).
+4. **At the top the master feeds logical outlets** (main, sub, a stage group). Which device channels an outlet is, is the room's and the deck's: the stage environment and the deck's configuration – the same hardware layer as MIDI and DMX on P3.
+5. **Sound crosses to another deck only as what makes that deck play**: the event that starts it, or a level turned into a control (a follower: audio in → control out) sent to an address. Every deck renders its own sound. A dashed far end is never drawn on an audio item.
+6. **The Mix view shows the same buses as strips** (#683) – another face of them, not a second truth.
+7. **XR is the same in small**: a module on a model → the page's bus (held when the target is lost, resumed when found) → the experience's master → the reader's phone.
+
+In the contract: a stub that carries audio names its bus and its channel count instead of a far address (ticket K4).
 
 ## Dragging into a scene (the deck's Scene workspace)
 Read from the code: a slot is added only through the Inspector's Add pill (a typeahead: slot · character | persona | look | item, video · kind), and only while nothing plays. A drop from the Library fills a slot that already exists and never makes one; with no fitting slot it refuses ("no empty slot on this stage takes …"). A dropped image needs an empty layer first. Model, video and audio entries are refused on a scene.
@@ -72,6 +86,7 @@ Proposed, and drawn on F4: **a drop makes what it needs.** A character or an ite
 - The relay: nothing new crosses the network in lap 1.
 
 ## Open
+0. Audio between decks as a stream – not planned; today only events and levels cross. Say if it should be researched.
 1. What a bare 3D model dropped into a scene becomes.
 2. Whether the Inspector face is stored per spore (as OSCT plans, a derivative of the module's default) or only per module.
 3. Whether a story spore (a chapter, a choice) gets controls at all, or only ports.

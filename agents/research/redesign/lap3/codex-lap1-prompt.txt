@@ -2,13 +2,13 @@ Work in C:\Development\scutoons-codex-929 on the branch feature/929-spores-lap1 
 
 Read first, in this order:
 1. AGENTS.md, CLAUDE.md, then agents/RULES.md (whole) – sections A (the one core), B, C, F and J bind you most
-2. agents/research/redesign/lap3/SPORES-FACES.md – "The model in SCUTOONS", then "The laps" (you build lap 1 only)
+2. agents/research/redesign/lap3/SPORES-FACES.md – "The model in SCUTOONS", "Audio goes up, not across", then "The laps" (you build lap 1 only)
 3. agents/research/redesign/lap3/CODEX-HANDOFF.md
-4. The pictures agents/research/redesign/lap3/shots/F1-night.png … F4-night.png, P1-night.png, P1b-night.png
+4. The pictures agents/research/redesign/lap3/shots/F1-night.png … F5-night.png, P1-night.png, P1b-night.png
 5. agents/GOTCHAS.md when a tool misbehaves
 
 Then build lap 1 of epic #929, ticket by ticket, in this order:
-#930, #931, #932, #933, #934, #935, #936, #937, #938, #939, #940, #941, #942, #943, #944, #945, #946, #947, #948, #949, #950, #951, #952, #953, #954, #955, #957, #958.
+#930, #931, #959, #932, #933, #934, #935, #936, #937, #938, #939, #940, #941, #942, #943, #944, #945, #946, #947, #948, #949, #950, #951, #952, #953, #954, #955, #957, #958.
 #956 is a stretch: only if everything else is done. Read each ticket with: gh issue view <number> -R mandymozart/scutoons
 
 Models: every ticket names a model and an effort. Started by the runner (codex-lap1-run.ps1) you are already on the right one.

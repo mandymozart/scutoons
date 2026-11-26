@@ -11,7 +11,7 @@ param(
 $astra = 'gpt-6.2-astra'; $sol = 'gpt-6.2-sol'
 # issue, model, effort – the build order of codex-lap1-prompt.txt; #956 (stretch) last
 $tickets = @(
-    @(930, $astra, 'high'), @(931, $astra, 'high'), @(932, $sol, 'high'),
+    @(930, $astra, 'high'), @(931, $astra, 'high'), @(959, $sol, 'high'), @(932, $sol, 'high'),
     @(933, $sol, 'high'), @(934, $sol, 'high'), @(935, $sol, 'medium'), @(936, $astra, 'high'), @(937, $astra, 'high'), @(938, $sol, 'medium'),
     @(939, $astra, 'high'), @(940, $sol, 'high'), @(941, $sol, 'medium'),
     @(942, $sol, 'medium'), @(943, $astra, 'high'), @(944, $sol, 'high'), @(945, $sol, 'high'),

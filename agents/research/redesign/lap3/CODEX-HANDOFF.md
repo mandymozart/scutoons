@@ -1,15 +1,15 @@
 <!-- status: hand-over package for Codex, 2026-11-26 – lap 1 of epic #929 (Spores: one wiring), prepared on the owner's word; not started. Written by the lap 3 session with the skill `codex-handoff`. Replace this line with the state when Codex has run. -->
 # Spores lap 1 – hand-over to Codex
 
-**Epic:** mandymozart/scutoons#929 · **tickets:** #930–#958 (29, label `agent:codex`, each about an hour) · part of lap 3 (#903).
+**Epic:** mandymozart/scutoons#929 · **tickets:** #930–#958 and #959 (30, label `agent:codex`, each about an hour) · part of lap 3 (#903).
 **Checkout:** `C:\Development\scutoons-codex-929` · **branch:** `feature/929-spores-lap1`, cut from the lap 3 docs branch (it holds main as of 2026-11-26 and this folder). **Local only:** nothing merged, nothing pushed.
 
 ## The package
 | Part | Where |
 |---|---|
-| The model | `SPORES-FACES.md` – "The model in SCUTOONS" (nine points) |
+| The model | `SPORES-FACES.md` – "The model in SCUTOONS" (nine points) and "Audio goes up, not across" (seven) |
 | The laps | `SPORES-FACES.md` – "The laps"; Codex builds lap 1 |
-| The reference for look and behaviour | the pictures `shots/F1…F4`, `P1`, `P1b` (night and day); for how faces behave, OSCT's running prototype on this PC: `C:\Development\osct\osct\agents\design\claw-faces\` (its `HANDOFF.md` says how to start it). It is another project's – read, never changed |
+| The reference for look and behaviour | the pictures `shots/F1…F5`, `P1`, `P1b` (night and day); for how faces behave, OSCT's running prototype on this PC: `C:\Development\osct\osct\agents\design\claw-faces\` (its `HANDOFF.md` says how to start it). It is another project's – read, never changed |
 | The tickets | #930–#958 on the epic, in build order; each with What · Files · Done when · Stop and say so, and its model |
 | The prompt | `codex-lap1-prompt.txt` |
 | The runner | `codex-lap1-run.ps1` – one `codex exec` per ticket on that ticket's model; started by the owner. Not run yet |
@@ -17,7 +17,7 @@
 ## The tickets
 | Step | Tickets | What |
 |---|---|---|
-| K · the contract | #930 #931 #932 | a spore's Interface and its faces in the weave schema; their problems, once, in Rust |
+| K · the contract | #930 #931 #959 #932 | a spore's Interface and its faces in the weave schema; an audio stub names its bus, not an address; their problems, once, in Rust |
 | W · the widget, levels | #933 #934 #935 #936 #937 #938 | keeps levels, enter, stubs; the path; entering; the Interface as border cards with the far end's address; hidden ports |
 | C · the node face | #939 #940 #941 | controls on a card, their gestures, the kit page's sample |
 | H · the browser's hand, the creator | #942 #943 #944 #945 | the new gestures across wasm; a lifted cable drawn and dropped; the scope takes enter, level and ops; the story weave can be entered |

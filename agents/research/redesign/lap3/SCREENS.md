@@ -57,6 +57,10 @@ M3 and P3's second card had no recommendation – the "1" is read as their first
 | F3 | XR in the same Spores view: a target as a spore, OSCT's sound modules, a pore on the model, a far end to a show's row | 36; the XR session's X5 | when XR joins |
 | F4 | The deck's Scene: a drop from the Library makes its slot, layer or video node; a module on a member or the scene | 35, 37 | a bare 3D model dropped into a scene |
 
+| F5 | Audio goes up, not across: the chain of buses from a module to the speakers, sends, outlets and the room; what a wire's other end is per signal; a follower as the way to another deck; the same buses as strips | 41 | sound between decks |
+
+Changed after the owner's word on F2 (note 41): an audio item at a level's border shows its bus, its channels and its level – no address (F2, F3 redrawn).
+
 **XR's own sheets X1–X6** are the XR session's, on its branch `wip/482-xr-experiences-7f10f7` (`agents/research/redesign/xr/`): the workspace on lap 3's tree, toolbar and corner word (X1), starting an experience (X2, X3), the Experience tab (X4), the Spores tab (X5), in and out of XR (X6). They belong to this round by the owner's word (note 40) and load into this draft page once that branch is merged. Against lap 3's decisions: X1's "Replace · Library" beside the printed picture is two ways into one slot (L3 decided one); X5 becomes F3's first lap.
 
 ## The deck half – asked, not drawn yet
