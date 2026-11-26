@@ -141,8 +141,11 @@ impl SceneEdit {
     /// Fill the slot under a drop, another fitting slot, or a new one at the pointer.
     pub fn drop_filler(&mut self, kind: deck_catalog::library::Kind, filler: &str, target: Option<usize>, at: Option<[f32; 3]>) -> Result<usize, String> {
         use deck_catalog::drop::{Outcome, SceneSite, scene_plan};
-        let slot = target.filter(|&i| self.slot(i).is_some_and(|(_, fill)| fill.admits(filler).is_ok()))
-            .or_else(|| self.slot_for(filler).ok());
+        if let Some(i) = target {
+            self.fill(i, filler)?;
+            return Ok(i);
+        }
+        let slot = self.slot_for(filler).ok();
         match scene_plan(kind, SceneSite { fitting_slot: slot.is_some(), empty_layer: false })? {
             Outcome::Slot => {
                 let i = slot.expect("a fitting slot");
@@ -270,6 +273,16 @@ mod tests {
         let holder = &edit.doc.holders[i];
         assert_eq!(holder.at, at);
         assert_eq!(holder.preview.as_ref().unwrap().list(), ["character:catpope"]);
+    }
+
+    #[test]
+    fn dropping_on_an_incompatible_slot_leaves_other_slots_alone() {
+        let mut edit = solo();
+        let item = edit.add_slot(AddressKind::Item).unwrap();
+        edit.add_slot(AddressKind::Character).unwrap();
+        let before = edit.doc.clone();
+        assert!(edit.drop_filler(deck_catalog::library::Kind::Character, "character:catpope", Some(item), None).is_err());
+        assert_eq!(edit.doc, before);
     }
 
     #[test]

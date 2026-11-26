@@ -41,7 +41,7 @@ fn drop_character(input: &Value) -> Value {
     };
     let at = serde_json::from_value(input["at"].clone()).unwrap_or(None);
     let mut edit = empty_scene();
-    match edit.add_slot_at(protocol::address_book::AddressKind::Character, character, at) {
+    match edit.drop_filler(deck_catalog::library::Kind::Character, character, None, at) {
         Ok(i) => {
             let holder = &edit.doc.holders[i];
             json!({ "holders": edit.doc.holders.len(), "preview": holder.preview.as_ref().map(|p| p.list()), "at": holder.at })

@@ -69,11 +69,10 @@ impl SceneEdit {
         Ok(self.doc.stage.layers.len() - 1)
     }
 
-    /// Fill an empty layer under the pointer or the farthest empty layer.
+    /// Replace the picture on the targeted layer or fill the farthest empty layer.
     pub fn drop_picture(&mut self, picture: &str, target: Option<usize>) -> Result<usize, String> {
         use deck_catalog::drop::{Outcome, SceneSite, scene_plan};
-        let layer = target.filter(|&i| self.doc.stage.layers.get(i).is_some_and(|layer| layer.image.is_none()))
-            .or_else(|| self.empty_layer());
+        let layer = target.or_else(|| self.empty_layer());
         let plan = scene_plan(deck_catalog::library::Kind::Image, SceneSite { fitting_slot: false, empty_layer: layer.is_some() })?;
         match plan {
             Outcome::Layer => {
@@ -187,6 +186,16 @@ mod tests {
         assert_eq!(e.doc.stage.layers.len(), 6);
         assert!(e.add_stack().unwrap_err().contains("at most"), "a second stack would pass the most");
         assert_eq!(e.add_layer(2.0, Anchor::Right), Ok(6));
+    }
+
+    #[test]
+    fn dropping_on_a_filled_layer_replaces_the_picture() {
+        let mut edit = solo();
+        let target = edit.drop_picture("layers/old.png", None).unwrap();
+        let empty = edit.empty_layer();
+        assert_eq!(edit.drop_picture("layers/new.png", Some(target)), Ok(target));
+        assert_eq!(edit.doc.stage.layers[target].image.as_deref(), Some("layers/new.png"));
+        assert_eq!(edit.empty_layer(), empty);
     }
 
     #[test]
