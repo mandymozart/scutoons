@@ -130,3 +130,12 @@ test('an XR Inspector parameter can be edited from its schema default', () => {
 	const after = xrInspectorSpore(source, 'poster', 'cat', [1]);
 	assert.equal(after?.parameterFields['p:intensity'].value, 0.75);
 });
+
+test('XR text face parameters use the node’s authored text and color fields', () => {
+	const source = structuredClone(doc);
+	const text = { type: 'text', name: 'Caption', assets: [], components: [], text: 'A line', color: '#804020' };
+	source.configuration.entities.overlay.children.push(text);
+	const fields = xrInspectorSpore(source, 'poster', 'cat', [1])?.parameterFields;
+	assert.deepEqual(fields?.['p:text'], { at: ['text'], kind: 'text', value: 'A line' });
+	assert.deepEqual(fields?.['p:color'], { at: ['color'], kind: 'color', value: '#804020' });
+});

@@ -290,7 +290,7 @@ export const xrInspectorSpore: typeof api.xrInspectorSpore = (document, scene, t
 	const parameterFields: api.XrInspectorSpore['parameterFields'] = {};
 	for (const { prefix, owner, spec } of nodeSpecs(node, content.plugins ?? [])) {
 		const index = node.components?.findIndex((component) => component.type === owner) ?? -1;
-		const base = !prefix ? [node.type === 'light' ? 'light' : 'params']
+		const base = !prefix ? node.type === 'text' ? [] : [node.type === 'light' ? 'light' : 'params']
 			: index >= 0 ? ['components', index] : ['material', 'params'];
 		for (const [name, parameter] of Object.entries(spec.params)) {
 			const id = `p:${prefix}${name}`;
