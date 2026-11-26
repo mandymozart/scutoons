@@ -3,7 +3,9 @@
 import type { Spores } from '@scutoons/api';
 import { shared } from '$lib/utils/shared.ts';
 
-export interface Offer {
+import type { SporeHandlers } from './dispatch.ts';
+
+export interface Offer extends SporeHandlers {
 	/** the item's address, as the shell names it */
 	address: string;
 	/** its weave, computed when the tab draws (null: nothing to show yet) */

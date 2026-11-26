@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { dispatchSporeGesture } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
@@ -11,13 +12,13 @@
 	 */
 	let host = $state<HTMLDivElement>();
 	let canvas = $state<HTMLCanvasElement>();
-	let view: SporesView | null = null;
+	let view = $state.raw<SporesView | null>(null);
 	let failed = $state('');
 
 	const weave = $derived(sporeScope.offer?.weave() ?? null);
 
-	function ongesture(_g: SporeGesture) {
-		// read-only for now: the story's documents are edited in the chapter editor, a rig's wiring in the deck editor
+	function ongesture(gesture: SporeGesture) {
+		dispatchSporeGesture(sporeScope.offer, gesture);
 	}
 
 	onMount(() => {
