@@ -15,21 +15,43 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::colour;
 use deck_kit::editor::controls::{self, Rect};
-use protocol::spore_network::Canvas;
+use protocol::spore_network::{Canvas, Level};
 
 /// The head in `a` (its height is the row's): the direction, Fit, Group (with a selection) and Note, the zoom and the
 /// signals the graph shows. What can be pressed.
-pub fn head(d: &mut DrawList, t: &Tokens, s: &State, g: &Graph, a: Rect) -> Vec<(Rect, Hit)> {
+pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Level]), a: Rect, pointer: (f32, f32)) -> Vec<(Rect, Hit)> {
     let (pad, small) = (t.size.pad, t.size.small);
     let head = t.size.row;
     let mut hits = Vec::new();
+    let before = d.current_clip();
+    d.clip(Some(a));
+    let y = a.y + 2.0;
+    let h = head - 8.0;
+    let mut x = a.x;
+    for (i, level) in levels.iter().enumerate() {
+        if i > 0 {
+            x += d.sans(x, y + (h - small * 1.25) * 0.5, small, "›", t.color.muted);
+        }
+        let r = Rect { x, y, w: d.sans_width(small, &level.label) + 2.0 * pad, h };
+        let active = i + 1 == levels.len();
+        let state = if r.has(pointer.0, pointer.1) { "hover" } else if active { "on" } else { "rest" };
+        controls::tab_frame(d, t, r, h * 0.5, state);
+        d.sans(x + pad, y + (h - small * 1.25) * 0.5, small, &level.label, if active { t.color.text } else { t.color.muted });
+        if r.x < a.x + a.w {
+            hits.push((Rect { w: r.w.min(a.x + a.w - r.x), ..r }, Hit::Level(i)));
+        }
+        x += r.w;
+    }
+    if !levels.is_empty() {
+        x += pad;
+    }
     let dir = s.direction;
     let names = [Direction::Lr.word(), Direction::Tb.word()];
-    let pills = controls::segments(d, t, (a.x, a.y + 2.0, head - 8.0), &names, if dir == Direction::Lr { 0 } else { 1 }, (f32::MIN, f32::MIN));
+    let pills = controls::segments(d, t, (x, y, h), &names, if dir == Direction::Lr { 0 } else { 1 }, (f32::MIN, f32::MIN));
     for (r, dir) in pills.iter().zip([Direction::Lr, Direction::Tb]) {
         hits.push((*r, Hit::Flow(dir)));
     }
-    let mut x = pills.last().map_or(a.x, |r| r.x + r.w) + pad;
+    let mut x = pills.last().map_or(x, |r| r.x + r.w) + pad;
     let mut buttons: Vec<(&str, Hit)> = vec![("Fit", Hit::Fit)];
     if !s.selected.is_empty() {
         buttons.push(("Group", Hit::Group));
@@ -55,6 +77,7 @@ pub fn head(d: &mut DrawList, t: &Tokens, s: &State, g: &Graph, a: Rect) -> Vec<
         x += 2.0 * r + pad * 0.5;
         x += d.text(x, a.y + (head - small * 1.25) * 0.5 - 2.0, small, sig.word(), t.color.muted) + pad * 1.5;
     }
+    d.clip(before);
     hits
 }
 
@@ -205,4 +228,33 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     }
     s.pin_tags = tags;
     hits
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{Event, Gesture};
+    use deck_kit::base::tokens::{BASE, Theme};
+    use protocol::spore_network::Weave;
+
+    #[test]
+    fn breadcrumbs_are_ordered_and_open_the_pressed_level() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let story = file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == "story").unwrap();
+        let mut w: Weave = serde_json::from_value(story.clone()).unwrap();
+        w.levels.truncate(3);
+        assert_eq!(w.levels.len(), 3);
+        let g = crate::weave::graph(&w).graph;
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut d = DrawList::new(0.6);
+        let mut state = State::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: t.size.row };
+        let levels: Vec<_> = head(&mut d, &t, &state, (&g, &w.levels), area, (-1.0, -1.0))
+            .into_iter().filter(|(_, h)| matches!(h, Hit::Level(_))).collect();
+        assert_eq!(levels.iter().map(|(_, h)| *h).collect::<Vec<_>>(), [Hit::Level(0), Hit::Level(1), Hit::Level(2)]);
+        assert!(levels.windows(2).all(|pair| pair[0].0.x < pair[1].0.x));
+        let (r, hit) = levels[1];
+        assert_eq!(state.handle_weave(Event::Press { hit, at: (r.x, r.y) }, Some(&w)).1,
+                   Some(Gesture::Level(w.levels[1].address.clone())));
+    }
 }

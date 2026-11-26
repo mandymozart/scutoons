@@ -6,6 +6,7 @@ use crate::state::At;
 use crate::{Hit, State};
 use deck_kit::base::graph::{self, PILL};
 use deck_kit::editor::controls::Rect;
+use protocol::spore_network::Weave;
 
 /// a key the widget takes
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +41,8 @@ pub enum Event {
 /// what the host does to its documents (the widget changed nothing for it)
 #[derive(Debug, Clone, PartialEq)]
 pub enum Gesture {
+    /// Open a level on the breadcrumb path.
+    Level(String),
     /// fold or open a spore, or a group's pill (`group:<id>`)
     Fold(String),
     /// group these spores
@@ -61,6 +64,10 @@ pub enum Gesture {
 impl State {
     /// One event. True when the widget took it; the gesture the host carries out, if any.
     pub fn handle(&mut self, e: Event) -> (bool, Option<Gesture>) {
+        self.handle_weave(e, None)
+    }
+
+    pub fn handle_weave(&mut self, e: Event, weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         match e {
             Event::Wheel { at: (x, y), delta: (dx, dy), fingers, pinch } => {
                 if !self.over(x, y) {
@@ -107,7 +114,7 @@ impl State {
                 (false, None)
             }
             Event::Key { key, at } => self.key(key, at),
-            Event::Press { hit, at } => self.press(hit, at),
+            Event::Press { hit, at } => self.press(hit, at, weave),
         }
     }
 
@@ -136,7 +143,7 @@ impl State {
                 self.fit();
                 (true, None)
             }
-            Key::Group if !self.selected.is_empty() && self.over(x, y) => self.press(Hit::Group, (x, y)),
+            Key::Group if !self.selected.is_empty() && self.over(x, y) => self.press(Hit::Group, (x, y), None),
             _ => (false, None),
         }
     }
@@ -151,8 +158,9 @@ impl State {
         self.touched = true;
     }
 
-    fn press(&mut self, hit: Hit, at: (f32, f32)) -> (bool, Option<Gesture>) {
+    fn press(&mut self, hit: Hit, at: (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let gesture = match hit {
+            Hit::Level(i) => weave.and_then(|w| w.levels.get(i)).map(|level| Gesture::Level(level.address.clone())),
             Hit::Flow(d) => {
                 self.direction = d;
                 None

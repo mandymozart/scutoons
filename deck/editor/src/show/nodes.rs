@@ -136,6 +136,7 @@ impl Host {
     fn nodes_gesture(&mut self, g: Gesture) {
         let c = self.shown().rows.get(self.row).map(|r| r.nodes.clone()).unwrap_or_default();
         match g {
+            Gesture::Level(_) => {}
             Gesture::TakeSpore { id, from } => self.nodes.hand = Some(Hand::Node { node: id, from }),
             Gesture::TakePin(at) => self.pin_press(at),
             Gesture::Fold(node) => {
@@ -206,7 +207,7 @@ impl Host {
 pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames): (&Graph, &Frames), a: Rect) {
     let (pad, small) = (t.size.pad, t.size.small);
     let head = t.size.row;
-    for (r, hit) in deck_spores::view::head(d, t, &host.nodes, g, a) {
+    for (r, hit) in deck_spores::view::head(d, t, &host.nodes, (g, &[]), a, host.cursor) {
         host.hits.push((r, Hit::Nodes(hit)));
     }
     let canvas = Rect { x: a.x, y: a.y + head, w: a.w, h: (a.h - head).max(0.0) };

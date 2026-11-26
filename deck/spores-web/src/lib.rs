@@ -247,7 +247,7 @@ impl Spores {
     }
 
     fn handle(&mut self, e: Event) -> bool {
-        let (took, g) = self.state.handle(e);
+        let (took, g) = self.state.handle_weave(e, self.weave.as_ref().map(|drawn| &drawn.weave));
         if let Some(g) = g {
             self.gestures.push(gesture_json(&g));
         }
@@ -268,7 +268,8 @@ impl Spores {
             Some(drawn) => (&drawn.graph, drawn.frames.as_slice(), drawn.weave.canvas.as_ref().unwrap_or(&empty_canvas)),
             None => (&empty, &[][..], &empty_canvas),
         };
-        let mut hits = view::head(&mut d, t, &self.state, g, area);
+        let levels = self.weave.as_ref().map_or(&[][..], |drawn| drawn.weave.levels.as_slice());
+        let mut hits = view::head(&mut d, t, &self.state, (g, levels), area, self.cursor);
         let canvas = Rect { x: 0.0, y: t.size.row, w: lw, h: (lh - t.size.row).max(0.0) };
         let laid = view::lay(t, &mut self.state, (g, frames, doc), self.cursor, canvas);
         let none = |_: &str| None;
@@ -329,6 +330,7 @@ impl Spores {
 fn gesture_json(g: &Gesture) -> serde_json::Value {
     use serde_json::json;
     match g {
+        Gesture::Level(address) => json!({ "kind": "level", "address": address }),
         Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
         Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),
         Gesture::Note(near) => json!({ "kind": "note", "near": near }),
