@@ -97,13 +97,13 @@ existing camera and holder slots.
 
 ## Lap 2 build order and answers
 
-Lap 1 passed on `5856e28a4` (#960). Continue on the same local epic branch. #961 is the first rig slice. Its acceptance is split into five independently testable steps after Claude's plan review.
+Lap 1 passed on `5856e28a4` (#960). Continue on the same local epic branch. #961 tracks the first rig slice. The owner approved the split and asked to continue through the end of Lap 2. Implementation runs in order on the epic branch.
 
-1. **Project the source edge.** Map the existing rig wiring `Home` into `Thread.home` using the owning document address and a JSON pointer to the authored edge. The current projection drops this information. Test an authored route, an instrument link and the corresponding border representation. Generated and bound links have no authored home. A preset link can have a home and still be read-only under the current core rules. Never infer permission from the presence of a home.
-2. **Share the wire intent.** Define connect, cut by ID, and reconnect by ID plus new endpoint in `deck/spores`. Native Deck and WASM consume the same intent. Lift selects the actual cable, including the second of two feeding one input. Test that selection and cancellation in the shared hand and compile the WASM consumer.
-3. **Apply connect and exact cut in the core.** Use `Bundle::connected` and `Bundle::cut`, resolve from the current projection and validate before accepting a changed bundle. Prove a cut removes only the selected edge and a rejected operation changes nothing.
-4. **Apply reconnect atomically.** Require the selected thread and its expected source edge to match the current document revision. Stage the cut and new connection in one candidate bundle. Prove success, refusal of stale or incompatible input, and preservation of the old edge on failure. Leave cross-document reconnect unavailable where the save path cannot commit it atomically.
-5. **Prove gesture to projection.** Run a headless fixture through the real hand, rig edit and re-projection, including Escape. This step needs no running editor or server.
+1. **Project the source edge (#962).** Map the existing rig wiring `Home` into `Thread.home` using the owning document address and a JSON pointer to the authored edge. The current projection drops this information. Test an authored route, an instrument link and the corresponding border representation. Generated and bound links have no authored home. A preset link can have a home and still be read-only under the current core rules. Never infer permission from the presence of a home.
+2. **Share the wire intent (#963).** Define connect, cut by ID, and reconnect by ID plus new endpoint in `deck/spores`. Native Deck and WASM consume the same intent. Lift selects the actual cable, including the second of two feeding one input. Test that selection and cancellation in the shared hand and compile the WASM consumer.
+3. **Apply connect and exact cut in the core (#964).** Use `Bundle::connected` and `Bundle::cut`, resolve from the current projection and validate before accepting a changed bundle. Prove a cut removes only the selected edge and a rejected operation changes nothing.
+4. **Apply reconnect atomically (#965).** Require the selected thread and its expected source edge to match the current document revision. Stage the cut and new connection in one candidate bundle. Prove success, refusal of stale or incompatible input, and preservation of the old edge on failure. Leave cross-document reconnect unavailable where the save path cannot commit it atomically.
+5. **Prove gesture to projection (#966).** Run a headless fixture through the real hand, rig edit and re-projection, including Escape. This step needs no running editor or server.
 
 Then build the native Deck rig host and its save/undo path. Follow with Creator's WASM rig host and versioned drafts. Save inter-track routes to the rig and intra-track links to the instrument. Persist preset changes only through a writable preset draft. Refuse writes to missing, read-only or stale owners, and retain the previous native editor until the shared path has parity. Verify reload in each host.
 
@@ -113,7 +113,7 @@ Then build the spore and Inspector face editors, including choice, order and Cre
 
 ### Create face from selection
 
-The owner settled per-spore ownership, the full-Interface default, and the group/rig contract. The four answers below are proposed build choices for Claude's plan review. Product choices remain pending owner confirmation where they change the recorded design.
+The owner settled per-spore ownership, the full-Interface default, and the group/rig contract. The owner approved the four build choices below on 2026-11-26.
 
 - **a · Storage.** Store the group's authored Interface in the owning canvas document, on the group record keyed by a stable group ID. Each exposed item keeps a stable group-local ID and a reference to the member spore and Interface item. Store the group's face separately on that same record. Project the same IDs on the folded card and the Inside border. A missing member item leaves a visible broken reference, so a rename or removal cannot silently redirect a wire. Legacy frame-only groups still load.
 - **b · Reuse.** Keep the group local to its canvas in Lap 2. Defer promotion to a reusable module or instrument. This preserves ordinary event and control groups without introducing a silent audio outlet or changing the instrument contract.
@@ -124,7 +124,7 @@ In Deck only, split body picking and anchor persistence from the device mapping.
 
 **Cut from Lap 2:** story controls, any default behavior for bare model drops, inter-deck audio streaming, and reader/XR sound rollout. Story stays on the shared Spores view. Lap 1 review notes are separate from the cable slice. Keep the reviewed commits and both worktrees as they stand during this work.
 
-**Pass criteria:** native and WASM rig edits exercise the same Rust operations and reload successfully, XR rule edits save and undo/redo through the existing experience session, and face and body changes round-trip once the remaining proposals pass review. Verify a group's exposed IDs and outside cables survive fold, enter and reload, a missing member stays diagnosable, and expanding a long default reveals all items without changing the authored Interface. Include real host evidence, `npm run check` and fresh full default-tier `npm run deck:ci` in independent review.
+**Pass criteria:** native and WASM rig edits exercise the same Rust operations and reload successfully, XR rule edits save and undo/redo through the existing experience session, and face and body changes round-trip under the approved storage and presentation rules. Verify a group's exposed IDs and outside cables survive fold, enter and reload, a missing member stays diagnosable, and expanding a long default reveals all items without changing the authored Interface. Include real host evidence, `npm run check` and fresh full default-tier `npm run deck:ci` in independent review.
 
 ## Not in this
 - OSCT's audio engine: SCUTOONS' sound runs in the deck's engine; only the words and the Interface are shared.
@@ -134,5 +134,5 @@ In Deck only, split body picking and anchor persistence from the device mapping.
 ## Open
 0. Audio between decks as a stream – not planned; today only events and levels cross. Say if it should be researched.
 1. What a bare 3D model dropped into a scene becomes.
-2. Face ownership is settled in model point 10. The group storage, reuse, rig Interface and default-card proposals are in “Create face from selection”.
+2. Face ownership is settled in model point 10. The owner-approved group storage, reuse, rig Interface and default-card choices are in “Create face from selection”.
 3. Whether a story spore (a chapter, a choice) gets controls at all, or only ports.
