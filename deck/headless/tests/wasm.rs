@@ -136,7 +136,7 @@ fn the_spores_widget_paints_and_hits_the_same_in_native_and_both_wasm_builds() {
     let input = serde_json::to_vec(rig).unwrap();
     let native = deck_headless::spores::answer(&input).expect("native widget");
     let report: serde_json::Value = serde_json::from_str(&native).unwrap();
-    assert_eq!(report["levels"], 2);
+    assert_eq!(report["levels"], 3, "Universe, character and rig");
     assert_eq!(report["borders"], 2);
     assert!(report["hits"].as_array().unwrap().iter().any(|hit| {
         hit[0].as_str().is_some_and(|name| name.contains("Knob"))
