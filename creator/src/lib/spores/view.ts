@@ -35,6 +35,7 @@ export type SporeGesture =
 	| { kind: 'set'; spore: string; item: string; value: number }
 	| { kind: 'weave'; from: Spores.End; to: Spores.End }
 	| { kind: 'cut'; thread: string }
+	| { kind: 'reconnect'; thread: string; to: Spores.End }
 	| { kind: 'fire'; spore: string; item: string }
 	| { kind: 'fold'; spore: string }
 	| { kind: 'group'; spores: string[] }

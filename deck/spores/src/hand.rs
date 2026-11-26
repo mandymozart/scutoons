@@ -13,6 +13,35 @@ pub struct Hand {
 pub enum Drop {
     Weave { from: Pin, to: Pin },
     Cut(usize),
+    Reconnect { thread: usize, to: Pin },
+}
+
+/// A wire edit expressed in the projected weave's IDs, without layout indices.
+#[derive(Debug, PartialEq)]
+pub enum WireIntent {
+    Connect { from: protocol::spore_network::End, to: protocol::spore_network::End },
+    Cut { thread: String },
+    Reconnect { thread: String, to: protocol::spore_network::End },
+}
+
+impl Drop {
+    pub fn intent(self, drawn: &crate::weave::Drawn, opened: &std::collections::HashSet<String>) -> Option<WireIntent> {
+        use protocol::spore_network::{Direction, End};
+        let end = |pin: Pin| {
+            let id = &drawn.graph.nodes.get(pin.0)?.id;
+            let spore = drawn.weave.spores.iter().find(|spore| &spore.id == id)?;
+            let side = if pin.1 { Direction::Out } else { Direction::In };
+            let port = crate::weave::visible_ports(&drawn.weave, spore, opened.contains(id))
+                .filter(|port| port.dir == side).nth(pin.2)?;
+            Some(End { spore: id.clone(), port: port.id.clone() })
+        };
+        let thread_id = |index| drawn.thread_ids.get(index).cloned();
+        Some(match self {
+            Self::Weave { from, to } => WireIntent::Connect { from: end(from)?, to: end(to)? },
+            Self::Cut(index) => WireIntent::Cut { thread: thread_id(index)? },
+            Self::Reconnect { thread, to } => WireIntent::Reconnect { thread: thread_id(thread)?, to: end(to)? },
+        })
+    }
 }
 
 impl Hand {
@@ -27,6 +56,14 @@ impl Hand {
         Some(Self { from, signal, lifted })
     }
 
+    pub fn lift(graph: &Graph, thread: usize) -> Option<Self> {
+        let link = graph.links.get(thread)?;
+        let from = (link.from.0, true, link.from.1);
+        let mut hand = Self::take(graph, from)?;
+        hand.lifted = Some(thread);
+        Some(hand)
+    }
+
     pub fn fits(self, graph: &Graph, to: Pin) -> bool {
         !to.1 && graph.nodes.get(to.0).and_then(|node| node.ins.get(to.2))
             .is_some_and(|pin| self.signal.feeds(pin.signal))
@@ -35,7 +72,10 @@ impl Hand {
     pub fn release(self, graph: &Graph, to: Option<Pin>) -> Option<Drop> {
         match to {
             Some(to) if self.fits(graph, to) => {
-                if self.lifted.is_some_and(|i| graph.links[i].to == (to.0, to.2)) { return None; }
+                if let Some(thread) = self.lifted {
+                    let original = graph.links.get(thread)?;
+                    return (original.to != (to.0, to.2)).then_some(Drop::Reconnect { thread, to });
+                }
                 Some(Drop::Weave { from: self.from, to })
             }
             None => self.lifted.map(Drop::Cut),
@@ -57,7 +97,7 @@ mod tests {
                 Node { ins: vec![Pin::new("number", Signal::Control), Pin::new("go", Signal::Event)], ..Node::default() },
                 Node { ins: vec![Pin::new("number", Signal::Control)], ..Node::default() },
             ],
-            links: vec![Link::new((0, 0), (1, 0), Signal::Vote)],
+            links: vec![Link::new((0, 0), (1, 0), Signal::Vote), Link::new((0, 0), (1, 0), Signal::Vote)],
         };
         let from = (0, true, 0);
         let to = (2, false, 0);
@@ -72,5 +112,8 @@ mod tests {
         assert_eq!(lifted.release(&graph, Some(original)), None);
         assert_eq!(lifted.release(&graph, Some((1, false, 1))), None);
         assert_eq!(lifted.release(&graph, None), Some(Drop::Cut(0)));
+        let second = Hand::lift(&graph, 1).unwrap();
+        assert_eq!(second.release(&graph, None), Some(Drop::Cut(1)));
+        assert_eq!(second.release(&graph, Some(to)), Some(Drop::Reconnect { thread: 1, to }));
     }
 }

@@ -4,8 +4,6 @@
 //! `resize` in device pixels, the pointer in CSS pixels, `frame` on every animation frame.
 #![cfg(target_arch = "wasm32")]
 
-mod hand;
-
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::fonts::{Faces, Widths};
 use deck_kit::base::graph::{Direction, Graph};
@@ -15,11 +13,11 @@ use deck_kit::base::tokens::{Theme, Tokens};
 use deck_kit::editor::controls::Rect;
 use deck_kit::egui::epaint::{ClippedPrimitive, TextureId};
 use deck_spores::input::{Event, Gesture, Key};
-use deck_spores::{paint::faded, state::At, view, Hit, State};
+use deck_spores::{paint::faded, view, Hit, State};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
 use deck_spores::weave::Drawn;
-use protocol::spore_network::{Canvas, Direction as Side, End, Weave};
-use hand::{Drop, Hand};
+use protocol::spore_network::{Canvas, Weave};
+use deck_spores::hand::{Hand, WireIntent};
 use std::collections::HashMap;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -230,6 +228,17 @@ impl Spores {
             return;
         }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
+        // Shift-drag an individual wire to choose among multiple cables feeding one inlet.
+        if shift && hit.is_none_or(|hit| hit == Hit::Canvas) {
+            let near = self.state.wires.iter()
+                .map(|(thread, wire)| (*thread, deck_kit::base::canvas::to_line(&wire.points(), (x, y))))
+                .filter(|(_, distance)| *distance < 5.0)
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some(hand) = near.and_then(|(thread, _)| Hand::lift(&self.state.graph, thread)) {
+                self.hand = Some(hand);
+                return;
+            }
+        }
         if let Some(hit) = hit {
             let hit = match hit {
                 Hit::Node(i) if shift => Hit::NodeAlso(i),
@@ -251,15 +260,11 @@ impl Spores {
         let target = self.state.pins.iter().rev().find(|(_, rect)| rect.has(x, y)).map(|(pin, _)| *pin);
         let Some(drop) = hand.release(&self.state.graph, target) else { return };
         let Some(drawn) = &self.weave else { return };
-        let gesture = match drop {
-            Drop::Weave { from, to } => {
-                let (Some(from), Some(to)) = (self.end(drawn, from), self.end(drawn, to)) else { return };
-                serde_json::json!({ "kind": "weave", "from": from, "to": to })
-            }
-            Drop::Cut(i) => {
-                let Some(thread) = drawn.thread_ids.get(i) else { return };
-                serde_json::json!({ "kind": "cut", "thread": thread })
-            }
+        let Some(intent) = drop.intent(drawn, &self.state.opened_ports) else { return };
+        let gesture = match intent {
+            WireIntent::Connect { from, to } => serde_json::json!({ "kind": "weave", "from": from, "to": to }),
+            WireIntent::Cut { thread } => serde_json::json!({ "kind": "cut", "thread": thread }),
+            WireIntent::Reconnect { thread, to } => serde_json::json!({ "kind": "reconnect", "thread": thread, "to": to }),
         };
         self.gestures.push(gesture);
     }
@@ -269,14 +274,6 @@ impl Spores {
         self.handle(Event::Release);
     }
 
-    fn end(&self, drawn: &Drawn, pin: At) -> Option<End> {
-        let id = &drawn.graph.nodes.get(pin.0)?.id;
-        let spore = drawn.weave.spores.iter().find(|spore| &spore.id == id)?;
-        let side = if pin.1 { Side::Out } else { Side::In };
-        let port = deck_spores::weave::visible_ports(&drawn.weave, spore, self.state.opened_ports.contains(id))
-            .filter(|p| p.dir == side).nth(pin.2)?;
-        Some(End { spore: id.clone(), port: port.id.clone() })
-    }
 
     /// the wheel at (x, y): `pinch` a trackpad's pinch (zooms), a trackpad's scroll pans (`fingers`), a mouse's notch zooms
     pub fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, fingers: bool, pinch: bool) -> bool {
