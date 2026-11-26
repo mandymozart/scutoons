@@ -303,6 +303,21 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let card = crate::card::Card { node, placed: p, tint, enterable, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
+        if let Some(w) = lent.weave {
+            let px = t.size.small * cam.view.zoom;
+            let pad = t.size.pad * cam.view.zoom;
+            for (line, problem) in w.problems.iter().filter(|p| p.at == node.id).enumerate() {
+                let ink = match problem.severity {
+                    protocol::spore_network::Severity::Error => t.color.stop,
+                    protocol::spore_network::Severity::Warning => t.color.warn,
+                };
+                let text = &problem.text;
+                let y = r.body.y - (line + 1) as f32 * (px * 1.25 + pad);
+                let width = d.sans_width(px, text) + 2.0 * pad;
+                d.round_rect(r.body.x, y, width, px * 1.25, pad, t.color.surface);
+                d.sans(r.body.x + pad, y, px, text, ink);
+            }
+        }
         hits.push((r.body, Hit::Node(i)));
         if has_footer {
             let chip = crate::card::hidden_ports(d, t, r.body, cam.view.zoom, hidden_counts[i], s.opened_ports.contains(&node.id), cursor);
@@ -373,6 +388,25 @@ mod tests {
         let laid = lay(&t, &mut state, (&plain.graph, &plain.frames, &doc, Some(&story)), (-1.0, -1.0), area);
         assert!(laid.faces.iter().all(Vec::is_empty));
         assert_eq!(laid.placed, graph::layout(&plain.graph, state.direction, &Metrics::of(t.size.rem(1.0))));
+    }
+
+    #[test]
+    fn the_widget_paints_a_story_problem_on_its_spore() {
+        use protocol::spore_network::{Problem, Severity};
+        let vectors: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let mut w: Weave = serde_json::from_value(vectors["weaves"][0].clone()).unwrap();
+        w.problems.push(Problem { at: w.spores[0].id.clone(), severity: Severity::Warning, text: "Unreachable test spore".into() });
+        let drawn = weave::graph(&w);
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut state = State::default();
+        let doc = Canvas::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let pointer = (-1.0, -1.0);
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&w)), pointer, area);
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, pointer);
+        assert!(d.texts().contains(&"Unreachable test spore"));
     }
 
     #[test]

@@ -288,6 +288,10 @@ impl Spores {
             "g" | "G" if ctrl => Key::Group,
             _ => return false,
         };
+        if matches!(key, Key::Escape) && self.hand.take().is_some() {
+            self.handle(Event::Release);
+            return true;
+        }
         self.handle(Event::Key { key, at: self.cursor })
     }
 

@@ -103,9 +103,11 @@ impl State {
                 if let Some(drag) = &mut self.control_drag {
                     let fine = if self.shift { 0.1 } else { 1.0 };
                     let delta = f64::from((x - drag.at.0) - (y - drag.at.1));
-                    drag.value = (drag.value + delta * (drag.max - drag.min) * fine / 150.0).clamp(drag.min, drag.max);
+                    let value = (drag.value + delta * (drag.max - drag.min) * fine / 150.0).clamp(drag.min, drag.max);
+                    let changed = value != drag.value;
+                    drag.value = value;
                     drag.at = (x, y);
-                    return (true, Some(set(drag)));
+                    return (true, changed.then(|| set(drag)));
                 }
                 if let Some((gx, gy)) = self.grab {
                     self.view.pan_by((x - gx, y - gy));
@@ -115,8 +117,8 @@ impl State {
                 (self.grab.is_some() || self.boxing.is_some(), None)
             }
             Event::Release => {
-                if let Some(drag) = self.control_drag.take() {
-                    return (true, Some(set(&drag)));
+                if self.control_drag.take().is_some() {
+                    return (true, None);
                 }
                 let took = self.grab.is_some() || self.boxing.is_some();
                 self.grab = None;
@@ -312,7 +314,10 @@ mod tests {
         let expect = |value| Some(Gesture::Set { spore: id.clone(), item: "brightness".into(), value });
         assert_eq!(s.handle_weave(Event::Drag { at: (300.0, 0.0) }, Some(&w)).1, expect(1.0));
         assert_eq!(s.handle_weave(Event::Drag { at: (-300.0, 0.0) }, Some(&w)).1, expect(0.0));
-        assert_eq!(s.handle_weave(Event::Release, Some(&w)).1, expect(0.0));
+        assert_eq!(s.handle_weave(Event::Release, Some(&w)).1, None);
+        s.handle_weave(Event::Press { hit: knob, at }, Some(&w));
+        assert_eq!(s.handle_weave(Event::Drag { at }, Some(&w)).1, None);
+        assert_eq!(s.handle_weave(Event::Release, Some(&w)).1, None);
         assert!(s.control_drag.is_none());
         let fire = Hit::Control(0, 0, Control::Button);
         assert_eq!(s.handle_weave(Event::Press { hit: fire, at }, Some(&w)).1,
