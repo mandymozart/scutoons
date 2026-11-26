@@ -1,4 +1,4 @@
-<!-- status: decided 2026-11-26 (the own format, the four recommendations in "Open") – nothing built; laps R1–R4 on their own epic after #929. Lap 3 notes 57–61. -->
+<!-- status: decided 2026-11-26 (the own format, the four recommendations in "Open") – nothing built; laps R1–R4 on their own epic #976 after #929. Lap 3 notes 57–61. -->
 # XR in SCUTOONS' own universe – what it takes to stop keeping OSCT's format
 
 ## The owner's words (2026-11-26)
