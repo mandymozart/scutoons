@@ -422,16 +422,11 @@ impl crate::App {
         let at = self.stage.space.new_member_offset(sx, sy);
         let Some(view) = self.scene.as_mut() else { return };
         if kind == deck_catalog::library::Kind::Image {
-            let layer = match under(&view.marks, x, y) {
-                Some(Mark::Layer(l)) => Some(l),
-                _ => view.edit.empty_layer(),
+            let target = match under(&view.marks, x, y) {
+                Some(Mark::Layer(layer)) => Some(layer),
+                _ => None,
             };
-            let Some(l) = layer else {
-                self.refuse("no empty layer: add the parallax stack or a layer first".into(), x, y);
-                return;
-            };
-            let done = view.edit.fill_layer(l, Some(address));
-            view.sel = Part::Layer(l);
+            let done = view.edit.drop_picture(address, target).map(|i| view.sel = Part::Layer(i));
             return self.scene_changed(done, format!("{address} fills the layer"), x, y);
         }
         let target = match under(&view.marks, x, y) {

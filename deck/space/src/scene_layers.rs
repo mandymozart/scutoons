@@ -69,6 +69,41 @@ impl SceneEdit {
         Ok(self.doc.stage.layers.len() - 1)
     }
 
+    /// Fill an empty layer under the pointer or the farthest empty layer.
+    pub fn drop_picture(&mut self, picture: &str, target: Option<usize>) -> Result<usize, String> {
+        use deck_catalog::drop::{Outcome, SceneSite, scene_plan};
+        let layer = target.filter(|&i| self.doc.stage.layers.get(i).is_some_and(|layer| layer.image.is_none()))
+            .or_else(|| self.empty_layer());
+        let plan = scene_plan(deck_catalog::library::Kind::Image, SceneSite { fitting_slot: false, empty_layer: layer.is_some() })?;
+        match plan {
+            Outcome::Layer => {
+                let i = layer.expect("an empty layer");
+                self.fill_layer(i, Some(picture))?;
+                Ok(i)
+            }
+            Outcome::MakeLayer => self.add_picture_layer(picture),
+            _ => unreachable!("the scene picture plan"),
+        }
+    }
+
+    /// Add the Inspector's default stack or one layer, with the picture set in the same edit.
+    pub fn add_picture_layer(&mut self, picture: &str) -> Result<usize, String> {
+        let mut layers = if self.doc.stage.layers.is_empty() {
+            default_stack()
+        } else {
+            vec![Layer::empty(4.0, Anchor::Full)]
+        };
+        self.room(layers.len())?;
+        let first = order(&layers)[0];
+        layers[first].image = Some(picture.into());
+        let index = self.doc.stage.layers.len() + first;
+        self.change(|d| {
+            d.stage.layers.extend(layers);
+            Ok(())
+        })?;
+        Ok(index)
+    }
+
     /// Layer `l`'s picture (a media path), or none: an empty place again.
     pub fn fill_layer(&mut self, l: usize, picture: Option<&str>) -> Result<(), String> {
         self.change(|d| {

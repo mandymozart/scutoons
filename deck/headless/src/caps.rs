@@ -50,6 +50,17 @@ fn drop_character(input: &Value) -> Value {
     }
 }
 
+fn drop_image(input: &Value) -> Value {
+    let Some(file) = input["file"].as_str() else {
+        return json!({ "error": "an image file is required" });
+    };
+    let mut edit = empty_scene();
+    match edit.drop_picture(file, None) {
+        Ok(i) => json!({ "layers": edit.doc.stage.layers.len(), "image": edit.doc.stage.layers[i].image }),
+        Err(error) => json!({ "error": error }),
+    }
+}
+
 /// a capability the core lacks: its move ticket, what it is, where it lives today
 #[derive(Debug, Clone, PartialEq)]
 pub struct Missing {
@@ -78,7 +89,7 @@ pub const CAPS: &[(&str, &str, &str, &str)] = &[("test_missing", "#0", "a stand-
 
 /// the steps the core answers now (their move tickets landed): name, ticket – `hud` (#374, deck-ui) is a step of the
 /// runner's (lib.rs: it reads the deck's clock)
-pub const MOVED: &[(&str, &str)] = &[("stats", "#364"), ("lead", "#365"), ("mood", "#367"), ("rig_facts", "#368"), ("device_text", "#373"), ("meters", "#373"), ("gesture", "#376"), ("knob", "#369"), ("sync", "#371"), ("relay_join", "#366"), ("quality_options", "#375"), ("code_rig", "#408"), ("code_rig_deck", "#410"), ("event_rig", "#430"), ("ballot", "#556"), ("midi_notes", "#734"), ("drop_character", "#953")];
+pub const MOVED: &[(&str, &str)] = &[("stats", "#364"), ("lead", "#365"), ("mood", "#367"), ("rig_facts", "#368"), ("device_text", "#373"), ("meters", "#373"), ("gesture", "#376"), ("knob", "#369"), ("sync", "#371"), ("relay_join", "#366"), ("quality_options", "#375"), ("code_rig", "#408"), ("code_rig_deck", "#410"), ("event_rig", "#430"), ("ballot", "#556"), ("midi_notes", "#734"), ("drop_character", "#953"), ("drop_image", "#954")];
 
 /// Call the capability `name` with the step's input: its answer, or what is missing.
 pub fn call(name: &str, input: &Value) -> Result<Value, Missing> {
@@ -100,6 +111,7 @@ pub fn call(name: &str, input: &Value) -> Result<Value, Missing> {
         "midi_notes" => return Ok(midi_notes(input)),
         "ballot" => return Ok(ballot(input)),
         "drop_character" => return Ok(drop_character(input)),
+        "drop_image" => return Ok(drop_image(input)),
         _ => {}
     }
     match CAPS.iter().find(|c| c.0 == name) {
