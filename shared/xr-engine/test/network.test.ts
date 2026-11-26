@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { editXrWire, projectXr } from '../src/network.ts';
+import { editXrInspectorFace, editXrWire, projectXr, xrInspectorSpore } from '../src/network.ts';
 import { doc } from './network-fixture.ts';
 
 test('the experience level: its scenes, the goto between them, the plugin, in the contract', () => {
@@ -99,4 +99,23 @@ test('a Spores cut changes the owning XR rule and reprojects without mutating th
 	assert.ok(!projectXr({ ...doc, configuration: cut.configuration }, context).threads.some((thread) => thread.id === edge.id));
 	assert.deepEqual(projectXr(doc, context), before);
 	assert.equal(editXrWire(doc, 'experience:other', { kind: 'cut', thread: edge.id }).ok, false);
+});
+
+test('the XR Inspector saves one spore face and preserves its sibling and Interface', () => {
+	const before = xrInspectorSpore(doc, 'poster', 'cat', [0]);
+	assert.ok(before?.interface?.items.length);
+	const item = before.interface.items[0];
+	const face = { spore: [], inspector: [{ item: item.id, port: false }], body: [] };
+	const changed = editXrInspectorFace(doc, 'poster', 'cat', [0], face);
+	assert.ok(changed.ok, changed.ok ? undefined : changed.reason);
+	const restored = JSON.parse(JSON.stringify({ ...doc, configuration: changed.configuration }));
+	const after = xrInspectorSpore(restored, 'poster', 'cat', [0]);
+	assert.deepEqual(after?.faces, face);
+	assert.deepEqual(after?.interface, before.interface);
+	assert.equal(xrInspectorSpore(restored, 'poster', 'cat', [])?.faces, undefined);
+	assert.equal(xrInspectorSpore(doc, 'poster', 'cat', [0])?.faces, undefined);
+	const children = restored.configuration.entities.overlay.children;
+	children.unshift({ type: 'model', name: 'another child', assets: [] });
+	assert.equal(xrInspectorSpore(restored, 'poster', 'cat', [0])?.faces, undefined);
+	assert.deepEqual(xrInspectorSpore(restored, 'poster', 'cat', [1])?.faces, face);
 });

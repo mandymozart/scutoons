@@ -21,3 +21,6 @@ export type XrWireResult = { ok: false; reason: string } | { ok: true; configura
 
 /** Apply a wire edit as one set of changes to this experience's configuration. */
 export declare function editXrWire(document: unknown, context: string, edit: XrWireEdit): XrWireResult;
+
+export declare function xrInspectorSpore(document: unknown, scene: string, target: string, path: number[]): Spores.Spore | null;
+export declare function editXrInspectorFace(document: unknown, scene: string, target: string, path: number[], face: Spores.Faces | null): XrWireResult;

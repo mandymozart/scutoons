@@ -1,3 +1,4 @@
+import { nodePorts } from '../osct/editor/src/lib/logic/spec-ports';
 import { apply } from '../osct/editor/src/lib/logic/apply';
 import type { Spores } from '@scutoons/api';
 import { pluginCodeUses } from '../osct/editor/src/lib/logic/plugin-code';
@@ -260,9 +261,77 @@ export const editXrWire: typeof api.editXrWire = (document, address, edit) => {
 		const doc = owner(update);
 		if (!doc) return { ok: false, reason: 'The canvas document is outside this experience.' };
 		const logic = { ...obj(doc.logic) };
-		if (update.canvas) logic.canvas = update.canvas;
+		const faces = obj(logic.canvas)?.sporeFaces;
+		if (update.canvas || faces) logic.canvas = { ...update.canvas, ...(faces ? { sporeFaces: faces } : {}) };
 		else delete logic.canvas;
 		doc.logic = logic;
 	}
 	return { ok: true, configuration, targets: [...targets].filter(Boolean) };
+};
+
+const authorCanvas = (configuration: Obj) => obj(obj(obj(configuration.experience)?.logic)?.canvas);
+
+function entityAt(content: LogicContent, scene: string, target: string, path: number[]) {
+	let node = content.scenes.find((entry) => entry.id === scene)?.targets.find((entry) => entry.id === target)?.entity;
+	for (const index of path) node = node?.children?.[index];
+	return node;
+}
+
+const inspectorKey = (scene: string, target: string, nodeId: string) => `scene:${scene}/target:${target}/part:${nodeId}`;
+
+export const xrInspectorSpore: typeof api.xrInspectorSpore = (document, scene, target, path) => {
+	const { content, configuration, id } = logicContent(document);
+	const node = entityAt(content, scene, target, path);
+	if (!node) return null;
+	const address = addressOf(`experience:${id}`, { level: 'entity', scene, target, path });
+	const key = inspectorKey(scene, target, str(obj(node)?.id));
+	const specs = nodePorts(node, content.plugins ?? []);
+	const faces = obj(authorCanvas(configuration)?.sporeFaces)?.[key] as Spores.Faces | undefined;
+	const items: Spores.InterfaceItem[] = specs.map((spec) => {
+		const type = spec.type;
+		const range = type?.kind === 'number' || type?.kind === 'integer' ? { min: type.min, max: type.max }
+			: type?.kind === 'boolean' ? { min: 0, max: 1 } : {};
+		return { id: spec.id, label: spec.label, signal: SIGNAL[spec.signal], dir: spec.dir, accepts: spec.many ? 'many' : 'one', ...range };
+	});
+	return { id: key, address, label: node.name ?? node.type, kind: 'node', family: 'entity', driver: 'xr',
+		ports: specs.map(port), interface: { items }, ...(faces ? { faces } : {}) };
+};
+
+export const editXrInspectorFace: typeof api.editXrInspectorFace = (document, scene, target, path, face) => {
+	const spore = xrInspectorSpore(document, scene, target, path);
+	if (!spore?.interface) return { ok: false, reason: 'The Inspector spore no longer exists.' };
+	if (face?.body.length) return { ok: false, reason: 'The body face is edited in Deck.' };
+	const rows = face?.inspector ?? [];
+	if (rows.some((row) => !spore.interface?.items.some((item) => item.id === row.item)) || new Set(rows.map((row) => row.item)).size !== rows.length) {
+		return { ok: false, reason: 'The Inspector face must use distinct items from this Interface.' };
+	}
+	const { configuration, content } = logicContent(structuredClone(document));
+	const experience = obj(configuration.experience);
+	if (!experience) return { ok: false, reason: 'The experience has no authored configuration.' };
+	const logic = { ...obj(experience.logic) };
+	const canvas = { ...obj(logic.canvas) };
+	const faces = { ...obj(canvas.sporeFaces) };
+	const node = obj(entityAt(content, scene, target, path));
+	if (!node) return { ok: false, reason: 'The Inspector spore no longer exists.' };
+	if (face && !str(node.id)) {
+		const names = new Set<string>();
+		const collect = (part: EntityData) => {
+			names.add(str(obj(part)?.id));
+			for (const child of part.children ?? []) collect(child);
+		};
+		const root = entityAt(content, scene, target, []);
+		if (root) collect(root);
+		let n = 1;
+		while (names.has(`spore-face-${n}`) || Object.hasOwn(faces, inspectorKey(scene, target, `spore-face-${n}`))) n++;
+		node.id = `spore-face-${n}`;
+	}
+	const key = inspectorKey(scene, target, str(node.id));
+	if (face) faces[key] = { spore: spore.faces?.spore ?? [], inspector: rows, body: [] };
+	else delete faces[key];
+	if (Object.keys(faces).length) canvas.sporeFaces = faces;
+	else delete canvas.sporeFaces;
+	if (Object.keys(canvas).length) logic.canvas = canvas;
+	else delete logic.canvas;
+	experience.logic = logic;
+	return { ok: true, configuration, targets: [] };
 };
