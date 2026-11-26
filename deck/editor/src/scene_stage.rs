@@ -412,14 +412,12 @@ impl crate::App {
         }
     }
 
-    /// A book entry let go on the scene: a slot under it takes it as its preview, elsewhere the first slot that admits
-    /// it; the core's words where it was let go when none does.
+    /// A Library card let go on the scene. The core chooses or creates its slot, layer or player.
     pub(crate) fn scene_drop(&mut self, address: &str, kind: deck_catalog::library::Kind, x: f32, y: f32) {
         if self.play.playing() {
             return self.refuse("stop the scene before dropping a Library card".into(), x, y);
         }
         let (sx, sy) = self.stage_pixel(x, y);
-        let at = self.stage.space.new_member_offset(sx, sy);
         let Some(view) = self.scene.as_mut() else { return };
         if kind == deck_catalog::library::Kind::Image {
             let target = match under(&view.marks, x, y) {
@@ -437,6 +435,7 @@ impl crate::App {
             Some(Mark::Slot(slot)) => Some(slot),
             _ => None,
         };
+        let at = self.stage.space.new_member_offset(sx, sy);
         match view.edit.drop_filler(kind, address, target, at) {
             Ok(s) => {
                 view.sel = Part::Slot(s);
