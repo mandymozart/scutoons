@@ -14,6 +14,7 @@ use deck_kit::egui::epaint::{ClippedPrimitive, TextureId};
 use deck_spores::input::{Event, Gesture, Key};
 use deck_spores::{view, Hit, State};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
+use deck_spores::weave::Drawn;
 use protocol::spore_network::{Canvas, Weave};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -57,7 +58,7 @@ pub struct Spores {
     /// device pixels per CSS pixel
     scale: f32,
     state: State,
-    weave: Option<(Graph, Vec<(usize, Vec<usize>)>, Canvas)>,
+    weave: Option<Drawn>,
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
     gestures: Vec<serde_json::Value>,
@@ -177,13 +178,12 @@ impl Spores {
     /// The weave to show (the spore contract's JSON); a new level lets the selection go.
     pub fn set_weave(&mut self, json: &str) -> Result<(), JsValue> {
         let w: Weave = serde_json::from_str(json).map_err(err)?;
-        let (g, frames) = deck_spores::weave::graph(&w);
-        let canvas = w.canvas.clone().unwrap_or_default();
-        if self.weave.as_ref().is_none_or(|(old, _, _)| old.nodes.iter().map(|n| &n.id).ne(g.nodes.iter().map(|n| &n.id))) {
+        let drawn = deck_spores::weave::graph(&w);
+        if self.weave.as_ref().is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id))) {
             self.state.selected.clear();
             self.state.focus = None;
         }
-        self.weave = Some((g, frames, canvas));
+        self.weave = Some(drawn);
         Ok(())
     }
 
@@ -263,9 +263,10 @@ impl Spores {
         let mut d = DrawList::with_widths(self.widths.clone());
         let area = Rect { x: 0.0, y: 0.0, w: lw, h: lh };
         let empty = Graph::default();
+        let empty_canvas = Canvas::default();
         let (g, frames, doc) = match &self.weave {
-            Some((g, f, c)) => (g, f.as_slice(), c),
-            None => (&empty, &[][..], &Canvas::default()),
+            Some(drawn) => (&drawn.graph, drawn.frames.as_slice(), drawn.weave.canvas.as_ref().unwrap_or(&empty_canvas)),
+            None => (&empty, &[][..], &empty_canvas),
         };
         let mut hits = view::head(&mut d, t, &self.state, g, area);
         let canvas = Rect { x: 0.0, y: t.size.row, w: lw, h: (lh - t.size.row).max(0.0) };

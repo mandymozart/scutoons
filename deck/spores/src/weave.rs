@@ -59,9 +59,16 @@ pub fn problems(w: &Weave) -> Vec<sp::Problem> {
     problems
 }
 
+/// The graph and the contract metadata used by the widget and its hosts.
+pub struct Drawn {
+    pub graph: Graph,
+    pub frames: Vec<(usize, Vec<usize>)>,
+    pub weave: Weave,
+}
+
 /// The graph of `w`, and its canvas's groups as frames (a group's index, its spores' indices). A thread whose end is not
 /// a port of its spore is left out.
-pub fn graph(w: &Weave) -> (Graph, Vec<(usize, Vec<usize>)>) {
+pub fn graph(w: &Weave) -> Drawn {
     let folded = w.canvas.as_ref().and_then(|c| c.folded.as_ref());
     let groups = w.canvas.as_ref().and_then(|c| c.groups.as_deref()).unwrap_or_default();
     let group_of = |id: &str| groups.iter().position(|g| g.spores.iter().any(|s| s == id));
@@ -99,7 +106,9 @@ pub fn graph(w: &Weave) -> (Graph, Vec<(usize, Vec<usize>)>) {
         })
         .collect();
     let frames = (0..groups.len()).map(|k| (k, nodes.iter().enumerate().filter(|(_, n)| n.group == Some(k)).map(|(i, _)| i).collect())).collect();
-    (Graph { nodes, links }, frames)
+    let mut weave = w.clone();
+    weave.problems.extend(problems(w));
+    Drawn { graph: Graph { nodes, links }, frames, weave }
 }
 
 #[cfg(test)]
@@ -119,9 +128,19 @@ mod tests {
         let file: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
         for raw in file["weaves"].as_array().unwrap() {
             let w: Weave = serde_json::from_value(raw.clone()).unwrap();
-            let (g, _) = graph(&w);
+            let g = graph(&w).graph;
             assert_eq!((g.nodes.len(), g.links.len()), (w.spores.len(), w.threads.len()), "{}", w.context);
         }
+    }
+
+    #[test]
+    fn the_graph_keeps_the_levels_entries_and_stubs_of_the_weave() {
+        let w = weave("story");
+        let drawn = graph(&w);
+        assert!(!w.levels.is_empty());
+        assert!(w.spores.iter().any(|spore| spore.enter.is_some()));
+        assert!(!w.stubs.is_empty());
+        assert_eq!(drawn.weave, w);
     }
 
     #[test]
@@ -152,7 +171,7 @@ mod tests {
 
     #[test]
     fn a_rig_keeps_its_ports_in_order_its_group_and_its_signals() {
-        let (g, frames) = graph(&weave("rig"));
+        let Drawn { graph: g, frames, .. } = graph(&weave("rig"));
         let osc = g.nodes.iter().find(|n| n.id == "voice_osc").unwrap();
         assert_eq!((osc.kind, osc.ins.len(), osc.outs.len(), osc.outs[0].signal), ("sound", 2, 1, Signal::Audio));
         assert_eq!(frames, vec![(0, vec![1, 2])], "the voice group frames osc and sum");
