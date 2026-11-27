@@ -22,14 +22,15 @@
 	]);
 	const nav = getCreatorNav();
 	$effect(() => places.load(nav.toons.filter((t) => t.id === toon)));
-	const seasons = $derived(places.parts[toon]?.seasons ?? []);
+	const focusedSeason = $derived(page.state.seasonFromSpores && page.params.seasonNumber ? Number(page.params.seasonNumber) : null);
+	const seasons = $derived(focusedSeason === null ? (places.parts[toon]?.seasons ?? []) : [focusedSeason]);
 	// read again on every page change: a title or a status edited there shows here
 	$effect(() => {
 		const [t, numbers] = [toon, seasons];
 		void path;
 		untrack(() => void toonTree.read(t, numbers));
 	});
-	const shown = $derived(toonTree.toon === toon ? toonTree.seasons : []);
+	const shown = $derived(toonTree.toon === toon ? toonTree.seasons.filter((s) => focusedSeason === null || s.number === focusedSeason) : []);
 
 	let folded = $state<Record<number, boolean>>({});
 	const seasonHref = (n: number) => `/${toon}/season/${n}`;

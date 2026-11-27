@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FlowEdge, FlowNode } from '@scutoons/content';
 import { parseStoryChapter, storyEditorHref, storyWeave } from '../src/lib/spores/story.ts';
+import { seasonChapterNumbers } from '../src/lib/editor/visibility.ts';
 
 const nodes: FlowNode[] = [
 	{ id: 'g0', kind: 'group', status: 'reachable', name: 'Arrival', count: 3 },
@@ -56,7 +57,7 @@ test('toon, season, chapter and group containers expose their inside address', (
 	});
 	assert.deepEqual(weave.spores.map((spore) => spore.enter), ['toon:sandbox', 'season:sandbox/1', undefined, 'chapter:sandbox/1/2/g4']);
 	assert.deepEqual(weave.spores.filter((spore) => spore.canOpenEditor).map((spore) => spore.address),
-		['toon:sandbox', 'chapter:sandbox/1/2', 'chapter:sandbox/1/2/g4']);
+		['toon:sandbox', 'season:sandbox/1', 'chapter:sandbox/1/2', 'chapter:sandbox/1/2/g4']);
 });
 
 
@@ -87,5 +88,14 @@ test('a breadcrumb address opens the existing editor route with the authored gro
 	assert.deepEqual(parseStoryChapter(address), { toon: 'sandbox', chapter: 8, group: 0, slice: 1 });
 	assert.equal(storyEditorHref(address, 'intro & arrival'), '/sandbox/chapter/8?group=intro+%26+arrival&slice=2');
 	assert.equal(storyEditorHref('toon:sandbox'), '/sandbox');
+	assert.equal(storyEditorHref('season:sandbox/2'), '/sandbox/season/2');
 	assert.equal(storyEditorHref('chapter:sandbox/2/8'), '/sandbox/chapter/8');
+});
+
+test('the season editor lists chapters in the authored sequence, including a prologue away from the start', () => {
+	const sequence = (...numbers: number[]) => numbers.map((number) => ({ number }));
+	assert.deepEqual(seasonChapterNumbers({
+		present: ['en', 'de'],
+		data: { en: { sequence: sequence(8, 0, 3) }, de: { sequence: sequence(3, 6, 8) } }
+	}), [8, 0, 3, 6]);
 });

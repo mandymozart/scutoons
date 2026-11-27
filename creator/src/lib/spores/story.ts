@@ -18,7 +18,7 @@ export interface StoryLevel {
 }
 
 const CONTAINERS = new Set(['group', 'slice', 'chapter', 'season', 'toon']);
-const EDITORS = new Set(['toon', 'chapter', 'group', 'slice']);
+const EDITORS = new Set(['toon', 'season', 'chapter', 'group', 'slice']);
 const RULES = new Set(['choices', 'trigger', 'step']);
 
 function family(n: StoryNode): Spores.Family {
@@ -40,6 +40,7 @@ function words(e: FlowEdge): string | undefined {
 }
 
 export const ROOT_LEVEL: Spores.Level = { address: 'network', label: 'SCUTOONS' };
+export const STORY_SEASON = /^season:([^/]+)\/(\d+)$/;
 export const chapterAddress = (toon: string, chapter: number, season?: number) =>
 	`chapter:${toon}/${season === undefined ? chapter : `${season}/${chapter}`}`;
 
@@ -53,6 +54,8 @@ export function parseStoryChapter(address: string) {
 export function storyEditorHref(address: string, groupId?: string): string | undefined {
 	const toon = /^toon:([^/]+)$/.exec(address)?.[1];
 	if (toon) return '/' + encodeURIComponent(toon);
+	const season = STORY_SEASON.exec(address);
+	if (season) return '/' + encodeURIComponent(season[1]) + '/season/' + season[2];
 	const location = parseStoryChapter(address);
 	if (!location) return undefined;
 	const query = new URLSearchParams();

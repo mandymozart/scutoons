@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { Button, Floats, FloatingPanels, StageZones, type Cell, type StageZone } from '@scutoons/ui/editor';
 	import { ITEM_VIEW } from '$lib/shell/stage.ts';
 	import type { WorkspaceKind } from '$lib/shell/address.ts';
@@ -42,10 +43,22 @@
 	/** where the workspace starts: its saved layout, else its preset's main view on the stage */
 	const startOf = (id: string) => layouts.startOf(id) ?? presetStart(kind);
 	const floats = $derived(new Floats(`creator-host-${id}`, panelSpecs(kind, available, specs), specs, untrack(() => startOf(id))));
-	// a saved layout arriving (or saved anew) is the workspace's start: shown while this browser kept none of its own
 	$effect(() => {
+		const host = floats;
+		if (kind === 'toon' && page.state.seasonFromSpores && available.has('inspector')) {
+			// Present the season on the existing Toon stage without saving over the member's layout.
+			return untrack(() => {
+				const previous = host.stage;
+				host.full = null;
+				host.stage = { layout: 'half-left', slots: ['inspector', 'toon', 'library'] };
+				const presented = host.stage;
+				return () => {
+					if (host.stage === presented) host.stage = previous;
+				};
+			});
+		}
 		const start = startOf(id);
-		untrack(() => floats.setStart(start));
+		untrack(() => host.setStart(start));
 	});
 	/** the opened item's main view, while the stage shows nothing of it: offered back onto the stage */
 	const main = $derived(kind === 'home' ? undefined : PRESETS[kind]?.main);

@@ -7,10 +7,9 @@ import { loadToonFlow, pickText } from '$lib/editor/toon-flow.ts';
 import { m } from '$lib/paraglide/messages.js';
 import { getLocale } from '$lib/paraglide/runtime.js';
 import type { Offer } from './scope.svelte.ts';
-import { ROOT_LEVEL, chapterAddress, parseStoryChapter, storyEditorHref, storyWeave as weaveStory, type StoryGraph, type StoryLevel, type StoryNode } from './story.ts';
+import { ROOT_LEVEL, STORY_SEASON, chapterAddress, parseStoryChapter, storyEditorHref, storyWeave as weaveStory, type StoryGraph, type StoryLevel, type StoryNode } from './story.ts';
 
 const TOON = /^toon:([^/]+)$/;
-const SEASON = /^season:([^/]+)\/(\d+)$/;
 
 const toonLevel = (toon: string, label = toon): Spores.Level => ({ address: `toon:${toon}`, label });
 const seasonLevel = (toon: string, number: number): Spores.Level => ({ address: `season:${toon}/${number}`, label: m['creator.season']({ number }) });
@@ -111,7 +110,7 @@ export function storyOffer(address: string, start: string, local?: (address: str
 			});
 		}
 		const toonMatch = TOON.exec(target);
-		const seasonMatch = SEASON.exec(target);
+		const seasonMatch = STORY_SEASON.exec(target);
 		const chapterMatch = parseStoryChapter(target);
 		const toon = (toonMatch ?? seasonMatch)?.[1] ?? chapterMatch?.toon;
 		if (!toon) return null;
@@ -180,7 +179,7 @@ export function storyOffer(address: string, start: string, local?: (address: str
 			groupId = (groups?.[location.group] as { id?: string } | undefined)?.id;
 		}
 		const href = storyEditorHref(target, groupId);
-		if (href) await goto(href);
+		if (href) await goto(href, STORY_SEASON.test(target) ? { state: { seasonFromSpores: true } } : {});
 	}
 
 	if (!local) enter(start);
