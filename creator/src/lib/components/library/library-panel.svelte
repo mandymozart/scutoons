@@ -37,6 +37,7 @@
 	let note = $state('');
 	let dropping = $state(false);
 	let menu = $state.raw<FileMenuRequest | null>(null);
+	const menuAddress = $derived(menu?.address);
 
 	function openMenu(invocation: FileMenuInvocation) {
 		menu = null;
@@ -197,13 +198,13 @@
 
 		<div class="body">
 			{#if shelf.trail.length}
-				<LibraryStep place={crumbPlace} tile={library.tile} onopen={openAddress} onmenu={openMenu} />
+				<LibraryStep place={crumbPlace} tile={library.tile} onopen={openAddress} onmenu={openMenu} {menuAddress} />
 			{:else if shelf.status === 'error'}
 				<p class="sc-empty">{m['library.load_failed']({ reason: shelf.error })}</p>
 			{:else if shelf.status === 'ready' && !shown.length}
 				{#if shelf.query.trim()}<p class="sc-empty">{m['library.none_found']()}</p>{/if}
 			{:else}
-				<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={openMenu} />
+				<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={openMenu} {menuAddress} />
 			{/if}
 		</div>
 		{#if library.details && library.selectedFamily && library.chosen.length === 1}

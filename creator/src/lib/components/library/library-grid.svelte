@@ -19,6 +19,7 @@
 		label,
 		onopen,
 		onmenu,
+		menuAddress,
 		onpress,
 		chosen
 	}: {
@@ -29,6 +30,7 @@
 		label: string;
 		onopen: (entry: LibraryEntry) => void;
 		onmenu?: (invocation: FileMenuInvocation) => void;
+		menuAddress?: string;
 		onpress?: (entry: LibraryEntry) => void;
 		chosen?: string | null;
 	} = $props();
@@ -84,6 +86,7 @@
 					onpress={(k) => (onpress ? onpress(e) : library.click(e.address, k, order))}
 					onopen={() => onopen(e)}
 					{onmenu}
+					menuOpen={menuAddress === e.address}
 				/>
 			{/each}
 		</div>

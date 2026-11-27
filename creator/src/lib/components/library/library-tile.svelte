@@ -21,7 +21,8 @@
 		fresh = false,
 		onpress,
 		onopen,
-		onmenu
+		onmenu,
+		menuOpen = false
 	}: {
 		entry: LibraryEntry;
 		selected?: boolean;
@@ -30,6 +31,7 @@
 		onpress: (keys: { shift: boolean; toggle: boolean }) => void;
 		onopen: () => void;
 		onmenu?: (invocation: FileMenuInvocation) => void;
+		menuOpen?: boolean;
 	} = $props();
 
 	const TYPE_ICONS: Record<string, string> = { place: 'map-pin', show: 'play', instrument: 'music', person: 'user' };
@@ -112,6 +114,7 @@
 			label={m['library.actions']()}
 			data-control-exempt="tile action"
 			aria-haspopup="menu"
+			aria-expanded={menuOpen}
 			ondblclick={(e) => e.stopPropagation()}
 			onclick={(e) => {
 				e.stopPropagation();
@@ -165,13 +168,15 @@
 	}
 	.tile :global(.more) {
 		--kit-h: 1.5rem;
+		min-height: 0;
 		position: absolute;
 		top: 0.3rem;
 		right: 0.3rem;
 		opacity: 0;
 		pointer-events: none;
 	}
-	.tile:is(:hover, :focus-within, .selected) :global(.more) {
+	.tile:is(:hover, :focus-within, .selected) :global(.more),
+	.tile :global(.more[aria-expanded='true']) {
 		opacity: 1;
 		pointer-events: auto;
 	}
@@ -184,6 +189,9 @@
 		min-height: var(--editor-tree-row);
 		padding: 0 0.4rem 0 0.2rem;
 		border-radius: var(--editor-radius);
+	}
+	.tile.row:has(> :global(.more)) {
+		min-height: max(var(--editor-tree-row), var(--control-height));
 	}
 	.tile.row:hover {
 		background: var(--tool-hover);
