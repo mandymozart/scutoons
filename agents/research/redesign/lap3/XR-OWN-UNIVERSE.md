@@ -128,7 +128,7 @@ Pass requires all three proofs and review of the source move, ownership and vali
 
 ## R2 plan · Own the document
 
-**Draft for independent plan review.** Revised after round 1 on `7e558366d` (findings 7–15) and round 2 on `a71727f5c` (9, 12, 13, 16). The R2 paragraph above and the 2026-11-26 decisions in `agents/decisions/xr.md` govern this plan. The later decision puts import removal after verified migration. Build on the #976 branch cut after the owner's #929 integration, once [#977](https://github.com/mandymozart/scutoons/issues/977), [#978](https://github.com/mandymozart/scutoons/issues/978) and [#979](https://github.com/mandymozart/scutoons/issues/979) have passed as a build. Paths below use R1's destination names for the three moved subtrees. Recheck the inventory on the actual R1 tip.
+**Passed independent R2 plan review, round 3, at `e31ff7822`.** [Review](https://github.com/mandymozart/scutoons/issues/976#issuecomment-7220967820). Revised after round 1 on `7e558366d` (findings 7–15) and round 2 on `a71727f5c` (9, 12, 13, 16). The R2 paragraph above and the 2026-11-26 decisions in `agents/decisions/xr.md` govern this plan. The later decision puts import removal after verified migration. Build on the #976 branch cut after the owner's #929 integration, once [#977](https://github.com/mandymozart/scutoons/issues/977), [#978](https://github.com/mandymozart/scutoons/issues/978) and [#979](https://github.com/mandymozart/scutoons/issues/979) have passed as a build. Paths below use R1's destination names for the three moved subtrees. Recheck the inventory on the actual R1 tip.
 
 ### 1. Model and scope
 
