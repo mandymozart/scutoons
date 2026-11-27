@@ -280,8 +280,8 @@
 						openMenu(index, button, button);
 					}} />
 			</span>
-			{#if menu?.index === index}
-				{@const request = menu}
+			<!-- Keep the opened request available to the action after onclose clears menu. -->
+			{#each menu?.index === index ? [menu] : [] as request (request)}
 				<Menu open anchor={request.anchor} origin={request.origin} label={m['creator.slice_menu']({ number: index + 1 })}
 					menuTestid="slice-menu" onclose={() => (menu = null)}>
 					{#snippet children(close, focusTrigger)}
@@ -295,7 +295,7 @@
 						{@render clipItems(finish, request.target)}
 					{/snippet}
 				</Menu>
-			{/if}
+			{/each}
 		</li>
 	{/each}
 </ol>
