@@ -222,7 +222,98 @@ pub fn chips(d: &mut DrawList, t: &Tokens, (x, y, w): (f32, f32, f32), names: &[
     (out, used)
 }
 
-/// #478: a small menu under `at`: a tree row per line, a tick before a ticked one; its lines' places
+#[derive(Clone, Copy)]
+pub enum ChildHit<T> {
+    Trigger(T),
+    Panel,
+    Sibling,
+    Outside,
+}
+
+#[derive(Clone, Copy)]
+pub struct ChildFrame<T> {
+    pub id: T,
+    pub opacity: f32,
+    pub offset_y: f32,
+}
+
+/// Pointer deadlines and presentation are independent: a fading-out panel has no actions.
+pub struct TimedChild<T> {
+    active: Option<T>,
+    pending: Option<(std::time::Instant, Option<T>)>,
+    transition: Option<(std::time::Instant, ChildFrame<T>)>,
+}
+
+impl<T> Default for TimedChild<T> {
+    fn default() -> Self {
+        Self { active: None, pending: None, transition: None }
+    }
+}
+
+impl<T: Copy + Eq> TimedChild<T> {
+    pub fn active(&self) -> Option<T> {
+        self.active
+    }
+
+    pub fn cancel_wait(&mut self) {
+        self.pending = None;
+    }
+
+    pub fn set(&mut self, id: Option<T>, now: std::time::Instant, motion: bool) {
+        self.cancel_wait();
+        if self.active == id {
+            return;
+        }
+        let previous = self.frame(now, motion);
+        self.transition = match id {
+            Some(id) => Some((now, previous.filter(|f| f.id == id).unwrap_or(ChildFrame { id, opacity: 0.0, offset_y: 4.0 }))),
+            None => previous.map(|f| (now, f)),
+        };
+        self.active = id;
+    }
+
+    pub fn pointer(&mut self, hit: ChildHit<T>, now: std::time::Instant, motion: bool) {
+        use std::time::Duration;
+        match hit {
+            ChildHit::Trigger(id) if self.active != Some(id) => {
+                self.pending = Some((now + Duration::from_millis(150), Some(id)));
+            }
+            ChildHit::Outside if self.active.is_some() => {
+                if !matches!(self.pending, Some((_, None))) {
+                    self.pending = Some((now + Duration::from_millis(250), None));
+                }
+            }
+            ChildHit::Sibling => self.set(None, now, motion),
+            _ => self.cancel_wait(),
+        }
+    }
+
+    pub fn tick(&mut self, now: std::time::Instant, motion: bool) {
+        if let Some((deadline, id)) = self.pending {
+            if now >= deadline {
+                self.set(id, deadline, motion);
+            }
+        }
+    }
+
+    pub fn frame(&self, now: std::time::Instant, motion: bool) -> Option<ChildFrame<T>> {
+        let (at, start) = self.transition?;
+        let opening = self.active.is_some();
+        let duration = if opening { 0.120 } else { 0.080 };
+        let t = if motion { (now.saturating_duration_since(at).as_secs_f32() / duration).min(1.0) } else { 1.0 };
+        if !opening && t >= 1.0 {
+            return None;
+        }
+        let target = if opening { 1.0 } else { 0.0 };
+        Some(ChildFrame {
+            id: start.id,
+            opacity: start.opacity + (target - start.opacity) * t,
+            offset_y: if opening { start.offset_y * (1.0 - t) } else { start.offset_y },
+        })
+    }
+}
+
+/// A small menu under `at`: a tree row per line, a tick before a ticked one; its lines' places.
 pub fn menu(d: &mut DrawList, t: &Tokens, at: (f32, f32), w: f32, lines: &[&str], ticked: &[bool], pointer: (f32, f32)) -> Vec<Rect> {
     let (h, px) = (t.size.tree_row, t.size.font);
     let halo = popover(d, t, Rect { x: at.0, y: at.1, w, h: h * lines.len() as f32 + 4.0 }, t.size.radius);

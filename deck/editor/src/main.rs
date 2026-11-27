@@ -831,7 +831,7 @@ struct App {
     instance: Option<instance::Instance>,
     row: device_row::DeviceRow,
     /// the ☰ menu open, and what is open beside it; its places this frame
-    main_menu: Option<main_menu::Side>,
+    main_menu: Option<main_menu::State>,
     menu_hits: Vec<(Rect, main_menu::Press)>,
     /// the overlay level's still (RULES H15): none, being taken this frame, or under the overlay
     still: Still,
@@ -1340,7 +1340,7 @@ impl App {
         match (a, self.workspace) {
             (A::Open, _) => self.open_rigs(x, y),
             // New …: a scene, a module, a show, beside the ☰ menu
-            (A::New, _) => self.main_menu = Some(main_menu::Side::New),
+            (A::New, _) => self.open_main_menu(Some(main_menu::Side::New)),
             (A::Audio, _) => {
                 if self.workspace != show::Workspace::Stage {
                     if let Some(i) = self.tabs.list.iter().position(|t| matches!(t.kind, tabs::Kind::Scene | tabs::Kind::Character)) {
@@ -1428,7 +1428,7 @@ impl App {
         if let Some((name, text)) = self.tools.help_at(x, y) {
             return Some(Help::new(name, text));
         }
-        if let Some(p) = self.menu_hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, p)| *p) {
+        if let Some(p) = self.main_menu.as_ref().and_then(|menu| menu.hit(&self.menu_hits, (x, y))) {
             return Some(match p {
                 main_menu::Press::Line(main_menu::Line::Do(a)) => Help::new(main_menu::LINES.iter().flatten().find(|l| l.0 == main_menu::Line::Do(a)).map_or("", |l| l.1), self.menu_why_not(a).unwrap_or("Click to do it.")),
                 main_menu::Press::View(_, s) => Help::new(s.word(), "The view's state: hidden, a floating panel, on the stage (it takes a cell) or full (a box over the blurred workspace)."),
@@ -1731,11 +1731,6 @@ impl App {
             }
             return;
         }
-        // the ☰ menu takes every press while it is open: a place does what it says, anywhere else closes it
-        if self.main_menu.is_some() {
-            let p = self.menu_hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, p)| *p);
-            return self.main_menu_press(p);
-        }
         // the switcher over the workspace takes every press (a place does what it says, anywhere else closes it); Home
         // the ones under the bar
         if self.switcher || (self.switcher_shows() && y > bar::bottom(&self.tokens.tokens)) {
@@ -1836,7 +1831,7 @@ impl App {
             Hit::TabFront(i) => self.activate(i),
             Hit::TabClose(i) => self.close_tab(i),
             Hit::TabList => self.tab_list = true,
-            Hit::Menu => self.main_menu = Some(main_menu::Side::None),
+            Hit::Menu => self.open_main_menu(None),
             Hit::Panic => self.panic_pill(),
             Hit::Account => {
                 let line = self.auth.line(&deck_link::pairing::app_url());
@@ -3181,8 +3176,14 @@ impl App {
         let publish = self.tabs.list.iter().any(|t| t.dirty) || (self.tabs.front.is_some() && self.live_dirty());
         let dash = self.switch_data();
         self.creator.poll();
-        let menu_views = if self.main_menu == Some(main_menu::Side::Views) { self.menu_views() } else { Vec::new() };
-        let menu_disabled: Vec<main_menu::Line> = [bar::Action::Open, bar::Action::New, bar::Action::Settings, bar::Action::Audio, bar::Action::Account, bar::Action::Quit].into_iter().filter(|a| self.menu_why_not(*a).is_some()).map(main_menu::Line::Do).chain(self.deck_ws().is_none().then_some(main_menu::Line::Views)).collect();
+        let now = Instant::now();
+        let menu_motion = self.settings.motion.allows(self.settings.motion.panel_transitions);
+        let child = self.main_menu.as_mut().and_then(|menu| {
+            menu.tick(now, menu_motion);
+            menu.child.frame(now, menu_motion)
+        });
+        let menu_views = if child.is_some_and(|c| c.id == main_menu::Side::Views) { self.menu_views() } else { Vec::new() };
+        let menu_disabled: Vec<_> = main_menu::LINES.iter().flatten().map(|l| l.0).filter(|&l| !self.menu_line_enabled(l)).collect();
         let load = self.load_words();
         // the overlay level (RULES H15): the switcher over a workspace, a panel taken full, the new scene's prompt, a Show's
         // dialog
@@ -4163,10 +4164,18 @@ impl App {
             // the switcher over the workspace, or Home under the bar (the still's first frame keeps the last places)
             self.switch_hits = dash.map(|d| d.draw(ui, t, (wf, hf), self.cursor)).unwrap_or_default();
         }
-        self.menu_hits.clear();
-        if let Some(side) = self.main_menu {
-            let m = main_menu::Menu { disabled: &menu_disabled, side, views: &menu_views, load: &load, build: deck_native::BUILD };
-            self.menu_hits = main_menu::draw(ui, t, placed.menu, &m, self.cursor);
+        if let Some(menu) = &self.main_menu {
+            let m = main_menu::Menu { disabled: &menu_disabled, active: menu.child.active(), child, focus: menu.focus, views: &menu_views, load: &load, build: deck_native::BUILD };
+            let hits = main_menu::draw(ui, t, placed.menu, &m, self.cursor);
+            if self.args.frames.is_some() {
+                if hits != self.menu_hits {
+                    tracing::trace!(target: "deck_editor::main_menu", bar = ?placed.menu, ?hits, "layout");
+                }
+                tracing::trace!(target: "deck_editor::main_menu", active = ?m.active, focus = ?m.focus, frame = ?child.map(|c| (c.id, c.opacity, c.offset_y)), motion = menu_motion, "draw");
+            }
+            self.menu_hits = hits;
+        } else {
+            self.menu_hits.clear();
         }
         self.tab_lines.clear();
         if self.tab_list {
@@ -4323,13 +4332,29 @@ impl ApplicationHandler for App {
                 self.latency.event(self.panels().floats.dragging());
                 let s = self.scale();
                 let cursor = (position.x as f32 / s, position.y as f32 / s);
+                if self.main_menu.is_some() {
+                    if cursor != self.cursor {
+                        self.main_menu_pointer(cursor);
+                    }
+                    self.cursor = cursor;
+                    return;
+                }
                 if self.rig_spores.pointer(cursor) {
                     self.cursor = cursor;
                     return;
                 }
                 self.pointer(cursor.0, cursor.1);
             }
+            WindowEvent::CursorLeft { .. } if self.main_menu.is_some() => {
+                self.cursor = (f32::NAN, f32::NAN);
+                self.main_menu_pointer(self.cursor);
+            }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
+                if let Some(menu) = &self.main_menu {
+                    let hit = menu.hit(&self.menu_hits, self.cursor);
+                    self.main_menu_press(hit);
+                    return;
+                }
                 if self.rig_spores.press(self.cursor, self.mods.shift_key(), self.mods.alt_key(), !self.play.playing() && self.scene.is_none()) {
                     if self.rig_spores.body_target.is_some() { self.note("Click the model to place the pore. Escape cancels.".into()); }
                     return;
@@ -4424,6 +4449,9 @@ impl ApplicationHandler for App {
                     self.panic_pill();
                 }
             }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.main_menu.is_some()
+                && !self.mods.control_key() && !self.mods.super_key() && !self.mods.alt_key()
+                && self.main_menu_key(&event.logical_key) => {}
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed
                 && event.logical_key == Key::Named(NamedKey::Escape) && self.rig_spores.escape() => {}
             // Esc in a Show's dialog: a field typed stops, the confirm steps back, else it closes
@@ -4431,8 +4459,8 @@ impl ApplicationHandler for App {
             // the window's focus: a newer version of the open show is asked for at once (H19)
             WindowEvent::Focused(true) => self.show.newer.focus = true,
             // Esc closes the ☰ menu, the switcher open over a workspace, a panel taken full
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && (self.main_menu.is_some() || self.switcher || self.panels().full.is_some()) => {
-                if self.main_menu.take().is_none() && !std::mem::take(&mut self.switcher) {
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && (self.switcher || self.panels().full.is_some()) => {
+                if !std::mem::take(&mut self.switcher) {
                     if let Some(id) = self.panels().full.clone() {
                         self.view_to(&id, deck_ui::stage::ViewState::Panel);
                     }

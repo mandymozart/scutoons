@@ -51,7 +51,7 @@ impl App {
             self.switcher = self.args.switcher;
         }
         if self.args.main_menu {
-            self.main_menu = Some(if self.args.views_open { main_menu::Side::Views } else { main_menu::Side::None });
+            self.open_main_menu(self.args.views_open.then_some(main_menu::Side::Views));
         }
         if st.resumed && self.session_file.is_some() {
             self.note(resume::resumed_words(&self.session, now_secs()));
@@ -225,23 +225,27 @@ impl App {
         }
     }
 
-    /// a press while the ☰ menu is open (none: outside it – it closes); a view's state keeps it open
+    /// A press outside closes the menu. Choosing a view state keeps it open.
     pub(crate) fn main_menu_press(&mut self, p: Option<main_menu::Press>) {
         use main_menu::{Line, Press, Side};
-        let side = self.main_menu.unwrap_or_default();
-        let toggle = |s: Side| Some(if side == s { Side::None } else { s });
+        if self.args.frames.is_some() {
+            tracing::trace!(target: "deck_editor::main_menu", hit = ?p, "dispatch");
+        }
+        if matches!(p, Some(Press::Line(l)) if !self.menu_line_enabled(l)) {
+            return;
+        }
+        let Some(menu) = &mut self.main_menu else { return };
+        let motion = self.settings.motion.allows(self.settings.motion.panel_transitions);
         match p {
             None => self.main_menu = None,
-            Some(Press::Ground) => {}
-            Some(Press::Line(Line::Views)) if self.deck_ws().is_some() => self.main_menu = toggle(Side::Views),
-            Some(Press::Line(Line::Views)) => {}
-            Some(Press::Line(Line::Do(bar::Action::New))) => self.main_menu = toggle(Side::New),
+            Some(Press::Ground | Press::Panel(_)) => {}
+            Some(Press::Line(Line::Views)) => menu.click(Side::Views, std::time::Instant::now(), motion),
+            Some(Press::Line(Line::Do(bar::Action::New))) => menu.click(Side::New, std::time::Instant::now(), motion),
             Some(Press::View(id, s)) => self.view_to(id, s),
             Some(Press::New(n)) => {
                 self.main_menu = None;
                 self.home_press(crate::home::Press::New(n));
             }
-            Some(Press::Line(Line::Do(a))) if self.menu_why_not(a).is_some() => {}
             Some(Press::Line(l)) => {
                 self.main_menu = None;
                 match l {
