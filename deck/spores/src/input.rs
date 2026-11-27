@@ -185,7 +185,8 @@ impl State {
     fn press(&mut self, hit: Hit, at: (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let gesture = match hit {
             Hit::OpenEditor(i) => self.id(i).and_then(|id| {
-                weave?.spores.iter().find(|spore| spore.id == id).map(|spore| Gesture::OpenEditor(spore.address.clone()))
+                weave?.spores.iter().find(|spore| spore.id == id && spore.can_open_editor == Some(true))
+                    .map(|spore| Gesture::OpenEditor(spore.address.clone()))
             }),
             Hit::Control(node, item, action) => self.press_control(weave, node, item, action, at),
             Hit::HiddenPorts(i) => {
@@ -335,14 +336,17 @@ mod tests {
     }
 
     #[test]
-    fn double_press_and_enter_open_only_spores_with_an_inside() {
+    fn editor_press_and_enter_follow_independent_card_actions() {
         let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
-        let w: Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        let mut w: Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        w.spores[1].can_open_editor = None;
         let mut s = State::default();
         let r = Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 };
         s.drawn = w.spores.iter().map(|spore| (spore.id.clone(), r)).collect();
         let at = (5.0, 5.0);
         for (i, spore) in w.spores.iter().enumerate() {
+            let editor = s.handle_weave(Event::Press { hit: Hit::OpenEditor(i), at }, Some(&w)).1;
+            assert_eq!(editor, (i == 0).then(|| Gesture::OpenEditor(spore.address.clone())));
             let hit = Hit::Node(i);
             let expected = spore.enter.clone().map(Gesture::Enter);
             assert!(matches!(s.handle_weave(Event::Press { hit, at }, Some(&w)).1, Some(Gesture::TakeSpore { .. })));

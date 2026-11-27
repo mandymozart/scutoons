@@ -90,6 +90,8 @@ export interface Spore {
 	ports: Port[];
 	/** The address of the level a double-click opens; none: a leaf. */
 	enter?: string;
+	/** True when the scope offers an editor for this spore's address. */
+	canOpenEditor?: boolean;
 	/** An asset reference for the spore's image (a world spore's origin, a preview). */
 	picture?: string;
 }

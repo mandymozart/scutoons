@@ -147,6 +147,28 @@ fn the_spores_widget_paints_and_hits_the_same_in_native_and_both_wasm_builds() {
     }
 }
 
+#[test]
+fn only_the_card_with_an_editor_offer_has_a_clickable_editor_mark() {
+    let vectors: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../server/schema/api/spore-network.vectors.json"
+    )).unwrap();
+    let mut story = vectors["weaves"][0].clone();
+    // The group opts out and a custom kind opts in.
+    story["spores"][0].as_object_mut().unwrap().remove("canOpenEditor");
+    story["spores"][1]["kind"] = "custom".into();
+    let input = serde_json::to_vec(&story).unwrap();
+    let native = deck_headless::spores::answer(&input).unwrap();
+    let report: serde_json::Value = serde_json::from_str(&native).unwrap();
+    let editors: Vec<_> = report["hits"].as_array().unwrap().iter()
+        .filter(|hit| hit[0].as_str().unwrap().starts_with("OpenEditor")).collect();
+    assert_eq!(editors.len(), 1);
+    assert_eq!(editors[0][0], "OpenEditor(1)");
+    assert_eq!(editors[0][2], editors[0][0]);
+    for (simd, module, ..) in modules() {
+        assert_eq!(run_wasm(module, engine(), "hl_spores", &input), native, "simd128={simd}");
+    }
+}
+
 /// `hl_bones`' answer: a matrix per line
 fn matrices(answer: &str) -> Vec<[f32; 16]> {
     answer

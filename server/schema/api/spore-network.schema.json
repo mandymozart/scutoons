@@ -308,6 +308,10 @@
 					"type": "string",
 					"description": "The address of the level a double-click opens; none: a leaf."
 				},
+				"canOpenEditor": {
+					"type": "boolean",
+					"description": "True when the scope offers an editor for this spore's address."
+				},
 				"picture": {
 					"type": "string",
 					"description": "An asset reference for the spore's image (a world spore's origin, a preview)."

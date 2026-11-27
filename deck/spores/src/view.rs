@@ -310,9 +310,9 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     let groups = doc.groups.as_deref().unwrap_or_default();
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
-        let enterable = lent.weave.is_some_and(|w| w.spores.iter().any(|spore| spore.id == node.id && spore.enter.is_some()));
-        let openable = lent.weave.is_some_and(|w| w.scope == protocol::spore_network::Scope::Story &&
-            w.spores.iter().any(|spore| spore.id == node.id && matches!(spore.kind.as_str(), "toon" | "chapter" | "group" | "slice")));
+        let spore = lent.weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id));
+        let enterable = spore.is_some_and(|spore| spore.enter.is_some());
+        let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let card = crate::card::Card { node, placed: p, tint, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);

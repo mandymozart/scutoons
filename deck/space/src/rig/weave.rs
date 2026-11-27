@@ -118,7 +118,7 @@ pub(super) fn rig_weave_with_language(view: &View, language: Language) -> sp::We
         }
         let family = if is_track { sp::Family::Container } else if node.world.is_some() { sp::Family::World } else { sp::Family::Sound };
         sp::Spore { id: node.id.clone(), kind: node.kind.clone(), family, label: node.id.clone(),
-            address, driver: sp::Driver::Deck, ports, enter, detail: None, picture: None, interface, faces: view.authored_faces.get(&super::spore_face::face_key(view, node)).map(sp::Faces::from) }
+            address, driver: sp::Driver::Deck, ports, enter, can_open_editor: None, detail: None, picture: None, interface, faces: view.authored_faces.get(&super::spore_face::face_key(view, node)).map(sp::Faces::from) }
     }).collect();
     let end = |i: usize, port: &str| Some(sp::End { spore: view.nodes.get(i)?.id.clone(), port: port.into() });
     let home = |id| view.authored_homes.get(id).cloned().flatten();

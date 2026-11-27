@@ -18,6 +18,7 @@ export interface StoryLevel {
 }
 
 const CONTAINERS = new Set(['group', 'slice', 'chapter', 'season', 'toon']);
+const EDITORS = new Set(['toon', 'chapter', 'group', 'slice']);
 const RULES = new Set(['choices', 'trigger', 'step']);
 
 function family(n: StoryNode): Spores.Family {
@@ -146,7 +147,8 @@ export function storyWeave(flow: StoryGraph, at: StoryLevel): Weave {
 		return {
 			id: node.id, kind: node.kind, family: family(node), label: node.name ?? word(node.kind),
 			detail: detail(node, word), address: target ?? `${at.context}/${node.id}`, driver: 'reader',
-			ports: pins, ...(picture ? { picture } : {}), ...(enter ? { enter } : {})
+			ports: pins, ...(picture ? { picture } : {}), ...(enter ? { enter } : {}),
+			...(EDITORS.has(node.kind) ? { canOpenEditor: true } : {})
 		};
 	});
 	const problems: Spores.Problem[] = local.filter((node) => ['never', 'stuck', 'loop', 'unreachable'].includes(node.status))

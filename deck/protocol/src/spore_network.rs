@@ -365,6 +365,9 @@ pub struct Spore {
 	/// The address of the level a double-click opens; none: a leaf.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub enter: Option<String>,
+	/// True when the scope offers an editor for this spore's address.
+	#[serde(rename = "canOpenEditor", default, skip_serializing_if = "Option::is_none")]
+	pub can_open_editor: Option<bool>,
 	/// An asset reference for the spore's image (a world spore's origin, a preview).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub picture: Option<String>,

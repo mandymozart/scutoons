@@ -20,6 +20,7 @@ const at = { context: 'chapter:sandbox/2', levels: [{ address: 'network', label:
 test('every box is a spore and every way a thread between existing ports', () => {
 	const w = storyWeave({ nodes, edges }, at);
 	assert.deepEqual(w.spores.map((s) => [s.id, s.family]), [['g0', 'container'], ['c0', 'rule'], ['g1', 'container']]);
+	assert.deepEqual(w.spores.filter((s) => s.canOpenEditor).map((s) => s.id), ['g0', 'g1']);
 	for (const t of w.threads) {
 		const from = w.spores.find((s) => s.id === t.from.spore)?.ports.find((p) => p.id === t.from.port && p.dir === 'out');
 		const to = w.spores.find((s) => s.id === t.to.spore)?.ports.find((p) => p.id === t.to.port && p.dir === 'in');
@@ -54,6 +55,8 @@ test('toon, season, chapter and group containers expose their inside address', (
 		levels: [{ address: 'network', label: 'SCUTOONS' }, { address: 'toon:sandbox', label: 'sandbox' }, { address: 'chapter:sandbox/1/2', label: '2' }]
 	});
 	assert.deepEqual(weave.spores.map((spore) => spore.enter), ['toon:sandbox', 'season:sandbox/1', undefined, 'chapter:sandbox/1/2/g4']);
+	assert.deepEqual(weave.spores.filter((spore) => spore.canOpenEditor).map((spore) => spore.address),
+		['toon:sandbox', 'chapter:sandbox/1/2', 'chapter:sandbox/1/2/g4']);
 });
 
 
@@ -74,6 +77,8 @@ test('a picture and a slice keep their separate media and navigation addresses',
 	});
 	assert.equal(slice.spores[0].enter, undefined);
 	assert.equal(slice.spores[0].address, level + '/s1');
+	assert.equal(weave.spores[0].canOpenEditor, true);
+	assert.equal(slice.spores[0].canOpenEditor, true);
 });
 
 
