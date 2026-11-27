@@ -79,14 +79,16 @@
 	onDestroy(dwell.cancel);
 	async function focusChild(id: Id) {
 		await tick();
-		if (open && submenu === id) firstAction(document.getElementById(panelId(id)));
+		if (!open || submenu !== id) return;
+		const panel = document.getElementById(panelId(id));
+		if (panel && !panel.contains(document.activeElement)) firstAction(panel);
 	}
 
 	$effect(() => {
 		if (!open) {
 			dwell.cancel();
 			submenu = pointerOpened = null;
-		} else if (submenu !== null && pointerOpened !== submenu && !host.contains(document.activeElement)) {
+		} else if (submenu !== null && pointerOpened !== submenu) {
 			void focusChild(submenu);
 		}
 	});
