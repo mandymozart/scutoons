@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { clickOutside } from '@scutoons/ui';
-	import { Button, IconButton, MenuHead, MenuItem, MenuPanel, Pill } from '@scutoons/ui/editor';
+	import { Button, IconButton, MenuHead, MenuItem, MenuPanel, Pill, TreeFooter } from '@scutoons/ui/editor';
 	import { xrFilterTreeAdd, xrNodeFileTypes, xrNodeTypes, xrPluginNodeTypes, xrTreeAddItems, type XrTreeAdd, type XrTreeAddItem } from '@scutoons/xr-engine/tree';
 	import { entitySlot, fileName, nodeAtPath, nodeName, type NodeRef, type PartAction, type XrFile } from '$lib/editor/xr-nodes.ts';
 	import { m } from '$lib/paraglide/messages.js';
@@ -117,35 +117,36 @@
 	}
 </script>
 
-<div class="footer" role="toolbar" aria-label={m['creator.experiences_tree_actions']()} data-testid="tree-footer" {@attach clickOutside(close)}>
-	{#if open}
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<div class="add-menu" role="menu" tabindex="-1" {onkeydown} data-testid="tree-add-menu">
-			<MenuPanel width="min(18rem, 100%)" role="group">
-				{#if picking}
-					<MenuItem icon="chevron-left" onclick={() => (picking = null)}>{m['creator.experiences_add_file_pick']({ type: picking })}</MenuItem>
-					{#each choices as f (f.src)}
-						<MenuItem title={f.src} onclick={() => pick(f)} data-testid="tree-add-file">{fileName(f.src)}<span class="detail">{f.assetType}</span></MenuItem>
-					{:else}
-						<p class="kit-menu-note">{m['creator.experiences_add_file_none']()}</p>
-					{/each}
-				{:else}
-					<!-- svelte-ignore a11y_autofocus -->
-					<input class="filter" type="search" bind:value={query} placeholder={m['creator.experiences_add_filter']()} aria-label={m['creator.experiences_add_filter']()} autofocus data-testid="tree-add-filter" />
-					{#each groups as g (g.group)}
-						<MenuHead label={GROUPS[g.group]?.() ?? g.group} />
-						{#each g.items as i (i.key)}
-							<MenuItem disabled={!!i.disabled} title={why(i) || detail(i)} onclick={() => choose(i)} data-testid="tree-add-{i.key}">{label(i)}<span class="detail">{why(i) || detail(i)}</span></MenuItem>
+<TreeFooter label={m['creator.experiences_tree_actions']()} data-testid="tree-footer" {@attach clickOutside(close)}>
+	{#snippet add()}
+		{#if open}
+			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+			<div class="add-menu" role="menu" tabindex="-1" {onkeydown} data-testid="tree-add-menu">
+				<MenuPanel width="min(18rem, 100%)" role="group">
+					{#if picking}
+						<MenuItem icon="chevron-left" onclick={() => (picking = null)}>{m['creator.experiences_add_file_pick']({ type: picking })}</MenuItem>
+						{#each choices as f (f.src)}
+							<MenuItem title={f.src} onclick={() => pick(f)} data-testid="tree-add-file">{fileName(f.src)}<span class="detail">{f.assetType}</span></MenuItem>
+						{:else}
+							<p class="kit-menu-note">{m['creator.experiences_add_file_none']()}</p>
 						{/each}
-					{/each}
-				{/if}
-			</MenuPanel>
-		</div>
-	{/if}
-	<Pill>
-		<Button variant="quiet" icon="plus" aria-haspopup="menu" aria-expanded={open} onclick={toggle} title={m['creator.experiences_add_about']()} data-testid="tree-add">{m['creator.experiences_add']()}</Button>
-	</Pill>
-	<span class="spacer"></span>
+					{:else}
+						<!-- svelte-ignore a11y_autofocus -->
+						<input class="filter" type="search" bind:value={query} placeholder={m['creator.experiences_add_filter']()} aria-label={m['creator.experiences_add_filter']()} autofocus data-testid="tree-add-filter" />
+						{#each groups as g (g.group)}
+							<MenuHead label={GROUPS[g.group]?.() ?? g.group} />
+							{#each g.items as i (i.key)}
+								<MenuItem disabled={!!i.disabled} title={why(i) || detail(i)} onclick={() => choose(i)} data-testid="tree-add-{i.key}">{label(i)}<span class="detail">{why(i) || detail(i)}</span></MenuItem>
+							{/each}
+						{/each}
+					{/if}
+				</MenuPanel>
+			</div>
+		{/if}
+		<Pill>
+			<Button variant="quiet" icon="plus" aria-haspopup="menu" aria-expanded={open} onclick={toggle} title={m['creator.experiences_add_about']()} data-testid="tree-add">{m['creator.experiences_add']()}</Button>
+		</Pill>
+	{/snippet}
 	<Pill label={m['creator.experiences_tree_actions']()}>
 		<IconButton icon="copy" disabled={!part} onclick={() => part && onpart(part, 'duplicate')} label={m['creator.experiences_part_duplicate']()} data-testid="tree-duplicate" />
 		<IconButton icon="layers" disabled={!part} onclick={() => part && onpart(part, 'group')} label={m['creator.experiences_part_group']()} data-testid="tree-group" />
@@ -158,33 +159,19 @@
 			data-testid="tree-remove"
 		/>
 	</Pill>
-</div>
+</TreeFooter>
 
 <style>
-	/* at the panel's foot however far the tree scrolls (the panel's body is the scroller); on the stage, pills only */
-	.footer {
-		position: sticky;
-		bottom: 0;
-		z-index: 1;
-		margin-top: auto;
-		display: flex;
-		align-items: center;
-		gap: var(--kit-gap);
-		padding: 0.25rem 0;
-	}
-	.spacer {
-		flex: 1;
-	}
 	.add-menu {
 		position: absolute;
 		left: 0;
 		bottom: calc(100% + 0.25rem);
 		width: min(18rem, 100%);
-		max-height: 24rem;
+		max-height: min(24rem, calc(100cqh - var(--kit-bar) - 1rem));
 		display: flex;
 	}
 	.add-menu :global(.kit-menu-panel) {
-		max-height: 24rem;
+		max-height: inherit;
 	}
 	.filter {
 		margin: 0 0 0.25rem;

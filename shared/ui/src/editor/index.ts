@@ -31,6 +31,8 @@ export { default as MenuItem } from './menu-item.svelte';
 export { default as MenuHead } from './menu-head.svelte';
 export { default as Field } from './field.svelte';
 export { default as ListRow } from './list-row.svelte';
+export { default as TreeRow } from './tree-row.svelte';
+export { default as TreeFooter } from './tree-footer.svelte';
 export { default as Tile } from './tile.svelte';
 export { default as Thumb } from './thumb.svelte';
 export { default as Card } from './card.svelte';
