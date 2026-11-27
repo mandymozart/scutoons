@@ -4,6 +4,7 @@
 //   - A always jumps to C, leaving B and the event after the jump unreachable. An unset variable test is
 //     "never true", and a divert with no way out is an "endless loop".
 //   - the Spores widget shows the unreachable card diagnostic and its group editor action opens the group
+//   - entering a group before the season lookup resolves keeps that group open when its season arrives
 //   - a failed Spores season lookup appears in the Creator Log and the chapter still navigates
 //
 //   node scripts/dev/creator-reach-check.mjs        (creator :10000, API :9000, MariaDB container)
@@ -84,6 +85,8 @@ let seq = 0;
 const pending = new Map();
 const errors = [];
 let flowIndexLoaded = false;
+let flowIndexMode = 'hold';
+const heldFlowIndex = new Set();
 let failedLookups = 0;
 const onMessage = (e) => {
 	const m = JSON.parse(e.data);
@@ -92,12 +95,16 @@ const onMessage = (e) => {
 	if (m.method === 'Network.responseReceived' && m.params.response.url === flowIndexUrl && m.params.response.status === 200) {
 		flowIndexLoaded = true;
 	}
-	if (m.method === 'Fetch.requestPaused') void failFlowIndex(m.params);
+	if (m.method === 'Fetch.requestPaused') void interceptFlowIndex(m.params);
 };
 const send = (method, params = {}) => new Promise((r) => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
-async function failFlowIndex({ requestId, request }) {
-	if (request.method !== 'GET') {
+async function interceptFlowIndex({ requestId, request }) {
+	if (request.method !== 'GET' || flowIndexMode === 'allow') {
 		await send('Fetch.continueRequest', { requestId });
+		return;
+	}
+	if (flowIndexMode === 'hold') {
+		heldFlowIndex.add(requestId);
 		return;
 	}
 	const response = await send('Fetch.fulfillRequest', {
@@ -128,6 +135,7 @@ async function until(expression, ms = 15000) {
 	return null;
 }
 const q = (id) => `document.querySelector('[data-testid="${id}"]')`;
+const canvasSelector = `document.querySelector('[data-testid="spores"] canvas:not(.hidden)')`;
 
 try {
 	chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' });
@@ -186,7 +194,6 @@ try {
 	const host = q('spores');
 	await until(`!!${host}`);
 	await js(`Object.assign(${host}.style, { width: '1440px', height: '960px' }), true`);
-	const canvasSelector = `document.querySelector('[data-testid="spores"] canvas:not(.hidden)')`;
 	const canvas = await until(`(() => {
 		const c = ${canvasSelector};
 		if (c?.width !== 1440 || c.height !== 960) return null;
@@ -210,10 +217,59 @@ try {
 	check(opened, 'Spores: group C’s editor action opens its group editor', await js('location.pathname + location.search'));
 	check(flowIndexLoaded, 'the real flow index responds successfully');
 
+	// Read the breadcrumb passed to the actual WASM widget while still drawing it normally.
+	const probe = await send('Page.addScriptToEvaluateOnNewDocument', {
+		source: `window.reachStoryPaths = [];
+		import('/live/spores_web.js').then(({ Spores }) => {
+			const setWeave = Spores.prototype.set_weave;
+			Spores.prototype.set_weave = function (json) {
+				const weave = JSON.parse(json);
+				if (weave.scope === 'story') {
+					window.reachStory = { widget: this, cards: weave.spores.length };
+					window.reachStoryPaths.push(weave.levels.map(level => level.address));
+				}
+				return setWeave.call(this, json);
+			};
+		});`
+	});
 	await send('Fetch.enable', { patterns: [{ urlPattern: flowIndexUrl }] });
+	await send('Page.navigate', { url: `${CREATOR}${chapter}?group=reach-a` });
+	const paths = 'window.reachStoryPaths';
+	const currentPath = `${paths}.at(-1)`;
+	const chapterBefore = ['network', 'toon:sandbox', 'chapter:sandbox/8'];
+	const groupBefore = [...chapterBefore, 'chapter:sandbox/8/g2'];
+	const groupAfter = ['network', 'toon:sandbox', 'season:sandbox/2', 'chapter:sandbox/2/8', 'chapter:sandbox/2/8/g2'];
+	const pathIs = (expected) => `JSON.stringify(${currentPath}) === ${JSON.stringify(JSON.stringify(expected))}`;
+	const chapterPending = await until(pathIs(chapterBefore), 20000);
+	check(heldFlowIndex.size && chapterPending, 'Spores opens the chapter with its season lookup held', JSON.stringify(await js(currentPath)));
+	const entered = chapterPending && await until(`(() => {
+		if (${pathIs(groupBefore)} && ${editing('reach-a', 0)}) return true;
+		if (!(${pathIs(chapterBefore)})) return false;
+		const { widget, cards } = window.reachStory;
+		for (let i = 0; i < cards; i++) {
+			if (!widget.key('Tab', true, false, false)) break;
+			if (JSON.parse(widget.selection())[0] === 'g2') {
+				widget.key('Enter', true, false, false);
+				break;
+			}
+		}
+		return false;
+	})()`, 10000);
+	check(entered, 'Spores enters group C while the season lookup is pending', JSON.stringify(await js(currentPath)));
+	const beforeRelease = await js(`${paths}.length`);
+	flowIndexMode = 'allow';
+	for (const requestId of heldFlowIndex) await send('Fetch.continueRequest', { requestId });
+	const resolved = await until(`${currentPath}?.includes('season:sandbox/2')`, 5000);
+	const afterRelease = await js(`${paths}.slice(${beforeRelease})`);
+	check(entered && resolved && await js(`${pathIs(groupAfter)} && ${paths}.slice(${beforeRelease}).every(path => path.at(-1).endsWith('/g2'))`),
+		'Spores stays in group C and adds season 2 to its breadcrumb', JSON.stringify(afterRelease));
+	await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: probe.result.identifier });
+
+	flowIndexMode = 'fail';
 	await send('Page.navigate', { url: `${CREATOR}${chapter}?group=reach-a` });
 	check(await until(editing('reach-a', 0), 20000), 'the chapter editor opens after the season request fails');
 	await js(`${q('status-message')}.click(), true`);
+	if (await until(`!!${q('log-scope-all')}`, 5000)) await js(`${q('log-scope-all')}.click(), true`);
 	const technical = await until(`!!${q('log-type-technical')}`, 5000);
 	if (technical) await js(`${q('log-type-technical')}.click(), true`);
 	const technicalWarnings = `[...document.querySelectorAll('[data-testid="log-event"].warn')].filter(
