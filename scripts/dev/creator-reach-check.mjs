@@ -269,16 +269,25 @@ try {
 	await send('Page.navigate', { url: `${CREATOR}${chapter}?group=reach-a` });
 	check(await until(editing('reach-a', 0), 20000), 'the chapter editor opens after the season request fails');
 	await js(`${q('status-message')}.click(), true`);
-	if (await until(`!!${q('log-scope-all')}`, 5000)) await js(`${q('log-scope-all')}.click(), true`);
-	const technical = await until(`!!${q('log-type-technical')}`, 5000);
-	if (technical) await js(`${q('log-type-technical')}.click(), true`);
+	const scopeButton = (scope) => `${q('log-scope-' + scope)}?.querySelector('button')`;
+	const pressed = (button) => `${button}?.getAttribute('aria-pressed') === 'true'`;
+	const technical = q('log-type-technical');
+	await until(`!!${technical}`, 5000);
+	await js(`${technical}?.click()`);
+	check(await until(pressed(technical), 5000), 'the Technical event filter is selected');
+	check(await until(`${scopeButton('season')}?.disabled === false`, 5000), 'the Log knows the chapter’s season');
 	const technicalWarnings = `[...document.querySelectorAll('[data-testid="log-event"].warn')].filter(
 		(row) => row.textContent.includes(${JSON.stringify(failedLookup)}))`;
-	const warning = await until(`${technicalWarnings}[0]?.textContent?.trim()`, 5000);
 	check(failedLookups > 0, 'return HTTP 503 for the flow-index request');
-	check(technical && warning?.includes('Spores') && warning.includes('sandbox') && /(?:chapter|kapitel) 8/i.test(warning),
-		'the Creator Log shows the season lookup warning with the chapter and the API error',
-		warning ?? await js(`${q('log-panel')}?.innerText + '\\n' + ${q('status-message')}?.innerText`));
+	for (const scope of ['item', 'all']) {
+		const button = scopeButton(scope);
+		await js(`${button}?.click()`);
+		check(await until(pressed(button), 5000), `the ${scope} scope button is selected`);
+		const warning = await until(`${technicalWarnings}[0]?.textContent?.trim()`, 5000);
+		check(warning?.includes('Spores') && warning.includes('sandbox') && /(?:chapter|kapitel) 8/i.test(warning),
+			`the ${scope} scope shows the season lookup warning with the chapter and the API error`,
+			warning ?? await js(`${q('log-panel')}?.innerText`));
+	}
 	await js(`${q('group-2')}.click(), true`);
 	check(await until(editing('reach-c', 2), 5000), 'the chapter editor still navigates to group C after the failure');
 	check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
