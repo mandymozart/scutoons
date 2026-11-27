@@ -4,6 +4,17 @@ A fresh orchestrator session starts here (`C:\Development\ORCHESTRATION.md` §1,
 updates this file before it ends; it is the only state that carries over. Long sessions are expensive (the deck
 orchestrator ≈ $445 list over 2026-10-29 … 11-01, `agents/costs.json`), so sessions are short and this file is complete.
 
+## Codex redesign shift, Friday 2026-11-27 (Refs #626)
+
+For the redesign shift through Sunday 20:00 Europe/Berlin, use the epic checkout `C:/Development/scutoons-codex-929` on `feature/929-spores-lap1`. Read `agents/research/redesign/lap3/shift/README.md`, then `shift/ORCHESTRATOR.md`. The serial run log and cost snapshots live in `C:/Development/scutoons-codex-929-logs/`. Check the running job before starting another. Use the epic branch exclusively. The owner prohibits pushes, integration to main and attribution lines.
+
+- #929 lap 2 round 4 at af49b9989 verified the original four DMX fixes and found a 16-bit fade regression, finding 27 (#960 comment 7205610943). Another fix/review round awaits the owner. Finding 14 requires the physical rig.
+- #976 R1 plan passed round 2. #977, #978 and #979 are filed. XR code waits for the owner's integration of #929. The R2 plan can proceed in its queue position.
+- #975 has six local software commits through 86a6b3046. Its first independent review found six software issues (#975 comment 7208712713). The next run fixes 975-R1-01 through 06; then an independent round 2. Keep the old review checkout until the owner approves removal.
+- From a Spores season card the owner wants chapters in story order, metadata and the season-scoped Library open together. The local implementation is 3f0b22d30. #903 comment 7203594422 tracks panel transitions and the observed return-layout bugs. General strategy is deferred.
+- Continue with the lap 3 part 1 plan, plan review and tickets/build for the decided screens, then #976 R2 planning. Park the open design cards, closure of #820–830 and all main integration. Issue #929 and #626 receive the final report.
+- The first desktop driver reached its workspace session budget. Standard-list checkpoint on Friday around 04:05, including the completed #975 review, was about $69 against the $80 shift cap. Use `shift_usage.py` in the log directory for a fresh combined estimate before each run. See `driver-handoff.md` and `shift-log.md` there for exact model usage, issue links and pending owner decisions.
+
 ## Starting a session (in this order)
 1. Read `CLAUDE.md`, `agents/RULES.md`, `agents/HANDOVER.md`, the auto-memory index, `C:\Development\ORCHESTRATION.md`,
    `agents/ORCHESTRATION.md`, then this file.
