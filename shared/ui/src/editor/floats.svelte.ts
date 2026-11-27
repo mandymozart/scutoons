@@ -132,6 +132,7 @@ export class Floats {
 	heldTab = $state.raw<HeldTab | null>(null);
 	/** The views on the stage – the whole window under the panels (stored with the layout) */
 	stage = $state<StageState>(EMPTY_STAGE);
+	private presentedStage?: { previous: StageState; shown: StageState };
 	#full = $state<string | null>(null);
 	/** The window (client px): the drop zones reach its edges, over the bar and the status bar */
 	win = $state<Size>({ w: 0, h: 0 });
@@ -183,6 +184,18 @@ export class Floats {
 	/** The layout now, as it is kept (a plain copy: to save it elsewhere) */
 	get layout(): FloatsLayout {
 		return $state.snapshot({ places: this.places, tabs: this.arrangement, stage: this.stage }) as FloatsLayout;
+	}
+
+	/** Show an entry layout until the visit ends or the member changes the stage. */
+	presentStage(stage: StageState): () => void {
+		const previous = this.stage;
+		this.stage = stage;
+		const shown = this.stage;
+		this.presentedStage = { previous, shown };
+		return () => {
+			if (this.stage === shown) this.stage = previous;
+			this.presentedStage = undefined;
+		};
 	}
 
 	/** A new start (a saved state arrived or changed): shown at once while this browser kept nothing of its own */
@@ -363,7 +376,9 @@ export class Floats {
 
 	private save(): void {
 		const all = { ...record(readStoredJson(PANELS_KEY)) };
-		all[this.workspace] = this.layout;
+		const layout = this.layout;
+		if (this.presentedStage?.shown === this.stage) layout.stage = $state.snapshot(this.presentedStage.previous);
+		all[this.workspace] = layout;
 		writeStoredJson(PANELS_KEY, all);
 	}
 

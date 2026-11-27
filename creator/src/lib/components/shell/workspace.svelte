@@ -48,13 +48,8 @@
 		if (kind === 'toon' && page.state.seasonFromSpores && available.has('inspector')) {
 			// Present the season on the existing Toon stage without saving over the member's layout.
 			return untrack(() => {
-				const previous = host.stage;
 				host.full = null;
-				host.stage = { layout: 'half-left', slots: ['inspector', 'toon', 'library'] };
-				const presented = host.stage;
-				return () => {
-					if (host.stage === presented) host.stage = previous;
-				};
+				return host.presentStage({ layout: 'half-left', slots: ['inspector', 'toon', 'library'] });
 			});
 		}
 		const start = startOf(id);
