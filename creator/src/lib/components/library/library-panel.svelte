@@ -49,6 +49,8 @@
 			if (!family) return;
 			targets.push({ address, key: family.key });
 		}
+		// The sticky drawer can cover the menu's focus return target.
+		library.details = false;
 		menu = { ...invocation, targets };
 	}
 
