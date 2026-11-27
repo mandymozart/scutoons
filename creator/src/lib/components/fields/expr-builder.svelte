@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Select } from '@scutoons/ui/editor';
+	import { MenuHead, MenuItem, MenuPanel, Select } from '@scutoons/ui/editor';
 	import { onMount } from 'svelte';
 	import { clickOutside, region, Segmented } from '@scutoons/ui';
 	import { EXPR_FUNCTIONS, EXPR_NAMESPACES, evaluateExpression, evaluateText, showValue, type ExprFunction, type ExprParam } from '@scutoons/content';
@@ -237,16 +237,14 @@
 				data-testid="expr-left"
 			/>
 			{#if searching && hits.length}
-				<ul class="hits" id="{uid}-hits" role="listbox" data-testid="expr-hits">
+				<MenuPanel id="{uid}-hits" role="listbox" width="100%" style="max-height: 12rem" data-testid="expr-hits">
 					{#each hits as entry, i (entry.group + entry.label)}
-						{#if i === 0 || hits[i - 1].group !== entry.group}<li class="group" role="presentation">{entry.group}</li>{/if}
-						<li id="{uid}-hit-{i}" role="option" aria-selected={i === highlight}>
-							<button type="button" class="hit" class:sc-selected={i === highlight} onmousedown={(e) => e.preventDefault()} onclick={() => pick(entry)} title={entry.detail || undefined} data-testid="expr-hit">
-								<span class="code">{entry.label}</span>{#if entry.detail}<span class="detail">{entry.detail}</span>{/if}
-							</button>
-						</li>
+						{#if i === 0 || hits[i - 1].group !== entry.group}<MenuHead label={entry.group} />{/if}
+						<MenuItem id="{uid}-hit-{i}" role="option" aria-selected={i === highlight} current={i === highlight} highlightOnHover={highlight < 0} onmousedown={(e) => e.preventDefault()} onclick={() => pick(entry)} title={entry.detail || undefined} data-testid="expr-hit">
+							<span class="code">{entry.label}</span>{#if entry.detail}<span class="detail">{entry.detail}</span>{/if}
+						</MenuItem>
 					{/each}
-				</ul>
+				</MenuPanel>
 			{/if}
 		</div>
 		<div class="row">
@@ -346,42 +344,8 @@
 		gap: var(--space-05);
 		align-items: flex-end;
 	}
-	.hits {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		max-height: 12rem;
-		overflow: auto;
-		border: var(--border-width-hairline) solid var(--tool-line);
-	}
-	.group {
-		padding: var(--space-025) var(--space-05) 0;
-		font-size: var(--type-caption-size);
-		line-height: var(--type-caption-line);
-		color: var(--tool-muted);
-		text-transform: uppercase;
-		letter-spacing: var(--tracking-label);
-	}
-	.hit {
-		all: unset;
-		box-sizing: border-box;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--space-05);
-		width: 100%;
-		padding: var(--space-025) var(--space-05);
-		cursor: pointer;
-	}
-	/* the highlighted hit: sc-selected (the open builder is the live region → the live look); hover frames */
-	.hit:hover {
-		outline: var(--border-width-regular) solid var(--tool-text);
-		outline-offset: calc(-1 * var(--border-width-regular));
-	}
-	.hit:focus-visible {
-		outline: var(--border-width-focus) solid var(--tool-text);
-		outline-offset: calc(-1 * var(--border-width-focus));
-	}
 	.detail {
+		margin-inline-start: var(--space-05);
 		color: var(--tool-muted);
 		font-size: var(--type-caption-size);
 		line-height: var(--type-body-line);
