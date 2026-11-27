@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { shelf } from '$lib/editor/library-shelf.svelte.ts';
-	import { useTabs } from '$lib/shell/shell.svelte.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { storyOffer } from '$lib/spores/story-navigation.svelte.ts';
 	import { coverLetteringOn, coverLines, entities, previewText, type Cover, type SeasonTrailer } from '@scutoons/content';
@@ -85,15 +84,14 @@
 	});
 	const nav = getCreatorNav();
 	const fromSpores = $derived(page.state.seasonFromSpores ? page.state : null);
-	useTabs(() => ({ inspector: fromSpores ? metadata : null }));
 
 	$effect(() => {
 		if (fromSpores) untrack(() => shelf.setPlace('item', season.entity));
 	});
 </script>
 
-{#snippet metadata()}
 <MetaPage
+	inInspector={!!fromSpores}
 	{toon}
 	help="season"
 	title={m['creator.season']({ number })}
@@ -180,9 +178,6 @@
 		</section>
 	{/if}
 </MetaPage>
-{/snippet}
-
-{#if !fromSpores}{@render metadata()}{/if}
 
 <style>
 	/* the texts | the media, side by side from a 60rem wide page (a container query: the sidebar / docks narrow it) */
