@@ -3,6 +3,7 @@
 // decision is the widget's; this only moves events in and the gestures out.
 
 import type { Spores } from '@scutoons/api';
+import { getLocale } from '$lib/paraglide/runtime.js';
 
 /** the wasm module's widget (deck/spores-web) */
 interface SporesWidget {
@@ -95,7 +96,7 @@ export class SporesView {
 		}
 		this.widget = widget;
 		widget.set_theme(this.night);
-		widget.set_language(document.documentElement.lang);
+		widget.set_language(getLocale());
 		if (this.weave) widget.set_weave(this.weave);
 		void this.loadPictures();
 		this.observer = new ResizeObserver(() => this.fit());
