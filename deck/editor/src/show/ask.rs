@@ -8,7 +8,7 @@
 //! lays the form out and hands the presses and the typed text in (RULES A1, A2).
 use super::roles::{line, Typing};
 use super::rows::field;
-use super::{Hit, Host};
+use super::{Header, Hit, Host};
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::text::Field;
 use deck_kit::base::tokens::Tokens;
@@ -166,35 +166,18 @@ impl Host {
     /// head's menu; anywhere else an open one closes.
     pub fn context(&mut self, x: f32, y: f32) -> bool {
         self.context = None;
-        let (r, c) = match self.hit(x, y) {
-            Some(Hit::Cell(r, c)) => (r, c),
-            Some(h @ (Hit::Column(c) | Hit::Group(c))) => {
-                let picked = match h {
-                    Hit::Column(_) => view::plan(self.shown()).columns.get(c).is_some_and(|col| self.columns.contains(&col.id)),
-                    _ => false,
-                };
-                if !picked {
-                    self.press(h);
-                }
-                let acts = [ColumnAct::Group, ColumnAct::Ungroup, ColumnAct::Rename];
-                let items = acts.iter().enumerate().map(|(id, a)| Item { id, label: a.label().into(), detail: a.detail().into() }).collect();
-                self.typing = None;
-                self.context = Some(Context { ta: Typeahead::new(items, x, y), offered: Offered::Columns(acts.to_vec()) });
-                return true;
-            }
-            Some(h @ (Hit::Row(_) | Hit::RowName)) => {
-                if let Hit::Row(i) = h {
-                    if i != self.row {
-                        self.press(h);
-                    }
-                }
-                let acts = [RowAct::Rename, RowAct::Add, RowAct::Remove];
-                let items = acts.iter().enumerate().map(|(id, a)| Item { id, label: a.label().into(), detail: a.detail().into() }).collect();
-                self.typing = None;
-                self.context = Some(Context { ta: Typeahead::new(items, x, y), offered: Offered::Rows(acts.to_vec()) });
-                return true;
-            }
-            _ => return false,
+        let hit = self.hit(x, y);
+        let Some(Hit::Cell(r, c)) = hit else {
+            let header = match hit {
+                Some(Hit::More(header)) => header,
+                Some(Hit::Column(i)) => Header::Column(i),
+                Some(Hit::Group(i)) => Header::Group(i),
+                Some(Hit::Row(i)) => Header::Row(i),
+                Some(Hit::RowName) => Header::Row(self.row),
+                _ => return false,
+            };
+            self.header_context(header, (x, y));
+            return true;
         };
         let column = view::plan(self.shown()).columns.get(c).map(|c| c.id.clone());
         if r != self.row || self.role.is_some() || !column.is_some_and(|c| self.cells.contains(&c)) {
@@ -209,11 +192,43 @@ impl Host {
             None => Err(""),
         };
         let offers = Arc::new(question::offers(self.shown(), &row, &columns, listed, LOCALE));
+        tracing::trace!(?row, ?columns, "cell context");
         let items = offers.list.iter().enumerate().map(|(id, o)| Item { id, label: o.label.clone(), detail: o.detail.clone() }).collect();
         let found = offers.clone();
         self.typing = None;
         self.context = Some(Context { ta: Typeahead::found_by(items, x, y, move |q| found.find(q)), offered: Offered::Questions(offers) });
         true
+    }
+
+    /// Both header triggers resolve selection before opening the existing action list.
+    pub(super) fn header_context(&mut self, header: Header, (x, y): (f32, f32)) {
+        let select = match header {
+            Header::Row(i) if i != self.row || self.role.is_some() || !self.columns.is_empty() || self.group.is_some() => Some(Hit::Row(i)),
+            Header::Column(i) => {
+                let picked = view::plan(self.shown()).columns.get(i).is_some_and(|c| self.columns.contains(&c.id));
+                (!picked).then_some(Hit::Column(i))
+            }
+            Header::Group(i) => Some(Hit::Group(i)),
+            Header::Row(_) => None,
+        };
+        if let Some(hit) = select {
+            self.press(hit);
+        }
+        let (items, offered) = match header {
+            Header::Row(_) => {
+                let acts = vec![RowAct::Rename, RowAct::Add, RowAct::Remove];
+                let items = acts.iter().enumerate().map(|(id, a)| Item { id, label: a.label().into(), detail: a.detail().into() }).collect();
+                (items, Offered::Rows(acts))
+            }
+            Header::Column(_) | Header::Group(_) => {
+                let acts = vec![ColumnAct::Group, ColumnAct::Ungroup, ColumnAct::Rename];
+                let items = acts.iter().enumerate().map(|(id, a)| Item { id, label: a.label().into(), detail: a.detail().into() }).collect();
+                (items, Offered::Columns(acts))
+            }
+        };
+        tracing::trace!(?header, row = ?self.shown().rows.get(self.row).map(|r| &r.id), columns = ?self.columns, "header context");
+        self.typing = None;
+        self.context = Some(Context { ta: Typeahead::new(items, x, y), offered });
     }
 
     /// The selected cell's content picked in place: the typeahead opens on the cell with the book's published scenes,
@@ -338,6 +353,7 @@ impl Host {
     /// words are typed next: its field opens.
     fn context_pick(&mut self, id: usize) {
         let Some(c) = self.context.take() else { return };
+        tracing::trace!(id, query = c.ta.query(), "context pick");
         let offers = match c.offered {
             Offered::Questions(o) => o,
             Offered::Pieces(p) => {
@@ -550,10 +566,12 @@ pub fn question_side(d: &mut DrawList, t: &Tokens, host: &mut Host, (x, y, w): (
     y - top
 }
 
-/// the open typeahead, over everything else in the workspace
-pub fn draw_context(d: &mut DrawList, t: &Tokens, host: &mut Host, limit: (f32, f32)) {
-    if let Some(c) = host.context.as_mut() {
-        c.ta.draw(d, t, limit);
+impl Host {
+    /// Draw the menu after the window has composed the floating or full Rows panel.
+    pub fn draw_context(&mut self, d: &mut DrawList, t: &Tokens, limit: (f32, f32)) {
+        if let Some(c) = self.context.as_mut() {
+            c.ta.draw(d, t, limit);
+        }
     }
 }
 
@@ -572,6 +590,7 @@ mod tests {
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         host.hits.clear();
         author::draw(&mut d, &t, host, W, H, (0.0, 0.0));
+        host.draw_context(&mut d, &t, (W, H));
         d.texts().into_iter().map(str::to_string).collect()
     }
 

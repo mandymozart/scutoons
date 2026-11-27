@@ -7,6 +7,19 @@
 use crate::base::text::Field;
 use crate::base::tokens::Tokens;
 use crate::base::draw::DrawList;
+use super::controls::Rect;
+
+/// The ellipsis that opens a contextual typeahead in a row or header.
+pub fn trigger(d: &mut DrawList, t: &Tokens, at: Rect, pointer: (f32, f32)) {
+    let hot = at.has(pointer.0, pointer.1);
+    if hot {
+        d.round_rect(at.x, at.y, at.w, at.h, t.size.radius, t.color.hover);
+    }
+    let radius = at.w.min(at.h) * 0.085;
+    for offset in [-3.0, 0.0, 3.0] {
+        d.disc(at.x + at.w * 0.5 + offset * radius, at.y + at.h * 0.5, radius, if hot { t.color.text } else { t.color.muted });
+    }
+}
 
 const WIDTH: f32 = 380.0;
 const ROWS: usize = 10;

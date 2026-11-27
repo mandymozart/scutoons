@@ -128,6 +128,14 @@ impl Sheet {
     }
 }
 
+/// A cue matrix header with contextual actions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Header {
+    Row(usize),
+    Column(usize),
+    Group(usize),
+}
+
 /// what a press in a show workspace means
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Hit {
@@ -150,6 +158,7 @@ pub enum Hit {
     ColumnAlso(usize),
     /// a group's head (the matrix's groups): the group and its columns are selected
     Group(usize),
+    More(Header),
     /// #478: a role of the document shown (deck-show's `roles` order): the tree and its column mark it (Show)
     Role(usize),
     /// #478: a new role, the selected role's name field, one of its filter's toggles, its remove (asks first)
@@ -585,6 +594,7 @@ impl Host {
         }
         let rows: Vec<String> = self.sub.conductor().show().rows.iter().map(|r| r.id.clone()).collect();
         match hit {
+            Hit::More(header) => self.header_context(header, self.cursor),
             Hit::Fire(i) => {
                 if let Some(row) = rows.get(i) {
                     let out = self.sub.fire(row, ms);

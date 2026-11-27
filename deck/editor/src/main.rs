@@ -1742,6 +1742,10 @@ impl App {
                 return;
             }
         }
+        // The Show typeahead is drawn over the panels and owns the next press, including dismissal.
+        if self.workspace == show::Workspace::Show && self.history.asking.is_none() && self.show.context_press(x, y) {
+            return;
+        }
         // a panel taken full: a press outside its box puts it back as a panel
         if let Some(id) = self.panels().full.clone() {
             if !panels::Panels::full_box(self.window_size(), self.tokens.tokens.size.gap).has(x, y) {
@@ -1795,10 +1799,6 @@ impl App {
                 return;
             }
         } else if self.workspace != show::Workspace::Stage {
-            // #551: the right click's typeahead on the selected cells takes the press while it is open
-            if self.show.context_press(x, y) {
-                return;
-            }
             if let Some(h) = self.show.hit(x, y) {
                 if h == show::Hit::BackgroundColour {
                     return self.colour_open(colour::Target::Show);
@@ -4155,6 +4155,9 @@ impl App {
             self.show.hits.clear();
         }
         if !taking {
+            if self.workspace == show::Workspace::Show {
+                self.show.draw_context(ui, t, (wf, hf));
+            }
             if let Some(p) = self.scene_prompt.as_mut() {
                 p.draw(ui, t, (wf, hf));
             }
@@ -4459,7 +4462,8 @@ impl ApplicationHandler for App {
             // the window's focus: a newer version of the open show is asked for at once (H19)
             WindowEvent::Focused(true) => self.show.newer.focus = true,
             // Esc closes the ☰ menu, the switcher open over a workspace, a panel taken full
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && (self.switcher || self.panels().full.is_some()) => {
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape)
+                && (self.switcher || (self.panels().full.is_some() && !(self.workspace == show::Workspace::Show && self.show.context.is_some()))) => {
                 if !std::mem::take(&mut self.switcher) {
                     if let Some(id) = self.panels().full.clone() {
                         self.view_to(&id, deck_ui::stage::ViewState::Panel);

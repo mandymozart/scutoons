@@ -12,7 +12,7 @@
 //! (`matrix_at`) and every size limit its sizes.rs; this file lays them out and names the places.
 use super::roles::Typing;
 use super::sizing::{Fits, GRIP};
-use super::{Hit, Host};
+use super::{Header, Hit, Host};
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::signal::Signal;
 use deck_kit::base::tokens::Tokens;
@@ -150,6 +150,19 @@ fn push(host: &mut Host, r: Rect, region: &Rect, hit: Hit) {
     if let Some(r) = Laid::shown(&r, region) {
         host.hits.push((r, hit));
     }
+}
+
+fn more(d: &mut DrawList, t: &Tokens, host: &mut Host, at: Rect, clip: &Rect, header: Header, pointer: (f32, f32)) {
+    deck_kit::editor::typeahead::trigger(d, t, at, pointer);
+    push(host, at, clip, Hit::More(header));
+}
+
+/// Keep the trigger on the visible part of a horizontally scrolled header, inside its resize grip.
+fn trailing_trigger(head: Rect, clip: &Rect, on: bool, pointer: (f32, f32), size: f32) -> Option<Rect> {
+    let v = Laid::shown(&head, clip)?;
+    (v.w >= size + GRIP && (on || v.has(pointer.0, pointer.1))).then_some(Rect {
+        x: v.x + v.w - size - GRIP, y: head.y + head.h - size, w: size, h: size,
+    })
 }
 
 /// what is typed in place now, when it names `what`
@@ -324,17 +337,23 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, area: Rect, (m, runs)
     for (gi, g) in m.groups.iter().enumerate() {
         let r = l.col_head(g.first, g.span);
         let on = host.group.as_ref() == Some(&g.name);
+        let head = Rect { h: gh - 4.0, ..r };
+        let button = trailing_trigger(head, &l.heads_top, on, pointer, head.h);
+        let name_end = button.map_or(r.x + r.w, |b| b.x);
         if on {
             d.round_rect(r.x + 1.0, r.y, r.w - 2.0, gh - 4.0, t.size.radius, t.color.selected);
         }
         match typed(host, |w| *w == Typing::GroupName(g.name.clone())) {
-            Some(text) => super::rows::in_place(d, t, Rect { x: r.x + pad * 0.5, y: r.y + 1.0, w: r.w - pad, h: gh - 6.0 }, &text, t.size.label * 1.2),
+            Some(text) => super::rows::in_place(d, t, Rect { x: r.x + pad * 0.5, y: r.y + 1.0, w: (name_end - r.x - pad).max(0.0), h: gh - 6.0 }, &text, t.size.label * 1.2),
             None => {
-                controls::label(d, t, r.x + pad, r.y + 4.0, &fit(d, &g.name, t.size.label * 1.2, r.w - 2.0 * pad), t.color.muted);
+                controls::label(d, t, r.x + pad, r.y + 4.0, &fit(d, &g.name, t.size.label * 1.2, name_end - r.x - 2.0 * pad), t.color.muted);
             }
         }
         d.rect(r.x + pad, r.y + gh - 6.0, r.w - 2.0 * pad, if on { 2.0 } else { 1.0 }, if on { t.color.text } else { t.color.line });
-        push(host, Rect { x: r.x, y: r.y, w: r.w, h: gh - 4.0 }, &l.heads_top, Hit::Group(gi));
+        push(host, head, &l.heads_top, Hit::Group(gi));
+        if let Some(at) = button {
+            more(d, t, host, at, &l.heads_top, Header::Group(gi), pointer);
+        }
     }
     for (c, col) in m.columns.iter().enumerate() {
         let r = l.col_head(c, 1);
@@ -357,8 +376,14 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, area: Rect, (m, runs)
             }
         }
         let kind = col.filter.as_ref().map_or_else(|| col.detail.clone(), |f| format!("{} · {f}", col.detail));
-        controls::label(d, t, r.x + pad, y + 6.0 + font * 1.3, &fit(d, &kind, t.size.label * 1.2, r.w - 2.0 * pad), t.color.muted);
-        push(host, Rect { x: r.x, y, w: r.w, h: r.h - gh }, &l.heads_top, Hit::Column(c));
+        let head = Rect { y, h: r.h - gh, ..r };
+        let button = trailing_trigger(head, &l.heads_top, on, pointer, t.size.rem(1.3));
+        let room = button.map_or(r.w, |b| b.x - r.x) - 2.0 * pad;
+        controls::label(d, t, r.x + pad, y + 6.0 + font * 1.3, &fit(d, &kind, t.size.label * 1.2, room), t.color.muted);
+        push(host, head, &l.heads_top, Hit::Column(c));
+        if let Some(at) = button {
+            more(d, t, host, at, &l.heads_top, Header::Column(c), pointer);
+        }
         // the column's stop: the kit's toggle, on only while something plays there
         let s = Rect { x: r.x + r.w - pad - stop, y: y + 4.0 + (font * 1.25 - stop * 0.5) * 0.5, w: stop, h: stop * 0.5 };
         let live = runs && col.stops;
@@ -390,6 +415,12 @@ pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, area: Rect, (m, runs)
         let number = format!("{:02}", r.number);
         let top = if r.chip.is_some() { h.y + h0 * 0.5 - font * 1.2 } else { h.y + (h0 - font * 1.25) * 0.5 };
         let nw = d.text(nx, top + (font - small) * 0.5, small, &number, t.color.muted);
+        if sel == Some(i) || whole.has(pointer.0, pointer.1) {
+            // Below the number, between the launcher and the name/event slot.
+            let size = nw.min(t.size.rem(1.3));
+            let at = Rect { x: nx, y: whole.y + whole.h - size, w: size, h: size };
+            more(d, t, host, at, &l.heads_left, Header::Row(i), pointer);
+        }
         let tx = nx + nw + pad * 0.75;
         // a suggestion that stands says so at the end of the name's line
         let waits = r.chip.as_ref().is_some_and(|c| c.waiting);
@@ -754,6 +785,62 @@ mod tests {
 
     fn enter(host: &mut Host) -> bool {
         host.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter), false)
+    }
+
+    #[test]
+    fn the_hovered_group_offers_its_columns_and_keeps_its_trigger_when_selected() {
+        let mut host = host_with(DOC);
+        frame(&mut host);
+        let trigger = Hit::More(super::Header::Group(0));
+        assert!(place(&host, trigger).is_none());
+        let r = place(&host, Hit::Group(0)).unwrap();
+        let pointer = (r.x + 4.0, r.y + 4.0);
+        host.hits.clear();
+        author::draw(&mut DrawList::new(0.6), &Tokens::default(), &mut host, W, H, pointer);
+        let at = place(&host, trigger).unwrap();
+        host.pointer(at.x + at.w * 0.5, at.y + at.h * 0.5);
+        let hit = host.hit(host.cursor.0, host.cursor.1).unwrap();
+        assert_eq!(hit, trigger);
+        host.press(hit);
+        assert_eq!(host.group.as_deref(), Some("stages"));
+        assert_eq!(host.columns, ["left", "right"]);
+        assert_eq!(host.context_lines(), ["Group the selected columns", "Ungroup", "Rename"]);
+        host.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape), false);
+        frame(&mut host);
+        assert_eq!(place(&host, trigger), Some(at));
+    }
+
+    #[test]
+    fn header_triggers_keep_the_selected_columns_and_the_neighbouring_controls() {
+        use super::Header;
+        for ellipsis in [false, true] {
+            let mut host = host_with(DOC);
+            host.press(Hit::Column(0));
+            host.press(Hit::ColumnAlso(1));
+            frame(&mut host);
+            for control in [Hit::Stop(1), Hit::Fire(0), Hit::Slot(1)] {
+                let r = place(&host, control).unwrap();
+                assert_eq!(host.hit(r.x + r.w * 0.5, r.y + r.h * 0.5), Some(control));
+            }
+            if ellipsis {
+                let hit = Hit::More(Header::Column(0));
+                let r = place(&host, hit).unwrap();
+                host.pointer(r.x + r.w * 0.5, r.y + r.h * 0.5);
+                let actual = host.hit(host.cursor.0, host.cursor.1).unwrap();
+                assert_eq!(actual, hit);
+                host.press(actual);
+            } else {
+                let r = place(&host, Hit::Column(0)).unwrap();
+                assert!(host.context(r.x + 4.0, r.y + 4.0));
+            }
+            assert_eq!(host.columns, ["left", "right"]);
+            key(&mut host, "ungroup", false);
+            assert_eq!(host.context_lines(), ["Ungroup"]);
+            assert!(enter(&mut host));
+            assert!(host.context.is_none());
+            assert!(host.shown().outlets[..2].iter().all(|o| o.group.is_none()));
+            assert_eq!(host.shown().outlets[2].group.as_deref(), Some("light"));
+        }
     }
 
     #[test]
