@@ -40,25 +40,28 @@
 	let dropping = $state(false);
 	let menu = $state.raw<FileMenuRequest | null>(null);
 	const menuAddress = $derived(menu?.address);
+	const drawerFamily = $derived(library.details && library.chosen.length === 1 ? library.selectedFamily : null);
+	let inFlowFamilyKey = $state<string>();
+
+	$effect.pre(() => {
+		if (inFlowFamilyKey !== drawerFamily?.key) inFlowFamilyKey = undefined;
+	});
 
 	function closeMenu(event?: Event) {
 		const request = menu;
+		// An outside press keeps this drawer in flow so its native click target stays put.
+		inFlowFamilyKey = event instanceof PointerEvent ? drawerFamily?.key : undefined;
 		menu = null;
-		if (!event || !request) return;
+		if (!(event instanceof KeyboardEvent) || !request) return;
 
 		// Measure the pane with the popover gone and Details back in its sticky position.
 		flushSync();
 		const origin = request.origin;
 		if (!origin.isConnected || !root?.contains(origin)) return;
 		const drawer = root.querySelector<HTMLElement>('.details.drawer');
-		if (event instanceof KeyboardEvent) {
-			if (!revealFileMenuOrigin(origin, head, drawer) && drawer) {
-				flushSync(() => (library.details = false));
-				revealFileMenuOrigin(origin, head, null);
-			}
-		} else if (event instanceof PointerEvent && drawer && !drawer.contains(event.target as Node)
-			&& drawer.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+		if (!revealFileMenuOrigin(origin, head, drawer) && drawer) {
 			flushSync(() => (library.details = false));
+			revealFileMenuOrigin(origin, head, null);
 		}
 	}
 
@@ -169,7 +172,7 @@
 	bind:this={root}
 	class="library"
 	class:dropping
-	class:menu-open={!!menu}
+	class:drawer-in-flow={!!menu || inFlowFamilyKey !== undefined}
 	data-testid="library"
 	role="region"
 	aria-label={m['library.title']()}
@@ -232,8 +235,8 @@
 				<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={openMenu} {menuAddress} />
 			{/if}
 		</div>
-		{#if library.details && library.selectedFamily && library.chosen.length === 1}
-			<AssetDetails family={library.selectedFamily} drawer onreplace={(file) => ((replacing = library.selectedFamily), replace(file))} onclose={() => (library.details = false)} />
+		{#if drawerFamily}
+			<AssetDetails family={drawerFamily} drawer onreplace={(file) => ((replacing = drawerFamily), replace(file))} onclose={() => (library.details = false)} />
 		{/if}
 	</div>
 	{#if dropping}<div class="drop" aria-hidden="true">{m['library.drop_here']()}</div>{/if}
@@ -256,8 +259,7 @@
 	.side {
 		display: none;
 	}
-	/* Keep the rows and Find available for an outside press while the file menu is open. */
-	.menu-open :global(.details.drawer) {
+	.drawer-in-flow :global(.details.drawer) {
 		position: relative;
 	}
 	@container library (min-width: 52rem) {
