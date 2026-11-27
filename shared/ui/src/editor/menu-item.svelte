@@ -8,7 +8,8 @@
 	 * where it helps; the hover ground under the pointer, none on one that cannot be done now (muted). `kbd` puts keys at
 	 * its end, `external` the arrow out (it leaves for the browser), `sub` a chevron (it opens a panel beside), `on` a dot
 	 * before it (a check list's line that is on; `on={false}` keeps the dot's room). `href` makes it a link; neither `href`
-	 * nor `onclick` makes it a plain line of text. `current` / `expanded` keep the hover ground.
+	 * nor `onclick` makes it a plain line of text. `current` / `expanded` keep the hover ground. A combobox that sets
+	 * its active line on pointer movement can turn off `highlightOnHover` so the keyboard can move that highlight.
 	 */
 	type Props = {
 		label?: string;
@@ -20,6 +21,7 @@
 		sub?: boolean;
 		on?: boolean;
 		current?: boolean;
+		highlightOnHover?: boolean;
 		expanded?: boolean;
 		disabled?: boolean;
 		muted?: boolean;
@@ -28,7 +30,7 @@
 	} & Omit<HTMLButtonAttributes, 'children' | 'onclick'> &
 		Omit<HTMLAnchorAttributes, 'children' | 'onclick'>;
 
-	let { label, icon, href, onclick, kbd, external = false, sub = false, on, current = false, expanded, disabled = false, muted = false, dim = false, role = 'menuitem', children, ...rest }: Props = $props();
+	let { label, icon, href, onclick, kbd, external = false, sub = false, on, current = false, highlightOnHover = true, expanded, disabled = false, muted = false, dim = false, role = 'menuitem', children, ...rest }: Props = $props();
 </script>
 
 {#snippet inside()}
@@ -40,9 +42,9 @@
 {/snippet}
 
 {#if href && !disabled}
-	<a {href} {role} aria-current={current ? 'page' : undefined} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined} {onclick} {...rest as HTMLAnchorAttributes} class="kit-menu-item {rest.class ?? ''}" class:current class:muted class:dim>{@render inside()}</a>
+	<a {href} {role} aria-current={current ? 'page' : undefined} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined} {onclick} {...rest as HTMLAnchorAttributes} class="kit-menu-item {rest.class ?? ''}" class:current class:highlightOnHover class:muted class:dim>{@render inside()}</a>
 {:else if onclick || disabled}
-	<button type="button" {role} {disabled} aria-expanded={expanded} aria-haspopup={expanded === undefined ? undefined : 'menu'} {onclick} {...rest as HTMLButtonAttributes} class="kit-menu-item {rest.class ?? ''}" class:current class:muted class:dim>{@render inside()}</button>
+	<button type="button" {role} {disabled} aria-expanded={expanded} aria-haspopup={expanded === undefined ? undefined : 'menu'} {onclick} {...rest as HTMLButtonAttributes} class="kit-menu-item {rest.class ?? ''}" class:current class:highlightOnHover class:muted class:dim>{@render inside()}</button>
 {:else}
 	<span {...rest as Record<string, unknown>} class="kit-menu-item line {rest.class ?? ''}" class:muted class:dim>{@render inside()}</span>
 {/if}
@@ -104,8 +106,8 @@
 		background: var(--kit-menu-item-hover-ground);
 	}
 	@media (hover: hover) {
-		a.kit-menu-item:hover,
-		button.kit-menu-item:hover:not(:disabled) {
+		a.highlightOnHover:hover,
+		button.highlightOnHover:hover:not(:disabled) {
 			background: var(--kit-menu-item-hover-ground);
 		}
 	}

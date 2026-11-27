@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import type { AddressEntry, AddressKind } from '@scutoons/api';
 	import { getAt, type Path } from '@scutoons/content';
+	import { MenuHead, MenuItem, MenuPanel } from '@scutoons/ui/editor';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 	import { addressBooks } from '$lib/editor/address-book.svelte.ts';
 	import { chainLabel, currentEntry, currentValues, entryLabel, indexOf, inScope, matchEntries, opensScope, pickValues, scopeOf, specFields, type TargetSpec } from '$lib/editor/address-targets.ts';
@@ -186,26 +187,26 @@
 				data-testid="{testid}-input"
 			/>
 			{#if open}
-				<ul id="{uid}-list" role="listbox" aria-label={label}>
-					<!-- the keys are the combobox's (aria-activedescendant): an option is only clicked -->
-					{#each options as entry, i (entry.ref)}
-						{@const src = icon?.(entry)}
-						{@const enters = !scope && opensScope(entry, book!, spec)}
-						<!-- svelte-ignore a11y_click_events_have_key_events -->
-						<li id="{uid}-{i}" role="option" aria-selected={i === active} class:sc-selected={i === active} onmousedown={(e) => e.preventDefault()} onclick={() => choose(i)} onmousemove={() => (active = i)} data-testid="{testid}-option">
-							{#if src}<img src={asset(src)} alt="" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/if}
-							<span class="label">{chainLabel(entry, indexOf(book!), locale, book!.source)}{enters ? ' ›' : ''}</span>
-							<span class="meta">{enters ? m['creator.address_scope_enter']() : kindName(entry.kind)}{entry.origin.state === 'draft' ? ` · ${m['creator.address_draft']()}` : ''}</span>
-						</li>
-					{/each}
-					{#if typed}
-						<!-- svelte-ignore a11y_click_events_have_key_events -->
-						<li id="{uid}-{options.length}" role="option" aria-selected={active === options.length} class:sc-selected={active === options.length} onmousedown={(e) => e.preventDefault()} onclick={() => choose(options.length)} onmousemove={() => (active = options.length)} data-testid="{testid}-typed">
-							{m['creator.address_as_typed']({ text: typed })}
-						</li>
-					{/if}
-					{#if !count}<li class="note" role="presentation">{held.loading && !book ? m['creator.loading']() : m['creator.address_none']()}</li>{/if}
-				</ul>
+				<div class="results">
+					<MenuPanel id="{uid}-list" role="listbox" aria-label={label} width="100%" style="max-height: 18rem">
+						<!-- the input owns keyboard navigation and focus (aria-activedescendant) -->
+						{#each options as entry, i (entry.ref)}
+							{@const src = icon?.(entry)}
+							{@const enters = !scope && opensScope(entry, book!, spec)}
+							<MenuItem id="{uid}-{i}" role="option" tabindex={-1} aria-selected={i === active} current={i === active} highlightOnHover={false} onmousedown={(e) => e.preventDefault()} onclick={() => choose(i)} onmousemove={() => (active = i)} data-testid="{testid}-option">
+								<span class="result">
+									{#if src}<img src={asset(src)} alt="" onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)} />{/if}
+									<span class="label">{chainLabel(entry, indexOf(book!), locale, book!.source)}{enters ? ' ›' : ''}</span>
+									<span class="meta">{enters ? m['creator.address_scope_enter']() : kindName(entry.kind)}{entry.origin.state === 'draft' ? ` · ${m['creator.address_draft']()}` : ''}</span>
+								</span>
+							</MenuItem>
+						{/each}
+						{#if typed}
+							<MenuItem id="{uid}-{options.length}" role="option" tabindex={-1} aria-selected={active === options.length} current={active === options.length} highlightOnHover={false} onmousedown={(e) => e.preventDefault()} onclick={() => choose(options.length)} onmousemove={() => (active = options.length)} data-testid="{testid}-typed" label={m['creator.address_as_typed']({ text: typed })} />
+						{/if}
+						{#if !count}<MenuHead label={held.loading && !book ? m['creator.loading']() : m['creator.address_none']()} />{/if}
+					</MenuPanel>
+				</div>
 			{/if}
 		</div>
 		{#if held.error}<span class="note">{m['creator.address_stale']()}</span>{/if}
@@ -254,31 +255,19 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	ul {
+	.results {
 		position: absolute;
 		top: 100%;
 		left: 0;
 		right: 0;
 		z-index: 30;
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		background: var(--tool-popover);
-		text-shadow: var(--tool-halo);
-		border: var(--border-width-regular) solid var(--tool-text);
-		max-height: 18rem;
-		overflow: auto;
 	}
-	li[role='option'] {
+	.result {
 		display: flex;
 		align-items: center;
-		gap: var(--space-05);
-		min-height: var(--control-height);
-		box-sizing: border-box;
-		padding: 0 var(--space-05);
-		cursor: pointer;
+		gap: var(--kit-icon-gap);
 	}
-	li img {
+	.result img {
 		flex: none;
 		width: 1.5rem;
 		height: 1.5rem;
@@ -294,8 +283,5 @@
 		flex: none;
 		color: var(--tool-muted);
 		font-size: var(--type-caption-size);
-	}
-	li.note {
-		padding: var(--space-025) var(--space-05);
 	}
 </style>
