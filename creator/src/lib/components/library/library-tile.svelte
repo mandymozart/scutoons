@@ -4,9 +4,9 @@
 </script>
 
 <script lang="ts">
+	import type { FileMenuInvocation } from '$lib/components/library/library-menu.svelte';
 	import { assetThumbKey, THUMB_HEIGHT, THUMB_WIDTH, type LibraryEntry } from '@scutoons/api';
-	import { Icon } from '@scutoons/ui';
-	import { Thumb } from '@scutoons/ui/editor';
+	import { IconButton, Thumb } from '@scutoons/ui/editor';
 	import { ModelThumb } from '@scutoons/media';
 	import { library } from '$lib/editor/library.svelte.ts';
 	import { filePath } from '$lib/editor/library-list.ts';
@@ -14,13 +14,6 @@
 	import { FILE_ICONS, iconOf } from '$lib/shell/address.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
-	/**
-	 * One entry of the Library's answer as a tile (or a list row): its picture in the kit's Thumb (a video's frame, a
-	 * character's look …) or its type's / kind's icon with "No still yet" as hover text, its name and what it is. A 3D
-	 * model without a still renders one here and stores it once for everyone (`PUT /thumbs`, #842). A click selects
-	 * (Ctrl / ⌘ adds, Shift a run), a double click or Enter steps into a thing or uses a file, right-click or ⋯ opens a
-	 * file's menu, a file drags onto a stage or a slot.
-	 */
 	let {
 		entry,
 		selected = false,
@@ -36,7 +29,7 @@
 		fresh?: boolean;
 		onpress: (keys: { shift: boolean; toggle: boolean }) => void;
 		onopen: () => void;
-		onmenu?: (x: number, y: number) => void;
+		onmenu?: (invocation: FileMenuInvocation) => void;
 	} = $props();
 
 	const TYPE_ICONS: Record<string, string> = { place: 'map-pin', show: 'play', instrument: 'music', person: 'user' };
@@ -64,21 +57,21 @@
 	}
 
 	function key(event: KeyboardEvent) {
+		if (event.target !== event.currentTarget) return;
 		if (event.key === 'Enter') onopen();
 		else if (event.key === ' ') (event.preventDefault(), onpress({ shift: event.shiftKey, toggle: event.ctrlKey || event.metaKey }));
-		else if (onmenu && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+		else if (onmenu && path && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
 			event.preventDefault();
-			const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
-			onmenu(r.left, r.bottom);
+			const row = event.currentTarget as HTMLElement;
+			onmenu({ address: entry.address, anchor: row, origin: row });
 		}
 	}
 
 	function menu(event: MouseEvent) {
-		if (!onmenu) return;
+		if (!onmenu || !path) return;
 		event.preventDefault();
 		event.stopPropagation();
-		if (!selected) onpress({ shift: false, toggle: false });
-		onmenu(event.clientX, event.clientY);
+		onmenu({ address: entry.address, anchor: { x: event.clientX, y: event.clientY }, origin: event.currentTarget as HTMLElement });
 	}
 </script>
 
@@ -113,19 +106,19 @@
 		<span class="what" class:fresh>{fresh ? m['library.just_uploaded']() : what}</span>
 	</span>
 	{#if onmenu && path}
-		<button
-			type="button"
+		<IconButton
 			class="more"
+			icon="more-horizontal"
+			label={m['library.actions']()}
 			data-control-exempt="tile action"
-			title={m['library.actions']()}
-			aria-label={m['library.actions']()}
+			aria-haspopup="menu"
+			ondblclick={(e) => e.stopPropagation()}
 			onclick={(e) => {
 				e.stopPropagation();
-				const r = e.currentTarget.getBoundingClientRect();
-				if (!selected) onpress({ shift: false, toggle: false });
-				onmenu(r.left, r.bottom);
-			}}><Icon name="more-horizontal" size="0.85rem" /></button
-		>
+				const button = e.currentTarget as HTMLButtonElement;
+				onmenu?.({ address: entry.address, anchor: button, origin: button });
+			}}
+		/>
 	{/if}
 </div>
 
@@ -170,25 +163,17 @@
 	.what.fresh {
 		color: var(--tool-text);
 	}
-	.more {
+	.tile :global(.more) {
+		--kit-h: 1.5rem;
 		position: absolute;
 		top: 0.3rem;
 		right: 0.3rem;
-		width: 1.5rem;
-		height: 1.5rem;
-		display: none;
-		place-items: center;
-		padding: 0;
-		border: var(--editor-edge) solid var(--tool-line);
-		border-radius: 50%;
-		background: var(--tool-popover);
-		color: var(--tool-text);
-		text-shadow: var(--tool-halo);
-		cursor: pointer;
+		opacity: 0;
+		pointer-events: none;
 	}
-	.tile:hover .more,
-	.tile:focus-within .more {
-		display: inline-grid;
+	.tile:is(:hover, :focus-within, .selected) :global(.more) {
+		opacity: 1;
+		pointer-events: auto;
 	}
 
 	/* list rows */
@@ -223,7 +208,7 @@
 	.row .name {
 		flex: 1 1 auto;
 	}
-	.row .more {
+	.tile.row :global(.more) {
 		position: static;
 	}
 </style>

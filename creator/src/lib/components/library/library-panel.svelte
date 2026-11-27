@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { FILE_ORIGINS, type LibraryEntry } from '@scutoons/api';
+	import { FILE_KINDS, FILE_ORIGINS, type LibraryEntry } from '@scutoons/api';
 	import { CloseButton } from '@scutoons/ui';
 	import { Button, Chip } from '@scutoons/ui/editor';
 	import type { AssetFamily } from '@scutoons/media';
@@ -15,7 +15,7 @@
 	import AssetDetails from '$lib/components/library/asset-details.svelte';
 	import LibraryFind from '$lib/components/library/library-find.svelte';
 	import LibraryGrid from '$lib/components/library/library-grid.svelte';
-	import LibraryMenu from '$lib/components/library/library-menu.svelte';
+	import LibraryMenu, { type FileMenuInvocation, type FileMenuRequest } from '$lib/components/library/library-menu.svelte';
 	import LibraryPlaces from '$lib/components/library/library-places.svelte';
 	import LibraryStep from '$lib/components/library/library-step.svelte';
 	import LibraryToolbar from '$lib/components/library/library-toolbar.svelte';
@@ -36,7 +36,21 @@
 	let replacing: AssetFamily | null = null;
 	let note = $state('');
 	let dropping = $state(false);
-	let menu = $state<{ x: number; y: number } | null>(null);
+	let menu = $state.raw<FileMenuRequest | null>(null);
+
+	function openMenu(invocation: FileMenuInvocation) {
+		menu = null;
+		if (!library.familyAt(invocation.address)) return;
+		if (!library.chosen.includes(invocation.address)) library.click(invocation.address);
+		const targets: FileMenuRequest['targets'] = [];
+		for (const address of library.chosen) {
+			if (!FILE_KINDS.some((kind) => address.startsWith(kind + ':'))) continue;
+			const family = library.familyAt(address);
+			if (!family) return;
+			targets.push({ address, key: family.key });
+		}
+		menu = { ...invocation, targets };
+	}
 
 	/** the toon: the front item's, else the one the server says the open thing belongs to */
 	const toon = $derived(library.toon ?? shelf.toonOf(library.address));
@@ -181,25 +195,26 @@
 
 		<div class="body">
 			{#if shelf.trail.length}
-				<LibraryStep place={crumbPlace} tile={library.tile} onopen={openAddress} onmenu={(x, y) => (menu = { x, y })} />
+				<LibraryStep place={crumbPlace} tile={library.tile} onopen={openAddress} onmenu={openMenu} />
 			{:else if shelf.status === 'error'}
 				<p class="sc-empty">{m['library.load_failed']({ reason: shelf.error })}</p>
 			{:else if shelf.status === 'ready' && !shown.length}
 				{#if shelf.query.trim()}<p class="sc-empty">{m['library.none_found']()}</p>{/if}
 			{:else}
-				<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={(x, y) => (menu = { x, y })} />
+				<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={openMenu} />
 			{/if}
 		</div>
+		{#if library.details && library.selectedFamily && library.chosen.length === 1}
+			<AssetDetails family={library.selectedFamily} drawer onreplace={(file) => ((replacing = library.selectedFamily), replace(file))} onclose={() => (library.details = false)} />
+		{/if}
 	</div>
-
-	{#if library.details && library.selectedFamily && library.chosen.length === 1}
-		<AssetDetails family={library.selectedFamily} drawer onreplace={(file) => ((replacing = library.selectedFamily), replace(file))} onclose={() => (library.details = false)} />
-	{/if}
 	{#if dropping}<div class="drop" aria-hidden="true">{m['library.drop_here']()}</div>{/if}
 </div>
 
 {#if menu}
-	<LibraryMenu x={menu.x} y={menu.y} onclose={() => (menu = null)} onreplace={(f) => ((replacing = f), replaceInput?.click())} />
+	{#key menu}
+		<LibraryMenu request={menu} onclose={() => (menu = null)} onreplace={(f) => ((replacing = f), replaceInput?.click())} />
+	{/key}
 {/if}
 
 <style>

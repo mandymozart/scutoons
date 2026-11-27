@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { FileMenuInvocation } from '$lib/components/library/library-menu.svelte';
 	import type { LibraryEntry } from '@scutoons/api';
 	import { library } from '$lib/editor/library.svelte.ts';
 	import { typeRuns } from '$lib/editor/library-list.ts';
@@ -27,7 +28,7 @@
 		grouped?: boolean;
 		label: string;
 		onopen: (entry: LibraryEntry) => void;
-		onmenu?: (x: number, y: number) => void;
+		onmenu?: (invocation: FileMenuInvocation) => void;
 		onpress?: (entry: LibraryEntry) => void;
 		chosen?: string | null;
 	} = $props();

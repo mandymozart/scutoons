@@ -4,14 +4,10 @@
 	import IconButton from './icon-button.svelte';
 	import MenuPanel from './menu-panel.svelte';
 
-	/**
-	 * A menu under its icon (deck-kit bar.rs: the menu, the tab list; controls.rs `actions`): the IconButton – its name the
-	 * tooltip – opens a MenuPanel a little under the pill it sits in (over it: `side="above"`), at the pill's end (`align`);
-	 * a press outside, Escape or `close()` shuts it. `beside` is a second panel beside the first (a sub menu), toward the open side. It lies over every
-	 * panel (z-index 60).
-	 */
 	let {
 		label,
+		anchor,
+		origin,
 		icon = 'menu',
 		about,
 		dot = false,
@@ -29,6 +25,8 @@
 		children
 	}: {
 		label: string;
+		anchor?: HTMLElement | { x: number; y: number };
+		origin?: HTMLElement;
 		icon?: string;
 		about?: string;
 		dot?: boolean;
@@ -46,20 +44,67 @@
 		children: Snippet<[close: () => void]>;
 	} = $props();
 
+	let host: HTMLDivElement;
+
 	const close = () => {
 		if (!open) return;
 		open = false;
 		onclose?.();
 	};
+
+	function dismiss(event: Event) {
+		if (!open) return;
+		if (event instanceof KeyboardEvent) {
+			event.preventDefault();
+			event.stopPropagation();
+			(origin ?? host.querySelector('button'))?.focus({ preventScroll: true });
+		}
+		close();
+	}
+
+	function place(node: HTMLElement) {
+		const source = anchor;
+		const trigger = origin;
+		if (!source) return;
+		const position = () => {
+			const { left: x, bottom: y } = source instanceof HTMLElement
+				? source.getBoundingClientRect()
+				: { left: source.x, bottom: source.y };
+			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+			const fit = (value: number, space: number) => Math.max(0.5, Math.min(value / rem, space / rem - 0.5));
+			node.style.left = fit(x, window.innerWidth - node.offsetWidth) + 'rem';
+			node.style.top = fit(y, window.innerHeight - node.offsetHeight) + 'rem';
+		};
+
+		node.showPopover();
+		position();
+		node.querySelector<HTMLElement>('button:not(:disabled), a[href]')?.focus({ preventScroll: true });
+		const resize = new ResizeObserver(position);
+		resize.observe(node);
+		const removed = new MutationObserver(() => {
+			if (trigger && !trigger.isConnected) close();
+		});
+		removed.observe(document.body, { childList: true, subtree: true });
+		window.addEventListener('resize', position);
+		document.addEventListener('scroll', position, true);
+		return () => {
+			resize.disconnect();
+			removed.disconnect();
+			window.removeEventListener('resize', position);
+			document.removeEventListener('scroll', position, true);
+		};
+	}
 </script>
 
-<svelte:window onkeydown={(e) => open && e.key === 'Escape' && close()} />
+<svelte:window onblur={() => anchor && close()} />
 
-<div class="kit-menu" {@attach clickOutside(close)}>
-	<IconButton {label} {icon} title={about ?? label} {dot} aria-expanded={open} aria-haspopup="menu" onclick={() => (open ? close() : (open = true))} data-testid={testid} />
+<div bind:this={host} class="kit-menu" {@attach clickOutside(dismiss)}>
+	{#if !anchor}
+		<IconButton {label} {icon} title={about ?? label} {dot} aria-expanded={open} aria-haspopup="menu" onclick={() => (open ? close() : (open = true))} data-testid={testid} />
+	{/if}
 	{#if open}
-		<div class="drop {align} {side}">
-			<MenuPanel {width} data-testid={menuTestid ?? (testid ? `${testid}-menu` : undefined)}>{@render children(close)}</MenuPanel>
+		<div class="drop {align} {side}" class:external={!!anchor} popover={anchor ? 'manual' : undefined} {@attach place}>
+			<MenuPanel {width} aria-label={label} data-testid={menuTestid ?? (testid ? `${testid}-menu` : undefined)}>{@render children(close)}</MenuPanel>
 			{#if beside}<MenuPanel width={besideWidth} open={besideOpen} data-testid={besideTestid}>{@render beside(close)}</MenuPanel>{/if}
 		</div>
 	{/if}
@@ -91,5 +136,13 @@
 	}
 	.start {
 		left: calc(-1 * var(--kit-inset));
+	}
+	.drop.external {
+		position: fixed;
+		inset: auto;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: transparent;
 	}
 </style>
