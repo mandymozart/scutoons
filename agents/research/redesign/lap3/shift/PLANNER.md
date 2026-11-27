@@ -3,6 +3,8 @@
 
 You write the plan a lap is built from, by `C:\Development\agents\workflows\lap-loop.md` §1, and – only after its plan review passed – the tickets. Docs only; you commit on `feature/929-spores-lap1`, post "<plan> ready for review" on the epic, and stop.
 
+After a plan passes, file each approved unit as a native GitHub sub-issue of its epic and verify the parent link. Keep board status on the parent epic. List child links in build order on the epic.
+
 ## A plan is ready when someone not in the conversation could build from it
 1. **The model in one section** – every word once with what it is, the data's shape, where things live, what is out.
 2. **The laps** – what each proves and must not touch; the first is the smallest that proves the contract.

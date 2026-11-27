@@ -25,7 +25,7 @@ findings and hand-over notes go to the shared notes folder named in the brief, n
 ## Brief template (copy, fill, send – ≤ 25 lines; rules go BY POINTER, never pasted)
 ```
 #N <what> — session title starts with #N
-Issue: #N (`gh issue view N --comments`; `npm run backlog -- set N "In progress"`, at the end "Review on staging").
+Issue: #N (`gh issue view N --comments`). Use `npm run backlog -- set N "In progress"` for standalone work or pass the parent epic number for epic work. Report individual child progress on GitHub.
 Background: 3–5 lines. Owner decisions that bind this: keys [a] [b] in agents/decisions/<topic>.md (the worker greps them), not pasted text.
 Read, nothing more: CLAUDE.md → agents/RULES.md (whole) → agents/HANDOVER.md → <topic doc §x>.
 Branch: <kind>/N-<title> from main <sha>, own worktree, own `npm install`. No merge, no push, no attribution line (RULES B2, B4).

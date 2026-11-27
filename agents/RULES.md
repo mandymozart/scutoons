@@ -72,12 +72,14 @@ Old section names in code comments (until 2026-11-03): "Backlog" = C · "Git, se
 ## C · Backlog — GitHub issues (every session except hotfixes; 2026-10-19 [issues-only])
 - **C1** All open work is an issue in `mandymozart/scutoons`; bugs, features, owner steps, open decisions. Never a backlog in docs, memory or HANDOVER. Old numbers 10.N: `gh issue list -s all --search '"10.N" in:body'`.
 - **C2** Board **SCUTOONS**, six statuses (2026-10-20 [board]): Backlog (order top down = the owner's priority) · Proposals (new issues, open `decide`) · In progress · Review on staging (built + committed) · Deployed (closed by the push) · Done (the owner).
-  Move your issue on start and finish — `npm run backlog -- set N "In progress"` — and put the step in every brief (2026-10-21 [board-move]: "important move issues alog the board once finihsed").
+  Move the standalone issue or parent epic on start and finish with `npm run backlog -- set N "In progress"`. Epic sub-issues record progress on GitHub under the parent (2026-10-21 [board-move], 2026-11-27 [epic-subissues]).
 - **C3** Start: the owner names `#N`, or the request becomes an issue before the first edit (search first, then `gh issue create`); read `gh issue view N --comments`. Unattended: `npm run backlog`, top down.
 - **C4** Anything outside the issue becomes a new issue (no status = the owner's inbox), unless the owner says so (CLAUDE.md one level up: ask before scope creep).
-- **C5** Commits end `Refs #N`, the finishing one `Fixes #N` (never `#N` at a line start). End of session: one issue comment (built, open, checks), Finished → "Review on staging"; an open rest → the body's **Open:** list, status back to Backlog.
+- **C5** Commits end `Refs #N`, the finishing one `Fixes #N` (never `#N` at a line start). End of session: record what was built, checks and open work in an issue comment. Apply board transitions to the standalone issue or parent epic.
 - **C6** Priorities are the owner's: agents move only their own issue (In progress, Review on staging, back); Backlog / reorder / Deployed / Done only on the owner's word. `decide` = assigned to the owner with options + your recommendation; `owner` = the owner's step (secrets, publishing, art).
 - **C7** Issue form: title = the thing; one type label (`bug` `feature` `chore`), one `area:*`, one `complexity:S/M/L`, + `owner` / `decide`; body ≤ ~15 lines (owner quote · what / why · **Open:** · **Docs:**); a milestone only for a dated target. **Hotfix** (production broken, small): `hotfix:` commit, no issue.
+
+- **C8** Planners file approved epic work as native GitHub sub-issues of its parent. Verify the parent link and keep child entries off the board. The board tracks the epic or standalone work (2026-11-27 [epic-subissues]).
 
 ## D · Git
 - **D1** `main` = production. Workers use their own worktree (B2); the shared checkout `C:\Development\scutoons` is not switched by a worker. Own `npm install` per worktree (GOTCHAS). Owner-requested worktree drafts get their own DB `SCUTOONS_DB_NAME=scutoons_<x>`. (2026-11-02 [no-cloud], 2026-10-06 [worktree-requests])
