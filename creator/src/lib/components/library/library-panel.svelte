@@ -10,6 +10,7 @@
 	import { shelf } from '$lib/editor/library-shelf.svelte.ts';
 	import { findIn, placeAvailable, seasonToon, sortEntries, type PlaceContext, type ShelfPlace } from '$lib/editor/library-list.ts';
 	import { deleteFamilies, downloadFamilies, renameFamily } from '$lib/editor/library-actions.ts';
+	import { revealFileMenuOrigin } from '$lib/editor/library-menu-focus.ts';
 	import { hrefOf } from '$lib/shell/address.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import AssetDetails from '$lib/components/library/asset-details.svelte';
@@ -30,6 +31,7 @@
 	const nav = getCreatorNav();
 
 	let root = $state<HTMLElement>();
+	let head: HTMLElement;
 	let search: HTMLInputElement | null = $state(null);
 	let fileInput: HTMLInputElement | null = $state(null);
 	let replaceInput: HTMLInputElement | null = $state(null);
@@ -42,15 +44,20 @@
 	function closeMenu(event?: Event) {
 		const request = menu;
 		menu = null;
-		if (!event || !request || !library.details || library.chosen.length !== 1 || library.chosen[0] !== request.address) return;
+		if (!event || !request) return;
 
-		// Remove the popover before hit-testing the current layout for the return to the origin.
+		// Measure the pane with the popover gone and Details back in its sticky position.
 		flushSync();
 		const origin = request.origin;
 		if (!origin.isConnected || !root?.contains(origin)) return;
-		const { left, top, width, height } = origin.getBoundingClientRect();
-		const drawer = document.elementFromPoint(left + width / 2, top + height / 2)?.closest('.details.drawer');
-		if (drawer && root.contains(drawer) && !(event instanceof PointerEvent && drawer.contains(event.target as Node))) {
+		const drawer = root.querySelector<HTMLElement>('.details.drawer');
+		if (event instanceof KeyboardEvent) {
+			if (!revealFileMenuOrigin(origin, head, drawer) && drawer) {
+				flushSync(() => (library.details = false));
+				revealFileMenuOrigin(origin, head, null);
+			}
+		} else if (event instanceof PointerEvent && drawer && !drawer.contains(event.target as Node)
+			&& drawer.contains(document.elementFromPoint(event.clientX, event.clientY))) {
 			flushSync(() => (library.details = false));
 		}
 	}
@@ -183,7 +190,7 @@
 >
 	<div class="side"><LibraryPlaces {ctx} {place} /></div>
 	<div class="main">
-		<div class="head">
+		<div class="head" bind:this={head}>
 			<div class="chips" role="group" aria-label={m['library.places']()}>
 				{#each chips as p (p)}
 					<Chip label={placeLabel(p)} on={place === p} onclick={() => shelf.setPlace(p, library.address)} testid="place-chip-{p}" />
