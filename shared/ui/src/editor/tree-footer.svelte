@@ -2,14 +2,14 @@
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 
-	type Props = { label: string; add: Snippet; children: Snippet } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>;
+	type Props = { label: string; add: Snippet; children?: Snippet } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>;
 	let { label, add, children, ...rest }: Props = $props();
 </script>
 
 <div {...rest} class="footer {rest.class ?? ''}" role="toolbar" aria-label={label}>
 	{@render add()}
 	<span class="spacer"></span>
-	{@render children()}
+	{@render children?.()}
 </div>
 
 <style>
