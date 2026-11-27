@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { confirmRemove } from '$lib/editor/ask.ts';
-	import { Icon, Menu, SortGrip, region, sortable } from '@scutoons/ui';
+	import { untrack } from 'svelte';
+	import { Icon, SortGrip, liveRegion, region, sortable } from '@scutoons/ui';
+	import { IconButton, Menu, MenuItem } from '@scutoons/ui/editor';
+	import { clipItems, stepMenuFocus } from '$lib/components/page/clip-menu.svelte';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 	import { DEFAULT_SLICE, getAt, type Path } from '@scutoons/content';
 	import { fillSliceSize } from '$lib/editor/images.ts';
@@ -12,7 +15,7 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import SliceImport from '$lib/components/chapter/slice-import.svelte';
 	import { clickSelect, moveMany } from '$lib/editor/multi-select.ts';
-	import { useClipHandler } from '$lib/editor/clipboard.svelte.ts';
+	import { nativeClipMenu, useClipHandler, type ClipHandler } from '$lib/editor/clipboard.svelte.ts';
 	import { slicesClipHandler } from '$lib/editor/slices-clip.svelte.ts';
 	import ReachChip, { type ReachMark } from '$lib/components/chapter/reach-chip.svelte';
 	import Marks from '$lib/components/chapter/marks.svelte';
@@ -75,7 +78,7 @@
 	}
 	// the shown slice changed elsewhere (canvas prev / next, a problem link): it alone is picked
 	$effect(() => {
-		if (selected >= 0 && !picked.includes(selected)) {
+		if (selected >= 0 && untrack(() => !picked.includes(selected))) {
 			picked = [selected];
 			anchor = selected;
 		}
@@ -155,36 +158,83 @@
 		onselect(Math.max(0, Math.min(index, slices.length - 1)));
 	}
 
-	// ── copy / cut / paste (BACKLOG 10.39 step 5): the picked slices (else the shown one) – slices-clip.svelte.ts ──
-	useClipHandler(
-		() => 'slices',
-		slicesClipHandler({
+	function clipHandler(readPicked: () => number[]) {
+		return slicesClipHandler({
 			doc: () => doc,
 			groupPath: () => groupPath,
 			slices: () => slices,
-			picked: () => (picked.length ? picked : selected >= 0 ? [selected] : []),
+			picked: readPicked,
 			pick: (next) => {
 				picked = next;
 				anchor = next[0] ?? null;
 			},
 			onselect: (index) => onselect(index)
-		})
-	);
+		});
+	}
+	useClipHandler(() => 'slices', clipHandler(() => picked.length ? picked : selected >= 0 ? [selected] : []));
+
+	let menu = $state.raw<{
+		index: number;
+		origin: HTMLElement;
+		anchor: HTMLElement | { x: number; y: number };
+		target: () => ClipHandler | null;
+	} | null>(null);
+
+	// The kit dismisses outside presses before the ellipsis receives its click.
+	let pressedMenuIndex: number | undefined;
+
+	function openMenu(index: number, origin: HTMLElement, at: HTMLElement | { x: number; y: number }) {
+		liveRegion.set('slices');
+		if (!picked.includes(index)) {
+			picked = [index];
+			anchor = index;
+		}
+		const indices = [...picked];
+		const targets = indices.map((i) => slices[i]);
+		const handler = clipHandler(() => indices);
+		// A clipboard permission prompt can outlive the row or the group that opened it.
+		const target = () => origin.isConnected && indices.every((i, n) => slices[i] === targets[n]) ? handler : null;
+		menu = { index, origin, anchor: at, target };
+	}
+
+	function rowContext(event: MouseEvent, index: number) {
+		if (nativeClipMenu(event)) return;
+		const row = event.currentTarget as HTMLElement;
+		const origin = (event.target as Element).closest('button') ?? row.querySelector<HTMLElement>('.thumb');
+		if (!origin) return;
+		event.preventDefault();
+		openMenu(index, origin, { x: event.clientX, y: event.clientY });
+	}
+
+	function rowKey(event: KeyboardEvent, index: number) {
+		const target = event.target as HTMLElement;
+		const panel = target.closest('[role="menu"]');
+		if (panel) return stepMenuFocus(event, panel);
+		if (!target.matches('.thumb') || !(event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) return;
+		event.preventDefault();
+		openMenu(index, target, target);
+	}
 
 </script>
+
+<svelte:window onpointerdowncapture={() => (pressedMenuIndex = menu?.index)} />
 
 <!-- the film strip (TEXT-ACROSS-SLICES.md §4.1, D1 = A): thumbnails in rows, a shot per row start -->
 <ol class="slices" bind:this={list} use:sortable={{ onmove: moveSlices }} use:region={'slices'} data-testid="slice-list">
 	{#each slices as slice, index (index)}
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions (delegate context and arrow keys from the row controls) -->
 		<li
 			data-sort-row
 			class:sc-selected={picked.includes(index)}
 			class:shown={index === selected}
+			class:menu-open={menu?.index === index}
 			class:shot-start={shotStart(index)}
 			data-shot={slice?.shot ?? null}
 			class:file-on={fileOver?.index === index && fileOver.zone === 'on'}
 			class:file-before={fileOver?.index === index && fileOver.zone === 'before'}
 			class:file-after={fileOver?.index === index && fileOver.zone === 'after'}
+			oncontextmenu={(e) => rowContext(e, index)}
+			onkeydown={(e) => rowKey(e, index)}
 			ondragover={(e) => {
 				const tile = isAssetDrag(e);
 				if (!hasFiles(e) && !tile) return;
@@ -219,15 +269,33 @@
 			</button>
 			<span class="tools">
 				<SortGrip label={m['creator.sort_move']({ name: `${index + 1} ${slice?.image?.split('/').pop() ?? ''}`.trim() })} title={m['creator.sort_hint']()} testid="slice-grip-{index}" />
-				<Menu label={m['creator.slice_menu']({ number: index + 1 })} align="end">
-					{#snippet trigger()}<Icon name="more-horizontal" label={m['creator.slice_menu']({ number: index + 1 })} />{/snippet}
-					<button type="button" onclick={() => pickFiles(index, 'on')} data-testid="slice-replace-{index}">{m['creator.slice_replace']()}</button>
-					<button type="button" onclick={() => pickFiles(index, 'before')} data-testid="slice-insert-before-{index}">{m['creator.slice_insert_before']()}</button>
-					<button type="button" onclick={() => pickFiles(index, 'after')} data-testid="slice-insert-after-{index}">{m['creator.slice_insert_after']()}</button>
-					<button type="button" onclick={() => add(index)} data-testid="slice-add-{index}">{m['creator.add_slice']()}</button>
-					<button type="button" onclick={() => remove(index)} data-testid="slice-remove-{index}">{m['creator.slice_remove']()}</button>
-				</Menu>
+				<IconButton icon="more-horizontal" label={m['creator.slice_menu']({ number: index + 1 })}
+					aria-haspopup="menu" aria-expanded={menu?.index === index}
+					onclick={(e) => {
+						if (menu?.index === index || (e.detail > 0 && pressedMenuIndex === index)) {
+							menu = null;
+							return;
+						}
+						const button = e.currentTarget as HTMLButtonElement;
+						openMenu(index, button, button);
+					}} />
 			</span>
+			{#if menu?.index === index}
+				{@const request = menu}
+				<Menu open anchor={request.anchor} origin={request.origin} label={m['creator.slice_menu']({ number: index + 1 })}
+					menuTestid="slice-menu" onclose={() => (menu = null)}>
+					{#snippet children(close, focusTrigger)}
+						{@const finish = () => { close(); focusTrigger(); }}
+						<MenuItem label={m['creator.slice_replace']()} onclick={() => { finish(); pickFiles(index, 'on'); }} data-testid="slice-replace-{index}" />
+						<MenuItem label={m['creator.slice_insert_before']()} onclick={() => { finish(); pickFiles(index, 'before'); }} data-testid="slice-insert-before-{index}" />
+						<MenuItem label={m['creator.slice_insert_after']()} onclick={() => { finish(); pickFiles(index, 'after'); }} data-testid="slice-insert-after-{index}" />
+						<MenuItem label={m['creator.add_slice']()} onclick={() => { finish(); add(index); }} data-testid="slice-add-{index}" />
+						<MenuItem label={m['creator.slice_remove']()} onclick={() => { finish(); remove(index); }} data-testid="slice-remove-{index}" />
+						<hr />
+						{@render clipItems(finish, request.target)}
+					{/snippet}
+				</Menu>
+			{/if}
 		</li>
 	{/each}
 </ol>
@@ -393,6 +461,7 @@
 	}
 	/* the grip and the slice menu: over the thumbnail's top-right corner, on hover and on the shown slice */
 	.tools {
+		--kit-h: 1.5rem;
 		position: absolute;
 		top: var(--space-025);
 		right: var(--space-025);
@@ -409,11 +478,11 @@
 	}
 	li:hover .tools,
 	li:focus-within .tools,
-	li.shown .tools {
+	li.shown .tools,
+	li.menu-open .tools {
 		opacity: 1;
 	}
 	/* small: the thumbnail stays visible under them */
-	.tools :global(.trigger),
 	.tools :global([data-sort-grip]) {
 		width: auto;
 		height: 1.5rem;
