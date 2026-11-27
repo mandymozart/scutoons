@@ -21,9 +21,7 @@ When everything left needs the owner: write the report (README "Ending the shift
 
 ## Model and execution budget
 
-- Coordinate from the current shift log and ticket links. Use Sol with low reasoning for routine dispatch and medium for ticket filing or routine planning. Start a fresh context for the next batch. Use Sol high for substantive application builds and Astra high for new core contracts, concurrency, native behavior or high-risk data changes.
-- Complete a bounded stage in dependency order. The runner starts one separate Codex process for each approved ticket. It records the model, commit, result and usage, and stops on a blocked or dirty handoff. Let the process wait without model turns. Escalate a blocker based on the specific failed proof.
-- Run a ticket's affected checks during build. At the stage boundary the independent reviewer runs the required full gates on the specified tip. Reuse current proof for unchanged fixtures and inputs. Report included allowance observed at boundaries. Continue within the ChatGPT plan's included allowance.
+Follow the shared [multi-agent-efficiency skill](C:/Development/agents/skills/coding/with-project-management/multi-agent-efficiency/SKILL.md) for routing, script-owned waiting, handoffs and usage. This shift uses one Codex worker at a time and ChatGPT plan allowance. The local review boundary and required gates are below.
 
 ## Review budget
 
