@@ -221,7 +221,7 @@
 	{/if}
 	{#if open || submenus}
 		<div class="drop {align} {side}" class:external={!!anchor} class:timed={!!submenus} hidden={!open} inert={!open} popover={anchor ? 'manual' : undefined} {@attach place}>
-			<MenuPanel {width} {role} aria-label={label} data-testid={menuTestid ?? (testid ? `${testid}-menu` : undefined)} onpointerover={submenus ? overSibling : undefined}>
+			<MenuPanel {width} {role} aria-label={label} data-testid={menuTestid ?? (testid ? `${testid}-menu` : undefined)} onpointerover={submenus ? overSibling : undefined} onfocusout={submenus ? dwell.cancel : undefined}>
 				{@render children(close, focusTrigger, submenuItem)}
 			</MenuPanel>
 			{#if submenus && beside}
