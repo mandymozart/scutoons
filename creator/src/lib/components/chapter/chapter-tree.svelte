@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { confirmRemove } from '$lib/editor/ask.ts';
 	import { Icon, SortGrip, region, sortable } from '@scutoons/ui';
-	import { Button, IconButton, TreeFooter, TreeRow } from '@scutoons/ui/editor';
+	import { Button, IconButton, Menu, MenuItem, TreeFooter, TreeRow, treeActionHints } from '@scutoons/ui/editor';
 	import { untrack } from 'svelte';
 	import { linksToNext, type Path } from '@scutoons/content';
 	import { m } from '$lib/paraglide/messages.js';
@@ -111,6 +111,10 @@
 		chapter.edit((file) => file.groups.push(newGroup(newGroupId(file.groups))));
 		view.selectGroup(groups.length - 1);
 	}
+
+	let sliceList = $state<ReturnType<typeof SliceList>>();
+	let addSlice = $state<(() => void) | null>(null);
+	const canCopySlices = $derived(view.section === 'slice' && !!sliceList?.treeCommand('duplicate'));
 </script>
 
 <div class="tree" data-testid="chapter-tree" use:region={'tree'}>
@@ -156,7 +160,7 @@
 			{#if open}
 				{#if activeDoc && !activeDoc.loading}
 					<div class="slices" data-child-slices={view.section === 'group' ? '' : undefined}>
-						<SliceList doc={activeDoc} {groupPath} {chapterNumber} markOf={(si) => markAt('groups', gi, 'slices', si)} selected={view.section === 'slice' ? view.sliceIndex : -1} onselect={(i) => view.selectSlice(i)} />
+						<SliceList bind:this={sliceList} doc={activeDoc} group={g} {groupPath} {chapterNumber} markOf={(si) => markAt('groups', gi, 'slices', si)} selected={view.section === 'slice' ? view.sliceIndex : -1} onselect={(i) => view.selectSlice(i)} />
 					</div>
 				{:else}
 					<p class="hint pad">{m['creator.loading']()}</p>
@@ -167,8 +171,23 @@
 	</div>
 <TreeFooter label={m['shell.panel_tree']()} data-testid="chapter-tree-footer">
 	{#snippet add()}
-		<Button variant="quiet" icon="plus" onclick={addGroup}>{m['creator.add_group']()}</Button>
+		<Menu label={m['creator.list_add']()} side="above" align="start" width="10rem" menuTestid="chapter-tree-add-menu">
+			{#snippet trigger(open, toggle)}
+				<Button variant="quiet" icon="plus" aria-haspopup="menu" aria-expanded={open} data-testid="chapter-tree-add"
+					onclick={(event) => {
+						if (!open) addSlice = view.section === 'slice' ? sliceList?.treeCommand('add') ?? null : null;
+						toggle(event);
+					}}>{m['creator.list_add']()}</Button>
+			{/snippet}
+			{#snippet children(close, focusTrigger)}
+				<MenuItem label={m['creator.slice_tab']()} kbd={treeActionHints.add} disabled={!addSlice} data-testid="chapter-tree-add-slice"
+					onclick={() => { close(); focusTrigger(); if (view.section === 'slice') addSlice?.(); }} />
+				<MenuItem label={m['creator.add_group']()} onclick={() => { close(); focusTrigger(); addGroup(); }} />
+			{/snippet}
+		</Menu>
 	{/snippet}
+	<IconButton icon="copy" label={m['creator.clip_copy']()} title={`${m['creator.clip_copy']()} (${treeActionHints.duplicate})`}
+		disabled={!canCopySlices} onclick={() => { if (view.section === 'slice') sliceList?.treeCommand('duplicate')?.(); }} data-testid="chapter-tree-copy" />
 </TreeFooter>
 </div>
 
