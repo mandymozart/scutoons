@@ -53,7 +53,8 @@ export const openStage: typeof api.openStage = async (container, configuration, 
 	await view.setState(ArState.RUNNING);
 
 	// a click (not the end of an orbit drag: the tracker swallows those) picks what lies under the pointer
-	const picking = stagePicking(() => view.inspect(), scene);
+	const overrides = new Map<string, EntityData>();
+	const picking = stagePicking(() => view.inspect(), scene, overrides);
 	const planes = () => tracker?.targetPlanes() ?? [];
 	let selected: XrNodeRef | null = null;
 	// the gizmo (OSCT's: three.js TransformControls in the node's own space); its drags report the placement
@@ -96,7 +97,10 @@ export const openStage: typeof api.openStage = async (container, configuration, 
 			},
 			// the engine builds the target's entity anew: the selection's outline goes onto the new objects
 			override: (target, entity) => {
-				view.overrideEntity(target, (entity ?? null) as EntityData | null);
+				const tree = (entity ?? null) as EntityData | null;
+				view.overrideEntity(target, tree);
+				if (tree) overrides.set(target, tree);
+				else overrides.delete(target);
 				gizmo?.sync();
 				outlineSelection();
 			},
