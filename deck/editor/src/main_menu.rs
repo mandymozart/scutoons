@@ -102,7 +102,7 @@ impl State {
 
     pub fn pointer(&mut self, hit: Option<Press>, enabled: bool, now: Instant, motion: bool) {
         use controls::ChildHit;
-        self.focus = None;
+        self.focus = hit.filter(|p| matches!(p, Press::New(_) | Press::View(..)));
         let region = match hit {
             Some(p @ Press::Line(_)) => p.trigger().filter(|_| enabled).map_or(ChildHit::Sibling, ChildHit::Trigger),
             Some(Press::View(..) | Press::New(_) | Press::Panel(_)) => ChildHit::Panel,
