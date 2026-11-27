@@ -60,9 +60,11 @@
 		['Alt ↑', () => m['shell.key_up']()],
 		['Ctrl Space', () => m['shell.key_full']()]
 	];
-	const WIDTHS: Record<MenuSub, string> = { views: '26rem', help: '22rem', go: '19rem' };
-
-	const toggle = (sub: MenuSub) => () => (shell.menuSub = shell.menuSub === sub ? null : sub);
+	const submenus = $derived<{ id: MenuSub; label: string; width: string }[]>([
+		{ id: 'views', label: m['shell.views_menu'](), width: '26rem' },
+		{ id: 'help', label: m['shell.help'](), width: '22rem' },
+		{ id: 'go', label: m['shell.go_to'](), width: '19rem' }
+	]);
 	const then = (close: () => void, action: () => unknown) => () => {
 		close();
 		void action();
@@ -73,14 +75,14 @@
 	<span class="line"><span class="name">{label}</span><span class="meta">{meta}</span><Icon name={shell.menuSub === sub ? 'chevron-left' : 'chevron-right'} size="1rem" strokeWidth={2} /></span>
 {/snippet}
 
-{#snippet beside(close: () => void)}
-	{#if shell.menuSub === 'views'}
+{#snippet beside(close: () => void, id: MenuSub)}
+	{#if id === 'views'}
 		<ViewsMenu onclose={close} />
-	{:else if shell.menuSub === 'help'}
+	{:else if id === 'help'}
 		<MenuItem icon="book-open" label={m['shell.guide']()} href="/guide" onclick={close} />
 		<MenuHead label={m['shell.shortcuts']()} />
 		{#each SHORTCUTS as [keys, what] (keys)}<MenuItem label={what()} kbd={keys} />{/each}
-	{:else if shell.menuSub === 'go'}
+	{:else if id === 'go'}
 		<MenuItem icon="book-open" label={reader ? m['shell.reader_this']() : m['creator.reader']()} href={reader ?? VIEWER_URL} external onclick={close} />
 		<MenuItem icon="radio" label={m['shell.deck']()} href="{VIEWER_URL}/live/deck" external onclick={close} />
 		{#if embassy}<MenuItem icon="mail" label="Embassy" href={EMBASSY_URL} external onclick={close} />{/if}
@@ -93,21 +95,21 @@
 	icon="menu"
 	width="21rem"
 	bind:open={shell.menu}
-	onclose={() => (shell.menuSub = null)}
-	beside={shell.menuSub ? beside : undefined}
-	besideWidth={shell.menuSub ? WIDTHS[shell.menuSub] : undefined}
+	bind:submenu={shell.menuSub}
+	{submenus}
+	{beside}
 	testid="menu-button"
 	besideTestid="menu-beside"
 >
-	{#snippet children(close)}
-		<MenuItem icon="layout" expanded={shell.menuSub === 'views'} onclick={toggle('views')} data-testid="menu-views">{@render line(m['shell.views_menu'](), shown, 'views')}</MenuItem>
+	{#snippet children(close, _, item)}
+		<MenuItem icon="layout" {...item('views')} data-testid="menu-views">{@render line(m['shell.views_menu'](), shown, 'views')}</MenuItem>
 		<MenuItem icon="save" label={m['shell.ws_save']()} kbd="Ctrl S" onclick={then(close, saveWorkspace)} data-testid="menu-save" />
 		<hr />
 		<MenuItem icon="search" label={m['shell.search_menu']()} kbd="Alt Space" onclick={then(close, () => shell.toggleLauncher(true))} data-testid="menu-search" />
 		<MenuItem icon="settings" label={m['shell.settings']()} onclick={then(close, () => shell.open('settings'))} data-testid="menu-settings" />
 		<MenuItem icon="book" label="{m['shell.docs']()} ↗" href="/docs" target="_blank" rel="noopener" onclick={close} data-testid="menu-docs" />
-		<MenuItem icon="help-circle" expanded={shell.menuSub === 'help'} onclick={toggle('help')} data-testid="menu-help">{@render line(m['shell.help'](), m['shell.help_lines'](), 'help')}</MenuItem>
-		<MenuItem icon="external-link" expanded={shell.menuSub === 'go'} onclick={toggle('go')} data-testid="menu-go-to">{@render line(m['shell.go_to'](), goTo, 'go')}</MenuItem>
+		<MenuItem icon="help-circle" {...item('help')} data-testid="menu-help">{@render line(m['shell.help'](), m['shell.help_lines'](), 'help')}</MenuItem>
+		<MenuItem icon="external-link" {...item('go')} data-testid="menu-go-to">{@render line(m['shell.go_to'](), goTo, 'go')}</MenuItem>
 		{#if languages.length > 1}
 			<hr />
 			<MenuItem icon="globe" data-testid="menu-text-language">

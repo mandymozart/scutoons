@@ -42,7 +42,7 @@
 {#if href && !disabled}
 	<a {href} {role} aria-current={current ? 'page' : undefined} target={external ? '_blank' : undefined} rel={external ? 'noopener' : undefined} {onclick} {...rest as HTMLAnchorAttributes} class="kit-menu-item {rest.class ?? ''}" class:current class:muted class:dim>{@render inside()}</a>
 {:else if onclick || disabled}
-	<button type="button" {role} {disabled} aria-expanded={expanded} {onclick} {...rest as HTMLButtonAttributes} class="kit-menu-item {rest.class ?? ''}" class:current class:muted class:dim>{@render inside()}</button>
+	<button type="button" {role} {disabled} aria-expanded={expanded} aria-haspopup={expanded === undefined ? undefined : 'menu'} {onclick} {...rest as HTMLButtonAttributes} class="kit-menu-item {rest.class ?? ''}" class:current class:muted class:dim>{@render inside()}</button>
 {:else}
 	<span {...rest as Record<string, unknown>} class="kit-menu-item line {rest.class ?? ''}" class:muted class:dim>{@render inside()}</span>
 {/if}
