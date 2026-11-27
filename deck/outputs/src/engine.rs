@@ -50,10 +50,9 @@ struct Flasher {
     armed: bool,
 }
 
-/// A scene switch (#264): the DMX channels the scene before left at these levels (0..1, by channel) fade into this
-/// plan's over `secs`; the ones this plan doesn't drive fade to 0. The clock starts at the first frame.
+/// The previous scene's DMX bytes fade to the new plan's over `secs`. The clock starts at the first frame.
 struct Fade {
-    from: HashMap<u16, f32>,
+    from: HashMap<u16, u8>,
     secs: f64,
     start: Option<f64>,
     /// the last 8 bit value sent per orphan channel
@@ -62,8 +61,8 @@ struct Fade {
 
 pub struct Engine {
     plan: Plan,
-    /// DMX level (0..1) last computed per channel – what a following scene fades from
-    levels: HashMap<u16, f32>,
+    /// The last byte per physical channel, regardless of the plan's target width.
+    dmx_bytes: HashMap<u16, u8>,
     fade: Option<Fade>,
     /// messages the hand-over owes (the old scene's lit flash ends) – played with the first step
     pre: Vec<Out>,
@@ -84,7 +83,7 @@ impl Engine {
         let smooth = plan.targets.iter().map(|t| Smooth::new(t.smooth)).collect();
         let sent = vec![None; plan.targets.len()];
         let flashers = plan.strobes.iter().map(|s| Flasher { strobe: Strobe::new(s.rate), off_at: None, armed: true }).collect();
-        Engine { plan, levels: HashMap::new(), fade: None, pre: Vec::new(), smooth, sent, next_frame: None, flashers, rested: false }
+        Engine { plan, dmx_bytes: HashMap::new(), fade: None, pre: Vec::new(), smooth, sent, next_frame: None, flashers, rested: false }
     }
 
     /// #264: the engine of the next scene on the same devices. The lamps keep what this one showed and move to the
@@ -92,7 +91,7 @@ impl Engine {
     /// the new plan sends its values from its first frame.
     pub fn hand_over(self, plan: Plan, secs: f64) -> Engine {
         let mut e = Engine::new(plan);
-        e.fade = Some(Fade { from: self.levels, secs, start: None, orphans: HashMap::new() });
+        e.fade = Some(Fade { from: self.dmx_bytes, secs, start: None, orphans: HashMap::new() });
         // a flash still lit ends now
         for (s, f) in self.plan.strobes.iter().zip(self.flashers.iter()) {
             if f.off_at.is_some() {
@@ -102,18 +101,17 @@ impl Engine {
         e
     }
 
-    /// the level a DMX channel shows now: the new value, mixed with where the last scene left it while a hand-over runs
-    fn faded(&mut self, ch: u16, y: f32, at: f64) -> f32 {
-        let y = match &mut self.fade {
-            Some(f) => {
-                let start = *f.start.get_or_insert(at);
-                let k = if f.secs <= 0.0 { 1.0 } else { ((at - start) / f.secs).clamp(0.0, 1.0) as f32 };
-                f.from.get(&ch).map_or(y * k, |&a| a * (1.0 - k) + y * k)
-            }
-            None => y,
+    /// Read the previous bytes at the incoming target's resolution.
+    fn faded(&mut self, ch: u16, fine: Option<u16>, y: f32, at: f64) -> f32 {
+        let Some(f) = &mut self.fade else { return y };
+        let start = *f.start.get_or_insert(at);
+        let k = if f.secs <= 0.0 { 1.0 } else { ((at - start) / f.secs).clamp(0.0, 1.0) as f32 };
+        let byte = |ch| f.from.get(&ch).copied().unwrap_or(0);
+        let from = match fine {
+            Some(fine) => f32::from(u16::from_be_bytes([byte(ch), byte(fine)])) / 65535.0,
+            None => f32::from(byte(ch)) / 255.0,
         };
-        self.levels.insert(ch, y);
-        y
+        from * (1.0 - k) + y * k
     }
 
     /// while a hand-over runs: the channels only the last scene drove go down to 0; at its end the hand-over is done
@@ -124,9 +122,9 @@ impl Engine {
         let mine = |ch: u16| self.plan.targets.iter().any(|t| t.wire.dmx_channels().any(|c| c == ch))
             || self.plan.strobes.iter().any(|s| s.flash == ch)
             || self.plan.rest.iter().any(|r| r.0 == ch);
-        let orphans: Vec<(u16, f32)> = f.from.iter().filter(|(&ch, _)| !mine(ch)).map(|(&ch, &a)| (ch, a)).collect();
+        let orphans: Vec<(u16, u8)> = f.from.iter().filter(|(&ch, _)| !mine(ch)).map(|(&ch, &a)| (ch, a)).collect();
         for (ch, a) in orphans {
-            let v = shape::to_8bit(a * (1.0 - k));
+            let v = (f32::from(a) * (1.0 - k)).round() as u8;
             if f.orphans.get(&ch) != Some(&v) {
                 f.orphans.insert(ch, v);
                 out.push(Timed { at, out: Out::Dmx { ch, value: v, now: false } });
@@ -152,11 +150,11 @@ impl Engine {
             self.rested = true;
             for &(ch, value) in &self.plan.rest {
                 out.push(Timed { at: now, out: Out::Dmx { ch, value, now: false } });
-                self.levels.insert(ch, f32::from(value) / 255.0);
+                self.dmx_bytes.insert(ch, value);
             }
             for s in &self.plan.strobes {
                 out.push(Timed { at: now, out: Out::Dmx { ch: s.flash, value: 0, now: false } });
-                self.levels.insert(s.flash, 0.0);
+                self.dmx_bytes.insert(s.flash, 0);
             }
         }
         let frame = *self.next_frame.get_or_insert(now);
@@ -229,15 +227,17 @@ impl Engine {
                         }
                         _ => y,
                     };
-                    let v = shape::to_8bit(self.faded(ch, level, at));
+                    let v = shape::to_8bit(self.faded(ch, None, level, at));
+                    self.dmx_bytes.insert(ch, v);
                     if prev != Some(u16::from(v)) {
                         out.push(Timed { at, out: Out::Dmx { ch, value: v, now: false } });
                         self.sent[k] = Some(u16::from(v));
                     }
                 }
                 Wire::Dmx { ch, fine: Some(fine) } => {
-                    let (c, f) = shape::split_16bit(self.faded(ch, y, at));
-                    self.levels.insert(fine, f32::from(f) / 255.0);
+                    let (c, f) = shape::split_16bit(self.faded(ch, Some(fine), y, at));
+                    self.dmx_bytes.insert(ch, c);
+                    self.dmx_bytes.insert(fine, f);
                     let v = u16::from(c) << 8 | u16::from(f);
                     if prev != Some(v) {
                         if prev.map(|p| (p >> 8) as u8) != Some(c) {
@@ -314,7 +314,7 @@ impl Engine {
         }
         self.sent.fill(None);
         self.rested = false;
-        self.levels.clear();
+        self.dmx_bytes.clear();
         self.fade = None;
     }
 }
