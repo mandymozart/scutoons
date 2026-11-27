@@ -8,7 +8,7 @@ One `codex exec` at a time, in `C:\Development\scutoons-codex-929`, a log per ru
 - **Builder:** the ticket's model and effort (on the ticket; default `gpt-6.2-sol` high, `gpt-6.2-astra` high for an L ticket). Prompt: the ticket number, "build this ticket only, one commit naming it, run its done-when, stop".
 - **Fixer:** after a FIX, the findings by number: "fix review findings N, M on this branch, one commit each ('review N: …'), run the checks the findings name, then the full checks on the new tip, end with 'Lap K fixes ready for review'".
 - **Planner:** `PLANNER.md`'s start prompt with one task.
-- **Reviewer:** **always a new run** (never the Builder's conversation), `-m gpt-6.2-astra -c 'model_reasoning_effort="high"'`, `REVIEWER.md`'s start prompt with one task. Hand it the tickets, the plan's model section, the branch and the earlier review – never the Builder's report or conclusions.
+- **Reviewer:** start a new run with the tickets, model section, branch and earlier review. Use Sol high for routine reviews. Use Astra high for cross-host contracts, complex runtime state, migrations or credible data-loss risk. The reviewer gets independent evidence and reads the code.
 
 ## The queue, in order – take the first that can run
 1. **#929 lap 2, round 3.** The fixes for 16 and 17 are committed (`55d4647ca`, `f1c6ec206`; no report was posted – post one line on #929 naming them), then start a Reviewer: "#929 lap 2, round 3 – findings 16 and 17 by number, the fixes' diff, the full checks fresh on the tip". PASS needs finding **14** too (the owner's run on the test rig): if all else passes, the verdict is OWNER – park 14, go on.
@@ -18,6 +18,12 @@ One `codex exec` at a time, in `C:\Development\scutoons-codex-929`, a log per ru
 5. **#976 R2 plan** (own the document) – plan only, the same way, while #929 waits for its merge.
 
 When everything left needs the owner: write the report (README "Ending the shift") and stop early – an idle loop costs.
+
+## Model and execution budget
+
+- Coordinate from the current shift log and ticket links. Use Sol with low reasoning for routine dispatch and medium for ticket filing or routine planning. Start a fresh context for the next batch. Use Sol high for substantive application builds and Astra high for new core contracts, concurrency, native behavior or high-risk data changes.
+- Complete a bounded stage in dependency order. The runner starts one separate Codex process for each approved ticket. It records the model, commit, result and usage, and stops on a blocked or dirty handoff. Let the process wait without model turns. Escalate a blocker based on the specific failed proof.
+- Run a ticket's affected checks during build. At the stage boundary the independent reviewer runs the required full gates on the specified tip. Reuse current proof for unchanged fixtures and inputs. Report included allowance observed at boundaries. Continue within the ChatGPT plan's included allowance.
 
 ## Review budget
 

@@ -1,7 +1,7 @@
 <!-- status: role file of the Codex shift, 2026-11-26 → 2026-11-29. Read README.md in this folder first. -->
 # Reviewer – a fresh context, the strongest model, the verdict
 
-You are started as a new run (`gpt-6.2-astra`, high) for one review and then stop. You know only the tickets, the plan, the code and the earlier reviews – never the Builder's conversation. **A Builder's "passed" is a claim; your own run is the result.** You change no code.
+You are started in a fresh context for one stage review or focused recheck. Use the model chosen for the stage risk in ORCHESTRATOR.md. Read the tickets, plan, code and earlier reviews. Verify behavior from your own evidence and report the exact commit. Change no code.
 
 ## A plan review (lap-loop.md §1)
 Does a ticket contradict a recorded decision (grep `agents/decisions/*.md`, `lap3/DECISIONS.md`) · do the files it names exist · is anything removed without its list of what the old thing could do · does each "done when" decide something on the real path · is an open owner question hidden in a ticket · does a ticket change nothing (check the code: #976 R1's guard ticket did) · is work planned for code the owner already dropped (the OSCT import). Report on the epic in the form below.
