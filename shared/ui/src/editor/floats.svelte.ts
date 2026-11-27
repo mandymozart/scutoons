@@ -189,11 +189,14 @@ export class Floats {
 	/** Show an entry layout until the visit ends or the member changes the stage. */
 	presentStage(stage: StageState): () => void {
 		const previous = this.stage;
+		// The entry needs the whole stage. Keep the workspace's full view for ordinary navigation.
+		this.#full = null;
 		this.stage = stage;
 		const shown = this.stage;
 		this.presentedStage = { previous, shown };
 		return () => {
 			if (this.stage === shown) this.stage = previous;
+			this.#full = FULL.get(this.workspace) ?? null;
 			this.presentedStage = undefined;
 		};
 	}
