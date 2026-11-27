@@ -6,12 +6,12 @@ orchestrator ≈ $445 list over 2026-10-29 … 11-01, `agents/costs.json`), so s
 
 ## Codex redesign shift closed, Friday 2026-11-27 (Refs #626)
 
-Use `C:/Development/scutoons-codex-929` on `feature/929-spores-lap1`. Start with the shift README and the log in `C:/Development/scutoons-codex-929-logs/`. The owner authorized included-credit Codex sessions and continued technical fix and independent review rounds. Record model and tokens. Show review evidence as it lands.
+Use `C:/Development/scutoons-codex-929` on `feature/929-spores-lap1`. Start with the shift README and the log in `C:/Development/scutoons-codex-929-logs/`. The owner authorized included-credit Codex sessions. Each stage gets one independent plan review and one build review, plus at most one focused recheck of each. Record model and tokens. Show review evidence as it lands.
 
 - #929 round 5 resolved finding 27 on `4952e058c` ([review](https://github.com/mandymozart/scutoons/issues/960#issuecomment-7211495656)). Finding 14 is the owner's remaining physical acceptance check. Main integration and closing #820–830 stay with the owner.
 - #975 software passed round 2 at `7a7bb87ac`. The old review checkout remains with the owner. The verified season entry and panel transitions are on #903.
-- #903 part 1 plan goes back to the Planner for seven technical findings from round 2, then independent plan review.
-- #976 R1 plan passed and #977–979 are filed. The R2 draft returned FIX in round 1. XR implementation waits for owner integration of #929 and a fresh branch from main.
+- #903 Stage A / #980 passed independent build review at `ef7cf008a`. #981 is built at `3b5b38cb9`. Continue approved Stage B children #982–988 in order and review the stage together. Plan findings 23–24 for 03b and Chapter Group remain open.
+- #976 R1 plan passed and #977–979 are filed. R2 plan passed round 3 at `e31ff7822`. XR implementation waits for owner integration of #929 and a fresh branch from main.
 
 ## Starting a session (in this order)
 1. Read `CLAUDE.md`, `agents/RULES.md`, `agents/HANDOVER.md`, the auto-memory index, `C:\Development\ORCHESTRATION.md`,

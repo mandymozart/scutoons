@@ -19,6 +19,10 @@ One `codex exec` at a time, in `C:\Development\scutoons-codex-929`, a log per ru
 
 When everything left needs the owner: write the report (README "Ending the shift") and stop early – an idle loop costs.
 
+## Review budget
+
+Run one independent plan review and one independent build review per stage. Batch the findings and use at most one focused recheck of each revised plan or build. Park surviving blockers on the epic and continue independent work. Run each required gate on the reported commit and keep evidence for unchanged inputs. Recheck the affected paths at the fix tip. Combine build review across a stage.
+
 ## Merging into the epic branch
 You are the only one who merges, and only into `feature/929-spores-lap1`: a ticket branch after its checks and the review's PASS; a docs branch (e.g. Claude's `wip/docs-lap3-notes-f371a3`) at a quiet point, never while a Builder runs. Run `git merge` alone, look at every conflict, then commit (memory: merge step by step). In `agents/decisions/*.md` keep both sides' lines, newest first, and add the counts up. **Never `main`.**
 
