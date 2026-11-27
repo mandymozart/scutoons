@@ -174,8 +174,7 @@ pub fn find(d: &mut DrawList, t: &Tokens, host: &mut Host, room: (f32, f32), poi
     let whole = Rect { x, y: y0, w, h };
     // the popover ground: strong enough that the band under it does not mix in, still see-through (H15)
     let round = t.size.radius * 2.0;
-    d.round_rect(x, y0, w, h, round, t.color.popover());
-    d.outline(x, y0, w, h, (round, 1.0), t.color.line);
+    let halo = controls::popover(d, t, whole, round);
     host.hits.push((whole, Hit::EventGround));
     let (ix, iw) = (x + pad, w - 2.0 * pad);
     let mut y = y0 + pad;
@@ -222,13 +221,7 @@ pub fn find(d: &mut DrawList, t: &Tokens, host: &mut Host, room: (f32, f32), poi
             y += line_h;
         }
         let r = Rect { x: x + pad * 0.5, y, w: w - pad, h: line_h };
-        if l.can && r.has(pointer.0, pointer.1) {
-            d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, t.color.hover);
-        }
-        if l.on {
-            d.disc(ix + 3.0, y + line_h * 0.5, 3.0, t.color.text);
-        }
-        let ink = if l.can { t.color.text } else { t.color.muted };
+        let ink = controls::menu_item(d, t, r, r.has(pointer.0, pointer.1), l.can, l.on);
         let ty = y + (line_h - font * 1.25) * 0.5;
         d.text(ix + pad, ty, font, &fit(d, &l.label, font, label_w - pad * 1.5), ink);
         d.sans(ix + label_w, ty + (font - small) * 0.5, small, &fit(d, &l.detail, small, iw - label_w), t.color.muted);
@@ -240,6 +233,7 @@ pub fn find(d: &mut DrawList, t: &Tokens, host: &mut Host, room: (f32, f32), poi
     if lines.len() > MOST {
         d.sans(ix, y + (line_h - small * 1.25) * 0.5, small, &format!("{} more – type to find", lines.len() - MOST), t.color.muted);
     }
+    d.restore_halo(halo);
 }
 
 #[cfg(test)]

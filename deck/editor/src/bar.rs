@@ -570,13 +570,13 @@ pub enum ListLine {
 
 /// the tab list under its button: every tab (the front one marked), then Close others and Close all; its lines' places
 pub fn tab_list(d: &mut DrawList, t: &Tokens, at: Rect, tabs: &[TabPill], front: Option<usize>, pointer: (f32, f32)) -> Vec<(Rect, ListLine)> {
-    let names: Vec<String> = tabs.iter().enumerate().map(|(i, tab)| format!("{}{}{}", if Some(i) == front { "› " } else { "  " }, tab.name, if tab.dirty { " •" } else { "" })).collect();
+    let names: Vec<String> = tabs.iter().map(|tab| format!("{}{}", tab.name, if tab.dirty { " •" } else { "" })).collect();
     let mut lines: Vec<controls::Action> = names.iter().map(|n| controls::Action { label: n, enabled: true, external: false }).collect();
     lines.push(controls::Action { label: "Close others", enabled: front.is_some() && tabs.len() > 1, external: false });
     lines.push(controls::Action { label: "Close all", enabled: !tabs.is_empty(), external: false });
     let w = t.size.rem(17.0);
     let x = (at.x + at.w - w).max(0.0);
-    let rects = controls::actions(d, t, (x, at.y + at.h + t.size.rem(0.43)), w, &lines, pointer);
+    let rects = controls::marked_actions(d, t, (x, at.y + at.h + t.size.rem(0.43)), w, &lines, pointer, front);
     let what = (0..tabs.len()).map(ListLine::Tab).chain([ListLine::CloseOthers, ListLine::CloseAll]);
     rects.into_iter().zip(what).collect()
 }

@@ -307,7 +307,8 @@ impl Tools {
         let below = m.at.y + m.at.h + gap;
         let y = if below + h <= room.1 { below } else { (m.at.y - gap - h).max(0.0) };
         let x = m.at.x.min(room.0 - w).max(0.0);
-        let rects = controls::actions(d, t, (x, y), w, &lines, pointer);
+        let selected = self.last.and_then(|s| active(m.group, &s));
+        let rects = controls::marked_actions(d, t, (x, y), w, &lines, pointer, selected);
         if let Some(r) = rects.get(m.focus) {
             d.outline(r.x, r.y, r.w, r.h, (t.size.radius, 1.5), t.color.text);
         }

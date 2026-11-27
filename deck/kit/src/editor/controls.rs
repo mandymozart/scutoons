@@ -204,17 +204,24 @@ pub fn badge(d: &mut DrawList, t: &Tokens, at: (f32, f32), text: &str, on: bool)
 /// chips that are each on or off (a filter's facts) – the kit's badge – side by side and on to the next line at
 /// `w`; their places and the height they took
 pub fn chips(d: &mut DrawList, t: &Tokens, (x, y, w): (f32, f32, f32), names: &[&str], on: &[bool]) -> (Vec<Rect>, f32) {
+    let (places, used) = chip_places(d, t, (x, y, w), names);
+    for (i, (name, r)) in names.iter().zip(&places).enumerate() {
+        let state = if on.get(i).copied().unwrap_or(false) { "on" } else { "rest" };
+        paint_chip(d, t, *r, (t.size.label, t.size.pad * 1.25), name, state);
+    }
+    (places, used)
+}
+
+fn chip_places(d: &DrawList, t: &Tokens, (x, y, w): (f32, f32, f32), names: &[&str]) -> (Vec<Rect>, f32) {
     let (h, gap) = (badge_height(t), t.size.pad * 0.5);
     let (mut cx, mut cy) = (x, y);
     let mut out = Vec::with_capacity(names.len());
-    for (i, name) in names.iter().enumerate() {
+    for name in names {
         let cw = badge_width(d, t, name);
         if cx > x && cx + cw > x + w {
             cx = x;
             cy += h + gap;
         }
-        let lit = on.get(i).copied().unwrap_or(false);
-        badge(d, t, (cx, cy), name, lit);
         out.push(Rect { x: cx, y: cy, w: cw, h });
         cx += cw + gap;
     }
@@ -315,23 +322,54 @@ impl<T: Copy + Eq> TimedChild<T> {
 
 /// A small menu under `at`: a tree row per line, a tick before a ticked one; its lines' places.
 pub fn menu(d: &mut DrawList, t: &Tokens, at: (f32, f32), w: f32, lines: &[&str], ticked: &[bool], pointer: (f32, f32)) -> Vec<Rect> {
+    let lines = lines.iter().enumerate().map(|(i, &line)| (line, ticked.get(i).copied().unwrap_or(false)));
+    choice_menu(d, t, at, w, lines, pointer)
+}
+
+pub fn choice_menu_height(t: &Tokens, len: usize) -> f32 {
+    t.size.tree_row * len as f32 + 4.0
+}
+
+/// A compact menu of choices. Every row keeps its place in the caller's order.
+pub fn choice_menu<'a>(d: &mut DrawList, t: &Tokens, at: (f32, f32), w: f32, lines: impl ExactSizeIterator<Item = (&'a str, bool)>, pointer: (f32, f32)) -> Vec<Rect> {
     let (h, px) = (t.size.tree_row, t.size.font);
-    let halo = popover(d, t, Rect { x: at.0, y: at.1, w, h: h * lines.len() as f32 + 4.0 }, t.size.radius);
+    let halo = popover(d, t, Rect { x: at.0, y: at.1, w, h: choice_menu_height(t, lines.len()) }, t.size.radius);
     let mut out = Vec::with_capacity(lines.len());
-    for (i, line) in lines.iter().enumerate() {
+    let inset = t.size.rem(1.14);
+    for (i, (line, selected)) in lines.enumerate() {
         let r = Rect { x: at.0 + 2.0, y: at.1 + 2.0 + i as f32 * h, w: w - 4.0, h };
-        if r.has(pointer.0, pointer.1) {
-            d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, t.color.hover);
-        }
-        if ticked.get(i).copied().unwrap_or(false) {
-            d.disc(r.x + 8.0, r.y + h * 0.5, 3.0, t.kit("menu_item", "on").mark.unwrap_or(t.color.text));
-        }
-        let line = fit_sans(d, px, line, w - 24.0);
-        d.sans(r.x + 16.0, r.y + (h - px * 1.25) * 0.5, px, &line, t.color.text);
+        let ink = menu_item(d, t, r, r.has(pointer.0, pointer.1), true, selected);
+        let line = fit_sans(d, px, line, r.w - inset - t.size.rem(0.29));
+        d.sans(r.x + inset, r.y + (h - px * 1.25) * 0.5, px, &line, ink);
         out.push(r);
     }
     d.restore_halo(halo);
     out
+}
+
+/// The kit treatment for a menu item whose content and hit rectangle are laid out by its caller.
+pub fn menu_item(d: &mut DrawList, t: &Tokens, r: Rect, hovered: bool, enabled: bool, selected: bool) -> [f32; 4] {
+    if enabled && hovered {
+        let hover = t.kit("menu_item", "hover").ground.unwrap_or(t.color.hover);
+        d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, hover);
+    }
+    if selected {
+        let mark = t.kit("menu_item", "on").mark.unwrap_or(t.color.text);
+        d.disc(r.x + t.size.rem(0.57), r.y + r.h * 0.5, t.size.rem(0.21), mark);
+    }
+    let (state, fallback) = if enabled { ("rest", t.color.text) } else { ("disabled", t.color.muted) };
+    t.kit("menu_item", state).text.unwrap_or(fallback)
+}
+
+/// Inline choices in an existing popover, in the same places as its chips.
+pub fn choice_chips(d: &mut DrawList, t: &Tokens, at: (f32, f32, f32), names: &[&str], selected: usize) -> Vec<Rect> {
+    let (places, _) = chip_places(d, t, at, names);
+    let px = t.size.label;
+    for (i, (name, r)) in names.iter().zip(&places).enumerate() {
+        let ink = menu_item(d, t, *r, false, true, selected == i);
+        d.sans(r.x + t.size.pad * 1.75, r.y + (r.h - px * 1.25) * 0.5, px, name, ink);
+    }
+    places
 }
 
 /// a menu's or a popover's ground (the kit's `menu`: the surface see-through, its line) with the ink ring on what is
@@ -357,18 +395,21 @@ pub struct Action<'a> {
 
 /// a menu of actions under `at`: one that cannot be done now is muted and takes no hover; its lines' places
 pub fn actions(d: &mut DrawList, t: &Tokens, at: (f32, f32), w: f32, lines: &[Action], pointer: (f32, f32)) -> Vec<Rect> {
+    marked_actions(d, t, at, w, lines, pointer, None)
+}
+
+/// An action menu with the current choice marked independently of pointer and keyboard focus.
+pub fn marked_actions(d: &mut DrawList, t: &Tokens, at: (f32, f32), w: f32, lines: &[Action], pointer: (f32, f32), selected: Option<usize>) -> Vec<Rect> {
     let (h, px, pad) = (t.size.row, t.size.font, t.size.pad);
     let whole = h * lines.len() as f32 + pad;
     let halo = popover(d, t, Rect { x: at.0, y: at.1, w, h: whole }, t.size.radius * 2.0);
     let mut out = Vec::with_capacity(lines.len());
     for (i, line) in lines.iter().enumerate() {
         let r = Rect { x: at.0 + pad * 0.5, y: at.1 + pad * 0.5 + i as f32 * h, w: w - pad, h };
-        if line.enabled && r.has(pointer.0, pointer.1) {
-            d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, t.color.hover);
-        }
-        let ink = if line.enabled { t.color.text } else { t.color.muted };
+        let ink = menu_item(d, t, r, r.has(pointer.0, pointer.1), line.enabled, selected == Some(i));
+        let inset = if selected.is_some() { t.size.rem(1.14) } else { pad };
         let label = fit_sans(d, px, line.label, r.w - 3.0 * pad - px);
-        d.sans(r.x + pad, r.y + (h - px * 1.25) * 0.5, px, &label, ink);
+        d.sans(r.x + inset, r.y + (h - px * 1.25) * 0.5, px, &label, ink);
         if line.external {
             let s = px * 0.8;
             arrow_out(d, (r.x + r.w - pad - s, r.y + (h - s) * 0.5), s, ink);
@@ -910,6 +951,18 @@ mod tests {
         assert_eq!(cells.len(), 3);
         assert!((cells[2].y - cells[1].y - t.size.tree_row).abs() < 1e-3);
         assert!(cells[0].has(20.0, 110.0));
+    }
+
+    #[test]
+    fn a_compact_menu_fits_its_choice_at_the_largest_ui_size() {
+        use crate::base::tokens::{Theme, BASE_RANGE};
+
+        let t = Tokens::new(Theme::Night, BASE_RANGE.1);
+        let mut d = list();
+        let cells = choice_menu(&mut d, &t, (0.0, 0.0), 180.0, [("A long role name", true)].into_iter(), (0.0, 0.0));
+        let texts = d.texts();
+        assert!(texts[0].ends_with('…'));
+        assert!(t.size.rem(1.14) + d.sans_width(t.size.font, texts[0]) < cells[0].w);
     }
 
     #[test]

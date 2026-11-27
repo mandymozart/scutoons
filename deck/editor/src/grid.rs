@@ -198,7 +198,7 @@ impl GridSnap {
         self.fields.extend(segs.into_iter().map(|(r, u)| (r, Field::Unit(u))));
         y += row;
         label(ui, y, "Snap");
-        let (rects, _) = controls::chips(ui, t, (lx, y + 3.0, iw * 0.58), &["off", "on"], &[!s.snap, s.snap]);
+        let rects = controls::choice_chips(ui, t, (lx, y + 3.0, iw * 0.58), &["off", "on"], usize::from(s.snap));
         self.fields.extend(rects.into_iter().enumerate().filter(|(i, _)| (*i == 1) != s.snap).map(|(_, r)| (r, Field::Snap)));
         y += row;
         label(ui, y, "Snap to");
