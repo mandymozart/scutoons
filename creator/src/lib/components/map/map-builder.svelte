@@ -32,8 +32,8 @@
 		type WorldMap
 	} from '@scutoons/content';
 	import { MapViewport } from '@scutoons/reader';
-	import { Divider, Icon, clickOutside, confirmDialog, liveRegion, panelWidth, region, choiceDialog } from '@scutoons/ui';
-	import { IconButton, MenuItem, MenuPanel, Pill, Toggle } from '@scutoons/ui/editor';
+	import { Divider, Icon, confirmDialog, liveRegion, panelWidth, region, choiceDialog } from '@scutoons/ui';
+	import { IconButton, Menu, MenuItem, Pill, Toggle } from '@scutoons/ui/editor';
 	import { confirmDelete } from '$lib/editor/ask.ts';
 	import { loadPlaceUnlocks } from '$lib/editor/toon-facts.ts';
 	import { isKnownMissing } from '$lib/editor/characters.ts';
@@ -109,7 +109,6 @@
 		const src = characterImage(star, {}, 'avatar', { isMissing: isKnownMissing });
 		return { src: src ? asset(src) : '', color: star.color ?? 'transparent' };
 	}
-	let toonMenu = $state(false);
 
 	// ── the toon's start view (owner 2026-10-01): set here per toon, stored in the toon entry `toon:<toon>` (`map: { center,
 	//    zoom }`, language-neutral); the entry is saved / published with the map once set here ─────────────────────────
@@ -694,25 +693,25 @@
 {/snippet}
 
 {#snippet toonChip()}
-	<!-- UI-CONCEPTS E.10 (owner 2026-10-11; desktop too since then): the toon filter at the end of the crumbs – a chip with the
-	     toon's mini avatar (its star), a tap lists the toons -->
-	<span class="toon-chip" {@attach clickOutside(() => (toonMenu = false))}>
-		<button type="button" class="chip-button" aria-haspopup="listbox" aria-expanded={toonMenu} aria-label="{m['creator.map_toon_filter']()}: {toonFilter ? nav.toonName(toonFilter) : m['creator.map_all_toons']()}" title={toonFilter ? nav.toonName(toonFilter) : m['creator.map_all_toons']()} onclick={() => (toonMenu = !toonMenu)} data-testid="toon-filter">
-			<!-- the pill: the avatar only (owner 2026-10-11); the name is in the list and the label -->
-			{@render avatar(toonFilter)}<Icon name="chevron-down" size="1rem" />
-		</button>
-		{#if toonMenu}
-			<div class="toon-menu">
-				<MenuPanel width="12rem" role="listbox" aria-label={m['creator.map_toon_filter']()}>
-					{#each [{ id: '', name: m['creator.map_all_toons']() }, ...toons] as t (t.id)}
-						<MenuItem role="option" aria-selected={toonFilter === t.id} on={toonFilter === t.id} onclick={() => ((toonFilter = t.id), (toonMenu = false))} data-testid="toon-{t.id || 'all'}">
-							{@render avatar(t.id)}<span>{t.name}</span>
-						</MenuItem>
-					{/each}
-				</MenuPanel>
-			</div>
-		{/if}
-	</span>
+	<Menu label={m['creator.map_toon_filter']()} role="listbox" width="12rem" align="start">
+		{#snippet trigger(open, toggle)}
+			{@const name = toonFilter ? nav.toonName(toonFilter) : m['creator.map_all_toons']()}
+			<button type="button" class="chip-button" aria-haspopup="listbox" aria-expanded={open} aria-label="{m['creator.map_toon_filter']()}: {name}" title={name} onclick={toggle} data-testid="toon-filter">
+				{@render avatar(toonFilter)}<Icon name="chevron-down" size="1rem" />
+			</button>
+		{/snippet}
+		{#snippet children(close, focusTrigger)}
+			{#each [{ id: '', name: m['creator.map_all_toons']() }, ...toons] as t (t.id)}
+				<MenuItem role="option" aria-selected={toonFilter === t.id} on={toonFilter === t.id} data-testid="toon-{t.id || 'all'}" onclick={() => {
+					toonFilter = t.id;
+					close();
+					focusTrigger();
+				}}>
+					{@render avatar(t.id)}<span>{t.name}</span>
+				</MenuItem>
+			{/each}
+		{/snippet}
+	</Menu>
 {/snippet}
 
 <svelte:window onkeydown={onKeydown} />
@@ -901,11 +900,6 @@
 		display: contents;
 	}
 
-	/* the toon filter in the crumb row (a single thing = round, DESIGN.md "Round vs square") */
-	.toon-chip {
-		position: relative;
-		display: inline-flex;
-	}
 	.chip-button {
 		all: unset;
 		box-sizing: border-box;
@@ -919,6 +913,10 @@
 		background: var(--tool-control);
 		color: var(--tool-text);
 		cursor: pointer;
+	}
+	.chip-button:focus-visible {
+		outline: var(--border-width-focus) solid currentColor;
+		outline-offset: var(--focus-offset);
 	}
 	.mini {
 		flex: none;
@@ -935,13 +933,6 @@
 		height: 100%;
 		object-fit: cover;
 	}
-	.toon-menu {
-		position: absolute;
-		z-index: 50;
-		top: calc(100% + 0.3rem);
-		right: 0;
-	}
-
 	/* the sidebar (rendered into the shell's left column) */
 	.map-nav .head {
 		margin: 0;

@@ -6,6 +6,8 @@
 	import MenuPanel from './menu-panel.svelte';
 	let {
 		label,
+		role = 'menu',
+		trigger,
 		anchor,
 		origin,
 		icon = 'menu',
@@ -25,6 +27,8 @@
 		children
 	}: {
 		label: string;
+		role?: 'menu' | 'listbox';
+		trigger?: Snippet<[open: boolean, toggle: (event: MouseEvent) => void]>;
 		anchor?: HTMLElement | { x: number; y: number };
 		origin?: HTMLElement;
 		icon?: string;
@@ -156,9 +160,13 @@
 	async function toggle(event: MouseEvent) {
 		if (open) return close();
 		open = true;
-		if (!submenus || event.detail !== 0) return;
+		if ((!submenus && role !== 'listbox') || event.detail !== 0) return;
 		await tick();
-		if (open) firstAction(host.querySelector('.drop > [role="menu"]'));
+		if (!open) return;
+		const panel = host.querySelector(`.drop > [role="${role}"]`);
+		const selected = role === 'listbox' ? panel?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]') : null;
+		if (selected) selected.focus({ preventScroll: true });
+		else firstAction(panel);
 	}
 	function childKeys(event: KeyboardEvent) {
 		if (event.key !== 'ArrowLeft') return;
@@ -203,11 +211,15 @@
 <svelte:window onblur={() => (anchor || submenus) && close()} />
 <div bind:this={host} class="kit-menu" {@attach clickOutside(dismiss)}>
 	{#if !anchor}
-		<IconButton {label} {icon} title={about ?? label} {dot} aria-expanded={open} aria-haspopup="menu" onclick={toggle} data-testid={testid} />
+		{#if trigger}
+			{@render trigger(open, toggle)}
+		{:else}
+			<IconButton {label} {icon} title={about ?? label} {dot} aria-expanded={open} aria-haspopup={role} onclick={toggle} data-testid={testid} />
+		{/if}
 	{/if}
 	{#if open || submenus}
 		<div class="drop {align} {side}" class:external={!!anchor} class:timed={!!submenus} hidden={!open} inert={!open} popover={anchor ? 'manual' : undefined} {@attach place}>
-			<MenuPanel {width} aria-label={label} data-testid={menuTestid ?? (testid ? `${testid}-menu` : undefined)} onpointerover={submenus ? overSibling : undefined}>
+			<MenuPanel {width} {role} aria-label={label} data-testid={menuTestid ?? (testid ? `${testid}-menu` : undefined)} onpointerover={submenus ? overSibling : undefined}>
 				{@render children(close, focusTrigger, submenuItem)}
 			</MenuPanel>
 			{#if submenus && beside}
