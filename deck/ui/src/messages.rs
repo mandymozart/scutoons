@@ -190,7 +190,16 @@ impl Message {
 /// whether `scope` lies at or under `prefix` (whole segments: `chapter/2` is not under `chapter/20`); an empty prefix is everything
 pub fn in_scope(scope: &str, prefix: &str) -> bool {
     let prefix = prefix.trim_end_matches('/');
-    prefix.is_empty() || scope.strip_prefix(prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    let under = |path: &str, parent: &str| path.strip_prefix(parent).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    if prefix.is_empty() || under(scope, prefix) {
+        return true;
+    }
+    // A chapter belongs to its toon. An event posted before its season was known
+    // keeps its chapter identity when the Item or Chapter filter gains a season.
+    let Some((toon, place)) = prefix.strip_prefix("toon/").and_then(|p| p.split_once("/season/")) else { return false };
+    let Some((_, chapter)) = place.split_once('/') else { return false };
+    let Some((event_toon, event_chapter)) = scope.strip_prefix("toon/").and_then(|p| p.split_once('/')) else { return false };
+    event_toon == toon && chapter.starts_with("chapter/") && under(event_chapter, chapter)
 }
 
 /// the deck editor's level pills
@@ -620,6 +629,11 @@ mod tests {
 
     #[test]
     fn a_scope_is_a_prefix_of_whole_segments() {
+        assert!(in_scope("toon/a/chapter/2", "toon/a/season/1/chapter/2"));
+        assert!(!in_scope("toon/b/chapter/2", "toon/a/season/1/chapter/2"));
+        assert!(!in_scope("toon/a/chapter/20", "toon/a/season/1/chapter/2"));
+        assert!(!in_scope("toon/a/chapter/2", "toon/a/season/1"));
+        assert!(!in_scope("toon/a/season/2/chapter/2", "toon/a/season/1/chapter/2"));
         assert!(in_scope("toon/a/season/1/chapter/2/groups/1", "toon/a/season/1/chapter/2"));
         assert!(in_scope("toon/a/season/1/chapter/2", "toon/a/season/1/chapter/2/"));
         assert!(!in_scope("toon/a/season/1/chapter/20", "toon/a/season/1/chapter/2"));

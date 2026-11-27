@@ -5,7 +5,8 @@
 	import { liveRegion, region } from '@scutoons/ui';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { usePageNav } from '$lib/nav.svelte.ts';
+	import { getCreatorNav, usePageNav } from '$lib/nav.svelte.ts';
+	import { scopeOf } from '$lib/shell/address.ts';
 	import { usePageDoc, useTabs } from '$lib/shell/shell.svelte.ts';
 	import { fileLabel } from '$lib/labels.ts';
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
@@ -307,6 +308,7 @@
 	});
 	// the Spores tab (#763): this chapter's story as a weave, offered while the chapter is open
 	const sporesAddress = $derived(`chapter:${toon}/${chapterNumber}`);
+	const nav = getCreatorNav();
 	let resolvedStorySeason = $state<{ toon: string; chapter: number; season?: number; nextChapter?: number }>();
 	$effect(() => {
 		const current = { toon, chapter: chapterNumber };
@@ -319,6 +321,7 @@
 				level: 'warn',
 				kind: 'technical',
 				source: 'Spores',
+				scope: scopeOf(chapter.entity, (t, c) => nav.chapterSeason(t, c)) ?? '',
 				text: m['creator.spores_season_lookup_failed']({
 					toon: current.toon,
 					chapter: current.chapter,
