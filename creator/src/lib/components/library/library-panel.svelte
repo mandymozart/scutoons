@@ -39,10 +39,17 @@
 	let menu = $state.raw<FileMenuRequest | null>(null);
 	const menuAddress = $derived(menu?.address);
 
+	function menuOriginReachable(origin: HTMLElement) {
+		const { left, top, width, height } = origin.getBoundingClientRect();
+		return origin.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+	}
+
 	function openMenu(invocation: FileMenuInvocation) {
 		menu = null;
-		if (!library.familyAt(invocation.address)) return;
-		if (!library.chosen.includes(invocation.address)) library.click(invocation.address);
+		const { address: invokedAddress, origin } = invocation;
+		if (!library.familyAt(invokedAddress)) return;
+		const alreadyInspecting = library.details && library.chosen.length === 1 && library.chosen[0] === invokedAddress;
+		if (!library.chosen.includes(invokedAddress)) library.click(invokedAddress);
 		const targets: FileMenuRequest['targets'] = [];
 		for (const address of library.chosen) {
 			if (!FILE_KINDS.some((kind) => address.startsWith(kind + ':'))) continue;
@@ -50,8 +57,8 @@
 			if (!family) return;
 			targets.push({ address, key: family.key });
 		}
-		// The sticky drawer can cover the menu's focus return target.
-		library.details = false;
+		// The sticky drawer can cover the control Escape returns focus to.
+		if (!alreadyInspecting || !menuOriginReachable(origin)) library.details = false;
 		menu = { ...invocation, targets };
 	}
 
