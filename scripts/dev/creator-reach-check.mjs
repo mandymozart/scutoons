@@ -4,6 +4,7 @@
 //   - A always jumps to C, leaving B and the event after the jump unreachable. An unset variable test is
 //     "never true", and a divert with no way out is an "endless loop".
 //   - the Spores widget shows the unreachable card diagnostic and its group editor action opens the group
+//   - a failed Spores season lookup appears in the Creator Log and the chapter still navigates
 //
 //   node scripts/dev/creator-reach-check.mjs        (creator :10000, API :9000, MariaDB container)
 //   For an isolated run, seed sandbox chapter 8 with server/tests/fixtures/creator-reach.sql and sign in as
@@ -30,6 +31,8 @@ for (const url of [API, CREATOR]) {
 }
 const { token } = JSON.parse(readFileSync(process.env.REACH_SESSION_FILE ?? resolve(ROOT, 'logs/dev/test-user.json'), 'utf8'));
 const KEY = 'chapter:sandbox:8';
+const flowIndexUrl = `${API}/creator/flow-index`;
+const failedLookup = 'Reach fixture: flow index unavailable';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const t = (de, en = de) => ({ de, en });
@@ -80,12 +83,36 @@ let chrome, ws;
 let seq = 0;
 const pending = new Map();
 const errors = [];
+let flowIndexLoaded = false;
+let failedLookups = 0;
 const onMessage = (e) => {
 	const m = JSON.parse(e.data);
 	if (m.id && pending.has(m.id)) return pending.get(m.id)(m), pending.delete(m.id);
 	if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+	if (m.method === 'Network.responseReceived' && m.params.response.url === flowIndexUrl && m.params.response.status === 200) {
+		flowIndexLoaded = true;
+	}
+	if (m.method === 'Fetch.requestPaused') void failFlowIndex(m.params);
 };
 const send = (method, params = {}) => new Promise((r) => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+async function failFlowIndex({ requestId, request }) {
+	if (request.method !== 'GET') {
+		await send('Fetch.continueRequest', { requestId });
+		return;
+	}
+	const response = await send('Fetch.fulfillRequest', {
+		requestId,
+		responseCode: 503,
+		responseHeaders: [
+			{ name: 'Access-Control-Allow-Origin', value: new URL(CREATOR).origin },
+			{ name: 'Access-Control-Allow-Credentials', value: 'true' },
+			{ name: 'Content-Type', value: 'application/json' },
+			{ name: 'Cache-Control', value: 'no-store' }
+		],
+		body: Buffer.from(JSON.stringify({ error: 'flow_index_unavailable', message: failedLookup })).toString('base64')
+	});
+	if (!response.error) failedLookups++;
+}
 async function js(expression) {
 	const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
 	if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description);
@@ -120,6 +147,7 @@ try {
 	ws.addEventListener('message', onMessage);
 	await send('Runtime.enable');
 	await send('Page.enable');
+	await send('Network.enable');
 	await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1100, deviceScaleFactor: 1, mobile: false });
 	await send('Page.addScriptToEvaluateOnNewDocument', {
 		source: `if (location.origin === ${JSON.stringify(new URL(CREATOR).origin)}) localStorage.setItem('scutoons_session', ${JSON.stringify(token)});`
@@ -180,6 +208,23 @@ try {
 	}
 	const opened = canvas && startsAtA && await until(editing('reach-c', 2), 5000);
 	check(opened, 'Spores: group C’s editor action opens its group editor', await js('location.pathname + location.search'));
+	check(flowIndexLoaded, 'the real flow index responds successfully');
+
+	await send('Fetch.enable', { patterns: [{ urlPattern: flowIndexUrl }] });
+	await send('Page.navigate', { url: `${CREATOR}${chapter}?group=reach-a` });
+	check(await until(editing('reach-a', 0), 20000), 'the chapter editor opens after the season request fails');
+	await js(`${q('status-message')}.click(), true`);
+	const technical = await until(`!!${q('log-type-technical')}`, 5000);
+	if (technical) await js(`${q('log-type-technical')}.click(), true`);
+	const technicalWarnings = `[...document.querySelectorAll('[data-testid="log-event"].warn')].filter(
+		(row) => row.textContent.includes(${JSON.stringify(failedLookup)}))`;
+	const warning = await until(`${technicalWarnings}[0]?.textContent?.trim()`, 5000);
+	check(failedLookups > 0, 'return HTTP 503 for the flow-index request');
+	check(technical && warning?.includes('Spores') && warning.includes('sandbox') && /(?:chapter|kapitel) 8/i.test(warning),
+		'the Creator Log shows the season lookup warning with the chapter and the API error',
+		warning ?? await js(`${q('log-panel')}?.innerText + '\\n' + ${q('status-message')}?.innerText`));
+	await js(`${q('group-2')}.click(), true`);
+	check(await until(editing('reach-c', 2), 5000), 'the chapter editor still navigates to group C after the failure');
 	check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
 } catch (error) {
 	check(false, 'the run', String(error?.stack ?? error));

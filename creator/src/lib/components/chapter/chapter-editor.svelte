@@ -313,7 +313,19 @@
 		let active = true;
 		void findStorySeason(current.toon, current.chapter).then((entry) => {
 			if (active) resolvedStorySeason = { ...current, ...entry };
-		}).catch((error) => console.warn('Spores chapter season:', error));
+		}).catch((error) => {
+			if (!active) return;
+			log.post({
+				level: 'warn',
+				kind: 'technical',
+				source: 'Spores',
+				text: m['creator.spores_season_lookup_failed']({
+					toon: current.toon,
+					chapter: current.chapter,
+					reason: error instanceof Error ? error.message : String(error)
+				})
+			});
+		});
 		return () => { active = false; };
 	});
 	$effect(() => {
