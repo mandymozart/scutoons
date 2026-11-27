@@ -28,7 +28,7 @@ You are the only one who merges, and only into `feature/929-spores-lap1`: a tick
 - after a PASS: "Lap K passed review, round k, by <model> – <commit>", the notes that stay open.
 
 ## Park, never guess (lap-loop.md "What only the owner decides")
-A product or design choice the plan left open · removing what a user sees · a merge into main, a push, a deploy · the test rig · closing #820–#830 (he thought aloud "we maybe can just dump 820–830" – ask) · spending past the shift. Parked = a comment on the epic starting **"Owner:"** with the options and a recommendation; the loop goes on with what does not need it.
+A product or design choice the plan left open · removing what a user sees · a merge into main, a push, a deploy · the test rig · closing #820–#830 (the owner: "Leave them open") · spending past the shift. Parked = a comment on the epic starting **"Owner:"** with the options and a recommendation; the loop goes on with what does not need it.
 
 ## Resources (ORCHESTRATION.md §2)
 Two local sessions at a time across all projects – you and one run. Check free RAM before each run (start nothing below 8 GB). After a run that started a server or browser: check the listening ports, stop what it left. Keep a night log in `C:\Development\scutoons-codex-929-logs\shift-log.md`: queue, every run (model, effort, tokens from its log, result), every merge, every parked point – it carries the shift across a restart.
