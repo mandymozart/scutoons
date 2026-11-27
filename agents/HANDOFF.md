@@ -6,12 +6,12 @@ orchestrator ≈ $445 list over 2026-10-29 … 11-01, `agents/costs.json`), so s
 
 ## Codex redesign shift closed, Friday 2026-11-27 (Refs #626)
 
-The local integration branch is `feature/929-spores-lap1` in `C:/Development/scutoons-codex-929`. Read `agents/research/redesign/lap3/shift/README.md` and its State section before another run. The two drivers, serial worker usage, issue links and isolated proofs are in `C:/Development/scutoons-codex-929-logs/`. The shift stopped early with about $79 of the $80 standard-list limit consumed. Check the aggregate with `shift_usage.py` before any resumed work. Another worker needs funding adequate for a complete round and a report.
+Use `C:/Development/scutoons-codex-929` on `feature/929-spores-lap1`. Start with the shift README and the log in `C:/Development/scutoons-codex-929-logs/`. The owner authorized included-credit Codex sessions and continued technical fix and independent review rounds. Record model and tokens. Show review evidence as it lands.
 
-- #929 lap 1 passed round 2. Lap 2 is built and still open. Round 4 independently verified 23–26 and found 27 at `af49b9989` ([#960 review](https://github.com/mandymozart/scutoons/issues/960#issuecomment-7205610943)). Finding 27 and round 5 need the owner's approval on #929. Finding 14 needs the owner's physical rig. Main integration and closure of #820–830 remain with the owner.
-- #975 round 2 passed the six software fixes at `7a7bb87ac` ([review](https://github.com/mandymozart/scutoons/issues/975#issuecomment-7209626288)). Fresh check, Deck CI and isolated EN/DE Creator proofs passed. The approved three-pane season entry is verified. Concrete transitions are on [#903](https://github.com/mandymozart/scutoons/issues/903#issuecomment-7203594422). Leave #975 open and preserve the old checkout until the owner decides its removal.
-- #976 R1 plan passed round 2; #977–979 already exist. The [R2 plan draft](https://github.com/mandymozart/scutoons/issues/976#issuecomment-7209703042) at `7e558366d` awaits independent review and has no implementation. XR code is gated on #929 main integration and a fresh XR branch.
-- Resume owner-authorized #929 work first. Next plan/review lap 3 part 1's decided screens and independently review the R2 draft before filing tickets. P2b/T3/P2, V3, P1b, C1b, S1 and the deck design review remain parked. Shift closeout and exact branch tip are on #929 and #626.
+- #929 round 5 resolved finding 27 on `4952e058c` ([review](https://github.com/mandymozart/scutoons/issues/960#issuecomment-7211495656)). Finding 14 is the owner's remaining physical acceptance check. Main integration and closing #820–830 stay with the owner.
+- #975 software passed round 2 at `7a7bb87ac`. The old review checkout remains with the owner. The verified season entry and panel transitions are on #903.
+- #903 part 1 plan goes back to the Planner for seven technical findings from round 2, then independent plan review.
+- #976 R1 plan passed and #977–979 are filed. The R2 draft returned FIX in round 1. XR implementation waits for owner integration of #929 and a fresh branch from main.
 
 ## Starting a session (in this order)
 1. Read `CLAUDE.md`, `agents/RULES.md`, `agents/HANDOVER.md`, the auto-memory index, `C:\Development\ORCHESTRATION.md`,
