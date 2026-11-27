@@ -40,26 +40,28 @@
 		menuTestid?: string;
 		besideTestid?: string;
 		open?: boolean;
-		onclose?: () => void;
+		onclose?: (event?: Event) => void;
 		children: Snippet<[close: () => void]>;
 	} = $props();
 
 	let host: HTMLDivElement;
 
-	const close = () => {
+	const close = (event?: Event) => {
 		if (!open) return;
 		open = false;
-		onclose?.();
+		onclose?.(event);
 	};
 
 	function dismiss(event: Event) {
 		if (!open) return;
+		let target: HTMLElement | null = null;
 		if (event instanceof KeyboardEvent) {
 			event.preventDefault();
 			event.stopPropagation();
-			(origin ?? host.querySelector('button'))?.focus({ preventScroll: true });
+			target = origin ?? host.querySelector('button');
 		}
-		close();
+		close(event);
+		if (target?.isConnected) target.focus({ preventScroll: true });
 	}
 
 	function place(node: HTMLElement) {

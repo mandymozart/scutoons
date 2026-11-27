@@ -22,7 +22,7 @@
 
 	let { request, onclose, onreplace }: {
 		request: FileMenuRequest;
-		onclose: () => void;
+		onclose: (event?: Event) => void;
 		onreplace: (family: AssetFamily) => void;
 	} = $props();
 

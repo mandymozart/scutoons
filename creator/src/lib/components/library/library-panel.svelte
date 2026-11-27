@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { flushSync, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { FILE_KINDS, FILE_ORIGINS, type LibraryEntry } from '@scutoons/api';
 	import { CloseButton } from '@scutoons/ui';
@@ -39,14 +39,25 @@
 	let menu = $state.raw<FileMenuRequest | null>(null);
 	const menuAddress = $derived(menu?.address);
 
-	function menuOriginReachable(origin: HTMLElement) {
+	function closeMenu(event?: Event) {
+		const request = menu;
+		menu = null;
+		if (!event || !request || !library.details || library.chosen.length !== 1 || library.chosen[0] !== request.address) return;
+
+		// Remove the popover before hit-testing the current layout for the return to the origin.
+		flushSync();
+		const origin = request.origin;
+		if (!origin.isConnected || !root?.contains(origin)) return;
 		const { left, top, width, height } = origin.getBoundingClientRect();
-		return origin.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+		const drawer = document.elementFromPoint(left + width / 2, top + height / 2)?.closest('.details.drawer');
+		if (drawer && root.contains(drawer) && !(event instanceof PointerEvent && drawer.contains(event.target as Node))) {
+			flushSync(() => (library.details = false));
+		}
 	}
 
 	function openMenu(invocation: FileMenuInvocation) {
 		menu = null;
-		const { address: invokedAddress, origin } = invocation;
+		const { address: invokedAddress } = invocation;
 		if (!library.familyAt(invokedAddress)) return;
 		const alreadyInspecting = library.details && library.chosen.length === 1 && library.chosen[0] === invokedAddress;
 		if (!library.chosen.includes(invokedAddress)) library.click(invokedAddress);
@@ -57,8 +68,7 @@
 			if (!family) return;
 			targets.push({ address, key: family.key });
 		}
-		// The sticky drawer can cover the control Escape returns focus to.
-		if (!alreadyInspecting || !menuOriginReachable(origin)) library.details = false;
+		if (!alreadyInspecting) library.details = false;
 		menu = { ...invocation, targets };
 	}
 
@@ -152,6 +162,7 @@
 	bind:this={root}
 	class="library"
 	class:dropping
+	class:menu-open={!!menu}
 	data-testid="library"
 	role="region"
 	aria-label={m['library.title']()}
@@ -223,7 +234,7 @@
 
 {#if menu}
 	{#key menu}
-		<LibraryMenu request={menu} onclose={() => (menu = null)} onreplace={(f) => ((replacing = f), replaceInput?.click())} />
+		<LibraryMenu request={menu} onclose={closeMenu} onreplace={(f) => ((replacing = f), replaceInput?.click())} />
 	{/key}
 {/if}
 
@@ -237,6 +248,10 @@
 	}
 	.side {
 		display: none;
+	}
+	/* Keep the rows and Find available for an outside press while the file menu is open. */
+	.menu-open :global(.details.drawer) {
+		position: relative;
 	}
 	@container library (min-width: 52rem) {
 		.side {
