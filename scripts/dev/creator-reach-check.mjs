@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// The creator's reachability labels (owner 2026-10-06, @scutoons/content
-// reach.ts, agents/DATA.md "Linked groups") in headless Chrome as the local test user: a test chain is saved as a DRAFT
-// of sandbox chapter 8, the chapter editor shows it, and the draft rows are removed again afterwards (the dev DB is as
-// before). Nothing is saved from the editor.
-//   - group A's script always jumps and continues into group B; B is
-//     labelled "unreachable" in the tree; A's event after the jump is "unreachable"; a test of a variable set nowhere
-//     in the toon is "never true"; a divert loop with no way out is "endless loop" – each also a Problems warning
-//   - the Spores panel shows the chapter in the deck's WASM widget
+// Creator reachability labels in headless Chromium as the local test user. The check installs a temporary
+// draft of sandbox chapter 8 and restores the previous version afterwards.
+//   - A always jumps to C, leaving B and the event after the jump unreachable. An unset variable test is
+//     "never true", and a divert with no way out is an "endless loop".
+//   - the Spores widget shows the unreachable card diagnostic and its group editor action opens the group
 //
 //   node scripts/dev/creator-reach-check.mjs        (creator :10000, API :9000, MariaDB container)
+//   For an isolated run, seed sandbox chapter 8 with server/tests/fixtures/creator-reach.sql and sign in as
+//   agent@scutoons.test. Set SCUTOONS_CREATOR, SCUTOONS_API, SCUTOONS_DB_CONTAINER and REACH_SESSION_FILE
+//   to the isolated Creator, API, MariaDB container and test-user session JSON ({ token }).
 //   REACH_SHOT=<file.png>: a screenshot with the Spores panel open
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ for (const url of [API, CREATOR]) {
 		process.exit(2);
 	}
 }
-const { token } = JSON.parse(readFileSync(resolve(ROOT, 'logs/dev/test-user.json'), 'utf8'));
+const { token } = JSON.parse(readFileSync(process.env.REACH_SESSION_FILE ?? resolve(ROOT, 'logs/dev/test-user.json'), 'utf8'));
 const KEY = 'chapter:sandbox:8';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -64,6 +64,8 @@ async function api(method, path, body) {
 	return json;
 }
 const sql = (query) => execFileSync('docker', ['exec', CONTAINER, 'sh', '-c', `mariadb -uroot -p"$MARIADB_ROOT_PASSWORD" -N ${DB} -e "${query}"`]).toString().trim();
+const { user } = await api('GET', '/auth/session/');
+if (user?.email !== 'agent@scutoons.test') throw new Error('Sign in as agent@scutoons.test on the reach check API.');
 const before = await api('GET', `/entities/${KEY}?draft=1&wrap=1`);
 const created = [];
 const saved = await api('PUT', `/entities/${KEY}`, { content: content(before.content), base: before.version.id, message: 'creator-reach-check (removed again)' });
@@ -73,24 +75,16 @@ const results = [];
 const check = (ok, what, detail = '') => (results.push(!!ok), console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${!ok && detail ? `  — ${detail}` : ''}`));
 
 const CHROME = process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome'].find((p) => existsSync(p));
-const port = 9800 + Math.floor(Math.random() * 150);
 const profile = mkdtempSync(join(tmpdir(), 'creator-reach-'));
-const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--disable-extensions', '--window-size=1440,900', 'about:blank'], { stdio: 'ignore' });
-let wsUrl;
-for (let i = 0; i < 50 && !wsUrl; i++) {
-	try { wsUrl = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.type === 'page')?.webSocketDebuggerUrl; } catch {}
-	if (!wsUrl) await sleep(200);
-}
-const ws = new WebSocket(wsUrl);
-await new Promise((r) => ws.addEventListener('open', r));
+let chrome, ws;
 let seq = 0;
 const pending = new Map();
 const errors = [];
-ws.addEventListener('message', (e) => {
+const onMessage = (e) => {
 	const m = JSON.parse(e.data);
 	if (m.id && pending.has(m.id)) return pending.get(m.id)(m), pending.delete(m.id);
 	if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-});
+};
 const send = (method, params = {}) => new Promise((r) => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 async function js(expression) {
 	const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -109,11 +103,27 @@ async function until(expression, ms = 15000) {
 const q = (id) => `document.querySelector('[data-testid="${id}"]')`;
 
 try {
+	chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--disable-extensions', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' });
+	let wsUrl;
+	for (let i = 0; i < 50 && !wsUrl; i++) {
+		try {
+			const port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim();
+			wsUrl = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((x) => x.type === 'page')?.webSocketDebuggerUrl;
+		} catch {}
+		if (!wsUrl) await sleep(200);
+	}
+	ws = new WebSocket(wsUrl);
+	await new Promise((open, reject) => {
+		ws.addEventListener('open', open, { once: true });
+		ws.addEventListener('error', reject, { once: true });
+	});
+	ws.addEventListener('message', onMessage);
 	await send('Runtime.enable');
 	await send('Page.enable');
-	await send('Page.navigate', { url: `${CREATOR}/` });
-	await until('document.readyState === "complete"');
-	await js(`localStorage.setItem('scutoons_session', ${JSON.stringify(token)})`);
+	await send('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1100, deviceScaleFactor: 1, mobile: false });
+	await send('Page.addScriptToEvaluateOnNewDocument', {
+		source: `if (location.origin === ${JSON.stringify(new URL(CREATOR).origin)}) localStorage.setItem('scutoons_session', ${JSON.stringify(token)});`
+	});
 	await send('Page.navigate', { url: `${CREATOR}/sandbox/chapter/8?group=reach-a` });
 	await until('!!' + q('vn-events'), 30000);
 	if (!(await js('!!' + q('chapter-tree')))) {
@@ -132,20 +142,50 @@ try {
 	await js(`${q('group-2')}.click(), true`);
 	const loop = await until(`(() => { const c = [...document.querySelectorAll('[data-testid="event-2"] .sc-chip')].map((x) => x.innerText.trim()); return c.length ? c : null; })()`, 8000);
 	check(loop?.some((x) => /endless loop|endlosschleife/i.test(x)), 'group C: the divert back with no way out is "endless loop"', JSON.stringify(loop));
+	await js(`${q('group-0')}.click(), true`);
+	const chapter = '/sandbox/chapter/8';
+	const editing = (id, row) => `location.pathname === '${chapter}'
+		&& new URLSearchParams(location.search).get('group') === '${id}'
+		&& !new URLSearchParams(location.search).has('slice')
+		&& ${q(`group-${row}`)}?.getAttribute('aria-expanded') === 'true'`;
+	const startsAtA = await until(editing('reach-a', 0));
+	check(startsAtA, 'the chapter editor is on group A before the Spores gesture');
 	// The chapter's projection is drawn by the same Spores widget as the universe.
 	await js(`${q('menu-button')}.click(), true`);
 	await js(`${q('menu-views')}.click(), true`);
-	await js(`${q('views-tab-weave')}.click(), true`);
-	const canvas = await until(`(() => { const c = document.querySelector('[data-testid="spores"] canvas:not(.hidden)'); return c && c.width > 1 && c.height > 1 ? true : null; })()`, 20000);
+	await js(`${q('views-stage-weave')}.click(), true`);
+	await js(`${q('menu-button')}.click(), true`);
+	const host = q('spores');
+	await until(`!!${host}`);
+	await js(`Object.assign(${host}.style, { width: '1440px', height: '960px' }), true`);
+	const canvasSelector = `document.querySelector('[data-testid="spores"] canvas:not(.hidden)')`;
+	const canvas = await until(`(() => {
+		const c = ${canvasSelector};
+		if (c?.width !== 1440 || c.height !== 960) return null;
+		const { left, top } = c.getBoundingClientRect();
+		return { left, top };
+	})()`, 20000);
 	check(canvas, 'the chapter opens its weave in Spores');
 	const problems = await until("document.querySelector('[data-testid=spores-diagnostics]')?.textContent || null", 20000);
 	check(/unreachable|unerreichbar/i.test(problems ?? ''), 'Spores exposes the unreachable card diagnostic', problems ?? '');
+	if (canvas) await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
 	if (process.env.REACH_SHOT) writeFileSync(process.env.REACH_SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+	if (canvas && startsAtA) {
+		// Group C's editor mark in the fixed chapter fixture at the canvas size above.
+		const x = canvas.left + 735;
+		const y = canvas.top + 440;
+		if (!(await js(`document.elementFromPoint(${x}, ${y}) === ${canvasSelector}`))) throw new Error('Spores canvas is covered at the editor action.');
+		await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+		await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+	}
+	const opened = canvas && startsAtA && await until(editing('reach-c', 2), 5000);
+	check(opened, 'Spores: group C’s editor action opens its group editor', await js('location.pathname + location.search'));
 	check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
 } catch (error) {
 	check(false, 'the run', String(error?.stack ?? error));
 } finally {
-	try { chrome.kill(); } catch {}
+	ws?.close();
+	chrome?.kill();
 	try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch {}
 	sql(`DELETE FROM entity_versions WHERE entity_key = '${KEY}' AND id IN (${created.join(',')})`);
 	const after = await api('GET', `/entities/${KEY}?draft=1&wrap=1`);
