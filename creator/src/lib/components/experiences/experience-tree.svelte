@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
-	import { Icon, Menu } from '@scutoons/ui';
-	import { TreeRow as EditorTreeRow } from '@scutoons/ui/editor';
+	import { IconButton, Menu, MenuItem, TreeRow as EditorTreeRow, treeActionHints, treeShortcut, type TreeAction } from '@scutoons/ui/editor';
 	import type { XrTreeAdd } from '@scutoons/xr-engine/tree';
-	import { sameRef, sceneRows, type NodeRef, type PartAction, type TreeRow, type XrFile } from '$lib/editor/xr-nodes.ts';
+	import { entitySlot, nodeAtPath, sameRef, sceneRows, type NodeRef, type PartAction, type TreeRow, type XrFile } from '$lib/editor/xr-nodes.ts';
 	import ExperienceTreeFooter from '$lib/components/experiences/experience-tree-footer.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 
@@ -28,7 +27,7 @@
 		selected: NodeRef | null;
 		onselect: (ref: NodeRef | null) => void;
 		onpart: (ref: NodeRef, action: PartAction) => void;
-		onadd: (add: XrTreeAdd, file: XrFile | null) => void;
+		onadd: (ref: NodeRef | null, add: XrTreeAdd, file: XrFile | null) => void;
 		files: XrFile[];
 	} = $props();
 
@@ -60,18 +59,51 @@
 		];
 	}
 
-	const KEYS: Record<string, PartAction> = { Delete: 'remove', Backspace: 'remove' };
+	let tree: HTMLDivElement;
+	let footer: ReturnType<typeof ExperienceTreeFooter>;
+	let menu = $state.raw<{ row: Extract<TreeRow, { ref: NodeRef }>; origin: HTMLElement } | null>(null);
+
+	function actions(ref: NodeRef | null): TreeAction[] {
+		const root = ref && entitySlot(configuration, ref.target)?.tree;
+		const part = !!(root && ref?.path && nodeAtPath(root, ref.path));
+		const removable = part || (!!root && ref?.path === null);
+		return [
+			{ id: 'add', icon: 'plus', label: m['creator.experiences_add'](), disabled: false, run: () => footer.openFor(ref) },
+			{ id: 'duplicate', icon: 'copy', label: m['creator.experiences_part_duplicate'](), disabled: !part, run: () => ref && onpart(ref, 'duplicate') },
+			{ id: 'group', icon: 'layers', label: m['creator.experiences_part_group'](), disabled: !part, run: () => ref && onpart(ref, 'group') },
+			{ id: 'remove', icon: 'trash-2', label: part ? m['creator.experiences_part_remove']() : m['creator.experiences_content_remove'](), disabled: !removable, run: () => ref && onpart(ref, 'remove') }
+		];
+	}
+	const selectedActions = $derived(actions(selected));
+
+	function run(action: TreeAction) {
+		if (action.disabled) return;
+		menu = null;
+		tree.focus({ preventScroll: true });
+		action.run();
+	}
 
 	function onkeydown(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.isComposing || menu || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
+		const shortcut = treeShortcut(event);
+		if (shortcut) {
+			event.preventDefault();
+			event.stopPropagation();
+			const action = selectedActions.find((item) => item.id === shortcut);
+			if (!event.repeat && action) run(action);
+			return;
+		}
+		if (event.ctrlKey || event.metaKey) return;
 		const part = selected && selected.path !== null ? selected : null;
 		const action: PartAction | undefined =
 			part && event.altKey && event.key === 'ArrowUp' ? 'up'
 			: part && event.altKey && event.key === 'ArrowDown' ? 'down'
 			: part && event.key === 'Tab' && part.path!.length ? (event.shiftKey ? 'outdent' : 'indent')
-			: part ? KEYS[event.key]
 			: undefined;
 		if (part && action) {
 			event.preventDefault();
+			event.stopPropagation();
+			tree.focus({ preventScroll: true });
 			onpart(part, action);
 			return;
 		}
@@ -85,7 +117,7 @@
 
 <div class="tree-tab">
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div class="tree" role="tree" aria-label={m['shell.panel_tree']()} tabindex="0" {onkeydown} data-testid="experience-tree">
+	<div bind:this={tree} class="tree" role="tree" aria-label={m['shell.panel_tree']()} tabindex="0" {onkeydown} data-testid="experience-tree">
 		{#if !rows.length}<p class="sc-empty">{m['creator.experiences_scenes_none']()}</p>{/if}
 		{#each rows as r (JSON.stringify([r.kind, 'ref' in r ? r.ref : r.id]))}
 			{@const ref = r.kind === 'target' || r.kind === 'node' ? r.ref : null}
@@ -97,22 +129,39 @@
 				selected={sameRef(ref, selected)}
 				onpick={ref ? () => onselect(ref) : undefined}
 				fold={r.kind === 'node' && r.children ? { expanded: !folded.has(foldKey(r.ref)), label: m['creator.fold_panel'](), toggle: () => fold(r.ref) } : undefined}
-				actions={r.kind === 'node' && moves(r).length ? menu : undefined}
+				actions={ref ? rowMenu : undefined}
 				data-testid="tree-row"
 			/>
-			{#snippet menu()}
-				{#if r.kind === 'node'}
-					<Menu label={m['creator.experiences_part_menu']({ name: r.label })} align="end">
-						{#snippet trigger()}<Icon name="more-horizontal" size="0.95em" />{/snippet}
-						{#each moves(r) as move (move.action)}
-							<button type="button" onclick={() => onpart(r.ref, move.action)} data-testid="part-{move.action}">{move.label}<span class="keys">{move.keys}</span></button>
-						{/each}
-					</Menu>
+			{#snippet rowMenu()}
+				{#if r.kind === 'node' || r.kind === 'target'}
+					<IconButton icon="more-horizontal" label={m['creator.experiences_part_menu']({ name: r.label })}
+						aria-haspopup="menu" aria-expanded={sameRef(r.ref, menu?.row.ref ?? null)}
+						onclick={(e) => (menu = { row: r, origin: e.currentTarget as HTMLElement })} />
 				{/if}
 			{/snippet}
 		{/each}
 	</div>
-	<ExperienceTreeFooter {configuration} {selected} {files} {onadd} {onpart} />
+	{#if menu}
+		{@const { row, origin } = menu}
+		<Menu open anchor={origin} {origin} label={m['creator.experiences_part_menu']({ name: row.label })}
+			menuTestid="tree-row-menu" onclose={() => (menu = null)}>
+			{#each actions(row.ref) as action (action.id)}
+				<MenuItem label={action.label} icon={action.icon} disabled={action.disabled} kbd={treeActionHints[action.id]}
+					onclick={() => run(action)} data-testid="part-{action.id}" />
+			{/each}
+			{#if row.kind === 'node'}
+				{#each moves(row) as move (move.action)}
+					<MenuItem label={move.label} kbd={move.keys} onclick={() => {
+						menu = null;
+						tree.focus({ preventScroll: true });
+						onpart(row.ref, move.action);
+					}} data-testid="part-{move.action}" />
+				{/each}
+			{/if}
+		</Menu>
+	{/if}
+	<ExperienceTreeFooter bind:this={footer} {configuration} {files} {onadd} actions={selectedActions} onaction={run}
+		onreturn={() => tree.focus({ preventScroll: true })} />
 </div>
 
 <style>
@@ -146,11 +195,5 @@
 		overflow: auto;
 		outline: none;
 		min-width: 0;
-	}
-	.keys {
-		margin-left: auto;
-		padding-left: 1rem;
-		color: var(--tool-muted);
-		font-size: var(--editor-label);
 	}
 </style>

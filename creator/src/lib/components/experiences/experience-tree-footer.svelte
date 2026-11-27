@@ -1,45 +1,37 @@
 <script lang="ts">
 	import { clickOutside } from '@scutoons/ui';
-	import { Button, IconButton, MenuHead, MenuItem, MenuPanel, Pill, TreeFooter } from '@scutoons/ui/editor';
+	import { Button, IconButton, MenuHead, MenuItem, MenuPanel, Pill, TreeFooter, treeActionHints, type TreeAction } from '@scutoons/ui/editor';
 	import { xrFilterTreeAdd, xrNodeFileTypes, xrNodeTypes, xrPluginNodeTypes, xrTreeAddItems, type XrTreeAdd, type XrTreeAddItem } from '@scutoons/xr-engine/tree';
-	import { entitySlot, fileName, nodeAtPath, nodeName, type NodeRef, type PartAction, type XrFile } from '$lib/editor/xr-nodes.ts';
+	import { entitySlot, fileName, nodeAtPath, nodeName, type NodeRef, type XrFile } from '$lib/editor/xr-nodes.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
-	/**
-	 * The Tree's footer (OSCT 4.10.1, #339 – as in Photoshop's layers panel): it stays at the panel's foot however far the
-	 * tree scrolls. **+** opens one menu of everything the scene can get (OSCT's tree-add.ts): a surface, a target or an
-	 * entry, a part of every type (the built-in ones, then the plugins'); a part needs a target to hang on, a type that
-	 * takes a file asks for one of the experience's files next. For the selected row: duplicate, group, remove.
-	 */
 	let {
 		configuration,
-		selected,
+		actions,
 		files,
 		onadd,
-		onpart
+		onaction,
+		onreturn
 	}: {
 		configuration: unknown;
-		selected: NodeRef | null;
+		actions: TreeAction[];
 		files: XrFile[];
-		onadd: (add: XrTreeAdd, file: XrFile | null) => void;
-		onpart: (ref: NodeRef, action: PartAction) => void;
+		onadd: (ref: NodeRef | null, add: XrTreeAdd, file: XrFile | null) => void;
+		onaction: (action: TreeAction) => void;
+		onreturn: () => void;
 	} = $props();
 
-	let open = $state(false);
+	let request = $state.raw<{ ref: NodeRef | null } | null>(null);
 	let query = $state('');
 	/** a part's type that takes a file: the menu's second step lists the files */
 	let picking = $state<string | null>(null);
 
-	const slot = $derived(selected ? entitySlot(configuration, selected.target) : null);
-	const node = $derived(slot?.tree && selected?.path ? nodeAtPath(slot.tree, selected.path) : null);
-	const part = $derived(selected && selected.path !== null && node ? selected : null);
-	const removable = $derived(!!part || (!!selected && !!slot?.tree));
-
-	/** the menu's items for what is selected now (the plugins' types are known once the stage has loaded them) */
-	function items(): XrTreeAddItem[] {
+	function items(ref: NodeRef | null): XrTreeAddItem[] {
+		const slot = ref && entitySlot(configuration, ref.target);
+		const node = slot?.tree && ref?.path ? nodeAtPath(slot.tree, ref.path) : null;
 		const plugins = xrPluginNodeTypes();
 		return xrTreeAddItems({
-			target: selected?.target ?? null,
+			target: slot && ref && (ref.path === null || node) ? ref.target : null,
 			hasEntity: !!slot?.tree,
 			node: node ? nodeName(node) : null,
 			builtIn: xrNodeTypes().filter((t) => !plugins.includes(t)),
@@ -79,35 +71,41 @@
 				: '';
 	const why = (i: XrTreeAddItem) => (!i.disabled ? '' : i.add.add === 'node' ? m['creator.experiences_add_needs_target']() : m['creator.experiences_add_not_yet']());
 
-	function toggle() {
-		open = !open;
+	export function openFor(ref: NodeRef | null) {
+		request = { ref };
 		query = '';
 		picking = null;
-		if (open) all = items();
+		all = items(ref);
 	}
-	function close() {
-		open = false;
+	function close(event?: Event) {
+		if (!request) return;
+		request = null;
 		picking = null;
+		if (!event || event instanceof KeyboardEvent) onreturn();
+	}
+	function focusControl(element: Element) {
+		if (element instanceof HTMLElement) element.focus({ preventScroll: true });
 	}
 	function choose(i: XrTreeAddItem) {
-		if (i.disabled) return;
+		if (!request || i.disabled) return;
 		if (i.add.add === 'node' && xrNodeFileTypes(i.add.type)) {
 			picking = i.add.type;
 			return;
 		}
-		onadd(i.add, null);
+		onadd(request.ref, i.add, null);
 		close();
 	}
 	function pick(file: XrFile) {
-		if (!picking) return;
-		onadd({ add: 'node', type: picking }, file);
+		if (!request || !picking) return;
+		onadd(request.ref, { add: 'node', type: picking }, file);
 		close();
 	}
 	function onkeydown(event: KeyboardEvent) {
+		event.stopPropagation();
 		if (event.key === 'Escape') {
-			event.stopPropagation();
+			event.preventDefault();
 			close();
-		} else if (event.key === 'Enter' && !picking) {
+		} else if (event.key === 'Enter' && !event.isComposing && event.target instanceof HTMLInputElement) {
 			const first = shown.find((i) => !i.disabled);
 			if (first) {
 				event.preventDefault();
@@ -119,20 +117,19 @@
 
 <TreeFooter label={m['creator.experiences_tree_actions']()} data-testid="tree-footer" {@attach clickOutside(close)}>
 	{#snippet add()}
-		{#if open}
+		{#if request}
 			<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 			<div class="add-menu" role="menu" tabindex="-1" {onkeydown} data-testid="tree-add-menu">
 				<MenuPanel width="min(18rem, 100%)" role="group">
 					{#if picking}
-						<MenuItem icon="chevron-left" onclick={() => (picking = null)}>{m['creator.experiences_add_file_pick']({ type: picking })}</MenuItem>
+						<MenuItem icon="chevron-left" {@attach focusControl} onclick={() => (picking = null)}>{m['creator.experiences_add_file_pick']({ type: picking })}</MenuItem>
 						{#each choices as f (f.src)}
 							<MenuItem title={f.src} onclick={() => pick(f)} data-testid="tree-add-file">{fileName(f.src)}<span class="detail">{f.assetType}</span></MenuItem>
 						{:else}
 							<p class="kit-menu-note">{m['creator.experiences_add_file_none']()}</p>
 						{/each}
 					{:else}
-						<!-- svelte-ignore a11y_autofocus -->
-						<input class="filter" type="search" bind:value={query} placeholder={m['creator.experiences_add_filter']()} aria-label={m['creator.experiences_add_filter']()} autofocus data-testid="tree-add-filter" />
+						<input class="filter" type="search" bind:value={query} placeholder={m['creator.experiences_add_filter']()} aria-label={m['creator.experiences_add_filter']()} {@attach focusControl} data-testid="tree-add-filter" />
 						{#each groups as g (g.group)}
 							<MenuHead label={GROUPS[g.group]?.() ?? g.group} />
 							{#each g.items as i (i.key)}
@@ -144,20 +141,15 @@
 			</div>
 		{/if}
 		<Pill>
-			<Button variant="quiet" icon="plus" aria-haspopup="menu" aria-expanded={open} onclick={toggle} title={m['creator.experiences_add_about']()} data-testid="tree-add">{m['creator.experiences_add']()}</Button>
+			{@const addAction = actions[0]}
+			<Button variant="quiet" icon={addAction.icon} disabled={addAction.disabled} aria-haspopup="menu" aria-expanded={!!request} onclick={() => request ? close() : onaction(addAction)} title={m['creator.experiences_add_about']()} data-testid="tree-add">{addAction.label}</Button>
 		</Pill>
 	{/snippet}
 	<Pill label={m['creator.experiences_tree_actions']()}>
-		<IconButton icon="copy" disabled={!part} onclick={() => part && onpart(part, 'duplicate')} label={m['creator.experiences_part_duplicate']()} data-testid="tree-duplicate" />
-		<IconButton icon="layers" disabled={!part} onclick={() => part && onpart(part, 'group')} label={m['creator.experiences_part_group']()} data-testid="tree-group" />
-		<IconButton
-			icon="trash-2"
-			disabled={!removable}
-			onclick={() => selected && onpart(selected, 'remove')}
-			label={part ? m['creator.experiences_part_remove']() : m['creator.experiences_content_remove']()}
-			title={`${part ? m['creator.experiences_part_remove']() : m['creator.experiences_content_remove']()} (Delete)`}
-			data-testid="tree-remove"
-		/>
+		{#each actions.slice(1) as action (action.id)}
+			<IconButton icon={action.icon} disabled={action.disabled} onclick={() => onaction(action)} label={action.label}
+				title={`${action.label} (${treeActionHints[action.id]})`} data-testid="tree-{action.id}" />
+		{/each}
 	</Pill>
 </TreeFooter>
 

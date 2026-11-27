@@ -33,6 +33,7 @@ export { default as Field } from './field.svelte';
 export { default as ListRow } from './list-row.svelte';
 export { default as TreeRow } from './tree-row.svelte';
 export { default as TreeFooter } from './tree-footer.svelte';
+export { treeActionHints, treeShortcut, type TreeAction, type TreeActionId } from './tree-actions.ts';
 export { default as Tile } from './tile.svelte';
 export { default as Thumb } from './thumb.svelte';
 export { default as Card } from './card.svelte';

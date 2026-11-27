@@ -236,7 +236,7 @@
 	 * nothing yet, else next to a part that holds a file or inside the selected part; a surface of a preset beside the
 	 * scene's row (the stage opens the scene anew to lay it out).
 	 */
-	function onadd(add: XrTreeAdd, file: XrFile | null) {
+	function onadd(ref: NodeRef | null, add: XrTreeAdd, file: XrFile | null) {
 		if (add.add === 'surface') {
 			const scenes = (configuration as { scenes?: { id?: string; surfaces?: unknown[] }[] } | undefined)?.scenes ?? [];
 			const index = scenes.findIndex((s) => s.id === scene);
@@ -246,7 +246,6 @@
 			run += 1;
 			return;
 		}
-		const ref = selected;
 		if (add.add !== 'node' || !ref) return;
 		const root = treeOf(ref.target);
 		const node = xrNewNode(add.type, file ? { id: `${ref.target}-${Date.now().toString(36)}`, assetType: file.assetType, src: file.src } : undefined);
