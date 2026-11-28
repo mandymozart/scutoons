@@ -4,7 +4,7 @@
 </script>
 
 <script lang="ts">
-	import type { FileMenuInvocation } from '$lib/components/library/library-menu.svelte';
+	import type { EntryMenuInvocation } from '$lib/components/library/library-menu.svelte';
 	import { assetThumbKey, THUMB_HEIGHT, THUMB_WIDTH, type LibraryEntry } from '@scutoons/api';
 	import { IconButton, Thumb } from '@scutoons/ui/editor';
 	import { ModelThumb } from '@scutoons/media';
@@ -30,7 +30,7 @@
 		fresh?: boolean;
 		onpress: (keys: { shift: boolean; toggle: boolean }) => void;
 		onopen: () => void;
-		onmenu?: (invocation: FileMenuInvocation) => void;
+		onmenu?: (invocation: EntryMenuInvocation) => void;
 		menuOpen?: boolean;
 	} = $props();
 
@@ -66,10 +66,10 @@
 			event.stopPropagation();
 			if (event.repeat) return;
 			const toggle = event.ctrlKey || event.metaKey;
-			if (onmenu && family && selected && library.chosen.length === 1 && !toggle && !event.shiftKey && !event.altKey) {
+			if (onmenu && (entry.type || family) && selected && library.chosen.length === 1 && !toggle && !event.shiftKey && !event.altKey) {
 				library.openDetails(entry.address);
 			} else onpress({ shift: event.shiftKey, toggle });
-		} else if (onmenu && path && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+		} else if (onmenu && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
 			event.preventDefault();
 			const row = event.currentTarget as HTMLElement;
 			onmenu({ address: entry.address, anchor: row, origin: row });
@@ -77,7 +77,7 @@
 	}
 
 	function menu(event: MouseEvent) {
-		if (!onmenu || !path) return;
+		if (!onmenu) return;
 		event.preventDefault();
 		event.stopPropagation();
 		onmenu({ address: entry.address, anchor: { x: event.clientX, y: event.clientY }, origin: event.currentTarget as HTMLElement });
@@ -114,7 +114,7 @@
 		<span class="name">{entry.name}</span>
 		<span class="what" class:fresh>{fresh ? m['library.just_uploaded']() : what}</span>
 	</span>
-	{#if onmenu && path}
+	{#if onmenu}
 		<IconButton
 			class="more"
 			icon="more-horizontal"

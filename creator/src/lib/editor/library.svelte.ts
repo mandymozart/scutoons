@@ -2,7 +2,7 @@
 // space-web) over the registry's assets – a file's versions, whether it fits a slot, where an upload goes, the selection –
 // what the open items use (each editor hands its document's uses in), a blank slot's pick request. What is listed is the
 // server's answer (library-shelf.svelte.ts). The rules are the core's and the server's; this holds and loads.
-import { createAssetLibrary, type AssetSummary, type LevelKind, type LibraryEntry, type ThingType } from '@scutoons/api';
+import { FILE_KINDS, createAssetLibrary, type AssetSummary, type LevelKind, type LibraryEntry, type ThingType } from '@scutoons/api';
 import { parseEntityKey } from '@scutoons/content';
 import type { AssetFamily, LibraryFitAnswer, LibraryUse, SlotFit } from '@scutoons/media';
 import { libraryCore, libraryOpener, loadLibraryModule, type LibraryCore, type LibraryModule, type LibraryOpener } from '@scutoons/media/library';
@@ -11,6 +11,8 @@ import { liveRegion } from '@scutoons/ui';
 import { shell } from '$lib/shell/shell.svelte.ts';
 import { shared } from '$lib/utils/shared.ts';
 import { familiesByPath, familyAddress, pathOf } from '$lib/editor/library-address.ts';
+
+export const isFileAddress = (address: string) => FILE_KINDS.some((kind) => address.startsWith(kind + ':'));
 
 const assetLibrary = createAssetLibrary(assetsApi);
 const VIEW_KEY = 'sc-creator-library-view';
@@ -126,7 +128,7 @@ class Library {
 
 	/** the family a file address (`<kind>:<path>`) names – by any of its files */
 	familyAt(address: string): AssetFamily | null {
-		return this.byPath.get(pathOf(address)) ?? null;
+		return isFileAddress(address) ? this.byPath.get(pathOf(address)) ?? null : null;
 	}
 
 	/** a family's address as the Library's answer names it */
@@ -135,7 +137,9 @@ class Library {
 	}
 
 	readonly selectedFamily: AssetFamily | null = $derived(this.chosen.length ? this.familyAt(this.chosen[this.chosen.length - 1]) : null);
-	readonly inspectedFamily = $derived(liveRegion.is('library') && this.chosen.length === 1 ? this.selectedFamily : null);
+	private readonly inspectedAddress = $derived(liveRegion.is('library') && this.chosen.length === 1 ? this.chosen[0] : null);
+	readonly inspectedFamily = $derived(this.inspectedAddress ? this.selectedFamily : null);
+	readonly inspectedThing = $derived(this.inspectedAddress && !isFileAddress(this.inspectedAddress) ? this.inspectedAddress : null);
 	readonly chosenFamilies: AssetFamily[] = $derived(this.chosen.map((k) => this.familyAt(k)).filter((f): f is AssetFamily => !!f));
 
 	/** whether the open item has a use index (its editor handed one in); else its folder stands for it */
@@ -241,7 +245,7 @@ class Library {
 	}
 
 	openDetails(address: string) {
-		if (!this.familyAt(address)) return;
+		if (isFileAddress(address) && !this.familyAt(address)) return;
 		this.click(address);
 		if (!shell.full) shell.open('inspector');
 	}

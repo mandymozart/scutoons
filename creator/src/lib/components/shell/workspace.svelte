@@ -11,6 +11,7 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import SettingsPanel from '$lib/components/shell/settings-panel.svelte';
 	import LibraryPanel from '$lib/components/library/library-panel.svelte';
+	import ThingDetails from '$lib/components/library/thing-details.svelte';
 	import AssetDetails from '$lib/components/library/asset-details.svelte';
 	import { toast } from '$lib/toasts.ts';
 	import { library } from '$lib/editor/library.svelte.ts';
@@ -152,7 +153,8 @@
 
 {#snippet content(id: string)}
 	{@const family = id === 'inspector' ? library.inspectedFamily : null}
-	<div class="ws-tab" data-testid="panel-{id}" data-page-tab={shell.tabs[id] && !family ? id : undefined} use:region={id === 'library' || family ? 'library' : null}>
+	{@const thing = id === 'inspector' ? library.inspectedThing : null}
+	<div class="ws-tab" data-testid="panel-{id}" data-page-tab={shell.tabs[id] && !family && !thing ? id : undefined} use:region={id === 'library' || family || thing ? 'library' : null}>
 		{#if id === 'toon' && toon}
 			<ToonPanel {toon} />
 		{:else if id === 'library'}
@@ -160,6 +162,10 @@
 		{:else if family}
 			{#key family.key}
 				<AssetDetails {family} onreplace={(file) => replaceFile(family, file)} />
+			{/key}
+		{:else if thing}
+			{#key thing}
+				<ThingDetails address={thing} />
 			{/key}
 		{:else if id === 'log'}
 			<LogPanel />

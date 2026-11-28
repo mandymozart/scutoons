@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { FileMenuInvocation } from '$lib/components/library/library-menu.svelte';
+	import type { EntryMenuInvocation } from '$lib/components/library/library-menu.svelte';
 	import type { LevelKind, LibraryEntry, LibraryLevel, LibraryLink } from '@scutoons/api';
 	import { parseEntityKey } from '@scutoons/content';
 	import { Icon } from '@scutoons/ui';
@@ -29,7 +29,7 @@
 		place: string;
 		tile: number;
 		onopen: (address: string) => void;
-		onmenu?: (invocation: FileMenuInvocation) => void;
+		onmenu?: (invocation: EntryMenuInvocation) => void;
 		menuAddress?: string;
 		pick?: { depth?: LevelKind; thing?: (levels: LibraryLevel[]) => void; entry: (entry: LibraryEntry) => void; files: boolean };
 	} = $props();

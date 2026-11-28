@@ -2586,6 +2586,8 @@
 		"clear_selection": "Auswahl aufheben",
 		"close": "schließen",
 		"converted": "{name} wurde umgewandelt: {path}",
+		"copy_address": "Adresse kopieren",
+		"inside": "Inhalt",
 		"copy_path": "Pfad kopieren",
 		"delete": "Löschen",
 		"delete_anyway": "Trotzdem löschen",

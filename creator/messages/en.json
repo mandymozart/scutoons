@@ -2586,6 +2586,8 @@
 		"clear_selection": "Clear the selection",
 		"close": "close",
 		"converted": "{name} was converted: {path}",
+		"copy_address": "Copy address",
+		"inside": "Inside",
 		"copy_path": "Copy path",
 		"delete": "Delete",
 		"delete_anyway": "Delete anyway",

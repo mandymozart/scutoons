@@ -14,6 +14,10 @@ const VIEW_KEY = 'sc-creator-library-shelf';
 /** the language the Library's names are asked in: the one every content name follows (the text language), as the tree */
 export const namesLocale = () => textLanguage.names || getLocale();
 
+export function lookupEntry(address: string) {
+	return libraryAnswer(api, { at: address, locale: namesLocale() });
+}
+
 interface Held {
 	version: string;
 	entries: LibraryEntry[];
@@ -210,7 +214,7 @@ export class Shelf {
 	async #stepTo(address: string) {
 		this.stepStatus = 'loading';
 		try {
-			const step = await libraryAnswer(api, { at: address, locale: namesLocale() });
+			const step = await lookupEntry(address);
 			if (this.trail.at(-1) !== address) return;
 			if (step) ((this.step = step), (this.names = { ...this.names, [address]: step.at.name }));
 			this.stepStatus = 'ready';

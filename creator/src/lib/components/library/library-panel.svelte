@@ -1,22 +1,20 @@
 <script lang="ts">
 	import { flushSync, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
-	import { FILE_KINDS, FILE_ORIGINS, type LibraryEntry } from '@scutoons/api';
+	import { FILE_ORIGINS, type LibraryEntry } from '@scutoons/api';
 	import { CloseButton } from '@scutoons/ui';
 	import { Button, Chip } from '@scutoons/ui/editor';
 	import type { AssetFamily } from '@scutoons/media';
 	import { getCreatorNav } from '$lib/nav.svelte.ts';
-	import { library } from '$lib/editor/library.svelte.ts';
+	import { isFileAddress, library } from '$lib/editor/library.svelte.ts';
 	import { shelf } from '$lib/editor/library-shelf.svelte.ts';
 	import { findIn, placeAvailable, seasonToon, sortEntries, type PlaceContext, type ShelfPlace } from '$lib/editor/library-list.ts';
-	import { deleteFamilies, downloadFamilies, renameFamily } from '$lib/editor/library-actions.ts';
+	import { deleteFamilies, downloadFamilies, openThing, renameFamily } from '$lib/editor/library-actions.ts';
 	import { revealFileMenuOrigin } from '$lib/editor/library-menu-focus.ts';
-	import { hrefOf } from '$lib/shell/address.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import AssetDetails from '$lib/components/library/asset-details.svelte';
 	import LibraryFind from '$lib/components/library/library-find.svelte';
 	import LibraryGrid from '$lib/components/library/library-grid.svelte';
-	import LibraryMenu, { type FileMenuInvocation, type FileMenuRequest } from '$lib/components/library/library-menu.svelte';
+	import LibraryMenu, { type EntryMenuInvocation, type EntryMenuRequest } from '$lib/components/library/library-menu.svelte';
 	import LibraryPlaces from '$lib/components/library/library-places.svelte';
 	import LibraryStep from '$lib/components/library/library-step.svelte';
 	import LibraryToolbar from '$lib/components/library/library-toolbar.svelte';
@@ -38,7 +36,7 @@
 	let replacing: AssetFamily | null = null;
 	let note = $state('');
 	let dropping = $state(false);
-	let menu = $state.raw<FileMenuRequest | null>(null);
+	let menu = $state.raw<EntryMenuRequest | null>(null);
 	const menuAddress = $derived(menu?.address);
 	const drawerFamily = $derived(library.details && library.chosen.length === 1 ? library.selectedFamily : null);
 	let inFlowFamilyKey = $state<string>();
@@ -65,15 +63,20 @@
 		}
 	}
 
-	function openMenu(invocation: FileMenuInvocation) {
+	function openMenu(invocation: EntryMenuInvocation) {
 		menu = null;
 		const { address: invokedAddress } = invocation;
+		if (!isFileAddress(invokedAddress)) {
+			if (!library.chosen.includes(invokedAddress)) library.click(invokedAddress);
+			menu = { ...invocation, targets: null };
+			return;
+		}
 		if (!library.familyAt(invokedAddress)) return;
 		const alreadyInspecting = library.details && library.chosen.length === 1 && library.chosen[0] === invokedAddress;
 		if (!library.chosen.includes(invokedAddress)) library.click(invokedAddress);
-		const targets: FileMenuRequest['targets'] = [];
+		const targets: NonNullable<EntryMenuRequest['targets']> = [];
 		for (const address of library.chosen) {
-			if (!FILE_KINDS.some((kind) => address.startsWith(kind + ':'))) continue;
+			if (!isFileAddress(address)) continue;
 			const family = library.familyAt(address);
 			if (!family) return;
 			targets.push({ address, key: family.key });
@@ -156,11 +159,7 @@
 	/** a thing opens in its workspace by the core's open rule; a link to what is no entry (a season) too */
 	async function openAddress(address: string) {
 		note = '';
-		const answer = (await library.opener()).open(address);
-		if (!answer.ok) return (note = answer.why);
-		const href = hrefOf(answer.address);
-		if (href) void goto(href);
-		else note = m['library.no_page']({ address: answer.address });
+		note = await openThing(address);
 	}
 
 	/** a double click: a thing is stepped into, a file used */
@@ -253,7 +252,7 @@
 
 {#if menu}
 	{#key menu}
-		<LibraryMenu request={menu} onclose={closeMenu} onreplace={(f) => ((replacing = f), replaceInput?.click())} />
+		<LibraryMenu request={menu} onopen={openAddress} onclose={closeMenu} onreplace={(f) => ((replacing = f), replaceInput?.click())} />
 	{/key}
 {/if}
 
