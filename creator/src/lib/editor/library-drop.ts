@@ -1,7 +1,7 @@
 // The Library as the creator's media host: a slot's pick opens the Library on what fits, a tile dragged over a slot or
 // a tree row (a slice row, a mood cell) asks the core whether the file fits; a drop that doesn't fit says why.
 import type { AssetFamily, DropAnswer, LibraryFitAnswer, MediaHost, PickedFile, SlotFit, SlotPick } from '@scutoons/media';
-import type { RegistryCharacter } from '@scutoons/content';
+import { MEDIA_QUALITIES, VIDEO_QUALITY_LABELS, type RegistryCharacter } from '@scutoons/content';
 import { library } from '$lib/editor/library.svelte.ts';
 import { imageRatio, libraryPiece, type PickedPiece } from '$lib/editor/collage-pick.ts';
 import { asset } from '$lib/utils/cdn.ts';
@@ -22,7 +22,11 @@ export function misfitWords(answer: LibraryFitAnswer): string {
 }
 
 /** a family's files as a slot reads them (its levels, its still) */
-const filesOf = (family: AssetFamily | null): PickedFile[] => family?.versions.map((v) => ({ path: v.path, kind: v.kind, quality: v.quality })) ?? [];
+const filesOf = (family: AssetFamily | null): PickedFile[] => family?.versions.map(({ path, kind, quality, label }) => {
+	// The shelf reads the rendition name even when the registry has no quality tag.
+	const namedLevel = kind === 'video' ? MEDIA_QUALITIES.find((level) => VIDEO_QUALITY_LABELS[level] === label) : undefined;
+	return { path, kind, quality: quality ?? namedLevel ?? null };
+}) ?? [];
 
 /** while a tile is over a target that takes `fit`: whether it fits, and why not (null: no tile is dragged) */
 export function overAsset(e: DragEvent, fit: SlotFit): DropAnswer | null {
