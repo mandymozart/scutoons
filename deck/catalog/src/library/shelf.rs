@@ -421,16 +421,23 @@ impl Shelf {
         own.or_else(|| self.context.toon.as_ref().map(|t| format!("{t}/")))
     }
 
-    /// A new file's path: the slot's own path with the file's extension, else the upload folder and the file's name in
-    /// lower case, every other character a `-`.
+    /// An exact slot path uses the incoming extension. Otherwise the open item supplies the folder.
     pub fn upload_path(&self, file_name: &str, slot_path: Option<&str>) -> Option<String> {
-        let ext = file_name.rfind('.').map_or("", |i| &file_name[i..]);
+        self.resolve_upload_path(file_name, slot_path, None)
+    }
+
+    fn resolve_upload_path(&self, file_name: &str, slot_path: Option<&str>, folder: Option<&str>) -> Option<String> {
         if let Some(slot) = slot_path.filter(|s| !s.is_empty()) {
+            let ext = file_name.rfind('.').map_or("", |i| &file_name[i..]);
             let stem = slot.rfind('.').filter(|&i| i > slot.rfind('/').map_or(0, |s| s + 1)).map_or(slot, |i| &slot[..i]);
             return Some(format!("{stem}{}", ext.to_lowercase()));
         }
+        let folder = folder
+            .filter(|f| !f.is_empty())
+            .map(|f| format!("{}/", f.trim_end_matches('/')))
+            .or_else(|| self.upload_folder())?;
         let name: String = file_name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '-' }).collect();
-        self.upload_folder().map(|f| format!("{f}{name}"))
+        Some(format!("{folder}{name}"))
     }
 
     /// the uses of a family (stacked or single)
@@ -810,10 +817,10 @@ impl Shelf {
         serde_json::to_string(&self.uses(key)).unwrap_or_else(|_| "[]".into())
     }
 
-    /// `{ name, slot? }` → the new file's path, or null
+    /// `{ name, slot?, folder? }` → the new file's path, or null
     pub fn upload_path_json(&self, text: &str) -> String {
         let v: Value = serde_json::from_str(text).unwrap_or(Value::Null);
-        json!(self.upload_path(v["name"].as_str().unwrap_or(""), v["slot"].as_str())).to_string()
+        json!(self.resolve_upload_path(v["name"].as_str().unwrap_or(""), v["slot"].as_str(), v["folder"].as_str())).to_string()
     }
 
     /// the frames as JSON `[{ main, kind, parts }]`

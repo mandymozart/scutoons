@@ -43,7 +43,7 @@ impl Library {
         self.shelf.uses_json(key)
     }
 
-    /// `{ name, slot? }` → where the new file goes (JSON string or null)
+    /// `{ name, slot?, folder? }` → where the new file goes (JSON string or null)
     pub fn upload_path(&self, request: &str) -> String {
         self.shelf.upload_path_json(request)
     }
