@@ -4,12 +4,13 @@
 // server's answer (library-shelf.svelte.ts). The rules are the core's and the server's; this holds and loads.
 import { FILE_KINDS, createAssetLibrary, type AssetSummary, type LevelKind, type LibraryEntry, type ThingType } from '@scutoons/api';
 import { parseEntityKey } from '@scutoons/content';
+import { getContext } from 'svelte';
 import type { AssetFamily, LibraryFitAnswer, LibraryUse, SlotFit } from '@scutoons/media';
 import { libraryCore, libraryOpener, loadLibraryModule, type LibraryCore, type LibraryModule, type LibraryOpener } from '@scutoons/media/library';
 import { assetsApi } from '$lib/api.ts';
 import { liveRegion } from '@scutoons/ui';
 import { shell } from '$lib/shell/shell.svelte.ts';
-import { shared } from '$lib/utils/shared.ts';
+import { contextKey, shared } from '$lib/utils/shared.ts';
 import { familiesByPath, familyAddress, pathOf } from '$lib/editor/library-address.ts';
 
 export const isFileAddress = (address: string) => FILE_KINDS.some((kind) => address.startsWith(kind + ':'));
@@ -137,9 +138,7 @@ class Library {
 	}
 
 	readonly selectedFamily: AssetFamily | null = $derived(this.chosen.length ? this.familyAt(this.chosen[this.chosen.length - 1]) : null);
-	private readonly inspectedAddress = $derived(liveRegion.is('library') && this.chosen.length === 1 ? this.chosen[0] : null);
-	readonly inspectedFamily = $derived(this.inspectedAddress ? this.selectedFamily : null);
-	readonly inspectedThing = $derived(this.inspectedAddress && !isFileAddress(this.inspectedAddress) ? this.inspectedAddress : null);
+	readonly inspectedAddress = $derived(liveRegion.is('library') && this.chosen.length === 1 ? this.chosen[0] : null);
 	readonly chosenFamilies: AssetFamily[] = $derived(this.chosen.map((k) => this.familyAt(k)).filter((f): f is AssetFamily => !!f));
 
 	/** whether the open item has a use index (its editor handed one in); else its folder stands for it */
@@ -244,12 +243,6 @@ class Library {
 		this.details = this.chosen.length > 0 && !!this.selectedFamily;
 	}
 
-	openDetails(address: string) {
-		if (isFileAddress(address) && !this.familyAt(address)) return;
-		this.click(address);
-		if (!shell.full) shell.open('inspector');
-	}
-
 	clearSelection() {
 		this.chosen = [];
 		this.anchor = null;
@@ -344,3 +337,16 @@ class Library {
 }
 
 export const library = shared('creator-library', () => new Library());
+
+export const FULL_LIBRARY_DETAILS = contextKey('full-library-details');
+
+/** Both explicit row commands use the host that rendered the Library. */
+export function useOpenDetails() {
+	const visit = getContext<((address: string, origin: HTMLElement) => void) | undefined>(FULL_LIBRARY_DETAILS);
+	return (address: string, origin: HTMLElement) => {
+		if (isFileAddress(address) && !library.familyAt(address)) return;
+		library.click(address);
+		if (shell.full === 'library') visit?.(address, origin);
+		else if (!shell.full) shell.open('inspector');
+	};
+}

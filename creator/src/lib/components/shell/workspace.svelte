@@ -14,7 +14,7 @@
 	import ThingDetails from '$lib/components/library/thing-details.svelte';
 	import AssetDetails from '$lib/components/library/asset-details.svelte';
 	import { toast } from '$lib/toasts.ts';
-	import { library } from '$lib/editor/library.svelte.ts';
+	import { isFileAddress, library } from '$lib/editor/library.svelte.ts';
 	import ToonPanel from '$lib/components/shell/toon-panel.svelte';
 	import Stage from '$lib/components/shell/stage.svelte';
 	import FullView from '$lib/components/shell/full-view.svelte';
@@ -151,9 +151,10 @@
 
 <svelte:window {onkeydown} onpointerdowncapture={resumeDocument} onfocusincapture={resumeDocument} onpointermove={(e) => (pointer = [e.clientX, e.clientY])} />
 
-{#snippet content(id: string)}
-	{@const family = id === 'inspector' ? library.inspectedFamily : null}
-	{@const thing = id === 'inspector' ? library.inspectedThing : null}
+{#snippet content(id: string, visitAddress?: string)}
+	{@const address = id === 'inspector' ? visitAddress ?? library.inspectedAddress : null}
+	{@const family = address ? library.familyAt(address) : null}
+	{@const thing = address && !isFileAddress(address) ? address : null}
 	<div class="ws-tab" data-testid="panel-{id}" data-page-tab={shell.tabs[id] && !family && !thing ? id : undefined} use:region={id === 'library' || family || thing ? 'library' : null}>
 		{#if id === 'toon' && toon}
 			<ToonPanel {toon} />
@@ -204,7 +205,9 @@
 </div>
 <div class="zones-layer"><StageZones {floats} label={lands} /></div>
 
-{#if full}<FullView {floats} {full} {name} {content} has={(t) => available.has(t)} />{/if}
+{#if full}
+	{#key floats}<FullView {floats} {full} {name} {content} has={(t) => available.has(t)} />{/key}
+{/if}
 {#if library.pick}<LibraryPicker />{/if}
 
 <style>

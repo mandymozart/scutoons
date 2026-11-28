@@ -16,7 +16,7 @@
 <script lang="ts">
 	import { MenuItem } from '@scutoons/ui/editor';
 	import type { AssetFamily } from '@scutoons/media';
-	import { library } from '$lib/editor/library.svelte.ts';
+	import { library, useOpenDetails } from '$lib/editor/library.svelte.ts';
 	import { copyAddress, copyPath, deleteFamilies, downloadFamilies, renameFamily } from '$lib/editor/library-actions.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
@@ -28,6 +28,7 @@
 	} = $props();
 
 	const count = $derived(new Set(request.targets?.map((target) => target.key)).size);
+	const showDetails = useOpenDetails();
 
 	function run(action: (families: AssetFamily[]) => unknown) {
 		if (!request.targets) return;
@@ -48,15 +49,16 @@
 	}
 
 	function openDetails() {
-		const { address } = request;
-		run(() => library.openDetails(address));
+		const { address, origin } = request;
+		if (request.targets) run(() => showDetails(address, origin));
+		else onThing((target) => showDetails(target, origin));
 	}
 </script>
 
 <Menu open anchor={request.anchor} origin={request.origin} label={m['library.actions']()} width="13rem" menuTestid="library-menu" {onclose}>
 	{#snippet children()}
 		{#if !request.targets}
-			<MenuItem icon="info" label={m['library.details']()} onclick={() => onThing((address) => library.openDetails(address))} />
+			<MenuItem icon="info" label={m['library.details']()} onclick={openDetails} />
 			<MenuItem icon="external-link" label={m['library.open']()} onclick={() => onThing(onopen)} />
 			<MenuItem icon="copy" label={m['library.copy_address']()} onclick={() => onThing(copyAddress)} />
 		{:else}

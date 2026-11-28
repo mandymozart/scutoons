@@ -284,6 +284,9 @@
 		position: relative;
 	}
 	@container library (min-width: 52rem) {
+		.main {
+			--library-wide: 1;
+		}
 		.side {
 			display: flex;
 			flex: 0 0 14rem;

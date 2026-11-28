@@ -8,7 +8,7 @@
 	import { assetThumbKey, THUMB_HEIGHT, THUMB_WIDTH, type LibraryEntry } from '@scutoons/api';
 	import { IconButton, Thumb } from '@scutoons/ui/editor';
 	import { ModelThumb } from '@scutoons/media';
-	import { library } from '$lib/editor/library.svelte.ts';
+	import { library, useOpenDetails } from '$lib/editor/library.svelte.ts';
 	import { filePath } from '$lib/editor/library-list.ts';
 	import { thumbs, urlToStill } from '$lib/shell/thumbs.svelte.ts';
 	import { FILE_ICONS, iconOf } from '$lib/shell/address.ts';
@@ -36,6 +36,7 @@
 
 	const TYPE_ICONS: Record<string, string> = { place: 'map-pin', show: 'play', instrument: 'music', person: 'user' };
 	const path = $derived(filePath(entry));
+	const openDetails = useOpenDetails();
 	const icon = $derived(entry.kind ? (FILE_ICONS[entry.kind] ?? 'file') : (TYPE_ICONS[entry.type ?? ''] ?? iconOf(entry.address)));
 	const what = $derived(entry.type ? m[`library.type_${entry.type}`]() : m[`library.file_${entry.kind ?? 'file'}`]());
 	const family = $derived(path ? library.familyAt(entry.address) : undefined);
@@ -67,7 +68,7 @@
 			if (event.repeat) return;
 			const toggle = event.ctrlKey || event.metaKey;
 			if (onmenu && (entry.type || family) && selected && library.chosen.length === 1 && !toggle && !event.shiftKey && !event.altKey) {
-				library.openDetails(entry.address);
+				openDetails(entry.address, event.currentTarget as HTMLElement);
 			} else onpress({ shift: event.shiftKey, toggle });
 		} else if (onmenu && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
 			event.preventDefault();

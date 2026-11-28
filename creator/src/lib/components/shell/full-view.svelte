@@ -1,8 +1,10 @@
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { flushSync, setContext, tick, type Snippet } from 'svelte';
 	import { CloseIcon } from '@scutoons/ui';
 	import { IconButton, Overlay, PillTabs, type Floats } from '@scutoons/ui/editor';
 	import { ITEM_VIEW, isCanvas } from '$lib/shell/stage.ts';
+	import { FULL_LIBRARY_DETAILS, library } from '$lib/editor/library.svelte.ts';
+	import { revealFileMenuOrigin } from '$lib/editor/library-menu-focus.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
 	/**
@@ -11,9 +13,33 @@
 	 * ✕ (the view hidden). Esc, a click outside or Back bring it back where it was. The open item's own view is the stage
 	 * itself: the layout raises the stage over the veil (`item-full`) and only Back lies on it here.
 	 */
-	let { floats, full, name, has, content }: { floats: Floats; full: string; name: (tab: string) => string; has: (tab: string) => boolean; content: Snippet<[tab: string]> } = $props();
+	let { floats, full, name, has, content }: { floats: Floats; full: string; name: (tab: string) => string; has: (tab: string) => boolean; content: Snippet<[tab: string, address?: string]> } = $props();
 
-	const back = () => (floats.full = null);
+	let visit = $state.raw<{ address: string; row: HTMLElement } | null>(null);
+	let heading = $state<HTMLElement>();
+	setContext(FULL_LIBRARY_DETAILS, async (address: string, origin: HTMLElement) => {
+		const row = origin.closest<HTMLElement>('[role="option"]');
+		if (!row || getComputedStyle(row).getPropertyValue('--library-wide').trim()) return;
+		visit = { address, row };
+		await tick();
+		heading?.focus();
+	});
+
+	function back() {
+		if (!visit) {
+			floats.full = null;
+			return;
+		}
+		const { row } = visit;
+		flushSync(() => (visit = null));
+		row.focus();
+		const pane = row.closest<HTMLElement>('.scroll');
+		const drawer = pane?.querySelector<HTMLElement>('.details.drawer');
+		if (pane && drawer && !revealFileMenuOrigin(row, pane, drawer)) {
+			flushSync(() => (library.details = false));
+			revealFileMenuOrigin(row, pane, null);
+		}
+	}
 	const tabs = $derived(floats.tabsBeside(full).filter((t) => t === full || has(t)).map((id) => ({ id, label: name(id), testid: `full-tab-${id}` })));
 </script>
 
@@ -28,14 +54,22 @@
 	<Overlay place="veil" onclose={back} />
 	<div class="item-back">{@render ends()}</div>
 {:else}
-	<Overlay place="edge" label={name(full)} onclose={back} data-testid="full">
+	<Overlay place="edge" label={visit ? m['library.details']() : name(full)} onclose={back} data-testid="full">
 		<header class="head">
-			<PillTabs items={tabs} on={full} onselect={(id) => (floats.full = id)} label={name(full)} />
-			{@render ends()}
+			{#if visit}
+				<h2 bind:this={heading} tabindex="-1">{m['library.details']()}</h2>
+				<span class="ends"><IconButton icon="arrow-left" label={m['library.back']()} onclick={back} data-testid="full-details-back" /></span>
+			{:else}
+				<PillTabs items={tabs} on={full} onselect={(id) => (floats.full = id)} label={name(full)} />
+				{@render ends()}
+			{/if}
 		</header>
-		<div class="body" class:canvas={isCanvas(full)}>
+		<div class="body" class:canvas={isCanvas(full)} hidden={!!visit}>
 			{#if isCanvas(full)}{@render content(full)}{:else}<div class="page">{@render content(full)}</div>{/if}
 		</div>
+		{#if visit}
+			<div class="body"><div class="page">{#key visit.address}{@render content('inspector', visit.address)}{/key}</div></div>
+		{/if}
 	</Overlay>
 {/if}
 
@@ -52,6 +86,13 @@
 		align-items: center;
 		gap: var(--kit-seam);
 		margin-left: auto;
+	}
+	.head h2 {
+		margin: 0;
+		font-size: var(--editor-small);
+	}
+	.body[hidden] {
+		display: none;
 	}
 	.body {
 		display: flex;
