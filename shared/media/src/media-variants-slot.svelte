@@ -2,7 +2,8 @@
 	import { AUDIO_QUALITY_LABELS, IMAGE_QUALITY_DENSITIES, MEDIA_QUALITIES, VIDEO_QUALITY_LABELS, toonAsset, type MediaQuality } from '@scutoons/content';
 	import { rootPath, toonRelativePath } from '@scutoons/api';
 	import { CloseIcon, Icon } from '@scutoons/ui';
-	import { mediaHost, mediaText, mediaUrl as asset } from './setup.ts';
+	import { mediaText, mediaUrl as asset } from './setup.ts';
+	import { slotPicker } from './slot-pick.svelte.ts';
 	import { defaultLevel, mediaFromFiles, withVariant, type VariantMedia } from './media-variants.ts';
 	import { slotFit, type PickedFile } from './slot-host.ts';
 	import { SlotDrop } from './slot-drop.svelte.ts';
@@ -71,9 +72,10 @@
 	const drop = new SlotDrop(() => fit, fill);
 
 	/** null: the pick fills the whole medium; a level: it replaces only that file */
+	const open = slotPicker(() => [toon, place, onchange]);
 	function choose(level: MediaQuality | null) {
 		const file = (level && value.variants?.[level]) || value.src;
-		mediaHost()?.pick({
+		open({
 			...fit,
 			label: level ? `${label} · ${levelLabel(level)}` : label,
 			value: file ? rootPath(file, toon) : '',

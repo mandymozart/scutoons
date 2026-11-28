@@ -51,14 +51,14 @@ export function dropAsset(e: DragEvent, fit: SlotFit, apply: (path: string, file
 
 /** what answers every media slot in the creator (setupMedia's `host`) */
 export const libraryHost: MediaHost = {
-	// TODO(#701): an upload while picking goes to the slot's folder (`request.place`), not the open item's
 	pick(request) {
 		void library.load();
-		library.startPick({
+		return library.startPick({
 			label: request.label,
 			kinds: request.kinds,
 			square: request.square,
 			value: request.value || undefined,
+			folder: request.place || undefined,
 			onpick: (path) => request.onpick(path, filesOf(library.familyOf(path)))
 		});
 	},

@@ -29,7 +29,8 @@ export interface SlotPick extends SlotFit {
 export type DropAnswer = { ok: true } | { ok: false; why: string };
 
 export interface MediaHost {
-	pick(request: SlotPick): void;
+	/** A host with a picker returns a dismissal scoped to this request. */
+	pick(request: SlotPick): void | (() => void);
 	/** a drag over a slot: null when it isn't a file the host hands out */
 	over(event: DragEvent, fit: SlotFit): DropAnswer | null;
 	/** the drop: `apply` when it fits (true), else the host says why */

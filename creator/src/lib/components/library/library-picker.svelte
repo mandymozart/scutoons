@@ -95,13 +95,16 @@
 	}
 
 	async function upload(files: File[]) {
+		const owner = library.pick;
+		if (!owner || isThingPick(owner)) return;
+		const batch = files.map(file => ({ file, path: owner.path ? undefined : library.uploadPath(file, owner) }));
 		note = '';
-		for (const file of files) {
+		for (const { file, path } of batch) {
 			try {
-				const { converted } = await library.upload(file);
-				if (converted) note = m['library.converted']({ name: file.name, path: converted });
+				const { converted } = await library.upload(file, owner, path);
+				if (library.pick === owner && converted) note = m['library.converted']({ name: file.name, path: converted });
 			} catch (e) {
-				note = m['library.upload_failed']({ reason: e instanceof Error ? e.message : String(e) });
+				if (library.pick === owner) note = m['library.upload_failed']({ reason: e instanceof Error ? e.message : String(e) });
 			}
 		}
 	}

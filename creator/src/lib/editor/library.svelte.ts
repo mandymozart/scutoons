@@ -34,8 +34,9 @@ interface PickBase {
 
 /** a slot asking the Library for a file: only what fits shown */
 export interface FilePick extends PickBase, SlotFit {
-	/** where Upload puts a new file for this slot (the slot's convention path) – else the open item's folder */
+	/** Exact convention filename, or a folder that keeps each upload's basename. */
 	path?: string;
+	folder?: string;
 	onpick: (path: string) => void;
 	/** things it takes beside the files (a shot's slot: a generator) – their types, what picking one does, a new one */
 	things?: { types: readonly ThingType[]; onthing: (picked: PickedThing) => void; create?: { label: (name: string) => string; run: (name: string) => void } };
@@ -93,6 +94,7 @@ class Library {
 	/** bumped when the core's families or context change */
 	private version = $state(0);
 	private module: Promise<LibraryModule> | null = null;
+	private loading: Promise<void> | null = null;
 	/** each registry asset's registered file (its id → path): the path the Library's answer names it by */
 	private registered = $state.raw<ReadonlyMap<string, string>>(new Map());
 
@@ -162,6 +164,7 @@ class Library {
 	/** the front item changed */
 	follow(address: string | null, toon: string | null) {
 		if (address === this.address && toon === this.toonHint) return;
+		if (address !== this.address) this.cancelPick();
 		if (liveRegion.is('library')) liveRegion.set(null);
 		this.address = address;
 		this.toonHint = toon;
@@ -184,7 +187,20 @@ class Library {
 
 	/** the registry's files into the core – once; again only when asked (`force`), never by itself after a failure */
 	async load(force = false) {
-		if (this.status === 'loading' || ((this.status === 'ready' || this.status === 'error') && !force)) return;
+		while (this.loading) {
+			if (!force) return this.loading;
+			await this.loading;
+		}
+		if (!force && (this.status === 'ready' || this.status === 'error')) return;
+		this.loading = this.readRegistry(force);
+		try {
+			await this.loading;
+		} finally {
+			this.loading = null;
+		}
+	}
+
+	private async readRegistry(force: boolean) {
 		this.status = 'loading';
 		try {
 			this.module ??= loadLibraryModule(WASM_BASE);
@@ -260,6 +276,9 @@ class Library {
 	/** a slot asks: the picker opens on the overlay level (library-picker.svelte) */
 	startPick(request: PickRequest) {
 		this.pick = request;
+		return () => {
+			if (this.pick === request) this.cancelPick();
+		};
 	}
 
 	cancelPick() {
@@ -286,23 +305,21 @@ class Library {
 		onthing(picked);
 	}
 
-	/** where a new file goes: the slot's own path, else the open item's folder */
-	uploadPath(file: File): string | null {
-		const pick = this.pick && !isThingPick(this.pick) ? this.pick : null;
-		return this.core?.uploadPath(file.name, pick?.path) ?? null;
+	uploadPath(file: File, request: FilePick | null): string | null {
+		return this.core?.uploadPath(file.name, request?.path, request?.folder) ?? null;
 	}
 
-	/** a new file; an upload that fits the picker is picked at once. → its path and, when the image rule converted it, what it became */
-	async upload(file: File): Promise<{ path: string; converted: string | null }> {
-		const asked = this.uploadPath(file);
+	async upload(file: File, request: FilePick | null = null, asked = this.uploadPath(file, this.pick === request ? request : null)) {
 		if (!asked) throw new Error('no folder');
-		const answer = await assetsApi.upload(file, asked);
-		const path = answer.uploaded || asked;
+		const { uploaded: path } = await assetsApi.upload(file, asked);
 		await this.load(true);
-		const family = this.familyOf(path);
-		this.fresh = family ? this.fileAddress(family) : null;
-		if (family) this.click(this.fileAddress(family));
-		if (this.pick && !isThingPick(this.pick)) this.pickFile(path);
+		if (this.pick === request) {
+			if (this.status === 'error') throw new Error(this.error);
+			const family = this.familyOf(path);
+			this.fresh = family ? this.fileAddress(family) : null;
+			if (this.fresh) this.click(this.fresh);
+			if (request) this.pickFile(path);
+		}
 		return { path, converted: path !== asked ? path : null };
 	}
 

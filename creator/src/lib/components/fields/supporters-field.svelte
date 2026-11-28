@@ -36,7 +36,9 @@
 			<SortGrip label={m['creator.sort_move']({ name: supporter.name || String(i + 1) })} title={m['creator.sort_hint']()} />
 			<div class="fields">
 				<!-- the logo as a slot (the preview is the button), name and link are never translated -->
-				<MediaSlot {toon} {place} label={m['creator.field_logo']()} value={supporter.logo} onchange={(v) => change((l) => { if (v) l[i].logo = v; else delete l[i].logo; })} testid="supporter-{i}-logo" />
+				{#key supporter}
+					<MediaSlot {toon} {place} label={m['creator.field_logo']()} value={supporter.logo} onchange={(v) => change((l) => { if (v) l[i].logo = v; else delete l[i].logo; })} testid="supporter-{i}-logo" />
+				{/key}
 				<div class="texts">
 					<PropField {doc} path={['supporters', i, 'name']} label={m['creator.field_name']()} required testid="supporter-{i}-name" />
 					<PropField {doc} path={['supporters', i, 'url']} label={m['creator.field_link']()} placeholder="https://…" testid="supporter-{i}-url" />

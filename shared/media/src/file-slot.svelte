@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { rootPath, toonRelativePath } from '@scutoons/api';
-	import { mediaHost, mediaText, mediaUrl } from './setup.ts';
+	import { mediaText, mediaUrl } from './setup.ts';
+	import { slotPicker } from './slot-pick.svelte.ts';
 	import { slotFit } from './slot-host.ts';
 	import { SlotDrop } from './slot-drop.svelte.ts';
 	import { CloseIcon, Icon } from '@scutoons/ui';
@@ -46,7 +47,8 @@
 	const drop = new SlotDrop(() => fit, take);
 	const name = $derived(value ? value.split('/').pop() : '');
 	const root = $derived(value ? rootPath(value, toon) : '');
-	const pick = () => mediaHost()?.pick({ ...fit, label, value: root, place, onpick: take });
+	const open = slotPicker(() => [toon, place, onchange]);
+	const pick = () => open({ ...fit, label, value: root, place, onpick: take });
 </script>
 
 <div class="file-slot" data-testid={testid}>
