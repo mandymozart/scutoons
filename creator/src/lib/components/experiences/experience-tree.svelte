@@ -83,18 +83,18 @@
 		action.run();
 	}
 
-	function onkeydown(event: KeyboardEvent) {
+	function onkeydown(event: KeyboardEvent, ref: NodeRef | null) {
 		if (event.defaultPrevented || event.isComposing || menu || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
 		const shortcut = treeShortcut(event);
 		if (shortcut) {
 			event.preventDefault();
 			event.stopPropagation();
-			const action = selectedActions.find((item) => item.id === shortcut);
+			const action = actions(ref).find((item) => item.id === shortcut);
 			if (!event.repeat && action) run(action);
 			return;
 		}
 		if (event.ctrlKey || event.metaKey) return;
-		const part = selected && selected.path !== null ? selected : null;
+		const part = ref && ref.path !== null ? ref : null;
 		const action: PartAction | undefined =
 			part && event.altKey && event.key === 'ArrowUp' ? 'up'
 			: part && event.altKey && event.key === 'ArrowDown' ? 'down'
@@ -109,15 +109,19 @@
 		}
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 		event.preventDefault();
-		const at = refs.findIndex((r) => sameRef(r, selected));
+		const at = refs.findIndex((r) => sameRef(r, ref));
 		const next = refs[Math.min(refs.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))];
-		if (next) onselect(next);
+		if (next) {
+			tree.focus({ preventScroll: true });
+			onselect(next);
+		}
 	}
 </script>
 
 <div class="tree-tab">
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-	<div bind:this={tree} class="tree" role="tree" aria-label={m['shell.panel_tree']()} tabindex="0" {onkeydown} data-testid="experience-tree">
+	<div bind:this={tree} class="tree" role="tree" aria-label={m['shell.panel_tree']()} tabindex="0"
+		onkeydown={(event) => { if (event.target === tree) onkeydown(event, selected); }} data-testid="experience-tree">
 		{#if !rows.length}<p class="sc-empty">{m['creator.experiences_scenes_none']()}</p>{/if}
 		{#each rows as r (JSON.stringify([r.kind, 'ref' in r ? r.ref : r.id]))}
 			{@const ref = r.kind === 'target' || r.kind === 'node' ? r.ref : null}
@@ -127,6 +131,7 @@
 				icon={icon(r)}
 				hint={r.kind === 'node' ? r.type : r.kind === 'target' && r.shared ? m['creator.experiences_shows']({ entity: r.shared }) : undefined}
 				selected={sameRef(ref, selected)}
+				onkeydown={ref ? (event) => onkeydown(event, ref) : undefined}
 				onpick={ref ? () => onselect(ref) : undefined}
 				fold={r.kind === 'node' && r.children ? { expanded: !folded.has(foldKey(r.ref)), label: m['creator.fold_panel'](), toggle: () => fold(r.ref) } : undefined}
 				actions={ref ? rowMenu : undefined}
