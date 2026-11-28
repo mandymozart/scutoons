@@ -100,6 +100,7 @@ class Library {
 
 	/** the front item's address (the shell's front tab) and toon: the places This item and This toon */
 	address = $state<string | null>(null);
+	focusRevision = 0;
 	toonHint = $state<string | null>(null);
 	readonly toon: string | null = $derived(this.address ? (parseEntityKey(this.address)?.toon ?? this.toonHint) : this.toonHint);
 	/** the uses each open item's editor read from its document, by the item's address */
@@ -164,6 +165,7 @@ class Library {
 	/** the front item changed */
 	follow(address: string | null, toon: string | null) {
 		if (address === this.address && toon === this.toonHint) return;
+		this.focusRevision++;
 		if (address !== this.address) this.cancelPick();
 		if (liveRegion.is('library')) liveRegion.set(null);
 		this.address = address;
@@ -309,12 +311,17 @@ class Library {
 		return this.core?.uploadPath(file.name, request?.path, request?.folder) ?? null;
 	}
 
-	async upload(file: File, request: FilePick | null = null, asked = this.uploadPath(file)) {
+	async uploadAndRefresh(file: File, asked: string | null) {
 		if (!asked) throw new Error('no folder');
 		const { uploaded: path } = await assetsApi.upload(file, asked);
 		await this.load(true);
+		if (this.status === 'error') throw new Error(this.error);
+		return path;
+	}
+
+	async upload(file: File, request: FilePick | null = null, asked = this.uploadPath(file)) {
+		const path = await this.uploadAndRefresh(file, asked);
 		if (this.pick === request) {
-			if (this.status === 'error') throw new Error(this.error);
 			const family = this.familyOf(path);
 			this.fresh = family ? this.fileAddress(family) : null;
 			if (this.fresh) this.click(this.fresh);

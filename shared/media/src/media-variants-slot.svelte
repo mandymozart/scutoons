@@ -3,7 +3,6 @@
 	import { rootPath, toonRelativePath } from '@scutoons/api';
 	import { CloseIcon, Icon } from '@scutoons/ui';
 	import { mediaText, mediaUrl as asset } from './setup.ts';
-	import { slotPicker } from './slot-pick.svelte.ts';
 	import { defaultLevel, mediaFromFiles, withVariant, type VariantMedia } from './media-variants.ts';
 	import { slotFit, type PickedFile } from './slot-host.ts';
 	import { SlotDrop } from './slot-drop.svelte.ts';
@@ -67,21 +66,22 @@
 	});
 
 	const fit = $derived(slotFit(kind));
-	/** the whole medium from a file's family: its levels of this kind */
-	const fill = (path: string, files: PickedFile[]) => onchange(mediaFromFiles(files.filter((f) => f.kind === kind), path, toon));
-	const drop = new SlotDrop(() => fit, fill);
+	const drop = new SlotDrop(() => [toon, place, kind, onchange, value.src], () => request(null));
 
-	/** null: the pick fills the whole medium; a level: it replaces only that file */
-	const open = slotPicker(() => [toon, place, onchange]);
-	function choose(level: MediaQuality | null) {
+	function request(level: MediaQuality | null) {
+		const apply = onchange;
+		const ownerToon = toon;
+		const ownerKind = kind;
 		const file = (level && value.variants?.[level]) || value.src;
-		open({
+		return {
 			...fit,
 			label: level ? `${label} · ${levelLabel(level)}` : label,
 			value: file ? rootPath(file, toon) : '',
 			place,
-			onpick: level ? (path) => onchange(withVariant(value, level, toonRelativePath(path, toon))) : fill
-		});
+			onpick: (path: string, files: PickedFile[]) => apply(level
+				? withVariant(value, level, toonRelativePath(path, ownerToon))
+				: mediaFromFiles(files.filter((f) => f.kind === ownerKind), path, ownerToon))
+		};
 	}
 </script>
 
@@ -96,7 +96,7 @@
 			class:empty={!value.src}
 			class:fits={drop.answer?.ok}
 			class:misfit={drop.answer && !drop.answer.ok}
-			onclick={() => choose(null)}
+			onclick={() => drop.pick()}
 			ondragover={drop.over}
 			ondragleave={drop.leave}
 			ondrop={drop.drop}
@@ -127,7 +127,7 @@
 					<li class="level sc-chip-control" class:missing={!file} class:main={main === level} data-file={file ?? ''} data-default={main === level ? 'true' : undefined} data-testid={testid ? `${testid}-${level}` : undefined}>
 						<button
 							type="button"
-							onclick={() => choose(level)}
+							onclick={() => drop.pick(request(level))}
 							title={file ? `${file}${main === level ? `\n${t.defaultLevel}` : ''}\n${t.levelReplace}` : t.levelMissing}
 							aria-label="{levelLabel(level)}: {file ?? t.levelMissing}"
 						>

@@ -33,8 +33,8 @@ export interface MediaHost {
 	pick(request: SlotPick): void | (() => void);
 	/** a drag over a slot: null when it isn't a file the host hands out */
 	over(event: DragEvent, fit: SlotFit): DropAnswer | null;
-	/** the drop: `apply` when it fits (true), else the host says why */
-	drop(event: DragEvent, fit: SlotFit, apply: SlotApply): boolean;
+	/** A pending disk drop returns a dismissal scoped to this field. */
+	drop(event: DragEvent, request: SlotPick): void | (() => void);
 }
 
 /** what a slot of `kind` takes, as the Library names it */

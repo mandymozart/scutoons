@@ -2,7 +2,6 @@
 	import { rootPath, toonRelativePath } from '@scutoons/api';
 	import { CloseIcon, Icon } from '@scutoons/ui';
 	import { mediaText, mediaUrl as asset } from './setup.ts';
-	import { slotPicker } from './slot-pick.svelte.ts';
 	import { toonAsset } from '@scutoons/content';
 	import { slotFit } from './slot-host.ts';
 	import { SlotDrop } from './slot-drop.svelte.ts';
@@ -41,10 +40,11 @@
 
 	const t = $derived(mediaText());
 	const fit = $derived(slotFit(kind));
-	const take = (path: string) => onchange(toonRelativePath(path, toon));
-	const drop = new SlotDrop(() => fit, take);
-	const open = slotPicker(() => [toon, place, onchange]);
-	const pick = () => open({ ...fit, label, value: value ? rootPath(value, toon) : '', place, onpick: take });
+	const drop = new SlotDrop(() => [toon, place, kind, onchange, value], () => {
+		const apply = onchange;
+		const ownerToon = toon;
+		return { ...fit, label, value: value ? rootPath(value, toon) : '', place, onpick: (path) => apply(toonRelativePath(path, ownerToon)) };
+	});
 	let size = $state<{ w: number; h: number } | null>(null);
 	let failed = $state(false);
 	const src = $derived(value ? asset(toonAsset(toon, value)) + (bust ? `?v=${bust}` : '') : '');
@@ -65,7 +65,7 @@
 			class:empty={!value}
 			class:fits={drop.answer?.ok}
 			class:misfit={drop.answer && !drop.answer.ok}
-			onclick={pick}
+			onclick={() => drop.pick()}
 			ondragover={drop.over}
 			ondragleave={drop.leave}
 			ondrop={drop.drop}
