@@ -19,7 +19,7 @@
 	import { addLook, addPersona, characterLanguages, edit, editCharacter, registryOf, requestsOf, type ToonInfo } from '$lib/editor/characters.ts';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 	import { editHref } from '$lib/editor/edit-key.ts';
-	import { lookEdits } from '$lib/editor/look-edit.ts';
+	import { bindLookModel, lookEdits } from '$lib/editor/look-edit.ts';
 	import { shownCharacterName, textLanguage } from '$lib/editor/text-language.svelte.ts';
 	import { CharacterModel } from '$lib/editor/character-model.svelte.ts';
 	import { getCreatorSession } from '$lib/session.svelte.ts';
@@ -99,6 +99,7 @@
 
 	// ── the look's model: the 3D place and the Rig tab read it once ──
 	const model = new CharacterModel();
+	const attachModel = $derived(bindLookModel(registry, id, personaId, lookId));
 	const modelSource = $derived(character ? personaModelSource(character, personaId, lookId) : { path: '', fallback: true });
 	const attached = $derived<'look' | 'persona' | null>(modelSource.fallback ? null : currentLook?.model?.trim() ? 'look' : 'persona');
 	$effect(() => void model.read(modelSource.fallback ? '' : modelSource.path));
@@ -195,7 +196,7 @@
 {#snippet placeTab()}
 	{#if currentLook}
 		<div class="view-box" data-testid="character-view-3d">
-			<CharacterModelCanvas {model} {where} {attached} room={{ left: 0, right: 0 }} onattach={(path) => edits.setModel(path)} />
+			<CharacterModelCanvas {model} {where} {attached} folder="characters/{id}/" room={{ left: 0, right: 0 }} onattach={attachModel} />
 		</div>
 	{/if}
 {/snippet}

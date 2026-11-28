@@ -19,6 +19,7 @@
 		model,
 		where,
 		attached,
+		folder,
 		room,
 		onattach
 	}: {
@@ -27,6 +28,7 @@
 		where: string;
 		/** where the shown model sits: the look's own slot, the persona's, or none yet */
 		attached: 'look' | 'persona' | null;
+		folder: string;
 		/** what the panels cover at each side (px): the model stands in the middle of the rest */
 		room: { left: number; right: number };
 		/** a model file for the look's 3D slot */
@@ -39,6 +41,15 @@
 	let input = $state<HTMLInputElement>();
 	let over = $state<{ ok: boolean; why?: string } | null>(null);
 	let busy = $state(false);
+	let dismissDrop: (() => void) | void;
+	$effect.pre(() => {
+		// The editor binds a new attachment callback for every registry, character, persona or look change.
+		onattach;
+		return () => {
+			dismissDrop?.();
+			dismissDrop = undefined;
+		};
+	});
 	const facts = $derived(model.facts);
 	const file = $derived(model.path.split('/').at(-1) ?? '');
 	const clip = $derived(facts && model.clip !== null ? facts.clips[model.clip] : null);
@@ -110,9 +121,8 @@
 		over = null;
 		if (isAssetDrag(e)) dropAsset(e, FIT, (path) => onattach(path));
 		else if (hasFiles(e)) {
-			e.preventDefault();
-			const f = e.dataTransfer?.files[0];
-			if (f) void upload(f);
+			dismissDrop?.();
+			dismissDrop = libraryHost.drop(e, { ...FIT, label: where, value: model.path, place: folder, onpick: onattach });
 		}
 	}
 </script>
