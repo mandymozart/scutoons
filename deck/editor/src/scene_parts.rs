@@ -136,7 +136,7 @@ pub fn layer_handle(l: &deck_space::Layer) -> String {
     format!("{} · {}", layer_name(l), depth_words(l.depth))
 }
 
-/// The inspector of layer `l`: its picture (typed; empty = an empty place), its anchor, where it lies, Remove, its depth
+/// The inspector of layer `l`: its picture (picked or typed), its anchor, where it lies, Remove, its depth
 /// as a scrub bar.
 pub fn inspect_layer(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, l: usize, hot: Option<Field>) -> Vec<(Rect, Field)> {
     let mut out = Vec::new();
@@ -146,14 +146,14 @@ pub fn inspect_layer(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView,
     };
     let mut y = area.y;
     y += controls::section(d, t, area.x, y, area.w, "PARALLAX LAYER", true);
-    for (name, value, field) in [("picture", layer.image.as_deref().unwrap_or("empty – drop a picture on it"), Field::Picture), ("covers", layer.anchor.word(), Field::Anchor)] {
+    for (name, value, field) in [("picture", layer.image.as_deref().unwrap_or("Choose a picture"), Field::Picture), ("covers", layer.anchor.word(), Field::Anchor)] {
         let top = y;
         controls::row(d, t, area, &mut y, name, value);
         out.push((Rect { x: area.x, y: top, w: area.w, h: y - top }, field));
     }
     let place = if layer.depth < 0.0 { "in front of the 3D" } else { "behind the 3D" };
     controls::row(d, t, area, &mut y, "lies", &format!("{} · {place}", depth_words(layer.depth)));
-    pills(d, t, area, &mut y, &["Remove"], &[Field::Remove], &mut out);
+    pills(d, t, area, &mut y, &["Type path", "Clear", "Remove"], &[Field::Fill, Field::Empty, Field::Remove], &mut out);
     y += controls::section(d, t, area.x, y, area.w, "KNOBS", false);
     let row = t.size.row;
     for (i, k) in e.layer_knobs(l).iter().enumerate() {
@@ -218,6 +218,7 @@ impl crate::App {
         };
         match done.and_then(|()| view.refresh()) {
             Ok(()) => {
+                self.end_layer_pick();
                 self.replay_scene();
                 self.note(said);
             }
@@ -272,10 +273,12 @@ impl crate::App {
                 view.sel = Part::Scene;
                 self.scene_changed(done, "the layer left the stage".into(), x, y);
             }
-            (Field::Picture, Part::Layer(l)) => {
+            (Field::Picture, Part::Layer(l)) if !self.play.playing() => self.pick_layer_picture(l),
+            (Field::Picture | Field::Fill, Part::Layer(l)) => {
                 let now = view.edit.doc.stage.layers.get(l).and_then(|layer| layer.image.clone()).unwrap_or_default();
                 self.begin_edit(crate::Editing::SceneLayer(l), crate::Hit::SceneField(Field::Picture), now);
             }
+            (Field::Empty, Part::Layer(l)) => self.scene_layer(l, ""),
             (Field::Anchor, Part::Layer(l)) => {
                 let Some(now) = view.edit.doc.stage.layers.get(l).map(|layer| layer.anchor) else { return };
                 let next = Anchor::ALL[(Anchor::ALL.iter().position(|a| *a == now).unwrap_or(0) + 1) % Anchor::ALL.len()];
@@ -442,6 +445,23 @@ mod tests {
         let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
         doc.recast(&["character:catpope".into()]);
         SceneOpen { doc, base: Some(3), kept: None, note: None, save: None }
+    }
+
+    #[test]
+    fn layer_picture_target_rejects_another_scene_and_a_reindexed_stack() {
+        let (mut view, _, _) = SceneView::open(duet(), None).unwrap();
+        view.edit.add_stack().unwrap();
+        view.sel = Part::Layer(1);
+        let target = crate::slots::LayerTarget::capture(&view, 1).unwrap();
+        assert!(target.matches(&view));
+        let mut other = duet();
+        other.doc.id = "other".into();
+        other.doc.stage.layers = view.edit.doc.stage.layers.clone();
+        let (mut other, _, _) = SceneView::open(other, None).unwrap();
+        other.sel = Part::Layer(1);
+        assert!(!target.matches(&other));
+        view.edit.remove_layer(0).unwrap();
+        assert!(!target.matches(&view));
     }
 
     /// the panel model: Add offers the slot kinds and the built video kinds; a slot added shows its filter as chips and its
