@@ -2,10 +2,12 @@
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { Icon } from '@scutoons/ui';
+	import { Button, IconButton, Menu, MenuItem, TreeFooter } from '@scutoons/ui/editor';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getCreatorNav } from '$lib/nav.svelte.ts';
 	import { places } from '$lib/shell/places.svelte.ts';
 	import { toonTree } from '$lib/shell/toon-tree.svelte.ts';
+	import { shell } from '$lib/shell/shell.svelte.ts';
 	import ChapterBadges from '$lib/components/status/chapter-badges.svelte';
 
 	/**
@@ -15,6 +17,8 @@
 	let { toon }: { toon: string } = $props();
 
 	const path = $derived(page.url.pathname);
+	const overview = $derived(page.route.id === '/(app)/[toonId]' && page.params.toonId === toon && shell.doc?.toonOverview?.toon === toon
+		? shell.doc.toonOverview : null);
 	const pages = $derived([
 		{ href: `/${toon}/script`, label: m['creator.script'](), testid: 'nav-script' },
 		{ href: `/${toon}/credits`, label: m['creator.credits'](), testid: 'nav-credits' },
@@ -23,7 +27,9 @@
 	const nav = getCreatorNav();
 	$effect(() => places.load(nav.toons.filter((t) => t.id === toon)));
 	const focusedSeason = $derived(page.state.seasonFromSpores && page.params.seasonNumber ? Number(page.params.seasonNumber) : null);
-	const seasons = $derived(focusedSeason === null ? (places.parts[toon]?.seasons ?? []) : [focusedSeason]);
+	const seasons = $derived(focusedSeason === null
+		? [...new Set([...(places.parts[toon]?.seasons ?? []), ...(nav.seasons[toon] ?? []).map((s) => s.number)])].sort((a, b) => a - b)
+		: [focusedSeason]);
 	// read again on every page change: a title or a status edited there shows here
 	$effect(() => {
 		const [t, numbers] = [toon, seasons];
@@ -66,6 +72,25 @@
 		<a class="row" href={p.href} aria-current={current(path === p.href)} data-testid={p.testid}>{p.label}</a>
 	{/each}
 </nav>
+{#key path}
+	<TreeFooter label={m['creator.toon_tabs']()} data-testid="toon-tree-footer">
+		{#snippet add()}
+			<Menu label={m['creator.list_add']()} side="above" align="start" width="10rem">
+				{#snippet trigger(open, toggle)}
+					<Button variant="quiet" icon="plus" aria-haspopup="menu" aria-expanded={open} disabled={!overview?.canCreateSeason}
+						onclick={toggle} data-testid="toon-tree-add">{m['creator.list_add']()}</Button>
+				{/snippet}
+				{#snippet children(close, focusTrigger)}
+					<MenuItem label={m['creator.create_season']()} disabled={!overview?.canCreateSeason}
+						onclick={() => { close(); focusTrigger(); void overview?.createSeason(); }} data-testid="toon-tree-create-season" />
+				{/snippet}
+			</Menu>
+		{/snippet}
+		<IconButton icon="copy" label={m['creator.clip_copy']()} disabled />
+		<IconButton icon="layers" label={m['creator.experiences_part_group']()} disabled />
+		<IconButton icon="trash-2" label={m['creator.delete_label']()} disabled />
+	</TreeFooter>
+{/key}
 
 <style>
 	.toon-panel {
