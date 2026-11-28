@@ -136,14 +136,21 @@
 		}
 	}
 
-	async function replace(file: File) {
-		if (!replacing) return;
+	async function replace(file: File, family: AssetFamily) {
 		note = '';
 		try {
-			await library.replace(replacing, file);
+			await library.replace(family, file);
 		} catch (e) {
 			note = m['library.upload_failed']({ reason: e instanceof Error ? e.message : String(e) });
 		}
+	}
+
+	function replaceFromMenu(input: HTMLInputElement) {
+		const file = input.files?.[0];
+		const family = replacing;
+		replacing = null;
+		input.value = '';
+		if (file && family) void replace(file, family);
 	}
 
 	/** a thing opens in its workspace by the core's open rule; a link to what is no entry (a season) too */
@@ -206,7 +213,7 @@
 			</div>
 			<div class="row">
 				<LibraryFind bind:value={shelf.query} bind:input={search} testid="library-search" onupload={upload} uploadTestid="library-upload" />
-				<input bind:this={replaceInput} type="file" hidden onchange={(e) => { const f = e.currentTarget.files?.[0]; if (f) replace(f); e.currentTarget.value = ''; }} />
+				<input bind:this={replaceInput} type="file" hidden onchange={(e) => replaceFromMenu(e.currentTarget)} oncancel={() => (replacing = null)} />
 			</div>
 			<LibraryToolbar />
 			{#if note}<p class="sc-empty note">{note}</p>{/if}
@@ -225,7 +232,9 @@
 				{/if}
 			</div>
 			{#if drawerFamily}
-				<AssetDetails family={drawerFamily} drawer onreplace={(file) => ((replacing = drawerFamily), replace(file))} onclose={() => (library.details = false)} />
+				{#key drawerFamily.key}
+					<AssetDetails family={drawerFamily} drawer onreplace={replace} onclose={() => (library.details = false)} />
+				{/key}
 			{/if}
 		</div>
 		{#if library.chosen.length > 1}

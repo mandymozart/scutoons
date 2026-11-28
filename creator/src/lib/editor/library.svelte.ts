@@ -257,6 +257,12 @@ class Library {
 		window.dispatchEvent(new CustomEvent('sc-library-use', { detail: { path, key: family.key, kind: family.kind } }));
 	}
 
+	setCover(family: AssetFamily) {
+		const item = this.address;
+		if (!item?.startsWith('chapter:') || family.kind !== 'image') return;
+		window.dispatchEvent(new CustomEvent('sc-library-set', { detail: { role: 'thumbnail', path: family.main, item } }));
+	}
+
 	/** a slot asks: the picker opens on the overlay level (library-picker.svelte) */
 	startPick(request: PickRequest) {
 		this.pick = request;

@@ -12,18 +12,17 @@
 	import VersionsTray from '$lib/components/library/versions-tray.svelte';
 	import OpenInDeck from '$lib/components/shell/open-in-deck.svelte';
 
-	/**
-	 * A family's details – the browser's drawer at the right, the panel's at its bottom (`drawer`): the preview (played
-	 * here, edited in the deck), the
-	 * name (F2 renames it: URL and uses stay), Use / Set as cover, where the open item uses it (each part a jump to it),
-	 * where else the registry knows it used, its versions (a tray to use one exactly, the table),
-	 * Edit in deck, Download, Copy path, Replace (a new version), Delete.
-	 */
-	let { family, drawer = false, onreplace, onclose }: { family: AssetFamily; drawer?: boolean; onreplace: (file: File) => void; onclose?: () => void } = $props();
+	let { family, drawer = false, onreplace, onclose }: {
+		family: AssetFamily;
+		drawer?: boolean;
+		onreplace: (file: File, target: AssetFamily) => void;
+		onclose?: () => void;
+	} = $props();
 
 	let usages = $state<AssetUsage[] | null>(null);
 	let failed = $state(false);
 	let fileInput: HTMLInputElement | null = $state(null);
+	let applyReplacement: ((file: File) => void) | null = null;
 
 	$effect(() => {
 		const f = family;
@@ -59,8 +58,19 @@
 		const href = hrefOf(item);
 		return href && anchor ? `${href}${href.includes('?') ? '&' : '?'}${anchor}` : href;
 	};
-	function setCover() {
-		window.dispatchEvent(new CustomEvent('sc-library-set', { detail: { role: 'thumbnail', path: family.main, item: library.address } }));
+	function chooseReplacement() {
+		const target = family;
+		const replace = onreplace;
+		applyReplacement = (file) => replace(file, target);
+		fileInput?.click();
+	}
+
+	function replaceFrom(input: HTMLInputElement) {
+		const file = input.files?.[0];
+		const apply = applyReplacement;
+		applyReplacement = null;
+		input.value = '';
+		if (file) apply?.(file);
 	}
 </script>
 
@@ -70,18 +80,17 @@
 	<h2><button type="button" class="name" data-control-exempt="text link" title={m['library.rename']()} onclick={() => renameFamily(family)}>{family.title}</button></h2>
 	<p class="sub">{family.key} · {m[`library.kind_${family.kind}`]()}{#if dims(family.width, family.height)} · {dims(family.width, family.height)}{/if} · {bytes(family.size)}{#if family.version > 1} · v{family.version}{/if}</p>
 
-	<!-- what can be done with it here (#750): the cover only in a chapter; the rest as icons -->
 	<div class="actions">
-		{#if chapterOpen}<button type="button" onclick={setCover} data-testid="library-set-cover">{m['library.set_cover']()}</button>{/if}
+		{#if chapterOpen}<button type="button" onclick={() => library.setCover(family)} data-testid="library-set-cover">{m['library.set_cover']()}</button>{/if}
 		<OpenInDeck address="{family.kind}:{family.main}" edit testid="library-open-deck" />
 		<span class="icons">
 			<button type="button" class="ghost icon" title={m['library.download']()} aria-label={m['library.download']()} onclick={() => downloadFamilies([family])}><Icon name="download" size="1rem" /></button>
 			<button type="button" class="ghost icon" title={m['library.copy_path']()} aria-label={m['library.copy_path']()} onclick={() => copyPath(family)}><Icon name="copy" size="1rem" /></button>
-			<button type="button" class="ghost icon" title={m['library.replace']()} aria-label={m['library.replace']()} onclick={() => fileInput?.click()}><Icon name="upload" size="1rem" /></button>
+			<button type="button" class="ghost icon" title={m['library.replace']()} aria-label={m['library.replace']()} onclick={chooseReplacement}><Icon name="upload" size="1rem" /></button>
 			<button type="button" class="ghost icon danger" title={m['library.delete']()} aria-label={m['library.delete']()} onclick={() => deleteFamilies([family])}><Icon name="trash-2" size="1rem" /></button>
 		</span>
 	</div>
-	<input bind:this={fileInput} type="file" hidden onchange={(e) => { const f = e.currentTarget.files?.[0]; if (f) onreplace(f); e.currentTarget.value = ''; }} />
+	<input bind:this={fileInput} type="file" hidden onchange={(e) => replaceFrom(e.currentTarget)} oncancel={() => (applyReplacement = null)} />
 
 	<Section id="library-details-used" label={m['library.where_used']()} summary={String(parts.length + others.length)}>
 		{#if parts.length}
@@ -110,7 +119,7 @@
 	</Section>
 
 	<Section id="library-details-versions" label={m['library.versions']()} open={!drawer} summary={m['library.versions_count']({ count: family.versions.length })}>
-		{#if family.versions.length > 1}<VersionsTray {family} onuse={(v) => library.use(family, v.path)} />{/if}
+		{#if family.versions.length > 1}<VersionsTray {family} onuse={(target, path) => library.use(target, path)} />{/if}
 		<table class="versions">
 			<tbody>
 				{#each family.versions as v (v.path)}

@@ -4,11 +4,7 @@
 	import { asset } from '$lib/utils/cdn.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
-	/**
-	 * A family's versions as a tray under its tile (the ⧉ badge): every file with its label and format, the expected ones
-	 * it lacks dashed. A click uses exactly that file.
-	 */
-	let { family, onuse, onclose }: { family: AssetFamily; onuse: (version: FamilyVersion) => void; onclose?: () => void } = $props();
+	let { family, onuse, onclose }: { family: AssetFamily; onuse: (family: AssetFamily, path: string) => void; onclose?: () => void } = $props();
 
 	const ICONS: Record<FamilyVersion['kind'], string> = { image: 'image', video: 'film', audio: 'music', model: 'box', animation: 'activity', file: 'file' };
 	const total = $derived(family.versions.reduce((n, v) => n + v.size, 0));
@@ -22,7 +18,7 @@
 	</div>
 	<div class="files">
 		{#each family.versions as v (v.path)}
-			<button type="button" class="v" data-control-exempt="version tile" title={v.path} onclick={() => onuse(v)}>
+			<button type="button" class="v" data-control-exempt="version tile" title={v.path} onclick={() => onuse(family, v.path)}>
 				{#if v.kind === 'image'}<img src={asset(v.path)} alt="" loading="lazy" />{:else}<span class="glyph"><Icon name={ICONS[v.kind]} size="1.2rem" /></span>{/if}
 				<span class="label">{v.label} {v.ext}</span>
 			</button>
