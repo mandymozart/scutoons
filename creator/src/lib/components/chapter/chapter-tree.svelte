@@ -115,6 +115,7 @@
 	let sliceList = $state<ReturnType<typeof SliceList>>();
 	let addSlice = $state<(() => void) | null>(null);
 	const canCopySlices = $derived(view.section === 'slice' && !!sliceList?.treeCommand('duplicate'));
+	const removeSlice = $derived(view.section === 'slice' ? sliceList?.treeCommand('remove') : null);
 </script>
 
 <div class="tree" data-testid="chapter-tree" use:region={'tree'}>
@@ -188,6 +189,8 @@
 	{/snippet}
 	<IconButton icon="copy" label={m['creator.clip_copy']()} title={`${m['creator.clip_copy']()} (${treeActionHints.duplicate})`}
 		disabled={!canCopySlices} onclick={() => { if (view.section === 'slice') sliceList?.treeCommand('duplicate')?.(); }} data-testid="chapter-tree-copy" />
+	<IconButton icon="trash-2" label={m['creator.slice_remove']()} title={`${m['creator.slice_remove']()} (${treeActionHints.remove})`}
+		disabled={!removeSlice} onclick={() => removeSlice?.()} data-testid="chapter-tree-remove" />
 </TreeFooter>
 </div>
 

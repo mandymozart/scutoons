@@ -156,14 +156,18 @@
 		fillSliceSize(doc, [...groupPath, 'slices', index], (p) => toonUrl(doc.toon, p));
 	}
 
-	async function remove(index: number) {
+	async function remove(index: number, isLive: () => boolean) {
 		const s = slices[index];
 		if (!(await confirmRemove(m['creator.remove_confirm']({ what: `slice ${index + 1} (${s?.image ?? ''})` })))) return;
+		if (!isLive()) return;
 		doc.edit((file) => {
 			const list = getAt(file, [...groupPath, 'slices']);
 			if (Array.isArray(list)) list.splice(index, 1);
 		});
-		onselect(Math.max(0, Math.min(index, slices.length - 1)));
+		const next = Math.max(0, Math.min(index, slices.length - 1));
+		setPicked(slices.length ? [next] : []);
+		anchor = picked[0] ?? null;
+		onselect(next);
 	}
 
 	function clipHandler(readPicked: () => number[]) {
@@ -182,20 +186,22 @@
 	useClipHandler(() => 'slices', clipHandler(() => picked.length ? picked : selected >= 0 ? [selected] : []));
 
 	// A menu can outlive the rows it opened on. Check the live group and slice identities before editing.
-	export function treeCommand(action: 'add' | 'duplicate', invoked?: number) {
+	export function treeCommand(action: 'add' | 'duplicate' | 'remove', invoked?: number) {
 		const openedDoc = doc;
 		const openedGroup = group;
 		const after = invoked ?? Math.max(...picked);
 		const usePicks = invoked === undefined || (action === 'duplicate' && picked.length > 1 && picked.includes(invoked));
 		const indices = usePicks ? [...picked] : [after];
 		const rows = usePicks ? pickedRows : [slices[after]];
-		const isLive = () => list?.isConnected && doc === openedDoc && !doc.loading &&
+		if (action === 'remove' && indices.length !== 1) return null;
+		const isLive = () => !!list?.isConnected && doc === openedDoc && !doc.loading &&
 			doc.get(doc.primary, groupPath) === openedGroup && indices.length > 0 &&
 			indices.every((i, n) => rows[n] && slices[i] === rows[n]);
 		if (!isLive()) return null;
 		return () => {
 			if (!isLive()) return;
 			if (action === 'add') return add(after);
+			if (action === 'remove') return void remove(after, isLive);
 			const handler = clipHandler(() => indices);
 			const source = handler.copy();
 			if (!source) return;
@@ -211,6 +217,7 @@
 		target: () => ClipHandler | null;
 		add: ReturnType<typeof treeCommand>;
 		duplicate: ReturnType<typeof treeCommand>;
+		remove: ReturnType<typeof treeCommand>;
 	} | null>(null);
 
 	// The kit dismisses outside presses before the ellipsis receives its click.
@@ -227,7 +234,10 @@
 		const handler = clipHandler(() => indices);
 		// A clipboard permission prompt can outlive the row or the group that opened it.
 		const target = () => origin.isConnected && indices.every((i, n) => slices[i] === targets[n]) ? handler : null;
-		menu = { index, origin, anchor: at, target, add: treeCommand('add', index), duplicate: treeCommand('duplicate', index) };
+		menu = {
+			index, origin, anchor: at, target,
+			add: treeCommand('add', index), duplicate: treeCommand('duplicate', index), remove: treeCommand('remove', index)
+		};
 	}
 
 	function rowContext(event: MouseEvent, index: number) {
@@ -245,7 +255,7 @@
 		if (panel) return stepMenuFocus(event, panel);
 		if (!target.matches('.thumb') || event.defaultPrevented) return;
 		const action = treeShortcut(event);
-		if (action === 'add' || action === 'duplicate') {
+		if (action === 'add' || action === 'duplicate' || action === 'remove') {
 			event.preventDefault();
 			event.stopPropagation();
 			if (!event.repeat && liveRegion.is('slices')) treeCommand(action, index)?.();
@@ -333,7 +343,8 @@
 						<MenuItem label={m['creator.add_slice']()} disabled={!request.add} onclick={() => { finish(); request.add?.(); }} data-testid="slice-add-{index}" />
 						<MenuItem label={m['creator.experiences_part_duplicate']()} kbd={treeActionHints.duplicate} disabled={!request.duplicate}
 							onclick={() => { finish(); request.duplicate?.(); }} data-testid="slice-duplicate-{index}" />
-						<MenuItem label={m['creator.slice_remove']()} onclick={() => { finish(); remove(index); }} data-testid="slice-remove-{index}" />
+						<MenuItem label={m['creator.slice_remove']()} kbd={treeActionHints.remove} disabled={!request.remove}
+							onclick={() => { finish(); request.remove?.(); }} data-testid="slice-remove-{index}" />
 						<hr />
 						{@render clipItems(finish, request.target)}
 					{/snippet}
