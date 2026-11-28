@@ -42,6 +42,7 @@ export interface PageDoc {
 	docs?: ContentDoc[];
 	undo?: () => void;
 	redo?: () => void;
+	historyPending?: boolean;
 }
 
 /** a line of the ☰ menu that opens its own panel beside it */

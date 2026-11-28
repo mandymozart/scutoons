@@ -71,8 +71,21 @@
 	const main = $derived(docs[0]);
 	const creator = getCreatorSession();
 	/** ↶ ↷: unsaved edits first, then the person's saved changes of this session (lib/editor/history.svelte.ts) */
-	const undo = () => void pageUndo(docs, creator.user?.email ?? '');
-	const redo = () => void pageRedo(docs);
+	let historyPending = $state(false);
+	async function runHistory(step: () => ReturnType<typeof pageUndo>) {
+		if (historyPending) return;
+		const operation = step();
+		if (!operation) return;
+		// A saved step finishes after the document reload and the redo stack update.
+		historyPending = true;
+		try {
+			await operation;
+		} finally {
+			historyPending = false;
+		}
+	}
+	const undo = () => void runHistory(() => pageUndo(docs, creator.user?.email ?? ''));
+	const redo = () => void runHistory(() => pageRedo(docs));
 	const loaded = $derived(docs.every((d) => !d.loading));
 	const session = new DocSession({ docs: () => docs, companions: () => [...companions(), ...along()], beforeSave: () => beforeSave(), errorCount: () => errorCount });
 	const anySaving = $derived(session.anySaving);
@@ -112,7 +125,7 @@
 	const unpublished = $derived(docs.some((d) => d.unpublished.length));
 
 	// the bar: ↶ ↷, Publish (its dot; the page saved first) and History; the status bar: "saving…" and the counts; Problems is a panel tab
-	usePageDoc(() => ({ saving: anySaving, errors: errorCount, warnings: warningCount, unpublished, ...session.publishHooks, docs, undo, redo }));
+	usePageDoc(() => ({ saving: anySaving, errors: errorCount, warnings: warningCount, unpublished, ...session.publishHooks, docs, undo, redo, historyPending }));
 	useProblems(() => (loaded ? { problems, docs, home: main?.entity, place: (p) => problemPlace(p, main?.entity), message: problemMessage, ongoto } : null));
 
 	$effect(() => {

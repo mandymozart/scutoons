@@ -52,8 +52,8 @@
 	{/if}
 	{#if doc?.undo}
 		<Pill label={m['history.undo']()}>
-			<IconButton label={m['history.undo']()} title={m['history.undo_hint']()} icon="rotate-ccw" onclick={() => doc?.undo?.()} data-testid="bar-undo" />
-			<IconButton label={m['history.redo']()} title={m['history.redo_hint']()} icon="rotate-cw" onclick={() => doc?.redo?.()} data-testid="bar-redo" />
+			<IconButton label={m['history.undo']()} title={m['history.undo_hint']()} icon="rotate-ccw" disabled={doc.historyPending} onclick={() => doc?.undo?.()} data-testid="bar-undo" />
+			<IconButton label={m['history.redo']()} title={m['history.redo_hint']()} icon="rotate-cw" disabled={doc.historyPending} onclick={() => doc?.redo?.()} data-testid="bar-redo" />
 		</Pill>
 	{/if}
 	<Pill>
