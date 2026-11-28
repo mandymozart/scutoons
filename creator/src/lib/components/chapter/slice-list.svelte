@@ -84,12 +84,15 @@
 		if (zone === 'on') importer?.replace(index, files);
 		else importer?.insert(zone === 'before' ? index : index + 1, files);
 	}
-	// the shown slice changed elsewhere (canvas prev / next, a problem link): it alone is picked
+	// Navigation picks the shown slice. A history restore also gives that visible row a new identity.
+	let lastHistoryRevision: number | undefined;
 	$effect(() => {
-		if (selected >= 0 && untrack(() => !picked.includes(selected))) {
+		const revision = doc.historyRevision;
+		if (selected >= 0 && (revision !== lastHistoryRevision || untrack(() => !picked.includes(selected)))) {
 			untrack(() => setPicked([selected]));
 			anchor = selected;
 		}
+		lastHistoryRevision = revision;
 	});
 
 	// the film strip follows the strip editor's open slice (scrolled in the sidebar only – never the shell around it)
@@ -196,7 +199,9 @@
 		if (action === 'remove' && indices.length !== 1) return null;
 		const isLive = () => !!list?.isConnected && doc === openedDoc && !doc.loading &&
 			doc.get(doc.primary, groupPath) === openedGroup && indices.length > 0 &&
-			indices.every((i, n) => rows[n] && slices[i] === rows[n]);
+			(invoked !== undefined || selected >= 0) &&
+			(!usePicks || picked.length === indices.length) &&
+			indices.every((i, n) => (!usePicks || picked[n] === i) && rows[n] && slices[i] === rows[n]);
 		if (!isLive()) return null;
 		return () => {
 			if (!isLive()) return;
