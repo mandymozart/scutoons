@@ -4,8 +4,8 @@
 
 	/**
 	 * A chip – the kit's badge (deck-kit controls.rs `chips`: a filter's facts): small and delicate (RULES H13), a tree row
-	 * less 8px high, round, the label type; off, its line and muted words; on, the text colour as line and words on a faint
-	 * ground – no hue. `tone` makes it a status badge, the only chips with a hue (ok · warning · error); without `onclick`
+	 * less 8px high, round, the label type; off, its line and muted words; on, the text colour on the selected ground.
+	 * `tone` makes it a status badge, the only chips with a hue (ok · warning · error); without `onclick`
 	 * it is a plain mark. The states' colours are kit.css's `--kit-chip-*`.
 	 */
 	type Props = {

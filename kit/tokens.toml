@@ -253,7 +253,7 @@ text = "pressed_text"
 [component.segments.disabled]
 opacity = 0.45
 
-# the badge (H13): small, round, delicate – line and words; on = the text colour on a faint ground
+# the badge (H13): small, round, delicate – line and words; on = the text colour on the selected ground
 [component.chip.rest]
 border = "line"
 text = "muted"
@@ -262,8 +262,8 @@ ground = "none"
 border = "muted"
 text = "text"
 [component.chip.on]
-border = "text"
-ground = "text 12%"
+border = "none"
+ground = "selected"
 text = "text"
 [component.chip.disabled]
 opacity = 0.4

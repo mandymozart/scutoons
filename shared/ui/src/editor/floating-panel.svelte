@@ -287,7 +287,7 @@
 			opacity: 0;
 		}
 	}
-	.float :global(svg:not(:is([role='menu'], [role='listbox'], [role='dialog'], [popover]) svg)) {
+	.float :global(:where(svg:not(:is([role='menu'], [role='listbox'], [role='dialog'], [popover]) svg))) {
 		filter: var(--tool-icon-halo);
 	}
 	.head,
