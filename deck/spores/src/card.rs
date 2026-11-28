@@ -53,7 +53,10 @@ pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enter
     let kind = tint.map_or_else(|| main_colour(t, n), |c| colour::rgba(c, 1.0));
     let head = if n.collapsed { h } else { t.size.rem(2.0) * z };
     let (selected, hovered) = (v.selected(&n.id), v.hovered(&n.id));
-    d.round_rect(o.0, o.1, w, h, radius, if selected { t.color.selected } else { t.color.control });
+    d.round_rect(o.0, o.1, w, h, radius, t.color.panel());
+    if selected {
+        d.round_rect(o.0, o.1, w, h, radius, t.color.selected);
+    }
     // the head's tint, its top corners the card's: drawn whole and clipped at the head's foot
     let before = d.current_clip();
     let head_box = Rect { x: o.0, y: o.1, w, h: head };
