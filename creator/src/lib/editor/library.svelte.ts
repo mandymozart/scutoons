@@ -305,11 +305,11 @@ class Library {
 		onthing(picked);
 	}
 
-	uploadPath(file: File, request: FilePick | null): string | null {
+	uploadPath(file: File, request: FilePick | null = null): string | null {
 		return this.core?.uploadPath(file.name, request?.path, request?.folder) ?? null;
 	}
 
-	async upload(file: File, request: FilePick | null = null, asked = this.uploadPath(file, this.pick === request ? request : null)) {
+	async upload(file: File, request: FilePick | null = null, asked = this.uploadPath(file)) {
 		if (!asked) throw new Error('no folder');
 		const { uploaded: path } = await assetsApi.upload(file, asked);
 		await this.load(true);

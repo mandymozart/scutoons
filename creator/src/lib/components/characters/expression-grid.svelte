@@ -109,10 +109,22 @@
 	/** the cell a Library tile is dragged over */
 	let dropOn = $state<string | null>(null);
 
+	let dismissPick: (() => void) | undefined;
+	$effect.pre(() => {
+		void character.id;
+		void persona;
+		void look.id;
+		void onset;
+		return () => {
+			dismissPick?.();
+			dismissPick = undefined;
+		};
+	});
+
 	/** the cell's file from the Library: the slot on top, only square pictures pickable, Upload to the convention path */
 	function pickInLibrary(mood: string, view: string) {
 		const c = cell(mood, view);
-		library.startPick({
+		dismissPick = library.startPick({
 			label: `${look.id} · ${moodLabel(mood, locale, moods)}${view === AUTHORED_VIEW ? '' : ` (${view})`}`,
 			kinds: ['image'],
 			square: view !== 'full',
