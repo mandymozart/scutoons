@@ -197,7 +197,13 @@
 		background: var(--tool-hover);
 	}
 	.tile.row.selected {
+		--kit-icon-button-rest-text: var(--kit-list-row-selected-text);
 		outline: 0.125rem solid var(--tool-text);
+		background: var(--kit-list-row-selected-ground);
+	}
+	.row.selected .name,
+	.row.selected .what {
+		color: var(--kit-list-row-selected-text);
 	}
 	.row :global(.pic) {
 		flex: none;

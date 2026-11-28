@@ -1,27 +1,23 @@
 type VerticalBounds = Pick<DOMRect, 'top' | 'bottom'>;
 
-export function originScrollOffset(origin: VerticalBounds, pane: VerticalBounds, head: VerticalBounds, drawerTop: number, topmost: boolean) {
-	const stickyTop = pane.top + (head.bottom - head.top);
-	const bottom = drawerTop - stickyTop >= origin.bottom - origin.top ? Math.min(pane.bottom, drawerTop) : pane.bottom;
-	if (topmost && origin.top >= Math.max(pane.top, head.bottom) && origin.bottom <= bottom) return 0;
+export function originScrollOffset(origin: VerticalBounds, pane: VerticalBounds, head: VerticalBounds | null, drawerTop: number, topmost: boolean) {
+	const top = Math.max(pane.top, head?.bottom ?? pane.top);
+	const bottom = drawerTop - top >= origin.bottom - origin.top ? Math.min(pane.bottom, drawerTop) : pane.bottom;
+	if (topmost && origin.top >= top && origin.bottom <= bottom) return 0;
 
 	// Aim inside the band, clear of shell controls laid over the pane edges.
-	return (origin.top + origin.bottom - stickyTop - bottom) / 2;
+	return (origin.top + origin.bottom - top - bottom) / 2;
 }
 
 /** Scroll only the Library's host pane. Return false if sticky Details still covers the origin. */
-export function revealFileMenuOrigin(origin: HTMLElement, head: HTMLElement, drawer: HTMLElement | null) {
-	let pane = origin.parentElement;
-	while (pane && !['auto', 'scroll'].includes(getComputedStyle(pane).overflowY)) pane = pane.parentElement;
-	if (!pane) return true;
-
+export function revealFileMenuOrigin(origin: HTMLElement, pane: HTMLElement, drawer: HTMLElement | null) {
 	const bounds = pane.getBoundingClientRect();
 	const paneTop = Math.max(0, bounds.top + pane.clientTop);
 	const paneBottom = Math.min(window.innerHeight, bounds.top + pane.clientTop + pane.clientHeight);
 	const rect = origin.getBoundingClientRect();
 	const drawerTop = drawer?.getBoundingClientRect().top ?? paneBottom;
 	const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-	const offset = originScrollOffset(rect, { top: paneTop, bottom: paneBottom }, head.getBoundingClientRect(), drawerTop, origin.contains(hit));
+	const offset = originScrollOffset(rect, { top: paneTop, bottom: paneBottom }, null, drawerTop, origin.contains(hit));
 	if (offset) pane.scrollBy({ top: offset, behavior: 'instant' });
 	if (!drawer) return true;
 

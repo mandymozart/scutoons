@@ -31,9 +31,9 @@
 	const nav = getCreatorNav();
 
 	let root = $state<HTMLElement>();
-	let head: HTMLElement;
+	let pane: HTMLDivElement;
+	let scrolled = $state(false);
 	let search: HTMLInputElement | null = $state(null);
-	let fileInput: HTMLInputElement | null = $state(null);
 	let replaceInput: HTMLInputElement | null = $state(null);
 	let replacing: AssetFamily | null = null;
 	let note = $state('');
@@ -59,9 +59,9 @@
 		const origin = request.origin;
 		if (!origin.isConnected || !root?.contains(origin)) return;
 		const drawer = root.querySelector<HTMLElement>('.details.drawer');
-		if (!revealFileMenuOrigin(origin, head, drawer) && drawer) {
+		if (!revealFileMenuOrigin(origin, pane, drawer) && drawer) {
 			flushSync(() => (library.details = false));
-			revealFileMenuOrigin(origin, head, null);
+			revealFileMenuOrigin(origin, pane, null);
 		}
 	}
 
@@ -193,7 +193,7 @@
 >
 	<div class="side"><LibraryPlaces {ctx} {place} /></div>
 	<div class="main">
-		<div class="head" bind:this={head}>
+		<div class="head" class:scrolled>
 			<div class="chips" role="group" aria-label={m['library.places']()}>
 				{#each chips as p (p)}
 					<Chip label={placeLabel(p)} on={place === p} onclick={() => shelf.setPlace(p, library.address)} testid="place-chip-{p}" />
@@ -205,38 +205,38 @@
 				</span>
 			</div>
 			<div class="row">
-				<LibraryFind bind:value={shelf.query} bind:input={search} testid="library-search" />
-				<Button variant="primary" icon="upload" title={m['library.upload_title']()} onclick={() => fileInput?.click()} data-testid="library-upload">{m['library.upload']()}</Button>
-				<input bind:this={fileInput} type="file" multiple hidden onchange={(e) => (upload([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ''))} />
+				<LibraryFind bind:value={shelf.query} bind:input={search} testid="library-search" onupload={upload} uploadTestid="library-upload" />
 				<input bind:this={replaceInput} type="file" hidden onchange={(e) => { const f = e.currentTarget.files?.[0]; if (f) replace(f); e.currentTarget.value = ''; }} />
 			</div>
 			<LibraryToolbar />
-			{#if library.chosen.length > 1}
-				<div class="selection" data-testid="library-selection">
-					<span>{m['library.n_selected']({ count: library.chosen.length })}</span>
-					{#if library.chosenFamilies.length}
-						<Button variant="quiet" icon="download" onclick={() => downloadFamilies(library.chosenFamilies)}>{m['library.download']()}</Button>
-						<Button variant="quiet" destroy icon="trash-2" onclick={() => deleteFamilies(library.chosenFamilies)}>{m['library.delete']()}</Button>
-					{/if}
-					<CloseButton label={m['library.clear_selection']()} onclick={() => library.clearSelection()} />
-				</div>
-			{/if}
 			{#if note}<p class="sc-empty note">{note}</p>{/if}
 		</div>
 
-		<div class="body">
-			{#if shelf.trail.length}
-				<LibraryStep place={crumbPlace} tile={library.tile} onopen={openAddress} onmenu={openMenu} {menuAddress} />
-			{:else if shelf.status === 'error'}
-				<p class="sc-empty">{m['library.load_failed']({ reason: shelf.error })}</p>
-			{:else if shelf.status === 'ready' && !shown.length}
-				{#if shelf.query.trim()}<p class="sc-empty">{m['library.none_found']()}</p>{/if}
-			{:else}
-				<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={openMenu} {menuAddress} />
+		<div class="scroll" bind:this={pane} onscroll={() => (scrolled = pane.scrollTop > 0)}>
+			<div class="body">
+				{#if shelf.trail.length}
+					<LibraryStep place={crumbPlace} tile={library.tile} onopen={openAddress} onmenu={openMenu} {menuAddress} />
+				{:else if shelf.status === 'error'}
+					<p class="sc-empty">{m['library.load_failed']({ reason: shelf.error })}</p>
+				{:else if shelf.status === 'ready' && !shown.length}
+					{#if shelf.query.trim()}<p class="sc-empty">{m['library.none_found']()}</p>{/if}
+				{:else}
+					<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={openMenu} {menuAddress} />
+				{/if}
+			</div>
+			{#if drawerFamily}
+				<AssetDetails family={drawerFamily} drawer onreplace={(file) => ((replacing = drawerFamily), replace(file))} onclose={() => (library.details = false)} />
 			{/if}
 		</div>
-		{#if drawerFamily}
-			<AssetDetails family={drawerFamily} drawer onreplace={(file) => ((replacing = drawerFamily), replace(file))} onclose={() => (library.details = false)} />
+		{#if library.chosen.length > 1}
+			<div class="selection" data-testid="library-selection">
+				<span>{m['library.n_selected']({ count: library.chosen.length })}</span>
+				{#if library.chosenFamilies.length}
+					<Button variant="quiet" icon="download" onclick={() => downloadFamilies(library.chosenFamilies)}>{m['library.download']()}</Button>
+					<Button variant="quiet" destroy icon="trash-2" onclick={() => deleteFamilies(library.chosenFamilies)}>{m['library.delete']()}</Button>
+				{/if}
+				<CloseButton label={m['library.clear_selection']()} onclick={() => library.clearSelection()} />
+			</div>
 		{/if}
 	</div>
 	{#if dropping}<div class="drop" aria-hidden="true">{m['library.drop_here']()}</div>{/if}
@@ -249,11 +249,24 @@
 {/if}
 
 <style>
+	/* Keep the split and full-screen page insets while giving the list a bounded height. */
+	:global([data-stage-box='library'] > .page-body),
+	:global([data-stage-box='library'] > .page-body > .page-col),
+	:global([data-testid='full'] .page:has(> [data-testid='panel-library'])) {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+	:global([data-stage-box='library'] > .page-body > .page-col) {
+		width: 100%;
+	}
 	.library {
 		position: relative;
 		container: library / inline-size;
 		display: flex;
-		min-height: 100%;
+		flex: 1 1 auto;
+		min-height: 0;
 		padding: 0 var(--editor-pad);
 	}
 	.side {
@@ -279,22 +292,37 @@
 		min-width: 0;
 	}
 	.head {
-		position: sticky;
-		z-index: 1;
-		top: 0;
+		flex: none;
 		display: flex;
 		flex-direction: column;
 		gap: 0.45rem;
 		padding-bottom: 0.6rem;
 	}
-	.body {
+	.head.scrolled {
+		box-shadow: inset 0 calc(-1 * var(--editor-edge)) var(--tool-line);
+	}
+	.scroll {
 		flex: 1 1 auto;
 		display: flex;
 		flex-direction: column;
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+		margin-inline: calc(-1 * var(--editor-pad));
+		padding-inline: var(--editor-pad);
+	}
+	.scroll > :global(.details.drawer) {
+		flex: none;
+	}
+	.body {
+		flex: 1 0 auto;
+		display: flex;
+		flex-direction: column;
 		gap: 0.6rem;
-		padding-bottom: var(--editor-pad);
+		padding-block: 0.125rem var(--editor-pad);
 	}
 	.selection {
+		flex: none;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;

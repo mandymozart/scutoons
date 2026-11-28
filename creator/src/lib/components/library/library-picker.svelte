@@ -24,7 +24,7 @@
 	const nav = getCreatorNav();
 
 	let search: HTMLInputElement | null = $state(null);
-	let fileInput: HTMLInputElement | null = $state(null);
+	let scrolled = $state(false);
 	let note = $state('');
 
 	// the request stays readable while the picker closes
@@ -147,17 +147,13 @@
 			{/if}
 		</div>
 		<div class="row">
-			<LibraryFind bind:value={shelf.query} bind:input={search} autofocus testid="library-pick-search" />
+			<LibraryFind bind:value={shelf.query} bind:input={search} autofocus testid="library-pick-search" onupload={things ? undefined : upload} uploadTestid="library-pick-upload" />
 			{#if fileCreate}<Button icon="zap" onclick={made} data-testid="library-pick-new">{fileCreate.label(shelf.query.trim())}</Button>{/if}
-			{#if !things}
-				<Button variant="primary" icon="upload" title={m['library.upload_title']()} onclick={() => fileInput?.click()}>{m['library.upload']()}</Button>
-				<input bind:this={fileInput} type="file" multiple hidden onchange={(e) => (upload([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ''))} />
-			{/if}
 		</div>
 		<LibraryToolbar {only} />
 		{#if note}<p class="sc-empty note">{note}</p>{/if}
 
-		<div class="body">
+		<div class="body" class:scrolled onscroll={(e) => (scrolled = e.currentTarget.scrollTop > 0)}>
 			{#if shelf.trail.length}
 				<LibraryStep
 					place={crumbPlace}
@@ -245,7 +241,12 @@
 		gap: 0.6rem;
 		min-height: 0;
 		overflow: auto;
+		overscroll-behavior: contain;
+		border-top: var(--editor-edge) solid transparent;
 		padding-top: 0.2rem;
+	}
+	.body.scrolled {
+		border-top-color: var(--tool-line);
 	}
 	.body > :global(.kit-button) {
 		align-self: flex-start;

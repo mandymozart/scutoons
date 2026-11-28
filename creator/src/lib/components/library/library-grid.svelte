@@ -48,9 +48,10 @@
 	});
 	$effect(() => {
 		const node = end;
+		const next = Math.min(shown + PAGE, entries.length);
 		if (!node) return;
 		const io = new IntersectionObserver((seen) => {
-			if (seen.some((s) => s.isIntersecting)) shown += PAGE;
+			if (seen.some((s) => s.isIntersecting)) shown = next;
 		});
 		io.observe(node);
 		return () => io.disconnect();
@@ -118,6 +119,7 @@
 		gap: 0;
 	}
 	.end {
+		flex: none;
 		height: 1px;
 	}
 </style>
