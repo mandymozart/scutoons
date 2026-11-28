@@ -23,9 +23,9 @@
 	--editor-go: #4cc35a;
 	--editor-warn: #f0a030;
 	--editor-stop: #e5483b;
-	--editor-panel-opacity: 0.85;
+	--editor-panel-opacity: 0.92;
 	/* a floating panel's see-through ground (the surface's colour at the panel opacity, no blur) */
-	--editor-panel-ground: rgb(0 0 0 / 0.85);
+	--editor-panel-ground: rgb(0 0 0 / 0.92);
 	/* a menu's, a popover's, a dialog box's see-through ground: over a panel, stronger than it */
 	--editor-popover-opacity: 0.95;
 	--editor-popover-ground: rgb(0 0 0 / 0.95);
@@ -71,9 +71,9 @@
 	--editor-go: #2e8a3e;
 	--editor-warn: #b86e0c;
 	--editor-stop: #d63a2d;
-	--editor-panel-opacity: 0.85;
+	--editor-panel-opacity: 0.92;
 	/* a floating panel's see-through ground (the surface's colour at the panel opacity, no blur) */
-	--editor-panel-ground: rgb(255 255 255 / 0.85);
+	--editor-panel-ground: rgb(255 255 255 / 0.92);
 	/* a menu's, a popover's, a dialog box's see-through ground: over a panel, stronger than it */
 	--editor-popover-opacity: 0.95;
 	--editor-popover-ground: rgb(255 255 255 / 0.95);
