@@ -145,9 +145,10 @@ const SETTINGS: PresetPanel = { id: 'settings', tabs: ['settings'], place: at('t
  * tabs (an old tab id read as its tab), the Library, the Log and Settings everywhere (closed unless the preset opens them), and a closed panel of its own for a
  * tab no panel holds – so every tab with content can be shown (Views).
  */
-export function panelSpecs(workspace: WorkspaceKind | 'home', available: ReadonlySet<string>, specs: readonly TabSpec[]): PanelSpec[] {
+export function panelSpecs(workspace: WorkspaceKind | 'home', available: ReadonlySet<string>, specs: readonly TabSpec[], closedFallback?: TabId): PanelSpec[] {
 	const preset = PRESETS[workspace];
-	const panels: PresetPanel[] = preset.panels.map((p) => ({ ...p, tabs: [...new Set(p.tabs.map(tabIdOf) as TabId[])] }));
+	// A shell fallback gets the closed, unplaced-tab default. Only page content takes the preset's place.
+	const panels: PresetPanel[] = preset.panels.map((p) => ({ ...p, tabs: [...new Set(p.tabs.map(tabIdOf) as TabId[])].filter((t) => t !== closedFallback) }));
 	if (!panels.some((p) => p.id === 'library')) panels.push(library({ closed: true }));
 	if (!panels.some((p) => p.tabs.includes('log'))) panels.push(LOG);
 	panels.push(SETTINGS);

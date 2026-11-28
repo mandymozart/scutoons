@@ -61,8 +61,15 @@
 	function key(event: KeyboardEvent) {
 		if (event.target !== event.currentTarget) return;
 		if (event.key === 'Enter') onopen();
-		else if (event.key === ' ') (event.preventDefault(), onpress({ shift: event.shiftKey, toggle: event.ctrlKey || event.metaKey }));
-		else if (onmenu && path && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+		else if (event.key === ' ') {
+			event.preventDefault();
+			event.stopPropagation();
+			if (event.repeat) return;
+			const toggle = event.ctrlKey || event.metaKey;
+			if (onmenu && family && selected && library.chosen.length === 1 && !toggle && !event.shiftKey && !event.altKey) {
+				library.openDetails(entry.address);
+			} else onpress({ shift: event.shiftKey, toggle });
+		} else if (onmenu && path && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
 			event.preventDefault();
 			const row = event.currentTarget as HTMLElement;
 			onmenu({ address: entry.address, anchor: row, origin: row });

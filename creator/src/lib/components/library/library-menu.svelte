@@ -39,18 +39,16 @@
 		action([...families.values()]);
 	}
 
-	function details(address: string) {
-		run(() => {
-			if (library.chosen.length !== 1 || library.chosen[0] !== address) library.click(address);
-			library.details = true;
-		});
+	function openDetails() {
+		const { address } = request;
+		run(() => library.openDetails(address));
 	}
 </script>
 
 <Menu open anchor={request.anchor} origin={request.origin} label={m['library.actions']()} width="13rem" menuTestid="library-menu" {onclose}>
 	{#snippet children()}
 		{#if count === 1}
-			<MenuItem icon="info" label={m['library.details']()} onclick={() => details(request.address)} />
+			<MenuItem icon="info" label={m['library.details']()} onclick={openDetails} />
 			<MenuItem icon="edit-2" label={m['library.rename']()} kbd="F2" onclick={() => run(([one]) => renameFamily(one))} />
 			<MenuItem icon="repeat" label={m['library.replace']()} onclick={() => run(([one]) => onreplace(one))} />
 			<MenuItem icon="copy" label={m['library.copy_path']()} onclick={() => run(([one]) => copyPath(one))} />

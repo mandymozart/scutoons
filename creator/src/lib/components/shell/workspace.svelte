@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
+	import { liveRegion, region } from '@scutoons/ui';
+	import type { AssetFamily } from '@scutoons/media';
 	import { Button, Floats, FloatingPanels, StageZones, type Cell, type StageZone } from '@scutoons/ui/editor';
 	import { ITEM_VIEW } from '$lib/shell/stage.ts';
 	import type { WorkspaceKind } from '$lib/shell/address.ts';
@@ -9,6 +11,8 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import SettingsPanel from '$lib/components/shell/settings-panel.svelte';
 	import LibraryPanel from '$lib/components/library/library-panel.svelte';
+	import AssetDetails from '$lib/components/library/asset-details.svelte';
+	import { toast } from '$lib/toasts.ts';
 	import { library } from '$lib/editor/library.svelte.ts';
 	import ToonPanel from '$lib/components/shell/toon-panel.svelte';
 	import Stage from '$lib/components/shell/stage.svelte';
@@ -37,15 +41,16 @@
 
 	const specs = $derived(tabSpecs(kind));
 	const filled = $derived(Object.keys(shell.tabs).sort().join(' '));
-	const available = $derived(availableTabs(filled ? filled.split(' ') : [], toon));
+	const available = $derived(availableTabs(['inspector', ...(filled ? filled.split(' ') : [])], toon));
+	const hasPageInspector = $derived(!!shell.tabs.inspector);
 	/** the workspace shown: the kind's own, or an own workspace made from it */
 	const id = $derived(shownWorkspace(layouts.chosen, layouts.state.own, kind));
 	/** where the workspace starts: its saved layout, else its preset's main view on the stage */
 	const startOf = (id: string) => layouts.startOf(id) ?? presetStart(kind);
-	const floats = $derived(new Floats(`creator-host-${id}`, panelSpecs(kind, available, specs), specs, untrack(() => startOf(id))));
+	const floats = $derived(new Floats(`creator-host-${id}`, panelSpecs(kind, available, specs, hasPageInspector ? undefined : 'inspector'), specs, untrack(() => startOf(id))));
 	$effect(() => {
 		const host = floats;
-		if (kind === 'toon' && page.state.seasonFromSpores && available.has('inspector')) {
+		if (kind === 'toon' && page.state.seasonFromSpores && hasPageInspector) {
 			// Present the season on the existing Toon stage without saving over the member's layout.
 			return untrack(() => host.presentStage({ layout: 'half-left', slots: ['inspector', 'toon', 'library'] }));
 		}
@@ -126,16 +131,36 @@
 			floats.toggleFull(full ?? viewAt(pointer[0], pointer[1]));
 		}
 	}
+
+	// Pages with their own selection region take it on press or focus. Plain page views do the same.
+	function resumeDocument(event: Event) {
+		if (liveRegion.is('library') && event.target instanceof Element && event.target.closest('.stage-page, [data-page-tab]')) {
+			liveRegion.set(null);
+		}
+	}
+
+	async function replaceFile(family: AssetFamily, file: File) {
+		try {
+			await library.replace(family, file);
+		} catch (error) {
+			toast(m['library.upload_failed']({ reason: error instanceof Error ? error.message : String(error) }), { type: 'error', kind: 'library' });
+		}
+	}
 </script>
 
-<svelte:window {onkeydown} onpointermove={(e) => (pointer = [e.clientX, e.clientY])} />
+<svelte:window {onkeydown} onpointerdowncapture={resumeDocument} onfocusincapture={resumeDocument} onpointermove={(e) => (pointer = [e.clientX, e.clientY])} />
 
 {#snippet content(id: string)}
-	<div class="ws-tab" data-testid="panel-{id}">
+	{@const family = id === 'inspector' ? library.inspectedFamily : null}
+	<div class="ws-tab" data-testid="panel-{id}" data-page-tab={shell.tabs[id] && !family ? id : undefined} use:region={id === 'library' || family ? 'library' : null}>
 		{#if id === 'toon' && toon}
 			<ToonPanel {toon} />
 		{:else if id === 'library'}
 			<LibraryPanel />
+		{:else if family}
+			{#key family.key}
+				<AssetDetails {family} onreplace={(file) => replaceFile(family, file)} />
+			{/key}
 		{:else if id === 'log'}
 			<LogPanel />
 		{:else if id === 'weave'}

@@ -7,6 +7,8 @@ import { parseEntityKey } from '@scutoons/content';
 import type { AssetFamily, LibraryFitAnswer, LibraryUse, SlotFit } from '@scutoons/media';
 import { libraryCore, libraryOpener, loadLibraryModule, type LibraryCore, type LibraryModule, type LibraryOpener } from '@scutoons/media/library';
 import { assetsApi } from '$lib/api.ts';
+import { liveRegion } from '@scutoons/ui';
+import { shell } from '$lib/shell/shell.svelte.ts';
 import { shared } from '$lib/utils/shared.ts';
 import { familiesByPath, familyAddress, pathOf } from '$lib/editor/library-address.ts';
 
@@ -133,6 +135,7 @@ class Library {
 	}
 
 	readonly selectedFamily: AssetFamily | null = $derived(this.chosen.length ? this.familyAt(this.chosen[this.chosen.length - 1]) : null);
+	readonly inspectedFamily = $derived(liveRegion.is('library') && this.chosen.length === 1 ? this.selectedFamily : null);
 	readonly chosenFamilies: AssetFamily[] = $derived(this.chosen.map((k) => this.familyAt(k)).filter((f): f is AssetFamily => !!f));
 
 	/** whether the open item has a use index (its editor handed one in); else its folder stands for it */
@@ -157,6 +160,7 @@ class Library {
 	/** the front item changed */
 	follow(address: string | null, toon: string | null) {
 		if (address === this.address && toon === this.toonHint) return;
+		if (liveRegion.is('library')) liveRegion.set(null);
 		this.address = address;
 		this.toonHint = toon;
 		this.sync();
@@ -224,6 +228,7 @@ class Library {
 
 	/** a click on a tile: one, Ctrl / ⌘ adds or takes one, Shift a run in `order` (the addresses as shown) */
 	click(address: string, keys: { shift?: boolean; toggle?: boolean } = {}, order: string[] = []) {
+		liveRegion.set('library');
 		if (!this.core) {
 			this.chosen = [address];
 			this.anchor = address;
@@ -233,6 +238,12 @@ class Library {
 			this.anchor = next.anchor;
 		}
 		this.details = this.chosen.length > 0 && !!this.selectedFamily;
+	}
+
+	openDetails(address: string) {
+		if (!this.familyAt(address)) return;
+		this.click(address);
+		if (!shell.full) shell.open('inspector');
 	}
 
 	clearSelection() {
