@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import type { AssetUsage } from '@scutoons/api';
 	import { bytes, formatDuration, type AssetFamily } from '@scutoons/media';
-	import { CloseButton, Icon } from '@scutoons/ui';
+	import { Icon } from '@scutoons/ui';
 	import { Section } from '@scutoons/ui/editor';
 	import { library } from '$lib/editor/library.svelte.ts';
 	import { copyPath, deleteFamilies, downloadFamilies, renameFamily } from '$lib/editor/library-actions.ts';
@@ -12,11 +12,9 @@
 	import VersionsTray from '$lib/components/library/versions-tray.svelte';
 	import OpenInDeck from '$lib/components/shell/open-in-deck.svelte';
 
-	let { family, drawer = false, onreplace, onclose }: {
+	let { family, onreplace }: {
 		family: AssetFamily;
-		drawer?: boolean;
 		onreplace: (file: File, target: AssetFamily) => void;
-		onclose?: () => void;
 	} = $props();
 
 	let usages = $state<AssetUsage[] | null>(null);
@@ -74,9 +72,8 @@
 	}
 </script>
 
-<aside class="details" class:drawer data-testid="library-details">
-	{#if drawer && onclose}<span class="close"><CloseButton label={m['library.close']()} onclick={onclose} /></span>{/if}
-	<AssetPreview {family} small={drawer} />
+<aside class="details" data-testid="library-details">
+	<AssetPreview {family} />
 	<h2><button type="button" class="name" data-control-exempt="text link" title={m['library.rename']()} onclick={() => renameFamily(family)}>{family.title}</button></h2>
 	<p class="sub">{family.key} · {m[`library.kind_${family.kind}`]()}{#if dims(family.width, family.height)} · {dims(family.width, family.height)}{/if} · {bytes(family.size)}{#if family.version > 1} · v{family.version}{/if}</p>
 
@@ -118,7 +115,7 @@
 		{/if}
 	</Section>
 
-	<Section id="library-details-versions" label={m['library.versions']()} open={!drawer} summary={m['library.versions_count']({ count: family.versions.length })}>
+	<Section id="library-details-versions" label={m['library.versions']()} open summary={m['library.versions_count']({ count: family.versions.length })}>
 		{#if family.versions.length > 1}<VersionsTray {family} onuse={(target, path) => library.use(target, path)} />{/if}
 		<table class="versions">
 			<tbody>
@@ -142,24 +139,6 @@
 		padding: var(--editor-pad);
 		border-left: var(--editor-edge) solid var(--tool-line);
 		font-size: var(--editor-small);
-	}
-	.details.drawer {
-		position: sticky;
-		bottom: 0;
-		z-index: 1;
-		/* the panel's body has no set height, so a % would never bite: the drawer keeps the grid two rows at least */
-		max-height: min(40vh, 22rem);
-		margin: 0 calc(-1 * var(--editor-pad));
-		border-left: 0;
-		border-top: var(--editor-edge) solid var(--tool-line);
-		background: var(--tool-popover);
-		text-shadow: var(--tool-halo);
-	}
-	.close {
-		position: absolute;
-		top: 0.3rem;
-		right: 0.3rem;
-		z-index: 1;
 	}
 	h2 {
 		margin: 0.6rem 0 0.1rem;

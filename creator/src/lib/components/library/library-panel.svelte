@@ -18,6 +18,7 @@
 	import LibraryPlaces from '$lib/components/library/library-places.svelte';
 	import LibraryStep from '$lib/components/library/library-step.svelte';
 	import LibraryToolbar from '$lib/components/library/library-toolbar.svelte';
+	import ThingDetails from '$lib/components/library/thing-details.svelte';
 
 	/**
 	 * The Library (lap2 C12, C12b, F1; LIBRARY.md): the server's one answer – things with their type beside files with
@@ -38,29 +39,19 @@
 	let dropping = $state(false);
 	let menu = $state.raw<EntryMenuRequest | null>(null);
 	const menuAddress = $derived(menu?.address);
-	const drawerFamily = $derived(library.details && library.chosen.length === 1 ? library.selectedFamily : null);
-	let inFlowFamilyKey = $state<string>();
-
-	$effect.pre(() => {
-		if (inFlowFamilyKey !== drawerFamily?.key) inFlowFamilyKey = undefined;
-	});
+	let detailsWidth = $state(0);
+	const detailAddress = $derived(detailsWidth ? library.selectedAddress : null);
+	const detailFamily = $derived(detailAddress ? library.familyAt(detailAddress) : null);
 
 	function closeMenu(event?: Event) {
 		const request = menu;
-		// An outside press keeps this drawer in flow so its native click target stays put.
-		inFlowFamilyKey = event instanceof PointerEvent ? drawerFamily?.key : undefined;
 		menu = null;
 		if (!(event instanceof KeyboardEvent) || !request) return;
 
-		// Measure the pane with the popover gone and Details back in its sticky position.
 		flushSync();
 		const origin = request.origin;
 		if (!origin.isConnected || !root?.contains(origin)) return;
-		const drawer = root.querySelector<HTMLElement>('.details.drawer');
-		if (!revealFileMenuOrigin(origin, pane, drawer) && drawer) {
-			flushSync(() => (library.details = false));
-			revealFileMenuOrigin(origin, pane, null);
-		}
+		revealFileMenuOrigin(origin, pane, null);
 	}
 
 	function openMenu(invocation: EntryMenuInvocation) {
@@ -72,7 +63,6 @@
 			return;
 		}
 		if (!library.familyAt(invokedAddress)) return;
-		const alreadyInspecting = library.details && library.chosen.length === 1 && library.chosen[0] === invokedAddress;
 		if (!library.chosen.includes(invokedAddress)) library.click(invokedAddress);
 		const targets: NonNullable<EntryMenuRequest['targets']> = [];
 		for (const address of library.chosen) {
@@ -81,7 +71,6 @@
 			if (!family) return;
 			targets.push({ address, key: family.key });
 		}
-		if (!alreadyInspecting) library.details = false;
 		menu = { ...invocation, targets };
 	}
 
@@ -178,7 +167,6 @@
 	bind:this={root}
 	class="library"
 	class:dropping
-	class:drawer-in-flow={!!menu || inFlowFamilyKey !== undefined}
 	data-testid="library"
 	role="region"
 	aria-label={m['library.title']()}
@@ -230,11 +218,6 @@
 					<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={openMenu} {menuAddress} />
 				{/if}
 			</div>
-			{#if drawerFamily}
-				{#key drawerFamily.key}
-					<AssetDetails family={drawerFamily} drawer onreplace={replace} onclose={() => (library.details = false)} />
-				{/key}
-			{/if}
 		</div>
 		{#if library.chosen.length > 1}
 			<div class="selection" data-testid="library-selection">
@@ -246,6 +229,19 @@
 				<CloseButton label={m['library.clear_selection']()} onclick={() => library.clearSelection()} />
 			</div>
 		{/if}
+	</div>
+	<div class="right" bind:clientWidth={detailsWidth}>
+		{#key detailAddress}
+			{#if detailAddress && (detailFamily || !isFileAddress(detailAddress))}
+				<div class="detail-content" data-library-details role="region" aria-label={m['library.details']()} tabindex="-1">
+					{#if detailFamily}
+						<AssetDetails family={detailFamily} onreplace={replace} />
+					{:else}
+						<ThingDetails address={detailAddress} />
+					{/if}
+				</div>
+			{/if}
+		{/key}
 	</div>
 	{#if dropping}<div class="drop" aria-hidden="true">{m['library.drop_here']()}</div>{/if}
 </div>
@@ -277,11 +273,9 @@
 		min-height: 0;
 		padding: 0 var(--editor-pad);
 	}
-	.side {
+	.side,
+	.right {
 		display: none;
-	}
-	.drawer-in-flow :global(.details.drawer) {
-		position: relative;
 	}
 	@container library (min-width: 52rem) {
 		.main {
@@ -295,6 +289,22 @@
 		.side > :global(*) {
 			flex: 1 1 auto;
 		}
+		.right {
+			display: flex;
+			flex: 0 0 clamp(16rem, 34%, 24rem);
+			min-width: 0;
+			margin-left: var(--editor-pad);
+			border-left: var(--editor-edge) solid var(--tool-line);
+		}
+	}
+	.detail-content {
+		flex: 1;
+		min-width: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+	.detail-content > :global(aside) {
+		border-left: 0;
 	}
 	.main {
 		flex: 1 1 auto;
@@ -321,9 +331,6 @@
 		overscroll-behavior: contain;
 		margin-inline: calc(-1 * var(--editor-pad));
 		padding-inline: var(--editor-pad);
-	}
-	.scroll > :global(.details.drawer) {
-		flex: none;
 	}
 	.body {
 		flex: 1 0 auto;

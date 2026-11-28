@@ -3,7 +3,7 @@
 	import { CloseIcon } from '@scutoons/ui';
 	import { IconButton, Overlay, PillTabs, type Floats } from '@scutoons/ui/editor';
 	import { ITEM_VIEW, isCanvas } from '$lib/shell/stage.ts';
-	import { FULL_LIBRARY_DETAILS, library } from '$lib/editor/library.svelte.ts';
+	import { FULL_LIBRARY_DETAILS } from '$lib/editor/library.svelte.ts';
 	import { revealFileMenuOrigin } from '$lib/editor/library-menu-focus.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
@@ -19,7 +19,7 @@
 	let heading = $state<HTMLElement>();
 	setContext(FULL_LIBRARY_DETAILS, async (address: string, origin: HTMLElement) => {
 		const row = origin.closest<HTMLElement>('[role="option"]');
-		if (!row || getComputedStyle(row).getPropertyValue('--library-wide').trim()) return;
+		if (!row) return;
 		visit = { address, row };
 		await tick();
 		heading?.focus();
@@ -34,11 +34,7 @@
 		flushSync(() => (visit = null));
 		row.focus();
 		const pane = row.closest<HTMLElement>('.scroll');
-		const drawer = pane?.querySelector<HTMLElement>('.details.drawer');
-		if (pane && drawer && !revealFileMenuOrigin(row, pane, drawer)) {
-			flushSync(() => (library.details = false));
-			revealFileMenuOrigin(row, pane, null);
-		}
+		if (pane) revealFileMenuOrigin(row, pane, null);
 	}
 	const tabs = $derived(floats.tabsBeside(full).filter((t) => t === full || has(t)).map((id) => ({ id, label: name(id), testid: `full-tab-${id}` })));
 </script>
