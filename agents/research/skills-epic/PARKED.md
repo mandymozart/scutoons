@@ -1,8 +1,8 @@
-Status 2026-11-29: PARKED by the owner (#924, Epic: Skills) – *"park it in the repo. collect all work that was done. and let me decide when to continue this work"*. Nothing here is to be built, merged or pushed until the owner says so. This file is the entry point when it resumes.
+Status 2026-11-29: PARKED by the owner (#924, Epic: Skills) – *"park it in the repo. collect all work that was done. and let me decide when to continue this work"*. Nothing here is to be built or merged until the owner says so. This file is the entry point when it resumes.
 
 # Epic: Skills – the parked state
 
-## What exists (all on `feature/924-shared-ai-library`, local, not pushed, not in main)
+## What exists (all on `feature/924-shared-ai-library`, pushed to GitHub as a backup 2026-11-29, not in main)
 
 | What | Where | State |
 |---|---|---|
