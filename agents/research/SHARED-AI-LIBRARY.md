@@ -1,4 +1,4 @@
-Status 2026-11-26: concept, round 1 (#924) – handed to Codex for lap 1 on the owner's word the same day: the server and MCP part only (#925–#928), with the recommendations of questions 2, 7, 8 assumed (the owner to confirm); question 3 answered; the UI rounds wait for the answers and designs; nothing built yet. §8 holds the questions. Run by the feature plan and integration cycle (`.agents/skills/feature-plan-and-integration/SKILL.md`): this is its plan phase.
+Status 2026-11-29: PARKED by the owner (#924, Epic: Skills) – nothing is built, merged or pushed until he says so; the state, the assessment against the Spores epic (#929) and the order to resume: skills-epic/PARKED.md. Its names "driver" and "generator" clash with the weave contract as #929 left it – settle that first. Before: concept round 1 of 2026-11-26, lap 1 handed to Codex (#925 built, unreviewed; #926–#928 not started).
 
 # The shared AI library – skills, prompts, spore generators, models and decisions as versioned Library things
 
