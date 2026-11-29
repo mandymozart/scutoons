@@ -58,6 +58,7 @@ season:<toon>:<n>                        chapter:<toon>:<n>      (language-neutr
 season:<toon>:<n>:<l>                    chapter:<toon>:<n>:<l>  (legacy per locale)
 cast:<toon>   credits:<toon>
 season-script:<toon>:<n>:<l>   chapter-script:<toon>:<n>:<l>   kanon:<subject>:<l>   (creator only, research/KANON.md)
+skill:<id>   prompt:<id>   model:<id>   decision:<id>   (platform-wide, creator only)
 characters   moods   asset-requests   people   roles   events   map   colorations    (platform-wide)
 ```
 Segments are `:`-separated; numbers are digits without leading zeros – seasons from 1, **chapters
@@ -66,6 +67,9 @@ locale (`chapter:catpope:2`), which is what the creator edits across languages. 
 columns for filtering (NULL = platform-wide / language-neutral). A chapter holds its groups ("scenes") inline – no
 scene documents, no `ref` groups since 2026-10-19 (research/TEXT-ACROSS-SLICES.md §5 step 3). The chapter's `featuring` went 2026-11-21 (#709, ITEMS.md "Cast & featuring"); the `/cast` answer always has the toon's
 star in every season, `/cast?chapter=N` the characters the chapter's scenes use.
+
+The shared AI Library stores skills as Markdown with metadata and files pinned by asset ID and version number. Prompts hold text with named slots (`{slot}`) and a target. Models hold cards with training and weights references. Decisions hold text with reasons and related addresses. `server/schema/content/ai-library.schema.json` validates the documents and generates their TypeScript and Rust types.
+The extended Library includes these creator-only entries when the request sets `ai=1` or explicitly filters for an AI document type. MCP `read_library` sets `ai=1`.
 
 **Language-neutral chapters, scenes, seasons (2026-10-06, agents/archive/NEUTRAL.md):** one document per entity, stored under
 the entity itself (`chapter:catpope:2`, `EntityKey::NEUTRAL_DOC_KINDS` / `NEUTRAL_DOC_KINDS`, `isNeutralDocKey`;

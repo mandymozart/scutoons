@@ -77,19 +77,24 @@ final class EntityKey
         'character' => [false, false, false],
         'show' => [false, false, false],
         'scene' => [false, false, false],
+        'skill' => [false, false, false],
+        'prompt' => [false, false, false],
+        'model' => [false, false, false],
+        'decision' => [false, false, false],
     ];
+    public const AI_LIBRARY_KINDS = ['skill', 'prompt', 'model', 'decision'];
     /**
      * Kinds addressed by an id of their own (`place:<id>`, `route:<id>`; platform-wide, language-neutral – agents/MAP-DOCUMENTS.md):
      * the id is a slug, stable forever once published (events reference it). Meant for the catalog's items too (`item:<id>`).
      */
-    public const ID_KINDS = ['place', 'route', 'region', 'character', 'show', 'scene'];
+    public const ID_KINDS = ['place', 'route', 'region', 'character', 'show', 'scene', ...self::AI_LIBRARY_KINDS];
     public const ID_PATTERN = '#^[a-z0-9][a-z0-9_-]{0,63}$#';
     /**
      * Kinds that are working material of the creators, never content for readers: no library endpoint reads them (only
      * `/api/entities`, role creator) and the production seed (`import-content --sql`) leaves them out unless `--only`
      * names them (agents/DATA.md "Script"). The storyboards (#120) too: their working material, never a reader's.
      */
-    public const CREATOR_ONLY_KINDS = ['storyboard', 'season-script', 'chapter-script', 'kanon', 'show'];
+    public const CREATOR_ONLY_KINDS = ['storyboard', 'season-script', 'chapter-script', 'kanon', 'show', ...self::AI_LIBRARY_KINDS];
     /** a Kanon text's subject segment (no id holds a dot, so a key never reads two ways; @scutoons/content KANON_SUBJECT) */
     public const KANON_SUBJECT_PATTERN = '#^(?:toon\.[a-z0-9_-]{1,64}|place\.[a-z0-9][a-z0-9_-]{0,63}|character\.[a-z0-9][a-z0-9_-]{0,63}(?:\.[a-z0-9][a-z0-9-]{0,63}){0,2})$#';
     /** document kind → catalog kind (CatalogStore::KINDS) of the catalog documents `<kind>:<id>` */

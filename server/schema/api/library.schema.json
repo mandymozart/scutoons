@@ -7,7 +7,7 @@
 		"ThingType": {
 			"description": "What a thing is (owner 2026-11-24, LIBRARY.md \"Answered\" 1): a toon, a character, a deck scene, a live show, a place of the world map, a catalog item (with its subtype), a rig module, an instrument, a rig, a generator (the storyboard's providers), and for now a Kanon text and a person (for credits). Its address is its entity key (`toon:catpope`, `character:catpope`, `scene:nave`, `show:duet`, `place:dom`, `item:camera`, `recipe:x`, `product:x`, `edition:x`, `album:x`, `home-scene:x`, `module:walk`, `instrument:organ`, `rig:character.catpope`, `kanon:character.catpope:de`), a generator's `generator:<id>`, a person's `person:<id>`.",
 			"type": "string",
-			"enum": ["toon", "character", "scene", "show", "place", "item", "module", "instrument", "rig", "generator", "kanon", "person"]
+			"enum": ["toon", "character", "scene", "show", "place", "item", "module", "instrument", "rig", "generator", "kanon", "person", "skill", "prompt", "model", "decision"]
 		},
 		"ItemSubtype": {
 			"description": "An item's subtype: a catalog entry of its own table listed as an item – absent on a plain item (`item:<id>`).",
@@ -54,7 +54,7 @@
 			"additionalProperties": false
 		},
 		"LibraryCounts": {
-			"description": "How many entries of each type and kind the place holds before the type / kind filter (the type select's numbers): `character`, `image`, …",
+			"description": "How many entries of each type and kind the place holds before the type / kind filter. `type:model` counts model cards and `model` counts 3D model files.",
 			"type": "object",
 			"additionalProperties": { "type": "integer" }
 		},

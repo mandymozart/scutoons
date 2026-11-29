@@ -12,14 +12,14 @@ use Scutoons\Infrastructure\Config\Settings;
 /**
  * The type guard of the content store: every saved document is checked against the JSON Schema of its kind, generated
  * from @scutoons/content's TypeScript types (`npm run schema -w @scutoons/content` writes shared/content/schema/ and the
- * copy the server ships in server/schema/content/; `npm run check` fails when either is stale) – except `scene`, written there
- * from the Rust struct by deck-space's deck-schema (#243; deck:ci fails when it is stale).
+ * copy the server ships in server/schema/content/). The scene schema comes from deck-space. The AI Library schemas
+ * are authored directly and generate the TypeScript and Rust document types.
  * Checked with opis/json-schema (draft-07). The schemas allow extra fields (the generator's `additionalProperties: true`), so they guard shapes and types, not
  * unknown keys – except a type tagged `@additionalProperties false` (RendererParams, FEATURES 10.100). `locations` / `routes` (the old per-toon map, read-only) have no schema and are not checked.
  */
 final class ContentSchemas
 {
-    /** entity kind → schema file (server/schema/content/<name>.schema.json); null = not checked */
+    /** entity kind → schema filename and optional fragment under server/schema/content/; null = unchecked */
     public const BY_KIND = [
         'toon' => 'toon-index',
         'toon-settings' => 'toon',
@@ -49,6 +49,10 @@ final class ContentSchemas
         // #243: the shape here (the schema is generated from deck-space's SceneDocument by deck-schema); whether a deck can
         // play it, the Rust core's when published (Domain/Live/Scenes.php)
         'scene' => 'scene',
+        'skill' => 'ai-library#/definitions/SkillDocument',
+        'prompt' => 'ai-library#/definitions/PromptDocument',
+        'model' => 'ai-library#/definitions/ModelDocument',
+        'decision' => 'ai-library#/definitions/DecisionDocument',
     ];
 
     /** the language-neutral documents of these kinds (a key without locale, agents/NEUTRAL.md) → schema file */
@@ -72,7 +76,9 @@ final class ContentSchemas
         // EntityKey only parses known kinds; a stray older kind isn't checked
         $name = $neutral && isset(self::NEUTRAL_BY_KIND[$kind]) ? self::NEUTRAL_BY_KIND[$kind] : (self::BY_KIND[$kind] ?? null);
         if ($name === null) return [];
-        $result = $this->validator($limit)->validate($content, "https://scutoons.com/schema/$name.schema.json");
+        [$file, $fragment] = explode('#', $name, 2) + [1 => null];
+        $path = $file . '.schema.json' . ($fragment === null ? '' : "#$fragment");
+        $result = $this->validator($limit)->validate($content, "https://scutoons.com/schema/$path");
         $error = $result->error();
         if ($error === null) return [];
         $problems = [];

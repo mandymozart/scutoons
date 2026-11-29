@@ -5,7 +5,7 @@
 export const LIBRARY_FORMAT = 1 as const;
 
 /** What a thing is (owner 2026-11-24, LIBRARY.md "Answered" 1): a toon, a character, a deck scene, a live show, a place of the world map, a catalog item (with its subtype), a rig module, an instrument, a rig, a generator (the storyboard's providers), and for now a Kanon text and a person (for credits). Its address is its entity key (`toon:catpope`, `character:catpope`, `scene:nave`, `show:duet`, `place:dom`, `item:camera`, `recipe:x`, `product:x`, `edition:x`, `album:x`, `home-scene:x`, `module:walk`, `instrument:organ`, `rig:character.catpope`, `kanon:character.catpope:de`), a generator's `generator:<id>`, a person's `person:<id>`. */
-export type ThingType = 'toon' | 'character' | 'scene' | 'show' | 'place' | 'item' | 'module' | 'instrument' | 'rig' | 'generator' | 'kanon' | 'person';
+export type ThingType = 'toon' | 'character' | 'scene' | 'show' | 'place' | 'item' | 'module' | 'instrument' | 'rig' | 'generator' | 'kanon' | 'person' | 'skill' | 'prompt' | 'model' | 'decision';
 
 /** An item's subtype: a catalog entry of its own table listed as an item – absent on a plain item (`item:<id>`). */
 export type ItemSubtype = 'recipe' | 'product' | 'edition' | 'album' | 'home-scene';
@@ -44,7 +44,7 @@ export type LibraryEntry = {
 	origin?: FileOrigin;
 };
 
-/** How many entries of each type and kind the place holds before the type / kind filter (the type select's numbers): `character`, `image`, … */
+/** How many entries of each type and kind the place holds before the type / kind filter. `type:model` counts model cards and `model` counts 3D model files. */
 export type LibraryCounts = Record<string, number>;
 
 /** GET /api/library[?toon=&place=&type=&subtype=&kind=&from=&locale=&cursor=&limit=]: a page of one place's entries – things first (in ThingType's order), then files (in FileKind's order), each by address. */
@@ -102,7 +102,7 @@ export type LibraryStep = {
 };
 
 /** every ThingType, in the schema's order */
-export const THING_TYPES: readonly ThingType[] = ['toon', 'character', 'scene', 'show', 'place', 'item', 'module', 'instrument', 'rig', 'generator', 'kanon', 'person'];
+export const THING_TYPES: readonly ThingType[] = ['toon', 'character', 'scene', 'show', 'place', 'item', 'module', 'instrument', 'rig', 'generator', 'kanon', 'person', 'skill', 'prompt', 'model', 'decision'];
 
 /** every ItemSubtype, in the schema's order */
 export const ITEM_SUBTYPES: readonly ItemSubtype[] = ['recipe', 'product', 'edition', 'album', 'home-scene'];

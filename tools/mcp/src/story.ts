@@ -6,8 +6,9 @@
 // the creator shows.
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { createApiClient, createAssetsApi, createContentApi, library, type LibraryQuery } from '@scutoons/api';
+import { createApiClient, createAssetsApi, createContentApi, library, type AiLibraryQuery } from '@scutoons/api';
 import {
+	AI_LIBRARY_KINDS,
 	chapterExits,
 	chapterFlow,
 	groupFlow,
@@ -198,11 +199,14 @@ export function registerStoryTools(server: McpServer, config: Config): void {
 	server.registerTool(
 		'read_kinds',
 		{
-			description: 'The node-kind catalog (GET /api/kinds): every built-in node kind of the deck engine and the published modules (`module:<id>`) with ports (type, direction, channels) and parameters (range, curve, unit, default, doc). No filter = a short index; `names` = the full descriptors of these kinds; `q` = words anywhere in a descriptor.',
+			description: 'The node-kind catalog (GET /api/kinds): every built-in node kind of the deck engine and the published modules (`module:<id>`) with ports and parameters. No filter = a short index; `names` = full descriptors; `q` = words anywhere in a descriptor. `contentKinds` lists the shared AI Library document kinds used with read_entity and save_draft.',
 			inputSchema: z.object({ names: z.array(z.string()).max(30).optional(), q: z.string().optional() }),
 			annotations: read
 		},
-		guard(async ({ names, q }) => text(pickKinds(await client.get<KindCatalog>('/kinds'), names, q)))
+		guard(async ({ names, q }) => text({
+			...pickKinds(await client.get<KindCatalog>('/kinds'), names, q),
+			contentKinds: AI_LIBRARY_KINDS.filter((kind) => (!names?.length || names.includes(kind)) && (!q || kind.includes(q.trim().toLowerCase())))
+		}))
 	);
 
 	server.registerTool(
@@ -258,11 +262,12 @@ export function registerStoryTools(server: McpServer, config: Config): void {
 		guard(async ({ type, kind, place, limit, ...q }) => {
 			// the server checks the words; this only splits them
 			const list = (s?: string) => s?.split(',').map((x) => x.trim()).filter(Boolean);
-			const query: LibraryQuery = {
+			const query: AiLibraryQuery = {
 				...q,
-				place: place as LibraryQuery['place'],
-				type: list(type) as LibraryQuery['type'],
-				kind: list(kind) as LibraryQuery['kind'],
+				includeAi: true,
+				place: place as AiLibraryQuery['place'],
+				type: list(type) as AiLibraryQuery['type'],
+				kind: list(kind) as AiLibraryQuery['kind'],
 				limit: q.at ? undefined : (limit ?? 200)
 			};
 			return text(await library(client, query));

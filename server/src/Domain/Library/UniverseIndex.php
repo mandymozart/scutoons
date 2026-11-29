@@ -7,6 +7,7 @@ use Scutoons\Domain\Assets\AssetPaths;
 use Scutoons\Domain\Assets\AssetRegistry;
 use Scutoons\Domain\Assets\AssetUsages;
 use Scutoons\Domain\Catalog\CatalogStore;
+use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Storyboard\Generators\GeneratorRegistry;
 use Scutoons\Domain\Thumbnails\ThumbnailRows;
 use Scutoons\Generated\ContentTables;
@@ -41,19 +42,19 @@ final class UniverseIndex
 {
     private const CACHE_TTL = 86400;
     /** bump when the index's shape changes: old cache entries are never read again */
-    private const SHAPE = 2;
+    private const SHAPE = 3;
     /** who may read a thing (as reading it today): the team (content editors and the `live` role), the `live` role, content editors */
     public const TEAM = 'team';
     public const LIVE = 'live';
     public const EDITOR = 'editor';
     /** the entity kinds the index reads (newest versions) */
-    private const ENTITY_KINDS = ['toon', 'character', 'place', 'scene', 'show', 'cast', 'chapter', 'season', 'credits', 'people', 'kanon'];
+    private const ENTITY_KINDS = ['toon', 'character', 'place', 'scene', 'show', 'cast', 'chapter', 'season', 'credits', 'people', 'kanon', ...EntityKey::AI_LIBRARY_KINDS];
     /** catalog kind → the item subtype it lists as (null: a plain item) */
     private const ITEMS = ['items' => null, 'recipes' => 'recipe', 'products' => 'product', 'editions' => 'edition', 'albums' => 'album', 'home-scenes' => 'home-scene'];
     /** the other catalog kinds that are things */
     private const SOUND = ['modules' => 'module', 'instruments' => 'instrument', 'rigs' => 'rig'];
     /** a thing's address in a document's text (a scene's `ref`, a show's piece): kind, id */
-    private const ADDRESS_IN_TEXT = '/"(character|location|place|item|recipe|product|edition|album|home-scene|scene|show|module|instrument|rig|toon):([A-Za-z0-9][A-Za-z0-9_.-]{0,99})"/';
+    private const ADDRESS_IN_TEXT = '/"(character|location|place|item|recipe|product|edition|album|home-scene|scene|show|module|instrument|rig|toon|generator|skill|prompt|model|decision):([A-Za-z0-9][A-Za-z0-9_.-]{0,99})"/';
     /** what a catalog entry's picture is: the first of these fields with a path */
     private const PICTURE_FIELDS = ['icon', 'image', 'cover', 'picture', 'thumbnail'];
 
@@ -198,6 +199,13 @@ final class UniverseIndex
                     $label = $doc->title ?? null;
                     $things[$key] = ['type' => 'kanon', 'id' => $id, 'labels' => is_string($label) || $label instanceof stdClass ? self::labels($label) : $parts[0] . ' (' . ($parts[1] ?? '') . ')', 'picture' => null]
                         + ($parent !== null ? ['parent' => $parent] : []) + ['toons' => [], 'updated' => $at, 'read' => self::EDITOR];
+                    break;
+                case 'skill':
+                case 'prompt':
+                case 'model':
+                case 'decision':
+                    $things[$key] = ['type' => $kind, 'id' => $id, 'labels' => self::labels($doc->name ?? null), 'picture' => null, 'toons' => [], 'updated' => $at, 'read' => self::EDITOR];
+                    foreach (self::addressesIn((string) json_encode($doc)) as $used) $edges[] = [$key, $used, 'reference'];
                     break;
             }
         }

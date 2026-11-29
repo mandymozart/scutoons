@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Scutoons\Domain\Library;
 
 use Scutoons\Domain\ApiError;
+use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Generated\LibraryTypes;
 use Scutoons\Infrastructure\Cache\Cache;
 use Scutoons\Infrastructure\Clock\Clock;
@@ -20,7 +21,7 @@ use Scutoons\Infrastructure\Clock\Clock;
  * @phpstan-import-type LibraryEntry from LibraryTypes
  * @phpstan-import-type LibraryLink from LibraryTypes
  * @phpstan-import-type LinkRole from LibraryTypes
- * @phpstan-type Query array{toon: ?string, at: ?string, place: string, type: list<string>, subtype: ?string, kind: list<string>, from: ?string, locale: string, cursor: ?string, limit: int}
+ * @phpstan-type Query array{toon: ?string, at: ?string, place: string, type: list<string>, subtype: ?string, kind: list<string>, from: ?string, locale: string, cursor: ?string, limit: int, ai: bool}
  */
 final class ExtendedLibrary
 {
@@ -38,6 +39,7 @@ final class ExtendedLibrary
     private ?array $index = null;
     private bool $editor = false;
     private bool $live = false;
+    private bool $includeAi = false;
 
     public function __construct(private readonly UniverseIndex $universe, private readonly Cache $cache, private readonly Clock $clock)
     {
@@ -77,7 +79,8 @@ final class ExtendedLibrary
         if (!ctype_digit($limit) || (int) $limit < 1 || (int) $limit > self::MAX_LIMIT) throw new ApiError(400, 'invalid_limit', 'limit is 1 to ' . self::MAX_LIMIT . '.');
         sort($type);
         sort($kind);
-        return ['toon' => $toon, 'at' => $at, 'place' => $place, 'type' => $type, 'subtype' => $subtype, 'kind' => $kind, 'from' => $from, 'locale' => $locale, 'cursor' => $cursor, 'limit' => (int) $limit];
+        $includeAi = $str('ai') === '1' || array_intersect($type, EntityKey::AI_LIBRARY_KINDS) !== [];
+        return ['toon' => $toon, 'at' => $at, 'place' => $place, 'type' => $type, 'subtype' => $subtype, 'kind' => $kind, 'from' => $from, 'locale' => $locale, 'cursor' => $cursor, 'limit' => (int) $limit, 'ai' => $includeAi];
     }
 
     /**
@@ -89,6 +92,7 @@ final class ExtendedLibrary
     {
         $this->editor = $editor;
         $this->live = $live;
+        $this->includeAi = $query['ai'];
         $fingerprint = $this->universe->fingerprint();
         // the recent place moves with the clock: its version holds the hour
         $hour = $query['place'] === 'recent' ? gmdate('Y-m-d H', $this->clock->time()) : '';
@@ -123,7 +127,11 @@ final class ExtendedLibrary
             $files = array_filter($files, fn(string $a) => $index['files'][$a]['origin'] === $q['from']);
         }
         $counts = [];
-        foreach ($things as $a) $counts[$index['things'][$a]['type']] = ($counts[$index['things'][$a]['type']] ?? 0) + 1;
+        foreach ($things as $a) {
+            $type = $index['things'][$a]['type'];
+            $key = $type === 'model' ? 'type:model' : $type;
+            $counts[$key] = ($counts[$key] ?? 0) + 1;
+        }
         foreach ($files as $a) $counts[$index['files'][$a]['kind']] = ($counts[$index['files'][$a]['kind']] ?? 0) + 1;
         if ($q['type'] !== [] || $q['kind'] !== [] || $q['subtype'] !== null) {
             $things = $q['type'] === [] && $q['subtype'] === null ? [] : array_filter($things, function (string $a) use ($index, $q): bool {
@@ -279,6 +287,7 @@ final class ExtendedLibrary
     {
         $thing = $this->idx()['things'][$address] ?? null;
         if ($thing === null) return false;
+        if (!$this->includeAi && in_array($thing['type'], EntityKey::AI_LIBRARY_KINDS, true)) return false;
         return match ($thing['read']) {
             UniverseIndex::LIVE => $this->live,
             UniverseIndex::EDITOR => $this->editor,

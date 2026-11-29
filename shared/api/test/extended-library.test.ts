@@ -32,6 +32,7 @@ test('the path: only what is set, lists joined, the address and the places escap
 	assert.equal(libraryPath({ toon: 'catpope', place: 'cast:1' }), '/library?toon=catpope&place=cast%3A1');
 	assert.equal(libraryPath({ at: 'image:catpope/s1/a b.webp', locale: 'de' }), '/library?at=image%3Acatpope%2Fs1%2Fa+b.webp&locale=de');
 	assert.equal(libraryPath({ place: 'item:character:catpope', from: 'generated', subtype: 'recipe' }), '/library?place=item%3Acharacter%3Acatpope&subtype=recipe&from=generated');
+	assert.equal(libraryPath({ includeAi: true, type: ['skill', 'model'] }), '/library?type=skill%2Cmodel&ai=1');
 });
 
 test('a page, and null when the held version is still current (304)', async () => {

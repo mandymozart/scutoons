@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { addressBookPhp, addressBookRs, addressBookTs, libraryPhp, libraryTs, paths, scenePhp, sceneTs, storyEventsRs, storyTypes, tablesPhp, tablesRs, tablesTs, type ContractRoot, type Draft07 } from './generate.ts';
+import { addressBookPhp, addressBookRs, addressBookTs, aiLibraryRs, aiLibraryTs, libraryPhp, libraryTs, paths, scenePhp, sceneTs, storyEventsRs, storyTypes, tablesPhp, tablesRs, tablesTs, type ContractRoot, type Draft07 } from './generate.ts';
 
 const root = JSON.parse(readFileSync(paths.schema, 'utf8')) as ContractRoot;
 const legacy = JSON.parse(readFileSync(paths.legacyIds, 'utf8'));
@@ -92,4 +92,16 @@ test('a scene schema outside the subset is refused, not guessed', () => {
 	assert.throws(() => sceneTs({ ...scene, title: 'Scene' }), /root is SceneDocument/);
 	const odd: Draft07 = { ...scene, properties: { ...scene.properties, toons: { type: 'array', items: { type: 'string' }, uniqueItems: true } } };
 	assert.throws(() => sceneTs(odd), /unsupported schema key uniqueItems/);
+});
+
+test('the AI Library document contract is generated for TypeScript and Rust', () => {
+	const schema = JSON.parse(readFileSync(paths.aiSchema, 'utf8')) as Draft07;
+	const ts = aiLibraryTs(schema);
+	const rs = aiLibraryRs(schema);
+	for (const name of ['SkillDocument', 'PromptDocument', 'ModelDocument', 'DecisionDocument']) {
+		assert.match(ts, new RegExp(`export type ${name} = `));
+		assert.match(rs, new RegExp(`pub struct ${name} \\{`));
+	}
+	assert.match(ts, /slots: Record<string, PromptSlot>;/);
+	assert.match(rs, /pub slots: std::collections::BTreeMap<String, PromptSlot>,/);
 });

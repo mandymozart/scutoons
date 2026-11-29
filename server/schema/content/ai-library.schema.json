@@ -1,0 +1,100 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "https://scutoons.com/schema/ai-library.schema.json",
+	"description": "Stored documents of the shared AI Library.",
+	"definitions": {
+		"SkillFilePin": {
+			"type": "object",
+			"properties": {
+				"assetId": { "type": "string", "pattern": "^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$" },
+				"version": { "type": "integer", "minimum": 1 }
+			},
+			"required": ["assetId", "version"],
+			"additionalProperties": false
+		},
+		"SkillDocument": {
+			"type": "object",
+			"properties": {
+				"name": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+				"description": { "type": "string", "minLength": 1, "maxLength": 1536 },
+				"text": { "type": "string" },
+				"language": { "type": "string", "minLength": 1 },
+				"license": { "type": "string" },
+				"compatibility": { "type": "string", "minLength": 1, "maxLength": 500 },
+				"metadata": { "type": "object", "additionalProperties": { "type": "string" } },
+				"allowedTools": { "type": "string" },
+				"files": { "type": "object", "additionalProperties": { "$ref": "#/definitions/SkillFilePin" }, "description": "Paths in the skill folder mapped to pinned Library asset versions." }
+			},
+			"required": ["name", "description", "text"],
+			"additionalProperties": false
+		},
+		"PromptSlot": {
+			"type": "object",
+			"properties": {
+				"description": { "type": "string" },
+				"required": { "type": "boolean" }
+			},
+			"additionalProperties": false
+		},
+		"PromptDocument": {
+			"type": "object",
+			"properties": {
+				"name": { "type": "string", "minLength": 1 },
+				"description": { "type": "string" },
+				"target": { "type": "string", "minLength": 1 },
+				"text": { "type": "string", "description": "Prompt text. Named slots use the existing inline variable syntax, e.g. {look}." },
+				"slots": { "type": "object", "additionalProperties": { "$ref": "#/definitions/PromptSlot" } }
+			},
+			"required": ["name", "target", "text", "slots"],
+			"additionalProperties": false
+		},
+		"ModelTrainingSource": {
+			"type": "object",
+			"properties": {
+				"address": { "type": "string", "minLength": 1 },
+				"version": { "type": "integer", "minimum": 1 }
+			},
+			"required": ["address", "version"],
+			"additionalProperties": false
+		},
+		"ModelWeights": {
+			"type": "object",
+			"properties": {
+				"location": { "type": "string", "minLength": 1 },
+				"sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" }
+			},
+			"required": ["location", "sha256"],
+			"additionalProperties": false
+		},
+		"ModelDocument": {
+			"type": "object",
+			"properties": {
+				"name": { "type": "string", "minLength": 1 },
+				"type": { "type": "string", "minLength": 1 },
+				"baseFamily": { "type": "string", "minLength": 1 },
+				"driver": { "type": "string", "minLength": 1 },
+				"triggerWords": { "type": "array", "items": { "type": "string" } },
+				"training": { "type": "string" },
+				"dataset": { "type": "array", "items": { "$ref": "#/definitions/ModelTrainingSource" } },
+				"sampleRuns": { "type": "array", "items": { "type": "string" } },
+				"license": { "type": "string" },
+				"rights": { "type": "string" },
+				"weights": { "$ref": "#/definitions/ModelWeights" }
+			},
+			"required": ["name", "type", "baseFamily", "driver"],
+			"additionalProperties": false
+		},
+		"DecisionDocument": {
+			"type": "object",
+			"properties": {
+				"name": { "type": "string", "minLength": 1 },
+				"text": { "type": "string", "minLength": 1 },
+				"reason": { "type": "string", "minLength": 1 },
+				"replaces": { "type": "string", "minLength": 1 },
+				"about": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+			},
+			"required": ["name", "text", "reason", "about"],
+			"additionalProperties": false
+		}
+	}
+}

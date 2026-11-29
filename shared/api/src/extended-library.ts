@@ -1,7 +1,30 @@
 // The extended Library's reader (#864, GET /api/library, server/docs/API.md "The extended Library"): things and files in
 // one list, a thing stepped into. The server resolves everything (types, names, pictures, places, used in); this only asks.
 import { ApiError, type ApiClient } from './client.ts';
-import type { FileKind, FileOrigin, ItemSubtype, LibraryEntry, LibraryList, LibraryStep, ThingType } from './library-types.ts';
+import { AI_LIBRARY_KINDS, type AiLibraryKind } from '@scutoons/content';
+import {
+	THING_TYPES as ALL_THING_TYPES,
+	type FileKind,
+	type FileOrigin,
+	type ItemSubtype,
+	type LibraryEntry as AiLibraryEntry,
+	type LibraryLink as AiLibraryLink,
+	type LibraryList as AiLibraryList,
+	type LibraryStep as AiLibraryStep,
+	type ThingType as AllThingType
+} from './library-types.ts';
+
+export type ThingType = Exclude<AllThingType, AiLibraryKind>;
+export const THING_TYPES = ALL_THING_TYPES.filter((kind): kind is ThingType => !(AI_LIBRARY_KINDS as readonly string[]).includes(kind));
+export type LibraryEntry = Omit<AiLibraryEntry, 'type'> & { type?: ThingType };
+export type LibraryLink = Omit<AiLibraryLink, 'type'> & { type?: ThingType };
+export type LibraryList = Omit<AiLibraryList, 'entries'> & { entries: LibraryEntry[] };
+export type LibraryStep = Omit<AiLibraryStep, 'at' | 'files' | 'uses' | 'usedIn'> & {
+	at: LibraryEntry;
+	files: LibraryEntry[];
+	uses: LibraryEntry[];
+	usedIn: LibraryLink[];
+};
 
 /** a place: This toon · Everything · Recently added · Unused · This item (`item:<address>`) · a season's cast (`cast:<season>`) */
 export type LibraryPlace = 'toon' | 'all' | 'recent' | 'unused' | `item:${string}` | `cast:${number}`;
@@ -21,8 +44,10 @@ export interface LibraryQuery {
 	limit?: number;
 }
 
+export type AiLibraryQuery = Omit<LibraryQuery, 'type'> & { includeAi: true; type?: AllThingType | readonly AllThingType[] };
+
 /** `/library?…` for a query (only what is set; lists comma-joined) */
-export function libraryPath(q: LibraryQuery = {}): string {
+export function libraryPath(q: LibraryQuery | AiLibraryQuery = {}): string {
 	const params = new URLSearchParams();
 	const set = (name: string, value: string | number | readonly string[] | null | undefined) => {
 		if (value === null || value === undefined) return;
@@ -39,6 +64,7 @@ export function libraryPath(q: LibraryQuery = {}): string {
 	set('locale', q.locale);
 	set('cursor', q.cursor);
 	set('limit', q.limit);
+	if ('includeAi' in q) set('ai', 1);
 	const query = params.toString();
 	return query ? `/library?${query}` : '/library';
 }
@@ -50,10 +76,11 @@ export function libraryPath(q: LibraryQuery = {}): string {
 export function library(client: ApiClient, q: LibraryQuery & { at: string }, held?: string): Promise<LibraryStep | null>;
 export function library(client: ApiClient, q?: LibraryQuery & { at?: null }, held?: string): Promise<LibraryList | null>;
 export function library(client: ApiClient, q: LibraryQuery, held?: string): Promise<LibraryList | LibraryStep | null>;
-export async function library(client: ApiClient, q: LibraryQuery = {}, held?: string): Promise<LibraryList | LibraryStep | null> {
+export function library(client: ApiClient, q: AiLibraryQuery, held?: string): Promise<AiLibraryList | AiLibraryStep | null>;
+export async function library(client: ApiClient, q: LibraryQuery | AiLibraryQuery = {}, held?: string): Promise<AiLibraryList | AiLibraryStep | null> {
 	try {
 		const response = await client.fetchRaw(libraryPath(q), held ? { headers: { 'If-None-Match': `"${held}"` } } : {});
-		return (await response.json()) as LibraryList | LibraryStep;
+		return (await response.json()) as AiLibraryList | AiLibraryStep;
 	} catch (error) {
 		if (error instanceof ApiError && error.status === 304) return null;
 		throw error;

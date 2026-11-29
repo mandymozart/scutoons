@@ -187,11 +187,29 @@ final class AssetUsages
             if ($catalog && $state === 'published') continue;
             $doc = json_decode((string) $version['json'], true);
             if (!is_array($doc)) continue;
-            foreach ($catalog ? $this->references($doc, '', false) : $this->references($doc, (string) ($version['toon'] ?? '')) as $ref) {
+            $refs = $version['kind'] === 'skill'
+                ? $this->skillFiles($doc['files'] ?? null)
+                : $this->references($doc, $catalog ? '' : (string) ($version['toon'] ?? ''), !$catalog);
+            foreach ($refs as $ref) {
                 $out[] = ['source' => 'content', 'ref' => $key, 'state' => $state, 'version_id' => (int) $version['id']] + $ref;
             }
         }
         return $out;
+    }
+
+    /** @return list<array{path: string, field: string, toon: null, raw: string}> */
+    private function skillFiles(mixed $files): array
+    {
+        if (!is_array($files)) return [];
+        $refs = [];
+        foreach ($files as $entry => $pin) {
+            if (!is_array($pin) || !is_string($pin['assetId'] ?? null) || !is_int($pin['version'] ?? null)) continue;
+            $version = $this->registry->atVersion($pin['assetId'], $pin['version']);
+            if (!is_string($version['path'] ?? null)) continue;
+            $field = '/files/' . strtr((string) $entry, ['~' => '~0', '/' => '~1']);
+            $refs[] = ['path' => $version['path'], 'field' => $field, 'toon' => null, 'raw' => $pin['assetId'] . '@' . $pin['version']];
+        }
+        return $refs;
     }
 
     /** @return list<array<string, mixed>> */

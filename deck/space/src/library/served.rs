@@ -5,8 +5,8 @@ use deck_catalog::library::served::{depths, Inside, Level, Link};
 use deck_catalog::library::{Entry, Kind, Preview};
 use protocol::library::{FileKind, LibraryEntry, LibraryList, LibraryStep, ThingType};
 
-pub fn kind_of_thing(t: ThingType) -> Kind {
-    match t {
+fn kind_of_thing(t: ThingType) -> Option<Kind> {
+    Some(match t {
         ThingType::Toon => Kind::Toon,
         ThingType::Character => Kind::Character,
         ThingType::Scene => Kind::Scene,
@@ -19,7 +19,8 @@ pub fn kind_of_thing(t: ThingType) -> Kind {
         ThingType::Generator => Kind::Generator,
         ThingType::Kanon => Kind::Kanon,
         ThingType::Person => Kind::Person,
-    }
+        ThingType::Skill | ThingType::Prompt | ThingType::Model | ThingType::Decision => return None,
+    })
 }
 
 pub fn kind_of_file(k: FileKind) -> Kind {
@@ -35,9 +36,9 @@ pub fn kind_of_file(k: FileKind) -> Kind {
 
 /// One entry of the answer as the browser's: its picture as the server gave it, else the stage's still of the thing
 /// (taken when the deck plays it), else its kind; the line under it names an item's subtype and how often it is used.
-pub fn entry(e: &LibraryEntry) -> Entry {
+fn entry(e: &LibraryEntry) -> Option<Entry> {
     let kind = match (e.r#type, e.kind) {
-        (Some(t), _) => kind_of_thing(t),
+        (Some(t), _) => kind_of_thing(t)?,
         (None, Some(k)) => kind_of_file(k),
         (None, None) => Kind::File,
     };
@@ -48,7 +49,7 @@ pub fn entry(e: &LibraryEntry) -> Entry {
     };
     let used = (e.used_in > 0).then(|| format!("used in {}", e.used_in));
     let detail = [e.subtype.map(|s| s.as_str().replace('-', " ")), used].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    Entry { address: e.address.clone(), label: e.name.clone(), detail, kind, preview, made_for: Vec::new() }
+    Some(Entry { address: e.address.clone(), label: e.name.clone(), detail, kind, preview, made_for: Vec::new() })
 }
 
 /// a page of `GET /api/library`
@@ -58,7 +59,7 @@ pub fn list(text: &str) -> Result<LibraryList, String> {
 
 /// the entries of a list's pages, in the server's order
 pub fn entries(pages: &[LibraryList]) -> Vec<Entry> {
-    pages.iter().flat_map(|p| p.entries.iter().map(entry)).collect()
+    pages.iter().flat_map(|p| p.entries.iter().filter_map(entry)).collect()
 }
 
 /// `GET /api/library?at=` as the browser draws it: its levels hung under their parents, the things then the files it
@@ -73,7 +74,8 @@ pub fn inside(text: &str) -> Result<Inside, String> {
         .map(|(l, depth)| Level { depth, address: l.address.clone(), level: l.level.as_str().to_string(), name: l.name.clone(), parent: l.parent.clone(), mood: l.mood.clone() })
         .collect();
     let used_in = s.used_in.iter().map(|l| Link { address: l.address.clone(), thing: l.r#type.is_some(), name: l.name.clone(), role: l.r#as.as_str().to_string() }).collect();
-    Ok(Inside { at: entry(&s.at), levels, uses: s.uses.iter().chain(&s.files).map(entry).collect(), used_in })
+    let at = entry(&s.at).ok_or_else(|| format!("the deck cannot open {}", s.at.address))?;
+    Ok(Inside { at, levels, uses: s.uses.iter().chain(&s.files).filter_map(entry).collect(), used_in })
 }
 
 #[cfg(test)]
@@ -105,13 +107,14 @@ mod tests {
 
     #[test]
     fn every_type_and_kind_of_the_server_is_one_of_ours() {
-        for t in ThingType::ALL {
-            assert_eq!(kind_of_thing(t).id(), t.as_str());
+        let supported = ThingType::ALL.into_iter().filter_map(|t| kind_of_thing(t).map(|kind| (t, kind))).collect::<Vec<_>>();
+        for (t, kind) in &supported {
+            assert_eq!(kind.id(), t.as_str());
         }
         for k in FileKind::ALL {
             assert_eq!(kind_of_file(k).id(), k.as_str());
         }
-        assert_eq!(Kind::ALL.len(), ThingType::ALL.len() + FileKind::ALL.len());
+        assert_eq!(Kind::ALL.len(), supported.len() + FileKind::ALL.len());
     }
 
     #[test]

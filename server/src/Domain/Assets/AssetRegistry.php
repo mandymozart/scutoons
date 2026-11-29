@@ -117,6 +117,12 @@ final class AssetRegistry
         return $this->db->all('SELECT * FROM asset_versions WHERE asset_id = ? ORDER BY number DESC', [$assetId]);
     }
 
+    /** @return array<string, mixed>|null */
+    public function atVersion(string $assetId, int $number): ?array
+    {
+        return $this->db->one('SELECT * FROM asset_versions WHERE asset_id = ? AND number = ?', [$assetId, $number]);
+    }
+
     /** @return list<array<string, mixed>> */
     public function renditions(int $versionId): array
     {

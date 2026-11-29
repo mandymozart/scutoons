@@ -46,9 +46,31 @@ final class ContentSchemasTest extends TestCase
     public function testEveryKindHasItsSchemaOrIsExplicitlyUnchecked(): void
     {
         foreach (ContentSchemas::BY_KIND as $kind => $name) {
-            if ($name !== null) self::assertFileExists(self::root() . "/schema/content/$name.schema.json", $kind);
+            if ($name !== null) {
+                $file = explode('#', $name, 2)[0];
+                self::assertFileExists(self::root() . "/schema/content/$file.schema.json", $kind);
+            }
         }
         self::assertSame(array_keys(\Scutoons\Domain\Content\EntityKey::KINDS), array_keys(ContentSchemas::BY_KIND), 'every entity kind is mapped');
+    }
+
+    public function testAiLibraryDocumentsUseTheirOwnSchemas(): void
+    {
+        $documents = [
+            'skill' => ['name' => 'look', 'description' => 'Draw a look.', 'text' => '# Draw', 'language' => 'en',
+                'files' => ['assets/look.png' => ['assetId' => '68d58980-2b91-4a16-a67b-4b666ae23176', 'version' => 2]]],
+            'prompt' => ['name' => 'Look', 'target' => 'driver', 'text' => '{look}', 'slots' => ['look' => ['required' => true]]],
+            'model' => ['name' => 'Look', 'type' => 'LoRA', 'baseFamily' => 'base', 'driver' => 'driver'],
+            'decision' => ['name' => 'Look', 'text' => 'Use ink.', 'reason' => 'It reads well.', 'about' => ['skill:look']],
+        ];
+        foreach ($documents as $kind => $document) {
+            self::assertSame([], $this->problems($kind, $document), $kind);
+            self::assertNotSame([], $this->problems($kind, ['name' => $document['name']]), $kind);
+            self::assertTrue(EntityKey::isValid("$kind:look"), $kind);
+            self::assertContains($kind, EntityKey::CREATOR_ONLY_KINDS);
+        }
+        $documents['skill']['files'] = ['assets/look.png' => 'look.png'];
+        self::assertNotSame([], $this->problems('skill', $documents['skill']));
     }
 
     public function testAStoryboardShotsAssetAndWhatItWasMadeInto(): void

@@ -33,11 +33,19 @@ pub enum ThingType {
 	Kanon,
 	#[serde(rename = "person")]
 	Person,
+	#[serde(rename = "skill")]
+	Skill,
+	#[serde(rename = "prompt")]
+	Prompt,
+	#[serde(rename = "model")]
+	Model,
+	#[serde(rename = "decision")]
+	Decision,
 }
 
 impl ThingType {
 	/// every ThingType, in the schema's order
-	pub const ALL: [ThingType; 12] = [ThingType::Toon, ThingType::Character, ThingType::Scene, ThingType::Show, ThingType::Place, ThingType::Item, ThingType::Module, ThingType::Instrument, ThingType::Rig, ThingType::Generator, ThingType::Kanon, ThingType::Person];
+	pub const ALL: [ThingType; 16] = [ThingType::Toon, ThingType::Character, ThingType::Scene, ThingType::Show, ThingType::Place, ThingType::Item, ThingType::Module, ThingType::Instrument, ThingType::Rig, ThingType::Generator, ThingType::Kanon, ThingType::Person, ThingType::Skill, ThingType::Prompt, ThingType::Model, ThingType::Decision];
 
 	pub const fn as_str(self) -> &'static str {
 		match self {
@@ -53,6 +61,10 @@ impl ThingType {
 			ThingType::Generator => "generator",
 			ThingType::Kanon => "kanon",
 			ThingType::Person => "person",
+			ThingType::Skill => "skill",
+			ThingType::Prompt => "prompt",
+			ThingType::Model => "model",
+			ThingType::Decision => "decision",
 		}
 	}
 }
@@ -230,7 +242,7 @@ pub struct LibraryEntry {
 	pub origin: Option<FileOrigin>,
 }
 
-/// How many entries of each type and kind the place holds before the type / kind filter (the type select's numbers): `character`, `image`, …
+/// How many entries of each type and kind the place holds before the type / kind filter. `type:model` counts model cards and `model` counts 3D model files.
 pub type LibraryCounts = std::collections::BTreeMap<String, i64>;
 
 /// GET /api/library[?toon=&place=&type=&subtype=&kind=&from=&locale=&cursor=&limit=]: a page of one place's entries – things first (in ThingType's order), then files (in FileKind's order), each by address.

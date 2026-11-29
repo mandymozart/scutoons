@@ -55,7 +55,11 @@ export type EntityKind =
 	| 'route'
 	| 'character'
 	| 'scene'
+	| AiLibraryKind
 	| CatalogEntityKind;
+
+export const AI_LIBRARY_KINDS = ['skill', 'prompt', 'model', 'decision'] as const;
+export type AiLibraryKind = (typeof AI_LIBRARY_KINDS)[number];
 
 /**
  * The catalog entries as versioned documents, `<kind>:<id>` (server CatalogDocs, agents/CATALOG-IN-CREATOR.md): no toon
@@ -96,7 +100,11 @@ const SHAPES: Record<Exclude<EntityKind, CatalogEntityKind>, [boolean, boolean, 
 	region: [false, false, false],
 	route: [false, false, false],
 	character: [false, false, false],
-	scene: [false, false, false]
+	scene: [false, false, false],
+	skill: [false, false, false],
+	prompt: [false, false, false],
+	model: [false, false, false],
+	decision: [false, false, false]
 };
 
 /**
@@ -105,7 +113,7 @@ const SHAPES: Record<Exclude<EntityKind, CatalogEntityKind>, [boolean, boolean, 
  * The id is a slug, stable forever once published (events reference it). The same shape is meant for the catalog's items
  * (`item:<id>`, agents/CATALOG-IN-CREATOR.md).
  */
-export const ID_KINDS: readonly EntityKind[] = ['place', 'route', 'region', 'character', 'scene'];
+export const ID_KINDS: readonly EntityKind[] = ['place', 'route', 'region', 'character', 'scene', ...AI_LIBRARY_KINDS];
 /** an id segment: a slug (the map's place / route ids, `checkWorldMap`) */
 export const ENTITY_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 

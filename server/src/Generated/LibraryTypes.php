@@ -7,7 +7,7 @@ namespace Scutoons\Generated;
 /**
  * The extended Library (#864, agents/research/redesign/lap2/LIBRARY.md): things and files in one list, one server answer for the creator and the deck (GET /api/library, server/docs/API.md "The extended Library"). The server resolves – types, kinds, names, pictures, places, used in – the apps only read. Edit this file, run `npm run generate` (server/schema/generate.ts writes the TS and PHP types), commit the outputs; library.vectors.json holds the file cases every reader holds to.
  *
- * @phpstan-type ThingType 'toon' | 'character' | 'scene' | 'show' | 'place' | 'item' | 'module' | 'instrument' | 'rig' | 'generator' | 'kanon' | 'person'
+ * @phpstan-type ThingType 'toon' | 'character' | 'scene' | 'show' | 'place' | 'item' | 'module' | 'instrument' | 'rig' | 'generator' | 'kanon' | 'person' | 'skill' | 'prompt' | 'model' | 'decision'
  * @phpstan-type ItemSubtype 'recipe' | 'product' | 'edition' | 'album' | 'home-scene'
  * @phpstan-type FileKind 'image' | 'audio' | 'video' | 'model' | 'animation' | 'file'
  * @phpstan-type FileOrigin 'uploaded' | 'imported' | 'generated'
@@ -25,7 +25,7 @@ final class LibraryTypes
     /** the format's version (`library`) */
     public const FORMAT = 1;
     /** @var list<ThingType> */
-    public const THING_TYPE = ['toon', 'character', 'scene', 'show', 'place', 'item', 'module', 'instrument', 'rig', 'generator', 'kanon', 'person'];
+    public const THING_TYPE = ['toon', 'character', 'scene', 'show', 'place', 'item', 'module', 'instrument', 'rig', 'generator', 'kanon', 'person', 'skill', 'prompt', 'model', 'decision'];
     /** @var list<ItemSubtype> */
     public const ITEM_SUBTYPE = ['recipe', 'product', 'edition', 'album', 'home-scene'];
     /** @var list<FileKind> */

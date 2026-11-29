@@ -67,7 +67,10 @@ export const paths = {
 	librarySchema: join(here, 'api', 'library.schema.json'),
 	libraryTs: join(repo, 'shared', 'api', 'src', 'library-types.ts'),
 	libraryPhp: join(repo, 'server', 'src', 'Generated', 'LibraryTypes.php'),
-	libraryRs: join(repo, 'deck', 'protocol', 'src', 'library.rs')
+	libraryRs: join(repo, 'deck', 'protocol', 'src', 'library.rs'),
+	aiSchema: join(here, 'content', 'ai-library.schema.json'),
+	aiTs: join(repo, 'shared', 'api', 'src', 'ai-library.ts'),
+	aiRs: join(repo, 'deck', 'protocol', 'src', 'ai_library.rs')
 };
 
 const header = (source: string) => `GENERATED from ${source} by server/schema/generate.ts – edit the source, run \`npm run generate\`.`;
@@ -304,7 +307,7 @@ export type Draft07 = {
 };
 
 /** what only annotates a schema; every other key must be one the emitters read */
-const ANNOTATIONS = new Set(['description', 'title', 'default', 'format', 'minimum', 'maximum', '$schema', '$id', '$comment', 'definitions']);
+const ANNOTATIONS = new Set(['description', 'title', 'default', 'format', 'minimum', 'maximum', 'minLength', 'maxLength', 'pattern', '$schema', '$id', '$comment', 'definitions']);
 const SHAPES = new Set(['$ref', 'type', 'const', 'enum', 'oneOf', 'anyOf', 'allOf', 'items', 'minItems', 'maxItems', 'properties', 'required', 'additionalProperties']);
 
 type Field = { name: string; type: string; required: boolean; doc?: string };
@@ -460,13 +463,27 @@ function rsType(s: Draft07, where: string): { ty: string; nullable: boolean } {
 
 /** serde types for the deck (deck/protocol `library`): each enum with its words, each object a struct, a map a BTreeMap */
 export function libraryRs(schema: Draft07): string {
-	const { format, defs } = libraryParts(schema);
+	const { format } = libraryParts(schema);
+	return serdeDefinitions(schema, paths.librarySchema, `/// the format the API answers (\`library\`)\npub const LIBRARY_FORMAT: i64 = ${format};\n\n`);
+}
+
+export function aiLibraryTs(schema: Draft07): string {
+	const defs = Object.entries(schema.definitions ?? {});
+	return `// ${header(rel(paths.aiSchema))}\n\n` + defs.map(([name, def]) => `${tsComment(def.description)}export type ${name} = ${typeOf(def, TS, name)};\n`).join('\n');
+}
+
+export function aiLibraryRs(schema: Draft07): string {
+	return serdeDefinitions(schema, paths.aiSchema);
+}
+
+function serdeDefinitions(schema: Draft07, source: string, prelude = ''): string {
+	const defs = Object.entries(schema.definitions ?? {});
 	const doc = (text: string | undefined, indent = '') => (text ? `${indent}/// ${oneLine(text)}\n` : '');
 	const out = [
-		`// ${header(rel(paths.librarySchema))}\n`,
+		`// ${header(rel(source))}\n`,
 		`//! ${oneLine(schema.description ?? '')}\n`,
 		'#![allow(clippy::all)]\nuse serde::{Deserialize, Serialize};\n\n',
-		`/// the format the API answers (\`library\`)\npub const LIBRARY_FORMAT: i64 = ${format};\n\n`
+		prelude
 	];
 	for (const [name, def] of defs) {
 		out.push(doc(def.description));
@@ -561,7 +578,10 @@ export function generate(): Record<string, string> {
 	const chapter = read<Draft07>(paths.chapterSchema);
 	const view = read<ContractRoot>(paths.viewSchema);
 	const library = read<Draft07>(paths.librarySchema);
+	const aiLibrary = read<Draft07>(paths.aiSchema);
 	return {
+		[paths.aiTs]: aiLibraryTs(aiLibrary),
+		[paths.aiRs]: aiLibraryRs(aiLibrary),
 		[paths.libraryTs]: libraryTs(library),
 		[paths.libraryPhp]: libraryPhp(library),
 		[paths.libraryRs]: libraryRs(library),

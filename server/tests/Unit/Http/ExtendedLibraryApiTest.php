@@ -13,12 +13,14 @@ use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Content\EntityStore;
 use Scutoons\Domain\Decks\Decks;
 use Scutoons\Domain\Library\ExtendedLibrary;
+use Scutoons\Domain\Library\Snapshot;
 use Scutoons\Domain\Library\UniverseIndex;
 use Scutoons\Domain\Roles\Roles;
 use Scutoons\Generated\LibraryTypes;
 use Scutoons\Infrastructure\AssetStorage\StoredFile;
 use Scutoons\Infrastructure\Clock\Clock;
 use Scutoons\Infrastructure\Config\Settings;
+use Scutoons\Infrastructure\Database\Database;
 use Scutoons\Kernel;
 use Scutoons\Tests\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -31,6 +33,50 @@ use Slim\Psr7\Factory\ServerRequestFactory;
 final class ExtendedLibraryApiTest extends TestCase
 {
     private const ENTRY_KEYS = ['address', 'type', 'subtype', 'kind', 'name', 'picture', 'parent', 'toons', 'usedIn', 'updated', 'origin'];
+
+    public function testSharedAiDocumentsAndTheirReferencesAreCreatorOnly(): void
+    {
+        [$creator] = $this->session([Roles::CREATOR], 'agent@scutoons.test');
+        [$live] = $this->session([Roles::LIVE], 'live@scutoons.test');
+        $registry = $this->get(AssetRegistry::class);
+        $assetId = $registry->create('ai/look', 'image');
+        $file = new StoredFile('ai/look.webp', 10, '', null, 'image/webp');
+        $versionId = $registry->addVersion($assetId, $file, 'local');
+        $registry->addRendition($assetId, $versionId, 'source', null, $file);
+
+        $documents = [
+            'skill' => ['name' => 'look', 'description' => 'Draw a look.', 'text' => '# Draw', 'files' => ['assets/look.webp' => ['assetId' => $assetId, 'version' => 1]]],
+            'prompt' => ['name' => 'Look', 'target' => 'driver', 'text' => '{look}', 'slots' => ['look' => ['required' => true]]],
+            'model' => ['name' => 'Look', 'type' => 'LoRA', 'baseFamily' => 'base', 'driver' => 'driver'],
+            'decision' => ['name' => 'Look', 'text' => 'Use ink.', 'reason' => 'It reads well.', 'about' => ['skill:look', 'model:look', 'prompt:look']],
+        ];
+        foreach ($documents as $kind => $document) {
+            $uri = '/api/entities/' . rawurlencode("$kind:look");
+            $save = $this->request($uri, $creator, [], 'PUT', ['content' => $document, 'base' => null]);
+            self::assertSame(200, $save->getStatusCode(), (string) $save->getBody());
+            $id = self::json($save)['version']['id'];
+            self::assertSame(200, $this->request("$uri/publish", $creator, [], 'POST', ['version' => $id])->getStatusCode());
+            self::assertSame($document, self::json($this->request($uri, $creator)));
+            $restored = $this->request("$uri/restore", $creator, [], 'POST', ['id' => $id]);
+            self::assertSame(200, $restored->getStatusCode());
+            $base = self::json($restored)['version']['id'];
+            self::assertSame(200, $this->request("$uri/revert-to", $creator, [], 'POST', ['version' => $id, 'base' => $base])->getStatusCode());
+            self::assertFalse(Snapshot::platform($this->get(Database::class), false)->has("$kind:look"));
+        }
+
+        $list = self::json($this->request('/api/library?type=skill,prompt,model,decision', $creator));
+        self::assertSame(['skill:look', 'prompt:look', 'model:look', 'decision:look'], array_column($list['entries'], 'address'));
+        $all = self::json($this->request('/api/library', $creator));
+        self::assertNotContains('skill:look', array_column($all['entries'], 'address'));
+        $withAi = self::json($this->request('/api/library?ai=1', $creator));
+        self::assertContains('skill:look', array_column($withAi['entries'], 'address'));
+        $decision = self::json($this->request('/api/library?ai=1&at=decision:look', $creator));
+        self::assertSame(['skill:look', 'model:look', 'prompt:look'], array_column($decision['uses'], 'address'));
+        $skill = self::json($this->request('/api/library?ai=1&at=skill:look', $creator));
+        self::assertSame(['decision:look'], array_column($skill['usedIn'], 'address'));
+        self::assertSame(['image:ai/look.webp'], array_column($skill['files'], 'address'));
+        self::assertSame([], self::json($this->request('/api/library?type=skill,prompt,model,decision', $live))['entries']);
+    }
 
     public function testTheListOfAToon(): void
     {
