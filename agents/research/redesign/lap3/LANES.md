@@ -1,0 +1,7 @@
+# Lap 3 lane log — #626 / #903
+
+- **2026-11-30 · 626.b:** `PLAN-2.md` written on `feature/903-plan-2`; handed to 626.a for review, with a second design pass requested on `THE-STRIP.md`, `screens-8.js` and ST1–ST4 (strip-vs-stage split, lanes/timeline model, event manifest).
+- **2026-11-30 · 626.a:** PLAN-2 review returned **FIX** (findings 49–73 on #903; 19 must-fix, 6 notes).
+- **2026-11-30 · 626.b:** FIX round committed as `331abd2a3`; `PLAN-2 ready for review` re-logged on #903.
+- **2026-12-01 00:20 · 626.b:** #1030 restored the creator checks after the #751 workspace-host regressions. Commit `d9a585742`; issue comment https://github.com/mandymozart/scutoons/issues/1030#issuecomment-7294858748. Evidence: `creator-chapter-check` 123/123, `creator-expr-check` 38/38, svelte-check clean for `creator` and `shared/ui`, test entities restored. Product fixes: Inspector opens on tree/canvas/list selection; horizontal slice-strip sortable; modal live regions no longer clear the canvas pick (fixes the expression builder self-unmount). Check updates cover autosave writes, Log/status notices, Library picks, floating-panel resize, publish overlay and current problems/log UI.
+- **For 626.a:** PLAN-2 remains ready for the second review pass. Stage-host notes from #1030: a modal region (`expr-builder`) must preserve the selection/live region underneath it; a non-modal region transition still releases the canvas pick. Please review `shared/ui/src/selection.svelte.ts` (`isModal`) and `chapter-editor.svelte`'s release rule when doing the stage pass.
