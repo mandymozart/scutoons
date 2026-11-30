@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
 import { foldGroups, groupSelected, groupValue, laneInsets, metricsOf, toolOption, type StageToolGroup } from "../src/editor/stage-toolbar.ts";
-import { toolbarWidth } from "../src/editor/tool-groups.ts";
+import { holdPress, toolbarWidth } from "../src/editor/tool-groups.ts";
 
 const run = () => {};
 const tools: StageToolGroup = {
@@ -37,6 +37,54 @@ describe("a stage tool as a kit option", () => {
     const o = toolOption(zoom.tools[0]);
     expect(o.disabled).toBe(true);
     expect(o.testid).toBe("map-fit");
+  });
+
+  it("carries its settings, whether a press runs and its corner value", () => {
+    const more = { label: "Grid size", kind: "radio" as const, options: [{ id: "15", name: "15", run }] };
+    const grid = toolOption({ id: "snap", name: "Grid", icon: "grid", run, more, corner: "15" });
+    expect(grid.more).toBe(more);
+    expect(grid.runs).toBe(true);
+    expect(grid.corner).toBe("15");
+    expect(toolOption({ id: "zoom", name: "Zoom", icon: "zoom-in", more }).runs).toBe(false);
+    expect("more" in toolOption(tools.tools[0])).toBe(false);
+  });
+});
+
+describe("a press that opens settings when held", () => {
+  const fakeTimers = () => {
+    let pending: (() => void) | null = null;
+    return { set: (fn: () => void) => ((pending = fn), 1), clear: () => (pending = null), fire: () => pending?.() };
+  };
+
+  it("a short press counts as a click and opens nothing", () => {
+    const t = fakeTimers();
+    const hold = holdPress(450, t);
+    let opened = 0;
+    hold.down(0, () => opened++);
+    hold.end();
+    t.fire();
+    expect(opened).toBe(0);
+    expect(hold.click()).toBe(true);
+  });
+
+  it("a held press opens, and its release's click does not count – the next one does", () => {
+    const t = fakeTimers();
+    const hold = holdPress(450, t);
+    let opened = 0;
+    hold.down(0, () => opened++);
+    t.fire();
+    expect(opened).toBe(1);
+    expect(hold.click()).toBe(false);
+    expect(hold.click()).toBe(true);
+  });
+
+  it("only the main button holds", () => {
+    const t = fakeTimers();
+    const hold = holdPress(450, t);
+    let opened = 0;
+    hold.down(2, () => opened++);
+    t.fire();
+    expect(opened).toBe(0);
   });
 });
 

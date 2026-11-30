@@ -1,13 +1,16 @@
 <script lang="ts" module>
 	import type { ToolOption } from './tool-groups.ts';
+	import type { StageToolMore } from './stage-toolbar.ts';
 
-	export type ToolGroupOption = ToolOption & { icon: string; disabled?: boolean; testid?: string };
+	/** `more`: settings the option opens (ToolMore) – a press when it doesn't `runs`, else a hold, right click, `corner` or → */
+	export type ToolGroupOption = ToolOption & { icon: string; disabled?: boolean; testid?: string; more?: StageToolMore; runs?: boolean; corner?: string };
 </script>
 
 <script lang="ts">
 	import { tick } from 'svelte';
 	import Icon from '../icon.svelte';
-	import { activeIndex, activeOption, menuPlace, menuStep } from './tool-groups.ts';
+	import ToolMore from './tool-more.svelte';
+	import { activeIndex, activeOption, holdPress, menuPlace, menuStep } from './tool-groups.ts';
 
 	/**
 	 * One group of a stage toolbar: collapsed, one button with the active option's icon (a corner mark says it opens more)
@@ -54,6 +57,53 @@
 	let at = $state({ left: 0, top: 0 });
 	const items: HTMLButtonElement[] = $state([]);
 
+	let moreOf = $state<string | null>(null);
+	let moreAt = $state<HTMLElement | null>(null);
+	const moreOption = $derived(moreOf ? options.find((o) => o.value === moreOf && o.more) : undefined);
+	const hold = holdPress();
+	const openMore = (value: string, el: HTMLElement) => {
+		moreAt = el;
+		moreOf = value;
+	};
+	const closeMore = (refocus: boolean) => {
+		moreOf = null;
+		if (refocus) moreAt?.focus();
+	};
+	/** a press on an option: a hold's release counts for nothing; its corner, or an option that doesn't run, opens its settings */
+	const press = (option: ToolGroupOption, event: MouseEvent, run: () => void) => {
+		if (option.more) {
+			if (!hold.click()) return;
+			if (!option.runs || (event.target as Element).closest('.corner'))
+				return moreOf === option.value ? closeMore(false) : openMore(option.value, event.currentTarget as HTMLElement);
+		}
+		run();
+	};
+	const gestures = (option: ToolGroupOption) =>
+		option.more
+			? {
+					onpointerdown: (e: PointerEvent) => {
+						const el = e.currentTarget as HTMLElement;
+						hold.down(e.button, () => openMore(option.value, el));
+					},
+					onpointerup: hold.end,
+					onpointerleave: hold.end,
+					onpointercancel: hold.end,
+					oncontextmenu: (e: MouseEvent) => {
+						e.preventDefault();
+						hold.end();
+						openMore(option.value, e.currentTarget as HTMLElement);
+					},
+					onkeydown: (e: KeyboardEvent) => {
+						if (e.key !== 'ArrowRight') return;
+						e.preventDefault();
+						e.stopPropagation();
+						openMore(option.value, e.currentTarget as HTMLElement);
+					},
+					'aria-haspopup': 'menu' as const,
+					'aria-expanded': moreOf === option.value
+				}
+			: {};
+
 	const focusItem = (index: number) => items[index]?.focus();
 	const show = async () => {
 		if (!trigger) return;
@@ -69,6 +119,7 @@
 	};
 	const close = (refocus: boolean) => {
 		open = false;
+		moreOf = null;
 		if (refocus) trigger?.focus();
 	};
 	const choose = (next: string) => {
@@ -126,9 +177,13 @@
 				aria-label={option.label}
 				disabled={option.disabled}
 				data-testid={option.testid}
-				onclick={() => onchoose(option.value)}><Icon name={option.icon} size="1rem" strokeWidth={2} /></button
+				class:cornered={option.corner !== undefined}
+				{...gestures(option)}
+				onclick={(e) => press(option, e, () => onchoose(option.value))}
+				><Icon name={option.icon} size="1rem" strokeWidth={2} />{#if option.corner !== undefined}<span class="corner">{option.corner}</span>{/if}</button
 			>
 		{/each}
+		{#if moreOption?.more && moreAt}<ToolMore more={moreOption.more} anchor={moreAt} onclose={closeMore} />{/if}
 	{:else}
 		<button
 			bind:this={trigger}
@@ -161,11 +216,13 @@
 						title={option.label}
 						disabled={option.disabled}
 						data-testid={option.testid}
-						onclick={() => choose(option.value)}
+						{...gestures(option)}
+						onclick={(e) => press(option, e, () => choose(option.value))}
 					>
-						<Icon name={option.icon} size="1rem" strokeWidth={2} /><span class="name">{option.name}</span>{#if option.key}<kbd>{option.key}</kbd>{/if}
+						<Icon name={option.icon} size="1rem" strokeWidth={2} /><span class="name">{option.name}</span>{#if option.corner !== undefined}<span class="corner">{option.corner}</span>{/if}{#if option.key}<kbd>{option.key}</kbd>{/if}
 					</button>
 				{/each}
+				{#if moreOption?.more && moreAt}<ToolMore more={moreOption.more} anchor={moreAt} onclose={closeMore} />{/if}
 			</div>
 		{/if}
 	{/if}
@@ -246,6 +303,24 @@
 	}
 	.name {
 		flex: 1;
+	}
+	/* a tool's value in its corner (the icon steps up-left for it) – its own target: a press there opens the settings */
+	.cornered > :global(svg) {
+		translate: -0.1875rem -0.1875rem;
+	}
+	.tool > .corner {
+		position: absolute;
+		right: 0.0625rem;
+		bottom: 0;
+		padding: 0 0.125rem;
+		font-size: var(--type-caption-size);
+		line-height: 1;
+	}
+	.corner {
+		font-variant-numeric: tabular-nums;
+	}
+	.tool:not(.on) > .corner {
+		opacity: 0.6;
 	}
 	kbd {
 		font: inherit;

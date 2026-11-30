@@ -103,6 +103,37 @@ export const openFocus = (byKeyboard: boolean): "first" | "panel" => (byKeyboard
  */
 export const closesOnResize = (widthAtOpen: number, width: number): boolean => width !== widthAtOpen;
 
+/** How long a press is held (ms) before a tool opens its settings */
+export const HOLD_MS = 450;
+
+/**
+ * A press that opens something when held: `down` starts the hold (main button only), `end` drops it before it fires,
+ * `click` says whether the click that follows counts – the release of a hold that fired does not.
+ */
+export const holdPress = (ms = HOLD_MS, timers: { set: (run: () => void, ms: number) => unknown; clear: (id: unknown) => void } = { set: (run, t) => setTimeout(run, t), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) }) => {
+  let timer: unknown;
+  let held = false;
+  return {
+    down(button: number, onHold: () => void) {
+      if (button !== 0) return;
+      held = false;
+      timers.clear(timer);
+      timer = timers.set(() => {
+        held = true;
+        onHold();
+      }, ms);
+    },
+    end() {
+      timers.clear(timer);
+    },
+    click(): boolean {
+      if (!held) return true;
+      held = false;
+      return false;
+    },
+  };
+};
+
 /** A box on the screen (px) – a `DOMRect`'s part a menu's place needs */
 export interface ScreenBox {
   left: number;

@@ -1032,10 +1032,8 @@
 						<p>{m['creator.loading']()}</p>
 					{/if}
 				{:else if view.section === 'slice' && activeDoc && activeSlice}
-					<!-- the tool strip left of the canvas, the canvas fills the rest (UI-CONCEPTS E.4); the canvas is the group's strip –
-					     every slice, the open one holds the selection (TEXT-ACROSS-SLICES.md §4) -->
+					<!-- the canvas is the group's strip – every slice, the open one holds the selection (TEXT-ACROSS-SLICES.md §4) -->
 					<div class="slice-room">
-					<SliceToolbar {view} expressions={sliceHasExpressions(activeSlice)} />
 					<div class="canvas-scroll" {@attach wheelZoom} data-testid="canvas-area">
 						<StripCanvas
 							bind:this={canvas}
@@ -1069,7 +1067,7 @@
 					<p class="sc-empty pad">{m['creator.select_slice']()}</p>
 				{/if}
 			</main>
-
+			{#if view.section === 'slice' && activeDoc && activeSlice}<SliceToolbar {view} expressions={sliceHasExpressions(activeSlice)} />{/if}
 		</div>
 	{/if}
 
@@ -1186,17 +1184,16 @@
 		/* two fingers zoom the slices (pinchZoom), not the whole page */
 		touch-action: pan-x pan-y;
 	}
-	/* the slice editor (UI-CONCEPTS E.4): the tool strip left, the slice fills the rest – fit = the column's height (at most
-	   2x the slice), zoomed = the area scrolls (owner 2026-10-03 + 2026-10-07) */
+	/* the slice editor: the stage toolbar above, the slice fills the rest – fit = the column's height (at most 2x the
+	   slice), zoomed = the area scrolls */
 	.main.fit {
 		display: flex;
 		flex-direction: column;
-		padding: var(--space-1) 27rem var(--space-1) 20rem;
+		padding: 3.5rem 27rem var(--space-1) 20rem;
 	}
 	.slice-room {
 		flex: 1;
 		display: flex;
-		gap: var(--space-05);
 		min-height: 12rem;
 	}
 	.main.fit .canvas-scroll {

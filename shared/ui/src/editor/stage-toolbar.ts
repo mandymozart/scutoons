@@ -16,6 +16,32 @@ export interface StageTool {
   key?: string;
   on?: boolean;
   disabled?: boolean;
+  /** What a press does; without it a press opens `more` */
+  run?: () => void;
+  /** Settings the tool opens in a small menu: a press without `run`, else a 450 ms hold, a right click, `corner` or → */
+  more?: StageToolMore;
+  /** A short value in the tool's corner (the grid's size) */
+  corner?: string;
+  testid?: string;
+}
+
+export interface StageToolMore {
+  label: string;
+  /** A value read out at the menu's top (the zoom's percent) */
+  readout?: string;
+  /** `radio`: one option is on (a choice closes the menu) · `actions`: commands (the menu stays open) */
+  kind: "radio" | "actions";
+  options: readonly StageMoreOption[];
+  testid?: string;
+}
+
+export interface StageMoreOption {
+  id: string;
+  name: string;
+  label?: string;
+  icon?: string;
+  on?: boolean;
+  disabled?: boolean;
   run: () => void;
   testid?: string;
 }
@@ -42,6 +68,8 @@ export const toolOption = (tool: StageTool): ToolGroupOption => ({
   ...(tool.key ? { key: tool.key } : {}),
   ...(tool.disabled ? { disabled: true } : {}),
   ...(tool.testid ? { testid: tool.testid } : {}),
+  ...(tool.more ? { more: tool.more, runs: !!tool.run } : {}),
+  ...(tool.corner !== undefined ? { corner: tool.corner } : {}),
 });
 
 /** The radio group's value: the tool that is on, else '' (the first shows) */

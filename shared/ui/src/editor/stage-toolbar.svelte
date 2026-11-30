@@ -80,7 +80,7 @@
 					actions={group.kind === 'actions'}
 					expanded={expanded[i]}
 					testid={group.testid}
-					onchoose={(id) => group.tools.find((t) => t.id === id)?.run()}
+					onchoose={(id) => group.tools.find((t) => t.id === id)?.run?.()}
 				/>
 			</span>
 		{/each}
