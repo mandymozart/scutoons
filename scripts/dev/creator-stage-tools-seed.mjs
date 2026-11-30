@@ -18,6 +18,12 @@ import { local } from './ports.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const API = (process.env.SCUTOONS_API ?? local('api', '/api')).replace(/\/$/, '');
+// The sweep deletes in SCUTOONS_DB_NAME while the seed saves through SCUTOONS_API: an own stack names both, so a
+// set API with the default DB would sweep the main dev DB and leave the seed's draft in the other one (review 82).
+if (process.env.SCUTOONS_API && !process.env.SCUTOONS_DB_NAME) {
+	console.error('creator-stage-tools: SCUTOONS_API is set but SCUTOONS_DB_NAME is not – name the DB of that stack too.');
+	process.exit(2);
+}
 export const SEED_NOTE = 'stage-tools seed (removed again)';
 export const COLLAGE_ITEM = 'cloud9_en';
 /** the documents the check writes to (autosave) plus the seeded item */
