@@ -254,7 +254,8 @@ export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}
   const defaults = (list: readonly (typeof panels)[number][]) => list.filter(q => !q.placed).map(q => q.least);
   panels.forEach((p, k) => {
     const before = [...avoid, ...defaults(panels.slice(0, k))];
-    if (!p.placed && before.some(o => crowd(p.least, o, gap))) {
+    // a default panel moves for the pill only where it lies over it (no gap tolerance); it then ends a gap clear of it
+    if (!p.placed && (defaults(panels.slice(0, k)).some(o => crowd(p.least, o, gap)) || avoid.some(o => crowd(p.least, o, 0)))) {
       p.least = nearestFree(p.least, [...before, ...defaults(panels.slice(k + 1))], area, gap) ?? nearestFree(p.least, before, area, gap) ?? p.least;
     }
     p.anchor = [isRight(p.corner) ? right(p.least) : p.least.x, isBottom(p.corner) ? bottom(p.least) : p.least.y];
@@ -262,11 +263,15 @@ export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}
   const claims = panels.map(p => p.least);
   const grown: Rect[] = [];
   panels.forEach((p, k) => {
-    // only panels clear of it bound a `fill`: one lying over it is an overlap, not a wall
-    const obstacles = [...avoid, ...grown, ...claims.slice(k + 1)].filter(o => !crowd(p.least, o, gap));
-    const w = p.fill.w ? Math.max(p.min.w, Math.min(p.want.w, reach(p.anchor[0], isRight(p.corner), [p.least.y, bottom(p.least)], obstacles, area, gap, true))) : p.want.w;
+    // only panels clear of it bound a `fill`: one lying over it is an overlap, not a wall. The pill (`avoid`) only decides where a
+    // default panel starts: it bounds a size only where it truly lies in the panel's band (no gap tolerance). A workspace's preset places count as placed, so a placed panel is bounded the same way
+    const bound = (list: readonly Rect[]) => [...list, ...grown, ...claims.slice(k + 1)].filter(o => !crowd(p.least, o, gap));
+    const keep = avoid;
+    const obstaclesW = bound(keep.filter(o => o.y < bottom(p.least) - EPS && bottom(o) > p.least.y + EPS));
+    const w = p.fill.w ? Math.max(p.min.w, Math.min(p.want.w, reach(p.anchor[0], isRight(p.corner), [p.least.y, bottom(p.least)], obstaclesW, area, gap, true))) : p.want.w;
     const band = fromCorner(p.anchor, p.corner, { w, h: p.least.h });
-    const h = p.fill.h ? Math.max(p.min.h, Math.min(p.want.h, reach(p.anchor[1], isBottom(p.corner), [band.x, right(band)], obstacles, area, gap, false))) : p.want.h;
+    const obstaclesH = bound(keep.filter(o => o.x < right(band) - EPS && right(o) > band.x + EPS));
+    const h = p.fill.h ? Math.max(p.min.h, Math.min(p.want.h, reach(p.anchor[1], isBottom(p.corner), [band.x, right(band)], obstaclesH, area, gap, false))) : p.want.h;
     const rect = clampInto(fromCorner(p.anchor, p.corner, { w, h }), area);
     grown.push(rect);
     views[p.spec.id] = { rect, collapsed: p.collapsed };

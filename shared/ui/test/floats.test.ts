@@ -267,6 +267,15 @@ describe("the floating panels: keep clear of the stage toolbar's pill (#1038)", 
     expect(views.inspector.rect).toEqual(lay({ inspector: place }).inspector.rect);
   });
 
+  it("a fill panel beside the pill, within one gap, keeps its size", () => {
+    const inspector = lay().inspector.rect;
+    const beside: Rect = { x: inspector.x - M.gap / 2 - 200, y: inspector.y + 100, w: 200, h: 36 };
+    expect(lay({}, { avoid: [beside] }).inspector.rect).toEqual(inspector);
+    const tree = lay().tree.rect;
+    const besideTree: Rect = { x: right(tree) + M.gap / 2, y: tree.y + 100, w: 200, h: 36 };
+    expect(lay({}, { avoid: [besideTree] }).tree.rect).toEqual(tree);
+  });
+
   it("no pill, nothing changes", () => {
     expect(lay({}, { avoid: [] })).toEqual(lay());
   });

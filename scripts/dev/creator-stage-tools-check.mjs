@@ -1048,6 +1048,16 @@ async function pill(browser) {
 			return bar ? [...document.querySelectorAll('[data-float]')].filter((f) => { const q = f.getBoundingClientRect(); return q.width > 0 && q.left < bar.right && q.right > bar.left && q.top < bar.bottom && q.bottom > bar.top; }).map((f) => f.dataset.float) : [];
 		});
 		check(!over.length, `${where}: no floating panel overlaps the pill`, over.join(', '));
+		// readable: a panel beside the pill (no horizontal overlap) is not cut short at the pill's top, as when the pill bounded its height
+		const cut = await page.evaluate(() => {
+			const bar = document.querySelector('[data-testid="stage-toolbar"]')?.getBoundingClientRect();
+			if (!bar) return [];
+			return [...document.querySelectorAll('[data-float]')].filter((f) => {
+				const q = f.getBoundingClientRect();
+				return q.width > 0 && (q.right <= bar.left || q.left >= bar.right) && q.top < bar.top && q.bottom > bar.top - 30 && q.bottom <= bar.top + 1;
+			}).map((f) => f.dataset.float);
+		});
+		check(!cut.length, `${where}: no panel beside the pill is cut short at the pill's top`, cut.join(', '));
 		await shot(page, where.replace(/\W+/g, '-'));
 	};
 	try {

@@ -79,6 +79,9 @@
 		report();
 		const observer = new ResizeObserver(report);
 		observer.observe(bar);
+		// the cell may move without the bar resizing
+		const cellParent = lane?.offsetParent;
+		if (cellParent) observer.observe(cellParent);
 		window.addEventListener('resize', report);
 		return () => {
 			observer.disconnect();

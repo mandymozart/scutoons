@@ -12,11 +12,6 @@ const DELAY_MS = 350;
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
-/**
- * Where the tooltip of `box` goes: below it (above when there is no room), inside the view. With `beside` (the box of the
- * menus it belongs to, marked `data-sc-tip="side"`, a menu opened from another's line included) it goes right of them, level
- * with the item – left when the right has no room, below or above them when neither side has – so it never covers an item.
- */
 /** Whether `el` is a popover shown now – false on a browser without the `:popover-open` pseudo-class, which throws on it */
 export const popoverOpen = (el: Pick<Element, 'matches'>): boolean => {
 	try {
@@ -26,6 +21,11 @@ export const popoverOpen = (el: Pick<Element, 'matches'>): boolean => {
 	}
 };
 
+/**
+ * Where the tooltip of `box` goes: below it (above when there is no room), inside the view. With `beside` (the box of the
+ * menus it belongs to, marked `data-sc-tip="side"`, a menu opened from another's line included) it goes right of them, level
+ * with the item – left when the right has no room, below or above them when neither side has – so it never covers an item.
+ */
 export function tipPlace(box: Box, tip: { width: number; height: number }, view: { width: number; height: number }, beside?: Box): { left: number; top: number } {
 	const clampLeft = (left: number) => Math.max(GAP, Math.min(left, view.width - tip.width - GAP));
 	if (beside) {
