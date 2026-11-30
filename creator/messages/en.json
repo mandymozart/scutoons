@@ -999,6 +999,7 @@
 		"cover_mode_hint_off": "The image is shown as it is – for art that still has its title baked in.",
 		"cover_mode_hint_default": "The toon's name small, the season's title big in quotes. Drag a line to start your own layout from it.",
 		"cover_mode_hint_custom": "Drag a line to move it; the handles change its width (side), size (corner) and angle (top). Arrow keys nudge it (Shift: 5 %).",
+		"cover_tool_tools": "Cover tools",
 		"cover_lines": "Lines",
 		"cover_add_line": "Add line",
 		"cover_remove_line": "Remove line",
