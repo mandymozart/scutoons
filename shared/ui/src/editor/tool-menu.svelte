@@ -31,7 +31,7 @@
 	let menu = $state<HTMLDivElement>();
 	let at = $state({ left: 0, top: 0 });
 	let widthAtOpen = 0;
-	let root = 16;
+	let root = $state(16);
 
 	const focusables = (): HTMLElement[] =>
 		menu ? [...menu.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')] : [];

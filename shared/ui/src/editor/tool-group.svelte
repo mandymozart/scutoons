@@ -56,7 +56,7 @@
 	let trigger = $state<HTMLButtonElement>();
 	let menu = $state<HTMLDivElement>();
 	let at = $state({ left: 0, top: 0 });
-	let root = 16;
+	let root = $state(16);
 	const items: HTMLButtonElement[] = $state([]);
 
 	let moreOf = $state<string | null>(null);
