@@ -526,7 +526,7 @@ mod tests {
     }
 
     /// the panel model: the default stack shows in the tree far to near, a layer's inspector has its picture, its anchor,
-    /// Remove and its depth knob, and the stage plays the scene with it
+    /// Type path, Clear, Remove and its depth knob, and the stage plays the scene with it
     #[test]
     fn the_parallax_stack_in_the_tree_and_a_layers_inspector() {
         let (mut view, _, _) = SceneView::open(duet(), None).expect("it plays");
@@ -541,7 +541,7 @@ mod tests {
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 320.0, h: 2000.0 };
         let fields: Vec<Field> = inspect(&mut d, &t, area, &view, (None, true)).into_iter().map(|(_, f)| f).collect();
-        assert_eq!(fields, [Field::Picture, Field::Anchor, Field::Remove, Field::Knob(0)]);
+        assert_eq!(fields, [Field::Picture, Field::Anchor, Field::Fill, Field::Empty, Field::Remove, Field::Knob(0)]);
         assert_eq!(view.scene().unwrap().stage.layers[l].image.as_deref(), Some("layers/hills.png"), "the stage plays it");
     }
 
