@@ -98,10 +98,11 @@ th { color: var(--muted); font-weight: 400; letter-spacing: 0.06em; text-transfo
         <tbody>
           <tr><td>Reads one letter each 16th</td><td>One acid step; a space in the lyric is a rest, so the lyric sets the rhythm</td><td>The cursor in READ</td></tr>
           <tr><td>Moves the places of the letters it just read</td><td>Slide when a letter moves far</td><td class="k-sand">Three fork arms rake those three stones through the sand</td></tr>
-          <tr><td>Guesses the next letter</td><td>The note: how high the guess lies in the sand</td><td>The dashed ring</td></tr>
+          <tr><td>Guesses the next letter</td><td>The note: how high the guess lies in the sand</td><td>A leg taps the guess (dashed), another the letter that came (blue)</td></tr>
           <tr><td>Surprise (how wrong the guess was)</td><td>Accent</td><td>The line top right</td></tr>
           <tr><td>Sureness</td><td>The filter opens as it learns</td><td>SURE</td></tr>
-          <tr><td>Says a word</td><td>–</td><td class="k-bubble">A bubble leaves the fountain</td></tr>
+          <tr><td>Says a word</td><td>–</td><td class="k-bubble">A leg tosses the bubble out of the fountain</td></tr>
+          <tr><td>The clock</td><td>Every beat</td><td>The two back legs stamp it, left and right in turn</td></tr>
           <tr><td>Tail: no lyric word and not sure</td><td>Zap and pop</td><td class="k-laser">Laser from the spike, burst</td></tr>
           <tr><td>Tail: a kept word</td><td>A soft pluck</td><td class="k-thread">A pincer catches it, a leg-arm weaves it into the lines below</td></tr>
         </tbody>
@@ -410,6 +411,7 @@ function apply(ev) {
   st.surprise.push(r.loss); if (st.surprise.length > 160) st.surprise.shift();
   st.said = (st.said + ev.letter).slice(-80);
   st.pushT = ev.t;
+  if (ev.n % 4 === 0) { st.beatT = ev.t; st.beatSide = -(st.beatSide || 1); }
   const a = r.after[r.after.length - 1], o = r.before[r.before.length - 1];
   r.before.forEach((f, k) => st.furrows.push({ from: f, to: r.after[k], t: ev.t }));
   while (st.furrows.length > 48) st.furrows.shift();
@@ -574,13 +576,21 @@ function fork(a, fw, s) {
 
 function drawStacy(now, dt) {
   const s = S, bx = B.x, by = B.y + (reduceMotion ? 0 : Math.sin(now * 2) * s * 0.04);
-  // legs, four a side
-  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
-    if ((side < 0 && i === 0) || (side > 0 && i <= 1)) continue;
-    const hy = by - s * 0.1 + i * s * 0.32, hx = bx + side * s * 0.5;
-    const lift = reduceMotion ? 0 : Math.sin(now * 5 + i * 1.7 + side) * s * 0.06;
-    const kx = hx + side * s * (1.0 + 0.12 * i), ky = hy - s * 0.45 + lift;
-    limb([[hx, hy], [kx, ky], [kx + side * s * 0.45, ky + s * 0.95]], Math.max(2, s * 0.07));
+  // the two back legs stamp the beat, left and right in turn; every other limb has a job below
+  const beatDur = stepDur() * 4, ph = Math.min(1, (now - (st.beatT || 0)) / beatDur);
+  for (const side of [-1, 1]) {
+    const hx = bx + side * s * 0.5, hy = by + s * 0.86;
+    const next = side !== st.beatSide;
+    const lift = reduceMotion ? 0 : next ? s * 0.45 * Math.sin(ph * Math.PI) : 0;
+    const kx = hx + side * s * 1.2, ky = hy - s * 0.3 - lift * 0.5;
+    const fx = kx + side * s * 0.45, fy = ky + s * 0.95 - lift * 0.5;
+    limb([[hx, hy], [kx, ky], [fx, fy]], Math.max(2, s * 0.07));
+    const dust = 1 - (now - (st.beatT || 0)) / 0.25;
+    if (!next && dust > 0 && !reduceMotion) {
+      cx.strokeStyle = alpha(C.sand, dust); cx.lineWidth = 1.2; cx.beginPath();
+      for (const o of [-1, 0, 1]) { cx.moveTo(fx + o * s * 0.12, fy + s * 0.05); cx.lineTo(fx + o * s * 0.3, fy - s * 0.15); }
+      cx.stroke();
+    }
   }
   // the tail: around her right side and over her head; the spike is the laser
   const tg = st.tailTarget && st.bubbles.includes(st.tailTarget) ? st.tailTarget : null;
@@ -603,13 +613,6 @@ function drawStacy(now, dt) {
   cx.lineTo(tip.x + Math.cos(st.aim - 1.2) * s * 0.18, tip.y + Math.sin(st.aim - 1.2) * s * 0.18);
   cx.fillStyle = C.laser; cx.fill();
   if (tg) { cx.beginPath(); cx.arc(spike.x, spike.y, s * 0.12 + Math.sin(now * 30) * 1.5, 0, 6.29); cx.fillStyle = alpha(C.laser, 0.5); cx.fill(); }
-  // body
-  ellipse(bx, by + s * 0.45, s * 0.72, s * 0.9);
-  cx.strokeStyle = alpha(C.ink, 0.5); cx.lineWidth = 1.2;
-  for (let i = 1; i <= 3; i++) { cx.beginPath(); cx.ellipse(bx, by + s * (0.45 + 0.4 * (i - 2)), s * 0.62, s * 0.16, 0, 0.15, Math.PI - 0.15); cx.stroke(); }
-  ellipse(bx, by - s * 0.55, s * 0.6, s * 0.46);
-  cx.fillStyle = C.ink;
-  for (const [ex, ey, er] of [[-0.14, -0.72, 0.07], [0.14, -0.72, 0.07], [-0.34, -0.6, 0.04], [0.34, -0.6, 0.04]]) { cx.beginPath(); cx.arc(bx + ex * s, by + ey * s, er * s, 0, 6.29); cx.fill(); }
   // three fork arms rake the three letters the model just read (training moves all three)
   const hip = (side, i) => ({ x: bx + side * s * 0.5, y: by - s * 0.1 + i * s * 0.32 });
   const rakers = [
@@ -623,6 +626,21 @@ function drawStacy(now, dt) {
     const a = reachArm(r.sh, h, s * 1.4, Math.max(2, r.w));
     fork(a, r.fw, s);
   }
+  // two leg-arms hold up the model's answer: one taps the guess (the note it plays), one the letter that really came
+  const tapG = reduceMotion ? 0 : Math.abs(Math.sin((now - (st.pushT || 0)) * 24)) * s * 0.12;
+  for (const [key, side, i, v, col] of [['guess', -1, 1, st.guess, C.ink], ['truth', -1, 2, st.target, C.bubble]]) {
+    const stone = st.tok[v];
+    const h = hand(key, stone ? { x: stone.x, y: stone.y + S * 0.45 + tapG } : { x: bx - s * 3, y: by }, dt, 16);
+    const a = reachArm(hip(side, i), h, s * 1.3, Math.max(2, s * 0.07));
+    cx.beginPath(); cx.arc(a.hx, a.hy, s * 0.13, 0, 6.29); cx.fillStyle = C.night; cx.fill();
+    cx.strokeStyle = col; cx.lineWidth = 1.5; if (key === 'guess') cx.setLineDash([3, 2]); cx.stroke(); cx.setLineDash([]);
+  }
+  // a leg-arm tosses each new word out of the fountain
+  const fresh = [...st.bubbles].reverse().find((b) => b.state === 'float' && now - b.t0 < 0.45);
+  const tH = hand('toss', fresh ? { x: fresh.x, y: fresh.y + fresh.rad } : { x: bx + s * 0.9, y: by - s * 1.6 }, dt, 18);
+  const ta = reachArm(hip(1, 2), tH, s * 1.2, Math.max(2, s * 0.07));
+  limb([[ta.hx, ta.hy], [ta.hx + Math.cos(ta.a - 0.6) * s * 0.3, ta.hy + Math.sin(ta.a - 0.6) * s * 0.3]], Math.max(2, s * 0.06));
+  limb([[ta.hx, ta.hy], [ta.hx + Math.cos(ta.a + 0.6) * s * 0.3, ta.hy + Math.sin(ta.a + 0.6) * s * 0.3]], Math.max(2, s * 0.06));
   // a pincer catches kept words
   const catching = st.bubbles.find((b) => b.state === 'caught');
   const cH = hand('catch', catching ? { x: catching.x, y: catching.y } : { x: bx + s * 1.7, y: by + s * 0.2 }, dt, 10);
@@ -645,6 +663,13 @@ function drawStacy(now, dt) {
     cx.strokeStyle = alpha(C.thread, 0.5); cx.beginPath();
     cx.moveTo(wa.hx, wa.hy); cx.lineTo(sa.hx, sa.hy); cx.stroke();
   }
+  // the body on top, so every limb grows out from behind it
+  ellipse(bx, by + s * 0.45, s * 0.72, s * 0.9);
+  cx.strokeStyle = alpha(C.ink, 0.5); cx.lineWidth = 1.2;
+  for (let i = 1; i <= 3; i++) { cx.beginPath(); cx.ellipse(bx, by + s * (0.45 + 0.4 * (i - 2)), s * 0.62, s * 0.16, 0, 0.15, Math.PI - 0.15); cx.stroke(); }
+  ellipse(bx, by - s * 0.55, s * 0.6, s * 0.46);
+  cx.fillStyle = C.ink;
+  for (const [ex, ey, er] of [[-0.14, -0.72, 0.07], [0.14, -0.72, 0.07], [-0.34, -0.6, 0.04], [0.34, -0.6, 0.04]]) { cx.beginPath(); cx.arc(bx + ex * s, by + ey * s, er * s, 0, 6.29); cx.fill(); }
   // the fountain mouth
   cx.beginPath(); cx.arc(bx, by - s * 1.0, s * 0.08, 0, 6.29); cx.fillStyle = C.bubble; cx.fill();
 }
