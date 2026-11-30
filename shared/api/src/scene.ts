@@ -5,6 +5,16 @@
 /** the format the API stores and the decks read */
 export const SCENE_FORMAT = 2 as const;
 
+/** the defaults the core gives a scene's fields (serde, #510): a reader takes these when a field is missing, never a literal of its own */
+export const SCENE_DEFAULTS = {
+	Arrange: { kind: 'row', spacing: 0.8 },
+	Holder: { enter: 'start' },
+	Lens: { focal: 30, projection: 'perspective', size: 4 },
+	LinkDef: { offset: 0, scale: 1 },
+	MoveDef: { ease: 'in_out', start: 'now' },
+	StageSettings: { name: 'untitled', render_scale: 1, transition: 'fade', transition_secs: 0.4 }
+} as const;
+
 export type Act = 'join' | 'leave';
 
 /** the part of the view a layer covers */
@@ -12,7 +22,8 @@ export type Anchor = 'full' | 'left' | 'right' | 'top' | 'bottom';
 
 /** A spawn zone's arrangement: its kind and the spacing between members. */
 export type Arrange = {
-	kind: ArrangeKind;
+	/** `row` (the default) or `cluster` */
+	kind?: ArrangeKind;
 	/** metres between neighbours (a set's spot is a point: the spacing says how wide the zone grows) */
 	spacing?: number;
 };

@@ -383,14 +383,32 @@ function sceneParts(schema: Draft07): { title: string; format: number; defs: [st
 	return { title: schema.title, format, defs: [...Object.entries(definitions), [schema.title, root as Draft07]] };
 }
 
+/** the `default`s the schema writes (serde's, #510), per definition and field: the API reads them, it never types them again */
+function sceneDefaults(defs: [string, Draft07][]): [string, [string, string | number | boolean][]][] {
+	return defs
+		.map(([name, def]): [string, [string, string | number | boolean][]] => [
+			name,
+			Object.entries(def.properties ?? {}).flatMap(([field, p]) => {
+				const value = p.default;
+				return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? [[field, value] as [string, string | number | boolean]] : [];
+			})
+		])
+		.filter(([, fields]) => fields.length > 0);
+}
+
 export function sceneTs(schema: Draft07): string {
 	const { format, defs } = sceneParts(schema);
 	const types = defs.map(([name, def]) => `${tsComment(def.description)}export type ${name} = ${typeOf(def, TS, name)};\n`);
+	const defaults = sceneDefaults(defs).map(
+		([name, fields]) => `\t${name}: { ${fields.map(([field, value]) => `${field}: ${TS.lit(value)}`).join(', ')} }`
+	);
 	return [
 		`// ${header(rel(paths.sceneSchema))}\n`,
 		"// The stored scene document `scene:<id>` (#243, research/SCENES.md §3): deck-space's SceneDocument (deck/space/src/scene_document.rs) →\n",
 		"// its JSON Schema (deck-schema) → these types. Whether a scene plays is the core's (the build service's /validate at publish).\n\n",
 		`/** the format the API stores and the decks read */\nexport const SCENE_FORMAT = ${format} as const;\n\n`,
+		"/** the defaults the core gives a scene's fields (serde, #510): a reader takes these when a field is missing, never a literal of its own */\n",
+		`export const SCENE_DEFAULTS = {\n${defaults.join(',\n')}\n} as const;\n\n`,
 		types.join('\n')
 	].join('');
 }

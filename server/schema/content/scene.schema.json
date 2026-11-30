@@ -35,7 +35,13 @@
       "description": "A spawn zone's arrangement: its kind and the spacing between members.",
       "properties": {
         "kind": {
-          "$ref": "#/definitions/ArrangeKind"
+          "allOf": [
+            {
+              "$ref": "#/definitions/ArrangeKind"
+            }
+          ],
+          "default": "row",
+          "description": "`row` (the default) or `cluster`"
         },
         "spacing": {
           "default": 0.8,
@@ -44,9 +50,6 @@
           "type": "number"
         }
       },
-      "required": [
-        "kind"
-      ],
       "type": "object"
     },
     "ArrangeKind": {
@@ -255,6 +258,7 @@
               "$ref": "#/definitions/Enter"
             }
           ],
+          "default": "start",
           "description": "`start` (the default): on stage when the scene starts; `join`: waits for the story (`joinScene`, SCENES.md §9.4)"
         },
         "fill": {
