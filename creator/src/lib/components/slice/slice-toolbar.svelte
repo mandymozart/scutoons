@@ -1,12 +1,11 @@
 <script lang="ts">
-	import { StageToolbar, itemCell, type StageToolGroup } from '@scutoons/ui/editor';
+	import { StageToolbar, type StageToolGroup } from '@scutoons/ui/editor';
 	import { m } from '$lib/paraglide/messages.js';
 	import { GRID_SIZES, type ChapterView } from '$lib/editor/chapter-state.svelte.ts';
 	import type { Tool } from '$lib/components/slice/slice-canvas.svelte';
 	import { exprContext } from '$lib/editor/expr-context.svelte.ts';
 	import { SAMPLE_READERS, type SampleReaderId } from '$lib/editor/sample-readers.ts';
-	import { shell } from '$lib/shell/shell.svelte.ts';
-	import { ITEM_VIEW } from '$lib/shell/stage.ts';
+	import { stageItemCell } from '$lib/shell/item-cell.svelte.ts';
 
 	/**
 	 * The slice editor's tools on the stage toolbar (T2), at the top centre of the cell the Chapter shows through.
@@ -33,9 +32,7 @@
 
 	const percent = $derived(Math.round(view.shownZoom * 100));
 
-	let winW = $state(1440);
-	let winH = $state(900);
-	const cell = $derived(shell.floats && shell.full !== ITEM_VIEW ? itemCell(shell.floats.stage, { x: 0, y: 0, w: winW, h: winH }, (v) => shell.available.has(v) && v !== shell.full) : null);
+	const cell = $derived(stageItemCell());
 
 	const groups = $derived.by((): StageToolGroup[] => {
 		const viewGroup: StageToolGroup = {
@@ -127,7 +124,5 @@
 		return [viewGroup, content];
 	});
 </script>
-
-<svelte:window bind:innerWidth={winW} bind:innerHeight={winH} />
 
 <StageToolbar label={m['creator.canvas_tools']()} {groups} {cell} />

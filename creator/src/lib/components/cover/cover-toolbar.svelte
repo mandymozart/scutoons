@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { StageToolbar, itemCell, type StageToolGroup } from '@scutoons/ui/editor';
-	import { shell } from '$lib/shell/shell.svelte.ts';
-	import { ITEM_VIEW } from '$lib/shell/stage.ts';
+	import { StageToolbar, type StageToolGroup } from '@scutoons/ui/editor';
+	import { stageItemCell } from '$lib/shell/item-cell.svelte.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
 	/**
@@ -17,9 +16,7 @@
 		onmode: (mode: 'off' | 'default' | 'custom') => void;
 	} = $props();
 
-	let winW = $state(1440);
-	let winH = $state(900);
-	const cell = $derived(shell.floats && shell.full !== ITEM_VIEW ? itemCell(shell.floats.stage, { x: 0, y: 0, w: winW, h: winH }, (v) => shell.available.has(v) && v !== shell.full) : null);
+	const cell = $derived(stageItemCell());
 
 	const groups = $derived.by((): StageToolGroup[] => [
 		{
@@ -36,10 +33,8 @@
 	]);
 </script>
 
-<svelte:window bind:innerWidth={winW} bind:innerHeight={winH} />
-
-<!-- the Cover page's nearest positioned ancestor is the shell's fixed stage: while the cell the Cover shows through
-     touches the bar, the lane reads --stage-top from here so the bar lands under the workspace bar, not under it -->
+<!-- the lane sits in the shell's fixed stage: while the Cover's cell reaches the window top, it moves down by the
+     workspace bar's height so the toolbar shows below that bar instead of hidden behind it -->
 <div class="cover-toolbar" style:--stage-top={cell && cell.y >= 1 ? '0rem' : 'var(--shell-top, 0rem)'}>
 	<StageToolbar label={m['creator.cover_tool_tools']()} {groups} {cell} />
 </div>

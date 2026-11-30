@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { StageToolbar, itemCell, type StageToolGroup } from '@scutoons/ui/editor';
+	import { StageToolbar, type StageToolGroup } from '@scutoons/ui/editor';
 	import type { CharacterRegistry, CollagePiece, MoodVocabulary } from '@scutoons/content';
 	import { pieceLabel } from '$lib/editor/collage-words.ts';
 	import type { Screen } from '$lib/editor/screens.ts';
-	import { shell } from '$lib/shell/shell.svelte.ts';
-	import { ITEM_VIEW } from '$lib/shell/stage.ts';
+	import { stageItemCell } from '$lib/shell/item-cell.svelte.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
 	/**
@@ -31,9 +30,7 @@
 		onselect: (id: string) => void;
 	} = $props();
 
-	let winW = $state(1440);
-	let winH = $state(900);
-	const cell = $derived(shell.floats && shell.full !== ITEM_VIEW ? itemCell(shell.floats.stage, { x: 0, y: 0, w: winW, h: winH }, (v) => shell.available.has(v) && v !== shell.full) : null);
+	const cell = $derived(stageItemCell());
 
 	const groups = $derived.by((): StageToolGroup[] => {
 		const out: StageToolGroup[] = [
@@ -68,7 +65,5 @@
 		return out;
 	});
 </script>
-
-<svelte:window bind:innerWidth={winW} bind:innerHeight={winH} />
 
 <StageToolbar label={m['creator.collage_tool_tools']()} {groups} {cell} />

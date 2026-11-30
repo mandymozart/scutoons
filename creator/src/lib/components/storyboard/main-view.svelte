@@ -5,12 +5,11 @@
 	// text fields; each step remembers its editor (Generate opens Variants). The Viewport stays mounted under the board
 	// (inert while the board is open) – switching back doesn't rebuild the scene.
 	import { onDestroy } from 'svelte';
-	import { StageToolbar, itemCell, type StageToolGroup } from '@scutoons/ui/editor';
+	import { StageToolbar, type StageToolGroup } from '@scutoons/ui/editor';
 	import { m } from '$lib/paraglide/messages.js';
 	import type { StoryboardPage } from '$lib/editor/storyboard-page.svelte.ts';
 	import type { Editor } from '$lib/editor/storyboard-board.svelte.ts';
-	import { shell } from '$lib/shell/shell.svelte.ts';
-	import { ITEM_VIEW } from '$lib/shell/stage.ts';
+	import { stageItemCell } from '$lib/shell/item-cell.svelte.ts';
 	import ShotCanvas from '$lib/components/storyboard/shot-canvas.svelte';
 	import VariantsCanvas from '$lib/components/storyboard/variants-canvas.svelte';
 	import PickedShots from '$lib/components/storyboard/picked-shots.svelte';
@@ -45,12 +44,10 @@
 		...(sb.board.open ? boardTools : side ? [] : viewTools)
 	]);
 
-	let winW = $state(1440);
-	let winH = $state(900);
-	const cell = $derived(shell.floats && shell.full !== ITEM_VIEW ? itemCell(shell.floats.stage, { x: 0, y: 0, w: winW, h: winH }, (v) => shell.available.has(v) && v !== shell.full) : null);
+	const cell = $derived(stageItemCell());
 </script>
 
-<svelte:window {onkeydown} bind:innerWidth={winW} bind:innerHeight={winH} />
+<svelte:window {onkeydown} />
 
 <div class="main" data-testid="main-view">
 	<div class="room">

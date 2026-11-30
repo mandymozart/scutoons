@@ -33,7 +33,7 @@
 	} from '@scutoons/content';
 	import { MapViewport } from '@scutoons/reader';
 	import { Divider, Icon, confirmDialog, liveRegion, panelWidth, region, choiceDialog } from '@scutoons/ui';
-	import { Menu, MenuItem, StageToolbar, Toggle, itemCell, type StageToolGroup } from '@scutoons/ui/editor';
+	import { Menu, MenuItem, StageToolbar, Toggle, type StageToolGroup } from '@scutoons/ui/editor';
 	import { confirmDelete } from '$lib/editor/ask.ts';
 	import { loadPlaceUnlocks } from '$lib/editor/toon-facts.ts';
 	import { isKnownMissing } from '$lib/editor/characters.ts';
@@ -44,8 +44,8 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getCreatorNav, usePageNav } from '$lib/nav.svelte.ts';
-	import { shell, useTabs } from '$lib/shell/shell.svelte.ts';
-	import { ITEM_VIEW } from '$lib/shell/stage.ts';
+	import { useTabs } from '$lib/shell/shell.svelte.ts';
+	import { stageItemCell } from '$lib/shell/item-cell.svelte.ts';
 	import { addPlace, addRegion, addRoute, cdnHas, editMap, editPlace, editRegion, editRoute, connectWaypoint, ensureMap, insertWaypoint, mapDoc, mapOf, removePlace, removeRoute, routesThrough } from '$lib/editor/map.ts';
 	import { toonIndexDoc } from '$lib/editor/languages.ts';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
@@ -606,10 +606,7 @@
 		return null;
 	});
 
-	// the Map shows through the stage's free cell: its toolbar sits at that cell's top centre
-	let winW = $state(1440);
-	let winH = $state(900);
-	const mapCell = $derived(shell.floats && shell.full !== ITEM_VIEW ? itemCell(shell.floats.stage, { x: 0, y: 0, w: winW, h: winH }, (v) => shell.available.has(v) && v !== shell.full) : null);
+	const mapCell = $derived(stageItemCell());
 
 	// the stage toolbar (T2): the tools, the views, the selection's own actions, the zoom helpers – the last ones fold first
 	const toolbarGroups = $derived.by((): StageToolGroup[] => {
@@ -764,7 +761,7 @@
 	</Menu>
 {/snippet}
 
-<svelte:window onkeydown={onKeydown} bind:innerWidth={winW} bind:innerHeight={winH} />
+<svelte:window onkeydown={onKeydown} />
 
 <MetaPage toon="" title={m['creator.map']()} docs={pageDocs} validate={() => problems} wide fill help="map">
 	{#if map}
