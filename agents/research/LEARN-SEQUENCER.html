@@ -271,6 +271,7 @@ function boot(text) {
 let ac = null, master, osc, filt, vca, noiseBuf;
 function startAudio() {
   ac = new AudioContext();
+  ac.resume();
   master = ac.createGain(); master.gain.value = 0.55;
   const comp = ac.createDynamicsCompressor();
   master.connect(comp).connect(ac.destination);
@@ -294,10 +295,10 @@ function noteFor(r) {
   const moved = Math.hypot(a[0] - o[0], a[1] - o[1]) / ((b.y1 - b.y0) || 1);
   return {
     rest: learn.chars[r.target] === ' ',
-    midi: 45 + SCALE[Math.round(yn * (SCALE.length - 1))],
+    midi: 57 + SCALE[Math.round(yn * (SCALE.length - 1))],
     accent: r.loss > st.lossEMA * 1.25,
     slide: moved > st.pushEMA * 1.6,
-    cutoff: 180 + 2600 * Math.pow(r.sure, 1.2),
+    cutoff: 500 + 2600 * Math.pow(r.sure, 1.2),
     moved,
   };
 }

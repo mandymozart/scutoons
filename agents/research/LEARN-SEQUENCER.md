@@ -20,10 +20,10 @@ step is a step of an acid line, and the picture shows the model's inside. The ow
 | model | sound |
 |---|---|
 | one step per 16th | one acid step; a space in the lyric = a rest, so the lyric sets the rhythm |
-| the guess's height in the sand | the pitch (A minor pentatonic, two octaves) |
+| the guess's height in the sand | the pitch (A minor pentatonic from A3, two octaves – audible on phone speakers) |
 | surprise above its running mean ×1.25 | accent |
 | the read stone moved far (×1.6 of its mean) | slide |
-| sureness | filter cutoff opens (180 Hz → 2.8 kHz) |
+| sureness | filter cutoff opens (500 Hz → 3.1 kHz) |
 | a burnt word | zap + pop · a kept word: a soft pluck |
 Saw → resonant low-pass (Q 15) → VCA → a 3/16 feedback delay.
 
