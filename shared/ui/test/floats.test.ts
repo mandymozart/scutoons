@@ -249,3 +249,25 @@ describe("the floating panels: the layout in this browser", () => {
     expect(withPlaces({ ...stored, scene }, "scene", null)).toEqual(stored);
   });
 });
+
+describe("the floating panels: keep clear of the stage toolbar's pill (#1038)", () => {
+  // a pill over the inspector's top left corner (the inspector is at its default place, top right)
+  const pill: Rect = { x: 1100, y: 8, w: 200, h: 36 };
+
+  it("a panel at its default place starts below the pill, not over it", () => {
+    expect(crowd(lay().inspector.rect, pill, 0)).toBe(true);
+    const clear = lay({}, { avoid: [pill] });
+    expect(crowd(clear.inspector.rect, pill, M.gap)).toBe(false);
+    expect(clear.inspector.rect.y).toBeGreaterThanOrEqual(bottom(pill));
+  });
+
+  it("a panel the person placed there lies where he put it", () => {
+    const place = { ...defaultPlace(SPECS[1], M) };
+    const views = lay({ inspector: place }, { avoid: [pill] });
+    expect(views.inspector.rect).toEqual(lay({ inspector: place }).inspector.rect);
+  });
+
+  it("no pill, nothing changes", () => {
+    expect(lay({}, { avoid: [] })).toEqual(lay());
+  });
+});

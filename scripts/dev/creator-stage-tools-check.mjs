@@ -18,6 +18,8 @@
 //            folded Figure group rotates and saves B's figure only; corner words
 //   tips     an open folded menu is topmost over the floating panels and its hover name covers no item – Map, Slice
 //            (+ the grid sizes), Storyboard, kit; night and day, desktop and 744 px
+//   pill     no floating panel covers the toolbar's pill by default: elementFromPoint at its left, centre and right is inside it –
+//            Map, Slice, Storyboard; night and day, 744 and 1100 px
 //   npm run check:creator-stage-tools [-- --only=corner,map] [-- --shots=<dir>]
 //   (creator :10000, API :9000, MariaDB container – or SCUTOONS_CREATOR / SCUTOONS_API / SCUTOONS_DB_NAME; local only)
 import { chromium } from 'playwright-core';
@@ -1024,7 +1026,61 @@ async function tips(browser) {
 	}
 }
 
-const PARTS = { corner, map, slice, collage, cover, storyboard, tips };
+async function pill(browser) {
+	const { context, page, errors } = await open(browser);
+	const tid = (id) => page.getByTestId(id);
+	// the pill's left, centre and right (inset past its round ends) hit the pill and nothing of a panel
+	const pillCheck = async (where) => {
+		await page.waitForTimeout(900);
+		const r = await page.evaluate(() => {
+			const bar = document.querySelector('[data-testid="stage-toolbar"]');
+			if (!bar) return null;
+			const b = bar.getBoundingClientRect();
+			const y = b.top + b.height / 2;
+			return [b.left + 12, b.left + b.width / 2, b.right - 12].map((x) => {
+				const hit = document.elementFromPoint(x, y);
+				return { inside: !!hit && bar.contains(hit), hit: hit ? hit.closest('[data-float]')?.dataset.float ?? `${hit.tagName.toLowerCase()}.${[...hit.classList].join('.')}` : 'nothing' };
+			});
+		});
+		check(r && r.every((h) => h.inside), `${where}: the toolbar's pill is topmost at its left, centre and right`, r ? r.map((h) => h.hit).join(' / ') : 'no toolbar');
+		const over = await page.evaluate(() => {
+			const bar = document.querySelector('[data-testid="stage-toolbar"]')?.getBoundingClientRect();
+			return bar ? [...document.querySelectorAll('[data-float]')].filter((f) => { const q = f.getBoundingClientRect(); return q.width > 0 && q.left < bar.right && q.right > bar.left && q.top < bar.bottom && q.bottom > bar.top; }).map((f) => f.dataset.float) : [];
+		});
+		check(!over.length, `${where}: no floating panel overlaps the pill`, over.join(', '));
+		await shot(page, where.replace(/\W+/g, '-'));
+	};
+	try {
+		for (const theme of ['night', 'day']) {
+			for (const width of [744, 1100]) {
+				await page.setViewportSize({ width, height: 760 });
+				await signIn(page, theme);
+				const tag = `${theme} ${width}`;
+
+				await ready(page, '/map');
+				await tid('stage-toolbar').waitFor({ timeout: 60000 });
+				await pillCheck(`Map ${tag}`);
+
+				await ready(page, '/sandbox/chapter/1');
+				await page.getByRole('tab', { name: 'Slices' }).first().click();
+				await tid('slice-strip-head-group-0').click();
+				await tid('slice-strip-0/0').first().click();
+				await tid('stage-toolbar').waitFor({ timeout: 30000 });
+				await page.waitForTimeout(1200);
+				await pillCheck(`Slice ${tag}`);
+
+				await ready(page, '/catpope/chapter/5/storyboard');
+				await tid('stage-toolbar').waitFor({ timeout: 60000 });
+				await pillCheck(`Storyboard ${tag}`);
+			}
+		}
+		check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
+	} finally {
+		await context.close();
+	}
+}
+
+const PARTS = { corner, map, slice, collage, cover, storyboard, tips, pill };
 const browser = await chromium.launch();
 try {
 	for (const [name, run] of Object.entries(PARTS)) {

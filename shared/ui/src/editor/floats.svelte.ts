@@ -1,3 +1,4 @@
+import { keepClear } from './keep-clear.svelte.ts';
 import { readStoredJson, writeStoredJson } from './storage.ts';
 import {
 	clampInto,
@@ -250,7 +251,8 @@ export class Floats {
 			measured: this.measured,
 			asks: this.asks,
 			placed: new Set(Object.keys(this.places)),
-			held: this.held && this.held.moved ? { id: this.held.id, rect: this.held.rect } : null
+			held: this.held && this.held.moved ? { id: this.held.id, rect: this.held.rect } : null,
+			avoid: keepClear.rects
 		})
 	);
 

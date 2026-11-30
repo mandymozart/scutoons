@@ -17,6 +17,15 @@ type Box = { left: number; top: number; right: number; bottom: number };
  * menus it belongs to, marked `data-sc-tip="side"`, a menu opened from another's line included) it goes right of them, level
  * with the item – left when the right has no room, below or above them when neither side has – so it never covers an item.
  */
+/** Whether `el` is a popover shown now – false on a browser without the `:popover-open` pseudo-class, which throws on it */
+export const popoverOpen = (el: Pick<Element, 'matches'>): boolean => {
+	try {
+		return el.matches(':popover-open');
+	} catch {
+		return false;
+	}
+};
+
 export function tipPlace(box: Box, tip: { width: number; height: number }, view: { width: number; height: number }, beside?: Box): { left: number; top: number } {
 	const clampLeft = (left: number) => Math.max(GAP, Math.min(left, view.width - tip.width - GAP));
 	if (beside) {
@@ -70,7 +79,7 @@ export function installTooltips(root: Document = document): () => void {
 		current = el;
 		tip.textContent = text;
 		tip.hidden = false;
-		if (tip.matches(':popover-open')) tip.hidePopover();
+		if (popoverOpen(tip)) tip.hidePopover?.();
 		tip.showPopover?.();
 		place(el);
 	}
@@ -93,7 +102,7 @@ export function installTooltips(root: Document = document): () => void {
 		}
 		current = null;
 		tip.hidden = true;
-		if (tip.matches(':popover-open')) tip.hidePopover();
+		if (popoverOpen(tip)) tip.hidePopover?.();
 	}
 
 	const target = (e: Event) => (e.target instanceof Element ? (e.target.closest('[title], [data-sc-title]') as HTMLElement | null) : null);

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
-import { tipPlace } from "../src/tooltips.ts";
+import { popoverOpen, tipPlace } from "../src/tooltips.ts";
 
 const view = { width: 1000, height: 800 };
 const tip = { width: 120, height: 24 };
@@ -46,5 +46,22 @@ describe("a tooltip's place", () => {
 
   it("stays inside the view's height beside a menu", () => {
     expect(tipPlace({ left: 104, top: 780, right: 240, bottom: 800 }, tip, view, menu).top).toBe(800 - 24 - 6);
+  });
+});
+
+describe("a popover's open state", () => {
+  it("is what :popover-open says", () => {
+    expect(popoverOpen({ matches: (q: string) => q === ":popover-open" })).toBe(true);
+    expect(popoverOpen({ matches: () => false })).toBe(false);
+  });
+
+  it("is false – no throw – where the browser has no :popover-open", () => {
+    expect(
+      popoverOpen({
+        matches: () => {
+          throw new SyntaxError("':popover-open' is not a valid selector");
+        },
+      }),
+    ).toBe(false);
   });
 });

@@ -224,6 +224,8 @@ export interface LayoutInput {
   placed?: ReadonlySet<string>;
   /** The panel in the hand: it lies where the pointer has it, over the others, which stay as they are */
   held?: { id: string; rect: Rect } | null;
+  /** Rectangles a default place keeps clear of, as of another panel (the stage toolbar's pill): a panel the person placed may lie over them */
+  avoid?: readonly Rect[];
 }
 
 /**
@@ -232,7 +234,7 @@ export interface LayoutInput {
  * the nearest free place). Only a `fill` dimension grows from its corner to the wall or the gap before a panel clear of
  * it (the ones before it as they grew, the later ones as large as they claim)
  */
-export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}, placed = new Set(Object.keys(places)), held = null }: LayoutInput): Record<string, View> => {
+export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}, placed = new Set(Object.keys(places)), held = null, avoid = [] }: LayoutInput): Record<string, View> => {
   const { gap } = m;
   const views: Record<string, View> = {};
   const panels = specs
@@ -251,7 +253,7 @@ export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}
     });
   const defaults = (list: readonly (typeof panels)[number][]) => list.filter(q => !q.placed).map(q => q.least);
   panels.forEach((p, k) => {
-    const before = defaults(panels.slice(0, k));
+    const before = [...avoid, ...defaults(panels.slice(0, k))];
     if (!p.placed && before.some(o => crowd(p.least, o, gap))) {
       p.least = nearestFree(p.least, [...before, ...defaults(panels.slice(k + 1))], area, gap) ?? nearestFree(p.least, before, area, gap) ?? p.least;
     }
@@ -261,7 +263,7 @@ export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}
   const grown: Rect[] = [];
   panels.forEach((p, k) => {
     // only panels clear of it bound a `fill`: one lying over it is an overlap, not a wall
-    const obstacles = [...grown, ...claims.slice(k + 1)].filter(o => !crowd(p.least, o, gap));
+    const obstacles = [...avoid, ...grown, ...claims.slice(k + 1)].filter(o => !crowd(p.least, o, gap));
     const w = p.fill.w ? Math.max(p.min.w, Math.min(p.want.w, reach(p.anchor[0], isRight(p.corner), [p.least.y, bottom(p.least)], obstacles, area, gap, true))) : p.want.w;
     const band = fromCorner(p.anchor, p.corner, { w, h: p.least.h });
     const h = p.fill.h ? Math.max(p.min.h, Math.min(p.want.h, reach(p.anchor[1], isBottom(p.corner), [band.x, right(band)], obstacles, area, gap, false))) : p.want.h;
