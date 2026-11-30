@@ -281,6 +281,88 @@ final class AddressBookApiTest extends TestCase
         self::assertSame([404, 'unknown_toon'], [$this->request('/api/addresses/nope', $creator)->getStatusCode(), self::json($this->request('/api/addresses/nope', $creator))['error'] ?? null]);
     }
 
+    /**
+     * #707 (decisions/deck.md D2 of the scenes epic): the story events and choice questions are `event:<id>` – a reference,
+     * after their chapter's groups, from the newest chapter (drafts included), a question with the options of its published
+     * version; in the book of a content editor and of the `live` role, none in a reader's (a deck paired by a reader)
+     */
+    public function testEvents(): void
+    {
+        $this->catalog();
+        $message = fn(string $id, string $character, array $text) => ['id' => $id, 'type' => 'showMessage', 'params' => ['character' => $character, 'text' => $text]];
+        $choice = fn(string $id, array $label) => ['id' => $id, 'type' => 'addChoice', 'params' => ['label' => $label]];
+        $groups = [
+            ['id' => 'start', 'events' => [
+                $message('e1hello', 'catpope', ['en' => 'Hello there', 'de' => 'Hallo']),
+                ['id' => 'e2join', 'type' => 'joinScene', 'params' => ['characters' => [['character' => 'boy'], ['name' => 'crow']]]],
+                $choice('e3left', ['en' => 'Left', 'de' => 'Links']),
+                ['type' => 'addChoice', 'params' => ['label' => ['en' => 'Right']]],
+                ['id' => 'e4which', 'type' => 'showChoices', 'params' => []],
+            ]],
+            ['id' => 'Not a slug!', 'slices' => [['events' => [['id' => 'e5slice', 'type' => 'fx', 'params' => []], ['type' => 'fx', 'params' => []]]]]],
+        ];
+        $this->store('chapter:catpope:3', ['number' => 3, 'title' => ['en' => 'Three'], 'groups' => $groups]);
+        // a newer draft: one more event, and a question changed only in the draft (its options stay the published ones)
+        $groups[0]['events'][] = $message('e6draft', 'catpope', ['en' => 'Only a draft']);
+        $groups[0]['events'][2] = $choice('e3left', ['en' => 'Left (new)']);
+        $this->store('chapter:catpope:3', ['number' => 3, 'title' => ['en' => 'Three'], 'groups' => $groups], false);
+        // the same id again in a later chapter: listed once, where it comes first; another toon's events are not in this book
+        $this->store('chapter:catpope:4', ['number' => 4, 'groups' => [['id' => 'x', 'events' => [$message('e1hello', 'boy', ['en' => 'again']), $message('e7four', 'boy', ['en' => str_repeat('a', 90)])]]]]);
+        $this->store('chapter:toptoy:1', ['number' => 1, 'groups' => [['id' => 'start', 'events' => [$message('e9mouse', 'mouse', ['de' => 'Piep'])]]]], false);
+
+        $events = fn(array $book) => array_column(array_values(array_filter($book['entries'], fn(array $e) => $e['kind'] === 'event')), null, 'ref');
+        [$creator] = $this->session([Roles::CREATOR], 'creator@scutoons.test');
+        $r = $this->request('/api/addresses/catpope', $creator);
+        self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+        $book = self::json($r);
+        $by = $events($book);
+        self::assertSame(['event:e1hello', 'event:e2join', 'event:e3left', 'event:e4which', 'event:e6draft', 'event:e5slice', 'event:e7four'], array_keys($by), 'with an id, once, in document order; drafts included');
+        self::assertSame(['ref' => 'event:e1hello', 'kind' => 'event', 'name' => 'e1hello', 'parent' => 'chapter:3.start', 'labels' => [], 'origin' => ['key' => 'chapter:catpope:3', 'state' => 'draft'], 'type' => 'showMessage', 'characters' => ['character:catpope'], 'excerpt' => 'Hello there'],
+            $by['event:e1hello'], 'a reference (no address), under its group; its chapter\'s draft');
+        self::assertMatchesRegularExpression('/"ref":"event:e1hello"[^}]*"labels":\{\}/', (string) $r->getBody(), 'an empty label map stays an object');
+        self::assertSame(['character:boy', 'character:crow'], $by['event:e2join']['characters']);
+        self::assertArrayNotHasKey('excerpt', $by['event:e2join']);
+        self::assertSame(['type' => 'showChoices', 'options' => [['id' => 'e3left', 'label' => ['en' => 'Left', 'de' => 'Links']], ['label' => ['en' => 'Right']]]],
+            array_intersect_key($by['event:e4which'], ['type' => 1, 'options' => 1, 'characters' => 1]), 'a choice question: its own type, the published version\'s options');
+        self::assertSame('chapter:3', $by['event:e5slice']['parent'], 'a group the book does not list: the chapter');
+        self::assertArrayNotHasKey('options', $by['event:e6draft']);
+        self::assertSame(['chapter:catpope:4', 'published', 81], [$by['event:e7four']['origin']['key'], $by['event:e7four']['origin']['state'], mb_strlen($by['event:e7four']['excerpt'])]);
+        $refs = array_column($book['entries'], 'ref');
+        self::assertSame(array_search('chapter:3.start', $refs, true) + 1, array_search('event:e1hello', $refs, true), 'after its chapter\'s groups');
+        self::assertLessThan(array_search('chapter:4', $refs, true), array_search('event:e6draft', $refs, true));
+        foreach ($by as $e) self::assertArrayNotHasKey('address', $e);
+        self::assertSame(['event:e9mouse'], array_keys($events(self::json($this->request('/api/addresses/toptoy', $creator)))), 'each toon its own');
+
+        // live sees them too, and a deck of a live member; the reader's deck reads a book without events (another version)
+        [$live] = $this->session([Roles::LIVE], 'live@scutoons.test');
+        self::assertSame(array_keys($by), array_keys($events(self::json($this->request('/api/addresses/catpope', $live)))));
+        self::assertSame(array_keys($by), array_keys($events(self::json($this->request('/api/addresses/catpope', $this->deck($live))))));
+        [$reader] = $this->session([], 'reader@scutoons.test');
+        self::assertSame(403, $this->request('/api/addresses/catpope', $reader)->getStatusCode(), 'a reader reads no book at all');
+        $readerDeck = $this->deck($reader);
+        $plain = $this->request('/api/addresses/catpope', $readerDeck);
+        self::assertSame(200, $plain->getStatusCode());
+        self::assertSame([], $events(self::json($plain)), 'a reader\'s book has none');
+        self::assertNotSame($r->getHeaderLine('ETag'), $plain->getHeaderLine('ETag'));
+        self::assertSame(200, $this->request('/api/addresses/catpope', $readerDeck, ['If-None-Match' => $r->getHeaderLine('ETag')])->getStatusCode(), 'the team\'s version is not the reader\'s');
+        self::assertSame(array_values(array_filter($refs, fn(string $ref) => !str_starts_with($ref, 'event:'))), array_column(self::json($plain)['entries'], 'ref'), 'otherwise the same book');
+
+        // several toons: each toon's events in its own section, none shared; none for the reader's deck
+        $books = self::json($this->request('/api/addresses?toons=catpope,toptoy', $creator));
+        self::assertSame([], array_filter($books['shared'], fn(array $e) => $e['kind'] === 'event'));
+        self::assertSame([array_keys($by), ['event:e9mouse']], array_map(fn(array $s) => array_keys($events($s)), $books['books']));
+        $readerBooks = self::json($this->request('/api/addresses?toons=catpope,toptoy', $readerDeck));
+        self::assertSame([[], []], array_map(fn(array $s) => array_keys($events($s)), $readerBooks['books']));
+        // a newly published question changes the version, and its options are the new ones
+        $before = $r->getHeaderLine('ETag');
+        $this->get(EntityStore::class)->publish('chapter:catpope:3', null);
+        $after = $this->request('/api/addresses/catpope', $creator, ['If-None-Match' => $before]);
+        self::assertSame(200, $after->getStatusCode());
+        $now = $events(self::json($after));
+        self::assertSame([['id' => 'e3left', 'label' => ['en' => 'Left (new)']], ['label' => ['en' => 'Right']]], $now['event:e4which']['options']);
+        self::assertSame('published', $now['event:e6draft']['origin']['state']);
+    }
+
     /** A small catalog: two toons, characters (cast, own toon, a draft, a removed one), places, chapters */
     private function catalog(): void
     {

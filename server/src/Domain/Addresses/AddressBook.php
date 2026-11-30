@@ -39,6 +39,10 @@ use stdClass;
  *   files, never in entity_versions)
  * - **variables**: every story variable of the one save game (the flow index's, every toon may set any) –
  *   `variable:<scope>.<name>`; references
+ * - **events** (#707, decisions/deck.md D2 of the scenes epic): the story events of the toon's chapters that have an id, from
+ *   FlowIndex::storyEvents (the newest chapter, drafts included; a question's options from its published version) –
+ *   `event:<id>`, after its chapter's groups, the group (or the chapter) its parent; references. Only in the book of a
+ *   content editor or the `live` role (`$events`): a reader's book has none.
  * A group is its chapter's `chapter:<number>.<id>`: its `name` is the group's `id` (slug-safe, unique in the chapter, the
  * value a jump stores). The variable form is a proposal the owner has not confirmed (#477, slice B). A variable's `name` is
  * the variable as written in this toon (`coins`, `global.coins`, `toptoy.coins`).
@@ -51,6 +55,8 @@ use stdClass;
  *
  * @phpstan-import-type AddressBook from AddressBookTypes as Book
  * @phpstan-import-type AddressEntry from AddressBookTypes
+ * @phpstan-import-type ChoiceOption from AddressBookTypes
+ * @phpstan-type StoryChapter array{events: list<array<string, mixed>>, choices: list<array<string, mixed>>}
  * @phpstan-import-type LocaleText from AddressBookTypes
  * @phpstan-import-type OriginState from AddressBookTypes
  * @phpstan-import-type ScenePlaceholder from AddressBookTypes
@@ -64,7 +70,7 @@ final class AddressBook
      * persona and a look (the show's addressing, `picks_up`), a scene (a deck plays it, #487). Every other kind is a reference only.
      */
     private const ADDRESSED = ['character', 'persona', 'look', 'item', 'scene'];
-    /** a chapter group's id (@scutoons/content GROUP_ID_PATTERN, the chapter schema's pattern) */
+    /** a chapter group's id (@scutoons/content GROUP_ID_PATTERN, the chapter schema's pattern); an event's id must pass it too (an address word) */
     private const GROUP_ID = '/^[A-Za-z0-9][A-Za-z0-9_-]*$/';
     private const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
 
@@ -73,18 +79,19 @@ final class AddressBook
     }
 
     /**
-     * The document on the wire (labels as JSON objects) and its version; null when the toon has no `toon:<toon>` document
+     * The document on the wire (labels as JSON objects) and its version; null when the toon has no `toon:<toon>` document.
+     * `$events`: with the toon's story events (a content editor's or the `live` role's book; a version of its own).
      * @return array{version: string, json: string}|null
      */
-    public function document(string $toon): ?array
+    public function document(string $toon, bool $events = false): ?array
     {
-        $scan = $this->scan([$toon]);
+        $scan = $this->scan([$toon], $events);
         if ($scan === null) return null;
         $part = $scan['parts'][$toon];
         $key = "address-book:$toon:{$part['version']}";
         $cached = $this->cache->get($key);
         if ($cached !== null) return ['version' => $part['version'], 'json' => $cached];
-        $book = $this->compose($toon, $part['version'], $this->documents($scan['versions']), $part['items'], $part['products'], $scan['variables'], $part['scenes']);
+        $book = $this->compose($toon, $part['version'], $this->documents($scan['versions']), $part['items'], $part['products'], $scan['variables'], $part['scenes'], $events ? $this->storyEvents($toon) : []);
         $json = json_encode(self::wire($book), self::JSON_FLAGS);
         $this->cache->set($key, $json, self::CACHE_TTL);
         return ['version' => $part['version'], 'json' => $json];
@@ -94,13 +101,14 @@ final class AddressBook
      * Several toons' books in one answer (#708; the shape: AddressBooks of the schema): one scan of the newest versions,
      * each document decoded once; what every one of these books holds alike (regions, toons, templates, variables, the shared
      * items and products) once in `shared`, as the home toon's book writes it, then a section per toon with the rest of its
-     * book, in the asked order (the first is the home). One version over every toon's.
+     * book, in the asked order (the first is the home). One version over every toon's. `$events`: as for one book (each
+     * toon's events in its own section).
      * @param list<string> $toons
      * @return array{version: string, json: string}|string the document, or the first toon that has no `toon:<toon>` document
      */
-    public function books(array $toons): array|string
+    public function books(array $toons, bool $events = false): array|string
     {
-        $scan = $this->scan($toons);
+        $scan = $this->scan($toons, $events);
         if ($scan === null) {
             foreach ($toons as $t) if ($this->scan([$t]) === null) return $t;
             return $toons[0];
@@ -120,7 +128,7 @@ final class AddressBook
         $out = ['address_book' => AddressBookTypes::FORMAT, 'toons' => $toons, 'version' => $version, 'shared' => [], 'books' => []];
         foreach ($toons as $i => $toon) {
             $part = $scan['parts'][$toon];
-            $book = self::wire($this->compose($toon, $part['version'], $docs, $part['items'], $part['products'], $scan['variables'], $part['scenes']));
+            $book = self::wire($this->compose($toon, $part['version'], $docs, $part['items'], $part['products'], $scan['variables'], $part['scenes'], $events ? $this->storyEvents($toon) : []));
             if ($i === 0) $out['shared'] = array_values(array_filter($book['entries'], $isShared));
             $out['books'][] = ['toon' => $toon, 'source' => $book['source'], 'entries' => array_values(array_filter($book['entries'], fn(array $e) => !$isShared($e)))];
         }
@@ -147,11 +155,12 @@ final class AddressBook
      * What the books of `$toons` are built from, read once: the newest and published version ids of every document any of
      * them reads (each toon's cast, chapters and seasons; every toon, character, place and region), the catalog, the
      * variables and the published scenes – and per toon its share of it and its version (the hash of the ids it was built
-     * from: content-addressed, nothing to invalidate). Null when a toon has no `toon:<toon>` document.
+     * from: content-addressed, nothing to invalidate; a book with events another version – its chapters' newest and
+     * published ids are among them). Null when a toon has no `toon:<toon>` document.
      * @param list<string> $toons
      * @return array{versions: array<string, array{0: int, 1: ?int}>, variables: array<string, array{set: list<string>, read: list<string>}>, parts: array<string, array{version: string, items: list<array{id: string, position: int, data: string, updated_at: ?string, updated_by: ?string}>, products: list<array{id: string, position: int, data: string, updated_at: ?string, updated_by: ?string}>, scenes: array<string, array{row: int, doc: stdClass}>}>}|null
      */
-    private function scan(array $toons): ?array
+    private function scan(array $toons, bool $events = false): ?array
     {
         $rows = $this->db->all(
             "SELECT entity_key, MAX(id) AS latest, MAX(CASE WHEN status = 'published' THEN id END) AS published FROM entity_versions
@@ -174,7 +183,7 @@ final class AddressBook
             $products = array_values(array_filter($allProducts, $mine));
             $scenes = array_filter($allScenes, fn(array $s) => !is_array($s['doc']->toons ?? null) || $s['doc']->toons === [] || in_array($toon, $s['doc']->toons, true));
             $own = array_filter($versions, fn(string $key) => self::readBy($key, $toon), ARRAY_FILTER_USE_KEY);
-            $version = substr(sha1(AddressBookTypes::FORMAT . json_encode([$own, $hashes($items), $hashes($products), $variables, array_map(fn(array $s) => $s['row'], $scenes)])), 0, 20);
+            $version = substr(sha1(AddressBookTypes::FORMAT . ($events ? 'events' : '') . json_encode([$own, $hashes($items), $hashes($products), $variables, array_map(fn(array $s) => $s['row'], $scenes)])), 0, 20);
             $parts[$toon] = ['version' => $version, 'items' => $items, 'products' => $products, 'scenes' => $scenes];
         }
         return ['versions' => $versions, 'variables' => $variables, 'parts' => $parts];
@@ -246,9 +255,10 @@ final class AddressBook
      * @param list<array{id: string, position: int, data: string, updated_at: ?string, updated_by: ?string}> $products
      * @param array<string, array{set: list<string>, read: list<string>}> $variables
      * @param array<string, array{row: int, doc: stdClass}> $scenes
+     * @param array<int, StoryChapter> $story chapter number → its story events (none: a book without events)
      * @return Book
      */
-    private function compose(string $toon, string $version, array $docs, array $items, array $products, array $variables, array $scenes): array
+    private function compose(string $toon, string $version, array $docs, array $items, array $products, array $variables, array $scenes, array $story): array
     {
         $toonDoc = $docs["toon:$toon"]['doc'];
         [$source] = Library::languages($toonDoc instanceof stdClass ? $toonDoc : null, []);
@@ -286,6 +296,9 @@ final class AddressBook
         }
         array_push($entries, ...self::seasons($docs, $toon));
         $chapters = [];
+        /** @var array<int, array{string, array<string, true>, array{key: string, state: OriginState}}> $events chapter number → its reference, group ids, origin */
+        $events = [];
+        $eventIds = [];
         foreach ($docs as $key => ['doc' => $doc, 'state' => $state]) {
             if (preg_match('#^chapter:' . preg_quote($toon, '#') . ':([0-9]+)$#', $key, $m) !== 1) continue;
             $origin = ['key' => $key, 'state' => $state];
@@ -298,8 +311,14 @@ final class AddressBook
                 $ids[$id] = true;
                 $chapters[(int) $m[1]][] = ['ref' => "$chapter.$id", 'kind' => 'group', 'name' => $id, 'parent' => $chapter, 'labels' => [], 'origin' => $origin];
             }
+            if (isset($story[(int) $m[1]])) $events[(int) $m[1]] = [$chapter, $ids, $origin];
         }
         ksort($chapters);
+        // events after their chapter's groups; an id twice (across chapters) is listed once, where it comes first
+        ksort($events);
+        foreach ($events as $number => [$chapter, $ids, $origin]) {
+            array_push($chapters[$number], ...self::events($chapter, $ids, $origin, $story[$number], $eventIds));
+        }
         foreach ($chapters as $list) array_push($entries, ...$list);
         // products (a jump's target `/shop/product/<id>`): the toon's and the shared ones, like items. A product's name is one
         // text, no locale map: it stands under the toon's source language.
@@ -322,6 +341,64 @@ final class AddressBook
         // the address beside the reference, where a receiver of the kind exists
         $entries = array_map(fn(array $e): array => in_array($e['kind'], self::ADDRESSED, true) ? ['ref' => $e['ref'], 'address' => $e['ref']] + $e : $e, $entries);
         return ['address_book' => AddressBookTypes::FORMAT, 'toon' => $toon, 'version' => $version, 'source' => $source, 'entries' => $entries];
+    }
+
+    /**
+     * The toon's story events by chapter, as FlowIndex::storyEvents lists them (cached there): each chapter's events of its
+     * newest version and the questions of its published one
+     * @return array<int, StoryChapter>
+     */
+    private function storyEvents(string $toon): array
+    {
+        $out = [];
+        foreach ((array) ($this->flow->storyEvents()['toons'] ?? []) as $t) {
+            if (!is_array($t) || ($t['id'] ?? null) !== $toon) continue;
+            foreach ((array) ($t['chapters'] ?? []) as $c) {
+                if (!is_array($c) || !is_int($c['number'] ?? null)) continue;
+                $out[$c['number']] = ['events' => array_values(array_filter((array) ($c['events'] ?? []), 'is_array')), 'choices' => array_values(array_filter((array) ($c['choices'] ?? []), 'is_array'))];
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * A chapter's events with an id (an address word, once in the book) – `event:<id>`; the parent its group when the book
+     * lists the group, else the chapter; a question (`showChoices`) with the options of the chapter's published version
+     * @param array<string, true> $groups the chapter's listed group ids
+     * @param array{key: string, state: OriginState} $origin
+     * @param StoryChapter $story
+     * @param array<string, true> $seen the event ids listed so far
+     * @return list<AddressEntry>
+     */
+    private static function events(string $chapter, array $groups, array $origin, array $story, array &$seen): array
+    {
+        /** @var array<string, list<ChoiceOption>> $options */
+        $options = [];
+        foreach ($story['choices'] as $choice) {
+            if (!is_string($choice['event'] ?? null) || isset($options[$choice['event']])) continue;
+            $options[$choice['event']] = [];
+            foreach ((array) ($choice['options'] ?? []) as $o) {
+                if (!is_array($o)) continue;
+                $label = [];
+                foreach ((array) ($o['label'] ?? []) as $locale => $text) if (is_string($text)) $label[(string) $locale] = $text;
+                $options[$choice['event']][] = (is_string($o['id'] ?? null) ? ['id' => $o['id']] : []) + ['label' => $label];
+            }
+        }
+        $out = [];
+        foreach ($story['events'] as $event) {
+            $id = $event['id'] ?? null;
+            if (!is_string($id) || preg_match(self::GROUP_ID, $id) !== 1 || isset($seen[$id])) continue;
+            $seen[$id] = true;
+            $type = is_string($event['type'] ?? null) ? $event['type'] : '';
+            $group = $event['group'] ?? null;
+            $entry = ['ref' => "event:$id", 'kind' => 'event', 'name' => $id, 'parent' => is_string($group) && isset($groups[$group]) ? "$chapter.$group" : $chapter, 'labels' => [], 'origin' => $origin, 'type' => $type];
+            $characters = array_values(array_map(fn(string $c) => "character:$c", array_filter((array) ($event['characters'] ?? []), 'is_string')));
+            if ($characters !== []) $entry['characters'] = $characters;
+            if (is_string($event['excerpt'] ?? null)) $entry['excerpt'] = $event['excerpt'];
+            if ($type === 'showChoices' && isset($options[$id])) $entry['options'] = $options[$id];
+            $out[] = $entry;
+        }
+        return $out;
     }
 
     /**
@@ -459,7 +536,7 @@ final class AddressBook
     }
 
     /**
-     * The document as JSON wants it: an empty label map stays an object
+     * The document as JSON wants it: an empty label map stays an object (an option's too)
      * @param Book $book
      * @return array<string, mixed>
      */
@@ -467,6 +544,12 @@ final class AddressBook
     {
         $book['entries'] = array_map(function (array $e): array {
             $e['labels'] = (object) $e['labels'];
+            if (isset($e['options'])) {
+                $e['options'] = array_map(function (array $o): array {
+                    $o['label'] = (object) $o['label'];
+                    return $o;
+                }, $e['options']);
+            }
             return $e;
         }, $book['entries']);
         return $book;

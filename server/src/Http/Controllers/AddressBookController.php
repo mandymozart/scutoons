@@ -18,7 +18,8 @@ use Scutoons\Http\CurrentSession;
  *   section per toon, the first the home), the same ETag / 304 · 400 invalid_toons (none, more than 8, or not a toon id) ·
  *   404 unknown_toon
  * Read by the team – a sign-in with the creator, admin or live role (an AI connection acts with its member's roles) – and by
- * an approved deck's own token (the #470 precedent: a paired deck reads what the stage needs).
+ * an approved deck's own token (the #470 precedent: a paired deck reads what the stage needs). The story events (`event:<id>`,
+ * #707, decisions/deck.md D2 of the scenes epic) only for a content editor or the `live` role – a deck by its member's roles.
  */
 final class AddressBookController
 {
@@ -31,32 +32,34 @@ final class AddressBookController
     /** @param array{toon: string} $args */
     public function get(Request $request, Response $response, array $args): Response
     {
-        $this->allowed($request);
-        $doc = $this->book->document($args['toon']) ?? throw new ApiError(404, 'unknown_toon', 'No such toon.');
+        $doc = $this->book->document($args['toon'], $this->allowed($request)) ?? throw new ApiError(404, 'unknown_toon', 'No such toon.');
         return $this->answer($request, $response, $doc);
     }
 
     public function many(Request $request, Response $response): Response
     {
-        $this->allowed($request);
+        $events = $this->allowed($request);
         $asked = $request->getQueryParams()['toons'] ?? '';
         $toons = array_values(array_unique(array_filter(array_map('trim', explode(',', is_string($asked) ? $asked : '')), fn(string $t) => $t !== '')));
         if ($toons === [] || count($toons) > self::MAX_TOONS) throw new ApiError(400, 'invalid_toons', 'Name 1 to ' . self::MAX_TOONS . ' toons: ?toons=a,b');
         foreach ($toons as $t) {
             if (preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/', $t) !== 1) throw new ApiError(400, 'invalid_toons', "Not a toon id: $t");
         }
-        $doc = $this->book->books($toons);
+        $doc = $this->book->books($toons, $events);
         if (is_string($doc)) throw new ApiError(404, 'unknown_toon', "No such toon: $doc");
         return $this->answer($request, $response, $doc);
     }
 
-    private function allowed(Request $request): void
+    /** @return bool whether the book holds the story events: a content editor's or the `live` role's (a deck's: its member's) */
+    private function allowed(Request $request): bool
     {
         $session = CurrentSession::of($request);
         $user = $session->requireUser(); // a deck token: approved, not revoked, not expired
-        if (!$session->isDeckToken() && !$this->roles->canEditContent($user) && !$this->roles->has($user, Roles::LIVE)) {
+        $team = $this->roles->canEditContent($user) || $this->roles->has($user, Roles::LIVE);
+        if (!$session->isDeckToken() && !$team) {
             throw new ApiError(403, 'forbidden', 'The address book is for the team (creator, admin, live) and paired decks.');
         }
+        return $team;
     }
 
     /** @param array{version: string, json: string} $doc */
