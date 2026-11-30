@@ -390,7 +390,7 @@ setInterval(scheduler, 25);
 
 // ---- the picture ----
 const cv = document.getElementById('stage'), cx = cv.getContext('2d');
-let W = 0, H = 0, G, S, B, WV, pad, narrow;
+let W = 0, H = 0, G, S, B, B0, WV, pad, narrow;
 function resize() {
   const rc = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
   W = rc.width; H = rc.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -399,7 +399,8 @@ function resize() {
   pad = Math.max(12, W * 0.02);
   G = { x: pad, y: pad, w: W - 2 * pad, h: H * (narrow ? 0.3 : 0.33) };
   S = Math.min(W * 0.085, H * 0.07);
-  B = { x: W * 0.5, y: H * (narrow ? 0.575 : 0.6) };
+  B0 = { x: W * 0.5, y: H * (narrow ? 0.575 : 0.6) };
+  B = B ? { x: Math.max(0, Math.min(W, B.x)), y: B0.y } : { ...B0 };
   WV = { x: pad, y: H * 0.79, w: W - 2 * pad, h: H * 0.21 - pad };
 }
 new ResizeObserver(resize).observe(cv);
@@ -674,6 +675,19 @@ function drawStacy(now, dt) {
   cx.beginPath(); cx.arc(bx, by - s * 1.0, s * 0.08, 0, 6.29); cx.fillStyle = C.bubble; cx.fill();
 }
 
+// She rises toward the garden while sorting, sinks toward the weave to place a found word, and goes where the word goes.
+function moveBody(dt) {
+  const placing = st.bubbles.some((b) => b.state === 'caught');
+  const stones = st.ctx.map((v) => st.tok[v]).filter(Boolean);
+  const sx = stones.length ? stones.reduce((a, p) => a + p.x, 0) / stones.length : B0.x;
+  const tx = placing ? st.insert.x : B0.x + (sx - B0.x) * 0.35;
+  const ty = placing ? B0.y + S * 1.0 : B0.y - S * 0.5;
+  const lim = W * 0.28;
+  const gx = Math.max(B0.x - lim, Math.min(B0.x + lim, tx));
+  B.x += (gx - B.x) * Math.min(1, dt * 2.2);
+  B.y += (ty - B.y) * Math.min(1, dt * (placing ? 3 : 1.6));
+}
+
 function stepBubbles(now, dt) {
   for (let i = st.bubbles.length - 1; i >= 0; i--) {
     const b = st.bubbles[i], age = now - b.t0;
@@ -769,7 +783,7 @@ function frame(ms) {
   if (W && learn) {
     cx.fillStyle = C.night; cx.fillRect(0, 0, W, H);
     drawGarden(now); drawStrips(); drawWeave(now);
-    stepBubbles(now, dt);
+    moveBody(dt); stepBubbles(now, dt);
     drawBubbles(now); drawStacy(now, dt); drawShots(now, dt);
   }
   requestAnimationFrame(frame);
