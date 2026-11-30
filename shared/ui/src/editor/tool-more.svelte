@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import Icon from '../icon.svelte';
-	import { menuPlace, menuStep } from './tool-groups.ts';
+	import { closesOnResize, menuPlace, menuStep } from './tool-groups.ts';
 	import type { StageToolMore } from './stage-toolbar.ts';
 
 	/**
@@ -15,6 +15,7 @@
 	let at = $state({ left: 0, top: 0 });
 	const items: HTMLButtonElement[] = $state([]);
 	const enabled = () => items.filter((b) => b && !b.disabled);
+	const widthAtOpen = window.innerWidth;
 
 	$effect(() => {
 		const r = anchor.getBoundingClientRect();
@@ -53,6 +54,12 @@
 		all[next]?.focus();
 	};
 </script>
+
+<svelte:window
+	onresize={() => {
+		if (closesOnResize(widthAtOpen, window.innerWidth)) onclose(false);
+	}}
+/>
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div bind:this={menu} class="more" role="menu" aria-label={more.label} tabindex="-1" style:left="{at.left}px" style:top="{at.top}px" onkeydown={key} data-testid={more.testid}>

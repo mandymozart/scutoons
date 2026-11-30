@@ -7,7 +7,7 @@
 </script>
 
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Icon from '../icon.svelte';
 	import ToolMore from './tool-more.svelte';
 	import { activeIndex, activeOption, holdPress, menuPlace, menuStep } from './tool-groups.ts';
@@ -69,6 +69,12 @@
 		moreOf = null;
 		if (refocus) moreAt?.focus();
 	};
+	// a fold or unfold (the cell resized) takes the settings' anchor away
+	let wasExpanded: boolean | undefined;
+	$effect(() => {
+		if (wasExpanded !== undefined && expanded !== wasExpanded) untrack(() => closeMore(false));
+		wasExpanded = expanded;
+	});
 	/** a press on an option: a hold's release counts for nothing; its corner, or an option that doesn't run, opens its settings */
 	const press = (option: ToolGroupOption, event: MouseEvent, run: () => void) => {
 		if (option.more) {
