@@ -9,7 +9,7 @@ namespace Scutoons\Generated;
  *
  * @phpstan-type Act 'join' | 'leave'
  * @phpstan-type Anchor 'full' | 'left' | 'right' | 'top' | 'bottom'
- * @phpstan-type Arrange array{kind: ArrangeKind, spacing?: float}
+ * @phpstan-type Arrange array{kind?: ArrangeKind, spacing?: float}
  * @phpstan-type ArrangeKind 'row' | 'cluster'
  * @phpstan-type Attach array{module: string, params?: array<string, float>, slot: string}
  * @phpstan-type Background array{colour?: string | null, image?: string | null, video?: string | null}

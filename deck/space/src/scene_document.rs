@@ -246,6 +246,7 @@ pub struct Holder {
     pub preview: Option<Fillers>,
     /// `start` (the default): on stage when the scene starts; `join`: waits for the story (`joinScene`, SCENES.md §9.4)
     #[serde(default, skip_serializing_if = "Enter::is_start")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "enter_schema"))]
     pub enter: Enter,
     /// the modules on its member's slots (deck-catalog `slot`: an item's `motion`, on top of its spot)
     #[serde(default, rename = "module", skip_serializing_if = "Vec::is_empty")]
@@ -316,6 +317,9 @@ impl Take {
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Arrange {
+    /// `row` (the default) or `cluster`
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(default))]
     pub kind: ArrangeKind,
     /// metres between neighbours (a set's spot is a point: the spacing says how wide the zone grows)
     #[serde(default = "default_spacing")]
@@ -331,10 +335,11 @@ fn default_spacing() -> f32 {
 
 /// The arrangements of a first version (scene_resolve.rs `arrange`): more (a stack, a crowd) when a use needs one.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ArrangeKind {
     /// side by side across the spot, centred on it (a choir on the altar, items on a table)
+    #[default]
     Row,
     /// around the spot, the first in its middle, the next on a widening ring (crows on a beam's end, a crowd's core)
     Cluster,
@@ -390,6 +395,15 @@ impl Enter {
 fn a(kind: AddressKind) -> String {
     let w = kind.as_str();
     format!("{} {w}", if w.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })
+}
+
+/// The schema of a holder's `enter`: the enum's ref with the default its `Default` gives. schemars drops a serde default that
+/// `skip_serializing_if` also skips (`start` is skipped), so the default is written here.
+#[cfg(feature = "schema")]
+fn enter_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
+    let mut schema = g.subschema_for::<Enter>();
+    schema.insert("default".into(), serde_json::to_value(Enter::default()).expect("a unit enum is a string"));
+    schema
 }
 
 /// the schema of a fill's `kind`: a non-empty list of the kinds a holder or a location takes (the address book's words)

@@ -4,7 +4,7 @@
 // connection's token (403 `not_for_ai`, RULES G2). `/api/entities` refuses `scene:` keys – this is their one route.
 import type { ApiClient } from './client.ts';
 import type { ContentVersion, WrappedContent } from './content.ts';
-import type { SceneDocument } from './scene.ts';
+import { SCENE_DEFAULTS, type SceneDocument } from './scene.ts';
 
 /**
  * One scene of `GET /api/scenes`. A reader gets only `key` + `content` (the published document); a content editor every
@@ -94,9 +94,9 @@ export function sceneFacts(key: string, doc: SceneDocument | null): SceneFacts {
 			id: h.id,
 			ref: h.ref ?? null,
 			fill: h.fill ? { kind: [...h.fill.kind], ref: h.fill.ref ?? [], parent: h.fill.parent ?? null } : null,
-			many: h.take === 'many' ? { arrange: h.arrange?.kind ?? 'row', spacing: h.arrange?.spacing ?? null, max: h.max ?? null } : null,
+			many: h.take === 'many' ? { arrange: h.arrange?.kind ?? SCENE_DEFAULTS.Arrange.kind, spacing: h.arrange?.spacing ?? null, max: h.max ?? null } : null,
 			spot: h.spot ?? null,
-			enter: h.enter ?? 'start',
+			enter: h.enter ?? SCENE_DEFAULTS.Holder.enter,
 			rig: h.rig?.ref ?? null,
 			label: h.label ?? null
 		})),
