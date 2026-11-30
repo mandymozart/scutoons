@@ -318,7 +318,7 @@ async function map(browser) {
 		await page.setViewportSize({ width: 744, height: 760 });
 		await page.waitForTimeout(900);
 		// a loaded dev server can take longer to fold the groups for the new width
-		await page.waitForSelector('[data-testid="stage-toolbar"] [data-folded]', { timeout: 5000 }).catch(() => {});
+		await page.waitForSelector('[data-testid="stage-toolbar"] [data-folded]', { timeout: 5000 });
 		s = await state();
 		check(s.lane && s.toolbar && s.cells.every((r) => !overlaps(s.toolbar, r)) && s.lane.w < 744 - 10, "the toolbar sits in the Map's free cell, clear of the staged cells, not across the window", `lane ${JSON.stringify(s.lane)} cells ${JSON.stringify(s.cells)}`);
 		check(s.toolbar.x >= s.lane.x && s.toolbar.x + s.toolbar.w <= s.lane.x + s.lane.w + 1, 'the toolbar stays inside its cell');
