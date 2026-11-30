@@ -9,8 +9,8 @@ step is a step of an acid line, and the picture shows the model's inside. The ow
 - **Top, the sand garden.** Each letter is a stone at the model's own place for it (its two embedding numbers as x / y). Stacy's fork
   pushes the stone the model just read; the push is the real weight change, so the garden sorts itself as the model learns (vowels
   together, space apart). Solid ring = the letter that came, dashed ring = the model's guess.
-- **Middle, Stacy.** An ex-scorpion: the left arm holds the sand fork, the right pincer catches words, the tail curls over her head and
-  ends in the spike laser. Words spill from her mouth as bubbles (the fountain).
+- **Middle, Stacy.** An ex-scorpion. Three fork arms (left pincer, both front legs) rake the three letters the model just read – training
+  moves all three; the right pincer catches kept words; a leg-arm works the weaving shuttle; the tail curls over her head and ends in the spike laser. Words spill from her mouth as bubbles (the fountain).
 - **The tail decides what dies.** A word that is no word of the lyrics *and* that the model is not sure of (below 60 %) is locked (the
   bubble turns red), the tail aims, fires on the next 8th: beam, burst, the letters fly apart. Early nearly everything burns; later most survives.
 - **Bottom, the weave.** Kept words are caught and woven into readable lines on warp and weft threads.
@@ -39,7 +39,8 @@ Cost in JS: ≈ 0.2 ms per step at speed 16, ≈ 0.4 ms at 32 – small next to 
   and the tail as a separate judge works as a second module (`learn` → words → `tail` → burn / weave).
 - Doesn't: anything about the deck. Per A1–A3 `learn` and `tail` become Rust modules in the core and the picture lines from the core (L5);
   this page runs the logic in the browser only to try it. Native ≡ wasm with float training is still open (#1019).
-- Placeholder lyrics (original, written for the draft) until the Kanon's lyrics come from the API; the page has a field to paste others.
+- Demo lyrics: German, written from the owner's story of Stacy the Ex Scorpion meeting Top Toy (2026-11-30), chorus "red blobs flat";
+  the Kanon's lyrics come from the API later; the page has a field to paste others. With them, "flat", "was ist", "red blobs" survive first.
 - Stacy is drawn procedurally here; her real figure, and which body (spider, Stacy) carries it, is the owner's art step.
 
 ## Next, if the owner says go

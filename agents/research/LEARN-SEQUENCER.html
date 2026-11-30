@@ -84,7 +84,7 @@ th { color: var(--muted); font-weight: 400; letter-spacing: 0.06em; text-transfo
   </div>
 
   <details>
-    <summary>Lyrics she learns from (placeholder until the Kanon's lyrics come from the API)</summary>
+    <summary>Lyrics she learns from (written from Stacy's story for the demo; the Kanon's lyrics come from the API later)</summary>
     <textarea id="lyrics" spellcheck="false"></textarea>
     <div class="lyrics-row"><button id="train" type="button">Learn these lyrics</button><span>Starts over with a blank model.</span></div>
   </details>
@@ -97,13 +97,13 @@ th { color: var(--muted); font-weight: 400; letter-spacing: 0.06em; text-transfo
         <thead><tr><th>The model</th><th>The sound</th><th>The picture</th></tr></thead>
         <tbody>
           <tr><td>Reads one letter each 16th</td><td>One acid step; a space in the lyric is a rest, so the lyric sets the rhythm</td><td>The cursor in READ</td></tr>
-          <tr><td>Moves the places of the letters it just read</td><td>Slide when a letter moves far</td><td class="k-sand">Her fork rakes that stone through the sand</td></tr>
+          <tr><td>Moves the places of the letters it just read</td><td>Slide when a letter moves far</td><td class="k-sand">Three fork arms rake those three stones through the sand</td></tr>
           <tr><td>Guesses the next letter</td><td>The note: how high the guess lies in the sand</td><td>The dashed ring</td></tr>
           <tr><td>Surprise (how wrong the guess was)</td><td>Accent</td><td>The line top right</td></tr>
           <tr><td>Sureness</td><td>The filter opens as it learns</td><td>SURE</td></tr>
           <tr><td>Says a word</td><td>–</td><td class="k-bubble">A bubble leaves the fountain</td></tr>
           <tr><td>Tail: no lyric word and not sure</td><td>Zap and pop</td><td class="k-laser">Laser from the spike, burst</td></tr>
-          <tr><td>Tail: a kept word</td><td>A soft pluck</td><td class="k-thread">Woven into the lines below</td></tr>
+          <tr><td>Tail: a kept word</td><td>A soft pluck</td><td class="k-thread">A pincer catches it, a leg-arm weaves it into the lines below</td></tr>
         </tbody>
       </table>
     </div>
@@ -225,25 +225,50 @@ function makeTail(text) {
 }
 // </model>
 
-const LYRICS = `sand in the garden and the garden in the sand
-i rake the little letters with a fork in my hand
-one by one they wander and they find another one
-words are only weather and the weather is a song
+const LYRICS = `stacy war bei den scorpions
+zwanzig jahre steady job
+dann drehte sich der jet stream
+und die tour war einfach stop
 
-push the stone a little and the river turns around
-every word i whisper is a bubble with a sound
-some i weave together for the people in the night
-some are only noise and so i burn them with my light
+jetzt dealt sie in der mega world
+und nascht ein bisschen viel
+sie ist ur lieb sie ist ur lieb
+doch die typen sind zu viel
 
-sand in the garden and the garden in the sand
-i rake the little letters with a fork in my hand
-one by one they wander and they find another one
-words are only weather and the weather is a song
+red blobs flat
+red blobs flat
+was ist ein flat was ist ein flat
+red blobs flat
 
-i was a scorpion once and now i keep the line
-the tail knows what is wrong and the hands know what is mine
-read it to the end and read it from the start
-every little letter is a stone inside my heart`;
+sie bringt das zeug zum concierge
+der sagt was blödes und dann
+sticht sie zu im affekt
+und schon klopft es an
+
+top toy schlafen unterm tisch
+im club und auf der straße
+sie wollen ihr baumhaus tauschen
+gegen eine wohnung in der stadt
+
+stacy sagt ich bin der concierge
+und weiß nicht was ein flat ist
+top toy reden von der hütte
+stacy redet nur vom flat
+
+red blobs flat
+red blobs flat
+was ist ein flat was ist ein flat
+red blobs flat
+
+so lernten sie sich kennen
+im büro mit rotem fleck
+die zufälle des lebens
+bringen doch die richtigen zusammen
+
+red blobs flat
+red blobs flat
+was ist ein flat was ist ein flat
+red blobs flat`;
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const css = getComputedStyle(document.documentElement);
@@ -263,7 +288,7 @@ function boot(text) {
     surprise: [], kept: 0, burnt: 0, active: -1, target: -1, guess: -1, pushT: -1,
     furrows: [], bubbles: [], particles: [], beams: [], lines: [[]],
     bounds: null, tok: [], aim: -2.2, tailTarget: null, tip: { x: 0, y: 0 },
-    rakeHand: null, weaveHand: null, insert: { x: 0, y: 0 },
+    ctx: [], hands: {}, insert: { x: 0, y: 0 },
   };
 }
 
@@ -380,13 +405,14 @@ new ResizeObserver(resize).observe(cv);
 
 function apply(ev) {
   const r = ev.r;
-  st.read = r.pos; st.active = r.ctx[r.ctx.length - 1]; st.target = r.target; st.guess = r.guess;
+  st.read = r.pos; st.active = r.ctx[r.ctx.length - 1]; st.ctx = r.ctx; st.target = r.target; st.guess = r.guess;
   st.sureEMA += (r.sure - st.sureEMA) * 0.03;
   st.surprise.push(r.loss); if (st.surprise.length > 160) st.surprise.shift();
   st.said = (st.said + ev.letter).slice(-80);
   st.pushT = ev.t;
   const a = r.after[r.after.length - 1], o = r.before[r.before.length - 1];
-  st.furrows.push({ from: o, to: a, t: ev.t }); if (st.furrows.length > 24) st.furrows.shift();
+  r.before.forEach((f, k) => st.furrows.push({ from: f, to: r.after[k], t: ev.t }));
+  while (st.furrows.length > 48) st.furrows.shift();
   if (ev.word) spawn(ev.word);
   if (ev.eighth) tailFire();
 }
@@ -420,7 +446,7 @@ function burst(b, now) {
   if (reduceMotion) return;
   for (let i = 0; i < 16; i++) {
     const a = Math.random() * 6.28, v = 60 + Math.random() * 160;
-    st.particles.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: now, life: 0.5 + Math.random() * 0.4, ch: null });
+    st.particles.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: now, life: 0.5 + Math.random() * 0.5, ch: null, r: 2 + Math.random() * 5 });
   }
   [...b.word].forEach((ch) => {
     const a = Math.random() * 6.28, v = 40 + Math.random() * 90;
@@ -467,7 +493,7 @@ function drawGarden(now) {
   }
   cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = `500 ${Math.round(R * 0.75)}px ${MONO}`;
   st.tok.forEach((p, v) => {
-    const on = v === st.active;
+    const on = st.ctx.includes(v);
     cx.beginPath(); cx.arc(p.x, p.y, R * 0.42, 0, 6.29);
     cx.fillStyle = on ? C.sand : '#1f1d16'; cx.fill();
     cx.strokeStyle = on ? C.ink : alpha(C.sand, 0.6); cx.lineWidth = on ? 2 : 1; cx.stroke();
@@ -526,10 +552,31 @@ function limb(pts, w) {
 }
 function ellipse(x, y, rx, ry) { cx.beginPath(); cx.ellipse(x, y, rx, ry, 0, 0, 6.29); cx.fillStyle = C.night; cx.fill(); cx.strokeStyle = C.ink; cx.lineWidth = 2; cx.stroke(); }
 
+function hand(key, goal, dt, rate) {
+  const h = st.hands[key] || (st.hands[key] = { ...goal });
+  const k = Math.min(1, dt * rate);
+  h.x += (goal.x - h.x) * k; h.y += (goal.y - h.y) * k;
+  return h;
+}
+function reachArm(sh, h, minL, w) {
+  const d = Math.hypot(h.x - sh.x, h.y - sh.y);
+  const a = ik(sh.x, sh.y, h.x, h.y, Math.max(minL, d * 0.56), -1);
+  limb([[sh.x, sh.y], [a.ex, a.ey], [a.hx, a.hy]], w);
+  return a;
+}
+function fork(a, fw, s) {
+  const ca = Math.cos(a.a), sa = Math.sin(a.a), nx = -sa, ny = ca;
+  cx.strokeStyle = C.sand; cx.lineWidth = 2; cx.lineCap = 'round'; cx.beginPath();
+  cx.moveTo(a.hx + nx * fw, a.hy + ny * fw); cx.lineTo(a.hx - nx * fw, a.hy - ny * fw);
+  for (const o of [-1, 0, 1]) { cx.moveTo(a.hx + nx * fw * o, a.hy + ny * fw * o); cx.lineTo(a.hx + nx * fw * o + ca * s * 0.35, a.hy + ny * fw * o + sa * s * 0.35); }
+  cx.stroke();
+}
+
 function drawStacy(now, dt) {
   const s = S, bx = B.x, by = B.y + (reduceMotion ? 0 : Math.sin(now * 2) * s * 0.04);
   // legs, four a side
   for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+    if ((side < 0 && i === 0) || (side > 0 && i <= 1)) continue;
     const hy = by - s * 0.1 + i * s * 0.32, hx = bx + side * s * 0.5;
     const lift = reduceMotion ? 0 : Math.sin(now * 5 + i * 1.7 + side) * s * 0.06;
     const kx = hx + side * s * (1.0 + 0.12 * i), ky = hy - s * 0.45 + lift;
@@ -563,37 +610,40 @@ function drawStacy(now, dt) {
   ellipse(bx, by - s * 0.55, s * 0.6, s * 0.46);
   cx.fillStyle = C.ink;
   for (const [ex, ey, er] of [[-0.14, -0.72, 0.07], [0.14, -0.72, 0.07], [-0.34, -0.6, 0.04], [0.34, -0.6, 0.04]]) { cx.beginPath(); cx.arc(bx + ex * s, by + ey * s, er * s, 0, 6.29); cx.fill(); }
-  // the rake arm reaches the stone she is pushing
-  const stone = st.tok[st.active];
-  const rakeGoal = stone ? { x: stone.x, y: stone.y + S * 0.15 } : { x: bx - s * 2, y: by - s * 2 };
-  if (!st.rakeHand) st.rakeHand = { ...rakeGoal };
-  st.rakeHand.x += (rakeGoal.x - st.rakeHand.x) * Math.min(1, dt * 14); st.rakeHand.y += (rakeGoal.y - st.rakeHand.y) * Math.min(1, dt * 14);
-  const sh = { x: bx - s * 0.45, y: by - s * 0.75 };
-  const dR = Math.hypot(st.rakeHand.x - sh.x, st.rakeHand.y - sh.y);
-  const ra = ik(sh.x, sh.y, st.rakeHand.x, st.rakeHand.y, Math.max(s * 1.6, dR * 0.56), -1);
-  limb([[sh.x, sh.y], [ra.ex, ra.ey], [ra.hx, ra.hy]], Math.max(3, s * 0.12));
-  const ca = Math.cos(ra.a), sa = Math.sin(ra.a), nx = -sa, ny = ca, fw = s * 0.32;
-  cx.strokeStyle = C.sand; cx.lineWidth = 2; cx.lineCap = 'round'; cx.beginPath();
-  cx.moveTo(ra.hx + nx * fw, ra.hy + ny * fw); cx.lineTo(ra.hx - nx * fw, ra.hy - ny * fw);
-  for (const o of [-1, 0, 1]) { cx.moveTo(ra.hx + nx * fw * o, ra.hy + ny * fw * o); cx.lineTo(ra.hx + nx * fw * o + ca * s * 0.35, ra.hy + ny * fw * o + sa * s * 0.35); }
-  cx.stroke();
-  // the weave arm catches kept words and lays them in
+  // three fork arms rake the three letters the model just read (training moves all three)
+  const hip = (side, i) => ({ x: bx + side * s * 0.5, y: by - s * 0.1 + i * s * 0.32 });
+  const rakers = [
+    { key: 'rake2', sh: { x: bx - s * 0.45, y: by - s * 0.75 }, v: st.ctx[2], w: s * 0.12, fw: s * 0.32, rest: { x: bx - s * 2, y: by - s * 2.2 } },
+    { key: 'rake1', sh: hip(-1, 0), v: st.ctx[1], w: s * 0.08, fw: s * 0.22, rest: { x: bx - s * 3, y: by - s * 1.2 } },
+    { key: 'rake0', sh: hip(1, 0), v: st.ctx[0], w: s * 0.08, fw: s * 0.22, rest: { x: bx + s * 3, y: by - s * 1.2 } },
+  ];
+  for (const r of rakers) {
+    const stone = st.tok[r.v];
+    const h = hand(r.key, stone ? { x: stone.x, y: stone.y + S * 0.15 } : r.rest, dt, 14);
+    const a = reachArm(r.sh, h, s * 1.4, Math.max(2, r.w));
+    fork(a, r.fw, s);
+  }
+  // a pincer catches kept words
   const catching = st.bubbles.find((b) => b.state === 'caught');
-  const wGoal = catching ? { x: catching.x, y: catching.y } : { x: bx + s * 1.6, y: by + s * 1.6 };
-  if (!st.weaveHand) st.weaveHand = { ...wGoal };
-  st.weaveHand.x += (wGoal.x - st.weaveHand.x) * Math.min(1, dt * 10); st.weaveHand.y += (wGoal.y - st.weaveHand.y) * Math.min(1, dt * 10);
-  const sh2 = { x: bx + s * 0.45, y: by - s * 0.75 };
-  const dW = Math.hypot(st.weaveHand.x - sh2.x, st.weaveHand.y - sh2.y);
-  const wa = ik(sh2.x, sh2.y, st.weaveHand.x, st.weaveHand.y, Math.max(s * 1.4, dW * 0.56), -1);
-  limb([[sh2.x, sh2.y], [wa.ex, wa.ey], [wa.hx, wa.hy]], Math.max(3, s * 0.12));
+  const cH = hand('catch', catching ? { x: catching.x, y: catching.y } : { x: bx + s * 1.7, y: by + s * 0.2 }, dt, 10);
+  const wa = reachArm({ x: bx + s * 0.45, y: by - s * 0.75 }, cH, s * 1.4, Math.max(3, s * 0.12));
   const open = catching ? 0.25 : 0.55 + (reduceMotion ? 0 : Math.sin(now * 4) * 0.1);
   for (const sgn of [-1, 1]) {
-    const a = wa.a + sgn * open;
-    limb([[wa.hx, wa.hy], [wa.hx + Math.cos(a) * s * 0.45, wa.hy + Math.sin(a) * s * 0.45], [wa.hx + Math.cos(wa.a) * s * 0.6, wa.hy + Math.sin(wa.a) * s * 0.6]], Math.max(2, s * 0.08));
+    const an = wa.a + sgn * open;
+    limb([[wa.hx, wa.hy], [wa.hx + Math.cos(an) * s * 0.45, wa.hy + Math.sin(an) * s * 0.45], [wa.hx + Math.cos(wa.a) * s * 0.6, wa.hy + Math.sin(wa.a) * s * 0.6]], Math.max(2, s * 0.08));
   }
+  // a leg-arm works the shuttle at the end of the line being woven
+  const sway = reduceMotion ? 0 : Math.sin(now * 6) * s * 0.25;
+  const sH = hand('shuttle', { x: st.insert.x + sway, y: st.insert.y + s * 0.35 }, dt, 8);
+  const sa = reachArm(hip(1, 1), sH, s * 1.4, Math.max(2, s * 0.08));
+  cx.save(); cx.translate(sa.hx, sa.hy); cx.rotate(sa.a);
+  cx.beginPath(); cx.moveTo(-s * 0.3, 0); cx.lineTo(0, -s * 0.1); cx.lineTo(s * 0.3, 0); cx.lineTo(0, s * 0.1); cx.closePath();
+  cx.fillStyle = C.night; cx.fill(); cx.strokeStyle = C.thread; cx.lineWidth = 1.5; cx.stroke(); cx.restore();
+  cx.strokeStyle = alpha(C.thread, 0.7); cx.lineWidth = 1; cx.beginPath();
+  cx.moveTo(sa.hx, sa.hy); cx.quadraticCurveTo((sa.hx + st.insert.x) / 2, Math.max(sa.hy, st.insert.y) + 16, st.insert.x, st.insert.y); cx.stroke();
   if (catching) {
-    cx.strokeStyle = alpha(C.thread, 0.7); cx.lineWidth = 1; cx.beginPath();
-    cx.moveTo(wa.hx, wa.hy); cx.quadraticCurveTo((wa.hx + st.insert.x) / 2, Math.max(wa.hy, st.insert.y) + 20, st.insert.x, st.insert.y); cx.stroke();
+    cx.strokeStyle = alpha(C.thread, 0.5); cx.beginPath();
+    cx.moveTo(wa.hx, wa.hy); cx.lineTo(sa.hx, sa.hy); cx.stroke();
   }
   // the fountain mouth
   cx.beginPath(); cx.arc(bx, by - s * 1.0, s * 0.08, 0, 6.29); cx.fillStyle = C.bubble; cx.fill();
@@ -646,7 +696,7 @@ function drawShots(now, dt) {
     p.vx *= 1 - 2 * dt; p.vy = p.vy * (1 - 2 * dt) + 60 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
     const a = 1 - (now - p.t) / p.life;
     if (p.ch) { cx.fillStyle = alpha(C.laser, a); cx.fillText(p.ch, p.x, p.y); }
-    else { cx.beginPath(); cx.arc(p.x, p.y, 1.6, 0, 6.29); cx.fillStyle = alpha(C.bubble, a); cx.fill(); }
+    else { cx.beginPath(); cx.arc(p.x, p.y, p.r * (0.6 + 0.4 * a), 0, 6.29); cx.fillStyle = alpha(C.laser, a * 0.85); cx.fill(); }
   }
 }
 
