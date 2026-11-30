@@ -1005,8 +1005,11 @@ html .sc-tool :is(dialog.sc-sheet, .sc-button, .sc-palette, .sc-info-panel) {
 
 /* One tooltip for every tool (owner 2026-10-02): @scutoons/ui installTooltips() shows every `title` in this box. */
 .sc-tooltip {
+	/* a popover in the top layer (tooltips.ts): over the menus; inset / margin / overflow undo the UA popover style */
 	position: fixed;
-	z-index: 10000;
+	inset: auto;
+	margin: 0;
+	overflow: visible;
 	max-width: min(24rem, calc(100vw - 1rem));
 	padding: 0.25rem 0.5rem;
 	border: var(--border-width-regular) solid var(--kit-menu-rest-border);

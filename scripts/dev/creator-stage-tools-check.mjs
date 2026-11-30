@@ -897,9 +897,22 @@ async function tips(browser) {
 			await page.waitForTimeout(400);
 		}
 	};
+	// the shown hover name is the topmost element at its centre (a popover over the menus opened before it)
+	const tipCheck = async (where) => {
+		const r = await page.evaluate(() => {
+			const tip = document.querySelector('.sc-tooltip:not([hidden])');
+			if (!tip) return null;
+			const b = tip.getBoundingClientRect();
+			tip.style.pointerEvents = 'auto';
+			const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+			tip.style.pointerEvents = '';
+			return { text: tip.textContent, top: !!hit && tip.contains(hit), hit: hit ? `${hit.tagName.toLowerCase()}.${[...hit.classList].join('.')}` : 'nothing' };
+		});
+		check(r?.top, `${where}: the hover name "${r?.text ?? ''}" is topmost at its centre`, r ? `hit ${r.hit}` : 'no tooltip');
+	};
 	// the open menu is the topmost element at each of its items (a popover lies over every floating panel, RULES H15), then
 	// hover its first item: its name shows inside the window and lies on no item of any open menu
-	const hoverCheck = async (where, menu) => {
+	const hoverCheck = async (where, menu, { overlap = false } = {}) => {
 		const items = page.locator(`${menu} [role^="menuitem"]`);
 		await page.mouse.move(5, 5);
 		const top = await page.evaluate((sel) => {
@@ -917,12 +930,14 @@ async function tips(browser) {
 			});
 			return { over, under };
 		}, menu);
+		if (overlap) check(top?.over > 0, `${where}: a floating panel overlaps the open menu (the case the check is for)`, `panels overlapping: ${top?.over}`);
 		check(top && !top.under.length, `${where}: the open menu is topmost at each of its items`, top ? `panels overlapping: ${top.over}; under: [${top.under.join(', ')}]` : 'no open menu');
 		const n = await items.count();
 		if (n < 2) return check(false, `${where}: a menu with ≥ 2 items`, String(n));
 		await page.waitForTimeout(100);
 		await items.first().hover();
 		await page.waitForTimeout(700);
+		await tipCheck(where);
 		const r = await page.evaluate(() => {
 			const box = (el) => (({ left, top, right, bottom }) => ({ left, top, right, bottom }))(el.getBoundingClientRect());
 			const tip = document.querySelector('.sc-tooltip:not([hidden])');
@@ -965,13 +980,20 @@ async function tips(browser) {
 				await fold('view');
 				await tid('tools-content').click();
 				await page.waitForTimeout(300);
-				await hoverCheck(`Slice ${tag}`, '[data-testid="stage-toolbar"]');
+				await hoverCheck(`Slice ${tag}`, '[data-testid="stage-toolbar"]', { overlap: size === 'narrow' });
 				await page.keyboard.press('Escape');
 				await tid('tools-view').click();
 				await page.waitForTimeout(300);
 				await page.locator('[role="menu"] [data-testid="snap-toggle"]').click({ button: 'right' });
 				await page.waitForTimeout(300);
-				await hoverCheck(`Slice folded grid sizes ${tag}`, '[data-testid="grid-sizes"]');
+				await hoverCheck(`Slice folded grid sizes ${tag}`, '[data-testid="grid-sizes"]', { overlap: size === 'narrow' });
+				// with the settings menu open, the folded menu's own item's hover name lies over it
+				await page.mouse.move(5, 5);
+				await page.waitForTimeout(100);
+				await page.locator('[role="menu"] [data-testid="snap-toggle"]').hover();
+				await page.waitForTimeout(700);
+				await shot(page, `snap-over-sizes-${theme}-${size}`);
+				await tipCheck(`Slice folded Snap with the grid sizes open ${tag}`);
 				await page.keyboard.press('Escape');
 				await page.keyboard.press('Escape');
 

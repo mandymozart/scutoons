@@ -121,7 +121,7 @@
 			aria-label={label}
 			tabindex="-1"
 			popover="manual"
-			{@attach (node) => node.showPopover()}
+			{@attach (node) => node.showPopover?.()}
 			style:left={toRem(at.left, root)}
 			style:top={toRem(at.top, root)}
 			onkeydown={menuKey}

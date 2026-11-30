@@ -55,7 +55,7 @@
 />
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div bind:this={menu} class="more" role="menu" aria-label={more.label} tabindex="-1" data-sc-tip="side" popover="manual" {@attach (node) => node.showPopover()} style:left={toRem(at.left, root)} style:top={toRem(at.top, root)} onkeydown={key} data-testid={more.testid}>
+<div bind:this={menu} class="more" role="menu" aria-label={more.label} tabindex="-1" data-sc-tip="side" popover="manual" {@attach (node) => node.showPopover?.()} style:left={toRem(at.left, root)} style:top={toRem(at.top, root)} onkeydown={key} data-testid={more.testid}>
 	{#if more.readout}<output class="readout" aria-live="polite" data-testid={more.testid ? `${more.testid}-value` : undefined}>{more.readout}</output>{/if}
 	{#each more.options as option, i (option.id)}
 		<button

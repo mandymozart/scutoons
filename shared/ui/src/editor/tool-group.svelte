@@ -203,7 +203,7 @@
 		</button>
 		{#if open}
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
-			<div bind:this={menu} id={menuId} class="flyout" role="menu" aria-label={label} tabindex="-1" data-sc-tip="side" popover="manual" {@attach (node) => node.showPopover()} style:left={toRem(at.left, root)} style:top={toRem(at.top, root)} onkeydown={menuKey}>
+			<div bind:this={menu} id={menuId} class="flyout" role="menu" aria-label={label} tabindex="-1" data-sc-tip="side" popover="manual" {@attach (node) => node.showPopover?.()} style:left={toRem(at.left, root)} style:top={toRem(at.top, root)} onkeydown={menuKey}>
 				{#each options as option, i (option.value)}
 					<button
 						bind:this={items[i]}

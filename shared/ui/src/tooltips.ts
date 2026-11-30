@@ -48,6 +48,8 @@ export function installTooltips(root: Document = document): () => void {
 	tip.className = 'sc-tooltip';
 	tip.setAttribute('role', 'tooltip');
 	tip.id = 'sc-tooltip';
+	// a popover in the top layer, shown again on each show so it lies over the menus opened before it
+	tip.setAttribute('popover', 'manual');
 	tip.hidden = true;
 	root.body.appendChild(tip);
 
@@ -68,6 +70,8 @@ export function installTooltips(root: Document = document): () => void {
 		current = el;
 		tip.textContent = text;
 		tip.hidden = false;
+		if (tip.matches(':popover-open')) tip.hidePopover();
+		tip.showPopover?.();
 		place(el);
 	}
 
@@ -89,6 +93,7 @@ export function installTooltips(root: Document = document): () => void {
 		}
 		current = null;
 		tip.hidden = true;
+		if (tip.matches(':popover-open')) tip.hidePopover();
 	}
 
 	const target = (e: Event) => (e.target instanceof Element ? (e.target.closest('[title], [data-sc-title]') as HTMLElement | null) : null);
