@@ -564,7 +564,7 @@ export class Floats {
 		const half = this.metrics.head / 2;
 		const start = moved({ x: x - half, y: y - half, ...size }, 0, 0, this.area);
 		const was = this.places[id] ?? (torn ? {} : this.place(id));
-		this.places = { ...this.keepOthers(id), [id]: { ...was, ...placeOf(start, this.area), collapsed: false, closed: false } };
+		this.places = { ...this.keepOthers(id), [id]: { ...was, ...placeOf(start, this.area), collapsed: false, closed: false, member: true } };
 		this.front(id);
 		this.save();
 	}
@@ -704,7 +704,7 @@ export class Floats {
 		const old = this.place(h.id);
 		// a `fill` panel let go keeps the size it had: it stays as it was dropped
 		const keep = h.kind === 'size' || (!old.collapsed && (spec.size.w === 'fill' || spec.size.h === 'fill'));
-		this.places = { ...this.keepOthers(h.id), [h.id]: { ...old, ...placeOf(rect, this.area), ...(keep ? { size: { w: rect.w, h: rect.h } } : {}) } };
+		this.places = { ...this.keepOthers(h.id), [h.id]: { ...old, ...placeOf(rect, this.area), ...(keep ? { size: { w: rect.w, h: rect.h } } : {}), member: true } };
 		this.save();
 		return true;
 	}

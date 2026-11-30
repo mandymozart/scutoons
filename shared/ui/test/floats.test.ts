@@ -261,10 +261,26 @@ describe("the floating panels: keep clear of the stage toolbar's pill (#1038)", 
     expect(clear.inspector.rect.y).toBeGreaterThanOrEqual(bottom(pill));
   });
 
-  it("a panel the person placed there lies where he put it", () => {
+  // the pill lower down, inside the inspector's least height (the Storyboard at 744 px): no room above it for the panel
+  const low: Rect = { x: 1100, y: 100, w: 200, h: 36 };
+
+  it("a fill panel at a preset place (not the member's) over the pill moves clear and keeps at least its least size", () => {
     const place = { ...defaultPlace(SPECS[1], M) };
-    const views = lay({ inspector: place }, { avoid: [pill] });
-    expect(views.inspector.rect).toEqual(lay({ inspector: place }).inspector.rect);
+    expect(crowd(lay({ inspector: place }).inspector.rect, low, 0)).toBe(true);
+    for (const avoid of [pill, low]) {
+      const r = lay({ inspector: place }, { avoid: [avoid] }).inspector.rect;
+      expect(crowd(r, avoid, 0)).toBe(false);
+      expect(r.y).toBeGreaterThanOrEqual(bottom(avoid) + M.gap);
+      expect(r.h).toBeGreaterThanOrEqual(10 * M.rem);
+      expect(bottom(r)).toBe(bottom(AREA));
+    }
+  });
+
+  it("a panel the member placed over the pill keeps its rect", () => {
+    const place: Place = { ...defaultPlace(SPECS[1], M), member: true };
+    for (const avoid of [pill, low]) expect(lay({ inspector: place }, { avoid: [avoid] }).inspector.rect).toEqual(lay({ inspector: place }).inspector.rect);
+    const sized: Place = { ...place, size: { w: 400, h: 500 } };
+    expect(lay({ inspector: sized }, { avoid: [low] }).inspector.rect).toEqual(lay({ inspector: sized }).inspector.rect);
   });
 
   it("a fill panel beside the pill, within one gap, keeps its size", () => {

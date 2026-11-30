@@ -65,13 +65,14 @@
 		measure();
 	});
 
-	// the floating panels keep clear of the pill by default (#1038): its rectangle on the screen, while it is mounted
+	// the floating panels keep clear of the pill: its rectangle on the screen while it is mounted – only once its groups are
+	// measured, so the panels never yield to the narrow first draw (every group folded) and then to the real one
 	const clearId = `stage-toolbar-${Math.random().toString(36).slice(2)}`;
 	$effect(() => {
 		const bar = lane?.firstElementChild;
-		if (!bar) return;
+		if (!bar || !measures) return;
 		void insets;
-		void groups.length;
+		void expanded;
 		const report = () => {
 			const r = bar.getBoundingClientRect();
 			keepClear.set(clearId, { x: r.x, y: r.y, w: r.width, h: r.height });
