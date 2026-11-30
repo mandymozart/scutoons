@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { Button, Pill, measureDrop, slotRects, type Floats } from '@scutoons/ui/editor';
+	import { PillTab, measureDrop, slotRects, type Floats } from '@scutoons/ui/editor';
 	import { m } from '$lib/paraglide/messages.js';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { isCanvas } from '$lib/shell/stage.ts';
@@ -61,18 +61,19 @@
 		{:else}
 			<div class="page-body"><div class="page-col">{@render content(c.view)}</div></div>
 		{/if}
-		<Pill class="cell-handle" data-control-exempt="a stage cell's handle: the kit's pill">
-			<Button
-				variant="quiet"
-				class="drag"
+		<div class="cell-word" data-control-exempt="a stage cell's name: the kit's tab">
+			<PillTab
+				label={name(c.view)}
+				on
 				title={m['shell.stage_handle']({ tab: name(c.view) })}
+				data-kit-state={floats.heldTab?.moved && floats.heldTab.tab === c.view ? 'dragged' : undefined}
 				onpointerdown={(e: PointerEvent) => press(e, c.view)}
 				onpointermove={move}
 				onpointerup={() => floats.dropTab()}
 				onpointercancel={() => floats.cancelTab()}
-				data-testid="stage-handle">{name(c.view)}</Button
-			>
-		</Pill>
+				data-testid="stage-handle"
+			/>
+		</div>
 	</div>
 {/each}
 
@@ -131,25 +132,21 @@
 		max-width: 48rem;
 		margin: 0 auto;
 	}
-	/* the cell's name, top middle (under the bar's row in a top cell): its handle out of the stage */
-	:global(.kit-pill.cell-handle) {
+	/* the cell's name, a tab word in its top-left corner (under the bar's row in a top cell): its handle out of the stage */
+	.cell-word {
 		position: absolute;
 		z-index: 2;
 		top: 0.5rem;
-		left: 50%;
-		transform: translateX(-50%);
-		max-width: calc(100% - 2rem);
-		white-space: nowrap;
+		left: 0.5rem;
+		display: flex;
+		max-width: calc(100% - 1rem);
+		touch-action: none;
 	}
-	.cell.top.clear > :global(.kit-pill.cell-handle) {
+	.cell.top.clear > .cell-word {
 		top: calc(var(--shell-top) + 0.25rem);
 	}
-	:global(.kit-pill.cell-handle .kit-button.drag) {
+	.cell-word :global(.open) {
 		cursor: grab;
-		touch-action: none;
-		min-width: 0;
-		overflow: hidden;
-		text-overflow: ellipsis;
 	}
 	@keyframes cell-in {
 		from {
