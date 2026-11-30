@@ -1557,6 +1557,8 @@
 		"collage_row_bar": "bar {bar}",
 		"collage_row_page": "page",
 		"collage_row_staff": "staff {staff}",
+		"collage_tool_tools": "Collage tools",
+		"collage_tool_pieces": "Pieces",
 		"event_ids_assigned": "{files}: {count} events have no hidden id yet (the readers’ save game remembers events by it) – the next save stores them.",
 		"repeat": "Repeats",
 		"repeat_every": "every time",

@@ -3,10 +3,11 @@
 	import { NEUTRAL_LOCALE, bakePresets, validateFile, type CollagePiece, type Path } from '@scutoons/content';
 	import { ScoreView } from '@scutoons/reader/score';
 	import { findBar, type BarRef, type PageGeometry } from '@scutoons/reader/score-anchors';
-	import { Divider, Icon, Segmented, liveRegion, panelWidth, region } from '@scutoons/ui';
+	import { Divider, Icon, liveRegion, panelWidth, region } from '@scutoons/ui';
 	import MetaPage from '$lib/components/page/meta-page.svelte';
 	import ScoreFrame from '$lib/components/collage/score-frame.svelte';
 	import ScoreOverlay from '$lib/components/collage/score-overlay.svelte';
+	import ScoreToolbar from '$lib/components/collage/score-toolbar.svelte';
 	import CollageList from '$lib/components/collage/collage-list.svelte';
 	import PieceInspector from '$lib/components/collage/piece-inspector.svelte';
 	import { pickPiece } from '$lib/editor/library-drop.ts';
@@ -176,21 +177,8 @@
 
 <MetaPage toon="" title={m['creator.collage_stage_title']({ name })} docs={[doc]} along={() => [presets]} {validate} fill help="catalog">
 	<div class="stage" bind:this={stageEl} style:--panel-width={sideSize.css} use:region={{ name: 'score-stage', initial: true }} data-testid="score-stage">
+		<ScoreToolbar screen={shown.screen} {pieces} {selected} registry={registryOf(registry)} moods={moodsOf(moods)} onscreen={pickScreen} onselect={(pieceId) => { selected = pieceId; turns++; }} />
 		<section class="main">
-			<div class="bar">
-				<Segmented
-					label={m['creator.strip_preview_screen']()}
-					square
-					radio
-					value={shown.screen}
-					onchange={pickScreen}
-					options={[
-						{ value: 'phone', icon: 'smartphone', title: m['creator.strip_preview_phone'](), testid: 'stage-phone' },
-						{ value: 'desktop', icon: 'monitor', title: m['creator.strip_preview_desktop'](), testid: 'stage-desktop' }
-					]}
-					testid="stage-screen"
-				/>
-			</div>
 			<div class="room">
 				{#if item && !file}
 					<p class="sc-empty" data-testid="stage-no-score">{m['creator.collage_stage_no_score']()}</p>
@@ -243,12 +231,6 @@
 		flex-direction: column;
 		min-width: 0;
 		min-height: 0;
-	}
-	.bar {
-		display: flex;
-		justify-content: flex-end;
-		padding: var(--space-05) var(--space-1);
-		border-bottom: var(--border-width-regular) solid var(--tool-text);
 	}
 	.room {
 		flex: 1;

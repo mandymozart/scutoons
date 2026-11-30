@@ -1557,6 +1557,8 @@
 		"collage_row_bar": "Takt {bar}",
 		"collage_row_page": "Seite",
 		"collage_row_staff": "System {staff}",
+		"collage_tool_tools": "Collage-Werkzeuge",
+		"collage_tool_pieces": "Elemente",
 		"event_ids_assigned": "{files}: {count} Events haben noch keine versteckte ID (der Spielstand der Leser:innen merkt sich Events daran) – das nächste Speichern legt sie an.",
 		"repeat": "Wiederholung",
 		"repeat_every": "jedes Mal",
