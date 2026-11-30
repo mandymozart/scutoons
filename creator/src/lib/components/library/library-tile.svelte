@@ -147,10 +147,18 @@
 	.tile :global(.pic) {
 		border-radius: var(--kit-radius-tile);
 	}
-	.tile:focus-visible :global(.pic),
-	.tile.selected :global(.pic) {
+	.tile:focus-visible :global(.pic) {
 		outline: 0.125rem solid var(--tool-text);
 		outline-offset: 0.0625rem;
+	}
+	.tile.selected {
+		border-radius: var(--kit-radius-tile);
+		background: var(--tool-selected);
+		color: var(--tool-bright);
+	}
+	.tile.selected .name,
+	.tile.selected .what {
+		color: var(--tool-bright);
 	}
 	.text {
 		display: flex;
@@ -205,20 +213,16 @@
 		background: var(--tool-hover);
 	}
 	.tile.row.selected {
-		--kit-icon-button-rest-text: var(--kit-list-row-selected-text);
-		outline: 0.125rem solid var(--tool-text);
-		background: var(--kit-list-row-selected-ground);
+		--kit-icon-button-rest-text: var(--tool-bright);
+		background: var(--tool-selected);
 	}
 	.row.selected .name,
 	.row.selected .what {
-		color: var(--kit-list-row-selected-text);
+		color: var(--tool-bright);
 	}
 	.row :global(.pic) {
 		flex: none;
 		width: 2.4rem;
-	}
-	.row.selected :global(.pic) {
-		outline: none;
 	}
 	.row .text {
 		flex: 1 1 auto;
