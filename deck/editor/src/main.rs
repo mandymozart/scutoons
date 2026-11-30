@@ -72,6 +72,7 @@ mod toon;
 mod wires;
 mod rig_spores;
 mod spore_gesture;
+mod tools_gesture;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -957,7 +958,7 @@ fn run() -> Result<i32> {
     };
     let version = made_on.unwrap_or(at);
     let stage = stage::Stage::new(base, plays, args.volume)?;
-    let panels_file = args.frames.is_none().then(|| cache_dir().join("editor-panels.json"));
+    let panels_file = (args.frames.is_none() || tools_gesture::wanted(args.gesture.as_ref())).then(|| cache_dir().join("editor-panels.json"));
     let remembered = panels_file.as_deref().map(panels::load).unwrap_or_default();
     let mut build = panels::Panels::with_play(&panels::BUILD, &panels::BUILD_PLAY);
     let settings_file = args.frames.is_none().then(|| settings::file(&cache));
@@ -1281,6 +1282,12 @@ impl App {
         let recent = &self.frame_ms[self.frame_ms.len().saturating_sub(30)..];
         let mean = if recent.is_empty() { 16.7 } else { recent.iter().sum::<f32>() / recent.len() as f32 };
         1000.0 / mean.max(0.1)
+    }
+
+    /// a tool's key in Build: Q W E R without Ctrl
+    fn tool_shortcut(&self, key: &Key) -> Option<tools::Tool> {
+        let Key::Character(c) = key else { return None };
+        (self.workspace == show::Workspace::Stage && !self.mods.control_key()).then(|| tools::tool_key(c)).flatten()
     }
 
     /// a press on the tools pill, or an option its menu or a key picked
@@ -2877,7 +2884,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
-        if self.script_spore_gesture() { return; }
+        if self.script_spore_gesture() || self.script_tools_gesture() { return; }
         self.script_history();
         self.script_colour();
         self.script_library();
@@ -4528,7 +4535,7 @@ impl ApplicationHandler for App {
                     self.history_key(self.mods.shift_key());
                 } else if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Delete) && self.workspace == show::Workspace::Stage {
                     self.remove_selected();
-                } else if let Some(tool) = (event.state == ElementState::Pressed && self.workspace == show::Workspace::Stage && !self.mods.control_key()).then(|| if let Key::Character(c) = &event.logical_key { tools::tool_key(c) } else { None }).flatten() {
+                } else if let Some(tool) = (event.state == ElementState::Pressed).then(|| self.tool_shortcut(&event.logical_key)).flatten() {
                     self.tools.tool = tool;
                 } else if let Some(l) = (event.state == ElementState::Pressed && !self.mods.control_key()).then(|| tools::look_key(&event.logical_key, self.stage.space.dop.camera.shots.len())).flatten() {
                     self.look_to(l);

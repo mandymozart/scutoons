@@ -323,6 +323,11 @@ impl Tools {
         self.hits = places;
     }
 
+    /// where an option was painted this frame
+    pub fn place_of(&self, p: Press) -> Option<Rect> {
+        self.hits.iter().find(|(_, h)| *h == p).map(|(r, _)| *r)
+    }
+
     /// whether a menu is open: it has the keys
     pub fn menu_open(&self) -> bool {
         self.menu.is_some()
