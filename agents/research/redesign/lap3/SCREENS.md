@@ -47,7 +47,7 @@ Changed on round 1's screens: **V3** – decided for A, the chip that is on: the
 *"1: M1, M2, M3, T1, T2, L1, L2, L3, V1, V2, S1, S2, S3, S4, P1 and P3. I agreed on your recommendation."* On those screens each answered card is now a green "Decided" note in its place (`screens-6.js`); the pictures were drawn on the recommended option already. Changed with it on every screen: a panel's ground is 92 %.
 M3 and P3's second card had no recommendation – the "1" is read as their first option and says so on the note.
 
-**Open now:** P2b (scope: the path or a switch – settles T3 and P2) · V3 (do the tile's ring, the Views state and the open select follow the chip) · P1b (enough to follow a cable) · C1b (products and editions as the item's Sold part; where Sold filters) · S1 (the one workspace's name – a new card) · the deck half.
+**Open now:** the deck half · F3 · F4 · F5 · SPORES-FACES open 2 c, d. Answered 2026-11-30: P2b (B, the path – settles T3, P2), V3 (yes), P1b (both ways in from the right click), C1b (the Sold part; the product link is the DB product), S1 (Chapter) – DECISIONS.md.
 
 ## Round 3 – one wiring, spores with faces (2026-11-26; NOTES.md notes 36, 37, 40; SPORES-FACES.md)
 | Id | Screen | From | Asks |
