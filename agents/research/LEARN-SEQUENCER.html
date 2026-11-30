@@ -1,0 +1,721 @@
+<title>Stacy's Sand Garden</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,400&display=swap">
+<style>
+/* Layout: one stage (sand garden over Stacy over the weave), the controls under it, the design sheet below. One look: a stage at night. */
+:root {
+  --night: #08090b;
+  --garden: #15140f;
+  --sand: #cbbd9c;
+  --ink: #ece8df;
+  --muted: #858a93;
+  --laser: #ff2e63;
+  --bubble: #8fd3ff;
+  --thread: #d9b26a;
+  --line: rgba(236, 232, 223, 0.14);
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --read: "Newsreader", "Iowan Old Style", Georgia, serif;
+  color-scheme: dark;
+}
+html, body { background: var(--night); color: var(--ink); }
+body { font-family: var(--mono); font-size: 0.8125rem; line-height: 1.5; }
+.page {
+  max-width: 72rem; margin: 0 auto;
+  padding-block: 1rem 3rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 1rem;
+}
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 1rem; }
+h1 { font-family: var(--read); font-weight: 500; font-size: 1.6rem; margin: 0; text-wrap: balance; }
+h1 em { font-weight: 400; color: var(--muted); }
+.tag { color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.7rem; }
+.stage { position: relative; width: 100%; aspect-ratio: 16 / 11; border: 1px solid var(--line); border-radius: 0.5rem; overflow: hidden; background: var(--night); }
+@media (max-width: 700px) { .stage { aspect-ratio: 3 / 4.6; } }
+canvas { display: block; width: 100%; height: 100%; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.25rem; }
+button {
+  font: inherit; color: var(--ink); background: transparent; cursor: pointer;
+  border: 1px solid var(--line); border-radius: 999px; padding: 0.45rem 1rem;
+}
+button:hover { border-color: var(--ink); }
+button.primary { background: var(--ink); color: var(--night); border-color: var(--ink); }
+button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--bubble); outline-offset: 2px; }
+label { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); }
+label output { color: var(--ink); min-width: 2.5rem; font-variant-numeric: tabular-nums; }
+input[type="range"] { accent-color: var(--ink); width: 8rem; }
+details { border-top: 1px solid var(--line); padding-top: 0.75rem; }
+summary { cursor: pointer; color: var(--muted); }
+textarea {
+  width: 100%; box-sizing: border-box; min-height: 9rem; margin-top: 0.5rem;
+  font: inherit; color: var(--ink); background: transparent;
+  border: 1px solid var(--line); border-radius: 0.5rem; padding: 0.75rem;
+}
+.lyrics-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 0.5rem; color: var(--muted); }
+.sheet { border-top: 1px solid var(--line); padding-top: 1rem; display: grid; gap: 1rem; }
+.sheet h2 { font-family: var(--read); font-weight: 500; font-size: 1.2rem; margin: 0; }
+.sheet p { margin: 0; max-width: 65ch; color: var(--muted); }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 34rem; }
+th, td { text-align: left; padding: 0.45rem 0.75rem 0.45rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 400; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.7rem; }
+.chain { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.chain span.node { border: 1px solid var(--line); border-radius: 999px; padding: 0.25rem 0.75rem; }
+.chain span.node.core { border-color: var(--ink); }
+.chain span.arrow { color: var(--muted); }
+.k-laser { color: var(--laser); } .k-bubble { color: var(--bubble); } .k-thread { color: var(--thread); } .k-sand { color: var(--sand); }
+</style>
+
+<div class="page">
+  <header>
+    <h1>Stacy's Sand Garden <em>a model that learns is the sequencer</em></h1>
+    <span class="tag">Draft for #1019 · 2D proof</span>
+  </header>
+
+  <div class="stage"><canvas id="stage" aria-label="Stacy rakes letters in a sand garden, words float off in bubbles, her tail lasers the wrong ones, the kept ones are woven into lines below"></canvas></div>
+
+  <div class="controls">
+    <button id="sound" class="primary" type="button">Sound on</button>
+    <label for="bpm">Tempo <input id="bpm" type="range" min="90" max="160" value="124"><output id="bpm-out">124</output></label>
+    <label for="speed">Learning speed <input id="speed" type="range" min="0" max="64" value="16"><output id="speed-out">16</output></label>
+    <button id="restart" type="button">Start over</button>
+  </div>
+
+  <details>
+    <summary>Lyrics she learns from (placeholder until the Kanon's lyrics come from the API)</summary>
+    <textarea id="lyrics" spellcheck="false"></textarea>
+    <div class="lyrics-row"><button id="train" type="button">Learn these lyrics</button><span>Starts over with a blank model.</span></div>
+  </details>
+
+  <section class="sheet" aria-labelledby="design">
+    <h2 id="design">How it plays</h2>
+    <p>A tiny letter model starts blank and learns the lyrics live, one letter per sixteenth note. Every step of its learning is a step of the acid line. On top, Stacy rakes the model's letters through the sand: each stone sits where the model keeps that letter (two of its numbers as x and y), so every push is a real change to the model. Below, she weaves the words it gets right into lines. Her tail decides what dies: a word that is no lyric word and that the model is not sure of gets lasered.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>The model</th><th>The sound</th><th>The picture</th></tr></thead>
+        <tbody>
+          <tr><td>Reads one letter each 16th</td><td>One acid step; a space in the lyric is a rest, so the lyric sets the rhythm</td><td>The cursor in READ</td></tr>
+          <tr><td>Moves the places of the letters it just read</td><td>Slide when a letter moves far</td><td class="k-sand">Her fork rakes that stone through the sand</td></tr>
+          <tr><td>Guesses the next letter</td><td>The note: how high the guess lies in the sand</td><td>The dashed ring</td></tr>
+          <tr><td>Surprise (how wrong the guess was)</td><td>Accent</td><td>The line top right</td></tr>
+          <tr><td>Sureness</td><td>The filter opens as it learns</td><td>SURE</td></tr>
+          <tr><td>Says a word</td><td>–</td><td class="k-bubble">A bubble leaves the fountain</td></tr>
+          <tr><td>Tail: no lyric word and not sure</td><td>Zap and pop</td><td class="k-laser">Laser from the spike, burst</td></tr>
+          <tr><td>Tail: a kept word</td><td>A soft pluck</td><td class="k-thread">Woven into the lines below</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="chain" aria-label="Module chain">
+      <span class="node">lyrics · scene content</span><span class="arrow">→</span>
+      <span class="node core">learn</span><span class="arrow">→</span>
+      <span class="node">acid voice · osc · filter · vca · delay</span>
+    </div>
+    <div class="chain">
+      <span class="node core">learn</span><span class="arrow">→ words →</span>
+      <span class="node core">tail</span><span class="arrow">→ burn / weave →</span>
+      <span class="node">picture · any body with arms</span>
+    </div>
+    <p>Draft only. In the deck, <em>learn</em> and <em>tail</em> are Rust modules in the core and the picture is lines from the core; this page runs the same logic in the browser to try the idea. The 3D version reads the same two modules.</p>
+  </section>
+</div>
+
+<script>
+// <model> – the part that would be the core's `learn` and `tail` modules; no DOM in here.
+function mulberry(seed) {
+  return function () {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function cleanText(raw) {
+  return raw.toLowerCase().replace(/[^a-zäöüß' \n]/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+}
+function makeLearn(raw, seed) {
+  const text = cleanText(raw);
+  const chars = [...new Set(text)].sort();
+  const V = chars.length, ix = new Map(chars.map((c, i) => [c, i]));
+  const data = Uint16Array.from([...text], (c) => ix.get(c));
+  const N = 3, D = 2, H = 32, X = N * D;
+  const r = mulberry(seed);
+  const g = () => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); };
+  const E = new Float64Array(V * D).map(() => g() * 0.8);
+  const W1 = new Float64Array(H * X).map(() => g() * 0.6), b1 = new Float64Array(H);
+  const W2 = new Float64Array(V * H).map(() => g() * 0.25), b2 = new Float64Array(V);
+  const x = new Float64Array(X), h = new Float64Array(H), p = new Float64Array(V);
+  const dh = new Float64Array(H), dx = new Float64Array(X), cbuf = new Uint16Array(N);
+  function forward(ctx) {
+    for (let i = 0; i < N; i++) for (let d = 0; d < D; d++) x[i * D + d] = E[ctx[i] * D + d];
+    for (let j = 0; j < H; j++) { let s = b1[j]; for (let k = 0; k < X; k++) s += W1[j * X + k] * x[k]; h[j] = Math.tanh(s); }
+    let m = -Infinity;
+    for (let v = 0; v < V; v++) { let s = b2[v]; for (let j = 0; j < H; j++) s += W2[v * H + j] * h[j]; p[v] = s; if (s > m) m = s; }
+    let z = 0; for (let v = 0; v < V; v++) { p[v] = Math.exp(p[v] - m); z += p[v]; }
+    for (let v = 0; v < V; v++) p[v] /= z;
+    return p;
+  }
+  function train(ctx, target, lr) {
+    forward(ctx);
+    const loss = -Math.log(p[target] + 1e-12);
+    dh.fill(0);
+    for (let v = 0; v < V; v++) {
+      const dl = p[v] - (v === target ? 1 : 0);
+      for (let j = 0; j < H; j++) { dh[j] += W2[v * H + j] * dl; W2[v * H + j] -= lr * dl * h[j]; }
+      b2[v] -= lr * dl;
+    }
+    dx.fill(0);
+    for (let j = 0; j < H; j++) {
+      const dp = dh[j] * (1 - h[j] * h[j]);
+      for (let k = 0; k < X; k++) { dx[k] += W1[j * X + k] * dp; W1[j * X + k] -= lr * dp * x[k]; }
+      b1[j] -= lr * dp;
+    }
+    for (let i = 0; i < N; i++) for (let d = 0; d < D; d++) E[ctx[i] * D + d] -= lr * dx[i * D + d];
+    return loss;
+  }
+  const ctxAt = (pos) => { for (let i = 0; i < N; i++) cbuf[i] = data[(pos - N + i + data.length) % data.length]; return cbuf; };
+  let pos = 0;
+  const place = (c) => [E[c * D], E[c * D + 1]];
+  return {
+    text, chars, V, N, D, E, data, forward,
+    // The visible step: read the next letter of the lyric, guess, learn.
+    step(lr) {
+      const ctx = ctxAt(pos), target = data[pos];
+      const before = Array.from(ctx, place);
+      const loss = train(ctx, target, lr);
+      let guess = 0; for (let v = 1; v < V; v++) if (p[v] > p[guess]) guess = v;
+      const res = { pos, target, guess, loss, sure: p[guess], ctx: Array.from(ctx), before, after: Array.from(ctx, place) };
+      pos = (pos + 1) % data.length;
+      return res;
+    },
+    // Unseen practice between two steps: k letters from anywhere in the lyric.
+    practice(k, lr, rand) {
+      let s = 0;
+      for (let i = 0; i < k; i++) { const q = Math.floor(rand() * data.length); s += train(ctxAt(q), data[q], lr); }
+      return k ? s / k : 0;
+    },
+  };
+}
+// The model speaks, one letter per step; a finished word comes back with how sure it was.
+function makeSpeaker(m, seed, temp) {
+  const r = mulberry(seed), c = new Uint16Array(m.N).fill(m.chars.indexOf(' '));
+  const q = new Float64Array(m.V);
+  let word = '', lp = 0, n = 0;
+  return function () {
+    const p = m.forward(c);
+    let z = 0; for (let v = 0; v < m.V; v++) { q[v] = Math.pow(p[v], 1 / temp); z += q[v]; }
+    let u = r() * z, v = 0; for (; v < m.V - 1; v++) { u -= q[v]; if (u <= 0) break; }
+    lp += Math.log(p[v] + 1e-12); n++;
+    c.copyWithin(0, 1); c[m.N - 1] = v;
+    const ch = m.chars[v];
+    if (ch === ' ' || word.length >= 12) {
+      const w = word, sure = Math.exp(lp / n);
+      word = ''; lp = 0; n = 0;
+      return w ? { letter: ch, word: w, sure } : { letter: ch };
+    }
+    word += ch;
+    return { letter: ch };
+  };
+}
+// The tail decides what dies: a word that is no lyric word and that the model is not sure of.
+function makeTail(text) {
+  const lexicon = new Set(text.split(' ').filter(Boolean));
+  return (w) => (lexicon.has(w.word) || w.sure > 0.6 ? 'keep' : 'kill');
+}
+// </model>
+
+const LYRICS = `sand in the garden and the garden in the sand
+i rake the little letters with a fork in my hand
+one by one they wander and they find another one
+words are only weather and the weather is a song
+
+push the stone a little and the river turns around
+every word i whisper is a bubble with a sound
+some i weave together for the people in the night
+some are only noise and so i burn them with my light
+
+sand in the garden and the garden in the sand
+i rake the little letters with a fork in my hand
+one by one they wander and they find another one
+words are only weather and the weather is a song
+
+i was a scorpion once and now i keep the line
+the tail knows what is wrong and the hands know what is mine
+read it to the end and read it from the start
+every little letter is a stone inside my heart`;
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css = getComputedStyle(document.documentElement);
+const C = Object.fromEntries(['night', 'garden', 'sand', 'ink', 'muted', 'laser', 'bubble', 'thread'].map((k) => [k, css.getPropertyValue('--' + k).trim()]));
+const MONO = css.getPropertyValue('--mono'), READ = css.getPropertyValue('--read');
+const alpha = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+
+const SEED = 1019, LR = 0.08;
+let learn, speaker, tail, trainRand, st;
+function boot(text) {
+  learn = makeLearn(text, SEED);
+  speaker = makeSpeaker(learn, SEED + 1, 0.75);
+  tail = makeTail(learn.text);
+  trainRand = mulberry(SEED + 2);
+  st = {
+    n: 0, read: 0, said: '', lossEMA: Math.log(learn.V), sureEMA: 1 / learn.V, pushEMA: 0.02,
+    surprise: [], kept: 0, burnt: 0, active: -1, target: -1, guess: -1, pushT: -1,
+    furrows: [], bubbles: [], particles: [], beams: [], lines: [[]],
+    bounds: null, tok: [], aim: -2.2, tailTarget: null, tip: { x: 0, y: 0 },
+    rakeHand: null, weaveHand: null, insert: { x: 0, y: 0 },
+  };
+}
+
+// ---- sound: the acid voice ----
+let ac = null, master, osc, filt, vca, noiseBuf;
+function startAudio() {
+  ac = new AudioContext();
+  master = ac.createGain(); master.gain.value = 0.55;
+  const comp = ac.createDynamicsCompressor();
+  master.connect(comp).connect(ac.destination);
+  osc = ac.createOscillator(); osc.type = 'sawtooth';
+  filt = ac.createBiquadFilter(); filt.type = 'lowpass'; filt.Q.value = 15; filt.frequency.value = 300;
+  vca = ac.createGain(); vca.gain.value = 0;
+  osc.connect(filt).connect(vca).connect(master); osc.start();
+  const delay = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain();
+  delay.delayTime.value = stepDur() * 3; fb.gain.value = 0.35; wet.gain.value = 0.22;
+  vca.connect(delay); delay.connect(fb).connect(delay); delay.connect(wet).connect(master);
+  startAudio.delay = delay;
+  noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
+  const d = noiseBuf.getChannelData(0); const nr = mulberry(7); for (let i = 0; i < d.length; i++) d[i] = nr() * 2 - 1;
+  acOff = performance.now() / 1000 - ac.currentTime;
+}
+const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22, 24];
+function noteFor(r) {
+  const b = st.bounds || { y0: -1, y1: 1 };
+  const yn = Math.min(1, Math.max(0, (learn.E[r.guess * 2 + 1] - b.y0) / (b.y1 - b.y0 || 1)));
+  const a = r.after[r.after.length - 1], o = r.before[r.before.length - 1];
+  const moved = Math.hypot(a[0] - o[0], a[1] - o[1]) / ((b.y1 - b.y0) || 1);
+  return {
+    rest: learn.chars[r.target] === ' ',
+    midi: 45 + SCALE[Math.round(yn * (SCALE.length - 1))],
+    accent: r.loss > st.lossEMA * 1.25,
+    slide: moved > st.pushEMA * 1.6,
+    cutoff: 180 + 2600 * Math.pow(r.sure, 1.2),
+    moved,
+  };
+}
+function playStep(t, note) {
+  const dur = stepDur();
+  filt.frequency.cancelScheduledValues(t);
+  if (note.rest) { vca.gain.setTargetAtTime(0, t, 0.02); return; }
+  const f = 440 * Math.pow(2, (note.midi - 69) / 12);
+  if (note.slide) osc.frequency.setTargetAtTime(f, t, 0.035); else osc.frequency.setValueAtTime(f, t);
+  const peak = note.accent ? 0.5 : 0.26;
+  vca.gain.cancelScheduledValues(t);
+  vca.gain.setTargetAtTime(peak, t, 0.003);
+  vca.gain.setTargetAtTime(0, t + dur * 0.45, note.accent ? 0.07 : 0.04);
+  filt.frequency.setValueAtTime(note.cutoff * (note.accent ? 4.5 : 2.6), t);
+  filt.frequency.setTargetAtTime(note.cutoff, t, note.accent ? 0.09 : 0.06);
+}
+function zap() {
+  if (!ac) return;
+  const t = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain(), f = ac.createBiquadFilter();
+  o.type = 'square'; f.type = 'lowpass'; f.frequency.value = 5000;
+  o.frequency.setValueAtTime(3200, t); o.frequency.exponentialRampToValueAtTime(90, t + 0.22);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.14, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+  o.connect(f).connect(g).connect(master); o.start(t); o.stop(t + 0.3);
+  const n = ac.createBufferSource(), bp = ac.createBiquadFilter(), ng = ac.createGain();
+  n.buffer = noiseBuf; bp.type = 'bandpass'; bp.frequency.value = 1400; bp.Q.value = 0.8;
+  ng.gain.setValueAtTime(0.0001, t + 0.04); ng.gain.exponentialRampToValueAtTime(0.25, t + 0.05); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+  n.connect(bp).connect(ng).connect(master); n.start(t + 0.04); n.stop(t + 0.4);
+}
+function pluck(word) {
+  if (!ac) return;
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'triangle'; o.frequency.value = 440 * Math.pow(2, (69 + SCALE[word.length % SCALE.length] - 69) / 12);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+  o.connect(g).connect(master); o.start(t); o.stop(t + 0.7);
+}
+
+// ---- the clock: one step per 16th, sound scheduled ahead, the picture follows when the step is due ----
+const bpmIn = document.getElementById('bpm'), speedIn = document.getElementById('speed');
+const stepDur = () => 60 / Number(bpmIn.value) / 4;
+let acOff = 0;
+const clockNow = () => (ac ? ac.currentTime + acOff : performance.now() / 1000);
+let nextT = null; const pending = [];
+function tick(t) {
+  const r = learn.step(LR);
+  learn.practice(Number(speedIn.value), LR, trainRand);
+  const said = speaker();
+  st.n++;
+  const note = noteFor(r);
+  if (ac && ac.state === 'running') playStep(t - acOff, note);
+  st.lossEMA += (r.loss - st.lossEMA) * 0.02;
+  st.pushEMA += (note.moved - st.pushEMA) * 0.05;
+  const word = said.word ? { word: said.word, sure: said.sure } : null;
+  if (word) word.fate = tail(word);
+  return { t, n: st.n, r, letter: said.letter, word, eighth: st.n % 2 === 0 };
+}
+function scheduler() {
+  const now = clockNow();
+  if (nextT === null || nextT < now - 0.5) nextT = now + 0.05;
+  while (nextT < now + 0.12) { pending.push(tick(nextT)); nextT += stepDur(); }
+}
+setInterval(scheduler, 25);
+
+// ---- the picture ----
+const cv = document.getElementById('stage'), cx = cv.getContext('2d');
+let W = 0, H = 0, G, S, B, WV, pad, narrow;
+function resize() {
+  const rc = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+  W = rc.width; H = rc.height; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  narrow = W < 560;
+  pad = Math.max(12, W * 0.02);
+  G = { x: pad, y: pad, w: W - 2 * pad, h: H * (narrow ? 0.3 : 0.33) };
+  S = Math.min(W * 0.085, H * 0.07);
+  B = { x: W * 0.5, y: H * (narrow ? 0.575 : 0.6) };
+  WV = { x: pad, y: H * 0.79, w: W - 2 * pad, h: H * 0.21 - pad };
+}
+new ResizeObserver(resize).observe(cv);
+
+function apply(ev) {
+  const r = ev.r;
+  st.read = r.pos; st.active = r.ctx[r.ctx.length - 1]; st.target = r.target; st.guess = r.guess;
+  st.sureEMA += (r.sure - st.sureEMA) * 0.03;
+  st.surprise.push(r.loss); if (st.surprise.length > 160) st.surprise.shift();
+  st.said = (st.said + ev.letter).slice(-80);
+  st.pushT = ev.t;
+  const a = r.after[r.after.length - 1], o = r.before[r.before.length - 1];
+  st.furrows.push({ from: o, to: a, t: ev.t }); if (st.furrows.length > 24) st.furrows.shift();
+  if (ev.word) spawn(ev.word);
+  if (ev.eighth) tailFire();
+}
+
+function spawn(w) {
+  const r = Math.random;
+  cx.font = `12px ${MONO}`;
+  const rad = Math.max(13, cx.measureText(w.word).width / 2 + 8);
+  st.bubbles.push({
+    ...w, x: B.x, y: B.y - S * 1.1, vx: (r() - 0.5) * W * 0.22, vy: -(H * 0.16 + r() * H * 0.08),
+    rad, t0: clockNow(), ph: r() * 6.28, state: 'float',
+  });
+  if (st.bubbles.length > 48) st.bubbles.shift();
+}
+
+function tailFire() {
+  const now = clockNow(), tg = st.tailTarget;
+  if (tg && st.bubbles.includes(tg)) {
+    const want = Math.atan2(tg.y - st.tip.y, tg.x - st.tip.x);
+    if (Math.abs(angDiff(want, st.aim)) < 0.3) {
+      st.beams.push({ x0: st.tip.x, y0: st.tip.y, x1: tg.x, y1: tg.y, t: now });
+      burst(tg, now);
+      st.bubbles.splice(st.bubbles.indexOf(tg), 1);
+      st.burnt++; st.tailTarget = null; zap();
+    }
+    return;
+  }
+  st.tailTarget = st.bubbles.find((b) => b.fate === 'kill' && now - b.t0 > 0.35 && b.y > -b.rad && b.x > 0 && b.x < W) || null;
+}
+function burst(b, now) {
+  if (reduceMotion) return;
+  for (let i = 0; i < 16; i++) {
+    const a = Math.random() * 6.28, v = 60 + Math.random() * 160;
+    st.particles.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: now, life: 0.5 + Math.random() * 0.4, ch: null });
+  }
+  [...b.word].forEach((ch) => {
+    const a = Math.random() * 6.28, v = 40 + Math.random() * 90;
+    st.particles.push({ x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: now, life: 0.9, ch });
+  });
+}
+const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+
+function updateBounds() {
+  const E = learn.E; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let v = 0; v < learn.V; v++) { const ex = E[v * 2], ey = E[v * 2 + 1]; x0 = Math.min(x0, ex); x1 = Math.max(x1, ex); y0 = Math.min(y0, ey); y1 = Math.max(y1, ey); }
+  const mx = (x1 - x0) * 0.08 + 0.05, my = (y1 - y0) * 0.08 + 0.05;
+  const tgt = { x0: x0 - mx, x1: x1 + mx, y0: y0 - my, y1: y1 + my };
+  if (!st.bounds) st.bounds = tgt;
+  else for (const k in tgt) st.bounds[k] += (tgt[k] - st.bounds[k]) * 0.04;
+}
+function toGarden(e) {
+  const b = st.bounds, m = S * 0.6;
+  return { x: G.x + m + ((e[0] - b.x0) / (b.x1 - b.x0)) * (G.w - 2 * m), y: G.y + G.h - m - ((e[1] - b.y0) / (b.y1 - b.y0)) * (G.h - 2 * m) };
+}
+
+function drawGarden(now) {
+  updateBounds();
+  for (let v = 0; v < learn.V; v++) {
+    const p = toGarden([learn.E[v * 2], learn.E[v * 2 + 1]]);
+    if (!st.tok[v]) st.tok[v] = p; else { st.tok[v].x += (p.x - st.tok[v].x) * 0.25; st.tok[v].y += (p.y - st.tok[v].y) * 0.25; }
+  }
+  const R = Math.max(12, Math.min(G.h * 0.09, G.w * 0.04));
+  cx.save();
+  cx.beginPath(); cx.roundRect(G.x, G.y, G.w, G.h, 8); cx.fillStyle = C.garden; cx.fill(); cx.clip();
+  cx.strokeStyle = alpha(C.sand, 0.16); cx.lineWidth = 1;
+  cx.beginPath(); for (let y = G.y + 5; y < G.y + G.h; y += 6) { cx.moveTo(G.x, y); cx.lineTo(G.x + G.w, y); } cx.stroke();
+  cx.fillStyle = C.garden;
+  for (const p of st.tok) { cx.beginPath(); cx.arc(p.x, p.y, R * 1.25, 0, 6.29); cx.fill(); }
+  cx.strokeStyle = alpha(C.sand, 0.2);
+  for (const p of st.tok) for (const k of [0.62, 0.92, 1.22]) { cx.beginPath(); cx.arc(p.x, p.y, R * k, 0, 6.29); cx.stroke(); }
+  for (const f of st.furrows) {
+    const a = 1 - (now - f.t) / 1.4; if (a <= 0) continue;
+    const p0 = toGarden(f.from), p1 = toGarden(f.to);
+    const dx = p1.x - p0.x, dy = p1.y - p0.y, L = Math.hypot(dx, dy) || 1, nx = -dy / L, ny = dx / L;
+    const ex = p0.x - (dx / L) * R * 2, ey = p0.y - (dy / L) * R * 2;
+    cx.strokeStyle = alpha(C.sand, 0.55 * a); cx.lineWidth = 1.2;
+    cx.beginPath(); for (const o of [-4, 0, 4]) { cx.moveTo(ex + nx * o, ey + ny * o); cx.lineTo(p1.x + nx * o, p1.y + ny * o); } cx.stroke();
+  }
+  cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = `500 ${Math.round(R * 0.75)}px ${MONO}`;
+  st.tok.forEach((p, v) => {
+    const on = v === st.active;
+    cx.beginPath(); cx.arc(p.x, p.y, R * 0.42, 0, 6.29);
+    cx.fillStyle = on ? C.sand : '#1f1d16'; cx.fill();
+    cx.strokeStyle = on ? C.ink : alpha(C.sand, 0.6); cx.lineWidth = on ? 2 : 1; cx.stroke();
+    cx.fillStyle = on ? C.night : C.ink;
+    const ch = learn.chars[v]; cx.fillText(ch === ' ' ? '·' : ch, p.x, p.y + 1);
+    if (v === st.target) { cx.strokeStyle = alpha(C.bubble, 0.9); cx.lineWidth = 1.5; cx.beginPath(); cx.arc(p.x, p.y, R * 0.62, 0, 6.29); cx.stroke(); }
+    if (v === st.guess) { cx.setLineDash([3, 3]); cx.strokeStyle = C.ink; cx.lineWidth = 1; cx.beginPath(); cx.arc(p.x, p.y, R * 0.78, 0, 6.29); cx.stroke(); cx.setLineDash([]); }
+  });
+  cx.restore();
+  // readouts in the garden's corner, like the machine's panels
+  cx.textAlign = 'left'; cx.textBaseline = 'top'; cx.font = `11px ${MONO}`;
+  const parts = [`STEP ${st.n}`, `LOSS ${st.lossEMA.toFixed(2)}`, `SURE ${Math.round(st.sureEMA * 100)}%`, `KEPT ${st.kept}`, `BURNT ${st.burnt}`];
+  const lines = narrow ? [parts.slice(0, 3).join('  '), parts.slice(3).join('  ')] : [parts.join('   ')];
+  lines.forEach((l, i) => {
+    const w = cx.measureText(l).width;
+    cx.fillStyle = alpha('#15140f', 0.85); cx.fillRect(G.x + 6, G.y + 6 + i * 15, w + 10, 15);
+    cx.fillStyle = C.muted; cx.fillText(l, G.x + 11, G.y + 8 + i * 15);
+  });
+  const sw = Math.min(150, G.w * 0.3), sh = 28, sx = G.x + G.w - sw - 10, sy = G.y + 8;
+  cx.fillStyle = alpha('#15140f', 0.85); cx.fillRect(sx - 4, sy - 2, sw + 8, sh + 4);
+  cx.strokeStyle = C.laser; cx.lineWidth = 1; cx.beginPath();
+  const top = Math.log(learn.V) * 1.6;
+  st.surprise.forEach((s, i) => { const px = sx + (i / 159) * sw, py = sy + sh - Math.min(1, s / top) * sh; i ? cx.lineTo(px, py) : cx.moveTo(px, py); });
+  cx.stroke();
+}
+
+function drawStrips() {
+  const y = G.y + G.h + 10;
+  cx.font = `12px ${MONO}`; cx.textBaseline = 'top';
+  const cw = cx.measureText('m').width;
+  const half = narrow ? G.w : G.w / 2 - 12;
+  const n = Math.max(8, Math.floor((half - cw * 6) / cw));
+  const txt = learn.text, before = Math.floor(n * 0.7);
+  let read = ''; for (let i = -before; i < n - before; i++) read += txt[(st.read + i + txt.length) % txt.length];
+  cx.textAlign = 'left'; cx.fillStyle = C.muted; cx.fillText('READ', G.x, y);
+  cx.fillStyle = alpha(C.ink, 0.55); cx.fillText(read.slice(0, before), G.x + cw * 5, y);
+  cx.fillStyle = C.bubble; cx.fillText(read[before], G.x + cw * (5 + before), y);
+  cx.fillStyle = alpha(C.ink, 0.3); cx.fillText(read.slice(before + 1), G.x + cw * (6 + before), y);
+  const said = st.said.slice(-n);
+  const sy = narrow ? y + 16 : y, sx = narrow ? G.x : G.x + G.w / 2 + 12;
+  cx.fillStyle = C.muted; cx.fillText('SAID', sx, sy);
+  cx.fillStyle = C.ink; cx.fillText(said, sx + cw * 5, sy);
+}
+
+function ik(ax, ay, tx, ty, L, bend) {
+  let dx = tx - ax, dy = ty - ay, d = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(d, 2 * L - 0.5), a = Math.atan2(dy, dx);
+  const A = Math.acos(Math.min(1, reach / (2 * L)));
+  const ex = ax + Math.cos(a + bend * A) * L, ey = ay + Math.sin(a + bend * A) * L;
+  return { ex, ey, hx: ax + Math.cos(a) * reach, hy: ay + Math.sin(a) * reach, a };
+}
+function limb(pts, w) {
+  cx.lineCap = 'round'; cx.lineJoin = 'round';
+  cx.strokeStyle = C.ink; cx.lineWidth = w + 3; cx.beginPath(); pts.forEach((p, i) => (i ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]))); cx.stroke();
+  cx.strokeStyle = C.night; cx.lineWidth = w; cx.stroke();
+}
+function ellipse(x, y, rx, ry) { cx.beginPath(); cx.ellipse(x, y, rx, ry, 0, 0, 6.29); cx.fillStyle = C.night; cx.fill(); cx.strokeStyle = C.ink; cx.lineWidth = 2; cx.stroke(); }
+
+function drawStacy(now, dt) {
+  const s = S, bx = B.x, by = B.y + (reduceMotion ? 0 : Math.sin(now * 2) * s * 0.04);
+  // legs, four a side
+  for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const hy = by - s * 0.1 + i * s * 0.32, hx = bx + side * s * 0.5;
+    const lift = reduceMotion ? 0 : Math.sin(now * 5 + i * 1.7 + side) * s * 0.06;
+    const kx = hx + side * s * (1.0 + 0.12 * i), ky = hy - s * 0.45 + lift;
+    limb([[hx, hy], [kx, ky], [kx + side * s * 0.45, ky + s * 0.95]], Math.max(2, s * 0.07));
+  }
+  // the tail: around her right side and over her head; the spike is the laser
+  const tg = st.tailTarget && st.bubbles.includes(st.tailTarget) ? st.tailTarget : null;
+  const want = tg ? Math.atan2(tg.y - st.tip.y, tg.x - st.tip.x) : -2.2 + (reduceMotion ? 0 : Math.sin(now * 0.8) * 0.25);
+  st.aim += angDiff(want, st.aim) * Math.min(1, dt * 9);
+  const base = { x: bx + s * 0.15, y: by + s * 1.15 };
+  const tip = { x: bx + s * 1.9 + Math.cos(st.aim) * s * 0.3, y: by - s * 2.3 + Math.sin(st.aim) * s * 0.3 };
+  const c1 = { x: bx + s * 2.5, y: by + s * 2.1 }, c2 = { x: bx + s * 3.6, y: by - s * 2.2 };
+  const bez = (t) => {
+    const u = 1 - t;
+    return { x: u * u * u * base.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * tip.x, y: u * u * u * base.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * tip.y };
+  };
+  for (let i = 0; i <= 13; i++) { const p = bez(i / 13); ellipse(p.x, p.y, s * (0.4 - i * 0.017), s * (0.36 - i * 0.015)); }
+  const spike = { x: tip.x + Math.cos(st.aim) * s * 0.75, y: tip.y + Math.sin(st.aim) * s * 0.75 };
+  st.tip = spike;
+  cx.beginPath(); cx.arc(tip.x, tip.y, s * 0.3, 0, 6.29); cx.fillStyle = C.night; cx.fill(); cx.strokeStyle = C.laser; cx.lineWidth = 2; cx.stroke();
+  cx.beginPath();
+  cx.moveTo(tip.x + Math.cos(st.aim + 1.2) * s * 0.18, tip.y + Math.sin(st.aim + 1.2) * s * 0.18);
+  cx.lineTo(spike.x, spike.y);
+  cx.lineTo(tip.x + Math.cos(st.aim - 1.2) * s * 0.18, tip.y + Math.sin(st.aim - 1.2) * s * 0.18);
+  cx.fillStyle = C.laser; cx.fill();
+  if (tg) { cx.beginPath(); cx.arc(spike.x, spike.y, s * 0.12 + Math.sin(now * 30) * 1.5, 0, 6.29); cx.fillStyle = alpha(C.laser, 0.5); cx.fill(); }
+  // body
+  ellipse(bx, by + s * 0.45, s * 0.72, s * 0.9);
+  cx.strokeStyle = alpha(C.ink, 0.5); cx.lineWidth = 1.2;
+  for (let i = 1; i <= 3; i++) { cx.beginPath(); cx.ellipse(bx, by + s * (0.45 + 0.4 * (i - 2)), s * 0.62, s * 0.16, 0, 0.15, Math.PI - 0.15); cx.stroke(); }
+  ellipse(bx, by - s * 0.55, s * 0.6, s * 0.46);
+  cx.fillStyle = C.ink;
+  for (const [ex, ey, er] of [[-0.14, -0.72, 0.07], [0.14, -0.72, 0.07], [-0.34, -0.6, 0.04], [0.34, -0.6, 0.04]]) { cx.beginPath(); cx.arc(bx + ex * s, by + ey * s, er * s, 0, 6.29); cx.fill(); }
+  // the rake arm reaches the stone she is pushing
+  const stone = st.tok[st.active];
+  const rakeGoal = stone ? { x: stone.x, y: stone.y + S * 0.15 } : { x: bx - s * 2, y: by - s * 2 };
+  if (!st.rakeHand) st.rakeHand = { ...rakeGoal };
+  st.rakeHand.x += (rakeGoal.x - st.rakeHand.x) * Math.min(1, dt * 14); st.rakeHand.y += (rakeGoal.y - st.rakeHand.y) * Math.min(1, dt * 14);
+  const sh = { x: bx - s * 0.45, y: by - s * 0.75 };
+  const dR = Math.hypot(st.rakeHand.x - sh.x, st.rakeHand.y - sh.y);
+  const ra = ik(sh.x, sh.y, st.rakeHand.x, st.rakeHand.y, Math.max(s * 1.6, dR * 0.56), -1);
+  limb([[sh.x, sh.y], [ra.ex, ra.ey], [ra.hx, ra.hy]], Math.max(3, s * 0.12));
+  const ca = Math.cos(ra.a), sa = Math.sin(ra.a), nx = -sa, ny = ca, fw = s * 0.32;
+  cx.strokeStyle = C.sand; cx.lineWidth = 2; cx.lineCap = 'round'; cx.beginPath();
+  cx.moveTo(ra.hx + nx * fw, ra.hy + ny * fw); cx.lineTo(ra.hx - nx * fw, ra.hy - ny * fw);
+  for (const o of [-1, 0, 1]) { cx.moveTo(ra.hx + nx * fw * o, ra.hy + ny * fw * o); cx.lineTo(ra.hx + nx * fw * o + ca * s * 0.35, ra.hy + ny * fw * o + sa * s * 0.35); }
+  cx.stroke();
+  // the weave arm catches kept words and lays them in
+  const catching = st.bubbles.find((b) => b.state === 'caught');
+  const wGoal = catching ? { x: catching.x, y: catching.y } : { x: bx + s * 1.6, y: by + s * 1.6 };
+  if (!st.weaveHand) st.weaveHand = { ...wGoal };
+  st.weaveHand.x += (wGoal.x - st.weaveHand.x) * Math.min(1, dt * 10); st.weaveHand.y += (wGoal.y - st.weaveHand.y) * Math.min(1, dt * 10);
+  const sh2 = { x: bx + s * 0.45, y: by - s * 0.75 };
+  const dW = Math.hypot(st.weaveHand.x - sh2.x, st.weaveHand.y - sh2.y);
+  const wa = ik(sh2.x, sh2.y, st.weaveHand.x, st.weaveHand.y, Math.max(s * 1.4, dW * 0.56), -1);
+  limb([[sh2.x, sh2.y], [wa.ex, wa.ey], [wa.hx, wa.hy]], Math.max(3, s * 0.12));
+  const open = catching ? 0.25 : 0.55 + (reduceMotion ? 0 : Math.sin(now * 4) * 0.1);
+  for (const sgn of [-1, 1]) {
+    const a = wa.a + sgn * open;
+    limb([[wa.hx, wa.hy], [wa.hx + Math.cos(a) * s * 0.45, wa.hy + Math.sin(a) * s * 0.45], [wa.hx + Math.cos(wa.a) * s * 0.6, wa.hy + Math.sin(wa.a) * s * 0.6]], Math.max(2, s * 0.08));
+  }
+  if (catching) {
+    cx.strokeStyle = alpha(C.thread, 0.7); cx.lineWidth = 1; cx.beginPath();
+    cx.moveTo(wa.hx, wa.hy); cx.quadraticCurveTo((wa.hx + st.insert.x) / 2, Math.max(wa.hy, st.insert.y) + 20, st.insert.x, st.insert.y); cx.stroke();
+  }
+  // the fountain mouth
+  cx.beginPath(); cx.arc(bx, by - s * 1.0, s * 0.08, 0, 6.29); cx.fillStyle = C.bubble; cx.fill();
+}
+
+function stepBubbles(now, dt) {
+  for (let i = st.bubbles.length - 1; i >= 0; i--) {
+    const b = st.bubbles[i], age = now - b.t0;
+    if (b.state === 'float') {
+      b.vy += -H * 0.05 * dt;
+      if (!reduceMotion) b.vx += Math.sin(now * 1.3 + b.ph) * W * 0.02 * dt;
+      b.vx *= 1 - 1.6 * dt; b.vy *= 1 - 1.2 * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      b.x = Math.max(b.rad, Math.min(W - b.rad, b.x));
+      if (b.fate === 'keep' && age > 1.1 && !st.bubbles.some((o) => o.state === 'caught')) b.state = 'caught';
+      if (b.y < -b.rad * 2) { st.bubbles.splice(i, 1); continue; }
+    } else if (b.state === 'caught') {
+      const k = Math.min(1, dt * 3.2);
+      b.x += (st.insert.x - b.x) * k; b.y += (st.insert.y - b.y) * k;
+      if (Math.hypot(st.insert.x - b.x, st.insert.y - b.y) < 12) { weave(b.word, now); st.bubbles.splice(i, 1); }
+    }
+  }
+}
+function drawBubbles(now) {
+  cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.font = `12px ${MONO}`;
+  for (const b of st.bubbles) {
+    const wob = reduceMotion ? 0 : Math.sin(now * 3 + b.ph) * 1.5;
+    const locked = b === st.tailTarget;
+    cx.beginPath(); cx.ellipse(b.x, b.y, b.rad + wob, b.rad - wob, 0, 0, 6.29);
+    cx.fillStyle = alpha(locked ? C.laser : C.bubble, 0.07); cx.fill();
+    cx.strokeStyle = locked ? C.laser : alpha(C.bubble, 0.75); cx.lineWidth = locked ? 1.5 : 1; cx.stroke();
+    cx.beginPath(); cx.arc(b.x - b.rad * 0.45, b.y - b.rad * 0.45, b.rad * 0.12, 0, 6.29); cx.fillStyle = alpha(C.ink, 0.5); cx.fill();
+    cx.fillStyle = C.ink; cx.fillText(b.word, b.x, b.y + 1);
+  }
+}
+function drawShots(now, dt) {
+  st.beams = st.beams.filter((bm) => now - bm.t < 0.16);
+  for (const bm of st.beams) {
+    const a = 1 - (now - bm.t) / 0.16;
+    cx.save(); cx.shadowColor = C.laser; cx.shadowBlur = 14;
+    cx.strokeStyle = alpha(C.laser, a); cx.lineWidth = 3.5 * a + 1;
+    cx.beginPath(); cx.moveTo(bm.x0, bm.y0); cx.lineTo(bm.x1, bm.y1); cx.stroke();
+    cx.strokeStyle = alpha('#ffffff', a); cx.lineWidth = 1; cx.stroke();
+    cx.beginPath(); cx.arc(bm.x1, bm.y1, 18 * (1 - a) + 6, 0, 6.29); cx.fillStyle = alpha(C.laser, 0.5 * a); cx.fill();
+    cx.restore();
+  }
+  st.particles = st.particles.filter((p) => now - p.t < p.life);
+  cx.font = `12px ${MONO}`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+  for (const p of st.particles) {
+    p.vx *= 1 - 2 * dt; p.vy = p.vy * (1 - 2 * dt) + 60 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    const a = 1 - (now - p.t) / p.life;
+    if (p.ch) { cx.fillStyle = alpha(C.laser, a); cx.fillText(p.ch, p.x, p.y); }
+    else { cx.beginPath(); cx.arc(p.x, p.y, 1.6, 0, 6.29); cx.fillStyle = alpha(C.bubble, a); cx.fill(); }
+  }
+}
+
+function weave(word, now) {
+  const line = st.lines[st.lines.length - 1];
+  const size = Math.max(15, Math.min(24, WV.h / 5.4));
+  cx.font = `italic ${size}px ${READ}`;
+  const w = cx.measureText([...line.map((x) => x.word), word].join(' ')).width;
+  if (line.length && w > Math.min(WV.w * 0.86, size * 22)) st.lines.push([{ word, t: now }]);
+  else line.push({ word, t: now });
+  if (st.lines.length > 8) st.lines.shift();
+  st.kept++; pluck(word);
+}
+function drawWeave(now) {
+  cx.save();
+  cx.strokeStyle = alpha(C.thread, 0.1); cx.lineWidth = 1; cx.beginPath();
+  for (let x = WV.x + 8; x < WV.x + WV.w; x += 16) { cx.moveTo(x, WV.y); cx.lineTo(x, WV.y + WV.h); } cx.stroke();
+  const size = Math.max(15, Math.min(24, WV.h / 5.4)), lh = size * 1.45, show = Math.max(1, Math.floor(WV.h / lh));
+  const lines = st.lines.slice(-show);
+  cx.font = `italic ${size}px ${READ}`; cx.textBaseline = 'alphabetic'; cx.textAlign = 'left';
+  lines.forEach((line, i) => {
+    const y = WV.y + size + i * lh, sp = cx.measureText(' ').width;
+    const total = line.reduce((s, x) => s + cx.measureText(x.word).width, 0) + sp * Math.max(0, line.length - 1);
+    let x = WV.x + (WV.w - total) / 2;
+    cx.strokeStyle = alpha(C.thread, 0.45); cx.lineWidth = 1; cx.beginPath();
+    for (let px = WV.x + 4; px < WV.x + WV.w - 4; px += 4) { const py = y + 6 + Math.sin(px / 8 + i) * 2; px === WV.x + 4 ? cx.moveTo(px, py) : cx.lineTo(px, py); }
+    cx.stroke();
+    const fade = i === 0 && st.lines.length > show ? 0.45 : 1;
+    for (const wd of line) {
+      const a = Math.min(1, (now - wd.t) / 0.4) * fade;
+      cx.fillStyle = alpha(C.ink, a); cx.fillText(wd.word, x, y);
+      x += cx.measureText(wd.word).width + sp;
+    }
+    if (i === lines.length - 1) st.insert = { x: line.length ? x : WV.x + WV.w / 2, y: y - size * 0.35 };
+  });
+  if (!lines.length || !lines[0].length) st.insert = { x: WV.x + WV.w / 2, y: WV.y + size * 0.7 };
+  cx.restore();
+}
+
+let last = performance.now();
+function frame(ms) {
+  const dt = Math.min(0.05, (ms - last) / 1000); last = ms;
+  const now = clockNow();
+  while (pending.length && pending[0].t <= now) apply(pending.shift());
+  if (W && learn) {
+    cx.fillStyle = C.night; cx.fillRect(0, 0, W, H);
+    drawGarden(now); drawStrips(); drawWeave(now);
+    stepBubbles(now, dt);
+    drawBubbles(now); drawStacy(now, dt); drawShots(now, dt);
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---- controls ----
+const lyricsIn = document.getElementById('lyrics');
+lyricsIn.value = LYRICS;
+boot(LYRICS);
+requestAnimationFrame(frame);
+const soundBtn = document.getElementById('sound');
+soundBtn.addEventListener('click', async () => {
+  if (!ac) { startAudio(); soundBtn.textContent = 'Sound off'; soundBtn.classList.remove('primary'); return; }
+  if (ac.state === 'running') { await ac.suspend(); soundBtn.textContent = 'Sound on'; soundBtn.classList.add('primary'); }
+  else { await ac.resume(); soundBtn.textContent = 'Sound off'; soundBtn.classList.remove('primary'); }
+});
+bpmIn.addEventListener('input', () => {
+  document.getElementById('bpm-out').textContent = bpmIn.value;
+  if (startAudio.delay) startAudio.delay.delayTime.value = stepDur() * 3;
+});
+speedIn.addEventListener('input', () => { document.getElementById('speed-out').textContent = speedIn.value; });
+const restart = (text) => { pending.length = 0; boot(text); };
+document.getElementById('restart').addEventListener('click', () => restart(lyricsIn.value));
+document.getElementById('train').addEventListener('click', () => { if (cleanText(lyricsIn.value).trim().length > 40) restart(lyricsIn.value); });
+</script>
