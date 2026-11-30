@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import Icon from '../icon.svelte';
-	import { closesOnResize, menuPlace, menuStep } from './tool-groups.ts';
+	import { closeOnOutsideTap, closesOnResize, menuPlace, menuStep, toRem } from './tool-groups.ts';
 	import type { StageToolMore } from './stage-toolbar.ts';
 
 	/**
@@ -26,15 +26,8 @@
 			(items.find((b) => b?.getAttribute('aria-checked') === 'true') ?? enabled()[0])?.focus();
 		});
 	});
-	$effect(() => {
-		const down = (event: PointerEvent) => {
-			const target = event.target as Node | null;
-			if (target && (menu?.contains(target) || anchor.contains(target))) return;
-			onclose(false);
-		};
-		window.addEventListener('pointerdown', down, true);
-		return () => window.removeEventListener('pointerdown', down, true);
-	});
+	$effect(() => closeOnOutsideTap(() => [menu, anchor], () => onclose(false)));
+	const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
 	const choose = (run: () => void) => {
 		run();
 		if (more.kind === 'radio') onclose(true);
@@ -62,7 +55,7 @@
 />
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
-<div bind:this={menu} class="more" role="menu" aria-label={more.label} tabindex="-1" style:left="{at.left}px" style:top="{at.top}px" onkeydown={key} data-testid={more.testid}>
+<div bind:this={menu} class="more" role="menu" aria-label={more.label} tabindex="-1" style:left={toRem(at.left, root)} style:top={toRem(at.top, root)} onkeydown={key} data-testid={more.testid}>
 	{#if more.readout}<output class="readout" aria-live="polite" data-testid={more.testid ? `${more.testid}-value` : undefined}>{more.readout}</output>{/if}
 	{#each more.options as option, i (option.id)}
 		<button

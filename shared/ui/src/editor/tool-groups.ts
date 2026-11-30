@@ -103,6 +103,23 @@ export const openFocus = (byKeyboard: boolean): "first" | "panel" => (byKeyboard
  */
 export const closesOnResize = (widthAtOpen: number, width: number): boolean => width !== widthAtOpen;
 
+/**
+ * Closes a toolbar menu on a press outside it: `inside` gives the menu and its trigger, `close` runs for any other
+ * target. Returns the cleanup (an `$effect`'s return).
+ */
+export const closeOnOutsideTap = (inside: () => readonly (Node | null | undefined)[], close: () => void): (() => void) => {
+  const down = (event: PointerEvent) => {
+    const target = event.target as Node | null;
+    if (target && inside().some(node => node?.contains(target))) return;
+    close();
+  };
+  window.addEventListener("pointerdown", down, true);
+  return () => window.removeEventListener("pointerdown", down, true);
+};
+
+/** A screen length (px) in rem for a style (RULES H2): `root` is the root font size in px */
+export const toRem = (px: number, root: number): string => `${px / (root || 16)}rem`;
+
 /** How long a press is held (ms) before a tool opens its settings */
 export const HOLD_MS = 450;
 

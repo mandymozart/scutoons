@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Pill from './pill.svelte';
 	import ToolGroup from './tool-group.svelte';
+	import { toRem } from './tool-groups.ts';
 	import { foldGroups, groupSelected, groupValue, laneInsets, metricsOf, toolOption, type StageToolGroup } from './stage-toolbar.ts';
 	import type { Rect } from './floats.ts';
 
@@ -44,7 +45,7 @@
 		return () => observer.disconnect();
 	});
 	let insets = $state({ left: 0, right: 0, top: 0 });
-	const rem = (value: number) => `${value / (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)}rem`;
+	const rem = (value: number) => toRem(value, parseFloat(getComputedStyle(document.documentElement).fontSize));
 	$effect(() => {
 		const parent = lane?.offsetParent;
 		if (!parent) return;

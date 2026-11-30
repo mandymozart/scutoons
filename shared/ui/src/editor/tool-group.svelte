@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// over 300 lines: a group's two shapes (buttons, menu) share one option state, its gestures and its settings menu
 	import type { ToolOption } from './tool-groups.ts';
 	import type { StageToolMore } from './stage-toolbar.ts';
 
@@ -10,7 +11,7 @@
 	import { tick, untrack } from 'svelte';
 	import Icon from '../icon.svelte';
 	import ToolMore from './tool-more.svelte';
-	import { activeIndex, activeOption, holdPress, menuPlace, menuStep } from './tool-groups.ts';
+	import { activeIndex, activeOption, closeOnOutsideTap, holdPress, menuPlace, menuStep, toRem } from './tool-groups.ts';
 
 	/**
 	 * One group of a stage toolbar: collapsed, one button with the active option's icon (a corner mark says it opens more)
@@ -55,6 +56,7 @@
 	let trigger = $state<HTMLButtonElement>();
 	let menu = $state<HTMLDivElement>();
 	let at = $state({ left: 0, top: 0 });
+	let root = 16;
 	const items: HTMLButtonElement[] = $state([]);
 
 	let moreOf = $state<string | null>(null);
@@ -114,6 +116,7 @@
 	const show = async () => {
 		if (!trigger) return;
 		const r = trigger.getBoundingClientRect();
+		root = parseFloat(getComputedStyle(document.documentElement).fontSize);
 		at = { left: r.left, top: r.bottom + 2 };
 		open = true;
 		await tick();
@@ -132,16 +135,7 @@
 		onchoose(next);
 		if (!toggles || actions) close(true);
 	};
-	$effect(() => {
-		if (!open) return;
-		const down = (event: PointerEvent) => {
-			const target = event.target as Element | null;
-			if (target && (menu?.contains(target) || trigger?.contains(target))) return;
-			close(false);
-		};
-		window.addEventListener('pointerdown', down, true);
-		return () => window.removeEventListener('pointerdown', down, true);
-	});
+	$effect(() => (open ? closeOnOutsideTap(() => [menu, trigger], () => close(false)) : undefined));
 	const triggerKey = (event: KeyboardEvent) => {
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 		event.preventDefault();
@@ -209,7 +203,7 @@
 		</button>
 		{#if open}
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
-			<div bind:this={menu} id={menuId} class="flyout" role="menu" aria-label={label} tabindex="-1" style:left="{at.left}px" style:top="{at.top}px" onkeydown={menuKey}>
+			<div bind:this={menu} id={menuId} class="flyout" role="menu" aria-label={label} tabindex="-1" style:left={toRem(at.left, root)} style:top={toRem(at.top, root)} onkeydown={menuKey}>
 				{#each options as option, i (option.value)}
 					<button
 						bind:this={items[i]}
