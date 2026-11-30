@@ -20,7 +20,8 @@ Status 2026-11-23: plan for tonight's kickoff – D1–D4 and D6 decided, D5 ope
 
 **Tonight, lane A (content model, one after another, same files):** #711 → #710 → #709 → #706 (D1 decided: engine part and the creator dialog; the dialog redrawn to lap 2's rules when built).
 **Tonight, lane B (independent files):** the XR spike #848 (sandbox page, its own folder; a phone test by the owner in the morning), then #708 (D3 decided).
-**Next:** #707 (D2 decided; its picker UI after the lap 2 Show draft), then XR: #482's build → #682 → #714.
+**State 2026-11-30 (epic #1016 Scenes, night run):** the triage on #1016 found 32 of 48 sub-issues built in main and 4 stale (close candidates, the owner's word). Merged into the epic branch `feature/1016-scenes` (not main): #510 (scene defaults from the core), #707's data half (address-book kind `event`); deck:ci --full green at 4cc385d5. Filed: #1039 (check:core-only on shared/api), #1040, #1041, #1042.
+**Next:** #707's picker UI after the lap 2 Show draft; #848 needs the owner (the SLAM binary's download, the S22); the five decide tickets on #1016; then XR: #482's build → #682 → #714.
 
 Lane A and lane B never touch the same files: A is `shared/content`, `server/src/Domain/Library`, `creator/`; B is a new `scripts/xr-spike/` (or `viewer/static/xr-spike/`), and for #708 `deck/show`, `deck/editor/src/book.rs`, `server/src/Domain/Addresses`.
 
