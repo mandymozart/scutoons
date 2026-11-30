@@ -6,7 +6,8 @@
 //!
 //! **Reference and address** (owner 2026-11-10 [address]): every entry has a reference (`ref`, which thing); only an entry a
 //! receiver exists for has an address (who hears a word). The deck sends words, so `find` offers only entries with an address,
-//! and a pick writes that address. A location, chapter, group or variable is a reference only and never offered here.
+//! and a pick writes that address. A location, chapter, group, variable or event is a reference only and never offered here;
+//! `resolve` finds any entry by its reference.
 //!
 //! **The match** is plain substring matching: every typed word, whatever the case, somewhere in the entry's label (the asked
 //! locale, the one generated locale order, `protocol::content_text`), its name or its reference; the book's order (parents
@@ -164,6 +165,13 @@ impl Book {
             .collect()
     }
 
+    /// The entry a reference names (`event:e1x2`, `chapter:3.intro`): the first section's that lists it, else the shared
+    /// one. An event (#707) is a reference only – what a row or a listener fires on – so `find` never offers it.
+    pub fn resolve(&self, reference: &str) -> Option<usize> {
+        let key = reference.to_string();
+        (0..self.toons.len()).map(Some).chain(std::iter::once(None)).find_map(|s| self.index.get(&(s, key.clone())).copied())
+    }
+
     /// what a typeahead shows of entry `i`
     pub fn row(&self, i: usize, locale: &str) -> Option<Row> {
         let e = self.book.entries.get(i)?;
@@ -188,6 +196,8 @@ mod tests {
             { "ref": "item:incense", "address": "item:incense", "kind": "item", "name": "incense", "labels": { "en": "Incense" }, "origin": { "key": "item:incense", "state": "published" } },
             { "ref": "chapter:3", "kind": "chapter", "name": "3", "labels": { "en": "Anger" }, "origin": { "key": "chapter:catpope:3", "state": "draft" } },
             { "ref": "chapter:3.intro", "kind": "group", "name": "intro", "parent": "chapter:3", "labels": {}, "origin": { "key": "chapter:catpope:3", "state": "draft" } },
+            { "ref": "event:e1enters", "kind": "event", "name": "e1enters", "parent": "chapter:3.intro", "labels": {}, "origin": { "key": "chapter:catpope:3", "state": "draft" }, "type": "joinScene", "characters": ["character:catpope"], "excerpt": "Here I am" },
+            { "ref": "event:e2pick", "kind": "event", "name": "e2pick", "parent": "chapter:3", "labels": {}, "origin": { "key": "chapter:catpope:3", "state": "draft" }, "type": "showChoices", "options": [{ "id": "e3left", "label": { "en": "Left" } }, { "label": {} }] },
             { "ref": "scene:nave", "address": "scene:nave", "kind": "scene", "name": "nave", "labels": { "de": "Kirchenschiff" }, "origin": { "key": "scene:nave", "state": "published" }, "set": "cathedral", "spot": "spot_altar", "version": 2 }
         ]
     }"#;
@@ -241,6 +251,23 @@ mod tests {
         assert_eq!((row.kind, row.draft, row.chain.as_str(), row.address.as_deref()), (Scene, false, "Kirchenschiff", Some("scene:nave")));
         let e = &b.entries()[at];
         assert_eq!((e.set.as_deref(), e.spot.as_deref(), e.version), (Some("cathedral"), Some("spot_altar"), Some(2)));
+    }
+
+    /// #707: a story event or a choice question is `event:<id>` – a reference the core resolves, never offered as an address
+    #[test]
+    fn an_event_is_a_reference_the_book_resolves() {
+        let b = book();
+        assert!(b.find("e1enters", &[Event], "en").is_empty(), "nothing receives a word at an event");
+        let at = b.resolve("event:e1enters").unwrap();
+        let e = &b.entries()[at];
+        assert_eq!((e.kind, e.r#type.as_deref(), e.excerpt.as_deref()), (Event, Some("joinScene"), Some("Here I am")));
+        assert_eq!(e.characters.as_deref(), Some(&["character:catpope".to_string()][..]));
+        assert_eq!(b.chain(at, "en"), "Anger › intro › e1enters", "under its group, its id when it has no label");
+        let pick = &b.entries()[b.resolve("event:e2pick").unwrap()];
+        let options = pick.options.as_ref().unwrap();
+        assert_eq!((pick.r#type.as_deref(), options.len(), options[0].id.as_deref(), options[1].id.as_deref()), (Some("showChoices"), 2, Some("e3left"), None));
+        assert_eq!(b.resolve("event:gone"), None);
+        assert_eq!(b.resolve("chapter:3.intro").map(|i| b.entries()[i].kind), Some(Group));
     }
 
     #[test]
@@ -314,7 +341,8 @@ mod tests {
         let b = book();
         let kept = serde_json::to_string(&b.book).unwrap();
         let again = Book::parse(&kept).unwrap();
-        assert_eq!((again.version(), again.entries().len()), ("v1", 9));
+        assert_eq!((again.version(), again.entries().len()), ("v1", 11));
+        assert_eq!(again.entries(), b.entries(), "every field, an event's type and options too");
         assert!(Book::parse("{}").unwrap_err().starts_with("not an address book"));
         assert!(Book::parse(r#"{"address_book":2,"toon":"x","version":"v","source":"en","entries":[{"ref":"a:b","kind":"set","name":"b","labels":{},"origin":{"key":"k","state":"published"}}]}"#).is_err(), "a kind the schema does not list");
         // a book kept in the first format (no reference) is not read: the editor fetches a new one
