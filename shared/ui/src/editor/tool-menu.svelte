@@ -120,6 +120,8 @@
 			role="dialog"
 			aria-label={label}
 			tabindex="-1"
+			popover="manual"
+			{@attach (node) => node.showPopover()}
 			style:left={toRem(at.left, root)}
 			style:top={toRem(at.top, root)}
 			onkeydown={menuKey}
@@ -183,8 +185,11 @@
 		}
 	}
 	.flyout {
+		/* a popover (RULES H15): in the top layer, over every floating panel, whatever stacking context the toolbar sits in */
 		position: fixed;
-		z-index: 2000;
+		inset: auto;
+		margin: 0;
+		overflow: visible;
 		display: grid;
 		gap: 0.375rem;
 		width: max-content;

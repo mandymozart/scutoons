@@ -16,8 +16,8 @@
 //   cover    the cover's lettering mode expanded and folded, saved and reopened
 //   storyboard  the Storyboard's toolbar: the editor switch round trip keeps shot, camera and viewport; V; Turn from the
 //            folded Figure group rotates and saves B's figure only; corner words
-//   tips     a folded menu's hover name covers no item – Map, Slice (+ the grid sizes), Storyboard, kit; night and day,
-//            desktop and 744 px
+//   tips     an open folded menu is topmost over the floating panels and its hover name covers no item – Map, Slice
+//            (+ the grid sizes), Storyboard, kit; night and day, desktop and 744 px
 //   npm run check:creator-stage-tools [-- --only=corner,map] [-- --shots=<dir>]
 //   (creator :10000, API :9000, MariaDB container – or SCUTOONS_CREATOR / SCUTOONS_API / SCUTOONS_DB_NAME; local only)
 import { chromium } from 'playwright-core';
@@ -897,30 +897,29 @@ async function tips(browser) {
 			await page.waitForTimeout(400);
 		}
 	};
-	// hover the first item of the open menu: its name shows inside the window and lies on no item of any open menu
-	const hoverCheck = async (where, menu, reopen) => {
+	// the open menu is the topmost element at each of its items (a popover lies over every floating panel, RULES H15), then
+	// hover its first item: its name shows inside the window and lies on no item of any open menu
+	const hoverCheck = async (where, menu) => {
 		const items = page.locator(`${menu} [role^="menuitem"]`);
-		// a floating panel lying over the open menu is hidden first, its place kept (panels draw over the stage's menus)
-		const covered = await page.evaluate((sel) => {
+		await page.mouse.move(5, 5);
+		const top = await page.evaluate((sel) => {
 			const el = document.querySelector(`${sel} [role="menu"], ${sel}[role="menu"]`);
 			const m = el?.getBoundingClientRect();
-			if (!m) return 0;
-			let n = 0;
-			for (const f of document.querySelectorAll('[data-float]')) {
+			if (!m) return null;
+			const over = [...document.querySelectorAll('[data-float]')].filter((f) => {
 				const r = f.getBoundingClientRect();
-				if (f.contains(el)) continue;
-				if (r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top) (f.style.visibility = 'hidden'), n++;
-			}
-			return n;
+				return !f.contains(el) && r.left < m.right && r.right > m.left && r.top < m.bottom && r.bottom > m.top;
+			}).length;
+			const under = [...el.querySelectorAll('[role^="menuitem"]')].flatMap((item) => {
+				const b = item.getBoundingClientRect();
+				const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+				return hit && el.contains(hit) ? [] : [`${item.textContent.trim()} under ${hit ? hit.closest('[data-float]')?.dataset.float ?? hit.tagName.toLowerCase() : 'nothing'}`];
+			});
+			return { over, under };
 		}, menu);
-		if (covered && reopen) {
-			await page.waitForTimeout(800);
-			if (await items.count()) await page.keyboard.press('Escape'), await page.waitForTimeout(200);
-			await reopen();
-		}
+		check(top && !top.under.length, `${where}: the open menu is topmost at each of its items`, top ? `panels overlapping: ${top.over}; under: [${top.under.join(', ')}]` : 'no open menu');
 		const n = await items.count();
 		if (n < 2) return check(false, `${where}: a menu with ≥ 2 items`, String(n));
-		await page.mouse.move(5, 5);
 		await page.waitForTimeout(100);
 		await items.first().hover();
 		await page.waitForTimeout(700);
@@ -986,7 +985,7 @@ async function tips(browser) {
 					await page.waitForTimeout(300);
 				};
 				await openFigure();
-				await hoverCheck(`Storyboard ${tag}`, '[data-testid="stage-toolbar"]', openFigure);
+				await hoverCheck(`Storyboard ${tag}`, '[data-testid="stage-toolbar"]');
 				await page.keyboard.press('Escape');
 
 				await page.goto(`${CREATOR}/kit`);
