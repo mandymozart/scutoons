@@ -4,6 +4,7 @@
 	import { toRem } from './tool-groups.ts';
 	import { foldGroups, groupSelected, groupValue, laneInsets, metricsOf, toolOption, type StageToolGroup } from './stage-toolbar.ts';
 	import type { Rect } from './floats.ts';
+	import { keepClear } from './keep-clear.svelte.ts';
 
 	/**
 	 * The stage toolbar (T2): one pill at the top centre of its cell, filled by the workspace with ordered groups. Groups
@@ -63,6 +64,32 @@
 		void groups.length;
 		measure();
 	});
+
+	// the floating panels keep clear of the pill: its rectangle on the screen while it is mounted – only once its groups are
+	// measured, so the panels never yield to the narrow first draw (every group folded) and then to the real one
+	const clearId = `stage-toolbar-${Math.random().toString(36).slice(2)}`;
+	$effect(() => {
+		const bar = lane?.firstElementChild;
+		if (!bar || !measures) return;
+		void insets;
+		void expanded;
+		const report = () => {
+			const r = bar.getBoundingClientRect();
+			keepClear.set(clearId, { x: r.x, y: r.y, w: r.width, h: r.height });
+		};
+		report();
+		const observer = new ResizeObserver(report);
+		observer.observe(bar);
+		// the cell may move without the bar resizing
+		const cellParent = lane?.offsetParent;
+		if (cellParent) observer.observe(cellParent);
+		window.addEventListener('resize', report);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener('resize', report);
+		};
+	});
+	$effect(() => () => keepClear.set(clearId, null));
 
 	const expanded = $derived(measures ? foldGroups(groups, room - 1, measures) : groups.map(() => false));
 </script>
