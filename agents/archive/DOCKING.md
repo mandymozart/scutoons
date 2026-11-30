@@ -1,6 +1,8 @@
 # DOCKING – one layout model for the tool shell (creator, admin, embassy)
 
-> **To be replaced** (2026-11-20, RULES H9, law.md [editor-style], #626 / #656): the tools move to the deck's floating panels and workspaces. This model holds for what is built until the kit lands.
+> **Archived** (2026-11-20, RULES H9, law.md [editor-style], #626 / #656; checked 2026-11-24, #661): the creator now uses
+> the deck's floating panels and workspaces (`agents/DESIGN.md` "The tools' look: the kit"). This file stays the historical
+> model of the AppShell that the admin and the embassy still use until they are moved.
 
 Owner 2026-10-06: "these areas should all behave a bit more like in Blender or here in the Claude Code desktop app, so we
 don't have to deal with their sizing and collapsing individually. Closing them is a different story." Status: approved
