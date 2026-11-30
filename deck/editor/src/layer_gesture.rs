@@ -10,6 +10,11 @@ use deck_space::scene_edit::Part;
 impl App {
     pub(crate) fn script_layer_gesture(&mut self) -> bool {
         let Some((step, arg)) = self.args.gesture.clone() else { return false };
+        if let Some(case) = step.strip_prefix("drop:") {
+            self.look_scene();
+            self.drop_gesture(case, &arg);
+            return true;
+        }
         let Some(step) = step.strip_prefix("layer:").map(str::to_owned) else { return false };
         self.look_scene();
         match step.as_str() {
@@ -322,7 +327,7 @@ impl App {
             40 => {
                 let at = self.row_at(Part::Slot(0));
                 self.press_at("tree row holder", at);
-                eprintln!("layer-check frame 40 holder before {} · takes {item}: {} · takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
+                eprintln!("layer-check frame 40 holder before {} Â· takes {item}: {} Â· takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
             }
             45 => {
                 let before = self.holder_json();
@@ -341,7 +346,7 @@ impl App {
                 assert!(!self.picking(), "Cancel closes the picker");
                 let at = self.row_at(Part::Slot(0));
                 self.press_at("tree row holder", at);
-                eprintln!("layer-check frame 70 holder after {} · takes {item}: {} · takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
+                eprintln!("layer-check frame 70 holder after {} Â· takes {item}: {} Â· takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
             }
             75 => {
                 let before = self.holder_json();
@@ -351,5 +356,163 @@ impl App {
             }
             _ => {}
         }
+    }
+}
+
+/// the drop check's run: the held upload let go, the held Library answer let go, the frame it all settled
+static DROP_RUN: std::sync::Mutex<(bool, bool, Option<u64>)> = std::sync::Mutex::new((false, false, None));
+
+/// A check run's driver for a disk file dropped on a Scene layer's picture row (`--gesture drop:CASE,FILE|EXPECT`):
+/// the window's own drop handler with a real file, the rows and pills pressed where they were painted. The fixture holds
+/// the upload's answer (and in `stale` the Library's answer after it) until a file of that name appears in
+/// `DECK_DROP_RELEASE`.
+impl App {
+    fn release_held(&self, name: &str) {
+        let dir = std::env::var("DECK_DROP_RELEASE").expect("DECK_DROP_RELEASE: where the fixture waits for its release");
+        std::fs::write(std::path::Path::new(&dir).join(name), b"go").expect("the release file");
+        eprintln!("drop-check frame {} let go the held {name} answer", self.frames);
+    }
+
+    fn drop_say(&self, what: &str) {
+        let target = self.layer_drop.as_ref().map(|t| t.layer + 1);
+        eprintln!("drop-check frame {} scene {} {what}: layers {:?}, upload pending {}, target layer {target:?}, unsaved edit {}", self.frames, self.scene_id(), self.layers(), self.library.upload_pending(), self.pending());
+    }
+
+    fn drop_file(&mut self, file: &str, at: (f32, f32)) {
+        eprintln!("drop-check frame {} drop {file} at {:.0},{:.0} (the OS pointer reads {:?})", self.frames, at.0, at.1, self.drop_point());
+        self.file_dropped(std::path::Path::new(file), at);
+    }
+
+    fn front(&mut self, key: &str) {
+        let i = self.tabs.find(key).unwrap_or_else(|| panic!("{key}'s tab"));
+        self.activate(i);
+        self.follow_cell();
+    }
+
+    fn pill(&mut self, f: Field) {
+        let at = self.field_at(f);
+        self.press_at(&format!("Inspector {f:?}"), at);
+    }
+
+    /// what happens while the upload is held
+    fn drop_between(&mut self, case: &str, file: &str) {
+        match case {
+            "select" => self.select_layer(0),
+            "b" => {
+                self.front("scene:fixture-b");
+                assert_eq!(self.scene_id(), "fixture-b", "Scene B in front");
+            }
+            "reopen" => {
+                let a = self.tabs.find("scene:fixture-a").expect("Scene A's tab");
+                self.close_tab(a);
+            }
+            "remove2" => self.pill(Field::Remove),
+            "remove1" => {
+                self.select_layer(0);
+                self.pill(Field::Remove);
+            }
+            "edit" => {
+                self.select_layer(0);
+                self.pill(Field::Anchor);
+            }
+            "play" => {
+                self.set_play(true);
+                assert!(self.play.playing(), "Play");
+            }
+            "twice" => {
+                let at = self.field_at(Field::Picture).expect("the picture row");
+                self.drop_file(file, at);
+                assert!(self.layer_drop.as_ref().is_some_and(|t| t.layer == 1), "the second drop takes nothing over");
+            }
+            _ => return,
+        }
+        self.drop_say(case);
+    }
+
+    /// the way back to the same view and index before the upload is let go
+    fn drop_return(&mut self, case: &str) {
+        match case {
+            "b" => self.front("scene:fixture-a"),
+            "reopen" => self.open_item("scene:fixture-a", "Fixture A"),
+            "remove2" | "remove1" | "edit" => self.select_layer(1),
+            "play" => self.set_play(false),
+            _ => return,
+        }
+        self.drop_say(&format!("{case}: back"));
+    }
+
+    /// `drop:CASE,FILE|EXPECT`: layer 2 selected, FILE dropped on its picture row (`window`: on the stage), the case's
+    /// step while the upload is held, then let go; EXPECT is layer 2's picture after it all settled (`-`: no layer of
+    /// the scene shows a dropped file), then ctrl+s
+    fn drop_gesture(&mut self, case: &str, arg: &str) {
+        let (file, expect) = arg.split_once('|').unwrap_or((arg, "-"));
+        let (mut released, mut stale_done, done) = *DROP_RUN.lock().expect("the run");
+        let f = self.frames;
+        match f {
+            40 => self.select_layer(1),
+            45 => {
+                let at = if case == "window" {
+                    let (w, h) = self.window_size();
+                    (w * 0.5, h * 0.45)
+                } else {
+                    self.field_at(Field::Picture).expect("layer 2's picture row is painted")
+                };
+                self.drop_file(file, at);
+                match case {
+                    "refused" => assert!(!self.library.upload_pending() && self.layer_drop.is_none(), "a file whose name says no picture is refused before any upload"),
+                    "window" => assert!(self.library.upload_pending() && self.layer_drop.is_none(), "an ordinary drop uploads for no layer"),
+                    _ => assert!(self.library.upload_pending() && self.layer_drop.as_ref().is_some_and(|t| t.layer == 1), "the drop on layer 2's picture row uploads for it"),
+                }
+                self.drop_say("dropped");
+            }
+            50 => self.drop_between(case, file),
+            // the tree is painted anew the frame after a tab or Play changed
+            51 if case == "b" => self.select_layer(1),
+            53 => self.drop_return(case),
+            54 if case == "b" || case == "play" => {
+                self.select_layer(1);
+                self.drop_say("selected layer 2 again");
+            }
+            _ => {}
+        }
+        if f > 53 && !released && case != "refused" {
+            let back = case != "reopen" || (self.scene_id() == "fixture-a" && self.row_at(Part::Layer(1)).is_some());
+            if back && case == "reopen" {
+                self.select_layer(1);
+                self.drop_say("reopen: back");
+            }
+            if back && f >= 56 {
+                self.release_held("put");
+                released = true;
+            }
+        }
+        if case == "stale" && released && !stale_done && self.library.refreshing() {
+            self.drop_say("the Library is asked again");
+            self.select_layer(0);
+            self.pill(Field::Anchor);
+            self.select_layer(1);
+            self.drop_say("edited while the Library's answer is held");
+            self.release_held("assets");
+            stale_done = true;
+        }
+        let settled = (released || case == "refused") && !self.library.upload_pending() && self.layer_drop.is_none();
+        let done = match done {
+            None if f > 45 && settled => {
+                self.drop_say("settled");
+                let shown: Vec<String> = self.layers().into_iter().flatten().collect();
+                if expect == "-" {
+                    assert!(!shown.iter().any(|p| p.contains("drop")), "no layer shows a dropped file: {shown:?}");
+                } else {
+                    assert_eq!(self.layers().get(1).cloned().flatten().as_deref(), Some(expect), "layer 2 takes exactly the returned picture");
+                    assert_eq!(shown.iter().filter(|p| p.contains("drop")).count(), 1, "only layer 2: {shown:?}");
+                }
+                Some(f)
+            }
+            d => d,
+        };
+        if done.is_some_and(|d| f == d + 5) {
+            self.save();
+        }
+        *DROP_RUN.lock().expect("the run") = (released, stale_done, done);
     }
 }
