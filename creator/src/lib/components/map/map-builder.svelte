@@ -33,7 +33,7 @@
 	} from '@scutoons/content';
 	import { MapViewport } from '@scutoons/reader';
 	import { Divider, Icon, confirmDialog, liveRegion, panelWidth, region, choiceDialog } from '@scutoons/ui';
-	import { IconButton, Menu, MenuItem, Pill, Toggle } from '@scutoons/ui/editor';
+	import { Menu, MenuItem, StageToolbar, Toggle, itemCell, type StageToolGroup } from '@scutoons/ui/editor';
 	import { confirmDelete } from '$lib/editor/ask.ts';
 	import { loadPlaceUnlocks } from '$lib/editor/toon-facts.ts';
 	import { isKnownMissing } from '$lib/editor/characters.ts';
@@ -44,7 +44,8 @@
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getCreatorNav, usePageNav } from '$lib/nav.svelte.ts';
-	import { useTabs } from '$lib/shell/shell.svelte.ts';
+	import { shell, useTabs } from '$lib/shell/shell.svelte.ts';
+	import { ITEM_VIEW } from '$lib/shell/stage.ts';
 	import { addPlace, addRegion, addRoute, cdnHas, editMap, editPlace, editRegion, editRoute, connectWaypoint, ensureMap, insertWaypoint, mapDoc, mapOf, removePlace, removeRoute, routesThrough } from '$lib/editor/map.ts';
 	import { toonIndexDoc } from '$lib/editor/languages.ts';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
@@ -604,6 +605,55 @@
 			};
 		return null;
 	});
+
+	// the Map shows through the stage's free cell: its toolbar sits at that cell's top centre
+	let winW = $state(1440);
+	let winH = $state(900);
+	const mapCell = $derived(shell.floats && shell.full !== ITEM_VIEW ? itemCell(shell.floats.stage, { x: 0, y: 0, w: winW, h: winH }, (v) => shell.available.has(v) && v !== shell.full) : null);
+
+	// the stage toolbar (T2): the tools, the views, the selection's own actions, the zoom helpers – the last ones fold first
+	const toolbarGroups = $derived.by((): StageToolGroup[] => {
+		const tools: StageToolGroup = {
+			id: 'tools',
+			label: m['creator.map_tools'](),
+			kind: 'radio',
+			testid: 'map-tools',
+			tools: (
+				[
+					['select', m['creator.map_tool_select'](), 'mouse-pointer', 'V'],
+					['place', m['creator.map_tool_place'](), 'map-pin', 'P'],
+					['route', m['creator.map_tool_route'](), 'share-2', 'R']
+				] as const
+			).map(([id, name, icon, key]) => ({ id, name, icon, key, on: tool === id, run: () => (tool = id), testid: `tool-${id}` }))
+		};
+		const views: StageToolGroup = {
+			id: 'views',
+			label: m['creator.map_views'](),
+			kind: 'toggles',
+			icon: 'eye',
+			testid: 'map-views',
+			tools: [
+				{ id: 'reader', name: m['creator.map_reader_view'](), icon: 'eye', on: readerView, run: () => (readerView = !readerView), testid: 'reader-view' },
+				{ id: 'phone', name: m['creator.map_phone_frame'](), icon: 'smartphone', on: phoneFrame, run: () => (phoneFrame = !phoneFrame), testid: 'phone-frame' }
+			]
+		};
+		const groups = [tools, views];
+		if (selectionActions)
+			groups.push({
+				id: 'selection',
+				label: selectionActions.label,
+				kind: 'actions',
+				icon: 'more-horizontal',
+				testid: 'page-actions',
+				tools: selectionActions.items.map((a) => ({ id: a.id, name: a.label, icon: a.icon, on: a.active, disabled: a.disabled, run: a.run, testid: a.testid }))
+			});
+		const zoom = [
+			...(allOnScreen ? [] : [{ id: 'fit', name: m['creator.map_fit'](), icon: 'maximize', run: fitAll, testid: 'map-fit' }]),
+			...(atViewTarget ? [] : [{ id: 'go-view', name: m['creator.map_go_view'](), icon: 'crosshair', run: gotoView, testid: 'map-go-view' }])
+		];
+		if (zoom.length) groups.push({ id: 'zoom', label: m['creator.field_map_zoom'](), kind: 'actions', icon: 'maximize', testid: 'map-zoom', tools: zoom });
+		return groups;
+	});
 </script>
 
 {#snippet mark(key: string)}
@@ -714,7 +764,7 @@
 	</Menu>
 {/snippet}
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} bind:innerWidth={winW} bind:innerHeight={winH} />
 
 <MetaPage toon="" title={m['creator.map']()} docs={pageDocs} validate={() => problems} wide fill help="map">
 	{#if map}
@@ -761,33 +811,7 @@
 					onaddroute={onAddRoute}
 					onendpoint={onEndpoint}
 				/>
-				<!-- the page's toolbar on the canvas (RULES H4): the tools, the views, the selection's own actions; fit + go to the view bottom right -->
-				<div class="toolbar tools" role="toolbar" aria-label={m['creator.map']()}>
-					<Pill>
-						{#each [['select', m['creator.map_tool_select'](), 'mouse-pointer', 'V'], ['place', m['creator.map_tool_place'](), 'map-pin', 'P'], ['route', m['creator.map_tool_route'](), 'share-2', 'R']] as [id, label, icon, key] (id)}
-							<IconButton label="{label} ({key})" {icon} pressed={tool === id} onclick={() => (tool = id as MapTool)} data-testid="tool-{id}" />
-						{/each}
-					</Pill>
-					<Pill>
-						<IconButton label={m['creator.map_reader_view']()} icon="eye" pressed={readerView} onclick={() => (readerView = !readerView)} data-testid="reader-view" />
-						<IconButton label={m['creator.map_phone_frame']()} icon="smartphone" pressed={phoneFrame} onclick={() => (phoneFrame = !phoneFrame)} data-testid="phone-frame" />
-					</Pill>
-					{#if selectionActions}
-						<Pill label={selectionActions.label} data-testid="page-actions">
-							{#each selectionActions.items as item (item.id)}
-								<IconButton label={item.label} icon={item.icon} pressed={item.active} disabled={item.disabled} onclick={() => item.run?.()} data-testid={item.testid} />
-							{/each}
-						</Pill>
-					{/if}
-				</div>
-				{#if !allOnScreen || !atViewTarget}
-					<div class="toolbar zooms">
-						<Pill label={m['creator.field_map_zoom']()}>
-							{#if !allOnScreen}<IconButton label={m['creator.map_fit']()} icon="maximize" onclick={fitAll} data-testid="map-fit" />{/if}
-							{#if !atViewTarget}<IconButton label={m['creator.map_go_view']()} icon="crosshair" onclick={gotoView} data-testid="map-go-view" />{/if}
-						</Pill>
-					</div>
-				{/if}
+				<StageToolbar label={m['creator.map']()} groups={toolbarGroups} cell={mapCell} />
 			</div>
 			{#if !sideEmpty}<Divider size={sideSize} edge="left" at="var(--map-side-width, 16rem)" label={m['creator.resize_panel']()} controls="map-sheet" class="side-resize" />{/if}
 			<aside class="side" id="map-sheet" data-testid="map-sheet">
@@ -871,23 +895,6 @@
 		}
 	}
 
-	/* the canvas toolbar: pills floating on the stage */
-	.toolbar {
-		position: absolute;
-		z-index: 2;
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-05);
-	}
-	.toolbar.tools {
-		top: 0.6rem;
-		left: 50%;
-		transform: translateX(-50%);
-	}
-	.toolbar.zooms {
-		right: 0.6rem;
-		bottom: 0.6rem;
-	}
 	.start-tab {
 		padding: 0 0.75rem 1rem;
 	}

@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import type { ToolOption } from './tool-groups.ts';
 
-	export type ToolGroupOption = ToolOption & { icon: string };
+	export type ToolGroupOption = ToolOption & { icon: string; disabled?: boolean; testid?: string };
 </script>
 
 <script lang="ts">
@@ -13,7 +13,8 @@
 	 * One group of a stage toolbar: collapsed, one button with the active option's icon (a corner mark says it opens more)
 	 * whose menu of options attaches to it; expanded, the options side by side as pressed buttons. The menu is a WAI-ARIA
 	 * menu (↑ ↓ ← →, Home / End, Enter / Space choose, Esc or Tab close), fixed to the screen and kept on it; a tap outside
-	 * closes it. With `selected` the group is a set of toggles: each option on or off, the menu stays open after a choice.
+	 * closes it. With `selected` the group is a set of toggles: each option on or off, the menu stays open after a choice;
+	 * with `actions` too it is a group of commands: the ones in `selected` show pressed, a choice closes the menu.
 	 */
 	let {
 		label,
@@ -22,6 +23,8 @@
 		selected,
 		icon,
 		expanded = false,
+		actions = false,
+		testid,
 		onchoose
 	}: {
 		label: string;
@@ -31,6 +34,10 @@
 		/** Toggles, collapsed: the button's icon unless exactly one option is on */
 		icon?: string;
 		expanded?: boolean;
+		/** Commands, not a choice: with `selected` the pressed ones; the collapsed button shows `icon` */
+		actions?: boolean;
+		/** The collapsed button's test id */
+		testid?: string;
 		onchoose: (value: string) => void;
 	} = $props();
 
@@ -38,8 +45,8 @@
 	const active = $derived(activeOption(options, selected ? (selected[0] ?? '') : value));
 	const isOn = (option: ToolGroupOption) => (selected ? selected.includes(option.value) : option.value === active.value);
 	const onNames = $derived(selected ? options.filter((o) => selected.includes(o.value)).map((o) => o.name) : []);
-	const buttonIcon = $derived(!selected || selected.length === 1 ? active.icon : (icon ?? active.icon));
-	const buttonName = $derived(!selected ? active.name : onNames.length ? onNames.join(', ') : '–');
+	const buttonIcon = $derived(actions ? (icon ?? options[0]?.icon ?? '') : !selected || selected.length === 1 ? active.icon : (icon ?? active.icon));
+	const buttonName = $derived(actions ? options.map((o) => o.name).join(', ') : !selected ? active.name : onNames.length ? onNames.join(', ') : '–');
 	const menuId = $props.id();
 	let open = $state(false);
 	let trigger = $state<HTMLButtonElement>();
@@ -66,7 +73,7 @@
 	};
 	const choose = (next: string) => {
 		onchoose(next);
-		if (!toggles) close(true);
+		if (!toggles || actions) close(true);
 	};
 	$effect(() => {
 		if (!open) return;
@@ -117,6 +124,8 @@
 				aria-pressed={isOn(option)}
 				title={option.label}
 				aria-label={option.label}
+				disabled={option.disabled}
+				data-testid={option.testid}
 				onclick={() => onchoose(option.value)}><Icon name={option.icon} size="1rem" strokeWidth={2} /></button
 			>
 		{/each}
@@ -131,6 +140,7 @@
 			aria-controls={open ? menuId : undefined}
 			title="{label}: {buttonName}"
 			aria-label="{label}: {buttonName}"
+			data-testid={testid}
 			onclick={() => (open ? close(false) : void show())}
 			onkeydown={triggerKey}
 		>
@@ -145,10 +155,12 @@
 						type="button"
 						class="item"
 						class:on={isOn(option)}
-						role={toggles ? 'menuitemcheckbox' : 'menuitemradio'}
-						aria-checked={isOn(option)}
+						role={actions ? 'menuitem' : toggles ? 'menuitemcheckbox' : 'menuitemradio'}
+						aria-checked={actions ? undefined : isOn(option)}
 						tabindex={(toggles ? i === 0 : option.value === active.value) ? 0 : -1}
 						title={option.label}
+						disabled={option.disabled}
+						data-testid={option.testid}
 						onclick={() => choose(option.value)}
 					>
 						<Icon name={option.icon} size="1rem" strokeWidth={2} /><span class="name">{option.name}</span>{#if option.key}<kbd>{option.key}</kbd>{/if}
@@ -240,16 +252,21 @@
 		font-size: var(--editor-small);
 		color: var(--tool-muted);
 	}
+	.tool:disabled,
+	.item:disabled {
+		opacity: var(--kit-icon-button-disabled-opacity);
+		cursor: default;
+	}
 	.tool:focus-visible,
 	.item:focus-visible {
 		outline: 2px solid var(--kit-focus-rest-ring);
 		outline-offset: -2px;
 	}
 	@media (hover: hover) {
-		.tool:not(.on, .open):hover {
+		.tool:not(.on, .open, :disabled):hover {
 			background: var(--kit-icon-button-hover-ground);
 		}
-		.item:not(.on):hover {
+		.item:not(.on, :disabled):hover {
 			background: var(--kit-menu-item-hover-ground);
 		}
 	}

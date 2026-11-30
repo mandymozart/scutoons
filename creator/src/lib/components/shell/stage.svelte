@@ -19,6 +19,8 @@
 	const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 	const r = (px: number) => `${px / rem()}rem`;
 
+	/** each cell's corner word (px): a stage toolbar in the cell keeps clear of it on both sides */
+	const words: Record<string, number> = $state({});
 	const cells = $derived(slotRects(floats.stage, { x: 0, y: 0, w: W, h: H }).filter((c): c is typeof c & { view: string } => !!c.view && has(c.view)));
 
 	const press = (e: PointerEvent, tab: string) => {
@@ -51,6 +53,7 @@
 		style:top={r(c.rect.y)}
 		style:width={r(c.rect.w)}
 		style:height={r(c.rect.h)}
+		style:--stage-toolbar-aside={r((words[c.view] ?? 0) + rem())}
 		data-stage-box={c.view}
 		data-cell={c.cell}
 		data-testid="on-stage"
@@ -61,7 +64,7 @@
 		{:else}
 			<div class="page-body"><div class="page-col">{@render content(c.view)}</div></div>
 		{/if}
-		<div class="cell-word" data-control-exempt="a stage cell's name: the kit's tab">
+		<div class="cell-word" bind:offsetWidth={words[c.view]} data-control-exempt="a stage cell's name: the kit's tab">
 			<PillTab
 				label={name(c.view)}
 				on

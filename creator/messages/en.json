@@ -1051,6 +1051,8 @@
 		"map_routes": "Routes",
 		"map_add_place": "+ Place",
 		"map_add_layer": "+ Layer",
+		"map_tools": "Tools",
+		"map_views": "View",
 		"map_tool_select": "Select",
 		"map_tool_place": "+ Place",
 		"map_tool_route": "Draw route",

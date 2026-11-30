@@ -1051,6 +1051,8 @@
 		"map_routes": "Wege",
 		"map_add_place": "+ Ort",
 		"map_add_layer": "+ Ebene",
+		"map_tools": "Werkzeuge",
+		"map_views": "Ansicht",
 		"map_tool_select": "Auswahl",
 		"map_tool_place": "+ Ort",
 		"map_tool_route": "Weg zeichnen",
