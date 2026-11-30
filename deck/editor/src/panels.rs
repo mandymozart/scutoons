@@ -36,11 +36,21 @@ pub const BUILD: [Spec; 11] = [
     spec("info", "Info", "info", "What is under the pointer: its name and what it does.", Place::at(BL, 450.0, 0.0)),
     spec("mixer", "Mixer", "sliders", "One strip per track at the level of the tree shown; inside a track its gains.", Place::at(BR, 0.0, 0.0)),
     spec("dop", "Camera tools", "dop-camera", "The scene's camera: its lens, its shots, the moves between them and the trolley track.", Place::at(TL, 340.0, 0.0)),
-    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this view offers.", Place::at(TR, 360.0, 0.0)).inline().essential(),
+    spec(TOOLS, "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this view offers.", TOP_CENTRE).inline().essential(),
     HISTORY,
     LOG,
     SETTINGS_PANEL,
 ];
+
+pub const TOOLS: &str = "tools";
+
+/// Build's Tools until the viewer moves them by the grip: the stage's top centre. The kit's places hang from a corner,
+/// so a `dx` no drag leaves (`release` keeps it ≥ 0) marks it, and each layout centres the pill in that frame's room.
+pub const TOP_CENTRE: Place = Place::at(TL, -1.0, 0.0);
+
+fn centred(p: &Place) -> bool {
+    p.dx < 0.0
+}
 
 /// a Show tab's: authoring and running at once – the rows band is the cue matrix (a row's ▶ fires it, a cell's ▶ launches
 /// it by hand); Next, Stage now and Session are the optional panels of a running show
@@ -353,7 +363,21 @@ impl Panels {
         };
         let cells: Vec<(&str, Rect)> = cells.into_iter().map(|(id, r)| (id, Rect { x: r.x.max(room.x), y: r.y.max(room.y), w: r.w.min(room.w), h: r.h.min(room.h) })).collect();
         self.floats.set_stage(&cells);
-        self.floats.layout(room, fixed, &shown, m);
+        let Some(marker) = self.floats.places().get(TOOLS).copied().filter(centred) else {
+            return self.floats.layout(room, fixed, &shown, m);
+        };
+        // the pill's width is known once laid out: last frame's first, laid out again only when it changed
+        let mut w = self.floats.view(TOOLS).map_or(0.0, |v| v.whole.w);
+        for _ in 0..2 {
+            self.floats.restore(&BTreeMap::from([(TOOLS.to_string(), Place { dx: ((room.w - w) * 0.5).max(0.0), ..marker })]));
+            self.floats.layout(room, fixed, &shown, m);
+            let now = self.floats.view(TOOLS).map_or(w, |v| v.whole.w);
+            if (now - w).abs() < 0.5 {
+                break;
+            }
+            w = now;
+        }
+        self.floats.restore(&BTreeMap::from([(TOOLS.to_string(), marker)]));
     }
 
     /// a panel's ground and chrome; open, the content's place (`hits` = how many places were pressed before it): a
@@ -594,6 +618,60 @@ mod tests {
         assert!(p.floats.press(pill.whole.x + 2.0, pill.whole.y + 2.0));
         p.floats.release();
         assert!(!p.floats.collapsed("tools"), "a click on the wrench opens it");
+    }
+
+    #[test]
+    fn builds_tools_start_at_the_stages_top_centre_until_moved_and_a_kept_place_wins() {
+        let (t, d) = (Tokens::default(), DrawList::new(0.6));
+        let shown = typical("build");
+        let centre = |p: &Panels, size: (f32, f32)| {
+            let (room, v) = (Panels::room(size, 52.0, t.size.gap), p.floats.view(TOOLS).unwrap().whole);
+            (v.x + v.w * 0.5 - (room.x + room.w * 0.5), v.y - room.y)
+        };
+        let mut p = Panels::with_play(&BUILD, &BUILD_PLAY);
+        p.tools = Some((8.0 * t.size.row, t.size.row));
+        for size in [(1920.0, 1080.0), (1600.0, 900.0), (1280.0, 720.0), (1024.0, 640.0)] {
+            p.layout(&d, &t, (size, 52.0), &[], &shown);
+            let (dx, dy) = centre(&p, size);
+            assert!(dx.abs() < 0.5 && dy.abs() < 0.01, "{size:?}: top centre, off by {dx},{dy}");
+        }
+        p.floats.toggle(TOOLS);
+        p.layout(&d, &t, ((1600.0, 900.0), 52.0), &[], &shown);
+        assert!(p.floats.view(TOOLS).unwrap().collapsed && centre(&p, (1600.0, 900.0)).0.abs() < 0.5, "the wrench at the centre");
+        p.floats.toggle(TOOLS);
+        assert!(p.show_mode(Some("scene")));
+        p.layout(&d, &t, ((1600.0, 900.0), 52.0), &[], &shown);
+        assert!(centre(&p, (1600.0, 900.0)).0.abs() < 0.5, "Play's preset starts from Edit's");
+        p.show_mode(None);
+        let mut all = Remembered::new();
+        p.remember("build", &mut all);
+        assert!(centred(&all["build"][TOOLS]), "kept as the default, not as the place it fell on");
+        p.layout(&d, &t, ((1600.0, 900.0), 52.0), &[], &shown);
+        let h = p.floats.view(TOOLS).unwrap().handle;
+        assert!(p.floats.press(h.x + 2.0, h.y + 2.0));
+        p.floats.drag_to(h.x + 2.0 - 300.0, h.y + 302.0);
+        p.floats.release();
+        let moved = p.floats.places()[TOOLS];
+        assert!(!centred(&moved), "moved by the grip: the viewer's place");
+        p.layout(&d, &t, ((1920.0, 1080.0), 52.0), &[], &shown);
+        assert_eq!(p.floats.places()[TOOLS], moved, "a new window size leaves it where it was put");
+        // a cache from before: Edit's Tools moved and folded, Play's elsewhere
+        let edit = Place::at(BL, 120.0, 40.0).folded();
+        let play = Place::at(TR, 200.0, 80.0);
+        let mut old = Remembered::new();
+        old.insert("build".into(), BTreeMap::from([(TOOLS.to_string(), edit)]));
+        old.insert("build.play.asset".into(), BTreeMap::from([(TOOLS.to_string(), play)]));
+        let mut q = Panels::with_play(&BUILD, &BUILD_PLAY);
+        q.recall("build", &old);
+        assert_eq!(q.floats.places()[TOOLS], edit);
+        q.show_mode(Some("asset"));
+        assert_eq!(q.floats.places()[TOOLS], play);
+        q.show_mode(None);
+        assert_eq!(q.floats.places()[TOOLS], edit);
+        assert!(!q.floats.close(TOOLS) && !q.floats.closed(TOOLS), "essential: it only folds");
+        for specs in [&SHOW[..], &MODULE[..]] {
+            assert!(specs.iter().any(|s| s.id == TOOLS && !centred(&s.place)), "the other workspaces keep their places");
+        }
     }
 
     #[test]
