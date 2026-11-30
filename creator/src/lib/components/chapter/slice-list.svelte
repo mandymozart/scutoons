@@ -220,7 +220,7 @@
 <svelte:window onpointerdowncapture={() => (pressedMenuIndex = menu?.index)} />
 
 <!-- the film strip (TEXT-ACROSS-SLICES.md §4.1, D1 = A): thumbnails in rows, a shot per row start -->
-<ol class="slices" bind:this={list} use:sortable={{ onmove: moveSlices }} use:region={'slices'} data-testid="slice-list">
+<ol class="slices" bind:this={list} use:sortable={{ onmove: moveSlices, axis: 'horizontal' }} use:region={'slices'} data-testid="slice-list">
 	{#each slices as slice, index (index)}
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions (delegate context and arrow keys from the row controls) -->
 		<li

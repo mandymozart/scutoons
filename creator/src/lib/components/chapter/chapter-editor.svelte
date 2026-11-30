@@ -919,6 +919,11 @@
 		// svelte-ignore state_referenced_locally
 		sliceClipHandler({ view, target: sliceTarget, toon, chapterNumber, chapter, placementLimit })
 	);
+	// a canvas pick belongs to the 'slice' region: another region going live (slice list, tree) lets it go – a modal
+	// one (the expression builder, a sheet) sits above it and hands live back on unmount
+	$effect(() => {
+		if (liveRegion.current !== SLICE_REGION && !liveRegion.isModal() && view.selection) view.selection = null;
+	});
 	// the slice list, the tree and the VN events: their copy / paste share the chapter, its box ids, labels, the limits
 	$effect(() =>
 		setClipContext({
