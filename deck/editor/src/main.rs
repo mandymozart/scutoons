@@ -72,6 +72,7 @@ mod toon;
 mod wires;
 mod rig_spores;
 mod spore_gesture;
+mod layer_gesture;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -2877,7 +2878,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
-        if self.script_spore_gesture() { return; }
+        if self.script_spore_gesture() || self.script_layer_gesture() { return; }
         self.script_history();
         self.script_colour();
         self.script_library();

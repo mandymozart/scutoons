@@ -1,0 +1,355 @@
+//! A check run's driver for the Scene layer picture pick (`--gesture layer:STEP,ARG`): the tree row, the Inspector's
+//! picture row and pills, the Library's cards and buttons pressed where they were painted, through the window's own
+//! pointer, press and release. Each frame it takes the scene's fingerprint as the autosave of a normal run does, so
+//! ctrl+s sends exactly what was edited and nothing else.
+use crate::scene::Field;
+use crate::{App, Hit};
+use deck_kit::editor::library::Hit as Lib;
+use deck_space::scene_edit::Part;
+
+impl App {
+    pub(crate) fn script_layer_gesture(&mut self) -> bool {
+        let Some((step, arg)) = self.args.gesture.clone() else { return false };
+        let Some(step) = step.strip_prefix("layer:").map(str::to_owned) else { return false };
+        self.look_scene();
+        match step.as_str() {
+            "show" => self.layer_show(&arg),
+            "pick" => self.layer_pick(&arg),
+            "typed" => self.layer_typed(&arg),
+            "clear" => self.layer_clear(),
+            "refuse" => self.layer_refuse(&arg),
+            "switch" => self.layer_switch(&arg),
+            "remove" => self.layer_remove(&arg),
+            "holder" => self.layer_holder(&arg),
+            other => tracing::error!("--gesture layer:{other}: no such step"),
+        }
+        true
+    }
+
+    fn look_scene(&mut self) {
+        if self.play.playing() {
+            return;
+        }
+        if let Some(v) = self.scene.as_mut().filter(|v| v.inside.is_none()) {
+            v.auto.look(crate::autosave::fingerprint(&v.edit.doc), std::time::Instant::now());
+        }
+    }
+
+    fn tap(&mut self, (x, y): (f32, f32)) {
+        self.pointer(x, y);
+        self.press();
+        self.release();
+    }
+
+    fn centre(r: deck_kit::base::draw::Rect) -> (f32, f32) {
+        (r.x + r.w * 0.5, r.y + r.h * 0.5)
+    }
+
+    fn row_at(&self, part: Part) -> Option<(f32, f32)> {
+        let i = self.scene.as_ref()?.rows.iter().position(|p| *p == part)?;
+        self.panel.hits.iter().find(|(_, h)| *h == Hit::Row(i)).map(|(r, _)| Self::centre(*r))
+    }
+
+    fn field_at(&self, f: Field) -> Option<(f32, f32)> {
+        self.panel.hits.iter().find(|(_, h)| *h == Hit::SceneField(f)).map(|(r, _)| Self::centre(*r))
+    }
+
+    fn card_at(&self, address: &str) -> Option<(f32, f32)> {
+        let i = self.library.entries.iter().position(|e| e.address == address)?;
+        self.library.browser.hits.iter().find(|(_, h)| *h == Lib::Card(i)).map(|(r, _)| Self::centre(*r))
+    }
+
+    fn lib_at(&self, hit: Lib) -> Option<(f32, f32)> {
+        self.library.browser.hits.iter().find(|(_, h)| *h == hit).map(|(r, _)| Self::centre(*r))
+    }
+
+    fn picking(&self) -> bool {
+        self.build.full.as_deref() == Some(crate::library::PANEL) && self.library.browser.hits.iter().any(|(_, h)| *h == Lib::Action)
+    }
+
+    fn layers(&self) -> Vec<Option<String>> {
+        self.scene.as_ref().map(|v| v.edit.doc.stage.layers.iter().map(|l| l.image.clone()).collect()).unwrap_or_default()
+    }
+
+    fn scene_id(&self) -> String {
+        self.scene.as_ref().map(|v| v.edit.doc.id.clone()).unwrap_or_default()
+    }
+
+    fn pending(&self) -> bool {
+        self.scene.as_ref().is_some_and(|v| v.auto.now())
+    }
+
+    fn say(&self, what: &str) {
+        eprintln!("layer-check frame {} scene {} {what}: layers {:?}, picking {}, unsaved edit {}", self.frames, self.scene_id(), self.layers(), self.picking(), self.pending());
+    }
+
+    fn press_at(&mut self, what: &str, at: Option<(f32, f32)>) {
+        let at = at.unwrap_or_else(|| panic!("layer-check: {what} is not painted at frame {}", self.frames));
+        eprintln!("layer-check frame {} press {what} at {:.0},{:.0}", self.frames, at.0, at.1);
+        self.tap(at);
+    }
+
+    fn select_layer(&mut self, l: usize) {
+        let at = self.row_at(Part::Layer(l));
+        self.press_at(&format!("tree row layer {}", l + 1), at);
+        assert_eq!(self.scene.as_ref().map(|v| v.sel), Some(Part::Layer(l)), "the layer row selects the layer");
+    }
+
+    fn open_picker(&mut self) {
+        let at = self.field_at(Field::Picture);
+        self.press_at("Inspector picture row", at);
+    }
+
+    fn picker_shown(&self) {
+        assert!(self.picking(), "the Library is the full picture picker");
+        let kinds: Vec<String> = self.library.entries.iter().map(|e| format!("{} ({})", e.address, e.kind.word())).collect();
+        assert!(self.library.entries.iter().all(|e| e.kind == deck_catalog::library::Kind::Image), "the picker lists pictures only: {kinds:?}");
+        eprintln!("layer-check frame {} picker lists {kinds:?}", self.frames);
+    }
+
+    fn save(&mut self) {
+        let edited = self.pending();
+        self.save_now();
+        self.say(&format!("ctrl+s (an edit to send: {edited})"));
+    }
+
+    /// `show,EXPECTED`: layer 2 selected; its picture is EXPECTED (empty: an empty place)
+    fn layer_show(&mut self, expected: &str) {
+        if self.frames == 40 {
+            self.select_layer(1);
+            let want = Some(expected.to_string()).filter(|e| !e.is_empty());
+            assert_eq!(self.layers().get(1).cloned().flatten(), want, "layer 2 as reopened");
+            self.say("reopened");
+        }
+    }
+
+    /// `pick,PATH`: layer 2's picture row opens the picker, PATH's card chosen and used, then ctrl+s
+    fn layer_pick(&mut self, path: &str) {
+        match self.frames {
+            40 => self.select_layer(1),
+            50 => {
+                self.open_picker();
+            }
+            55 => self.picker_shown(),
+            60 => {
+                let at = self.card_at(&format!("image:{path}"));
+                self.press_at("picture card", at);
+                self.say("card chosen");
+            }
+            70 => {
+                let before = self.layers();
+                let at = self.lib_at(Lib::Action);
+                self.press_at("Use picture", at);
+                let after = self.layers();
+                assert_eq!(after.first(), before.first(), "layer 1 untouched");
+                assert_eq!(after.get(1).cloned().flatten().as_deref(), Some(path), "layer 2 takes the picked path");
+                assert!(!self.picking(), "Use closes the picker");
+                self.say("used");
+            }
+            75 => self.save(),
+            _ => {}
+        }
+    }
+
+    /// `typed,TEXT`: Type path on layer 2, TEXT typed over the old path, Enter, then ctrl+s
+    fn layer_typed(&mut self, text: &str) {
+        match self.frames {
+            40 => self.select_layer(1),
+            50 => {
+                let at = self.field_at(Field::Fill);
+                self.press_at("Type path", at);
+                assert!(self.edit.is_some(), "Type path starts typing");
+            }
+            55 => {
+                let f = &mut self.edit.as_mut().expect("typing").field;
+                f.select_all();
+                f.insert(text);
+                self.say("typed");
+            }
+            60 => {
+                self.commit_edit();
+                assert_eq!(self.layers().get(1).cloned().flatten().as_deref(), Some(text), "layer 2 takes the typed path");
+                self.say("entered");
+            }
+            65 => self.save(),
+            _ => {}
+        }
+    }
+
+    /// `clear`: Clear on layer 2, then ctrl+s
+    fn layer_clear(&mut self) {
+        match self.frames {
+            40 => self.select_layer(1),
+            50 => {
+                let at = self.field_at(Field::Empty);
+                self.press_at("Clear", at);
+                assert_eq!(self.layers().get(1).cloned().flatten(), None, "Clear empties layer 2");
+                self.say("cleared");
+            }
+            55 => self.save(),
+            _ => {}
+        }
+    }
+
+    /// `refuse,PATH`: the picker on layer 2, PATH (a card called a picture whose file is not one) used and refused,
+    /// Cancel, then ctrl+s with nothing to send
+    fn layer_refuse(&mut self, path: &str) {
+        match self.frames {
+            40 => self.select_layer(1),
+            50 => self.open_picker(),
+            55 => self.picker_shown(),
+            60 => {
+                let at = self.card_at(&format!("image:{path}"));
+                self.press_at("mislabelled card", at);
+            }
+            70 => {
+                let before = self.layers();
+                let at = self.lib_at(Lib::Action);
+                self.press_at("Use picture", at);
+                assert_eq!(self.layers(), before, "a refused file fills nothing");
+                assert!(self.picking(), "the picker stays open after a refusal");
+                assert!(!self.pending(), "no edit to send after a refusal");
+                self.say("refused");
+            }
+            80 => {
+                let before = self.layers();
+                let at = self.lib_at(Lib::Back);
+                self.press_at("Cancel", at);
+                assert_eq!(self.layers(), before, "Cancel fills nothing");
+                self.say("cancelled");
+            }
+            85 => {
+                assert!(!self.picking(), "Cancel closes the picker");
+                assert!(!self.pending(), "no edit to send after Cancel");
+                self.save();
+            }
+            _ => {}
+        }
+    }
+
+    /// `switch,PATH`: the picker on A's layer 2 with PATH chosen; Scene B taken to the front as its tab press does, then the
+    /// old Use pressed before the next frame's check
+    fn layer_switch(&mut self, path: &str) {
+        match self.frames {
+            40 => self.select_layer(1),
+            50 => self.open_picker(),
+            60 => {
+                let at = self.card_at(&format!("image:{path}"));
+                self.press_at("picture card", at);
+            }
+            70 => {
+                let use_at = self.lib_at(Lib::Action);
+                let b = self.tabs.find("scene:fixture-b").expect("Scene B's tab");
+                self.activate(b);
+                self.follow_cell();
+                assert_eq!(self.scene_id(), "fixture-b", "Scene B in front");
+                let before = self.layers();
+                if let Some(v) = self.scene.as_mut() {
+                    v.sel = Part::Layer(1);
+                }
+                self.press_at("the old Use picture", use_at);
+                assert_eq!(self.layers(), before, "the old pick fills nothing on Scene B");
+                assert!(!self.pending(), "nothing to send for Scene B");
+                self.say("old Use on Scene B");
+            }
+            80 => {
+                assert!(!self.picking(), "the picker is closed");
+                self.save();
+            }
+            _ => {}
+        }
+    }
+
+    /// `remove,PATH`: the picker on layer 2 with PATH chosen; layer 2 removed and a new empty layer added through the
+    /// Inspector's handlers, then the old Use pressed
+    fn layer_remove(&mut self, path: &str) {
+        match self.frames {
+            40 => self.select_layer(1),
+            50 => self.open_picker(),
+            60 => {
+                let at = self.card_at(&format!("image:{path}"));
+                self.press_at("picture card", at);
+            }
+            70 => {
+                let use_at = self.lib_at(Lib::Action);
+                let (x, y) = self.cursor;
+                self.scene_field(Field::Remove, x, y);
+                self.scene_field(Field::AddLayer, x, y);
+                let after = self.layers();
+                assert_eq!(after.len(), 2, "one layer left and one new");
+                assert_eq!(self.scene.as_ref().map(|v| v.sel), Some(Part::Layer(1)), "the replacement sits at the old index");
+                self.press_at("the old Use picture", use_at);
+                assert_eq!(self.layers(), after, "the old pick fills no replacement layer");
+                assert_eq!(after.get(1).cloned().flatten(), None, "the replacement stays empty");
+                self.say("old Use after removal");
+            }
+            80 => assert!(!self.picking(), "the picker is closed"),
+            _ => {}
+        }
+    }
+
+    fn holder_json(&self) -> String {
+        self.scene.as_ref().and_then(|v| v.edit.doc.holders.first()).map(|h| serde_json::to_string(h).unwrap_or_default()).unwrap_or_default()
+    }
+
+    fn takes(&self, address: &str) -> String {
+        match self.library.entries.iter().find(|e| e.address == address) {
+            Some(e) => format!("{:?}", self.library.takes(e)),
+            None => "not listed".into(),
+        }
+    }
+
+    /// a card dragged from the Library onto the first holder's mark on the stage, through press, moves and release
+    fn drag_to_holder(&mut self, address: &str) {
+        let from = self.card_at(address);
+        let to = self.scene.as_ref().and_then(|v| v.marks.iter().find(|(_, m)| *m == crate::scene_stage::Mark::Slot(0))).map(|(r, _)| Self::centre(*r));
+        let (from, to) = (from.unwrap_or_else(|| panic!("{address} card not painted")), to.expect("the holder's mark on the stage"));
+        eprintln!("layer-check frame {} drag {address} from {:.0},{:.0} to the holder at {:.0},{:.0}", self.frames, from.0, from.1, to.0, to.1);
+        self.pointer(from.0, from.1);
+        self.press();
+        for k in 1..=4 {
+            let f = k as f32 / 4.0;
+            self.pointer(from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f);
+        }
+        self.release();
+    }
+
+    /// `holder,ITEM+CHARACTER`: the typed holder's filter and fit read, CHARACTER dropped on it (refused); the picker
+    /// opened and cancelled on layer 2; the filter and fit again, ITEM dropped on it (fills)
+    fn layer_holder(&mut self, arg: &str) {
+        let (item, character) = arg.split_once('+').expect("holder,ITEM+CHARACTER");
+        match self.frames {
+            40 => {
+                let at = self.row_at(Part::Slot(0));
+                self.press_at("tree row holder", at);
+                eprintln!("layer-check frame 40 holder before {} · takes {item}: {} · takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
+            }
+            45 => {
+                let before = self.holder_json();
+                self.drag_to_holder(character);
+                assert_eq!(self.holder_json(), before, "the holder's filter refuses {character}");
+                self.say("character dropped on the holder");
+            }
+            50 => self.select_layer(1),
+            55 => self.open_picker(),
+            60 => self.picker_shown(),
+            65 => {
+                let at = self.lib_at(Lib::Back);
+                self.press_at("Cancel", at);
+            }
+            70 => {
+                assert!(!self.picking(), "Cancel closes the picker");
+                let at = self.row_at(Part::Slot(0));
+                self.press_at("tree row holder", at);
+                eprintln!("layer-check frame 70 holder after {} · takes {item}: {} · takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
+            }
+            75 => {
+                let before = self.holder_json();
+                self.drag_to_holder(item);
+                assert_ne!(self.holder_json(), before, "{item} fills the holder");
+                self.say(&format!("holder after the drop {}", self.holder_json()));
+            }
+            _ => {}
+        }
+    }
+}
