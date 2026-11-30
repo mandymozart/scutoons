@@ -1,4 +1,4 @@
-<title>Stacy's Sand Garden</title>
+<title>Stacy the Ex-Scorpion – Zen Garden</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -70,7 +70,7 @@ th { color: var(--muted); font-weight: 400; letter-spacing: 0.06em; text-transfo
 
 <div class="page">
   <header>
-    <h1>Stacy's Sand Garden <em>a model that learns is the sequencer</em></h1>
+    <h1>Stacy the Ex-Scorpion – Zen Garden <em>a model that learns is the sequencer</em></h1>
     <span class="tag">Draft for #1019 · 2D proof</span>
   </header>
 
@@ -425,7 +425,7 @@ function spawn(w) {
   cx.font = `12px ${MONO}`;
   const rad = Math.max(13, cx.measureText(w.word).width / 2 + 8);
   st.bubbles.push({
-    ...w, x: B.x, y: B.y - S * 1.1, vx: (r() - 0.5) * W * 0.22, vy: -(H * 0.16 + r() * H * 0.08),
+    ...w, x: B.x + Math.sin(st.tilt || 0) * S * 1.1, y: B.y - Math.cos(st.tilt || 0) * S * 1.1, vx: (r() - 0.5) * W * 0.22, vy: -(H * 0.16 + r() * H * 0.08),
     rad, t0: clockNow(), ph: r() * 6.28, state: 'float',
   });
   if (st.bubbles.length > 48) st.bubbles.shift();
@@ -577,6 +577,9 @@ function fork(a, fw, s) {
 
 function drawStacy(now, dt) {
   const s = S, bx = B.x, by = B.y + (reduceMotion ? 0 : Math.sin(now * 2) * s * 0.04);
+  const rot = st.tilt || 0, cr = Math.cos(rot), sr = Math.sin(rot);
+  const R = (x, y) => ({ x: bx + (x - bx) * cr - (y - by) * sr, y: by + (x - bx) * sr + (y - by) * cr });
+  cx.save(); cx.translate(bx, by); cx.rotate(rot); cx.translate(-bx, -by);
   // the two back legs stamp the beat, left and right in turn; every other limb has a job below
   const beatDur = stepDur() * 4, ph = Math.min(1, (now - (st.beatT || 0)) / beatDur);
   for (const side of [-1, 1]) {
@@ -595,7 +598,7 @@ function drawStacy(now, dt) {
   }
   // the tail: around her right side and over her head; the spike is the laser
   const tg = st.tailTarget && st.bubbles.includes(st.tailTarget) ? st.tailTarget : null;
-  const want = tg ? Math.atan2(tg.y - st.tip.y, tg.x - st.tip.x) : -2.2 + (reduceMotion ? 0 : Math.sin(now * 0.8) * 0.25);
+  const want = tg ? Math.atan2(tg.y - st.tip.y, tg.x - st.tip.x) - rot : -2.2 + (reduceMotion ? 0 : Math.sin(now * 0.8) * 0.25);
   st.aim += angDiff(want, st.aim) * Math.min(1, dt * 9);
   const base = { x: bx + s * 0.15, y: by + s * 1.15 };
   const tip = { x: bx + s * 1.9 + Math.cos(st.aim) * s * 0.3, y: by - s * 2.3 + Math.sin(st.aim) * s * 0.3 };
@@ -606,7 +609,7 @@ function drawStacy(now, dt) {
   };
   for (let i = 0; i <= 13; i++) { const p = bez(i / 13); ellipse(p.x, p.y, s * (0.4 - i * 0.017), s * (0.36 - i * 0.015)); }
   const spike = { x: tip.x + Math.cos(st.aim) * s * 0.75, y: tip.y + Math.sin(st.aim) * s * 0.75 };
-  st.tip = spike;
+  st.tip = R(spike.x, spike.y);
   cx.beginPath(); cx.arc(tip.x, tip.y, s * 0.3, 0, 6.29); cx.fillStyle = C.night; cx.fill(); cx.strokeStyle = C.laser; cx.lineWidth = 2; cx.stroke();
   cx.beginPath();
   cx.moveTo(tip.x + Math.cos(st.aim + 1.2) * s * 0.18, tip.y + Math.sin(st.aim + 1.2) * s * 0.18);
@@ -614,10 +617,11 @@ function drawStacy(now, dt) {
   cx.lineTo(tip.x + Math.cos(st.aim - 1.2) * s * 0.18, tip.y + Math.sin(st.aim - 1.2) * s * 0.18);
   cx.fillStyle = C.laser; cx.fill();
   if (tg) { cx.beginPath(); cx.arc(spike.x, spike.y, s * 0.12 + Math.sin(now * 30) * 1.5, 0, 6.29); cx.fillStyle = alpha(C.laser, 0.5); cx.fill(); }
+  cx.restore();
   // three fork arms rake the three letters the model just read (training moves all three)
-  const hip = (side, i) => ({ x: bx + side * s * 0.5, y: by - s * 0.1 + i * s * 0.32 });
+  const hip = (side, i) => R(bx + side * s * 0.5, by - s * 0.1 + i * s * 0.32);
   const rakers = [
-    { key: 'rake2', sh: { x: bx - s * 0.45, y: by - s * 0.75 }, v: st.ctx[2], w: s * 0.12, fw: s * 0.32, rest: { x: bx - s * 2, y: by - s * 2.2 } },
+    { key: 'rake2', sh: R(bx - s * 0.45, by - s * 0.75), v: st.ctx[2], w: s * 0.12, fw: s * 0.32, rest: { x: bx - s * 2, y: by - s * 2.2 } },
     { key: 'rake1', sh: hip(-1, 0), v: st.ctx[1], w: s * 0.08, fw: s * 0.22, rest: { x: bx - s * 3, y: by - s * 1.2 } },
     { key: 'rake0', sh: hip(1, 0), v: st.ctx[0], w: s * 0.08, fw: s * 0.22, rest: { x: bx + s * 3, y: by - s * 1.2 } },
   ];
@@ -645,7 +649,7 @@ function drawStacy(now, dt) {
   // a pincer catches kept words
   const catching = st.bubbles.find((b) => b.state === 'caught');
   const cH = hand('catch', catching ? { x: catching.x, y: catching.y } : { x: bx + s * 1.7, y: by + s * 0.2 }, dt, 10);
-  const wa = reachArm({ x: bx + s * 0.45, y: by - s * 0.75 }, cH, s * 1.4, Math.max(3, s * 0.12));
+  const wa = reachArm(R(bx + s * 0.45, by - s * 0.75), cH, s * 1.4, Math.max(3, s * 0.12));
   const open = catching ? 0.25 : 0.55 + (reduceMotion ? 0 : Math.sin(now * 4) * 0.1);
   for (const sgn of [-1, 1]) {
     const an = wa.a + sgn * open;
@@ -653,18 +657,21 @@ function drawStacy(now, dt) {
   }
   // a leg-arm works the shuttle at the end of the line being woven
   const sway = reduceMotion ? 0 : Math.sin(now * 6) * s * 0.25;
-  const sH = hand('shuttle', { x: st.insert.x + sway, y: st.insert.y + s * 0.35 }, dt, 8);
+  const sH = hand('shuttle', catching ? { x: st.insert.x + sway, y: st.insert.y + s * 0.35 } : { x: bx + s * 1.5, y: by + s * 0.9 + sway * 0.3 }, dt, 8);
   const sa = reachArm(hip(1, 1), sH, s * 1.4, Math.max(2, s * 0.08));
   cx.save(); cx.translate(sa.hx, sa.hy); cx.rotate(sa.a);
   cx.beginPath(); cx.moveTo(-s * 0.3, 0); cx.lineTo(0, -s * 0.1); cx.lineTo(s * 0.3, 0); cx.lineTo(0, s * 0.1); cx.closePath();
   cx.fillStyle = C.night; cx.fill(); cx.strokeStyle = C.thread; cx.lineWidth = 1.5; cx.stroke(); cx.restore();
-  cx.strokeStyle = alpha(C.thread, 0.7); cx.lineWidth = 1; cx.beginPath();
-  cx.moveTo(sa.hx, sa.hy); cx.quadraticCurveTo((sa.hx + st.insert.x) / 2, Math.max(sa.hy, st.insert.y) + 16, st.insert.x, st.insert.y); cx.stroke();
+  if (catching) {
+    cx.strokeStyle = alpha(C.thread, 0.7); cx.lineWidth = 1; cx.beginPath();
+    cx.moveTo(sa.hx, sa.hy); cx.quadraticCurveTo((sa.hx + st.insert.x) / 2, Math.max(sa.hy, st.insert.y) + 16, st.insert.x, st.insert.y); cx.stroke();
+  }
   if (catching) {
     cx.strokeStyle = alpha(C.thread, 0.5); cx.beginPath();
     cx.moveTo(wa.hx, wa.hy); cx.lineTo(sa.hx, sa.hy); cx.stroke();
   }
   // the body on top, so every limb grows out from behind it
+  cx.save(); cx.translate(bx, by); cx.rotate(rot); cx.translate(-bx, -by);
   ellipse(bx, by + s * 0.45, s * 0.72, s * 0.9);
   cx.strokeStyle = alpha(C.ink, 0.5); cx.lineWidth = 1.2;
   for (let i = 1; i <= 3; i++) { cx.beginPath(); cx.ellipse(bx, by + s * (0.45 + 0.4 * (i - 2)), s * 0.62, s * 0.16, 0, 0.15, Math.PI - 0.15); cx.stroke(); }
@@ -673,6 +680,7 @@ function drawStacy(now, dt) {
   for (const [ex, ey, er] of [[-0.14, -0.72, 0.07], [0.14, -0.72, 0.07], [-0.34, -0.6, 0.04], [0.34, -0.6, 0.04]]) { cx.beginPath(); cx.arc(bx + ex * s, by + ey * s, er * s, 0, 6.29); cx.fill(); }
   // the fountain mouth
   cx.beginPath(); cx.arc(bx, by - s * 1.0, s * 0.08, 0, 6.29); cx.fillStyle = C.bubble; cx.fill();
+  cx.restore();
 }
 
 // She rises toward the garden while sorting, sinks toward the weave to place a found word, and goes where the word goes.
@@ -684,8 +692,14 @@ function moveBody(dt) {
   const ty = placing ? B0.y + S * 1.0 : B0.y - S * 0.5;
   const lim = W * 0.28;
   const gx = Math.max(B0.x - lim, Math.min(B0.x + lim, tx));
+  const ox = B.x, oy = B.y;
   B.x += (gx - B.x) * Math.min(1, dt * 2.2);
   B.y += (ty - B.y) * Math.min(1, dt * (placing ? 3 : 1.6));
+  // she leans into the move: sideways speed tilts her, sinking tips her toward the word she places
+  const vx = dt ? (B.x - ox) / dt : 0, vy = dt ? (B.y - oy) / dt : 0;
+  const clamp = (v) => Math.max(-1, Math.min(1, v));
+  const lean = 0.38 * clamp(vx / (S * 5)) + 0.12 * clamp(vy / (S * 4)) * Math.sign(gx - B0.x || 1);
+  st.tilt = (st.tilt || 0) + (lean - (st.tilt || 0)) * Math.min(1, dt * 5);
 }
 
 function stepBubbles(now, dt) {

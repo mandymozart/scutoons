@@ -11,11 +11,11 @@ step is a step of an acid line, and the picture shows the model's inside. The ow
   together, space apart). Solid ring = the letter that came, dashed ring = the model's guess.
 - **Middle, Stacy.** An ex-scorpion with her ten limbs (2 pincers, 8 legs), each with one job, all growing from behind her body:
   left pincer + both front legs rake the three letters the model just read (training moves all three) · left 2nd leg taps the guess
-  (the note it plays) · left 3rd leg the letter that really came · right 2nd leg works the weaving shuttle · right 3rd leg tosses each
+  (the note it plays) · left 3rd leg the letter that really came · right 2nd leg works the weaving shuttle (only while she places a word, tucked in otherwise) · right 3rd leg tosses each
   new word out of the fountain · right pincer catches kept words · the two back legs stamp the beat, left and right in turn ·
   the tail curls over her head and ends in the spike laser. Words spill from her mouth as bubbles (the fountain).
   Her body follows the work: up toward the garden while sorting (and toward the stones she rakes), down to the weave and
-  sideways to where a found word goes while she places it.
+  sideways to where a found word goes while she places it; she leans into each move (tilt from her sideways speed).
 - **The tail decides what dies.** A word that is no word of the lyrics *and* that the model is not sure of (below 60 %) is locked (the
   bubble turns red), the tail aims, fires on the next 8th: beam, burst, the letters fly apart. Early nearly everything burns; later most survives.
 - **Bottom, the weave.** Kept words are caught and woven into readable lines on warp and weft threads.
