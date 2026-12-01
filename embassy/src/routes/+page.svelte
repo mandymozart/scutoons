@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button, Icon } from '@scutoons/ui';
+	import { Button, IconButton, Select } from '@scutoons/ui/editor';
 	import type { CallOutcome, CheckinAnswer, DueItem, MailDraft, PaceReminder, Portion, PortionItem, TeamMember, TeamPaceRow } from '@scutoons/api';
 	import { ApiError, embassy } from '$lib/api.ts';
 	import { getEmbassySession } from '$lib/session.svelte.ts';
@@ -159,24 +159,23 @@
 {/if}
 
 <div class="row owner">
-	<label class="field">
-		<span>{m['today.owner']()}</span>
-		<select bind:value={owner}>
-			<option value="me">{m['today.mine']()}</option>
-			<option value="none">{m['today.unowned']()}</option>
-			<option value="all">{m['today.everyone']()}</option>
-			{#each team as member (member.id)}
-				<option value={member.id}>{member.email}</option>
-			{/each}
-		</select>
-	</label>
+	<label class="field"><span>{m['today.owner']()}</span><Select
+		label={m['today.owner']()}
+		bind:value={owner}
+		options={[
+			{ value: 'me', label: m['today.mine']() },
+			{ value: 'none', label: m['today.unowned']() },
+			{ value: 'all', label: m['today.everyone']() },
+			...team.map((member) => ({ value: member.id, label: member.email }))
+		]}
+	/></label>
 </div>
 
 {#if nameMissing && pace.value && !editing}
 	<div class="card checkin" data-testid="name-missing">
 		<p>{m['name.missing']()}</p>
 		<WriterName bind:value={name} compact />
-		<div><Button size="sm" onclick={saveOwnName}>{m['org.save']()}</Button></div>
+		<div><Button onclick={saveOwnName}>{m['org.save']()}</Button></div>
 	</div>
 {/if}
 
@@ -185,9 +184,9 @@
 		<div class="card checkin" data-testid="pace-checkin">
 			<p>{m['pace.checkin']({ weeks: 4, pace: pace.value.per_week })}</p>
 			<div class="row">
-				<Button variant="secondary" size="sm" onclick={() => checkin('less')}>{m['pace.less']()}</Button>
-				<Button variant="secondary" size="sm" onclick={() => checkin('fine')}>{m['pace.fine']()}</Button>
-				<Button variant="secondary" size="sm" onclick={() => checkin('more')}>{m['pace.more']()}</Button>
+				<Button variant="framed" onclick={() => checkin('less')}>{m['pace.less']()}</Button>
+				<Button variant="framed" onclick={() => checkin('fine')}>{m['pace.fine']()}</Button>
+				<Button variant="framed" onclick={() => checkin('more')}>{m['pace.more']()}</Button>
 			</div>
 		</div>
 	{/if}
@@ -198,13 +197,13 @@
 				<i style:width="{Math.min(100, (portion.week.done / Math.max(1, portion.week.pace)) * 100)}%"></i>
 			</span>
 			<span>{m['pace.done']({ done: portion.week.done, pace: portion.week.pace })}</span>
-			<button type="button" class="sc-round" class:is-active={editing} title={m['pace.label']()} aria-label={m['pace.label']()} aria-pressed={editing} onclick={editPace}><Icon name="sliders" /></button>
+			<IconButton alone icon="sliders" label={m['pace.label']()} pressed={editing} onclick={editPace} />
 		</div>
 		{#if editing}
 			<div class="card edit">
 				<WriterName bind:value={name} compact />
 				<PaceChoice bind:perWeek bind:reminder compact />
-				<div><Button size="sm" onclick={savePace}>{m['org.save']()}</Button></div>
+				<div><Button onclick={savePace}>{m['org.save']()}</Button></div>
 			</div>
 		{/if}
 	{/if}
@@ -285,8 +284,8 @@
 	.owner {
 		margin: var(--space-1) 0;
 	}
-	.owner .field {
-		min-width: 14rem;
+	.owner :global(.kit-select) {
+		min-width: min(14rem, 100%);
 	}
 	.checkin,
 	.edit {
@@ -310,12 +309,16 @@
 		flex: 1;
 		min-width: 6rem;
 		height: 0.5rem;
-		border: var(--border-width-hairline) solid var(--ink);
+		border: var(--editor-edge) solid var(--tool-line);
+		border-radius: 50vw;
+		background: var(--tool-control);
+		overflow: hidden;
 	}
 	.meter i {
 		position: absolute;
 		inset: 0 auto 0 0;
-		background: var(--ink);
+		border-radius: inherit;
+		background: var(--tool-selected);
 	}
 	.team {
 		overflow-x: auto;
@@ -328,7 +331,7 @@
 	.team :is(th, td) {
 		text-align: left;
 		padding: var(--space-025) var(--space-05);
-		border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+		border-bottom: var(--editor-edge) solid var(--tool-line);
 		white-space: nowrap;
 	}
 	.team th {
@@ -353,6 +356,6 @@
 		list-style: none;
 	}
 	.drafts a {
-		color: var(--ink);
+		color: var(--tool-text);
 	}
 </style>

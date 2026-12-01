@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { Button } from '@scutoons/ui';
+	import { Button, Toggle } from '@scutoons/ui/editor';
 	import { TRACKS, type OrgInput, type Track } from '@scutoons/api';
 	import { ApiError, embassy } from '$lib/api.ts';
 	import { getToaster } from '$lib/toasts.ts';
@@ -40,18 +40,20 @@
 <fieldset class="tracks">
 	<legend class="muted caption">{m['org.tracks']()}</legend>
 	{#each TRACKS as track (track)}
-		<label class="check">
-			<input type="checkbox" value={track} bind:group={tracks} />
-			{label('track', track)}
-		</label>
+		<Toggle
+			label={label('track', track)}
+			shown
+			on={tracks.includes(track)}
+			onchange={(on) => (tracks = on ? [...tracks, track] : tracks.filter((t) => t !== track))}
+		/>
 	{/each}
 </fieldset>
 
 {#if duplicate}
 	<div class="error-box row dup">
 		<span>{m['org.duplicate']()}</span>
-		<Button size="sm" href={`/orgs/${duplicate.id}`}>{m['org.open_existing']()}</Button>
-		<Button size="sm" variant="secondary" disabled={working} onclick={() => duplicate && create(duplicate.input, true)}>{m['org.create_anyway']()}</Button>
+		<Button variant="framed" onclick={() => duplicate && goto(`/orgs/${duplicate.id}`)}>{m['org.open_existing']()}</Button>
+		<Button variant="framed" disabled={working} onclick={() => duplicate && create(duplicate.input, true)}>{m['org.create_anyway']()}</Button>
 	</div>
 {/if}
 {#if error}
