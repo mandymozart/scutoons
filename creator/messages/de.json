@@ -1,6 +1,7 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"creator": {
+		"sold_out": "Ausverkauft",
 		"cast_leave": "Aus dieser Staffel nehmen",
 		"tree_fold": "Zuklappen",
 		"tree_unfold": "Aufklappen",

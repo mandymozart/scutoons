@@ -10,6 +10,7 @@
 	import { ModelThumb } from '@scutoons/media';
 	import { library, useOpenDetails } from '$lib/editor/library.svelte.ts';
 	import { filePath } from '$lib/editor/library-list.ts';
+	import { sold } from '$lib/editor/library-sold.svelte.ts';
 	import { thumbs, urlToStill } from '$lib/shell/thumbs.svelte.ts';
 	import { FILE_ICONS, iconOf } from '$lib/shell/address.ts';
 	import { m } from '$lib/paraglide/messages.js';
@@ -40,6 +41,7 @@
 	const icon = $derived(entry.kind ? (FILE_ICONS[entry.kind] ?? 'file') : (TYPE_ICONS[entry.type ?? ''] ?? iconOf(entry.address)));
 	const what = $derived(entry.type ? m[`library.type_${entry.type}`]() : m[`library.file_${entry.kind ?? 'file'}`]());
 	const family = $derived(path ? library.familyAt(entry.address) : undefined);
+	const soldAs = $derived(row && entry.type === 'item' ? sold.mark(entry.address) : null);
 	/** a model whose still is not stored yet: rendered here, sent up once */
 	const renders = $derived(entry.kind === 'model' && !entry.picture && !!path);
 
@@ -114,6 +116,7 @@
 	<span class="text">
 		<span class="name">{entry.name}</span>
 		<span class="what" class:fresh>{fresh ? m['library.just_uploaded']() : what}</span>
+		{#if soldAs}<span class="sold" class:out={soldAs === 'sold-out'} data-testid="library-sold">{soldAs === 'sold-out' ? m['creator.sold_out']() : soldAs.price}</span>{/if}
 	</span>
 	{#if onmenu}
 		<IconButton
@@ -233,6 +236,21 @@
 	}
 	.row .name {
 		flex: 1 1 auto;
+	}
+	.text:has(> .sold) .what {
+		flex: none;
+	}
+	.sold {
+		flex: none;
+		color: var(--tool-text);
+		font-size: var(--editor-label);
+		white-space: nowrap;
+	}
+	.sold.out {
+		color: var(--tool-muted);
+	}
+	.row.selected .sold {
+		color: var(--tool-bright);
 	}
 	.tile.row :global(.more) {
 		position: static;
