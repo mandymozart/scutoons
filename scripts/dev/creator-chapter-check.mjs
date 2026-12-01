@@ -1211,6 +1211,23 @@ try {
 	await click(tid('event-line-0'));
 	check(await until(`!!${q('event-whole-0')}`, 3000), 'VN: a slice event has its trigger (whole slice / area)');
 	}
+	await send('Page.navigate', { url: `${CREATOR}/${TOON}/chapter/${CHAPTER}?group=${encodeURIComponent(baselineGroupKey)}&slice=${SLICE + 1}` });
+	await until(`!!${q('tab-layers')}`, 30000);
+	await click(tid('tab-layers'));
+	await click(tid(`dialog-${added}`));
+	await until(`!!document.querySelector('[data-testid="dialog-inspector"] textarea')`, 3000);
+	await js(`(() => { const field = document.querySelector('[data-testid="dialog-inspector"] textarea'); field.focus(); field.select(); })()`);
+	await send('Input.insertText', { text: '{coins ==}' });
+	await click(tid('problems-toggle'));
+	await until(`!!${q('log-panel')}`, 5000);
+	await js(`${q('log-scope-item')}?.click(); ${q('log-show-problems')}?.click(); true`);
+	const jumpProblem = `[...document.querySelectorAll('[data-testid="log-problem"]')].find((line) => line.textContent.includes('coins'))?.querySelector('button.body')`;
+	check(await until(`!!(${jumpProblem})`, 5000), 'log jump: the text box has an expression problem');
+	await js(`${q('chapter-tree')}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); true`);
+	check(await until(`!!document.querySelector('[data-sc-region="tree"][data-live]') && !${q(`box-dialog-${added}`)}?.classList.contains('selected')`, 3000), 'log jump: Tree is live and the canvas pick is released');
+	await js(`(${jumpProblem})?.click(); true`);
+	await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+	check(await js(`${q(`box-dialog-${added}`)}?.classList.contains('selected') && !!${q('dialog-inspector')}`), 'log jump: with Tree live, the problem selects its text box and keeps the Inspector');
 	check(errors.length === 0, 'no page errors', errors.join(' | '));
 } catch (e) {
 	if (e?.done) check(errors.length === 0, 'no page errors', errors.join(' | '));
