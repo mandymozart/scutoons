@@ -1344,6 +1344,8 @@ impl Space {
         if !self.dop.director.active() {
             return false;
         }
+        // the director takes the camera from the free view as a shot's glide does
+        self.camera.hand_off();
         let mut now = dop::View::of(&self.camera);
         // a phone holds the camera: a move starts from the phone's view
         if let Some((eye, rot)) = self.held.as_ref().and_then(|f| f.view()).filter(|_| !self.held_moved) {

@@ -296,13 +296,13 @@ impl Orbit {
     pub fn look_through(&mut self, shot: Shot) {
         if self.through.is_none() && !self.returning {
             self.free_fov = if self.fov_back { self.free_fov } else { self.fov_y };
-            self.free_view = Some(self.as_shot(self.free_fov));
+            // orthographic by hand comes back with the free view (Blender's), as high as it is now
+            let ortho = self.ortho_hand.then(|| 2.0 * self.want * (self.free_fov * 0.5).tan());
+            self.free_view = Some(Shot { ortho, ..self.as_shot(self.free_fov) });
         }
         (self.returning, self.fov_back) = (false, false);
-        // the free view's orthographic blend hands its lens to the glide, which takes it from there
-        if self.through.is_none() && self.flat > 0.0 {
-            (self.fov_y, self.distance, self.ortho) = self.lens();
-            (self.flat, self.ortho_hand, self.ortho_auto, self.axis_view, self.far_back) = (0.0, false, false, None, false);
+        if self.through.is_none() {
+            self.hand_off();
         }
         self.glide_from = Shot { target: self.target, yaw: self.yaw, pitch: self.pitch, distance: self.distance, fov_y: self.fov_y, ortho: self.ortho };
         self.glide_t = 0.0;
@@ -488,6 +488,17 @@ impl Orbit {
         self.idle = 0.0;
     }
 
+    /// The free view hands the camera over (to a shot's glide, to the director's moves): its orthographic blend becomes
+    /// the camera's own lens (`fov_y`, `distance`, `ortho`), which they take from there; its orthographic and axis view
+    /// states and a running flight end. Nothing moves.
+    pub fn hand_off(&mut self) {
+        if self.flat > 0.0 {
+            (self.fov_y, self.distance, self.ortho) = self.lens();
+            self.want = self.distance;
+        }
+        (self.flat, self.ortho_hand, self.ortho_auto, self.axis_view, self.far_back, self.flight) = (0.0, false, false, None, false, None);
+    }
+
     /// an orbit leaves the axis view, and the orthographic view that came with it
     fn leave_axis(&mut self) {
         (self.axis_view, self.ortho_auto) = (None, false);
@@ -604,6 +615,11 @@ impl Orbit {
         self.target = if t.distance(self.goal) < 1e-5 { self.goal } else { t };
         if self.returning && self.arrived() {
             (self.through, self.returning) = (None, false);
+            // back orthographic by hand: the free view's own orthographic state again, the same height
+            if let Some(h) = self.ortho.take() {
+                self.distance = h / (2.0 * (self.fov_y * 0.5).tan());
+                (self.want, self.flat, self.ortho_hand) = (self.distance, 1.0, true);
+            }
         }
         self.idle += dt;
         if !self.auto {
@@ -969,6 +985,34 @@ mod tests {
         assert!(!c.orthographic());
         run(&mut c, 30);
         assert!((c.yaw - 0.6).abs() < 1e-5 && (c.pitch - 0.3).abs() < 1e-5);
+    }
+
+    #[test]
+    fn orthographic_by_hand_comes_back_after_a_shot() {
+        let mut c = Orbit::new(Vec3::ZERO, 0.4, 0.2, 5.0);
+        c.free = true;
+        c.toggle_ortho();
+        for _ in 0..30 {
+            c.step(1.0 / 60.0);
+        }
+        let (h, ortho) = picture(&c);
+        assert!(ortho);
+        let shot = Shot { target: Vec3::new(1.0, 0.5, 0.0), yaw: -0.4, pitch: 0.3, distance: 2.5, fov_y: 40f32.to_radians(), ortho: None };
+        c.look_through(shot);
+        assert!(!c.ortho_hand && c.axis_view.is_none(), "the glide has the lens now, from where the free view was");
+        for _ in 0..90 {
+            c.step(1.0 / 60.0);
+        }
+        assert!(c.arrived() && !picture(&c).1, "perspective through the shot");
+        c.go_free();
+        for _ in 0..90 {
+            c.step(1.0 / 60.0);
+        }
+        assert!(c.through.is_none() && c.ortho_hand && c.ortho.is_none(), "free again, orthographic by hand: {c:?}");
+        let (back, ortho) = picture(&c);
+        assert!(ortho && (back - h).abs() < 1e-3 * h, "as high as it was: {back} vs {h}");
+        c.drag(20.0, 0.0);
+        assert!(c.orthographic(), "still the hand's");
     }
 
     #[test]
