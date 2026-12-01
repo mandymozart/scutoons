@@ -23,6 +23,72 @@ pub const FOCUS_EASE_S: f32 = 0.2;
 pub const PORTRAIT_FOV_MAX: f32 = 75.0 * std::f32::consts::PI / 180.0;
 /// the narrowest lens a perspective ↔ orthographic blend passes through (rad), far back from its aim
 pub const BLEND_FOV: f32 = 0.5 * std::f32::consts::PI / 180.0;
+/// the free view blends between perspective and orthographic in this long (s), on its own clock (osct's)
+pub const ORTHO_BLEND_S: f32 = 0.25;
+
+/// The six views along the world's axes (Blender's numpad views, osct's gizmo) in the deck's frame: y up, the front on
+/// +z (where the default view looks from), the right on +x. Blender and osct are z up with the front on −y; mapped so the
+/// gizmo's balls and the numpad agree: +z Front (numpad 1), +x Right (3), +y Top (7), the minus sides Back, Left and
+/// Bottom (Ctrl). Top looks down with x to the right and the back up the screen; Bottom looks up with the front up the
+/// screen – Blender's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AxisView {
+    Front,
+    Back,
+    Right,
+    Left,
+    Top,
+    Bottom,
+}
+
+impl AxisView {
+    /// the view from the plus or the minus side of world axis `axis` (0 x, 1 y, 2 z)
+    pub fn of_axis(axis: usize, plus: bool) -> AxisView {
+        match (axis, plus) {
+            (0, true) => AxisView::Right,
+            (0, false) => AxisView::Left,
+            (1, true) => AxisView::Top,
+            (1, false) => AxisView::Bottom,
+            (_, true) => AxisView::Front,
+            (_, false) => AxisView::Back,
+        }
+    }
+
+    pub fn opposite(self) -> AxisView {
+        match self {
+            AxisView::Front => AxisView::Back,
+            AxisView::Back => AxisView::Front,
+            AxisView::Right => AxisView::Left,
+            AxisView::Left => AxisView::Right,
+            AxisView::Top => AxisView::Bottom,
+            AxisView::Bottom => AxisView::Top,
+        }
+    }
+
+    /// the orbit's yaw and pitch that look from this side (just short of the poles for top and bottom)
+    pub fn angles(self) -> (f32, f32) {
+        use std::f32::consts::{FRAC_PI_2, PI};
+        match self {
+            AxisView::Right => (FRAC_PI_2, 0.0),
+            AxisView::Left => (-FRAC_PI_2, 0.0),
+            AxisView::Top => (0.0, POLE),
+            AxisView::Bottom => (0.0, -POLE),
+            AxisView::Front => (0.0, 0.0),
+            AxisView::Back => (PI, 0.0),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            AxisView::Front => "front",
+            AxisView::Back => "back",
+            AxisView::Right => "right",
+            AxisView::Left => "left",
+            AxisView::Top => "top",
+            AxisView::Bottom => "bottom",
+        }
+    }
+}
 
 /// The free view's field of view on a screen of `aspect` (w / h): `FOV_Y` on a landscape one; upright, it widens with the
 /// height (at most `PORTRAIT_FOV_MAX`). A shot's own lens is not widened (Space `fit_screen`).
@@ -128,6 +194,14 @@ pub struct Orbit {
     /// mid perspective ↔ orthographic blend: far back with a long lens; a hand leaving it brings the eye in as the lens
     /// opens, the view's height held
     pub far_back: bool,
+    /// the free view orthographic by hand (numpad 5): it stays through an orbit
+    pub ortho_hand: bool,
+    /// orthographic because the view snapped to an axis: the first orbit leaves the axis view and this with it
+    pub ortho_auto: bool,
+    /// the axis view the free view snapped to; none once orbited away
+    pub axis_view: Option<AxisView>,
+    /// how far the free view's orthographic blend has come: 0 perspective … 1 orthographic
+    flat: f32,
     /// a hand moved the view since the last `take_touched` (a playing move stops)
     touched: bool,
     home: (f32, f32, f32),
@@ -177,6 +251,10 @@ impl Orbit {
             through: None,
             ortho: None,
             far_back: false,
+            ortho_hand: false,
+            ortho_auto: false,
+            axis_view: None,
+            flat: 0.0,
             touched: false,
             home: (yaw, pitch, distance),
             free_fov: FOV_Y,
@@ -201,6 +279,11 @@ impl Orbit {
             self.free_view = Some(self.as_shot(self.free_fov));
         }
         (self.returning, self.fov_back) = (false, false);
+        // the free view's orthographic blend hands its lens to the glide, which takes it from there
+        if self.through.is_none() && self.flat > 0.0 {
+            (self.fov_y, self.distance, self.ortho) = self.lens();
+            (self.flat, self.ortho_hand, self.ortho_auto, self.axis_view, self.far_back) = (0.0, false, false, None, false);
+        }
         self.glide_from = Shot { target: self.target, yaw: self.yaw, pitch: self.pitch, distance: self.distance, fov_y: self.fov_y, ortho: self.ortho };
         self.glide_t = 0.0;
         self.max_distance = self.max_distance.max(shot.distance);
@@ -285,7 +368,48 @@ impl Orbit {
     pub fn base_eye(&self) -> Vec3 {
         let (sy, cy) = self.yaw.sin_cos();
         let (sp, cp) = self.pitch.sin_cos();
-        self.target + self.distance * Vec3::new(cp * sy, sp, cp * cy)
+        self.target + self.lens().1 * Vec3::new(cp * sy, sp, cp * cy)
+    }
+
+    /// The lens the picture is taken with: the field of view, the eye's distance from the aim and an orthographic view's
+    /// height – the camera's own, or the free view's orthographic blend over it: a dolly zoom (`projection_blend`, a
+    /// smoothstep) that holds the plane at the aim, then the true orthographic projection, distance · tan(fov / 2) half
+    /// high. Zooming in orthographic changes the distance and so the height.
+    pub fn lens(&self) -> (f32, f32, Option<f32>) {
+        if self.flat <= 0.0 || self.ortho.is_some() || self.through.is_some() {
+            return (self.fov_y, self.distance, self.ortho);
+        }
+        let height = 2.0 * self.distance * (self.fov_y * 0.5).tan();
+        if self.flat >= 1.0 {
+            return (self.fov_y, self.distance, Some(height));
+        }
+        let k = self.flat * self.flat * (3.0 - 2.0 * self.flat);
+        projection_blend((self.fov_y, None, self.distance), (self.fov_y, Some(height), self.distance), k).map_or((self.fov_y, self.distance, None), |(fov, d)| (fov, d, None))
+    }
+
+    /// whether the view is (or is on its way to) orthographic
+    pub fn orthographic(&self) -> bool {
+        self.ortho.is_some() || self.ortho_hand || self.ortho_auto
+    }
+
+    /// Numpad 5: orthographic by hand, or perspective again, blended either way. A view a hand took from an orthographic
+    /// shot goes perspective the same way.
+    pub fn toggle_ortho(&mut self) {
+        if self.through.is_some() {
+            self.leave();
+        }
+        if let Some(h) = self.ortho.filter(|_| self.through.is_none()) {
+            self.distance = (h / (2.0 * (self.fov_y * 0.5).tan())).clamp(self.min_distance, self.max_distance.max(self.distance));
+            (self.want, self.ortho, self.flat, self.ortho_hand, self.ortho_auto) = (self.distance, None, 1.0, false, false);
+            return;
+        }
+        (self.ortho_hand, self.ortho_auto) = if self.orthographic() { (false, false) } else { (true, false) };
+        self.idle = 0.0;
+    }
+
+    /// an orbit leaves the axis view, and the orthographic view that came with it
+    fn leave_axis(&mut self) {
+        (self.axis_view, self.ortho_auto) = (None, false);
     }
 
     /// what the picture aims at
@@ -298,15 +422,15 @@ impl Orbit {
     }
 
     pub fn proj(&self, aspect: f32) -> Mat4 {
+        let (fov_y, distance, ortho) = self.over.map_or_else(|| self.lens(), |o| (o.fov_y, self.distance, o.ortho));
         // far back mid-blend the near plane moves out with the eye, so the depth keeps its precision
-        let near = (self.distance * 0.005).max(0.05);
-        let (fov_y, ortho) = self.over.map_or((self.fov_y, self.ortho), |o| (o.fov_y, o.ortho));
+        let near = (distance * 0.005).max(0.05);
         match ortho {
             Some(h) => {
                 let (hh, hw) = (h * 0.5, h * 0.5 * aspect.max(1e-3));
-                Mat4::orthographic_rh(-hw, hw, -hh, hh, 0.05, 200.0 + self.distance)
+                Mat4::orthographic_rh(-hw, hw, -hh, hh, 0.05, 200.0 + distance)
             }
-            None => Mat4::perspective_rh(fov_y, aspect.max(1e-3), near, 200.0 + self.distance),
+            None => Mat4::perspective_rh(fov_y, aspect.max(1e-3), near, 200.0 + distance),
         }
     }
 
@@ -378,6 +502,11 @@ impl Orbit {
                 self.want = self.distance;
             }
         }
+        if self.through.is_none() {
+            let goal = if self.ortho_hand || self.ortho_auto { 1.0 } else { 0.0 };
+            let by = dt.max(0.0) / ORTHO_BLEND_S;
+            self.flat = if goal > self.flat { (self.flat + by).min(goal) } else { (self.flat - by).max(goal) };
+        }
         // in the log of the distance, so a step in is as smooth close up as far out
         let k = 1.0 - (-dt.max(0.0) / ZOOM_EASE_S).exp();
         let d = (self.distance.ln() + (self.want.ln() - self.distance.ln()) * k).exp();
@@ -400,6 +529,7 @@ impl Orbit {
     /// a drag by (dx, dy) pixels: right turns the camera to the left around the target, up looks from above
     pub fn drag(&mut self, dx: f32, dy: f32) {
         self.leave();
+        self.leave_axis();
         self.yaw = wrap_angle(self.yaw - dx * 0.006);
         let (lo, hi) = if self.free { (-POLE, POLE) } else { (PITCH_MIN, PITCH_MAX) };
         self.pitch = (self.pitch + dy * 0.006).clamp(lo, hi);
@@ -425,16 +555,10 @@ impl Orbit {
         self.idle = 0.0;
     }
 
-    /// look along a world axis (0 x, 1 y, 2 z) from its plus side, or from its minus side
+    /// look along a world axis (0 x, 1 y, 2 z) from its plus side, or from its minus side, at once
     pub fn view_along(&mut self, axis: usize, plus: bool) {
         self.leave();
-        use std::f32::consts::{FRAC_PI_2, PI};
-        let s = if plus { 1.0 } else { -1.0 };
-        (self.yaw, self.pitch) = match axis {
-            0 => (s * FRAC_PI_2, 0.0),
-            1 => (0.0, s * POLE),
-            _ => (if plus { 0.0 } else { PI }, 0.0),
-        };
+        (self.yaw, self.pitch) = AxisView::of_axis(axis, plus).angles();
         self.idle = 0.0;
     }
 
@@ -457,12 +581,14 @@ impl Orbit {
     /// turn by `rad` (the arrow keys)
     pub fn turn(&mut self, rad: f32) {
         self.leave();
+        self.leave_axis();
         self.yaw = wrap_angle(self.yaw + rad);
         self.idle = 0.0;
     }
 
     pub fn reset(&mut self) {
         self.leave();
+        self.leave_axis();
         (self.yaw, self.pitch, self.distance) = self.home;
         self.want = self.distance;
         self.idle = 0.0;
@@ -621,6 +747,51 @@ mod tests {
             let (e, a, f) = worst_step(&frames);
             assert!(e < 0.4 && a < 0.4 && f < 0.05, "back {back}: {e} m, {a} rad, {f} rad");
         }
+    }
+
+    /// the picture's view height at the aim and whether it is orthographic, from the projection itself
+    fn picture(c: &Orbit) -> (f32, bool) {
+        let p = c.proj(1.6);
+        let ortho = p.w_axis.w == 1.0;
+        let dist = c.eye().distance(c.aim());
+        (if ortho { 2.0 / p.y_axis.y } else { 2.0 * dist / p.y_axis.y }, ortho)
+    }
+
+    #[test]
+    fn numpad_five_blends_to_orthographic_holds_it_through_an_orbit_and_back() {
+        let mut c = Orbit::new(Vec3::ZERO, 0.4, 0.2, 5.0);
+        c.free = true;
+        let (h0, ortho) = picture(&c);
+        assert!(!ortho && !c.orthographic());
+        c.toggle_ortho();
+        assert!(c.orthographic(), "the flag at once");
+        let mut frames = Vec::new();
+        for _ in 0..30 {
+            c.step(1.0 / 60.0);
+            frames.push(picture(&c));
+        }
+        // a dolly zoom: perspective on the way, the eye far back, the plane at the aim the same size throughout
+        let (mid, mid_ortho) = frames[7];
+        assert!(!mid_ortho && (mid - h0).abs() < 1e-3 * h0, "mid-blend: {mid} vs {h0}");
+        assert!((c.eye().distance(c.aim()) - 5.0).abs() < 1e-3, "back at its distance once there");
+        let (h, ortho) = *frames.last().unwrap();
+        assert!(ortho && (h - h0).abs() < 1e-3 * h0, "true orthographic, as high as the plane was: {h} vs {h0}");
+        assert!(frames.iter().position(|f| f.1).unwrap() <= 16, "within 250 ms: {frames:?}");
+        // an orbit keeps it (by hand); a zoom changes the distance and so the height
+        c.drag(80.0, 20.0);
+        c.step(1.0 / 60.0);
+        assert!(c.orthographic() && picture(&c).1, "held through an orbit");
+        c.zoom(2.0);
+        for _ in 0..60 {
+            c.step(1.0 / 60.0);
+        }
+        assert!(picture(&c).1 && picture(&c).0 < h0 * 0.8, "zoomed in: {}", picture(&c).0);
+        c.toggle_ortho();
+        assert!(!c.orthographic());
+        for _ in 0..20 {
+            c.step(1.0 / 60.0);
+        }
+        assert!(!picture(&c).1 && (c.lens().0 - c.fov_y).abs() < 1e-6, "perspective again");
     }
 
     #[test]
