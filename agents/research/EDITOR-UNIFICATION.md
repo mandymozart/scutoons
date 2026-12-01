@@ -46,6 +46,9 @@ What runs against this epic right now: lap 3's PLAN-2 Stage G (#1052–#1057) fo
 6. **The slice editor is the same strip with another target.** Reading order instead of time; it adds lettering and the page. It needs the text engine (#775) – it comes after the storyboard, not with it.
 7. **Generation looks and works the same everywhere.** One slot (lap 3 L3), one spore canvas, a spore's result as its face, takes to pick from – in a shot's slot, a character's model slot, a scene. No generate panel beside the canvas.
 
+## Pictures (round 1, 2026-12-01)
+`redesign/unification/draft.html` (`?s=U1`, `U2` · `&theme=day`), PNGs in `redesign/unification/shots/`. **U1** the Storyboard workspace in the deck editor: the blocking stage, the Shots filmstrip, the Inspector with the slot and the states, the timeline with its two layers. **U2** the timeline taken full: the keyframe layer as curves, the modes and the tools, a take reduced – with the question what the keyframe layer holds first. Figures, keys, values and curves are made up; the shots and their lengths are sb-25's.
+
 ## Stages (proposal – no tickets before the plan)
 | Stage | What | Needs first |
 |---|---|---|
@@ -58,7 +61,7 @@ What runs against this epic right now: lap 3's PLAN-2 Stage G (#1052–#1057) fo
 
 ## Open – the owner's
 1. **Answered 2026-12-01: "Yes, stop Stage G".** #1052–#1057 are on hold and not built; #1028 stays as reviewed. What of S1 (the strip, the lenses, the states as layers) carries over into the deck editor is the plan's.
-2. **When:** 2026-11-29 *"cleanly finish [the redesign] before starting anything else"* and the Scenes epic #1016 waits behind #626 too. Does this epic wait the same way, or does it replace the rest of lap 3's story part?
+2. **Answered 2026-12-01: "Yes, draw it now. the redesign is kind of broken because of the dogma change"** – this epic does not wait behind #626. Open in its place: which of lap 3's remaining tickets still hold under the one-editor dogma.
 3. **Answered 2026-12-01: "Yes, that reading"** – scenes + a show's rows + the core's clock.
 4. **How the section is stored:** on today's storyboard document first (a view change), or the model change of STORY-TO-FINISHED.md (one section, one address) in the same epic?
 5. **The curve's reach in round 1:** camera only, or rig poses and parameters from the start?
