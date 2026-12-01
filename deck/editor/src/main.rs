@@ -3529,7 +3529,11 @@ impl App {
             ui.keep_cards(&[]);
         }
         // Build's panels and what each asks for this frame; the view gizmo is a place no panel covers
-        let gizmo = Rect { x: wf * 0.5 - 40.0, y: bar_bottom + 16.0, w: 80.0, h: 80.0 };
+        let mut gizmo = Rect { x: wf * 0.5 - 40.0, y: bar_bottom + 16.0, w: 80.0, h: 80.0 };
+        // under the Tools pill when it lies over the gizmo's place (last frame's rect)
+        if let Some(pill) = self.build.floats.view(panels::TOOLS).map(|v| v.whole).filter(|p| p.x < gizmo.x + gizmo.w && gizmo.x < p.x + p.w && p.y + p.h > gizmo.y) {
+            gizmo.y = pill.y + pill.h + t.size.gap;
+        }
         let panning = match self.panel.drag {
             Some(Drag::Balance(i, _, _, v)) => Some((i, v)),
             _ => None,

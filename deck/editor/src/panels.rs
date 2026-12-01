@@ -35,7 +35,7 @@ pub const BUILD: [Spec; 11] = [
     spec("audio", "Audio", "activity", "The sound card, its inputs and outputs, the map and the test tones.", Place::at(BL, 740.0, 0.0).folded()),
     spec("info", "Info", "info", "What is under the pointer: its name and what it does.", Place::at(BL, 450.0, 0.0)),
     spec("mixer", "Mixer", "sliders", "One strip per track at the level of the tree shown; inside a track its gains.", Place::at(BR, 0.0, 0.0)),
-    spec("dop", "Camera tools", "dop-camera", "The scene's camera: its lens, its shots, the moves between them and the trolley track.", Place::at(TL, 340.0, 0.0)),
+    spec("dop", "Camera tools", "dop-camera", "The scene's camera: its lens, its shots, the moves between them and the trolley track.", UNDER_GIZMO),
     spec(TOOLS, "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this view offers.", TOP_CENTRE).inline().essential(),
     HISTORY,
     LOG,
@@ -43,10 +43,15 @@ pub const BUILD: [Spec; 11] = [
 ];
 
 pub const TOOLS: &str = "tools";
+pub const DOP: &str = "dop";
 
 /// Build's Tools until the viewer moves them by the grip: the stage's top centre. The kit's places hang from a corner,
 /// so a `dx` no drag leaves (`release` keeps it ≥ 0) marks it, and each layout centres the pill in that frame's room.
 pub const TOP_CENTRE: Place = Place::at(TL, -1.0, 0.0);
+
+/// Build's Camera tools until the viewer moves them: the stage's top centre under the places nothing may cover (the view
+/// gizmo), a gap below. Marked like `TOP_CENTRE`; the layout resolves it each frame.
+pub const UNDER_GIZMO: Place = Place::at(TL, -1.0, 0.0);
 
 fn centred(p: &Place) -> bool {
     p.dx < 0.0
@@ -169,6 +174,8 @@ pub struct Panels {
     /// the views on the stage and the one full screen (the editor's session holds them per workspace)
     pub stage: StageState,
     pub full: Option<String>,
+    /// the places nothing may cover, as the last layout had them
+    pub fixed: Vec<Rect>,
     /// this frame's panels as drawn: each one's range of the draw list
     drawn: RefCell<Vec<(&'static str, usize, usize)>>,
 }
@@ -178,7 +185,7 @@ pub const SETTINGS: &str = "settings";
 
 impl Panels {
     pub fn new(specs: &[Spec]) -> Panels {
-        Panels { floats: Floats::new(specs), measured: HashMap::from([(crate::library::PANEL, LIBRARY_START)]), known: Vec::new(), grew: false, settings: None, tools: None, play: &[], playing: None, plays: BTreeMap::new(), stage: StageState::default(), full: None, drawn: RefCell::new(Vec::new()) }
+        Panels { floats: Floats::new(specs), measured: HashMap::from([(crate::library::PANEL, LIBRARY_START)]), known: Vec::new(), grew: false, settings: None, tools: None, play: &[], playing: None, plays: BTreeMap::new(), stage: StageState::default(), full: None, fixed: Vec::new(), drawn: RefCell::new(Vec::new()) }
     }
 
     /// a workspace that plays: Play shows its tab kind's own preset, remembered per tab kind
@@ -338,6 +345,7 @@ impl Panels {
     /// height it drew last frame); places nothing may cover
     pub fn layout(&mut self, d: &DrawList, t: &Tokens, (size, top): ((f32, f32), f32), fixed: &[Rect], shown: &[(&'static str, f32, Option<f32>)]) {
         let m = Metrics::of(t, d);
+        self.fixed = fixed.to_vec();
         self.floats.measure_names(|name| d.sans_width(t.size.font, name));
         let extra = self.settings.map(|(w, h)| (SETTINGS, w, Some(h))).into_iter().chain(self.tools.map(|(w, h)| ("tools", w, Some(h)))).chain([(crate::log::PANEL, crate::log::WIDTH, None), (HISTORY.id, crate::history_panel::WIDTH, None)]);
         let shown: Vec<(&'static str, f32, Option<f32>)> = shown.iter().copied().chain(extra).collect();
@@ -363,21 +371,26 @@ impl Panels {
         };
         let cells: Vec<(&str, Rect)> = cells.into_iter().map(|(id, r)| (id, Rect { x: r.x.max(room.x), y: r.y.max(room.y), w: r.w.min(room.w), h: r.h.min(room.h) })).collect();
         self.floats.set_stage(&cells);
-        let Some(marker) = self.floats.places().get(TOOLS).copied().filter(centred) else {
+        let markers: Vec<(&str, Place)> = [TOOLS, DOP].into_iter().filter_map(|id| Some((id, self.floats.places().get(id).copied().filter(centred)?))).collect();
+        if markers.is_empty() {
             return self.floats.layout(room, fixed, &shown, m);
-        };
-        // the pill's width is known once laid out: last frame's first, laid out again only when it changed
-        let mut w = self.floats.view(TOOLS).map_or(0.0, |v| v.whole.w);
+        }
+        // a marker's place is resolved from the width laid out last frame, laid out again only when one changed; the
+        // Camera tools hang a gap below the lowest place nothing may cover
+        let below = fixed.iter().map(|r| r.y + r.h).fold(room.y, f32::max) + m.gap - room.y;
+        let mut widths: Vec<f32> = markers.iter().map(|(id, _)| self.floats.view(id).map_or(0.0, |v| v.whole.w)).collect();
         for _ in 0..2 {
-            self.floats.restore(&BTreeMap::from([(TOOLS.to_string(), Place { dx: ((room.w - w) * 0.5).max(0.0), ..marker })]));
+            let resolved: BTreeMap<String, Place> = markers.iter().zip(&widths).map(|((id, marker), w)| (id.to_string(), Place { dx: ((room.w - w) * 0.5).max(0.0), dy: if *id == DOP { below } else { marker.dy }, ..*marker })).collect();
+            self.floats.restore(&resolved);
             self.floats.layout(room, fixed, &shown, m);
-            let now = self.floats.view(TOOLS).map_or(w, |v| v.whole.w);
-            if (now - w).abs() < 0.5 {
+            let now: Vec<f32> = markers.iter().zip(&widths).map(|((id, _), w)| self.floats.view(id).map_or(*w, |v| v.whole.w)).collect();
+            let same = now.iter().zip(&widths).all(|(a, b)| (a - b).abs() < 0.5);
+            widths = now;
+            if same {
                 break;
             }
-            w = now;
         }
-        self.floats.restore(&BTreeMap::from([(TOOLS.to_string(), marker)]));
+        self.floats.restore(&markers.iter().map(|(id, marker)| (id.to_string(), *marker)).collect());
     }
 
     /// a panel's ground and chrome; open, the content's place (`hits` = how many places were pressed before it): a
@@ -672,6 +685,36 @@ mod tests {
         for specs in [&SHOW[..], &MODULE[..]] {
             assert!(specs.iter().any(|s| s.id == TOOLS && !centred(&s.place)), "the other workspaces keep their places");
         }
+    }
+
+    #[test]
+    fn builds_camera_tools_start_centred_under_the_gizmo_until_moved_and_a_kept_place_wins() {
+        let (t, d) = (Tokens::default(), DrawList::new(0.6));
+        let mut shown = typical("build");
+        shown.push((DOP, crate::dop::WIDTH, Some(3.0 * t.size.row)));
+        let gap = t.size.gap;
+        let mut p = Panels::with_play(&BUILD, &BUILD_PLAY);
+        p.tools = Some((8.0 * t.size.row, t.size.row));
+        for size in [(1100.0, 720.0), (1320.0, 800.0), (1920.0, 1080.0)] {
+            let gizmo = Rect { x: size.0 * 0.5 - 40.0, y: 52.0 + 16.0, w: 80.0, h: 80.0 };
+            p.layout(&d, &t, (size, 52.0), &[gizmo], &shown);
+            let (tools, dop) = (p.floats.view(TOOLS).unwrap().whole, p.floats.view(DOP).unwrap().whole);
+            assert!((dop.x + dop.w * 0.5 - size.0 * 0.5).abs() < 0.5, "{size:?}: centred");
+            assert!((dop.y - (gizmo.y + gizmo.h + gap)).abs() < 0.01, "{size:?}: a gap under the gizmo, at {}", dop.y);
+            let apart = |a: Rect, b: Rect| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+            assert!(apart(dop, gizmo) && apart(dop, tools), "{size:?}: clear of the gizmo and the Tools");
+        }
+        let mut all = Remembered::new();
+        p.remember("build", &mut all);
+        assert!(centred(&all["build"][DOP]), "kept as the default, not as the place it fell on");
+        let saved = Place::at(BL, 120.0, 40.0);
+        let mut old = Remembered::new();
+        old.insert("build".into(), BTreeMap::from([(DOP.to_string(), saved)]));
+        let mut q = Panels::with_play(&BUILD, &BUILD_PLAY);
+        q.recall("build", &old);
+        q.tools = p.tools;
+        q.layout(&d, &t, ((1320.0, 800.0), 52.0), &[Rect { x: 620.0, y: 68.0, w: 80.0, h: 80.0 }], &shown);
+        assert_eq!(q.floats.places()[DOP], saved, "a saved place is used as it is");
     }
 
     #[test]
