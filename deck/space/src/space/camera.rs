@@ -25,6 +25,8 @@ pub const PORTRAIT_FOV_MAX: f32 = 75.0 * std::f32::consts::PI / 180.0;
 pub const BLEND_FOV: f32 = 0.5 * std::f32::consts::PI / 180.0;
 /// the free view blends between perspective and orthographic in this long (s), on its own clock (osct's)
 pub const ORTHO_BLEND_S: f32 = 0.25;
+/// a snap to an axis view, a focus and Home fly there in this long (s), eased out (osct's; a shot's glide is `GLIDE_S`)
+pub const FLIGHT_S: f32 = 0.35;
 
 /// The six views along the world's axes (Blender's numpad views, osct's gizmo) in the deck's frame: y up, the front on
 /// +z (where the default view looks from), the right on +x. Blender and osct are z up with the front on −y; mapped so the
@@ -202,6 +204,8 @@ pub struct Orbit {
     pub axis_view: Option<AxisView>,
     /// how far the free view's orthographic blend has come: 0 perspective … 1 orthographic
     flat: f32,
+    /// the free view flying to a view (a snap, a focus, Home)
+    flight: Option<Flight>,
     /// a hand moved the view since the last `take_touched` (a playing move stops)
     touched: bool,
     home: (f32, f32, f32),
@@ -233,6 +237,21 @@ pub struct Over {
 /// how long a glide into a shot, or back to the free view, takes (s): eased in and out
 pub const GLIDE_S: f32 = 1.0;
 
+/// a free view's flight: where it started, where it goes (the aim, the angles, the distance), how long it has run (s)
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Flight {
+    from: Shot,
+    to: Shot,
+    t: f32,
+}
+
+/// The view `u` of the way from `a` to `b`: the aim along a straight line, the yaw the shorter way round, the pitch evenly
+/// (it stays short of the poles, so that is its shorter way), the distance evenly in scale. (aim, yaw, pitch, distance)
+fn between(a: &Shot, b: &Shot, u: f32) -> (Vec3, f32, f32, f32) {
+    let ln = |d: f32| d.max(1e-4).ln();
+    (a.target.lerp(b.target, u), wrap_angle(a.yaw + wrap_pi(b.yaw - a.yaw) * u), a.pitch + (b.pitch - a.pitch) * u, (ln(a.distance) + (ln(b.distance) - ln(a.distance)) * u).exp())
+}
+
 impl Orbit {
     pub fn new(target: Vec3, yaw: f32, pitch: f32, distance: f32) -> Orbit {
         Orbit {
@@ -255,6 +274,7 @@ impl Orbit {
             ortho_auto: false,
             axis_view: None,
             flat: 0.0,
+            flight: None,
             touched: false,
             home: (yaw, pitch, distance),
             free_fov: FOV_Y,
@@ -286,6 +306,7 @@ impl Orbit {
         }
         self.glide_from = Shot { target: self.target, yaw: self.yaw, pitch: self.pitch, distance: self.distance, fov_y: self.fov_y, ortho: self.ortho };
         self.glide_t = 0.0;
+        self.flight = None;
         self.max_distance = self.max_distance.max(shot.distance);
         self.through = Some(shot);
         self.goal = shot.target;
@@ -317,6 +338,7 @@ impl Orbit {
     /// a hand takes the view where it is: no jump; the field of view glides back to the free one
     pub fn leave(&mut self) {
         self.touched = true;
+        self.flight = None;
         self.returning = false;
         if self.through.take().is_some() || self.far_back {
             self.fov_back = self.ortho.is_none();
@@ -387,14 +409,71 @@ impl Orbit {
         projection_blend((self.fov_y, None, self.distance), (self.fov_y, Some(height), self.distance), k).map_or((self.fov_y, self.distance, None), |(fov, d)| (fov, d, None))
     }
 
+    /// Fly to aim at `target` from `yaw` / `pitch`, `distance` away: eased out over `FLIGHT_S`. A hand stops it where it
+    /// is (`leave`).
+    pub fn fly_to(&mut self, target: Vec3, yaw: f32, pitch: f32, distance: f32) {
+        let from = Shot { target: self.target, yaw: self.yaw, pitch: self.pitch, distance: self.distance, fov_y: self.fov_y, ortho: None };
+        let to = Shot { target, yaw: wrap_angle(yaw), pitch, distance: distance.clamp(self.min_distance, self.max_distance), ..from };
+        self.flight = Some(Flight { from, to, t: 0.0 });
+        self.idle = 0.0;
+    }
+
+    /// whether a flight runs
+    pub fn flying(&self) -> bool {
+        self.flight.is_some()
+    }
+
+    /// a running flight ends where it goes (a new snap, the orthographic switch)
+    pub fn land(&mut self) {
+        if let Some(f) = self.flight.take() {
+            let to = f.to;
+            (self.target, self.goal, self.yaw, self.pitch, self.distance, self.want) = (to.target, to.target, to.yaw, to.pitch, to.distance, to.distance);
+        }
+    }
+
+    /// a running flight stops where it is (a press on the stage)
+    pub fn stop_flight(&mut self) {
+        self.flight = None;
+    }
+
+    /// Snap to an axis view (a gizmo ball, the numpad): a flight there, orthographic with it unless it is so by hand. A
+    /// running flight lands first.
+    pub fn snap(&mut self, view: AxisView) {
+        self.land();
+        self.leave();
+        let (yaw, pitch) = view.angles();
+        self.axis_view = Some(view);
+        self.ortho_auto = !self.ortho_hand;
+        self.fly_to(self.goal, yaw, pitch, self.want);
+    }
+
+    /// the view a click on `view`'s gizmo ball snaps to: the opposite when the view already looks from there (Blender's)
+    pub fn clicked_view(&self, view: AxisView) -> AxisView {
+        if self.axis_view == Some(view) {
+            view.opposite()
+        } else {
+            view
+        }
+    }
+
+    /// fly back to the start view (numpad 0), leaving an axis view
+    pub fn fly_home(&mut self) {
+        self.land();
+        self.leave();
+        self.leave_axis();
+        let (yaw, pitch, distance) = self.home;
+        self.fly_to(self.goal, yaw, pitch, distance);
+    }
+
     /// whether the view is (or is on its way to) orthographic
     pub fn orthographic(&self) -> bool {
         self.ortho.is_some() || self.ortho_hand || self.ortho_auto
     }
 
-    /// Numpad 5: orthographic by hand, or perspective again, blended either way. A view a hand took from an orthographic
-    /// shot goes perspective the same way.
+    /// Numpad 5: orthographic by hand, or perspective again, blended either way; a running flight lands first. A view a
+    /// hand took from an orthographic shot goes perspective the same way.
     pub fn toggle_ortho(&mut self) {
+        self.land();
         if self.through.is_some() {
             self.leave();
         }
@@ -471,12 +550,9 @@ impl Orbit {
             let u = x * x * x * (x * (x * 6.0 - 15.0) + 10.0);
             let f = self.glide_from;
             let to = s.distance.clamp(self.min_distance, self.max_distance);
-            self.target = f.target.lerp(s.target, u);
+            (self.target, self.yaw, self.pitch, self.distance) = between(&f, &Shot { distance: to, ..s }, u);
             self.goal = self.target;
-            self.yaw = wrap_angle(f.yaw + wrap_pi(s.yaw - f.yaw) * u);
-            self.pitch = f.pitch + (s.pitch - f.pitch) * u;
             self.fov_y = f.fov_y + (s.fov_y - f.fov_y) * u;
-            self.distance = (f.distance.max(1e-4).ln() + (to.ln() - f.distance.max(1e-4).ln()) * u).exp();
             self.ortho = match (f.ortho, s.ortho) {
                 (Some(a), Some(b)) => Some((a.ln() + (b.ln() - a.ln()) * u).exp()),
                 _ => s.ortho.filter(|_| f.ortho.is_some()),
@@ -490,6 +566,15 @@ impl Orbit {
                 (self.target, self.goal, self.yaw, self.pitch, self.fov_y, self.distance, self.ortho) = (s.target, s.target, s.yaw, s.pitch, s.fov_y, to, s.ortho);
             }
             self.want = self.distance;
+        } else if let Some(f) = self.flight.as_mut() {
+            // eased out: it leaves at speed and settles
+            f.t += dt.max(0.0);
+            let k = (f.t / FLIGHT_S).min(1.0);
+            let (target, yaw, pitch, distance) = between(&f.from, &f.to, 1.0 - (1.0 - k).powi(3));
+            (self.target, self.goal, self.yaw, self.pitch, self.distance, self.want) = (target, target, yaw, pitch, distance, distance);
+            if k >= 1.0 {
+                self.land();
+            }
         } else if self.fov_back {
             let far = self.far_back.then(|| 2.0 * self.distance * (self.fov_y * 0.5).tan());
             let k = 1.0 - (-dt.max(0.0) / FOCUS_EASE_S).exp();
@@ -792,6 +877,95 @@ mod tests {
             c.step(1.0 / 60.0);
         }
         assert!(!picture(&c).1 && (c.lens().0 - c.fov_y).abs() < 1e-6, "perspective again");
+    }
+
+    #[test]
+    fn a_flight_moves_the_distance_in_scale_the_yaw_the_short_way_and_eases_out() {
+        let from = Shot { target: Vec3::ZERO, yaw: 350f32.to_radians(), pitch: 0.2, distance: 2.0, fov_y: FOV_Y, ortho: None };
+        let to = Shot { target: Vec3::new(2.0, 0.0, 0.0), yaw: 10f32.to_radians(), pitch: -0.4, distance: 8.0, ..from };
+        let (aim, yaw, pitch, d) = between(&from, &to, 0.5);
+        assert!((d - 4.0).abs() < 1e-4, "geometric: half way from 2 to 8 m is 4 m, not 5: {d}");
+        assert!(wrap_pi(yaw).abs() < 1e-4, "through 0°, not 180°: {}", yaw.to_degrees());
+        assert!((pitch + 0.1).abs() < 1e-5 && aim.distance(Vec3::new(1.0, 0.0, 0.0)) < 1e-5, "the pitch and the aim evenly");
+        let mut c = Orbit::new(Vec3::ZERO, from.yaw, 0.2, 2.0);
+        (c.free, c.max_distance) = (true, 20.0);
+        c.fly_to(to.target, to.yaw, to.pitch, to.distance);
+        let mut frames = vec![c];
+        while c.flying() {
+            c.step(1.0 / 60.0);
+            frames.push(c);
+            assert!(frames.len() < 60, "it lands");
+        }
+        assert!((21..=23).contains(&frames.len()), "350 ms at 60 frames a second: {} frames", frames.len() - 1);
+        assert!((c.distance - 8.0).abs() < 1e-5 && c.target == to.target && (c.yaw - to.yaw).abs() < 1e-5 && c.pitch == to.pitch, "landed: {c:?}");
+        assert!(frames.iter().all(|f| wrap_pi(f.yaw).abs() <= 10.5f32.to_radians()), "the short way round");
+        // eased out: it leaves fast and settles
+        let steps: Vec<f32> = frames.windows(2).map(|w| (w[1].distance / w[0].distance).ln()).collect();
+        assert!(steps[0] > 5.0 * steps[steps.len() - 1] && steps.windows(2).all(|w| w[1] <= w[0] + 1e-6), "{steps:?}");
+    }
+
+    #[test]
+    fn a_snap_flies_into_orthographic_the_same_ball_again_is_the_opposite_and_an_orbit_leaves_it() {
+        let run = |c: &mut Orbit, n: usize| {
+            for _ in 0..n {
+                c.step(1.0 / 60.0);
+            }
+        };
+        let mut c = Orbit::new(Vec3::ZERO, 0.6, 0.3, 4.0);
+        c.free = true;
+        c.snap(c.clicked_view(AxisView::Top));
+        assert!(c.flying() && c.orthographic() && c.axis_view == Some(AxisView::Top), "the flag at once");
+        run(&mut c, 8);
+        assert!(c.flying() && c.orthographic(), "mid-flight");
+        run(&mut c, 20);
+        assert!(!c.flying() && picture(&c).1, "it ends orthographic");
+        assert!(c.eye().normalize().distance(Vec3::Y) < 0.02, "from the top: {:?}", c.eye());
+        let [x, _, z] = c.axes();
+        assert!(x.0 > 0.99 && z.1 > 0.99, "x to the right, the back (−z) up the screen: {x:?} {z:?}");
+        // the same ball again: the opposite view
+        let v = c.clicked_view(AxisView::Top);
+        assert_eq!(v, AxisView::Bottom);
+        c.snap(v);
+        run(&mut c, 30);
+        assert!(c.eye().normalize().distance(-Vec3::Y) < 0.02 && picture(&c).1);
+        // a new snap lands the running flight first
+        c.snap(AxisView::Front);
+        run(&mut c, 2);
+        c.snap(AxisView::Right);
+        assert!(c.pitch.abs() < 1e-6 && c.yaw.abs() < 1e-6, "landed at the front before it leaves for the right");
+        run(&mut c, 30);
+        assert!(c.eye().normalize().distance(Vec3::X) < 0.02);
+        // an orbit leaves the axis view and the orthographic view that came with it
+        c.drag(30.0, 0.0);
+        assert!(!c.orthographic() && c.axis_view.is_none());
+        run(&mut c, 20);
+        assert!(!picture(&c).1, "perspective again");
+        // orthographic by hand: a snap keeps it the hand's, an orbit keeps it
+        c.toggle_ortho();
+        c.snap(AxisView::Front);
+        assert!(c.ortho_hand && !c.ortho_auto);
+        run(&mut c, 30);
+        c.drag(30.0, 10.0);
+        run(&mut c, 5);
+        assert!(c.orthographic() && picture(&c).1, "held through an orbit");
+        // a press mid-flight stops it where it is; a drag does too
+        c.snap(AxisView::Left);
+        run(&mut c, 4);
+        let here = c;
+        c.stop_flight();
+        run(&mut c, 10);
+        assert!(!c.flying() && c.yaw == here.yaw && c.pitch == here.pitch && (c.distance - here.distance).abs() < 1e-5, "stopped where it was");
+        c.snap(AxisView::Back);
+        run(&mut c, 4);
+        c.drag(0.0, 0.0);
+        assert!(!c.flying());
+        // home flies back to the start view and leaves the axis view
+        c.toggle_ortho();
+        c.snap(AxisView::Top);
+        c.fly_home();
+        assert!(!c.orthographic());
+        run(&mut c, 30);
+        assert!((c.yaw - 0.6).abs() < 1e-5 && (c.pitch - 0.3).abs() < 1e-5);
     }
 
     #[test]
