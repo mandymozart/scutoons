@@ -145,40 +145,41 @@ const uRun = (y, items) => { let x = MX; return items.map(([w, html]) => { const
 const uSl = (n) => (x, y, w) => uChip({ st: 'made' }, 0, x, y, w, 52, { face: uMadeFace, name: 's' + n });
 const uRow = (name) => (x, y, w) => uChip({}, 0, x, y, w, 52, { face: uSceneFace, name });
 
-add('U', 'U3', 'Schema: story, section, scene, shot, slice, show – and what a pick lays on the timeline', 'the code today: Chapter.groups → slices (a slice points at its shot) · the storyboard\'s scenes (a place, a light) → groups → shots · a show\'s rows fire a scene and pick a camera shot · your words of 2026-12-01: "scenes are a child of our new stories, but also will be children of shows … section in this context would mean scene somehow"',
-  ['a story (today: the chapter and its storyboard) holds sections in order; a section is what the script calls a scene and the chapter calls a group',
-   'a section holds shots; a made shot\'s picture is cut into one or more slices for the webtoon – stacked in a vertical group, side by side in a horizontal one; every slice points at its shot (as built)',
-   'the scene is the deck\'s 3D scene: its tree, its cameras, its camera shots. Proposal: a section uses a scene, and a shot is one of that scene\'s camera shots for a span of time',
-   'a show holds rows; a row fires a scene and picks a camera shot (as built). So the scene has two parents that point at it – the story\'s section and the show\'s row',
-   'one rule for the timeline: what is picked is laid in its order on the clock – a section, several shots, a group of slices, a show'],
+add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays on the timeline', 'the code today: Chapter.groups → slices (a slice points at its shot) · the storyboard\'s scenes (a place, a light) → groups → shots · a show\'s rows fire a scene and pick a camera shot · your words: "scenes are a child of our new stories, but also will be children of shows" · "a shot can consists of multiple slices" · on the card of the first drawing, 2026-12-02: "It is a scene"',
+  ['a story holds scenes in reading order (today two documents: the chapter and its storyboard)',
+   'decided 2026-12-02: a story\'s section is a scene – one thing with two parents, the story and the show; it is drawn once, in the middle. In the webtoon it is the group: several camera angles of one scene, grouped (as built). The word "section" is not needed in this picture',
+   'the scene holds its shots; a made shot\'s picture is cut into one or more slices – stacked in a vertical group, side by side in a horizontal one (the direction is the group\'s, as built)',
+   'a show holds rows; a row fires a scene and picks one of its shots (as built for camera shots)',
+   'one rule for the timeline: what is picked is laid in its order on the clock – a scene, several shots, a group of slices, a show'],
   () => uFrame(`
   <div class="abs label" style="left:30px;top:22px">What holds what</div>
-  ${uNote(1200, 22, 370, 'a schema, not a screen · solid = holds · dashed = points at', { right: true })}
-  ${uBox(30, 52, 530, 50, 'Story', 'Cat Pope · Chapter 3 <span class="muted">– today two documents: the chapter and its storyboard</span>', { c: 'var(--sig-picture)' })}
-  ${uBox(30, 150, 120, 50, 'Section 23', 'Der Brief', { muted: true })}${uBox(160, 150, 120, 50, 'Section 24', 'Die Fahrt', { muted: true })}
-  ${uBox(290, 150, 270, 50, 'Section 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· script: scene · chapter: group</span>', 'Winterliches Bergdorf', { pick: true })}
-  ${''/**/}
-  ${uSecs.map((s, k) => uChip(s, k, 44 + k * 102, 250, 96, 58, { pick: k === 1 })).join('')}
-  ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 44, 356 + i * 20, 96, 18, { face: uMadeFace, name: 'slice ' + (i + 1) })).join('')}
-  ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 350 + i * 50, 356, 48, 44, { face: uMadeFace, name: 's' + (i + 4) })).join('')}
-  ${uNote(150, 358, 190, 'vertical: one shot, its picture cut into slices, stacked')}
-  ${uNote(508, 358, 130, 'horizontal: one wide picture cut side by side; the direction is the group\'s (built)')}
-  ${uBox(650, 150, 360, 268, 'Scene <span style="opacity:.6;text-transform:none;letter-spacing:0">· the deck\'s 3D scene</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', body: `<div style="display:flex;gap:1rem;margin-top:.5rem"><div style="flex:1"><div class="label">Camera shots</div>${uTree([['wide', 'var(--sig-control)'], ['high angle', 'var(--sig-control)'], ['close · PLF', 'var(--sig-control)'], ['take t1', 'var(--sig-audio)']])}<div class="muted" style="font-size:var(--editor-label);line-height:1.4;margin-top:.5rem">the DOP's shots, moves and takes – built</div></div><div style="flex:1"><div class="label">Scene tree</div>${uTree([['Place'], ['PLF'], ['villager'], ['Lights · key low sun'], ['shot camera'], ['hand camera']])}</div></div>` })}
-  ${uBox(650, 430, 360, 44, 'Scene', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
-  ${uBox(1100, 52, 470, 50, 'Show', 'Feilchen live <span class="muted">– rows on the show clock</span>', { c: 'var(--sig-clock)' })}
-  ${uBox(1100, 150, 470, 44, 'Row 1 · bar 1', 'scene Winterliches Bergdorf · shot wide')}
-  ${uBox(1100, 204, 470, 44, 'Row 2 · bar 9', 'scene Winterliches Bergdorf · shot close · PLF')}
-  ${uBox(1100, 258, 470, 44, 'Row 3 · bar 17', 'scene Hinter der Wegkreuzung · shot wide')}
-  ${uArrows([['M90 102 V148'], ['M220 102 V148'], ['M425 102 V148'], ['M425 200 V248'], ['M92 308 V354'], ['M398 308 V354'],
-    ['M1335 102 V148'], ['M560 175 H648', 1], ['M194 308 C194 350, 606 350, 606 290 S 626 240, 648 240', 1],
-    ['M1100 172 H1012', 1], ['M1100 226 H1012', 1], ['M1100 280 C1060 280, 1050 452, 1012 452', 1]])}
-  ${uNote(598, 156, 20, '<b style="color:var(--tool-text)">a</b>')}${uNote(614, 296, 20, '<b style="color:var(--tool-text)">b</b>')}${uNote(1050, 152, 20, '<b style="color:var(--tool-text)">c</b>')}
-  ${uNote(30, 424, 600, '<b style="color:var(--tool-text)">a</b> &nbsp;a section uses a scene – it is blocked in it <span style="color:var(--tool-warn)">(proposal)</span><br><b style="color:var(--tool-text)">b</b> &nbsp;a shot is one camera shot of that scene, for a span of time <span style="color:var(--tool-warn)">(proposal)</span><br><b style="color:var(--tool-text)">c</b> &nbsp;a row fires a scene and picks a camera shot (built)')}
+  ${uNote(1200, 22, 370, 'a schema, not a screen · an arrow = holds, in its own order', { right: true })}
+  ${uBox(30, 166, 330, 50, 'Story', 'Cat Pope · Chapter 3', { c: 'var(--sig-picture)' })}
+  ${uNote(30, 226, 330, 'holds scenes in reading order: 24 · 25 · 26<br>today two documents – the chapter (groups → slices) and its storyboard (scenes → groups → shots)')}
+  ${uBox(430, 112, 630, 40, 'Scene 24', 'Die Fahrt', { c: 'var(--sig-scene)', muted: true })}
+  ${uBox(430, 166, 630, 262, 'Scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· one thing, two parents · in the webtoon: a group</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
+  ${uBox(430, 442, 630, 40, 'Scene 26', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
+  <div class="abs label" style="left:446px;top:214px">Shots</div>
+  ${uSecs.map((s, k) => uChip(s, k, 446 + k * 98, 234, 92, 56, { pick: k === 1 })).join('')}
+  <div class="abs label" style="left:446px;top:300px">Slices</div>
+  ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 446, 320 + i * 20, 92, 18, { face: uMadeFace, name: 's' + (i + 1) })).join('')}
+  ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 740 + i * 31, 320, 30, 44, { face: uMadeFace, name: 's' + (i + 4) })).join('')}
+  ${uNote(546, 322, 180, 'vertical: one shot, its picture cut into slices, stacked')}
+  ${uNote(740, 370, 190, 'horizontal: one wide picture cut side by side')}
+  <div class="abs" style="left:948px;top:214px;width:100px"><div class="label">Scene tree</div>${uTree([['Place'], ['PLF'], ['villager'], ['Lights'], ['shot camera'], ['hand camera']])}</div>
+  ${uBox(1130, 52, 440, 50, 'Show', 'Feilchen live <span class="muted">– rows on the show clock</span>', { c: 'var(--sig-clock)' })}
+  ${uBox(1130, 166, 440, 44, 'Row 1 · bar 1', 'scene 25 · shot 25-1')}
+  ${uBox(1130, 220, 440, 44, 'Row 2 · bar 9', 'scene 25 · shot 25-4')}
+  ${uBox(1130, 274, 440, 44, 'Row 3 · bar 17', 'scene 26 · its first shot')}
+  ${uNote(1130, 328, 440, 'a row fires a scene and picks one of its shots – built for the DOP\'s camera shots')}
+  ${uArrows([['M360 191 H428'], ['M360 185 C395 185, 395 132, 428 132'], ['M360 197 C395 197, 395 462, 428 462'],
+    ['M1350 102 V164'], ['M1130 188 H1062'], ['M1130 242 H1062'], ['M1130 296 C1095 296, 1100 462, 1062 462']])}
+  <div class="abs" style="left:30px;top:400px;width:360px;font-size:var(--editor-small);line-height:1.45"><span class="kc" style="margin-bottom:.4rem">Decided 2026-12-02</span><br>A story's section is a scene. The story and the show both hold the same scene; its shots and slices live in it.</div>
   <span class="abs" style="left:30px;right:30px;top:496px;height:1px;background:var(--tool-line)"></span>
   <div class="abs label" style="left:30px;top:510px">What you pick → what the timeline shows</div>
-  ${uCase(540, 'A', 'a section', 'all its shots, back to back, each in its state', uSecs.map((s, k) => uChip(s, k, MX + s.a * MK, 542, (s.b - s.a) * MK - 3, 52)).join(''), 'seconds')}
+  ${uCase(540, 'A', 'a scene', 'all its shots, back to back, each in its state', uSecs.map((s, k) => uChip(s, k, MX + s.a * MK, 542, (s.b - s.a) * MK - 3, 52)).join(''), 'seconds')}
   ${uCase(636, 'B', 'several shots', '25-2 and 25-4: only those, in their order, the gap closed', uRun(636, [[(uSecs[1].b - uSecs[1].a) * MK, (x, y, w) => uChip(uSecs[1], 1, x, y, w, 52)], [(uSecs[3].b - uSecs[3].a) * MK, (x, y, w) => uChip(uSecs[3], 3, x, y, w, 52)]]), 'seconds')}
   ${uCase(732, 'C', 'a group of slices', 'the slices by their shot: a shot\'s slices share its length (proposal) – a slice without a shot gets a reading time (open)', uRun(732, [...[1, 2, 3].map(n => [(uSecs[0].b - uSecs[0].a) * MK / 3, uSl(n)]), ...[4, 5, 6].map(n => [(uSecs[3].b - uSecs[3].a) * MK / 3, uSl(n)])]), 'seconds')}
-  ${uCase(828, 'D', 'a show', 'its rows on the show clock; each row a scene and a camera shot', uRun(828, [[176, uRow('row 1 · Bergdorf · wide')], [176, uRow('row 2 · Bergdorf · close')], [240, uRow('row 3 · Wegkreuzung · wide')]]), 'bars · beats')}
-  ${mk(1, 6, 130)}${mk(2, 6, 232)}${mk(3, 976, 150)}${mk(4, 1056, 48)}${mk(5, 6, 500)}
-  ${qcard(1120, 520, 'what a section is to a scene', ['a section uses a scene: the story\'s part points at a 3D scene, as a show\'s row does; its shots are that scene\'s camera shots laid on time. A story can come back to a place, a show can fire the same scene (recommended)', 'a section is a scene: one thing with two parents; its shots live in the scene itself', 'they stay apart: a section holds shots, and each shot may point at any scene'], 'Names of rows and slices, and the slices\' lengths, are made up. The shots and their lengths are sb-25\'s.', '27rem')}`));
+  ${uCase(828, 'D', 'a show', 'its rows on the show clock; each row a scene and one of its shots', uRun(828, [[176, uRow('row 1 · scene 25 · 25-1')], [176, uRow('row 2 · scene 25 · 25-4')], [240, uRow('row 3 · scene 26')]]), 'bars · beats')}
+  ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 530, 208)}${mk(4, 1096, 48)}${mk(5, 6, 500)}
+  ${qcard(1120, 520, 'is the storyboard\'s shot the scene\'s camera shot', ['one thing: a shot is a camera shot of its scene with a length and its states; the storyboard\'s framing becomes the camera shot\'s values, and a show\'s row picks the same shots (recommended)', 'two things: the storyboard\'s shot stays the story\'s own item in the scene and points at a camera shot'], 'Follows from "It is a scene". Also open: a story that comes back to a place – a second scene sharing the place, or the same scene twice. Rows, slices and the slices\' lengths are made up; the shots are sb-25\'s.', '27rem')}`));
