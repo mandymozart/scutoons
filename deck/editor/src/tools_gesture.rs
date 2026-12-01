@@ -106,7 +106,7 @@ impl App {
             }
             _ => return,
         }
-        let dop = self.build.floats.view(DOP).unwrap_or_else(|| panic!("tools-check: Camera tools not shown at frame {}", self.frames)).whole;
+        let dop = self.build.floats.view(DOP).unwrap_or_else(|| panic!("tools-check: Camera tools not shown at frame {}: workspace {:?}, shown {:?}, dop place {:?}", self.frames, self.workspace, self.build.floats.paint_order(), self.build.floats.places().get(DOP))).whole;
         let gizmo = self.build.gizmo_at.expect("tools-check: the view gizmo has a place");
         let (w, h) = self.window_size();
         let others: Vec<(&str, Rect)> = self.build.floats.paint_order().into_iter().filter(|id| *id != DOP).filter_map(|id| Some((id, self.build.floats.view(id)?.whole))).collect();

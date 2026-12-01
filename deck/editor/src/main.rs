@@ -73,6 +73,7 @@ mod wires;
 mod rig_spores;
 mod spore_gesture;
 mod tools_gesture;
+mod view_gesture;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -87,7 +88,8 @@ use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use deck_space::space::camera::AxisView;
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 static CACHE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -777,6 +779,8 @@ struct App {
     last: Option<Instant>,
     started: Instant,
     frames: u64,
+    /// a check run's view navigation steps (view_gesture.rs)
+    view_probe: view_gesture::Probe,
     /// per frame: the UI's build and encode time (ms), the frame interval (ms)
     ui_ms: Vec<f32>,
     frame_ms: Vec<f32>,
@@ -1093,6 +1097,7 @@ fn run() -> Result<i32> {
         posters: Default::default(),
         media: Default::default(),
         frames: 0,
+        view_probe: Default::default(),
         ui_ms: Vec::new(),
         frame_ms: Vec::new(),
         latency: latency::Probe::from_env(),
@@ -1289,6 +1294,34 @@ impl App {
     fn tool_shortcut(&self, key: &Key) -> Option<tools::Tool> {
         let Key::Character(c) = key else { return None };
         (self.workspace == show::Workspace::Stage && !self.mods.control_key()).then(|| tools::tool_key(c)).flatten()
+    }
+
+    /// Blender's numpad on Build's stage: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 the opposite of the axis
+    /// view now, 5 orthographic, 0 the start view. With Alt held the keys do nothing. Whether the key was one of them.
+    fn numpad(&mut self, key: PhysicalKey) -> bool {
+        let PhysicalKey::Code(code) = key else { return false };
+        if self.workspace != show::Workspace::Stage || !matches!(code, KeyCode::Numpad1 | KeyCode::Numpad3 | KeyCode::Numpad7 | KeyCode::Numpad9 | KeyCode::Numpad5 | KeyCode::Numpad0) {
+            return false;
+        }
+        if self.mods.alt_key() {
+            return true;
+        }
+        let ctrl = self.mods.control_key() || self.mods.super_key();
+        let c = &mut self.stage.space.camera;
+        let pick = |a: AxisView| if ctrl { a.opposite() } else { a };
+        match code {
+            KeyCode::Numpad1 => c.snap(pick(AxisView::Front)),
+            KeyCode::Numpad3 => c.snap(pick(AxisView::Right)),
+            KeyCode::Numpad7 => c.snap(pick(AxisView::Top)),
+            KeyCode::Numpad9 => {
+                if let Some(v) = c.axis_view {
+                    c.snap(v.opposite());
+                }
+            }
+            KeyCode::Numpad5 => c.toggle_ortho(),
+            _ => c.fly_home(),
+        }
+        true
     }
 
     /// a press on the tools pill, or an option its menu or a key picked
@@ -1521,8 +1554,11 @@ impl App {
             Hit::Crumb(d) => Help::new(self.stage.path.get(d - 1)?.clone(), "Back to this level. Esc or shift+tab goes one level up."),
             Hit::Switch if self.playing() => Help::new("Edit · Play", "Playing: it runs as a deck would, the panels that play are out and Edit's rest. A click goes back to Edit, its panels as you left them; what you changed while playing is dropped unless you Keep it."),
             Hit::Switch => Help::new("Edit · Play", "Editing: the body holds still, the ports show, inputs from outside only light their ports. A click plays it as a deck would, with Play's own panels – what you change there is remembered for this kind of tab."),
-            Hit::Axis(Some(a)) => Help::new(format!("{}{}", if a < 3 { "+" } else { "-" }, ["X", "Y", "Z"][a % 3]), "Click to look along this axis, drag to orbit."),
-            Hit::Axis(None) => Help::new("View", "Drag to orbit, click an axis to look along it."),
+            Hit::Axis(Some(a)) => {
+                let v = deck_space::space::camera::AxisView::of_axis(a % 3, a < 3);
+                Help::new(format!("{}{} · {}", if a < 3 { "+" } else { "-" }, ["X", "Y", "Z"][a % 3], v.name()), "Click to look from this side, orthographic; again for the opposite side. Drag to orbit, back to perspective.")
+            }
+            Hit::Axis(None) => Help::new("View", "Drag to orbit, click an axis to look from its side. Numpad 1 front, 3 right, 7 top (Ctrl the opposite), 9 the other side, 5 orthographic, 0 home."),
             Hit::Stage if self.wire => Help::new("Stage", "Left drag orbits; middle or right drag, Shift + drag or two fingers pan; the wheel zooms, F frames. Right click finds any port."),
             Hit::Stage => Help::new("Stage", "Drag a knob to turn it, anywhere else to orbit. Middle or right drag, Shift + drag or two fingers pan; the wheel zooms, F frames all, a double click frames a member."),
             Hit::Knob(i) => Help::new(self.stage.knobs.get(i)?.label.clone(), "Drag or use the wheel to turn it in the engine."),
@@ -2009,6 +2045,7 @@ impl App {
                 }
             }
             Hit::Body(i) => {
+                self.stage.space.camera.stop_flight();
                 let double = self.last_body.is_some_and(|(j, at)| j == i && at.elapsed().as_millis() < 400);
                 self.last_body = Some((i, Instant::now()));
                 self.sel = self.bodies[i].3.clone();
@@ -2020,6 +2057,7 @@ impl App {
                 }
             }
             Hit::Stage => {
+                self.stage.space.camera.stop_flight();
                 self.focus(false);
                 self.armed = None;
                 if self.scene_mark_press(x, y) {
@@ -2126,6 +2164,7 @@ impl App {
             return;
         }
         if matches!(self.hit(x, y), Hit::Stage | Hit::Port(_)) {
+            self.stage.space.camera.stop_flight();
             self.panel.drag = Some(match button {
                 MouseButton::Right => Drag::Right(x, y),
                 _ if self.mods.shift_key() => Drag::Orbit(x, y),
@@ -2744,7 +2783,8 @@ impl App {
                 return self.open_menu(on, x, y);
             }
             Some(Drag::Gizmo(Some(axis), false, ..)) => {
-                self.stage.space.camera.view_along(axis % 3, axis < 3);
+                let c = &mut self.stage.space.camera;
+                c.snap(c.clicked_view(AxisView::of_axis(axis % 3, axis < 3)));
                 return;
             }
             _ => return,
@@ -2885,7 +2925,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
-        if self.script_spore_gesture() || self.script_tools_gesture() { return; }
+        if self.script_spore_gesture() || self.script_tools_gesture() || self.script_view_gesture() { return; }
         self.script_history();
         self.script_colour();
         self.script_library();
@@ -4536,6 +4576,7 @@ impl ApplicationHandler for App {
                     self.history_key(self.mods.shift_key());
                 } else if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Delete) && self.workspace == show::Workspace::Stage {
                     self.remove_selected();
+                } else if event.state == ElementState::Pressed && self.numpad(event.physical_key) {
                 } else if let Some(tool) = (event.state == ElementState::Pressed).then(|| self.tool_shortcut(&event.logical_key)).flatten() {
                     self.tools.tool = tool;
                 } else if let Some(l) = (event.state == ElementState::Pressed && !self.mods.control_key()).then(|| tools::look_key(&event.logical_key, self.stage.space.dop.camera.shots.len())).flatten() {
