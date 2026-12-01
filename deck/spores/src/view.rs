@@ -492,6 +492,30 @@ mod tests {
     }
 
     #[test]
+    fn a_border_stub_draws_its_far_ends_name_or_its_address() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let mut w: Weave = serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap().clone()).unwrap();
+        w.stubs[1].far = Some("toon:deck/out".into());
+        let drawn = weave::graph(&w);
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut state = State::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &Canvas::default(), Some(&w)), (-1.0, -1.0), area);
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &Canvas::default()), lent, (-1.0, -1.0));
+        let texts = d.texts();
+        assert!(texts.contains(&"out · deck"), "far port · its home: {texts:?}");
+        assert!(texts.contains(&"Sequencer · catpope"), "the far card's label where the weave carries it: {texts:?}");
+        w.stubs[1].far = Some("show:sandbox-demo/row/4".into());
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &Canvas::default(), Some(&w)), (-1.0, -1.0), area);
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &Canvas::default()), lent, (-1.0, -1.0));
+        assert!(d.texts().iter().any(|text| text.starts_with("show:sandbox")), "an address not read stays drawn: {:?}", d.texts());
+    }
+
+    #[test]
     fn breadcrumbs_are_ordered_and_open_the_pressed_level() {
         let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
         let story = file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == "story").unwrap();

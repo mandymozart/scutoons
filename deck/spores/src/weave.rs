@@ -69,10 +69,21 @@ fn problems_with_language(w: &Weave, language: Language) -> Vec<sp::Problem> {
     problems
 }
 
-/// The display target of a border row.
+/// The display target of a border row: an address target carries the far end's readable name ([`far_name`]).
 pub enum StubTarget {
     Audio(Option<sp::StubBus>),
-    Address { address: Option<String>, far: bool },
+    Address { address: Option<String>, name: Option<String>, far: bool },
+}
+
+/// The far end of `address` as a person reads it (A14: the address is the identity, the label what is read): its port
+/// and its home, `out · deck` for `toon:deck/out` – the port the far card's label where this weave carries that card. An
+/// address the one parser does not take, or one without a home, stays as written.
+pub fn far_name(w: &Weave, address: &str) -> String {
+    let Ok(parsed) = deck_space::rig::address::Address::parse(address) else { return address.to_string() };
+    let Some(home) = parsed.places.last() else { return address.to_string() };
+    let card = w.spores.iter().find(|spore| spore.family == sp::Family::Far && spore.address == address && !spore.label.is_empty());
+    let port = card.map_or_else(|| address.rsplit('/').next().unwrap_or(address).to_string(), |spore| spore.label.clone());
+    format!("{port} · {}", home.id)
 }
 
 pub struct BorderRow {
@@ -109,6 +120,7 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
         } else {
             StubTarget::Address {
                 address: stub.far.clone(),
+                name: stub.far.as_deref().map(|address| far_name(w, address)),
                 far: stub.crosses.or_else(|| thread.and_then(|t| t.crosses)).is_some_and(|crosses| crosses != sp::Transport::Same),
             }
         };
@@ -252,6 +264,19 @@ mod tests {
                 problem.at == id && problem.severity == sp::Severity::Error && problem.text == text));
             assert_eq!(graph_with_language(&drawn.weave, &opened, language).weave.problems, drawn.weave.problems);
         }
+    }
+
+    #[test]
+    fn a_stub_names_its_far_port_and_home_and_an_unread_address_stays() {
+        let mut w = weave("story");
+        assert_eq!(far_name(&w, "toon:deck/out"), "out · deck");
+        assert_eq!(far_name(&w, "show:sandbox-demo/row/4"), "show:sandbox-demo/row/4", "no home the parser reads");
+        assert_eq!(far_name(&w, "out"), "out", "no home at all");
+        w.spores.push(sp::Spore { family: sp::Family::Far, label: "Out".into(), address: "toon:deck/out".into(), ..w.spores[0].clone() });
+        assert_eq!(far_name(&w, "toon:deck/out"), "Out · deck", "the far card's label where the weave carries it");
+        w.stubs[0].far = Some("toon:deck/out".into());
+        w.stubs[0].signal = sp::Signal::Event;
+        assert!(matches!(&border_rows(&w)[0].target, StubTarget::Address { name: Some(name), .. } if name == "Out · deck"));
     }
 
     #[test]

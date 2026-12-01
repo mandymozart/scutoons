@@ -170,9 +170,9 @@ pub fn border(d: &mut DrawList, t: &Tokens, border: &crate::view::Border, cam: &
             controls::status_chip(d, t, Rect { x: r.x + pad, y: sub_y, w: r.w - 2.0 * pad, h: h * 0.42 }, z,
                 if german { "Anschluss fehlt" } else { "Missing local port" }, true);
         } else { match &row.target {
-            StubTarget::Address { address: Some(address), far } => {
-                let chars = ((r.w - 2.0 * pad) / d.advance(small)).max(0.0) as usize;
-                d.text(r.x + pad, sub_y, small, &controls::fit(address, chars), t.color.muted);
+            StubTarget::Address { address: Some(address), name, far } => {
+                let name = name.as_deref().unwrap_or(address);
+                d.sans(r.x + pad, sub_y, small, &sans_fit(d, name, small, r.w - 2.0 * pad), t.color.muted);
                 if *far {
                     controls::dashed(d, row_rect, 4.0 * z, t.size.edge, t.color.muted);
                 }

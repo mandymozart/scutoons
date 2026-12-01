@@ -1608,6 +1608,7 @@ name = "deck-spores"
 version = "0.1.0"
 dependencies = [
  "deck-kit",
+ "deck-space",
  "protocol",
  "serde_json",
 ]
