@@ -1,7 +1,8 @@
 //! What a person does to the widget, for every platform (winit natively, the DOM in the browser): the wheel zooms round
 //! the pointer and a touchpad's two fingers pan, a grab (the middle button, or the left with space held) pans, a press on
 //! the canvas starts a box, Tab (shift: back) moves the focus, Escape lets the selection go, F frames the selection (or
-//! everything), ctrl+G groups it. What only the host can do to its documents comes back as a `Gesture`.
+//! everything), ctrl+G groups it; the right click, a spore's … and the menu key open its menu (menu.rs). What only the host
+//! can do to its documents comes back as a `Gesture`.
 use crate::state::{At, ControlDrag};
 use crate::{Hit, State};
 use deck_kit::base::graph::{self, PILL};
@@ -18,6 +19,8 @@ pub enum Key {
     Frame,
     /// ctrl+G: group the selection
     Group,
+    /// the menu key (or shift+F10): the focused spore's menu
+    Menu,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +41,8 @@ pub enum Event {
     /// a press on what the last paint returned, the pointer at
     Press { hit: Hit, at: (f32, f32) },
     DoublePress { hit: Hit },
+    /// the right click on what the last paint returned, the pointer at
+    Context { hit: Hit, at: (f32, f32) },
 }
 
 /// what the host does to its documents (the widget changed nothing for it)
@@ -68,6 +73,8 @@ pub enum Gesture {
     TakePin(At),
     /// a spore pressed at `from`: the host may carry it
     TakeSpore { id: String, from: (f32, f32) },
+    /// a spore's menu to open at `at` (its lines: menu.rs `lines`; a chosen one: `run`)
+    Menu { spore: String, at: (f32, f32) },
 }
 
 impl State {
@@ -137,6 +144,8 @@ impl State {
             Event::Key { key, at } => self.key(key, at, weave),
             Event::DoublePress { hit: Hit::Node(i) } => enter(weave, self.drawn.get(i).map(|(id, _)| id.as_str())),
             Event::DoublePress { .. } => (false, None),
+            Event::Context { hit: Hit::Node(i) | Hit::NodeAlso(i) | Hit::More(i), at } => self.menu(weave, i, at),
+            Event::Context { .. } => (false, None),
             Event::Press { hit, at } => self.press(hit, at, weave),
         }
     }
@@ -168,8 +177,26 @@ impl State {
                 (true, None)
             }
             Key::Group if !self.selected.is_empty() && self.over(x, y) => self.press(Hit::Group, (x, y), None),
+            Key::Menu => match self.focus.as_ref().and_then(|f| self.drawn.iter().position(|(id, _)| id == f)) {
+                Some(i) => {
+                    let r = self.drawn[i].1;
+                    self.menu(weave, i, (r.x, r.y + r.h))
+                }
+                None => (false, None),
+            },
             _ => (false, None),
         }
+    }
+
+    /// spore `i`'s menu at `at`: it becomes the focused one (the selection kept when it is in it)
+    fn menu(&mut self, weave: Option<&Weave>, i: usize, at: (f32, f32)) -> (bool, Option<Gesture>) {
+        let Some(id) = self.id(i).filter(|id| weave.is_some_and(|w| w.spores.iter().any(|spore| &spore.id == id))) else { return (false, None) };
+        if self.selected.contains(&id) {
+            self.focus = Some(id.clone());
+        } else {
+            self.focus_on(id.clone());
+        }
+        (true, Some(Gesture::Menu { spore: id, at }))
     }
 
     /// F or Fit: the selected spores framed, or everything when none is
@@ -184,6 +211,7 @@ impl State {
 
     fn press(&mut self, hit: Hit, at: (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let gesture = match hit {
+            Hit::More(i) => return self.menu(weave, i, at),
             Hit::OpenEditor(i) => self.id(i).and_then(|id| {
                 weave?.spores.iter().find(|spore| spore.id == id && spore.can_open_editor == Some(true))
                     .map(|spore| Gesture::OpenEditor(spore.address.clone()))

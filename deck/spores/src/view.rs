@@ -331,6 +331,9 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         if let Some(editor) = r.editor {
             hits.push((editor, Hit::OpenEditor(i)));
         }
+        if let Some(more) = r.more {
+            hits.push((more, Hit::More(i)));
+        }
         if has_footer {
             let chip = crate::card::hidden_ports(d, t, r.body, cam.view.zoom, hidden_counts[i], s.opened_ports.contains(&node.id), cursor);
             hits.push((chip, Hit::HiddenPorts(i)));
@@ -513,6 +516,34 @@ mod tests {
         let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &Canvas::default()), lent, (-1.0, -1.0));
         assert!(d.texts().iter().any(|text| text.starts_with("show:sandbox")), "an address not read stays drawn: {:?}", d.texts());
+    }
+
+    #[test]
+    fn a_spore_with_an_inside_paints_its_dots_which_open_its_menu_and_step_in() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let w: Weave = serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == "story").unwrap().clone()).unwrap();
+        let drawn = weave::graph(&w);
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut state = State::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let doc = Canvas::default();
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&w)), (-1.0, -1.0), area);
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, (-1.0, -1.0));
+        let dots: Vec<_> = hits.iter().filter_map(|(r, h)| if let Hit::More(i) = h { Some((*r, *i)) } else { None }).collect();
+        let inside: Vec<_> = drawn.graph.nodes.iter().enumerate()
+            .filter(|(_, n)| w.spores.iter().any(|s| s.id == n.id && s.enter.is_some())).map(|(i, _)| i).collect();
+        assert_eq!(dots.iter().map(|(_, i)| *i).collect::<Vec<_>>(), inside, "the … on each spore with an inside, none elsewhere");
+        let (r, i) = dots[0];
+        let id = drawn.graph.nodes[i].id.clone();
+        let hit = hits.iter().rev().find(|(rect, _)| rect.has(r.x + 1.0, r.y + 1.0)).unwrap().1;
+        let menu = state.handle_weave(Event::Press { hit, at: (r.x, r.y + r.h) }, Some(&w)).1;
+        assert_eq!(menu, Some(Gesture::Menu { spore: id.clone(), at: (r.x, r.y + r.h) }));
+        let node = hits.iter().find(|(_, h)| *h == Hit::Node(i)).unwrap().0;
+        assert_eq!(state.handle_weave(Event::Context { hit: Hit::Node(i), at: (node.x, node.y) }, Some(&w)).1,
+                   Some(Gesture::Menu { spore: id.clone(), at: (node.x, node.y) }), "the right click opens the same menu");
+        assert_eq!(crate::menu::run(&w, &id, crate::menu::Action::StepIn), w.spores.iter().find(|s| s.id == id).unwrap().enter.clone().map(Gesture::Enter));
     }
 
     #[test]

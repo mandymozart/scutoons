@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button } from '@scutoons/ui/editor';
+	import { Button, Menu, MenuItem } from '@scutoons/ui/editor';
 	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
 	import { shell } from '$lib/shell/shell.svelte.ts';
-	import { dispatchSporeGesture } from '$lib/spores/dispatch.ts';
+	import { dispatchSporeGesture, type SporeMenu } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
@@ -23,8 +23,18 @@
 	let faceOpen = $state(false);
 	const spore = $derived(weave?.spores.find((node) => node.id === selected));
 
+	let menu = $state.raw<SporeMenu | null>(null);
+
 	function ongesture(gesture: SporeGesture) {
-		dispatchSporeGesture(sporeScope.offer, gesture);
+		dispatchSporeGesture(sporeScope.offer, gesture, { menu: (request) => (menu = request) });
+	}
+
+	function run(action: string) {
+		if (!menu) return;
+		const { spore } = menu;
+		menu = null;
+		canvas?.focus({ preventScroll: true });
+		view?.runAction(spore, action);
 	}
 
 	onMount(() => {
@@ -65,6 +75,15 @@
 				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{m['shell.spores_face']()}</Button>
 				{#if faceOpen}<SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} />{/if}
 			</div>
+		{/if}
+		{#if menu && view && canvas}
+			<Menu open anchor={view.pageAt(menu.at)} origin={canvas} label={m['creator.spores_conn_menu']()} width="13rem" menuTestid="spore-menu" onclose={() => (menu = null)}>
+				{#snippet children()}
+					{#each menu?.actions ?? [] as action (action.id)}
+						<MenuItem label={action.label} disabled={!action.enabled} data-testid="spore-action-{action.id}" onclick={() => run(action.id)} />
+					{/each}
+				{/snippet}
+			</Menu>
 		{/if}
 		{#if sporeScope.offer?.busy}<p class="sc-empty" role="status">{m['creator.saving']()}</p>{/if}
 		{#if failed}

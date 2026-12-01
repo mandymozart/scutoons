@@ -248,11 +248,27 @@ impl Spores {
         hit.is_some_and(|hit| self.handle(Event::DoublePress { hit }))
     }
 
+    /// The right click at (x, y): a spore's menu asked for (a `menu` gesture with the core's lines). True = the widget took it.
+    pub fn context(&mut self, x: f32, y: f32) -> bool {
+        self.cursor = (x, y);
+        let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
+        hit.is_some_and(|hit| self.handle(Event::Context { hit, at: (x, y) }))
+    }
+
+    /// A line of a spore's menu chosen (its id, menu.rs): its gesture handed out with the next frame. True = it did something.
+    pub fn run_action(&mut self, spore: &str, action: &str) -> bool {
+        let (Some(drawn), Some(action)) = (&self.weave, deck_spores::menu::Action::parse(action)) else { return false };
+        let Some(g) = deck_spores::menu::run(&drawn.weave, spore, action) else { return false };
+        self.gestures.push(gesture_json(&g, Some(&drawn.weave), self.language));
+        true
+    }
+
     pub fn pointer_up(&mut self, x: f32, y: f32) {
         self.cursor = (x, y);
         self.handle(Event::Release);
         if let Some(edit) = self.control_edit.take() {
-            self.gestures.push(gesture_json(&edit));
+            let json = self.json(&edit);
+            self.gestures.push(json);
         }
         let target = self.state.pins.iter().rev().find(|(_, rect)| rect.has(x, y)).map(|(pin, _)| *pin);
         let Some(drop) = self.hand.finish(&self.state.graph, target, self.cursor) else { return };
@@ -293,6 +309,8 @@ impl Spores {
             "Escape" => Key::Escape,
             "f" | "F" => Key::Frame,
             "g" | "G" if ctrl => Key::Group,
+            "ContextMenu" => Key::Menu,
+            "F10" if shift => Key::Menu,
             _ => return false,
         };
         if matches!(key, Key::Escape) && (self.hand.key(Key::Escape) | self.control_edit.take().is_some() | self.state.cancel_control_drag()) {
@@ -307,6 +325,10 @@ impl Spores {
         let mut ids: Vec<&String> = self.state.focus.iter().collect();
         ids.extend(self.state.selected.iter().filter(|s| Some(*s) != self.state.focus.as_ref()));
         serde_json::to_string(&ids).unwrap_or_default()
+    }
+
+    fn json(&self, g: &Gesture) -> serde_json::Value {
+        gesture_json(g, self.weave.as_ref().map(|drawn| &drawn.weave), self.language)
     }
 
     fn handle(&mut self, e: Event) -> bool {
@@ -328,7 +350,8 @@ impl Spores {
             if let Gesture::TakePin(pin) = g {
                 self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
             }
-            self.gestures.push(gesture_json(&g));
+            let json = self.json(&g);
+            self.gestures.push(json);
         }
         took
     }
@@ -422,8 +445,8 @@ impl Spores {
     }
 }
 
-/// a gesture as the page reads it: `{ "kind": …, … }`
-fn gesture_json(g: &Gesture) -> serde_json::Value {
+/// a gesture as the page reads it: `{ "kind": …, … }`; a menu carries its lines, as the core lists them
+fn gesture_json(g: &Gesture, weave: Option<&Weave>, language: Language) -> serde_json::Value {
     use serde_json::json;
     match g {
         Gesture::Level(address) => json!({ "kind": "level", "address": address }),
@@ -441,5 +464,10 @@ fn gesture_json(g: &Gesture) -> serde_json::Value {
         Gesture::EditNote(k) => json!({ "kind": "editNote", "note": k }),
         Gesture::TakePin((spore, out, port)) => json!({ "kind": "takePort", "spore": spore, "outlet": out, "port": port }),
         Gesture::TakeSpore { id, from } => json!({ "kind": "takeSpore", "spore": id, "at": [from.0, from.1] }),
+        Gesture::Menu { spore, at } => {
+            let lines = weave.map(|w| deck_spores::menu::lines(w, spore, matches!(language, Language::German))).unwrap_or_default();
+            let actions: Vec<_> = lines.iter().map(|line| json!({ "id": line.action.id(), "label": line.label, "enabled": line.enabled })).collect();
+            json!({ "kind": "menu", "spore": spore, "at": [at.0, at.1], "actions": actions })
+        }
     }
 }

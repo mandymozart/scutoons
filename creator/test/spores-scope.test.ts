@@ -25,3 +25,13 @@ test('a scope with no handlers stays read only', () => {
 	assert.doesNotThrow(() => dispatchSporeGesture({}, { kind: 'cut', thread: 'cable' }));
 	assert.doesNotThrow(() => dispatchSporeGesture(null, { kind: 'enter', address: 'network' }));
 });
+
+test("a spore's menu goes to the panel, not the scope", () => {
+	const entered: string[] = [];
+	const menus: string[] = [];
+	const menu = { kind: 'menu', spore: 'sandbox', at: [4, 8], actions: [{ id: 'step-in', label: 'Step in', enabled: true }] } as const;
+	dispatchSporeGesture({ enter: (address) => entered.push(address) }, { ...menu, at: [4, 8], actions: [...menu.actions] }, { menu: (request) => menus.push(request.spore) });
+	assert.deepEqual(menus, ['sandbox']);
+	assert.deepEqual(entered, []);
+	assert.doesNotThrow(() => dispatchSporeGesture(null, { ...menu, at: [4, 8], actions: [] }));
+});

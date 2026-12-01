@@ -18,6 +18,8 @@ interface SporesWidget {
 	pointer_up(x: number, y: number): void;
 	pointer_cancel(): void;
 	pointer_double(x: number, y: number): boolean;
+	context(x: number, y: number): boolean;
+	run_action(spore: string, action: string): boolean;
 	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
 	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
 	selection(): string;
@@ -44,7 +46,15 @@ export type SporeGesture =
 	| { kind: 'renameGroup' | 'recolourGroup' | 'foldGroup'; group: number }
 	| { kind: 'editNote'; note: number }
 	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
-	| { kind: 'takeSpore'; spore: string; at: [number, number] };
+	| { kind: 'takeSpore'; spore: string; at: [number, number] }
+	| { kind: 'menu'; spore: string; at: [number, number]; actions: SporeAction[] };
+
+/** a line of a spore's menu as the core lists it (deck-spores menu.rs): its id, its words, whether it can be done now */
+export interface SporeAction {
+	id: string;
+	label: string;
+	enabled: boolean;
+}
 
 const modules = new Map<string, Promise<SporesModule>>();
 
@@ -166,6 +176,17 @@ export class SporesView {
 		this.widget?.set_theme(night);
 	}
 
+	/** a line of the spore's menu chosen: the core turns it into its gesture (Step in: enter), handed out next frame */
+	runAction(spore: string, action: string): boolean {
+		return this.widget?.run_action(spore, action) ?? false;
+	}
+
+	/** where (x, y) on the canvas is on the page */
+	pageAt([x, y]: [number, number]): { x: number; y: number } {
+		const r = this.canvas.getBoundingClientRect();
+		return { x: r.left + x, y: r.top + y };
+	}
+
 	/** what is selected, the focused spore first */
 	selection(): string[] {
 		return this.widget ? (JSON.parse(this.widget.selection()) as string[]) : [];
@@ -214,6 +235,9 @@ export class SporesView {
 		const double = (e: MouseEvent) => {
 			if (this.widget?.pointer_double(...at(e))) e.preventDefault();
 		};
+		const context = (e: MouseEvent) => {
+			if (this.widget?.context(...at(e))) e.preventDefault();
+		};
 		const wheel = (e: WheelEvent) => {
 			// a pinch comes as a wheel with ctrl; a mouse notch zooms, a trackpad's two fingers pan
 			const pinch = e.ctrlKey;
@@ -232,6 +256,7 @@ export class SporesView {
 		c.addEventListener('pointerup', up);
 		c.addEventListener('pointercancel', cancel);
 		c.addEventListener('dblclick', double);
+		c.addEventListener('contextmenu', context);
 		c.addEventListener('wheel', wheel, { passive: false });
 		c.addEventListener('keydown', keydown);
 		c.addEventListener('keyup', keyup);
@@ -241,6 +266,7 @@ export class SporesView {
 			c.removeEventListener('pointerup', up);
 			c.removeEventListener('pointercancel', cancel);
 			c.removeEventListener('dblclick', double);
+			c.removeEventListener('contextmenu', context);
 			c.removeEventListener('wheel', wheel);
 			c.removeEventListener('keydown', keydown);
 			c.removeEventListener('keyup', keyup);

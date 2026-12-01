@@ -29,6 +29,7 @@ pub struct Boxed {
     pub body: Rect,
     pub fold: Option<Rect>,
     pub editor: Option<Rect>,
+    pub more: Option<Rect>,
     pub controls: Vec<(Rect, usize, Control)>,
 }
 
@@ -71,7 +72,7 @@ pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enter
         faded(kind, if n.far { BORDER_FAR } else { BORDER })
     };
     d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
-    let (fold, editor) = head_line(d, t, n, (o, w, head), kind, z, (enterable, openable));
+    let (fold, editor, more) = head_line(d, t, n, (o, w, head), kind, z, (enterable, openable));
     let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
     preview(d, t, n, (o, w, h - footer - problem_rows as f32 * t.size.rem(2.0) * z), z, v);
     pins(d, t, n, p, cam, w, face);
@@ -79,7 +80,7 @@ pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enter
     if let Some(a) = v.flashing(&n.id) {
         flash(d, t, (o, w, h), radius, kind, a);
     }
-    Boxed { body, fold, editor, controls }
+    Boxed { body, fold, editor, more, controls }
 }
 
 /// where two rectangles overlap (none: an empty one)
@@ -88,8 +89,9 @@ fn meet(a: Rect, b: Rect) -> Rect {
     Rect { x, y, w: ((a.x + a.w).min(b.x + b.w) - x).max(0.0), h: ((a.y + a.h).min(b.y + b.h) - y).max(0.0) }
 }
 
-/// the head: the kind's icon, the name (cut with an ellipsis), the kind's word small, the fold at its end; the fold's place
-fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32, (enterable, openable): (bool, bool)) -> (Option<Rect>, Option<Rect>) {
+/// the head: the kind's icon, the name (cut with an ellipsis), the kind's word small, the fold at its end, the … of a
+/// spore with an inside before it; the places of the fold, the editor and the …
+fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32, (enterable, openable): (bool, bool)) -> (Option<Rect>, Option<Rect>, Option<Rect>) {
     let (font, small, pad) = (t.size.font * z, t.size.small * z, t.size.pad * z);
     let fs = (12.0 * z).clamp(9.0, 18.0);
     let fold = (z >= 0.45).then_some(Rect { x: o.0 + w - pad - fs, y: o.1 + (head - fs) * 0.5, w: fs, h: fs });
@@ -97,17 +99,19 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
         d.icon(f.x, f.y, f.w, if n.collapsed { "next" } else { "down" }, t.color.muted);
     }
     if z < 0.3 {
-        return (fold, None);
+        return (fold, None, None);
     }
     let is = font * 1.1;
     d.icon(o.0 + pad, o.1 + (head - is) * 0.5, is, icons::of_kind(n.kind), kind);
     let x = o.0 + pad + is + pad * 0.7;
     let mut end = fold.map_or(o.0 + w - pad, |f| f.x - pad * 0.6);
-    if enterable {
+    let more = enterable.then(|| {
         end -= fs;
-        d.icon(end, o.1 + (head - fs) * 0.5, fs, "maximize", t.color.muted);
+        let r = Rect { x: end, y: o.1 + (head - fs) * 0.5, w: fs, h: fs };
+        d.icon(r.x, r.y, fs, "menu", t.color.muted);
         end -= pad * 0.6;
-    }
+        r
+    });
     let editor = openable.then(|| {
         end -= fs;
         let r = Rect { x: end, y: o.1 + (head - fs) * 0.5, w: fs, h: fs };
@@ -124,7 +128,7 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
     if word_w > 0.0 {
         d.sans(end - word_w, o.1 + (head - small * 1.25) * 0.5, small, word, t.color.muted);
     }
-    (fold, editor)
+    (fold, editor, more)
 }
 
 /// A card's footer toggles ports that have no cable.

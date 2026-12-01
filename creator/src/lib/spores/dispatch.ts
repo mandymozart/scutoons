@@ -9,8 +9,18 @@ export interface SporeHandlers {
 	apply?: (op: SporeOp) => void;
 }
 
-export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: SporeGesture): void {
+export type SporeMenu = Extract<SporeGesture, { kind: 'menu' }>;
+
+/** What the panel itself does: open the one menu (M1) with the core's lines for a spore. */
+export interface SporeHost {
+	menu?: (request: SporeMenu) => void;
+}
+
+export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: SporeGesture, host: SporeHost = {}): void {
 	switch (gesture.kind) {
+		case 'menu':
+			host.menu?.(gesture);
+			break;
 		case 'enter':
 		case 'follow':
 			offer?.enter?.(gesture.address);
