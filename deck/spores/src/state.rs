@@ -58,6 +58,8 @@ pub struct State {
     /// graph (another level) until the view is zoomed or panned by hand
     pub framed: Option<Framed>,
     pub touched: bool,
+    /// the spores drawn unfolded in place (menu.rs): their id, the weave of their inside (weave.rs `with_unfolded`)
+    pub unfolded: BTreeMap<String, protocol::spore_network::Weave>,
     /// Cards whose unused ports have been opened, by spore ID.
     pub opened_ports: std::collections::HashSet<String>,
     pub(crate) control_drag: Option<ControlDrag>,

@@ -20,6 +20,7 @@ interface SporesWidget {
 	pointer_double(x: number, y: number): boolean;
 	context(x: number, y: number): boolean;
 	run_action(spore: string, action: string): boolean;
+	unfold(spore: string, json: string): void;
 	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
 	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
 	selection(): string;
@@ -47,7 +48,8 @@ export type SporeGesture =
 	| { kind: 'editNote'; note: number }
 	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
 	| { kind: 'takeSpore'; spore: string; at: [number, number] }
-	| { kind: 'menu'; spore: string; at: [number, number]; actions: SporeAction[] };
+	| { kind: 'menu'; spore: string; at: [number, number]; actions: SporeAction[] }
+	| { kind: 'unfold'; spore: string; address: string };
 
 /** a line of a spore's menu as the core lists it (deck-spores menu.rs): its id, its words, whether it can be done now */
 export interface SporeAction {
@@ -179,6 +181,11 @@ export class SporesView {
 	/** a line of the spore's menu chosen: the core turns it into its gesture (Step in: enter), handed out next frame */
 	runAction(spore: string, action: string): boolean {
 		return this.widget?.run_action(spore, action) ?? false;
+	}
+
+	/** spore `spore`'s inside drawn in place (the weave of the level it enters) */
+	unfold(spore: string, weave: Spores.Weave) {
+		this.widget?.unfold(spore, JSON.stringify(weave));
 	}
 
 	/** where (x, y) on the canvas is on the page */

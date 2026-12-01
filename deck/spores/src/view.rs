@@ -543,7 +543,47 @@ mod tests {
         let node = hits.iter().find(|(_, h)| *h == Hit::Node(i)).unwrap().0;
         assert_eq!(state.handle_weave(Event::Context { hit: Hit::Node(i), at: (node.x, node.y) }, Some(&w)).1,
                    Some(Gesture::Menu { spore: id.clone(), at: (node.x, node.y) }), "the right click opens the same menu");
-        assert_eq!(crate::menu::run(&w, &id, crate::menu::Action::StepIn), w.spores.iter().find(|s| s.id == id).unwrap().enter.clone().map(Gesture::Enter));
+        assert_eq!(state.run(&w, &id, crate::menu::Action::StepIn), w.spores.iter().find(|s| s.id == id).unwrap().enter.clone().map(Gesture::Enter));
+    }
+
+    #[test]
+    fn an_unfolded_spore_draws_its_inside_framed_in_place_and_folds_back() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let pick = |scope: &str| -> Weave { serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == scope).unwrap().clone()).unwrap() };
+        let (outer, inner) = (pick("network"), pick("story"));
+        let spore = outer.spores.iter().find(|s| s.enter.is_some()).unwrap().clone();
+        let mut state = State::default();
+        let address = spore.enter.clone().unwrap();
+        assert_eq!(state.run(&outer, &spore.id, crate::menu::Action::Unfold), Some(Gesture::Unfold { spore: spore.id.clone(), address }));
+        state.unfold(&spore.id, inner.clone());
+        let merged = weave::with_unfolded(&outer, &state.unfolded);
+        assert_eq!((&merged.context, &merged.levels), (&outer.context, &outer.levels), "the view stays on its level");
+        let drawn = weave::graph(&merged);
+        let ids: Vec<_> = drawn.graph.nodes.iter().map(|n| n.id.as_str()).collect();
+        assert!(!ids.contains(&spore.id.as_str()), "the spore gives way to its inside");
+        for inside in inner.spores.iter().filter(|s| s.family != protocol::spore_network::Family::Far) {
+            assert!(ids.contains(&format!("{}/{}", spore.id, inside.id).as_str()), "{} drawn inline", inside.id);
+        }
+        for thread in inner.threads.iter().filter(|t| !inner.stubs.iter().any(|stub| stub.thread == t.id)) {
+            assert!(drawn.thread_ids.contains(&format!("{}/{}", spore.id, thread.id)), "the inside's thread {} comes along", thread.id);
+        }
+        let t = Tokens::new(Theme::Night, BASE);
+        let area = Rect { x: 0.0, y: 0.0, w: 1400.0, h: 900.0 };
+        let doc = merged.canvas.clone().unwrap();
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&merged)), (-1.0, -1.0), area);
+        let k = doc.groups.as_ref().unwrap().iter().position(|g| g.id == format!("unfold:{}", spore.id)).unwrap();
+        assert!(laid.frames.iter().any(|f| f.k == k && f.label == spore.label), "framed by the spore's name");
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&merged), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, (-1.0, -1.0));
+        let name = hits.iter().find(|(_, h)| *h == Hit::GroupName(k)).unwrap().0;
+        assert_eq!(state.handle_weave(Event::Context { hit: Hit::GroupName(k), at: (name.x, name.y) }, Some(&merged)).1,
+                   Some(Gesture::Menu { spore: format!("unfold:{}", spore.id), at: (name.x, name.y) }), "a second right click: Fold back");
+        assert_eq!(state.handle_weave(Event::Press { hit: Hit::GroupName(k), at: (name.x, name.y) }, Some(&merged)).1, None, "not renamed in the host");
+        let fold = hits.iter().find(|(_, h)| *h == Hit::GroupFold(k)).unwrap().0;
+        assert_eq!(state.handle_weave(Event::Press { hit: Hit::GroupFold(k), at: (fold.x, fold.y) }, Some(&merged)).1, None);
+        assert!(state.unfolded.is_empty(), "the fold returns it");
+        assert_eq!(weave::with_unfolded(&outer, &state.unfolded), outer);
     }
 
     #[test]

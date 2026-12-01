@@ -14,12 +14,17 @@ export type SporeMenu = Extract<SporeGesture, { kind: 'menu' }>;
 /** What the panel itself does: open the one menu (M1) with the core's lines for a spore. */
 export interface SporeHost {
 	menu?: (request: SporeMenu) => void;
+	/** fetch the inside at `address` and draw it in place of `spore` */
+	unfold?: (spore: string, address: string) => void;
 }
 
 export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: SporeGesture, host: SporeHost = {}): void {
 	switch (gesture.kind) {
 		case 'menu':
 			host.menu?.(gesture);
+			break;
+		case 'unfold':
+			host.unfold?.(gesture.spore, gesture.address);
 			break;
 		case 'enter':
 		case 'follow':

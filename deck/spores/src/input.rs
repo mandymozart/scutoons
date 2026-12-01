@@ -73,8 +73,10 @@ pub enum Gesture {
     TakePin(At),
     /// a spore pressed at `from`: the host may carry it
     TakeSpore { id: String, from: (f32, f32) },
-    /// a spore's menu to open at `at` (its lines: menu.rs `lines`; a chosen one: `run`)
+    /// a spore's menu to open at `at` (its lines: menu.rs `lines`; a chosen one: `State::run`)
     Menu { spore: String, at: (f32, f32) },
+    /// a spore's inside to fetch (the level at `address`) and hand back to `State::unfold`
+    Unfold { spore: String, address: String },
 }
 
 impl State {
@@ -145,6 +147,10 @@ impl State {
             Event::DoublePress { hit: Hit::Node(i) } => enter(weave, self.drawn.get(i).map(|(id, _)| id.as_str())),
             Event::DoublePress { .. } => (false, None),
             Event::Context { hit: Hit::Node(i) | Hit::NodeAlso(i) | Hit::More(i), at } => self.menu(weave, i, at),
+            Event::Context { hit: Hit::GroupName(k) | Hit::GroupFold(k), at } => match unfolded_group(weave, k) {
+                Some(id) => (true, Some(Gesture::Menu { spore: id, at })),
+                None => (false, None),
+            },
             Event::Context { .. } => (false, None),
             Event::Press { hit, at } => self.press(hit, at, weave),
         }
@@ -265,6 +271,12 @@ impl State {
             Hit::Fold(i) => self.id(i).map(Gesture::Fold),
             Hit::Group => Some(Gesture::Group(self.selected.iter().filter(|s| !s.starts_with(PILL)).cloned().collect())),
             Hit::Note => Some(Gesture::Note(self.focus.clone().or_else(|| self.selected.first().cloned()).filter(|s| !s.starts_with(PILL)))),
+            Hit::GroupName(k) | Hit::GroupColour(k) | Hit::GroupFold(k) if unfolded_group(weave, k).is_some() => {
+                if let (Hit::GroupFold(_), Some(id)) = (hit, unfolded_group(weave, k)) {
+                    self.unfolded.remove(id.strip_prefix(crate::weave::UNFOLDED).unwrap_or_default());
+                }
+                None
+            }
             Hit::GroupName(k) => Some(Gesture::RenameGroup(k)),
             Hit::GroupColour(k) => Some(Gesture::RecolourGroup(k)),
             Hit::GroupFold(k) => Some(Gesture::FoldGroup(k)),
@@ -312,6 +324,12 @@ impl State {
 
 fn set(drag: &ControlDrag) -> Gesture {
     Gesture::Set { spore: drag.spore.clone(), item: drag.item.clone(), value: drag.value }
+}
+
+/// group `k` of the canvas when it frames an unfolded spore's inside: its id (`unfold:<spore>`)
+fn unfolded_group(weave: Option<&Weave>, k: usize) -> Option<String> {
+    let group = weave?.canvas.as_ref()?.groups.as_ref()?.get(k)?;
+    group.id.starts_with(crate::weave::UNFOLDED).then(|| group.id.clone())
 }
 
 fn enter(weave: Option<&Weave>, id: Option<&str>) -> (bool, Option<Gesture>) {

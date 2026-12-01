@@ -128,6 +128,40 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
     }).collect()
 }
 
+/// the id of the frame an unfolded spore's inside is drawn in: `unfold:<spore>`; the inside's spores and threads are
+/// `<spore>/<id>`
+pub const UNFOLDED: &str = "unfold:";
+
+/// `w` with each spore of `unfolded` (its id → the weave of its inside) drawn in place: the spore gives way to its inside's
+/// spores, threads and stubs, framed by a group of its name; the threads that met the spore go in with it. Spores not in
+/// `w` are left out.
+pub fn with_unfolded(w: &Weave, unfolded: &std::collections::BTreeMap<String, Weave>) -> Weave {
+    let mut out = w.clone();
+    for (id, inner) in unfolded {
+        let Some(at) = out.spores.iter().position(|spore| &spore.id == id) else { continue };
+        let spore = out.spores.remove(at);
+        let inside = |x: &str| format!("{id}/{x}");
+        let end = |e: &sp::End| sp::End { spore: inside(&e.spore), port: e.port.clone() };
+        let meets = |e: &sp::End| &e.spore == id;
+        let gone: HashSet<String> = out.threads.iter().filter(|t| meets(&t.from) || meets(&t.to)).map(|t| t.id.clone()).collect();
+        out.threads.retain(|t| !gone.contains(&t.id));
+        out.stubs.retain(|stub| !gone.contains(&stub.thread) && !stub.local.as_ref().is_some_and(meets));
+        out.spores.extend(inner.spores.iter().map(|s| sp::Spore { id: inside(&s.id), ..s.clone() }));
+        out.threads.extend(inner.threads.iter().map(|t| sp::Thread { id: inside(&t.id), from: end(&t.from), to: end(&t.to), ..t.clone() }));
+        out.stubs.extend(inner.stubs.iter().map(|s| sp::Stub { thread: inside(&s.thread), local: s.local.as_ref().map(end), ..s.clone() }));
+        out.problems.extend(inner.problems.iter().map(|p| sp::Problem { at: inside(&p.at), ..p.clone() }));
+        let members = inner.spores.iter().filter(|s| s.family != sp::Family::Far).map(|s| inside(&s.id)).collect();
+        let canvas = out.canvas.get_or_insert_with(sp::Canvas::default);
+        if let Some(groups) = canvas.groups.as_mut() {
+            for group in groups.iter_mut() {
+                group.spores.retain(|s| s != id);
+            }
+        }
+        canvas.groups.get_or_insert_with(Vec::new).push(sp::Group { id: format!("{UNFOLDED}{id}"), label: spore.label.clone(), colour: None, spores: members, folded: None });
+    }
+    out
+}
+
 /// The graph and the contract metadata used by the widget and its hosts.
 pub struct Drawn {
     pub graph: Graph,

@@ -26,7 +26,14 @@
 	let menu = $state.raw<SporeMenu | null>(null);
 
 	function ongesture(gesture: SporeGesture) {
-		dispatchSporeGesture(sporeScope.offer, gesture, { menu: (request) => (menu = request) });
+		dispatchSporeGesture(sporeScope.offer, gesture, { menu: (request) => (menu = request), unfold });
+	}
+
+	function unfold(spore: string, address: string) {
+		const offer = sporeScope.offer;
+		offer?.inside?.(address).then((inside) => {
+			if (inside && sporeScope.offer === offer) view?.unfold(spore, inside);
+		}).catch((error) => console.warn('Spores unfold:', error));
 	}
 
 	function run(action: string) {
