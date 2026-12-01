@@ -250,6 +250,10 @@ pub struct Library {
     uploading: Option<Receiver<Result<String, String>>>,
     /// the file just uploaded: its card is chosen once the assets come back
     fresh: Option<String>,
+    /// the path an upload returned, once the assets were asked again after it
+    landed: Option<String>,
+    /// why the last upload or the assets after it failed
+    failed: Option<String>,
 }
 
 impl Library {
@@ -273,6 +277,8 @@ impl Library {
             base: String::new(),
             uploading: None,
             fresh: None,
+            landed: None,
+            failed: None,
         }
     }
 
@@ -412,7 +418,12 @@ impl Library {
                     self.stamp += 1;
                     self.choose_fresh();
                 }
-                Err(e) => tracing::info!("the library's assets: {e}"),
+                Err(e) => {
+                    tracing::info!("the library's assets: {e}");
+                    if let Some(path) = self.fresh.take() {
+                        self.failed = Some(format!("{path} uploaded, but the Library did not answer: {e}"));
+                    }
+                }
             }
             self.assets.rx = None;
         }
@@ -420,14 +431,50 @@ impl Library {
         self.uploading = None;
         Some(match done {
             Ok(path) => {
+                tracing::debug!("upload returned {path}");
                 self.fresh = Some(path.clone());
                 self.assets.asked = false;
                 let base = self.base.clone();
                 self.ask_assets(&base);
                 format!("{path} uploaded")
             }
-            Err(e) => format!("the upload: {e}"),
+            Err(e) => {
+                let word = format!("the upload: {e}");
+                self.failed = Some(word.clone());
+                word
+            }
         })
+    }
+
+    /// an upload or the Library's answer after it is still on its way
+    pub fn upload_pending(&self) -> bool {
+        self.uploading.is_some() || self.fresh.is_some()
+    }
+
+    /// the Library is the full picture picker of a layer
+    pub fn picking(&self) -> bool {
+        self.picture_pick.is_some()
+    }
+
+    /// an upload came back and the Library is asked again after it
+    pub fn refreshing(&self) -> bool {
+        self.uploading.is_none() && self.fresh.is_some()
+    }
+
+    /// the path the last upload returned, once the Library was asked again after it; else why it failed
+    pub fn take_landed(&mut self) -> Option<Result<String, String>> {
+        self.landed.take().map(Ok).or_else(|| self.failed.take().map(Err))
+    }
+
+    /// The registered picture at exactly `path` in the Library as it answered last: a layer takes nothing else.
+    pub fn registered_picture(&self, path: &str) -> Result<String, String> {
+        let shelf = self.assets.shelf.as_ref().ok_or("the Library has no files yet")?;
+        let file = [shelf.family_in(path, false), shelf.family_in(path, true)].into_iter().flatten().flat_map(|f| &f.versions).find(|v| v.path == path);
+        match file {
+            Some(v) if v.kind == Kind::Image => Ok(path.to_string()),
+            Some(v) => Err(format!("The layer needs a picture. {path} is {}.", v.kind.word())),
+            None => Err(format!("{path} is not in the Library")),
+        }
     }
 
     /// Where a file dropped on the editor lands: the core's upload path for the open item (its folder, else the toon's).
@@ -437,7 +484,7 @@ impl Library {
 
     /// a file dropped on the editor: uploaded to the open item's folder on a thread; the path it goes to, or why not
     pub fn upload(&mut self, file: &std::path::Path) -> Result<String, String> {
-        if self.uploading.is_some() {
+        if self.upload_pending() {
             return Err("one upload at a time: the last one is still on its way".into());
         }
         let name = file.file_name().and_then(|n| n.to_str()).ok_or("the file has no name")?;
@@ -455,6 +502,7 @@ impl Library {
     /// the file just uploaded, chosen once its family is on the shelf
     fn choose_fresh(&mut self) {
         let Some(path) = self.fresh.take() else { return };
+        self.landed = Some(path.clone());
         if let Some(f) = self.assets.shelf.as_ref().and_then(|s| s.family_in(&path, false)) {
             self.browser.chosen = vec![format!("{}:{}", f.kind.id(), f.main)];
         }
@@ -729,6 +777,7 @@ impl crate::App {
         if let Some(word) = self.library.poll() {
             self.note(word);
         }
+        self.follow_file_drop();
         let purpose = match self.workspace {
             Workspace::Stage if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Purpose::Scene,
             Workspace::Stage => Purpose::Build,
@@ -1062,6 +1111,23 @@ mod tests {
         assert_eq!(lib.selected_picture().as_deref(), Ok("a/cover.png"));
         lib.entries.clear();
         assert!(lib.selected_picture().is_err());
+    }
+
+    #[test]
+    fn a_dropped_file_fills_only_the_registered_picture_at_the_returned_path_and_waits_for_its_refresh() {
+        let mut lib = Library::new(std::env::temp_dir().join(format!("deck-editor-landed-{}", std::process::id())));
+        let text = serde_json::json!({ "cdn": "", "items": [
+            { "id": "a1", "kind": "image", "path": "cat/sky.png" },
+            { "id": "a2", "kind": "audio", "path": "cat/tone.wav" },
+        ] })
+        .to_string();
+        lib.assets.take(answer(&text).unwrap(), &Context::default());
+        assert_eq!(lib.registered_picture("cat/sky.png").as_deref(), Ok("cat/sky.png"));
+        assert!(lib.registered_picture("cat/tone.wav").unwrap_err().contains("audio"));
+        assert!(lib.registered_picture("cat/ghost.png").is_err());
+        assert!(lib.registered_picture("cat/sky").is_err());
+        lib.fresh = Some("cat/sky.png".into());
+        assert!(lib.upload(std::path::Path::new("Z:/nowhere/other.png")).unwrap_err().contains("one upload"), "no second upload while the Library is asked again");
     }
 
     #[test]

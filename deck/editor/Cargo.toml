@@ -64,3 +64,7 @@ deck-ui = { path = "../ui" }
 deck-link = { path = "../link", default-features = false, features = ["net"] }
 protocol = { workspace = true }
 ureq = { version = "2", features = ["json"] }
+
+# where a file was dropped: Windows hands the window no point with the drop, so the pointer is read at the drop
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.52", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
