@@ -1,9 +1,10 @@
 # decisions/creator — the creator app, text boxes, the timeline
 
 The owner's words, one line each, newest first, append-only (how: agents/DECISIONS.md). Grep by key, read only what you need.
-Keys here: `[creator]` 101 the creator app · `[text-boxes]` 9 text boxes · `[timeline]` 8 the timeline
+Keys here: `[creator]` 102 the creator app · `[text-boxes]` 9 text boxes · `[timeline]` 8 the timeline
 
 ## 2026-12
+- 2026-12-01 · creator deck · [creator] **The section stays on today's storyboard document first: the Storyboard workspace in the deck editor is a view change on the document as it is; the one-section model of STORY-TO-FINISHED.md (one section, one address) is not part of this epic's first step.** Owner, asked "does the section stay on today's storyboard document first" (view first · model change now): *"Yes, view first"* · → #1069, research/EDITOR-UNIFICATION.md point 4
 - 2026-12-01 · creator deck · [timeline] **Every field an entity's Inspector shows can be keyed – not its transform only. What the Inspector edits, the keyframe layer can automate.** Owner, asked "which values of an entity can be keyed" (every Inspector field · transform only): *"Every Inspector field"* · → #1069, research/redesign/unification/draft.html `?s=U2`, research/EDITOR-UNIFICATION.md point 5
 - 2026-12-01 · creator deck · [timeline] **Automation reaches any object in scene space: the keyframe layer's tracks are the scene tree, and each entity in it can get automation – cameras, figures, lights, the place. Widens "camera and figures" of the same day (the line below).** Owner: *"any object in scene space"* · *"just look at the scene tree. each entity can get automation."* Open: which values of an entity can be keyed (its transform only, or every field its Inspector shows). · → #1069, research/redesign/unification/draft.html `?s=U2`, research/EDITOR-UNIFICATION.md
 - 2026-12-01 · creator deck · [timeline] **The keyframe layer holds the camera and the figures first – the camera's values and a figure's place and pose, what a blocked shot needs to play as an animatic; a rig's knobs and a scene's parameters come later.** Owner, on the card of draft U2 (camera only · camera and figures · every value): *"Camera and figures"* · → #1069, research/redesign/unification/draft.html `?s=U2`, research/EDITOR-UNIFICATION.md
