@@ -16,6 +16,8 @@ export interface SporeHost {
 	menu?: (request: SporeMenu) => void;
 	/** fetch the inside at `address` and draw it in place of `spore` */
 	unfold?: (spore: string, address: string) => void;
+	/** a change asked of an unfolded inside was refused: say why */
+	refused?: (text: string) => void;
 }
 
 export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: SporeGesture, host: SporeHost = {}): void {
@@ -25,6 +27,9 @@ export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: Spore
 			break;
 		case 'unfold':
 			host.unfold?.(gesture.spore, gesture.address);
+			break;
+		case 'refused':
+			host.refused?.(gesture.text);
 			break;
 		case 'enter':
 		case 'follow':

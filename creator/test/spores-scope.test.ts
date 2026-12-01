@@ -35,3 +35,17 @@ test("a spore's menu goes to the panel, not the scope", () => {
 	assert.deepEqual(entered, []);
 	assert.doesNotThrow(() => dispatchSporeGesture(null, { ...menu, at: [4, 8], actions: [] }));
 });
+
+test('an unfold and a refusal go to the panel, not the scope', () => {
+	const entered: string[] = [];
+	const unfolded: [string, string][] = [];
+	const said: string[] = [];
+	const host = { unfold: (spore: string, address: string) => unfolded.push([spore, address]), refused: (text: string) => said.push(text) };
+	const offer = { enter: (address: string) => entered.push(address) };
+	dispatchSporeGesture(offer, { kind: 'unfold', spore: 'sandbox', address: 'toon:sandbox' }, host);
+	dispatchSporeGesture(offer, { kind: 'refused', spore: 'sandbox/s1', text: 'Unfolded here to look at' }, host);
+	assert.deepEqual(unfolded, [['sandbox', 'toon:sandbox']]);
+	assert.deepEqual(said, ['Unfolded here to look at']);
+	assert.deepEqual(entered, []);
+	assert.doesNotThrow(() => dispatchSporeGesture(offer, { kind: 'unfold', spore: 'x', address: 'y' }));
+});

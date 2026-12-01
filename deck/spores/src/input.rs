@@ -79,6 +79,8 @@ pub enum Gesture {
     Menu { spore: String, at: (f32, f32) },
     /// a spore's inside to fetch (the level at `address`) and hand back to `State::unfold`
     Unfold { spore: String, address: String },
+    /// a change asked of this spore of an unfolded inside, refused (menu.rs `refused_text` says why)
+    Refused(String),
 }
 
 impl State {
@@ -87,7 +89,13 @@ impl State {
         self.handle_weave(e, None)
     }
 
+    /// One event on `weave`; a change asked of an unfolded inside comes back refused (`State::screen`).
     pub fn handle_weave(&mut self, e: Event, weave: Option<&Weave>) -> (bool, Option<Gesture>) {
+        let (took, g) = self.handle_inner(e, weave);
+        (took, g.and_then(|g| self.screen(g)))
+    }
+
+    fn handle_inner(&mut self, e: Event, weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         match e {
             Event::Wheel { at: (x, y), delta: (dx, dy), fingers, pinch } => {
                 if !self.over(x, y) {
@@ -282,7 +290,7 @@ impl State {
             Hit::Note => Some(Gesture::Note(self.focus.clone().or_else(|| self.selected.first().cloned()).filter(|s| !s.starts_with(PILL)))),
             Hit::GroupName(k) | Hit::GroupColour(k) | Hit::GroupFold(k) if unfolded_group(weave, k).is_some() => {
                 if let (Hit::GroupFold(_), Some(id)) = (hit, unfolded_group(weave, k)) {
-                    self.unfolded.remove(id.strip_prefix(crate::weave::UNFOLDED).unwrap_or_default());
+                    self.fold(id.strip_prefix(crate::weave::UNFOLDED).unwrap_or_default());
                 }
                 None
             }
@@ -452,4 +460,10 @@ fn back_returns_to_the_level_gone_from_and_going_back_is_no_new_step() {
     s.arrived("deck:left/scene:nave", "toon:sandbox");
     assert_eq!(s.back, ["network"], "arriving by Back adds no step");
     assert_eq!(back(&mut s), (true, Some(Gesture::Level("network".into()))));
+    s.arrived("toon:sandbox", "toon:catpope");
+    assert_eq!(s.returning, None, "an arrival elsewhere lets the pending Back go");
+    assert_eq!(s.back, ["toon:sandbox"]);
+    s.returning = Some("toon:sandbox".into());
+    s.rescope();
+    assert!(s.back.is_empty() && s.returning.is_none(), "another scope starts its own way back");
 }

@@ -108,7 +108,7 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
     let more = enterable.then(|| {
         end -= fs;
         let r = Rect { x: end, y: o.1 + (head - fs) * 0.5, w: fs, h: fs };
-        d.icon(r.x, r.y, fs, "menu", t.color.muted);
+        d.icon(r.x, r.y, fs, "more-horizontal", t.color.muted);
         end -= pad * 0.6;
         r
     });

@@ -24,6 +24,8 @@ interface SporesWidget {
 	connections(spore: string): string;
 	follow(address: string): void;
 	pick(spore: string): void;
+	set_can_unfold(can: boolean): void;
+	revision(): number;
 	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
 	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
 	selection(): string;
@@ -52,7 +54,8 @@ export type SporeGesture =
 	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
 	| { kind: 'takeSpore'; spore: string; at: [number, number] }
 	| { kind: 'menu'; spore: string; at: [number, number]; actions: SporeAction[] }
-	| { kind: 'unfold'; spore: string; address: string };
+	| { kind: 'unfold'; spore: string; address: string }
+	| { kind: 'refused'; spore: string; text: string };
 
 /** a connection of a spore as the core reads the weave (deck-spores weave.rs `connections`): in or out, the spore's port,
  * the far end's name; where it goes: a spore of this level, or a far address to follow */
@@ -103,8 +106,12 @@ export class SporesView {
 		private canvas: HTMLCanvasElement,
 		private ongesture: (g: SporeGesture) => void,
 		private base = '/live/',
-		private onselection?: (ids: string[]) => void
+		private onselection?: (ids: string[]) => void,
+		private onchange?: () => void
 	) {}
+
+	private drawn = -1;
+	private unfolds = false;
 
 	/** loads and starts; WebGPU where the browser has an adapter, else WebGL2. The backend's name. */
 	async start(): Promise<string> {
@@ -122,6 +129,7 @@ export class SporesView {
 		this.widget = widget;
 		widget.set_theme(this.night);
 		widget.set_language(getLocale());
+		widget.set_can_unfold(this.unfolds);
 		if (this.weave) widget.set_weave(this.weave);
 		void this.loadPictures();
 		this.observer = new ResizeObserver(() => this.fit());
@@ -133,6 +141,11 @@ export class SporesView {
 			const gestures = JSON.parse(this.widget.frame(now / 1000)) as SporeGesture[];
 			for (const g of gestures) this.ongesture(g);
 			if (this.onselection) this.onselection(this.selection());
+			const drawn = this.widget.revision();
+			if (drawn !== this.drawn) {
+				this.drawn = drawn;
+				this.onchange?.();
+			}
 			this.raf = requestAnimationFrame(frame);
 		};
 		this.raf = requestAnimationFrame(frame);
@@ -213,6 +226,12 @@ export class SporesView {
 		this.canvas.focus({ preventScroll: true });
 	}
 
+	/** whether the scope can fetch a spore's inside: Unfold in place is offered only then */
+	canUnfold(can: boolean) {
+		this.unfolds = can;
+		this.widget?.set_can_unfold(can);
+	}
+
 	/** where (x, y) on the canvas is on the page */
 	pageAt([x, y]: [number, number]): { x: number; y: number } {
 		const r = this.canvas.getBoundingClientRect();
@@ -267,8 +286,10 @@ export class SporesView {
 		const double = (e: MouseEvent) => {
 			if (this.widget?.pointer_double(...at(e))) e.preventDefault();
 		};
+		// the menu key and shift+F10 come as keys (the widget's Menu); their contextmenu (button 0) is only prevented
 		const context = (e: MouseEvent) => {
-			if (this.widget?.context(...at(e))) e.preventDefault();
+			e.preventDefault();
+			if (e.button === 2) this.widget?.context(...at(e));
 		};
 		const wheel = (e: WheelEvent) => {
 			// a pinch comes as a wheel with ctrl; a mouse notch zooms, a trackpad's two fingers pan
@@ -279,7 +300,8 @@ export class SporesView {
 		};
 		const key = (down: boolean) => (e: KeyboardEvent) => {
 			const name = e.altKey && e.key === 'ArrowLeft' ? 'Back' : e.key;
-			if (this.widget?.key(name, down, e.shiftKey, e.ctrlKey || e.metaKey)) e.preventDefault();
+			// Alt ← never leaves the creator, also with nothing to go back to
+			if (this.widget?.key(name, down, e.shiftKey, e.ctrlKey || e.metaKey) || name === 'Back') e.preventDefault();
 		};
 		const keydown = key(true);
 		const keyup = key(false);

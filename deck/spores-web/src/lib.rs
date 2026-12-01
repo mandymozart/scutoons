@@ -64,6 +64,8 @@ pub struct Spores {
     weave: Option<Drawn>,
     /// the level's weave as the page set it (`weave` is it with the unfolded spores drawn in place)
     level: Option<Weave>,
+    /// counts every change of what is drawn (a weave set, an inside unfolded or folded): the page re-reads its lists
+    revision: u32,
     hand: WireDrag,
     control_edit: Option<Gesture>,
     hits: Vec<(Rect, Hit)>,
@@ -139,9 +141,10 @@ impl Spores {
             free: Vec::new(),
             tokens,
             scale: 1.0,
-            state: State::default(),
+            state: State::with_menus(),
             weave: None,
             level: None,
+            revision: 0,
             hand: WireDrag::default(),
             control_edit: None,
             hits: Vec::new(),
@@ -205,14 +208,19 @@ impl Spores {
     /// The weave to show (the spore contract's JSON); a new level lets the selection go.
     pub fn set_weave(&mut self, json: &str) -> Result<(), JsValue> {
         let w: Weave = serde_json::from_str(json).map_err(err)?;
-        if let Some(level) = &self.level {
-            let from = level.context.clone();
-            self.state.arrived(&from, &w.context);
+        match &self.level {
+            Some(level) if level.scope != w.scope => self.state.rescope(),
+            Some(level) => {
+                let from = level.context.clone();
+                self.state.arrived(&from, &w.context);
+            }
+            None => {}
         }
         if self.weave.as_ref().is_some_and(|old| old.weave.context != w.context || old.weave.scope != w.scope) {
             self.state.opened_ports.clear();
             self.state.unfolded.clear();
         }
+        self.revision = self.revision.wrapping_add(1);
         self.state.motion.previews = w.scope == protocol::spore_network::Scope::Story;
         let drawn = deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&w, &self.state.unfolded), &self.state.opened_ports, self.language);
         self.level = Some(w);
@@ -274,7 +282,7 @@ impl Spores {
             self.relay();
         }
         let Some(g) = g else { return self.state.unfolded.len() != before };
-        self.gestures.push(gesture_json(&g, Some(&weave), self.language));
+        self.gestures.push(gesture_json(&g, &self.state, Some(&weave), self.language));
         true
     }
 
@@ -315,9 +323,20 @@ impl Spores {
         }
     }
 
+    /// Whether the page can fetch a spore's inside (its scope offers one): Unfold in place is offered only then.
+    pub fn set_can_unfold(&mut self, can: bool) {
+        self.state.can_unfold = can;
+    }
+
+    /// what is drawn changed this many times (the page re-reads connections when it moves)
+    pub fn revision(&self) -> u32 {
+        self.revision
+    }
+
     /// the drawn weave again from the level's, with what is unfolded now
     fn relay(&mut self) {
         let Some(level) = &self.level else { return };
+        self.revision = self.revision.wrapping_add(1);
         self.hand.cancel();
         self.weave = Some(deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(level, &self.state.unfolded), &self.state.opened_ports, self.language));
     }
@@ -333,14 +352,9 @@ impl Spores {
         let Some(drop) = self.hand.finish(&self.state.graph, target, self.cursor) else { return };
         let Some(drawn) = &self.weave else { return };
         let Some(intent) = drop.intent(drawn, &self.state.opened_ports) else { return };
-        // an unfolded inside is drawn, not yet wired from here: its ids are the drawing's (`<spore>/<id>`)
-        let inside = |id: &str| self.state.unfolded.keys().any(|k| id.strip_prefix(k.as_str()).is_some_and(|rest| rest.starts_with('/')));
-        let touches = match &intent {
-            WireIntent::Connect { from, to } => inside(&from.spore) || inside(&to.spore),
-            WireIntent::Cut { thread } => inside(thread),
-            WireIntent::Reconnect { thread, to } => inside(thread) || inside(&to.spore),
-        };
-        if touches {
+        if let Some(refused) = self.state.refuses(&intent) {
+            let json = self.json(&refused);
+            self.gestures.push(json);
             return;
         }
         let gesture = match intent {
@@ -398,7 +412,7 @@ impl Spores {
     }
 
     fn json(&self, g: &Gesture) -> serde_json::Value {
-        gesture_json(g, self.weave.as_ref().map(|drawn| &drawn.weave), self.language)
+        gesture_json(g, &self.state, self.weave.as_ref().map(|drawn| &drawn.weave), self.language)
     }
 
     fn handle(&mut self, e: Event) -> bool {
@@ -520,7 +534,7 @@ impl Spores {
 }
 
 /// a gesture as the page reads it: `{ "kind": …, … }`; a menu carries its lines, as the core lists them
-fn gesture_json(g: &Gesture, weave: Option<&Weave>, language: Language) -> serde_json::Value {
+fn gesture_json(g: &Gesture, state: &State, weave: Option<&Weave>, language: Language) -> serde_json::Value {
     use serde_json::json;
     match g {
         Gesture::Level(address) => json!({ "kind": "level", "address": address }),
@@ -539,8 +553,9 @@ fn gesture_json(g: &Gesture, weave: Option<&Weave>, language: Language) -> serde
         Gesture::TakePin((spore, out, port)) => json!({ "kind": "takePort", "spore": spore, "outlet": out, "port": port }),
         Gesture::TakeSpore { id, from } => json!({ "kind": "takeSpore", "spore": id, "at": [from.0, from.1] }),
         Gesture::Unfold { spore, address } => json!({ "kind": "unfold", "spore": spore, "address": address }),
+        Gesture::Refused(spore) => json!({ "kind": "refused", "spore": spore, "text": deck_spores::menu::refused_text(matches!(language, Language::German)) }),
         Gesture::Menu { spore, at } => {
-            let lines = weave.map(|w| deck_spores::menu::lines(w, spore, matches!(language, Language::German))).unwrap_or_default();
+            let lines = weave.map(|w| deck_spores::menu::lines(state, w, spore, matches!(language, Language::German))).unwrap_or_default();
             let actions: Vec<_> = lines.iter().map(|line| json!({ "id": line.action.id(), "label": line.label, "enabled": line.enabled })).collect();
             json!({ "kind": "menu", "spore": spore, "at": [at.0, at.1], "actions": actions })
         }

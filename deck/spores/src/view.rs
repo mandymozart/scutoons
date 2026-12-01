@@ -311,7 +311,8 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
         let spore = lent.weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id));
-        let enterable = spore.is_some_and(|spore| spore.enter.is_some());
+        // the … only where the host draws the menu it opens
+        let enterable = s.menus && spore.is_some_and(|spore| spore.enter.is_some());
         let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
         let card = crate::card::Card { node, placed: p, tint, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
@@ -524,7 +525,7 @@ mod tests {
         let w: Weave = serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == "story").unwrap().clone()).unwrap();
         let drawn = weave::graph(&w);
         let t = Tokens::new(Theme::Night, BASE);
-        let mut state = State::default();
+        let mut state = State { menus: true, ..State::default() };
         let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
         let doc = Canvas::default();
         let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&w)), (-1.0, -1.0), area);
@@ -552,7 +553,7 @@ mod tests {
         let pick = |scope: &str| -> Weave { serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == scope).unwrap().clone()).unwrap() };
         let (outer, inner) = (pick("network"), pick("story"));
         let spore = outer.spores.iter().find(|s| s.enter.is_some()).unwrap().clone();
-        let mut state = State::default();
+        let mut state = State { can_unfold: true, ..State::default() };
         let address = spore.enter.clone().unwrap();
         assert_eq!(state.run(&outer, &spore.id, crate::menu::Action::Unfold), Some(Gesture::Unfold { spore: spore.id.clone(), address }));
         state.unfold(&spore.id, inner.clone());

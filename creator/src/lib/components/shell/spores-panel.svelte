@@ -7,6 +7,7 @@
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
+	import { toast } from '$lib/toasts.ts';
 
 	/**
 	 * The Spores tab (#763): the front item's weave of the spore network, drawn by the Spores widget (deck-spores in
@@ -22,12 +23,16 @@
 	let selected = $state('');
 	let faceOpen = $state(false);
 	const spore = $derived(weave?.spores.find((node) => node.id === selected));
-	const connections = $derived(view && spore && weave ? view.connections(spore.id) : []);
+	let revision = $state(0);
+	const connections = $derived.by(() => {
+		void revision;
+		return view && spore && weave ? view.connections(spore.id) : [];
+	});
 
 	let menu = $state.raw<SporeMenu | null>(null);
 
 	function ongesture(gesture: SporeGesture) {
-		dispatchSporeGesture(sporeScope.offer, gesture, { menu: (request) => (menu = request), unfold });
+		dispatchSporeGesture(sporeScope.offer, gesture, { menu: (request) => (menu = request), unfold, refused: (text) => toast(text, { type: 'warning' }) });
 	}
 
 	function unfold(spore: string, address: string) {
@@ -53,7 +58,7 @@
 				selected = next;
 				faceOpen = false;
 			}
-		});
+		}, () => revision++);
 		view = v;
 		v.theme(shell.settings.theme !== 'day');
 		v.start().catch((e) => (failed = String(e)));
@@ -62,6 +67,9 @@
 
 	$effect(() => {
 		view?.show(weave);
+	});
+	$effect(() => {
+		view?.canUnfold(!!sporeScope.offer?.inside);
 	});
 	$effect(() => {
 		view?.theme(shell.settings.theme !== 'day');

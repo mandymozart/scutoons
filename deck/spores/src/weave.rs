@@ -82,8 +82,19 @@ pub fn far_name(w: &Weave, address: &str) -> String {
     let Ok(parsed) = deck_space::rig::address::Address::parse(address) else { return address.to_string() };
     let Some(home) = parsed.places.last() else { return address.to_string() };
     let card = w.spores.iter().find(|spore| spore.family == sp::Family::Far && spore.address == address && !spore.label.is_empty());
-    let port = card.map_or_else(|| address.rsplit('/').next().unwrap_or(address).to_string(), |spore| spore.label.clone());
+    let port = card.map_or_else(|| leaf_word(&parsed.leaf).to_string(), |spore| spore.label.clone());
     format!("{port} · {}", home.id)
+}
+
+/// the word a person reads of a leaf: a node's port (the node itself where the port is its `out`), a member, an input
+fn leaf_word(leaf: &deck_space::rig::address::Leaf) -> &str {
+    use deck_space::rig::address::Leaf;
+    match leaf {
+        Leaf::Port { node, port, .. } if port == "out" => node,
+        Leaf::Port { port, .. } => port,
+        Leaf::Member { member, .. } | Leaf::State(member) => member,
+        Leaf::Being(name) | Leaf::Source(_, name) | Leaf::Policy(name) | Leaf::Spot(name) => name,
+    }
 }
 
 pub struct BorderRow {
@@ -360,6 +371,8 @@ mod tests {
         assert_eq!(far_name(&w, "toon:deck/out"), "out · deck");
         assert_eq!(far_name(&w, "show:sandbox-demo/row/4"), "show:sandbox-demo/row/4", "no home the parser reads");
         assert_eq!(far_name(&w, "out"), "out", "no home at all");
+        assert_eq!(far_name(&w, "rig:catpope/analog:seq.notes"), "notes · catpope", "the leaf's port, without a far card");
+        assert_eq!(far_name(&w, "experience:demo/scene:back"), "back · demo", "a bare node is its own word");
         w.spores.push(sp::Spore { family: sp::Family::Far, label: "Out".into(), address: "toon:deck/out".into(), ..w.spores[0].clone() });
         assert_eq!(far_name(&w, "toon:deck/out"), "Out · deck", "the far card's label where the weave carries it");
         w.stubs[0].far = Some("toon:deck/out".into());
