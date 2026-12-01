@@ -440,23 +440,18 @@ impl App {
             // Play's layout has no Library: the member opens it through Views
             44 if case == "card-play" => {
                 self.view_to(crate::library::PANEL, deck_ui::stage::ViewState::Panel);
-                // the Mixer of Play's layout lies over the Library's cards
+                // the Mixer of Play's layout lies over the Library's cards, its Camera tools over the layer handles
                 self.view_to("mixer", deck_ui::stage::ViewState::Hidden);
-                self.drop_say("the Library opened and the Mixer hidden through Views");
+                self.view_to("dop", deck_ui::stage::ViewState::Hidden);
+                self.drop_say("the Library opened, the Mixer and the Camera tools hidden through Views");
             }
             f if f == card_frame => {
                 let handle = self.handle_of(1).expect("A2's handle on the stage");
-                let to = if case == "card" {
-                    assert!(open(self, handle), "A2's handle at {handle:?} is not covered (by a float, by the Library)");
-                    handle
-                } else if open(self, handle) {
-                    handle
-                } else {
-                    let (w, h) = self.window_size();
-                    eprintln!("drop-check frame {} Play: A2's handle at {handle:?} lies under {}; the card goes to open stage", self.frames, self.recipient(handle));
-                    (w * 0.62, h * 0.66)
-                };
-                assert!(open(self, to), "the card is let go on open stage");
+                if !open(self, handle) {
+                    eprintln!("drop-check frame {} A2's handle at {handle:?} lies under {}: it cannot be hidden here", self.frames, self.recipient(handle));
+                }
+                assert!(open(self, handle), "A2's handle at {handle:?} is not covered (by a float, by the Library)");
+                let to = handle;
                 eprintln!("drop-check frame {} Library hits painted: {}, card {CARD} at {:?}, the Library panel shown {}", self.frames, self.library.browser.hits.len(), self.card_at(CARD), self.panels().floats.places().get(crate::library::PANEL).is_some_and(|p| !p.closed));
                 if self.card_at(CARD).is_none() {
                     eprintln!("drop-check frame {} {CARD} is not painted: the stage-card route cannot start here", self.frames);
