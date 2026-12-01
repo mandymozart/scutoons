@@ -21,6 +21,8 @@ pub enum Key {
     Group,
     /// the menu key (or shift+F10): the focused spore's menu
     Menu,
+    /// Alt ←: back to the level gone from
+    Back,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -183,6 +185,13 @@ impl State {
                 (true, None)
             }
             Key::Group if !self.selected.is_empty() && self.over(x, y) => self.press(Hit::Group, (x, y), None),
+            Key::Back => match self.back.pop() {
+                Some(level) => {
+                    self.returning = Some(level.clone());
+                    (true, Some(Gesture::Level(level)))
+                }
+                None => (false, None),
+            },
             Key::Menu => match self.focus.as_ref().and_then(|f| self.drawn.iter().position(|(id, _)| id == f)) {
                 Some(i) => {
                     let r = self.drawn[i].1;
@@ -429,4 +438,18 @@ mod tests {
         assert_eq!(s.handle(Event::Press { hit: Hit::Fold(0), at }).1, Some(Gesture::Fold("a".into())));
         assert_eq!(s.handle(Event::Wheel { at: (900.0, 900.0), delta: (0.0, 1.0), fingers: false, pinch: false }), (false, None), "off the canvas");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn back_returns_to_the_level_gone_from_and_going_back_is_no_new_step() {
+    let mut s = State::default();
+    let back = |s: &mut State| s.handle(Event::Key { key: Key::Back, at: (0.0, 0.0) });
+    assert_eq!(back(&mut s), (false, None), "nowhere to go back to");
+    s.arrived("network", "toon:sandbox");
+    s.arrived("toon:sandbox", "deck:left/scene:nave");
+    assert_eq!(back(&mut s), (true, Some(Gesture::Level("toon:sandbox".into()))));
+    s.arrived("deck:left/scene:nave", "toon:sandbox");
+    assert_eq!(s.back, ["network"], "arriving by Back adds no step");
+    assert_eq!(back(&mut s), (true, Some(Gesture::Level("network".into()))));
 }

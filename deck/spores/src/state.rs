@@ -60,6 +60,9 @@ pub struct State {
     pub touched: bool,
     /// the spores drawn unfolded in place (menu.rs): their id, the weave of their inside (weave.rs `with_unfolded`)
     pub unfolded: BTreeMap<String, protocol::spore_network::Weave>,
+    /// the levels gone from, the last on top: Back (Alt ←) returns to it; the one Back is going to
+    pub back: Vec<String>,
+    pub(crate) returning: Option<String>,
     /// Cards whose unused ports have been opened, by spore ID.
     pub opened_ports: std::collections::HashSet<String>,
     pub(crate) control_drag: Option<ControlDrag>,
@@ -136,6 +139,17 @@ impl State {
 
     pub fn id(&self, i: usize) -> Option<String> {
         self.drawn.get(i).map(|(id, _)| id.clone())
+    }
+
+    /// the level shown went from `from` to `to`: Back returns to `from` – unless this was Back arriving
+    pub fn arrived(&mut self, from: &str, to: &str) {
+        if from == to {
+            return;
+        }
+        match self.returning.take() {
+            Some(back) if back == to => {}
+            _ => self.back.push(from.to_string()),
+        }
     }
 
     /// `id` alone selected and focused, flashing

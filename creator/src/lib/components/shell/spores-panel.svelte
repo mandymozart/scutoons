@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button, Menu, MenuItem } from '@scutoons/ui/editor';
+	import { Button, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
 	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { dispatchSporeGesture, type SporeMenu } from '$lib/spores/dispatch.ts';
@@ -22,6 +22,7 @@
 	let selected = $state('');
 	let faceOpen = $state(false);
 	const spore = $derived(weave?.spores.find((node) => node.id === selected));
+	const connections = $derived(view && spore && weave ? view.connections(spore.id) : []);
 
 	let menu = $state.raw<SporeMenu | null>(null);
 
@@ -77,6 +78,15 @@
 				{/each}
 			</ul>
 		{/if}
+		{#if spore}
+			<div class="connections" data-testid="spore-connections">
+				<Section id="spores-connections" label={m['creator.spores_conn_title']()}>
+					{#each connections as connection, i (i)}
+						<ListRow dense icon={connection.dir === 'in' ? 'arrow-left' : 'arrow-right'} label={connection.far} detail={connection.port} title={connection.address ?? connection.far} data-testid="spore-connection" onclick={() => view?.go(connection)} />
+					{/each}
+				</Section>
+			</div>
+		{/if}
 		{#if spore?.interface && sporeScope.offer?.editFace}
 			<div class="face-tools" class:expanded={faceOpen} inert={sporeScope.offer?.busy}>
 				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{m['shell.spores_face']()}</Button>
@@ -106,6 +116,17 @@
 		position: absolute;
 		right: 0.5rem;
 		bottom: 0.5rem;
+
+		background: var(--tool-panel);
+		text-shadow: var(--tool-halo);
+	}
+	.connections {
+		position: absolute;
+		left: 0.5rem;
+		bottom: 0.5rem;
+		width: min(20rem, calc(50% - 1rem));
+		max-height: 40%;
+		overflow: auto;
 
 		background: var(--tool-panel);
 		text-shadow: var(--tool-halo);

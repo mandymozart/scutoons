@@ -21,6 +21,9 @@ interface SporesWidget {
 	context(x: number, y: number): boolean;
 	run_action(spore: string, action: string): boolean;
 	unfold(spore: string, json: string): void;
+	connections(spore: string): string;
+	follow(address: string): void;
+	pick(spore: string): void;
 	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
 	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
 	selection(): string;
@@ -50,6 +53,16 @@ export type SporeGesture =
 	| { kind: 'takeSpore'; spore: string; at: [number, number] }
 	| { kind: 'menu'; spore: string; at: [number, number]; actions: SporeAction[] }
 	| { kind: 'unfold'; spore: string; address: string };
+
+/** a connection of a spore as the core reads the weave (deck-spores weave.rs `connections`): in or out, the spore's port,
+ * the far end's name; where it goes: a spore of this level, or a far address to follow */
+export interface SporeConnection {
+	dir: 'in' | 'out';
+	port: string;
+	far: string;
+	spore?: string;
+	address?: string;
+}
 
 /** a line of a spore's menu as the core lists it (deck-spores menu.rs): its id, its words, whether it can be done now */
 export interface SporeAction {
@@ -188,6 +201,18 @@ export class SporesView {
 		this.widget?.unfold(spore, JSON.stringify(weave));
 	}
 
+	/** spore `spore`'s connections, as the core reads them */
+	connections(spore: string): SporeConnection[] {
+		return this.widget ? (JSON.parse(this.widget.connections(spore)) as SporeConnection[]) : [];
+	}
+
+	/** go to a connection's far end: its spore picked on this level, or its far address followed (Alt ← returns) */
+	go(connection: SporeConnection) {
+		if (connection.address) this.widget?.follow(connection.address);
+		else if (connection.spore) this.widget?.pick(connection.spore);
+		this.canvas.focus({ preventScroll: true });
+	}
+
 	/** where (x, y) on the canvas is on the page */
 	pageAt([x, y]: [number, number]): { x: number; y: number } {
 		const r = this.canvas.getBoundingClientRect();
@@ -253,7 +278,8 @@ export class SporesView {
 			if (this.widget?.wheel(...at(e), -e.deltaX * scale, -e.deltaY * scale, fingers, pinch)) e.preventDefault();
 		};
 		const key = (down: boolean) => (e: KeyboardEvent) => {
-			if (this.widget?.key(e.key, down, e.shiftKey, e.ctrlKey || e.metaKey)) e.preventDefault();
+			const name = e.altKey && e.key === 'ArrowLeft' ? 'Back' : e.key;
+			if (this.widget?.key(name, down, e.shiftKey, e.ctrlKey || e.metaKey)) e.preventDefault();
 		};
 		const keydown = key(true);
 		const keyup = key(false);

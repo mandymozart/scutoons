@@ -162,6 +162,60 @@ pub fn with_unfolded(w: &Weave, unfolded: &std::collections::BTreeMap<String, We
     out
 }
 
+/// where a connection goes: a spore of this level (picked), a far address (followed), or nowhere to go (a bus)
+#[derive(Debug, Clone, PartialEq)]
+pub enum Go {
+    Spore(String),
+    Address(String),
+    Nowhere,
+}
+
+/// one of a spore's connections as the Inspector lists it: in or out, the spore's own port, the far end as a person reads
+/// it (`port · home`) and where it goes
+#[derive(Debug, Clone, PartialEq)]
+pub struct Connection {
+    pub dir: Direction,
+    pub port: String,
+    pub far: String,
+    pub go: Go,
+}
+
+fn port_label(spore: &sp::Spore, port: &str) -> String {
+    spore.ports.iter().find(|p| p.id == port).filter(|p| !p.label.is_empty()).map_or_else(|| port.to_string(), |p| p.label.clone())
+}
+
+/// Spore `id`'s connections in `w`, the weave's reading: the threads leaving the level (stubs) with their far end's name,
+/// the threads to a far card by its address, the others by the spore at their other end. None for a spore without any.
+pub fn connections(w: &Weave, id: &str) -> Vec<Connection> {
+    let Some(spore) = w.spores.iter().find(|s| s.id == id) else { return Vec::new() };
+    let mut out = Vec::new();
+    for stub in &w.stubs {
+        let Some(local) = local_end(w, stub).filter(|local| local.spore == id) else { continue };
+        let (far, go) = match (&stub.far, &stub.bus) {
+            (Some(address), _) => (far_name(w, address), Go::Address(address.clone())),
+            (None, Some(bus)) if !bus.label.is_empty() => (bus.label.clone(), Go::Nowhere),
+            _ => (stub.label.clone(), Go::Nowhere),
+        };
+        out.push(Connection { dir: stub.side, port: port_label(spore, &local.port), far, go });
+    }
+    for thread in w.threads.iter().filter(|t| !w.stubs.iter().any(|stub| stub.thread == t.id)) {
+        let (dir, here, there) = if thread.from.spore == id {
+            (Direction::Out, &thread.from, &thread.to)
+        } else if thread.to.spore == id {
+            (Direction::In, &thread.to, &thread.from)
+        } else {
+            continue;
+        };
+        let (far, go) = match w.spores.iter().find(|s| s.id == there.spore) {
+            Some(other) if other.family == sp::Family::Far && !other.address.is_empty() => (far_name(w, &other.address), Go::Address(other.address.clone())),
+            Some(other) => (format!("{} · {}", port_label(other, &there.port), other.label), Go::Spore(other.id.clone())),
+            None => (there.spore.clone(), Go::Nowhere),
+        };
+        out.push(Connection { dir, port: port_label(spore, &here.port), far, go });
+    }
+    out
+}
+
 /// The graph and the contract metadata used by the widget and its hosts.
 pub struct Drawn {
     pub graph: Graph,
@@ -311,6 +365,27 @@ mod tests {
         w.stubs[0].far = Some("toon:deck/out".into());
         w.stubs[0].signal = sp::Signal::Event;
         assert!(matches!(&border_rows(&w)[0].target, StubTarget::Address { name: Some(name), .. } if name == "Out · deck"));
+    }
+
+    #[test]
+    fn a_spores_connections_name_their_far_ends_and_where_they_go() {
+        let file: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+        let raw = file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap();
+        let w: Weave = serde_json::from_value(raw.clone()).unwrap();
+        let read: Vec<_> = connections(&w, "cathedral_voice").into_iter().map(|c| (c.dir, c.far, c.go)).collect();
+        assert_eq!(read, [
+            (Direction::Out, "voice".into(), Go::Nowhere),
+            (Direction::Out, "Duck gain · nave".into(), Go::Address("deck:left/scene:nave/duck.gain".into())),
+            (Direction::In, "Sequencer · catpope".into(), Go::Address("rig:catpope/analog:seq.notes".into())),
+        ]);
+        let rig = weave("rig");
+        let local = connections(&rig, "voice_osc");
+        let midi = rig.spores.iter().find(|s| s.id == rig.threads[0].from.spore).unwrap();
+        assert!(local.iter().any(|c| c.dir == Direction::In && c.go == Go::Spore(midi.id.clone()) && c.far.ends_with(&midi.label)), "{local:?}");
+        let mut lonely = w.clone();
+        lonely.spores[0].id = "alone".into();
+        assert!(connections(&lonely, "alone").is_empty(), "an empty spore lists nothing");
+        assert!(connections(&w, "missing").is_empty());
     }
 
     #[test]

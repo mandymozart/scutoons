@@ -205,6 +205,10 @@ impl Spores {
     /// The weave to show (the spore contract's JSON); a new level lets the selection go.
     pub fn set_weave(&mut self, json: &str) -> Result<(), JsValue> {
         let w: Weave = serde_json::from_str(json).map_err(err)?;
+        if let Some(level) = &self.level {
+            let from = level.context.clone();
+            self.state.arrived(&from, &w.context);
+        }
         if self.weave.as_ref().is_some_and(|old| old.weave.context != w.context || old.weave.scope != w.scope) {
             self.state.opened_ports.clear();
             self.state.unfolded.clear();
@@ -282,6 +286,35 @@ impl Spores {
         Ok(())
     }
 
+    /// Spore `spore`'s connections (JSON: `[{ dir, port, far, spore? | address? }]`), the weave's reading.
+    pub fn connections(&self, spore: &str) -> String {
+        use deck_spores::weave::Go;
+        let Some(drawn) = &self.weave else { return "[]".into() };
+        let list: Vec<_> = deck_spores::weave::connections(&drawn.weave, spore).into_iter().map(|c| {
+            let mut row = serde_json::json!({ "dir": if c.dir == protocol::spore_network::Direction::In { "in" } else { "out" }, "port": c.port, "far": c.far });
+            match c.go {
+                Go::Spore(id) => row["spore"] = id.into(),
+                Go::Address(address) => row["address"] = address.into(),
+                Go::Nowhere => {}
+            }
+            row
+        }).collect();
+        serde_json::Value::Array(list).to_string()
+    }
+
+    /// A connection's far address followed (handed out with the next frame); Alt ← comes back.
+    pub fn follow(&mut self, address: &str) {
+        let json = self.json(&Gesture::Follow(address.to_string()));
+        self.gestures.push(json);
+    }
+
+    /// A spore of this level picked and focused (a connection's near end).
+    pub fn pick(&mut self, spore: &str) {
+        if self.state.drawn.iter().any(|(id, _)| id == spore) {
+            self.state.focus_on(spore.to_string());
+        }
+    }
+
     /// the drawn weave again from the level's, with what is unfolded now
     fn relay(&mut self) {
         let Some(level) = &self.level else { return };
@@ -346,6 +379,7 @@ impl Spores {
             "f" | "F" => Key::Frame,
             "g" | "G" if ctrl => Key::Group,
             "ContextMenu" => Key::Menu,
+            "Back" => Key::Back,
             "F10" if shift => Key::Menu,
             _ => return false,
         };
