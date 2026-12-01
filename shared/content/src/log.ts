@@ -5,7 +5,9 @@
 export type LogLevel = 'info' | 'ok' | 'warn' | 'error';
 export type LogKind = 'logic' | 'save' | 'publish' | 'history' | 'generation' | 'library' | 'show' | 'sync' | 'technical';
 export type LogShow = 'all' | 'problems' | 'events';
-export type LogScope = 'selection' | 'item' | 'chapter' | 'season' | 'toon' | 'show' | 'all';
+export type LogScope = 'selection' | 'section' | 'item' | 'chapter' | 'season' | 'toon' | 'show' | 'all';
+/** a scope's level on the path; 'Universe' is the `all` scope's */
+export type LogLevelWord = 'Universe' | 'Toon' | 'Season' | 'Chapter' | 'Section';
 
 /** a line as posted: standing with a `key`, passing without */
 export interface LogLine {
@@ -66,8 +68,17 @@ export interface LogView {
 export interface LogScopePill {
 	scope: LogScope;
 	words: string;
+	/** null: not a level of the path */
+	level: LogLevelWord | null;
 	/** null: the open item has no such place */
 	prefix: string | null;
+}
+
+/** one level of the path, as the core returns it (Universe first, the section last when one is picked) */
+export interface LogPathLevel {
+	scope: LogScope;
+	level: LogLevelWord;
+	prefix: string;
 }
 
 export interface LogLegend {
@@ -90,6 +101,8 @@ interface LogHandle {
 export interface LogModule {
 	Log: new () => LogHandle;
 	log_scopes(request: string): string;
+	log_path(request: string): string;
+	log_section(request: string): string | undefined;
 	log_kinds(): string;
 }
 
@@ -102,6 +115,10 @@ export interface LogCore {
 	counts(filter: LogFilter): LogCounts;
 	text(filter: LogFilter, find: string): string;
 	scopes(item: string | null, selection: string | null): LogScopePill[];
+	/** the path's levels for the open item and the selection, Universe first */
+	path(item: string | null, selection: string | null): LogPathLevel[];
+	/** a section's path: a `shot:` address under its chapter's path; null when it is not that chapter's */
+	section(chapter: string, address: string): string | null;
 	legend(): LogLegend;
 	free(): void;
 }
@@ -116,6 +133,8 @@ export function logCore(mod: LogModule): LogCore {
 		counts: (filter) => JSON.parse(log.counts(JSON.stringify(filter))),
 		text: (filter, find) => log.text(JSON.stringify({ ...filter, find })),
 		scopes: (item, selection) => JSON.parse(mod.log_scopes(JSON.stringify({ item, selection }))),
+		path: (item, selection) => JSON.parse(mod.log_path(JSON.stringify({ item, selection }))),
+		section: (chapter, address) => mod.log_section(JSON.stringify({ chapter, address })) ?? null,
 		legend: () => JSON.parse(mod.log_kinds()),
 		free: () => log.free?.()
 	};

@@ -53,10 +53,22 @@ impl Log {
     }
 }
 
-/// `{ item, selection }` → the scope pills `[{ scope, words, prefix }]`
+/// `{ item, selection }` → the scope pills `[{ scope, words, level, prefix }]`
 #[wasm_bindgen]
 pub fn log_scopes(request: &str) -> Result<String, JsValue> {
     messages::scopes_json(request).map_err(|e| JsValue::from_str(&e))
+}
+
+/// `{ item, selection }` → the path's levels, Universe first: `[{ scope, level, prefix }]`
+#[wasm_bindgen]
+pub fn log_path(request: &str) -> Result<String, JsValue> {
+    messages::path_json(request).map_err(|e| JsValue::from_str(&e))
+}
+
+/// `{ chapter, address }` → a section's path (a `shot:` address under that chapter's path), or undefined
+#[wasm_bindgen]
+pub fn log_section(request: &str) -> Result<Option<String>, JsValue> {
+    deck_space::rig::address::section_scope_json(request).map_err(|e| JsValue::from_str(&e))
 }
 
 /// the Type pills, their legend and the Show pills: `{ kinds: [{ kind, label, legend }], shows: [{ show, words }] }`
