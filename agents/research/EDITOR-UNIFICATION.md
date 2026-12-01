@@ -57,7 +57,7 @@ What runs against this epic right now: lap 3's PLAN-2 Stage G (#1052–#1057) fo
 | 5 | the slice editor on the same strip | #775 |
 
 ## Open – the owner's
-1. **Stage G of lap 3 (#1052–#1057) and #1028:** stop them, or let the creator's one Chapter workspace land as the last Svelte step and migrate from there? Recommendation: stop Stage G before it is built; keep #1028 (it is reviewed).
+1. **Answered 2026-12-01: "Yes, stop Stage G".** #1052–#1057 are on hold and not built; #1028 stays as reviewed. What of S1 (the strip, the lenses, the states as layers) carries over into the deck editor is the plan's.
 2. **When:** 2026-11-29 *"cleanly finish [the redesign] before starting anything else"* and the Scenes epic #1016 waits behind #626 too. Does this epic wait the same way, or does it replace the rest of lap 3's story part?
 3. **"The same timeline scenes thing"** – is point 3 the right reading (scenes + a show's rows + the core's clock), or is a specific view meant?
 4. **How the section is stored:** on today's storyboard document first (a view change), or the model change of STORY-TO-FINISHED.md (one section, one address) in the same epic?

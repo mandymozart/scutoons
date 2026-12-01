@@ -1,9 +1,10 @@
 # decisions/creator — the creator app, text boxes, the timeline
 
 The owner's words, one line each, newest first, append-only (how: agents/DECISIONS.md). Grep by key, read only what you need.
-Keys here: `[creator]` 99 the creator app · `[text-boxes]` 9 text boxes · `[timeline]` 3 the timeline
+Keys here: `[creator]` 100 the creator app · `[text-boxes]` 9 text boxes · `[timeline]` 3 the timeline
 
 ## 2026-12
+- 2026-12-01 · creator deck · [creator] **Lap 3's Stage G (PLAN-2 steps 26–31, #1052–#1057: the Storyboard folded into the creator's Chapter workspace in Svelte) is stopped before it is built; the Storyboard moves into the deck editor instead (#1069). #1028 (the storyboard tools on the stage toolbar, reviewed) is not part of the stop.** Owner: *"Yes, stop Stage G"* · → #1069, #903, research/EDITOR-UNIFICATION.md
 - 2026-12-01 · creator deck · [creator] **One editor: the owner does not want to maintain two. The Storyboard workspace migrates into the deck editor, with previs animation and camera directing; that needs timelines and Bezier curves and tools for curve interpolation and normalisation; generation spores and the canvas are consistent everywhere; the storyboard and the slice editor use the same timeline and scenes the deck already has. Filed as the epic "Deck Editor Unification", concept first – the reading of "the same timeline scenes thing" and lap 3's Stage G (#1052–#1057, the Storyboard folded into the creator's Chapter workspace in Svelte) are open with him.** Owner: *"i got a major conceptional issue. i dont want to maintain two editors"* · *"so story board workspace migrates into deck editor."* · *"generation spores and canvas integration needs to be consistent."* · *"important is that storyboard and slice editor are also using the same timeline scenes thing we already got."* Not built. → #1069, research/EDITOR-UNIFICATION.md
 
 ## 2026-11
