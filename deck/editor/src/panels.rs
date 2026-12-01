@@ -53,6 +53,15 @@ pub const TOP_CENTRE: Place = Place::at(TL, -1.0, 0.0);
 /// gizmo), a gap below. Marked like `TOP_CENTRE`; the layout resolves it each frame.
 pub const UNDER_GIZMO: Place = Place::at(TL, -1.0, 0.0);
 
+/// the view gizmo's place: its default, or just under the Tools pill when the pill (last frame's) lies over it, held
+/// inside the window; a pill elsewhere leaves it where it was
+pub fn gizmo_place(default: Rect, pill: Option<Rect>, window_h: f32, gap: f32) -> Rect {
+    match pill.filter(|p| p.x < default.x + default.w && default.x < p.x + p.w && p.y + p.h > default.y && p.y < default.y + default.h) {
+        Some(p) => Rect { y: (p.y + p.h + gap).min(window_h - default.h - gap).max(default.y), ..default },
+        None => default,
+    }
+}
+
 fn centred(p: &Place) -> bool {
     p.dx < 0.0
 }
@@ -377,7 +386,8 @@ impl Panels {
         }
         // a marker's place is resolved from the width laid out last frame, laid out again only when one changed; the
         // Camera tools hang a gap below the lowest place nothing may cover
-        let below = fixed.iter().map(|r| r.y + r.h).fold(room.y, f32::max) + m.gap - room.y;
+        let mid = room.x + room.w * 0.5;
+        let below = fixed.iter().filter(|r| r.x <= mid && mid <= r.x + r.w).map(|r| r.y + r.h).fold(room.y, f32::max) + m.gap - room.y;
         let mut widths: Vec<f32> = markers.iter().map(|(id, _)| self.floats.view(id).map_or(0.0, |v| v.whole.w)).collect();
         for _ in 0..2 {
             let resolved: BTreeMap<String, Place> = markers.iter().zip(&widths).map(|((id, marker), w)| (id.to_string(), Place { dx: ((room.w - w) * 0.5).max(0.0), dy: if *id == DOP { below } else { marker.dy }, ..*marker })).collect();
@@ -715,6 +725,35 @@ mod tests {
         q.tools = p.tools;
         q.layout(&d, &t, ((1320.0, 800.0), 52.0), &[Rect { x: 620.0, y: 68.0, w: 80.0, h: 80.0 }], &shown);
         assert_eq!(q.floats.places()[DOP], saved, "a saved place is used as it is");
+    }
+
+    #[test]
+    fn a_low_centred_tools_place_leaves_the_gizmo_and_the_camera_tools_alone() {
+        let (t, d) = (Tokens::default(), DrawList::new(0.6));
+        let mut shown = typical("build");
+        shown.push((DOP, crate::dop::WIDTH, Some(3.0 * t.size.row)));
+        let size = (1320.0, 800.0);
+        let default = Rect { x: size.0 * 0.5 - 40.0, y: 52.0 + 16.0, w: 80.0, h: 80.0 };
+        let mut p = Panels::with_play(&BUILD, &BUILD_PLAY);
+        p.tools = Some((8.0 * t.size.row, t.size.row));
+        let room = Panels::room(size, 52.0, t.size.gap);
+        let dx = (room.w - 348.0) * 0.5;
+        p.floats.restore(&BTreeMap::from([(TOOLS.to_string(), Place::at(BL, dx, 40.0))]));
+        let mut gizmo = default;
+        for _ in 0..3 {
+            p.layout(&d, &t, (size, 52.0), &[gizmo], &shown);
+            gizmo = gizmo_place(default, p.floats.view(TOOLS).map(|v| v.whole), size.1, t.size.gap);
+        }
+        assert_eq!(gizmo, default, "a pill low in the window does not move the gizmo");
+        p.layout(&d, &t, (size, 52.0), &[gizmo], &shown);
+        let (tools, dop) = (p.floats.view(TOOLS).unwrap().whole, p.floats.view(DOP).unwrap().whole);
+        assert!(tools.y > default.y + default.h, "the Tools are low: {tools:?}");
+        let apart = |a: Rect, b: Rect| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+        assert!(apart(tools, gizmo) && apart(dop, gizmo) && apart(dop, tools), "clear: {tools:?} {gizmo:?} {dop:?}");
+        // the pill over the default place: the gizmo goes under it, inside the window
+        let over = Rect { x: default.x - 100.0, y: default.y - 10.0, w: 300.0, h: 38.0 };
+        assert_eq!(gizmo_place(default, Some(over), size.1, 14.0).y, over.y + over.h + 14.0);
+        assert!(gizmo_place(default, Some(over), 150.0, 14.0).y <= 150.0 - 80.0 - 14.0 || gizmo_place(default, Some(over), 150.0, 14.0).y == default.y);
     }
 
     #[test]
