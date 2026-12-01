@@ -116,7 +116,7 @@ impl App {
         for (id, r) in &others {
             assert!(apart(gizmo, *r), "the gizmo clear of {id}");
         }
-        let saved = fixture.and_then(|f| f.get("build")).and_then(|p| p.get(DOP)).filter(|p| p.dx >= 0.0 && **p != Place::at(deck_kit::editor::floats::Corner::TopLeft, 340.0, 0.0));
+        let saved = fixture.and_then(|f| f.get("build")).and_then(|p| p.get(DOP)).filter(|p| p.dx >= 0.0 && !crate::panels::old_dop_default(p));
         match saved {
             Some(want) => assert_eq!(self.build.floats.places()[DOP], *want, "a saved Camera tools place stays"),
             None => {

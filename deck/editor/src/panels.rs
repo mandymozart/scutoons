@@ -54,7 +54,12 @@ pub const TOP_CENTRE: Place = Place::at(TL, -1.0, 0.0);
 pub const IN_COLUMN: Place = Place::at(TR, -1.0, 0.0);
 
 /// the Camera tools' default before the column: old caches keep it as if the viewer had put it there
-const OLD_DOP_DEFAULT: Place = Place::at(TL, 340.0, 0.0);
+pub(crate) const OLD_DOP_DEFAULT: Place = Place::at(TL, 340.0, 0.0);
+
+/// whether a kept Camera tools place is the old default (folded or closed alike): not a place the viewer gave
+pub(crate) fn old_dop_default(p: &Place) -> bool {
+    Place { collapsed: false, closed: false, ..*p } == OLD_DOP_DEFAULT
+}
 
 /// the view gizmo's size (logical px)
 pub const GIZMO: (f32, f32) = (80.0, 80.0);
@@ -246,7 +251,7 @@ impl Panels {
     pub fn recall(&mut self, name: &str, all: &Remembered) {
         if let Some(p) = all.get(name) {
             let mut p = p.clone();
-            if let Some(dop) = p.get_mut(DOP).filter(|d| Place { collapsed: false, closed: false, ..**d } == OLD_DOP_DEFAULT) {
+            if let Some(dop) = p.get_mut(DOP).filter(|d| old_dop_default(d)) {
                 *dop = Place { collapsed: dop.collapsed, closed: dop.closed, ..IN_COLUMN };
             }
             self.floats.restore(&p);
@@ -799,6 +804,22 @@ mod tests {
                     assert!(others.iter().any(|(_, r)| r.x > gizmo.x && r.y < dop.y + dop.h + gap && gizmo.y < r.y + r.h + gap) || (gizmo.x + gizmo.w - room.x - room.w).abs() < 0.01, "{size:?}: as far right as it goes");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_stage_with_no_free_space_puts_the_column_in_the_top_right_corner_inside_the_room() {
+        let (t, d) = (Tokens::default(), DrawList::new(0.6));
+        for size in [(1100.0, 720.0), (1920.0, 1080.0)] {
+            let mut p = build_with_gizmo(&t);
+            // the Library resized over the whole stage: nowhere is free
+            p.floats.restore(&BTreeMap::from([(crate::library::PANEL.to_string(), Place { size: Some((5000.0, 5000.0)), ..Place::at(BL, 0.0, 0.0) })]));
+            let (gizmo, dop, _) = build_column(&mut p, &t, &d, size);
+            let room = Panels::room((size.0, size.1 - deck_kit::editor::status::reserve(&t)), 52.0, t.size.gap);
+            assert!((gizmo.x + gizmo.w - (room.x + room.w)).abs() < 0.01 && (gizmo.y - room.y).abs() < 0.01, "{size:?}: the top right corner: {gizmo:?} in {room:?}");
+            assert!(gizmo.x >= room.x && gizmo.y + gizmo.h <= room.y + room.h, "{size:?}: inside the room");
+            assert!((dop.y - (gizmo.y + gizmo.h + t.size.gap)).abs() < 0.01 && (dop.x + dop.w - (gizmo.x + gizmo.w)).abs() < 0.01, "{size:?}: the Camera tools still under it: {dop:?}");
+            assert!(dop.x >= room.x - 0.01 && dop.y + dop.h <= room.y + room.h + 0.01, "{size:?}: inside the room");
         }
     }
 
