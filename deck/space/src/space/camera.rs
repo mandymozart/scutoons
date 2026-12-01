@@ -338,7 +338,7 @@ impl Orbit {
     /// a hand takes the view where it is: no jump; the field of view glides back to the free one
     pub fn leave(&mut self) {
         self.touched = true;
-        self.flight = None;
+        self.stop_flight();
         self.returning = false;
         if self.through.take().is_some() || self.far_back {
             self.fov_back = self.ortho.is_none();
@@ -431,9 +431,11 @@ impl Orbit {
         }
     }
 
-    /// a running flight stops where it is (a press on the stage)
+    /// a running flight stops where it is (a press on the stage): short of its axis view, so out of it
     pub fn stop_flight(&mut self) {
-        self.flight = None;
+        if self.flight.take().is_some() {
+            self.leave_axis();
+        }
     }
 
     /// Snap to an axis view (a gizmo ball, the numpad): a flight there, orthographic with it unless it is so by hand. A
@@ -955,6 +957,7 @@ mod tests {
         c.stop_flight();
         run(&mut c, 10);
         assert!(!c.flying() && c.yaw == here.yaw && c.pitch == here.pitch && (c.distance - here.distance).abs() < 1e-5, "stopped where it was");
+        assert!(c.axis_view.is_none() && c.orthographic(), "short of the axis view: out of it; orthographic by hand stays");
         c.snap(AxisView::Back);
         run(&mut c, 4);
         c.drag(0.0, 0.0);
