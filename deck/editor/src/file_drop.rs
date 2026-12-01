@@ -28,14 +28,18 @@ impl DropTarget {
 }
 
 impl crate::App {
-    /// where a file was let go: the OS pointer in the window (Windows hands no point with the drop), else the last one
+    /// Where a file was let go: the OS pointer in the window (Windows hands no point with the drop). Unknown: off the
+    /// window – the pointer from before the drag says nothing about where it ended.
     pub(crate) fn drop_point(&self) -> (f32, f32) {
         let s = self.scale();
-        self.window.as_deref().and_then(os_pointer).map_or(self.cursor, |(x, y)| (x as f32 / s, y as f32 / s))
+        self.window.as_deref().and_then(os_pointer).map_or((f32::NAN, f32::NAN), |(x, y)| (x as f32 / s, y as f32 / s))
     }
 
-    /// the layer whose picture row in the Inspector is at `at`, while a Scene is edited
+    /// the layer whose picture row in the Inspector is at `at`, while a Scene is edited and nothing lies over it
     fn picture_row_at(&self, at: (f32, f32)) -> Option<usize> {
+        if self.library.picking() || self.menu.is_some() || self.main_menu.is_some() || self.tools.menu_open() {
+            return None;
+        }
         let view = self.scene.as_ref().filter(|v| v.inside.is_none())?;
         let Part::Layer(l) = view.sel else { return None };
         let on = self.panel.hits.iter().any(|(r, h)| *h == Hit::SceneField(Field::Picture) && r.has(at.0, at.1));

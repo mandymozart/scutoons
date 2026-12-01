@@ -451,6 +451,11 @@ impl Library {
         self.uploading.is_some() || self.fresh.is_some()
     }
 
+    /// the Library is the full picture picker of a layer
+    pub fn picking(&self) -> bool {
+        self.picture_pick.is_some()
+    }
+
     /// an upload came back and the Library is asked again after it
     pub fn refreshing(&self) -> bool {
         self.uploading.is_none() && self.fresh.is_some()
@@ -479,7 +484,7 @@ impl Library {
 
     /// a file dropped on the editor: uploaded to the open item's folder on a thread; the path it goes to, or why not
     pub fn upload(&mut self, file: &std::path::Path) -> Result<String, String> {
-        if self.uploading.is_some() {
+        if self.upload_pending() {
             return Err("one upload at a time: the last one is still on its way".into());
         }
         let name = file.file_name().and_then(|n| n.to_str()).ok_or("the file has no name")?;
@@ -1106,6 +1111,23 @@ mod tests {
         assert_eq!(lib.selected_picture().as_deref(), Ok("a/cover.png"));
         lib.entries.clear();
         assert!(lib.selected_picture().is_err());
+    }
+
+    #[test]
+    fn a_dropped_file_fills_only_the_registered_picture_at_the_returned_path_and_waits_for_its_refresh() {
+        let mut lib = Library::new(std::env::temp_dir().join(format!("deck-editor-landed-{}", std::process::id())));
+        let text = serde_json::json!({ "cdn": "", "items": [
+            { "id": "a1", "kind": "image", "path": "cat/sky.png" },
+            { "id": "a2", "kind": "audio", "path": "cat/tone.wav" },
+        ] })
+        .to_string();
+        lib.assets.take(answer(&text).unwrap(), &Context::default());
+        assert_eq!(lib.registered_picture("cat/sky.png").as_deref(), Ok("cat/sky.png"));
+        assert!(lib.registered_picture("cat/tone.wav").unwrap_err().contains("audio"));
+        assert!(lib.registered_picture("cat/ghost.png").is_err());
+        assert!(lib.registered_picture("cat/sky").is_err());
+        lib.fresh = Some("cat/sky.png".into());
+        assert!(lib.upload(std::path::Path::new("Z:/nowhere/other.png")).unwrap_err().contains("one upload"), "no second upload while the Library is asked again");
     }
 
     #[test]

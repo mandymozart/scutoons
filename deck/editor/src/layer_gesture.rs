@@ -327,7 +327,7 @@ impl App {
             40 => {
                 let at = self.row_at(Part::Slot(0));
                 self.press_at("tree row holder", at);
-                eprintln!("layer-check frame 40 holder before {} Â· takes {item}: {} Â· takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
+                eprintln!("layer-check frame 40 holder before {} · takes {item}: {} · takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
             }
             45 => {
                 let before = self.holder_json();
@@ -346,7 +346,7 @@ impl App {
                 assert!(!self.picking(), "Cancel closes the picker");
                 let at = self.row_at(Part::Slot(0));
                 self.press_at("tree row holder", at);
-                eprintln!("layer-check frame 70 holder after {} Â· takes {item}: {} Â· takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
+                eprintln!("layer-check frame 70 holder after {} · takes {item}: {} · takes {character}: {}", self.holder_json(), self.takes(item), self.takes(character));
             }
             75 => {
                 let before = self.holder_json();
@@ -486,12 +486,20 @@ impl App {
                 released = true;
             }
         }
-        if case == "stale" && released && !stale_done && self.library.refreshing() {
+        if matches!(case, "stale" | "twice-window") && released && !stale_done && self.library.refreshing() {
             self.drop_say("the Library is asked again");
-            self.select_layer(0);
-            self.pill(Field::Anchor);
-            self.select_layer(1);
-            self.drop_say("edited while the Library's answer is held");
+            if case == "stale" {
+                self.select_layer(0);
+                self.pill(Field::Anchor);
+                self.select_layer(1);
+                self.drop_say("edited while the Library's answer is held");
+            } else {
+                let other = std::path::Path::new(file).with_file_name("drop-other.png");
+                let (w, h) = self.window_size();
+                self.drop_file(&other.to_string_lossy(), (w * 0.5, h * 0.45));
+                assert!(self.library.refreshing() && self.layer_drop.as_ref().is_some_and(|t| t.layer == 1), "a drop elsewhere starts no second upload while the Library is asked again");
+                self.drop_say("dropped another file on the stage while the Library's answer is held");
+            }
             self.release_held("assets");
             stale_done = true;
         }
