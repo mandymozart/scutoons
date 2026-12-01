@@ -149,8 +149,9 @@ const T25 = uSecs[4].b, TK = 660 / (90 + T25);
 const uTL = (y, name, sub, clips) => `<div class="abs" style="left:30px;top:${y}px;width:316px"><div style="font-size:var(--editor-small)">${name}</div><div class="muted" style="font-size:var(--editor-label);line-height:1.3">${sub}</div></div>${clips}`;
 const uFold = (x, y, w, h, text) => `<div class="abs muted" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;box-sizing:border-box;border:1px dashed var(--tool-line);border-radius:.4rem;display:flex;align-items:center;justify-content:center;font-size:var(--editor-label)">${text}</div>`;
 const uKeyRow = (y, ts) => `<span class="abs" style="left:${MX + 40 * TK}px;top:${y}px;width:${T25 * TK - 3}px;height:1px;background:var(--tool-line)"></span>` + ts.map(t => `<span class="abs" style="left:${MX + t * TK - 4}px;top:${y - 4}px;width:8px;height:8px;transform:rotate(45deg);border:1.5px solid var(--tool-text);background:var(--tool-ground)"></span>`).join('');
+const uLevel = (y, name, items) => `<div class="abs" style="left:30px;top:${y}px;width:330px;height:22px;display:flex;align-items:center;gap:.3rem;font-size:var(--editor-label)"><span class="label" style="width:4.6rem">${name}</span>${items.map(([t, on]) => `<span style="padding:.05rem .5rem;border-radius:1rem;border:1px solid ${on ? 'var(--tool-text)' : 'var(--tool-line)'};${on ? '' : 'color:var(--tool-muted);'}white-space:nowrap">${t}</span>`).join('')}</div>`;
 add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays on the timeline', 'the code today: Chapter.groups → slices (a slice points at its shot) · the storyboard\'s scenes (a place, a light) → groups → shots · a show\'s rows fire a scene and pick a camera shot · your words: "scenes are a child of our new stories, but also will be children of shows" · "a shot can consists of multiple slices" · on the card of the first drawing, 2026-12-02: "It is a scene"',
-  ['the story\'s root is the chapter: it holds scenes in reading order (today two documents: the chapter and its storyboard)',
+  ['the story\'s root is the chapter: it holds scenes in reading order; above it toon › seasons › chapters, each level holding the next (today two documents: the chapter and its storyboard)',
    'decided 2026-12-02: a story\'s section is a scene – one thing with two parents, the story and the show; it is drawn once, in the middle. In the webtoon it is the group: several camera angles of one scene, grouped (as built). The word "section" is not needed in this picture',
    'the scene holds its shots; a made shot\'s picture is cut into one or more slices – stacked in a vertical group, side by side in a horizontal one (the direction is the group\'s, as built)',
    'a show holds rows; a row fires a scene and picks one of its shots (as built for camera shots)',
@@ -159,9 +160,9 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   <div class="abs label" style="left:30px;top:22px">What holds what</div>
   ${uNote(1200, 22, 370, 'a schema, not a screen · an arrow = holds, in its own order', { right: true })}
   ${uBox(30, 166, 330, 50, 'Chapter <span style="opacity:.6;text-transform:none;letter-spacing:0">· the story\'s root</span>', 'Cat Pope · Chapter 3', { c: 'var(--sig-picture)' })}
-  ${uBox(30, 56, 330, 50, 'Toon <span style="opacity:.6;text-transform:none;letter-spacing:0">· beyond the chapter</span>', 'Cat Pope · chapters 1 · 2 · <b>3</b> · 4', { muted: true })}
-  ${uNote(30, 112, 300, 'above the chapter: another representation, and you go inside a chapter as into a spore <span style="color:var(--tool-warn)">(thought aloud, open)</span>')}
-  ${uArrows([['M345 108 V164', 1]])}
+  ${uLevel(54, 'Toon', [['Cat Pope', 1]])}${uLevel(80, 'Seasons', [['season 1', 1], ['season 2']])}${uLevel(106, 'Chapters', [['ch 1'], ['ch 2'], ['ch 3', 1], ['ch 4'], ['ch 5']])}
+  ${uNote(30, 134, 300, 'each level holds the next; you go inside, level by level <span style="color:var(--tool-warn)">(how: open)</span>')}
+  ${uArrows([['M345 128 V164', 1]])}
   ${uNote(30, 226, 330, 'the story is the chapter: it holds scenes in reading order, 24 · 25 · 26<br>today two documents – the chapter (groups → slices) and its storyboard (scenes → groups → shots)')}
   ${uBox(430, 112, 630, 40, 'Scene 24', 'Die Fahrt', { c: 'var(--sig-scene)', muted: true })}
   ${uBox(430, 166, 630, 262, 'Scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· one thing, two parents · in the webtoon: a group</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
