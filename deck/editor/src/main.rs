@@ -961,6 +961,7 @@ fn run() -> Result<i32> {
     let panels_file = (args.frames.is_none() || tools_gesture::wanted(args.gesture.as_ref())).then(|| cache_dir().join("editor-panels.json"));
     let remembered = panels_file.as_deref().map(panels::load).unwrap_or_default();
     let mut build = panels::Panels::with_play(&panels::BUILD, &panels::BUILD_PLAY);
+    build.gizmo = Some(panels::GIZMO);
     let settings_file = args.frames.is_none().then(|| settings::file(&cache));
     let app_colour = colour::Colour::load(args.frames.is_none().then(|| colour::file(&cache)));
     let mut app_settings = settings_file.as_deref().map(settings::load).unwrap_or_default();
@@ -2686,7 +2687,7 @@ impl App {
         }
         // a panel let go on a screen edge or corner takes the stage there
         let dropped = self.panels().floats.moving().zip(self.zone_now());
-        if self.panels_mut().floats.release() {
+        if self.panels_mut().release() {
             if let Some((id, cell)) = dropped {
                 self.drop_on_stage(id, cell);
             }
@@ -3528,8 +3529,7 @@ impl App {
         } else {
             ui.keep_cards(&[]);
         }
-        // Build's panels and what each asks for this frame; the view gizmo is a place no panel covers
-        let gizmo = panels::gizmo_place(Rect { x: wf * 0.5 - 40.0, y: bar_bottom + 16.0, w: 80.0, h: 80.0 }, self.build.floats.view(panels::TOOLS).map(|v| v.whole), hf, t.size.gap);
+        // Build's panels and what each asks for this frame; the view gizmo takes a place in the free space they leave
         let panning = match self.panel.drag {
             Some(Drag::Balance(i, _, _, v)) => Some((i, v)),
             _ => None,
@@ -3554,7 +3554,8 @@ impl App {
         let dop_h = self.scene.as_ref().map_or(t.size.row * 2.0, |v| dop::height(t, v));
         let spores_height = (self.panel.tab == Tab::Spores && self.scene.is_none()).then_some(t.size.rem(24.0));
         let shown = [("tree", t.size.tree, None), (library::PANEL, library::WIDTH, None), ("inspector", t.size.inspector, spores_height), ("audio", 320.0, None), ("info", 260.0, Some(info_h)), ("mixer", mixer_w, Some(mixer_h)), ("dop", dop::WIDTH, Some(dop_h))];
-        self.build.layout(ui, t, ((wf, hf), bar_bottom), &[gizmo], &shown);
+        self.build.layout(ui, t, ((wf, hf), bar_bottom), &[], &shown);
+        let gizmo = self.build.gizmo_at.unwrap_or(Rect { x: wf - panels::GIZMO.0 - t.size.gap, y: bar_bottom + t.size.gap, w: panels::GIZMO.0, h: panels::GIZMO.1 });
         let covered = |floats: &deck_kit::editor::floats::Floats, x: f32, y: f32| y < bar_bottom || floats.covers(x, y);
         // the Wire side: the ports around the being's points, the core's list on this frame's places (not under a panel)
         if self.wire {
