@@ -88,7 +88,7 @@ const uDense = (t0, t1, n, y0, y1, c) => { const pts = [...Array(n)].map((_, i) 
 
 add('U', 'U2', 'The keyframe layer: curves and their tools', 'deck code: Bezier and easing only inside the camera (deck/space/src/space/dop: track.rs bezier, warp · moves.rs · take.rs keys); no curve type, no curve editor, no timeline widget in deck-kit · your words: "timelines and bezier curves … a few tools for curve interpolation and normalisation"',
   ['the timeline taken full: the shots stay on top as the first layer, the keyframe layer opens into the curve editor',
-   'tracks at the left: a row per value that moves – the camera\'s, a figure\'s – with its value at the playhead',
+   'tracks at the left are the scene tree – cameras, figures, lights, the place: any object in scene space can get automation; a row per value that moves, with its value at the playhead',
    'a key is a diamond; the picked key shows its Bezier handles; the segment\'s mode is one of Step · Linear · Bezier · Ease',
    'the tools: Normalise (fit the picked curve to a range or a length), Reduce (a take\'s many keys to a few), Smooth, Retime',
    'a handheld take is a curve like any other: its recorded keys (faint) and the reduced curve over them'],
@@ -103,10 +103,13 @@ add('U', 'U2', 'The keyframe layer: curves and their tools', 'deck code: Bezier 
   ${uSecs.slice(1).map(s => `<span class="abs" style="left:${UX + s.a * UK - 1}px;top:232px;height:660px;width:1px;background:var(--tool-line);opacity:.7"></span>`).join('')}
   <div class="abs label" style="left:26px;top:244px">shot camera</div>
   ${uTrack(264, 'distance', '4.82 m', { c: 'var(--sig-control)', sel: true, d: .6 })}${uTrack(292, 'height', '1.60 m', { c: 'var(--sig-picture)', d: .6 })}${uTrack(320, 'pan', '−12°', { c: 'var(--sig-clock)', d: .6 })}${uTrack(348, 'focal length', '35 mm', { c: 'var(--sig-event)', d: .6 })}${uTrack(376, 'focus', 'PLF', { muted: true, d: .6 })}
-  <div class="abs label" style="left:26px;top:418px">PLF</div>
-  ${uTrack(438, 'place', '−0.4 · 6.2', { c: 'var(--sig-scene)', d: .6 })}${uTrack(466, 'pose', 'stands', { muted: true, d: .6 })}
+  <div class="abs label" style="left:26px;top:406px">PLF</div>
+  ${uTrack(422, 'place', '−0.4 · 6.2', { c: 'var(--sig-scene)', d: .6 })}${uTrack(448, 'pose', 'stands', { muted: true, d: .6 })}
+  ${uTrack(474, 'villager', 'no keys', { muted: true })}
   <div class="abs label" style="left:26px;top:508px">hand camera · take t1</div>
   ${uTrack(528, 'path', '412 keys → 6', { c: 'var(--sig-audio)', d: .6 })}
+  <div class="abs label" style="left:26px;top:572px">Lights</div>${uTrack(590, 'key · low sun', 'no keys', { muted: true })}
+  <div class="abs label" style="left:26px;top:632px">Place</div>${uTrack(650, 'Winterliches Bergdorf', 'no keys', { muted: true })}
   <span class="abs" style="left:${UX}px;right:14px;top:500px;height:1px;background:var(--tool-line)"></span>
   ${[.25, .5, .75].map(v => `<span class="abs" style="left:${UX}px;right:14px;top:${490 - 6 - v * 228}px;height:1px;background:var(--tool-line);opacity:.35"></span>`).join('')}
   ${uCurve([[0, .5], [6.4, .5, 'lin'], [19.9, .2], [23.2, .78], [27.6, .55], [31.4, .12], [56.7, .12, 'step'], [63, .6], [71, .3]], 250, 490, 'var(--sig-control)', { pick: 3, handles: 3, w: 2 })}
@@ -123,5 +126,5 @@ add('U', 'U2', 'The keyframe layer: curves and their tools', 'deck code: Bezier 
   ${qcard(1060, 546, 'what the keyframe layer holds first', ['the camera only – its shots, moves and takes become curves (the code is there: the DOP)', 'the camera and the figures\' places and poses – what a blocked shot needs to play as an animatic (recommended)', 'every value that can move: also a rig\'s knobs and a scene\'s parameters'], 'The tracks, values and curves here are made up. Normalise, Reduce, Smooth and Retime are named from your words and from what a take needs; the mode names are the usual ones.', '30rem')}`));
 
 /* the owner's answer of 2026-12-01 laid over U2's card (lap 3's `decide`, with this day's date) */
-decide('U2', ['The camera and the figures\' places and poses – what a blocked shot needs to play as an animatic. A rig\'s knobs and a scene\'s parameters come later. (The tracks, values and curves are made up.)']);
+decide('U2', ['Any object in scene space: the tracks are the scene tree, and each entity in it can get automation – cameras, figures, lights, the place. (First "camera and figures", widened the same day. The tracks, values and curves are made up.)']);
 { const s = S.find(x => x.id === 'U2'), r = s.render; s.render = () => r().replace('Decided 2026-11-24', 'Decided 2026-12-01'); }
