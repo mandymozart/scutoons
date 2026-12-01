@@ -121,3 +121,7 @@ add('U', 'U2', 'The keyframe layer: curves and their tools', 'deck code: Bezier 
   ${uStatus('Chapter 3 · storyboard draft saved')}
   ${mk(1, 0, 182)}${mk(2, 0, 262)}${mk(3, 520, 296)}${mk(4, 876, 68)}${mk(5, 150, 620)}
   ${qcard(1060, 546, 'what the keyframe layer holds first', ['the camera only – its shots, moves and takes become curves (the code is there: the DOP)', 'the camera and the figures\' places and poses – what a blocked shot needs to play as an animatic (recommended)', 'every value that can move: also a rig\'s knobs and a scene\'s parameters'], 'The tracks, values and curves here are made up. Normalise, Reduce, Smooth and Retime are named from your words and from what a take needs; the mode names are the usual ones.', '30rem')}`));
+
+/* the owner's answer of 2026-12-01 laid over U2's card (lap 3's `decide`, with this day's date) */
+decide('U2', ['The camera and the figures\' places and poses – what a blocked shot needs to play as an animatic. A rig\'s knobs and a scene\'s parameters come later. (The tracks, values and curves are made up.)']);
+{ const s = S.find(x => x.id === 'U2'), r = s.render; s.render = () => r().replace('Decided 2026-11-24', 'Decided 2026-12-01'); }

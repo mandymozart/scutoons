@@ -64,7 +64,7 @@ What runs against this epic right now: lap 3's PLAN-2 Stage G (#1052–#1057) fo
 2. **Answered 2026-12-01: "Yes, draw it now. the redesign is kind of broken because of the dogma change"** – this epic does not wait behind #626. Open in its place: which of lap 3's remaining tickets still hold under the one-editor dogma.
 3. **Answered 2026-12-01: "Yes, that reading"** – scenes + a show's rows + the core's clock.
 4. **How the section is stored:** on today's storyboard document first (a view change), or the model change of STORY-TO-FINISHED.md (one section, one address) in the same epic?
-5. **The curve's reach in round 1:** camera only, or rig poses and parameters from the start?
+5. **Answered 2026-12-01: "Camera and figures"** – the keyframe layer holds the camera's values and a figure's place and pose first; a rig's knobs and a scene's parameters later.
 6. **Is #764 (the research plan) answered by this** for the storyboard and the slice editor, with only "what stays web" left to research?
 
 Related: #764, #775, #662, #126, #670, #671, #1028, #1052–#1057, #903, #626, #929, #995, #924, #1016, #621, #606, #590, #273.
