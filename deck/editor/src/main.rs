@@ -3529,7 +3529,7 @@ impl App {
             ui.keep_cards(&[]);
         }
         // Build's panels and what each asks for this frame; the view gizmo is a place no panel covers
-        let gizmo = Rect { x: wf * 0.5 - 40.0, y: bar_bottom + 16.0, w: 80.0, h: 80.0 };
+        let gizmo = panels::gizmo_place(Rect { x: wf * 0.5 - 40.0, y: bar_bottom + 16.0, w: 80.0, h: 80.0 }, self.build.floats.view(panels::TOOLS).map(|v| v.whole), hf, t.size.gap);
         let panning = match self.panel.drag {
             Some(Drag::Balance(i, _, _, v)) => Some((i, v)),
             _ => None,

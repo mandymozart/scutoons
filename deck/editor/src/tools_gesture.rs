@@ -2,7 +2,7 @@
 //! Edit / Play switch and the tool buttons pressed where they were painted, through the window's own pointer, press and
 //! release; a tool's key through the key handler's own shortcut. Such a run keeps the panels in its cache (a private
 //! `DECK_CACHE`) as a normal run does, so a later run reopens what this one left.
-use crate::panels::{Remembered, TOOLS};
+use crate::panels::{Remembered, DOP, TOOLS};
 use crate::tools::{Press, Tool};
 use crate::{App, Hit};
 use deck_kit::base::draw::Rect;
@@ -25,6 +25,8 @@ impl App {
             "play" => self.tools_cycle(fixture.as_ref(), true),
             "handle" => self.tools_handle(false),
             "folded" => self.tools_handle(true),
+            "place" => self.tools_clear(None),
+            "saved" => self.tools_clear(fixture.as_ref()),
             other => tracing::error!("--gesture tools:{other}: no such step"),
         }
         true
@@ -84,6 +86,30 @@ impl App {
         let v = self.tools_view();
         assert_eq!(v.collapsed, want.collapsed, "{key}'s fold as the fixture keeps it");
         self.tools_say(&format!("{key} matches the fixture"));
+    }
+
+    /// the Tools, the view gizmo and the Camera tools laid out clear of each other; with a fixture, the Camera tools stay
+    /// where it keeps them, otherwise (a fresh cache) they hang centred a gap under the gizmo
+    fn tools_clear(&self, fixture: Option<&Remembered>) {
+        if self.frames != 40 {
+            return;
+        }
+        let (tools, dop) = (self.tools_view().whole, self.build.floats.view(DOP).unwrap_or_else(|| panic!("tools-check: Camera tools not shown at frame {}", self.frames)).whole);
+        let gizmo = *self.build.fixed.first().expect("tools-check: the view gizmo is a fixed place");
+        let gap = self.tokens.tokens.size.gap;
+        let (w, h) = self.window_size();
+        eprintln!("tools-check frame {} clear at {w:.0}x{h:.0}: tools {tools:?}, gizmo {gizmo:?}, dop {dop:?}, gap {gap}, dop place {:?}", self.frames, self.build.floats.places()[DOP]);
+        let apart = |a: Rect, b: Rect| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+        assert!(apart(tools, gizmo), "the Tools clear of the gizmo");
+        assert!(apart(dop, gizmo), "the Camera tools clear of the gizmo");
+        assert!(apart(dop, tools), "the Camera tools clear of the Tools");
+        match fixture.and_then(|f| f.get("build")).and_then(|p| p.get(DOP)) {
+            Some(want) => assert_eq!(self.build.floats.places()[DOP], *want, "a saved Camera tools place stays"),
+            None => {
+                assert!(((dop.x + dop.w * 0.5) - w * 0.5).abs() < 1.0, "the Camera tools centred");
+                assert!((dop.y - (gizmo.y + gizmo.h + gap)).abs() < 0.5, "a gap under the gizmo");
+            }
+        }
     }
 
     /// a fresh cache: Tools at the top centre; a button and a key pick tools
