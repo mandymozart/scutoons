@@ -88,25 +88,42 @@ impl App {
         self.tools_say(&format!("{key} matches the fixture"));
     }
 
-    /// the Tools, the view gizmo and the Camera tools laid out clear of each other; with a fixture, the Camera tools stay
-    /// where it keeps them, otherwise (a fresh cache) they hang centred a gap under the gizmo
-    fn tools_clear(&self, fixture: Option<&Remembered>) {
-        if self.frames != 40 {
-            return;
-        }
-        let (tools, dop) = (self.tools_view().whole, self.build.floats.view(DOP).unwrap_or_else(|| panic!("tools-check: Camera tools not shown at frame {}", self.frames)).whole);
-        let gizmo = *self.build.fixed.first().expect("tools-check: the view gizmo is a fixed place");
+    /// The view gizmo and the Camera tools laid out as one column in the free space, clear of every other panel; with a
+    /// fixture, the Camera tools stay where it keeps them (its #1036 default `TopLeft 340,0` counts as never moved),
+    /// otherwise they hang a gap under the gizmo, right edges in line. At frame 45 a plain click on their head saves
+    /// nothing.
+    fn tools_clear(&mut self, fixture: Option<&Remembered>) {
         let gap = self.tokens.tokens.size.gap;
+        match self.frames {
+            40 => {}
+            45 => {
+                let before = self.build.floats.places()[DOP];
+                let h = self.build.floats.view(DOP).expect("tools-check: Camera tools shown").handle;
+                self.tools_tap("Camera tools' head", Rect { w: 8.0, ..h });
+                assert_eq!(self.build.floats.places()[DOP], before, "a plain click on the head saves nothing");
+                eprintln!("tools-check frame {} click on the Camera tools' head kept {before:?}", self.frames);
+                return;
+            }
+            _ => return,
+        }
+        let dop = self.build.floats.view(DOP).unwrap_or_else(|| panic!("tools-check: Camera tools not shown at frame {}: workspace {:?}, shown {:?}, dop place {:?}", self.frames, self.workspace, self.build.floats.paint_order(), self.build.floats.places().get(DOP))).whole;
+        let gizmo = self.build.gizmo_at.expect("tools-check: the view gizmo has a place");
         let (w, h) = self.window_size();
-        eprintln!("tools-check frame {} clear at {w:.0}x{h:.0}: tools {tools:?}, gizmo {gizmo:?}, dop {dop:?}, gap {gap}, dop place {:?}", self.frames, self.build.floats.places()[DOP]);
+        let others: Vec<(&str, Rect)> = self.build.floats.paint_order().into_iter().filter(|id| *id != DOP).filter_map(|id| Some((id, self.build.floats.view(id)?.whole))).collect();
+        eprintln!("tools-check frame {} clear at {w:.0}x{h:.0}: gizmo {gizmo:?}, dop {dop:?}, gap {gap}, dop place {:?}, others {others:?}", self.frames, self.build.floats.places()[DOP]);
         let apart = |a: Rect, b: Rect| a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
-        assert!(apart(tools, gizmo), "the Tools clear of the gizmo");
         assert!(apart(dop, gizmo), "the Camera tools clear of the gizmo");
-        assert!(apart(dop, tools), "the Camera tools clear of the Tools");
-        match fixture.and_then(|f| f.get("build")).and_then(|p| p.get(DOP)) {
+        for (id, r) in &others {
+            assert!(apart(gizmo, *r), "the gizmo clear of {id}");
+        }
+        let saved = fixture.and_then(|f| f.get("build")).and_then(|p| p.get(DOP)).filter(|p| p.dx >= 0.0 && !crate::panels::old_dop_default(p));
+        match saved {
             Some(want) => assert_eq!(self.build.floats.places()[DOP], *want, "a saved Camera tools place stays"),
             None => {
-                assert!(((dop.x + dop.w * 0.5) - w * 0.5).abs() < 1.0, "the Camera tools centred");
+                for (id, r) in &others {
+                    assert!(apart(dop, *r), "the Camera tools clear of {id}");
+                }
+                assert!((dop.x + dop.w - (gizmo.x + gizmo.w)).abs() < 0.5, "one column: right edges in line");
                 assert!((dop.y - (gizmo.y + gizmo.h + gap)).abs() < 0.5, "a gap under the gizmo");
             }
         }

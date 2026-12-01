@@ -1069,6 +1069,15 @@ impl Space {
         self.camera.want = want;
         self.camera.goal = self.focus_goal(want);
         self.camera.idle = 0.0;
+        self.fly_to_goal();
+    }
+
+    /// an editor's free view flies to where a focus sent it (`camera::FLIGHT_S`); a deck's camera glides there
+    fn fly_to_goal(&mut self) {
+        let c = &mut self.camera;
+        if c.free {
+            c.fly_to(c.goal, c.yaw, c.pitch, c.want);
+        }
     }
 
     /// everything on the stage in view: the whole cast, else the being (`frame_being`)
@@ -1094,6 +1103,7 @@ impl Space {
         self.camera.goal = target;
         self.camera.want = self.camera.fit_distance(self.view.0 / self.view.1, target, spheres, FRAME_MARGIN);
         self.camera.idle = 0.0;
+        self.fly_to_goal();
     }
 
     /// The scene's primary camera: the shot the scene opens with; a scene without shots: head-on (yaw 0) at the stage's
@@ -1334,6 +1344,8 @@ impl Space {
         if !self.dop.director.active() {
             return false;
         }
+        // the director takes the camera from the free view as a shot's glide does
+        self.camera.hand_off();
         let mut now = dop::View::of(&self.camera);
         // a phone holds the camera: a move starts from the phone's view
         if let Some((eye, rot)) = self.held.as_ref().and_then(|f| f.view()).filter(|_| !self.held_moved) {
