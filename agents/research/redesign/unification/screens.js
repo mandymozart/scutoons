@@ -142,12 +142,12 @@ const uMadeFace = uFace({ st: 'made' }, 0, 1, 1);
 const MK = 660 / uSecs[4].b, MX = 356;
 const uCase = (y, n, pick, sub, clips, unit) => `<div class="abs" style="left:30px;top:${y}px;width:310px"><div style="font-size:var(--editor-small)"><span class="mono muted">${n}</span> &nbsp;${pick}</div><div class="muted" style="font-size:var(--editor-label);line-height:1.4;margin-top:.15rem">${sub}</div></div><span class="abs" style="left:${MX}px;top:${y + 58}px;width:670px;height:1px;background:var(--tool-line)"></span>${clips}<span class="abs muted mono" style="left:${MX + 676}px;top:${y + 50}px;font-size:var(--editor-label);white-space:nowrap">${unit}</span>`;
 const uRun = (y, items) => { let x = MX; return items.map(([w, html]) => { const r = html(x, y + 2, w - 3); x += w; return r; }).join(''); };
-const uSl = (n) => (x, y, w) => uChip({ st: 'made' }, 0, x, y, w, 52, { face: uMadeFace, name: 'slice ' + n });
+const uSl = (n) => (x, y, w) => uChip({ st: 'made' }, 0, x, y, w, 52, { face: uMadeFace, name: 's' + n });
 const uRow = (name) => (x, y, w) => uChip({}, 0, x, y, w, 52, { face: uSceneFace, name });
 
 add('U', 'U3', 'Schema: story, section, scene, shot, slice, show – and what a pick lays on the timeline', 'the code today: Chapter.groups → slices (a slice points at its shot) · the storyboard\'s scenes (a place, a light) → groups → shots · a show\'s rows fire a scene and pick a camera shot · your words of 2026-12-01: "scenes are a child of our new stories, but also will be children of shows … section in this context would mean scene somehow"',
   ['a story (today: the chapter and its storyboard) holds sections in order; a section is what the script calls a scene and the chapter calls a group',
-   'a section holds shots; a shot placed in the webtoon is a slice – each drawn in the state it has',
+   'a section holds shots; a made shot\'s picture is cut into one or more slices for the webtoon – stacked in a vertical group, side by side in a horizontal one; every slice points at its shot (as built)',
    'the scene is the deck\'s 3D scene: its tree, its cameras, its camera shots. Proposal: a section uses a scene, and a shot is one of that scene\'s camera shots for a span of time',
    'a show holds rows; a row fires a scene and picks a camera shot (as built). So the scene has two parents that point at it – the story\'s section and the show\'s row',
    'one rule for the timeline: what is picked is laid in its order on the clock – a section, several shots, a group of slices, a show'],
@@ -159,9 +159,10 @@ add('U', 'U3', 'Schema: story, section, scene, shot, slice, show – and what a 
   ${uBox(290, 150, 270, 50, 'Section 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· script: scene · chapter: group</span>', 'Winterliches Bergdorf', { pick: true })}
   ${''/**/}
   ${uSecs.map((s, k) => uChip(s, k, 44 + k * 102, 250, 96, 58, { pick: k === 1 })).join('')}
-  ${uChip({ st: 'made' }, 0, 44, 356, 96, 44, { face: uMadeFace, name: 'slice 1' })}${uChip({ st: 'made' }, 0, 350, 356, 96, 44, { face: uMadeFace, name: 'slice 2' })}
-  ${uNote(160, 362, 180, 'a slice is a shot placed in the webtoon; it points at its shot (as built)')}
-  ${uNote(456, 362, 110, 'no slice yet: not made')}
+  ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 44, 356 + i * 20, 96, 18, { face: uMadeFace, name: 'slice ' + (i + 1) })).join('')}
+  ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 350 + i * 50, 356, 48, 44, { face: uMadeFace, name: 's' + (i + 4) })).join('')}
+  ${uNote(150, 358, 190, 'vertical: one shot, its picture cut into slices, stacked')}
+  ${uNote(508, 358, 130, 'horizontal: one wide picture cut side by side; the direction is the group\'s (built)')}
   ${uBox(650, 150, 360, 268, 'Scene <span style="opacity:.6;text-transform:none;letter-spacing:0">· the deck\'s 3D scene</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', body: `<div style="display:flex;gap:1rem;margin-top:.5rem"><div style="flex:1"><div class="label">Camera shots</div>${uTree([['wide', 'var(--sig-control)'], ['high angle', 'var(--sig-control)'], ['close · PLF', 'var(--sig-control)'], ['take t1', 'var(--sig-audio)']])}<div class="muted" style="font-size:var(--editor-label);line-height:1.4;margin-top:.5rem">the DOP's shots, moves and takes – built</div></div><div style="flex:1"><div class="label">Scene tree</div>${uTree([['Place'], ['PLF'], ['villager'], ['Lights · key low sun'], ['shot camera'], ['hand camera']])}</div></div>` })}
   ${uBox(650, 430, 360, 44, 'Scene', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
   ${uBox(1100, 52, 470, 50, 'Show', 'Feilchen live <span class="muted">– rows on the show clock</span>', { c: 'var(--sig-clock)' })}
@@ -177,7 +178,7 @@ add('U', 'U3', 'Schema: story, section, scene, shot, slice, show – and what a 
   <div class="abs label" style="left:30px;top:510px">What you pick → what the timeline shows</div>
   ${uCase(540, 'A', 'a section', 'all its shots, back to back, each in its state', uSecs.map((s, k) => uChip(s, k, MX + s.a * MK, 542, (s.b - s.a) * MK - 3, 52)).join(''), 'seconds')}
   ${uCase(636, 'B', 'several shots', '25-2 and 25-4: only those, in their order, the gap closed', uRun(636, [[(uSecs[1].b - uSecs[1].a) * MK, (x, y, w) => uChip(uSecs[1], 1, x, y, w, 52)], [(uSecs[3].b - uSecs[3].a) * MK, (x, y, w) => uChip(uSecs[3], 3, x, y, w, 52)]]), 'seconds')}
-  ${uCase(732, 'C', 'a group of slices', 'the slices in reading order; a slice takes its shot\'s length – without a shot, a reading time (open)', uRun(732, [[110, uSl(1)], [150, uSl(2)], [90, uSl(3)], [130, uSl(4)]]), 'seconds')}
+  ${uCase(732, 'C', 'a group of slices', 'the slices by their shot: a shot\'s slices share its length (proposal) – a slice without a shot gets a reading time (open)', uRun(732, [...[1, 2, 3].map(n => [(uSecs[0].b - uSecs[0].a) * MK / 3, uSl(n)]), ...[4, 5, 6].map(n => [(uSecs[3].b - uSecs[3].a) * MK / 3, uSl(n)])]), 'seconds')}
   ${uCase(828, 'D', 'a show', 'its rows on the show clock; each row a scene and a camera shot', uRun(828, [[176, uRow('row 1 · Bergdorf · wide')], [176, uRow('row 2 · Bergdorf · close')], [240, uRow('row 3 · Wegkreuzung · wide')]]), 'bars · beats')}
   ${mk(1, 6, 130)}${mk(2, 6, 232)}${mk(3, 976, 150)}${mk(4, 1056, 48)}${mk(5, 6, 500)}
   ${qcard(1120, 520, 'what a section is to a scene', ['a section uses a scene: the story\'s part points at a 3D scene, as a show\'s row does; its shots are that scene\'s camera shots laid on time. A story can come back to a place, a show can fire the same scene (recommended)', 'a section is a scene: one thing with two parents; its shots live in the scene itself', 'they stay apart: a section holds shots, and each shot may point at any scene'], 'Names of rows and slices, and the slices\' lengths, are made up. The shots and their lengths are sb-25\'s.', '27rem')}`));
