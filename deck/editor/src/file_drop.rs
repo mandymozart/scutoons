@@ -43,24 +43,14 @@ impl crate::App {
         let view = self.scene.as_ref().filter(|v| v.inside.is_none())?;
         let Part::Layer(l) = view.sel else { return None };
         let on = self.panel.hits.iter().any(|(r, h)| *h == Hit::SceneField(Field::Picture) && r.has(at.0, at.1));
-        (on && self.workspace == crate::show::Workspace::Stage && !self.play.playing()).then_some(l)
+        (on && self.workspace == crate::show::Workspace::Stage).then_some(l)
     }
 
     /// The window's dropped file at `at`.
     pub(crate) fn file_dropped(&mut self, file: &Path, at: (f32, f32)) {
         let Some(layer) = self.picture_row_at(at) else { return self.library_file(file) };
         let name = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        let kind = version_name(name).kind;
-        let refused = if kind != Kind::Image {
-            Some(format!("The layer needs a picture. {name} is {}.", kind.word()))
-        } else if self.auth.token().is_none() {
-            Some("sign in to add files".to_string())
-        } else if self.library.upload_pending() {
-            Some("one upload at a time: the last one is still on its way".to_string())
-        } else {
-            None
-        };
-        if let Some(why) = refused {
+        if let Some(why) = row_refusal(self.play.playing(), name, self.auth.token().is_some(), self.library.upload_pending()) {
             tracing::debug!("file drop on layer {} refused: {why}", layer + 1);
             return self.refuse(why, at.0, at.1);
         }
@@ -107,6 +97,23 @@ impl crate::App {
     }
 }
 
+/// Why a file dropped on a layer's picture row starts no upload: Play (it would only be dropped on Stop), a name that is
+/// no picture, nobody signed in, an upload still on its way.
+fn row_refusal(playing: bool, name: &str, signed_in: bool, pending: bool) -> Option<String> {
+    let kind = version_name(name).kind;
+    if playing {
+        Some("stop the scene before dropping a file on a layer".to_string())
+    } else if kind != Kind::Image {
+        Some(format!("The layer needs a picture. {name} is {}.", kind.word()))
+    } else if !signed_in {
+        Some("sign in to add files".to_string())
+    } else if pending {
+        Some("one upload at a time: the last one is still on its way".to_string())
+    } else {
+        None
+    }
+}
+
 #[cfg(windows)]
 fn os_pointer(w: &winit::window::Window) -> Option<(f64, f64)> {
     use windows_sys::Win32::Foundation::POINT;
@@ -137,6 +144,16 @@ mod tests {
         let (mut view, _, _) = SceneView::open(SceneOpen { doc, base: Some(3), kept: None, note: None, save: None }, None).unwrap();
         view.edit.add_stack().unwrap();
         view
+    }
+
+    #[test]
+    fn a_file_on_a_picture_row_in_play_is_refused_before_anything_else() {
+        assert!(row_refusal(true, "sky.png", true, false).is_some_and(|w| w.contains("stop the scene")), "Play: no upload, even for a picture");
+        assert!(row_refusal(true, "tone.wav", false, true).is_some_and(|w| w.contains("stop the scene")));
+        assert!(row_refusal(false, "tone.wav", true, false).is_some_and(|w| w.contains("audio")));
+        assert!(row_refusal(false, "sky.png", false, false).is_some_and(|w| w.contains("sign in")));
+        assert!(row_refusal(false, "sky.png", true, true).is_some_and(|w| w.contains("one upload")));
+        assert_eq!(row_refusal(false, "Sky.PNG", true, false), None);
     }
 
     #[test]

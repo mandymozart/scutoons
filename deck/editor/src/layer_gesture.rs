@@ -375,12 +375,110 @@ impl App {
 
     fn drop_say(&self, what: &str) {
         let target = self.layer_drop.as_ref().map(|t| t.layer + 1);
-        eprintln!("drop-check frame {} scene {} {what}: layers {:?}, upload pending {}, target layer {target:?}, unsaved edit {}", self.frames, self.scene_id(), self.layers(), self.library.upload_pending(), self.pending());
+        let (mode, sel) = (if self.play.playing() { "Play" } else { "Edit" }, self.scene.as_ref().map(|v| v.sel));
+        eprintln!("drop-check frame {} scene {} {mode} selected {sel:?} {what}: layers {:?}, upload pending {}, target layer {target:?}, unsaved edit {}, Library chosen {:?}", self.frames, self.scene_id(), self.layers(), self.library.upload_pending(), self.pending(), self.library.browser.chosen);
     }
 
     fn drop_file(&mut self, file: &str, at: (f32, f32)) {
-        eprintln!("drop-check frame {} drop {file} at {:.0},{:.0} (the OS pointer reads {:?})", self.frames, at.0, at.1, self.drop_point());
+        let (mode, sel) = (if self.play.playing() { "Play" } else { "Edit" }, self.scene.as_ref().map(|v| v.sel));
+        eprintln!("drop-check frame {} {mode} selected {sel:?}: drop {file} at {:.0},{:.0} on {} (the OS pointer reads {:?})", self.frames, at.0, at.1, self.recipient(at), self.drop_point());
         self.file_dropped(std::path::Path::new(file), at);
+    }
+
+    /// what lies at `at`: the panel control, a float over it, the Library, the stage mark
+    fn recipient(&self, at: (f32, f32)) -> String {
+        let hit = self.panel.hits.iter().find(|(r, _)| r.has(at.0, at.1)).map(|(_, h)| match h {
+            Hit::SceneField(f) => format!("Inspector {f:?}"),
+            Hit::Row(i) => format!("tree row {i}"),
+            Hit::Stage => "the stage".to_string(),
+            Hit::Ground => "a panel's ground".to_string(),
+            Hit::Nothing => "nothing".to_string(),
+            Hit::Switch => "the Edit / Play switch".to_string(),
+            _ => "another panel control".to_string(),
+        });
+        let float = self.panels().floats.covers(at.0, at.1);
+        let library = self.library.browser.hit(at.0, at.1).is_some();
+        let mark = self.scene.as_ref().and_then(|v| crate::scene_stage::under(&v.marks, at.0, at.1));
+        format!("[panel hit {hit:?}, under a float {float}, Library {library}, stage mark {mark:?}]")
+    }
+
+    fn handle_of(&self, l: usize) -> Option<(f32, f32)> {
+        self.scene.as_ref()?.marks.iter().find(|(_, m)| *m == crate::scene_stage::Mark::Layer(l)).map(|(r, _)| Self::centre(*r))
+    }
+
+    /// a Library card pressed, carried in four moves and let go at `to`, through the window's own pointer calls
+    fn drag_card(&mut self, address: &str, to: (f32, f32)) {
+        let from = self.card_at(address).unwrap_or_else(|| panic!("{address} card not painted"));
+        assert!(!self.panels().floats.covered(crate::library::PANEL, from.0, from.1), "no panel lies over the {address} card");
+        let (mode, sel) = (if self.play.playing() { "Play" } else { "Edit" }, self.scene.as_ref().map(|v| v.sel));
+        eprintln!("drop-check frame {} {mode} selected {sel:?}: drag {address} from {:.0},{:.0} to {:.0},{:.0} on {}", self.frames, from.0, from.1, to.0, to.1, self.recipient(to));
+        self.pointer(from.0, from.1);
+        self.press();
+        for k in 1..=4 {
+            let f = k as f32 / 4.0;
+            self.pointer(from.0 + (to.0 - from.0) * f, from.1 + (to.1 - from.1) * f);
+        }
+        self.release();
+    }
+
+    /// `card,-|EXPECT`: A1 selected, the Library picture card dropped on A2's uncovered stage handle (layer 2 becomes
+    /// EXPECT, no upload). `card-play,FILE|-`: A2 selected, Play (its layout shows the DOP panel over the handles), the
+    /// card dropped on the stage – A2's handle where it is uncovered, else open stage – and FILE on A2's Inspector picture
+    /// row: both refused; Stop, then ctrl+s
+    fn card_gesture(&mut self, case: &str, file: &str, expect: &str) {
+        const CARD: &str = "image:fixture/chosen.png";
+        let seed = |p: &str| Some(format!("fixture/{p}.png"));
+        let open = |a: &Self, at: (f32, f32)| !a.panels().floats.covers(at.0, at.1) && a.library.browser.hit(at.0, at.1).is_none();
+        let card_frame = if case == "card" { 45 } else { 47 };
+        match self.frames {
+            40 => self.select_layer(if case == "card" { 0 } else { 1 }),
+            43 if case == "card-play" => {
+                self.set_play(true);
+                assert!(self.play.playing(), "Play");
+                self.drop_say("Play on");
+            }
+            // Play's layout has no Library: the member opens it through Views
+            44 if case == "card-play" => {
+                self.view_to(crate::library::PANEL, deck_ui::stage::ViewState::Panel);
+                // the Mixer of Play's layout lies over the Library's cards, its Camera tools over the layer handles
+                self.view_to("mixer", deck_ui::stage::ViewState::Hidden);
+                self.view_to("dop", deck_ui::stage::ViewState::Hidden);
+                self.drop_say("the Library opened, the Mixer and the Camera tools hidden through Views");
+            }
+            f if f == card_frame => {
+                let handle = self.handle_of(1).expect("A2's handle on the stage");
+                if !open(self, handle) {
+                    eprintln!("drop-check frame {} A2's handle at {handle:?} lies under {}: it cannot be hidden here", self.frames, self.recipient(handle));
+                }
+                assert!(open(self, handle), "A2's handle at {handle:?} is not covered (by a float, by the Library)");
+                let to = handle;
+                eprintln!("drop-check frame {} Library hits painted: {}, card {CARD} at {:?}, the Library panel shown {}", self.frames, self.library.browser.hits.len(), self.card_at(CARD), self.panels().floats.places().get(crate::library::PANEL).is_some_and(|p| !p.closed));
+                if self.card_at(CARD).is_none() {
+                    eprintln!("drop-check frame {} {CARD} is not painted: the stage-card route cannot start here", self.frames);
+                    self.drop_say("no card to carry");
+                    return;
+                }
+                self.drag_card(CARD, to);
+                assert!(!self.library.upload_pending(), "a card uploads nothing");
+                let want = if case == "card" { vec![seed("a1"), Some(expect.to_string()), seed("a3")] } else { vec![seed("a1"), seed("a2"), seed("a3")] };
+                assert_eq!(self.layers(), want, "only A2 takes the card (Play: nothing)");
+                assert!(case == "card" || self.play.playing(), "still Play");
+                self.drop_say("card let go");
+            }
+            52 if case == "card-play" => {
+                let at = self.field_at(Field::Picture).expect("A2's picture row is painted in Play");
+                self.drop_file(file, at);
+                assert!(!self.library.upload_pending() && self.layer_drop.is_none(), "Play: the Inspector drop starts no upload");
+                assert_eq!(self.layers(), vec![seed("a1"), seed("a2"), seed("a3")], "Play: nothing fills");
+                self.drop_say("file dropped in Play");
+            }
+            57 if case == "card-play" => {
+                self.set_play(false);
+                self.drop_say("Stop");
+            }
+            62 => self.save(),
+            _ => {}
+        }
     }
 
     fn front(&mut self, key: &str) {
@@ -415,7 +513,7 @@ impl App {
                 self.select_layer(0);
                 self.pill(Field::Anchor);
             }
-            "play" => {
+            "play" | "play-hold" => {
                 self.set_play(true);
                 assert!(self.play.playing(), "Play");
             }
@@ -446,21 +544,28 @@ impl App {
     /// the scene shows a dropped file), then ctrl+s
     fn drop_gesture(&mut self, case: &str, arg: &str) {
         let (file, expect) = arg.split_once('|').unwrap_or((arg, "-"));
+        if case.starts_with("card") {
+            return self.card_gesture(case, file, expect);
+        }
         let (mut released, mut stale_done, done) = *DROP_RUN.lock().expect("the run");
         let f = self.frames;
         match f {
             40 => self.select_layer(1),
             45 => {
-                let at = if case == "window" {
-                    let (w, h) = self.window_size();
-                    (w * 0.5, h * 0.45)
-                } else {
-                    self.field_at(Field::Picture).expect("layer 2's picture row is painted")
+                let (w, h) = self.window_size();
+                let at = match case {
+                    "window" => (w * 0.5, h * 0.45),
+                    // the grid floor right of the stage's middle: no panel, no mark
+                    "window-audio" => (w * 0.62, h * 0.66),
+                    _ => self.field_at(Field::Picture).expect("layer 2's picture row is painted"),
                 };
+                if case == "window-audio" {
+                    assert!(!self.panels().floats.covers(at.0, at.1) && self.scene.as_ref().and_then(|v| crate::scene_stage::under(&v.marks, at.0, at.1)).is_none(), "empty window space");
+                }
                 self.drop_file(file, at);
                 match case {
                     "refused" => assert!(!self.library.upload_pending() && self.layer_drop.is_none(), "a file whose name says no picture is refused before any upload"),
-                    "window" => assert!(self.library.upload_pending() && self.layer_drop.is_none(), "an ordinary drop uploads for no layer"),
+                    "window" | "window-audio" => assert!(self.library.upload_pending() && self.layer_drop.is_none(), "an ordinary drop uploads for no layer"),
                     _ => assert!(self.library.upload_pending() && self.layer_drop.as_ref().is_some_and(|t| t.layer == 1), "the drop on layer 2's picture row uploads for it"),
                 }
                 self.drop_say("dropped");
@@ -508,7 +613,13 @@ impl App {
             None if f > 45 && settled => {
                 self.drop_say("settled");
                 let shown: Vec<String> = self.layers().into_iter().flatten().collect();
-                if expect == "-" {
+                if case == "play-hold" {
+                    assert!(self.play.playing(), "the upload came back while Play is on");
+                }
+                if case == "window-audio" {
+                    assert_eq!(self.library.browser.chosen, [expect.to_string()], "the refreshed family is chosen");
+                    assert!(!shown.iter().any(|p| p.contains("drop")), "no layer changes: {shown:?}");
+                } else if expect == "-" {
                     assert!(!shown.iter().any(|p| p.contains("drop")), "no layer shows a dropped file: {shown:?}");
                 } else {
                     assert_eq!(self.layers().get(1).cloned().flatten().as_deref(), Some(expect), "layer 2 takes exactly the returned picture");
@@ -518,6 +629,10 @@ impl App {
             }
             d => d,
         };
+        if done.is_some_and(|d| f == d + 2) && case == "play-hold" {
+            self.set_play(false);
+            self.drop_say("Stop after the late answer");
+        }
         if done.is_some_and(|d| f == d + 5) {
             self.save();
         }
