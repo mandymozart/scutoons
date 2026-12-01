@@ -3,6 +3,9 @@
 The owner's words, one line each, newest first, append-only (how: agents/DECISIONS.md). Grep by key, read only what you need.
 Keys here: `[creator]` 104 the creator app · `[text-boxes]` 9 text boxes · `[timeline]` 3 the timeline
 
+## 2026-12
+- 2026-12-01 · embassy · [creator] Owner OK'd the multi-surface scope of the Embassy editor-kit draft: *"#660 owner review — draft spans several surfaces, owner OK'd"*. Candidate `73488f9ce`; merge, push and deploy remain owner gates. → #660
+
 ## 2026-11
 - 2026-11-26 · creator · [creator] Track concrete examples of which panels stay open when moving between workflows. The broader UX strategy is deferred. Owner: *"lets kept tracking these and perhapse we will device a ux strategy for this at some point."* → #903
 - 2026-11-26 · creator · [creator] From a Spores season card, Open editor opens that season with its chapters listed and its metadata visible. Owner: *"we need to see the chapters listed, the meta"* and *"Open the season-scoped Library alongside them"*. → #975
