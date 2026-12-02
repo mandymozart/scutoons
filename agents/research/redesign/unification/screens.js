@@ -1,10 +1,10 @@
 /* Deck Editor Unification (epic #1069) – the screens. unification/draft.html loads this after lap 2's and lap 3's helpers.
    Drawn in the deck's own 1600-wide frame, scaled .9 like lap 2's deck screens; night first. The shots, their lengths and the place are
    sb-25's (Cat Pope · chapter 3); figures, keys, curves and lens names are made up for the picture. */
-Object.assign(SECTIONS, { U: 'U · The Storyboard in the deck editor (#1069)' });
+Object.assign(SECTIONS, { U: 'U · One editor: the story in the deck editor (#1069)' });
 
 const uFrame = (body) => `<div class="abs" data-theme="${WS_TH}" style="left:0;top:0;width:1600px;height:951px;transform:scale(.9);transform-origin:0 0;background:var(--tool-ground);overflow:hidden">${body}</div>`;
-const uBar = (o = {}) => deckBarNew({ tabs: [['film', 'Chapter 3'], ['user', 'catpope']], wsNames: ['Scene', 'Rigging', 'Show', 'Storyboard'], wsOn: 3, ...o });
+const uBar = (o = {}) => deckBarNew({ tabs: [['film', 'Chapter 3'], ['user', 'catpope']], wsNames: ['Scene', 'Rigging', 'Show', 'Story'], wsOn: 3, ...o });
 const uStatus = (msg) => `<div class="abs" style="left:8px;right:8px;top:917px;display:flex;z-index:40"><span class="kp status" style="flex:1;justify-content:space-between;padding:0 .7rem"><span><span class="sdot"></span>${msg}</span><span>asio 48000 Hz <span class="muted">|</span> <span class="sdot" style="margin:0"></span>0 <span class="sdot" style="background:var(--tool-warn);border-color:var(--tool-warn);margin:0"></span>2</span></span></div>`;
 
 /* the timeline: t (s) → px, in the 1600 frame */
@@ -25,42 +25,43 @@ const uSpan = (t0, t1, y, c = 'var(--tool-muted)') => `<span class="abs" style="
 const uKeys = (y, ts, o = {}) => ts.map((t, i) => (i ? uSpan(ts[i - 1], t, y, o.c) : '') + uKey(t, y, { c: o.c, pick: o.pick === i, fill: o.fill })).join('');
 const uRuler = (y) => `<div class="abs" style="left:${UX}px;right:14px;top:${y}px;height:20px;border-bottom:1px solid var(--tool-line)">${[0, 10, 20, 30, 40, 50, 60, 70, 80].map(s => `<span class="abs muted mono" style="left:${s * UK + 4}px;top:1px;font-size:var(--editor-label)">${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span><span class="abs" style="left:${s * UK}px;top:11px;width:1px;height:9px;background:var(--tool-line)"></span>`).join('')}${uSecs.slice(1).map(s => `<span class="abs" style="left:${s.a * UK}px;top:15px;width:1px;height:5px;background:var(--tool-text)"></span>`).join('')}</div>`;
 const uHead = (t, y0, y1) => `<span class="abs" style="left:${UX + t * UK}px;top:${y0}px;height:${y1 - y0}px;width:1.5px;background:var(--tool-text);z-index:5"></span><span class="abs" style="left:${UX + t * UK - 5}px;top:${y0 - 2}px;border:6px solid transparent;border-top:8px solid var(--tool-text);z-index:5"></span>`;
-const uTransport = (o = {}) => `<div style="position:absolute;left:14px;right:14px;top:34px;height:34px;display:flex;align-items:center;gap:.6rem">${qi('play')}<span class="mono">0:24.6</span><span class="muted mono">/ 1:24.2</span><span class="muted small" style="margin-left:.6rem">bar 13 · beat 2</span><span style="flex:1"></span>${o.mid || ''}<span style="flex:1"></span><span class="fld quiet sel" style="height:1.7rem">Snap: beats</span><span class="rng"></span></div>`;
+const uTransport = (o = {}) => `<div style="position:absolute;left:14px;right:14px;top:34px;height:34px;display:flex;align-items:center;gap:.6rem">${qi('play')}<span class="mono">0:24.6</span><span class="muted mono">/ 1:24.2</span><span class="muted small" style="margin-left:.6rem">bar 13 · beat 2</span><span style="flex:1"></span>${o.mid || ''}<span style="flex:1"></span><span class="kp" style="--kit-h:1.7rem;height:2.2rem">${['Time', 'Beats', 'Both'].map(n => uTool(n, { on: n === (o.ruler || 'Time') })).join('')}</span><span class="fld quiet sel" style="height:1.7rem">Snap: beats</span><span class="rng"></span></div>`;
 /* a curve drawn through keys [t, v 0..1] with Bezier handles; y0..y1 the lane */
 const uCurve = (pts, y0, y1, c, o = {}) => { const X = (t) => UX + t * UK, Y = (v) => y1 - 6 - v * (y1 - y0 - 12); let d = `M${X(pts[0][0])} ${Y(pts[0][1])}`, hs = '';
   for (let i = 1; i < pts.length; i++) { const [t0, v0] = pts[i - 1], [t1, v1, mode] = pts[i], dx = (t1 - t0) * (o.ease ?? .42);
     if (mode === 'step') d += ` H${X(t1)} V${Y(v1)}`; else if (mode === 'lin') d += ` L${X(t1)} ${Y(v1)}`; else d += ` C${X(t0 + dx)} ${Y(v0)}, ${X(t1 - dx)} ${Y(v1)}, ${X(t1)} ${Y(v1)}`;
     if (o.handles === i) hs = `<line x1="${X(t1 - dx)}" y1="${Y(v1)}" x2="${X(t1 + dx * .8)}" y2="${Y(v1)}" stroke="var(--tool-text)" stroke-width="1"/><circle cx="${X(t1 - dx)}" cy="${Y(v1)}" r="3.5" fill="var(--tool-ground)" stroke="var(--tool-text)" stroke-width="1.3"/><circle cx="${X(t1 + dx * .8)}" cy="${Y(v1)}" r="3.5" fill="var(--tool-ground)" stroke="var(--tool-text)" stroke-width="1.3"/>`; }
-  return `<svg class="abs" style="left:0;top:0;width:1600px;height:951px;pointer-events:none;z-index:2" viewBox="0 0 1600 951"><path d="${d}" fill="none" stroke="${c}" stroke-width="${o.w || 1.6}" ${o.dash ? 'stroke-dasharray="4 4"' : ''} opacity="${o.op || 1}"/>${hs}</svg>` + (o.keys === false ? '' : pts.map(([t, v], i) => uKey(t, Y(v), { c, pick: o.pick === i, fill: true })).join('')); };
+  return `<svg class="abs" style="left:0;top:0;width:1600px;height:951px;pointer-events:none;z-index:2" viewBox="0 0 1600 951"><path d="${d}" fill="none" stroke="${c}" stroke-width="${o.w || 1.6}" ${o.dash ? 'stroke-dasharray="4 4"' : ''} opacity="${o.op || 1}"/>${hs}</svg>` + (o.keys === false ? '' : pts.map(([t, v], i) => uKey(t, Y(v), { c, pick: o.pick === i, fill: !o.hollow })).join('')); };
 
 /* the Shots filmstrip (lap 2 C3): the chapter's shots in order, each drawn in the furthest state it has */
-const uStripRow = ({ id, st }, k, pick) => `<div class="lrow" style="gap:.55rem;min-height:66px;padding:0 .35rem;border-radius:var(--editor-radius);${pick ? 'background:var(--tool-selected);' : ''}"><span style="position:relative;flex:none;width:92px;height:56px;border:1px solid var(--tool-line);border-radius:.3rem;overflow:hidden;background:var(--tool-ground)">${uFace({ st }, k, 92, 56).replace('top:1.35rem;font-size:.8rem', 'top:.3rem;font-size:.6rem')}</span><span style="flex:1;min-width:0"><span style="display:block">${id}</span><span class="muted" style="font-size:var(--editor-label)">${ST[st]}</span></span><span class="muted mono" style="font-size:var(--editor-label)">${(uSecs[k].b - uSecs[k].a).toFixed(1)} s</span></div>`;
-const uShots = (x, y, w, h) => `<div class="fp" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${dkHead('film', { name: 'Shots' })}<div class="bd" style="font-size:var(--editor-small)"><div class="fold label" style="white-space:nowrap;overflow:hidden">25 &nbsp;Winterliches Bergdorf</div>${uSecs.map((s, k) => uStripRow(s, k, k === 1)).join('')}<div class="fold shut label" style="white-space:nowrap;overflow:hidden">26 &nbsp;Hinter der Wegkreuzung</div><div style="position:absolute;left:.5rem;right:.5rem;bottom:.5rem">${treeFoot()}</div></div></div>`;
+const uStripRow = ({ id, st }, k, pick) => `<div class="lrow" style="gap:.55rem;min-height:57px;padding:0 .35rem;border-radius:var(--editor-radius);${pick ? 'background:var(--tool-selected);' : ''}"><span style="position:relative;flex:none;width:80px;height:48px;border:1px solid var(--tool-line);border-radius:.3rem;overflow:hidden;background:var(--tool-ground)">${uFace({ st }, k, 80, 48).replace('top:1.35rem;font-size:.8rem', 'top:.25rem;font-size:.55rem')}</span><span style="flex:1;min-width:0"><span style="display:block">${id}</span><span class="muted" style="font-size:var(--editor-label)">${ST[st]}</span></span><span class="muted mono" style="font-size:var(--editor-label)">${(uSecs[k].b - uSecs[k].a).toFixed(1)} s</span></div>`;
+const uShots = (x, y, w, h) => `<div class="fp" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${dkHead('film', { name: 'Story' })}<div class="bd" style="font-size:var(--editor-small)"><div style="display:flex;margin:0 0 .45rem"><span class="kp" style="--kit-h:1.5rem;height:1.9rem;font-size:var(--editor-label)">${uTool('Canon', { on: true })}${uTool('Webtoon')}${uTool('Experience')}${uTool('Show')}</span></div><div class="fold shut label" style="white-space:nowrap;overflow:hidden">24 &nbsp;Die Fahrt</div><div class="fold label" style="white-space:nowrap;overflow:hidden">25 &nbsp;Winterliches Bergdorf</div>${uSecs.map((s, k) => uStripRow(s, k, k === 1)).join('')}<div class="fold shut label" style="white-space:nowrap;overflow:hidden">26 &nbsp;Hinter der Wegkreuzung</div><div style="position:absolute;left:.5rem;right:.5rem;bottom:.5rem">${treeFoot()}</div></div></div>`;
 
 /* the Inspector on the picked shot: its slot (lap 3 L3 – a file, an upload or a spore generator), its states as layers (S1), its camera */
 const uInspector = (x, y, w, h) => `<div class="fp" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${dkHead('sliders', { tabs: `<span class="tab on">Inspector</span><span class="tab">Spores</span><span class="tab">Log</span>` })}<div class="bd" style="font-size:var(--editor-small)">
   <div class="label" style="margin:.1rem 0 .35rem">Shot · 25-2</div>
   <div style="display:flex;gap:.6rem;align-items:flex-start"><div class="slot" style="position:relative;flex:none;width:86px;height:128px;border-style:solid;border-color:var(--tool-line);overflow:hidden;background:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--tool-text) 9%,transparent) 7px 8px)"><span class="label">take t1</span></div>
     <div style="flex:1;min-width:0"><div class="fld" style="margin-bottom:.4rem">${ic('film')}take t1<span style="flex:1"></span><span class="muted">11.5 s</span></div><span class="kc">${ic('sparkles')}generator · noir still</span><div class="muted" style="margin-top:.45rem;line-height:1.4">3 takes to pick from</div></div></div>
-  <div class="label" style="margin:.8rem 0 .2rem">States</div>
-  ${layerRow('Written', 'PLF steigt aus. Es war bitterkalt.')}${layerRow('Blocked', 'scene · 2 figures · shot camera')}${layerRow('Sketched', 'take t1 · hand camera', { sel: true })}${layerRow('Made', '–', { none: true })}${layerRow('Placed', '–', { none: true })}
-  <div class="label" style="margin:.7rem 0 .3rem">Camera · shot camera</div><div style="display:flex;gap:.4rem"><div class="fld sel" style="flex:1">35 mm</div><div class="fld sel" style="flex:1">high angle</div></div>
-  <div class="label" style="margin:.6rem 0 .3rem">Move</div><div style="display:flex;gap:.4rem"><div class="fld sel" style="flex:1">tilt down</div><div class="fld" style="flex:none;width:5.4rem">2 bars</div></div></div></div>`;
+  <div class="label" style="margin:.8rem 0 .2rem">Canon</div>
+  ${layerRow('Script', 'PLF steigt aus. Es war bitterkalt.')}${layerRow('Blocking', 'the canon\'s scene · 2 figures')}${layerRow('Sketch', 'take t1 · hand camera', { sel: true })}${layerRow('Still', '–', { none: true })}
+  <div class="label" style="margin:.6rem 0 .2rem">Storyfronts</div>
+  ${layerRow('Webtoon', '3 slices · 2 keys overwritten')}${layerRow('Experience', '–', { none: true })}${layerRow('Show', 'row 2 · camera close')}
+  <div class="label" style="margin:.6rem 0 .3rem">Camera · wide</div><div style="display:flex;gap:.4rem"><div class="fld sel" style="flex:1">35 mm</div><div class="fld sel" style="flex:1">tilt down · 2 bars</div></div></div></div>`;
 
 const uCamKeys = [19.9, 23.2, 27.6, 31.4], uPlfKeys = [19.9, 25.1, 31.4];
 
-add('U', 'U1', 'The Storyboard workspace in the deck editor', 'the deck editor today (lap2 assets/deck: bar, floating panels, the 3D stage, the DOP) · lap 3 S1–S3 (decided, drawn for the creator) · lap 2 C3 (the Shots filmstrip) · EDITOR-UNIFICATION.md',
-  ['Storyboard is a fourth workspace of the deck editor, beside Scene · Rigging · Show; the chapter is the open item',
-   'the stage is the picked shot\'s scene in the engine\'s own view, in the plain blocking look – the camera a thing in it, "through the camera" beside it (S2)',
-   'the timeline\'s first layer: the shots as previews, each in the state of production it has reached – words, blocking, a take, the made picture',
-   'the second layer: the animation\'s keyframes, a row per thing that moves in the shot; the picked row opens as a curve',
-   'the Shots filmstrip (lap 2) and the Inspector: the shot\'s slot – a file, a take, or a spore generator from the Library – its states as layers, its camera',
-   'sound as a lane is a proposal – not in your words',
+add('U', 'U1', 'The Story workspace in the deck editor: a story scene\'s canon', 'your words of 2026-12-02 (canon, storyfront, the chapter as root, "The canon\'s scene") · U3, the schema ·the deck editor today (lap2 assets/deck: bar, floating panels, the 3D stage, the DOP) · lap 3 S1–S3 (decided, drawn for the creator) · lap 2 C3 (the Shots filmstrip) · EDITOR-UNIFICATION.md',
+  ['Story is a fourth workspace of the deck editor, beside Scene · Rigging · Show ("Story" is your thought of 2026-12-01, not decided); the chapter is the open item and the story\'s root',
+   'the stage is the canon\'s own scene of the picked story scene, in the plain blocking look; its cameras live here and a shot points at one – "through the camera" beside it',
+   'the timeline holds the chapter: the scenes in reading order, the open one\'s shots as previews, each at its furthest step of the canon – script, blocking, sketch, still',
+   'the canon\'s keys, a row per entity of the scene tree that moves; the picked row opens as a curve. The ruler shows time, beats or both, and snapping follows it',
+   'the Story panel: Canon or a storyfront – Webtoon, Experience, Show – says what you work on; under it the scenes and the open scene\'s shots. The Inspector: the shot\'s slot, its canon steps, and what each storyfront made of it',
+   'sound as a lane is a proposal; a song as the canon\'s source is your thought of 2026-12-02 and is not drawn',
    'the creator shows this same workspace through wasm, as it shows the Spores canvas today; no Svelte copy'],
   () => uFrame(`
   <div class="abs" style="left:250px;top:50px;width:790px;height:520px;overflow:hidden">${blockView()}</div>
   ${uBar()}
-  ${cellName(262, 62, 'Blocking · 25-2')}
+  ${cellName(262, 62, 'Canon · blocking · 25-2')}
   <div class="abs" style="left:520px;width:420px;top:60px;display:flex;justify-content:center;z-index:30">${toolbar([tgroup(['pointer', 'expand', 'refresh'], 0), tgroup(['users', 'film', 'zap']), tgroup(['eye', 'grid']), tgroup(['search', 'plus', 'full'])])}</div>
   <div class="abs" style="left:1040px;top:58px;width:226px;height:512px;border-left:1px solid var(--tool-line);background:var(--tool-ground)">${cellName(8, 6, 'Through the camera')}<div class="abs" style="left:38px;top:44px;width:150px;height:447px;overflow:hidden;background:#fff;border:1px solid var(--tool-line)">${schem(150, 447)}</div></div>
   ${uShots(14, 58, 236, 506)}
@@ -69,39 +70,43 @@ add('U', 'U1', 'The Storyboard workspace in the deck editor', 'the deck editor t
     ${uTransport()}</div>
   <div class="abs" style="left:0;top:0;width:1600px;height:951px;z-index:25">
   ${uRuler(650)}
-  ${uLane(676, 70, 'Shots', { fold: undefined })}${uSecs.map((s, k) => uClip(s, k, 678, 64, k === 1)).join('')}
-  ${uLane(748, 26, 'Keys', { fold: true, eye: false, line: false })}
-  ${uLane(774, 24, 'shot camera', { d: 1.1 })}${uKeys(786, uCamKeys, { pick: 1 })}${uKeys(786, [0, 6.4, 19.9], {})}${uKeys(786, [56.7, 63, 71], {})}
+  ${uLane(672, 20, 'Scenes', { eye: false })}<div class="abs" style="left:${UX}px;top:674px;width:${uSecs[4].b * UK - 3}px;height:16px;border:1px solid var(--tool-line);border-radius:.35rem;background:color-mix(in srgb,var(--sig-scene) 22%,var(--tool-ground));font-size:var(--editor-label);line-height:15px;padding:0 .5rem;box-sizing:border-box;display:flex;justify-content:space-between"><span>▾ 25 · Winterliches Bergdorf</span><span class="muted">◂ 24 &nbsp;·&nbsp; 26 ▸</span></div>
+  ${uLane(694, 52, 'Shots · canon', { fold: undefined })}${uSecs.map((s, k) => uClip(s, k, 696, 48, k === 1)).join('')}
+  ${uLane(748, 26, 'Keys · canon', { fold: true, eye: false, line: false })}
+  ${uLane(774, 24, 'camera wide', { d: 1.1 })}${uKeys(786, uCamKeys, { pick: 1 })}${uKeys(786, [0, 6.4, 19.9], {})}${uKeys(786, [56.7, 63, 71], {})}
   ${uLane(798, 24, 'PLF', { d: 1.1 })}${uKeys(810, uPlfKeys)}${uKeys(810, [2.5, 11, 17], {})}${uKeys(810, [71, 78, 84.2], {})}
   ${uLane(822, 46, 'distance', { d: 2.2, muted: true, eye: false })}
   ${uCurve([[19.9, .2], [23.2, .78], [27.6, .55], [31.4, .12]], 824, 866, 'var(--sig-control)', { pick: 1, handles: 1 })}
   ${uLane(868, 30, 'Sound', { muted: true, line: false })}<div class="abs" style="left:${UX}px;top:872px;width:${56.9 * UK}px;height:24px;border:1px solid var(--tool-line);border-radius:.35rem;overflow:hidden;opacity:.6">${wave(190, 'var(--sig-audio)')}</div>
   ${uHead(24.6, 652, 900)}</div>
-  ${uStatus('Chapter 3 · storyboard draft saved')}
+  ${uStatus('Chapter 3 · canon draft saved')}
   ${mk(1, 1142, 14)}${mk(2, 640, 300)}${mk(3, 0, 700)}${mk(4, 0, 778)}${mk(5, 1262, 180)}${mk(6, 0, 872)}`));
 
 /* U2: the timeline taken full – the keyframe layer as curves, and the curve tools */
 const uTool = (name, o = {}) => `<span class="kt ${o.on ? 'on' : ''}" style="${o.on ? 'background:var(--tool-selected);' : ''}">${name}</span>`;
 const uTrack = (y, name, val, o = {}) => `<div class="lrow ${o.sel ? 'sel' : ''}" style="position:absolute;left:22px;top:${y}px;width:${UX - 34}px;min-height:26px;height:26px;padding:0 .4rem 0 ${.4 + (o.d || 0)}rem;border-radius:var(--editor-radius);font-size:var(--editor-small);gap:.35rem;${o.muted ? 'color:var(--tool-muted);' : ''}">${o.c ? `<span style="flex:none;width:.55rem;height:.55rem;border-radius:50%;background:${o.c}"></span>` : ''}<span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</span><span class="mono muted" style="font-size:var(--editor-label)">${val || ''}</span></div>`;
+const uBeats = (y) => `<span class="abs muted" style="left:30px;top:${y + 3}px;font-size:var(--editor-label)">bars · 120 bpm</span><div class="abs" style="left:${UX}px;right:14px;top:${y}px;height:18px;border-bottom:1px solid var(--tool-line)">${[...Array(43)].map((_, i) => `<span class="abs" style="left:${i * 2 * UK}px;top:${i % 4 ? 12 : 8}px;width:1px;height:${i % 4 ? 6 : 10}px;background:var(--tool-line)"></span>${i % 4 ? '' : `<span class="abs muted mono" style="left:${i * 2 * UK + 4}px;top:1px;font-size:var(--editor-label)">${i + 1}</span>`}`).join('')}</div>`;
 const uDense = (t0, t1, n, y0, y1, c) => { const pts = [...Array(n)].map((_, i) => { const u = i / (n - 1); return [t0 + (t1 - t0) * u, .5 + .32 * Math.sin(u * 5.2) + .07 * Math.sin(i * 2.9) + .04 * Math.sin(i * 7.3)]; });
   return pts.map(([t, v]) => `<span class="abs" style="left:${UX + t * UK - 2}px;top:${y1 - 6 - v * (y1 - y0 - 12) - 2}px;width:4px;height:4px;transform:rotate(45deg);background:${c};opacity:.55;z-index:2"></span>`).join(''); };
 
-add('U', 'U2', 'The keyframe layer: curves and their tools', 'deck code: Bezier and easing only inside the camera (deck/space/src/space/dop: track.rs bezier, warp · moves.rs · take.rs keys); no curve type, no curve editor, no timeline widget in deck-kit · your words: "timelines and bezier curves … a few tools for curve interpolation and normalisation"',
-  ['the timeline taken full: the shots stay on top as the first layer, the keyframe layer opens into the curve editor',
-   'tracks at the left are the scene tree – cameras, figures, lights, the place: any object in scene space can get automation; a row per value that moves, with its value at the playhead',
-   'a key is a diamond; the picked key shows its Bezier handles; the segment\'s mode is one of Step · Linear · Bezier · Ease',
-   'the tools: Normalise (fit the picked curve to a range or a length), Reduce (a take\'s many keys to a few), Smooth, Retime',
-   'a handheld take is a curve like any other: its recorded keys (faint) and the reduced curve over them'],
+add('U', 'U2', 'The one timeline: the canon\'s keys, a storyfront\'s on top, curves and their tools', 'your words of 2026-12-02: "start from the canon … a certain overwrite mentality" · "Single keys" · "Holds, with a mark" · "Setting per kind" · "syncronised bpm beat counts at any timeline interpretation" ·deck code: Bezier and easing only inside the camera (deck/space/src/space/dop: track.rs bezier, warp · moves.rs · take.rs keys); no curve type, no curve editor, no timeline widget in deck-kit · your words: "timelines and bezier curves … a few tools for curve interpolation and normalisation"',
+  ['the timeline taken full, here on the Webtoon storyfront of story scene 25; time and beats both on the ruler, snapping to the one in use (your remark – both at once or a switch is open)',
+   'tracks at the left are the scene tree – any entity, every field its Inspector shows; a storyfront starts from the canon\'s keys',
+   'single keys are overwritten: a hollow key is taken from the canon, a filled one is overwritten here, the dashed curve is the canon\'s; a dot marks a key whose canon key changed or went – yours holds',
+   'the modes Step · Linear · Bezier · Ease and the tools Normalise, Reduce, Smooth, Retime',
+   'a storyfront adds entities with their own independent keys (a speech bubble here); a handheld take is a curve like any other, reduced',
+   'when the canon advances the storyfront takes the changes by a setting per kind: follow, ask me, never – "it follows" is the default. The four kinds are a proposal'],
   () => uFrame(`
   ${uBar()}
   <div class="abs" style="left:0;top:50px;width:1600px;height:901px;backdrop-filter:blur(6px)"></div>
   <div class="fp" style="left:14px;top:58px;width:1572px;height:850px">${dkHead('clock', { name: 'Timeline' })}
-    ${uTransport({ mid: `<span class="kp" style="--kit-h:1.7rem;height:2.2rem">${uTool('Step')}${uTool('Linear')}${uTool('Bezier', { on: true })}${uTool('Ease')}</span><span class="kp" style="--kit-h:1.7rem;height:2.2rem">${uTool('Normalise')}${uTool('Reduce')}${uTool('Smooth')}${uTool('Retime')}</span>` })}</div>
+    ${uTransport({ ruler: 'Both', mid: `<span class="kp" style="--kit-h:1.7rem;height:2.2rem">${uTool('Canon')}${uTool('Webtoon', { on: true })}${uTool('Experience')}${uTool('Show')}</span><span class="kp" style="--kit-h:1.7rem;height:2.2rem">${uTool('Step')}${uTool('Linear')}${uTool('Bezier', { on: true })}${uTool('Ease')}</span><span class="kp" style="--kit-h:1.7rem;height:2.2rem">${uTool('Normalise')}${uTool('Reduce')}${uTool('Smooth')}${uTool('Retime')}</span>` })}</div>
   <div class="abs" style="left:0;top:0;width:1600px;height:951px;z-index:25">
-  ${uRuler(132)}
-  ${uLane(158, 70, 'Shots')}${uSecs.map((s, k) => uClip(s, k, 160, 64, k === 1)).join('')}
+  ${uRuler(132)}${uBeats(152)}
+  ${uLane(172, 36, 'Shots · canon')}${uSecs.map((s, k) => uClip(s, k, 174, 32, k === 1)).join('')}
+  ${uLane(208, 22, 'Slices · webtoon', { eye: false })}${[0, 3].map(k => [0, 1, 2].map(i => { const w = (uSecs[k].b - uSecs[k].a) * UK / 3; return `<span class="abs" style="left:${UX + uSecs[k].a * UK + i * w}px;top:211px;width:${w - 3}px;height:16px;border:1px solid var(--tool-line);border-radius:.3rem;background:linear-gradient(160deg,color-mix(in srgb,var(--sig-picture) 38%,var(--tool-ground)),color-mix(in srgb,var(--sig-scene) 24%,var(--tool-ground)))"></span>`; }).join('')).join('')}
   ${uSecs.slice(1).map(s => `<span class="abs" style="left:${UX + s.a * UK - 1}px;top:232px;height:660px;width:1px;background:var(--tool-line);opacity:.7"></span>`).join('')}
-  <div class="abs label" style="left:26px;top:244px">shot camera</div>
+  <div class="abs label" style="left:26px;top:244px">camera wide</div>
   ${uTrack(264, 'distance', '4.82 m', { c: 'var(--sig-control)', sel: true, d: .6 })}${uTrack(292, 'height', '1.60 m', { c: 'var(--sig-picture)', d: .6 })}${uTrack(320, 'pan', '−12°', { c: 'var(--sig-clock)', d: .6 })}${uTrack(348, 'focal length', '35 mm', { c: 'var(--sig-event)', d: .6 })}${uTrack(376, 'focus', 'PLF', { muted: true, d: .6 })}
   <div class="abs label" style="left:26px;top:406px">PLF</div>
   ${uTrack(422, 'place', '−0.4 · 6.2', { c: 'var(--sig-scene)', d: .6 })}${uTrack(448, 'pose', 'stands', { muted: true, d: .6 })}
@@ -110,24 +115,29 @@ add('U', 'U2', 'The keyframe layer: curves and their tools', 'deck code: Bezier 
   ${uTrack(528, 'path', '412 keys → 6', { c: 'var(--sig-audio)', d: .6 })}
   <div class="abs label" style="left:26px;top:572px">Lights</div>${uTrack(590, 'key · low sun', 'no keys', { muted: true })}
   <div class="abs label" style="left:26px;top:632px">Place</div>${uTrack(650, 'Winterliches Bergdorf', 'no keys', { muted: true })}
+  <div class="abs label" style="left:26px;top:700px">Webtoon · added here</div>${uTrack(718, 'bubble 1', 'own keys', { c: 'var(--sig-vote)', d: .6 })}
+  ${uCurve([[36, .25], [44, .7], [52, .4]], 690, 880, 'var(--sig-vote)', { w: 1.6 })}
+  <div class="abs small muted" style="left:${UX + 36 * UK}px;top:850px">bubble 1: added in the Webtoon, its own keys</div>
   <span class="abs" style="left:${UX}px;right:14px;top:500px;height:1px;background:var(--tool-line)"></span>
   ${[.25, .5, .75].map(v => `<span class="abs" style="left:${UX}px;right:14px;top:${490 - 6 - v * 228}px;height:1px;background:var(--tool-line);opacity:.35"></span>`).join('')}
-  ${uCurve([[0, .5], [6.4, .5, 'lin'], [19.9, .2], [23.2, .78], [27.6, .55], [31.4, .12], [56.7, .12, 'step'], [63, .6], [71, .3]], 250, 490, 'var(--sig-control)', { pick: 3, handles: 3, w: 2 })}
-  ${uCurve([[0, .7], [19.9, .7, 'lin'], [31.4, .42], [56.7, .42, 'lin'], [71, .66]], 250, 490, 'var(--sig-picture)', { op: .7, w: 1.2 })}
-  ${uCurve([[19.9, .34], [25.1, .46, 'lin'], [31.4, .9]], 250, 490, 'var(--sig-scene)', { op: .7, w: 1.2 })}
-  ${uCurve([[19.9, .3], [31.4, .3, 'step'], [45.2, .62, 'step'], [56.7, .62, 'step']], 250, 490, 'var(--sig-event)', { op: .6, w: 1.2 })}
+  ${uCurve([[0, .5], [6.4, .5, 'lin'], [19.9, .2], [23.2, .78], [27.6, .55], [31.4, .12], [56.7, .12, 'step'], [63, .6], [71, .3]], 250, 490, 'var(--sig-control)', { keys: false, dash: true, op: .55, w: 1.2 })}
+  ${uCurve([[0, .5], [6.4, .5, 'lin'], [19.9, .2], [23.2, .6], [27.6, .55], [31.4, .12], [56.7, .12, 'step'], [63, .82], [71, .3]], 250, 490, 'var(--sig-control)', { keys: false, handles: 3, w: 2 })}
+  ${[[0, .5], [6.4, .5], [19.9, .2], [27.6, .55], [31.4, .12], [56.7, .12], [71, .3]].map(([t, v]) => uKey(t, 484 - v * 228, { c: 'var(--sig-control)' })).join('')}${uKey(23.2, 484 - .6 * 228, { pick: true })}${uKey(63, 484 - .82 * 228, { c: 'var(--sig-control)', fill: true })}<span class="abs" style="left:${UX + 63 * UK - 3}px;top:${484 - .82 * 228 - 16}px;width:6px;height:6px;border-radius:50%;background:var(--tool-warn);z-index:4"></span>
+  ${uCurve([[0, .7], [19.9, .7, 'lin'], [31.4, .42], [56.7, .42, 'lin'], [71, .66]], 250, 490, 'var(--sig-picture)', { op: .7, w: 1.2, hollow: true })}
+  ${uCurve([[19.9, .34], [25.1, .46, 'lin'], [31.4, .9]], 250, 490, 'var(--sig-scene)', { op: .7, w: 1.2, hollow: true })}
+  ${uCurve([[19.9, .3], [31.4, .3, 'step'], [45.2, .62, 'step'], [56.7, .62, 'step']], 250, 490, 'var(--sig-event)', { op: .6, w: 1.2, hollow: true })}
   ${uDense(19.9, 31.4, 70, 516, 880, 'var(--sig-audio)')}
-  ${uCurve([[19.9, .5], [22.2, .78], [24.5, .78], [26.8, .5], [29.1, .23], [31.4, .22]], 516, 880, 'var(--sig-audio)', { w: 2, ease: .36 })}
+  ${uCurve([[19.9, .5], [22.2, .78], [24.5, .78], [26.8, .5], [29.1, .23], [31.4, .22]], 516, 880, 'var(--sig-audio)', { w: 2, ease: .36, hollow: true })}
   <div class="abs small muted" style="left:${UX + 32.2 * UK}px;top:560px;line-height:1.5;width:300px">Reduce: the take's 412 recorded keys (faint) become 6 keys with Bezier handles; the path stays inside the tolerance.</div>
-  <div class="abs" style="left:${UX + 23.2 * UK + 14}px;top:262px;z-index:6"><span class="kp status" style="padding:0 .6rem;gap:.5rem"><span class="mono">0:23.2</span><span class="mono">6.10 m</span><span class="muted">Bezier</span></span></div>
+  <div class="abs" style="left:${UX + 23.2 * UK + 14}px;top:304px;z-index:6"><span class="kp status" style="padding:0 .6rem;gap:.5rem"><span class="mono">0:23.2</span><span class="mono">5.30 m</span><span class="muted">Bezier · overwritten · canon 6.10 m</span></span></div>
   ${uHead(24.6, 134, 892)}</div>
-  ${uStatus('Chapter 3 · storyboard draft saved')}
-  ${mk(1, 0, 182)}${mk(2, 0, 262)}${mk(3, 520, 296)}${mk(4, 876, 68)}${mk(5, 150, 620)}
-  ${qcard(1060, 546, 'what the keyframe layer holds first', ['the camera only – its shots, moves and takes become curves (the code is there: the DOP)', 'the camera and the figures\' places and poses – what a blocked shot needs to play as an animatic (recommended)', 'every value that can move: also a rig\'s knobs and a scene\'s parameters'], 'The tracks, values and curves here are made up. Normalise, Reduce, Smooth and Retime are named from your words and from what a take needs; the mode names are the usual ones.', '30rem')}`));
+  ${uStatus('Chapter 3 · scene 25 · Webtoon draft saved')}
+  ${mk(1, 0, 150)}${mk(2, 0, 262)}${mk(3, 520, 330)}${mk(4, 1010, 68)}${mk(5, 150, 740)}${mk(6, 1166, 566)}
+  <div class="fp" style="left:1196px;top:566px;width:330px;height:236px;z-index:30">${dkHead('sliders', { name: 'Webtoon · from the canon' })}<div class="bd" style="font-size:var(--editor-small)">${[['pieces', 'follow'], ['keys', 'ask me'], ['cameras', 'never'], ['script', 'follow']].map(([k, v]) => `<div style="display:flex;align-items:center;gap:.5rem;margin:.25rem 0"><span style="flex:1">${k}</span><div class="fld sel" style="width:8rem">${v}</div></div>`).join('')}<div class="muted" style="margin-top:.5rem;line-height:1.4">the canon is 2 changes ahead &nbsp;<span class="kc">Review</span></div></div></div>
+  <div class="abs small" style="left:${UX + 32.2 * UK}px;top:640px;width:330px;line-height:1.5;z-index:30;color:var(--tool-muted)">hollow key: taken from the canon · filled: overwritten here · dashed curve: the canon's · dot: the canon changed under your key</div>`));
 
-/* the owner's answer of 2026-12-01 laid over U2's card (lap 3's `decide`, with this day's date) */
-decide('U2', ['Any object in scene space: the tracks are the scene tree, and each entity in it can get automation – cameras, figures, lights, the place. Every field an entity\'s Inspector shows can be keyed, not its transform only. (First "camera and figures", widened the same day. The tracks, values and curves are made up.)']);
-{ const s = S.find(x => x.id === 'U2'), r = s.render; s.render = () => r().replace('Decided 2026-11-24', 'Decided 2026-12-01'); }
+/* (U2's card of 2026-12-01 – what the keyframe layer holds first – is answered and folded into the legend:
+   any entity of the scene tree, every Inspector field) */
 
 /* U3: a schema, not a screen – how stories, sections, scenes, shots, slices and shows hold each other, and what a pick lays on the timeline.
    Read from the code: Chapter.groups → slices (Slice.shot) · the storyboard's scenes (a place, a light) → groups → shots · a show's row fires
@@ -203,4 +213,4 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   ${uNote(MX, 796, 660, 'One timeline for the whole chapter. A scene opens into its shots, a shot into its slices, the keys lie under them: the canon\'s, and each storyfront\'s on top; closed scenes stay as one block. A pick – a scene, several shots, a group of slices – says what is open and in view, it does not swap the timeline.')}
   ${uCase(846, 'Show', 'a show', 'the same scenes on the show clock; each row a scene and one of its camera shots', uRun(846, [[176, uRow('row 1 · scene 25 · wide')], [176, uRow('row 2 · scene 25 · close')], [240, uRow('row 3 · scene 26')]]), 'bars · beats')}
   ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 1040, 196)}${mk(4, 1040, 290)}${mk(5, 1096, 48)}${mk(6, 6, 500)}
-  ${qcard(1120, 520, 'what comes next', ['the screens: U1 and U2 redrawn on this model – the Story workspace with a story scene\'s canon and storyfronts, the one timeline with both rulers and the keys taken, overwritten and added (recommended)', 'more of the model first: the open points below, one by one'], 'Answered today: a setting per kind of change, "it follows" as the default. Open: how a mark is cleared; is "timing" the tempo alone; how you go inside above the chapter; does the word "section" stay; is "Story" the workspace\'s name. No tickets before the plan. Rows, keys, camera shots and the slices are made up; the shots are sb-25\'s.', '27rem')}`));
+  ${qcard(1120, 520, 'the workspace\'s name', ['Story – your thought of 2026-12-01; U1 and U2 are drawn with it (recommended)', 'Storyboard – the name it has today'], 'Answered today: "Yes, the screens" – U1 and U2 are redrawn on this model. Open: how a mark is cleared; is "timing" the tempo alone; how you go inside above the chapter; does the word "section" stay. No tickets before the plan. Rows, keys, camera shots and the slices are made up; the shots are sb-25\'s.', '27rem')}`));
