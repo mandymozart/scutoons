@@ -1,4 +1,4 @@
-Status 2026-12-02: research for the owner (nothing built, nothing tried on a phone), epic #1117, the check #1118. Read from the code at 09417a825, the pinned wgpu 30.0.1 sources, `@8thwall/engine` 0.1.0 as installed, and the web (sources linked in §2). The plan in §7 waits for the owner's word.
+Status 2026-12-03: the route is decided by the owner – the deck renders, 8th Wall only tracks, the deck draws the camera (way B, §2); nothing built, nothing tried on a phone, epic #1117, the check #1118. Read from the code at 09417a825, the pinned wgpu 30.0.1 sources, `@8thwall/engine` 0.1.0 as installed, and the web (sources linked in §2). The plan in §7 waits for the owner's word.
 
 # XR-DECK-RENDERER – the deck as the XR reader's renderer, 8th Wall's tracking in JS
 
