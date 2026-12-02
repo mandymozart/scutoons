@@ -199,7 +199,7 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   ${uTL(704, 'Keys · canon', 'any entity of the open scene', uKeyRow(716, [44, 52, 61, 70, 78, 90, 104, 118]))}
   ${uTL(734, 'Keys · webtoon', 'dim: the canon\'s · filled: overwritten · dot: the canon changed', uKeys3(746, [[44], [52], [61, 2], [70, 2], [78], [90], [104, 2], [118]]) + `<span class="abs" style="left:${MX + 104 * TK - 3}px;top:733px;width:6px;height:6px;border-radius:50%;background:var(--tool-warn)"></span>`)}
   ${uTL(764, '+ an entity of the webtoon', 'added on top: its own, independent keys', uKeys3(776, [[48, 1], [66, 1], [84, 1], [110, 1]]))}
-  <span class="abs muted mono" style="left:${MX + 664}px;top:716px;font-size:var(--editor-label)">seconds</span>
+  <span class="abs muted mono" style="left:${MX + 664}px;top:716px;font-size:var(--editor-label);white-space:nowrap">seconds ⇄ bars · beats</span>
   ${uNote(MX, 796, 660, 'One timeline for the whole chapter. A scene opens into its shots, a shot into its slices, the keys lie under them: the canon\'s, and each storyfront\'s on top; closed scenes stay as one block. A pick – a scene, several shots, a group of slices – says what is open and in view, it does not swap the timeline.')}
   ${uCase(846, 'Show', 'a show', 'the same scenes on the show clock; each row a scene and one of its camera shots', uRun(846, [[176, uRow('row 1 · scene 25 · wide')], [176, uRow('row 2 · scene 25 · close')], [240, uRow('row 3 · scene 26')]]), 'bars · beats')}
   ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 1040, 196)}${mk(4, 1040, 290)}${mk(5, 1096, 48)}${mk(6, 6, 500)}
