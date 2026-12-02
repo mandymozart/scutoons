@@ -1,6 +1,6 @@
 // The backlog (agents/RULES.md "Backlog"): open work = GitHub issues, priority = the status on the project board
 // "SCUTOONS". Needs `gh` signed in with the project scope (once: `gh auth refresh -s project`).
-// Statuses (owner 2026-10-20, #105): Backlog · Proposals · In progress · Review on staging · Deployed · Done.
+// Statuses (owner 2026-10-20, #105; Ready 2026-12-03): Backlog · Proposals · Ready · In progress · Review on staging · Deployed · Done.
 //   npm run backlog                      In progress, Review on staging, Backlog in the board's order + how many wait
 //                                        in Proposals (an open issue without a status counts there)
 //   npm run backlog -- all               every status (Deployed / Done = closed issues on the board)
@@ -10,8 +10,8 @@ import { execFileSync } from 'node:child_process';
 const OWNER = 'mandymozart';
 const REPO = `${OWNER}/scutoons`;
 const BOARD = 'SCUTOONS';
-const ORDER = ['Backlog', 'Proposals', 'In progress', 'Review on staging', 'Deployed', 'Done'];
-const SHORT = ['In progress', 'Review on staging', 'Backlog'];
+const ORDER = ['Backlog', 'Proposals', 'Ready', 'In progress', 'Review on staging', 'Deployed', 'Done'];
+const SHORT = ['Ready', 'In progress', 'Review on staging', 'Backlog'];
 const CLOSED = ['Deployed', 'Done'];
 const INBOX = 'Proposals';
 
