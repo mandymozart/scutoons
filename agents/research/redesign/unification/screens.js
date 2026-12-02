@@ -188,7 +188,7 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   ${uBox(446, 318, 194, 102, 'Webtoon', '1…n scenes · groups of slices', { c: 'var(--sig-picture)' })}
   ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 456, 366 + i * 16, 70, 14, { face: uMadeFace, name: '' })).join('')}
   ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 540 + i * 27, 366, 26, 46, { face: uMadeFace, name: '' })).join('')}
-  ${uBox(648, 318, 194, 102, 'Experience', '1…n XR scenes', { c: 'var(--sig-scene)' })}
+  ${uBox(648, 318, 194, 102, 'Experience', '1…n experience scenes', { c: 'var(--sig-scene)' })}
   ${uNote(658, 366, 174, 'the same moment, walked through')}
   ${uBox(850, 318, 194, 102, 'Show', '1…n deck scenes', { c: 'var(--sig-clock)' })}
   ${uNote(860, 364, 180, 'cameras placed as it likes')}
@@ -239,7 +239,7 @@ add('U', 'U4', 'Schema: one model for the data, one core that moves through it',
   ${uBox(46, 216, 216, 166, 'Canon', 'what the story depends on')}
   ${uNote(56, 262, 196, 'script · blocking · sketch · still · song<br>the canon\'s scene and its cameras<br>the canon\'s keys<br>a timing, carried down')}
   ${uBox(500, 216, 246, 50, 'Webtoon part', '1…n scenes · groups of slices', { c: 'var(--sig-picture)' })}
-  ${uBox(500, 274, 246, 50, 'Experience part', '1…n XR scenes', { c: 'var(--sig-scene)' })}
+  ${uBox(500, 274, 246, 50, 'Experience part', '1…n experience scenes', { c: 'var(--sig-scene)' })}
   ${uBox(500, 332, 246, 50, 'Show part', '1…n deck scenes', { c: 'var(--sig-clock)' })}
   ${uNote(292, 276, 180, 'starts from the canon:<br>takes · overwrites · adds')}
   ${uArrows([['M262 241 H498', 1], ['M262 299 H286', 1], ['M476 299 H498', 1], ['M262 357 H498', 1]])}
@@ -327,28 +327,28 @@ add('U', 'U5', 'Story on a webtoon storyfront: a scene of its own, based on the 
   ${mk(1, 0, 258)}${mk(2, 640, 200)}${mk(3, 1166, 180)}${mk(4, 0, 736)}${mk(5, 0, 800)}${mk(6, 1262, 250)}`));
 
 add('U', 'U6', 'Story on an experience storyfront: the same moment, walked through', 'your words of 2026-12-02: "also for live performance alternative live or reader or experience scenes can be attached to a story scene" · "An experience has surfaces which are unique to them for the moment eventually we have them in our network map. For a venue or irl place." · "some slots … only unlock if game state holds a certain amount of cucumbers" · U4 (the experience has no order; its driver is a found target) · ticket #1101',
-  ['Story with the switch on Experience: story scene 25 has one XR scene, based on the canon; more can be added',
-   'the stage is the XR scene: the canon\'s figures and place, without the canon\'s cameras – the viewer is the camera. What the experience left out is drawn faint',
-   'the target and the surfaces are the experience\'s own, not the story scene\'s: the scene says which target of the experience it plays on. Later they sit in the network map',
+  ['Story with the switch on Experience: story scene 25 has one experience scene, based on the canon; more can be added',
+   'the stage is the experience scene: the canon\'s figures and place, without the canon\'s cameras – the viewer is the camera. What the experience left out is drawn faint',
+   'your words of 2026-12-02: an experience scene is "just scenes with two special experience items. if one is placed it is becoming a xr scene" – the target and the surface, "or a geo location marker". Drawn so: a plain scene, a target placed in it. Today\'s code is not built this way (OSCT\'s model: surfaces, entries, each entry\'s target)',
    'through the phone: what a visitor sees at the target, in place of "through the camera"',
-   'the timeline: an XR scene has no place in the reading order – it plays when its target is found and loops; its keys start from the canon\'s like any storyfront\'s',
+   'the timeline: an experience scene has no place in the reading order – it plays when its target is found and loops; its keys start from the canon\'s like any storyfront\'s',
    'the Inspector: what follows the canon, what is hidden here, the target, and a condition on the story variables – unlocks come after the first build',
-   'made up for the picture: the experience "Winterdorf walk", its target, the loop, the condition. Open: is an XR scene edited here in Story, or does Story only attach it and the XR editor (#482) edits it'],
+   'made up for the picture: the experience "Winterdorf walk", its target, the loop, the condition. Open: is an experience scene edited here in Story, or does Story only attach it and the XR editor (#482) edits it'],
   () => uFrame(`
   <div class="abs" style="left:250px;top:50px;width:790px;height:520px;overflow:hidden">${blockView()}</div>
   ${uBar()}
-  ${cellName(262, 62, 'Experience · XR scene 1 · based on the canon')}
+  ${cellName(262, 62, 'Experience · scene 1 · based on the canon')}
   <div class="abs" style="left:560px;top:250px;width:150px;height:210px;border:1.5px dashed var(--sig-scene);border-radius:.4rem;z-index:6"></div>
-  <span class="abs" style="left:560px;top:228px;font-size:var(--editor-label);color:var(--sig-scene);z-index:6">target · poster, 60 × 84 cm · the experience's</span>
+  <span class="abs" style="left:560px;top:228px;font-size:var(--editor-label);color:var(--sig-scene);z-index:6">target · poster, 60 × 84 cm · an experience item</span>
   <span class="abs kc muted" style="left:262px;top:100px;z-index:30">no camera · the viewer is the camera</span>
   <span class="abs kc muted" style="left:262px;top:130px;z-index:30">villager · hidden here</span>
   <div class="abs" style="left:1040px;top:58px;width:226px;height:512px;border-left:1px solid var(--tool-line);background:var(--tool-ground)">${cellName(8, 6, 'Through the phone')}<div class="abs" style="left:43px;top:52px;width:140px;height:290px;border:2px solid var(--tool-text);border-radius:1.2rem;overflow:hidden"><div style="position:absolute;left:-330px;top:-130px;width:790px;height:520px">${blockView()}</div></div><div class="abs muted" style="left:16px;right:16px;top:360px;font-size:var(--editor-label);line-height:1.4">at the target, in the visitor's hand. The scene is anchored on the poster; the visitor walks around PLF.</div></div>
-  ${uStory(2, uSceneRow('XR scene 1', 'target: poster · loops', { pick: true, face: uSceneFace }) + uSceneRow('Add a scene', 'based on the canon', { add: true, muted: true }))}
-  ${uInsp('XR scene 1 · story scene 25', `
+  ${uStory(2, uSceneRow('Experience scene 1', 'target: poster · loops', { pick: true, face: uSceneFace }) + uSceneRow('Add a scene', 'based on the canon', { add: true, muted: true }))}
+  ${uInsp('Experience scene 1 · story scene 25', `
     ${uLbl('From the canon')}
     ${layerRow('Blocking', 'the canon\'s scene · follows')}${layerRow('PLF', 'follows · 1 key overwritten', { sel: true })}${layerRow('villager', 'hidden here', { none: true })}${layerRow('Cameras', 'not used', { none: true })}${layerRow('Song', 'follows')}
-    ${uLbl('The experience · Winterdorf walk')}
-    ${layerRow('Target', 'poster · 60 × 84 cm')}${layerRow('Surfaces', 'the experience\'s own')}
+    ${uLbl('Experience items · placed here')}
+    ${layerRow('Target', 'poster · 60 × 84 cm')}${layerRow('Surface', '–', { none: true })}${layerRow('Geo marker', '–', { none: true })}
     ${uLbl('Plays when')}
     <div style="display:flex;gap:.4rem"><div class="fld sel" style="flex:1">the target is found</div></div>
     <div class="muted" style="margin-top:.4rem;line-height:1.4">and: cucumbers ≥ 3 &nbsp;<span class="kc">later</span></div>`)}
@@ -356,7 +356,7 @@ add('U', 'U6', 'Story on an experience storyfront: the same moment, walked throu
   <div class="abs" style="left:0;top:0;width:1600px;height:951px;z-index:25">
   ${uRuler(650)}${uScenesLane()}
   ${uCanonShots(694, 30)}
-  ${uLane(728, 40, 'XR scene 1')}
+  ${uLane(728, 40, 'Experience scene 1')}
   <div class="abs" style="left:${UX + 19.9 * UK}px;top:730px;width:${11.5 * UK - 3}px;height:36px;box-sizing:border-box;border:2px solid var(--tool-text);border-radius:.35rem;background:color-mix(in srgb,var(--sig-scene) 22%,var(--tool-ground));font-size:var(--editor-label);padding:.1rem .4rem;display:flex;justify-content:space-between"><span>from shot 25-2 · 11.5 s</span><span>↻ loops</span></div>
   <span class="abs muted" style="left:${UX + 32.2 * UK}px;top:740px;font-size:var(--editor-label)">no place in the reading order · plays when its target is found</span>
   ${uLane(772, 22, 'Keys · experience', { fold: true, eye: false, line: false })}
@@ -364,7 +364,7 @@ add('U', 'U6', 'Story on an experience storyfront: the same moment, walked throu
   ${uLane(818, 24, 'camera wide', { d: 1.1, muted: true, eye: false })}<span class="abs muted" style="left:${UX + 19.9 * UK}px;top:822px;font-size:var(--editor-label)">the canon's camera keys are not taken</span>
   ${uSongLane()}
   ${uHead(24.6, 652, 900)}</div>
-  ${uStatus('Chapter 3 · scene 25 · Experience · XR scene 1 · draft saved')}
+  ${uStatus('Chapter 3 · scene 25 · Experience · scene 1 · draft saved')}
   ${mk(1, 0, 258)}${mk(2, 760, 150)}${mk(3, 532, 226)}${mk(4, 1238, 120)}${mk(5, 0, 736)}${mk(6, 1262, 250)}`));
 
 add('U', 'U7', 'Story on the show storyfront – beside the Show and Scene workspaces', 'your words: "scenes are a child of our new stories, but also will be children of shows" · "storyfront can place cameras how they like" · U3 (a show\'s row fires the show scene of a story scene and picks a camera shot) · the deck editor today: Scene (a deck scene\'s tree and wiring), Show (rows on the show clock) · ticket #1102',
@@ -451,3 +451,51 @@ add('U', 'U8', 'The review: what a storyfront takes of the canon\'s changes', 'y
     </div></div></div></div>
   ${uStatus('Chapter 3 · scene 25 · Webtoon · scene 1 of 2 · the canon is 6 changes ahead')}
   ${mk(1, 126, 92)}${mk(2, 126, 150)}${mk(3, 126, 240)}${mk(4, 126, 380)}${mk(5, 126, 470)}${mk(6, 1004, 200)}${mk(7, 1012, 496)}`));
+
+/* U9: the owner's thought of 2026-12-02 as a schema, for him to check the agent's reading ("Yes, draw it"):
+   a story scene holds representations in any medium, canon is a mark, each storyfront picks who represents the story scene. */
+const uPill = (t, c) => `<span style="display:inline-block;margin:.3rem .3rem 0 0;padding:0 .5rem;height:1.15rem;line-height:1.1rem;border:1px solid ${c || 'var(--tool-line)'};border-radius:999px;font-size:var(--editor-label);${c ? `color:${c};` : 'color:var(--tool-muted);'}white-space:nowrap">${t}</span>`;
+const uCanon = uPill('★ canon', 'var(--tool-warn)'), uPickW = uPill('webtoon', 'var(--sig-picture)'), uPickS = uPill('show', 'var(--sig-clock)');
+const uRep = (x, y, kind, name, pills, o = {}) => uBox(x, y, 200, 76, kind, name, { ...o, body: `<div>${pills}</div>` });
+const uStep = (x, y, kind, name, pills = '') => uBox(x, y, 180, 62, kind, name, { body: `<div>${pills}</div>` });
+add('U', 'U9', 'Schema: a story scene holds representations – canon is a mark, a storyfront picks', 'your words of 2026-12-02: "each of the canoicals can also be a perfectly valid storyfront" · "even a text on screen can be absolute valid for a tiny showcase or demo" · "how about a scene can also exists as the canon, wouldnt this make it even easier? so we got just a switcher of which role we use as storyfront (who is representing this story scene. A Creative can start in any media, and we can fill the gap if we need any other on demand." · thought aloud, not decided – this is the agent\'s reading for your check',
+  ['a story scene holds representations in any medium: a script, a song, a sketch, a still, and scenes – a blocking, a deck scene, webtoon scenes, an experience scene. One list; none has to exist before another',
+   'canon is a mark on what the others start from. It can sit on a scene – here on the script and on the blocking. Whether it may sit on more than one is the agent\'s guess',
+   '"based on" runs from any representation to any other (dashed, pointing at the base): take, overwrite, add – the rules of today, no longer only from the canon',
+   'each storyfront has a pick: who represents this story scene there. A list (your "n many"). The show picks the script – text on screen – and a deck scene; nothing was made for it that did not exist',
+   'a gap is filled on demand: the experience has no pick yet. Your words: an experience scene is a plain scene that becomes one when an experience item is placed in it – a target, a surface or a geo location marker. So the blocking itself could be picked once it holds one',
+   'start anywhere: three ways the same story scene can begin. The mark goes on what was there first, or where you put it',
+   'what this replaces: the canon box and the storyfront boxes of U3 and U4 as two layers; pieces, scenes and entries as three things. U3–U8 are not redrawn'],
+  () => uFrame(`
+  <div class="abs label" style="left:30px;top:22px">One story scene · its representations</div>
+  <div class="abs label" style="left:990px;top:22px">The storyfronts · who represents it</div>
+  ${uNote(1200, 22, 370, 'a schema, not a screen', { right: true })}
+  ${uBox(30, 52, 900, 424, 'Story scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· representations in any medium, in any order</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
+  ${uRep(50, 112, 'Script <span style="opacity:.6;text-transform:none;letter-spacing:0">· text</span>', 'PLF steigt aus. Es war bitterkalt.', uCanon + uPickS)}
+  ${uRep(262, 112, 'Song <span style="opacity:.6;text-transform:none;letter-spacing:0">· sound</span>', 'demo · phone recording', '')}
+  ${uRep(474, 112, 'Sketch <span style="opacity:.6;text-transform:none;letter-spacing:0">· picture</span>', 'take t1 · hand camera', '')}
+  ${uRep(686, 112, 'Still <span style="opacity:.6;text-transform:none;letter-spacing:0">· picture</span>', 'noir still · take t3', '')}
+  ${uRep(50, 250, 'Blocking <span style="opacity:.6;text-transform:none;letter-spacing:0">· a scene</span>', 'figures, place, cameras', uCanon, { c: 'var(--sig-scene)' })}
+  ${uRep(262, 250, 'Deck scene <span style="opacity:.6;text-transform:none;letter-spacing:0">· a scene</span>', 'cameras wide · close · track', uPickS, { c: 'var(--sig-scene)' })}
+  ${uRep(474, 250, 'Webtoon scene 1 <span style="opacity:.6;text-transform:none;letter-spacing:0">· a scene</span>', '3 slices · camera close', uPickW, { c: 'var(--sig-scene)' })}
+  ${uRep(686, 250, 'Webtoon scene 2 <span style="opacity:.6;text-transform:none;letter-spacing:0">· a scene</span>', '3 slices', uPickW, { c: 'var(--sig-scene)' })}
+  <div class="abs muted" style="left:686px;top:388px;width:200px;height:62px;box-sizing:border-box;border:1px dashed var(--tool-line);border-radius:.5rem;padding:.3rem .6rem;font-size:var(--editor-label);line-height:1.4"><span class="label">Experience scene · not made</span><br>a gap: a scene + a target, a surface or a geo marker</div>
+  ${uArrows([['M686 150 H678', 1], ['M150 250 V192', 1], ['M262 288 H254', 1], ['M574 326 C574 366, 150 366, 150 330', 1], ['M686 288 H678', 1]])}
+  ${uNote(560, 194, 160, 'made from the sketch')}${uNote(160, 210, 200, 'made from the script')}${uNote(300, 372, 300, 'based on the blocking: takes · overwrites · adds')}
+  ${uNote(50, 400, 600, '★ canon = what the others start from. A mark, not a kind of thing: it can sit on a scene. Dashed arrow = based on, pointing at the base.')}
+  ${uBox(990, 112, 580, 76, 'Webtoon <span style="opacity:.6;text-transform:none;letter-spacing:0">· the chapter, reading order</span>', 'picks', { c: 'var(--sig-picture)', body: `<div>${uPill('Webtoon scene 1', 'var(--tool-text)')}${uPill('Webtoon scene 2', 'var(--tool-text)')}</div>` })}
+  ${uBox(990, 200, 580, 76, 'Show <span style="opacity:.6;text-transform:none;letter-spacing:0">· Feilchen live, rows on the show clock</span>', 'picks', { c: 'var(--sig-clock)', body: `<div>${uPill('Script · as text on screen', 'var(--tool-text)')}${uPill('Deck scene', 'var(--tool-text)')}</div>` })}
+  ${uBox(990, 288, 580, 76, 'Experience <span style="opacity:.6;text-transform:none;letter-spacing:0">· Winterdorf walk, a found target</span>', 'picks', { c: 'var(--sig-scene)', body: `<div>${uPill('nothing yet · fill the gap')}</div>` })}
+  ${uNote(990, 380, 580, 'The switcher: per storyfront, who stands for the story scene. Anything in the list can be picked – a scene, or a piece as it is. Publishing and the setting per kind stay with the pick.')}
+  <span class="abs" style="left:30px;right:30px;top:492px;height:1px;background:var(--tool-line)"></span>
+  <div class="abs label" style="left:30px;top:506px">A creative starts in any medium · the gaps are filled on demand</div>
+  <div class="abs" style="left:30px;top:548px;width:200px;font-size:var(--editor-small)">Starts as a script</div>
+  ${uStep(240, 536, 'Script', 'written first', uCanon)}${uStep(450, 536, 'Blocking', 'made from the script')}${uStep(660, 536, 'Webtoon scene', 'based on the blocking', uPickW)}
+  <div class="abs" style="left:30px;top:632px;width:200px;font-size:var(--editor-small)">Starts as a webtoon</div>
+  ${uStep(240, 620, 'Webtoon scene', 'drawn first', uCanon + uPickW)}${uStep(450, 620, 'Blocking', 'made from it, for a show')}${uStep(660, 620, 'Deck scene', 'based on the blocking', uPickS)}
+  <div class="abs" style="left:30px;top:716px;width:200px;font-size:var(--editor-small)">A tiny showcase</div>
+  ${uStep(240, 704, 'Script', 'nothing else exists', uCanon + uPickS)}
+  ${uNote(450, 716, 400, 'the show picks the script: text on screen. Valid as it is; a scene can come later, or never.')}
+  ${uArrows([['M420 567 H448'], ['M630 567 H658'], ['M420 651 H448'], ['M630 651 H658']])}
+  ${mk(1, 6, 48)}${mk(2, 26, 244)}${mk(3, 536, 366)}${mk(4, 966, 196)}${mk(5, 662, 384)}${mk(6, 6, 502)}
+  ${qcard(1120, 520, 'when the canon mark moves to another representation: what happens to what was based on the old one', ['nothing moves – "based on" stays where it is; the mark only says what new work starts from and whose changes are reviewed first (recommended)', 'everything is re-based on the new canon', 'the mark cannot move once something is based on it'], 'Is this your thought? Also open: a storyfront\'s pick is drawn as a list; the mark is drawn on two representations at once. If the reading is right, #1081 (the one model on paper) is written this way and U3–U8 are redrawn. Thought aloud, not decided; nothing is built.', '27rem')}`));
