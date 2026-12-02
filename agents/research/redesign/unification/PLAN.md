@@ -101,6 +101,12 @@ The owner: *"each of the canoicals can also be a perfectly valid storyfront, so 
 - **What it costs:** stage C's document changes shape before it is built (#1081 is on paper – the right time); C3 (#1083, based on + overwrites) is unchanged; U3–U7 show a storyfront as always holding scenes of its own and get redrawn; "n scenes" becomes "n entries".
 - **The other way – no canon at all:** any scene based on any other, a canon only by convention. More general, but the one place the story depends on is gone. Not proposed.
 
+**One step further – the owner, thought aloud the same day:** *"how about a scene can also exists as the canon, wouldnt this make it even easier? so we got just a switcher of which role we use as storyfront (who is representing this story scene. A Creative can start in any media, and we can fill the gap if we need any other on demand."* Read as (the agent's reading, not confirmed):
+- a story scene holds **representations** in any medium – a script, a sketch, a still, a song, a scene (blocking, a webtoon scene, an XR scene, a deck scene); none has to exist before another;
+- **canon** is a mark on what the others start from; it can sit on a scene. "Based on" runs from any representation to any other;
+- each storyfront has a **pick**: which representations stand for the story scene there – the switcher. A gap is filled when a storyfront needs it (make a blocking from the webtoon scene, a still from the sketch).
+- Simpler than the entry proposal above: one list instead of pieces + scenes + entries, and no fixed order canon → storyfront. Open with it: what overwrites and marks do when the canon mark moves; whether a pick is one representation or a list ("n many" says a list); whether the review of changes (U8) then runs along "based on" instead of "from the canon".
+
 **Rendering goal** (the owner, 2026-12-02: *"depending on the rendering goal of the blocking, the pre vis animations or a detail storyfront 3d, we can switch"*): one scene, drawn as blocking, as previs animation or as a storyfront's detailed 3D. Nothing of it exists: the editor's `Look` is the camera switcher, RENDER-TIERS (#921) is by machine. Open: is the goal a setting of the view, of the entry, or both. The handheld camera is reused from the deck (deck-space's recorder, `deck/relay-web/src/take.rs`; the DOP's "Handheld" source is a placeholder) – #1108 is that wiring, not a port from the Svelte storyboard.
 
 ## Open before the stage that needs it
