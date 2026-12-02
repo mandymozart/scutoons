@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { LibraryEntry, LibraryLevel } from '@scutoons/api';
+import type { Product } from '@scutoons/content';
 import {
 	filePath,
 	findIn,
@@ -15,6 +16,8 @@ import {
 	pickGroups,
 	placeAvailable,
 	placeQuery,
+	soldIndex,
+	soldMark,
 	sortEntries,
 	startPlace,
 	thingId,
@@ -119,4 +122,26 @@ test("a fresh draft's This item: the server knows nothing there yet (404) – an
 	assert.equal(freshItem({ locale: 'en', place: 'item:module:new_one' }, 500), false);
 	assert.equal(freshItem({ locale: 'en', place: 'toon' }, 404), false);
 	assert.equal(freshItem({ locale: 'en', place: 'item:module:new_one' }, undefined), false);
+});
+
+test("a sold thing's row ends with the shop's price, or sold out when every variant is; other rows are not marked", () => {
+	const variant = (id: string, soldOut: boolean, price?: number) => ({ id, name: { de: id, en: id }, soldOut, icon: null, images: [], ...(price ? { price } : {}) });
+	const product = (id: string, item_id: string, variants: ReturnType<typeof variant>[], defaultVariant: string | null = null): Product => ({
+		id, toon: 'catpope', item_id, edition_id: null, edition_size: null, name: id, category: 'vinyl', link: 'https://scutoons.bandcamp.com', price: 25,
+		limited: null, remaining: null, sizes: [], soldOutSizes: [], credits: [], icon: '', defaultVariant, variants
+	});
+	const index = soldIndex({
+		products: [
+			product('lp', 'vinyl', [variant('black', true), variant('pink', false, 30)]),
+			product('tee', 'shirt', [variant('m', true)]),
+			product('tee-2', 'shirt', [variant('l', true)])
+		]
+	});
+	// the first variant on sale, its own price over the product's
+	assert.deepEqual(soldMark(index, 'item:vinyl', 'EUR', 'en'), { price: '€30.00' });
+	assert.deepEqual(soldMark(index, 'product:lp', 'EUR', 'en'), { price: '€30.00' });
+	assert.equal(soldMark(index, 'item:shirt', 'EUR', 'en'), 'sold-out');
+	assert.equal(soldMark(index, 'item:camera', 'EUR', 'en'), null);
+	assert.equal(soldMark(index, 'character:catpope', 'EUR', 'en'), null);
+	assert.match((soldMark(index, 'item:vinyl', 'EUR', 'de') as { price: string }).price, /^€\s30,00$/);
 });
