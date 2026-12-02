@@ -86,7 +86,7 @@
 				{/each}
 			</ul>
 		{/if}
-		{#if spore}
+		{#if spore && connections.length}
 			<div class="connections" data-testid="spore-connections">
 				<Section id="spores-connections" label={m['creator.spores_conn_title']()}>
 					{#each connections as connection, i (i)}
