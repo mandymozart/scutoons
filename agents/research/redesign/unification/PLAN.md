@@ -25,7 +25,7 @@ Each stage ends in something the owner can open. The tickets of all stages were 
 | **H · Generation** | the one slot and the one spore canvas at every slot of the canon and of a storyfront | no generate panel beside the canvas | #929's wiring; can start after D |
 
 ## Tickets (cut 2026-12-02)
-Sized from the agents tool's measured list cost per closed scutoons ticket (the owner: *"use the estaimate updates from agents api … to make precise ticket cuts"*; `GET /api/usage?project=scutoons`, 2026-12-02): S median $4.77 (q1–q3 $2.75–7.99, n 65), M $11.47 ($7.99–16.46, n 94), L $16.49 ($12.27–23.33, n 40). L costs little more than M at the median and the outliers ($230, $237) are tickets that ran over several sessions – so the cut is to M: 34 M, 5 S, 5 L. The L ones are the wasm host in the creator and the far stages G and H.
+Sized from the agents tool's measured list cost per closed scutoons ticket (the owner: *"use the estaimate updates from agents api … to make precise ticket cuts"*; `GET /api/usage?project=scutoons`, 2026-12-02): S median $4.77 (q1–q3 $2.75–7.99, n 65), M $11.47 ($7.99–16.46, n 94), L $16.49 ($12.27–23.33, n 40). L costs little more than M at the median and the outliers ($230, $237) are tickets that ran over several sessions – so the cut is to M: 35 M, 5 S, 4 L. The L ones are the wasm host in the creator and the far stages G and H.
 
 | Stage | Tickets | |
 |---|---|---|
