@@ -70,6 +70,19 @@ So **the seam is already two canvases**. The deck route replaces the top canvas:
 So way A works without touching 8th Wall: the engine keeps reading the camera and drawing it on its own canvas as today; the deck only gets numbers
 (pose, intrinsics, anchors) and draws on a transparent canvas on top. Way B stays the fallback if the two canvases fall out of step.
 
+**Way B in detail (the owner 2026-12-03: "i dont mind rendering the camera video in the deck").** 8th Wall needs the camera *frames*, not the
+picture on screen: it uploads each frame into its own WebGL context for tracking (`onProcessGpu`'s `cameraTexture`), and drawing it for the eye is
+the optional `GlTextureRenderer`. Left out, 8th Wall still tracks; its canvas only has to exist for the context (whether hidden or 1×1 is fine: to try).
+- **The load:** one more GPU copy of the camera frame per camera frame (≈ 30 / s, 720p–1080p; `copy_external_image_to_texture` from a video or
+  `VideoFrame` stays on the GPU in Chrome) and one full-screen textured draw in the deck – the draw 8th Wall does today, moved. Small against the
+  scene itself; it also removes a second GPU canvas from the page's compositing.
+- **Sync:** the newest video frame can be one camera frame newer than the pose (≈ 33 ms swim while moving). Fix: 8th Wall gives the processed
+  frame's `videoTime`; the deck keeps the last 2–3 frames (`VideoFrame`s from the stream `onCameraStatusChange` hands over – Chrome:
+  `MediaStreamTrackProcessor`; Safari: `new VideoFrame(video)` in `requestVideoFrameCallback`) and draws the one that matches. Never `readPixels`
+  out of 8th Wall's context (a GPU stall). Untested: that `videoTime` and the frames' timestamps share a clock.
+- **What it gains:** one opaque canvas, so no alpha work at all; the post effects (bloom, grade) run over camera and scene together, so the
+  owner's "none at first or a warning" is not needed on this way; the camera's grade is a deck shader (L6).
+
 **Latency.** 8th Wall runs one loop at display rate: per frame `onProcessGpu` → `onProcessCpu` → `onUpdate` → `onRender`
 ([docs](https://8thwall.org/docs/api/engine/camerapipelinemodule)); tracking runs at camera rate (`repeatFrame` = the camera has no new picture).
 Its `GlTextureRenderer` draws `reality.realityTexture` – the camera frame the pose was computed for, not the newest one – so picture and pose are
