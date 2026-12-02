@@ -16,7 +16,7 @@ Each stage ends in something the owner can open. A stage's tickets are cut when 
 |---|---|---|---|
 | **A · The curve** | the core's one curve type (keys, handles, the four modes) and the five tools, with the DOP's moves and takes read through it (`deck/space/src/space/dop`: `moves.rs`, `take.rs`, `track.rs`) | tests; a recorded take reduced to a few keys in the DOP panel | – |
 | **B · The timeline widget** | deck-kit's timeline: lanes, clips, a key row, the playhead, the ruler in time · beats · both on the core's tempo (`deck/core/src/tempo`), snapping; the curve editor opened from a lane. First use: the Media tab's trim line (`deck/editor/src/media_tab.rs`) | the Media tab on the kit's timeline; `/kit` page | A |
-| **C · The data: story scene, canon, storyfront** | the one model in `shared/content`: a chapter's story scenes, each with its canon (shots, the canon's scene) and its storyfronts; today's chapter groups → the webtoon storyfront, today's storyboard document → the canon, by migration. Keys and overwrites as data (taken · overwritten · own · marked), the setting per kind | a migrated Cat Pope chapter 3 read back unchanged in today's reader and storyboard | – (parallel to A, B) |
+| **C · The data: story scene, canon, storyfront** | (rewritten after the #1016 review – no renaming, no storage moved, `[scenes]` 2026-11-20) a story scene is a record at the chapter group's address (`chapter:<n>.<id>`) that **names** its parts: the canon (the storyboard's shots, a deck scene as the canon's scene) and, per container kind, its part – the chapter's group, an XR scene, a deck scene. New: a scene **based on** another with overwrites, keys as data (taken · overwritten · own · marked), the setting per kind. Whether the scene-format part is #1016's is open | Cat Pope chapter 3's scene 25 read as one story scene with its parts, today's reader and storyboard unchanged | – (parallel to A, B) |
 | **D · Story, canon side** | the Story workspace in the deck editor: the Story panel (scenes, shots), the canon's scene on the stage with its cameras (the DOP), the Inspector (slot, canon steps), the timeline with scenes, shots and the canon's keys; an animatic plays | U1 running native, then in the creator through wasm | B, C |
 | **E · Story, storyfront side** | the switch Canon · Webtoon · Experience · Show; a storyfront's keys over the canon's (U2), added entities, marks, the review of the canon's changes; the show's rows fire the show storyfront's scene | U2 running; a show row playing a story scene's show scene | D |
 | **F · The creator's Storyboard goes** | variants and compare, handheld on the core's take (#662), output / export moved or dropped by decision; the Svelte storyboard, its three.js view and `@scutoons/ui` Timeline removed | one editor for the story | E |
@@ -29,7 +29,47 @@ Each stage ends in something the owner can open. A stage's tickets are cut when 
 - **#1042, #670, #671:** superseded by stage C – proposal: close with a pointer once C's tickets exist.
 - **Lap 3, Stages D, E, F, H, I and the Spores epic (#929):** untouched by this plan; #1046 / #1047 (the Section scope and the path) need a look once C names the story scene.
 - **#764** (what stays web): answered for the storyboard and the slice editor; left to research: sign-in, publish, files, catalog and admin pages, the XR island.
-- **#1016 (Epic: Scenes):** C's "canon's scene" and E's "show scene" are scenes of that epic – the two plans must name one scene type; not checked against #1016's text.
+- **#1016 (Epic: Scenes) and #626:** reviewed 2026-12-02, see "Against #1016 and #626" below.
+
+## Against #1016 (Epic: Scenes) and #626 – reviewed 2026-12-02
+Asked for by the owner (*"review with 1016 and see what needs to be updated … a lot of decisions and tickets for 1016 that are now outdated … also for 626 if there is any work for design left on these spaces. we dont want to divert."*). Read: #1016 and its three comments, `research/scenes/PLAN.md` and `CONCEPT.md` §0–§2 on `feature/1016-scenes` (not in main), the 68 `[scenes]` lines of `decisions/deck.md` by headline, the open tickets' first paragraphs, #626 and #903 with their last comments. Not read: the tickets' full threads, SCENES.md, SHOW.md, XR.md.
+
+### 1. One decision of 2026-11-20 stands against this plan – the owner's to settle
+`decisions/deck.md` [scenes], 2026-11-20: *"everything renaming is not an option … the container is media specific"* – a chapter group, a show row, a deck scene and an XR scene keep their names, types and storage; the shared sequence core was dropped; only what travels between them is unified (assets, sets, events, addresses).
+- **Where today's model agrees:** each storyfront keeps its own container and its own rules – the chapter with its groups, the experience with its XR scenes, the show with its rows and deck scenes. The story scene is a parent above them, not a fourth container type.
+- **Where this plan's stage C went too far:** "one model in `shared/content` … today's chapter groups → the webtoon storyfront, by migration" changes storage and, in effect, names. **Stage C is rewritten below** to the smaller cut: nothing is renamed or moved; a story scene is a record that *names* its parts by address.
+- **Still a real change, to confirm:** the canon → storyfront rule (start from, overwrite, follow) is a relation between containers that 2026-11-20 did not have. It does not unify the containers; it links them.
+
+### 2. Three clashes of words
+| Word | Taken by | Today's use | Proposal |
+|---|---|---|---|
+| **scene** | the deck scene: entity `scene:<id>`, address-book kind `scene`, format 2 (`SceneDocument`) – built | "story scene" | always say **story scene**; its address is the chapter group's, `chapter:<n>.<id>` (#706, built) – no new kind |
+| **experience** | XR: the Experience is the top unit (Book, Concert reading, Exhibition, Poster) holding many scenes (#482) | a storyfront | a storyfront names a **container kind**: chapter, experience, show; inside it, one story scene has its part – a group, an XR scene, a deck scene with the rows that fire it |
+| **outlet** | H11's outlet types, the deck's outlet map | (dropped today) | stays the device's – as decided |
+
+### 3. What #1016 needs updated
+| Item | State | Under this plan |
+|---|---|---|
+| The epic's **gate** ("starts after #626 is finished") | text of 2026-11-29 | outdated for what this plan needs of scenes: the owner 2026-12-01 put #1069 in front of #626's rest. To rewrite on #1016 |
+| **Scene format 2** (`SceneDocument`: one AV graph, no "next", no parent) | built | needs an extension this epic never planned: a scene **based on** another (the canon's scene → a storyfront's scene) with overwrites, and **keys** on any Inspector field. A new ticket group in #1016 or here – to decide which epic owns the format |
+| **#273** directed transitions (intro / outro camera moves, "keyframes + easing on the space camera") | open, decide | must use stage A's one curve type, not its own keyframes – ticket text to update |
+| **#488** scene combiner ("attached to a reader group or a show cell") | open, thought aloud | outdated wording: the combiner makes a story scene's canon scene or a storyfront's scene. "Attached to a reader group" was already dropped 2026-11-20 |
+| **#1042** storyboard groups still say `label` | open | superseded by stage C (the storyboard's group *is* the story scene, addressed by the chapter group's id) |
+| **#482** XR plan | open, decide | add: an XR scene can be a story scene's experience part and start from its canon; the Experience stays XR's container |
+| **#680** target addressing | open, concept | holds; stage A needs its answer for keys on fields that name a target (a camera's focus) |
+| **#707** (picker UI), **#510**, **#272**, **#1040**, **#1041**, **#714**, **#848**, **#682**, **#248**, **#774** | open | untouched by this plan |
+| Decisions that **carry** this plan | `[scenes]` 2026-11-08: a place using a rig stays on its version unless pulled on confirmation · a package freezes versions at build · 2026-11-11: specialised scenes attached to groups or show cells · 2026-11-20: a story place stays relational, the storyboard names locations | the setting per kind, "published stays published" and the canon naming the place repeat them – no conflict |
+| `feature/1016-scenes` | #510, #707's data half, D1–D6 and the scenes plan, not in main | untouched; nothing of this plan goes onto that branch |
+
+### 4. What #626 has left on these spaces
+| Item | State | Under this plan |
+|---|---|---|
+| **#671** the storyboard studio in the creator's Scene tab | open, "last" | superseded by stages D–F – no Svelte build. To close with a pointer |
+| **#670** the chapter editor as a Scene tab (slices, strip, VN events; ~11k lines) | open | superseded by stage G for the slice editing; **what stays web is open** (VN events, the page, publish) – #764 |
+| Lap 3 **Stage G** #1052–#1057 | stopped 2026-12-01 | as above: close with a pointer |
+| Lap 3's **S1–S4** drawings (section strip, lenses, one 3D view, one timeline, one clip) | decided 2026-11-24 for the creator | S2 and S3 live on in D and B; S1's lenses and "placed" state are not in today's model – to say whether they go |
+| **#669** (map builder as a Scene tab), **#625** (Build vs Module vs scene) | open | untouched; #625's "one entity editor" is the same dogma |
+| **Design not drawn yet** | – | (a) the **Webtoon** side of Story: slices, lettering, the page (stage G); (b) the **Experience** side against the XR editor's drawing of 2026-11-21; (c) the **Show** side: how Story › Show sits beside the existing Show and Scene workspaces – one more switch, or a jump into them; (d) the review of the canon's changes ("the canon is 2 changes ahead"); (e) going inside above the chapter |
 
 ## Open before the stage that needs it
 | Before | Open point |
@@ -42,7 +82,7 @@ Each stage ends in something the owner can open. A stage's tickets are cut when 
 | later | a song as the canon's source (thought aloud 2026-12-02) |
 
 ## Not checked
-The sizes of the stages; whether the deck editor's wasm build can host a full workspace in the creator today (the Spores canvas is the only precedent, `deck/spores-web`); #1016's text; the lap 3 tickets beyond their titles.
+The sizes of the stages; whether the deck editor's wasm build can host a full workspace in the creator today (the Spores canvas is the only precedent, `deck/spores-web`); the lap 3 tickets beyond their titles; #1016's and #626's tickets beyond their first paragraphs; SCENES.md, SHOW.md, XR.md.
 
 ## The first build, if the plan is agreed
-Stages **A** and **C** side by side – the curve in the core and the data model – because neither needs a picture decision and everything else stands on them. Then B.
+Stage **A** – the curve in the core – because it needs no picture decision and collides with nothing in #1016 or #626. Stage **C** waits for the owner's word on "Against #1016 and #626" §1 and on which epic owns the scene format's extension. Then B.
