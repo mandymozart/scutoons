@@ -5,7 +5,8 @@
 	import { liveRegion, region } from '@scutoons/ui';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import { usePageNav } from '$lib/nav.svelte.ts';
+	import { getCreatorNav, usePageNav } from '$lib/nav.svelte.ts';
+	import { scopeOf } from '$lib/shell/address.ts';
 	import { usePageDoc, useTabs } from '$lib/shell/shell.svelte.ts';
 	import { fileLabel } from '$lib/labels.ts';
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
@@ -34,7 +35,7 @@
 	import type { CharacterChoices } from '$lib/components/characters/character-ref-field.svelte';
 	import { fillSliceSize, knownImages } from '$lib/editor/images.ts';
 	import { seasonStatusOf, syncChapter } from '$lib/editor/visibility.ts';
-	import { validateFile, validateNeutral, chapterReach, toonFacts, factNames, type ChapterReach, type FlowNode, type Problem, type ToonFacts } from '@scutoons/content';
+	import { validateFile, validateNeutral, chapterReach, toonFacts, factNames, type ChapterReach, type Problem, type ToonFacts } from '@scutoons/content';
 	import { loadIncoming, loadOtherChapters, loadToonDocs } from '$lib/editor/toon-facts.ts';
 	import { applyGroupRename, groupRenameProblem, planGroupRename } from '$lib/editor/group-rename.ts';
 	import { JumpPlaces, setJumpPlaces } from '$lib/editor/jump-places.svelte.ts';
@@ -74,7 +75,6 @@
 	import { useProblems } from '$lib/log/problems.svelte.ts';
 	import { problemMessage, problemPlace } from '$lib/log/problem-words.ts';
 	import { log } from '$lib/log/log.svelte.ts';
-	import FlowTab from '$lib/components/flow/flow-tab.svelte';
 	import PreviewTab from '$lib/components/reader/preview-tab.svelte';
 	import ClipMenu from '$lib/components/page/clip-menu.svelte';
 	import { toast } from '$lib/toasts.ts';
@@ -83,9 +83,9 @@
 	import { SHOT_PARAM } from '$lib/editor/storyboard-handover.ts';
 	import { shownCharacterName, textLanguage } from '$lib/editor/text-language.svelte.ts';
 	import { exprContext, fieldKey } from '$lib/editor/expr-context.svelte.ts';
-	import { chapterFlow } from '@scutoons/content';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
-	import { storyWeave } from '$lib/spores/story.ts';
+	import { chapterAddress, parseStoryChapter } from '$lib/spores/story.ts';
+	import { findStorySeason, projectStoryChapter, storyOffer } from '$lib/spores/story-navigation.svelte.ts';
 
 	/** `languages`: the toon's source + languages (ToonIndex, loaded by the page) – every file is edited in these */
 	let { toon, chapterNumber, languages }: { toon: string; chapterNumber: number; languages: ToonLanguages } = $props();
@@ -262,7 +262,7 @@
 	$effect(() => () => exprContext.setVariables(null));
 	/** the chapter's reachability for the labels in the tree / slice list / event lists – debounced while editing */
 	let reach = $state<ChapterReach | null>(null);
-	/** the groups `reach` was computed from (the Flow panel draws exactly what the chips say) */
+	/** the groups `reach` was computed from (Spores draws exactly what the chips say) */
 	let reachGroups = $state.raw<any[] | null>(null);
 	$effect(() => {
 		const snapshot = $state.snapshot(groups);
@@ -306,43 +306,51 @@
 		void view.seams;
 		view.savePrefs();
 	});
-	// the Flow, the Preview (the reader) and Problems are panel tabs (lib/shell/panels.ts)
-	const flowProps = () => ({
-		input: {
-			level: 'chapter' as const,
-			groups: reachGroups,
-			reach,
-			chapter: chapterNumber,
-			current: view.section === 'group' || view.section === 'slice' ? view.groupIndex : -1,
-			slice: view.section === 'slice' ? view.sliceIndex : -1,
-			who: flowWho,
-			toon,
-			registry: registryOf(registry),
-			facts,
-			nextChapter: flowNextChapter,
-			name: flowName,
-			text: flowText,
-			onopen: openFlowNode
-		}
-	});
 	// the Spores tab (#763): this chapter's story as a weave, offered while the chapter is open
 	const sporesAddress = $derived(`chapter:${toon}/${chapterNumber}`);
+	const nav = getCreatorNav();
+	let resolvedStorySeason = $state<{ toon: string; chapter: number; season?: number; nextChapter?: number }>();
+	$effect(() => {
+		const current = { toon, chapter: chapterNumber };
+		let active = true;
+		void findStorySeason(current.toon, current.chapter).then((entry) => {
+			if (active) resolvedStorySeason = { ...current, ...entry };
+		}).catch((error) => {
+			if (!active) return;
+			log.post({
+				level: 'warn',
+				kind: 'technical',
+				source: 'Spores',
+				scope: scopeOf(chapter.entity, (t, c) => nav.chapterSeason(t, c)) ?? '',
+				text: m['creator.spores_season_lookup_failed']({
+					toon: current.toon,
+					chapter: current.chapter,
+					reason: error instanceof Error ? error.message : String(error)
+				})
+			});
+		});
+		return () => { active = false; };
+	});
 	$effect(() => {
 		const address = sporesAddress;
-		sporeScope.set({
-			address,
-			weave: () => {
-				const p = flowProps().input;
-				if (!p.groups || !p.reach) return null;
-				const flow = chapterFlow(p.groups, { chapter: p.chapter, toon: p.toon, reach: p.reach, name: p.name, text: p.text, facts: p.facts, nextChapter: p.nextChapter });
-				const levels = [
-					{ address: 'network', label: 'SCUTOONS' },
-					{ address: `toon:${p.toon}`, label: p.toon },
-					{ address, label: `${p.chapter}` }
-				];
-				return storyWeave(flow, { context: address, levels });
-			}
-		});
+		const start = chapterAddress(toon, chapterNumber);
+		sporeScope.set(storyOffer(address, start, (target) => {
+			const location = parseStoryChapter(target);
+			if (!location || location.toon !== toon || location.chapter !== chapterNumber) return null;
+			const { group, slice } = location;
+			if (!reachGroups || !reach || (group !== undefined && !reachGroups[group])) return null;
+			if (slice !== undefined && !reachGroups[group!]?.slices?.[slice]) return null;
+			const placement = resolvedStorySeason?.toon === toon && resolvedStorySeason.chapter === chapterNumber
+				? resolvedStorySeason : undefined;
+			const sequence = (season.get(season.primary, ['sequence']) as { type?: string; number?: number }[] | undefined) ?? [];
+			const chapters = sequence.filter((entry) => (entry?.type ?? 'chapter') === 'chapter').map((entry) => Number(entry.number));
+			const at = chapters.indexOf(chapterNumber);
+			const editorSeason = Number(season.get(season.primary, ['number'])) || SEASON;
+			const sporesSeason = at >= 0 ? editorSeason : placement?.season;
+			const nextChapter = sporesSeason === editorSeason && chapters.length ? (at >= 0 ? chapters[at + 1] : undefined) : placement?.nextChapter;
+			return projectStoryChapter(toon, sporesSeason, chapterNumber, reachGroups,
+				{ chapter: chapterNumber, toon, reach, name: flowName, text: flowText, facts, nextChapter }, group, undefined, slice);
+		}, () => reachGroups ?? []));
 		return () => sporeScope.drop(address);
 	});
 	// the Reader (UI-CONCEPTS E.6): the viewer's draft preview at the open group / slice (the chapter's start on its meta /
@@ -366,7 +374,7 @@
 		log.selection = item && group >= 0 ? `${item}/groups/${group}${view.section === 'slice' && view.sliceIndex >= 0 ? `/slices/${view.sliceIndex}` : ''}` : null;
 		return () => (log.selection = null);
 	});
-	useTabs(() => ({ tree, filmstrip: groups.length ? slicesTab : null, flow: flowTab, preview: previewTab, inspector: view.section === 'slice' && activeDoc && activeSlice ? inspectorTab : null }));
+	useTabs(() => ({ tree, filmstrip: groups.length ? slicesTab : null, preview: previewTab, inspector: view.section === 'slice' && activeDoc && activeSlice ? inspectorTab : null }));
 	let canvas = $state<StripCanvas | null>(null);
 	/**
 	 * Ctrl / Cmd + wheel over the slice area zooms the canvas (also with the zoom flyout closed; a trackpad's pinch is the
@@ -703,7 +711,7 @@
 		}
 	}
 
-	// ── Flow panel (owner 2026-10-06, read-only): a box opens its place in the editor – navigation only ──────────
+	// ── Story projection for Spores ──────────
 	/** a group's name in the graph (the tree's) and a text in the header's language (a choice's label) */
 	const flowName = (g: any, i: number) => groupName(groups[i] ?? g, i);
 	const flowText = (v: unknown): string => {
@@ -713,29 +721,6 @@
 		const pick = [displayLocale, languages.source, ...Object.keys(map)].map((l) => map[l]).find((t) => typeof t === 'string' && t.trim());
 		return typeof pick === 'string' ? pick : '';
 	};
-	/** a character key of the graph (`boy`, `catpope·cat`) as its name in the header's language */
-	const flowWho = (key: string): string => {
-		const [id, persona] = key.split('·');
-		return shownCharacterName(registryIndex.get(id), persona) || key;
-	};
-	/** the chapter the follow-up bar leads to after the last group: the season's next one (the Flow's next-chapter picture) */
-	const flowNextChapter = $derived.by(() => {
-		const items: any[] = (season.get(season.primary, ['sequence']) as any[] | undefined) ?? [];
-		const numbers = items.filter((i) => (i?.type ?? 'chapter') === 'chapter' && Number.isFinite(Number(i?.number))).map((i) => Number(i.number));
-		const at = numbers.indexOf(chapterNumber);
-		return at >= 0 ? numbers[at + 1] : undefined;
-	});
-	async function openFlowNode(node: FlowNode) {
-		if (!node.path) return;
-		gotoProblem({ level: 'info', file: chapter.entity, locale: null, path: node.path, message: '' });
-		// a script's event: scroll its row into view (the group's VN list)
-		const [, , list, index] = node.path;
-		if (list === 'events' && typeof index === 'number') {
-			await tick();
-			document.querySelector(`[data-testid="vn-events"] [data-testid="event-${index}"]`)?.scrollIntoView({ block: 'center' });
-		}
-	}
-
 	// ── Editing actions (lib/editor/slice-edit.ts) ────────────────────────────────────────────────────────────
 	/** the chapter's group ids: a jump's group and the random list (CUTOVER 10.27) */
 	const groupIds = () => groups.map((g: any) => g?.id).filter((id: unknown): id is string => typeof id === 'string' && !!id);
@@ -991,9 +976,6 @@
 <!-- right-click in a copy region: Copy · Cut · Paste · Paste settings (BACKLOG 10.39 step 8) -->
 <ClipMenu />
 
-{#snippet flowTab()}
-	<FlowTab {...flowProps()} />
-{/snippet}
 {#snippet previewTab()}
 	<PreviewTab {...readerProps()} />
 {/snippet}
@@ -1050,10 +1032,8 @@
 						<p>{m['creator.loading']()}</p>
 					{/if}
 				{:else if view.section === 'slice' && activeDoc && activeSlice}
-					<!-- the tool strip left of the canvas, the canvas fills the rest (UI-CONCEPTS E.4); the canvas is the group's strip –
-					     every slice, the open one holds the selection (TEXT-ACROSS-SLICES.md §4) -->
+					<!-- the canvas is the group's strip – every slice, the open one holds the selection (TEXT-ACROSS-SLICES.md §4) -->
 					<div class="slice-room">
-					<SliceToolbar {view} expressions={sliceHasExpressions(activeSlice)} />
 					<div class="canvas-scroll" {@attach wheelZoom} data-testid="canvas-area">
 						<StripCanvas
 							bind:this={canvas}
@@ -1087,7 +1067,7 @@
 					<p class="sc-empty pad">{m['creator.select_slice']()}</p>
 				{/if}
 			</main>
-
+			{#if view.section === 'slice' && activeDoc && activeSlice}<SliceToolbar {view} expressions={sliceHasExpressions(activeSlice)} />{/if}
 		</div>
 	{/if}
 
@@ -1204,17 +1184,16 @@
 		/* two fingers zoom the slices (pinchZoom), not the whole page */
 		touch-action: pan-x pan-y;
 	}
-	/* the slice editor (UI-CONCEPTS E.4): the tool strip left, the slice fills the rest – fit = the column's height (at most
-	   2x the slice), zoomed = the area scrolls (owner 2026-10-03 + 2026-10-07) */
+	/* the slice editor: the stage toolbar above, the slice fills the rest – fit = the column's height (at most 2x the
+	   slice), zoomed = the area scrolls */
 	.main.fit {
 		display: flex;
 		flex-direction: column;
-		padding: var(--space-1) 27rem var(--space-1) 20rem;
+		padding: 3.5rem 27rem var(--space-1) 20rem;
 	}
 	.slice-room {
 		flex: 1;
 		display: flex;
-		gap: var(--space-05);
 		min-height: 12rem;
 	}
 	.main.fit .canvas-scroll {

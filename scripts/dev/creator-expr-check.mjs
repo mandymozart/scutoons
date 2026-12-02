@@ -62,7 +62,7 @@ if (before.published?.id !== before.version.id) {
 /** the newest version id of every entity of the toon before the run: everything newer is this run's */
 const maxBefore = Number(sql(`SELECT IFNULL(MAX(id), 0) FROM entity_versions`));
 const group = {
-	label: GROUP,
+	id: GROUP,
 	renderer: { type: 'vertical' },
 	slices: [{ image: '../catpope/s1/c2/s1c2-slice-9.webp', width: 390, height: 625, dialog: [{ id: 'xc-box', rect: { x: 8, y: 8, width: 84, height: 24 }, variant: 'caption', text: t('Münzen ', 'Coins ') }] }],
 	events: [{ id: 'xc-set', type: 'setVariable', params: { variable: 'coins', value: 3 } }, { id: 'xc-m1', type: 'showMessage', if: { expr: 'coins >= 3 and map.seenn > 1' }, params: { text: t('Hallo', 'Hello'), wait: true } }]
@@ -312,17 +312,23 @@ try {
 	// ── the canvas as a sample reader sees it ────────────────────────────────────────────────────────────────────
 	const boxText = () => js(`${q('box-dialog-0')}?.closest('[data-testid="slice-canvas"]')?.querySelector('.dialog, .sc-dialog, [class*="dialog"]')?.innerText ?? ''`);
 	const canvasText = () => js(`[...${q('slice-canvas')}.querySelectorAll('*')].filter((e) => !e.children.length && /Münzen/.test(e.textContent)).map((e) => e.textContent).join(' | ')`);
-	check(await until(`!!${q('canvas-sample-open')}`, 2000), 'the tool strip offers the sample-reader preview (the slice has a text with {…})');
+	// the stage toolbar's preview tool opens a radio menu of the sample readers; a choice closes it
+	const sampleAs = async (id) => {
+		if (!(await js(`!!${q('canvas-sample')}`))) await js(`${q('canvas-sample-open')}.click()`);
+		await until(`!!${q(`canvas-sample-${id}`)}`, 2000);
+		await js(`${q(`canvas-sample-${id}`)}.click()`);
+		await sleep(300);
+	};
+	check(await until(`!!${q('canvas-sample-open')}`, 2000), 'the stage toolbar offers the sample-reader preview (the slice has a text with {…})');
 	await js(`${q('canvas-sample-open')}.click()`);
-	check(await until(`!!${q('canvas-sample')}`, 2000), 'its flyout holds the sample readers');
-	await js(`(() => { const s = ${q('canvas-sample')}; s.value = 'halfway'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-	await sleep(300);
+	check(await until(`!!${q('canvas-sample')} && ${q('canvas-sample')}.getAttribute('role') === 'menu' && !!${q('canvas-sample-halfway')}`, 2000), 'its menu holds the sample readers');
+	await sampleAs('halfway');
 	const asHalfway = await canvasText();
-	await js(`(() => { const s = ${q('canvas-sample')}; s.value = 'written'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-	await sleep(300);
+	check(!(await js(`!!${q('canvas-sample')}`)) && (await js(`${q('canvas-sample-open')}.getAttribute('aria-pressed') === 'true'`)), 'a sample reader closes the menu; the preview tool shows pressed');
+	await sampleAs('written');
 	const asWritten = await canvasText();
 	check(/Münzen 3 reich/.test(asHalfway) && /\{coins\}/.test(asWritten), `canvas: halfway “${asHalfway}”, as written “${asWritten}”`);
-	await js(`(() => { const s = ${q('canvas-sample')}; s.value = 'guest'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+	await sampleAs('guest');
 	void boxText;
 	await shot('canvas');
 

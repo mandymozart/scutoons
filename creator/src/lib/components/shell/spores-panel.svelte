@@ -1,5 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { Button } from '@scutoons/ui/editor';
+	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
+	import { shell } from '$lib/shell/shell.svelte.ts';
+	import { dispatchSporeGesture } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
@@ -11,21 +15,29 @@
 	 */
 	let host = $state<HTMLDivElement>();
 	let canvas = $state<HTMLCanvasElement>();
-	let view: SporesView | null = null;
+	let view = $state.raw<SporesView | null>(null);
 	let failed = $state('');
 
 	const weave = $derived(sporeScope.offer?.weave() ?? null);
+	let selected = $state('');
+	let faceOpen = $state(false);
+	const spore = $derived(weave?.spores.find((node) => node.id === selected));
 
-	function ongesture(_g: SporeGesture) {
-		// read-only for now: the story's documents are edited in the chapter editor, a rig's wiring in the deck editor
+	function ongesture(gesture: SporeGesture) {
+		dispatchSporeGesture(sporeScope.offer, gesture);
 	}
 
 	onMount(() => {
 		if (!host || !canvas) return;
-		const v = new SporesView(host, canvas, ongesture);
+		const v = new SporesView(host, canvas, ongesture, '/live/', (ids) => {
+			const next = ids[0] ?? '';
+			if (next !== selected) {
+				selected = next;
+				faceOpen = false;
+			}
+		});
 		view = v;
-		const night = document.documentElement.dataset.theme !== 'day';
-		v.theme(night);
+		v.theme(shell.settings.theme !== 'day');
 		v.start().catch((e) => (failed = String(e)));
 		return () => v.stop();
 	});
@@ -33,18 +45,53 @@
 	$effect(() => {
 		view?.show(weave);
 	});
+	$effect(() => {
+		view?.theme(shell.settings.theme !== 'day');
+	});
 </script>
 
-<div class="spores" bind:this={host} data-testid="spores">
-	<canvas bind:this={canvas} class:hidden={!weave}></canvas>
-	{#if failed}
-		<p class="sc-empty">{m['shell.spores_failed']()}</p>
-	{:else if !weave}
-		<p class="sc-empty">{m['shell.spores_none']()}</p>
-	{/if}
+<div class="spores-frame">
+	<div class="spores" bind:this={host} data-testid="spores">
+		<canvas bind:this={canvas} class:hidden={!weave} inert={sporeScope.offer?.busy} aria-busy={sporeScope.offer?.busy} aria-describedby={weave?.problems.length ? 'spores-diagnostics' : undefined}></canvas>
+		{#if weave?.problems.length}
+			<ul class="spores-diagnostics" id="spores-diagnostics" data-testid="spores-diagnostics">
+				{#each weave.problems as problem}
+					<li>{weave.spores.find((spore) => spore.id === problem.at)?.label ?? problem.at}: {problem.text}</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if spore?.interface && sporeScope.offer?.editFace}
+			<div class="face-tools" class:expanded={faceOpen} inert={sporeScope.offer?.busy}>
+				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{m['shell.spores_face']()}</Button>
+				{#if faceOpen}<SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} />{/if}
+			</div>
+		{/if}
+		{#if sporeScope.offer?.busy}<p class="sc-empty" role="status">{m['creator.saving']()}</p>{/if}
+		{#if failed}
+			<p class="sc-empty">{m['shell.spores_failed']()}</p>
+		{:else if !weave}
+			<p class="sc-empty">{m['shell.spores_none']()}</p>
+		{/if}
+	</div>
 </div>
 
 <style>
+	.face-tools {
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.5rem;
+
+		background: var(--tool-panel);
+		text-shadow: var(--tool-halo);
+	}
+	.face-tools.expanded {
+		width: min(28rem, calc(100% - 1rem));
+	}
+	.spores-frame {
+		box-sizing: border-box;
+		height: 100%;
+		padding-block: var(--stage-top, 0rem) var(--stage-bottom, 0rem);
+	}
 	.spores {
 		position: relative;
 		width: 100%;
@@ -58,6 +105,13 @@
 	}
 	.hidden {
 		visibility: hidden;
+	}
+	.spores-diagnostics {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		clip-path: inset(50%);
+		overflow: hidden;
 	}
 	.sc-empty {
 		position: absolute;

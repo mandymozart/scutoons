@@ -52,6 +52,32 @@ test('the core: families, the open item pinned, fits, selection, upload path', {
 	lib.free();
 });
 
+test('upload destinations keep the basename in a folder and the stem of an exact slot', { skip: NO_CORE || false }, async (t) => {
+	const lib = libraryCore(await core(), { items: [] });
+	t.after(() => lib.free());
+	lib.setContext({ open: 'season:signals:2', toon: 'signals', uses: [] });
+	const folder = 'signals/s2/supporters/';
+	for (const [name, inFolder, inSeason] of [
+		['First Poster.PNG', 'signals/s2/supporters/first-poster.png', 'signals/s2/first-poster.png'],
+		['Second Poster.PNG', 'signals/s2/supporters/second-poster.png', 'signals/s2/second-poster.png']
+	]) {
+		const explicit = lib.uploadPath(name, null, folder);
+		const byDefault = lib.uploadPath(name);
+		t.diagnostic(JSON.stringify({ name, folder, explicit, byDefault }));
+		assert.equal(explicit, inFolder);
+		assert.equal(byDefault, inSeason);
+	}
+	const slot = 'signals/s2/cover.webp';
+	const exact = lib.uploadPath('First Poster.PNG', slot);
+	t.diagnostic(JSON.stringify({ slot, exact }));
+	assert.equal(exact, 'signals/s2/cover.png');
+
+	lib.setContext({ open: 'place:harbour', toon: null, uses: [] });
+	const noFolder = lib.uploadPath('First Poster.PNG');
+	t.diagnostic(JSON.stringify({ open: 'place:harbour', noFolder }));
+	assert.equal(noFolder, null);
+});
+
 test('the open rule: where an address opens in the creator, or why not', { skip: NO_CORE || false }, async () => {
 	const opener = libraryOpener(await core(), 'creator');
 	assert.deepEqual(opener.open('place:harbour'), { ok: true, address: 'place:harbour', workspace: 'map' });

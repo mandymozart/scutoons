@@ -53,11 +53,13 @@ impl View {
 
     /// the orbit camera's view now
     pub fn of(c: &Orbit) -> View {
-        let lens = match c.ortho {
-            Some(size) => Lens { projection: Projection::Orthographic, size, focal: focal_of(c.fov_y), focus: None },
-            None => Lens { projection: Projection::Perspective, focal: focal_of(c.fov_y), size: Lens::default().size, focus: None },
+        // the lens the picture is taken with: the free view's orthographic view included
+        let (fov_y, distance, ortho) = c.lens();
+        let lens = match ortho {
+            Some(size) => Lens { projection: Projection::Orthographic, size, focal: focal_of(fov_y), focus: None },
+            None => Lens { projection: Projection::Perspective, focal: focal_of(fov_y), size: Lens::default().size, focus: None },
         };
-        View { target: c.target, yaw: c.yaw, pitch: c.pitch, distance: c.distance, lens }
+        View { target: c.target, yaw: c.yaw, pitch: c.pitch, distance, lens }
     }
 
     pub fn eye(&self) -> Vec3 {

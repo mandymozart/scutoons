@@ -728,6 +728,9 @@ try {
 	await until('document.readyState === "complete"');
 	await js(`localStorage.setItem('scutoons_session', ${JSON.stringify(token)})`);
 	await send('Page.navigate', { url: `${CREATOR}/${TOON}/chapter/${CHAPTER}` });
+	// the Tree is a tab of the workspace's left panel, behind the Toon tab in the preset
+	const treeTab = `document.querySelector('[role="tab"][data-tab="tree"]')`;
+	if (await until(`!!${treeTab} || !!${q('chapter-tree')}`, 30000) && !(await js(`!!${q('chapter-tree')}`))) await click('[role="tab"][data-tab="tree"]');
 	check(await until(`!!${q('chapter-tree')} && !!${q(`group-${GROUP}`)}`, 30000), 'chapter editor loads signed in as the test user (tree with groups)');
 	if (ONLY_PIECES) {
 		const piecesBefore = (slice.pieces ?? []).length;
@@ -858,7 +861,9 @@ try {
 	// ── snap + nudge (outside a field: the list entry has the focus) ──────────────────────────────────────
 	await click(tid(`dialog-${added}`));
 	check((await js(`document.activeElement?.dataset?.testid`)) === `dialog-${added}` && (await js(`${q(`box-dialog-${added}`)}.classList.contains('selected')`)), 'the list entry selects the box (focus outside a field)');
-	check((await js(`${q('snap-toggle')}.getAttribute('aria-pressed') === 'true' && ${q('grid-size')}.textContent.trim() === '30'`)) === true, 'snap: on by default, 30 px grid');
+	// the grid's size: the corner of the stage toolbar's grid button
+	const gridCorner = `document.querySelector('[data-testid="snap-toggle"] .corner')`;
+	check((await js(`${q('snap-toggle')}.getAttribute('aria-pressed') === 'true' && ${gridCorner}?.textContent.trim() === '30'`)) === true, 'snap: on by default, 30 px grid');
 	await sleep(1200); // separate undo steps (checkpoints within ~1 s merge)
 	const p0 = await boxAt(added);
 	await press('ArrowRight');
@@ -882,15 +887,15 @@ try {
 	await click(tid('snap-toggle'));
 	check((await js(`${q('snap-toggle')}.getAttribute('aria-pressed') === 'true'`)) === true, 'snap: the toggle switches it on again');
 
-	// ── E.4 the tool strip + zoom (UI-CONCEPTS E.4): two square groups left of the canvas, no toolbar row ──────────
+	// ── E.4 the stage toolbar + zoom: View + Content are groups of the kit's StageToolbar, one row at the cell's top ──
 	check(
-		(await js(`(() => { const v = ${q('tools-view')}.getBoundingClientRect(), c = ${q('tools-content')}.getBoundingClientRect(), w = ${q('canvas-wrap')}.getBoundingClientRect(); return !document.querySelector('.canvas-tools') && v.right <= w.left && c.right <= w.left && c.top >= v.bottom && getComputedStyle(${q('tools-content')}).flexDirection === 'column'; })()`)) === true,
-		'E.4: View + Content are vertical groups left of the canvas (the toolbar row is gone)'
+		(await js(`(() => { const bar = ${q('stage-toolbar')}; if (!bar || bar.getAttribute('role') !== 'toolbar' || document.querySelector('.canvas-tools')) return false; const view = bar.querySelector('[data-group="view"]'), content = bar.querySelector('[data-group="content"]'); const tops = new Set([...bar.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top))); return !!view && !!content && !view.dataset.folded && !content.dataset.folded && bar.contains(${q('snap-toggle')}) && bar.contains(${q('tool-text')}) && tops.size === 1; })()`)) === true,
+		'E.4: View + Content are expanded groups of the stage toolbar, in one row (the old tool strip is gone)'
 	);
-	await click(tid('grid-size'));
-	check(await until(`!!${q('grid-sizes')} && ${q('grid-size-30')}.getAttribute('aria-checked') === 'true'`, 2000), 'E.4: the corner number opens the grid sizes (30 checked)');
+	await click('[data-testid="snap-toggle"] .corner');
+	check(await until(`!!${q('grid-sizes')} && ${q('grid-size-30')}.getAttribute('aria-checked') === 'true' && ${q('snap-toggle')}.getAttribute('aria-pressed') === 'true'`, 2000), 'E.4: the corner number opens the grid sizes (30 checked) and leaves snap on');
 	await click(tid('grid-size-15'));
-	check(await until(`!${q('grid-sizes')} && ${q('grid-size')}.textContent.trim() === '15' && ${q('snap-toggle')}.getAttribute('aria-pressed') === 'true'`, 2000), 'E.4: picking 15 closes the sizes, the corner says 15');
+	check(await until(`!${q('grid-sizes')} && ${gridCorner}?.textContent.trim() === '15' && ${q('snap-toggle')}.getAttribute('aria-pressed') === 'true'`, 2000), 'E.4: picking 15 closes the sizes, the corner says 15');
 	await js(`${q('snap-toggle')}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
 	check(await until(`!!${q('grid-sizes')}`, 2000), 'E.4: a right-click on the grid opens the sizes');
 	await click(tid('grid-size-30'));
@@ -898,7 +903,7 @@ try {
 	await click(tid('canvas-zoom'));
 	check(await until(`!!${q('canvas-zoom-flyout')}`, 2000), 'E.4: the zoom button opens its flyout');
 	await click(tid('canvas-zoom-1x'));
-	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W}) < 1 && ${q('canvas-zoom-value')}.textContent.trim() === '100 %'`, 2000), 'E.4: 1:1 shows the slice at its own width (100 %)', String(await wrapW()));
+	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W}) < 1 && ${q('canvas-zoom-flyout-value')}.textContent.trim() === '100 %'`, 2000), 'E.4: 1:1 shows the slice at its own width (100 %)', String(await wrapW()));
 	await click(tid('canvas-zoom-in'));
 	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W * 1.25}) < 1`, 2000), 'E.4: zoom in = the next step (125 %)', String(await wrapW()));
 	const z0 = await wrapW();

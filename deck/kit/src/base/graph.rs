@@ -277,9 +277,18 @@ fn pins(n: &Node, r: Rect, dir: Direction, m: &Metrics) -> Spots {
 /// The graph laid out `dir`: layer after layer along the flow, each layer's nodes side by side across it, ordered by
 /// where what feeds them sits (fewer crossings), each layer centred on the widest; every corner on the grid.
 pub fn layout(g: &Graph, dir: Direction, m: &Metrics) -> Vec<Placed> {
+    layout_with_extra(g, dir, m, &[])
+}
+
+/// Reserve extra vertical room for content below the pins on open nodes.
+pub fn layout_with_extra(g: &Graph, dir: Direction, m: &Metrics, extra: &[f32]) -> Vec<Placed> {
     let layer = g.layers();
     let count = layer.iter().copied().max().map_or(0, |l| l + 1);
-    let sizes: Vec<(f32, f32)> = g.nodes.iter().map(|n| size(n, dir, m)).collect();
+    let sizes: Vec<(f32, f32)> = g.nodes.iter().enumerate().map(|(i, n)| {
+        let (w, h) = size(n, dir, m);
+        let extra = if n.collapsed { 0.0 } else { extra.get(i).copied().unwrap_or_default() };
+        (w, h + extra)
+    }).collect();
     // the order within a layer: the first by the graph's order, a later one by the mean place of what feeds it
     let mut rank = vec![0.0f32; g.nodes.len()];
     let mut order: Vec<Vec<usize>> = vec![Vec::new(); count];

@@ -14,7 +14,7 @@ export interface WorkspaceUse {
 export const NO_USE: WorkspaceUse = { uses: {}, last: {} };
 
 /** the workspaces the row offers, in their order before any use (Help lives in the menu) */
-export const ROW: readonly WorkspaceKind[] = ['toon', 'chapter', 'storyboard', 'character', 'scene', 'catalog', 'map', 'experience', 'flow', 'sound', 'text', 'generate'];
+export const ROW: readonly WorkspaceKind[] = ['toon', 'chapter', 'storyboard', 'character', 'scene', 'catalog', 'map', 'experience', 'spores', 'sound', 'text', 'generate'];
 
 /**
  * The workspaces the member's crafts start with (the server resolves them: GET /api/me/crafts `workspaces`), those this
@@ -26,7 +26,7 @@ export const startKinds = (ids: readonly string[] | null | undefined): Workspace
 const baseRow = (starts: readonly WorkspaceKind[]): readonly WorkspaceKind[] => (starts.length ? [...starts, ...ROW.filter((k) => !starts.includes(k))] : ROW);
 
 /** where a workspace starts when it has shown nothing yet: an area's own list, else its empty page (Search opens an item of it) */
-const STARTS: Partial<Record<WorkspaceKind, string>> = { scene: '/scenes', catalog: '/catalog/items', map: '/map', flow: '/flow', generate: '/generate', experience: '/experiences' };
+const STARTS: Partial<Record<WorkspaceKind, string>> = { scene: '/scenes', catalog: '/catalog/items', map: '/map', spores: '/spores', generate: '/generate', experience: '/experiences' };
 
 /** a workspace's empty page: what the stage shows in a workspace that needs an item first */
 export const EMPTY_PATH = '/workspace/';

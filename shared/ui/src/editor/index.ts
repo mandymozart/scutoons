@@ -5,7 +5,7 @@ export { default as FloatingPanel } from './floating-panel.svelte';
 export { Floats, PANELS_KEY, type FloatsLayout, type HeldTab, type StageZone, type Thrown } from './floats.svelte.ts';
 // taking the stage: a view on the stage in one of four layouts, its drop zones at the screen's edges
 export { default as StageZones } from './stage-zones.svelte';
-export { VIEW_STATES, slotRects, viewsOn, type Cell, type StageLayout, type StageState, type ViewState } from './stage.ts';
+export { VIEW_STATES, itemCell, slotRects, viewsOn, type Cell, type StageLayout, type StageState, type ViewState } from './stage.ts';
 export { at, type Corner, type Dimension, type Metrics, type PanelSpec, type Place, type Rect, type Size, type View } from './floats.ts';
 export { type Arrangement, type DropTarget, type TabSpec } from './panel-tabs.ts';
 export { default as Section } from './section.svelte';
@@ -15,6 +15,8 @@ export { default as Slider } from './slider.svelte';
 export { default as ToolGroup, type ToolGroupOption } from './tool-group.svelte';
 export { default as ToolMenu } from './tool-menu.svelte';
 export { type ToolOption } from './tool-groups.ts';
+export { default as StageToolbar } from './stage-toolbar.svelte';
+export { type StageTool, type StageToolGroup } from './stage-toolbar.ts';
 // the one number field of the tools (typed maths, units, reset) – the same component for the editor kit
 export { default as ScrubNumber } from '../scrub-number.svelte';
 export { measureDrop } from './measure-drop.ts';

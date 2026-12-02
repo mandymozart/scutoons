@@ -13,7 +13,7 @@
 	import { pageRedo, pageUndo } from '$lib/editor/history.svelte.ts';
 	import { getCreatorSession } from '$lib/session.svelte.ts';
 	import type { HelpPage } from '$lib/components/page/page-help.svelte';
-	import { usePageDoc } from '$lib/shell/shell.svelte.ts';
+	import { usePageDoc, useTabs } from '$lib/shell/shell.svelte.ts';
 
 	/**
 	 * The documents of a page (season, toon settings, characters, the map …): every edit saves on its own (useAutosave),
@@ -34,6 +34,7 @@
 		validate,
 		wide = false,
 		fill = false,
+		inInspector = false,
 		actions,
 		help,
 		children,
@@ -56,6 +57,8 @@
 		wide?: boolean;
 		/** the content fills the page's height without padding (a canvas: the map builder; with `usePageNav({ fill })`) */
 		fill?: boolean;
+		/** Mount only the form in the Inspector while the route keeps the document session. */
+		inInspector?: boolean;
 		/** the page's own actions (e.g. "New character"): IconButtons, in the page's toolbar pill (RULES H4) */
 		actions?: Snippet;
 		/** the page's help (Info) */
@@ -68,8 +71,21 @@
 	const main = $derived(docs[0]);
 	const creator = getCreatorSession();
 	/** ↶ ↷: unsaved edits first, then the person's saved changes of this session (lib/editor/history.svelte.ts) */
-	const undo = () => void pageUndo(docs, creator.user?.email ?? '');
-	const redo = () => void pageRedo(docs);
+	let historyPending = $state(false);
+	async function runHistory(step: () => ReturnType<typeof pageUndo>) {
+		if (historyPending) return;
+		const operation = step();
+		if (!operation) return;
+		// A saved step finishes after the document reload and the redo stack update.
+		historyPending = true;
+		try {
+			await operation;
+		} finally {
+			historyPending = false;
+		}
+	}
+	const undo = () => void runHistory(() => pageUndo(docs, creator.user?.email ?? ''));
+	const redo = () => void runHistory(() => pageRedo(docs));
 	const loaded = $derived(docs.every((d) => !d.loading));
 	const session = new DocSession({ docs: () => docs, companions: () => [...companions(), ...along()], beforeSave: () => beforeSave(), errorCount: () => errorCount });
 	const anySaving = $derived(session.anySaving);
@@ -109,7 +125,7 @@
 	const unpublished = $derived(docs.some((d) => d.unpublished.length));
 
 	// the bar: ↶ ↷, Publish (its dot; the page saved first) and History; the status bar: "saving…" and the counts; Problems is a panel tab
-	usePageDoc(() => ({ saving: anySaving, errors: errorCount, warnings: warningCount, unpublished, ...session.publishHooks, docs, undo, redo }));
+	usePageDoc(() => ({ saving: anySaving, errors: errorCount, warnings: warningCount, unpublished, ...session.publishHooks, docs, undo, redo, historyPending }));
 	useProblems(() => (loaded ? { problems, docs, home: main?.entity, place: (p) => problemPlace(p, main?.entity), message: problemMessage, ongoto } : null));
 
 	$effect(() => {
@@ -123,23 +139,28 @@
 
 	/** Ctrl+S saves at once (no wait for the pause); undo / redo outside a field (lib/editor/editor-keys.ts) */
 	const onKeydown = (event: KeyboardEvent) => editorKeys(event, { save: () => void session.flush(), undo, redo });
+	useTabs(() => ({ inspector: inInspector ? form : null }));
 </script>
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="meta-page" class:wide class:fill>
-	{#if !loaded}
-		<p class="pad">{m['creator.loading']()}</p>
-	{:else}
-		<!-- the page's own status line (the script's rules link + cursor) -->
-		{#if status}<div class="files" data-testid="page-status"><span class="status-end">{@render status()}</span></div>{/if}
-		{#if actions}<div class="tools"><Pill label={title} data-testid="page-actions">{@render actions()}</Pill></div>{/if}
-		<DocNotices {session} docs={[...docs, ...along()]} />
-		<main class="content">
-			{@render children()}
-		</main>
-	{/if}
-</div>
+{#snippet form()}
+	<div class="meta-page" class:wide class:fill>
+		{#if !loaded}
+			<p class="pad">{m['creator.loading']()}</p>
+		{:else}
+			<!-- the page's own status line (the script's rules link + cursor) -->
+			{#if status}<div class="files" data-testid="page-status"><span class="status-end">{@render status()}</span></div>{/if}
+			{#if actions}<div class="tools"><Pill label={title} data-testid="page-actions">{@render actions()}</Pill></div>{/if}
+			<DocNotices {session} docs={[...docs, ...along()]} />
+			<main class="content">
+				{@render children()}
+			</main>
+		{/if}
+	</div>
+{/snippet}
+
+{#if !inInspector}{@render form()}{/if}
 
 <style>
 	.status-end {

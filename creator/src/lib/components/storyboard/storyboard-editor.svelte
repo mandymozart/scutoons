@@ -139,9 +139,9 @@
 		const free = freeOf(floats, width);
 		const rect = root.getBoundingClientRect();
 		const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-		// a band across the lower half (the Timeline) keeps the stage's content above it
+		// an open panel in the lower half (the Timeline) keeps the stage's content above it
 		const band = Object.entries(floats.views)
-			.filter(([id, v]) => !floats.closed(id) && floats.shown.has(id) && v.rect.w >= width / 2 && v.rect.y > rect.top + rect.height / 2)
+			.filter(([id, v]) => !floats.closed(id) && floats.shown.has(id) && !v.collapsed && v.rect.y > rect.top + rect.height / 2)
 			.reduce((top, [, v]) => Math.min(top, v.rect.y), rect.bottom);
 		return { left: Math.max(0, free.left - rect.left) / rem, right: Math.max(0, rect.right - free.right) / rem, bottom: Math.max(0, rect.bottom - band) / rem };
 	});

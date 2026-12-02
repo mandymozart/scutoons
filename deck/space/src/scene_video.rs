@@ -40,6 +40,13 @@ fn video_port(d: &Descriptor, dir: Dir) -> impl Iterator<Item = &str> {
     d.ports.iter().filter(move |p| p.dir == dir && p.ty == PortType::Video).map(|p| p.name.as_ref())
 }
 
+fn video_file(src: &str) -> Result<&str, String> {
+    if !deck_catalog::background::is_video(src) {
+        return Err(format!("'{src}' is no video file (.mp4, .webm, .mov, .mkv)"));
+    }
+    Ok(src.trim())
+}
+
 impl SceneEdit {
     /// the scene's own video nodes a scene may add (not its space, its screen or an outlet): their places in the nodes
     pub fn videos(&self) -> Vec<usize> {
@@ -67,6 +74,16 @@ impl SceneEdit {
     /// A node of video kind `kind`, its picture on the window when nothing plays there yet: its place in the nodes. Err:
     /// no video kind a scene adds, or the core's words.
     pub fn add_video(&mut self, kind: &str) -> Result<usize, String> {
+        self.add_video_with(kind, toml::Table::new())
+    }
+
+    /// Add the catalog's file player and its source in the same edit.
+    pub fn add_video_file(&mut self, src: &str) -> Result<usize, String> {
+        let src = video_file(src).map_err(|why| format!("video: {why}"))?;
+        self.add_video_with("video", [("src".into(), toml::Value::String(src.into()))].into_iter().collect())
+    }
+
+    fn add_video_with(&mut self, kind: &str, params: toml::Table) -> Result<usize, String> {
         if !video_kinds().contains(&kind) {
             return Err(format!("'{kind}' is no video kind a scene adds ({})", video_kinds().join(", ")));
         }
@@ -74,7 +91,7 @@ impl SceneEdit {
         let screen_free = !self.doc.links.iter().any(|l| l.to == SCREEN);
         let out = descriptor(kind).and_then(|d| video_port(d, Dir::Out).next()).map(String::from);
         self.change(|d| {
-            d.nodes.push(NodeDef { id: id.clone(), kind: kind.to_string(), params: toml::Table::new() });
+            d.nodes.push(NodeDef { id: id.clone(), kind: kind.to_string(), params });
             if let (true, Some(out)) = (screen_free, out) {
                 wire(d, &id, &out, SCREEN);
             }
@@ -169,11 +186,9 @@ impl SceneEdit {
     /// A `video` node's file. Err: not a video node, or no video file (MP4, WebM, MOV, MKV).
     pub fn set_video_src(&mut self, v: usize, src: &str) -> Result<(), String> {
         let id = self.doc.nodes.get(v).filter(|n| n.kind == "video").map(|n| n.id.clone()).ok_or("no video node")?;
-        if !deck_catalog::background::is_video(src) {
-            return Err(format!("{id}: '{src}' is no video file (.mp4, .webm, .mov, .mkv)"));
-        }
+        let src = video_file(src).map_err(|why| format!("{id}: {why}"))?;
         self.change(|d| {
-            d.nodes[v].params.insert("src".into(), toml::Value::String(src.trim().to_string()));
+            d.nodes[v].params.insert("src".into(), toml::Value::String(src.into()));
             Ok(())
         })
     }

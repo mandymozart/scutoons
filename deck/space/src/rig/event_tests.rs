@@ -24,11 +24,13 @@ const INSTRUMENTS: &str = r#"
     [[instrument]]
     id = "seq"
     kind = "pad"
+    expose = [{path="seq.notes"}]
     node = [{ id = "seq", kind = "module:ev_seq" }]
     [[instrument]]
     id = "synth"
     kind = "pad"
     out = "synth.out"
+    expose = [{path="synth.notes"}]
     node = [{ id = "synth", kind = "module:ev_synth" }]
 "#;
 
@@ -110,6 +112,14 @@ fn routes_are_rig_level_cables_and_track_level_stubs() {
     let stubs: Vec<(&str, &str, bool, &str, &Home)> = track.stubs.iter().map(|s| (track.nodes[s.node].id.as_str(), s.port.as_str(), s.input, s.other.as_str(), &s.home)).collect();
     // in the scene's link order: the strip into the sum first, the route after it
     assert_eq!(stubs, [("synth", "out", false, "sum", &Home::Compiled), ("synth", "notes", true, "a_seq:seq.notes", &Home::Route { index: 0 })]);
+    let root = super::weave::rig_weave(&rig);
+    let border = super::weave::rig_weave(&track);
+    let route = root.threads[0].home.as_ref().unwrap();
+    assert_eq!(route.path, "/route/0");
+    assert_eq!(route.doc, format!("rig:{}", p.rig_subject));
+    let authored_stub = border.threads.iter().find(|thread| thread.id == track.stubs[1].id.to_string()).unwrap();
+    assert_eq!(authored_stub.home.as_ref(), Some(route));
+    assert!(border.threads.iter().all(|thread| thread.id != track.stubs[0].id.to_string()));
     let module = p.wire_view("a_synth:synth").unwrap();
     assert_eq!(module.stubs.iter().map(|s| s.other.as_str()).collect::<Vec<_>>(), ["sum", "a_seq:seq.notes"], "another track's end by its rig-level leaf");
 }
@@ -248,4 +258,60 @@ fn an_instrument_without_out_is_a_document_like_any() {
     let i: Instrument = serde_json::from_str(r#"{"id":"q","kind":"pad","node":[{"id":"s","kind":"module:ev_seq"}]}"#).unwrap();
     assert_eq!(i.out, None);
     assert!(!serde_json::to_string(&i).unwrap().contains("\"out\""), "no `out` key");
+}
+
+#[test]
+fn spore_cut_removes_only_the_selected_cable_and_connect_checks_the_candidate() {
+    use protocol::spore_network::{End, Signal};
+    let mut bundle = bundle(TWO_PAIRS, "");
+    bundle.rig.routes[1].to = bundle.rig.routes[0].to.clone();
+    let root = super::weave::rig_weave(&bundle.play(None, None).unwrap().wire_view("").unwrap());
+    let second = root.threads.iter().filter(|thread| thread.signal == Signal::Event).nth(1).unwrap();
+    let cut = bundle.cut_spore_wire("", second).unwrap();
+    assert_eq!(cut.rig.routes, bundle.rig.routes[..1]);
+    assert!(cut.cut_spore_wire("", second).is_err());
+    assert!(cut.connect_spore_wire("", &second.from, &End { spore: second.to.spore.clone(), port: "missing".into() }).is_err());
+    let restored = cut.connect_spore_wire("", &second.from, &second.to).unwrap();
+    assert_eq!(restored.rig.routes, bundle.rig.routes);
+}
+
+#[test]
+fn spore_reconnect_is_atomic() {
+    use protocol::spore_network::{End, Signal};
+    let bundle = bundle(TWO_PAIRS, "");
+    let original = bundle.rig.routes.clone();
+    let root = super::weave::rig_weave(&bundle.play(None, None).unwrap().wire_view("").unwrap());
+    let selected = root.threads.iter().filter(|thread| thread.signal == Signal::Event).nth(1).unwrap();
+    let moved = bundle.reconnect_spore_wire("", selected, &root.threads[0].to).unwrap();
+    assert_eq!(moved.rig.routes[0], original[0]);
+    assert_eq!(moved.rig.routes[1].from, original[1].from);
+    assert_eq!(moved.rig.routes[1].to, original[0].to);
+    assert_eq!(moved.rig.routes[1].scale, original[1].scale);
+    assert!(moved.reconnect_spore_wire("", selected, &root.threads[0].to).is_err());
+    let bad = End { spore: selected.to.spore.clone(), port: "missing".into() };
+    assert!(bundle.reconnect_spore_wire("", selected, &bad).is_err());
+    assert_eq!(bundle.rig.routes, original);
+}
+
+#[test]
+fn track_boundary_hides_internal_event_cables() {
+    register();
+    let mut rig: Bundle = toml::from_str(r#"
+        [rig]
+        subject = "character.two"
+        track = [{id="both", instrument="pair"}]
+        [[instrument]]
+        id="pair"
+        kind="pad"
+        out="synth.out"
+        node=[{id="seq",kind="module:ev_seq"},{id="synth",kind="module:ev_synth"}]
+        link=[{from="seq.notes",to="synth.notes"}]
+    "#).unwrap();
+    let projected = |b: &Bundle| b.play(None,None).unwrap().wire_view("").unwrap().nodes.into_iter().find(|n| n.id=="both").unwrap();
+    let track = projected(&rig);
+    assert!(!track.inputs.iter().chain(&track.outputs).any(|p| p.ty=="event"));
+    rig.instruments[0].expose.push(super::instrument::Expose { path:"seq.notes".into(), range:None,label:Default::default() });
+    let track = projected(&rig);
+    assert!(track.outputs.iter().any(|p|p.name=="seq.notes"));
+    assert!(!track.inputs.iter().any(|p|p.name=="synth.notes"));
 }

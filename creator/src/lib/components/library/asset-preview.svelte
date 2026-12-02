@@ -10,7 +10,7 @@
 	 * frame and plays on press; a sound plays on press, never by itself; a 3D model in the model view. Anything else, or a
 	 * file without a picture, shows its kind's icon.
 	 */
-	let { family, small = false }: { family: AssetFamily; small?: boolean } = $props();
+	let { family }: { family: AssetFamily } = $props();
 
 	const picture = $derived(previewPicture(family.preview));
 	const video = $derived(family.versions.find((v) => v.kind === 'video' && v.label === '480p') ?? family.versions.find((v) => v.kind === 'video'));
@@ -41,7 +41,7 @@
 	</span>
 {/snippet}
 
-<div class="preview" class:small class:model={family.kind === 'model'} data-testid="asset-preview" data-kind={family.kind}>
+<div class="preview" class:model={family.kind === 'model'} data-testid="asset-preview" data-kind={family.kind}>
 	{#if family.kind === 'video' && video}
 		<!-- without a poster the first frame is the preview: only the file's head loads, nothing plays -->
 		<!-- svelte-ignore a11y_media_has_caption -->
@@ -67,17 +67,6 @@
 		aspect-ratio: 16 / 10;
 		border-radius: var(--editor-radius);
 		overflow: hidden;
-	}
-	.preview.small {
-		aspect-ratio: auto;
-		height: 7rem;
-	}
-	/* the Library taken full: the details are a column of their own, the preview takes its shape again */
-	@container library (min-width: 52rem) {
-		.preview.small {
-			aspect-ratio: 16 / 10;
-			height: auto;
-		}
 	}
 	.preview.model {
 		aspect-ratio: auto;

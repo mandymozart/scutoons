@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntryMenuInvocation } from '$lib/components/library/library-menu.svelte';
 	import type { LevelKind, LibraryEntry, LibraryLevel, LibraryLink } from '@scutoons/api';
 	import { parseEntityKey } from '@scutoons/content';
 	import { Icon } from '@scutoons/ui';
@@ -22,12 +23,14 @@
 		tile,
 		onopen,
 		onmenu,
+		menuAddress,
 		pick
 	}: {
 		place: string;
 		tile: number;
 		onopen: (address: string) => void;
-		onmenu?: (x: number, y: number) => void;
+		onmenu?: (invocation: EntryMenuInvocation) => void;
+		menuAddress?: string;
 		pick?: { depth?: LevelKind; thing?: (levels: LibraryLevel[]) => void; entry: (entry: LibraryEntry) => void; files: boolean };
 	} = $props();
 	const shelf = useShelf();
@@ -120,7 +123,7 @@
 				{#if beside.length && (!pick || pick.files)}
 					<h3 class="label">{m['library.files']()}</h3>
 					<div class="files">
-						<LibraryGrid entries={all ? beside : beside.slice(0, FEW)} {tile} label={m['library.files']()} onopen={open} {onmenu} onpress={pick?.entry} />
+						<LibraryGrid entries={all ? beside : beside.slice(0, FEW)} {tile} label={m['library.files']()} onopen={open} {onmenu} {menuAddress} onpress={pick?.entry} />
 						{#if !all && beside.length > FEW}<Button variant="quiet" onclick={() => (all = true)} data-testid="library-all-files">{m['library.all_files']({ count: beside.length })}</Button>{/if}
 					</div>
 				{/if}

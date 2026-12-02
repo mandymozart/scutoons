@@ -85,8 +85,7 @@ class CreatorClipboard {
 	}
 
 	/** copies (cut: and removes) the live selection; the clip, null when nothing is selected */
-	copy(cut = false): Clip | null {
-		const handler = this.handler;
+	copy(cut = false, handler = this.handler): Clip | null {
 		const taken = handler?.copy();
 		if (!handler || !taken) return null;
 		this.last = taken.clip;
@@ -96,8 +95,7 @@ class CreatorClipboard {
 	}
 
 	/** pastes a clip into the live region (settingsOnly: Shift+V) */
-	paste(clip: Clip, settingsOnly = false) {
-		const handler = this.handler;
+	paste(clip: Clip, settingsOnly = false, handler = this.handler) {
 		const result = handler ? (settingsOnly ? (handler.pasteSettings?.(clip) ?? null) : handler.paste(clip)) : null;
 		if (!result) {
 			toast(handler ? m['creator.clip_wrong_place']({ what: clipWhat(clip) }) : m['creator.clip_no_target'](), { type: 'warning' });
@@ -107,8 +105,8 @@ class CreatorClipboard {
 	}
 
 	/** the menu's copy: also onto the system clipboard (a user gesture – no prompt) */
-	async copyFromMenu(cut = false) {
-		const clip = this.copy(cut);
+	async copyFromMenu(cut = false, handler = this.handler) {
+		const clip = this.copy(cut, handler);
 		if (!clip) return;
 		try {
 			await navigator.clipboard.writeText(clipText(clip));
@@ -118,7 +116,7 @@ class CreatorClipboard {
 	}
 
 	/** the menu's paste: the system clipboard when the browser allows, else the clip copied last in this tab */
-	async pasteFromMenu(settingsOnly = false) {
+	async pasteFromMenu(settingsOnly = false, target?: () => ClipHandler | null) {
 		let clip: Clip | null = null;
 		try {
 			clip = readClip(await navigator.clipboard.readText());
@@ -130,7 +128,7 @@ class CreatorClipboard {
 			toast(m['creator.clip_empty'](), { type: 'warning' });
 			return;
 		}
-		this.paste(clip, settingsOnly);
+		this.paste(clip, settingsOnly, target?.());
 	}
 }
 
@@ -151,6 +149,11 @@ const textSelected = () => {
 	const selection = typeof window !== 'undefined' ? window.getSelection() : null;
 	return !!selection && !selection.isCollapsed && selection.toString().trim() !== '';
 };
+
+export function nativeClipMenu(event: MouseEvent): boolean {
+	const target = event.target;
+	return event.defaultPrevented || !(target instanceof Element) || isField(target) || !!target.closest('[data-sort-grip], a, [role="menu"]') || textSelected();
+}
 
 /**
  * The DOM copy / cut / paste events of the page (attach once, e.g. `$effect(() => clipboardEvents())`); returns the

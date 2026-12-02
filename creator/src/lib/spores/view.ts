@@ -2,15 +2,22 @@
 // deck's modules), sizes its canvas to the panel, runs its frames and hands it the pointer, the wheel and the keys. Every
 // decision is the widget's; this only moves events in and the gestures out.
 
+import type { Spores } from '@scutoons/api';
+import { getLocale } from '$lib/paraglide/runtime.js';
+
 /** the wasm module's widget (deck/spores-web) */
 interface SporesWidget {
 	backend(): string;
 	set_theme(night: boolean): void;
+	set_language(language: string): void;
 	resize(w: number, h: number, scale: number): void;
 	set_weave(json: string): void;
+	set_story_pictures(keys: string[], rgba: Uint8Array): void;
 	pointer_move(x: number, y: number): void;
 	pointer_down(x: number, y: number, button: number, shift: boolean): void;
-	pointer_up(): void;
+	pointer_up(x: number, y: number): void;
+	pointer_cancel(): void;
+	pointer_double(x: number, y: number): boolean;
 	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
 	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
 	selection(): string;
@@ -24,10 +31,20 @@ interface SporesModule {
 }
 
 /** what the widget hands back: a gesture of deck-spores input.rs, as JSON */
-export interface SporeGesture {
-	kind: string;
-	[k: string]: unknown;
-}
+export type SporeGesture =
+	| { kind: 'level' | 'enter' | 'follow' | 'openEditor'; address: string }
+	| { kind: 'set'; spore: string; item: string; value: number }
+	| { kind: 'weave'; from: Spores.End; to: Spores.End }
+	| { kind: 'cut'; thread: string }
+	| { kind: 'reconnect'; thread: string; to: Spores.End }
+	| { kind: 'fire'; spore: string; item: string }
+	| { kind: 'fold'; spore: string }
+	| { kind: 'group'; spores: string[] }
+	| { kind: 'note'; near: string | null }
+	| { kind: 'renameGroup' | 'recolourGroup' | 'foldGroup'; group: number }
+	| { kind: 'editNote'; note: number }
+	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
+	| { kind: 'takeSpore'; spore: string; at: [number, number] };
 
 const modules = new Map<string, Promise<SporesModule>>();
 
@@ -53,12 +70,15 @@ export class SporesView {
 	private observer: ResizeObserver | null = null;
 	private weave: string | null = null;
 	private night = true;
+	private pictures: string[] = [];
+	private imageRequest?: AbortController;
 
 	constructor(
 		private host: HTMLElement,
 		private canvas: HTMLCanvasElement,
 		private ongesture: (g: SporeGesture) => void,
-		private base = '/live/'
+		private base = '/live/',
+		private onselection?: (ids: string[]) => void
 	) {}
 
 	/** loads and starts; WebGPU where the browser has an adapter, else WebGL2. The backend's name. */
@@ -76,7 +96,9 @@ export class SporesView {
 		}
 		this.widget = widget;
 		widget.set_theme(this.night);
+		widget.set_language(getLocale());
 		if (this.weave) widget.set_weave(this.weave);
+		void this.loadPictures();
 		this.observer = new ResizeObserver(() => this.fit());
 		this.observer.observe(this.host);
 		this.fit();
@@ -85,6 +107,7 @@ export class SporesView {
 			if (this.stopped || !this.widget) return;
 			const gestures = JSON.parse(this.widget.frame(now / 1000)) as SporeGesture[];
 			for (const g of gestures) this.ongesture(g);
+			if (this.onselection) this.onselection(this.selection());
 			this.raf = requestAnimationFrame(frame);
 		};
 		this.raf = requestAnimationFrame(frame);
@@ -92,9 +115,50 @@ export class SporesView {
 	}
 
 	/** the weave to draw (the contract's JSON) */
-	show(weave: object | null) {
+	show(weave: Spores.Weave | null) {
 		this.weave = weave ? JSON.stringify(weave) : null;
 		if (this.widget && this.weave) this.widget.set_weave(this.weave);
+		const pictures = weave?.scope === 'story' ? [...new Set(weave.spores.flatMap((spore) => spore.picture ? [spore.picture] : []))].slice(0, 64) : [];
+		if (pictures.length !== this.pictures.length || pictures.some((url, i) => url !== this.pictures[i])) {
+			this.pictures = pictures;
+			void this.loadPictures();
+		}
+	}
+
+	private async loadPictures() {
+		this.imageRequest?.abort();
+		const widget = this.widget;
+		if (!widget) return;
+		const request = new AbortController();
+		this.imageRequest = request;
+		const width = 128, height = 72;
+		const bytes = width * height * 4;
+		const results = await Promise.all(this.pictures.map(async (url) => {
+			try {
+				const response = await fetch(url, { signal: request.signal });
+				if (!response.ok) return null;
+				const bitmap = await createImageBitmap(await response.blob());
+				try {
+					const canvas = document.createElement('canvas');
+					canvas.width = width;
+					canvas.height = height;
+					const context = canvas.getContext('2d');
+					if (!context) return null;
+					const scale = Math.max(width / bitmap.width, height / bitmap.height);
+					context.drawImage(bitmap, (width - bitmap.width * scale) / 2, (height - bitmap.height * scale) / 2, bitmap.width * scale, bitmap.height * scale);
+					return { url, data: context.getImageData(0, 0, width, height).data };
+				} finally {
+					bitmap.close();
+				}
+			} catch {
+				return null;
+			}
+		}));
+		if (request.signal.aborted || this.widget !== widget) return;
+		const ready = results.filter((result) => result !== null);
+		const rgba = new Uint8Array(ready.length * bytes);
+		ready.forEach(({ data }, i) => rgba.set(data, i * bytes));
+		widget.set_story_pictures(ready.map(({ url }) => url), rgba);
 	}
 
 	theme(night: boolean) {
@@ -109,6 +173,7 @@ export class SporesView {
 
 	stop() {
 		this.stopped = true;
+		this.imageRequest?.abort();
 		cancelAnimationFrame(this.raf);
 		this.observer?.disconnect();
 		this.unbind?.();
@@ -129,7 +194,7 @@ export class SporesView {
 
 	private bind() {
 		const c = this.canvas;
-		const at = (e: PointerEvent | WheelEvent) => {
+		const at = (e: MouseEvent) => {
 			const r = c.getBoundingClientRect();
 			return [e.clientX - r.left, e.clientY - r.top] as const;
 		};
@@ -143,7 +208,11 @@ export class SporesView {
 		};
 		const up = (e: PointerEvent) => {
 			if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId);
-			this.widget?.pointer_up();
+			this.widget?.pointer_up(...at(e));
+		};
+		const cancel = () => this.widget?.pointer_cancel();
+		const double = (e: MouseEvent) => {
+			if (this.widget?.pointer_double(...at(e))) e.preventDefault();
 		};
 		const wheel = (e: WheelEvent) => {
 			// a pinch comes as a wheel with ctrl; a mouse notch zooms, a trackpad's two fingers pan
@@ -161,6 +230,8 @@ export class SporesView {
 		c.addEventListener('pointermove', move);
 		c.addEventListener('pointerdown', down);
 		c.addEventListener('pointerup', up);
+		c.addEventListener('pointercancel', cancel);
+		c.addEventListener('dblclick', double);
 		c.addEventListener('wheel', wheel, { passive: false });
 		c.addEventListener('keydown', keydown);
 		c.addEventListener('keyup', keyup);
@@ -168,6 +239,8 @@ export class SporesView {
 			c.removeEventListener('pointermove', move);
 			c.removeEventListener('pointerdown', down);
 			c.removeEventListener('pointerup', up);
+			c.removeEventListener('pointercancel', cancel);
+			c.removeEventListener('dblclick', double);
 			c.removeEventListener('wheel', wheel);
 			c.removeEventListener('keydown', keydown);
 			c.removeEventListener('keyup', keyup);

@@ -1,24 +1,24 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { flushSync, untrack } from 'svelte';
 	import { FILE_ORIGINS, type LibraryEntry } from '@scutoons/api';
 	import { CloseButton } from '@scutoons/ui';
 	import { Button, Chip } from '@scutoons/ui/editor';
 	import type { AssetFamily } from '@scutoons/media';
 	import { getCreatorNav } from '$lib/nav.svelte.ts';
-	import { library } from '$lib/editor/library.svelte.ts';
+	import { isFileAddress, library } from '$lib/editor/library.svelte.ts';
 	import { shelf } from '$lib/editor/library-shelf.svelte.ts';
 	import { findIn, placeAvailable, seasonToon, sortEntries, type PlaceContext, type ShelfPlace } from '$lib/editor/library-list.ts';
-	import { deleteFamilies, downloadFamilies, renameFamily } from '$lib/editor/library-actions.ts';
-	import { hrefOf } from '$lib/shell/address.ts';
+	import { deleteFamilies, downloadFamilies, openThing, renameFamily } from '$lib/editor/library-actions.ts';
+	import { revealFileMenuOrigin } from '$lib/editor/library-menu-focus.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import AssetDetails from '$lib/components/library/asset-details.svelte';
 	import LibraryFind from '$lib/components/library/library-find.svelte';
 	import LibraryGrid from '$lib/components/library/library-grid.svelte';
-	import LibraryMenu from '$lib/components/library/library-menu.svelte';
+	import LibraryMenu, { type EntryMenuInvocation, type EntryMenuRequest } from '$lib/components/library/library-menu.svelte';
 	import LibraryPlaces from '$lib/components/library/library-places.svelte';
 	import LibraryStep from '$lib/components/library/library-step.svelte';
 	import LibraryToolbar from '$lib/components/library/library-toolbar.svelte';
+	import ThingDetails from '$lib/components/library/thing-details.svelte';
 
 	/**
 	 * The Library (lap2 C12, C12b, F1; LIBRARY.md): the server's one answer – things with their type beside files with
@@ -30,13 +30,49 @@
 	const nav = getCreatorNav();
 
 	let root = $state<HTMLElement>();
+	let pane: HTMLDivElement;
+	let scrolled = $state(false);
 	let search: HTMLInputElement | null = $state(null);
-	let fileInput: HTMLInputElement | null = $state(null);
 	let replaceInput: HTMLInputElement | null = $state(null);
 	let replacing: AssetFamily | null = null;
 	let note = $state('');
 	let dropping = $state(false);
-	let menu = $state<{ x: number; y: number } | null>(null);
+	let menu = $state.raw<EntryMenuRequest | null>(null);
+	const menuAddress = $derived(menu?.address);
+	let detailsWidth = $state(0);
+	const detailAddress = $derived(detailsWidth ? library.selectedAddress : null);
+	const detailFamily = $derived(detailAddress ? library.familyAt(detailAddress) : null);
+
+	function closeMenu(event?: Event) {
+		const request = menu;
+		menu = null;
+		if (!(event instanceof KeyboardEvent) || !request) return;
+
+		flushSync();
+		const origin = request.origin;
+		if (!origin.isConnected || !root?.contains(origin)) return;
+		revealFileMenuOrigin(origin, pane, null);
+	}
+
+	function openMenu(invocation: EntryMenuInvocation) {
+		menu = null;
+		const { address: invokedAddress } = invocation;
+		if (!isFileAddress(invokedAddress)) {
+			if (!library.chosen.includes(invokedAddress)) library.click(invokedAddress);
+			menu = { ...invocation, targets: null };
+			return;
+		}
+		if (!library.familyAt(invokedAddress)) return;
+		if (!library.chosen.includes(invokedAddress)) library.click(invokedAddress);
+		const targets: NonNullable<EntryMenuRequest['targets']> = [];
+		for (const address of library.chosen) {
+			if (!isFileAddress(address)) continue;
+			const family = library.familyAt(address);
+			if (!family) return;
+			targets.push({ address, key: family.key });
+		}
+		menu = { ...invocation, targets };
+	}
 
 	/** the toon: the front item's, else the one the server says the open thing belongs to */
 	const toon = $derived(library.toon ?? shelf.toonOf(library.address));
@@ -92,24 +128,27 @@
 		}
 	}
 
-	async function replace(file: File) {
-		if (!replacing) return;
+	async function replace(file: File, family: AssetFamily) {
 		note = '';
 		try {
-			await library.replace(replacing, file);
+			await library.replace(family, file);
 		} catch (e) {
 			note = m['library.upload_failed']({ reason: e instanceof Error ? e.message : String(e) });
 		}
 	}
 
+	function replaceFromMenu(input: HTMLInputElement) {
+		const file = input.files?.[0];
+		const family = replacing;
+		replacing = null;
+		input.value = '';
+		if (file && family) void replace(file, family);
+	}
+
 	/** a thing opens in its workspace by the core's open rule; a link to what is no entry (a season) too */
 	async function openAddress(address: string) {
 		note = '';
-		const answer = (await library.opener()).open(address);
-		if (!answer.ok) return (note = answer.why);
-		const href = hrefOf(answer.address);
-		if (href) void goto(href);
-		else note = m['library.no_page']({ address: answer.address });
+		note = await openThing(address);
 	}
 
 	/** a double click: a thing is stepped into, a file used */
@@ -148,7 +187,7 @@
 >
 	<div class="side"><LibraryPlaces {ctx} {place} /></div>
 	<div class="main">
-		<div class="head">
+		<div class="head" class:scrolled>
 			<div class="chips" role="group" aria-label={m['library.places']()}>
 				{#each chips as p (p)}
 					<Chip label={placeLabel(p)} on={place === p} onclick={() => shelf.setPlace(p, library.address)} testid="place-chip-{p}" />
@@ -160,60 +199,88 @@
 				</span>
 			</div>
 			<div class="row">
-				<LibraryFind bind:value={shelf.query} bind:input={search} testid="library-search" />
-				<Button variant="primary" icon="upload" title={m['library.upload_title']()} onclick={() => fileInput?.click()} data-testid="library-upload">{m['library.upload']()}</Button>
-				<input bind:this={fileInput} type="file" multiple hidden onchange={(e) => (upload([...(e.currentTarget.files ?? [])]), (e.currentTarget.value = ''))} />
-				<input bind:this={replaceInput} type="file" hidden onchange={(e) => { const f = e.currentTarget.files?.[0]; if (f) replace(f); e.currentTarget.value = ''; }} />
+				<LibraryFind bind:value={shelf.query} bind:input={search} testid="library-search" onupload={upload} uploadTestid="library-upload" />
+				<input bind:this={replaceInput} type="file" hidden onchange={(e) => replaceFromMenu(e.currentTarget)} oncancel={() => (replacing = null)} />
 			</div>
 			<LibraryToolbar />
-			{#if library.chosen.length > 1}
-				<div class="selection" data-testid="library-selection">
-					<span>{m['library.n_selected']({ count: library.chosen.length })}</span>
-					{#if library.chosenFamilies.length}
-						<Button variant="quiet" icon="download" onclick={() => downloadFamilies(library.chosenFamilies)}>{m['library.download']()}</Button>
-						<Button variant="quiet" destroy icon="trash-2" onclick={() => deleteFamilies(library.chosenFamilies)}>{m['library.delete']()}</Button>
-					{/if}
-					<CloseButton label={m['library.clear_selection']()} onclick={() => library.clearSelection()} />
-				</div>
-			{/if}
 			{#if note}<p class="sc-empty note">{note}</p>{/if}
 		</div>
 
-		<div class="body">
-			{#if shelf.trail.length}
-				<LibraryStep place={crumbPlace} tile={library.tile} onopen={openAddress} onmenu={(x, y) => (menu = { x, y })} />
-			{:else if shelf.status === 'error'}
-				<p class="sc-empty">{m['library.load_failed']({ reason: shelf.error })}</p>
-			{:else if shelf.status === 'ready' && !shown.length}
-				{#if shelf.query.trim()}<p class="sc-empty">{m['library.none_found']()}</p>{/if}
-			{:else}
-				<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={(x, y) => (menu = { x, y })} />
-			{/if}
+		<div class="scroll" bind:this={pane} onscroll={() => (scrolled = pane.scrollTop > 0)}>
+			<div class="body">
+				{#if shelf.trail.length}
+					<LibraryStep place={crumbPlace} tile={library.tile} onopen={openAddress} onmenu={openMenu} {menuAddress} />
+				{:else if shelf.status === 'error'}
+					<p class="sc-empty">{m['library.load_failed']({ reason: shelf.error })}</p>
+				{:else if shelf.status === 'ready' && !shown.length}
+					{#if shelf.query.trim()}<p class="sc-empty">{m['library.none_found']()}</p>{/if}
+				{:else}
+					<LibraryGrid entries={shown} tile={library.tile} list={library.list} grouped={shelf.grouping === 'type'} label={m['library.title']()} onopen={open} onmenu={openMenu} {menuAddress} />
+				{/if}
+			</div>
 		</div>
+		{#if library.chosen.length > 1}
+			<div class="selection" data-testid="library-selection">
+				<span>{m['library.n_selected']({ count: library.chosen.length })}</span>
+				{#if library.chosenFamilies.length}
+					<Button variant="quiet" icon="download" onclick={() => downloadFamilies(library.chosenFamilies)}>{m['library.download']()}</Button>
+					<Button variant="quiet" destroy icon="trash-2" onclick={() => deleteFamilies(library.chosenFamilies)}>{m['library.delete']()}</Button>
+				{/if}
+				<CloseButton label={m['library.clear_selection']()} onclick={() => library.clearSelection()} />
+			</div>
+		{/if}
 	</div>
-
-	{#if library.details && library.selectedFamily && library.chosen.length === 1}
-		<AssetDetails family={library.selectedFamily} drawer onreplace={(file) => ((replacing = library.selectedFamily), replace(file))} onclose={() => (library.details = false)} />
-	{/if}
+	<div class="right" bind:clientWidth={detailsWidth}>
+		{#key detailAddress}
+			{#if detailAddress && (detailFamily || !isFileAddress(detailAddress))}
+				<div class="detail-content" data-library-details role="region" aria-label={m['library.details']()} tabindex="-1">
+					{#if detailFamily}
+						<AssetDetails family={detailFamily} onreplace={replace} />
+					{:else}
+						<ThingDetails address={detailAddress} />
+					{/if}
+				</div>
+			{/if}
+		{/key}
+	</div>
 	{#if dropping}<div class="drop" aria-hidden="true">{m['library.drop_here']()}</div>{/if}
 </div>
 
 {#if menu}
-	<LibraryMenu x={menu.x} y={menu.y} onclose={() => (menu = null)} onreplace={(f) => ((replacing = f), replaceInput?.click())} />
+	{#key menu}
+		<LibraryMenu request={menu} onopen={openAddress} onclose={closeMenu} onreplace={(f) => ((replacing = f), replaceInput?.click())} />
+	{/key}
 {/if}
 
 <style>
+	/* Keep the split and full-screen page insets while giving the list a bounded height. */
+	:global([data-stage-box='library'] > .page-body),
+	:global([data-stage-box='library'] > .page-body > .page-col),
+	:global([data-testid='full'] .page:has(> [data-testid='panel-library'])) {
+		flex: 1;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
+	}
+	:global([data-stage-box='library'] > .page-body > .page-col) {
+		width: 100%;
+	}
 	.library {
 		position: relative;
 		container: library / inline-size;
 		display: flex;
-		min-height: 100%;
+		flex: 1 1 auto;
+		min-height: 0;
 		padding: 0 var(--editor-pad);
 	}
-	.side {
+	.side,
+	.right {
 		display: none;
 	}
 	@container library (min-width: 52rem) {
+		.main {
+			--library-wide: 1;
+		}
 		.side {
 			display: flex;
 			flex: 0 0 14rem;
@@ -222,6 +289,22 @@
 		.side > :global(*) {
 			flex: 1 1 auto;
 		}
+		.right {
+			display: flex;
+			flex: 0 0 clamp(16rem, 34%, 24rem);
+			min-width: 0;
+			margin-left: var(--editor-pad);
+			border-left: var(--editor-edge) solid var(--tool-line);
+		}
+	}
+	.detail-content {
+		flex: 1;
+		min-width: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+	}
+	.detail-content > :global(aside) {
+		border-left: 0;
 	}
 	.main {
 		flex: 1 1 auto;
@@ -230,22 +313,34 @@
 		min-width: 0;
 	}
 	.head {
-		position: sticky;
-		z-index: 1;
-		top: 0;
+		flex: none;
 		display: flex;
 		flex-direction: column;
 		gap: 0.45rem;
 		padding-bottom: 0.6rem;
 	}
-	.body {
+	.head.scrolled {
+		box-shadow: inset 0 calc(-1 * var(--editor-edge)) var(--tool-line);
+	}
+	.scroll {
 		flex: 1 1 auto;
 		display: flex;
 		flex-direction: column;
+		min-height: 0;
+		overflow: auto;
+		overscroll-behavior: contain;
+		margin-inline: calc(-1 * var(--editor-pad));
+		padding-inline: var(--editor-pad);
+	}
+	.body {
+		flex: 1 0 auto;
+		display: flex;
+		flex-direction: column;
 		gap: 0.6rem;
-		padding-bottom: var(--editor-pad);
+		padding-block: 0.125rem var(--editor-pad);
 	}
 	.selection {
+		flex: none;
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;

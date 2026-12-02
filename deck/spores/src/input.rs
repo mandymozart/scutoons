@@ -2,15 +2,17 @@
 //! the pointer and a touchpad's two fingers pan, a grab (the middle button, or the left with space held) pans, a press on
 //! the canvas starts a box, Tab (shift: back) moves the focus, Escape lets the selection go, F frames the selection (or
 //! everything), ctrl+G groups it. What only the host can do to its documents comes back as a `Gesture`.
-use crate::state::At;
+use crate::state::{At, ControlDrag};
 use crate::{Hit, State};
 use deck_kit::base::graph::{self, PILL};
 use deck_kit::editor::controls::Rect;
+use protocol::spore_network::{Control, Direction, Signal, Weave};
 
 /// a key the widget takes
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Tab,
+    Enter,
     Escape,
     /// F: frame
     Frame,
@@ -35,11 +37,21 @@ pub enum Event {
     Key { key: Key, at: (f32, f32) },
     /// a press on what the last paint returned, the pointer at
     Press { hit: Hit, at: (f32, f32) },
+    DoublePress { hit: Hit },
 }
 
 /// what the host does to its documents (the widget changed nothing for it)
 #[derive(Debug, Clone, PartialEq)]
 pub enum Gesture {
+    OpenEditor(String),
+    /// Open a level on the breadcrumb path.
+    Level(String),
+    /// Open a spore's inside.
+    Enter(String),
+    /// Follow the address carried by a border row.
+    Follow(String),
+    Set { spore: String, item: String, value: f64 },
+    Fire { spore: String, item: String },
     /// fold or open a spore, or a group's pill (`group:<id>`)
     Fold(String),
     /// group these spores
@@ -61,6 +73,10 @@ pub enum Gesture {
 impl State {
     /// One event. True when the widget took it; the gesture the host carries out, if any.
     pub fn handle(&mut self, e: Event) -> (bool, Option<Gesture>) {
+        self.handle_weave(e, None)
+    }
+
+    pub fn handle_weave(&mut self, e: Event, weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         match e {
             Event::Wheel { at: (x, y), delta: (dx, dy), fingers, pinch } => {
                 if !self.over(x, y) {
@@ -85,6 +101,15 @@ impl State {
                 (true, None)
             }
             Event::Drag { at: (x, y) } => {
+                if let Some(drag) = &mut self.control_drag {
+                    let fine = if self.shift { 0.1 } else { 1.0 };
+                    let delta = f64::from((x - drag.at.0) - (y - drag.at.1));
+                    let value = (drag.value + delta * (drag.max - drag.min) * fine / 150.0).clamp(drag.min, drag.max);
+                    let changed = value != drag.value;
+                    drag.value = value;
+                    drag.at = (x, y);
+                    return (true, changed.then(|| set(drag)));
+                }
                 if let Some((gx, gy)) = self.grab {
                     self.view.pan_by((x - gx, y - gy));
                     self.grab = Some((x, y));
@@ -93,6 +118,9 @@ impl State {
                 (self.grab.is_some() || self.boxing.is_some(), None)
             }
             Event::Release => {
+                if self.control_drag.take().is_some() {
+                    return (true, None);
+                }
                 let took = self.grab.is_some() || self.boxing.is_some();
                 self.grab = None;
                 self.box_end();
@@ -106,13 +134,16 @@ impl State {
                 self.shift = down;
                 (false, None)
             }
-            Event::Key { key, at } => self.key(key, at),
-            Event::Press { hit, at } => self.press(hit, at),
+            Event::Key { key, at } => self.key(key, at, weave),
+            Event::DoublePress { hit: Hit::Node(i) } => enter(weave, self.drawn.get(i).map(|(id, _)| id.as_str())),
+            Event::DoublePress { .. } => (false, None),
+            Event::Press { hit, at } => self.press(hit, at, weave),
         }
     }
 
-    fn key(&mut self, key: Key, (x, y): (f32, f32)) -> (bool, Option<Gesture>) {
+    fn key(&mut self, key: Key, (x, y): (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         match key {
+            Key::Enter => enter(weave, self.focus.as_deref()),
             Key::Tab if !self.order.is_empty() => {
                 let len = self.order.len();
                 let at = self.focus.as_ref().and_then(|f| self.order.iter().position(|&i| self.drawn.get(i).is_some_and(|(id, _)| id == f)));
@@ -136,7 +167,7 @@ impl State {
                 self.fit();
                 (true, None)
             }
-            Key::Group if !self.selected.is_empty() && self.over(x, y) => self.press(Hit::Group, (x, y)),
+            Key::Group if !self.selected.is_empty() && self.over(x, y) => self.press(Hit::Group, (x, y), None),
             _ => (false, None),
         }
     }
@@ -151,8 +182,25 @@ impl State {
         self.touched = true;
     }
 
-    fn press(&mut self, hit: Hit, at: (f32, f32)) -> (bool, Option<Gesture>) {
+    fn press(&mut self, hit: Hit, at: (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let gesture = match hit {
+            Hit::OpenEditor(i) => self.id(i).and_then(|id| {
+                weave?.spores.iter().find(|spore| spore.id == id && spore.can_open_editor == Some(true))
+                    .map(|spore| Gesture::OpenEditor(spore.address.clone()))
+            }),
+            Hit::Control(node, item, action) => self.press_control(weave, node, item, action, at),
+            Hit::HiddenPorts(i) => {
+                if let Some(id) = self.id(i) {
+                    if !self.opened_ports.remove(&id) {
+                        self.opened_ports.insert(id);
+                    }
+                }
+                None
+            }
+            Hit::Stub(i) => weave.and_then(|w| w.stubs.get(i))
+                .filter(|stub| stub.signal != protocol::spore_network::Signal::Audio)
+                .and_then(|stub| stub.far.clone()).map(Gesture::Follow),
+            Hit::Level(i) => weave.and_then(|w| w.levels.get(i)).map(|level| Gesture::Level(level.address.clone())),
             Hit::Flow(d) => {
                 self.direction = d;
                 None
@@ -196,6 +244,53 @@ impl State {
         };
         (true, gesture)
     }
+
+    fn press_control(&mut self, weave: Option<&Weave>, node: usize, item: usize, action: Control, at: (f32, f32)) -> Option<Gesture> {
+        let w = weave?;
+        let id = &self.drawn.get(node)?.0;
+        let spore = w.spores.iter().find(|spore| &spore.id == id)?;
+        let item = spore.interface.as_ref()?.items.get(item)?;
+        if item.signal == Signal::Audio || !spore.faces.as_ref().and_then(|face| face.spore.as_ref()).map_or_else(
+            || crate::weave::default_control(item) == Some(action),
+            |face| face.iter().any(|row| row.item == item.id && row.control == Some(action)),
+        ) {
+            return None;
+        }
+        if action == Control::Button {
+            return Some(Gesture::Fire { spore: id.clone(), item: item.id.clone() });
+        }
+        let index = crate::weave::visible_ports(w, spore, self.opened_ports.contains(id))
+            .filter(|p| p.dir == item.dir).position(|p| p.id == item.id);
+        let value = self.graph.nodes.get(node).zip(index).and_then(|(node, i)| {
+            let pins = match item.dir { Direction::In => &node.ins, Direction::Out => &node.outs };
+            pins.get(i)?.value.as_deref()?.parse::<f64>().ok()
+        }).or(item.value).or(item.default).unwrap_or(0.0);
+        if action == Control::Toggle {
+            let (min, max) = (item.min.unwrap_or(0.0), item.max.unwrap_or(1.0));
+            if min > max { return None; }
+            let next = if value >= min * 0.5 + max * 0.5 { min } else { max };
+            return (next != value).then(|| Gesture::Set { spore: id.clone(), item: item.id.clone(), value: next });
+        }
+        if matches!(action, Control::Knob | Control::Scrub) {
+            let min = item.min.unwrap_or(0.0);
+            let max = item.max.unwrap_or(1.0);
+            if min <= max {
+                self.control_drag = Some(ControlDrag { spore: id.clone(), item: item.id.clone(), at, value: value.clamp(min, max), min, max });
+            }
+        }
+        None
+    }
+}
+
+fn set(drag: &ControlDrag) -> Gesture {
+    Gesture::Set { spore: drag.spore.clone(), item: drag.item.clone(), value: drag.value }
+}
+
+fn enter(weave: Option<&Weave>, id: Option<&str>) -> (bool, Option<Gesture>) {
+    let target = weave.zip(id)
+        .and_then(|(w, id)| w.spores.iter().find(|s| s.id == id))
+        .and_then(|spore| spore.enter.clone());
+    (target.is_some(), target.map(Gesture::Enter))
 }
 
 #[cfg(test)]
@@ -210,6 +305,53 @@ mod tests {
             drawn: vec![("a".into(), r(10.0)), ("b".into(), r(80.0)), ("c".into(), r(150.0))],
             order: vec![0, 1, 2],
             ..State::default()
+        }
+    }
+
+    #[test]
+    fn knob_drags_stay_in_range_and_a_button_fires() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let source = file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap();
+        let mut w: Weave = serde_json::from_value(source.clone()).unwrap();
+        let spore = &mut w.spores[0];
+        spore.faces.as_mut().unwrap().spore.as_mut().unwrap()[0].control = Some(Control::Button);
+        spore.interface.as_mut().unwrap().items[1].max = Some(1.0);
+        spore.interface.as_mut().unwrap().items[1].default = Some(0.5);
+        let id = spore.id.clone();
+        let mut s = State { drawn: vec![(id.clone(), Rect::default())], ..State::default() };
+        let at = (0.0, 0.0);
+        let knob = Hit::Control(0, 1, Control::Knob);
+        s.handle_weave(Event::Press { hit: knob, at }, Some(&w));
+        let expect = |value| Some(Gesture::Set { spore: id.clone(), item: "brightness".into(), value });
+        assert_eq!(s.handle_weave(Event::Drag { at: (300.0, 0.0) }, Some(&w)).1, expect(1.0));
+        assert_eq!(s.handle_weave(Event::Drag { at: (-300.0, 0.0) }, Some(&w)).1, expect(0.0));
+        assert_eq!(s.handle_weave(Event::Release, Some(&w)).1, None);
+        s.handle_weave(Event::Press { hit: knob, at }, Some(&w));
+        assert_eq!(s.handle_weave(Event::Drag { at }, Some(&w)).1, None);
+        assert_eq!(s.handle_weave(Event::Release, Some(&w)).1, None);
+        assert!(s.control_drag.is_none());
+        let fire = Hit::Control(0, 0, Control::Button);
+        assert_eq!(s.handle_weave(Event::Press { hit: fire, at }, Some(&w)).1,
+                   Some(Gesture::Fire { spore: id, item: "notes".into() }));
+    }
+
+    #[test]
+    fn editor_press_and_enter_follow_independent_card_actions() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let mut w: Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        w.spores[1].can_open_editor = None;
+        let mut s = State::default();
+        let r = Rect { x: 0.0, y: 0.0, w: 10.0, h: 10.0 };
+        s.drawn = w.spores.iter().map(|spore| (spore.id.clone(), r)).collect();
+        let at = (5.0, 5.0);
+        for (i, spore) in w.spores.iter().enumerate() {
+            let editor = s.handle_weave(Event::Press { hit: Hit::OpenEditor(i), at }, Some(&w)).1;
+            assert_eq!(editor, (i == 0).then(|| Gesture::OpenEditor(spore.address.clone())));
+            let hit = Hit::Node(i);
+            let expected = spore.enter.clone().map(Gesture::Enter);
+            assert!(matches!(s.handle_weave(Event::Press { hit, at }, Some(&w)).1, Some(Gesture::TakeSpore { .. })));
+            assert_eq!(s.handle_weave(Event::DoublePress { hit }, Some(&w)).1, expected);
+            assert_eq!(s.handle_weave(Event::Key { key: Key::Enter, at }, Some(&w)).1, expected);
         }
     }
 

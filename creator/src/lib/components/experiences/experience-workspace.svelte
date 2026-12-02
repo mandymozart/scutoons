@@ -8,7 +8,9 @@
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
 	import { experienceFacts, experienceHref, experienceKey, experienceOutline, pluginRows, titleIn } from '$lib/editor/experiences.ts';
 	import { entityOf, entitySlot, experienceFiles, nodeDocPath, targetDocPath, targetPlace, targetsSharing, type NodeRef, type PartAction, type XrFile } from '$lib/editor/xr-nodes.ts';
-	import { projectXr } from '@scutoons/xr-engine/network';
+	import { editXrInspectorFace, editXrWire, projectXr, xrInspectorSpore } from '@scutoons/xr-engine/network';
+	import type { Spores } from '@scutoons/api';
+	import { saveXrSporeEdit } from '$lib/spores/xr-edits.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import {
 		xrAddNode,
@@ -81,6 +83,12 @@
 	});
 
 	const content = $derived(doc && !doc.loading ? (doc.data[NEUTRAL_LOCALE] ?? null) : null);
+	function onface(face: Spores.Faces | null) {
+		if (!doc || !content || !id || !scene || !selected?.path) return;
+		const result = editXrInspectorFace({ ...($state.snapshot(content) as object), id }, scene, selected.target, selected.path, face);
+		if (result.ok) saveXrSporeEdit(doc, result);
+		else problems = [result.reason];
+	}
 	const unknown = $derived(!!doc && !doc.loading && !doc.error && doc.source[NEUTRAL_LOCALE] === 'missing');
 
 	/** a new poster: its title asked, its first draft saved, then it opens */
@@ -100,6 +108,9 @@
 	const facts = $derived(content && id ? experienceFacts(content, id) : null);
 	const scenes = $derived(experienceOutline((content as { configuration?: unknown } | null)?.configuration).scenes);
 	const scene = $derived(scenes.find((s) => s.id === picked)?.id ?? scenes[0]?.id ?? '');
+	const faceSpore = $derived(content && id && scene && selected?.path
+		? xrInspectorSpore({ ...($state.snapshot(content) as object), id }, scene, selected.target, selected.path)
+		: null);
 	const configuration = $derived((content as { configuration?: unknown } | null)?.configuration);
 	const plugins = $derived(pluginRows((content as { plugins?: unknown } | null)?.plugins));
 	const base = $derived(doc?.base[NEUTRAL_LOCALE] ?? null);
@@ -264,16 +275,38 @@
 		}
 	}
 
-	// the Spores tab (#763): the experience's logic as a weave from its top level (its scenes, groups, plugins and what
-	// joins them – OSCT's projection), offered while the experience is open; read only
-	// until the scope's ops exist. A scene's own level is entered from there (its weave is empty without rules of its own).
+	// The Spores tab follows the current context within this experience.
 	const sporesAddress = $derived(id ? `experience:${id}` : '');
+	let sporeLocation = $state<{ root: string; target: string }>();
 	$effect(() => {
 		const address = sporesAddress;
 		if (!address) return;
+		const weave = () => content && id ? projectXr(
+			{ ...($state.snapshot(content) as object), id },
+			sporeLocation?.root === address ? sporeLocation.target : address
+		) : null;
+		const navigate = (target: string) => {
+			const current = weave();
+			if (current?.levels.some((level) => level.address === target) ||
+				current?.spores.some((spore) => spore.enter === target)) {
+				sporeLocation = { root: address, target };
+			}
+		};
 		sporeScope.set({
-			address,
-			weave: () => (content && id ? projectXr({ ...($state.snapshot(content) as object), id }, address) : null)
+			address, weave, enter: navigate, level: navigate,
+			apply: (edit) => {
+				if (!doc || !content || edit.kind === 'set' || edit.kind === 'fire' || edit.kind === 'group') return;
+				const current = weave();
+				if (!current) return;
+				const result = editXrWire({ ...($state.snapshot(content) as object), id }, current.context, edit);
+				if (!result.ok) {
+					problems = [result.reason];
+					return;
+				}
+				saveXrSporeEdit(doc, result);
+				problems = [];
+				for (const target of result.targets) showEdits(target);
+			}
 		});
 		return () => sporeScope.drop(address);
 	});
@@ -290,7 +323,7 @@
 {/snippet}
 
 {#snippet inspector()}
-	<ExperienceInspector {configuration} {selected} {onedit} />
+	<ExperienceInspector {configuration} {selected} {onedit} {faceSpore} {onface} />
 {/snippet}
 
 {#snippet meta()}

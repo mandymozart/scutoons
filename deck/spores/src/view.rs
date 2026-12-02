@@ -2,10 +2,12 @@
 //! the canvas in two phases – `lay` (the layout, the framing, what the pointer is on, where spores, ports and threads
 //! are) and `paint` (frames, reveals, threads, cards, notes, values, the box), which returns what can be pressed. A host
 //! draws its own overlays (a wire in the hand, a drop) between `paint` and clearing the clip.
+use crate::card::FaceRow;
 use crate::focus;
 use crate::paint::{self, Cam, Frame};
 use crate::pick;
 use crate::state::{At, Frames};
+use crate::weave::{self, BorderRow};
 use crate::{Hit, State};
 use deck_kit::base::canvas::to_line;
 use deck_kit::base::draw::DrawList;
@@ -15,21 +17,43 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::colour;
 use deck_kit::editor::controls::{self, Rect};
-use protocol::spore_network::Canvas;
+use protocol::spore_network::{Canvas, Direction as Side, Level, Weave};
 
 /// The head in `a` (its height is the row's): the direction, Fit, Group (with a selection) and Note, the zoom and the
 /// signals the graph shows. What can be pressed.
-pub fn head(d: &mut DrawList, t: &Tokens, s: &State, g: &Graph, a: Rect) -> Vec<(Rect, Hit)> {
+pub fn head(d: &mut DrawList, t: &Tokens, s: &State, (g, levels): (&Graph, &[Level]), a: Rect, pointer: (f32, f32)) -> Vec<(Rect, Hit)> {
     let (pad, small) = (t.size.pad, t.size.small);
     let head = t.size.row;
     let mut hits = Vec::new();
+    let before = d.current_clip();
+    d.clip(Some(a));
+    let y = a.y + 2.0;
+    let h = head - 8.0;
+    let mut x = a.x;
+    for (i, level) in levels.iter().enumerate() {
+        if i > 0 {
+            x += d.sans(x, y + (h - small * 1.25) * 0.5, small, "›", t.color.muted);
+        }
+        let r = Rect { x, y, w: d.sans_width(small, &level.label) + 2.0 * pad, h };
+        let active = i + 1 == levels.len();
+        let state = if r.has(pointer.0, pointer.1) { "hover" } else if active { "on" } else { "rest" };
+        controls::tab_frame(d, t, r, h * 0.5, state);
+        d.sans(x + pad, y + (h - small * 1.25) * 0.5, small, &level.label, if active { t.color.text } else { t.color.muted });
+        if r.x < a.x + a.w {
+            hits.push((Rect { w: r.w.min(a.x + a.w - r.x), ..r }, Hit::Level(i)));
+        }
+        x += r.w;
+    }
+    if !levels.is_empty() {
+        x += pad;
+    }
     let dir = s.direction;
     let names = [Direction::Lr.word(), Direction::Tb.word()];
-    let pills = controls::segments(d, t, (a.x, a.y + 2.0, head - 8.0), &names, if dir == Direction::Lr { 0 } else { 1 }, (f32::MIN, f32::MIN));
+    let pills = controls::segments(d, t, (x, y, h), &names, if dir == Direction::Lr { 0 } else { 1 }, (f32::MIN, f32::MIN));
     for (r, dir) in pills.iter().zip([Direction::Lr, Direction::Tb]) {
         hits.push((*r, Hit::Flow(dir)));
     }
-    let mut x = pills.last().map_or(a.x, |r| r.x + r.w) + pad;
+    let mut x = pills.last().map_or(x, |r| r.x + r.w) + pad;
     let mut buttons: Vec<(&str, Hit)> = vec![("Fit", Hit::Fit)];
     if !s.selected.is_empty() {
         buttons.push(("Group", Hit::Group));
@@ -55,6 +79,7 @@ pub fn head(d: &mut DrawList, t: &Tokens, s: &State, g: &Graph, a: Rect) -> Vec<
         x += 2.0 * r + pad * 0.5;
         x += d.text(x, a.y + (head - small * 1.25) * 0.5 - 2.0, small, sig.word(), t.color.muted) + pad * 1.5;
     }
+    d.clip(before);
     hits
 }
 
@@ -76,24 +101,113 @@ pub fn pins(g: &Graph, placed: &[Placed], cam: &Cam, canvas: Rect, reach: f32) -
 
 /// what `lay` worked out for `paint` (and a host's overlays): the canvas on screen, where the spores are, the camera, the
 /// open groups' frames, the threads on screen
-pub struct Laid {
+pub struct Border {
+    pub side: Side,
+    pub rect: Rect,
+    pub rows: Vec<BorderRow>,
+    pub row_height: f32,
+    pub head_height: f32,
+}
+
+fn borders(w: Option<&Weave>, bounds: Rect, metrics: &Metrics) -> Vec<Border> {
+    let Some(w) = w else { return Vec::new() };
+    let (inlets, outlets): (Vec<_>, Vec<_>) = weave::border_rows(w).into_iter().partition(|row| row.side == Side::In);
+    let row_height = metrics.line * 1.5;
+    [(Side::In, inlets), (Side::Out, outlets)].into_iter().filter_map(|(side, rows)| {
+        if rows.is_empty() {
+            return None;
+        }
+        let w = metrics.width;
+        let h = metrics.head + row_height * rows.len() as f32;
+        let x = match side {
+            Side::In => bounds.x - metrics.gap - w,
+            Side::Out => bounds.x + bounds.w + metrics.gap,
+        };
+        let y = bounds.y + (bounds.h - h) * 0.5;
+        Some(Border { side, rect: Rect { x, y, w, h }, rows, row_height, head_height: metrics.head })
+    }).collect()
+}
+
+pub fn border_pin(border: &Border, i: usize) -> (f32, f32) {
+    let r = border.rect;
+    let x = if border.side == Side::In { r.x + r.w } else { r.x };
+    (x, r.y + border.head_height + (i as f32 + 0.5) * border.row_height)
+}
+
+pub struct Laid<'a> {
     pub canvas: Rect,
     pub placed: Vec<Placed>,
     pub cam: Cam,
     pub frames: Vec<Frame>,
     pub wires: Vec<(usize, Wire)>,
+    pub borders: Vec<Border>,
+    pub hidden_counts: Vec<usize>,
+    pub faces: Vec<Vec<FaceRow<'a>>>,
+    pub problems: Vec<Vec<&'a protocol::spore_network::Problem>>,
 }
 
 /// The canvas in `canvas` laid out: the graph's layout in the view's direction, framed while it was not zoomed or panned
 /// by hand, the reveals following what the pointer (`cursor`) is on, and the state's record of what is where.
-pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc): (&Graph, &Frames, &Canvas), cursor: (f32, f32), canvas: Rect) -> Laid {
+pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Frames, &Canvas, Option<&'a Weave>), cursor: (f32, f32), canvas: Rect) -> Laid<'a> {
     let unit = t.size.rem(1.0);
     let dir = s.direction;
     let metrics = Metrics { preview: if s.motion.previews { 5.0 * unit } else { 0.0 }, ..Metrics::of(unit) };
-    let placed = graph::layout(g, dir, &metrics);
+    let hidden_counts: Vec<_> = g.nodes.iter().map(|node| {
+        weave.and_then(|w| w.spores.iter().find(|s| s.id == node.id).map(|s| weave::hidden_count(w, s))).unwrap_or(0)
+    }).collect();
+    let faces: Vec<Vec<_>> = g.nodes.iter().map(|node| {
+        let Some((w, spore)) = weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id).map(|spore| (w, spore))) else { return Vec::new() };
+        let Some(interface) = spore.interface.as_ref() else { return Vec::new() };
+        let pin = |item: &protocol::spore_network::InterfaceItem| {
+            weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id))
+                .filter(|port| port.dir == item.dir).position(|port| port.id == item.id).map(|i| (item.dir, i))
+        };
+        if let Some(rows) = spore.faces.as_ref().and_then(|face| face.spore.as_ref()) {
+            return rows.iter().filter_map(|entry| {
+                let (item_index, item) = interface.items.iter().enumerate().find(|(_, item)| item.id == entry.item)?;
+                Some(FaceRow { item, item_index, control: entry.control, pin: if entry.port { pin(item) } else { None } })
+            }).collect();
+        }
+        interface.items.iter().enumerate().filter_map(|(item_index, item)| {
+            let pin = pin(item)?;
+            Some(FaceRow { item, item_index, control: weave::default_control(item), pin: Some(pin) })
+        }).collect()
+    }).collect();
+    let problems: Vec<Vec<_>> = g.nodes.iter().map(|node| {
+        weave.into_iter().flat_map(|w| &w.problems).filter(|problem| problem.at == node.id).collect()
+    }).collect();
+    let footers: Vec<_> = g.nodes.iter().zip(&faces).zip(&hidden_counts).map(|((node, face), count)| {
+        let footer = if *count > 0 { 2.0 * unit } else { 0.0 };
+        let card_rows = face.len();
+        let unmatched = |dir, count| (0..count).filter(|&i| !face.iter().any(|r| r.pin == Some((dir, i)))).count();
+        let additional = if dir == Direction::Lr {
+            let unlisted = unmatched(Side::In, node.ins.len()).max(unmatched(Side::Out, node.outs.len()));
+            (card_rows + unlisted).saturating_sub(node.ins.len().max(node.outs.len()))
+        } else { card_rows };
+        footer + (additional as f32 * metrics.line / unit).ceil() * unit
+    }).zip(&problems).map(|(footer, problems)| footer + problems.len() as f32 * 2.0 * unit).collect();
+    let mut placed = graph::layout_with_extra(g, dir, &metrics, &footers);
+    if dir == Direction::Lr {
+        for ((p, face), node) in placed.iter_mut().zip(&faces).zip(&g.nodes) {
+            if node.collapsed || face.is_empty() { continue; }
+            for (side, pins) in [(Side::In, &mut p.ins), (Side::Out, &mut p.outs)] {
+                let mut extra = face.len();
+                for (i, pin) in pins.iter_mut().enumerate() {
+                    let row = face.iter().position(|r| r.pin == Some((side, i))).unwrap_or_else(|| {
+                        let row = extra;
+                        extra += 1;
+                        row
+                    });
+                    pin.1 = p.rect.y + metrics.head + (row as f32 + 0.7) * metrics.line;
+                }
+            }
+        }
+    }
     s.shown = true;
     s.canvas = canvas;
-    s.bounds = graph::bounds(&placed);
+    let bounds = graph::bounds(&placed);
+    let borders = borders(weave, bounds, &metrics);
+    s.bounds = graph::bounds_of(std::iter::once(bounds).chain(borders.iter().map(|border| border.rect)));
     s.drawn = g.nodes.iter().zip(&placed).map(|(x, p)| (x.id.clone(), p.rect)).collect();
     s.order = graph::order(&placed, dir);
     s.tones = g.nodes.iter().map(focus::tone).collect();
@@ -135,12 +249,14 @@ pub fn lay(t: &Tokens, s: &mut State, (g, frames, doc): (&Graph, &Frames, &Canva
     s.blob = Some(s.blob.map_or(world, |b| (b.0 + (world.0 - b.0) * 0.12, b.1 + (world.1 - b.1) * 0.12)));
     let (on, now) = (s.motion.reveal, s.secs);
     paint::follow(&mut s.reveals, hover.filter(|_| on), now);
-    Laid { canvas, placed, cam, frames, wires }
+    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems }
 }
 
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
 /// drawn) and those it marks (lit), the text of a note being typed
 pub struct Lent<'a> {
+    pub weave: Option<&'a Weave>,
+    pub german: bool,
     pub flow: Option<f32>,
     pub lifted: Option<usize>,
     pub marked: &'a [usize],
@@ -150,8 +266,8 @@ pub struct Lent<'a> {
 /// The canvas painted as `lay` left it: the line under the head, the groups' grounds, the reveals, the threads, the
 /// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
 /// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
-pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
-    let Laid { canvas, placed, cam, frames, wires } = laid;
+pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid<'_>, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
+    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems } = laid;
     let canvas = *canvas;
     let mut hits = vec![(canvas, Hit::Canvas)];
     d.rect(canvas.x, canvas.y, canvas.w, 1.0, t.color.line);
@@ -169,14 +285,63 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let lit = s.hover.as_deref() == Some(&format!("wire:{i}")) || pinned(*i) || lent.marked.contains(i);
         paint::wire(d, t, (l, w), (cam, s.motion.activity, lent.flow), lit);
     }
+    for border in borders {
+        let inlet = border.side == Side::In;
+        for (i, row) in border.rows.iter().enumerate() {
+            let local = (|| {
+                let w = lent.weave?;
+                let local = row.local.as_ref()?;
+                let spore = w.spores.iter().find(|s| s.id == local.spore)?;
+                let node = g.node(&local.spore)?;
+                let ports = weave::visible_ports(w, spore, s.opened_ports.contains(&spore.id));
+                let index = ports.filter(|p| p.dir == row.side).position(|p| p.id == local.port)?;
+                let spots = if inlet { &placed[node].ins } else { &placed[node].outs };
+                spots.get(index).map(|p| cam.s(*p))
+            })();
+            if let Some(local) = local {
+                let pin = cam.s(border_pin(border, i));
+                let (from, to) = if inlet { (pin, local) } else { (local, pin) };
+                let wire = Wire::hang(from, to, cam.unit * cam.view.zoom);
+                let link = graph::Link::new((0, 0), (0, 0), row.signal);
+                paint::wire(d, t, (&link, &wire), (cam, false, None), false);
+            }
+        }
+    }
     let groups = doc.groups.as_deref().unwrap_or_default();
     for (i, (node, p)) in g.nodes.iter().zip(placed).enumerate() {
         let tint = node.id.strip_prefix(graph::PILL).and_then(|id| groups.iter().find(|grp| grp.id == id)).and_then(|grp| grp.colour.as_deref().and_then(colour::rgb));
-        let r = crate::card::card(d, t, (node, p, tint), cam, &*s);
+        let spore = lent.weave.and_then(|w| w.spores.iter().find(|spore| spore.id == node.id));
+        let enterable = spore.is_some_and(|spore| spore.enter.is_some());
+        let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
+        let has_footer = hidden_counts[i] > 0 && !node.collapsed;
+        let card = crate::card::Card { node, placed: p, tint, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
+        let r = crate::card::card(d, t, card, cam, &*s);
+        if !node.collapsed {
+            let z = cam.view.zoom;
+            let pad = t.size.pad * z;
+            let row = t.size.rem(2.0) * z;
+            let bottom = r.body.y + r.body.h - if has_footer { row } else { 0.0 };
+            let top = bottom - problems[i].len() as f32 * row;
+            for (line, problem) in problems[i].iter().enumerate() {
+                let rect = Rect { x: r.body.x + pad, y: top + line as f32 * row, w: (r.body.w - 2.0 * pad).max(0.0), h: row };
+                controls::status_chip(d, t, rect, z, &problem.text, problem.severity == protocol::spore_network::Severity::Error);
+            }
+        }
         hits.push((r.body, Hit::Node(i)));
+        if let Some(editor) = r.editor {
+            hits.push((editor, Hit::OpenEditor(i)));
+        }
+        if has_footer {
+            let chip = crate::card::hidden_ports(d, t, r.body, cam.view.zoom, hidden_counts[i], s.opened_ports.contains(&node.id), cursor);
+            hits.push((chip, Hit::HiddenPorts(i)));
+        }
+        hits.extend(r.controls.into_iter().map(|(rect, item, action)| (rect, Hit::Control(i, item, action))));
         if let Some(f) = r.fold {
             hits.push((f, Hit::Fold(i)));
         }
+    }
+    for border in borders {
+        hits.extend(crate::card::border(d, t, border, cam, lent.german));
     }
     for ((i, out, k), r) in &s.pins {
         hits.push((*r, Hit::Pin(*i, *out, *k)));
@@ -205,4 +370,171 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     }
     s.pin_tags = tags;
     hits
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::{Event, Gesture};
+    use deck_kit::base::tokens::{BASE, Theme};
+
+    #[test]
+    fn cathedral_face_lays_three_rows_and_leaves_unfaced_cards_alone() {
+        use protocol::spore_network::Control;
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let t = Tokens::new(Theme::Night, BASE);
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let doc = Canvas::default();
+        let raw = file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap();
+        let w: Weave = serde_json::from_value(raw.clone()).unwrap();
+        let drawn = weave::graph(&w);
+        let mut state = State::default();
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&w)), (-1.0, -1.0), area);
+        let face = &laid.faces[drawn.graph.node("cathedral_voice").unwrap()];
+        assert_eq!(face.len(), 3);
+        assert_eq!(face.iter().filter(|r| r.control == Some(Control::Knob)).count(), 1);
+        assert!(face.iter().all(|r| r.pin.is_some()));
+
+        let mut story: Weave = serde_json::from_value(file["weaves"][0].clone()).unwrap();
+        story.problems.clear();
+        let plain = weave::graph(&story);
+        let laid = lay(&t, &mut state, (&plain.graph, &plain.frames, &doc, Some(&story)), (-1.0, -1.0), area);
+        assert!(laid.faces.iter().all(Vec::is_empty));
+        assert_eq!(laid.placed, graph::layout(&plain.graph, state.direction, &Metrics::of(t.size.rem(1.0))));
+    }
+
+    #[test]
+    fn the_widget_paints_a_story_problem_on_its_spore() {
+        use protocol::spore_network::{Problem, Severity};
+        let vectors: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let mut w: Weave = serde_json::from_value(vectors["weaves"][0].clone()).unwrap();
+        w.problems.push(Problem { at: w.spores[0].id.clone(), severity: Severity::Warning, text: "Unreachable".into() });
+        let drawn = weave::graph(&w);
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut state = State::default();
+        let doc = Canvas::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let pointer = (-1.0, -1.0);
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&w)), pointer, area);
+        let first = drawn.graph.node(&w.spores[0].id).unwrap();
+        let metrics = Metrics::of(t.size.rem(1.0));
+        let base = graph::layout(&drawn.graph, state.direction, &metrics);
+        let rows = w.problems.iter().filter(|problem| problem.at == w.spores[0].id).count();
+        assert_eq!(laid.placed[first].rect.h, base[first].rect.h + rows as f32 * 2.0 * t.size.rem(1.0));
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, pointer);
+        assert!(d.texts().contains(&"Unreachable"));
+    }
+
+    #[test]
+    fn the_hidden_port_chip_opens_unused_ports_and_wired_ports_stay_visible() {
+        use protocol::spore_network::Signal;
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let mut w: Weave = serde_json::from_value(file["weaves"][1].clone()).unwrap();
+        let spore = w.spores.iter_mut().find(|s| s.id == "voice_osc").unwrap();
+        spore.ports[0].hidden = Some(true);
+        let hidden = spore.ports[1].clone();
+        spore.ports.push(protocol::spore_network::Port { id: "fine".into(), ..hidden.clone() });
+        spore.ports.push(protocol::spore_network::Port { id: "gain".into(), signal: Signal::Control, hidden: None, ..hidden });
+        let drawn = weave::graph(&w);
+        let index = drawn.graph.node("voice_osc").unwrap();
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut state = State::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let doc = w.canvas.as_ref().unwrap();
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, doc, Some(&w)), (-1.0, -1.0), area);
+        assert_eq!(laid.placed[index].ins.len() + laid.placed[index].outs.len(), 3);
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, doc), lent, (-1.0, -1.0));
+        let (r, hit) = hits.into_iter().find(|(_, hit)| *hit == Hit::HiddenPorts(index)).unwrap();
+        state.handle_weave(Event::Press { hit, at: (r.x, r.y) }, Some(&w));
+        let shown = weave::graph_with_hidden(&w, &state.opened_ports);
+        let laid = lay(&t, &mut state, (&shown.graph, &shown.frames, doc, Some(&w)), (-1.0, -1.0), area);
+        assert_eq!(laid.placed[index].ins.len() + laid.placed[index].outs.len(), 5);
+    }
+
+    #[test]
+    fn stub_cards_are_centred_outside_the_spores() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let mut w: Weave = serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == "xr").unwrap().clone()).unwrap();
+        for stub in &mut w.stubs {
+            stub.side = Side::In;
+            let t = w.threads.iter_mut().find(|t| t.id == stub.thread).unwrap();
+            std::mem::swap(&mut t.from, &mut t.to);
+        }
+        let source: Weave = serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap().clone()).unwrap();
+        w.spores.extend(source.spores);
+        w.threads.push(source.threads[0].clone());
+        w.stubs.push(source.stubs[0].clone());
+        let drawn = weave::graph(&w);
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut state = State::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &Canvas::default(), Some(&w)), (-1.0, -1.0), area);
+        assert_eq!(laid.borders.iter().map(|b| b.rows.len()).collect::<Vec<_>>(), [2, 1]);
+        let [left, right] = laid.borders.as_slice() else { panic!("expected two border cards") };
+        for p in &laid.placed {
+            assert!(left.rect.x + left.rect.w < p.rect.x);
+            assert!(right.rect.x > p.rect.x + p.rect.w);
+        }
+        assert_eq!(left.rect.y + left.rect.h * 0.5, right.rect.y + right.rect.h * 0.5);
+        assert!(matches!(&right.rows[0].target, weave::StubTarget::Audio(Some(bus)) if bus.channels == Some(2)));
+        let mut d = DrawList::new(0.6);
+        let lent = Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+        let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &Canvas::default()), lent, (-1.0, -1.0));
+        let rows: Vec<_> = hits.into_iter().filter(|(_, h)| matches!(h, Hit::Stub(_))).collect();
+        assert_eq!(rows.len(), 3);
+        let (r, hit) = rows[0];
+        assert_eq!(state.handle_weave(Event::Press { hit, at: (r.x, r.y) }, Some(&w)).1,
+                   Some(Gesture::Follow(w.stubs[0].far.clone().unwrap())));
+    }
+
+    #[test]
+    fn breadcrumbs_are_ordered_and_open_the_pressed_level() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        let story = file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == "story").unwrap();
+        let mut w: Weave = serde_json::from_value(story.clone()).unwrap();
+        w.levels.truncate(3);
+        assert_eq!(w.levels.len(), 3);
+        let g = crate::weave::graph(&w).graph;
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut d = DrawList::new(0.6);
+        let mut state = State::default();
+        let area = Rect { x: 0.0, y: 0.0, w: 1000.0, h: t.size.row };
+        let levels: Vec<_> = head(&mut d, &t, &state, (&g, &w.levels), area, (-1.0, -1.0))
+            .into_iter().filter(|(_, h)| matches!(h, Hit::Level(_))).collect();
+        assert_eq!(levels.iter().map(|(_, h)| *h).collect::<Vec<_>>(), [Hit::Level(0), Hit::Level(1), Hit::Level(2)]);
+        assert!(levels.windows(2).all(|pair| pair[0].0.x < pair[1].0.x));
+        let (r, hit) = levels[1];
+        assert_eq!(state.handle_weave(Event::Press { hit, at: (r.x, r.y) }, Some(&w)).1,
+                   Some(Gesture::Level(w.levels[1].address.clone())));
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn a_long_default_face_expands_without_hiding_wired_items() {
+    use protocol::spore_network::{Direction, Interface, InterfaceAccepts, InterfaceItem, Port, Signal};
+    let fixture: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+    let mut weave: Weave = serde_json::from_value(fixture["weaves"][0].clone()).unwrap();
+    let spore = &mut weave.spores[0];
+    spore.ports = (0..8).map(|i| Port {
+        id: format!("input{i}"), label: format!("Input {i}"), signal: Signal::Control, dir: Direction::In,
+        hidden: None, many: None, matter: None,
+    }).collect();
+    spore.interface = Some(Interface { items: spore.ports.iter().map(|port| InterfaceItem {
+        id: port.id.clone(), label: port.label.clone(), signal: port.signal, dir: port.dir,
+        min: Some(0.0), max: Some(1.0), default: Some(0.0), value: None, unit: None, accepts: InterfaceAccepts::One,
+    }).collect() });
+    spore.faces = None;
+    let id = spore.id.clone();
+    weave.threads[0].to = protocol::spore_network::End { spore: id.clone(), port: "input7".into() };
+    let spore = &weave.spores[0];
+    assert_eq!(weave::hidden_count(&weave, spore), 1);
+    let compact: Vec<_> = weave::visible_ports(&weave, spore, false).map(|port| port.id.as_str()).collect();
+    assert_eq!(compact, ["input0", "input1", "input2", "input3", "input4", "input5", "input7"]);
+    assert_eq!(weave::visible_ports(&weave, spore, true).count(), 8);
+    assert_eq!(spore.interface.as_ref().unwrap().items.len(), 8);
 }

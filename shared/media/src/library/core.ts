@@ -30,7 +30,7 @@ export interface LibraryCore {
 	view(query: LibraryQuery): LibraryView;
 	takes(path: string, fit: SlotFit): LibraryFitAnswer;
 	uses(key: string): LibraryUse[];
-	uploadPath(name: string, slot?: string | null): string | null;
+	uploadPath(name: string, slot?: string | null, folder?: string | null): string | null;
 	select(chosen: string[], anchor: string | null, id: string, order: string[], keys: { shift?: boolean; toggle?: boolean }): { chosen: string[]; anchor: string | null };
 	startKind(fit: SlotFit): LibraryKind | null;
 	free(): void;
@@ -45,7 +45,7 @@ export function libraryCore(mod: LibraryModule, assets: unknown): LibraryCore {
 		view: (query) => JSON.parse(shelf.view(JSON.stringify(query))),
 		takes: (path, fit) => JSON.parse(shelf.takes(path, JSON.stringify(fit))),
 		uses: (key) => JSON.parse(shelf.uses(key)),
-		uploadPath: (name, slot) => JSON.parse(shelf.upload_path(JSON.stringify({ name, slot: slot ?? null }))),
+		uploadPath: (name, slot, folder) => JSON.parse(shelf.upload_path(JSON.stringify({ name, slot, folder }))),
 		select: (chosen, anchor, id, order, keys) => JSON.parse(mod.library_select(JSON.stringify({ chosen, anchor, id, order, shift: !!keys.shift, toggle: !!keys.toggle }))),
 		startKind: (fit) => JSON.parse(mod.library_start_kind(JSON.stringify(fit))),
 		free: () => shelf.free?.()

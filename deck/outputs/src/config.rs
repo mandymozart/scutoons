@@ -65,6 +65,21 @@ pub enum Wire {
     Midi { port: MidiPort, channel: u8, kind: MidiKind },
     /// absolute channels of the universe (1-based); `fine` for 16 bit
     Dmx { ch: u16, fine: Option<u16> },
+    /// The byte still owned by this target after a partial venue override.
+    Dmx16Byte { ch: u16, byte: DmxByte },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DmxByte { Coarse, Fine }
+
+impl Wire {
+    pub(crate) fn dmx_channels(self) -> impl Iterator<Item = u16> {
+        match self {
+            Self::Dmx { ch, fine } => [Some(ch), fine],
+            Self::Dmx16Byte { ch, .. } => [Some(ch), None],
+            Self::Midi { .. } => [None, None],
+        }.into_iter().flatten()
+    }
 }
 
 /// One target of a parameter.
@@ -95,8 +110,6 @@ pub struct StrobePlan {
     /// the absolute flash channel
     pub flash: u16,
     pub level: u8,
-    /// the other channels' resting values (absolute channel, value)
-    pub rest: Vec<(u16, u8)>,
     pub rate: Rate,
     pub rate_in: Option<Input>,
     pub level_in: Option<Input>,
@@ -114,6 +127,8 @@ pub struct Plan {
     pub paths: Vec<String>,
     pub targets: Vec<Target>,
     pub strobes: Vec<StrobePlan>,
+    /// Fixed strobe channels can remain active even when another mapping owns the flash.
+    pub rest: Vec<(u16, u8)>,
     /// s
     pub lead: f64,
     /// the USB-DMX widget: None = no DMX out, Some("") = the first widget found
@@ -124,7 +139,7 @@ pub struct Plan {
 
 impl Plan {
     pub fn is_empty(&self) -> bool {
-        self.targets.is_empty() && self.strobes.is_empty()
+        self.targets.is_empty() && self.strobes.is_empty() && self.rest.is_empty()
     }
 
     pub fn uses_conductor(&self) -> bool {
@@ -237,11 +252,13 @@ fn default_duration() -> f64 {
     30.0
 }
 
-struct Placed {
+pub(crate) struct Placed {
     address: u16,
     profile: Profile,
     max_hz: Option<f64>,
 }
+
+pub(crate) type Fixtures = BTreeMap<String, Placed>;
 
 /// Reads a profile file the scene names (relative to the scene); the host's file system.
 pub type Loader<'a> = &'a dyn Fn(&str) -> Result<String, String>;
@@ -249,9 +266,16 @@ pub type Loader<'a> = &'a dyn Fn(&str) -> Result<String, String>;
 /// Parse and check the scene's `[outputs]` table. `known`: the deck's parameter paths (None = not checked); `load`:
 /// reads a profile file that is not built in. Every problem is one line of the error list.
 pub fn parse(table: &toml::Table, known: Option<&[String]>, load: Loader<'_>) -> Result<Plan, Vec<String>> {
+    parse_layer(table, known, load, None, Fixtures::new()).map(|(plan, _)| plan)
+}
+
+pub(crate) fn parse_layer(
+    table: &toml::Table, known: Option<&[String]>, load: Loader<'_>,
+    fallback_dmx: Option<&str>, mut inherited: Fixtures,
+) -> Result<(Plan, Fixtures), Vec<String>> {
     let raw: Raw = toml::Value::Table(table.clone()).try_into().map_err(|e: toml::de::Error| vec![format!("outputs: {}", e.message())])?;
     let mut errors = Vec::new();
-    let mut plan = Plan { dmx: raw.dmx.map(|d| if d == "auto" { String::new() } else { d }), midi: raw.midi, ..Plan::default() };
+    let mut plan = Plan { dmx: raw.dmx.or_else(|| fallback_dmx.map(str::to_owned)).map(|d| if d == "auto" { String::new() } else { d }), midi: raw.midi, ..Plan::default() };
     if !(0.0..=1000.0).contains(&raw.lead) {
         errors.push(format!("outputs.lead {} ms: 0…1000", raw.lead));
     }
@@ -308,6 +332,10 @@ pub fn parse(table: &toml::Table, known: Option<&[String]>, load: Loader<'_>) ->
     if !fixtures.is_empty() && plan.dmx.is_none() {
         errors.push("outputs: fixtures need a DMX out – set outputs.dmx (\"auto\" = the first USB-DMX widget found)".into());
     }
+
+    // Local declarations shadow inherited names and have their own placement checks and profile loader.
+    inherited.extend(fixtures);
+    let fixtures = inherited;
 
     let mut paths: Vec<String> = Vec::new();
     let mut source = |path: &str, at: &str, errors: &mut Vec<String>| -> usize {
@@ -386,11 +414,11 @@ pub fn parse(table: &toml::Table, known: Option<&[String]>, load: Loader<'_>) ->
         if let Some(other) = flash_channels.insert(flash, s.fixture.clone()) {
             errors.push(format!("{at}: DMX channel {flash} already flashes for '{other}'"));
         }
+        plan.rest.extend(spec.rest.iter().map(|(c, v)| (abs(c), *v)));
         plan.strobes.push(StrobePlan {
             fixture: s.fixture.clone(),
             flash,
             level: spec.level,
-            rest: spec.rest.iter().map(|(c, v)| (abs(c), *v)).collect(),
             rate: Rate { neutral, mode, max_hz },
             rate_in,
             level_in,
@@ -439,16 +467,14 @@ pub fn parse(table: &toml::Table, known: Option<&[String]>, load: Loader<'_>) ->
     // two targets writing one DMX channel fight every frame
     let mut written: BTreeMap<u16, usize> = BTreeMap::new();
     for (k, t) in plan.targets.iter().enumerate() {
-        if let Wire::Dmx { ch, fine } = t.wire {
-            for c in [Some(ch), fine].into_iter().flatten() {
-                if let Some(first) = written.insert(c, k) {
-                    errors.push(format!("outputs.map: DMX channel {c} is written by '{}' and '{}'", plan.paths[plan.targets[first].source], plan.paths[t.source]));
-                }
+        for c in t.wire.dmx_channels() {
+            if let Some(first) = written.insert(c, k) {
+                errors.push(format!("outputs.map: DMX channel {c} is written by '{}' and '{}'", plan.paths[plan.targets[first].source], plan.paths[t.source]));
             }
         }
     }
     if errors.is_empty() {
-        Ok(plan)
+        Ok((plan, fixtures))
     } else {
         Err(errors)
     }
@@ -681,7 +707,7 @@ to = [
         assert_eq!(plan.targets[6].wire, Wire::Dmx { ch: 100, fine: Some(101) });
         assert!(plan.uses_conductor());
         let s = &plan.strobes[0];
-        assert_eq!((s.flash, s.level, s.rest.clone()), (10, 255, vec![(12, 0), (11, 0)]));
+        assert_eq!((s.flash, s.level, plan.rest.clone()), (10, 255, vec![(12, 0), (11, 0)]));
         assert_eq!(strobe::DIVISIONS[s.rate.neutral].name, "1/8");
         assert_eq!(s.rate.max_hz, None, "no cap unless asked");
         assert_eq!(s.rate_in.as_ref().unwrap().shape.input, (0.0, 2.0));

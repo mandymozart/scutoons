@@ -1,0 +1,12 @@
+name = "Drop a character on an empty stage"
+about = "#953: one change creates the holder and previews the dropped character"
+
+[[step]]
+do = "drop_character"
+[step.with]
+character = "character:catpope"
+at = [1.0, 0.0, 2.0]
+[step.expect]
+holders = 1
+preview = ["character:catpope"]
+at = [1.0, 0.0, 2.0]
