@@ -1,4 +1,4 @@
-Status 2026-12-02: plan, round 1, for the owner's review – epic "Deck Editor Unification" (#1069). Nothing built, no tickets (they follow his agreement). The model is the owner's of 2026-12-01 / -02 (`agents/decisions/creator.md`, `research/EDITOR-UNIFICATION.md` "Open" 7); the stages, their order and their cuts are the agent's proposal. Pictures: `draft.html?s=U1`, `U2`, `U3`.
+Status 2026-12-02: plan agreed by the owner's answers of 2026-12-02; 44 tickets cut for all stages (#1073–#1116, sub-issues of #1069, table under "Tickets"). Nothing built. The model is the owner's of 2026-12-01 / -02 (`agents/decisions/creator.md`, `research/EDITOR-UNIFICATION.md` "Open" 7); the stages and their cuts are the agent's. Pictures: `draft.html?s=U1` … `U4`.
 
 # Deck Editor Unification – the plan
 
@@ -10,7 +10,7 @@ Status 2026-12-02: plan, round 1, for the owner's review – epic "Deck Editor U
 - **One timeline** for the whole chapter, opening inside it (scenes → shots → slices → keys); any entity of the scene tree, every Inspector field can be keyed; one curve type (Step · Linear · Bezier · Ease; Normalise, Reduce, Smooth, Retime). Time and beats on the ruler; a timing is carried down and the level nearer the storyfront wins.
 
 ## Stages
-Each stage ends in something the owner can open. A stage's tickets are cut when the stage before it has passed.
+Each stage ends in something the owner can open. The tickets of all stages were cut on 2026-12-02 (the owner: *"All stages"*); the far ones (G, H) are coarse and get cut finer when their stage is next.
 
 | Stage | What is built | Ends in | Needs first |
 |---|---|---|---|
@@ -23,6 +23,24 @@ Each stage ends in something the owner can open. A stage's tickets are cut when 
 | **F · The creator's Storyboard goes** | variants and compare, handheld on the core's take (#662), output / export moved or dropped by decision; the Svelte storyboard, its three.js view and `@scutoons/ui` Timeline removed | one editor for the story | E |
 | **G · The slice editor** | the webtoon storyfront's slices, lettering and the page on the same strip | the Svelte slice editor removed | F, the text engine #775 |
 | **H · Generation** | the one slot and the one spore canvas at every slot of the canon and of a storyfront | no generate panel beside the canvas | #929's wiring; can start after D |
+
+## Tickets (cut 2026-12-02)
+Sized from the agents tool's measured list cost per closed scutoons ticket (the owner: *"use the estaimate updates from agents api … to make precise ticket cuts"*; `GET /api/usage?project=scutoons`, 2026-12-02): S median $4.77 (q1–q3 $2.75–7.99, n 65), M $11.47 ($7.99–16.46, n 94), L $16.49 ($12.27–23.33, n 40). L costs little more than M at the median and the outliers ($230, $237) are tickets that ran over several sessions – so the cut is to M: 34 M, 5 S, 5 L. The L ones are the wasm host in the creator and the far stages G and H.
+
+| Stage | Tickets | |
+|---|---|---|
+| A · the curve | #1073–#1075 | type, tools, the DOP on it |
+| B · the timeline widget | #1076–#1080 | lanes and clips, key row, ruler, curve editor, Media tab |
+| C · the one model | #1081–#1088 | on paper first (#1081), types, scene format, keys, migration, the readers; #1087 is the owner's production step, #1088 a `decide` |
+| C2 · the sequence core | #1089–#1093 | the crate, the containers, conductor and fetch, wasm in the reader |
+| D · Story, canon side | #1094–#1100 | workspace and tree, go inside / outside, stage, Inspector, timeline, animatic, in the creator |
+| E · Story, storyfront side | #1101–#1106 | #1101 and #1102 are the screens not drawn yet; then the switch, keys over the canon's, the review, the show's row |
+| F · the creator's Storyboard goes | #1107–#1110 | variants and compare, handheld, the Script step, the removal |
+| G · the slice editor | #1111–#1113 | sized L, to be cut finer when F has passed and #775 has landed |
+| H · generation | #1114–#1115 | #1114 sized L, to be cut finer when #929 has landed |
+| housekeeping | #1116 | `decide`: the #1016 / #626 tickets that need new text |
+
+Order to run: A and C side by side (C starts with #1081 on paper), then B, C2, D; each ticket's **Needs first** line names what it waits for.
 
 ## What happens to work that is open
 - **Lap 3, Stage G (#1052–#1057):** stays stopped (owner 2026-12-01). Its ideas live on in D: the strip, the states as the canon's steps. Proposal: close the six with a pointer to this plan.
