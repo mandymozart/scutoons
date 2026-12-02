@@ -150,12 +150,12 @@ const uTL = (y, name, sub, clips) => `<div class="abs" style="left:30px;top:${y}
 const uFold = (x, y, w, h, text) => `<div class="abs muted" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;box-sizing:border-box;border:1px dashed var(--tool-line);border-radius:.4rem;display:flex;align-items:center;justify-content:center;font-size:var(--editor-label)">${text}</div>`;
 const uKeyRow = (y, ts) => `<span class="abs" style="left:${MX + 40 * TK}px;top:${y}px;width:${T25 * TK - 3}px;height:1px;background:var(--tool-line)"></span>` + ts.map(t => `<span class="abs" style="left:${MX + t * TK - 4}px;top:${y - 4}px;width:8px;height:8px;transform:rotate(45deg);border:1.5px solid var(--tool-text);background:var(--tool-ground)"></span>`).join('');
 const uLevel = (y, name, items) => `<div class="abs" style="left:30px;top:${y}px;width:330px;height:22px;display:flex;align-items:center;gap:.3rem;font-size:var(--editor-label)"><span class="label" style="width:4.6rem">${name}</span>${items.map(([t, on]) => `<span style="padding:.05rem .5rem;border-radius:1rem;border:1px solid ${on ? 'var(--tool-text)' : 'var(--tool-line)'};${on ? '' : 'color:var(--tool-muted);'}white-space:nowrap">${t}</span>`).join('')}</div>`;
-add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays on the timeline', 'the code today: Chapter.groups → slices (a slice points at its shot) · the storyboard\'s scenes (a place, a light) → groups → shots · a show\'s rows fire a scene and pick a camera shot · your words: "scenes are a child of our new stories, but also will be children of shows" · "a shot can consists of multiple slices" · on the card of the first drawing, 2026-12-02: "It is a scene" · on the second: "No, two things" · "the story scene is a container, that holds the various variations of that story moment for each manifestation"',
+add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays on the timeline', 'the code today: Chapter.groups → slices (a slice points at its shot) · the storyboard\'s scenes (a place, a light) → groups → shots · a show\'s rows fire a scene and pick a camera shot · your words: "scenes are a child of our new stories, but also will be children of shows" · "a shot can consists of multiple slices" · on the card of the first drawing, 2026-12-02: "It is a scene" · on the second: "No, two things" · "the story scene is a container, that holds the various variations of that story moment for each manifestation" · "made is the stage depending on the consumption outlets"',
   ['the story\'s root is the chapter: it holds scenes in reading order; above it toon › seasons › chapters, each level holding the next (today two documents: the chapter and its storyboard)',
    'your words 2026-12-02: a story\'s section is a scene, and the story scene is a container – it holds the variations of one story moment, one per manifestation. A story that comes back to the same place with its state changed is read as a second story scene on that place',
-   'the story scene holds its shots – the story moment, shared (the reading). A shot is not a camera shot; it points at one (dashed) – which scene holds that camera shot is open',
-   'the manifestations, a scene each: the reader (the webtoon\'s group, the shots\' pictures cut into slices, stacked or side by side), an experience (XR), live (a deck scene with its tree and camera shots)',
-   'a show holds rows; a row fires the live scene of a story scene and picks one of its camera shots (the reading; as built a row fires a deck scene)',
+   'the story scene holds the previs: its shots, each as far as the script, the blocking, the sketch or a still – what the story depends on. A shot is not a camera shot; it points at one – which scene holds it is open',
+   'made is per outlet – what faces the audience: the webtoon (the chapter\'s group, slices stacked or side by side), an experience (XR), the show (a deck scene with its tree and camera shots). More outlets can be added',
+   'a show holds rows; a row fires the show\'s scene of a story scene and picks one of its camera shots (the reading; as built a row fires a deck scene)',
    'one timeline holds the whole story at once and opens inside it: chapter → scenes → shots → slices, the keys under them; a pick says what is open and in view. A show lays the same scenes on its own clock'],
   () => uFrame(`
   <div class="abs label" style="left:30px;top:22px">What holds what</div>
@@ -166,29 +166,29 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   ${uArrows([['M345 128 V164', 1]])}
   ${uNote(30, 226, 330, 'the story is the chapter: it holds scenes in reading order, 24 · 25 · 26<br>today two documents – the chapter (groups → slices) and its storyboard (scenes → groups → shots)')}
   ${uBox(430, 112, 630, 40, 'Scene 24', 'Die Fahrt', { c: 'var(--sig-scene)', muted: true })}
-  ${uBox(430, 166, 630, 262, 'Story scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· a container: one story moment, a scene per manifestation</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
+  ${uBox(430, 166, 630, 262, 'Story scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· a container: one story moment – its previs, and what is made per outlet</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
   ${uBox(430, 442, 630, 40, 'Scene 26', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
-  <div class="abs label" style="left:446px;top:214px">Shots</div>
-  ${uSecs.map((s, k) => uChip(s, k, 446 + k * 98, 234, 92, 56, { pick: k === 1 })).join('')}
-  ${uNote(948, 236, 100, 'the story moment, shared by every manifestation')}
-  <div class="abs label" style="left:446px;top:298px">Manifestations <span style="opacity:.6;text-transform:none;letter-spacing:0">· one scene each, attached to the story scene</span></div>
-  ${uBox(446, 318, 194, 102, 'Reader', 'the webtoon\'s group · slices', { c: 'var(--sig-picture)' })}
+  <div class="abs label" style="left:446px;top:214px">Previs <span style="opacity:.6;text-transform:none;letter-spacing:0">· what the story depends on: the script, the blocking, the sketch, a still</span></div>
+  ${uSecs.map((s, k) => uChip(s, k, 446 + k * 98, 234, 92, 56, { pick: k === 1, name: k === 3 ? `${s.id} <span style="opacity:.65">· Still</span>` : undefined })).join('')}
+  ${uNote(948, 236, 100, 'the shots, each at its furthest previs step')}
+  <div class="abs label" style="left:446px;top:298px">Made <span style="opacity:.6;text-transform:none;letter-spacing:0">· once per outlet – what faces the audience, not the creators</span></div>
+  ${uBox(446, 318, 194, 102, 'Webtoon', 'the chapter\'s group · slices', { c: 'var(--sig-picture)' })}
   ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 456, 366 + i * 16, 70, 14, { face: uMadeFace, name: '' })).join('')}
   ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 540 + i * 27, 366, 26, 46, { face: uMadeFace, name: '' })).join('')}
   ${uBox(648, 318, 194, 102, 'Experience', 'an XR scene', { c: 'var(--sig-scene)' })}
   ${uNote(658, 366, 174, 'the same moment, walked through')}
-  ${uBox(850, 318, 194, 102, 'Live', 'a deck scene · rows fire it', { c: 'var(--sig-clock)' })}
+  ${uBox(850, 318, 194, 102, 'Show', 'a deck scene · rows fire it', { c: 'var(--sig-clock)' })}
   ${uNote(860, 364, 180, 'Place · PLF · villager · Lights')}
   ${['wide', 'close', 'track'].map((n, i) => `<span class="abs mono" style="left:${860 + i * 60}px;top:392px;width:56px;height:18px;line-height:17px;box-sizing:border-box;text-align:center;border:1px solid ${i === 0 ? 'var(--sig-clock)' : 'var(--tool-line)'};border-radius:999px;font-size:var(--editor-label)">${n}</span>`).join('')}
   ${uArrows([['M884 292 V316', 1]])}
   ${uBox(1130, 52, 440, 50, 'Show', 'Feilchen live <span class="muted">– rows on the show clock</span>', { c: 'var(--sig-clock)' })}
-  ${uBox(1130, 166, 440, 44, 'Row 1 · bar 1', 'scene 25 › live · camera shot wide')}
-  ${uBox(1130, 220, 440, 44, 'Row 2 · bar 9', 'scene 25 › live · camera shot close')}
-  ${uBox(1130, 274, 440, 44, 'Row 3 · bar 17', 'scene 26 › live · a camera shot')}
-  ${uNote(1130, 328, 440, 'a row fires the live scene attached to a story scene and picks one of its camera shots (the reading; as built a row fires a deck scene)')}
+  ${uBox(1130, 166, 440, 44, 'Row 1 · bar 1', 'scene 25 › show · camera shot wide')}
+  ${uBox(1130, 220, 440, 44, 'Row 2 · bar 9', 'scene 25 › show · camera shot close')}
+  ${uBox(1130, 274, 440, 44, 'Row 3 · bar 17', 'scene 26 › show · a camera shot')}
+  ${uNote(1130, 328, 440, 'a row fires the scene made for the show in a story scene and picks one of its camera shots (the reading; as built a row fires a deck scene)')}
   ${uArrows([['M360 191 H428'], ['M360 185 C395 185, 395 132, 428 132'], ['M360 197 C395 197, 395 462, 428 462'],
     ['M1350 102 V164'], ['M1130 188 C1095 188, 1100 360, 1046 360'], ['M1130 242 C1100 242, 1105 376, 1046 376'], ['M1130 296 C1095 296, 1100 462, 1062 462']])}
-  <div class="abs" style="left:30px;top:384px;width:360px;font-size:var(--editor-small);line-height:1.45"><span class="kc" style="margin-bottom:.4rem">Your words 2026-12-02</span><br>A story's section is a scene. The story scene is a container: the variations of one story moment, one per manifestation; the reader and its slices are one of them. A shot is not a camera shot. A story can come back to the same place, its state changed.</div>
+  <div class="abs" style="left:30px;top:384px;width:360px;font-size:var(--editor-small);line-height:1.45"><span class="kc" style="margin-bottom:.4rem">Your words 2026-12-02</span><br>A story's section is a scene. The story scene is a container. Previs is what the story depends on: script, blocking, sketch, still. Made is per outlet – webtoon, experience, show; more can come. A shot is not a camera shot. A story can come back to the same place, its state changed.</div>
   <span class="abs" style="left:30px;right:30px;top:496px;height:1px;background:var(--tool-line)"></span>
   <div class="abs label" style="left:30px;top:510px">The timeline holds the whole story and opens inside it</div>
   ${uTL(540, 'Chapter', 'the root: the whole story', uChip({}, 0, MX, 542, 657, 22, { face: `<span style="position:absolute;inset:0;background:color-mix(in srgb,var(--sig-picture) 20%,var(--tool-ground))"></span>`, name: 'Chapter 3' }))}
@@ -199,5 +199,5 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   <span class="abs muted mono" style="left:${MX + 664}px;top:716px;font-size:var(--editor-label)">seconds</span>
   ${uNote(MX, 742, 660, 'One timeline for the whole chapter. A scene opens into its shots, a shot into its slices, the keys lie under them; closed scenes stay as one block. A pick – a scene, several shots, a group of slices – says what is open and in view, it does not swap the timeline.')}
   ${uCase(828, 'Show', 'a show', 'the same scenes on the show clock; each row a scene and one of its camera shots', uRun(828, [[176, uRow('row 1 · scene 25 · wide')], [176, uRow('row 2 · scene 25 · close')], [240, uRow('row 3 · scene 26')]]), 'bars · beats')}
-  ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 530, 208)}${mk(4, 810, 290)}${mk(5, 1096, 48)}${mk(6, 6, 500)}
-  ${qcard(1120, 520, 'where the blocking of a story scene lives', ['in the story scene itself: it has one plain scene for its shots\' blocking and cameras (the previs); the manifestations are worked from it (recommended)', 'the previs is one more manifestation, beside reader, experience and live'], 'Follows from "the story scene is a container". It also says which scene holds the camera shot a shot points at. Also open: what the changed "state" of a place covers; may a manifestation hold more than one scene. Rows, camera shots and the slices are made up; the shots are sb-25\'s.', '27rem')}`));
+  ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 1040, 196)}${mk(4, 810, 290)}${mk(5, 1096, 48)}${mk(6, 6, 500)}
+  ${qcard(1120, 520, 'the word for what faces the audience', ['outlet – your "consumption outlets": webtoon, experience, show are the story\'s outlets (recommended)', 'storyfront – your other word; "frontend" is taken by the code'], 'You said: "i dont know how we can define those. the frontend or storyfront". Earlier today: manifestation. Also open: which scene holds the camera shot a shot points at; what the changed "state" of a place covers; may an outlet hold more than one scene. Rows, camera shots and the slices are made up; the shots are sb-25\'s.', '27rem')}`));
