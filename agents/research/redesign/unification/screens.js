@@ -70,7 +70,7 @@ add('U', 'U1', 'The Story workspace in the deck editor: a story scene and its re
   ${uReps(0, uRepList('Blocking'))}
   ${uInsp('Blocking · a scene', `
     ${uLbl('This representation')}
-    ${layerRow('★ Canon', 'others start from it', { sel: true })}${layerRow('Based on', 'the script ★')}${layerRow('Rendering', 'blocking')}
+    ${layerRow('★ Canon', 'others start from it', { sel: true })}${layerRow('Based on', 'the script')}${layerRow('Rendering', 'blocking')}
     ${uLbl('Based on this')}
     ${layerRow('Deck scene', '1 key overwritten')}${layerRow('Webtoon scene 1', '2 overwritten · 1 marked')}${layerRow('Video', 'previs render · take 2')}
     ${uLbl('Picked by')}
@@ -175,7 +175,7 @@ const uLevel = (y, name, items) => `<div class="abs" style="left:30px;top:${y}px
 add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays on the timeline', 'the code today: Chapter.groups → slices (a slice points at its shot) · the storyboard\'s scenes (a place, a light) → groups → shots · a show\'s rows fire a scene and pick a camera shot · round 2 of the model, accepted 2026-12-02 ("all other lines i accept"): a story scene holds representations, canon is a mark, a storyfront picks · "a webtoon scene has slices renderers horizontal and vertical" · "Its own kind" · U9',
   ['the story\'s root is the chapter: it holds story scenes in reading order; above it toon › seasons › chapters – levels of the one tree, right-click "Go inside" and "Go outside"',
    'a story scene holds representations in any medium, one list; none has to exist before another. A story that comes back to a place with its state changed is a second story scene on that place',
-   'the pieces: a song, a sketch, a still, a rendered video, a script. The star is the canon mark – what the others start from; it can sit on a scene',
+   'the pieces: a song, a sketch, a still, a rendered video, a script. The star is the canon mark – what the others start from; exactly one per story scene, here on the blocking, a scene',
    'the scenes: the one scene format (a blocking, a deck scene, an experience scene) and the webtoon scene, a kind of its own – slices, rendered vertically or horizontally. "Based on" runs from any to any',
    'a show holds rows; a row picks a representation of a story scene – a deck scene with a camera shot, or a piece as it is: the script as text on screen',
    'one timeline holds the whole story at once and opens inside it: chapter → story scenes → shots → slices, the keys under them; a pick says what is open and in view'],
@@ -190,9 +190,9 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   ${uBox(430, 112, 630, 40, 'Story scene 24', 'Die Fahrt', { c: 'var(--sig-scene)', muted: true })}
   ${uBox(430, 166, 630, 262, 'Story scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· one story moment – its representations, in any medium</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
   ${uBox(430, 442, 630, 40, 'Story scene 26', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
-  <div class="abs label" style="left:446px;top:214px">Pieces <span style="opacity:.6;text-transform:none;letter-spacing:0">· ★ canon: what the others start from – a mark</span></div>
-  ${[['Song', 'sound'], ['Sketch', 'picture'], ['Still', 'picture'], ['Video', 'rendered'], ['Script <span style="color:var(--tool-warn)">★</span>', 'text']].map(([k, n], i) => uBox(446 + i * 100, 234, 96, 42, k, n)).join('')}
-  <div class="abs label" style="left:446px;top:292px">Scenes <span style="opacity:.6;text-transform:none;letter-spacing:0">· the one scene format, and the webtoon scene, a kind of its own</span></div>
+  <div class="abs label" style="left:446px;top:214px">Pieces <span style="opacity:.6;text-transform:none;letter-spacing:0">· any medium</span></div>
+  ${[['Song', 'sound'], ['Sketch', 'picture'], ['Still', 'picture'], ['Video', 'rendered'], ['Script', 'text']].map(([k, n], i) => uBox(446 + i * 100, 234, 96, 42, k, n)).join('')}
+  <div class="abs label" style="left:446px;top:292px">Scenes <span style="opacity:.6;text-transform:none;letter-spacing:0">· the one scene format, and the webtoon scene, a kind of its own · ★ canon: one mark</span></div>
   ${uBox(446, 312, 194, 108, 'Blocking <span style="color:var(--tool-warn)">★</span>', 'figures, place, cameras', { c: 'var(--sig-scene)' })}
   ${uNote(456, 362, 174, 'others are based on it:<br>take · overwrite · add')}
   ${uBox(648, 312, 194, 108, 'Webtoon scene 1 · 2', 'slices · based on the blocking', { c: 'var(--sig-picture)' })}
@@ -241,7 +241,7 @@ add('U', 'U4', 'Schema: one model for the data, one core that moves through it',
   ${uBox(30, 166, 730, 232, 'Story scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· a step of the sequence</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
   ${uBox(30, 410, 730, 38, 'Story scene 26', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
   ${uBox(46, 216, 216, 166, 'Representations', 'one list, any medium')}
-  ${uNote(56, 262, 196, 'script <span style="color:var(--tool-warn)">★</span> · song · sketch · still · video<br>scenes: blocking <span style="color:var(--tool-warn)">★</span>, deck scene, experience scene<br>webtoon scenes: slices<br>keys, and a timing carried down')}
+  ${uNote(56, 262, 196, 'script · song · sketch · still · video<br>scenes: blocking <span style="color:var(--tool-warn)">★</span>, deck scene, experience scene<br>webtoon scenes: slices<br>keys, and a timing carried down')}
   ${uBox(500, 216, 246, 50, 'Webtoon picks', 'webtoon scene 1 · 2', { c: 'var(--sig-picture)' })}
   ${uBox(500, 274, 246, 50, 'Experience picks', 'nothing yet', { c: 'var(--sig-scene)' })}
   ${uBox(500, 332, 246, 50, 'Show picks', 'the deck scene · the script', { c: 'var(--sig-clock)' })}
@@ -272,7 +272,7 @@ add('U', 'U4', 'Schema: one model for the data, one core that moves through it',
 const uFoldRow = (name, d, shut) => `<div class="fold ${shut ? 'shut ' : ''}label" style="white-space:nowrap;overflow:hidden;margin-left:${d}rem">${name}</div>`;
 const uTreeTop = () => uFoldRow('Cat Pope', 0) + uFoldRow('Season 1', .4) + uFoldRow('Chapter 3', .8) + uFoldRow('24 &nbsp;Die Fahrt', 1.1, 1) + uFoldRow('25 &nbsp;Winterliches Bergdorf', 1.1);
 const uRepRow = (name, kind, o = {}) => `<div class="lrow" style="min-height:23px;padding:0 .4rem;margin-left:1.3rem;gap:.3rem;border-radius:var(--editor-radius);${o.pick ? 'background:var(--tool-selected);' : ''}${o.muted ? 'color:var(--tool-muted);' : ''}"><span style="flex:none;width:.8rem;color:var(--tool-warn);font-size:var(--editor-label)">${o.star ? '★' : ''}</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</span><span class="muted" style="font-size:var(--editor-label);white-space:nowrap">${kind}</span></div>`;
-const UREPS = [['Script', 'text', { star: 1 }], ['Song', 'sound'], ['Sketch', 'picture'], ['Still', 'picture'], ['Video', 'rendered'], ['Blocking', 'scene', { star: 1 }], ['Deck scene', 'scene'], ['Webtoon scene 1', 'slices'], ['Webtoon scene 2', 'slices']];
+const UREPS = [['Script', 'text'], ['Song', 'sound'], ['Sketch', 'picture'], ['Still', 'picture'], ['Video', 'rendered'], ['Blocking', 'scene', { star: 1 }], ['Deck scene', 'scene'], ['Webtoon scene 1', 'slices'], ['Webtoon scene 2', 'slices']];
 const uRepList = (pick, only) => UREPS.filter(r => !only || only.includes(r[0])).map(([n, k, o]) => uRepRow(n, k, { ...o, pick: n === pick })).join('');
 const uAddRep = (t) => uRepRow('+ ' + t, '', { muted: true });
 const uReps = (on, rows) => `<div class="fp" style="left:14px;top:58px;width:236px;height:506px">${dkHead('film', { name: 'Story' })}<div class="bd" style="font-size:var(--editor-small)"><div style="display:flex;margin:0 0 .45rem"><span class="kp" style="--kit-h:1.5rem;height:1.9rem;font-size:var(--editor-label)">${['All', '★', 'Webtoon', 'Experience', 'Show'].map((n, i) => `<span class="kt ${i === on ? 'on' : ''}" style="padding:0 .42rem;${i === on ? 'background:var(--tool-selected);' : ''}">${n}</span>`).join('')}</span></div>${uTreeTop()}${rows}${uFoldRow('Shots &nbsp;5', 1.7, 1)}${uFoldRow('26 &nbsp;Hinter der Wegkreuzung', 1.1, 1)}<div style="position:absolute;left:.5rem;right:.5rem;bottom:.5rem">${treeFoot()}</div></div></div>`;
@@ -471,7 +471,7 @@ const uStep = (x, y, kind, name, pills = '') => uBox(x, y, 180, 62, kind, name, 
 const uSub = (t) => `<span style="opacity:.6;text-transform:none;letter-spacing:0">· ${t}</span>`;
 add('U', 'U9', 'Schema: a story scene holds representations – canon is a mark, a storyfront picks', 'your words of 2026-12-02: "each of the canoicals can also be a perfectly valid storyfront" · "even a text on screen can be absolute valid for a tiny showcase or demo" · "how about a scene can also exists as the canon, wouldnt this make it even easier? so we got just a switcher of which role we use as storyfront (who is representing this story scene. A Creative can start in any media, and we can fill the gap if we need any other on demand." · "a video sequence from any of the other canonical media which as I realize now is every possible role of story scene" · "a webtoon scene has slices renderers horizontal and vertical" · "Its own kind" · "all other lines i accept"',
   ['a story scene holds representations in any medium: a script, a song, a sketch, a still, a rendered video, and scenes. One list; none has to exist before another',
-   'canon is a mark on what the others start from. It can sit on a scene – here on the script and on the blocking. Whether it may sit on more than one is the agent\'s guess',
+   'canon is a mark on what the others start from. Exactly one per story scene (your word of 2026-12-03) – here on the blocking, a scene. When it moves, nothing else moves',
    '"based on" runs from any representation to any other (dashed, pointing at the base): take, overwrite, add',
    'each storyfront has a pick: who represents this story scene there. A list. The show picks the script – text on screen – and a deck scene',
    'two kinds of scene: the one scene format – a blocking, a deck scene, an experience scene (a scene with a target, a surface or a geo location marker) – and the webtoon scene, a kind of its own: slices, rendered vertically or horizontally',
@@ -481,7 +481,7 @@ add('U', 'U9', 'Schema: a story scene holds representations – canon is a mark,
   <div class="abs label" style="left:990px;top:22px">The storyfronts · who represents it</div>
   ${uNote(1200, 22, 370, 'a schema, not a screen', { right: true })}
   ${uBox(30, 52, 900, 424, 'Story scene 25 ' + uSub('representations in any medium, in any order'), 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
-  ${uRep(50, 112, 'Script ' + uSub('text'), 'PLF steigt aus. Es war bitterkalt.', uCanon + uPickS)}
+  ${uRep(50, 112, 'Script ' + uSub('text'), 'PLF steigt aus. Es war bitterkalt.', uPickS)}
   ${uRep(262, 112, 'Song ' + uSub('sound'), 'demo · phone recording', '')}
   ${uRep(474, 112, 'Sketch ' + uSub('picture'), 'take t1 · hand camera', '')}
   ${uRep(686, 112, 'Still ' + uSub('picture'), 'noir still · take t3', '')}
@@ -493,7 +493,7 @@ add('U', 'U9', 'Schema: a story scene holds representations – canon is a mark,
   <div class="abs muted" style="left:686px;top:396px;width:200px;height:72px;box-sizing:border-box;border:1px dashed var(--tool-line);border-radius:.5rem;padding:.3rem .6rem;font-size:var(--editor-label);line-height:1.4"><span class="label">Experience scene · not made</span><br>a gap: a scene + a target, a surface or a geo marker</div>
   ${uArrows([['M686 150 H678', 1], ['M150 250 V192', 1], ['M262 288 H254', 1], ['M574 326 C574 366, 150 366, 150 330', 1], ['M686 288 H678', 1]])}
   ${uNote(560, 194, 160, 'made from the sketch')}${uNote(160, 210, 200, 'made from the script')}${uNote(300, 372, 300, 'based on the blocking: takes · overwrites · adds')}
-  ${uNote(50, 400, 400, '★ canon = what the others start from. A mark, not a kind of thing: it can sit on a scene. Dashed arrow = based on, pointing at the base.')}
+  ${uNote(50, 400, 400, '★ canon = what the others start from. One mark per story scene; it can sit on a scene. Dashed arrow = based on, pointing at the base.')}
   ${uBox(990, 112, 580, 76, 'Webtoon ' + uSub('the chapter, reading order'), 'picks', { c: 'var(--sig-picture)', body: `<div>${uPill('Webtoon scene 1', 'var(--tool-text)')}${uPill('Webtoon scene 2', 'var(--tool-text)')}</div>` })}
   ${uBox(990, 200, 580, 76, 'Show ' + uSub('Feilchen live, rows on the show clock'), 'picks', { c: 'var(--sig-clock)', body: `<div>${uPill('Script · as text on screen', 'var(--tool-text)')}${uPill('Deck scene', 'var(--tool-text)')}</div>` })}
   ${uBox(990, 288, 580, 76, 'Experience ' + uSub('Winterdorf walk, a found target'), 'picks', { c: 'var(--sig-scene)', body: `<div>${uPill('nothing yet · fill the gap')}</div>` })}
@@ -509,4 +509,4 @@ add('U', 'U9', 'Schema: a story scene holds representations – canon is a mark,
   ${uNote(450, 716, 400, 'the show picks the script: text on screen. Valid as it is; a scene can come later, or never.')}
   ${uArrows([['M420 567 H448'], ['M630 567 H658'], ['M420 651 H448'], ['M630 651 H658']])}
   ${mk(1, 6, 48)}${mk(2, 26, 244)}${mk(3, 536, 366)}${mk(4, 966, 196)}${mk(5, 450, 244)}${mk(6, 6, 502)}
-  ${qcard(1120, 520, 'the canon mark: on one representation of a story scene, or on several', ['on several – any representation can carry it; here the script and the blocking, each the start of its medium (recommended)', 'on exactly one per story scene'], 'Answered 2026-12-03 – your words: "Yes, nothing moves": when the mark moves, "based on" stays where it is; the mark only says what new work starts from and whose changes are reviewed first. Still open: the filter and "All"; where the rendering goal is set. Nothing is built.', '27rem')}`));
+  ${qcard(1120, 520, 'the Story panel\'s filter – All · ★ · Webtoon · Experience · Show (U1): is it needed', ['yes, with "All" in front, where the panel opens – it only filters the one list (recommended)', 'no filter – the list is always whole; who picks what is read from each row'], 'Answered 2026-12-03 – your words: "Exactly one": one canon mark per story scene; and "Yes, nothing moves" when it moves. Your thought on the filter: "not sure if we need it or if it needs a all aswell". Still open: where the rendering goal is set. Nothing is built.', '27rem')}`));
