@@ -172,7 +172,7 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   <div class="abs label" style="left:446px;top:214px">Canon <span style="opacity:.6;text-transform:none;letter-spacing:0">· what the story depends on: the script, the blocking, the sketch, a still</span></div>
   ${uSecs.map((s, k) => uChip(s, k, 446 + k * 98, 234, 92, 56, { pick: k === 1, name: k === 3 ? `${s.id} <span style="opacity:.65">· Still</span>` : undefined })).join('')}
   ${uNote(948, 236, 100, 'the shots, each at its furthest step')}
-  <div class="abs label" style="left:446px;top:298px">Made <span style="opacity:.6;text-transform:none;letter-spacing:0">· the made things – what faces the audience, not the creators</span></div>
+  <div class="abs label" style="left:446px;top:298px">Made <span style="opacity:.6;text-transform:none;letter-spacing:0">· what faces the audience: assets made from the canon, or its pieces as they are</span></div>
   ${uBox(446, 318, 194, 102, 'Webtoon', 'the chapter\'s group · slices', { c: 'var(--sig-picture)' })}
   ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 456, 366 + i * 16, 70, 14, { face: uMadeFace, name: '' })).join('')}
   ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 540 + i * 27, 366, 26, 46, { face: uMadeFace, name: '' })).join('')}
@@ -202,5 +202,5 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   <span class="abs muted mono" style="left:${MX + 664}px;top:716px;font-size:var(--editor-label)">seconds</span>
   ${uNote(MX, 796, 660, 'One timeline for the whole chapter. A scene opens into its shots, a shot into its slices, the keys lie under them: the canon\'s, and each made thing\'s on top; closed scenes stay as one block. A pick – a scene, several shots, a group of slices – says what is open and in view, it does not swap the timeline.')}
   ${uCase(846, 'Show', 'a show', 'the same scenes on the show clock; each row a scene and one of its camera shots', uRun(846, [[176, uRow('row 1 · scene 25 · wide')], [176, uRow('row 2 · scene 25 · close')], [240, uRow('row 3 · scene 26')]]), 'bars · beats')}
-  ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 1040, 196)}${mk(4, 810, 290)}${mk(5, 1096, 48)}${mk(6, 6, 500)}
+  ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 1040, 196)}${mk(4, 1040, 290)}${mk(5, 1096, 48)}${mk(6, 6, 500)}
   ${qcard(1120, 520, 'the canon\'s key changes under a key you overwrote', ['your key holds and gets a mark: the canon changed here – you can look at the canon\'s key and take it back (recommended)', 'your key holds, silently: a made thing never hears of it'], 'Follows from "Single keys": a curve in a made thing mixes the canon\'s keys and yours, so a change in the canon moves the curve around your key either way. Also open: a canon key that is deleted under an overwrite. Rows, keys, camera shots and the slices are made up; the shots are sb-25\'s.', '27rem')}`));
