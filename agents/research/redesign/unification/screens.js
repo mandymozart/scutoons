@@ -263,3 +263,191 @@ add('U', 'U4', 'Schema: one model for the data, one core that moves through it',
   ${uNote(580, 720, 500, 'A player draws only its own part: the reader its page, a deck its stage, the XR viewer its target. Each keeps its own rules of play.')}
   ${mk(1, 6, 48)}${mk(2, 372, 250)}${mk(3, 816, 196)}${mk(4, 6, 510)}${mk(5, 556, 700)}
   ${qcard(1120, 490, 'a song is a piece of the canon: what does it give the other pieces', ['nothing in the first build – it is attached and plays under the shots (recommended)', 'its tempo becomes the canon\'s tempo', 'tempo and a first cut of the shots\' lengths'], 'Answered 2026-12-02: "All stages" – 44 tickets, #1073–#1116, under #1069 · n scenes per storyfront from the first build · the reader runs the core as wasm, its first page drawn before the core arrives · #1069 owns the scene format\'s extension · the core is built after the one model. Nothing is built.', '27rem')}`));
+
+/* U5–U8: the four screens not drawn before (#1101, #1102), asked for by the owner 2026-12-02 ("Yes, draw them").
+   Story on a webtoon storyfront, on an experience storyfront, on the show storyfront beside Show and Scene, and the review of the
+   canon's changes. Everything on them beyond the owner's rules (n scenes, start from the canon, overwrite, mark, setting per kind,
+   published stays published, an experience's own surfaces) is the agent's proposal for his answer. */
+const uFoldRow = (name, d, shut) => `<div class="fold ${shut ? 'shut ' : ''}label" style="white-space:nowrap;overflow:hidden;margin-left:${d}rem">${name}</div>`;
+const uTreeTop = () => uFoldRow('Cat Pope', 0) + uFoldRow('Season 1', .4) + uFoldRow('Chapter 3', .8) + uFoldRow('24 &nbsp;Die Fahrt', 1.1, 1) + uFoldRow('25 &nbsp;Winterliches Bergdorf', 1.1);
+const uSceneRow = (name, sub, o = {}) => `<div class="lrow" style="gap:.55rem;min-height:44px;padding:0 .35rem;margin-left:.6rem;border-radius:var(--editor-radius);${o.pick ? 'background:var(--tool-selected);' : ''}${o.muted ? 'color:var(--tool-muted);' : ''}"><span style="position:relative;flex:none;width:56px;height:34px;border:1px ${o.add ? 'dashed' : 'solid'} var(--tool-line);border-radius:.3rem;overflow:hidden;background:var(--tool-ground)">${o.face || ''}</span><span style="flex:1;min-width:0"><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</span><span class="muted" style="font-size:var(--editor-label)">${sub}</span></span></div>`;
+const uStory = (on, rows) => `<div class="fp" style="left:14px;top:58px;width:236px;height:506px">${dkHead('film', { name: 'Story' })}<div class="bd" style="font-size:var(--editor-small)"><div style="display:flex;margin:0 0 .45rem"><span class="kp" style="--kit-h:1.5rem;height:1.9rem;font-size:var(--editor-label)">${['Canon', 'Webtoon', 'Experience', 'Show'].map((n, i) => uTool(n, { on: i === on })).join('')}</span></div>${uTreeTop()}${rows}${uFoldRow('Shots · canon &nbsp;5', 1.7, 1)}${uFoldRow('26 &nbsp;Hinter der Wegkreuzung', 1.1, 1)}<div style="position:absolute;left:.5rem;right:.5rem;bottom:.5rem">${treeFoot()}</div></div></div>`;
+const uInsp = (title, body) => `<div class="fp" style="left:1280px;top:58px;width:306px;height:506px">${dkHead('sliders', { tabs: `<span class="tab on">Inspector</span><span class="tab">Spores</span><span class="tab">Log</span>` })}<div class="bd" style="font-size:var(--editor-small)"><div class="label" style="margin:.1rem 0 .35rem">${title}</div>${body}</div></div>`;
+const uLbl = (t) => `<div class="label" style="margin:.6rem 0 .2rem">${t}</div>`;
+const uTimeline = (o = {}) => `<div class="fp" style="left:14px;top:578px;width:1572px;height:330px">${dkHead('clock', { name: 'Timeline' })}${uTransport(o)}</div>`;
+const uScenesLane = () => `${uLane(672, 20, 'Scenes', { eye: false })}<div class="abs" style="left:${UX}px;top:674px;width:${uSecs[4].b * UK - 3}px;height:16px;border:1px solid var(--tool-line);border-radius:.35rem;background:color-mix(in srgb,var(--sig-scene) 22%,var(--tool-ground));font-size:var(--editor-label);line-height:15px;padding:0 .5rem;box-sizing:border-box;display:flex;justify-content:space-between"><span>▾ 25 · Winterliches Bergdorf</span><span class="muted">◂ 24 &nbsp;·&nbsp; 26 ▸</span></div>`;
+const uCanonShots = (y, h) => `${uLane(y, h, 'Shots · canon', { muted: true, eye: false })}<div class="abs" style="left:0;top:0;width:1600px;height:951px;opacity:.5">${uSecs.map((s, k) => uClip(s, k, y + 2, h - 4, false)).join('')}</div>`;
+const uSongLane = () => `${uLane(868, 30, 'Song · canon', { muted: true, line: false })}<div class="abs" style="left:${UX}px;top:872px;width:${56.9 * UK}px;height:24px;border:1px solid var(--tool-line);border-radius:.35rem;overflow:hidden;opacity:.6">${wave(190, 'var(--sig-audio)')}</div>`;
+const uMade = `linear-gradient(160deg,color-mix(in srgb,var(--sig-picture) 38%,var(--tool-ground)),color-mix(in srgb,var(--sig-scene) 24%,var(--tool-ground)))`;
+const uSliceClip = (t0, t1, y, h, name, o = {}) => `<div class="abs" style="left:${UX + t0 * UK}px;top:${y}px;width:${(t1 - t0) * UK - 3}px;height:${h}px;box-sizing:border-box;border:${o.pick ? '2px solid var(--tool-text)' : `1px ${o.own ? 'dashed' : 'solid'} var(--tool-line)`};border-radius:.35rem;overflow:hidden;background:${o.own ? 'var(--tool-control)' : uMade};font-size:var(--editor-label);padding:.1rem .4rem;white-space:nowrap;text-shadow:var(--tool-halo)">${name}</div>`;
+const uMark = (t, y) => `<span class="abs" style="left:${UX + t * UK - 3}px;top:${y - 15}px;width:6px;height:6px;border-radius:50%;background:var(--tool-warn);z-index:4"></span>`;
+const uPageSlice = (y, h, o = {}) => `<div class="abs" style="left:930px;top:${y}px;width:210px;height:${h}px;box-sizing:border-box;border:${o.pick ? '2px solid var(--tool-text)' : '1px solid var(--tool-line)'};overflow:hidden;background:${o.sk ? '#fff' : uMade}">${o.sk ? schem(210, h) : ''}${o.inner || ''}</div>`;
+
+add('U', 'U5', 'Story on a webtoon storyfront: a scene of its own, based on the canon', 'your words of 2026-12-02: "start from the canon … i can overwrite them for my specific application … add entities that have their own indepentend keys" · "storyfront can place cameras how they like" · "first build n many scenes" · agreed as recommended: a slice without a shot is allowed and shows as added · U1, U2 · ticket #1101',
+  ['Story with the switch on Webtoon. Under story scene 25 the tree lists the webtoon\'s scenes – two here – and a new one is added "based on the canon"; the canon\'s shots stay one row below, closed',
+   'the stage is this webtoon scene: the canon\'s scene with what the webtoon changed – its own camera "close", a speech bubble added here. What follows the canon is drawn plain, what is the webtoon\'s own in its colour',
+   'beside it the page: the scene\'s slices stacked at the reader\'s width, the picked slice framed. The slice editor\'s work (order, heights, lettering) happens here – stage G',
+   'the timeline: the canon\'s shots dimmed above, the webtoon\'s slices under them. A slice lies under a shot, or stands alone – "added here", no shot under it',
+   'the webtoon\'s keys: hollow taken from the canon, filled overwritten, the dot a mark; the bubble has its own',
+   'the Inspector says for the picked slice what it has from the canon and how: follows, made from, overwritten, added here – and how far the canon is ahead',
+   'made up for the picture: the slices, their lengths, the camera "close", the bubble. Open: does a webtoon scene always show the page beside the stage, or is the page the stage'],
+  () => uFrame(`
+  <div class="abs" style="left:250px;top:50px;width:560px;height:520px;overflow:hidden">${blockView()}</div>
+  ${uBar()}
+  ${cellName(262, 62, 'Webtoon · scene 1 of 2 · based on the canon')}
+  <div class="abs" style="left:470px;top:300px;width:150px;height:44px;border:1.5px solid var(--sig-vote);border-radius:1.2rem;background:var(--tool-ground);display:flex;align-items:center;justify-content:center;font-size:var(--editor-small);z-index:6">Es war bitterkalt.</div>
+  <span class="abs" style="left:470px;top:278px;font-size:var(--editor-label);color:var(--sig-vote);z-index:6">bubble 1 · added here</span>
+  <span class="abs kc" style="left:262px;top:100px;z-index:30;border-color:var(--sig-picture)">camera close · the webtoon's own</span>
+  <span class="abs kc muted" style="left:262px;top:130px;z-index:30">camera wide · the canon's, follows</span>
+  <div class="abs" style="left:810px;top:58px;width:456px;height:512px;border-left:1px solid var(--tool-line);background:var(--tool-ground)">${cellName(8, 6, 'The page · reader width')}</div>
+  ${uPageSlice(104, 138, { sk: true })}${uPageSlice(246, 176, { pick: true, inner: `<span style="position:absolute;left:18px;top:22px;width:120px;padding:.3rem .5rem;border-radius:1rem;background:#fff;color:#111;font-size:var(--editor-label);line-height:1.3">Es war bitterkalt.</span>` })}${uPageSlice(426, 128)}
+  <span class="abs muted" style="left:1152px;top:112px;font-size:var(--editor-label)">s1</span><span class="abs" style="left:1152px;top:254px;font-size:var(--editor-label)">s2 · picked</span><span class="abs muted" style="left:1152px;top:434px;font-size:var(--editor-label)">s3</span>
+  ${uStory(1, uSceneRow('Webtoon scene 1', '3 slices · 2 keys overwritten', { pick: true, face: `<span style="position:absolute;inset:0;background:${uMade}"></span>` }) + uSceneRow('Webtoon scene 2', '3 slices · follows', { face: `<span style="position:absolute;inset:0;background:${uMade}"></span>` }) + uSceneRow('Add a scene', 'based on the canon', { add: true, muted: true }))}
+  ${uInsp('Slice · 25 · s2', `
+    <div style="display:flex;gap:.6rem;align-items:flex-start"><div class="slot" style="position:relative;flex:none;width:86px;height:98px;border-style:solid;border-color:var(--tool-line);overflow:hidden;background:${uMade}"></div>
+    <div style="flex:1;min-width:0"><div class="fld" style="margin-bottom:.4rem">${ic('film')}panel p2<span style="flex:1"></span><span class="muted">2 bars</span></div><span class="kc">${ic('sparkles')}generator · noir panel</span><div class="muted" style="margin-top:.45rem;line-height:1.4">made from the canon's still</div></div></div>
+    ${uLbl('From the canon')}
+    ${layerRow('Shot', '25-2 · lies under it')}${layerRow('Still', 'made from · take t1')}${layerRow('PLF', 'follows')}${layerRow('Camera', 'close · the webtoon\'s own', { sel: true })}${layerRow('Keys', '2 overwritten · 1 marked')}
+    ${uLbl('Added here')}
+    ${layerRow('bubble 1', 'own keys')}
+    <div class="muted" style="margin-top:.6rem;line-height:1.4">the canon is 2 changes ahead &nbsp;<span class="kc">Review</span></div>`)}
+  ${uTimeline({ ruler: 'Both' })}
+  <div class="abs" style="left:0;top:0;width:1600px;height:951px;z-index:25">
+  ${uRuler(650)}${uScenesLane()}
+  ${uCanonShots(694, 30)}
+  ${uLane(728, 40, 'Slices · webtoon 1')}
+  ${uSliceClip(0, 6.6, 730, 36, 's1')}${uSliceClip(6.6, 13.3, 730, 36, '')}${uSliceClip(13.3, 19.9, 730, 36, '')}${uSliceClip(19.9, 25.6, 730, 36, '')}${uSliceClip(25.6, 31.4, 730, 36, 's2', { pick: true })}${uSliceClip(36, 44, 730, 36, 'added here · no shot', { own: true })}${uSliceClip(56.7, 63.8, 730, 36, 's3')}${uSliceClip(63.8, 71, 730, 36, '')}
+  ${uLane(772, 22, 'Keys · webtoon', { fold: true, eye: false, line: false })}
+  ${uLane(794, 24, 'camera close', { d: 1.1 })}${uKeys(806, [19.9, 23.2, 27.6, 31.4], {})}${uKey(23.2, 806, { fill: true })}${uKey(27.6, 806, { fill: true })}${uMark(27.6, 806)}
+  ${uLane(818, 24, 'PLF', { d: 1.1 })}${uKeys(830, [19.9, 25.1, 31.4], {})}
+  ${uLane(842, 24, 'bubble 1', { d: 1.1 })}${uKeys(854, [21, 24.5, 29], { c: 'var(--sig-vote)', fill: true })}
+  ${uSongLane()}
+  ${uHead(26.4, 652, 900)}</div>
+  ${uStatus('Chapter 3 · scene 25 · Webtoon · scene 1 of 2 · draft saved')}
+  ${mk(1, 0, 258)}${mk(2, 640, 200)}${mk(3, 1166, 180)}${mk(4, 0, 736)}${mk(5, 0, 800)}${mk(6, 1262, 250)}`));
+
+add('U', 'U6', 'Story on an experience storyfront: the same moment, walked through', 'your words of 2026-12-02: "also for live performance alternative live or reader or experience scenes can be attached to a story scene" · "An experience has surfaces which are unique to them for the moment eventually we have them in our network map. For a venue or irl place." · "some slots … only unlock if game state holds a certain amount of cucumbers" · U4 (the experience has no order; its driver is a found target) · ticket #1101',
+  ['Story with the switch on Experience: story scene 25 has one XR scene, based on the canon; more can be added',
+   'the stage is the XR scene: the canon\'s figures and place, without the canon\'s cameras – the viewer is the camera. What the experience left out is drawn faint',
+   'the target and the surfaces are the experience\'s own, not the story scene\'s: the scene says which target of the experience it plays on. Later they sit in the network map',
+   'through the phone: what a visitor sees at the target, in place of "through the camera"',
+   'the timeline: an XR scene has no place in the reading order – it plays when its target is found and loops; its keys start from the canon\'s like any storyfront\'s',
+   'the Inspector: what follows the canon, what is hidden here, the target, and a condition on the story variables – unlocks come after the first build',
+   'made up for the picture: the experience "Winterdorf walk", its target, the loop, the condition. Open: is an XR scene edited here in Story, or does Story only attach it and the XR editor (#482) edits it'],
+  () => uFrame(`
+  <div class="abs" style="left:250px;top:50px;width:790px;height:520px;overflow:hidden">${blockView()}</div>
+  ${uBar()}
+  ${cellName(262, 62, 'Experience · XR scene 1 · based on the canon')}
+  <div class="abs" style="left:560px;top:250px;width:150px;height:210px;border:1.5px dashed var(--sig-scene);border-radius:.4rem;z-index:6"></div>
+  <span class="abs" style="left:560px;top:228px;font-size:var(--editor-label);color:var(--sig-scene);z-index:6">target · poster, 60 × 84 cm · the experience's</span>
+  <span class="abs kc muted" style="left:262px;top:100px;z-index:30">no camera · the viewer is the camera</span>
+  <span class="abs kc muted" style="left:262px;top:130px;z-index:30">villager · hidden here</span>
+  <div class="abs" style="left:1040px;top:58px;width:226px;height:512px;border-left:1px solid var(--tool-line);background:var(--tool-ground)">${cellName(8, 6, 'Through the phone')}<div class="abs" style="left:43px;top:52px;width:140px;height:290px;border:2px solid var(--tool-text);border-radius:1.2rem;overflow:hidden"><div style="position:absolute;left:-330px;top:-130px;width:790px;height:520px">${blockView()}</div></div><div class="abs muted" style="left:16px;right:16px;top:360px;font-size:var(--editor-label);line-height:1.4">at the target, in the visitor's hand. The scene is anchored on the poster; the visitor walks around PLF.</div></div>
+  ${uStory(2, uSceneRow('XR scene 1', 'target: poster · loops', { pick: true, face: uSceneFace }) + uSceneRow('Add a scene', 'based on the canon', { add: true, muted: true }))}
+  ${uInsp('XR scene 1 · story scene 25', `
+    ${uLbl('From the canon')}
+    ${layerRow('Blocking', 'the canon\'s scene · follows')}${layerRow('PLF', 'follows · 1 key overwritten', { sel: true })}${layerRow('villager', 'hidden here', { none: true })}${layerRow('Cameras', 'not used', { none: true })}${layerRow('Song', 'follows')}
+    ${uLbl('The experience · Winterdorf walk')}
+    ${layerRow('Target', 'poster · 60 × 84 cm')}${layerRow('Surfaces', 'the experience\'s own')}
+    ${uLbl('Plays when')}
+    <div style="display:flex;gap:.4rem"><div class="fld sel" style="flex:1">the target is found</div></div>
+    <div class="muted" style="margin-top:.4rem;line-height:1.4">and: cucumbers ≥ 3 &nbsp;<span class="kc">later</span></div>`)}
+  ${uTimeline({ ruler: 'Both' })}
+  <div class="abs" style="left:0;top:0;width:1600px;height:951px;z-index:25">
+  ${uRuler(650)}${uScenesLane()}
+  ${uCanonShots(694, 30)}
+  ${uLane(728, 40, 'XR scene 1')}
+  <div class="abs" style="left:${UX + 19.9 * UK}px;top:730px;width:${11.5 * UK - 3}px;height:36px;box-sizing:border-box;border:2px solid var(--tool-text);border-radius:.35rem;background:color-mix(in srgb,var(--sig-scene) 22%,var(--tool-ground));font-size:var(--editor-label);padding:.1rem .4rem;display:flex;justify-content:space-between"><span>from shot 25-2 · 11.5 s</span><span>↻ loops</span></div>
+  <span class="abs muted" style="left:${UX + 32.2 * UK}px;top:740px;font-size:var(--editor-label)">no place in the reading order · plays when its target is found</span>
+  ${uLane(772, 22, 'Keys · experience', { fold: true, eye: false, line: false })}
+  ${uLane(794, 24, 'PLF', { d: 1.1 })}${uKeys(806, [19.9, 25.1, 31.4], {})}${uKey(25.1, 806, { fill: true })}
+  ${uLane(818, 24, 'camera wide', { d: 1.1, muted: true, eye: false })}<span class="abs muted" style="left:${UX + 19.9 * UK}px;top:822px;font-size:var(--editor-label)">the canon's camera keys are not taken</span>
+  ${uSongLane()}
+  ${uHead(24.6, 652, 900)}</div>
+  ${uStatus('Chapter 3 · scene 25 · Experience · XR scene 1 · draft saved')}
+  ${mk(1, 0, 258)}${mk(2, 760, 150)}${mk(3, 532, 226)}${mk(4, 1238, 120)}${mk(5, 0, 736)}${mk(6, 1262, 250)}`));
+
+add('U', 'U7', 'Story on the show storyfront – beside the Show and Scene workspaces', 'your words: "scenes are a child of our new stories, but also will be children of shows" · "storyfront can place cameras how they like" · U3 (a show\'s row fires the show scene of a story scene and picks a camera shot) · the deck editor today: Scene (a deck scene\'s tree and wiring), Show (rows on the show clock) · ticket #1102',
+  ['Story with the switch on Show: story scene 25 has two deck scenes for the show, each based on the canon. This is the same deck scene the Scene workspace opens – one document, not a copy',
+   'the stage is the deck scene with the show\'s own cameras; Story changes what the scene takes, overwrites and adds against the canon',
+   'the show\'s rows that fire this scene are listed beside it, read only: the order and the clock are the Show workspace\'s. A click goes there, to the row',
+   '"Open in Scene" goes to the same scene in the Scene workspace: its tree, its modules, its wiring to the decks. Story does not show wiring',
+   'the timeline is the story\'s: the canon\'s shots, the show scene\'s keys over the canon\'s. The rows lie above as marks on the show\'s bars – the story does not move them',
+   'so three workspaces, one scene: Story – what it is against the canon; Scene – how it is built and wired; Show – when it fires',
+   'made up for the picture: the show "Feilchen live", its rows and bars, the cameras. Open: a deck scene that belongs to no story scene still exists (a show without a story) – it simply has no canon'],
+  () => uFrame(`
+  <div class="abs" style="left:250px;top:50px;width:790px;height:520px;overflow:hidden">${blockView()}</div>
+  ${uBar()}
+  ${cellName(262, 62, 'Show · deck scene 1 · based on the canon')}
+  <div class="abs" style="left:262px;top:100px;display:flex;gap:.35rem;z-index:30">${['wide', 'close', 'track'].map((n, i) => `<span class="mono" style="padding:0 .7rem;height:1.5rem;line-height:1.45rem;border:1px solid ${i === 0 ? 'var(--sig-clock)' : 'var(--tool-line)'};border-radius:999px;font-size:var(--editor-label);background:var(--tool-ground)">${n}</span>`).join('')}<span class="muted" style="font-size:var(--editor-label);line-height:1.5rem">the show's own cameras</span></div>
+  <div class="abs" style="left:1040px;top:58px;width:226px;height:512px;border-left:1px solid var(--tool-line);background:var(--tool-ground)">${cellName(8, 6, 'Show · Feilchen live')}</div>
+  ${uBox(1050, 104, 206, 46, 'Row 1 · bar 1', 'this scene · wide', { pick: true, c: 'var(--sig-clock)' })}
+  ${uBox(1050, 158, 206, 46, 'Row 2 · bar 9', 'deck scene 2 · close', { c: 'var(--sig-clock)' })}
+  ${uBox(1050, 212, 206, 46, 'Row 3 · bar 17', 'scene 26 · a camera', { c: 'var(--sig-clock)', muted: true })}
+  <div class="abs muted" style="left:1056px;top:270px;width:196px;font-size:var(--editor-label);line-height:1.4">the rows that fire this story scene – read only here. Their order and clock are the Show workspace's.</div>
+  <div class="abs" style="left:1056px;top:346px;display:flex;flex-direction:column;gap:.4rem;z-index:6"><span class="kc">${ic('clock')}Open in Show · row 1</span><span class="kc">${ic('grid')}Open in Scene · tree and wiring</span></div>
+  ${uStory(3, uSceneRow('Deck scene 1', 'cameras wide · close · track', { pick: true, face: uSceneFace }) + uSceneRow('Deck scene 2', 'camera close · 1 light added', { face: uSceneFace }) + uSceneRow('Add a scene', 'based on the canon', { add: true, muted: true }))}
+  ${uInsp('Deck scene 1 · story scene 25', `
+    ${uLbl('From the canon')}
+    ${layerRow('Blocking', 'the canon\'s scene · follows')}${layerRow('PLF', 'follows')}${layerRow('Cameras', '3 of its own', { sel: true })}${layerRow('Keys', '1 overwritten')}${layerRow('Song', 'follows · on the show clock')}
+    ${uLbl('Added here')}
+    ${layerRow('light · stage wash', 'own keys')}
+    ${uLbl('Used by')}
+    ${layerRow('Feilchen live', 'row 1 · bar 1')}
+    ${uLbl('The same scene in')}
+    <div style="display:flex;gap:.4rem"><span class="kc">Scene</span><span class="kc">Show</span></div>`)}
+  ${uTimeline({ ruler: 'Beats' })}
+  <div class="abs" style="left:0;top:0;width:1600px;height:951px;z-index:25">
+  ${uRuler(650)}${uScenesLane()}
+  ${uLane(694, 22, 'Rows · Feilchen live', { muted: true, eye: false })}
+  ${[[0, 16, 'row 1 · this scene · wide'], [16, 32, 'row 2 · deck scene 2 · close'], [32, 48, 'row 3 · scene 26']].map(([a, b, n], i) => `<div class="abs" style="left:${UX + a * UK}px;top:696px;width:${(b - a) * UK - 3}px;height:18px;box-sizing:border-box;border:1px dashed var(--sig-clock);border-radius:.35rem;font-size:var(--editor-label);line-height:16px;padding:0 .4rem;opacity:${i === 0 ? 1 : .6};white-space:nowrap;overflow:hidden">${n}</div>`).join('')}
+  <span class="abs muted" style="left:${UX + 49 * UK}px;top:698px;font-size:var(--editor-label)">on the show's bars · read only</span>
+  ${uCanonShots(720, 30)}
+  ${uLane(756, 22, 'Keys · show 1', { fold: true, eye: false, line: false })}
+  ${uLane(778, 24, 'camera wide', { d: 1.1 })}${uKeys(790, [0, 6.4, 19.9, 23.2, 27.6, 31.4], {})}${uKey(23.2, 790, { fill: true })}
+  ${uLane(802, 24, 'PLF', { d: 1.1 })}${uKeys(814, [2.5, 11, 17, 19.9, 25.1, 31.4], {})}
+  ${uLane(826, 24, 'light · stage wash', { d: 1.1 })}${uKeys(838, [0, 8, 16], { c: 'var(--sig-clock)', fill: true })}
+  ${uSongLane()}
+  ${uHead(4.2, 652, 900)}</div>
+  ${uStatus('Chapter 3 · scene 25 · Show · deck scene 1 · draft saved')}
+  ${mk(1, 0, 258)}${mk(2, 640, 300)}${mk(3, 1022, 112)}${mk(4, 1022, 372)}${mk(5, 0, 700)}${mk(6, 1262, 420)}`));
+
+const uChg = (kind, what, effect, acts, o = {}) => `<div class="lrow" style="min-height:3.5rem;padding:.25rem .6rem;gap:.8rem;border-radius:var(--editor-radius);align-items:center;${o.pick ? 'background:var(--tool-selected);' : ''}${o.dim ? 'opacity:.6;' : ''}"><span class="label" style="flex:none;width:4.6rem">${kind}</span><span style="flex:1;min-width:0"><span style="display:block">${what}</span><span class="muted" style="font-size:var(--editor-label)">${effect}</span></span><span style="flex:none;display:flex;gap:.35rem">${acts.map(([n, on]) => `<span class="kc" style="${on ? 'border-color:var(--tool-text);' : ''}">${n}</span>`).join('')}</span></div>`;
+add('U', 'U8', 'The review: what a storyfront takes of the canon\'s changes', 'your words of 2026-12-02: "if a canon advances, the storyfront scenes does get a asked which of the changes it wants to update automatically. or none at all." · "Setting per kind" · "Holds, with a mark" · "Stays, with the mark" · "publish agreed" (published stays published until the next publish) · agreed as recommended: five kinds; a mark is cleared by "take the canon\'s" or "keep mine"; the canon advances change by change · U2 (the panel "from the canon") · ticket #1102',
+  ['opened from "Review" in a storyfront: here the first webtoon scene of story scene 25, the canon six changes ahead',
+   'the setting per kind stands at the top and can be changed here: take automatically, ask me, never. "It follows" is the default',
+   'a change of a kind set to "ask me" waits with two answers. Under an overwritten key the answers are the mark\'s: "take the canon\'s" or "keep mine" – either clears the mark',
+   'a kind set to "never" is listed, not taken; "take once" brings one change over without changing the setting',
+   'what was taken automatically is listed too, so nothing arrives unseen; each line can be undone',
+   'the picked change is shown before and after – here the canon\'s curve against yours',
+   'the readers keep the published webtoon until you publish again; taking a change touches the draft only',
+   'made up for the picture: the six changes and their values. Open: does the review list one storyfront scene at a time, or all scenes of a storyfront at once'],
+  () => uFrame(`
+  ${uBar()}
+  <div class="abs" style="left:0;top:50px;width:1600px;height:901px;backdrop-filter:blur(6px)"></div>
+  <div class="fp" style="left:150px;top:86px;width:1300px;height:540px;z-index:20">${dkHead('sliders', { name: 'Webtoon 1 of 2 · the canon\'s changes · story scene 25' })}<div class="bd" style="font-size:var(--editor-small)">
+    <div class="label" style="margin:.2rem 0 .4rem">When the canon changes, this storyfront</div>
+    <div style="display:flex;gap:1.2rem;flex-wrap:wrap;margin-bottom:.9rem">${[['pieces', 'takes it'], ['keys', 'asks me'], ['cameras', 'never'], ['script', 'takes it'], ['timing', 'takes it']].map(([k, v]) => `<div style="display:flex;align-items:center;gap:.5rem"><span>${k}</span><div class="fld sel" style="width:7.5rem">${v}</div></div>`).join('')}</div>
+    <div style="display:flex;gap:1.4rem">
+    <div style="flex:1;min-width:0">
+      <div class="label" style="margin:.2rem 0 .3rem">Waiting for you · 2</div>
+      ${uChg('keys', 'camera wide · distance at 0:23.2 – 6.10 m → 5.40 m', 'under your overwritten key (5.30 m): yours holds, with a mark', [['take the canon\'s'], ['keep mine', 1]], { pick: true })}
+      ${uChg('keys', 'PLF · place: the key at 0:25.1 moved to 0:26.0', 'you use this key as it is', [['take'], ['leave']])}
+      <div class="label" style="margin:.9rem 0 .3rem">Not taken · 1</div>
+      ${uChg('cameras', 'camera wide · 35 mm → 28 mm', 'cameras are set to "never"; your camera close is untouched', [['take once']], { dim: true })}
+      <div class="label" style="margin:.9rem 0 .3rem">Taken automatically · 3</div>
+      ${uChg('pieces', 'still 25-4 · a new take, t3', 'slice s3 is made from it: marked to make again', [['undo']], { dim: true })}
+      ${uChg('script', 'shot 25-3 · the line changed', 'no slice of this scene uses it', [['undo']], { dim: true })}
+      ${uChg('timing', 'tempo 120 → 112 bpm', 'your slice lengths hold in beats: the scene is 5.6 s longer', [['undo']], { dim: true })}
+      <div style="display:flex;gap:.5rem;margin-top:1rem;align-items:center"><span class="kc">take all waiting</span><span class="kc">leave all waiting</span><span style="flex:1"></span><span class="muted" style="font-size:var(--editor-label)">the canon advances change by change; a publish is its named point</span></div>
+    </div>
+    <div style="flex:none;width:400px">
+      <div class="label" style="margin:.2rem 0 .3rem">The picked change</div>
+      <div style="position:relative;height:230px;border:1px solid var(--tool-line);border-radius:var(--editor-radius);overflow:hidden"><svg viewBox="0 0 400 230" style="position:absolute;inset:0;width:100%;height:100%"><path d="M20 170 C90 170, 110 60, 180 60 S 300 190, 380 190" fill="none" stroke="var(--sig-control)" stroke-width="1.2" stroke-dasharray="4 4" opacity=".45"/><path d="M20 170 C90 170, 110 92, 180 92 S 300 190, 380 190" fill="none" stroke="var(--sig-control)" stroke-width="1.4" stroke-dasharray="4 4"/><path d="M20 170 C90 170, 110 100, 180 100 S 300 190, 380 190" fill="none" stroke="var(--sig-control)" stroke-width="2.2"/><rect x="175" y="95" width="10" height="10" transform="rotate(45 180 100)" fill="var(--tool-text)" stroke="var(--tool-text)"/><circle cx="180" cy="82" r="3.5" fill="var(--tool-warn)"/></svg>
+        <span class="abs muted" style="left:262px;top:44px;font-size:var(--editor-label)">the canon before · 6.10 m</span><span class="abs" style="left:262px;top:76px;font-size:var(--editor-label)">the canon now · 5.40 m</span><span class="abs" style="left:262px;top:104px;font-size:var(--editor-label)">yours · 5.30 m</span></div>
+      <div class="muted" style="margin-top:.6rem;line-height:1.45">"Keep mine" leaves your key and clears the mark. "Take the canon's" removes your overwrite; the key follows the canon again.</div>
+      <div class="label" style="margin:1.1rem 0 .3rem">Published</div>
+      <div style="line-height:1.45">Readers see the webtoon as published on 2026-11-28. Nothing here reaches them until you publish again.</div>
+    </div></div></div></div>
+  ${uStatus('Chapter 3 · scene 25 · Webtoon · scene 1 of 2 · the canon is 6 changes ahead')}
+  ${mk(1, 126, 92)}${mk(2, 126, 150)}${mk(3, 126, 240)}${mk(4, 126, 380)}${mk(5, 126, 470)}${mk(6, 1004, 200)}${mk(7, 1012, 496)}`));

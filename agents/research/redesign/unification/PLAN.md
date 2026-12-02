@@ -92,6 +92,17 @@ Asked for by the owner (*"review with 1016 and see what needs to be updated … 
 | **#669** (map builder as a Scene tab), **#625** (Build vs Module vs scene) | open | untouched; #625's "one entity editor" is the same dogma |
 | **Design not drawn yet** | – | (a) the **Webtoon** side of Story: slices, lettering, the page (stage G); (b) the **Experience** side against the XR editor's drawing of 2026-11-21; (c) the **Show** side: how Story › Show sits beside the existing Show and Scene workspaces – one more switch, or a jump into them; (d) the review of the canon's changes ("the canon is 2 changes ahead"); (e) going inside above the chapter |
 
+## Review: are canon and storyfront two layers (asked 2026-12-02, not decided)
+The owner: *"each of the canoicals can also be a perfectly valid storyfront, so i wonder if we actually have the split layers in production. please review."* · *"even a text on screen can be absolute valid for a tiny showcase or demo."*
+
+- **What the plan has:** two layers in a story scene – the canon (pieces, its scene) and, per storyfront, n scenes each *based on* the canon. To show the script as text in a show, a show scene would have to exist that takes the canon and changes nothing.
+- **What the remark shows:** that empty scene is overhead. A canon piece shown as it is needs no scene of its own.
+- **Proposal – a role, not a layer:** in storage there are the pieces and scenes of a story scene, and per storyfront a list of **entries**. An entry points at what it shows – a canon piece as it is (script, blocking, sketch, still, song, the canon's scene) or a scene of its own based on the canon – and names its **rendering goal** (see below). A scene of its own is made at the first overwrite or addition, not before. "Canon" is then the role of what others start from; "storyfront" the role of an entry that faces an audience. Both words stay on the screen. Publish (published stays published) and the setting per kind stay on the entry.
+- **What it costs:** stage C's document changes shape before it is built (#1081 is on paper – the right time); C3 (#1083, based on + overwrites) is unchanged; U3–U7 show a storyfront as always holding scenes of its own and get redrawn; "n scenes" becomes "n entries".
+- **The other way – no canon at all:** any scene based on any other, a canon only by convention. More general, but the one place the story depends on is gone. Not proposed.
+
+**Rendering goal** (the owner, 2026-12-02: *"depending on the rendering goal of the blocking, the pre vis animations or a detail storyfront 3d, we can switch"*): one scene, drawn as blocking, as previs animation or as a storyfront's detailed 3D. Nothing of it exists: the editor's `Look` is the camera switcher, RENDER-TIERS (#921) is by machine. Open: is the goal a setting of the view, of the entry, or both. The handheld camera is reused from the deck (deck-space's recorder, `deck/relay-web/src/take.rs`; the DOP's "Handheld" source is a placeholder) – #1108 is that wiring, not a port from the Svelte storyboard.
+
 ## Open before the stage that needs it
 | Before | Open point |
 |---|---|
