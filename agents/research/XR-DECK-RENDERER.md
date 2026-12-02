@@ -13,7 +13,7 @@ Owner 2026-12-02 (#1117): *"explore quickly if we can run the deck as the render
 - 8th Wall hands its tracking out as plain numbers (camera pose, a 4×4 projection, each target's pose and found / lost events) – fit to forward into
   the wasm core each frame, the way the handheld take already passes poses (§2).
 - What the copied OSCT engine does and the deck lacks is the epic's work, not a wall; OSCT's JS plugins cannot come along as JS (A3) (§3).
-- Download: about 2 MB more than today (space-web ≈ 2–3 MB compressed beside 8th Wall's ≈ 1.6 MB); a reader build of the deck can shrink it (§4).
+- Download: about 2 MB more than today (space-web ≈ 2–3 MB compressed beside 8th Wall's ≈ 1.6 MB); the owner takes the whole deck, preloaded – no slim reader build (§4).
 - To measure first: the frame rate of tracking + deck together on the S22 and an iPhone (both on the main thread), and whether the two canvases stay
   in step (§5, §6).
 
@@ -148,8 +148,9 @@ Measured from the files (gzip -9; brotli -q 11 where given):
 
 - **Today's reader:** 8th Wall ≈ 1.57 MB gz + three.js + the OSCT engine copy. **The deck route:** 8th Wall ≈ 1.57 MB + space-web ≈ 2.0–3.0 MB →
   roughly **3.6–4.6 MB** compressed before any scene media, about 2 MB more than today.
-- space-web carries the whole browser deck (outlet, show, link, ui, library, rig authoring functions for the creator). A **reader build** that carries
-  only stage, media and the control domain is a cargo feature set (RULES L3) and should be well below 2 MB brotli – an estimate, not measured.
+- space-web carries the whole browser deck (outlet, show, link, ui, library, rig authoring functions for the creator). **No slim reader build
+  (owner 2026-12-03):** *"no worries for a slim reader deck. we can preload because we offer a proper tool. with synth inside and access to our entire
+  univers"* – the reader loads the whole deck and preloads it.
 - **Start time: not measured.** wasm streams and compiles while it downloads (`instantiateStreaming`); the camera permission and 8th Wall's target
   feature extraction run at the same time, so the deck's load can hide behind them. Both files can be prefetched in idle time from the chapter
   that links the XR page (as `prefetchXr8` does today).
@@ -171,7 +172,7 @@ Measured from the files (gzip -9; brotli -q 11 where given):
 - **The S22 has no WebGPU:** Chromium blocks Samsung's Xclipse GPUs on Android ([blocklist](https://chromium.googlesource.com/chromium/src.git/+/main/gpu/config/webgpu_blocklist_impl.cc)),
   so the Exynos S22 stays on WebGL2 (no compute). Snapdragon phones have WebGPU in Chrome 121+ ([web.dev](https://web.dev/blog/webgpu-supported-major-browsers)).
   **iOS:** WebGPU ships since Safari 26 ([WebKit](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/)); space-web has never been run on an iPhone.
-- **The download** is about 2 MB more until a reader build of the deck exists (§4).
+- **The download** is about 2 MB more than today; accepted by the owner, preloaded (§4).
 - **OSCT's plugins** (JS) do not come along; each that a scene needs becomes a deck module (A3). The owner's view (decisions/creator.md 2026-12-02)
   makes most of them unneeded: the spores logic does what entries and effects did.
 - **The shared XR core with OSCT** (XR-SHARED-CORE.md, osct#255): the reader would no longer share OSCT's engine. The owner's 2026-12-02 words already
@@ -199,7 +200,7 @@ Each step is an issue under #1117; RULES L1: only what the first experience scen
 2. **The tracked camera in the core:** a held view (full rotation) and a projection handed in; a target's anchor as the scene's root; found / lost as
    scene events (`target:<id>`) – headless scenario first (A7).
 3. **Experience items in the scene format** (#1118's idea): target, surface, geo marker as items; a scene with one is an XR scene.
-4. **A reader build of the deck:** the cargo features a reader needs (stage, media, control domain, spores), its size measured against §4.
+4. ~~A reader build of the deck~~ – dropped (owner 2026-12-03): the whole deck, preloaded from the chapter that links the XR page.
 5. **The reader route** (`/xr/<value>`, the jump type exists): Svelte UI over the canvas (A2), the adapter from step 1, prefetch from the chapter.
 6. **What the first scenes need from §3,** one gap per issue (a grade, chroma key, an unlock effect by the spores logic).
 7. **The OSCT stage leaves the reader** once the poster's scene runs on the deck.
