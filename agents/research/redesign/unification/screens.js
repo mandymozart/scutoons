@@ -221,7 +221,7 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
 const uDrv = (y, who, how) => `<div class="abs" style="left:580px;top:${y}px;width:500px;height:34px;display:flex;align-items:center;gap:.8rem;border-bottom:1px solid var(--tool-line);font-size:var(--editor-small)"><span style="flex:none;width:10.5rem">${who}</span><span class="muted" style="flex:1;line-height:1.3">${how}</span></div>`;
 add('U', 'U4', 'Schema: one model for the data, one core that moves through it', 'scenes/CONCEPT.md §3 and §5 of 2026-11-20 (the sequence core: sequence, step, lane, window, cursor, driver, next, window – dropped then) · today\'s model (U3) · your words of 2026-12-02: "One model !" · "In my mind the sequence core is still very much present" · "An experience has surfaces which are unique to them for the moment"',
   ['one model for the data: a chapter is a sequence of story scenes; a story scene holds its canon and one part per storyfront. In the concept of 2026-11-20 this was the "step" with a "lane" per output – page, stage, target: the same shape',
-   'each part starts from the canon: takes, overwrites, adds (today\'s rules)',
+   'each part starts from the canon: takes, overwrites, adds (today\'s rules). A part holds as many scenes as it likes – your words: "first build n many scenes is crucial for my architecture"',
    'the containers keep their own order and their own rules: the chapter reads in order, a show fires rows on its clock, an experience has its surfaces and targets and no order. A show and an experience point at story scenes\' parts, they do not copy them',
    'the shared core: one cursor per driver, one next(), one window() – one definition for the reader\'s next step, the conductor\'s GO, XR\'s prepared scenes and the editor\'s playhead',
    'why it was dropped on 2026-11-20: your words then – "perhaps i was going too far … the container is media specific" – and the agent cut the core together with the renaming. Nothing of it was built',
@@ -235,10 +235,10 @@ add('U', 'U4', 'Schema: one model for the data, one core that moves through it',
   ${uBox(30, 166, 730, 232, 'Story scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· a step of the sequence</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
   ${uBox(30, 410, 730, 38, 'Story scene 26', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
   ${uBox(46, 216, 216, 166, 'Canon', 'what the story depends on')}
-  ${uNote(56, 262, 196, 'script · blocking · sketch · still<br>the canon\'s scene and its cameras<br>the canon\'s keys<br>a timing, carried down')}
-  ${uBox(500, 216, 246, 50, 'Webtoon part', 'a group: slices', { c: 'var(--sig-picture)' })}
-  ${uBox(500, 274, 246, 50, 'Experience part', 'an XR scene', { c: 'var(--sig-scene)' })}
-  ${uBox(500, 332, 246, 50, 'Show part', 'a deck scene', { c: 'var(--sig-clock)' })}
+  ${uNote(56, 262, 196, 'script · blocking · sketch · still · song<br>the canon\'s scene and its cameras<br>the canon\'s keys<br>a timing, carried down')}
+  ${uBox(500, 216, 246, 50, 'Webtoon part', '1…n scenes · groups of slices', { c: 'var(--sig-picture)' })}
+  ${uBox(500, 274, 246, 50, 'Experience part', '1…n XR scenes', { c: 'var(--sig-scene)' })}
+  ${uBox(500, 332, 246, 50, 'Show part', '1…n deck scenes', { c: 'var(--sig-clock)' })}
   ${uNote(292, 276, 180, 'starts from the canon:<br>takes · overwrites · adds')}
   ${uArrows([['M262 241 H498', 1], ['M262 299 H286', 1], ['M476 299 H498', 1], ['M262 357 H498', 1]])}
   ${uBox(840, 216, 730, 50, 'Chapter <span style="opacity:.6;text-transform:none;letter-spacing:0">· the webtoon</span>', 'reading order 24 → 25 → 26 <span class="muted">– driver: the reader\'s scroll</span>', { c: 'var(--sig-picture)' })}
@@ -260,4 +260,4 @@ add('U', 'U4', 'Schema: one model for the data, one core that moves through it',
   ${uDrv(672, 'the editor\'s playhead', 'time or beats on the one timeline <span style="color:var(--tool-warn)">(new with today\'s model)</span>')}
   ${uNote(580, 720, 500, 'A player draws only its own part: the reader its page, a deck its stage, the XR viewer its target. Each keeps its own rules of play.')}
   ${mk(1, 6, 48)}${mk(2, 372, 250)}${mk(3, 816, 196)}${mk(4, 6, 510)}${mk(5, 556, 700)}
-  ${qcard(1120, 490, 'is the plan agreed, so that tickets are cut for the first build: the curve (A) and the one model (C) side by side, then the timeline widget (B)', ['yes – cut the tickets for A, C and B; the later stages get theirs when their open points are answered (recommended)', 'not yet – another round on the plan first'], 'Answered 2026-12-02 – your words: "#1069": this epic owns the scene format\'s extension (based on, overwrites, keys), as part of stage C. And "Wasm in the reader": the reader runs the core itself as wasm: one code for next() and window() in the reader, the decks and the editor; no second copy in TypeScript. The cost: the reader\'s first load grows by the core, not measured yet. The core\'s words stay inside the code; on screen it is chapter, story scene, storyfront. Nothing of the core is built.', '27rem')}`));
+  ${qcard(1120, 490, 'the open points are answered: which tickets are cut now', ['A, B, C and C2 – the curve, the timeline widget, the one model, the sequence core; D, E and F get theirs when their screens are drawn (recommended)', 'all stages A to H now, the missing screens as tickets of their own'], 'Answered 2026-12-02: n scenes per storyfront from the first build · a song can be a piece of the canon · the reader runs the core as wasm, its first page drawn before the core arrives · #1069 owns the scene format\'s extension · the core is built after the one model. Not drawn yet: the Webtoon side, the Experience side, Story beside Show, the review of canon changes. Nothing is built.', '27rem')}`));

@@ -77,13 +77,13 @@ Asked for by the owner (*"review with 1016 and see what needs to be updated … 
 ## Open before the stage that needs it
 | Before | Open point |
 |---|---|
-| B | time and beats: both at once or a switch; who suggests a tempo where there is no song; is "timing" the tempo alone or also lengths |
-| C | does the word "section" stay anywhere; "both be their own document for historical reasons" (2026-12-01) against one model; may a storyfront hold more than one scene per story scene; what the changed "state" of a place is and where it is kept; the unlock on the game state |
-| C2 | the owner's word that the core is built (U4; "Wasm in the reader" is read as it); the reader gets the core as wasm (decided 2026-12-02) – how much the first load grows, and whether the first page waits for the core or is drawn before it arrives; whether XR's prepared scenes come from it when #482 is built |
-| D | how one goes inside above the chapter (toon, seasons); a slice without a shot on the timeline |
-| E | how a mark is cleared; does the canon advance in named versions or change by change; the four kinds (pieces, keys, cameras, script) are the agent's list; may several shots point at one camera shot |
-| F | which of variants, compare, handheld, output, rhythm, the Written lens move, and which go |
-| later | a song as the canon's source (thought aloud 2026-12-02) |
+| B | **answered 2026-12-02** ("as recommended"): the ruler's switch Time · Beats · Both, opening on Both, snapping follows it; without a song a tempo set by hand (number or tap); "timing" is the tempo and the shots' lengths, either overwritable in a storyfront |
+| C | **answered 2026-12-02**: "section" goes from the screen; "One model !" replaces "both be their own document", old documents migrated and readable as versions; **a storyfront holds n scenes per story scene from the first build** (the owner: *"crucial for my architecture"*); a place's state lives in the story variables, a later story scene is based on the earlier one's canon; unlocks are conditions on the variables, after the first build; a song can be a piece of the canon. Still open: what orders or picks among a storyfront's n scenes |
+| C2 | **answered 2026-12-02**: the core is built, after C; the reader gets it as wasm, the first page is drawn before it arrives; XR's prepared scenes come from it when #482 is built. Still open: how much the reader's first load grows (to measure) |
+| D | **answered 2026-12-02**: levels above the chapter are the tree's (toon, seasons, chapters, story scenes) – no path widget; right-click "Go inside (Enter)" on a thing, right-click on empty timeline space "Go outside (Exit)" (the owner's words); a slice without a shot is allowed and shows as added on the webtoon lane. To build with it: a right-click menu in the deck editor (none found by a grep) |
+| E | **answered 2026-12-02**: a mark is cleared by "take the canon's" or "keep mine"; the canon advances change by change, publishing is the named point; the kinds are pieces, keys, cameras, script, timing; several shots may point at one camera shot |
+| F | **answered 2026-12-02** (the owner: *"17. agreed. rhythm was hypothetical"*): variants, compare, handheld move; the Written lens becomes the canon's Script step; output and rhythm go (not checked against the creator's code) |
+| later | what a song gives the canon's other pieces (tempo, lengths, a draft of them) – the song as a piece is decided 2026-12-02, deriving from it is not |
 
 ## Not checked
 The sizes of the stages; whether the deck editor's wasm build can host a full workspace in the creator today (the Spores canvas is the only precedent, `deck/spores-web`); the lap 3 tickets beyond their titles; #1016's and #626's tickets beyond their first paragraphs; SCENES.md, SHOW.md, XR.md.
