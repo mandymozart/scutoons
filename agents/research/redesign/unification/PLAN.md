@@ -1,4 +1,4 @@
-Status 2026-12-03: plan agreed; the model is in **round 2, accepted by the owner 2026-12-02** (representations, canon as a mark, a pick per storyfront – "The model, round 2" below, pictures `draft.html?s=U1` … `U9`, all redrawn on it). 45 tickets: #1073–#1116 under #1069, and the check #1118. Nothing built. Round 1's section and the stage table's words "canon" and "storyfront side" are kept as written and read through round 2.
+Status 2026-12-03: plan agreed; the model is in **round 2, accepted by the owner 2026-12-02** (representations, canon as a mark, a pick per storyfront – "The model, round 2" below, pictures `draft.html?s=U1` … `U9`, all redrawn on it). 50 tickets under #1069, recut 2026-12-03: #1073–#1116 and #1119–#1124; the check #1118 is dropped. Nothing built. Round 1's section and the stage table's words "canon" and "storyfront side" are kept as written and read through round 2.
 
 # Deck Editor Unification – the plan
 
@@ -38,23 +38,24 @@ Each stage ends in something the owner can open. The tickets of all stages were 
 | **G · The slice editor** | the webtoon storyfront's slices, lettering and the page on the same strip | the Svelte slice editor removed | F, the text engine #775 |
 | **H · Generation** | the one slot and the one spore canvas at every slot of the canon and of a storyfront | no generate panel beside the canvas | #929's wiring; can start after D |
 
-## Tickets (cut 2026-12-02)
-Sized from the agents tool's measured list cost per closed scutoons ticket (the owner: *"use the estaimate updates from agents api … to make precise ticket cuts"*; `GET /api/usage?project=scutoons`, 2026-12-02): S median $4.77 (q1–q3 $2.75–7.99, n 65), M $11.47 ($7.99–16.46, n 94), L $16.49 ($12.27–23.33, n 40). L costs little more than M at the median and the outliers ($230, $237) are tickets that ran over several sessions – so the cut is to M: 35 M, 5 S, 4 L. The L ones are the wasm host in the creator and the far stages G and H.
+## Tickets (cut 2026-12-02, recut 2026-12-03)
+Recut on the owner's word of 2026-12-03 (*"i think we need to recut and recheck the tickets we cut before because we had quote some updates to the model and the ui and ux"*): all 44 bodies and titles rewritten from one list against round 2 and the UI rules of 2026-12-03, six tickets added, none closed. 50 tickets: 38 M, 6 S, 6 L. Sized from the agents tool's measured list cost per closed scutoons ticket (`GET /api/usage?project=scutoons`, 2026-12-02): S median $4.77 (n 65), M $11.47 (n 94), L $16.49 (n 40).
 
 | Stage | Tickets | |
 |---|---|---|
-| A · the curve | #1073–#1075 | type, tools, the DOP on it |
-| B · the timeline widget | #1076–#1080 | lanes and clips, key row, ruler, curve editor, Media tab |
-| C · the one model | #1081–#1088 | on paper first (#1081), types, scene format, keys, migration, the readers; #1087 is the owner's production step, #1088 a `decide` |
-| C2 · the sequence core | #1089–#1093 | the crate, the containers, conductor and fetch, wasm in the reader |
-| D · Story, canon side | #1094–#1100 | workspace and tree, go inside / outside, stage, Inspector, timeline, animatic, in the creator |
-| E · Story, storyfront side | #1101–#1106 | #1101 and #1102 are the screens not drawn yet; then the switch, keys over the canon's, the review, the show's row |
-| F · the creator's Storyboard goes | #1107–#1110 | variants and compare, handheld, the Script step, the removal |
-| G · the slice editor | #1111–#1113 | sized L, to be cut finer when F has passed and #775 has landed |
-| H · generation | #1114–#1115 | #1114 sized L, to be cut finer when #929 has landed |
-| housekeeping | #1116 | `decide`: the #1016 / #626 tickets that need new text |
+| A, the curve | #1073 to #1075 | type, tools, the DOP on it. Unchanged by round 2 |
+| B, the timeline widget | #1076 to #1080, #1119 | lanes and clips, key row, ruler, curve editor, Media tab; new: media lanes for song and video (#1119) |
+| C, the one model | #1081 to #1088 | rewritten for round 2: on paper first (#1081), types, scene format, keys and the rule to a base, migration, the readers; #1087 is the owner's production step, #1088 a `decide` |
+| C2, the sequence core | #1089 to #1093 | the crate, the containers, conductor and fetch, wasm in the reader. Unchanged but for one wording |
+| D, the Story workspace | #1094 to #1100, #1120 | rewritten: the tree down to representations, go inside and outside, a scene on the stage, the Inspector of a representation, the timeline with media lanes, animatic, in the creator; new: what the three looks are (#1120, `decide`) |
+| E, picks, bases and the review | #1101 to #1106 | #1101 and #1102 are the screens, drawn and waiting for the owner's word; rewritten: a storyfront's picks, keys over a base's, the review, a show's row picking a representation |
+| F, the creator's Storyboard goes | #1107 to #1110 | #1108 is now the handheld camera wired in the deck editor, not a port |
+| G, the slice editor | #1111 to #1113 | #1111 carries the webtoon scene as its own kind, vertical and horizontal; sized L, cut finer when F has passed |
+| H, generation | #1114 to #1115, #1121 | new: a rendered video from previs work (#1121, L) |
+| kit, the tree | #1122, #1123 | new: the universal filter in the footer; no add rows, the plus adds by the picked level |
+| housekeeping | #1116, #1124 | both `decide`: the #1016 and #626 texts; the experience scene as a plain scene with items, against #482 as built |
 
-Order to run: A and C side by side (C starts with #1081 on paper), then B, C2, D; each ticket's **Needs first** line names what it waits for.
+Order to run: A and C side by side (C starts with #1081 on paper), the kit's tree tickets any time, then B, C2, D; each ticket's **Needs first** line names what it waits for. Dropped: #1118 (the 8th Wall check, closed 2026-12-03).
 
 ## What happens to work that is open
 - **Lap 3, Stage G (#1052–#1057):** stays stopped (owner 2026-12-01). Its ideas live on in D: the strip, the states as the canon's steps. Proposal: close the six with a pointer to this plan.
