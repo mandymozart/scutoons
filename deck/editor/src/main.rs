@@ -74,6 +74,8 @@ mod rig_spores;
 mod spore_gesture;
 mod tools_gesture;
 mod view_gesture;
+mod layer_gesture;
+mod file_drop;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -908,6 +910,8 @@ struct App {
     /// the library panel (library.rs) and a module to open once the Module workspace lists it
     library: library::Library,
     library_open: Option<String>,
+    /// the Scene layer a dropped file's upload is for (file_drop.rs)
+    layer_drop: Option<file_drop::DropTarget>,
 }
 
 /// the language of the book's labels: the editor's own words are English (not translated yet)
@@ -1175,6 +1179,7 @@ fn run() -> Result<i32> {
         tools: tools::Tools::default(),
         library: app_library,
         library_open: None,
+        layer_drop: None,
     };
     event_loop.run_app(&mut app).context("the event loop")?;
     app.flush_all();
@@ -2925,7 +2930,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
-        if self.script_spore_gesture() || self.script_tools_gesture() || self.script_view_gesture() { return; }
+        if self.script_spore_gesture() || self.script_tools_gesture() || self.script_view_gesture() || self.script_layer_gesture() { return; }
         self.script_history();
         self.script_colour();
         self.script_library();
@@ -4368,7 +4373,10 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => el.exit(),
-            WindowEvent::DroppedFile(path) => self.library_file(&path),
+            WindowEvent::DroppedFile(path) => {
+                let at = self.drop_point();
+                self.file_dropped(&path, at);
+            }
             WindowEvent::Resized(s) => {
                 if let Some(g) = self.gpu.as_mut() {
                     g.resize(s.width, s.height);
