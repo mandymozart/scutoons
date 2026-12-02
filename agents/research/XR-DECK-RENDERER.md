@@ -63,7 +63,9 @@ So **the seam is already two canvases**. The deck route replaces the top canvas:
 - **The deck forces alpha 1 everywhere:** the space pass clears with `a: 1.0` (`space/gpu.rs` ~824), the stage and the post chain clear to opaque
   black (`stage.rs` ~963, `space/post_gpu.rs` ~232), and the post shaders return alpha 1 (`bloom.wgsl`, `curves.wgsl`, `fxaa.wgsl`). So a **see-through
   stage** is a core change: clear to alpha 0 where the scene has no backdrop, and a post chain that carries alpha (or AR without post at first).
-  A small to medium change, in the core (A1), behind the scene's backdrop setting.
+  A small to medium change, in the core (A1), behind the scene's backdrop setting. **The owner (2026-12-03):** no post effects on an XR stage at
+  first, or a warning that they do not work in a scene with XR nodes – the core's check (A6), shown in the editor; a post chain that carries alpha
+  comes only when a scene needs it (L1).
 
 So way A works without touching 8th Wall: the engine keeps reading the camera and drawing it on its own canvas as today; the deck only gets numbers
 (pose, intrinsics, anchors) and draws on a transparent canvas on top. Way B stays the fallback if the two canvases fall out of step.
@@ -176,7 +178,8 @@ Measured from the files (gzip -9; brotli -q 11 where given):
 
 Each step is an issue under #1117; RULES L1: only what the first experience scene needs.
 
-1. **The spike (#1118), on a branch, not merged:** the core's see-through stage (clear alpha 0, post off), space-web asks for a premultiplied canvas,
+1. **The spike (#1118), on a branch, not merged:** the core's see-through stage (clear alpha 0, post off; later the core warns when a scene with
+   XR nodes has post effects), space-web asks for a premultiplied canvas,
    a TS adapter that forwards 8th Wall's `reality` and the found / lost events, the deck's `frame()` from `onRender`. A test scene on the poster
    target, on the S22 and an iPhone: fps, frame sync of the two canvases, memory. **Done when:** the numbers are on #1118 and the owner has seen it.
    This answers way A or B.
