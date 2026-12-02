@@ -12,11 +12,11 @@ archive/DECISIONS-superseded.md (quotes kept). A built feature's history may mov
 | File | What | Lines | ≈ tokens | Keys |
 |---|---|---|---|---|
 | decisions/law.md | the law book's evidence – every key RULES / AUDIT / ORCHESTRATION cite | 94 | 9.4k | ai-license api-content audiovisual audit board board-move bold branch-names browser-is-ui carrier-bag codes config-small … |
-| decisions/deck.md | deck, live, engine, modules, rigs, relay | 106 | 12.2k | bunny clock deck-access deck-os engine events live modules outputs perf platform rigs … |
+| decisions/deck.md | deck, live, engine, modules, rigs, relay | 109 | 12.2k | bunny clock deck-access deck-os engine events live modules outputs perf platform rigs … |
 | decisions/items.md | items, avatar, homes (cave), scores, campaigns and gifts | 98 | 7.6k | campaigns cave items scores |
 | decisions/creator.md | the creator app, text boxes, the timeline | 72 | 5.9k | creator text-boxes timeline |
 | decisions/reader.md | the reader app, PWA, FX, UI and design system | 95 | 5.9k | design fx pwa reader ui |
 | decisions/map.md | the world map and places | 42 | 2.2k | map |
 | decisions/story.md | storyboard, studio, WEBTOON, content, characters, release dates | 66 | 6.5k | characters content release story storyboard studio webtoon |
-| decisions/xr.md | XR: experiences, the reader's XR mode, the XR editor (#482; the ten lines of 2026-11-10 are in deck.md) | 74 | 12.8k | xr |
+| decisions/xr.md | XR: experiences, the reader's XR mode, the XR editor (#482; the ten lines of 2026-11-10 are in deck.md) | 77 | 12.8k | xr |
 | decisions/server.md | data, assets, media, catalog, MCP, embassy, newsletter, deploy, dev, process | 115 | 6.5k | admin assets catalog data deploy embassy git legal mcp media newsletter process |

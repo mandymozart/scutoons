@@ -1,10 +1,15 @@
 # decisions/xr — XR: experiences, the reader's XR mode, the XR editor in the creator
 
 The owner's words, one line each, newest first, append-only (how: agents/DECISIONS.md). Grep by key, read only what you need.
-Keys here: `[xr]` 68 XR in SCUTOONS (#482): experiences, surfaces, targets, scenes, entries, the reader's XR mode, the editor
+Keys here: `[xr]` 71 XR in SCUTOONS (#482): experiences, surfaces, targets, scenes, entries, the reader's XR mode, the editor
 
 Opened 2026-11-10 by the XR session (#482). The ten `[xr]` lines before it, all of 2026-11-10, stay where they were written:
 `grep -n '\[xr\]' agents/decisions/deck.md` (summary: research/XR.md §5). From here on every XR statement of the owner goes into this file.
+
+## 2026-12
+- 2026-12-02 · xr · [xr] **#482: the XR experience editor is built in the deck editor – there are no two separate 3D editors. To explore: an experience runs in the regular scene editor, with target and surface (the nodes with a real-world meaning) as its XR-specific tree nodes and everything else as in any scene. A redesign worker on Fable updates the XR plan now; this replaces X1 (where XR's tools sit) and step B (the XR workspace on lap 3).** Owner, asked which steps the XR lap covers (A and D now, B after lap 3): *"the experience editor will be build in deck editor..i dont want two separate 3d editors. sorry, this  i just realized, it is way too much overhead. so we need to run a redesign worker for this now on fable to update our plan. i think we might be able to run a experience in the regular scene editor? the imporatnt experience specific nodes in the tree will be target and surface (which have IRL) relevance. everything else is just as it is in the regular scene editor."* → #482
+- 2026-12-02 · xr · [xr] **The XR experience reader gets its own epic. Explore quickly: the deck as the reader's renderer, with 8th Wall's tracking in JS – the owner sees the tracking as the only dependency against it.** Owner: *"about the experience reader, which we should definitely do in its own epic, explore quickly if we can run the deck as the renderer and the 8thwall tracking as the tracking in js. since i think this is our only dependency why we shouldnt run the deck as renderer for the experiences in the reader."* → #482
+- 2026-12-02 · xr · [xr] **#714 D5: away from its place, a geo-anchored XR scene is locked to that place by default and says where to go; the creator can allow "watch it on any floor" per scene.** Owner, offered locked with a switch per scene, always any floor, or always locked: *"Locked, switch per scene"* → #714
 
 ## 2026-11
 - 2026-11-24 · xr · [xr] **D6 of the scenes epic: 8th Wall's SLAM binary is used on its licence's terms: unmodified, no reverse engineering, attribution inside the experience (Niantic notice + LICENSE link in the credits), never the substantial value of a paid product, revocable on 5 days' notice; learning from 8th Wall means their docs and demos, never the binary.** · "Yes, take them" (asked: do you take the recommendations for D1, D3 and D6) · → #682, #848, #849, research/scenes/PLAN.md D6
