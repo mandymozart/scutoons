@@ -1,0 +1,45 @@
+Status 2026-12-03: the two production lines for the refactor (#1069, the rest of #626 and #1016), agreed by the owner ("Agreed, place them"); run by the refactor orchestrator. The board's Backlog holds the same order, top down.
+
+# The refactor in two lines
+
+The owner, 2026-12-03: *"you handle the order and the delegation to two production lines for parallel development. only. this computer can not handle more."* Two builders at a time, never a third. The plan: `PLAN.md` next to this file. Every ticket's **Needs first** line is the hard order; this file is the soft order inside it.
+
+## Rules for both lines (by pointer, not pasted)
+- Read: `CLAUDE.md` > `agents/RULES.md` (whole) > `agents/HANDOVER.md` > the ticket (`gh issue view N --comments`) > the part of `PLAN.md` it names.
+- One ticket per run, own worktree from local `main`, branch `<kind>/<N>-<short-title>`, own `npm install`. No merge, no push, no attribution line (RULES B2, B4). The orchestrator merges into `main`.
+- **The heavy lock:** before `npm run deck:ci`, a wasm build, PHPUnit / Docker or a headless browser, create `C:\Development\scutoons\.git\heavy-check.lock` with your branch name in it; if it exists, wait for it to go (as a background wait, not a loop of checks); delete it when your command ends. One heavy check on this PC at a time across both lines. Nothing below 8 GB free RAM.
+- Acceptance as the ticket says, plus for deck / shared / viewer / creator work: `npm run check:core-only` green, "twins introduced: none" (RULES A6, A7).
+- Report ≤ 15 lines as a comment on the ticket (branch + tip, done, checks, left out, servers stopped), then `python C:\Development\agents\costs\report_usage.py --issues N` with the funding note (workspace CLAUDE.md "Reporting usage"). An Agent-tool worker does not report usage; the orchestrator books it.
+- Writing to the owner: plain words, no middle dots as separators.
+
+## Line 1, core and data (Claude, Opus 5.5 high)
+Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `deck/show`, `shared/content`, `server/` (migrations), `viewer/` (reader). Never `deck/kit`, `deck/editor`, `creator/src/lib/components/storyboard`.
+1. #1081 C1 and #1120 D8, both on paper, for the owner to read
+2. #1073 A1, #1074 A2
+3. #1082 C2 (with the pick's look field from D8), #1083 C3, #1084 C4, #1075 A3
+4. #1089 C2-1, #1090 C2-2, #1085 C5, #1086 C6, then #1087 C7 (the owner's production step)
+5. #1041, #1040, #1091 C2-3, #1092 C2-4 (the whole deck as wasm in the reader, preloaded; #1117 builds on it), #1093 C2-5
+6. #775 research (the text engine), started while a gate is open, by about day 5
+7. #1108 F2, #1106 E6, the text engine's build tickets, #1110 F4, #1113 G3, #1115 H2, #659
+Waiting for an owner gate: lap 3 Stage H (#1058 to #1061) as filler.
+
+## Line 2, editor (Codex; the first chunk by the orchestrator)
+Files: `deck/kit`, `deck/editor`, `deck/spores*`, `deck/native`, `creator/` (the wasm host, the Story workspace). Never the scene format or migrations.
+1. Lap 3's built and reviewed work into `main` (the orchestrator, owner's word 2026-12-03); must land before K2 and D1
+2. #1076 B1, #1078 B3, #1119 B6, #1080 B5, #1077 B2, #1079 B4
+3. #1123 K2, #1094 D1 (its acceptance includes the Story workspace building to wasm), #1097 D4, #1095 D2, #1096 D3, #1098 D5, #1099 D6, #1100 D7, #1122 K1
+4. #1103 E3, #1104 E4, #1105 E5, #1107 F1, #1109 F3, #1114 H1, #1111 G1, #1112 G2
+Waiting for an owner gate: lap 3 Stage I leftovers, if any are not built.
+
+Codex start, one ticket per process (handoffs skill, `references/codex-runner.md`): `codex exec -C <worktree> -m <model> -c 'model_reasoning_effort="high"' -s workspace-write -o <log> "Read agents/research/redesign/unification/LINES.md and do line 2's next ticket #N only, then stop."`
+
+## Review (Devin)
+Fresh context, read only, at the end of each stage (A, B, C, C2, D, E, F, G, H, K): the stage goal, baseline and candidate commits, the tickets and their reported checks. A full gate rerun only under the heavy lock. Findings numbered on the stage's first ticket; one focused recheck at most (multi-agent-efficiency skill).
+
+## Owner gates
+- C1 and D8 read before C2 starts; U6 and E2's screens answered before E3 and E5
+- C7 on production, and every push (RULES B4)
+- Finding 14 on the rig (#929)
+
+## After the finish line (not on either line)
+#1121 H3, the build after D8, #1124 X2 with #482 and #1117, lap 3 Stage F (#1046 to #1051, re-scoped after D1), #272, #273, #488.
