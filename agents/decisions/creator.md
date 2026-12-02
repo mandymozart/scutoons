@@ -1,9 +1,10 @@
 # decisions/creator — the creator app, text boxes, the timeline
 
 The owner's words, one line each, newest first, append-only (how: agents/DECISIONS.md). Grep by key, read only what you need.
-Keys here: `[creator]` 163 the creator app · `[text-boxes]` 9 text boxes · `[timeline]` 18 the timeline
+Keys here: `[creator]` 164 the creator app · `[text-boxes]` 9 text boxes · `[timeline]` 18 the timeline
 
 ## 2026-12
+- 2026-12-03 · creator deck · [creator] **How a scene is drawn – blocking, previs or detail – is kept in both places: a switch on the stage, and saved with a pick.** Explained again in plain words after his *"rendering goal?"* and asked: both (the agent's recommendation) or only on the stage. Owner: *"Yes, both"*. So a storyfront's pick names the look the audience gets, and a show can pick the blocking look on purpose; the stage's switch is for working and changes nothing stored. "Rendering goal" stays the agent's working word, not his. · → #1069, #1081, PLAN.md "The model, round 2"
 - 2026-12-03 · xr deck · [creator] **The 8th Wall check is dropped.** Owner, on the open point "the 8th Wall check (#1118)": *"drop it."* #1118 closed as not planned the same day. What it leaves: the experience scene as a plain scene with experience items stays his hope of 2026-12-02, unchecked against the tracker. · → #1118, #1069
 - 2026-12-03 · creator deck · [creator] **The Story panel's filter is a dropdown, visually reduced.** Owner: *"make it dropdown a reduced in visual in your faceness"* (on "the filter and All"). Drawn the same day as a small quiet dropdown at the top of the list in place of the row of pills (U1, U5–U7); "All" is its first entry – that it has one is the agent's reading. · → #1069, draft.html `?s=U1`
 - 2026-12-03 · creator deck · [creator] **The canon mark is the origin: only one, movable at any time; the others can be altered, or have to follow at some point, or may.** Owner: *"origin, so only one. we can move it around. anytime. so it just means, the others can be altered or have to follow at some point or may."* Confirms "Exactly one" and "nothing moves", and gives the word "origin". Whether the screen says "origin" in place of "canon" was not asked; the drawings still say canon, the filter's entry says Origin. · → #1069, PLAN.md "The model, round 2" line 2
