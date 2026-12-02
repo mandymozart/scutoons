@@ -6,6 +6,7 @@ pub mod card;
 pub mod focus;
 pub mod hand;
 pub mod input;
+pub mod menu;
 pub mod paint;
 pub mod pick;
 pub mod state;
@@ -26,6 +27,8 @@ pub enum Hit {
     Fit,
     Level(usize),
     OpenEditor(usize),
+    /// a spore's … in its head: its menu (menu.rs), as the right click opens it
+    More(usize),
     Stub(usize),
     HiddenPorts(usize),
     Control(usize, usize, protocol::spore_network::Control),

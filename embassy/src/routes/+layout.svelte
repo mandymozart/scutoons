@@ -9,7 +9,6 @@
 		CommandPalette,
 		DialogHost,
 		Icon,
-		PaletteTrigger,
 		ToastStack,
 		languageCommand,
 		linkCommands,
@@ -18,6 +17,7 @@
 		type Command,
 		installTooltips,
 	} from '@scutoons/ui';
+	import { IconButton } from '@scutoons/ui/editor';
 	import { TRACKS, type OrgSummary } from '@scutoons/api';
 	import { InstallBar, UpdateBar, pwaLabels } from '@scutoons/pwa';
 	import { APP_NAME, initPwa, install, pwa } from '$lib/pwa.svelte.ts';
@@ -141,9 +141,9 @@
 							</a>
 						{/each}
 					</nav>
-					<PaletteTrigger label={m['palette.search']()} compact onclick={() => (paletteOpen = true)} />
+					<IconButton alone icon="search" label={m['palette.search']()} onclick={() => (paletteOpen = true)} />
 					<!-- the signed-in account → "Benachrichtigungen" (push, the kinds, the app – research/PWA-APPS.md §6) -->
-					<a class="who-icon sc-round" href="/notifications" aria-label={pwaLabels(getLocale()).notifications} title="{pwaLabels(getLocale()).notifications} · {session.user?.email ?? ''}"><Icon name="bell" /></a>
+					<IconButton alone icon="bell" href="/notifications" label={pwaLabels(getLocale()).notifications} title={`${pwaLabels(getLocale()).notifications} · ${session.user?.email ?? ''}`} />
 				</header>
 			{/snippet}
 			<main>
@@ -171,15 +171,8 @@
 </div>
 
 <style>
-	.who-icon {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-	}
-	/* Embassy chrome: DESIGN.md Part 1 like the admin (IBM Plex Mono, ink/paper, square, 2px rules, cyan as fill),
-	   but phone first: the Today list is worked on the go, the navigation sits at the bottom below 768px.
-	   DESIGN.md "Brutalist tools": the reader's fluid root and type styles (tools.css via `sc-tool`), no px font sizes. */
+	/* Embassy chrome on the editor kit (#660): translucent grounds, 1px tool lines and the kit's controls. Unlike the
+	   creator it keeps its phone layout: the Today list is worked on the go and navigation sits at the bottom below 768px. */
 	.embassy {
 		--topbar-height: var(--tool-bar-height);
 		--bottom-nav-height: max(3.5rem, 56px);
@@ -192,14 +185,14 @@
 		height: var(--topbar-height);
 		padding: 0 var(--space-1);
 		box-sizing: border-box;
-		background: var(--paper);
-		border-bottom: var(--border-width-regular) solid var(--ink);
+		background: var(--tool-panel);
+		border-bottom: var(--editor-edge) solid var(--tool-line);
 	}
 	.brand {
 		display: flex;
 		align-items: center;
 		gap: var(--space-05);
-		color: var(--ink);
+		color: var(--tool-text);
 		text-decoration: none;
 		font-weight: var(--font-weight-regular);
 		text-transform: uppercase;
@@ -227,18 +220,19 @@
 		align-items: center;
 		gap: var(--space-025);
 		padding: var(--space-025) var(--space-075);
-		color: var(--ink);
+		color: var(--tool-text);
 		text-decoration: none;
-		border: var(--border-width-hairline) solid transparent;
+		border: var(--editor-edge) solid transparent;
+		border-radius: var(--editor-radius);
 	}
 	.nav a:hover {
-		border-color: var(--ink);
+		border-color: var(--tool-line);
+		background: var(--tool-hover);
 	}
-	/* current = inverted (DESIGN.md "Brutalist tools"; cyan is for live states only) */
 	.nav a[aria-current='page'] {
-		background: var(--ink);
-		color: var(--paper);
-		border-color: var(--ink);
+		background: var(--tool-selected);
+		color: var(--tool-text);
+		border-color: var(--tool-line);
 	}
 	/* tablets (BACKLOG 10.50 audit, E.9): the reader's 24px root made brand + four labelled entries wider than 768px –
 	   the top nav shows its icons only up to 1023px (the label stays the accessible name) */
@@ -269,8 +263,8 @@
 			gap: 0;
 			height: var(--bottom-nav-height);
 			padding-bottom: env(safe-area-inset-bottom);
-			background: var(--paper);
-			border-top: var(--border-width-regular) solid var(--ink);
+			background: var(--tool-panel);
+			border-top: var(--editor-edge) solid var(--tool-line);
 		}
 		.nav a {
 			flex: 1;
@@ -295,13 +289,13 @@
 
 	/* Embassy-wide content styles (@scutoons/ui components style themselves) */
 	:global(:where(.embassy) a) {
-		color: var(--ink);
+		color: var(--tool-text);
 	}
 	:global(:where(.embassy) h2) {
 		margin: var(--space-15) 0 var(--space-05);
 	}
-	/* fields, focus, checkboxes: tools.css (2px ink frame, --control-height, 3px focus outline) */
-	:global(:where(.embassy) :is(input:not([type='checkbox']):not([type='radio']):not([type='file']), select, textarea)) {
+	/* textareas keep their multi-line shape; the kit's text, choice and boolean controls style themselves */
+	:global(:where(.embassy) textarea) {
 		width: 100%;
 	}
 	:global(.embassy .muted) {
@@ -311,20 +305,18 @@
 		font-size: var(--type-caption-size);
 		line-height: var(--type-caption-line);
 	}
-	:global(.embassy label.field) {
+	:global(.embassy .field) {
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-025);
 		min-width: 0;
 	}
-	:global(.embassy label.field > span) {
+	:global(.embassy .field > span) {
 		font-size: var(--type-caption-size);
 		color: var(--text-muted);
 	}
-	:global(.embassy label.check) {
-		display: flex;
-		align-items: center;
-		gap: var(--space-05);
+	:global(.embassy :is(.field, .kit-select)) {
+		min-width: 0;
 	}
 	/* the forms: tools.css .sc-fields data-cols="fit", 14rem columns */
 	:global(.embassy .sc-fields) {
@@ -341,11 +333,14 @@
 	}
 	:global(.embassy .card) {
 		padding: var(--space-1);
-		border: var(--border-width-regular) solid var(--ink);
-		background: var(--paper);
+		border: var(--editor-edge) solid var(--tool-line);
+		border-radius: var(--kit-radius-box);
+		background: var(--tool-panel);
 	}
 	:global(.embassy .error-box) {
 		padding: var(--space-075);
-		border: var(--border-width-regular) solid var(--state-error);
+		border: var(--editor-edge) solid var(--tool-stop);
+		border-radius: var(--kit-radius-box);
+		background: var(--tool-panel);
 	}
 </style>

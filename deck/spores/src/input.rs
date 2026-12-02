@@ -1,7 +1,8 @@
 //! What a person does to the widget, for every platform (winit natively, the DOM in the browser): the wheel zooms round
 //! the pointer and a touchpad's two fingers pan, a grab (the middle button, or the left with space held) pans, a press on
 //! the canvas starts a box, Tab (shift: back) moves the focus, Escape lets the selection go, F frames the selection (or
-//! everything), ctrl+G groups it. What only the host can do to its documents comes back as a `Gesture`.
+//! everything), ctrl+G groups it; the right click, a spore's … and the menu key open its menu (menu.rs). What only the host
+//! can do to its documents comes back as a `Gesture`.
 use crate::state::{At, ControlDrag};
 use crate::{Hit, State};
 use deck_kit::base::graph::{self, PILL};
@@ -18,6 +19,10 @@ pub enum Key {
     Frame,
     /// ctrl+G: group the selection
     Group,
+    /// the menu key (or shift+F10): the focused spore's menu
+    Menu,
+    /// Alt ←: back to the level gone from
+    Back,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +43,8 @@ pub enum Event {
     /// a press on what the last paint returned, the pointer at
     Press { hit: Hit, at: (f32, f32) },
     DoublePress { hit: Hit },
+    /// the right click on what the last paint returned, the pointer at
+    Context { hit: Hit, at: (f32, f32) },
 }
 
 /// what the host does to its documents (the widget changed nothing for it)
@@ -68,6 +75,12 @@ pub enum Gesture {
     TakePin(At),
     /// a spore pressed at `from`: the host may carry it
     TakeSpore { id: String, from: (f32, f32) },
+    /// a spore's menu to open at `at` (its lines: menu.rs `lines`; a chosen one: `State::run`)
+    Menu { spore: String, at: (f32, f32) },
+    /// a spore's inside to fetch (the level at `address`) and hand back to `State::unfold`
+    Unfold { spore: String, address: String },
+    /// a change asked of this spore of an unfolded inside, refused (menu.rs `refused_text` says why)
+    Refused(String),
 }
 
 impl State {
@@ -76,7 +89,13 @@ impl State {
         self.handle_weave(e, None)
     }
 
+    /// One event on `weave`; a change asked of an unfolded inside comes back refused (`State::screen`).
     pub fn handle_weave(&mut self, e: Event, weave: Option<&Weave>) -> (bool, Option<Gesture>) {
+        let (took, g) = self.handle_inner(e, weave);
+        (took, g.and_then(|g| self.screen(g)))
+    }
+
+    fn handle_inner(&mut self, e: Event, weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         match e {
             Event::Wheel { at: (x, y), delta: (dx, dy), fingers, pinch } => {
                 if !self.over(x, y) {
@@ -137,6 +156,12 @@ impl State {
             Event::Key { key, at } => self.key(key, at, weave),
             Event::DoublePress { hit: Hit::Node(i) } => enter(weave, self.drawn.get(i).map(|(id, _)| id.as_str())),
             Event::DoublePress { .. } => (false, None),
+            Event::Context { hit: Hit::Node(i) | Hit::NodeAlso(i) | Hit::More(i), at } => self.menu(weave, i, at),
+            Event::Context { hit: Hit::GroupName(k) | Hit::GroupFold(k), at } => match unfolded_group(weave, k) {
+                Some(id) => (true, Some(Gesture::Menu { spore: id, at })),
+                None => (false, None),
+            },
+            Event::Context { .. } => (false, None),
             Event::Press { hit, at } => self.press(hit, at, weave),
         }
     }
@@ -168,8 +193,33 @@ impl State {
                 (true, None)
             }
             Key::Group if !self.selected.is_empty() && self.over(x, y) => self.press(Hit::Group, (x, y), None),
+            Key::Back => match self.back.pop() {
+                Some(level) => {
+                    self.returning = Some(level.clone());
+                    (true, Some(Gesture::Level(level)))
+                }
+                None => (false, None),
+            },
+            Key::Menu => match self.focus.as_ref().and_then(|f| self.drawn.iter().position(|(id, _)| id == f)) {
+                Some(i) => {
+                    let r = self.drawn[i].1;
+                    self.menu(weave, i, (r.x, r.y + r.h))
+                }
+                None => (false, None),
+            },
             _ => (false, None),
         }
+    }
+
+    /// spore `i`'s menu at `at`: it becomes the focused one (the selection kept when it is in it)
+    fn menu(&mut self, weave: Option<&Weave>, i: usize, at: (f32, f32)) -> (bool, Option<Gesture>) {
+        let Some(id) = self.id(i).filter(|id| weave.is_some_and(|w| w.spores.iter().any(|spore| &spore.id == id))) else { return (false, None) };
+        if self.selected.contains(&id) {
+            self.focus = Some(id.clone());
+        } else {
+            self.focus_on(id.clone());
+        }
+        (true, Some(Gesture::Menu { spore: id, at }))
     }
 
     /// F or Fit: the selected spores framed, or everything when none is
@@ -184,6 +234,7 @@ impl State {
 
     fn press(&mut self, hit: Hit, at: (f32, f32), weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let gesture = match hit {
+            Hit::More(i) => return self.menu(weave, i, at),
             Hit::OpenEditor(i) => self.id(i).and_then(|id| {
                 weave?.spores.iter().find(|spore| spore.id == id && spore.can_open_editor == Some(true))
                     .map(|spore| Gesture::OpenEditor(spore.address.clone()))
@@ -237,6 +288,12 @@ impl State {
             Hit::Fold(i) => self.id(i).map(Gesture::Fold),
             Hit::Group => Some(Gesture::Group(self.selected.iter().filter(|s| !s.starts_with(PILL)).cloned().collect())),
             Hit::Note => Some(Gesture::Note(self.focus.clone().or_else(|| self.selected.first().cloned()).filter(|s| !s.starts_with(PILL)))),
+            Hit::GroupName(k) | Hit::GroupColour(k) | Hit::GroupFold(k) if unfolded_group(weave, k).is_some() => {
+                if let (Hit::GroupFold(_), Some(id)) = (hit, unfolded_group(weave, k)) {
+                    self.fold(id.strip_prefix(crate::weave::UNFOLDED).unwrap_or_default());
+                }
+                None
+            }
             Hit::GroupName(k) => Some(Gesture::RenameGroup(k)),
             Hit::GroupColour(k) => Some(Gesture::RecolourGroup(k)),
             Hit::GroupFold(k) => Some(Gesture::FoldGroup(k)),
@@ -284,6 +341,12 @@ impl State {
 
 fn set(drag: &ControlDrag) -> Gesture {
     Gesture::Set { spore: drag.spore.clone(), item: drag.item.clone(), value: drag.value }
+}
+
+/// group `k` of the canvas when it frames an unfolded spore's inside: its id (`unfold:<spore>`)
+fn unfolded_group(weave: Option<&Weave>, k: usize) -> Option<String> {
+    let group = weave?.canvas.as_ref()?.groups.as_ref()?.get(k)?;
+    group.id.starts_with(crate::weave::UNFOLDED).then(|| group.id.clone())
 }
 
 fn enter(weave: Option<&Weave>, id: Option<&str>) -> (bool, Option<Gesture>) {
@@ -383,4 +446,24 @@ mod tests {
         assert_eq!(s.handle(Event::Press { hit: Hit::Fold(0), at }).1, Some(Gesture::Fold("a".into())));
         assert_eq!(s.handle(Event::Wheel { at: (900.0, 900.0), delta: (0.0, 1.0), fingers: false, pinch: false }), (false, None), "off the canvas");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn back_returns_to_the_level_gone_from_and_going_back_is_no_new_step() {
+    let mut s = State::default();
+    let back = |s: &mut State| s.handle(Event::Key { key: Key::Back, at: (0.0, 0.0) });
+    assert_eq!(back(&mut s), (false, None), "nowhere to go back to");
+    s.arrived("network", "toon:sandbox");
+    s.arrived("toon:sandbox", "deck:left/scene:nave");
+    assert_eq!(back(&mut s), (true, Some(Gesture::Level("toon:sandbox".into()))));
+    s.arrived("deck:left/scene:nave", "toon:sandbox");
+    assert_eq!(s.back, ["network"], "arriving by Back adds no step");
+    assert_eq!(back(&mut s), (true, Some(Gesture::Level("network".into()))));
+    s.arrived("toon:sandbox", "toon:catpope");
+    assert_eq!(s.returning, None, "an arrival elsewhere lets the pending Back go");
+    assert_eq!(s.back, ["toon:sandbox"]);
+    s.returning = Some("toon:sandbox".into());
+    s.rescope();
+    assert!(s.back.is_empty() && s.returning.is_none(), "another scope starts its own way back");
 }

@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button } from '@scutoons/ui/editor';
+	import { Button, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
 	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
 	import { shell } from '$lib/shell/shell.svelte.ts';
-	import { dispatchSporeGesture } from '$lib/spores/dispatch.ts';
+	import { dispatchSporeGesture, type SporeMenu } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
+	import { toast } from '$lib/toasts.ts';
 
 	/**
 	 * The Spores tab (#763): the front item's weave of the spore network, drawn by the Spores widget (deck-spores in
@@ -22,9 +23,31 @@
 	let selected = $state('');
 	let faceOpen = $state(false);
 	const spore = $derived(weave?.spores.find((node) => node.id === selected));
+	let revision = $state(0);
+	const connections = $derived.by(() => {
+		void revision;
+		return view && spore && weave ? view.connections(spore.id) : [];
+	});
+
+	let menu = $state.raw<SporeMenu | null>(null);
 
 	function ongesture(gesture: SporeGesture) {
-		dispatchSporeGesture(sporeScope.offer, gesture);
+		dispatchSporeGesture(sporeScope.offer, gesture, { menu: (request) => (menu = request), unfold, refused: (text) => toast(text, { type: 'warning' }) });
+	}
+
+	function unfold(spore: string, address: string) {
+		const offer = sporeScope.offer;
+		offer?.inside?.(address).then((inside) => {
+			if (inside && sporeScope.offer === offer) view?.unfold(spore, inside);
+		}).catch((error) => console.warn('Spores unfold:', error));
+	}
+
+	function run(action: string) {
+		if (!menu) return;
+		const { spore } = menu;
+		menu = null;
+		canvas?.focus({ preventScroll: true });
+		view?.runAction(spore, action);
 	}
 
 	onMount(() => {
@@ -35,7 +58,7 @@
 				selected = next;
 				faceOpen = false;
 			}
-		});
+		}, () => revision++);
 		view = v;
 		v.theme(shell.settings.theme !== 'day');
 		v.start().catch((e) => (failed = String(e)));
@@ -44,6 +67,9 @@
 
 	$effect(() => {
 		view?.show(weave);
+	});
+	$effect(() => {
+		view?.canUnfold(!!sporeScope.offer?.inside);
 	});
 	$effect(() => {
 		view?.theme(shell.settings.theme !== 'day');
@@ -60,11 +86,29 @@
 				{/each}
 			</ul>
 		{/if}
+		{#if spore && connections.length}
+			<div class="connections" data-testid="spore-connections">
+				<Section id="spores-connections" label={m['creator.spores_conn_title']()}>
+					{#each connections as connection, i (i)}
+						<ListRow dense icon={connection.dir === 'in' ? 'arrow-left' : 'arrow-right'} label={connection.far} detail={connection.port} title={connection.address ?? connection.far} data-testid="spore-connection" onclick={() => view?.go(connection)} />
+					{/each}
+				</Section>
+			</div>
+		{/if}
 		{#if spore?.interface && sporeScope.offer?.editFace}
 			<div class="face-tools" class:expanded={faceOpen} inert={sporeScope.offer?.busy}>
 				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{m['shell.spores_face']()}</Button>
 				{#if faceOpen}<SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} />{/if}
 			</div>
+		{/if}
+		{#if menu && view && canvas}
+			<Menu open anchor={view.pageAt(menu.at)} origin={canvas} label={m['creator.spores_conn_menu']()} width="13rem" menuTestid="spore-menu" onclose={() => (menu = null)}>
+				{#snippet children()}
+					{#each menu?.actions ?? [] as action (action.id)}
+						<MenuItem label={action.label} disabled={!action.enabled} data-testid="spore-action-{action.id}" onclick={() => run(action.id)} />
+					{/each}
+				{/snippet}
+			</Menu>
 		{/if}
 		{#if sporeScope.offer?.busy}<p class="sc-empty" role="status">{m['creator.saving']()}</p>{/if}
 		{#if failed}
@@ -80,6 +124,17 @@
 		position: absolute;
 		right: 0.5rem;
 		bottom: 0.5rem;
+
+		background: var(--tool-panel);
+		text-shadow: var(--tool-halo);
+	}
+	.connections {
+		position: absolute;
+		left: 0.5rem;
+		bottom: 0.5rem;
+		width: min(20rem, calc(50% - 1rem));
+		max-height: 40%;
+		overflow: auto;
 
 		background: var(--tool-panel);
 		text-shadow: var(--tool-halo);

@@ -69,10 +69,32 @@ fn problems_with_language(w: &Weave, language: Language) -> Vec<sp::Problem> {
     problems
 }
 
-/// The display target of a border row.
+/// The display target of a border row: an address target carries the far end's readable name ([`far_name`]).
 pub enum StubTarget {
     Audio(Option<sp::StubBus>),
-    Address { address: Option<String>, far: bool },
+    Address { address: Option<String>, name: Option<String>, far: bool },
+}
+
+/// The far end of `address` as a person reads it (A14: the address is the identity, the label what is read): its port
+/// and its home, `out · deck` for `toon:deck/out` – the port the far card's label where this weave carries that card. An
+/// address the one parser does not take, or one without a home, stays as written.
+pub fn far_name(w: &Weave, address: &str) -> String {
+    let Ok(parsed) = deck_space::rig::address::Address::parse(address) else { return address.to_string() };
+    let Some(home) = parsed.places.last() else { return address.to_string() };
+    let card = w.spores.iter().find(|spore| spore.family == sp::Family::Far && spore.address == address && !spore.label.is_empty());
+    let port = card.map_or_else(|| leaf_word(&parsed.leaf).to_string(), |spore| spore.label.clone());
+    format!("{port} · {}", home.id)
+}
+
+/// the word a person reads of a leaf: a node's port (the node itself where the port is its `out`), a member, an input
+fn leaf_word(leaf: &deck_space::rig::address::Leaf) -> &str {
+    use deck_space::rig::address::Leaf;
+    match leaf {
+        Leaf::Port { node, port, .. } if port == "out" => node,
+        Leaf::Port { port, .. } => port,
+        Leaf::Member { member, .. } | Leaf::State(member) => member,
+        Leaf::Being(name) | Leaf::Source(_, name) | Leaf::Policy(name) | Leaf::Spot(name) => name,
+    }
 }
 
 pub struct BorderRow {
@@ -109,11 +131,100 @@ pub fn border_rows(w: &Weave) -> Vec<BorderRow> {
         } else {
             StubTarget::Address {
                 address: stub.far.clone(),
+                name: stub.far.as_deref().map(|address| far_name(w, address)),
                 far: stub.crosses.or_else(|| thread.and_then(|t| t.crosses)).is_some_and(|crosses| crosses != sp::Transport::Same),
             }
         };
         BorderRow { stub: i, side: stub.side, label: label.clone(), signal: signal(stub.signal), local: local.cloned(), target }
     }).collect()
+}
+
+/// the id of the frame an unfolded spore's inside is drawn in: `unfold:<spore>`; the inside's spores and threads are
+/// `<spore>/<id>`
+pub const UNFOLDED: &str = "unfold:";
+
+/// `w` with each spore of `unfolded` (its id → the weave of its inside) drawn in place: the spore gives way to its inside's
+/// spores, threads and stubs, framed by a group of its name; the threads that met the spore go in with it. Spores not in
+/// `w` are left out.
+pub fn with_unfolded(w: &Weave, unfolded: &std::collections::BTreeMap<String, Weave>) -> Weave {
+    let mut out = w.clone();
+    for (id, inner) in unfolded {
+        let Some(at) = out.spores.iter().position(|spore| &spore.id == id) else { continue };
+        let spore = out.spores.remove(at);
+        let inside = |x: &str| format!("{id}/{x}");
+        let end = |e: &sp::End| sp::End { spore: inside(&e.spore), port: e.port.clone() };
+        let meets = |e: &sp::End| &e.spore == id;
+        let gone: HashSet<String> = out.threads.iter().filter(|t| meets(&t.from) || meets(&t.to)).map(|t| t.id.clone()).collect();
+        out.threads.retain(|t| !gone.contains(&t.id));
+        out.stubs.retain(|stub| !gone.contains(&stub.thread) && !stub.local.as_ref().is_some_and(meets));
+        out.spores.extend(inner.spores.iter().map(|s| sp::Spore { id: inside(&s.id), ..s.clone() }));
+        out.threads.extend(inner.threads.iter().map(|t| sp::Thread { id: inside(&t.id), from: end(&t.from), to: end(&t.to), ..t.clone() }));
+        out.stubs.extend(inner.stubs.iter().map(|s| sp::Stub { thread: inside(&s.thread), local: s.local.as_ref().map(end), ..s.clone() }));
+        out.problems.extend(inner.problems.iter().map(|p| sp::Problem { at: inside(&p.at), ..p.clone() }));
+        let members = inner.spores.iter().filter(|s| s.family != sp::Family::Far).map(|s| inside(&s.id)).collect();
+        let canvas = out.canvas.get_or_insert_with(sp::Canvas::default);
+        if let Some(groups) = canvas.groups.as_mut() {
+            for group in groups.iter_mut() {
+                group.spores.retain(|s| s != id);
+            }
+        }
+        canvas.groups.get_or_insert_with(Vec::new).push(sp::Group { id: format!("{UNFOLDED}{id}"), label: spore.label.clone(), colour: None, spores: members, folded: None });
+    }
+    out
+}
+
+/// where a connection goes: a spore of this level (picked), a far address (followed), or nowhere to go (a bus)
+#[derive(Debug, Clone, PartialEq)]
+pub enum Go {
+    Spore(String),
+    Address(String),
+    Nowhere,
+}
+
+/// one of a spore's connections as the Inspector lists it: in or out, the spore's own port, the far end as a person reads
+/// it (`port · home`) and where it goes
+#[derive(Debug, Clone, PartialEq)]
+pub struct Connection {
+    pub dir: Direction,
+    pub port: String,
+    pub far: String,
+    pub go: Go,
+}
+
+fn port_label(spore: &sp::Spore, port: &str) -> String {
+    spore.ports.iter().find(|p| p.id == port).filter(|p| !p.label.is_empty()).map_or_else(|| port.to_string(), |p| p.label.clone())
+}
+
+/// Spore `id`'s connections in `w`, the weave's reading: the threads leaving the level (stubs) with their far end's name,
+/// the threads to a far card by its address, the others by the spore at their other end. None for a spore without any.
+pub fn connections(w: &Weave, id: &str) -> Vec<Connection> {
+    let Some(spore) = w.spores.iter().find(|s| s.id == id) else { return Vec::new() };
+    let mut out = Vec::new();
+    for stub in &w.stubs {
+        let Some(local) = local_end(w, stub).filter(|local| local.spore == id) else { continue };
+        let (far, go) = match (&stub.far, &stub.bus) {
+            (Some(address), _) => (far_name(w, address), Go::Address(address.clone())),
+            (None, Some(bus)) if !bus.label.is_empty() => (bus.label.clone(), Go::Nowhere),
+            _ => (stub.label.clone(), Go::Nowhere),
+        };
+        out.push(Connection { dir: stub.side, port: port_label(spore, &local.port), far, go });
+    }
+    for thread in w.threads.iter().filter(|t| !w.stubs.iter().any(|stub| stub.thread == t.id)) {
+        let (dir, here, there) = if thread.from.spore == id {
+            (Direction::Out, &thread.from, &thread.to)
+        } else if thread.to.spore == id {
+            (Direction::In, &thread.to, &thread.from)
+        } else {
+            continue;
+        };
+        let (far, go) = match w.spores.iter().find(|s| s.id == there.spore) {
+            Some(other) if other.family == sp::Family::Far && !other.address.is_empty() => (far_name(w, &other.address), Go::Address(other.address.clone())),
+            Some(other) => (format!("{} · {}", port_label(other, &there.port), other.label), Go::Spore(other.id.clone())),
+            None => (there.spore.clone(), Go::Nowhere),
+        };
+        out.push(Connection { dir, port: port_label(spore, &here.port), far, go });
+    }
+    out
 }
 
 /// The graph and the contract metadata used by the widget and its hosts.
@@ -252,6 +363,42 @@ mod tests {
                 problem.at == id && problem.severity == sp::Severity::Error && problem.text == text));
             assert_eq!(graph_with_language(&drawn.weave, &opened, language).weave.problems, drawn.weave.problems);
         }
+    }
+
+    #[test]
+    fn a_stub_names_its_far_port_and_home_and_an_unread_address_stays() {
+        let mut w = weave("story");
+        assert_eq!(far_name(&w, "toon:deck/out"), "out · deck");
+        assert_eq!(far_name(&w, "show:sandbox-demo/row/4"), "show:sandbox-demo/row/4", "no home the parser reads");
+        assert_eq!(far_name(&w, "out"), "out", "no home at all");
+        assert_eq!(far_name(&w, "rig:catpope/analog:seq.notes"), "notes · catpope", "the leaf's port, without a far card");
+        assert_eq!(far_name(&w, "experience:demo/scene:back"), "back · demo", "a bare node is its own word");
+        w.spores.push(sp::Spore { family: sp::Family::Far, label: "Out".into(), address: "toon:deck/out".into(), ..w.spores[0].clone() });
+        assert_eq!(far_name(&w, "toon:deck/out"), "Out · deck", "the far card's label where the weave carries it");
+        w.stubs[0].far = Some("toon:deck/out".into());
+        w.stubs[0].signal = sp::Signal::Event;
+        assert!(matches!(&border_rows(&w)[0].target, StubTarget::Address { name: Some(name), .. } if name == "Out · deck"));
+    }
+
+    #[test]
+    fn a_spores_connections_name_their_far_ends_and_where_they_go() {
+        let file: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
+        let raw = file["weaves"].as_array().unwrap().iter().find(|w| w["context"] == "rig:catpope").unwrap();
+        let w: Weave = serde_json::from_value(raw.clone()).unwrap();
+        let read: Vec<_> = connections(&w, "cathedral_voice").into_iter().map(|c| (c.dir, c.far, c.go)).collect();
+        assert_eq!(read, [
+            (Direction::Out, "voice".into(), Go::Nowhere),
+            (Direction::Out, "Duck gain · nave".into(), Go::Address("deck:left/scene:nave/duck.gain".into())),
+            (Direction::In, "Sequencer · catpope".into(), Go::Address("rig:catpope/analog:seq.notes".into())),
+        ]);
+        let rig = weave("rig");
+        let local = connections(&rig, "voice_osc");
+        let midi = rig.spores.iter().find(|s| s.id == rig.threads[0].from.spore).unwrap();
+        assert!(local.iter().any(|c| c.dir == Direction::In && c.go == Go::Spore(midi.id.clone()) && c.far.ends_with(&midi.label)), "{local:?}");
+        let mut lonely = w.clone();
+        lonely.spores[0].id = "alone".into();
+        assert!(connections(&lonely, "alone").is_empty(), "an empty spore lists nothing");
+        assert!(connections(&w, "missing").is_empty());
     }
 
     #[test]

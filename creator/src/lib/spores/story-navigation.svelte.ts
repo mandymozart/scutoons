@@ -183,5 +183,6 @@ export function storyOffer(address: string, start: string, local?: (address: str
 	}
 
 	if (!local) enter(start);
-	return { address, weave: () => loaded ?? local?.(active) ?? null, enter, level: enter, openEditor: (target) => { void openEditor(target).catch((error) => console.warn('Spores editor:', error)); } };
+	const inside = async (target: string) => local?.(target) ?? load(target);
+	return { address, weave: () => loaded ?? local?.(active) ?? null, inside, enter, level: enter, openEditor: (target) => { void openEditor(target).catch((error) => console.warn('Spores editor:', error)); } };
 }
