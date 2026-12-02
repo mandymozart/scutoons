@@ -26,6 +26,7 @@ const PICKS_KEY = 'sc-creator-launcher';
  * what the bar's one Publish dialog asks of it (RULES H18) and its documents for the History view.
  */
 export interface PageDoc {
+	toonOverview?: { toon: string; canCreateSeason: boolean; createSeason: () => Promise<void> };
 	saving?: boolean;
 	errors?: number;
 	warnings?: number;
