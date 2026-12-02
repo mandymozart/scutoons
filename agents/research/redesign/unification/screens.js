@@ -214,3 +214,50 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   ${uCase(846, 'Show', 'a show', 'the same scenes on the show clock; each row a scene and one of its camera shots', uRun(846, [[176, uRow('row 1 · scene 25 · wide')], [176, uRow('row 2 · scene 25 · close')], [240, uRow('row 3 · scene 26')]]), 'bars · beats')}
   ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 1040, 196)}${mk(4, 1040, 290)}${mk(5, 1096, 48)}${mk(6, 6, 500)}
   ${qcard(1120, 520, 'is the concept clear enough for the plan', ['yes: I write the plan for your review – the stages, what of lap 3 still holds, what the first build is; tickets only after you agree to it (recommended)', 'not yet: more of the open points first'], 'Answered today: the workspace is "Story"; U1 and U2 are redrawn on this model. Still open: how a mark is cleared; is "timing" the tempo alone; how you go inside above the chapter; does the word "section" stay; what stays web (#764). Rows, keys, camera shots and the slices are made up; the shots are sb-25\'s.', '27rem')}`));
+
+/* U4: the shared sequence core and the one model for the data – asked for by the owner 2026-12-02
+   ("In my mind the sequence core is still very much present … sketch how we can have a shared core and the on model for data").
+   The core's words (sequence, step, cursor, next, window, driver, lane) are scenes/CONCEPT.md §3's, of 2026-11-20. */
+const uDrv = (y, who, how) => `<div class="abs" style="left:580px;top:${y}px;width:500px;height:34px;display:flex;align-items:center;gap:.8rem;border-bottom:1px solid var(--tool-line);font-size:var(--editor-small)"><span style="flex:none;width:10.5rem">${who}</span><span class="muted" style="flex:1;line-height:1.3">${how}</span></div>`;
+add('U', 'U4', 'Schema: one model for the data, one core that moves through it', 'scenes/CONCEPT.md §3 and §5 of 2026-11-20 (the sequence core: sequence, step, lane, window, cursor, driver, next, window – dropped then) · today\'s model (U3) · your words of 2026-12-02: "One model !" · "In my mind the sequence core is still very much present" · "An experience has surfaces which are unique to them for the moment"',
+  ['one model for the data: a chapter is a sequence of story scenes; a story scene holds its canon and one part per storyfront. In the concept of 2026-11-20 this was the "step" with a "lane" per output – page, stage, target: the same shape',
+   'each part starts from the canon: takes, overwrites, adds (today\'s rules)',
+   'the containers keep their own order and their own rules: the chapter reads in order, a show fires rows on its clock, an experience has its surfaces and targets and no order. A show and an experience point at story scenes\' parts, they do not copy them',
+   'the shared core: one cursor per driver, one next(), one window() – one definition for the reader\'s next step, the conductor\'s GO, XR\'s prepared scenes and the editor\'s playhead',
+   'why it was dropped on 2026-11-20: your words then – "perhaps i was going too far … the container is media specific" – and the agent cut the core together with the renaming. Nothing of it was built',
+   'what stays of 2026-11-20: a player draws only its own part and keeps its own rules of play'],
+  () => uFrame(`
+  <div class="abs label" style="left:30px;top:22px">The data: one model</div>
+  <div class="abs label" style="left:840px;top:22px">The containers: their own order, their own rules</div>
+  ${uNote(1200, 22, 370, 'a schema, not a screen', { right: true })}
+  ${uBox(30, 52, 730, 50, 'Chapter <span style="opacity:.6;text-transform:none;letter-spacing:0">· the story\'s root · a sequence</span>', 'Cat Pope · Chapter 3 – story scenes in reading order', { c: 'var(--sig-picture)' })}
+  ${uBox(30, 116, 730, 38, 'Story scene 24', 'Die Fahrt', { c: 'var(--sig-scene)', muted: true })}
+  ${uBox(30, 166, 730, 232, 'Story scene 25 <span style="opacity:.6;text-transform:none;letter-spacing:0">· a step of the sequence</span>', 'Winterliches Bergdorf', { c: 'var(--sig-scene)', pick: true })}
+  ${uBox(30, 410, 730, 38, 'Story scene 26', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
+  ${uBox(46, 216, 216, 166, 'Canon', 'what the story depends on')}
+  ${uNote(56, 262, 196, 'script · blocking · sketch · still<br>the canon\'s scene and its cameras<br>the canon\'s keys<br>a timing, carried down')}
+  ${uBox(500, 216, 246, 50, 'Webtoon part', 'a group: slices', { c: 'var(--sig-picture)' })}
+  ${uBox(500, 274, 246, 50, 'Experience part', 'an XR scene', { c: 'var(--sig-scene)' })}
+  ${uBox(500, 332, 246, 50, 'Show part', 'a deck scene', { c: 'var(--sig-clock)' })}
+  ${uNote(292, 276, 180, 'starts from the canon:<br>takes · overwrites · adds')}
+  ${uArrows([['M262 241 H498', 1], ['M262 299 H286', 1], ['M476 299 H498', 1], ['M262 357 H498', 1]])}
+  ${uBox(840, 216, 730, 50, 'Chapter <span style="opacity:.6;text-transform:none;letter-spacing:0">· the webtoon</span>', 'reading order 24 → 25 → 26 <span class="muted">– driver: the reader\'s scroll</span>', { c: 'var(--sig-picture)' })}
+  ${uBox(840, 274, 730, 50, 'Experience', 'its surfaces and targets, no order <span class="muted">– driver: a found target</span>', { c: 'var(--sig-scene)' })}
+  ${uBox(840, 332, 730, 50, 'Show', 'rows on the show clock <span class="muted">– driver: the conductor: GO, an event, a moment</span>', { c: 'var(--sig-clock)' })}
+  ${uArrows([['M840 241 H748'], ['M840 299 H748'], ['M840 357 H748']])}
+  ${uNote(840, 62, 730, 'A container points at the story scenes\' parts; it does not copy them. The chapter\'s order is the story\'s. A show and an experience are sequences of their own.')}
+  ${uNote(840, 394, 730, 'Your words: an experience\'s surfaces are its own for the moment; later they sit in the network map, for a venue or a real place.')}
+  <span class="abs" style="left:30px;right:30px;top:470px;height:1px;background:var(--tool-line)"></span>
+  <div class="abs label" style="left:30px;top:484px">The core: one definition of moving through a sequence</div>
+  ${uBox(30, 514, 500, 60, 'The sequence core <span style="opacity:.6;text-transform:none;letter-spacing:0">· in the Rust core, no screen, no IO</span>', 'sequence · step · cursor · next() · window()')}
+  ${uNote(30, 586, 500, '<b>cursor</b> – where a driver stands: a story scene and a place inside it<br><b>next()</b> – the authored end, else the next in order, else the sequence\'s own end, which may be a step of another sequence<br><b>window()</b> – what to prepare, keep and release around the cursor, nearest first; the budget is the player\'s')}
+  ${uNote(30, 700, 500, 'Today each has its own: the reader\'s nextStep() and lookahead in TypeScript, the conductor\'s GO and the deck\'s "fetch every piece first" in Rust, OSCT\'s prepared scenes in TypeScript.')}
+  <div class="abs label" style="left:580px;top:514px">Drivers move the cursor</div>
+  ${uDrv(536, 'the reader\'s scroll', 'continuous; reaching a story scene')}
+  ${uDrv(570, 'the conductor', 'GO, a hand fire, an event, a moment on the clock')}
+  ${uDrv(604, 'a story event', 'from the reader, the script or a vote: jumps to the step it fires')}
+  ${uDrv(638, 'the XR tracker', 'a found target: random access')}
+  ${uDrv(672, 'the editor\'s playhead', 'time or beats on the one timeline <span style="color:var(--tool-warn)">(new with today\'s model)</span>')}
+  ${uNote(580, 720, 500, 'A player draws only its own part: the reader its page, a deck its stage, the XR viewer its target. Each keeps its own rules of play.')}
+  ${mk(1, 6, 48)}${mk(2, 372, 250)}${mk(3, 816, 196)}${mk(4, 6, 510)}${mk(5, 556, 700)}
+  ${qcard(1120, 490, 'the reader runs no Rust today: how does it get the core\'s next() and window()', ['the core is the one definition and writes test vectors; the reader\'s TypeScript is checked against them – the reader\'s loading speed stays untouched (recommended)', 'the core as wasm in the reader: one code, a bigger first load'], 'This was the open question of 2026-11-20 (CONCEPT §8 Q3). Decks and the editor use the core directly. The core\'s words – sequence, step, cursor, window – stay inside the code; on screen it is chapter, story scene, storyfront. Nothing of the core is built.', '27rem')}`));
