@@ -275,7 +275,6 @@ const uTreeTop = () => uFoldRow('Cat Pope', 0) + uFoldRow('Season 1', .4) + uFol
 const uRepRow = (name, kind, o = {}) => `<div class="lrow" style="min-height:23px;padding:0 .4rem;margin-left:1.3rem;gap:.3rem;border-radius:var(--editor-radius);${o.pick ? 'background:var(--tool-selected);' : ''}${o.muted ? 'color:var(--tool-muted);' : ''}"><span style="flex:none;width:.8rem;color:var(--tool-warn);font-size:var(--editor-label)">${o.star ? '★' : ''}</span><span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</span><span class="muted" style="font-size:var(--editor-label);white-space:nowrap">${kind}</span></div>`;
 const UREPS = [['Script', 'text'], ['Song', 'sound'], ['Sketch', 'picture'], ['Still', 'picture'], ['Video', 'rendered'], ['Blocking', 'scene', { star: 1 }], ['Deck scene', 'scene'], ['Webtoon scene 1', 'slices'], ['Webtoon scene 2', 'slices']];
 const uRepList = (pick, only) => UREPS.filter(r => !only || only.includes(r[0])).map(([n, k, o]) => uRepRow(n, k, { ...o, pick: n === pick })).join('');
-const uAddRep = (t) => uRepRow('+ ' + t, '', { muted: true });
 const uFunnel = `<svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M2 3h12l-4.6 5.4V13l-2.8-1.4V8.4z"/></svg>`;
 const UFILT = ['All', 'Origin', 'Webtoon', 'Experience', 'Show'];
 /* the tree's actions footer with the universal filter (owner 2026-12-03): one icon, in every tree, its entries filled from what the context holds */
@@ -295,7 +294,7 @@ const uMark = (t, y) => `<span class="abs" style="left:${UX + t * UK - 3}px;top:
 const uPageSlice = (y, h, o = {}) => `<div class="abs" style="left:930px;top:${y}px;width:210px;height:${h}px;box-sizing:border-box;border:${o.pick ? '2px solid var(--tool-text)' : '1px solid var(--tool-line)'};overflow:hidden;background:${o.sk ? '#fff' : uMade}">${o.sk ? schem(210, h) : ''}${o.inner || ''}</div>`;
 
 add('U', 'U5', 'Story on a webtoon scene: slices, based on the blocking', 'round 2, accepted 2026-12-02 · your words: "a webtoon scene has slices renderers horizontal and vertical. that is a difference." · "Its own kind" · "start from the canon … i can overwrite them for my specific application … add entities that have their own indepentend keys" · agreed as recommended: a slice without a shot is allowed · ticket #1101',
-  ['the list filtered to what the webtoon picks: two webtoon scenes here. A new one is added from any representation – here it would start from the blocking',
+  ['the list filtered to what the webtoon picks: two webtoon scenes here. A new one is added with the plus in the footer: it adds what fits the level picked in the tree (your words of 2026-12-03); no "add" rows in the list',
    'a webtoon scene is a kind of its own: slices. A slice shows another scene through a camera – here the blocking, with the webtoon\'s own camera "close" and a speech bubble added in this slice',
    'beside it the page: the slices in their renderer, vertical or horizontal – your words. The slice editor\'s work (order, heights, lettering) happens here – stage G',
    'the timeline: the story scene\'s shots dimmed above, this scene\'s slices under them. A slice lies under a shot, or stands alone – "added here"',
@@ -313,7 +312,7 @@ add('U', 'U5', 'Story on a webtoon scene: slices, based on the blocking', 'round
   <div class="abs" style="left:810px;top:58px;width:456px;height:512px;border-left:1px solid var(--tool-line);background:var(--tool-ground)">${cellName(8, 6, 'The page')}<span class="abs kp" style="right:10px;top:6px;--kit-h:1.5rem;height:1.9rem;font-size:var(--editor-label)">${uTool('Vertical', { on: true })}${uTool('Horizontal')}</span></div>
   ${uPageSlice(104, 138, { sk: true })}${uPageSlice(246, 176, { pick: true, inner: `<span style="position:absolute;left:18px;top:22px;width:120px;padding:.3rem .5rem;border-radius:1rem;background:#fff;color:#111;font-size:var(--editor-label);line-height:1.3">Es war bitterkalt.</span>` })}${uPageSlice(426, 128)}
   <span class="abs muted" style="left:1152px;top:112px;font-size:var(--editor-label)">s1</span><span class="abs" style="left:1152px;top:254px;font-size:var(--editor-label)">s2 · picked</span><span class="abs muted" style="left:1152px;top:434px;font-size:var(--editor-label)">s3</span>
-  ${uReps(2, uRepList('Webtoon scene 1', ['Webtoon scene 1', 'Webtoon scene 2']) + uAddRep('a webtoon scene'))}
+  ${uReps(2, uRepList('Webtoon scene 1', ['Webtoon scene 1', 'Webtoon scene 2']))}
   ${uInsp('Slice s2 · webtoon scene 1', `
     <div style="display:flex;gap:.6rem;align-items:flex-start"><div class="slot" style="position:relative;flex:none;width:86px;height:98px;border-style:solid;border-color:var(--tool-line);overflow:hidden;background:${uMade}"></div>
     <div style="flex:1;min-width:0"><div class="fld" style="margin-bottom:.4rem">${ic('film')}panel p2<span style="flex:1"></span><span class="muted">2 bars</span></div><span class="kc">${ic('sparkles')}generator · noir panel</span><div class="muted" style="margin-top:.45rem;line-height:1.4">made from the still</div></div></div>
@@ -340,7 +339,7 @@ add('U', 'U5', 'Story on a webtoon scene: slices, based on the blocking', 'round
   ${mk(1, 0, 258)}${mk(2, 640, 200)}${mk(3, 1166, 180)}${mk(4, 0, 736)}${mk(5, 0, 800)}${mk(6, 1262, 250)}`));
 
 add('U', 'U6', 'Story on an experience scene: a scene with an experience item', 'round 2, accepted 2026-12-02 · your words: "xr scenes are experience scenes" · "i hope they are actually just scenes with two special experience items. if one is placed it is becoming a xr scene. that would be the target and the surface" · "or a geo location marker" · "the osct has entries … for our scenario we wont need those" · ticket #1101',
-  ['the list filtered to what the experience picks: one experience scene, based on the blocking',
+  ['the list filtered to what the experience picks: one experience scene, based on the blocking. Another is added with the plus in the footer',
    'it is a plain scene of the one format: the blocking\'s figures and place. What it leaves out is drawn faint; the blocking\'s cameras are not used – the viewer is the camera',
    'a target is placed in it: that makes it an experience scene. A surface or a geo location marker would do the same. No entries, no book index – other things that should happen are made with spores',
    'through the phone: what a visitor sees at the target',
@@ -357,7 +356,7 @@ add('U', 'U6', 'Story on an experience scene: a scene with an experience item', 
   <span class="abs kc muted" style="left:262px;top:136px;z-index:30">no camera · the viewer is the camera</span>
   <span class="abs kc muted" style="left:262px;top:166px;z-index:30">villager · hidden here</span>
   <div class="abs" style="left:1040px;top:58px;width:226px;height:512px;border-left:1px solid var(--tool-line);background:var(--tool-ground)">${cellName(8, 6, 'Through the phone')}<div class="abs" style="left:43px;top:52px;width:140px;height:290px;border:2px solid var(--tool-text);border-radius:1.2rem;overflow:hidden"><div style="position:absolute;left:-330px;top:-130px;width:790px;height:520px">${blockView()}</div></div><div class="abs muted" style="left:16px;right:16px;top:360px;font-size:var(--editor-label);line-height:1.4">at the target, in the visitor's hand. The scene is anchored on the poster; the visitor walks around PLF.</div></div>
-  ${uReps(3, uRepRow('Experience scene 1', 'scene', { pick: true }) + uAddRep('an experience scene'))}
+  ${uReps(3, uRepRow('Experience scene 1', 'scene', { pick: true }))}
   ${uInsp('Experience scene 1 · a scene', `
     ${uLbl('Based on · the blocking ★')}
     ${layerRow('PLF', 'follows · 1 key overwritten', { sel: true })}${layerRow('villager', 'hidden here', { none: true })}${layerRow('Cameras', 'not used', { none: true })}
@@ -403,7 +402,7 @@ add('U', 'U7', 'Story on what a show picks – beside the Show and Scene workspa
   ${uBox(1050, 212, 206, 46, 'Row 3 · bar 17', 'scene 26 · a pick', { c: 'var(--sig-clock)', muted: true })}
   <div class="abs muted" style="left:1056px;top:270px;width:196px;font-size:var(--editor-label);line-height:1.4">the rows that pick from this story scene – read only here. Their order and clock are the Show workspace's.</div>
   <div class="abs" style="left:1056px;top:346px;display:flex;flex-direction:column;gap:.4rem;z-index:6"><span class="kc">${ic('clock')}Open in Show · row 1</span><span class="kc">${ic('grid')}Open in Scene · tree and wiring</span></div>
-  ${uReps(4, uRepList('Deck scene', ['Script', 'Deck scene']) + uAddRep('a deck scene'))}
+  ${uReps(4, uRepList('Deck scene', ['Script', 'Deck scene']))}
   ${uInsp('Deck scene · a scene', `
     ${uLbl('Based on · the blocking ★')}
     ${layerRow('PLF', 'follows')}${layerRow('Cameras', '3 of its own', { sel: true })}${layerRow('Keys', '1 overwritten')}
