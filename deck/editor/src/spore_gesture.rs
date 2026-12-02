@@ -12,6 +12,11 @@ impl App {
             self.script_pore(&spore, &item);
             return true;
         }
+        if let Some(path) = source.strip_prefix("face:") {
+            let (path, dy) = (path.to_owned(), destination.parse().unwrap_or(0.0));
+            self.script_face(&path, dy);
+            return true;
+        }
         let Some(path) = source.strip_prefix("spore:") else {
             return false;
         };
@@ -67,6 +72,57 @@ impl App {
         }
         true
     }
+    /// `face:CONTEXT/SPORE.ITEM,DY`: the track's weave framed on the voice's wire into the folded group, the face
+    /// control pressed and dragged DY pixels up (0: a press that only selects), released, then the wire hovered
+    fn script_face(&mut self, path: &str, dy: f32) {
+        let Some((context, address)) = path.split_once('/') else { return };
+        let Some((spore, item)) = address.rsplit_once('.') else { return };
+        match self.frames {
+            6 => self.rig_spores.navigate(&format!("rig/track:{context}")),
+            12 => self.rig_spores.frame_pins(&format!("{spore}.out"), "folded.audio"),
+            // a click on the card's head, left of its face control's row: the spore selected
+            16 => {
+                let (x, y) = self.rig_spores.control_point(spore, item).expect("painted face control");
+                let at = (x - 150.0, y - 36.0);
+                self.cursor = at;
+                assert!(self.rig_spores.press(at, false, false, true));
+            }
+            17 => {
+                assert!(self.rig_spores.take_release(true));
+                self.finish_spore_drag();
+            }
+            20 => {
+                let at = self.rig_spores.control_point(spore, item).expect("painted face control");
+                self.cursor = at;
+                assert!(self.rig_spores.press(at, false, false, true));
+            }
+            22 | 24 | 26 if dy != 0.0 => {
+                let at = (self.cursor.0, self.cursor.1 - dy / 3.0);
+                self.cursor = at;
+                self.rig_spores.pointer(at);
+            }
+            28 => {
+                let prior = self.stage.bundle.clone();
+                assert!(self.rig_spores.take_release(true));
+                self.finish_spore_drag();
+                if dy != 0.0 {
+                    assert_ne!(prior, self.stage.bundle, "the face gesture did not change the rig");
+                    if let crate::rigs::Copy::File(path) = &self.draft {
+                        assert_eq!(crate::wires::load_draft(path, &self.stage.base), self.stage.bundle, "reload of the written draft");
+                        eprintln!("face gesture saved {}:\n{}", path.display(), std::fs::read_to_string(path).unwrap_or_default());
+                    }
+                }
+            }
+            32 => {
+                if let Some(at) = self.rig_spores.wire_point(&format!("{spore}.out"), "folded.audio") {
+                    self.cursor = at;
+                    self.rig_spores.pointer(at);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn script_pore(&mut self, spore: &str, item: &str) {
         if self.frames == 20 && spore != "reload" {
             let point = self

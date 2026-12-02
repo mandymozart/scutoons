@@ -17,7 +17,7 @@
 bright = "#f3f3f0"
 danger = "#c0392b"
 # how much a surface covers the stage behind it (0..1): the see-through ground of panels and the bar
-panel_opacity = 0.85
+panel_opacity = 0.92
 # the same for what lies over a panel – a menu, a picker, hover text, a dialog's box: stronger, so a panel's words under
 # it do not mix with its own; still see-through (0..1)
 popover_opacity = 0.95
@@ -253,7 +253,7 @@ text = "pressed_text"
 [component.segments.disabled]
 opacity = 0.45
 
-# the badge (H13): small, round, delicate – line and words; on = the text colour on a faint ground
+# the badge (H13): small, round, delicate – line and words; on = the text colour on the selected ground
 [component.chip.rest]
 border = "line"
 text = "muted"
@@ -262,8 +262,8 @@ ground = "none"
 border = "muted"
 text = "text"
 [component.chip.on]
-border = "text"
-ground = "text 12%"
+border = "none"
+ground = "selected"
 text = "text"
 [component.chip.disabled]
 opacity = 0.4

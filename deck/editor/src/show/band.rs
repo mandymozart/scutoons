@@ -706,7 +706,9 @@ mod tests {
         let mut host = host_with(DOC);
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let band = t.color.selected;
-        let bands = |d: &DrawList| d.prims().iter().filter(|p| matches!(p, deck_kit::base::draw::Prim::Rect { color, r, .. } if *color == band && *r > 0.0)).count();
+        // an on chip shares the selected ground; a band is taller than a badge
+        let badge = deck_kit::editor::controls::badge_height(&t);
+        let bands = |d: &DrawList| d.prims().iter().filter(|p| matches!(p, deck_kit::base::draw::Prim::Rect { color, r, h, .. } if *color == band && *r > 0.0 && *h > badge + 0.5)).count();
         author::draw(&mut d, &t, &mut host, super::super::rows::tests::W, super::super::rows::tests::H, (0.0, 0.0));
         assert_eq!(bands(&d), 1, "row 1 selected: one rounded band from its head across its cells");
         // a column head: its band from the head down to the last row, lined up with the cells
