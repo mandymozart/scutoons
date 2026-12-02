@@ -154,7 +154,7 @@ const uLevel = (y, name, items) => `<div class="abs" style="left:30px;top:${y}px
 add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays on the timeline', 'the code today: Chapter.groups → slices (a slice points at its shot) · the storyboard\'s scenes (a place, a light) → groups → shots · a show\'s rows fire a scene and pick a camera shot · your words: "scenes are a child of our new stories, but also will be children of shows" · "a shot can consists of multiple slices" · on the card of the first drawing, 2026-12-02: "It is a scene" · on the second: "No, two things" · "the story scene is a container, that holds the various variations of that story moment for each manifestation" · "made is the stage depending on the consumption outlets"',
   ['the story\'s root is the chapter: it holds scenes in reading order; above it toon › seasons › chapters, each level holding the next (today two documents: the chapter and its storyboard)',
    'your words 2026-12-02: a story\'s section is a scene, and the story scene is a container – it holds the variations of one story moment, one per manifestation. A story that comes back to the same place with its state changed is read as a second story scene on that place',
-   'the story scene holds the canon: its shots, each as far as the script, the blocking, the sketch or a still – what the story depends on. A shot is not a camera shot; it points at one – which scene holds it is open',
+   'the story scene holds the canon: its shots, each as far as the script, the blocking, the sketch or a still – what the story depends on. A shot is not a camera shot; it points at one – the camera shot lives in the canon\'s own plain scene',
    'the storyfronts – what faces the audience: the webtoon (the chapter\'s group, slices stacked or side by side), an experience (XR), the show (a deck scene with its tree and camera shots). More can be added',
    'a show holds rows; a row fires the show\'s scene of a story scene and picks one of its camera shots (the reading; as built a row fires a deck scene)',
    'one timeline holds the whole story at once and opens inside it: chapter → scenes → shots → slices, the keys under them; a pick says what is open and in view. A show lays the same scenes on its own clock'],
@@ -171,17 +171,17 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   ${uBox(430, 442, 630, 40, 'Scene 26', 'Hinter der Wegkreuzung', { c: 'var(--sig-scene)', muted: true })}
   <div class="abs label" style="left:446px;top:214px">Canon <span style="opacity:.6;text-transform:none;letter-spacing:0">· what the story depends on: the script, the blocking, the sketch, a still</span></div>
   ${uSecs.map((s, k) => uChip(s, k, 446 + k * 98, 234, 92, 56, { pick: k === 1, name: k === 3 ? `${s.id} <span style="opacity:.65">· Still</span>` : undefined })).join('')}
-  ${uNote(948, 236, 100, 'the shots, each at its furthest step')}
+  ${uNote(948, 236, 100, 'the canon\'s scene: blocking, cameras')}
   <div class="abs label" style="left:446px;top:298px">Storyfronts <span style="opacity:.6;text-transform:none;letter-spacing:0">· what faces the audience: assets made from the canon, or its pieces as they are – those follow it</span></div>
   ${uBox(446, 318, 194, 102, 'Webtoon', 'the chapter\'s group · slices', { c: 'var(--sig-picture)' })}
   ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 456, 366 + i * 16, 70, 14, { face: uMadeFace, name: '' })).join('')}
   ${[0, 1, 2].map(i => uChip({ st: 'made' }, 0, 540 + i * 27, 366, 26, 46, { face: uMadeFace, name: '' })).join('')}
   ${uBox(648, 318, 194, 102, 'Experience', 'an XR scene', { c: 'var(--sig-scene)' })}
   ${uNote(658, 366, 174, 'the same moment, walked through')}
-  ${uBox(850, 318, 194, 102, 'Show', 'a deck scene · rows fire it', { c: 'var(--sig-clock)' })}
-  ${uNote(860, 364, 180, 'Place · PLF · villager · Lights')}
+  ${uBox(850, 318, 194, 102, 'Show', 'a deck scene · its own cameras', { c: 'var(--sig-clock)' })}
+  ${uNote(860, 364, 180, 'cameras placed as it likes')}
   ${['wide', 'close', 'track'].map((n, i) => `<span class="abs mono" style="left:${860 + i * 60}px;top:392px;width:56px;height:18px;line-height:17px;box-sizing:border-box;text-align:center;border:1px solid ${i === 0 ? 'var(--sig-clock)' : 'var(--tool-line)'};border-radius:999px;font-size:var(--editor-label)">${n}</span>`).join('')}
-  ${uArrows([['M884 292 V316', 1]])}
+  ${uArrows([['M932 262 H946', 1]])}
   ${uBox(1130, 52, 440, 50, 'Show', 'Feilchen live <span class="muted">– rows on the show clock</span>', { c: 'var(--sig-clock)' })}
   ${uBox(1130, 166, 440, 44, 'Row 1 · bar 1', 'scene 25 › show · camera shot wide')}
   ${uBox(1130, 220, 440, 44, 'Row 2 · bar 9', 'scene 25 › show · camera shot close')}
@@ -199,8 +199,8 @@ add('U', 'U3', 'Schema: story, scene, shot, slice, show – and what a pick lays
   ${uTL(704, 'Keys · canon', 'any entity of the open scene', uKeyRow(716, [44, 52, 61, 70, 78, 90, 104, 118]))}
   ${uTL(734, 'Keys · webtoon', 'dim: the canon\'s · filled: overwritten · dot: the canon changed', uKeys3(746, [[44], [52], [61, 2], [70, 2], [78], [90], [104, 2], [118]]) + `<span class="abs" style="left:${MX + 104 * TK - 3}px;top:733px;width:6px;height:6px;border-radius:50%;background:var(--tool-warn)"></span>`)}
   ${uTL(764, '+ an entity of the webtoon', 'added on top: its own, independent keys', uKeys3(776, [[48, 1], [66, 1], [84, 1], [110, 1]]))}
-  <span class="abs muted mono" style="left:${MX + 664}px;top:716px;font-size:var(--editor-label);white-space:nowrap">seconds ⇄ bars · beats</span>
+  <span class="abs muted mono" style="left:${MX + 664}px;top:716px;font-size:var(--editor-label);white-space:nowrap">sec ⇄ beats</span>
   ${uNote(MX, 796, 660, 'One timeline for the whole chapter. A scene opens into its shots, a shot into its slices, the keys lie under them: the canon\'s, and each storyfront\'s on top; closed scenes stay as one block. A pick – a scene, several shots, a group of slices – says what is open and in view, it does not swap the timeline.')}
   ${uCase(846, 'Show', 'a show', 'the same scenes on the show clock; each row a scene and one of its camera shots', uRun(846, [[176, uRow('row 1 · scene 25 · wide')], [176, uRow('row 2 · scene 25 · close')], [240, uRow('row 3 · scene 26')]]), 'bars · beats')}
   ${mk(1, 6, 150)}${mk(2, 440, 92)}${mk(3, 1040, 196)}${mk(4, 1040, 290)}${mk(5, 1096, 48)}${mk(6, 6, 500)}
-  ${qcard(1120, 520, 'which scene holds the camera shot a shot points at', ['the canon\'s own plain scene: a story scene has one blocking scene with its cameras; a storyfront\'s scene starts from it and can overwrite or add cameras, like keys (recommended)', 'each storyfront\'s scene: the canon\'s shot only names a framing, the cameras live where they are used'], 'Follows from "No, two things" and "start from the canon". A show\'s row picks a camera shot of the show\'s scene either way. Also open: a published storyfront when the canon changes after publishing; a canon key deleted under an overwrite. Rows, keys, camera shots and the slices are made up; the shots are sb-25\'s.', '27rem')}`));
+  ${qcard(1120, 520, 'a published storyfront, and the canon changes afterwards', ['what is published stays as it was published; the change reaches the audience with the next publish (recommended)', 'it follows at once: a change in the canon shows in every published storyfront'], 'Follows from "Yes, it follows" – that was said for the editor; publishing was not asked. Also open: a canon key deleted under an overwrite; where a timeline without a song takes its tempo from. Rows, keys, camera shots and the slices are made up; the shots are sb-25\'s.', '27rem')}`));
