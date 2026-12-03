@@ -12,8 +12,8 @@ test('reads both looks with the same roles, the tables and the sizes from kit/to
 	assert.equal(t.day.colors.stage, '#ffffff', 'the stage is white by day, in the deck and the creator');
 	assert.equal(t.night.colors.control, '#f3f3f00f', 'a control stands on the text colour at 6 %');
 	assert.equal(t.day.colors.selected, '#17191629', 'a selected item: text at 16 %');
-	assert.equal(t.night.panelOpacity, 0.85);
-	assert.equal(t.day.panelOpacity, 0.85, 'one strength for both looks');
+	assert.equal(t.night.panelOpacity, 0.92, 'a panel ground: 92 %');
+	assert.equal(t.day.panelOpacity, 0.92, 'one strength for both looks');
 	for (const l of [t.day, t.night]) assert.ok(l.popoverOpacity > l.panelOpacity && l.popoverOpacity < 1, 'a popover covers more than a panel, still see-through');
 	assert.equal(t.night.inkRing, true);
 	assert.equal(t.day.inkRing, false);
@@ -37,13 +37,13 @@ test('night is the default, day the variant; sizes in rem, base and edge in px',
 	const css = render(parse(toml));
 	const night = css.slice(css.indexOf(":root,\n[data-theme='night']"), css.indexOf("[data-theme='day']"));
 	assert.match(night, /--editor-surface: #000000;/);
-	assert.match(night, /--editor-panel-ground: rgb\(0 0 0 \/ 0\.85\);/);
+	assert.match(night, /--editor-panel-ground: rgb\(0 0 0 \/ 0\.92\);/);
 	assert.match(night, /--editor-popover-ground: rgb\(0 0 0 \/ 0\.95\);/);
 	assert.match(night, /--editor-halo: 0 0 2px #000000,/);
 	assert.match(night, /--signal-audio: #19b8d8;/);
 	assert.match(night, /--outlet-device: #f2df6f;/);
 	assert.match(night, /--editor-colorblind-go: #56b4e9;/);
-	assert.match(css, /\[data-theme='day'\] \{[^}]*--editor-panel-ground: rgb\(255 255 255 \/ 0\.85\);[^}]*--editor-halo: none;/);
+	assert.match(css, /\[data-theme='day'\] \{[^}]*--editor-panel-ground: rgb\(255 255 255 \/ 0\.92\);[^}]*--editor-halo: none;/);
 	assert.match(css, /--editor-row: 2\.15rem;/);
 	assert.match(css, /--editor-base: 14px;/);
 	assert.match(css, /--editor-label-spacing: 0\.15em;/);
@@ -74,7 +74,7 @@ test('editor.css is up to date and untouched by hand', () => {
 test("the components' states: tokens by name, see-through grounds, no hue for on, focus and selected", () => {
 	const t = parse(toml);
 	assert.deepEqual(t.components.tab.hover, { text: { token: 'text' }, border: { token: 'line' } });
-	assert.deepEqual(t.components.chip.on.ground, { token: 'text', alpha: 12 });
+	assert.deepEqual(t.components.chip.on.ground, { token: 'selected' });
 	const css = renderKit(t);
 	assert.match(css, /--kit-tab-rest-border: transparent;/);
 	assert.match(css, /--kit-toggle-on-knob: var\(--tool-pressed-text\);/);

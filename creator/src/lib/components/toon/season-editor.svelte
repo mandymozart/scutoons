@@ -1,10 +1,14 @@
 <script lang="ts">
+	import { page } from '$app/state';
+	import { shelf } from '$lib/editor/library-shelf.svelte.ts';
+	import { sporeScope } from '$lib/spores/scope.svelte.ts';
+	import { storyOffer } from '$lib/spores/story-navigation.svelte.ts';
 	import { coverLetteringOn, coverLines, entities, previewText, type Cover, type SeasonTrailer } from '@scutoons/content';
 	import { CoverArt } from '@scutoons/reader';
 	import { Icon } from '@scutoons/ui';
 	import { Select } from '@scutoons/ui/editor';
 	import { toonUrl } from '$lib/utils/cdn.ts';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import type { ToonLanguages } from '@scutoons/content';
 	import { m } from '$lib/paraglide/messages.js';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
@@ -17,20 +21,10 @@
 	import SupportersField from '$lib/components/fields/supporters-field.svelte';
 	import RelatedItemsField from '$lib/components/fields/related-items-field.svelte';
 	import { getCreatorNav } from '$lib/nav.svelte.ts';
-	import { useTabs } from '$lib/shell/shell.svelte.ts';
 	import { fileLabel } from '$lib/labels.ts';
 	import { listLanguage } from '$lib/editor/text-language.svelte.ts';
-	import FlowTab from '$lib/components/flow/flow-tab.svelte';
 
-	/**
-	 * Season meta (the entity season:<toon>:<N>, ONE language-neutral document – agents/NEUTRAL.md), cleaned up like the
-	 * chapter page (owner 2026-10-03): title, description and release per language (LocaleText, the header's text
-	 * language), everything else once – authors, the media as slots (cover → the cover editor, the trailer with its
-	 * quality levels, the poster), related items, supporters. A chapter's status per language is edited in its meta
-	 * panel (chapter editor); the sidebar shows it.
-	 * The season's number is its identity (the URL, the entity key) – not a field. The chapters and their visibility are
-	 * in the Toon tree only (no second list on the page).
-	 */
+	// The season document owns its metadata and sequence; the Toon tree draws the chapter rows.
 	let { toon, number, languages }: { toon: string; number: number; languages: ToonLanguages } = $props();
 
 	// the route re-creates this component per toon / season / languages ({#key})
@@ -83,16 +77,21 @@
 		writeTrailer({ loop: next.src, variants: next.variants, sources: undefined }, 'trailer-media');
 	}
 
-	// the season's chapters are rows of the Toon tree (toon-panel.svelte); its Flow is a tab
-	useTabs(() => ({ flow: flowTab }));
+	$effect(() => {
+		const address = `season:${toon}/${number}`;
+		sporeScope.set(storyOffer(address, address));
+		return () => sporeScope.drop(address);
+	});
 	const nav = getCreatorNav();
+	const fromSpores = $derived(page.state.seasonFromSpores ? page.state : null);
+
+	$effect(() => {
+		if (fromSpores) untrack(() => shelf.setPlace('item', season.entity));
+	});
 </script>
 
-{#snippet flowTab()}
-	<FlowTab input={{ level: 'toon', toon, season: number }} />
-{/snippet}
-
 <MetaPage
+	inInspector={!!fromSpores}
 	{toon}
 	help="season"
 	title={m['creator.season']({ number })}

@@ -287,6 +287,9 @@ impl Curve {
 /// one way read alone, without a curve around it.
 pub fn way_at(a: &Key, b: &Key, time: f64) -> f64 {
     let span = b.time - a.time;
+    if span <= 0.0 {
+        return b.value;
+    }
     let u = (time - a.time) / span;
     match a.mode {
         Mode::Step => a.value,
@@ -389,6 +392,15 @@ mod tests {
         let c = three(Mode::Linear);
         assert!(near(c.value_at(0.25).unwrap(), 2.5));
         assert!(near(c.value_at(1.5).unwrap(), 7.0));
+    }
+
+    #[test]
+    fn a_zero_length_way_is_finite() {
+        for mode in Mode::ALL {
+            let a = Key { id: 0, time: 1.0, value: 2.0, mode, in_handle: Handle::FLAT, out_handle: Handle::FLAT };
+            let b = Key { id: 1, time: 1.0, value: 5.0, mode, in_handle: Handle::FLAT, out_handle: Handle::FLAT };
+            assert_eq!(way_at(&a, &b, 1.0), 5.0, "{mode:?}");
+        }
     }
 
     #[test]

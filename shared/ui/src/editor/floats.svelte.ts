@@ -1,3 +1,4 @@
+import { keepClear } from './keep-clear.svelte.ts';
 import { readStoredJson, writeStoredJson } from './storage.ts';
 import {
 	clampInto,
@@ -132,6 +133,7 @@ export class Floats {
 	heldTab = $state.raw<HeldTab | null>(null);
 	/** The views on the stage – the whole window under the panels (stored with the layout) */
 	stage = $state<StageState>(EMPTY_STAGE);
+	private presentedStage?: { previous: StageState; shown: StageState };
 	#full = $state<string | null>(null);
 	/** The window (client px): the drop zones reach its edges, over the bar and the status bar */
 	win = $state<Size>({ w: 0, h: 0 });
@@ -185,6 +187,21 @@ export class Floats {
 		return $state.snapshot({ places: this.places, tabs: this.arrangement, stage: this.stage }) as FloatsLayout;
 	}
 
+	/** Show an entry layout until the visit ends or the member changes the stage. */
+	presentStage(stage: StageState): () => void {
+		const previous = this.stage;
+		// The entry needs the whole stage. Keep the workspace's full view for ordinary navigation.
+		this.#full = null;
+		this.stage = stage;
+		const shown = this.stage;
+		this.presentedStage = { previous, shown };
+		return () => {
+			if (this.stage === shown) this.stage = previous;
+			this.#full = FULL.get(this.workspace) ?? null;
+			this.presentedStage = undefined;
+		};
+	}
+
 	/** A new start (a saved state arrived or changed): shown at once while this browser kept nothing of its own */
 	setStart(start: unknown): void {
 		this.start = start;
@@ -234,7 +251,8 @@ export class Floats {
 			measured: this.measured,
 			asks: this.asks,
 			placed: new Set(Object.keys(this.places)),
-			held: this.held && this.held.moved ? { id: this.held.id, rect: this.held.rect } : null
+			held: this.held && this.held.moved ? { id: this.held.id, rect: this.held.rect } : null,
+			avoid: keepClear.rects
 		})
 	);
 
@@ -363,7 +381,9 @@ export class Floats {
 
 	private save(): void {
 		const all = { ...record(readStoredJson(PANELS_KEY)) };
-		all[this.workspace] = this.layout;
+		const layout = this.layout;
+		if (this.presentedStage?.shown === this.stage) layout.stage = $state.snapshot(this.presentedStage.previous);
+		all[this.workspace] = layout;
 		writeStoredJson(PANELS_KEY, all);
 	}
 
@@ -544,7 +564,7 @@ export class Floats {
 		const half = this.metrics.head / 2;
 		const start = moved({ x: x - half, y: y - half, ...size }, 0, 0, this.area);
 		const was = this.places[id] ?? (torn ? {} : this.place(id));
-		this.places = { ...this.keepOthers(id), [id]: { ...was, ...placeOf(start, this.area), collapsed: false, closed: false } };
+		this.places = { ...this.keepOthers(id), [id]: { ...was, ...placeOf(start, this.area), collapsed: false, closed: false, member: true } };
 		this.front(id);
 		this.save();
 	}
@@ -684,7 +704,7 @@ export class Floats {
 		const old = this.place(h.id);
 		// a `fill` panel let go keeps the size it had: it stays as it was dropped
 		const keep = h.kind === 'size' || (!old.collapsed && (spec.size.w === 'fill' || spec.size.h === 'fill'));
-		this.places = { ...this.keepOthers(h.id), [h.id]: { ...old, ...placeOf(rect, this.area), ...(keep ? { size: { w: rect.w, h: rect.h } } : {}) } };
+		this.places = { ...this.keepOthers(h.id), [h.id]: { ...old, ...placeOf(rect, this.area), ...(keep ? { size: { w: rect.w, h: rect.h } } : {}), member: true } };
 		this.save();
 		return true;
 	}

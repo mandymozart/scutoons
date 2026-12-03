@@ -1,14 +1,14 @@
 <script lang="ts">
 	// The 3D view (#124; owner 2026-10-09/10: "a free moving camera in a 3d view"; 2026-10-20: "of course threejs, it is
 	// the main tool of the storyboard"; workflows/storyboard-studio README "The layout"): the current shot's scene with
-	// the frames' own renderer (lib/storyboard/render), live. Its tool row (the figure tool Move / Turn, the texts, "Shot
-	// camera", the hints) and the stage; the camera controls, the figure gestures, the gizmo and the texts are their own
-	// components on the shared Stage3d. Every write goes through the page's editShot – one undo step per gesture, the
+	// the frames' own renderer (lib/storyboard/render), live. Its tools (the figure tool Move / Turn, the texts, "Shot
+	// camera") go to the stage toolbar through `ontools`; the camera controls, the figure gestures, the gizmo and the
+	// texts are their own components on the shared Stage3d. Every write goes through the page's editShot – one undo step per gesture, the
 	// dirty dot and autosave as every edit. A change the view wrote itself doesn't rebuild the scene (it is already so);
 	// any other change of the shot (a field, undo, another shot) rebuilds it – the old scene freed first.
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { base } from '$app/paths';
-	import { Segmented } from '@scutoons/ui';
+	import type { StageToolGroup } from '@scutoons/ui/editor';
 	import { shotSpec, type Shot } from '@scutoons/content/storyboard';
 	import { m } from '$lib/paraglide/messages.js';
 	import type { StoryboardPage } from '$lib/editor/storyboard-page.svelte.ts';
@@ -20,8 +20,7 @@
 	import View3dGizmo from '$lib/components/storyboard/view-3d-gizmo.svelte';
 	import View3dTexts from '$lib/components/storyboard/view-3d-texts.svelte';
 
-	// `lead`: the main view's editor switch at the start of the tool row (#125)
-	let { sb, lead }: { sb: StoryboardPage; lead?: Snippet } = $props();
+	let { sb, ontools }: { sb: StoryboardPage; ontools?: (groups: StageToolGroup[]) => void } = $props();
 
 	const stage = new Stage3d(personaModelUrls(base));
 	let host = $state<HTMLDivElement>();
@@ -89,33 +88,46 @@
 		if (!sb.sel?.shot.camera) return;
 		sb.editShot((shot) => void delete shot.camera);
 	}
-	const gesture = $derived(tool === 'turn' ? m['storyboard.view3d_gesture_turn']() : m['storyboard.view3d_gesture_move']());
+	const hint = (gesture: string) => m['storyboard.view3d_hint']({ gesture });
+	const groups = $derived.by((): StageToolGroup[] => [
+		{
+			id: 'figure',
+			label: m['storyboard.view3d_tool'](),
+			kind: 'radio',
+			testid: 'view3d-tool',
+			tools: [
+				{ id: 'move', icon: 'move', name: m['storyboard.view3d_move'](), label: m['creator.storyboard_tool_hinted']({ name: m['storyboard.view3d_move'](), hint: hint(m['storyboard.view3d_gesture_move']()) }), on: tool === 'move', run: () => (tool = 'move'), testid: 'view3d-tool-move' },
+				{ id: 'turn', icon: 'rotate-cw', name: m['storyboard.view3d_turn'](), label: m['creator.storyboard_tool_hinted']({ name: m['storyboard.view3d_turn'](), hint: hint(m['storyboard.view3d_gesture_turn']()) }), on: tool === 'turn', run: () => (tool = 'turn'), testid: 'view3d-tool-turn' }
+			]
+		},
+		{
+			id: 'view',
+			label: m['creator.storyboard_tool_view'](),
+			kind: 'actions',
+			icon: 'type',
+			testid: 'view3d-view',
+			tools: [
+				{ id: 'texts', icon: 'type', name: m['storyboard.view3d_texts'](), label: m['storyboard.view3d_texts_hint'](), on: texts, run: () => (texts = !texts), testid: 'view3d-texts' },
+				{ id: 'camera', icon: 'video', name: m['storyboard.view3d_shot_camera'](), label: m['storyboard.view3d_shot_camera_hint'](), disabled: !sb.sel?.shot.camera, run: shotCamera, testid: 'view3d-shot-camera' }
+			]
+		}
+	]);
+	$effect(() => ontools?.(groups));
+	$effect(() => () => ontools?.([]));
 </script>
 
 <section class="view" aria-label={sb.sel ? m['storyboard.view3d_label']({ id: sb.sel.id }) : undefined} data-testid="shot-3d-view">
-	<div class="tools">
-		{@render lead?.()}
-		<Segmented
-			label={m['storyboard.view3d_tool']()}
-			options={[
-				{ value: 'move', label: m['storyboard.view3d_move'](), icon: 'move' },
-				{ value: 'turn', label: m['storyboard.view3d_turn'](), icon: 'rotate-cw' }
-			]}
-			value={tool}
-			onchange={(v) => (tool = v)}
-			testid="view3d-tool"
-		/>
-		<Segmented label={m['storyboard.view3d_texts']()} options={[{ value: 'on', label: m['storyboard.view3d_texts'](), icon: 'type', title: m['storyboard.view3d_texts_hint']() }]} value={texts ? 'on' : null} onchange={() => (texts = true)} onclear={() => (texts = false)} testid="view3d-texts" />
-		<button type="button" onclick={shotCamera} disabled={!sb.sel?.shot.camera} title={m['storyboard.view3d_shot_camera_hint']()} data-testid="view3d-shot-camera">{m['storyboard.view3d_shot_camera']()}</button>
-		{#if stage.busy}<span class="sc-chip" role="status">{m['storyboard.view3d_rendering']()}</span>{/if}
-		{#if sb.sel?.shot.camera}<span class="sc-chip" title={m['storyboard.view3d_hand_hint']()} data-testid="view3d-hand">{m['storyboard.view3d_hand']()}</span>{/if}
-		<span class="hint sc-caption" title={m['storyboard.view3d_hint']({ gesture })}><span>{m['storyboard.view3d_hint_short']({ gesture })}</span></span>
-	</div>
 	<div class="stage" bind:this={host}>
 		<div class="frame" bind:this={frame} class:hidden={!sb.sel}>
 			<View3dTexts {stage} {texts} />
 		</div>
 		{#if stage.error}<p class="sc-error">{m['storyboard.view3d_error']({ message: stage.error })}</p>{/if}
+		{#if stage.busy || sb.sel?.shot.camera}
+			<div class="states">
+				{#if stage.busy}<span class="sc-chip" role="status">{m['storyboard.view3d_rendering']()}</span>{/if}
+				{#if sb.sel?.shot.camera}<span class="sc-chip" title={m['storyboard.view3d_hand_hint']()} data-testid="view3d-hand">{m['storyboard.view3d_hand']()}</span>{/if}
+			</div>
+		{/if}
 	</div>
 	<View3dOrbit {stage} {sb} {commit} />
 	<View3dFigures {stage} {sb} {tool} bind:figure {commit} />
@@ -129,28 +141,6 @@
 		height: 100%;
 		min-height: 0;
 		min-width: 0;
-	}
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: var(--space-05);
-		padding: var(--space-025) var(--space-1);
-		flex-wrap: wrap;
-	}
-	/* one line in the room the tools leave, the full text in its tooltip; where that room is narrower than the line it
-	   goes as a whole instead of being cut mid-word (the studio's STUDIO-LAYOUT §1 problem 6) */
-	.hint {
-		flex: 1 1 0;
-		min-width: 0;
-		container-type: inline-size;
-		white-space: nowrap;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-	@container (max-width: 30rem) {
-		.hint > span {
-			display: none;
-		}
 	}
 	.stage {
 		flex: 1;
@@ -173,6 +163,13 @@
 	}
 	.frame :global(canvas.gl) {
 		display: block;
+	}
+	.states {
+		position: absolute;
+		left: var(--space-1);
+		bottom: var(--space-1);
+		display: flex;
+		gap: var(--space-05);
 	}
 	.stage .sc-error {
 		position: absolute;

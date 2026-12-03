@@ -364,6 +364,78 @@ mod tests {
         assert!(downs + 1 >= ups.len(), "{downs} ends for {} flashes", ups.len());
     }
 
+    fn dmx_handover_frames(before: (u16, Option<u8>), after: (u16, Option<u8>)) -> Vec<[u8; 2]> {
+        use adapters_dmx_usbpro::universe::Universe;
+        use crate::engine::FRAME_S;
+
+        let scene = "dmx='auto'\nmap=[{from='scene.level',to=[{dmx=3,bits=16}]}]".parse().unwrap();
+        let venue = "map=[{from='venue.level',to=[{dmx=4}]}]".parse().unwrap();
+        let load = |_: &str| unreachable!();
+        let inputs = |(level, venue_level): (u16, Option<u8>)| {
+            let mut known = vec!["scene.level".into()];
+            if venue_level.is_some() {
+                known.push("venue.level".into());
+            }
+            let (plan, _) = crate::scene_plan(Some((&scene, &load)), Some((&venue, &load)), &known).unwrap();
+            let values: Vec<_> = plan.paths.iter().map(|path| match path.as_str() {
+                "scene.level" => f32::from(level) / 65535.0,
+                "venue.level" => f32::from(venue_level.unwrap()) / 255.0,
+                _ => unreachable!(),
+            }).collect();
+            (plan, values)
+        };
+
+        let epoch = Instant::now();
+        let mut universe = Universe::default();
+        let mut pair = [0, 0];
+        let mut step = |engine: &mut Engine, values: &[f32], tick| {
+            let now = f64::from(tick) * FRAME_S;
+            let at = epoch + Duration::from_secs_f64(now);
+            let mut out = Vec::new();
+            engine.step(now, values, None, &mut out);
+            for message in out {
+                let Out::Dmx { ch, value, now: false } = message.out else { unreachable!() };
+                universe.apply(&DmxMessage { ch: u64::from(ch), values: vec![value], fade: None }, at).unwrap();
+            }
+            if let Some(frame) = universe.frame(at) {
+                pair.copy_from_slice(&frame[2..4]);
+            }
+            pair
+        };
+
+        let (plan, values) = inputs(before);
+        let mut engine = Engine::new(plan);
+        let old_frame = step(&mut engine, &values, 0);
+        let (plan, values) = inputs(after);
+        let mut engine = engine.hand_over(plan, 0.4);
+        std::iter::once(old_frame).chain((1..=18).map(|tick| step(&mut engine, &values, tick))).collect()
+    }
+
+    #[test]
+    fn a_fine_channel_venue_handover_holds_the_same_dmx_frame() {
+        let full = (510, None);
+        let split = (510, Some(254));
+        let released = dmx_handover_frames(split, full);
+        let claimed = dmx_handover_frames(full, split);
+        assert_eq!((released, claimed), (vec![[1, 254]; 19], vec![[1, 254]; 19]));
+    }
+
+    #[test]
+    fn dmx_handover_keeps_pair_resolution_and_venue_channel_precedence() {
+        let full = (510, None);
+        assert_eq!(dmx_handover_frames(full, full), vec![[1, 254]; 19]);
+
+        let changing_pair = dmx_handover_frames(full, (526, None));
+        let expected: Vec<_> = std::iter::once(510_u16).chain(510..=526).chain(std::iter::once(526))
+            .map(u16::to_be_bytes).collect();
+        assert_eq!(changing_pair, expected);
+
+        let changing_venue = dmx_handover_frames(full, (510, Some(222)));
+        let expected: Vec<_> = std::iter::once(254).chain((222..=254).rev().step_by(2))
+            .chain(std::iter::once(222)).map(|fine| [1, fine]).collect();
+        assert_eq!(changing_venue, expected);
+    }
+
     /// the flash frames: the moments channel 1 went up, against each eighth's moment - the lead. Real time on purpose (the
     /// output thread's wake-ups against the wall clock): it needs a quiet machine, so it is not in deck:ci (#382) - the
     /// hardware rig runs it with `--ignored`

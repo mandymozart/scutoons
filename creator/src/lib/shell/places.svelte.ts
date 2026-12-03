@@ -24,7 +24,7 @@ export interface Place {
 }
 
 /**
- * What the existing APIs give to open: the areas (characters, the map, scenes, the flow, the catalog's
+ * What the existing APIs give to open: the areas (characters, the map, scenes, Spores, the catalog's
  * kinds, the guide), every toon with its seasons and chapters (its content index, read once per toon on demand) and
  * the XR experiences (read once, when first asked).
  */
@@ -55,7 +55,7 @@ class Places {
 			area(AREAS.characters, m['creator.characters'](), 'characters figuren'),
 			area(AREAS.map, m['creator.map'](), 'map karte places'),
 			area(AREAS.scenes, m['creator.scenes'](), 'scenes szenen deck'),
-			area(AREAS.flow, m['creator.flow_universe'](), 'flow ablauf'),
+			area(AREAS.spores, m['shell.panel_spores'](), 'spores sporen'),
 			area(AREAS.generate, m['shell.ws_generate'](), 'generate generator spore canvas ai generieren'),
 			...CATALOG_PAGE_KINDS.map((kind) => ({ ...area(`catalog:${kind}`, CATALOG_LABELS[kind](), `catalog katalog ${kind.replace('-', ' ')}`), hint: m['creator.catalog'](), group: 'catalog' as const })),
 			area(AREAS.guide, m['creator.style_guide'](), 'style guide design help')

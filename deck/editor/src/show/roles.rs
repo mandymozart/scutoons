@@ -398,11 +398,10 @@ pub fn who(d: &mut DrawList, t: &Tokens, host: &mut Host, a: Rect, pointer: (f32
     match (host.menu.clone(), menu_at) {
         (Some(client), Some((mx, my))) => {
             let lines = deck_show::roles::move_menu(&host.sub, &client, host.lock);
-            let words: Vec<&str> = lines.iter().map(|(_, w, _)| w.as_str()).collect();
-            let ticks: Vec<bool> = lines.iter().map(|(_, _, on)| *on).collect();
-            let (w, h) = (180.0, row * lines.len() as f32 + 4.0);
+            let choices = lines.iter().map(|(_, word, selected)| (word.as_str(), *selected));
+            let (w, h) = (180.0, controls::choice_menu_height(t, choices.len()));
             let at = (mx.min(a.x + a.w - w - pad), if my + h > a.y + a.h { my - row - h } else { my });
-            for (j, r) in controls::menu(d, t, at, w, &words, &ticks, pointer).into_iter().enumerate() {
+            for (j, r) in controls::choice_menu(d, t, at, w, choices, pointer).into_iter().enumerate() {
                 host.hits.push((r, Hit::MenuPick(j)));
             }
         }

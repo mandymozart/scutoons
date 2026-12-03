@@ -516,14 +516,13 @@ fn suggested(show: &Show, s: &Suggestion) -> Suggested {
     Suggested { row: s.row.clone(), title: format!("row {n} {}", s.row), why }
 }
 
-/// What GO fires now: the suggestion, else the row after the current one (the conductor's `go`).
-fn go_text(show: &Show, current: Option<&str>, s: Option<&Suggestion>) -> String {
+/// What GO fires now: the suggestion, else `next`, the row the sequence core names (the conductor's `go`).
+fn go_text(show: &Show, next: Option<&str>, s: Option<&Suggestion>) -> String {
     if let Some(s) = s {
         return format!("GO: {}", suggested(show, s).title);
     }
-    let next = current.and_then(|c| show.rows.iter().position(|r| r.id == c)).map_or(0, |i| i + 1);
-    match show.rows.get(next) {
-        Some(r) => format!("GO: next row {} {}", next + 1, r.id),
+    match next.and_then(|id| show.rows.iter().position(|r| r.id == id)) {
+        Some(n) => format!("GO: next row {} {}", n + 1, show.rows[n].id),
         None => "GO: no next row".into(),
     }
 }
@@ -575,7 +574,7 @@ fn matrix_of(sub: &Subtree, ms: Option<u64>) -> Matrix {
             RowView { id: r.id.clone(), number: i + 1, fires: fires(&r.fire), chip: fire_chip(&r.fire, &r.id, suggested), moment: moment_text(r.fire.moment).into(), state, current, suggested, cells }
         })
         .collect();
-    Matrix { groups: groups(&columns), columns, rows, suggestion: c.suggestion().map(|s| suggested(show, s)), go: go_text(show, c.current(), c.suggestion()) }
+    Matrix { groups: groups(&columns), columns, rows, suggestion: c.suggestion().map(|s| suggested(show, s)), go: go_text(show, c.next_row(), c.suggestion()) }
 }
 
 /// The same matrix of a document no conductor runs (the Show workspace: authoring, nothing plays).
@@ -597,7 +596,7 @@ pub fn plan(show: &Show) -> Matrix {
             cells: columns.iter().zip(ask_views(show, r, &columns)).map(|(col, ask)| CellView { ask, problem: None, ..cell_view(&r.id, r.cells.get(&col.id), None) }).collect(),
         })
         .collect();
-    Matrix { groups: groups(&columns), columns, rows, suggestion: None, go: go_text(show, None, None) }
+    Matrix { groups: groups(&columns), columns, rows, suggestion: None, go: go_text(show, crate::sequence::next_row(&crate::sequence::sequence(show, &[]), None), None) }
 }
 
 /// The seats of a show: its sub conductors, for the rail and the tree.

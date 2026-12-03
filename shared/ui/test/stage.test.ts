@@ -3,6 +3,7 @@ import { expect } from './expect.ts';
 import {
 	EMPTY_STAGE,
 	addTo,
+	itemCell,
 	cellOf,
 	cellRect,
 	keepOn,
@@ -112,5 +113,20 @@ describe('the drop zones: to the screen’s very edges', () => {
 			{ x: 0, y: 32, w: 32, h: 64 }
 		]);
 		for (const r of zoneRects('bottom-right', win, z)) expect(zoneAt(r.x + r.w / 2, r.y + r.h / 2, win, z)).toBe('bottom-right');
+	});
+});
+
+describe('the cell the open item shows through', () => {
+	const area = { x: 0, y: 0, w: 1000, h: 800 };
+	it('is the whole area while no cell holds a view', () => {
+		expect(itemCell({ layout: 'one', slots: [null] }, area)).toEqual(area);
+	});
+	it('is the topmost free cell, the wider one of two', () => {
+		expect(itemCell({ layout: 'half-left', slots: ['tree', null, null] }, area)).toEqual({ x: 500, y: 0, w: 500, h: 400 });
+		expect(itemCell({ layout: 'half-left', slots: ['tree', 'log', null] }, area)).toEqual({ x: 500, y: 400, w: 500, h: 400 });
+	});
+	it('counts a view that does not show as free, and is null when every cell holds one', () => {
+		expect(itemCell({ layout: 'half-left', slots: ['tree', 'gone', 'info'] }, area, (v) => v !== 'gone')).toEqual({ x: 500, y: 0, w: 500, h: 400 });
+		expect(itemCell({ layout: 'half-left', slots: ['tree', 'log', 'info'] }, area)).toBe(null);
 	});
 });

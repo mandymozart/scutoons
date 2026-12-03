@@ -1,0 +1,23 @@
+# deck-sequence – the sequence core (unification C2, scenes/CONCEPT.md §3 and §5): a sequence of steps over the one
+# model (story.rs), a cursor per driver, next() and window(). No screen, no IO; builds native and for wasm32.
+[package]
+name = "deck-sequence"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# the vectors' one reader, for this crate's tests and the containers' (deck-show)
+vectors = []
+
+[dependencies]
+# the one model: a chapter's story scenes and their picks (story.rs)
+deck-space = { path = "../space", default-features = false }
+serde.workspace = true
+# a webtoon scene's group fields (story.rs keeps them as JSON)
+serde_json.workspace = true
+
+[dev-dependencies]
+deck-sequence = { path = ".", features = ["vectors"] }

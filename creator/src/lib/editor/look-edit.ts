@@ -18,6 +18,18 @@ export type LookContext = {
 	email: string | null;
 };
 
+/** Bind the write to one look so a delayed file drop never resolves its destination from the live selection. */
+export function bindLookModel(registry: ContentDoc, character: string, persona: string, lookId: string) {
+	return (path: string | null) => {
+		editPersona(registry, character, persona, (p) => {
+			const look = p.looks.find((l) => l.id === lookId);
+			if (!look) return;
+			if (path) look.model = path;
+			else delete look.model;
+		}, `${character}:${persona}:model-${lookId}`);
+	};
+}
+
 /**
  * The edits of one look (was character-look.svelte; research/CHARACTER-PAGE.md E splits the look over the stage's grid
  * and the inspector): a cell's image (closes its open request), a request per cell, a new mood (joins the vocabulary),
@@ -64,12 +76,8 @@ export function lookEdits(ctx: () => LookContext) {
 		},
 		/** the look's own 3D model (a .glb); cleared = the persona's is used */
 		setModel(path: string | null) {
-			change((p) => {
-				const l = current(p);
-				if (!l) return;
-				if (path) l.model = path;
-				else delete l.model;
-			}, `model-${ctx().lookId}`);
+			const c = ctx();
+			bindLookModel(c.registry, c.character, c.persona.id, c.lookId)(path);
 		},
 		setLabel(label: Record<string, string> | undefined) {
 			change((p) => {

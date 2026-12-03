@@ -62,7 +62,7 @@ if (before.published?.id !== before.version.id) {
 /** the newest version id of every entity of the toon before the run: everything newer is this run's */
 const maxBefore = Number(sql(`SELECT IFNULL(MAX(id), 0) FROM entity_versions`));
 const group = {
-	label: GROUP,
+	id: GROUP,
 	renderer: { type: 'vertical' },
 	slices: [{ image: '../catpope/s1/c2/s1c2-slice-9.webp', width: 390, height: 625, dialog: [{ id: 'xc-box', rect: { x: 8, y: 8, width: 84, height: 24 }, variant: 'caption', text: t('Münzen ', 'Coins ') }] }],
 	events: [{ id: 'xc-set', type: 'setVariable', params: { variable: 'coins', value: 3 } }, { id: 'xc-m1', type: 'showMessage', if: { expr: 'coins >= 3 and map.seenn > 1' }, params: { text: t('Hallo', 'Hello'), wait: true } }]
@@ -136,6 +136,17 @@ async function until(expression, ms = 10000) {
 		const v = await js(expression).catch(() => null);
 		if (v) return v;
 		await sleep(120);
+	}
+	return null;
+}
+// the autosave does the saving since the draft/publish chips went (3909b95fe): wait for the write the last edit triggers
+const doneEntityWrites = (key) => writes.filter((w) => w.url.startsWith(`/entities/${key}`) && w.status !== null);
+async function nextEntityWrite(key, before, ms = 8000) {
+	const end = Date.now() + ms;
+	while (Date.now() < end) {
+		const w = doneEntityWrites(key);
+		if (w.length > before) return w[w.length - 1];
+		await sleep(200);
 	}
 	return null;
 }
@@ -227,8 +238,8 @@ try {
 	await type('coi');
 	await sleep(200);
 	const hits = await js(`[...document.querySelectorAll('[data-testid="expr-hit"]')].map((b) => b.textContent)`);
-	check(hits.some((h) => /^coins/.test(h)) && hits.length > 0, `the value search offers the story variable coins (${hits.slice(0, 4).join(' / ')})`);
-	await js(`[...document.querySelectorAll('[data-testid="expr-hit"]')].find((b) => /^coins/.test(b.textContent))?.click(), true`);
+	check(hits.some((h) => h.trim().startsWith('coins')) && hits.length > 0, `the value search offers the story variable coins (${hits.slice(0, 4).join(' / ')})`);
+	await js(`[...document.querySelectorAll('[data-testid="expr-hit"]')].find((b) => b.textContent.trim().startsWith('coins'))?.click(), true`);
 	await js(`(() => { const s = ${q('expr-op')}; s.value = '>='; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
 	await until(`!!${q('expr-right')}`, 2000);
 	for (const [id, text] of [['expr-right', '3'], ['expr-then', 'reich'], ['expr-else', 'arm']]) {
@@ -258,9 +269,11 @@ try {
 	// ── problems: a wavy underline + the tooltip with the suggestion ──────────────────────────────────────────────
 	await toEnd();
 	await type(' {map.totl}');
-	await sleep(500);
-	c = await chips();
-	const totl = c.find((x) => x.text === '{map.totl}');
+	let totl;
+	for (const end = Date.now() + 4000; Date.now() < end && !totl?.warning; await sleep(150)) {
+		c = await chips();
+		totl = c.find((x) => x.text === '{map.totl}');
+	}
 	check(totl?.warning && !totl.error, `{map.totl}: a wavy underline in the warning colour (a doubt) ${JSON.stringify(totl)}`);
 	const style = await js(`(() => { const s = ${q(`${FIELD}-field`)}.querySelector('.backdrop .chip.warning'); const cs = getComputedStyle(s); return cs.textDecorationStyle + ' ' + cs.textDecorationLine; })()`);
 	check(/wavy/.test(style) && /underline/.test(style), `… drawn as text-decoration ${style}`);
@@ -312,17 +325,23 @@ try {
 	// ── the canvas as a sample reader sees it ────────────────────────────────────────────────────────────────────
 	const boxText = () => js(`${q('box-dialog-0')}?.closest('[data-testid="slice-canvas"]')?.querySelector('.dialog, .sc-dialog, [class*="dialog"]')?.innerText ?? ''`);
 	const canvasText = () => js(`[...${q('slice-canvas')}.querySelectorAll('*')].filter((e) => !e.children.length && /Münzen/.test(e.textContent)).map((e) => e.textContent).join(' | ')`);
-	check(await until(`!!${q('canvas-sample-open')}`, 2000), 'the tool strip offers the sample-reader preview (the slice has a text with {…})');
+	// the stage toolbar's preview tool opens a radio menu of the sample readers; a choice closes it
+	const sampleAs = async (id) => {
+		if (!(await js(`!!${q('canvas-sample')}`))) await js(`${q('canvas-sample-open')}.click()`);
+		await until(`!!${q(`canvas-sample-${id}`)}`, 2000);
+		await js(`${q(`canvas-sample-${id}`)}.click()`);
+		await sleep(300);
+	};
+	check(await until(`!!${q('canvas-sample-open')}`, 2000), 'the stage toolbar offers the sample-reader preview (the slice has a text with {…})');
 	await js(`${q('canvas-sample-open')}.click()`);
-	check(await until(`!!${q('canvas-sample')}`, 2000), 'its flyout holds the sample readers');
-	await js(`(() => { const s = ${q('canvas-sample')}; s.value = 'halfway'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-	await sleep(300);
+	check(await until(`!!${q('canvas-sample')} && ${q('canvas-sample')}.getAttribute('role') === 'menu' && !!${q('canvas-sample-halfway')}`, 2000), 'its menu holds the sample readers');
+	await sampleAs('halfway');
 	const asHalfway = await canvasText();
-	await js(`(() => { const s = ${q('canvas-sample')}; s.value = 'written'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-	await sleep(300);
+	check(!(await js(`!!${q('canvas-sample')}`)) && (await js(`${q('canvas-sample-open')}.getAttribute('aria-pressed') === 'true'`)), 'a sample reader closes the menu; the preview tool shows pressed');
+	await sampleAs('written');
 	const asWritten = await canvasText();
 	check(/Münzen 3 reich/.test(asHalfway) && /\{coins\}/.test(asWritten), `canvas: halfway “${asHalfway}”, as written “${asWritten}”`);
-	await js(`(() => { const s = ${q('canvas-sample')}; s.value = 'guest'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+	await sampleAs('guest');
 	void boxText;
 	await shot('canvas');
 
@@ -332,38 +351,35 @@ try {
 	await sleep(500);
 	c = await chips();
 	check(c.find((x) => x.text === '{coins ==}')?.error, '{coins ==}: a red wavy underline (a syntax error)');
-	let n = writes.length;
-	await click('[data-testid="save-draft"]');
-	if (await until(`!!document.querySelector('dialog.sc-dialog[open]')`, 3000)) await click('dialog.sc-dialog[open] button.primary');
-	await until(`${JSON.stringify(n)} < 0 || false`, 1500);
-	let saved = writes.slice(n).filter((w) => w.url.startsWith(`/entities/${KEY}`));
-	check(saved.length && saved.every((w) => w.status === 422), `Save draft with a syntax error: refused (${saved.map((w) => `${w.method} ${w.status}`).join(', ')})`);
-	const notice = await until(`[...document.querySelectorAll('.sc-toast-stack .toast.error')].map((b) => b.textContent).find((t) => /expr:/.test(t)) ?? null`, 3000);
-	check(notice && (await js(`!!${q(FIELD)}`)), `… the reason is an error toast, the field stays editable (“${(notice ?? '').trim().slice(0, 90)}…”)`);
+	const refused = await nextEntityWrite(KEY, doneEntityWrites(KEY).length);
+	check(refused?.status === 422, `autosave with a syntax error: refused (${refused ? `${refused.method} ${refused.status}` : 'nothing written'})`);
+	const notice = await until(`/expr:/.test(${q('status-message')}?.textContent ?? '') ? ${q('status-message')}.textContent : null`, 3000);
+	check(notice && (await js(`!!${q(FIELD)}`)), `… the reason is an error notice, the field stays editable (“${(notice ?? '').trim().slice(0, 90)}…”)`);
+	const warnBase = doneEntityWrites(KEY).length;
 	await toEnd();
 	await press('Backspace'); // the chip, whole
 	await press('Backspace'); // the space
 	await type(' {map.totl}');
 	await sleep(500);
 
-	// ── the Problems panel: an expression problem jumps to its field and selects the range ────────────────────────
-	const viaMore = !(await js(`!!${q('problems-toggle')}`));
-	if (viaMore) await click('[data-testid="group-bar-more"]');
-	await click('[data-testid="problems-toggle"]');
-	if (viaMore && (await js(`document.querySelector('[data-testid="group-bar-more"]')?.getAttribute('aria-expanded') === 'true'`))) await click('[data-testid="group-bar-more"]');
-	await until(`!!${q('problems-panel')}`, 3000);
-	const rows = await js(`[...${q('problems-panel')}.querySelectorAll('li')].map((li) => li.textContent.trim())`);
+	// ── the Log's problems: an expression problem jumps to its field and selects the range ────────────────────────
+	await click('[data-testid="status-counts"]');
+	await until(`!!${q('log-panel')} && ${q('log-panel')}.querySelectorAll('[data-testid="log-problem"]').length > 0`, 5000);
+	const rows = await js(`[...${q('log-panel')}.querySelectorAll('[data-testid="log-problem"]')].map((li) => li.textContent.trim())`);
 	const totlRow = rows.findIndex((r) => /map\.totl/.test(r));
-	check(totlRow >= 0, `the Problems panel lists {map.totl} in the creator’s words (“${rows[totlRow]}”)`);
-	await js(`${q('problems-panel')}.querySelectorAll('li')[${totlRow}].querySelector('.goto').click(), true`);
+	check(totlRow >= 0, `the Log lists {map.totl} in the creator’s words (“${rows[totlRow]}”)`);
+	await js(`${q('log-panel')}.querySelectorAll('[data-testid="log-problem"]')[${totlRow}].querySelector('.body').click(), true`);
 	const sel = await until(`(() => { const a = ${q(FIELD)}; return document.activeElement === a && a.selectionEnd > a.selectionStart ? a.value.slice(a.selectionStart, a.selectionEnd) : null; })()`, 3000);
 	check(sel === 'map.totl', `a click on it focuses the field and selects the range (“${sel}”)`);
 	await shot('problems-jump');
 
 	// the condition's expression (the group script's message): its row opens the event's form and selects the range
-	const condRow = rows.findIndex((r) => /map\.seenn/.test(r));
-	check(condRow >= 0, `the condition’s problem is listed (“${rows[condRow]}”)`);
-	await js(`${q('problems-panel')}.querySelectorAll('li')[${condRow}].querySelector('.goto').click(), true`);
+	await click('[data-testid="status-counts"]');
+	await until(`!!${q('log-panel')} && ${q('log-panel')}.querySelectorAll('[data-testid="log-problem"]').length > 0`, 5000);
+	const rows2 = await js(`[...${q('log-panel')}.querySelectorAll('[data-testid="log-problem"]')].map((li) => li.textContent.trim())`);
+	const condRow = rows2.findIndex((r) => /map\.seenn/.test(r));
+	check(condRow >= 0, `the condition’s problem is listed (“${rows2[condRow]}”)`);
+	await js(`${q('log-panel')}.querySelectorAll('[data-testid="log-problem"]')[${condRow}].querySelector('.body').click(), true`);
 	const condSel = await until(`(() => { const a = document.querySelector('textarea[data-testid^="condition-expr-"]'); return a && document.activeElement === a && a.selectionEnd > a.selectionStart ? a.value.slice(a.selectionStart, a.selectionEnd) : null; })()`, 4000);
 	check(condSel === 'map.seenn', `… the event opens, its condition field takes the focus with the range selected (“${condSel}”)`);
 	const condMark = await js(`!!document.querySelector('[data-testid$="-field"] .backdrop .warning') && document.querySelectorAll('textarea[data-testid^="condition-expr-"]').length === 1`);
@@ -376,13 +392,9 @@ try {
 	check(condBuilder === 'coins >= 3 and map.seenn > 1' || condBuilder === 'coins >= 3 and map.seenn', `Enter in a condition opens the builder on the expression (value “${condBuilder}”)`);
 	await press('Escape');
 
-	n = writes.length;
-	await click('[data-testid="save-draft"]');
-	if (await until(`!!document.querySelector('dialog.sc-dialog[open]')`, 3000)) await click('dialog.sc-dialog[open] button.primary');
-	await until(`!document.querySelector('[data-testid="save-state"]')?.classList.contains('dirty')`, 5000);
-	saved = writes.slice(n).filter((w) => w.url.startsWith(`/entities/${KEY}`));
+	const saved = await nextEntityWrite(KEY, warnBase);
 	const stored = (await api('GET', `/entities/${KEY}?draft=1&wrap=1`)).content.groups.find((g) => g.id === GROUP)?.slices[0].dialog[0].text.de;
-	check(saved.some((w) => w.status === 200) && stored === 'Münzen {coins} {coins >= 3: reich|arm} {map.totl}', `Save draft with only a warning: stored (“${stored}”)`);
+	check(saved?.status === 200 && stored === 'Münzen {coins} {coins >= 3: reich|arm} {map.totl}', `autosave with only a warning: stored (“${stored}”)`);
 
 	check(!errors.length, 'no uncaught exceptions on the page', errors.join(' | '));
 } catch (e) {

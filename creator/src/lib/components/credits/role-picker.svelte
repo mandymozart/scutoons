@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { CloseIcon, Icon } from '@scutoons/ui';
 	import { ROLE_CATEGORIES, RoleCategory, pickText, type CreditRole, type LocaleText } from '@scutoons/content';
-	import { Chip, Select } from '@scutoons/ui/editor';
+	import { MenuHead, MenuItem, MenuPanel, Select } from '@scutoons/ui/editor';
 	import { m } from '$lib/paraglide/messages.js';
 	import LocaleMapField from '$lib/components/fields/locale-map-field.svelte';
 
@@ -87,16 +87,16 @@
 			<button type="button" class="ghost" onclick={() => (open = false)} aria-label={m['creator.close']()}><CloseIcon /></button>
 		</div>
 		{#if !creating}
-			<div class="list">
-				{#each groups as group (group.category)}
-					<div class="group">
-						<span class="cat">{group.category}</span>
+			{#if groups.length}
+				<MenuPanel role="group" aria-label={m['creator.credits_search_roles']()} width="100%" style="max-height: 16rem">
+					{#each groups as group (group.category)}
+						<MenuHead label={group.category} />
 						{#each group.roles as role (role.id)}
-							<Chip label="{pickText(role.label, lang) || role.id}{role.custom ? ` · ${m['creator.credits_custom']()}` : ''}" on={has.has(role.id)} onclick={() => pick(role.id)} testid="{testid}-role" data-role={role.id} />
+							<MenuItem role="button" label="{pickText(role.label, lang) || role.id}{role.custom ? ` · ${m['creator.credits_custom']()}` : ''}" on={has.has(role.id)} aria-pressed={has.has(role.id)} onclick={() => pick(role.id)} data-testid="{testid}-role" data-role={role.id} />
 						{/each}
-					</div>
-				{/each}
-			</div>
+					{/each}
+				</MenuPanel>
+			{/if}
 			<button type="button" class="secondary mini" onclick={startCreate} data-testid="{testid}-new"><Icon name="plus" /> {m['creator.credits_new_custom_role']()}</button>
 		{:else}
 			<div class="create" data-testid="{testid}-create">
@@ -134,19 +134,6 @@
 	}
 	.row input {
 		flex: 1;
-	}
-	.list {
-		max-height: 16rem;
-		overflow: auto;
-		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-	}
-	.group {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.25rem;
-		align-items: center;
 	}
 	.cat {
 		font-size: var(--type-caption-size);

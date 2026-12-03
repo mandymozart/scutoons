@@ -123,7 +123,11 @@ impl Instrument {
             }
         }
         for e in &self.expose {
-            self.control_input(&e.path)?;
+            if self.event_item(&e.path) {
+                if e.range.is_some() { bail!("An exposed event port has no numeric range: {}", e.path); }
+            } else {
+                self.control_input(&e.path)?;
+            }
         }
         // an events node holds a patch (deck-events): it must build – known generators, edges, `out`, at most 4 knobs
         for n in graph.nodes.iter().filter(|n| n.kind == Kind::Events) {
@@ -134,6 +138,12 @@ impl Instrument {
                 .map_err(|e| anyhow::anyhow!("instrument {}: events node '{}': {e}", self.id, n.id))?;
         }
         Ok(graph)
+    }
+
+    pub(super) fn event_item(&self, path: &str) -> bool {
+        let (node, port) = split_ref(path);
+        self.nodes.iter().find(|n| n.id == node).and_then(|n| Kind::parse(&n.kind))
+            .is_some_and(|k| k.inputs().iter().chain(k.outputs()).any(|p| p.name == port && p.ty == PortType::Event))
     }
 
     /// What the core says but does not refuse (#432): a far world node's address is valid, and it plays only while the

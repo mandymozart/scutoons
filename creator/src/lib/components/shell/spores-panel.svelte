@@ -1,8 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { Button, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
+	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
+	import { shell } from '$lib/shell/shell.svelte.ts';
+	import { dispatchSporeGesture, type SporeMenu } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
+	import { toast } from '$lib/toasts.ts';
 
 	/**
 	 * The Spores tab (#763): the front item's weave of the spore network, drawn by the Spores widget (deck-spores in
@@ -11,21 +16,51 @@
 	 */
 	let host = $state<HTMLDivElement>();
 	let canvas = $state<HTMLCanvasElement>();
-	let view: SporesView | null = null;
+	let view = $state.raw<SporesView | null>(null);
 	let failed = $state('');
 
 	const weave = $derived(sporeScope.offer?.weave() ?? null);
+	let selected = $state('');
+	let faceOpen = $state(false);
+	const spore = $derived(weave?.spores.find((node) => node.id === selected));
+	let revision = $state(0);
+	const connections = $derived.by(() => {
+		void revision;
+		return view && spore && weave ? view.connections(spore.id) : [];
+	});
 
-	function ongesture(_g: SporeGesture) {
-		// read-only for now: the story's documents are edited in the chapter editor, a rig's wiring in the deck editor
+	let menu = $state.raw<SporeMenu | null>(null);
+
+	function ongesture(gesture: SporeGesture) {
+		dispatchSporeGesture(sporeScope.offer, gesture, { menu: (request) => (menu = request), unfold, refused: (text) => toast(text, { type: 'warning' }) });
+	}
+
+	function unfold(spore: string, address: string) {
+		const offer = sporeScope.offer;
+		offer?.inside?.(address).then((inside) => {
+			if (inside && sporeScope.offer === offer) view?.unfold(spore, inside);
+		}).catch((error) => console.warn('Spores unfold:', error));
+	}
+
+	function run(action: string) {
+		if (!menu) return;
+		const { spore } = menu;
+		menu = null;
+		canvas?.focus({ preventScroll: true });
+		view?.runAction(spore, action);
 	}
 
 	onMount(() => {
 		if (!host || !canvas) return;
-		const v = new SporesView(host, canvas, ongesture);
+		const v = new SporesView(host, canvas, ongesture, '/live/', (ids) => {
+			const next = ids[0] ?? '';
+			if (next !== selected) {
+				selected = next;
+				faceOpen = false;
+			}
+		}, () => revision++);
 		view = v;
-		const night = document.documentElement.dataset.theme !== 'day';
-		v.theme(night);
+		v.theme(shell.settings.theme !== 'day');
 		v.start().catch((e) => (failed = String(e)));
 		return () => v.stop();
 	});
@@ -33,18 +68,85 @@
 	$effect(() => {
 		view?.show(weave);
 	});
+	$effect(() => {
+		view?.canUnfold(!!sporeScope.offer?.inside);
+	});
+	$effect(() => {
+		view?.theme(shell.settings.theme !== 'day');
+	});
 </script>
 
-<div class="spores" bind:this={host} data-testid="spores">
-	<canvas bind:this={canvas} class:hidden={!weave}></canvas>
-	{#if failed}
-		<p class="sc-empty">{m['shell.spores_failed']()}</p>
-	{:else if !weave}
-		<p class="sc-empty">{m['shell.spores_none']()}</p>
-	{/if}
+<div class="spores-frame">
+	<div class="spores" bind:this={host} data-testid="spores">
+		<canvas bind:this={canvas} class:hidden={!weave} inert={sporeScope.offer?.busy} aria-busy={sporeScope.offer?.busy} aria-describedby={weave?.problems.length ? 'spores-diagnostics' : undefined}></canvas>
+		{#if weave?.problems.length}
+			<ul class="spores-diagnostics" id="spores-diagnostics" data-testid="spores-diagnostics">
+				{#each weave.problems as problem}
+					<li>{weave.spores.find((spore) => spore.id === problem.at)?.label ?? problem.at}: {problem.text}</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if spore && connections.length}
+			<div class="connections" data-testid="spore-connections">
+				<Section id="spores-connections" label={m['creator.spores_conn_title']()}>
+					{#each connections as connection, i (i)}
+						<ListRow dense icon={connection.dir === 'in' ? 'arrow-left' : 'arrow-right'} label={connection.far} detail={connection.port} title={connection.address ?? connection.far} data-testid="spore-connection" onclick={() => view?.go(connection)} />
+					{/each}
+				</Section>
+			</div>
+		{/if}
+		{#if spore?.interface && sporeScope.offer?.editFace}
+			<div class="face-tools" class:expanded={faceOpen} inert={sporeScope.offer?.busy}>
+				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{m['shell.spores_face']()}</Button>
+				{#if faceOpen}<SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} />{/if}
+			</div>
+		{/if}
+		{#if menu && view && canvas}
+			<Menu open anchor={view.pageAt(menu.at)} origin={canvas} label={m['creator.spores_conn_menu']()} width="13rem" menuTestid="spore-menu" onclose={() => (menu = null)}>
+				{#snippet children()}
+					{#each menu?.actions ?? [] as action (action.id)}
+						<MenuItem label={action.label} disabled={!action.enabled} data-testid="spore-action-{action.id}" onclick={() => run(action.id)} />
+					{/each}
+				{/snippet}
+			</Menu>
+		{/if}
+		{#if sporeScope.offer?.busy}<p class="sc-empty" role="status">{m['creator.saving']()}</p>{/if}
+		{#if failed}
+			<p class="sc-empty">{m['shell.spores_failed']()}</p>
+		{:else if !weave}
+			<p class="sc-empty">{m['shell.spores_none']()}</p>
+		{/if}
+	</div>
 </div>
 
 <style>
+	.face-tools {
+		position: absolute;
+		right: 0.5rem;
+		bottom: 0.5rem;
+
+		background: var(--tool-panel);
+		text-shadow: var(--tool-halo);
+	}
+	.connections {
+		position: absolute;
+		left: 0.5rem;
+		bottom: 0.5rem;
+		width: min(20rem, calc(50% - 1rem));
+		max-height: 40%;
+		overflow: auto;
+
+		background: var(--tool-panel);
+		text-shadow: var(--tool-halo);
+	}
+	.face-tools.expanded {
+		width: min(28rem, calc(100% - 1rem));
+	}
+	.spores-frame {
+		box-sizing: border-box;
+		height: 100%;
+		padding-block: var(--stage-top, 0rem) var(--stage-bottom, 0rem);
+	}
 	.spores {
 		position: relative;
 		width: 100%;
@@ -58,6 +160,13 @@
 	}
 	.hidden {
 		visibility: hidden;
+	}
+	.spores-diagnostics {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		clip-path: inset(50%);
+		overflow: hidden;
 	}
 	.sc-empty {
 		position: absolute;

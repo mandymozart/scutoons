@@ -1,8 +1,8 @@
 <script lang="ts">
 	// The main view's editor "Variants" (#125; VARIANTS-CANVAS §3, owner 2026-10-19: "variants can be a huge open canvas
 	// with each generation next to the others, we can scroll and compare generation to each other. and pick the one we
-	// like"): every generation of the PICKED shots, a band each in toon order. Over the Viewport (main-view). The tool row:
-	// the editor switch (V), Compare · n, Show rejected · n, the zoom, + (files for the current shot – variants-tools). A
+	// like"): every generation of the PICKED shots, a band each in toon order. Over the Viewport (main-view). Its tools on the
+	// stage toolbar (variants-tools): Compare · n, Show rejected · n, the zoom, Add (files for the current shot). A
 	// click in a band = its shot current (a card: the current card too; Ctrl / ⌘ + click = in / out of the selection; a
 	// strip: a look into it); the board scrolls to the current band when the shot changes from elsewhere. Keys on the
 	// focused board: ← → ↑ ↓ (across bands; strips and folded bands skipped), Enter chosen, R review, X reject / back, I
@@ -10,7 +10,8 @@
 	// selection right of the bands, a Divider between (45 % by default, remembered); open, a click on a card fills its
 	// first empty side, else replaces the last; Space plays its clock. State: StoryboardPage.board; layout: storyboard-
 	// board-layout.ts; pan / zoom: storyboard-board-view.ts.
-	import { tick, untrack, type Snippet } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import type { StageToolGroup } from '@scutoons/ui/editor';
 	import { Divider, resizable } from '@scutoons/ui';
 	import { m } from '$lib/paraglide/messages.js';
 	import { toast } from '$lib/toasts.ts';
@@ -26,7 +27,7 @@
 	import VariantsBand from '$lib/components/storyboard/variants-band.svelte';
 	import ComparePanel from '$lib/components/storyboard/compare-panel.svelte';
 
-	let { sb, lead }: { sb: StoryboardPage; lead: Snippet } = $props();
+	let { sb, ontools }: { sb: StoryboardPage; ontools: (groups: StageToolGroup[]) => void } = $props();
 	const board = $derived(sb.board);
 	let scroller = $state<HTMLDivElement>();
 
@@ -214,7 +215,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <section class="board" aria-label={m['storyboard.editor_variants']()} onkeydown={outer} data-testid="variants-canvas">
-	<VariantsTools {sb} {lead} {rejected} selected={sel.filter(Boolean).length} oncompare={button} onzoom={(z) => zoomAt(scroller, z, board.zoom, setZoom)} onfiles={(files) => upload(sb.current, files)} />
+	<VariantsTools {sb} {ontools} {rejected} selected={sel.filter(Boolean).length} oncompare={button} onzoom={(z) => zoomAt(scroller, z, board.zoom, setZoom)} onfiles={(files) => upload(sb.current, files)} />
 	<div class="split" bind:this={split}>
 		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 		<div class="scroll" class:panning={board.panning} bind:this={scroller} data-board-scroll role="group" aria-label={m['storyboard.board_label']()} title={m['storyboard.board_keys']()} onkeydown={keys} ondragover={nowhere} ondrop={nowhere} use:panZoom={{ zoom: () => board.zoom, set: setZoom, panning: (on) => (board.panning = on) }}>

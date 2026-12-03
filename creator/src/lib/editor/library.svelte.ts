@@ -2,13 +2,18 @@
 // space-web) over the registry's assets – a file's versions, whether it fits a slot, where an upload goes, the selection –
 // what the open items use (each editor hands its document's uses in), a blank slot's pick request. What is listed is the
 // server's answer (library-shelf.svelte.ts). The rules are the core's and the server's; this holds and loads.
-import { createAssetLibrary, type AssetSummary, type LevelKind, type LibraryEntry, type ThingType } from '@scutoons/api';
+import { FILE_KINDS, createAssetLibrary, type AssetSummary, type LevelKind, type LibraryEntry, type ThingType } from '@scutoons/api';
 import { parseEntityKey } from '@scutoons/content';
+import { getContext, tick } from 'svelte';
 import type { AssetFamily, LibraryFitAnswer, LibraryUse, SlotFit } from '@scutoons/media';
 import { libraryCore, libraryOpener, loadLibraryModule, type LibraryCore, type LibraryModule, type LibraryOpener } from '@scutoons/media/library';
 import { assetsApi } from '$lib/api.ts';
-import { shared } from '$lib/utils/shared.ts';
+import { liveRegion } from '@scutoons/ui';
+import { shell } from '$lib/shell/shell.svelte.ts';
+import { contextKey, shared } from '$lib/utils/shared.ts';
 import { familiesByPath, familyAddress, pathOf } from '$lib/editor/library-address.ts';
+
+export const isFileAddress = (address: string) => FILE_KINDS.some((kind) => address.startsWith(kind + ':'));
 
 const assetLibrary = createAssetLibrary(assetsApi);
 const VIEW_KEY = 'sc-creator-library-view';
@@ -29,8 +34,9 @@ interface PickBase {
 
 /** a slot asking the Library for a file: only what fits shown */
 export interface FilePick extends PickBase, SlotFit {
-	/** where Upload puts a new file for this slot (the slot's convention path) – else the open item's folder */
+	/** Exact convention filename, or a folder that keeps each upload's basename. */
 	path?: string;
+	folder?: string;
 	onpick: (path: string) => void;
 	/** things it takes beside the files (a shot's slot: a generator) – their types, what picking one does, a new one */
 	things?: { types: readonly ThingType[]; onthing: (picked: PickedThing) => void; create?: { label: (name: string) => string; run: (name: string) => void } };
@@ -88,11 +94,13 @@ class Library {
 	/** bumped when the core's families or context change */
 	private version = $state(0);
 	private module: Promise<LibraryModule> | null = null;
+	private loading: Promise<void> | null = null;
 	/** each registry asset's registered file (its id → path): the path the Library's answer names it by */
 	private registered = $state.raw<ReadonlyMap<string, string>>(new Map());
 
 	/** the front item's address (the shell's front tab) and toon: the places This item and This toon */
 	address = $state<string | null>(null);
+	focusRevision = 0;
 	toonHint = $state<string | null>(null);
 	readonly toon: string | null = $derived(this.address ? (parseEntityKey(this.address)?.toon ?? this.toonHint) : this.toonHint);
 	/** the uses each open item's editor read from its document, by the item's address */
@@ -104,8 +112,6 @@ class Library {
 	/** the entries chosen, by address (a file's `<kind>:<path>`, a thing's address) */
 	chosen = $state.raw<string[]>([]);
 	anchor = $state<string | null>(null);
-	/** the details drawer at the panel's bottom */
-	details = $state(false);
 	pick = $state.raw<PickRequest | null>(null);
 	/** a file just uploaded (its address): its tile says so */
 	fresh = $state<string | null>(null);
@@ -124,7 +130,7 @@ class Library {
 
 	/** the family a file address (`<kind>:<path>`) names – by any of its files */
 	familyAt(address: string): AssetFamily | null {
-		return this.byPath.get(pathOf(address)) ?? null;
+		return isFileAddress(address) ? this.byPath.get(pathOf(address)) ?? null : null;
 	}
 
 	/** a family's address as the Library's answer names it */
@@ -133,6 +139,8 @@ class Library {
 	}
 
 	readonly selectedFamily: AssetFamily | null = $derived(this.chosen.length ? this.familyAt(this.chosen[this.chosen.length - 1]) : null);
+	readonly selectedAddress = $derived(this.chosen.length === 1 ? this.chosen[0] : null);
+	readonly inspectedAddress = $derived(liveRegion.is('library') ? this.selectedAddress : null);
 	readonly chosenFamilies: AssetFamily[] = $derived(this.chosen.map((k) => this.familyAt(k)).filter((f): f is AssetFamily => !!f));
 
 	/** whether the open item has a use index (its editor handed one in); else its folder stands for it */
@@ -157,6 +165,9 @@ class Library {
 	/** the front item changed */
 	follow(address: string | null, toon: string | null) {
 		if (address === this.address && toon === this.toonHint) return;
+		this.focusRevision++;
+		if (address !== this.address) this.cancelPick();
+		if (liveRegion.is('library')) liveRegion.set(null);
 		this.address = address;
 		this.toonHint = toon;
 		this.sync();
@@ -178,7 +189,20 @@ class Library {
 
 	/** the registry's files into the core – once; again only when asked (`force`), never by itself after a failure */
 	async load(force = false) {
-		if (this.status === 'loading' || ((this.status === 'ready' || this.status === 'error') && !force)) return;
+		while (this.loading) {
+			if (!force) return this.loading;
+			await this.loading;
+		}
+		if (!force && (this.status === 'ready' || this.status === 'error')) return;
+		this.loading = this.readRegistry(force);
+		try {
+			await this.loading;
+		} finally {
+			this.loading = null;
+		}
+	}
+
+	private async readRegistry(force: boolean) {
 		this.status = 'loading';
 		try {
 			this.module ??= loadLibraryModule(WASM_BASE);
@@ -224,6 +248,7 @@ class Library {
 
 	/** a click on a tile: one, Ctrl / ⌘ adds or takes one, Shift a run in `order` (the addresses as shown) */
 	click(address: string, keys: { shift?: boolean; toggle?: boolean } = {}, order: string[] = []) {
+		liveRegion.set('library');
 		if (!this.core) {
 			this.chosen = [address];
 			this.anchor = address;
@@ -232,13 +257,11 @@ class Library {
 			this.chosen = next.chosen;
 			this.anchor = next.anchor;
 		}
-		this.details = this.chosen.length > 0 && !!this.selectedFamily;
 	}
 
 	clearSelection() {
 		this.chosen = [];
 		this.anchor = null;
-		this.details = false;
 	}
 
 	/** Use: the editors that take a drop listen for `sc-library-use` – TODO(#694) */
@@ -246,9 +269,18 @@ class Library {
 		window.dispatchEvent(new CustomEvent('sc-library-use', { detail: { path, key: family.key, kind: family.kind } }));
 	}
 
+	setCover(family: AssetFamily) {
+		const item = this.address;
+		if (!item?.startsWith('chapter:') || family.kind !== 'image') return;
+		window.dispatchEvent(new CustomEvent('sc-library-set', { detail: { role: 'thumbnail', path: family.main, item } }));
+	}
+
 	/** a slot asks: the picker opens on the overlay level (library-picker.svelte) */
 	startPick(request: PickRequest) {
 		this.pick = request;
+		return () => {
+			if (this.pick === request) this.cancelPick();
+		};
 	}
 
 	cancelPick() {
@@ -275,23 +307,26 @@ class Library {
 		onthing(picked);
 	}
 
-	/** where a new file goes: the slot's own path, else the open item's folder */
-	uploadPath(file: File): string | null {
-		const pick = this.pick && !isThingPick(this.pick) ? this.pick : null;
-		return this.core?.uploadPath(file.name, pick?.path) ?? null;
+	uploadPath(file: File, request: FilePick | null = null): string | null {
+		return this.core?.uploadPath(file.name, request?.path, request?.folder) ?? null;
 	}
 
-	/** a new file; an upload that fits the picker is picked at once. → its path and, when the image rule converted it, what it became */
-	async upload(file: File): Promise<{ path: string; converted: string | null }> {
-		const asked = this.uploadPath(file);
+	async uploadAndRefresh(file: File, asked: string | null) {
 		if (!asked) throw new Error('no folder');
-		const answer = await assetsApi.upload(file, asked);
-		const path = answer.uploaded || asked;
+		const { uploaded: path } = await assetsApi.upload(file, asked);
 		await this.load(true);
-		const family = this.familyOf(path);
-		this.fresh = family ? this.fileAddress(family) : null;
-		if (family) this.click(this.fileAddress(family));
-		if (this.pick && !isThingPick(this.pick)) this.pickFile(path);
+		if (this.status === 'error') throw new Error(this.error);
+		return path;
+	}
+
+	async upload(file: File, request: FilePick | null = null, asked = this.uploadPath(file)) {
+		const path = await this.uploadAndRefresh(file, asked);
+		if (this.pick === request) {
+			const family = this.familyOf(path);
+			this.fresh = family ? this.fileAddress(family) : null;
+			if (this.fresh) this.click(this.fresh);
+			if (request) this.pickFile(path);
+		}
 		return { path, converted: path !== asked ? path : null };
 	}
 
@@ -323,3 +358,20 @@ class Library {
 }
 
 export const library = shared('creator-library', () => new Library());
+
+export const FULL_LIBRARY_DETAILS = contextKey('full-library-details');
+
+/** Both explicit row commands use the host that rendered the Library. */
+export function useOpenDetails() {
+	const visit = getContext<((address: string, origin: HTMLElement) => void) | undefined>(FULL_LIBRARY_DETAILS);
+	return async (address: string, origin: HTMLElement) => {
+		if (isFileAddress(address) && !library.familyAt(address)) return;
+		library.click(address);
+		if (getComputedStyle(origin).getPropertyValue('--library-wide').trim()) {
+			const panel = origin.closest('[data-testid="library"]');
+			await tick();
+			panel?.querySelector<HTMLElement>('[data-library-details]')?.focus();
+		} else if (shell.full === 'library') visit?.(address, origin);
+		else if (!shell.full) shell.open('inspector');
+	};
+}

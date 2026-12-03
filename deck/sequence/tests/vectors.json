@@ -1,0 +1,131 @@
+{
+	"$comment": "The sequence core's vectors (deck/sequence, #1089): a sequence, then what next(), a story event, random access and window() give from a step. Steps by id; `to` is a step of this sequence, `away` another sequence's address, neither = the end; `from: null` is a cursor on no step yet; `fired` lists every step an event fires.",
+	"cases": [
+		{
+			"name": "a chain",
+			"sequence": {
+				"address": "chapter:3",
+				"steps": [
+					{ "id": "scene-1", "scene": "story-1", "chained": true },
+					{ "id": "scene-2", "scene": "story-1", "chained": true },
+					{ "id": "scene-3", "scene": "story-2" },
+					{ "id": "scene-4", "scene": "story-3" },
+					{ "id": "scene-5", "scene": "story-4" }
+				]
+			},
+			"next": [
+				{ "from": "scene-1", "to": "scene-4", "why": "order" },
+				{ "from": "scene-2", "to": "scene-4", "why": "order" },
+				{ "from": "scene-3", "to": "scene-4", "why": "order" },
+				{ "from": "scene-4", "to": "scene-5", "why": "order" },
+				{ "from": "scene-5", "why": "end" }
+			],
+			"window": [
+				{ "at": "scene-1", "ahead": 0, "behind": 0, "held": [], "prepare": ["scene-1", "scene-2", "scene-3"], "keep": [], "release": [] },
+				{ "at": "scene-2", "ahead": 1, "behind": 0, "held": ["scene-1"], "prepare": ["scene-2", "scene-3", "scene-4"], "keep": ["scene-1"], "release": [] },
+				{ "at": "scene-4", "ahead": 1, "behind": 1, "held": ["scene-1", "scene-2", "scene-3", "scene-4"], "prepare": ["scene-5"], "keep": ["scene-4", "scene-3", "scene-2", "scene-1"], "release": [] },
+				{ "at": "scene-5", "ahead": 2, "behind": 0, "held": ["scene-1", "scene-4", "scene-5"], "prepare": [], "keep": ["scene-5"], "release": ["scene-1", "scene-4"] }
+			]
+		},
+		{
+			"name": "an authored end",
+			"sequence": {
+				"address": "chapter:3",
+				"steps": [
+					{ "id": "scene-1", "chained": true },
+					{ "id": "scene-2", "end": { "to": "scene-5" } },
+					{ "id": "scene-3" },
+					{ "id": "scene-4", "end": { "to": "chapter:3.scene-1", "auto": true } },
+					{ "id": "scene-5" }
+				]
+			},
+			"next": [
+				{ "from": "scene-1", "to": "scene-5", "why": "authored" },
+				{ "from": "scene-2", "to": "scene-5", "why": "authored" },
+				{ "from": "scene-3", "to": "scene-4", "why": "order" },
+				{ "from": "scene-4", "to": "scene-1", "why": "authored", "auto": true }
+			],
+			"window": [
+				{ "at": "scene-1", "ahead": 1, "behind": 0, "held": ["scene-3"], "prepare": ["scene-1", "scene-2", "scene-5"], "keep": [], "release": ["scene-3"] },
+				{ "at": "scene-4", "ahead": 3, "behind": 0, "held": [], "prepare": ["scene-4", "scene-1", "scene-2", "scene-5"], "keep": [], "release": [] }
+			]
+		},
+		{
+			"name": "the next chapter",
+			"sequence": {
+				"address": "chapter:3",
+				"end": { "to": "chapter:4" },
+				"steps": [
+					{ "id": "scene-1" },
+					{ "id": "scene-2" },
+					{ "id": "scene-3", "end": { "to": "chapter:5.scene-2", "auto": true } },
+					{ "id": "scene-4" }
+				]
+			},
+			"next": [
+				{ "from": "scene-1", "to": "scene-2", "why": "order" },
+				{ "from": "scene-3", "away": "chapter:5.scene-2", "why": "authored", "auto": true },
+				{ "from": "scene-4", "away": "chapter:4", "why": "sequence-end" }
+			],
+			"window": [
+				{ "at": "scene-4", "ahead": 2, "behind": 0, "held": [], "prepare": ["scene-4"], "keep": [], "release": [], "away": "chapter:4" },
+				{ "at": "scene-2", "ahead": 2, "behind": 0, "held": [], "prepare": ["scene-2", "scene-3"], "keep": [], "release": [], "away": "chapter:5.scene-2" },
+				{ "at": "scene-1", "ahead": 1, "behind": 0, "held": [], "prepare": ["scene-1", "scene-2"], "keep": [], "release": [] }
+			]
+		},
+		{
+			"name": "a jump by a story event",
+			"sequence": {
+				"address": "show:feilchen-live",
+				"steps": [
+					{ "id": "row-1" },
+					{ "id": "row-2" },
+					{ "id": "row-3", "fire": ["door-open", "vote:left"] },
+					{ "id": "row-4", "fire": ["vote:right", "door-open"] }
+				]
+			},
+			"fire": [
+				{ "from": "row-1", "event": "door-open", "to": "row-3" },
+				{ "from": "row-4", "event": "vote:left", "to": "row-3" },
+				{ "from": "row-1", "event": "vote:right", "to": "row-4" },
+				{ "from": "row-2", "event": "nobody-fires-this", "to": "row-2", "moved": false }
+			],
+			"fired": [
+				{ "event": "door-open", "steps": ["row-3", "row-4"] },
+				{ "event": "vote:right", "steps": ["row-4"] },
+				{ "event": "nobody-fires-this", "steps": [] }
+			],
+			"next": [
+				{ "from": null, "to": "row-1", "why": "order" },
+				{ "from": "row-3", "to": "row-4", "why": "order" }
+			]
+		},
+		{
+			"name": "random access",
+			"sequence": {
+				"address": "experience:poster",
+				"ordered": false,
+				"steps": [
+					{ "id": "target-1" },
+					{ "id": "target-2" },
+					{ "id": "target-3", "end": { "to": "target-1" } },
+					{ "id": "target-4" },
+					{ "id": "target-5" }
+				]
+			},
+			"seek": [
+				{ "from": "target-1", "id": "target-4", "to": "target-4" },
+				{ "from": "target-5", "id": "target-2", "to": "target-2" },
+				{ "from": "target-2", "id": "no-such-target", "to": "target-2", "moved": false }
+			],
+			"next": [
+				{ "from": "target-1", "why": "end" },
+				{ "from": "target-3", "to": "target-1", "why": "authored" }
+			],
+			"window": [
+				{ "at": "target-3", "ahead": 1, "behind": 0, "held": ["target-5"], "prepare": ["target-3", "target-4", "target-2"], "keep": [], "release": ["target-5"] },
+				{ "at": "target-1", "ahead": 2, "behind": 0, "held": ["target-1", "target-3"], "prepare": ["target-2"], "keep": ["target-1", "target-3"], "release": [] }
+			]
+		}
+	]
+}

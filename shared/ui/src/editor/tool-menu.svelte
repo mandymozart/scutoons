@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { tick, type Snippet } from 'svelte';
 	import Icon from '../icon.svelte';
-	import { closesOnResize, menuPlace, menuStep, openFocus } from './tool-groups.ts';
+	import { closeOnOutsideTap, closesOnResize, menuPlace, menuStep, openFocus, toRem } from './tool-groups.ts';
 
 	/**
 	 * A stage toolbar group that is one button opening a small panel of settings attached to it (grid & snap, view): the
@@ -31,6 +31,7 @@
 	let menu = $state<HTMLDivElement>();
 	let at = $state({ left: 0, top: 0 });
 	let widthAtOpen = 0;
+	let root = $state(16);
 
 	const focusables = (): HTMLElement[] =>
 		menu ? [...menu.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')] : [];
@@ -38,6 +39,7 @@
 	export const open = async (byKeyboard = false): Promise<void> => {
 		if (!trigger) return;
 		widthAtOpen = window.innerWidth;
+		root = parseFloat(getComputedStyle(document.documentElement).fontSize);
 		const r = trigger.getBoundingClientRect();
 		at = { left: r.left, top: r.bottom + 2 };
 		shown = true;
@@ -53,16 +55,7 @@
 		shown = false;
 		if (refocus) trigger?.focus();
 	};
-	$effect(() => {
-		if (!shown) return;
-		const down = (event: PointerEvent) => {
-			const target = event.target as Element | null;
-			if (target && (menu?.contains(target) || trigger?.contains(target))) return;
-			close(false);
-		};
-		window.addEventListener('pointerdown', down, true);
-		return () => window.removeEventListener('pointerdown', down, true);
-	});
+	$effect(() => (shown ? closeOnOutsideTap(() => [menu, trigger], () => close(false)) : undefined));
 	const triggerKey = (event: KeyboardEvent) => {
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 		event.preventDefault();
@@ -127,8 +120,10 @@
 			role="dialog"
 			aria-label={label}
 			tabindex="-1"
-			style:left="{at.left}px"
-			style:top="{at.top}px"
+			popover="manual"
+			{@attach (node) => node.showPopover?.()}
+			style:left={toRem(at.left, root)}
+			style:top={toRem(at.top, root)}
 			onkeydown={menuKey}
 			onfocusout={menuFocusOut}
 		>
@@ -190,8 +185,11 @@
 		}
 	}
 	.flyout {
+		/* a popover (RULES H15): in the top layer, over every floating panel, whatever stacking context the toolbar sits in */
 		position: fixed;
-		z-index: 2000;
+		inset: auto;
+		margin: 0;
+		overflow: visible;
 		display: grid;
 		gap: 0.375rem;
 		width: max-content;

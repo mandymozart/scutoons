@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { confirmRemove } from '$lib/editor/ask.ts';
 	import { Icon, SortGrip, region, sortable } from '@scutoons/ui';
-	import { Button, IconButton } from '@scutoons/ui/editor';
+	import { Button, IconButton, Menu, MenuItem, TreeFooter, TreeRow, treeActionHints } from '@scutoons/ui/editor';
 	import { untrack } from 'svelte';
 	import { linksToNext, type Path } from '@scutoons/content';
 	import { m } from '$lib/paraglide/messages.js';
@@ -18,15 +18,6 @@
 	import Marks from '$lib/components/chapter/marks.svelte';
 	import { groupMarks } from '$lib/editor/slice-marks.ts';
 
-	/**
-	 * The chapter's children in the sidebar (COMPONENTS.md step 12): meta, audio, groups → the open group's slices
-	 * (Alt+ArrowDown opens the first child). Groups: click opens / folds one, Shift+click picks the range from the anchor,
-	 * Ctrl / Cmd+click adds / removes one; dragging a picked group by its grip (the shared Sortable) moves all picked
-	 * ones (in their order) – owner 2026-10-03. One "Add group" (new groups live in the chapter).
-	 * Selection (DESIGN.md "Selection"): the tree is a region ('tree'); the open group and every picked one are
-	 * `sc-selected` – inverted, the live look while the tree is the live region. The open group's slice list is a region
-	 * of its own (nested). With a slice open the slice is the selection: the tree's picks are let go.
-	 */
 	let {
 		view,
 		chapter,
@@ -123,6 +114,11 @@
 		chapter.edit((file) => addWebtoonScene(file, newGroup(newGroupId(webtoonList(file)))));
 		view.selectGroup(groups.length - 1);
 	}
+
+	let sliceList = $state<ReturnType<typeof SliceList>>();
+	let addSlice = $state<(() => void) | null>(null);
+	const canCopySlices = $derived(view.section === 'slice' && !!sliceList?.treeCommand('duplicate'));
+	const removeSlice = $derived(view.section === 'slice' ? sliceList?.treeCommand('remove') : null);
 </script>
 
 <div class="tree" data-testid="chapter-tree" use:region={'tree'}>
@@ -133,26 +129,29 @@
 	<!-- the chapter's script (research/KANON.md §3, #81): its own page -->
 	<a class="node sc-nav-item" href="/{chapter.toon}/chapter/{chapterNumber}/script" data-drawer-pick data-testid="tree-script">{m['creator.script']()}</a>
 	<div class="sc-nav-head">{m['creator.groups']()}</div>
-	<div class="groups" use:sortable={{ onmove: moveGroups }}>
+<div role="tree" aria-label={m['creator.groups']()} aria-multiselectable="true" use:sortable={{ onmove: moveGroups }}>
 	{#each groups as g, gi (gi)}
+		{@const name = groupName(g, gi)}
+		{@const selected = picked.includes(gi)}
 		{@const open = gi === view.groupIndex && view.inGroup && !view.collapsed}
 		{@const story = stories[gi]}
 		<div class="group" class:open data-sort-row>
 			{#if story?.first}
 				<div class="story sc-nav-head" title={m['creator.story_scene']()} data-testid="story-{story.id}">{story.name}</div>
 			{/if}
-			<div class="group-row" class:sc-selected={picked.includes(gi)} data-testid="group-row-{gi}">
-				<SortGrip label={m['creator.sort_move']({ name: groupName(g, gi) })} title={m['creator.sort_hint']()} testid="group-grip-{gi}" />
-				<button
-					class="node sc-nav-item"
-					onclick={(e) => clickGroup(gi, e)}
-					aria-expanded={open}
-					data-drawer-pick
-					data-control-exempt="a long group name wraps its count below"
-					data-nav-child={view.section === 'meta' || view.section === 'audio' ? '' : undefined}
-					data-testid="group-{gi}"
-				>
-					<span class="name">{groupName(g, gi)}</span>
+			<TreeRow depth={0} label={name} {selected} onpick={(event) => clickGroup(gi, event)} actionsVisible={open}
+				class={selected ? 'group-row sc-selected' : 'group-row'} aria-expanded={open} data-testid="group-row-{gi}"
+				pickAttributes={{
+					'aria-expanded': open,
+					'data-drawer-pick': '',
+					'data-control-exempt': 'a long group name wraps its count below',
+					'data-nav-child': view.section === 'meta' || view.section === 'audio' ? '' : undefined,
+					'data-testid': `group-${gi}`
+				}}>
+				{#snippet leading()}
+					<SortGrip label={m['creator.sort_move']({ name })} title={m['creator.sort_hint']()} testid="group-grip-{gi}" />
+				{/snippet}
+				{#snippet details()}
 					<ReachChip mark={markAt('webtoon', gi)} />
 					<span class="hint">
 						{#if linksToNext(groups, gi)}
@@ -160,17 +159,16 @@
 						{/if}
 						{sliceCount(g)}
 					</span>
-					<!-- what happens in the group (its slices added up + its own script): items, audio, video, places, events -->
 					<span class="group-marks"><Marks marks={groupMarks(g)} testid="group-marks-{gi}" /></span>
-				</button>
-				<span class="tools">
+				{/snippet}
+				{#snippet actions()}
 					<IconButton icon="x" tone="muted" label={m['creator.remove']()} onclick={() => removeGroup(gi)} />
-				</span>
-			</div>
+				{/snippet}
+			</TreeRow>
 			{#if open}
 				{#if activeDoc && !activeDoc.loading}
 					<div class="slices" data-child-slices={view.section === 'group' ? '' : undefined}>
-						<SliceList doc={activeDoc} {groupPath} {chapterNumber} markOf={(si) => markAt('webtoon', gi, 'slices', si)} selected={view.section === 'slice' ? view.sliceIndex : -1} onselect={(i) => view.selectSlice(i)} />
+						<SliceList bind:this={sliceList} doc={activeDoc} group={g} {groupPath} {chapterNumber} markOf={(si) => markAt('webtoon', gi, 'slices', si)} selected={view.section === 'slice' ? view.sliceIndex : -1} onselect={(i) => view.selectSlice(i)} />
 					</div>
 				{:else}
 					<p class="hint pad">{m['creator.loading']()}</p>
@@ -179,53 +177,47 @@
 		</div>
 	{/each}
 	</div>
-	<div class="tree-add">
-		<Button variant="quiet" icon="plus" fill title={m['creator.add_group']()} onclick={addGroup}>{m['creator.add_group']()}</Button>
-	</div>
+<TreeFooter label={m['shell.panel_tree']()} data-testid="chapter-tree-footer">
+	{#snippet add()}
+		<Menu label={m['creator.list_add']()} side="above" align="start" width="10rem" menuTestid="chapter-tree-add-menu">
+			{#snippet trigger(open, toggle)}
+				<Button variant="quiet" icon="plus" aria-haspopup="menu" aria-expanded={open} data-testid="chapter-tree-add"
+					onclick={(event) => {
+						if (!open) addSlice = view.section === 'slice' ? sliceList?.treeCommand('add') ?? null : null;
+						toggle(event);
+					}}>{m['creator.list_add']()}</Button>
+			{/snippet}
+			{#snippet children(close, focusTrigger)}
+				<MenuItem label={m['creator.slice_tab']()} kbd={treeActionHints.add} disabled={!addSlice} data-testid="chapter-tree-add-slice"
+					onclick={() => { close(); focusTrigger(); if (view.section === 'slice') addSlice?.(); }} />
+				<MenuItem label={m['creator.add_group']()} onclick={() => { close(); focusTrigger(); addGroup(); }} />
+			{/snippet}
+		</Menu>
+	{/snippet}
+	<IconButton icon="copy" label={m['creator.clip_copy']()} title={`${m['creator.clip_copy']()} (${treeActionHints.duplicate})`}
+		disabled={!canCopySlices} onclick={() => { if (view.section === 'slice') sliceList?.treeCommand('duplicate')?.(); }} data-testid="chapter-tree-copy" />
+	<IconButton icon="trash-2" label={m['creator.slice_remove']()} title={`${m['creator.slice_remove']()} (${treeActionHints.remove})`}
+		disabled={!removeSlice} onclick={() => removeSlice?.()} data-testid="chapter-tree-remove" />
+</TreeFooter>
 </div>
 
 <style>
-	/* ── the chapter tree in the sidebar (entries: tools.css sc-nav-item / sc-nav-head) ── */
 	.tree {
 		padding: 0 0 var(--space-05);
 	}
 	.story {
 		padding-top: var(--space-05);
 	}
-	.group-row {
-		display: flex;
-		align-items: center;
-	}
-	/* the name comes first (BACKLOG 10.50 g: grip + remove left it a letter or two in a narrow sidebar): it is never cut –
-	   a long name wraps onto more lines beside the count (at least 6rem wide; narrower, the count wraps below it) */
-	.group-row .node {
-		flex: 1;
-		min-width: 0;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		column-gap: var(--space-05);
-		row-gap: 0;
-		padding-block: var(--space-025);
-		overflow: hidden;
-	}
-	.node .hint {
+	.hint {
 		margin-left: auto;
 		color: inherit;
 		white-space: nowrap;
 	}
-	.node .name {
-		flex: 1 1 0;
-		min-width: min(6rem, 100%);
-		overflow-wrap: anywhere;
-		text-align: left;
-	}
-	/* the mark before the slice count (owner 2026-10-07): continues into the next group (link) */
-	.node .hint .link {
+	.link {
 		display: inline-flex;
 		vertical-align: -0.125rem;
 		margin-right: 0.25rem;
 	}
-	/* the group's marks on their own line under the name (owner 2026-10-16) */
 	.group-marks {
 		flex-basis: 100%;
 		display: flex;
@@ -233,22 +225,9 @@
 	.group-marks:empty {
 		display: none;
 	}
-	.group-row .tools {
-		display: none;
-	}
-	.group-row:hover .tools,
-	.group.open .tools {
-		display: flex;
-	}
 	.group.open {
 		border-top: var(--border-width-regular) solid var(--tool-text);
 		border-bottom: var(--border-width-regular) solid var(--tool-text);
-	}
-	.tree-add {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-05);
-		padding: var(--space-1);
 	}
 	.pad {
 		padding: 1rem;

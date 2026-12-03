@@ -6,15 +6,19 @@
 
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::fonts::{Faces, Widths};
-use deck_kit::base::graph::Graph;
+use deck_kit::base::graph::{Direction, Graph};
+use deck_kit::base::wire::Wire;
 use deck_kit::base::screen::{Face, Layer, Pictures, Screen};
 use deck_kit::base::tokens::{Theme, Tokens};
 use deck_kit::editor::controls::Rect;
 use deck_kit::egui::epaint::{ClippedPrimitive, TextureId};
 use deck_spores::input::{Event, Gesture, Key};
-use deck_spores::{view, Hit, State};
+use deck_spores::{paint::faded, view, Hit, State};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
+use deck_spores::weave::Drawn;
 use protocol::spore_network::{Canvas, Weave};
+use protocol::spore_text::Language;
+use deck_spores::hand::{Hand, WireDrag, WireIntent};
 use std::collections::HashMap;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -57,10 +61,17 @@ pub struct Spores {
     /// device pixels per CSS pixel
     scale: f32,
     state: State,
-    weave: Option<(Graph, Vec<(usize, Vec<usize>)>, Canvas)>,
+    weave: Option<Drawn>,
+    /// the level's weave as the page set it (`weave` is it with the unfolded spores drawn in place)
+    level: Option<Weave>,
+    /// counts every change of what is drawn (a weave set, an inside unfolded or folded): the page re-reads its lists
+    revision: u32,
+    hand: WireDrag,
+    control_edit: Option<Gesture>,
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
     gestures: Vec<serde_json::Value>,
+    language: Language,
     backend: &'static str,
 }
 
@@ -130,11 +141,16 @@ impl Spores {
             free: Vec::new(),
             tokens,
             scale: 1.0,
-            state: State::default(),
+            state: State::with_menus(),
             weave: None,
+            level: None,
+            revision: 0,
+            hand: WireDrag::default(),
+            control_edit: None,
             hits: Vec::new(),
             cursor: (0.0, 0.0),
             gestures: Vec::new(),
+            language: Language::English,
             backend,
         };
         out.set_clear(see_through);
@@ -149,6 +165,21 @@ impl Spores {
     fn set_clear(&mut self, see_through: bool) {
         let c = self.tokens.color.surface;
         self.clear = if see_through { wgpu::Color::TRANSPARENT } else { wgpu::Color { r: c[0].into(), g: c[1].into(), b: c[2].into(), a: 1.0 } };
+    }
+
+    /// Blit the browser's small decoded story pictures into the kit atlas.
+    pub fn set_story_pictures(&mut self, keys: Vec<String>, rgba: &[u8]) {
+        const W: usize = 128;
+        const H: usize = 72;
+        let count = keys.len().min(64);
+        if rgba.len() != count * W * H * 4 { return; }
+        self.state.pictures = keys.into_iter().take(count).enumerate().map(|(i, key)| (key, i as u64)).collect();
+        let thumbs = rgba.chunks_exact(W * H * 4).enumerate().map(|(i, pixels)| (i as u64, pixels));
+        self.screen.set_pictures(pictures().with_thumbs(PICTURES_W as usize, [W, H], thumbs));
+    }
+
+    pub fn set_language(&mut self, language: &str) {
+        self.language = Language::from_tag(language);
     }
 
     /// night (the default) or day
@@ -177,13 +208,29 @@ impl Spores {
     /// The weave to show (the spore contract's JSON); a new level lets the selection go.
     pub fn set_weave(&mut self, json: &str) -> Result<(), JsValue> {
         let w: Weave = serde_json::from_str(json).map_err(err)?;
-        let (g, frames) = deck_spores::weave::graph(&w);
-        let canvas = w.canvas.clone().unwrap_or_default();
-        if self.weave.as_ref().is_none_or(|(old, _, _)| old.nodes.iter().map(|n| &n.id).ne(g.nodes.iter().map(|n| &n.id))) {
+        match &self.level {
+            Some(level) if level.scope != w.scope => self.state.rescope(),
+            Some(level) => {
+                let from = level.context.clone();
+                self.state.arrived(&from, &w.context);
+            }
+            None => {}
+        }
+        if self.weave.as_ref().is_some_and(|old| old.weave.context != w.context || old.weave.scope != w.scope) {
+            self.state.opened_ports.clear();
+            self.state.unfolded.clear();
+        }
+        self.revision = self.revision.wrapping_add(1);
+        self.state.motion.previews = w.scope == protocol::spore_network::Scope::Story;
+        let drawn = deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&w, &self.state.unfolded), &self.state.opened_ports, self.language);
+        self.level = Some(w);
+        if self.weave.as_ref().is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id))) {
             self.state.selected.clear();
             self.state.focus = None;
         }
-        self.weave = Some((g, frames, canvas));
+        self.hand.cancel();
+        self.control_edit = None;
+        self.weave = Some(drawn);
         Ok(())
     }
 
@@ -202,6 +249,8 @@ impl Spores {
             return;
         }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
+        // Shift-drag an individual wire to choose among multiple cables feeding one inlet.
+        if self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) { return; }
         if let Some(hit) = hit {
             let hit = match hit {
                 Hit::Node(i) if shift => Hit::NodeAlso(i),
@@ -211,9 +260,117 @@ impl Spores {
         }
     }
 
-    pub fn pointer_up(&mut self) {
+    pub fn pointer_double(&mut self, x: f32, y: f32) -> bool {
+        let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
+        hit.is_some_and(|hit| self.handle(Event::DoublePress { hit }))
+    }
+
+    /// The right click at (x, y): a spore's menu asked for (a `menu` gesture with the core's lines). True = the widget took it.
+    pub fn context(&mut self, x: f32, y: f32) -> bool {
+        self.cursor = (x, y);
+        let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
+        hit.is_some_and(|hit| self.handle(Event::Context { hit, at: (x, y) }))
+    }
+
+    /// A line of a spore's menu chosen (its id, menu.rs): its gesture handed out with the next frame. True = it did something.
+    pub fn run_action(&mut self, spore: &str, action: &str) -> bool {
+        let (Some(drawn), Some(action)) = (&self.weave, deck_spores::menu::Action::parse(action)) else { return false };
+        let weave = drawn.weave.clone();
+        let before = self.state.unfolded.len();
+        let g = self.state.run(&weave, spore, action);
+        if self.state.unfolded.len() != before {
+            self.relay();
+        }
+        let Some(g) = g else { return self.state.unfolded.len() != before };
+        self.gestures.push(gesture_json(&g, &self.state, Some(&weave), self.language));
+        true
+    }
+
+    /// Spore `spore`'s inside (the weave of the level it enters, JSON) drawn in place.
+    pub fn unfold(&mut self, spore: &str, json: &str) -> Result<(), JsValue> {
+        let inside: Weave = serde_json::from_str(json).map_err(err)?;
+        self.state.unfold(spore, inside);
+        self.relay();
+        Ok(())
+    }
+
+    /// Spore `spore`'s connections (JSON: `[{ dir, port, far, spore? | address? }]`), the weave's reading.
+    pub fn connections(&self, spore: &str) -> String {
+        use deck_spores::weave::Go;
+        let Some(drawn) = &self.weave else { return "[]".into() };
+        let list: Vec<_> = deck_spores::weave::connections(&drawn.weave, spore).into_iter().map(|c| {
+            let mut row = serde_json::json!({ "dir": if c.dir == protocol::spore_network::Direction::In { "in" } else { "out" }, "port": c.port, "far": c.far });
+            match c.go {
+                Go::Spore(id) => row["spore"] = id.into(),
+                Go::Address(address) => row["address"] = address.into(),
+                Go::Nowhere => {}
+            }
+            row
+        }).collect();
+        serde_json::Value::Array(list).to_string()
+    }
+
+    /// A connection's far address followed (handed out with the next frame); Alt ← comes back.
+    pub fn follow(&mut self, address: &str) {
+        let json = self.json(&Gesture::Follow(address.to_string()));
+        self.gestures.push(json);
+    }
+
+    /// A spore of this level picked and focused (a connection's near end).
+    pub fn pick(&mut self, spore: &str) {
+        if self.state.drawn.iter().any(|(id, _)| id == spore) {
+            self.state.focus_on(spore.to_string());
+        }
+    }
+
+    /// Whether the page can fetch a spore's inside (its scope offers one): Unfold in place is offered only then.
+    pub fn set_can_unfold(&mut self, can: bool) {
+        self.state.can_unfold = can;
+    }
+
+    /// what is drawn changed this many times (the page re-reads connections when it moves)
+    pub fn revision(&self) -> u32 {
+        self.revision
+    }
+
+    /// the drawn weave again from the level's, with what is unfolded now
+    fn relay(&mut self) {
+        let Some(level) = &self.level else { return };
+        self.revision = self.revision.wrapping_add(1);
+        self.hand.cancel();
+        self.weave = Some(deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(level, &self.state.unfolded), &self.state.opened_ports, self.language));
+    }
+
+    pub fn pointer_up(&mut self, x: f32, y: f32) {
+        self.cursor = (x, y);
+        self.handle(Event::Release);
+        if let Some(edit) = self.control_edit.take() {
+            let json = self.json(&edit);
+            self.gestures.push(json);
+        }
+        let target = self.state.pins.iter().rev().find(|(_, rect)| rect.has(x, y)).map(|(pin, _)| *pin);
+        let Some(drop) = self.hand.finish(&self.state.graph, target, self.cursor) else { return };
+        let Some(drawn) = &self.weave else { return };
+        let Some(intent) = drop.intent(drawn, &self.state.opened_ports) else { return };
+        if let Some(refused) = self.state.refuses(&intent) {
+            let json = self.json(&refused);
+            self.gestures.push(json);
+            return;
+        }
+        let gesture = match intent {
+            WireIntent::Connect { from, to } => serde_json::json!({ "kind": "weave", "from": from, "to": to }),
+            WireIntent::Cut { thread } => serde_json::json!({ "kind": "cut", "thread": thread }),
+            WireIntent::Reconnect { thread, to } => serde_json::json!({ "kind": "reconnect", "thread": thread, "to": to }),
+        };
+        self.gestures.push(gesture);
+    }
+
+    pub fn pointer_cancel(&mut self) {
+        self.hand.cancel();
+        self.control_edit = None;
         self.handle(Event::Release);
     }
+
 
     /// the wheel at (x, y): `pinch` a trackpad's pinch (zooms), a trackpad's scroll pans (`fingers`), a mouse's notch zooms
     pub fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, fingers: bool, pinch: bool) -> bool {
@@ -231,11 +388,19 @@ impl Spores {
         }
         let key = match key {
             "Tab" => Key::Tab,
+            "Enter" => Key::Enter,
             "Escape" => Key::Escape,
             "f" | "F" => Key::Frame,
             "g" | "G" if ctrl => Key::Group,
+            "ContextMenu" => Key::Menu,
+            "Back" => Key::Back,
+            "F10" if shift => Key::Menu,
             _ => return false,
         };
+        if matches!(key, Key::Escape) && (self.hand.key(Key::Escape) | self.control_edit.take().is_some() | self.state.cancel_control_drag()) {
+            self.handle(Event::Release);
+            return true;
+        }
         self.handle(Event::Key { key, at: self.cursor })
     }
 
@@ -246,10 +411,35 @@ impl Spores {
         serde_json::to_string(&ids).unwrap_or_default()
     }
 
+    fn json(&self, g: &Gesture) -> serde_json::Value {
+        gesture_json(g, &self.state, self.weave.as_ref().map(|drawn| &drawn.weave), self.language)
+    }
+
     fn handle(&mut self, e: Event) -> bool {
-        let (took, g) = self.state.handle(e);
+        let toggle_ports = matches!(e, Event::Press { hit: Hit::HiddenPorts(_), .. });
+        let unfolded = self.state.unfolded.len();
+        let drag = matches!(e, Event::Drag { .. });
+        let (took, g) = self.state.handle_weave(e, self.weave.as_ref().map(|drawn| &drawn.weave));
+        if toggle_ports {
+            if let Some(drawn) = &mut self.weave {
+                let next = deck_spores::weave::graph_with_language(&drawn.weave, &self.state.opened_ports, self.language);
+                drawn.graph = next.graph;
+                drawn.thread_ids = next.thread_ids;
+            }
+        }
+        if self.state.unfolded.len() != unfolded {
+            self.relay();
+        }
         if let Some(g) = g {
-            self.gestures.push(gesture_json(&g));
+            if drag && matches!(g, Gesture::Set { .. }) {
+                self.control_edit = Some(g);
+                return took;
+            }
+            if let Gesture::TakePin(pin) = g {
+                self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
+            }
+            let json = self.json(&g);
+            self.gestures.push(json);
         }
         took
     }
@@ -263,16 +453,35 @@ impl Spores {
         let mut d = DrawList::with_widths(self.widths.clone());
         let area = Rect { x: 0.0, y: 0.0, w: lw, h: lh };
         let empty = Graph::default();
+        let empty_canvas = Canvas::default();
         let (g, frames, doc) = match &self.weave {
-            Some((g, f, c)) => (g, f.as_slice(), c),
-            None => (&empty, &[][..], &Canvas::default()),
+            Some(drawn) => (&drawn.graph, drawn.frames.as_slice(), drawn.weave.canvas.as_ref().unwrap_or(&empty_canvas)),
+            None => (&empty, &[][..], &empty_canvas),
         };
-        let mut hits = view::head(&mut d, t, &self.state, g, area);
+        let levels = self.weave.as_ref().map_or(&[][..], |drawn| drawn.weave.levels.as_slice());
+        let mut hits = view::head(&mut d, t, &self.state, (g, levels), area, self.cursor);
         let canvas = Rect { x: 0.0, y: t.size.row, w: lw, h: (lh - t.size.row).max(0.0) };
-        let laid = view::lay(t, &mut self.state, (g, frames, doc), self.cursor, canvas);
+        let weave = self.weave.as_ref().map(|drawn| &drawn.weave);
+        let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
-        let lent = view::Lent { flow: Some(secs as f32), lifted: None, marked: &[], editing: &none };
+        let lent = view::Lent { weave, german: matches!(self.language, Language::German), flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
+        if let Some(hand) = self.hand.hand() {
+            let zoom = laid.cam.view.zoom;
+            let ink = t.color.signals.of(hand.signal);
+            let radius = t.size.rem(0.32) * zoom;
+            for (pin, r) in &self.state.pins {
+                let mid = (r.x + r.w * 0.5, r.y + r.h * 0.5);
+                if *pin == hand.from {
+                    let step = laid.cam.unit * zoom;
+                    let wire = if laid.cam.dir == Direction::Lr { Wire::hang(mid, self.cursor, step) } else { Wire::drop(mid, self.cursor, step) };
+                    d.wire(&wire, 1.6 * zoom * hand.signal.weight(), ink, &[]);
+                } else if hand.fits(g, *pin) {
+                    d.disc(mid.0, mid.1, radius * 2.2, faded(ink, 0.25));
+                    d.ring(mid.0, mid.1, radius * 1.7, faded(ink, 0.9));
+                }
+            }
+        }
         d.clip(None);
         self.hits = hits;
         self.screen.set(0, Some(Layer { list: d, scale: self.scale, grid: self.scale, face: Face::Mono }));
@@ -324,10 +533,16 @@ impl Spores {
     }
 }
 
-/// a gesture as the page reads it: `{ "kind": …, … }`
-fn gesture_json(g: &Gesture) -> serde_json::Value {
+/// a gesture as the page reads it: `{ "kind": …, … }`; a menu carries its lines, as the core lists them
+fn gesture_json(g: &Gesture, state: &State, weave: Option<&Weave>, language: Language) -> serde_json::Value {
     use serde_json::json;
     match g {
+        Gesture::Level(address) => json!({ "kind": "level", "address": address }),
+        Gesture::OpenEditor(address) => json!({ "kind": "openEditor", "address": address }),
+        Gesture::Enter(address) => json!({ "kind": "enter", "address": address }),
+        Gesture::Follow(address) => json!({ "kind": "follow", "address": address }),
+        Gesture::Set { spore, item, value } => json!({ "kind": "set", "spore": spore, "item": item, "value": value }),
+        Gesture::Fire { spore, item } => json!({ "kind": "fire", "spore": spore, "item": item }),
         Gesture::Fold(id) => json!({ "kind": "fold", "spore": id }),
         Gesture::Group(ids) => json!({ "kind": "group", "spores": ids }),
         Gesture::Note(near) => json!({ "kind": "note", "near": near }),
@@ -337,5 +552,12 @@ fn gesture_json(g: &Gesture) -> serde_json::Value {
         Gesture::EditNote(k) => json!({ "kind": "editNote", "note": k }),
         Gesture::TakePin((spore, out, port)) => json!({ "kind": "takePort", "spore": spore, "outlet": out, "port": port }),
         Gesture::TakeSpore { id, from } => json!({ "kind": "takeSpore", "spore": id, "at": [from.0, from.1] }),
+        Gesture::Unfold { spore, address } => json!({ "kind": "unfold", "spore": spore, "address": address }),
+        Gesture::Refused(spore) => json!({ "kind": "refused", "spore": spore, "text": deck_spores::menu::refused_text(matches!(language, Language::German)) }),
+        Gesture::Menu { spore, at } => {
+            let lines = weave.map(|w| deck_spores::menu::lines(state, w, spore, matches!(language, Language::German))).unwrap_or_default();
+            let actions: Vec<_> = lines.iter().map(|line| json!({ "id": line.action.id(), "label": line.label, "enabled": line.enabled })).collect();
+            json!({ "kind": "menu", "spore": spore, "at": [at.0, at.1], "actions": actions })
+        }
     }
 }

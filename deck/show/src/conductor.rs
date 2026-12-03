@@ -4,7 +4,9 @@
 //! You write only what changes; the conductor resolves `keep` and `values` along the path really taken and sends a **full
 //! cell**, so a deck that reboots mid-show is right at once from the snapshot. GO and the hand are always allowed.
 use crate::document::{Cell, How, Moment, OutletKind, Show, Values, Word};
+use crate::sequence::{listening, next_row, sequence};
 use deck_core::tempo::Quantize;
+use deck_sequence::Sequence;
 use protocol::{CellChange, CellMode, Device, DeviceMsg, Envelope, Layer, LayerSrc, Message, PieceSrc, Role, To};
 use serde_json::json;
 use std::collections::{BTreeMap, VecDeque};
@@ -243,6 +245,8 @@ pub struct Entry {
 #[derive(Debug, Clone)]
 pub struct Conductor {
     show: Show,
+    /// the show as the sequence core reads it: GO's next row and the rows an event fires come from it
+    seq: Sequence,
     stage: BTreeMap<String, OnStage>,
     /// the last cell sent per outlet: a mirror only sends when it would show something else
     sent: BTreeMap<String, protocol::Cell>,
@@ -299,7 +303,7 @@ fn beat_at(at: Option<i64>, now: Now) -> Option<f64> {
 
 impl Conductor {
     pub fn new(show: Show) -> Conductor {
-        Conductor { show, stage: BTreeMap::new(), sent: BTreeMap::new(), current: None, standing: Vec::new(), suggestion: None, log: VecDeque::new() }
+        Conductor { seq: sequence(&show, &[]), show, stage: BTreeMap::new(), sent: BTreeMap::new(), current: None, standing: Vec::new(), suggestion: None, log: VecDeque::new() }
     }
 
     pub fn show(&self) -> &Show {
@@ -330,7 +334,13 @@ impl Conductor {
 
     /// A new version of the show (a flash, subtree.rs). What is on stage stays until a row changes it.
     pub fn replace(&mut self, show: Show) {
+        self.seq = sequence(&show, &[]);
         self.show = show;
+    }
+
+    /// The row GO fires when no suggestion is held: the core's `next()` after the current row (none fired yet: the first).
+    pub fn next_row(&self) -> Option<&str> {
+        next_row(&self.seq, self.current.as_deref())
     }
 
     /// A parent's cell for an outlet of this show's face: it plays as it came, a full cell.
@@ -384,7 +394,7 @@ impl Conductor {
 
     /// An event inside a pass: `pass` holds the rows this pass fired already.
     fn on_event_in(&mut self, event: &str, now: Now, pass: &[String]) -> Vec<Out> {
-        let rows: Vec<(String, How, u32)> = self.show.rows.iter().filter(|r| r.fire.event.contains(event)).map(|r| (r.id.clone(), r.fire.how, r.fire.hold_ms)).collect();
+        let rows: Vec<(String, How, u32)> = listening(&self.seq, event).filter_map(|id| self.show.row(id)).map(|r| (r.id.clone(), r.fire.how, r.fire.hold_ms)).collect();
         if rows.is_empty() {
             self.record(now.ms, Logged::NoRow { event: event.to_string() });
             return vec![];
@@ -447,16 +457,12 @@ impl Conductor {
         self.fire_row(row, Origin::Hand, now)
     }
 
-    /// GO: the held suggestion, else the row after the current one. Always allowed.
+    /// GO: the held suggestion, else [`Conductor::next_row`]. Always allowed.
     pub fn go(&mut self, now: Now) -> Vec<Out> {
         if let Some(s) = self.suggestion.take() {
             return self.fire_row(&s.row, Origin::Go, now);
         }
-        let next = match &self.current {
-            Some(c) => self.show.rows.iter().position(|r| &r.id == c).map(|i| i + 1).unwrap_or(0),
-            None => 0,
-        };
-        match self.show.rows.get(next).map(|r| r.id.clone()) {
+        match self.next_row().map(str::to_string) {
             Some(row) => self.fire_row(&row, Origin::Go, now),
             None => {
                 self.record(now.ms, Logged::NoNextRow);
@@ -555,7 +561,7 @@ impl Conductor {
         pass.push(id.to_string());
         let mut out = self.fire_once(id, origin, at, now);
         let fired = crate::document::row_fired(id);
-        if self.show.rows.iter().any(|r| r.fire.event.contains(&fired)) {
+        if listening(&self.seq, &fired).next().is_some() {
             out.extend(self.on_event_in(&fired, now, pass));
         }
         out

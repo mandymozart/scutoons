@@ -8,8 +8,8 @@
 
 	/**
 	 * The kit's select (RULES H4): boxed – a value set in a form, the field's look with its chevron – or `quiet` – a filter
-	 * or a sort in a toolbar: no box at rest, a rounded border on hover and while open (as a tab). Open turns the chevron up
-	 * and the line to the text colour. A native `<select>` underneath, so the keys and the list are the platform's. The
+	 * or a sort in a toolbar: no box at rest, a rounded border on hover; open turns the chevron up and takes the selected
+	 * ground with the brighter word. A native `<select>` underneath, so the keys and the list are the platform's. The
 	 * states' colours are kit.css's `--kit-field-*` / `--kit-select-quiet-*`.
 	 */
 	type Props = {
@@ -179,11 +179,13 @@
 	}
 	.quiet.open,
 	.quiet[data-kit-state~='on'] {
-		border-color: var(--kit-select-quiet-on-border);
+		border-color: transparent;
+		background: var(--tool-selected);
+		color: var(--tool-bright);
 	}
 	.quiet.open::after,
 	.quiet[data-kit-state~='on']::after {
-		border-color: var(--kit-select-quiet-on-mark);
+		border-color: var(--tool-bright);
 	}
 	.quiet.disabled {
 		opacity: var(--kit-select-quiet-disabled-opacity);

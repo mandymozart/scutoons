@@ -176,6 +176,44 @@ impl Figure {
         n
     }
 
+    fn surface_palette(&self, draw: &FigureDraw, secs: f32) -> Vec<Mat4> {
+        let mut nodes = vec![Mat4::IDENTITY; self.anatomy.nodes.len()];
+        let mut palette = vec![[0.0; 16]; self.bones.len()];
+        self.pose_clip(draw.clip, secs, draw.world, &mut nodes, &mut palette);
+        palette.iter().map(Mat4::from_cols_array).collect()
+    }
+
+    fn surface_vertex(&self, index: u32, palette: &[Mat4]) -> Option<Vec3> {
+        let v = self.vertices.get(index as usize)?;
+        let sum = v.weights.iter().map(|&weight| f32::from(weight)).sum::<f32>().max(1.0);
+        let matrix = v.joints.iter().zip(v.weights).fold(Mat4::ZERO, |matrix, (&joint, weight)| {
+            matrix + palette.get(joint as usize).copied().unwrap_or(Mat4::IDENTITY) * (f32::from(weight) / sum)
+        });
+        Some(matrix.transform_point3(Vec3::from(v.pos)))
+    }
+
+    /// The nearest triangle on the posed figure and the model-relative anchor on it.
+    pub fn pick_surface(&self, draw: &FigureDraw, secs: f32, ray: &super::camera::Ray) -> Option<(f32, usize, [f32; 3])> {
+        let palette = self.surface_palette(draw, secs);
+        let vertices: Vec<_> = (0..self.vertices.len()).map(|index| self.surface_vertex(index as u32, &palette).unwrap()).collect();
+        self.indices.chunks_exact(3).enumerate().filter_map(|(triangle, indices)| {
+            let a = *vertices.get(indices[0] as usize)?;
+            let b = *vertices.get(indices[1] as usize)?;
+            let c = *vertices.get(indices[2] as usize)?;
+            let (distance, weights) = ray_triangle(ray, a, b, c)?;
+            Some((distance, triangle, weights))
+        }).min_by(|a, b| a.0.total_cmp(&b.0))
+    }
+
+    pub fn surface_point(&self, draw: &FigureDraw, secs: f32, triangle: usize, weights: [f32; 3]) -> Option<Vec3> {
+        let start = triangle.checked_mul(3)?;
+        let indices = self.indices.get(start..start.checked_add(3)?)?;
+        let palette = self.surface_palette(draw, secs);
+        indices.iter().zip(weights).try_fold(Vec3::ZERO, |point, (&index, weight)| {
+            Some(point + self.surface_vertex(index, &palette)? * weight)
+        })
+    }
+
     /// every vertex in the rest pose, through its weighted palette (model space)
     pub fn rest_positions(&self) -> Vec<Vec3> {
         let mut nodes = vec![Mat4::IDENTITY; self.anatomy.nodes.len()];
@@ -494,6 +532,22 @@ pub fn placed(f: &Figure, feet: Vec3, yaw: f32, height: f32, scale: Vec3) -> Mat
     Mat4::from_translation(feet) * Mat4::from_rotation_y(yaw) * Mat4::from_scale(scale * (height / f.height)) * Mat4::from_translation(-f.feet)
 }
 
+fn ray_triangle(ray: &super::camera::Ray, a: Vec3, b: Vec3, c: Vec3) -> Option<(f32, [f32; 3])> {
+    let ab = b - a;
+    let ac = c - a;
+    let p = ray.dir.cross(ac);
+    let det = ab.dot(p);
+    if det.abs() <= 1e-6 { return None; }
+    let inv = det.recip();
+    let offset = ray.origin - a;
+    let u = offset.dot(p) * inv;
+    let q = offset.cross(ab);
+    let v = ray.dir.dot(q) * inv;
+    let distance = ac.dot(q) * inv;
+    (distance >= 0.0 && u >= 0.0 && v >= 0.0 && u + v <= 1.0)
+        .then_some((distance, [1.0 - u - v, u, v]))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -624,4 +678,15 @@ mod tests {
             Figure { vertices: Vec::new(), indices: Vec::new(), draws: Vec::new(), images: Vec::new(), anatomy: self.anatomy.clone(), bones: self.bones.clone(), feet: self.feet, height: self.height, clip: self.clip }
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_pore_hit_is_relative_to_the_triangle_not_the_camera() {
+    let ray = super::camera::Ray { origin: Vec3::new(0.25, 0.25, 2.0), dir: Vec3::NEG_Z };
+    let (distance, weights) = ray_triangle(&ray, Vec3::ZERO, Vec3::X, Vec3::Y).unwrap();
+    assert_eq!(distance, 2.0);
+    assert_eq!(weights, [0.5, 0.25, 0.25]);
+    let behind = super::camera::Ray { dir: Vec3::Z, ..ray };
+    assert!(ray_triangle(&behind, Vec3::ZERO, Vec3::X, Vec3::Y).is_none());
 }

@@ -5,12 +5,19 @@
 //
 // A module setting, not a Svelte context: kinds.ts' labels and text() are called outside components too.
 import { crossAppClick } from '@scutoons/pwa';
+import type { Component } from 'svelte';
 
 export interface CatalogSetup {
 	/** the app's UI locale (paraglide `getLocale`); read on every render */
 	locale: () => string;
-	/** the content languages a localized text has a line for (paraglide `locales`) */
+	/** the default language keys of a localized text (paraglide `locales`) */
 	locales: readonly string[];
+	/** the Creator's single-language editor and its translation source display */
+	textLanguage?: {
+		current: () => string;
+		source: string;
+		Original: Component<{ locale: string; text: string; oncopy: () => void; testid?: string }>;
+	};
 	/** where the admin's codes / batches pages live ('' = this app is the admin) */
 	adminUrl?: string;
 }
@@ -28,6 +35,7 @@ function need(): CatalogSetup {
 
 export const catalogLocale = (): string => need().locale();
 export const catalogLocales = (): readonly string[] => need().locales;
+export const catalogTextLanguage = () => need().textLanguage;
 /** an admin page's URL (`/codes?edition_id=…`) – relative in the admin, absolute elsewhere */
 export const adminHref = (path: string): string => `${(need().adminUrl ?? '').replace(/\/$/, '')}${path}`;
 /**

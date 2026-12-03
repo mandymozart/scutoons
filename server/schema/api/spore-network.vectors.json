@@ -32,6 +32,7 @@
 					"address": "chapter:sandbox/1/2/g3",
 					"driver": "reader",
 					"enter": "chapter:sandbox/1/2/g3",
+					"canOpenEditor": true,
 					"ports": [
 						{
 							"id": "enter",
@@ -62,6 +63,7 @@
 					"address": "chapter:sandbox/1/2/g5",
 					"driver": "reader",
 					"enter": "chapter:sandbox/1/2/g5",
+					"canOpenEditor": true,
 					"ports": [
 						{
 							"id": "enter",
@@ -133,7 +135,8 @@
 					"thread": "e2",
 					"side": "out",
 					"far": "show:sandbox-demo/row/4",
-					"label": "→ show Sandbox demo · row 4 fires"
+					"label": "→ show Sandbox demo · row 4 fires",
+					"signal": "event"
 				}
 			],
 			"problems": [
@@ -297,6 +300,284 @@
 					}
 				}
 			}
+		},
+		{
+			"scope": "rig",
+			"context": "rig:catpope",
+			"levels": [
+				{
+					"address": "network",
+					"label": "Universe"
+				},
+				{
+					"address": "character:catpope",
+					"label": "Cat Pope"
+				},
+				{
+					"address": "rig:catpope",
+					"label": "rig catpope"
+				}
+			],
+			"spores": [
+				{
+					"id": "cathedral_voice",
+					"kind": "instrument",
+					"family": "sound",
+					"label": "Cathedral voice",
+					"address": "rig:catpope/cathedral_voice",
+					"driver": "deck",
+					"ports": [
+						{
+							"id": "notes",
+							"label": "Notes",
+							"signal": "event",
+							"dir": "in"
+						},
+						{
+							"id": "brightness",
+							"label": "Brightness",
+							"signal": "control",
+							"dir": "in"
+						},
+						{
+							"id": "out",
+							"label": "out",
+							"signal": "audio",
+							"dir": "out"
+						},
+						{
+							"id": "level",
+							"label": "level",
+							"signal": "control",
+							"dir": "out"
+						}
+					],
+					"interface": {
+						"items": [
+							{
+								"id": "notes",
+								"label": "Notes",
+								"signal": "event",
+								"dir": "in",
+								"accepts": "one"
+							},
+							{
+								"id": "brightness",
+								"label": "Brightness",
+								"signal": "control",
+								"dir": "in",
+								"min": 0.0,
+								"max": 8.0,
+								"default": 2.0,
+								"accepts": "one"
+							},
+							{
+								"id": "width",
+								"label": "Width",
+								"signal": "control",
+								"dir": "in",
+								"default": 0.0,
+								"accepts": "one"
+							},
+							{
+								"id": "glide",
+								"label": "Glide",
+								"signal": "control",
+								"dir": "in",
+								"default": 0.5,
+								"accepts": "one"
+							},
+							{
+								"id": "out",
+								"label": "out",
+								"signal": "audio",
+								"dir": "out",
+								"accepts": "one"
+							},
+							{
+								"id": "level",
+								"label": "level",
+								"signal": "control",
+								"dir": "out",
+								"accepts": "one"
+							}
+						]
+					},
+					"faces": {
+						"spore": [
+							{
+								"item": "notes",
+								"port": true
+							},
+							{
+								"item": "brightness",
+								"port": true,
+								"control": "knob"
+							},
+							{
+								"item": "out",
+								"port": true
+							}
+						],
+						"inspector": [
+							{
+								"item": "brightness",
+								"port": true,
+								"control": "knob"
+							},
+							{
+								"item": "width",
+								"port": true,
+								"control": "knob"
+							},
+							{
+								"item": "glide",
+								"port": true,
+								"control": "knob"
+							},
+							{
+								"item": "level",
+								"port": false,
+								"control": "level"
+							}
+						],
+						"body": [
+							{
+								"item": "notes",
+								"port": true,
+								"anchor": "head"
+							},
+							{
+								"item": "brightness",
+								"port": false,
+								"control": "knob",
+								"anchor": "chest"
+							},
+							{
+								"item": "out",
+								"port": true,
+								"anchor": "body"
+							}
+						]
+					}
+				},
+				{
+					"id": "voice_bus",
+					"kind": "stub",
+					"family": "far",
+					"label": "voice bus",
+					"address": "",
+					"driver": "deck",
+					"ports": [
+						{
+							"id": "in",
+							"label": "",
+							"signal": "audio",
+							"dir": "in"
+						}
+					]
+				},
+				{
+					"id": "far_level",
+					"kind": "stub",
+					"family": "far",
+					"label": "Duck gain",
+					"address": "deck:left/scene:nave/duck.gain",
+					"driver": "deck",
+					"ports": [
+						{
+							"id": "in",
+							"label": "",
+							"signal": "far",
+							"dir": "in"
+						}
+					]
+				},
+				{
+					"id": "far_notes",
+					"kind": "stub",
+					"family": "far",
+					"label": "Sequencer",
+					"address": "rig:catpope/analog:seq.notes",
+					"driver": "deck",
+					"ports": [
+						{
+							"id": "out",
+							"label": "Notes",
+							"signal": "far",
+							"dir": "out"
+						}
+					]
+				}
+			],
+			"threads": [
+				{
+					"id": "out",
+					"from": {
+						"spore": "cathedral_voice",
+						"port": "out"
+					},
+					"to": {
+						"spore": "voice_bus",
+						"port": "in"
+					},
+					"signal": "audio",
+					"crosses": "same"
+				},
+				{
+					"id": "level",
+					"from": {
+						"spore": "cathedral_voice",
+						"port": "level"
+					},
+					"to": {
+						"spore": "far_level",
+						"port": "in"
+					},
+					"signal": "control",
+					"crosses": "relay"
+				},
+				{
+					"id": "notes",
+					"from": {
+						"spore": "far_notes",
+						"port": "out"
+					},
+					"to": {
+						"spore": "cathedral_voice",
+						"port": "notes"
+					},
+					"signal": "event",
+					"crosses": "same"
+				}
+			],
+			"stubs": [
+				{
+					"thread": "out",
+					"side": "out",
+					"signal": "audio",
+					"label": "out",
+					"bus": {
+						"label": "voice",
+						"channels": 2
+					}
+				},
+				{
+					"thread": "level",
+					"side": "out",
+					"signal": "control",
+					"label": "level",
+					"far": "deck:left/scene:nave/duck.gain"
+				},
+				{
+					"thread": "notes",
+					"side": "in",
+					"signal": "event",
+					"label": "Notes",
+					"far": "rig:catpope/analog:seq.notes"
+				}
+			],
+			"problems": []
 		},
 		{
 			"scope": "network",
@@ -523,7 +804,8 @@
 							"dir": "out",
 							"many": true
 						}
-					]
+					],
+					"enter": "experience:demo/scene:poster/target:cat"
 				},
 				{
 					"id": "event:cat/0:tap",
@@ -812,17 +1094,122 @@
 				{
 					"thread": "stub:var:hasKey>far:logic:back:hasKey",
 					"side": "out",
+					"signal": "control",
 					"far": "experience:demo/scene:back",
 					"label": "hasKey → read in the rules of Back"
 				},
 				{
 					"thread": "goto:rule:scene:poster#0:do:0>back",
 					"side": "out",
+					"signal": "scene",
 					"far": "experience:demo/scene:back",
 					"label": "→ Back · goto"
 				}
 			],
 			"problems": []
 		}
-	]
+	],
+	"audioStubProblems": [
+		{
+			"stub": {
+				"thread": "out",
+				"side": "out",
+				"signal": "audio",
+				"label": "out"
+			},
+			"problem": "Audio stub needs a bus."
+		},
+		{
+			"stub": {
+				"thread": "out",
+				"side": "out",
+				"signal": "audio",
+				"label": "out",
+				"bus": {
+					"label": "voice",
+					"channels": 2
+				},
+				"far": "deck:left/scene:nave/duck.gain"
+			},
+			"problem": "Audio stub cannot cross to a far end."
+		}
+	],
+	"interfaceProblems": {
+		"spore": {
+			"id": "invalid-interface",
+			"kind": "instrument",
+			"family": "sound",
+			"label": "Invalid Interface",
+			"address": "rig:invalid/voice",
+			"driver": "deck",
+			"ports": [],
+			"interface": {
+				"items": [
+					{
+						"id": "range",
+						"label": "range",
+						"signal": "control",
+						"dir": "in",
+						"accepts": "one",
+						"min": 2.0,
+						"max": 1.0
+					},
+					{
+						"id": "default",
+						"label": "default",
+						"signal": "control",
+						"dir": "in",
+						"accepts": "one",
+						"min": 0.0,
+						"max": 1.0,
+						"default": 2.0
+					},
+					{
+						"id": "out",
+						"label": "out",
+						"signal": "audio",
+						"dir": "out",
+						"accepts": "one"
+					}
+				]
+			},
+			"faces": {
+				"spore": [
+					{
+						"item": "missing",
+						"port": true
+					},
+					{
+						"item": "out",
+						"port": true,
+						"control": "knob"
+					}
+				],
+				"inspector": [],
+				"body": []
+			}
+		},
+		"expected": [
+			{
+				"at": "invalid-interface",
+				"severity": "error",
+				"text": "range: minimum is above maximum."
+			},
+			{
+				"at": "invalid-interface",
+				"severity": "error",
+				"text": "default: default is outside its range."
+			},
+			{
+				"at": "invalid-interface",
+				"severity": "error",
+				"text": "missing: face item is missing from the Interface."
+			},
+			{
+				"at": "invalid-interface",
+				"severity": "error",
+				"text": "out: audio cannot have a face control."
+			}
+		]
+	}
 }

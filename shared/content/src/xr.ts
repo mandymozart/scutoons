@@ -1,6 +1,7 @@
 // An XR experience (research/XR.md §4.2, §4.4): the catalog document `experience:<id>` the reader's `/xr/<id>` plays –
 // OSCT's game configuration as OSCT wrote it, beside SCUTOONS's own fields. The configuration's contract (its guard,
 // its types) is the engine's (@scutoons/xr-engine); this is only the document around it.
+import type { Faces } from '../../api/src/spore-network.ts';
 import type { Localized } from './items.ts';
 
 /** What a new experience starts with in the editor (research/XR.md §4.2); the engine plays every type alike */
@@ -61,6 +62,8 @@ export interface XrExperience {
 	 * so the configuration's `/assets/content/library/x.glb` is the asset `<assets>/assets/content/library/x.glb`
 	 */
 	assets: string;
+	/** Presentation overrides for individual XR nodes, keyed by scene, target and stable node id. */
+	sporeFaces?: Record<string, Faces>;
 	configuration: XrGameConfiguration;
 	plugins: XrPlugin[];
 }

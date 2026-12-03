@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { SvelteSet } from 'svelte/reactivity';
-	import { Icon, Menu } from '@scutoons/ui';
+	import { IconButton, Menu, MenuItem, TreeRow as EditorTreeRow, treeActionHints, treeShortcut, type TreeAction } from '@scutoons/ui/editor';
 	import type { XrTreeAdd } from '@scutoons/xr-engine/tree';
-	import { sameRef, sceneRows, type NodeRef, type PartAction, type TreeRow, type XrFile } from '$lib/editor/xr-nodes.ts';
+	import { entitySlot, nodeAtPath, sameRef, sceneRows, type NodeRef, type PartAction, type TreeRow, type XrFile } from '$lib/editor/xr-nodes.ts';
 	import ExperienceTreeFooter from '$lib/components/experiences/experience-tree-footer.svelte';
 	import { m } from '$lib/paraglide/messages.js';
 
@@ -27,7 +27,7 @@
 		selected: NodeRef | null;
 		onselect: (ref: NodeRef | null) => void;
 		onpart: (ref: NodeRef, action: PartAction) => void;
-		onadd: (add: XrTreeAdd, file: XrFile | null) => void;
+		onadd: (ref: NodeRef | null, add: XrTreeAdd, file: XrFile | null) => void;
 		files: XrFile[];
 	} = $props();
 
@@ -59,155 +59,146 @@
 		];
 	}
 
-	const KEYS: Record<string, PartAction> = { Delete: 'remove', Backspace: 'remove' };
+	let tree: HTMLDivElement;
+	let footer: ReturnType<typeof ExperienceTreeFooter>;
+	let menu = $state.raw<{ row: Extract<TreeRow, { ref: NodeRef }>; origin: HTMLElement } | null>(null);
 
-	function onkeydown(event: KeyboardEvent) {
-		const part = selected && selected.path !== null ? selected : null;
+	function actions(ref: NodeRef | null): TreeAction[] {
+		const root = ref && entitySlot(configuration, ref.target)?.tree;
+		const part = !!(root && ref?.path && nodeAtPath(root, ref.path));
+		const removable = part || (!!root && ref?.path === null);
+		return [
+			{ id: 'add', icon: 'plus', label: m['creator.experiences_add'](), disabled: false, run: () => footer.openFor(ref) },
+			{ id: 'duplicate', icon: 'copy', label: m['creator.experiences_part_duplicate'](), disabled: !part, run: () => ref && onpart(ref, 'duplicate') },
+			{ id: 'group', icon: 'layers', label: m['creator.experiences_part_group'](), disabled: !part, run: () => ref && onpart(ref, 'group') },
+			{ id: 'remove', icon: 'trash-2', label: part ? m['creator.experiences_part_remove']() : m['creator.experiences_content_remove'](), disabled: !removable, run: () => ref && onpart(ref, 'remove') }
+		];
+	}
+	const selectedActions = $derived(actions(selected));
+
+	function run(action: TreeAction) {
+		if (action.disabled) return;
+		menu = null;
+		tree.focus({ preventScroll: true });
+		action.run();
+	}
+
+	function onkeydown(event: KeyboardEvent, ref: NodeRef | null) {
+		if (event.defaultPrevented || event.isComposing || menu || (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return;
+		const shortcut = treeShortcut(event);
+		if (shortcut) {
+			event.preventDefault();
+			event.stopPropagation();
+			const action = actions(ref).find((item) => item.id === shortcut);
+			if (!event.repeat && action) run(action);
+			return;
+		}
+		if (event.ctrlKey || event.metaKey) return;
+		const part = ref && ref.path !== null ? ref : null;
 		const action: PartAction | undefined =
 			part && event.altKey && event.key === 'ArrowUp' ? 'up'
 			: part && event.altKey && event.key === 'ArrowDown' ? 'down'
 			: part && event.key === 'Tab' && part.path!.length ? (event.shiftKey ? 'outdent' : 'indent')
-			: part ? KEYS[event.key]
 			: undefined;
 		if (part && action) {
 			event.preventDefault();
+			event.stopPropagation();
+			tree.focus({ preventScroll: true });
 			onpart(part, action);
 			return;
 		}
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 		event.preventDefault();
-		const at = refs.findIndex((r) => sameRef(r, selected));
+		const at = refs.findIndex((r) => sameRef(r, ref));
 		const next = refs[Math.min(refs.length - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))];
-		if (next) onselect(next);
+		if (next) {
+			tree.focus({ preventScroll: true });
+			onselect(next);
+		}
 	}
 </script>
 
 <div class="tree-tab">
-<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="tree" role="tree" aria-label={m['shell.panel_tree']()} tabindex="0" {onkeydown} data-testid="experience-tree">
-	{#if !rows.length}<p class="sc-empty">{m['creator.experiences_scenes_none']()}</p>{/if}
-	{#each rows as r, i (i)}
-		{@const ref = r.kind === 'target' || r.kind === 'node' ? r.ref : null}
-		<div class="row" class:on={!!ref && sameRef(ref, selected)} class:plain={!ref} style:--depth={r.depth} role="treeitem" aria-selected={!!ref && sameRef(ref, selected)} data-testid="tree-row">
-			<span class="chevron">
-				{#if r.kind === 'node' && r.children}
-					<button type="button" class="fold" onclick={() => fold(r.ref)} aria-label={m['creator.fold_panel']()}><Icon name={folded.has(foldKey(r.ref)) ? 'chevron-right' : 'chevron-down'} size="0.9em" /></button>
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div bind:this={tree} class="tree" role="tree" aria-label={m['shell.panel_tree']()} tabindex="0"
+		onkeydown={(event) => { if (event.target === tree) onkeydown(event, selected); }} data-testid="experience-tree">
+		{#if !rows.length}<p class="sc-empty">{m['creator.experiences_scenes_none']()}</p>{/if}
+		{#each rows as r (JSON.stringify([r.kind, 'ref' in r ? r.ref : r.id]))}
+			{@const ref = r.kind === 'target' || r.kind === 'node' ? r.ref : null}
+			<EditorTreeRow
+				depth={r.depth}
+				label={r.label}
+				icon={icon(r)}
+				hint={r.kind === 'node' ? r.type : r.kind === 'target' && r.shared ? m['creator.experiences_shows']({ entity: r.shared }) : undefined}
+				selected={sameRef(ref, selected)}
+				onkeydown={ref ? (event) => onkeydown(event, ref) : undefined}
+				onpick={ref ? () => onselect(ref) : undefined}
+				fold={r.kind === 'node' && r.children ? { expanded: !folded.has(foldKey(r.ref)), label: m['creator.fold_panel'](), toggle: () => fold(r.ref) } : undefined}
+				actions={ref ? rowMenu : undefined}
+				data-testid="tree-row"
+			/>
+			{#snippet rowMenu()}
+				{#if r.kind === 'node' || r.kind === 'target'}
+					<IconButton icon="more-horizontal" label={m['creator.experiences_part_menu']({ name: r.label })}
+						aria-haspopup="menu" aria-expanded={sameRef(r.ref, menu?.row.ref ?? null)}
+						onclick={(e) => (menu = { row: r, origin: e.currentTarget as HTMLElement })} />
 				{/if}
-			</span>
-			<button type="button" class="pick" disabled={!ref} onclick={() => ref && onselect(ref)}>
-				<Icon name={icon(r)} size="0.95em" />
-				<span class="name">{r.label}</span>
-				{#if r.kind === 'target' && r.shared}<span class="hint">{m['creator.experiences_shows']({ entity: r.shared })}</span>{/if}
-				{#if r.kind === 'node'}<span class="hint">{r.type}</span>{/if}
-			</button>
-			{#if r.kind === 'node' && moves(r).length}
-				<span class="more">
-					<Menu label={m['creator.experiences_part_menu']({ name: r.label })} align="end">
-						{#snippet trigger()}<Icon name="more-horizontal" size="0.95em" />{/snippet}
-						{#each moves(r) as move (move.action)}
-							<button type="button" onclick={() => onpart(r.ref, move.action)} data-testid="part-{move.action}">{move.label}<span class="keys">{move.keys}</span></button>
-						{/each}
-					</Menu>
-				</span>
+			{/snippet}
+		{/each}
+	</div>
+	{#if menu}
+		{@const { row, origin } = menu}
+		<Menu open anchor={origin} {origin} label={m['creator.experiences_part_menu']({ name: row.label })}
+			menuTestid="tree-row-menu" onclose={() => (menu = null)}>
+			{#each actions(row.ref) as action (action.id)}
+				<MenuItem label={action.label} icon={action.icon} disabled={action.disabled} kbd={treeActionHints[action.id]}
+					onclick={() => run(action)} data-testid="part-{action.id}" />
+			{/each}
+			{#if row.kind === 'node'}
+				{#each moves(row) as move (move.action)}
+					<MenuItem label={move.label} kbd={move.keys} onclick={() => {
+						menu = null;
+						tree.focus({ preventScroll: true });
+						onpart(row.ref, move.action);
+					}} data-testid="part-{move.action}" />
+				{/each}
 			{/if}
-		</div>
-	{/each}
-</div>
-<ExperienceTreeFooter {configuration} {selected} {files} {onadd} {onpart} />
+		</Menu>
+	{/if}
+	<ExperienceTreeFooter bind:this={footer} {configuration} {files} {onadd} actions={selectedActions} onaction={run}
+		onreturn={() => tree.focus({ preventScroll: true })} />
 </div>
 
 <style>
+	/* A page-style stage split normally grows with its contents. Bound the tree to its cell so only its rows scroll. */
+	:global([data-stage-box='tree'] .page-body):has(.tree-tab) {
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+	}
+	:global([data-stage-box='tree'] .page-col):has(.tree-tab) {
+		flex: 1;
+		min-height: 0;
+		width: 100%;
+	}
 	.tree-tab {
 		display: flex;
 		flex-direction: column;
-		min-height: 100%;
+		flex: 1;
+		min-height: 0;
 		min-width: 0;
+	}
+	:global([data-stage-box='tree']) .tree-tab,
+	:global([data-float]) .tree-tab {
+		container-type: size;
 	}
 	.tree {
 		display: flex;
 		flex-direction: column;
+		flex: 1;
+		overflow: auto;
 		outline: none;
 		min-width: 0;
-	}
-	/* the kit's tree row (ListRow dense): the hover ground under the pointer, selected = the pressed fill (no hue) */
-	.row {
-		display: flex;
-		align-items: center;
-		min-height: var(--editor-tree-row);
-		padding-left: calc(var(--depth) * 0.85rem);
-		border-radius: var(--editor-radius);
-		background: var(--kit-list-row-rest-ground);
-		color: var(--kit-list-row-rest-text);
-	}
-	@media (hover: hover) {
-		.row:hover:not(.on) {
-			background: var(--kit-list-row-hover-ground);
-		}
-	}
-	.row.on {
-		background: var(--kit-list-row-selected-ground);
-		color: var(--kit-list-row-selected-text);
-		text-shadow: none;
-	}
-	.row.on .hint {
-		color: inherit;
-	}
-	.row.plain {
-		color: var(--tool-muted);
-	}
-	.chevron {
-		flex: none;
-		width: 1.25rem;
-		display: flex;
-		justify-content: center;
-	}
-	.fold,
-	.pick {
-		margin: 0;
-		padding: 0;
-		border: 0;
-		background: none;
-		color: inherit;
-		min-height: 0;
-	}
-	.pick {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		text-align: left;
-		cursor: pointer;
-	}
-	.pick:disabled {
-		cursor: default;
-		opacity: 1;
-	}
-	.name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.more {
-		flex: none;
-		opacity: 0;
-	}
-	.row:hover .more,
-	.row.on .more,
-	.more:focus-within {
-		opacity: 1;
-	}
-	.more :global(.keys) {
-		margin-left: auto;
-		padding-left: 1rem;
-		color: var(--tool-muted);
-		font-size: var(--editor-label);
-	}
-	.hint {
-		margin-left: auto;
-		padding-right: 0.4rem;
-		color: var(--tool-muted);
-		font-size: var(--editor-label);
-		white-space: nowrap;
 	}
 </style>

@@ -3,11 +3,17 @@
 import type { Spores } from '@scutoons/api';
 import { shared } from '$lib/utils/shared.ts';
 
-export interface Offer {
+import type { SporeHandlers } from './dispatch.ts';
+
+export interface Offer extends SporeHandlers {
 	/** the item's address, as the shell names it */
 	address: string;
 	/** its weave, computed when the tab draws (null: nothing to show yet) */
 	weave: () => Spores.Weave | null;
+	/** the weave of the level at `address` (a spore's inside, to unfold in place); null: none */
+	inside?: (address: string) => Promise<Spores.Weave | null>;
+	editFace?: (spore: string, face: Spores.Faces | null) => void;
+	busy?: boolean;
 }
 
 class Scope {

@@ -180,8 +180,6 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
     // #478: a prompt asked (a role's remove) over everything: only its presses count
     let room = crate::panels::Panels::room((w, h), crate::bar::bottom(t), t.size.gap);
     super::roles::ask(d, t, host, room);
-    // #551: the right click's typeahead on the selected cells, over everything
-    super::ask::draw_context(d, t, host, (w, h));
 }
 
 /// the right side for a row: its inspector (the selected cell's inspector in place of the cells), the seats, the flash

@@ -124,9 +124,10 @@
 		place-items: center;
 		overflow: hidden;
 		padding: 0 0.25rem;
-		border: var(--editor-edge) solid var(--tool-text);
+		border: var(--editor-edge) solid transparent;
 		border-radius: var(--editor-radius);
-		color: var(--tool-text);
+		background: var(--tool-selected);
+		color: var(--tool-bright);
 		font-size: var(--editor-small);
 		white-space: nowrap;
 		text-overflow: ellipsis;
@@ -134,6 +135,7 @@
 	.cell.free {
 		border-style: dashed;
 		border-color: var(--tool-line);
+		background: transparent;
 		color: var(--tool-muted);
 	}
 </style>

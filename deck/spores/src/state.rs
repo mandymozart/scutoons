@@ -40,6 +40,16 @@ impl Default for Motion {
     }
 }
 
+#[derive(Debug, Clone)]
+pub(crate) struct ControlDrag {
+    pub spore: String,
+    pub item: String,
+    pub at: (f32, f32),
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct State {
     pub view: View,
@@ -48,6 +58,17 @@ pub struct State {
     /// graph (another level) until the view is zoomed or panned by hand
     pub framed: Option<Framed>,
     pub touched: bool,
+    /// the spores drawn unfolded in place (menu.rs): their id, the weave of their inside (weave.rs `with_unfolded`)
+    pub unfolded: BTreeMap<String, protocol::spore_network::Weave>,
+    /// the levels gone from, the last on top: Back (Alt ←) returns to it; the one Back is going to
+    pub back: Vec<String>,
+    pub(crate) returning: Option<String>,
+    /// the host draws the spore menu (the … in a card's head) and can fetch an inside to unfold (the host sets both)
+    pub menus: bool,
+    pub can_unfold: bool,
+    /// Cards whose unused ports have been opened, by spore ID.
+    pub opened_ports: std::collections::HashSet<String>,
+    pub(crate) control_drag: Option<ControlDrag>,
     /// the canvas drawn last, on screen; whether it was drawn this frame
     pub canvas: Rect,
     pub shown: bool,
@@ -97,6 +118,12 @@ pub struct State {
 }
 
 impl State {
+    pub fn cancel_control_drag(&mut self) -> bool {
+        self.control_drag.take().is_some()
+    }
+}
+
+impl State {
     pub fn frame(&mut self) {
         self.frame_on(self.bounds);
     }
@@ -115,6 +142,29 @@ impl State {
 
     pub fn id(&self, i: usize) -> Option<String> {
         self.drawn.get(i).map(|(id, _)| id.clone())
+    }
+
+    /// the level shown went from `from` to `to`: Back returns to `from` – unless this was Back arriving
+    pub fn arrived(&mut self, from: &str, to: &str) {
+        if from == to {
+            return;
+        }
+        match self.returning.take() {
+            Some(back) if back == to => {}
+            _ => self.back.push(from.to_string()),
+        }
+    }
+
+    /// a host that draws the spore menu (the … in a card's head opens it)
+    pub fn with_menus() -> State {
+        State { menus: true, ..State::default() }
+    }
+
+    /// another scope shown: the levels gone from and what was unfolded belong to the one before
+    pub fn rescope(&mut self) {
+        self.back.clear();
+        self.returning = None;
+        self.unfolded.clear();
     }
 
     /// `id` alone selected and focused, flashing
@@ -204,6 +254,9 @@ impl State {
 }
 
 impl Seen for State {
+    fn control_value(&self, spore: &str, item: &str) -> Option<f64> {
+        self.control_drag.as_ref().filter(|drag| drag.spore == spore && drag.item == item).map(|drag| drag.value)
+    }
     fn selected(&self, id: &str) -> bool {
         self.selected.iter().any(|s| s == id)
     }

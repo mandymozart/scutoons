@@ -2,13 +2,12 @@
 	// The stage with several shots picked (lap 2 C3, the owner's "go with the flow" on STORYBOARD.md point 3): the picked
 	// shots side by side in the toon's order, as the Timeline lays out their clips – each its schematic in its own shape,
 	// the current one ringed in the text colour. A press makes one the current shot (the picked set stays).
-	import type { Snippet } from 'svelte';
 	import { shotSvg } from '@scutoons/content/storyboard';
 	import { m } from '$lib/paraglide/messages.js';
 	import { svgSource } from '$lib/editor/storyboard-shots.ts';
 	import type { StoryboardPage } from '$lib/editor/storyboard-page.svelte.ts';
 
-	let { sb, lead }: { sb: StoryboardPage; lead?: Snippet } = $props();
+	let { sb }: { sb: StoryboardPage } = $props();
 
 	const shots = $derived(
 		sb.entries
@@ -21,7 +20,6 @@
 </script>
 
 <div class="picked" data-testid="picked-shots">
-	{#if lead}<div class="lead">{@render lead()}</div>{/if}
 	<div class="row" role="group" aria-label={m['storyboard.side_by_side']({ n: shots.length })}>
 		{#each shots as s (s.id)}
 			<button type="button" class="shot" class:current={s.id === sb.current} aria-current={s.id === sb.current ? 'true' : undefined} data-control-exempt="a shot on the stage" title={s.id} onclick={() => sb.focus(s.id)} data-testid="picked-{s.id}">
@@ -39,11 +37,6 @@
 		display: flex;
 		flex-direction: column;
 		min-height: 0;
-	}
-	.lead {
-		display: flex;
-		align-items: center;
-		padding: var(--space-025) var(--space-1);
 	}
 	.row {
 		flex: 1;

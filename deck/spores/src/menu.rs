@@ -1,0 +1,257 @@
+//! A spore's menu (M1: one menu, opened by the right click and by the … alike): its lines, the same in every host – the
+//! deck editor draws them with the kit's `actions`, the creator with its kit Menu – and what a chosen line does.
+use crate::input::Gesture;
+use crate::weave::UNFOLDED;
+use crate::State;
+use protocol::spore_network::Weave;
+
+/// what a line of a spore's menu does
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// into the spore's own level (the double click's `Gesture::Enter`)
+    StepIn,
+    /// its inside drawn inline on this canvas (weave.rs `with_unfolded`)
+    Unfold,
+    /// an unfolded spore's frame: the spore again
+    Fold,
+}
+
+impl Action {
+    pub const ALL: [Action; 3] = [Action::StepIn, Action::Unfold, Action::Fold];
+
+    /// the line's id between the core and a host
+    pub const fn id(self) -> &'static str {
+        match self {
+            Action::StepIn => "step-in",
+            Action::Unfold => "unfold",
+            Action::Fold => "fold",
+        }
+    }
+
+    pub fn parse(id: &str) -> Option<Action> {
+        Action::ALL.into_iter().find(|action| action.id() == id)
+    }
+
+    fn label(self, german: bool) -> &'static str {
+        match (self, german) {
+            (Action::StepIn, false) => "Step in",
+            (Action::StepIn, true) => "Hineingehen",
+            (Action::Unfold, false) => "Unfold in place",
+            (Action::Unfold, true) => "Hier aufklappen",
+            (Action::Fold, false) => "Fold back",
+            (Action::Fold, true) => "Wieder zuklappen",
+        }
+    }
+}
+
+/// a line of the menu: what it does, its words, whether it can be done now
+#[derive(Debug, Clone, PartialEq)]
+pub struct Line {
+    pub action: Action,
+    pub label: &'static str,
+    pub enabled: bool,
+}
+
+/// The menu of spore `id` in `w`: Step in where the spore has an inside, Unfold in place too where the host can fetch
+/// it (`State::can_unfold`); Fold back on an unfolded spore's frame (`unfold:<id>`) and on every spore inside it.
+pub fn lines(s: &State, w: &Weave, id: &str, german: bool) -> Vec<Line> {
+    let line = |action: Action, enabled| Line { action, label: action.label(german), enabled };
+    if id.starts_with(UNFOLDED) {
+        return vec![line(Action::Fold, true)];
+    }
+    let enterable = w.spores.iter().any(|spore| spore.id == id && spore.enter.is_some());
+    let mut out = vec![line(Action::StepIn, enterable), line(Action::Unfold, enterable && s.can_unfold)];
+    if s.unfolded_around(id).is_some() {
+        out.push(line(Action::Fold, true));
+    }
+    out
+}
+
+/// what the widget says when a change is asked of an unfolded inside: drawn here, edited where it lives
+pub fn refused_text(german: bool) -> &'static str {
+    if german { "Aufgeklappt nur gezeigt – zum Ändern hineingehen." } else { "Unfolded here to look at – step in to change it." }
+}
+
+impl State {
+    /// What a chosen line does: Fold back here; the gesture the host carries out (Step in: enter; Unfold: fetch the
+    /// inside and hand it to [`State::unfold`]); none for a line that cannot be done.
+    pub fn run(&mut self, w: &Weave, id: &str, action: Action) -> Option<Gesture> {
+        if action == Action::Fold {
+            let outer = id.strip_prefix(UNFOLDED).map(str::to_string).or_else(|| self.unfolded_around(id).map(str::to_string))?;
+            self.fold(&outer);
+            return None;
+        }
+        let spore = w.spores.iter().find(|spore| spore.id == id)?;
+        let enter = spore.enter.clone()?;
+        match action {
+            Action::StepIn => Some(Gesture::Enter(enter)),
+            _ if self.can_unfold => Some(Gesture::Unfold { spore: id.to_string(), address: enter }),
+            _ => None,
+        }
+    }
+
+    /// spore `id` folded again, and every spore unfolded inside it
+    pub fn fold(&mut self, id: &str) {
+        let inside = format!("{id}/");
+        self.unfolded.retain(|key, _| key != id && !key.starts_with(&inside));
+    }
+
+    /// the innermost unfolded spore whose inside `id` is drawn in (`<spore>/<id>`)
+    pub fn unfolded_around(&self, id: &str) -> Option<&str> {
+        self.unfolded.keys().filter(|key| id.strip_prefix(key.as_str()).is_some_and(|rest| rest.starts_with('/')))
+            .max_by_key(|key| key.len()).map(String::as_str)
+    }
+
+    /// `g` as the host may carry it out: a change asked of an unfolded inside (its ids `<spore>/<id>`) is refused – the
+    /// spore flashes and `Gesture::Refused` says so; a press that would carry an inside spore is only a pick (none)
+    pub fn screen(&mut self, g: Gesture) -> Option<Gesture> {
+        let ids: Vec<&str> = match &g {
+            Gesture::TakeSpore { id, .. } if self.unfolded_around(id).is_some() => return None,
+            Gesture::Group(ids) => ids.iter().map(String::as_str).collect(),
+            Gesture::Set { spore, .. } | Gesture::Fire { spore, .. } | Gesture::Fold(spore) => vec![spore.as_str()],
+            _ => Vec::new(),
+        };
+        match ids.into_iter().find(|id| self.unfolded_around(id).is_some()).map(str::to_string) {
+            Some(id) => Some(self.refuse(id)),
+            None => Some(g),
+        }
+    }
+
+    /// a cable drawn, cut or moved: refused where an end lies in an unfolded inside
+    pub fn refuses(&mut self, intent: &crate::hand::WireIntent) -> Option<Gesture> {
+        use crate::hand::WireIntent;
+        let ids = match intent {
+            WireIntent::Connect { from, to } => vec![from.spore.as_str(), to.spore.as_str()],
+            WireIntent::Cut { thread } => vec![thread.as_str()],
+            WireIntent::Reconnect { thread, to } => vec![thread.as_str(), to.spore.as_str()],
+        };
+        let id = ids.into_iter().find(|id| self.unfolded_around(id).is_some())?.to_string();
+        Some(self.refuse(id))
+    }
+
+    fn refuse(&mut self, id: String) -> Gesture {
+        self.flash = Some((id.clone(), self.secs));
+        Gesture::Refused(id)
+    }
+
+    /// spore `id`'s inside, as the host fetched it, drawn in place from now on
+    pub fn unfold(&mut self, id: &str, inside: Weave) {
+        self.unfolded.insert(id.to_string(), inside);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::Event;
+    use crate::{Hit, State};
+    use deck_kit::editor::controls::Rect;
+
+    fn story() -> Weave {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/api/spore-network.vectors.json")).unwrap();
+        serde_json::from_value(file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == "story").unwrap().clone()).unwrap()
+    }
+
+    #[test]
+    fn step_in_and_unfold_are_there_for_a_spore_with_an_inside_and_the_frame_folds_back() {
+        let w = story();
+        let inside = w.spores.iter().find(|spore| spore.enter.is_some()).unwrap();
+        let leaf = w.spores.iter().find(|spore| spore.enter.is_none()).unwrap();
+        let mut s = State { can_unfold: true, ..State::default() };
+        let lines = lines(&s, &w, &inside.id, false);
+        assert_eq!(lines.iter().map(|line| (line.action.id(), line.label, line.enabled)).collect::<Vec<_>>(),
+                   [("step-in", "Step in", true), ("unfold", "Unfold in place", true)]);
+        assert_eq!(super::lines(&s, &w, &inside.id, true)[0].label, "Hineingehen");
+        assert!(super::lines(&s, &w, &leaf.id, false).iter().all(|line| !line.enabled));
+        let enter = inside.enter.clone().unwrap();
+        assert_eq!(s.run(&w, &inside.id, Action::StepIn), Some(Gesture::Enter(enter.clone())));
+        assert_eq!(s.run(&w, &inside.id, Action::Unfold), Some(Gesture::Unfold { spore: inside.id.clone(), address: enter }));
+        assert_eq!(s.run(&w, &leaf.id, Action::StepIn), None);
+        s.unfold(&inside.id, w.clone());
+        let frame = format!("{UNFOLDED}{}", inside.id);
+        assert_eq!(super::lines(&s, &w, &frame, false).iter().map(|line| (line.action, line.enabled)).collect::<Vec<_>>(), [(Action::Fold, true)]);
+        assert_eq!(s.run(&w, &frame, Action::Fold), None);
+        assert!(s.unfolded.is_empty(), "folded back");
+        assert_eq!(Action::parse("step-in"), Some(Action::StepIn));
+        assert_eq!(Action::parse("nothing"), None);
+    }
+
+    #[test]
+    fn unfold_is_offered_only_where_the_host_can_fetch_an_inside() {
+        let w = story();
+        let inside = w.spores.iter().find(|spore| spore.enter.is_some()).unwrap();
+        let mut s = State::default();
+        let unfold = |s: &State| lines(s, &w, &inside.id, false).into_iter().find(|line| line.action == Action::Unfold).unwrap().enabled;
+        assert!(!unfold(&s), "native and the rig offer: no inside to fetch");
+        assert_eq!(s.run(&w, &inside.id, Action::Unfold), None);
+        s.can_unfold = true;
+        assert!(unfold(&s));
+    }
+
+    #[test]
+    fn a_spore_inside_an_unfolded_one_folds_it_back_from_the_keyboard_and_nested_ones_go_too() {
+        let w = story();
+        let r = Rect { x: 10.0, y: 20.0, w: 40.0, h: 30.0 };
+        let mut s = State { drawn: vec![("toon/s1/c2".into(), r)], ..State::default() };
+        s.unfold("toon", w.clone());
+        s.unfold("toon/s1", w.clone());
+        s.unfold("toonish", w.clone());
+        assert_eq!(s.unfolded_around("toon/s1/c2"), Some("toon/s1"), "the innermost");
+        assert_eq!(s.unfolded_around("toonish"), None);
+        s.focus = Some("toon/s1/c2".into());
+        let mut w = w.clone();
+        w.spores[0].id = "toon/s1/c2".into();
+        let (_, menu) = s.handle_weave(Event::Key { key: crate::input::Key::Menu, at: (0.0, 0.0) }, Some(&w));
+        let Some(Gesture::Menu { spore, .. }) = menu else { panic!("the menu key opens the focused inside spore's menu") };
+        let fold = lines(&s, &w, &spore, false).into_iter().find(|line| line.action == Action::Fold).expect("Fold back on a spore inside");
+        assert!(fold.enabled);
+        assert_eq!(s.run(&w, &spore, Action::Fold), None);
+        assert_eq!(s.unfolded.keys().collect::<Vec<_>>(), ["toon", "toonish"], "the frame it sits in folds, and what is unfolded inside it");
+        s.unfold("toon/s1", w.clone());
+        s.fold("toon");
+        assert_eq!(s.unfolded.keys().collect::<Vec<_>>(), ["toonish"], "folding a spore drops what is unfolded inside it");
+    }
+
+    #[test]
+    fn a_change_asked_of_an_unfolded_inside_is_refused_and_flashes() {
+        use crate::hand::WireIntent;
+        use protocol::spore_network::End;
+        let w = story();
+        let mut s = State::default();
+        s.unfold("toon", w.clone());
+        let end = |spore: &str| End { spore: spore.into(), port: "in".into() };
+        for g in [
+            Gesture::Group(vec!["a".into(), "toon/b".into()]),
+            Gesture::Set { spore: "toon/b".into(), item: "x".into(), value: 1.0 },
+            Gesture::Fire { spore: "toon/b".into(), item: "x".into() },
+            Gesture::Fold("toon/b".into()),
+        ] {
+            assert_eq!(s.screen(g), Some(Gesture::Refused("toon/b".into())));
+            assert_eq!(s.flash.as_ref().map(|(id, _)| id.as_str()), Some("toon/b"), "the spore flashes");
+        }
+        assert_eq!(s.screen(Gesture::TakeSpore { id: "toon/b".into(), from: (0.0, 0.0) }), None, "a press on an inside spore only picks it");
+        assert_eq!(s.screen(Gesture::Fold("a".into())), Some(Gesture::Fold("a".into())), "outside the inside: as asked");
+        assert_eq!(s.refuses(&WireIntent::Connect { from: end("a"), to: end("toon/b") }), Some(Gesture::Refused("toon/b".into())));
+        assert_eq!(s.refuses(&WireIntent::Cut { thread: "toon/t1".into() }), Some(Gesture::Refused("toon/t1".into())));
+        assert_eq!(s.refuses(&WireIntent::Reconnect { thread: "t".into(), to: end("b") }), None);
+        let mut rig = State::default();
+        assert_eq!(rig.handle_weave(Event::Press { hit: Hit::Group, at: (0.0, 0.0) }, Some(&w)).1, Some(Gesture::Group(Vec::new())), "no inside unfolded: nothing refused");
+    }
+
+    #[test]
+    fn the_right_click_the_dots_and_the_menu_key_open_the_one_menu_of_that_spore() {
+        let w = story();
+        let i = w.spores.iter().position(|spore| spore.enter.is_some()).unwrap();
+        let id = w.spores[i].id.clone();
+        let r = Rect { x: 10.0, y: 20.0, w: 40.0, h: 30.0 };
+        let mut s = State { drawn: w.spores.iter().map(|spore| (spore.id.clone(), r)).collect(), menus: true, ..State::default() };
+        let at = (12.0, 22.0);
+        let menu = Some(Gesture::Menu { spore: id.clone(), at });
+        assert_eq!(s.handle_weave(Event::Context { hit: Hit::Node(i), at }, Some(&w)), (true, menu.clone()));
+        assert_eq!(s.focus.as_deref(), Some(id.as_str()), "the right-clicked spore is the focused one");
+        assert_eq!(s.handle_weave(Event::Press { hit: Hit::More(i), at }, Some(&w)), (true, menu));
+        assert_eq!(s.handle_weave(Event::Key { key: crate::input::Key::Menu, at }, Some(&w)).1,
+                   Some(Gesture::Menu { spore: id, at: (r.x, r.y + r.h) }), "the menu key opens it under the focused spore");
+        assert_eq!(s.handle_weave(Event::Context { hit: Hit::Canvas, at }, Some(&w)), (false, None), "the canvas has no menu: the host's own");
+    }
+}

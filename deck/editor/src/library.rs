@@ -210,9 +210,18 @@ pub fn rig_context(character: &str, toon: Option<&str>) -> Context {
 /// the pictures asked at once: the cards on screen, at most this many
 const SEEN: usize = 60;
 
+struct PicturePick {
+    target: crate::slots::LayerTarget,
+    browse: Browser,
+    full: Option<String>,
+    stage: deck_ui::stage::StageState,
+    place: deck_kit::editor::floats::Place,
+}
+
 /// the library panel's state, one for the editor
 pub struct Library {
     pub browser: Browser,
+    picture_pick: Option<PicturePick>,
     /// the entries listed: the server's (a place's, or what the thing stepped into uses), else the workspace's own
     pub entries: Vec<Entry>,
     /// the workspace's own entries this frame
@@ -241,12 +250,17 @@ pub struct Library {
     uploading: Option<Receiver<Result<String, String>>>,
     /// the file just uploaded: its card is chosen once the assets come back
     fresh: Option<String>,
+    /// the path an upload returned, once the assets were asked again after it
+    landed: Option<String>,
+    /// why the last upload or the assets after it failed
+    failed: Option<String>,
 }
 
 impl Library {
     pub fn new(cache: PathBuf) -> Library {
         Library {
             browser: Browser::default(),
+            picture_pick: None,
             entries: Vec::new(),
             local: Vec::new(),
             served: served::Served::new(cache.join("library")),
@@ -263,6 +277,8 @@ impl Library {
             base: String::new(),
             uploading: None,
             fresh: None,
+            landed: None,
+            failed: None,
         }
     }
 
@@ -282,6 +298,9 @@ impl Library {
         }
         if std::mem::take(&mut self.dirty) {
             self.entries = self.listed();
+            if self.picture_pick.is_some() {
+                self.entries.retain(|e| e.kind == Kind::Image);
+            }
         }
     }
 
@@ -399,7 +418,12 @@ impl Library {
                     self.stamp += 1;
                     self.choose_fresh();
                 }
-                Err(e) => tracing::info!("the library's assets: {e}"),
+                Err(e) => {
+                    tracing::info!("the library's assets: {e}");
+                    if let Some(path) = self.fresh.take() {
+                        self.failed = Some(format!("{path} uploaded, but the Library did not answer: {e}"));
+                    }
+                }
             }
             self.assets.rx = None;
         }
@@ -407,14 +431,50 @@ impl Library {
         self.uploading = None;
         Some(match done {
             Ok(path) => {
+                tracing::debug!("upload returned {path}");
                 self.fresh = Some(path.clone());
                 self.assets.asked = false;
                 let base = self.base.clone();
                 self.ask_assets(&base);
                 format!("{path} uploaded")
             }
-            Err(e) => format!("the upload: {e}"),
+            Err(e) => {
+                let word = format!("the upload: {e}");
+                self.failed = Some(word.clone());
+                word
+            }
         })
+    }
+
+    /// an upload or the Library's answer after it is still on its way
+    pub fn upload_pending(&self) -> bool {
+        self.uploading.is_some() || self.fresh.is_some()
+    }
+
+    /// the Library is the full picture picker of a layer
+    pub fn picking(&self) -> bool {
+        self.picture_pick.is_some()
+    }
+
+    /// an upload came back and the Library is asked again after it
+    pub fn refreshing(&self) -> bool {
+        self.uploading.is_none() && self.fresh.is_some()
+    }
+
+    /// the path the last upload returned, once the Library was asked again after it; else why it failed
+    pub fn take_landed(&mut self) -> Option<Result<String, String>> {
+        self.landed.take().map(Ok).or_else(|| self.failed.take().map(Err))
+    }
+
+    /// The registered picture at exactly `path` in the Library as it answered last: a layer takes nothing else.
+    pub fn registered_picture(&self, path: &str) -> Result<String, String> {
+        let shelf = self.assets.shelf.as_ref().ok_or("the Library has no files yet")?;
+        let file = [shelf.family_in(path, false), shelf.family_in(path, true)].into_iter().flatten().flat_map(|f| &f.versions).find(|v| v.path == path);
+        match file {
+            Some(v) if v.kind == Kind::Image => Ok(path.to_string()),
+            Some(v) => Err(format!("The layer needs a picture. {path} is {}.", v.kind.word())),
+            None => Err(format!("{path} is not in the Library")),
+        }
     }
 
     /// Where a file dropped on the editor lands: the core's upload path for the open item (its folder, else the toon's).
@@ -424,7 +484,7 @@ impl Library {
 
     /// a file dropped on the editor: uploaded to the open item's folder on a thread; the path it goes to, or why not
     pub fn upload(&mut self, file: &std::path::Path) -> Result<String, String> {
-        if self.uploading.is_some() {
+        if self.upload_pending() {
             return Err("one upload at a time: the last one is still on its way".into());
         }
         let name = file.file_name().and_then(|n| n.to_str()).ok_or("the file has no name")?;
@@ -442,6 +502,7 @@ impl Library {
     /// the file just uploaded, chosen once its family is on the shelf
     fn choose_fresh(&mut self) {
         let Some(path) = self.fresh.take() else { return };
+        self.landed = Some(path.clone());
         if let Some(f) = self.assets.shelf.as_ref().and_then(|s| s.family_in(&path, false)) {
             self.browser.chosen = vec![format!("{}:{}", f.kind.id(), f.main)];
         }
@@ -475,8 +536,23 @@ impl Library {
             _ => None,
         };
         let inside = self.served.inside.as_ref().map(|(i, _)| i).filter(|_| self.served.at().is_some());
-        let src = Source { entries: &self.entries, shelf: self.assets.shelf.as_ref(), places: &places, inside, note };
-        self.browser.draw(d, t, (a, pointer), &src, &|p| pictures.get(p), action);
+        let mut body = a;
+        let mut src = Source { entries: &self.entries, shelf: self.assets.shelf.as_ref(), places: &places, inside, note };
+        let mut action = action;
+        let cancel = self.picture_pick.as_ref().map(|pick| {
+            src.inside = None;
+            let row = t.size.row;
+            let cancel = deck_kit::editor::controls::button(d, t, (a.x, a.y, row - 4.0), "Cancel", "action", "rest");
+            d.sans(cancel.x + cancel.w + t.size.pad, a.y + 4.0, t.size.font, &format!("Layer {} · Pictures", pick.target.layer + 1), t.color.text);
+            body.y += row;
+            body.h -= row;
+            action = Some("Use picture");
+            cancel
+        });
+        self.browser.draw(d, t, (body, pointer), &src, &|p| pictures.get(p), action);
+        if let Some(cancel) = cancel {
+            self.browser.hits.push((cancel, Hit::Back));
+        }
         let seen: Vec<Entry> = self.browser.hits.iter().filter(|(r, _)| r.y < a.y + a.h).filter_map(|(_, h)| if let Hit::Card(i) = h { self.entries.get(*i).cloned() } else { None }).take(SEEN).collect();
         self.pictures.want(&seen);
     }
@@ -509,6 +585,20 @@ impl Library {
     /// the family of a file's entry
     pub fn family(&self, e: &Entry) -> Option<&deck_catalog::library::family::Family> {
         self.assets.shelf.as_ref().filter(|_| e.kind.is_file()).and_then(|s| s.family_in(e.path(), false))
+    }
+
+    /// Resolve the highlighted address again at Use. A card's label or its family's leading kind
+    /// cannot establish that this particular file is a picture.
+    fn selected_picture(&self) -> Result<String, String> {
+        let [address] = self.browser.chosen.as_slice() else { return Err("Choose one picture".into()) };
+        let entry = self.entries.iter().find(|e| &e.address == address).ok_or("This file left the Library")?;
+        let path = entry.path();
+        let kind = self.assets.shelf.as_ref().and_then(|s| s.family_in(path, true))
+            .map_or_else(|| library::family::version_name(path).kind, |file| file.kind);
+        if entry.kind != Kind::Image || kind != Kind::Image || path.trim().is_empty() {
+            return Err(format!("The layer needs a picture. {path} is {}.", kind.word()));
+        }
+        Ok(path.to_string())
     }
 
     /// whether this workspace takes `e`: a file by its family (its kind, then the fit), anything else by its kind
@@ -619,11 +709,75 @@ pub fn of_scene(modules: &[serde_json::Value], book: Option<&deck_space::rig::bo
 
 /// The library on the editor: its entries each frame, a card's way out, the find field's keys, a check run's drag.
 impl crate::App {
+    pub(crate) fn pick_layer_picture(&mut self, layer: usize) {
+        let Some(target) = self.scene.as_ref().and_then(|v| crate::slots::LayerTarget::capture(v, layer)) else { return };
+        let Some(place) = self.build.floats.places().get(PANEL).copied() else { return };
+        self.library.picture_pick = Some(PicturePick {
+            target,
+            browse: std::mem::take(&mut self.library.browser),
+            full: self.build.full.replace(PANEL.into()),
+            stage: self.build.stage.clone(),
+            place,
+        });
+        self.build.floats.reopen(PANEL);
+        self.session.set_full(deck_ui::workspaces::Workspace::Scene, Some(PANEL));
+        self.library.dirty = true;
+        tracing::debug!("Library picture pick opened for layer {}", layer + 1);
+    }
+
+    fn layer_pick_live(&self, pick: &PicturePick) -> bool {
+        self.workspace == crate::show::Workspace::Stage && !self.play.playing()
+            && self.build.full.as_deref() == Some(PANEL)
+            && self.scene.as_ref().is_some_and(|v| pick.target.matches(v))
+    }
+
+    pub(crate) fn end_layer_pick(&mut self) {
+        let Some(pick) = self.library.picture_pick.take() else { return };
+        self.library.browser = pick.browse;
+        self.library.browser.hits.clear();
+        self.library.browser.held = None;
+        self.library.dirty = true;
+        // Escape takes the full panel back to a float. Restore the Scene layout which opened it.
+        self.build.floats.restore(&[(PANEL.to_string(), pick.place)].into());
+        self.build.stage = pick.stage;
+        self.build.full = pick.full;
+        let scene = deck_ui::workspaces::Workspace::Scene;
+        self.session.set_stage(scene, self.build.stage.clone());
+        self.session.set_full(scene, self.build.full.as_deref());
+        self.keep_session();
+        tracing::debug!("Library picture pick closed");
+    }
+
+    fn use_layer_picture(&mut self) {
+        let Some(pick) = self.library.picture_pick.as_ref() else { return };
+        if !self.layer_pick_live(pick) {
+            return self.end_layer_pick();
+        }
+        let layer = pick.target.layer;
+        let path = self.library.selected_picture();
+        match path {
+            Ok(path) => {
+                tracing::debug!("Library picture picked for layer {}: {path}", layer + 1);
+                self.end_layer_pick();
+                self.scene_layer(layer, &path);
+            }
+            Err(why) => {
+                tracing::debug!("Library picture refused: {why}");
+                self.refuse(why, self.cursor.0, self.cursor.1);
+            }
+        }
+    }
+
     pub(crate) fn follow_library(&mut self) {
         use crate::show::Workspace;
+        if self.library.picture_pick.as_ref().is_some_and(|pick| !self.layer_pick_live(pick)) {
+            tracing::debug!("Library picture target or picker left");
+            self.end_layer_pick();
+        }
         if let Some(word) = self.library.poll() {
             self.note(word);
         }
+        self.follow_file_drop();
         let purpose = match self.workspace {
             Workspace::Stage if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Purpose::Scene,
             Workspace::Stage => Purpose::Build,
@@ -685,6 +839,23 @@ impl crate::App {
     }
 
     pub(crate) fn library_did(&mut self, did: Did) {
+        if self.library.picture_pick.is_some() {
+            match did {
+                Did::Action | Did::Open(_) => self.use_layer_picture(),
+                Did::Place(n) => self.library.choose_place(n),
+                Did::Back => self.end_layer_pick(),
+                Did::Taken if self.library.browser.keys != (false, false) => {
+                    if let Some(Hit::Card(i)) = self.library.browser.hit(self.cursor.0, self.cursor.1) {
+                        if let Some(entry) = self.library.entries.get(i) {
+                            self.library.browser.chosen = vec![entry.address.clone()];
+                        }
+                    }
+                }
+                Did::Drop { .. } => self.carry = None,
+                _ => {}
+            }
+            return;
+        }
         match did {
             // no Library of the editor carries a button of its owner's
             Did::Taken | Did::Action => {}
@@ -744,6 +915,9 @@ impl crate::App {
 
     /// the pointer moved: a card dragged far enough goes into the one hand
     pub(crate) fn library_drag_to(&mut self, x: f32, y: f32) {
+        if self.library.picture_pick.is_some() {
+            return;
+        }
         self.library.browser.drag_to(x, y);
         if self.carry.is_none() {
             if let Some(e) = self.library.browser.dragging().and_then(|i| self.library.entries.get(i)) {
@@ -921,6 +1095,39 @@ mod tests {
 
     fn module(id: &str) -> crate::module::Entry {
         crate::module::Entry { id: id.into(), factory: true, draft: false, latest: None, content: serde_json::json!({ "descriptor": { "name": id, "ports": [{ "name": "out", "dir": "out", "type": "audio" }] } }) }
+    }
+
+    #[test]
+    fn a_layer_pick_checks_the_selected_file_even_when_the_card_calls_it_a_picture() {
+        let mut lib = Library::new(std::env::temp_dir());
+        let card = |path: &str| Entry { address: format!("image:{path}"), kind: Kind::Image, label: "Cover".into(), detail: String::new(), preview: Preview::Kind, made_for: Vec::new() };
+        lib.entries = vec![card("a/cover.png"), card("a/audio.wav")];
+        assert!(lib.selected_picture().is_err());
+        lib.browser.chosen.push("image:a/audio.wav".into());
+        assert!(lib.selected_picture().is_err());
+        lib.browser.chosen.push("image:a/cover.png".into());
+        assert!(lib.selected_picture().is_err());
+        lib.browser.chosen.remove(0);
+        assert_eq!(lib.selected_picture().as_deref(), Ok("a/cover.png"));
+        lib.entries.clear();
+        assert!(lib.selected_picture().is_err());
+    }
+
+    #[test]
+    fn a_dropped_file_fills_only_the_registered_picture_at_the_returned_path_and_waits_for_its_refresh() {
+        let mut lib = Library::new(std::env::temp_dir().join(format!("deck-editor-landed-{}", std::process::id())));
+        let text = serde_json::json!({ "cdn": "", "items": [
+            { "id": "a1", "kind": "image", "path": "cat/sky.png" },
+            { "id": "a2", "kind": "audio", "path": "cat/tone.wav" },
+        ] })
+        .to_string();
+        lib.assets.take(answer(&text).unwrap(), &Context::default());
+        assert_eq!(lib.registered_picture("cat/sky.png").as_deref(), Ok("cat/sky.png"));
+        assert!(lib.registered_picture("cat/tone.wav").unwrap_err().contains("audio"));
+        assert!(lib.registered_picture("cat/ghost.png").is_err());
+        assert!(lib.registered_picture("cat/sky").is_err());
+        lib.fresh = Some("cat/sky.png".into());
+        assert!(lib.upload(std::path::Path::new("Z:/nowhere/other.png")).unwrap_err().contains("one upload"), "no second upload while the Library is asked again");
     }
 
     #[test]

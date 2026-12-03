@@ -28,12 +28,19 @@ class LiveRegion {
 	current = $state<string | null>(null);
 	/** mounted regions: name → their elements */
 	private nodes = new Map<string, Set<HTMLElement>>();
+	/** mounted regions declared modal: name → live while mounted only */
+	private modals = new Set<string>();
 	/** names in the order they were live, the newest last (mounted ones only) */
 	private history: string[] = [];
 
 	/** is `name` the live region? (reactive) */
 	is(name: string): boolean {
 		return this.current === name;
+	}
+
+	/** is `name` (the live region when omitted) a mounted modal one? A modal leaves the selection beneath it alone. */
+	isModal(name: string | null = this.current): boolean {
+		return name !== null && this.modals.has(name);
 	}
 
 	/** makes `name` live */
@@ -45,10 +52,11 @@ class LiveRegion {
 	}
 
 	/** @internal the action's bookkeeping */
-	register(name: string, node: HTMLElement) {
+	register(name: string, node: HTMLElement, modal = false) {
 		let set = this.nodes.get(name);
 		if (!set) this.nodes.set(name, (set = new Set()));
 		set.add(node);
+		if (modal) this.modals.add(name);
 		node.setAttribute('data-sc-region', name);
 		if (this.current === name) node.setAttribute('data-live', '');
 	}
@@ -61,6 +69,7 @@ class LiveRegion {
 		node.removeAttribute('data-sc-region');
 		if (set && set.size) return;
 		this.nodes.delete(name);
+		this.modals.delete(name);
 		this.history = this.history.filter((n) => n !== name);
 		if (this.current === name) {
 			this.current = this.history.at(-1) ?? null;
@@ -94,7 +103,7 @@ export function region(node: HTMLElement, param: string | RegionOptions | null |
 	}
 	function mount() {
 		if (!options) return;
-		liveRegion.register(options.name, node);
+		liveRegion.register(options.name, node, options.modal);
 		if (options.modal || (options.initial && !liveRegion.mounted(liveRegion.current))) liveRegion.set(options.name);
 	}
 	node.addEventListener('pointerdown', take, true);

@@ -1,6 +1,15 @@
-Status: research + design drafts 2026-11-21 for #763 (epic #626), round 4 for the owner's review (§10–§12) – nothing built; the build starts once #482 (XR in SCUTOONS) reaches its logic parts (owner 2026-11-21). Drafts: network.html (?v=1–4 round 1, ?v=5–6 round 2: C, ?v=7–9 and 11–12 round 3: B + the Reception tab, ?v=10 the scope, ?v=13 latency), restyled to the node-canvas dogma; the maps in the kit's own look.
+Status: Spores lap 1 implemented locally on `feature/929-spores-lap1` (#929). The historical design drafts below record the scope and Reception proposals.
 
-# One network, many scopes: Flow, Logic and the deck's nodes as one view
+# One network, many scopes in Spores
+
+The creator opens the story weave at `/spores`. The deck's Rust widget draws the same contract in the browser through
+WASM. It renders the level trail, entry affordances, border stubs, configurable spore faces and hidden ports. Audio border
+rows name the parent bus and show its channels when the projector knows their count. Story and XR scope offers can enter
+a spore and return through the level trail. Generate offers read-only weaves for the available generators.
+
+The rig's read-only projector exposes rig, track and node contexts. Its instrument controls come from the registry and
+the instrument's exposed parameters. The widget consumes the spore face today. Inspector and body face configuration,
+rig editing through the weave, and cross-scope writes remain later work.
 
 The owner, 2026-11-21 (#763): *"how we globalize the flow and logic into one, in the end i could just have that tab open anywhere
 and when going thrugh the creator it will contextualize as it does with the xr experience, all of these can be connected in the end.
@@ -260,6 +269,10 @@ it on the split stage (#765's two-way split), instead of rows inside the graph. 
 | Q14 | Which Reception form first: Matrix, Constellation or Timeline? | answered 2026-11-21: **all three are built**, one may be dropped later; the rendering stays modular – one reception model (receivers × what the selection fires, with now / sent / potential / filtered and the reason), one renderer per form |
 | Q15 | Per-message receipts from the relay (who received what, with latency) – wanted, at what cost? | counts per role and group first (cheap, partly there); receipts sampled, only while the Reception view is open |
 | Q16 | Show single users (signed-in accounts) in the Reception view, or groups only? | groups by default; a user only on search, and only for the show's creators (privacy) |
+
+## Lap 1 story navigation (#946)
+
+Double-click enters a story scope, down to a slice. The open-in-editor icon on a toon, chapter, group or slice opens that item in Creator. Cards show story pictures when their thumbnail is available and put reach diagnostics in the card layout. The old minimap and counters remain out of lap 1. Generate offers read-only weaves.
 
 ## 11 · The scope drafted, Reception as a tab, its later maps, the style
 

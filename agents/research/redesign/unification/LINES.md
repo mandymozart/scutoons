@@ -13,7 +13,7 @@ The owner, 2026-12-03: *"you handle the order and the delegation to two producti
 - Report ≤ 15 lines as a comment on the ticket (branch + tip, done, checks, left out, servers stopped), then `python C:\Development\agents\costs\report_usage.py --issues N` with the funding note (workspace CLAUDE.md "Reporting usage"). An Agent-tool worker does not report usage; the orchestrator books it.
 - Writing to the owner: plain words, no middle dots as separators.
 
-## Line 1, core and data (Claude, Opus 5.5 high)
+## Line 1, core and data (Claude, Opus 5.5 high; two workers at once on files that do not overlap, owner 2026-12-03)
 Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `deck/show`, `shared/content`, `server/` (migrations), `viewer/` (reader). Never `deck/kit`, `deck/editor`, `creator/src/lib/components/storyboard`.
 1. #1081 C1 and #1120 D8, both on paper, for the owner to read
 2. #1073 A1, #1074 A2
@@ -22,8 +22,9 @@ Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `
 5. #1041, #1040, #1091 C2-3, #1092 C2-4 (the whole deck as wasm in the reader, preloaded; #1117 builds on it), #1093 C2-5
 6. #775 research (the text engine), started while a gate is open, by about day 5
 7. #1108 F2, #1106 E6, the text engine's build tickets, #1110 F4, #1113 G3, #1115 H2, #659
+8. XR under #482 (owner's plan of 2026-12-02/03, xr/PLAN.md on feature/1016-scenes): #1136 step 2, the experience items in the core (after the owner reads #1124), then #1139 step 5, the experience document, Library type and Publish
 Waiting for an owner gate: lap 3 Stage H (#1058 to #1061) as filler.
-Next after C4: #1133, the stage A review fixes (S). Filler, done 2026-12-03: #1131 and #1132, the slice editor's text box flaws the kit showed (creator/src/lib/components/slice, shared/reader); next free slot on line 1.
+Lap 3 merged into main 2026-12-03 (059efa4e1). Filler, done 2026-12-03: #1131 and #1132, the slice editor's text box flaws the kit showed (creator/src/lib/components/slice, shared/reader); next free slot on line 1.
 
 ## Line 2, editor (Codex; the first chunk by the orchestrator)
 Files: `deck/kit`, `deck/editor`, `deck/spores*`, `deck/native`, `creator/` (the wasm host, the Story workspace). Never the scene format or migrations.
@@ -31,6 +32,7 @@ Files: `deck/kit`, `deck/editor`, `deck/spores*`, `deck/native`, `creator/` (the
 2. #1076 B1, #1078 B3, #1119 B6, #1080 B5, #1077 B2, #1079 B4
 3. #1123 K2, #1094 D1 (its acceptance includes the Story workspace building to wasm), #1097 D4, #1095 D2, #1096 D3, #1098 D5, #1099 D6, #1100 D7, #1122 K1
 4. #1103 E3, #1104 E4, #1105 E5, #1107 F1, #1109 F3, #1114 H1, #1111 G1, #1112 G2
+5. XR under #482: #1135 step 8 now (the second worker, before D1: the creator's XR workspace, the engine's editor half and the import go; the reader and the stored shape stay for the poster #674); later #1137 step 3 (free parts, after Deck lap 1's drops #952 to #956), #1138 step 4 (after #1136, #1137, K1, K2), #1140 step 7 (after #929 and #1136)
 Waiting for an owner gate: lap 3 Stage I leftovers, if any are not built.
 
 Codex start, one ticket per process (handoffs skill, `references/codex-runner.md`): `codex exec -C <worktree> -m <model> -c 'model_reasoning_effort="high"' -s workspace-write -o <log> "Read agents/research/redesign/unification/LINES.md and do line 2's next ticket #N only, then stop."`
@@ -49,7 +51,7 @@ A lane may hand a flagged ticket to Devin (SWE 2.1) instead of its own worker. T
 How: the lane posts the brief as a comment on the ticket ("Devin brief", the same as a worker's: read order, branch from local main, files, acceptance with scoped checks, shots, no merge, no push, no attribution line) and sets the ticket In progress with Devin named. Devin counts as that lane's builder, not an extra one, and takes the heavy lock like everyone else. The orchestrator checks its branch, merges, and books its usage (RULES [devin]: billing_mode=subscription, model adaptive).
 
 ## Lane 3, paper and review (no builds)
-Work that needs no build and never takes the heavy lock, run beside the two lines: research and papers, stage reviews, briefs drafted ahead, ticket texts. One agent at a time, read only in the code (it writes only its paper or review file). Owner 2026-12-03, "Yes, both".
+Work that needs no build and never takes the heavy lock, run beside the two lines: research and papers, stage reviews, briefs drafted ahead, ticket texts. One agent at a time, read only in the code (it writes only its paper or review file). Owner 2026-12-03, "Yes, both". Queue: #1121 the transformations drawn (running), #1124 X2 / XR step 1 the experience format on paper (pulled forward from after the finish line, the XR plan needs it), the stage C review.
 
 ## Review (Devin, or lane 3 when Devin is not there)
 Fresh context, read only, at the end of each stage (A, B, C, C2, D, E, F, G, H, K): the stage goal, baseline and candidate commits, the tickets and their reported checks. A full gate rerun only under the heavy lock. Findings numbered on the stage's first ticket; one focused recheck at most (multi-agent-efficiency skill).
