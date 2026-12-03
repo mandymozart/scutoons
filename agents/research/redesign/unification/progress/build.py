@@ -54,15 +54,24 @@ def kind(n):
 def title(n):
     return run["titles"].get(str(n)) or board.get(n, {}).get("title") or f"#{n}"
 
-def ring(b, r, t, size=76, stroke=10, label=True):
-    tot = max(1, b + r + t); R = (size - stroke) / 2; C = 2 * 3.14159 * R; cx = size / 2
-    seg = lambda f, o, col: (f'<circle r="{R}" cx="{cx}" cy="{cx}" fill="none" stroke="{col}" stroke-width="{stroke}" '
-                             f'stroke-dasharray="{f*C:.2f} {C:.2f}" stroke-dashoffset="{-o*C:.2f}" transform="rotate(-90 {cx} {cx})"/>')
-    txt = f'<text x="{cx}" y="{cx+4}" text-anchor="middle" font-size="{size*0.17:.0f}" font-weight="500" fill="#202128">{round(b/tot*100)}%</text>' if label else ""
-    return (f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}"><circle r="{R}" cx="{cx}" cy="{cx}" fill="none" stroke="#ececf0" stroke-width="{stroke}"/>'
-            f'{seg(b/tot,0,"#202128")}{seg(r/tot,b/tot,"#6d74f6")}{txt}</svg>')
+COL = {"built": "#202128", "run": "#6d74f6", "lock": "#e08a2c", "prog": "#b9bdf9", "you": "#a0521c", "todo": "#ececf0"}
+ORDER = ["built", "run", "lock", "prog", "you", "todo"]
+NAME = {"built": "built", "run": "running", "lock": "waiting for the lock", "prog": "in progress", "you": "waiting for you", "todo": "to do"}
 
-# ---- order membership
+def counts(states):
+    return {k: sum(1 for x in states if x == k) for k in ORDER}
+
+def ring(c, size=76, stroke=10, label=True):
+    tot = max(1, sum(c.values())); R = (size - stroke) / 2; C = 2 * 3.14159 * R; cx = size / 2
+    out = [f'<svg width="{size}" height="{size}" viewBox="0 0 {size} {size}"><circle r="{R}" cx="{cx}" cy="{cx}" fill="none" stroke="#ececf0" stroke-width="{stroke}"/>']
+    off = 0
+    for k in ORDER[:-1]:
+        f = c[k] / tot
+        if f: out.append(f'<circle r="{R}" cx="{cx}" cy="{cx}" fill="none" stroke="{COL[k]}" stroke-width="{stroke}" stroke-dasharray="{f*C:.2f} {C:.2f}" stroke-dashoffset="{-off*C:.2f}" transform="rotate(-90 {cx} {cx})"/>')
+        off += f
+    if label: out.append(f'<text x="{cx}" y="{cx+4}" text-anchor="middle" font-size="{size*0.17:.0f}" font-weight="500" fill="#202128">{round(c["built"]/tot*100)}%</text>')
+    return "".join(out) + "</svg>"
+
 def members(o):
     if "tickets" in o:
         return {n: k for k, ns in o["tickets"].items() for n in ns}
@@ -82,30 +91,37 @@ def stage_of(n):
     if not m: return None
     return "C2" if m.group(1) == "C" and m.group(2) == "2" and m.group(3) else m.group(1)
 
+owner_set = set(run["status"].get("owner", []))
+worked = {e["n"] for e in run["running"]}
+
+def state(n, k):
+    if k == "built": return "built"
+    if n in owner_set: return "you"
+    if k == "running":
+        if n in waiting_set: return "lock"
+        return "run" if n in worked else "prog"
+    return "todo"
+
 orders = []
-idle = set()
 for o in run["orders"]:
     ms = members(o)
     if "tickets" in o:
         ms = {n: (over.get(n) or k) for n, k in ms.items()}
-    worked = {e["n"] for e in run["running"]}
-    idle |= {n for n, k in ms.items() if k == "running" and n not in worked}
-    ms = {n: ("todo" if n in idle else k) for n, k in ms.items()}
-    b = sum(1 for k in ms.values() if k == "built"); r = sum(1 for k in ms.values() if k == "running")
-    orders.append((o, ms, b, r, len(ms) - b - r))
+    ms = {n: state(n, k) for n, k in ms.items()}
+    c = counts(ms.values())
+    orders.append((o, ms, c["built"], c["run"], len(ms) - c["built"] - c["run"]))
 
 waiting = run["waiting"]
 B = sum(x[2] for x in orders); R = sum(x[3] for x in orders); T = sum(x[4] for x in orders)
 
-def kpis(b, r, t, w, extra=""):
-    return (f'<div class="kpis">{ring(b,r,t)}<div class="kpi"><b>{b}</b><small> of {b+r+t}</small><span><i class="d built"></i>built</span></div>'
-            f'<div class="kpi"><b>{r}</b><span><i class="d run"></i>running</span></div><div class="kpi"><b>{t}</b><span><i class="d todo"></i>to do</span></div>'
-            f'<div class="sep"></div><div class="kpi warn"><b>{w}</b><span>waiting for you</span></div>{extra}</div>')
+def kpis(c, extra=""):
+    cells = "".join(f'<div class="kpi{" warn" if k == "you" else ""}"><b>{c[k]}</b>{f"<small> of {sum(c.values())}</small>" if k == "built" else ""}<span><i class="d" style="background:{COL[k]}"></i>{NAME[k]}</span></div>' for k in ORDER if c[k] or k in ("built", "run", "todo"))
+    return f'<div class="kpis">{ring(c)}{cells}{extra}</div>'
 
 cards = "".join(
     f'<button class="ocard{" on" if i == 0 else ""}" data-o="{o["id"]}"><div class="oh"><b>{esc(o["title"])}</b><span class="tag">ORDER</span></div>'
-    f'<div class="orow">{ring(b,r,t,64,9)}<div><div class="big">{b}<small> of {b+r+t} tickets built</small></div>'
-    f'<div class="m">{r} running</div></div></div><div class="chips"><span class="chip">epic #{o["epic"]}</span>'
+    f'<div class="orow">{ring(counts(ms.values()),64,9)}<div><div class="big">{b}<small> of {b+r+t} tickets built</small></div>'
+    f'<div class="m">{counts(ms.values())["run"]} running, {counts(ms.values())["lock"]} waiting for the lock, {counts(ms.values())["you"]} waiting for you</div></div></div><div class="chips"><span class="chip">epic #{o["epic"]}</span>'
     + (f'<span class="chip">{len(o.get("singles",[]))} single tickets</span>' if o.get("singles") else "") + '</div></button>'
     for i, (o, ms, b, r, t) in enumerate(orders))
 
@@ -127,26 +143,22 @@ def stage_graph(o, ms):
     boxes = []
     for s in o["stages"]:
         ns = [n for n in ms if stage_of_in(o, n) == s["key"]]
-        b = sum(1 for n in ns if ms[n] == "built"); r = sum(1 for n in ns if ms[n] == "running")
-        x, y = xy(s["key"]); live = any(ms[n] == "running" and n not in waiting_set and any(e["n"] == n for e in run["running"]) for n in ns)
+        b = sum(1 for n in ns if ms[n] == "built"); r = sum(1 for n in ns if ms[n] in ("run", "lock", "prog"))
+        x, y = xy(s["key"]); live = any(ms[n] == "run" for n in ns)
         cls = "done" if ns and b == len(ns) else ("act run" if live else "act" if (r or b) else "")
         boxes.append(f'<div class="st {cls}" data-st="{o["id"]}-{s["key"]}" style="left:{x}px;top:{y}px;width:{W}px;height:{H}px" title="{esc(", ".join(f"#{n} {title(n)}" for n in sorted(ns)))}">'
-                     f'<span class="sr">{ring(b,r,len(ns)-b-r,22,4,False)}<small>{b}/{len(ns)}</small></span>{esc(s["name"])}</div>')
+                     f'<span class="sr">{ring(counts(ms[n] for n in ns),22,4,False)}<small>{b}/{len(ns)}</small></span>{esc(s["name"])}</div>')
     nost = [n for n in ms if not stage_of_in(o, n)]
-    nb = sum(1 for n in nost if ms[n] == "built"); nr = sum(1 for n in nost if ms[n] == "running")
+    nb = sum(1 for n in nost if ms[n] == "built"); nr = sum(1 for n in nost if ms[n] == "run")
     return (f'<div class="graph" style="width:{w}px;height:{h}px"><svg width="{w}" height="{h}"><defs><marker id="ar-{o["id"]}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#b9bac3"/></marker></defs>{"".join(lines)}</svg>{"".join(boxes)}</div>' +
             (f'<p class="m">In no stage: <span class="chip">{nb} of {len(nost)} single tickets built, {nr} running</span></p>' if nost else "")), \
            sum(1 for s in o["stages"] if [n for n in ms if stage_of_in(o, n) == s["key"]] and all(ms[n] == "built" for n in ms if stage_of_in(o, n) == s["key"])), len(o["stages"])
 
 def tick(n, ms):
     k = ms[n]; who = next((e["agent"] for e in run["running"] if e["n"] == n), "")
-    t = re.sub(r"^Unify ", "", title(n))
-    tip = esc(title(n) + (f" ({who})" if who else ""))
-    if n in idle: tip += " (marked In progress on the board, no worker on it now)"
-    w = k == "running" and n in waiting_set
-    live = k == "running" and not w and any(e["n"] == n for e in run["running"])
-    if w: tip += " (waiting for its turn at the build lock)"
-    return f'<span class="pill {k}{" wait" if w else " live" if live else " idle" if n in idle else ""}" title="{tip}">{"<i class=pause></i>" if w else "<i class=spin></i>" if live else ""}#{n}</span>'
+    tip = esc(title(n) + f" ({NAME[k]}{', ' + who if who else ''})")
+    icon = "<i class=spin></i>" if k == "run" else "<i class=pause></i>" if k == "lock" else ""
+    return f'<span class="pill s-{k}" title="{tip}">{icon}#{n}</span>'
 
 def pills(ms):
     return '<div class="chips">' + "".join(tick(n, ms) for n in sorted(ms)) + "</div>"
@@ -171,7 +183,7 @@ for i, (o, ms, b, r, t) in enumerate(orders):
     holds = f'<div class="sec"><div class="sh"><b>What it holds</b></div><div class="chips"><span class="chip"><em>EPIC</em> {esc(o["title"])} #{o["epic"]}</span>' + \
             (f'<span class="chip"><em>{len(o["singles"])} TICKETS</em> single, in no epic</span>' if o.get("singles") else "") + "</div></div>"
     details.append(f'<section class="card detail" data-d="{o["id"]}"{"" if i == 0 else " hidden"}><div class="ch"><h2>{esc(o["title"])}</h2><span class="tag">ORDER</span></div>'
-                   f'{kpis(b, r, t, len(waiting), extra)}{holds}{body}</section>')
+                   f'{kpis(counts(ms.values()), extra)}{holds}{body}</section>')
 
 bl = "".join(f'<div class="ev"><div class="et"><b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span></div><p>{esc(e["text"])}</p><span class="m">#{e["n"]}, today {e["time"]}</span></div>' for e in run["built"][:6])
 rn = "".join(f'<div class="ev"><div class="et">{"<i class=pause></i>" if e["n"] in waiting_set else "<i class=spin></i>"}<b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span>{"<span class=wchip>waiting for the lock</span>" if e["n"] in waiting_set else ""}</div><span class="m">#{e["n"]}, {esc(e["note"])}</span></div>' for e in run["running"])
@@ -191,7 +203,7 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 .kpis{{display:flex;align-items:center;gap:30px;padding:16px 18px;border-bottom:1px solid #e6e6ea;flex-wrap:wrap}}
 .kpi b{{font-size:24px;font-weight:500}}.kpi small{{color:#70717b}}.kpi span{{display:block;font-size:12.5px;color:#52535c}}.kpi.warn b,.kpi.warn span{{color:#a0521c}}
 .sep{{width:1px;align-self:stretch;background:#e6e6ea}}
-.d{{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:middle}}.d.built{{background:#202128}}.d.run{{background:#6d74f6}}.d.todo{{background:#e2e2e7}}
+.d{{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:middle}}.d.built{{background:#202128}}.d.run{{background:#6d74f6}}.d.todo{{background:#e2e2e7}}.d.wait{{background:#e08a2c}}
 .ocards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;padding:14px 18px}}
 .ocard{{all:unset;cursor:pointer;border:1px solid #dcdce2;border-radius:9px;padding:12px 14px;display:grid;gap:8px}}.ocard.on{{border:2px solid #202128;padding:11px 13px}}
 .oh{{display:flex;justify-content:space-between;align-items:center}}.oh b{{font-weight:600}}.orow{{display:flex;align-items:center;gap:14px}}
@@ -204,18 +216,20 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 @keyframes pulse{{0%{{box-shadow:0 0 0 0 #6d74f680}}70%{{box-shadow:0 0 0 7px #6d74f600}}100%{{box-shadow:0 0 0 0 #6d74f600}}}}
 @keyframes spin{{to{{transform:rotate(360deg)}}}}
 .st.run{{animation:pulse 1.8s infinite}}
-.pill.running.live{{animation:pulse 1.8s infinite}}
 .spin{{display:inline-block;width:9px;height:9px;margin-right:5px;border:2px solid #6d74f6;border-right-color:transparent;border-radius:50%;animation:spin .9s linear infinite;vertical-align:-1px}}
 .tl[hidden]{{display:none}}
 .st.sel{{outline:2px solid #202128;outline-offset:2px}}
-.pill.running.wait{{animation:none;background:#fff7ed;border:1px dashed #c98a3c;color:#8a5a1c}}
-.pill.idle{{border-color:#9aa0f5;color:#2b3480}}
 .pause{{display:inline-block;width:7px;height:9px;margin-right:5px;border-left:2.5px solid #c98a3c;border-right:2.5px solid #c98a3c;vertical-align:-1px}}
 .wchip{{border:1px dashed #c98a3c;color:#8a5a1c;border-radius:99px;padding:0 8px;font-size:11.5px;background:#fff7ed}}
 .tl{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px solid #f0f0f2}}.tl:first-child{{border:0}}
 .tlk{{width:150px;flex:none;font-size:12.5px;color:#52535c;font-weight:500}}
 .pill em{{font-style:normal;font-size:11px;color:#70717b}}.pill.built em{{color:#c9cad1}}
-.pill{{border:1px solid #dcdce2;border-radius:99px;padding:1px 8px;font-size:12px}}.pill.built{{background:#202128;color:#fff;border-color:#202128}}.pill.running{{background:#eef0ff;border-color:#6d74f6;color:#2b3480}}
+.pill{{border:1px solid #dcdce2;border-radius:99px;padding:1px 8px;font-size:12px}}
+.pill.s-built{{background:#202128;color:#fff;border-color:#202128}}
+.pill.s-run{{background:#eef0ff;border-color:#6d74f6;color:#2b3480;animation:pulse 1.8s infinite}}
+.pill.s-lock{{background:#fff7ed;border:1px dashed #e08a2c;color:#8a5a1c}}
+.pill.s-prog{{background:#f3f4ff;border-color:#b9bdf9;color:#2b3480}}
+.pill.s-you{{background:#fdf6f0;border-color:#a0521c;color:#a0521c}}
 .cols{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}.col{{padding:14px 18px;border-right:1px solid #e6e6ea;display:grid;gap:12px;align-content:start}}.col:last-child{{border:0;background:#fdf6f0}}
 .col .sh{{margin:0}}.col.w .sh b{{color:#a0521c}}
 .ev p{{margin:2px 0}}.et{{display:flex;gap:8px;align-items:center;flex-wrap:wrap}}.et b{{font-weight:600}}.ag{{border:1px solid #dcdce2;border-radius:99px;padding:0 8px;font-size:11.5px;background:#fff}}
@@ -223,7 +237,7 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 </style></head><body>
 <main>
 <section class="card"><div class="ch"><h2>Orders</h2><span class="m">updated {now}, board: {src}; reloads every 5 minutes</span></div>
-{kpis(B, R, T, len(waiting), f'<div class="sep"></div><div class="kpi"><b>{len(orders)}</b><span>orders</span></div><div class="kpi"><b>{len(run["running"])}</b><span>agents working</span></div>')}
+{kpis(counts([x for o_, ms_, *_ in orders for x in ms_.values()]), extra=f'<div class="sep"></div><div class="kpi"><b>{len(orders)}</b><span>orders</span></div><div class="kpi"><b>{len(run["running"])}</b><span>agents working</span></div>')}
 <div class="ocards">{cards}</div></section>
 {"".join(details)}
 <section class="card"><div class="cols">
