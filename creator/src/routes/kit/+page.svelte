@@ -6,6 +6,7 @@
 	import KitShell from '$lib/components/page/kit-shell.svelte';
 	import KitParts from '$lib/components/page/kit-parts.svelte';
 	import KitTimeline from '$lib/components/page/kit-timeline.svelte';
+	import KitStage from '$lib/components/page/kit-stage.svelte';
 	import { at, Button, Floats, FloatingPanels, ListRow, Pill, PillTabs, Section, Toggle, ToolGroup, ToolMenu, type PanelSpec, type TabSpec } from '@scutoons/ui/editor';
 
 	// Dev only: the editor kit over a stage – drag a panel by its grip, a tab into another panel or out onto the stage,
@@ -39,12 +40,14 @@
 		{ id: 'scene', label: 'Scene' },
 		{ id: 'character', label: 'Character' },
 		{ id: 'states', label: 'States' },
+		{ id: 'stage', label: 'Stage' },
 		{ id: 'shell', label: 'Shell' },
 		{ id: 'timeline', label: 'Timeline' }
 	];
 
 	let workspace = $state('scene');
-	const floats = $derived(new Floats(`kit-${workspace === 'states' ? 'scene' : workspace}`, PANELS, TABS));
+	const page = $derived(workspace === 'states' || workspace === 'stage');
+	const floats = $derived(new Floats(`kit-${page ? 'scene' : workspace}`, PANELS, TABS));
 	// Day / Night and the colour-blind colours only in the creator's Settings (Look): the demo follows what they keep in this browser
 	let day = $state(false);
 	let colorblind = $state(false);
@@ -82,14 +85,16 @@
 		<span class="spacer"></span>
 		{#if workspace === 'timeline'}
 			<Pill><Button variant="quiet" onclick={() => (day = !day)}>{day ? 'Night' : 'Day'}</Button></Pill>
-		{:else if workspace !== 'states'}
+		{:else if !page}
 			<Pill><Button variant="quiet" icon="rotate-ccw" onclick={() => floats.reset()}>Reset layout</Button></Pill>
 		{/if}
 	</header>
-	<main class="room" class:scroll={workspace === 'states'}>
+	<main class="room" class:scroll={page}>
 		{#if workspace === 'states'}
 			<KitStates />
 			<KitParts {day} {colorblind} />
+		{:else if workspace === 'stage'}
+			<KitStage />
 		{:else if workspace === 'shell'}
 			<KitShell onleave={() => (workspace = 'scene')} />
 		{:else if workspace === 'timeline'}

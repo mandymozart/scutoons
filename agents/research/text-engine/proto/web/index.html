@@ -1,0 +1,246 @@
+<!doctype html>
+<!-- #775 prototype host: a creator-like floating panel (the kit's editor tokens) with the widget's canvas in it. The
+     browser's IME lives in a textarea the page owns: hidden at the caret (the canvas draws the text and the preedit),
+     or visible over the box (the hybrid). Served from the repo root; build: TEXT-ENGINE.md §4. -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<title>Text engine prototype</title>
+		<link rel="stylesheet" href="../../../../../shared/tokens/editor.css" />
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: var(--editor-stage);
+				color: var(--editor-text);
+				font: 14px/1.4 'Noto Sans', system-ui, sans-serif;
+			}
+			.panel {
+				position: absolute;
+				left: 1.5rem;
+				top: 1.5rem;
+				width: 52rem;
+				background: var(--editor-panel-ground);
+				border: 1px solid var(--editor-line);
+				border-radius: 0.75rem;
+				overflow: hidden;
+			}
+			.head {
+				display: flex;
+				align-items: center;
+				gap: 0.25rem;
+				height: 2.25rem;
+				padding: 0 0.5rem;
+				background: var(--editor-surface-head);
+				border-bottom: 1px solid var(--editor-line);
+			}
+			.head button {
+				font: inherit;
+				color: var(--editor-muted);
+				background: none;
+				border: 1px solid transparent;
+				border-radius: 999px;
+				padding: 0.15rem 0.75rem;
+				cursor: pointer;
+			}
+			.head button:hover {
+				border-color: var(--editor-line);
+			}
+			.head button[aria-pressed='true'] {
+				color: var(--editor-text);
+			}
+			.head .gap {
+				flex: 1;
+			}
+			.body {
+				position: relative;
+				height: 27rem;
+			}
+			canvas {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				touch-action: none;
+			}
+			#ime {
+				position: absolute;
+				width: 1px;
+				opacity: 0;
+				padding: 0;
+				border: 0;
+				resize: none;
+				overflow: hidden;
+				caret-color: transparent;
+				pointer-events: none;
+			}
+			#ov {
+				position: absolute;
+				display: none;
+				padding: 0;
+				margin: 0;
+				border: 0;
+				outline: none;
+				resize: none;
+				overflow: hidden;
+				background: transparent;
+				font-family: 'Noto Sans', 'Noto Sans KR', sans-serif;
+				font-weight: 700;
+				line-height: 1.25;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="panel">
+			<div class="head">
+				<button aria-pressed="true">Spores</button>
+				<button>Library</button>
+				<span class="gap"></span>
+				<button id="mode-canvas" aria-pressed="true" title="the canvas draws the text; a hidden textarea at the caret takes the IME">Canvas</button>
+				<button id="mode-overlay" aria-pressed="false" title="a visible textarea over the box while editing">DOM overlay</button>
+				<button id="theme" title="night or day">Day</button>
+			</div>
+			<div class="body" id="body">
+				<canvas id="c"></canvas>
+				<textarea id="ime" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+				<textarea id="ov" autocomplete="off" spellcheck="false"></textarea>
+			</div>
+		</div>
+		<script type="module">
+			import init, { TextProto } from './pkg/text_proto.js';
+			const q = new URLSearchParams(location.search);
+			const canvas = document.getElementById('c');
+			const body = document.getElementById('body');
+			const ime = document.getElementById('ime');
+			const ov = document.getElementById('ov');
+			await init();
+			const kr = new Uint8Array(await (await fetch(q.get('font') ?? './local/NotoSansKR-VF.ttf')).arrayBuffer());
+			const size = () => {
+				const r = canvas.getBoundingClientRect();
+				const s = devicePixelRatio || 1;
+				return [Math.round(r.width * s), Math.round(r.height * s), s];
+			};
+			[canvas.width, canvas.height] = size();
+			const p = await TextProto.create(canvas, kr);
+			window.proto = p;
+			window.log = [];
+			let night = q.get('theme') !== 'day';
+			let overlay = q.get('mode') === 'overlay';
+			let last = {};
+			const setTheme = () => {
+				document.documentElement.dataset.theme = night ? 'night' : 'day';
+				document.getElementById('theme').textContent = night ? 'Day' : 'Night';
+				p.set_theme(night);
+			};
+			const setMode = () => {
+				document.getElementById('mode-canvas').setAttribute('aria-pressed', String(!overlay));
+				document.getElementById('mode-overlay').setAttribute('aria-pressed', String(overlay));
+				p.set_overlay(overlay);
+				p.blur();
+			};
+			setTheme();
+			setMode();
+			document.getElementById('theme').onclick = () => ((night = !night), setTheme());
+			document.getElementById('mode-canvas').onclick = () => ((overlay = false), setMode());
+			document.getElementById('mode-overlay').onclick = () => ((overlay = true), setMode());
+
+			const at = (e) => {
+				const r = canvas.getBoundingClientRect();
+				return [e.clientX - r.left, e.clientY - r.top];
+			};
+			canvas.addEventListener('pointerdown', (e) => {
+				e.preventDefault();
+				canvas.setPointerCapture(e.pointerId);
+				if (composing) ime.blur();
+				p.pointer(...at(e), 0, e.shiftKey);
+				draw();
+			});
+			canvas.addEventListener('pointermove', (e) => p.pointer(...at(e), 1, e.shiftKey));
+			canvas.addEventListener('pointerup', (e) => p.pointer(...at(e), 2, e.shiftKey));
+
+			// the IME's textarea: the browser composes here, the widget draws
+			let composing = false;
+			ime.addEventListener('compositionstart', () => ((composing = true), log.push('start')));
+			ime.addEventListener('compositionupdate', (e) => (p.preedit(e.data), log.push('update ' + e.data)));
+			ime.addEventListener('compositionend', (e) => {
+				composing = false;
+				p.commit(e.data);
+				log.push('end ' + e.data);
+				ime.value = '';
+			});
+			ime.addEventListener('input', (e) => {
+				if (composing || e.isComposing) return;
+				if (e.data) p.text(e.data);
+				ime.value = '';
+			});
+			const keys = new Set(['Backspace', 'Delete', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', 'Escape', 'Tab']);
+			ime.addEventListener('keydown', (e) => {
+				if (e.isComposing || e.keyCode === 229) return;
+				const ctrl = e.ctrlKey || e.metaKey;
+				if (keys.has(e.key) || (ctrl && (e.key === 'a' || e.key === 'z'))) {
+					e.preventDefault();
+					p.key(e.key, e.shiftKey, ctrl);
+				}
+			});
+			for (const kind of ['copy', 'cut']) {
+				ime.addEventListener(kind, (e) => {
+					e.preventDefault();
+					p.copy(kind === 'cut');
+					draw();
+					if (last.copy != null) e.clipboardData.setData('text/plain', last.copy);
+				});
+			}
+			ime.addEventListener('paste', (e) => {
+				e.preventDefault();
+				p.paste(e.clipboardData.getData('text/plain'));
+			});
+
+			// the hybrid: a visible textarea over the box, the widget takes its text
+			let ovFor = null;
+			ov.addEventListener('input', () => ovFor != null && p.set_text(ovFor, ov.value));
+			ov.addEventListener('keydown', (e) => {
+				if (e.key === 'Escape' || (e.key === 'Enter' && ovFor === 0) || e.key === 'Tab') {
+					e.preventDefault();
+					p.blur();
+				}
+			});
+			ov.addEventListener('blur', () => setTimeout(() => document.activeElement !== ov && p.blur()));
+
+			function place(j) {
+				if (j.overlay) {
+					const o = j.overlay;
+					const [x, y, w, h] = o.rect;
+					if (ovFor !== o.which) {
+						ovFor = o.which;
+						ov.value = o.text;
+						Object.assign(ov.style, { display: 'block', left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px', fontSize: o.size + 'px', textAlign: o.center ? 'center' : 'left', color: o.ink, paddingTop: o.center ? Math.max(0, (h - o.size * 1.25 * Math.max(1, o.text.split('\n').length)) / 2) + 'px' : '0' });
+						ov.focus();
+					}
+				} else if (ovFor != null) {
+					ovFor = null;
+					ov.style.display = 'none';
+				}
+				if (j.focus != null && !j.overlay) {
+					if (j.ime) {
+						const [x, y, , h] = j.ime;
+						Object.assign(ime.style, { left: x + 'px', top: y + 'px', height: h + 'px', fontSize: h * 0.8 + 'px' });
+					}
+					if (document.activeElement !== ime) ime.focus({ preventScroll: true });
+				} else if (document.activeElement === ime) {
+					ime.blur();
+				}
+			}
+			function draw() {
+				p.resize(...size());
+				last = JSON.parse(p.frame());
+				place(last);
+			}
+			(function loop() {
+				draw();
+				requestAnimationFrame(loop);
+			})();
+			window.ready = p.backend();
+		</script>
+	</body>
+</html>

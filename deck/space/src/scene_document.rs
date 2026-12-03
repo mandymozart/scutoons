@@ -14,11 +14,14 @@
 //!   placed rig (`rig` alone: the rig stands there as its body, not replaceable from outside), one
 //!   filler (`take: one`) or a spawn zone's several (`take: many`, arranged by code – `arrange` – up to `max`), at a spot
 //!   (missing: the scene's spot), with the filler's rig or a pinned one, values and preset choices, `enter: start | join`;
-//! - its own graph (`node`, `link`: the space, mixers – the holders' rigs flatten in at resolve), `stage`, `outputs`.
+//! - its own graph (`node`, `link`: the space, mixers – the holders' rigs flatten in at resolve), `stage`, `outputs`;
+//! - optionally the scene it is `based` on and its `overwrite`s: then the row holds only what it changes and adds, and
+//!   scene_based.rs resolves it over its base before anything plays it.
 //!
 //! The being's look left the document: every character holder brings its own (the played `Scene` keeps a `being` until the
 //! stage draws several looks, 2·1). Words (§8): spot, location, spawn zone – no `point`, no `place:`.
 use crate::rig::address::{at_or_below, word, Address, Leaf, Place};
+use crate::scene_based::{BasedOn, Overwrite};
 use crate::scene::{LinkDef, NodeDef, Scene, StageSettings};
 use anyhow::{bail, Context, Result};
 use protocol::address_book::AddressKind;
@@ -54,10 +57,16 @@ pub struct SceneDocument {
     pub id: String,
     /// the number the server stamps on every change (as a show's); absent until the first save
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<u32>,
+    pub version: Option<crate::story::Version>,
     /// the toons whose address books list it; empty = a template, listed in every toon's book (#504, `is_template`)
     #[serde(default)]
     pub toons: Vec<String>,
+    /// the scene it is based on: what this row does not store is read from there (scene_based.rs)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub based: Option<BasedOn>,
+    /// the base's values changed here, each with the base's value it saw
+    #[serde(default, rename = "overwrite", skip_serializing_if = "Vec::is_empty")]
+    pub overwrites: Vec<Overwrite>,
     /// where it plays: `location:<id>`, or a placeholder a use fills; none = the `space` node's own `set` (or no set)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<LocationSlot>,
@@ -82,6 +91,9 @@ pub struct SceneDocument {
     /// its primary camera: shots, track, moves (scene_camera.rs)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<crate::scene_camera::SceneCamera>,
+    /// the keyed fields: a field's address (`holder.pope.spot`, `camera.shot.wide.distance`) → its curve (scene_keys.rs)
+    #[serde(default, rename = "curve", skip_serializing_if = "BTreeMap::is_empty")]
+    pub curves: BTreeMap<String, deck_core::curve::Curve>,
 }
 
 /// #517: a scene's listener – "listen to this event when this character …, then do this" (owner 2026-11-13 [scenes]). A story
@@ -568,6 +580,8 @@ impl SceneDocument {
             id: id.to_string(),
             version: None,
             toons,
+            based: None,
+            overwrites: Vec::new(),
             location: None,
             holders: Vec::new(),
             listeners: Vec::new(),
@@ -576,6 +590,7 @@ impl SceneDocument {
             links: scene.links.clone(),
             outputs: scene.outputs.clone(),
             camera: scene.camera.clone(),
+            curves: BTreeMap::new(),
         }
     }
 
@@ -589,6 +604,8 @@ impl SceneDocument {
             id: id.to_string(),
             version: None,
             toons,
+            based: None,
+            overwrites: Vec::new(),
             location: None,
             holders: Vec::new(),
             listeners: Vec::new(),
@@ -597,6 +614,7 @@ impl SceneDocument {
             links: Vec::new(),
             outputs: None,
             camera: None,
+            curves: BTreeMap::new(),
         }
     }
 
@@ -718,6 +736,7 @@ impl SceneDocument {
     /// fillers and filters, spawn zones, rigs and values. Empty = well formed; the graph is checked when it resolves.
     pub fn check(&self) -> Vec<String> {
         let mut out = Vec::new();
+        crate::scene_based::shape_problems(self, &mut out);
         if let Some(e) = self.stage.background.as_ref().and_then(deck_catalog::Background::check) {
             out.push(format!("stage background: {e}"));
         }
@@ -849,6 +868,7 @@ impl SceneDocument {
             let holders: Vec<&str> = self.holders.iter().map(|h| h.id.as_str()).collect();
             c.problems(&holders, &mut out);
         }
+        crate::scene_keys::problems(self, &mut out);
         out
     }
 }

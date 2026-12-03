@@ -8,7 +8,10 @@ export const SCENE_FORMAT = 2 as const;
 /** the defaults the core gives a scene's fields (serde, #510): a reader takes these when a field is missing, never a literal of its own */
 export const SCENE_DEFAULTS = {
 	Arrange: { kind: 'row', spacing: 0.8 },
+	Curve: { next: 0, time: 'seconds' },
+	Follow: { cameras: 'ask', keys: 'ask', pieces: 'ask', script: 'ask', timing: 'ask' },
 	Holder: { enter: 'start' },
+	Key: { mode: 'bezier' },
 	Lens: { focal: 30, projection: 'perspective', size: 4 },
 	LinkDef: { offset: 0, scale: 1 },
 	MoveDef: { ease: 'in_out', start: 'now' },
@@ -51,6 +54,24 @@ export type Background = {
 	video?: string | null;
 };
 
+/** "Based on": the base scene, the base's version last taken or reviewed, and what follows it per kind. */
+export type BasedOn = {
+	/** every kind on ask when not given */
+	follow?: Follow;
+	/** the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other */
+	on: string;
+	/** the base's version this scene last took or reviewed */
+	seen?: number | null;
+};
+
+/** A value over time (see the module's text). */
+export type Curve = {
+	key?: Key[];
+	/** the id the next new key takes */
+	next?: number;
+	time?: TimeBase;
+};
+
 export type Ease = 'linear' | 'in' | 'out' | 'in_out' | 'whip';
 
 /** `start` or `join`. */
@@ -69,8 +90,23 @@ export type Fill = {
 /** One filler or several (a spawn zone's members). */
 export type Fillers = string | string[];
 
+/** What follows the base, per kind. */
+export type Follow = {
+	cameras?: FollowMode;
+	keys?: FollowMode;
+	pieces?: FollowMode;
+	script?: FollowMode;
+	timing?: FollowMode;
+};
+
+/** What a change of the base does here: take applies it, ask holds it back for the review, never holds it back. */
+export type FollowMode = 'take' | 'ask' | 'never';
+
 /** how a member stands on the stage (a holder may choose it: `form = "card"` / `"look"`) */
 export type Form = 'look' | 'card';
+
+/** A handle as an offset from its key: `[time, value]`. */
+export type Handle = [number, number];
 
 /** One place on the stage (SCENE-PACKAGE §2, SCENES.md §9.3). */
 export type Holder = {
@@ -112,6 +148,18 @@ export type Holder = {
 
 /** A holder's value: a parameter's number, or a track's preset choice. */
 export type HolderValue = number | string;
+
+/** A key: its id, when, its value, the way to the next key and its two handles. */
+export type Key = {
+	id: number;
+	/** points back in time (its time ≤ 0) */
+	in?: Handle;
+	mode?: Mode;
+	/** points forward in time (its time ≥ 0) */
+	out?: Handle;
+	time: number;
+	value: number;
+};
 
 export type Layer = {
 	/** the part of the view it covers: all of it, or a strip at an edge */
@@ -176,6 +224,9 @@ export type LocationPlaceholder = {
 /** The scene's location: a reference, or a placeholder. */
 export type LocationSlot = string | LocationPlaceholder;
 
+/** how the curve goes from a key to the next one */
+export type Mode = 'step' | 'linear' | 'bezier' | 'ease';
+
 /** A named move of the scene: `scene:<id> > move:<id>` plays it. */
 export type MoveDef = {
 	/** shake: degrees of unrest */
@@ -209,6 +260,16 @@ export type NodeDef = {
 	id: string;
 	kind: string;
 	[key: string]: unknown;
+};
+
+/** One value of the base changed here. */
+export type Overwrite = {
+	/** where, from the document's top: field names, and an entity's id in a list of entities (`["holder", "pope", "spot"]`, `["node", "space", "hue"]`, `["camera", "shot", "wide", "yaw"]`) */
+	at: string[];
+	/** the base's value when it was overwritten; none = the base had none there */
+	seen?: unknown;
+	/** the value it has in this scene */
+	value: unknown;
 };
 
 /** Who may take a camera on a phone (LIVE-CAMERAS.md §4, §5): the one condition control's filter (any one fact; none: anyone with the code) and the time without a pose before it returns (none: only Leave, a take-over or the conductor). */
@@ -319,6 +380,9 @@ export type TakeKey = {
 	yaw: number;
 };
 
+/** what the keys' times count */
+export type TimeBase = 'seconds' | 'bars' | 'beats';
+
 /** The trolley track: its first point is the start, its last the end. */
 export type Track = {
 	point: TrackPoint[];
@@ -339,8 +403,12 @@ export type Turn = 'right' | 'left';
 
 /** One `scene:<id>` document as the API stores it. */
 export type SceneDocument = {
+	/** the scene it is based on: what this row does not store is read from there (scene_based.rs) */
+	based?: BasedOn | null;
 	/** its primary camera: shots, track, moves (scene_camera.rs) */
 	camera?: SceneCamera | null;
+	/** the keyed fields: a field's address (`holder.pope.spot`, `camera.shot.wide.distance`) → its curve (scene_keys.rs) */
+	curve?: Record<string, Curve>;
 	/** the document's format: 2 (location, holders, spawn zones; #489) */
 	format: 2;
 	/** the places on its stage, in the order a story's `joinScene` tries them (SCENES.md §9.4) */
@@ -356,6 +424,8 @@ export type SceneDocument = {
 	node?: NodeDef[];
 	/** the parameters as outputs (#211, scene.rs `Scene::outputs`) */
 	outputs?: Record<string, unknown> | null;
+	/** the base's values changed here, each with the base's value it saw */
+	overwrite?: Overwrite[];
 	stage?: StageSettings;
 	/** the toons whose address books list it; empty = a template, listed in every toon's book (#504, `is_template`) */
 	toons?: string[];

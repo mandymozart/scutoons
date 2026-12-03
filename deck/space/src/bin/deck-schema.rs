@@ -7,6 +7,8 @@
 //!   server/schema/content/scene.schema.json  JSON Schema (draft-07, what the API's ContentSchemas reads) of the stored
 //!                                         scene document `scene:<id>` (#243, scene_document.rs); its TS and PHP types are
 //!                                         server/schema/generate.ts's (`npm run generate`)
+//!   shared/content/schema/story.schema.json  JSON Schema (draft-07) of a chapter's story (story.rs `StoryChapter`)
+//!   shared/content/src/story.ts           the same as TypeScript types
 //!
 //! `cargo run -p deck-space --features schema --bin deck-schema` writes them; `-- --check` only compares (exit 1 when a
 //! file is stale – the deck:ci step). The protocol stays schema-first (deck/protocol/generate.ts); the kinds are Rust-first.
@@ -46,8 +48,11 @@ fn main() {
         "$defs": Value::Object(defs.clone()),
     });
     files.push(("deck/catalog/schema.json", format!("{}\n", serde_json::to_string_pretty(&schema).unwrap())));
-    files.push(("shared/live/src/catalog.ts", typescript(&defs)));
+    files.push(("shared/live/src/catalog.ts", typescript(&defs, HEADER, CATALOG_ABOUT)));
     files.push(("server/schema/content/scene.schema.json", format!("{}\n", serde_json::to_string_pretty(&scene_schema()).unwrap())));
+    files.push(("shared/content/schema/story.schema.json", format!("{}\n", serde_json::to_string_pretty(&story_schema()).unwrap())));
+    let story_header = HEADER.replace("from deck/catalog (the kind catalog)", STORY_FROM);
+    files.push(("shared/content/src/story.ts", typescript(&story_definitions(), &story_header, STORY_ABOUT)));
 
     let mut stale = Vec::new();
     for (path, text) in &files {
@@ -96,6 +101,28 @@ fn scene_schema() -> Value {
     schema
 }
 
+const CATALOG_ABOUT: &str = "The kind catalog (`Catalog`, `Descriptor`, …) and the rig bundle documents (`Bundle`, `Instrument`, `Preset`, …).";
+const STORY_FROM: &str = "from deck-space's StoryChapter (story.rs)";
+const STORY_ABOUT: &str = "A chapter's story (`StoryChapter`): story scenes, representations, the canon mark, picks and their look. The checks are the core's (`/validate`, kind `chapters`).";
+
+/// a chapter's story, draft-07 with the `$id` of the content schemas (story.rs)
+fn story_schema() -> Value {
+    let g = schemars::generate::SchemaSettings::draft07().into_generator();
+    let mut schema = g.into_root_schema_for::<deck_space::story::StoryChapter>().to_value();
+    let o = schema.as_object_mut().expect("an object schema");
+    o.insert("$id".into(), Value::String("https://scutoons.com/schema/story.schema.json".into()));
+    o.insert("title".into(), Value::String("StoryChapter".into()));
+    o.insert("$comment".into(), Value::String(HEADER.replace("from deck/catalog (the kind catalog)", STORY_FROM)));
+    schema
+}
+
+/// the `$defs` of `StoryChapter`, draft 2020-12, for its TypeScript
+fn story_definitions() -> Map<String, Value> {
+    let mut g = schemars::generate::SchemaSettings::draft2020_12().into_generator();
+    g.subschema_for::<deck_space::story::StoryChapter>();
+    g.take_definitions(true)
+}
+
 /// an f32 default widened to f64 (`0.035` → 0.03500000014901161) back to the number the Rust source writes
 fn f32_as_written(v: &mut Value) {
     match v {
@@ -114,8 +141,8 @@ fn f32_as_written(v: &mut Value) {
 
 // ---- TypeScript from the JSON Schema: the subset schemars writes for these types; anything else panics (like protocol/generate.ts)
 
-fn typescript(defs: &Map<String, Value>) -> String {
-    let mut out = format!("// {HEADER}\n// The kind catalog (`Catalog`, `Descriptor`, …) and the rig bundle documents (`Bundle`, `Instrument`, `Preset`, …).\n\n");
+fn typescript(defs: &Map<String, Value>, header: &str, about: &str) -> String {
+    let mut out = format!("// {header}\n// {about}\n\n");
     for (name, schema) in defs {
         let doc = schema.get("description").and_then(Value::as_str);
         if let Some(d) = doc {

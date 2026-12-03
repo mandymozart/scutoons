@@ -19,6 +19,8 @@
 //! - **Phones:** the camera and each shot may be offered to a phone in a live session (LIVE-CAMERAS.md §4): who may take it
 //!   (the one condition control's filter) and how long without a pose before it returns. Unset: no phone takes it.
 use crate::rig::address::{word, Aim};
+use deck_core::curve::tools::{reduce, Selection};
+use deck_core::curve::{Curve, Handle, Mode, TimeBase};
 use deck_core::units::{self, Refs, Unit};
 use crate::scene_document::Label;
 use serde::{Deserialize, Serialize};
@@ -531,21 +533,80 @@ impl Ease {
         }
     }
 
-    /// 0..1 → 0..1, 0 and 1 kept exactly
+    /// 0..1 → 0..1, 0 and 1 kept exactly: the ease's way on the core's curve
     pub fn at(self, u: f32) -> f32 {
-        let u = u.clamp(0.0, 1.0);
-        match self {
-            Ease::Linear => u,
-            Ease::In => u * u * u,
-            Ease::Out => 1.0 - (1.0 - u).powi(3),
-            Ease::InOut => u * u * u * (u * (u * 6.0 - 15.0) + 10.0),
-            Ease::Whip => {
-                let k = 9.0;
-                let s = |x: f32| 1.0 / (1.0 + (-k * (x - 0.5)).exp());
-                ((s(u) - s(0.0)) / (s(1.0) - s(0.0))).clamp(0.0, 1.0)
+        unit(self).value_at(f64::from(u.clamp(0.0, 1.0))).unwrap_or(0.0) as f32
+    }
+
+    /// The ease as the way of `curve` from `a` to `b` (time, value): `a` takes the way's mode and out handle, `b` its in
+    /// handle, keys between them where the ease needs them (Whip). What `a` and `b` have of the ways beside stays.
+    pub fn way(self, curve: &mut Curve, a: (f64, f64), b: (f64, f64)) {
+        let ((t0, v0), (dt, dv)) = (a, (b.0 - a.0, b.1 - a.1));
+        let keys = unit(self).keys();
+        let last = keys.len() - 1;
+        for (i, k) in keys.iter().enumerate() {
+            let Some(id) = curve.insert(t0 + k.time * dt, v0 + k.value * dv) else { return };
+            let scaled = |h: Handle| Handle::new(h.time * dt, h.value * dv);
+            let had = *curve.key(id).expect("just set");
+            let (inn, out) = match i {
+                0 => (had.in_handle, scaled(k.out_handle)),
+                _ if i == last => (scaled(k.in_handle), had.out_handle),
+                _ => (scaled(k.in_handle), scaled(k.out_handle)),
+            };
+            curve.set_handles(id, inn, out);
+            if i != last {
+                curve.set_mode(id, k.mode);
             }
         }
     }
+}
+
+/// each ease's way from (0, 0) to (1, 1), built once
+fn unit(e: Ease) -> &'static Curve {
+    static UNIT: std::sync::OnceLock<[Curve; 5]> = std::sync::OnceLock::new();
+    let all = UNIT.get_or_init(|| Ease::ALL.map(unit_way));
+    &all[Ease::ALL.iter().position(|x| *x == e).unwrap_or(0)]
+}
+
+fn unit_way(e: Ease) -> Curve {
+    const THIRD: f64 = 1.0 / 3.0;
+    let mut c = Curve::new(TimeBase::Seconds);
+    let mut key = |t: f64, v: f64, mode: Mode, inn: Handle, out: Handle| {
+        if let Some(id) = c.insert(t, v) {
+            c.set_mode(id, mode);
+            c.set_handles(id, inn, out);
+        }
+    };
+    match e {
+        Ease::Linear => key(0.0, 0.0, Mode::Linear, Handle::FLAT, Handle::FLAT),
+        Ease::InOut => key(0.0, 0.0, Mode::Ease, Handle::FLAT, Handle::FLAT),
+        // u³ and 1 − (1 − u)³ are Bezier ways with their handles a third long
+        Ease::In => {
+            key(0.0, 0.0, Mode::Bezier, Handle::FLAT, Handle::new(THIRD, 0.0));
+            key(1.0, 1.0, Mode::Bezier, Handle::new(-THIRD, -1.0), Handle::FLAT);
+        }
+        Ease::Out => {
+            key(0.0, 0.0, Mode::Bezier, Handle::FLAT, Handle::new(THIRD, 1.0));
+            key(1.0, 1.0, Mode::Bezier, Handle::new(-THIRD, 0.0), Handle::FLAT);
+        }
+        // a steep logistic, keyed at nine points with its slopes (within 0.05 % of it)
+        Ease::Whip => {
+            let s = |x: f64| 1.0 / (1.0 + (-9.0 * (x - 0.5)).exp());
+            let span = s(1.0) - s(0.0);
+            let n = 8;
+            let h = 1.0 / n as f64;
+            for i in 0..=n {
+                let x = i as f64 * h;
+                let v = if i == 0 { 0.0 } else if i == n { 1.0 } else { (s(x) - s(0.0)) / span };
+                let slope = 9.0 * s(x) * (1.0 - s(x)) / span * h * THIRD;
+                key(x, v, Mode::Bezier, Handle::new(-h * THIRD, -slope), Handle::new(h * THIRD, slope));
+            }
+        }
+    }
+    if c.keys().len() == 1 {
+        c.insert(1.0, 1.0);
+    }
+    c
 }
 
 /// What a move does once it arrived: stays, runs again from its start, or runs back and forth – until another move, a
@@ -661,10 +722,183 @@ pub struct Take {
 /// the most keys a take keeps
 pub const TAKE_MAX_KEYS: usize = 2000;
 
+/// how far a take's eye may stray from the way between two keys (m) before a key stays, as recorded
+pub const TAKE_EYE_TOL: f32 = 0.01;
+/// how far its look may turn from it (rad, ~0.5°)
+pub const TAKE_LOOK_TOL: f32 = 0.0087;
+
+/// Which poses stay (their indices, in order) when each channel – its values at `times` and how far it may stray, times
+/// `scale` – is reduced on its own by the core curve's Reduce, straight between the poses: a pose stays when one channel
+/// keeps it, the first and the last always.
+pub fn reduce_poses(times: &[f64], channels: &[(Vec<f64>, f64)], scale: f64) -> Vec<usize> {
+    let mut keep = vec![false; times.len()];
+    for (values, tol) in channels {
+        let mut curve = Curve::new(TimeBase::Seconds);
+        // the pose each key id stands for (a later pose on the same time takes the key)
+        let mut pose: Vec<usize> = Vec::with_capacity(times.len());
+        for (i, (&t, &v)) in times.iter().zip(values).enumerate() {
+            let Some(id) = curve.insert(t, v) else { continue };
+            curve.set_mode(id, Mode::Linear);
+            match pose.get_mut(id as usize) {
+                Some(p) => *p = i,
+                None => pose.push(i),
+            }
+        }
+        let Ok(reduced) = reduce(&curve, Selection::All, tol * scale) else { continue };
+        for k in reduced.keys() {
+            keep[pose[k.id as usize]] = true;
+        }
+    }
+    (0..times.len()).filter(|&i| keep[i]).collect()
+}
+
+/// an angle in degrees as the shorter turn, −180–180
+fn wrap_deg(d: f32) -> f32 {
+    (d + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// The slope a smooth curve through the points `p` at `times` has at point `i` (Catmull-Rom over time): its neighbours'
+/// difference over their time apart, at an end the way's own. A handle reaches a third of its way at that slope – the
+/// trolley track's (its points one apart) and a take's.
+pub fn smooth_slope<T: Copy + Default + std::ops::Sub<Output = T> + std::ops::Div<f32, Output = T>>(p: &[T], times: &[f64], i: usize) -> T {
+    let n = p.len();
+    let (a, b) = (i.saturating_sub(1), (i + 1).min(n - 1));
+    let span = (times[b] - times[a]) as f32;
+    if span > 0.0 {
+        (p[b] - p[a]) / span
+    } else {
+        T::default()
+    }
+}
+
+/// A take as it plays, on the core's curve over its keys' times: the eye's three axes on a smooth curve through the keys'
+/// eyes (Bezier ways, `smooth_slope`), the look's yaw (each turn the shorter way, `turns`) and pitch straight.
+#[derive(Debug, Clone)]
+pub struct TakeCurves {
+    eye: [Curve; 3],
+    yaw: Curve,
+    pitch: Curve,
+    total: f64,
+}
+
+impl TakeCurves {
+    /// None: fewer than two keys, or no time passes
+    pub fn of(take: &Take) -> Option<TakeCurves> {
+        let k = &take.keys;
+        let total = f64::from(k.last()?.time.value());
+        if k.len() < 2 || total <= 0.0 {
+            return None;
+        }
+        let times: Vec<f64> = k.iter().map(|x| f64::from(x.time.value())).collect();
+        let turns = take.turns();
+        let curve = || Curve::new(TimeBase::Seconds);
+        let mut c = TakeCurves { eye: [curve(), curve(), curve()], yaw: curve(), pitch: curve(), total };
+        for (a, eye) in c.eye.iter_mut().enumerate() {
+            let p: Vec<f32> = k.iter().map(|x| x.at[a]).collect();
+            for i in 0..k.len() {
+                let slope = f64::from(smooth_slope(&p, &times, i));
+                let back = i.checked_sub(1).map_or(0.0, |j| (times[i] - times[j]) / 3.0);
+                let ahead = times.get(i + 1).map_or(0.0, |t| (t - times[i]) / 3.0);
+                if let Some(id) = eye.insert(times[i], f64::from(p[i])) {
+                    eye.set_handles(id, Handle::new(-back, -slope * back), Handle::new(ahead, slope * ahead));
+                }
+            }
+        }
+        for (i, x) in k.iter().enumerate() {
+            for (curve, v) in [(&mut c.yaw, turns[i]), (&mut c.pitch, x.pitch)] {
+                if let Some(id) = curve.insert(times[i], f64::from(v.to_radians())) {
+                    curve.set_mode(id, Mode::Linear);
+                }
+            }
+        }
+        Some(c)
+    }
+
+    /// Where the take is at `lin` (0..1 of its time): the eye, the look's yaw and pitch (rad).
+    pub fn at(&self, lin: f32) -> ([f32; 3], f32, f32) {
+        let t = f64::from(lin.clamp(0.0, 1.0)) * self.total;
+        let read = |c: &Curve| c.value_at(t).unwrap_or(0.0) as f32;
+        ([read(&self.eye[0]), read(&self.eye[1]), read(&self.eye[2])], read(&self.yaw), read(&self.pitch))
+    }
+}
+
 impl Take {
     /// how long it plays: its last key's time
     pub fn length(&self) -> Option<Length> {
         self.keys.last().map(|k| k.time)
+    }
+
+    /// The take with fewer keys (the DOP panel's Reduce): as it plays, the eye strays at most `tolerance` metres from the
+    /// take as it was, the look as far as a recording lets it for that; the keys kept are unchanged, the first and the last
+    /// stay. The core's Reduce measures straight ways and the take plays smooth ones, so the reduced take is played against
+    /// the old one and the tolerance halved until it keeps to it.
+    pub fn reduced(&self, tolerance: f32) -> Result<Take, String> {
+        if !tolerance.is_finite() || tolerance < 0.0 {
+            return Err("a tolerance is a number, not below zero".to_string());
+        }
+        let Some(was) = TakeCurves::of(self) else { return Ok(self.clone()) };
+        let k = &self.keys;
+        let times: Vec<f64> = k.iter().map(|x| f64::from(x.time.value())).collect();
+        let axis = |a: usize| k.iter().map(|x| f64::from(x.at[a])).collect::<Vec<_>>();
+        let yaw = self.turns().into_iter().map(f64::from).collect();
+        let pitch = k.iter().map(|x| f64::from(x.pitch)).collect();
+        let look_rad = TAKE_LOOK_TOL / TAKE_EYE_TOL * tolerance;
+        let (eye, look) = (f64::from(tolerance) / 3f64.sqrt(), f64::from(look_rad.to_degrees()));
+        let channels = [(axis(0), eye), (axis(1), eye), (axis(2), eye), (yaw, look), (pitch, look)];
+        // where to compare: every key and three points on each way
+        let total = times[times.len() - 1] as f32;
+        let probes: Vec<f32> = times.windows(2).flat_map(|w| (0..4).map(move |q| (w[0] + (w[1] - w[0]) * f64::from(q) / 4.0) as f32 / total)).chain([1.0]).collect();
+        let mut keep = vec![false; k.len()];
+        for i in reduce_poses(&times, &channels, 1.0) {
+            keep[i] = true;
+        }
+        loop {
+            let fewer = Take { keys: (0..k.len()).filter(|&i| keep[i]).map(|i| k[i]).collect() };
+            let Some(now) = TakeCurves::of(&fewer) else { return Ok(self.clone()) };
+            // how far past its tolerance it strays (above 1: too far)
+            let strays = |lin: f32| {
+                let ((e0, y0, p0), (e1, y1, p1)) = (was.at(lin), now.at(lin));
+                let d = (0..3).map(|a| (e0[a] - e1[a]).powi(2)).sum::<f32>().sqrt();
+                let look = (y0 - y1).abs().max((p0 - p1).abs());
+                (d - 1e-5).max(0.0) / tolerance.max(1e-6) + (look - 1e-5).max(0.0) / look_rad.max(1e-6)
+            };
+            // in each way between two kept keys that strays, the left-out key nearest its worst moment comes back
+            let mut worst: Vec<(f32, f64)> = vec![(1.0, 0.0); fewer.keys.len()];
+            for &lin in &probes {
+                let t = f64::from(lin) * f64::from(total);
+                let way = fewer.keys.partition_point(|x| f64::from(x.time.value()) <= t).saturating_sub(1);
+                let e = strays(lin);
+                if e > worst[way].0 {
+                    worst[way] = (e, t);
+                }
+            }
+            let mut added = false;
+            for (_, t) in worst.into_iter().filter(|w| w.0 > 1.0) {
+                let at = times.partition_point(|&x| x < t);
+                let left = at.checked_sub(1).filter(|&i| !keep[i]);
+                let right = Some(at).filter(|&i| i < k.len() && !keep[i]);
+                let nearest = match (left, right) {
+                    (Some(a), Some(b)) => Some(if t - times[a] <= times[b] - t { a } else { b }),
+                    (a, b) => a.or(b),
+                };
+                if let Some(i) = nearest {
+                    keep[i] = true;
+                    added = true;
+                }
+            }
+            if !added {
+                return Ok(fewer);
+            }
+        }
+    }
+
+    /// the keys' yaws (degrees) as it plays them: from key to key the shorter way, so a turn never jumps by a round
+    pub fn turns(&self) -> Vec<f32> {
+        let mut out: Vec<f32> = Vec::with_capacity(self.keys.len());
+        for (i, x) in self.keys.iter().enumerate() {
+            out.push(i.checked_sub(1).map_or(x.yaw, |j| out[j] + wrap_deg(x.yaw - self.keys[j].yaw)));
+        }
+        out
     }
 
     fn problems(&self, who: &str, out: &mut Vec<String>) {

@@ -182,3 +182,8 @@ Storyboards: 7 versions (chapter 3: 3, chapter 4: 2, chapter 5: 2) to legacy. Ne
 8. **Screen word: origin or canon.** Still open in PLAN.md; the stored word here is `origin`. Recommended: `origin` in storage whatever the screen says.
 
 Left out: the curve's own key shape (#1073), what each look draws (#1120), the experience items (#1124), a slice showing another representation (#1111), the sequence core (C2).
+
+## 8. The owner's answers (2026-12-03)
+- **8, origin or canon:** *"Canon"*. The screen says Canon, and the stored field is `canon` too (one word, as PLAN.md and the drawings name it); `origin` in sections 2.3 and 6 reads `canon` from now on.
+- **4, mirroring:** asked *"IS THE MIRRORING needed?"* – No. The mirror only saved the editor one read and is a second copy that can drift (RULES A6). "Based on" is stored once: in the scene row for scenes, in the chapter's list for pieces and webtoon scenes; the list shows a scene's base by reading its row.
+- **1 to 3, 5 to 7:** *"models not mentionedquestions i agree with recommendation"*: as recommended. Webtoon scenes keep their groups' addresses, story scenes get new ids (`story-25`); one story scene per script scene; picks stored on the story scene, published with the chapter; "based on" across story scenes allowed, by address; the migrated follow setting is **ask** for every kind; the blocking's first extra location is the scene's, the others go into the story scene's notes.

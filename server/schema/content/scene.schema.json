@@ -122,6 +122,65 @@
       },
       "type": "object"
     },
+    "BasedOn": {
+      "additionalProperties": false,
+      "description": "\"Based on\": the base scene, the base's version last taken or reviewed, and what follows it per kind.",
+      "properties": {
+        "follow": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Follow"
+            }
+          ],
+          "description": "every kind on ask when not given"
+        },
+        "on": {
+          "description": "the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other",
+          "type": "string"
+        },
+        "seen": {
+          "description": "the base's version this scene last took or reviewed",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
+    "Curve": {
+      "additionalProperties": false,
+      "description": "A value over time (see the module's text).",
+      "properties": {
+        "key": {
+          "items": {
+            "$ref": "#/definitions/Key"
+          },
+          "type": "array"
+        },
+        "next": {
+          "default": 0,
+          "description": "the id the next new key takes",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "time": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TimeBase"
+            }
+          ],
+          "default": "seconds"
+        }
+      },
+      "type": "object"
+    },
     "Ease": {
       "oneOf": [
         {
@@ -201,6 +260,62 @@
       ],
       "description": "One filler or several (a spawn zone's members)."
     },
+    "Follow": {
+      "additionalProperties": false,
+      "description": "What follows the base, per kind.",
+      "properties": {
+        "cameras": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        },
+        "keys": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        },
+        "pieces": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        },
+        "script": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        },
+        "timing": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        }
+      },
+      "type": "object"
+    },
+    "FollowMode": {
+      "description": "What a change of the base does here: take applies it, ask holds it back for the review, never holds it back.",
+      "enum": [
+        "take",
+        "ask",
+        "never"
+      ],
+      "type": "string"
+    },
     "Form": {
       "description": "how a member stands on the stage (a holder may choose it: `form = \"card\"` / `\"look\"`)",
       "oneOf": [
@@ -215,6 +330,16 @@
           "type": "string"
         }
       ]
+    },
+    "Handle": {
+      "description": "A handle as an offset from its key: `[time, value]`.",
+      "items": {
+        "format": "double",
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
     },
     "Holder": {
       "additionalProperties": false,
@@ -388,6 +513,55 @@
         }
       ],
       "description": "A holder's value: a parameter's number, or a track's preset choice."
+    },
+    "Key": {
+      "additionalProperties": false,
+      "description": "A key: its id, when, its value, the way to the next key and its two handles.",
+      "properties": {
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "in": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Handle"
+            }
+          ],
+          "description": "points back in time (its time ≤ 0)"
+        },
+        "mode": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Mode"
+            }
+          ],
+          "default": "bezier"
+        },
+        "out": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Handle"
+            }
+          ],
+          "description": "points forward in time (its time ≥ 0)"
+        },
+        "time": {
+          "format": "double",
+          "type": "number"
+        },
+        "value": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "value"
+      ],
+      "type": "object"
     },
     "Layer": {
       "additionalProperties": false,
@@ -632,6 +806,16 @@
       ],
       "description": "The scene's location: a reference, or a placeholder."
     },
+    "Mode": {
+      "description": "how the curve goes from a key to the next one",
+      "enum": [
+        "step",
+        "linear",
+        "bezier",
+        "ease"
+      ],
+      "type": "string"
+    },
     "MoveDef": {
       "additionalProperties": false,
       "description": "A named move of the scene: `scene:<id> > move:<id>` plays it.",
@@ -840,6 +1024,30 @@
       "required": [
         "id",
         "kind"
+      ],
+      "type": "object"
+    },
+    "Overwrite": {
+      "additionalProperties": false,
+      "description": "One value of the base changed here.",
+      "properties": {
+        "at": {
+          "description": "where, from the document's top: field names, and an entity's id in a list of entities\n(`[\"holder\", \"pope\", \"spot\"]`, `[\"node\", \"space\", \"hue\"]`, `[\"camera\", \"shot\", \"wide\", \"yaw\"]`)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "seen": {
+          "description": "the base's value when it was overwritten; none = the base had none there"
+        },
+        "value": {
+          "description": "the value it has in this scene"
+        }
+      },
+      "required": [
+        "at",
+        "value"
       ],
       "type": "object"
     },
@@ -1266,6 +1474,23 @@
       ],
       "type": "object"
     },
+    "TimeBase": {
+      "description": "what the keys' times count",
+      "oneOf": [
+        {
+          "enum": [
+            "seconds",
+            "bars"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "beats",
+          "description": "on the tempo clock",
+          "type": "string"
+        }
+      ]
+    },
     "Track": {
       "additionalProperties": false,
       "description": "The trolley track: its first point is the start, its last the end.",
@@ -1354,6 +1579,17 @@
   },
   "description": "One `scene:<id>` document as the API stores it.",
   "properties": {
+    "based": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/BasedOn"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "the scene it is based on: what this row does not store is read from there (scene_based.rs)"
+    },
     "camera": {
       "anyOf": [
         {
@@ -1364,6 +1600,13 @@
         }
       ],
       "description": "its primary camera: shots, track, moves (scene_camera.rs)"
+    },
+    "curve": {
+      "additionalProperties": {
+        "$ref": "#/definitions/Curve"
+      },
+      "description": "the keyed fields: a field's address (`holder.pope.spot`, `camera.shot.wide.distance`) → its curve (scene_keys.rs)",
+      "type": "object"
     },
     "format": {
       "const": 2,
@@ -1424,6 +1667,13 @@
         "object",
         "null"
       ]
+    },
+    "overwrite": {
+      "description": "the base's values changed here, each with the base's value it saw",
+      "items": {
+        "$ref": "#/definitions/Overwrite"
+      },
+      "type": "array"
     },
     "stage": {
       "allOf": [

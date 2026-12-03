@@ -21,6 +21,7 @@
  *   danger go warn stop   states (destroy, ok, warning, error) – go is ok and the mixer's meters, never "on"
  *   scrim           behind a modal: the stage dimmed · over-dark / over-light: marks drawn on artwork (any theme)
  *   checker         the second square of a transparency checker (the first is the ground)
+ *   reader-paper    content, not UI: the reader's page a slice lies on, the same in any theme (the slice canvas)
  *
  * Signals (--signal-*), outlet types (--outlet-*) and a group's colours (--group-1 … 6) come straight from editor.css;
  * the components' states (--kit-<component>-<state>-<part>) from kit.css, which names these.
@@ -55,6 +56,7 @@
 	--tool-over-dark: rgb(0 0 0 / 0.6);
 	--tool-over-light: rgb(255 255 255 / 0.8);
 	--tool-checker: var(--editor-hover);
+	--tool-reader-paper: var(--reader-paper);
 }
 /* no halo by day */
 [data-theme='day'] {

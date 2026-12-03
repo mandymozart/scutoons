@@ -251,6 +251,17 @@ impl SceneEdit {
         Ok(at)
     }
 
+    /// A take's Reduce: move `i`'s take to fewer keys, the eye within `tolerance` metres of it as it was (scene_camera.rs
+    /// `Take::reduced`); its length and its ends stay.
+    pub fn reduce_take(&mut self, i: usize, tolerance: f32) -> Result<(), String> {
+        self.camera_change(|c| {
+            let m = c.moves.get_mut(i).ok_or("no such move")?;
+            let take = m.spec.take.as_mut().filter(|_| m.spec.kind == MoveKind::Take).ok_or("this move is no take")?;
+            *take = take.reduced(tolerance)?;
+            Ok(())
+        })
+    }
+
     pub fn set_move(&mut self, i: usize, m: MoveDef) -> Result<(), String> {
         self.camera_change(|c| {
             *c.moves.get_mut(i).ok_or("no such move")? = m;
@@ -372,6 +383,31 @@ mod tests {
         assert_eq!(e.camera().phones, None);
         let played = e.resolved(&core_rigs, &no_sets).unwrap().scene;
         assert_eq!(played.camera, e.doc.camera, "the stage plays it");
+    }
+
+    /// the DOP panel's Reduce on a recorded take: a walk with a corner keeps its ends and the corner, and stays a take
+    #[test]
+    fn a_take_is_reduced_to_a_few_keys() {
+        let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
+        doc.recast(&["character:catpope".into()]);
+        let (mut e, _) = SceneEdit::open(doc, None, &core_rigs, &no_sets).unwrap();
+        // 2 m right over 2 s, then 1 m back over 1 s, turning 20 degrees on the way back, a key every 50 ms
+        let keys = (0..=60)
+            .map(|i| {
+                let t = i as f32 / 20.0;
+                let (x, yaw) = if t <= 2.0 { (t, 0.0) } else { (2.0 - (t - 2.0), (t - 2.0) * 20.0) };
+                TakeKey { at: [x, 1.6, 4.0], yaw, pitch: 0.0, time: Length::Seconds(t) }
+            })
+            .collect();
+        let i = e.add_take(Take { keys }, view(0.0)).unwrap();
+        e.reduce_take(i, 0.01).unwrap();
+        let take = e.camera().moves[i].spec.take.clone().unwrap();
+        let times: Vec<f32> = take.keys.iter().map(|k| k.time.value()).collect();
+        assert!(times.len() < 61 / 3 && times.contains(&2.0), "the corner stays, the straight ways go: {times:?}");
+        assert_eq!((times[0], times[times.len() - 1]), (0.0, 3.0));
+        assert_eq!(e.camera().moves[i].spec.length, Length::Seconds(3.0));
+        assert!(e.reduce_take(i, -1.0).is_err());
+        assert!(e.reduce_take(9, 0.01).unwrap_err().contains("no such move"));
     }
 
     /// a phone's release time in the access row; a take kept as a move ending on its own shot, refused when malformed

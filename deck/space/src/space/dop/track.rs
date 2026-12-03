@@ -1,7 +1,9 @@
 //! The trolley track as a path: Bézier segments between its points, walked by arc length so a move along it keeps an even
-//! speed – or, when its points have arrival times, reaches each point on its time with the way's ease (`knots`, `warp`).
-//! Built once when the scene's camera arrives; `at`, `tangent` and `warp` allocate nothing.
-use crate::scene_camera::{Ease, Length, Track};
+//! speed – or, when its points have arrival times, reaches each point on its time with the way's ease (`timing`, a curve of
+//! the share of the track's length over the share of the move's time). Every way is read on the core's curve (`cubic`).
+//! Built once when the scene's camera arrives; `at` and `tangent` allocate nothing.
+use crate::scene_camera::{smooth_slope, Ease, Length, Track};
+use deck_core::curve::{way_at, Curve, Handle, Key, Mode, TimeBase};
 use glam::Vec3;
 
 /// samples per segment for the arc length
@@ -17,52 +19,44 @@ pub struct Path {
     eases: Vec<Option<Ease>>,
 }
 
-/// A point as a timed fly-through passes it: the share of the move's time (`lin`) and of the track's length (`s`) at it,
-/// and the ease of the way there.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Knot {
-    pub lin: f32,
-    pub s: f32,
-    pub ease: Ease,
-}
-
-/// Where along the track (0..1 of its length) a timed fly-through is at `lin` (0..1 of its time): the knots' way it is on,
-/// eased.
-pub fn warp(knots: &[Knot], lin: f32) -> f32 {
-    let lin = lin.clamp(0.0, 1.0);
-    let j = knots.partition_point(|k| k.lin < lin).clamp(1, knots.len().max(2) - 1);
-    let (Some(a), Some(b)) = (knots.get(j - 1), knots.get(j)) else { return lin };
-    let u = if b.lin > a.lin { (lin - a.lin) / (b.lin - a.lin) } else { 1.0 };
-    a.s + (b.s - a.s) * b.ease.at(u)
-}
-
 fn v(a: [f32; 3]) -> Vec3 {
     Vec3::from_array(a)
 }
 
-/// each segment's four control points: a point's handle, else a smooth curve through its neighbours (Catmull-Rom)
+/// each segment's four control points: a point's handle, else a smooth curve through its neighbours (scene_camera.rs
+/// `smooth_slope`, the points one apart)
 pub fn controls(track: &Track) -> Vec<[Vec3; 4]> {
     let p = &track.points;
-    let n = p.len();
-    let handle = |i: usize| -> Vec3 {
-        if let Some(h) = p[i].handle {
-            return v(h);
-        }
-        let (prev, next) = (v(p[i.saturating_sub(1)].at), v(p[(i + 1).min(n - 1)].at));
-        let span = if i == 0 || i == n - 1 { 3.0 } else { 6.0 };
-        (next - prev) / span
-    };
-    (0..n.saturating_sub(1)).map(|i| [v(p[i].at), v(p[i].at) + handle(i), v(p[i + 1].at) - handle(i + 1), v(p[i + 1].at)]).collect()
+    let at: Vec<Vec3> = p.iter().map(|x| v(x.at)).collect();
+    let apart: Vec<f64> = (0..p.len()).map(|i| i as f64).collect();
+    let handle = |i: usize| p[i].handle.map_or_else(|| smooth_slope(&at, &apart, i) / 3.0, v);
+    (0..p.len().saturating_sub(1)).map(|i| [at[i], at[i] + handle(i), at[i + 1] - handle(i + 1), at[i + 1]]).collect()
 }
 
+/// The cubic through four control values at `u` (0..1, evenly): the core curve's Bezier way with its handles a third long.
+pub fn cubic(c: [f32; 4], u: f32) -> f32 {
+    const THIRD: f64 = 1.0 / 3.0;
+    let (a, b) = (f64::from(c[0]), f64::from(c[3]));
+    let from = Key { id: 0, time: 0.0, value: a, mode: Mode::Bezier, in_handle: Handle::FLAT, out_handle: Handle::new(THIRD, f64::from(c[1]) - a) };
+    let to = Key { id: 1, time: 1.0, value: b, mode: Mode::Bezier, in_handle: Handle::new(-THIRD, f64::from(c[2]) - b), out_handle: Handle::FLAT };
+    match u {
+        u if u <= 0.0 => c[0],
+        u if u >= 1.0 => c[3],
+        u => way_at(&from, &to, f64::from(u)) as f32,
+    }
+}
+
+/// a segment's point at `t` (0..1), each axis on the core's curve
 pub fn bezier(c: &[Vec3; 4], t: f32) -> Vec3 {
-    let s = 1.0 - t;
-    c[0] * (s * s * s) + c[1] * (3.0 * s * s * t) + c[2] * (3.0 * s * t * t) + c[3] * (t * t * t)
+    let axis = |f: fn(&Vec3) -> f32| cubic([f(&c[0]), f(&c[1]), f(&c[2]), f(&c[3])], t);
+    Vec3::new(axis(|p| p.x), axis(|p| p.y), axis(|p| p.z))
 }
 
+/// the way a segment runs at `t`: the difference of two of its points close by
 fn bezier_d(c: &[Vec3; 4], t: f32) -> Vec3 {
-    let s = 1.0 - t;
-    (c[1] - c[0]) * (3.0 * s * s) + (c[2] - c[1]) * (6.0 * s * t) + (c[3] - c[2]) * (3.0 * t * t)
+    const H: f32 = 1e-3;
+    let (a, b) = ((t - H).max(0.0), (t + H).min(1.0));
+    (bezier(c, b) - bezier(c, a)) / (b - a)
 }
 
 impl Path {
@@ -110,9 +104,11 @@ impl Path {
         self.walked[(i * SAMPLES).min(self.walked.len() - 1)] / len
     }
 
-    /// The timed fly-through's knots for a move of `length` on a clock of `per_bar` and `bpm`: every point at its time, a
-    /// point without one by the track's length between its timed neighbours. None: no point has a time, or no time passes.
-    pub fn knots(&self, length: Length, per_bar: u32, bpm: f64) -> Option<Vec<Knot>> {
+    /// The timed fly-through for a move of `length` on a clock of `per_bar` and `bpm`: where along the track (0..1 of its
+    /// length) it is at each share of its time (0..1) – every point at its time, a point without one by the track's length
+    /// between its timed neighbours, each way with the ease of the point it arrives at. None: no point has a time, or no
+    /// time passes.
+    pub fn timing(&self, length: Length, per_bar: u32, bpm: f64) -> Option<Curve> {
         if !self.timed() {
             return None;
         }
@@ -137,7 +133,12 @@ impl Path {
         if total <= 0.0 {
             return None;
         }
-        Some((0..n).map(|i| Knot { lin: t[i].unwrap_or(0.0) / total, s: s[i], ease: self.eases[i].unwrap_or(Ease::Linear) }).collect())
+        let at = |i: usize| (f64::from(t[i].unwrap_or(0.0) / total), f64::from(s[i]));
+        let mut curve = Curve::new(TimeBase::Seconds);
+        for i in 1..n {
+            self.eases[i].unwrap_or(Ease::Linear).way(&mut curve, at(i - 1), at(i));
+        }
+        Some(curve)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -186,21 +187,50 @@ mod tests {
     #[test]
     fn timed_points_are_reached_on_their_time_and_untimed_ones_by_length() {
         let mut t = track(&[[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0], [6.0, 0.0, 0.0]]);
-        assert!(Path::of(&t).unwrap().knots(Length::Bars(4.0), 4, 120.0).is_none(), "no times: an even walk");
+        assert!(Path::of(&t).unwrap().timing(Length::Bars(4.0), 4, 120.0).is_none(), "no times: an even walk");
         t.points[1].time = Some(Length::Bars(3.0));
         t.points[3].ease = Some(Ease::InOut);
         let p = Path::of(&t).unwrap();
-        let k = p.knots(Length::Bars(4.0), 4, 120.0).unwrap();
+        let c = p.timing(Length::Bars(4.0), 4, 120.0).unwrap();
+        let warp = |lin: f64| c.value_at(lin).unwrap() as f32;
         // the end has no time: the move's 4 bars; point 3 between point 2 (bar 3) and the end by length: 1 of 5 m
-        let lins: Vec<f32> = k.iter().map(|k| k.lin).collect();
+        let lins: Vec<f64> = c.keys().iter().map(|k| k.time).collect();
+        let s: Vec<f32> = c.keys().iter().map(|k| k.value as f32).collect();
         assert!((lins[1] - 0.75).abs() < 1e-4 && (lins[2] - 0.8).abs() < 1e-3 && lins[3] == 1.0, "{lins:?}");
         for (i, x) in [0.0, 1.0, 2.0, 6.0].iter().enumerate() {
-            assert!((p.at(warp(&k, k[i].lin)).x - x).abs() < 0.02, "point {i} on its time");
+            assert!((p.at(warp(lins[i])).x - x).abs() < 0.02, "point {i} on its time");
         }
-        assert!((warp(&k, 0.375) - k[1].s * 0.5).abs() < 1e-4, "an even speed on the way to point 2 (no ease)");
-        let mid = (k[2].lin + 1.0) * 0.5;
-        assert!((warp(&k, mid) - (k[2].s + 1.0) * 0.5).abs() < 1e-3, "in-out: halfway in time is halfway there");
-        assert!(warp(&k, k[2].lin + 0.01) - k[2].s < (1.0 - k[2].s) * 0.01, "in-out: slow out of point 3");
+        assert!((warp(0.375) - s[1] * 0.5).abs() < 1e-4, "an even speed on the way to point 2 (no ease)");
+        let mid = (lins[2] + 1.0) * 0.5;
+        assert!((warp(mid) - (s[2] + 1.0) * 0.5).abs() < 1e-3, "in-out: halfway in time is halfway there");
+        assert!(warp(lins[2] + 0.01) - s[2] < (1.0 - s[2]) * 0.01, "in-out: slow out of point 3");
+    }
+
+    #[test]
+    fn a_segment_is_the_cubic_through_its_controls() {
+        let c = [Vec3::ZERO, Vec3::new(1.0, 2.0, 0.0), Vec3::new(3.0, 2.0, -1.0), Vec3::new(4.0, 0.0, 0.0)];
+        for i in 0..=10 {
+            let t = i as f32 / 10.0;
+            let s = 1.0 - t;
+            let want = c[0] * (s * s * s) + c[1] * (3.0 * s * s * t) + c[2] * (3.0 * s * t * t) + c[3] * (t * t * t);
+            assert!(bezier(&c, t).distance(want) < 1e-5, "{t}");
+        }
+        let d = bezier_d(&c, 0.0).normalize();
+        assert!(d.distance(Vec3::new(1.0, 2.0, 0.0).normalize()) < 1e-2, "leaves along its first handle: {d:?}");
+    }
+
+    #[test]
+    fn every_ease_of_a_timed_point_shapes_its_way() {
+        let mut t = Track::between([0.0, 0.0, 0.0], [4.0, 0.0, 0.0]);
+        t.points[1].time = Some(Length::Seconds(2.0));
+        for e in Ease::ALL {
+            t.points[1].ease = Some(e);
+            let c = Path::of(&t).unwrap().timing(Length::Seconds(2.0), 4, 120.0).unwrap();
+            for i in 0..=20 {
+                let u = i as f32 / 20.0;
+                assert!((c.value_at(f64::from(u)).unwrap() as f32 - e.at(u)).abs() < 1e-5, "{e:?} at {u}");
+            }
+        }
     }
 
     #[test]

@@ -7,12 +7,13 @@ The owner, 2026-12-03: *"you handle the order and the delegation to two producti
 ## Rules for both lines (by pointer, not pasted)
 - Read: `CLAUDE.md` > `agents/RULES.md` (whole) > `agents/HANDOVER.md` > the ticket (`gh issue view N --comments`) > the part of `PLAN.md` it names.
 - One ticket per run, own worktree from local `main`, branch `<kind>/<N>-<short-title>`, own `npm install`. No merge, no push, no attribution line (RULES B2, B4). The orchestrator merges into `main`.
-- **The heavy lock:** before `npm run deck:ci`, a wasm build, PHPUnit / Docker or a headless browser, create `C:\Development\scutoons\.git\heavy-check.lock` with your branch name in it; if it exists, wait for it to go (as a background wait, not a loop of checks); delete it when your command ends. One heavy check on this PC at a time across both lines. Nothing below 8 GB free RAM.
+- **The heavy lock:** before `npm run deck:ci`, a wasm build, PHPUnit / Docker or a headless browser, create `C:\Development\scutoons\.git\heavy-check.lock` with your branch name in it; if it exists, wait for it to go (as a background wait, not a loop of checks); delete it when your command ends. Take it atomically, never by "check, then write": in bash `( set -C; echo <branch> > .git/heavy-check.lock )` succeeds only if no lock exists; in PowerShell `New-Item -ItemType File <path> -Value <branch>` without `-Force` (2026-12-03: two workers each saw the lock free and the second overwrote the first's). Delete only a lock that names your branch. One heavy check on this PC at a time across both lines. Nothing below 8 GB free RAM.
 - Acceptance as the ticket says, plus for deck / shared / viewer / creator work: `npm run check:core-only` green, "twins introduced: none" (RULES A6, A7).
+- **Checks per ticket, deck:ci per stage** (owner 2026-12-03, "Yes, both"): a ticket runs only the checks of what it touched (cargo test and clippy -D warnings, native and wasm32, for the touched crates; `npm run check`; the creator build if creator changed; check:core-only; its browser or native check with shots). Scoped cargo runs still take the heavy lock, but they take minutes. The full `npm run deck:ci` runs **once per stage**: line 1 on main after the stage's last ticket is merged, line 2 on feature/1069-line2 before the stage goes into main. A red deck:ci is fixed before the next stage starts; each ticket's own commit shows which one broke it.
 - Report ≤ 15 lines as a comment on the ticket (branch + tip, done, checks, left out, servers stopped), then `python C:\Development\agents\costs\report_usage.py --issues N` with the funding note (workspace CLAUDE.md "Reporting usage"). An Agent-tool worker does not report usage; the orchestrator books it.
 - Writing to the owner: plain words, no middle dots as separators.
 
-## Line 1, core and data (Claude, Opus 5.5 high)
+## Line 1, core and data (Claude, Opus 5.5 high; two workers at once on files that do not overlap, owner 2026-12-03)
 Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `deck/show`, `shared/content`, `server/` (migrations), `viewer/` (reader). Never `deck/kit`, `deck/editor`, `creator/src/lib/components/storyboard`.
 1. #1081 C1 and #1120 D8, both on paper, for the owner to read
 2. #1073 A1, #1074 A2
@@ -22,6 +23,7 @@ Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `
 6. #775 research (the text engine), started while a gate is open, by about day 5
 7. #1108 F2, #1106 E6, the text engine's build tickets, #1110 F4, #1113 G3, #1115 H2, #659
 Waiting for an owner gate: lap 3 Stage H (#1058 to #1061) as filler.
+Next after C4: #1133, the stage A review fixes (S). Filler, done 2026-12-03: #1131 and #1132, the slice editor's text box flaws the kit showed (creator/src/lib/components/slice, shared/reader); next free slot on line 1.
 
 ## Line 2, editor (Codex; the first chunk by the orchestrator)
 Files: `deck/kit`, `deck/editor`, `deck/spores*`, `deck/native`, `creator/` (the wasm host, the Story workspace). Never the scene format or migrations.
@@ -38,7 +40,18 @@ Codex start, one ticket per process (handoffs skill, `references/codex-runner.md
 - Codex and the orchestrator talk through `C:\Development\scutoons\.git\lines\`: `to-codex.md` (the orchestrator's messages), `from-codex.md` (Codex's reports and questions), `go-line2` (the start signal with the main SHA). Not in git.
 - Line 2 works on one branch, `feature/1069-line2` in `C:\Development\scutoons-line2`, a commit per ticket; the orchestrator merges it into main at each stage end after the review. Line 1 runs one Agent-tool worker per ticket.
 
-## Review (Devin)
+## Delegating to Devin (owner 2026-12-03)
+A lane may hand a flagged ticket to Devin (SWE 2.1) instead of its own worker. The label on the ticket says which tier fits; no label means the lane keeps it.
+- **devin:fast** (small, mechanical, one area, the brief says everything): #1133 stage A fixes, #1123 K2, #1115 H2, #1125 the chapter check rerun with media.
+- **devin:medium** (one feature in existing patterns, clear acceptance): #1122 K1, #1097 D4, #1109 F3, #1040, #1126, lap 3 Stage H #1058 to #1061.
+- **devin:high** (a new piece with a fixed contract, several files, no owner design open): #1089 C2-1, #1090 C2-2, #1092 C2-4, #1093 C2-5 (line 1, the sequence core); #1095 D2, #1096 D3, #1108 F2 (line 2); #1130 the looks build.
+- **Kept by the lanes** (model and data risk, architecture, owner papers, big removals): #1084 to #1087 (the model, the migration, production), #1091 (the conductor's GO), #1094 D1 and #1100 D7 (the wasm host), #1098 D5 and #1099 D6 (the hub), E3 to E6, F1, F4, G1 to G3, H1, H3.
+How: the lane posts the brief as a comment on the ticket ("Devin brief", the same as a worker's: read order, branch from local main, files, acceptance with scoped checks, shots, no merge, no push, no attribution line) and sets the ticket In progress with Devin named. Devin counts as that lane's builder, not an extra one, and takes the heavy lock like everyone else. The orchestrator checks its branch, merges, and books its usage (RULES [devin]: billing_mode=subscription, model adaptive).
+
+## Lane 3, paper and review (no builds)
+Work that needs no build and never takes the heavy lock, run beside the two lines: research and papers, stage reviews, briefs drafted ahead, ticket texts. One agent at a time, read only in the code (it writes only its paper or review file). Owner 2026-12-03, "Yes, both".
+
+## Review (Devin, or lane 3 when Devin is not there)
 Fresh context, read only, at the end of each stage (A, B, C, C2, D, E, F, G, H, K): the stage goal, baseline and candidate commits, the tickets and their reported checks. A full gate rerun only under the heavy lock. Findings numbered on the stage's first ticket; one focused recheck at most (multi-agent-efficiency skill).
 
 ## Owner gates

@@ -1,18 +1,13 @@
 //! A take (LIVE-CAMERAS.md §7): a phone's pose stream recorded as a camera move. The `Recorder` follows the phone the way
 //! a deck does (live_cameras.rs `Follow`: anchored on the held camera's view, Recenter re-anchors, the short ease against
-//! the sensor's jitter is the smoothing) and keeps every view; `take` thins them to keys – a key stays where leaving it out
-//! would move the eye or the look more than a hair from the straight way between its neighbours in time – and times them
-//! in beats (the tempo clock running: the take stays on the music) or seconds. Played back, `at` walks the keys on their
-//! times (a smooth curve through the eyes, the look turned the shorter way).
+//! the sensor's jitter is the smoothing) and keeps every view; `take` reduces them to keys with the core curve's Reduce – a
+//! key stays where leaving it out would move the eye or the look more than a hair from the straight way between its
+//! neighbours in time – and times them in beats (the tempo clock running: the take stays on the music) or seconds. Played
+//! back, scene_camera.rs `TakeCurves` reads the keys on the core's curve (a smooth curve through the eyes, the look turned the shorter way).
 use super::{back, wrap_pi, View};
 use crate::live_cameras::Follow;
-use crate::scene_camera::{Length, Take, TakeKey, TAKE_MAX_KEYS};
+use crate::scene_camera::{reduce_poses, Length, Take, TakeKey, TAKE_EYE_TOL, TAKE_LOOK_TOL, TAKE_MAX_KEYS};
 use glam::{Quat, Vec3};
-
-/// how far the eye may stray from the way between two keys (m) before a key stays
-const EYE_TOL: f32 = 0.01;
-/// how far the look may turn from it (rad, ~0.5°)
-const LOOK_TOL: f32 = 0.0087;
 /// the longest take kept (s); poses after it are dropped
 pub const MAX_SECS: f32 = 600.0;
 
@@ -157,23 +152,36 @@ impl Recorder {
         Some(View { target: s.eye - back(yaw, pitch) * d, yaw, pitch, distance: d, lens: self.anchor.lens })
     }
 
-    /// the indices of the samples that stay (see `thin`), at most TAKE_MAX_KEYS; none: too short to be a move
+    /// The indices of the samples that stay, at most TAKE_MAX_KEYS (the tolerances doubled until they fit): the eye's
+    /// axes and the rotation's four numbers each reduced on its own. A rotation's numbers within a quarter of the look's
+    /// tolerance keep the turn within it. None: too short to be a move.
     fn kept(&self) -> Option<Vec<usize>> {
         let s = &self.samples;
         if s.len() < 2 || self.secs() <= 0.0 {
             return None;
         }
-        let mut tol = 1.0;
+        let times: Vec<f64> = s.iter().map(|x| f64::from(x.secs)).collect();
+        let eye = f64::from(TAKE_EYE_TOL) / 3f64.sqrt();
+        let look = f64::from(TAKE_LOOK_TOL) / 4.0;
+        let mut rot: Vec<[f32; 4]> = Vec::with_capacity(s.len());
+        for x in s {
+            // the same turn as the one before, not its other sign
+            let q = if rot.last().is_some_and(|r| Quat::from_array(*r).dot(x.rot) < 0.0) { -x.rot } else { x.rot };
+            rot.push(q.to_array());
+        }
+        let mut channels: Vec<(Vec<f64>, f64)> = (0..3).map(|a| (s.iter().map(|x| f64::from(x.eye[a])).collect(), eye)).collect();
+        channels.extend((0..4).map(|a| (rot.iter().map(|r| f64::from(r[a])).collect(), look)));
+        let mut scale = 1.0;
         loop {
-            let kept = thin(s, tol);
+            let kept = reduce_poses(&times, &channels, scale);
             if kept.len() <= TAKE_MAX_KEYS {
                 return Some(kept);
             }
-            tol *= 2.0;
+            scale *= 2.0;
         }
     }
 
-    /// The take's keys as a page that draws its own camera takes them: the thinned poses, their time in seconds from the
+    /// The take's keys as a page that draws its own camera takes them: the reduced poses, their time in seconds from the
     /// first one, the eye and the rotation as kept (the phone's roll too). None: too short to be a move.
     pub fn keys(&self) -> Option<Vec<Key>> {
         let kept = self.kept()?;
@@ -216,64 +224,10 @@ fn key_view(k: &TakeKey, distance: f32, like: View) -> View {
     View { target: eye - back(yaw, pitch) * distance, yaw, pitch, distance, lens: like.lens }
 }
 
-/// How far sample `m` is off the straight way between `a` and `b` in time, in tolerances (above 1: it must stay).
-fn off(s: &[Sample], a: usize, b: usize, m: usize, tol: f32) -> f32 {
-    let span = s[b].secs - s[a].secs;
-    let u = if span > 0.0 { (s[m].secs - s[a].secs) / span } else { 0.5 };
-    let eye = s[a].eye.lerp(s[b].eye, u);
-    let rot = s[a].rot.slerp(s[b].rot, u);
-    let eye_off = s[m].eye.distance(eye) / (EYE_TOL * tol);
-    let look_off = s[m].rot.angle_between(rot) / (LOOK_TOL * tol);
-    eye_off.max(look_off)
-}
-
-/// The samples to keep (their indices, in order): the ends, and every one that leaving out would cost more than the
-/// tolerance (Ramer–Douglas–Peucker over time).
-fn thin(s: &[Sample], tol: f32) -> Vec<usize> {
-    let mut keep = vec![false; s.len()];
-    keep[0] = true;
-    keep[s.len() - 1] = true;
-    let mut todo = vec![(0, s.len() - 1)];
-    while let Some((a, b)) = todo.pop() {
-        if b <= a + 1 {
-            continue;
-        }
-        let (m, worst) = (a + 1..b).map(|m| (m, off(s, a, b, m, tol))).fold((a, 0.0), |w, x| if x.1 > w.1 { x } else { w });
-        if worst > 1.0 {
-            keep[m] = true;
-            todo.push((a, m));
-            todo.push((m, b));
-        }
-    }
-    (0..s.len()).filter(|i| keep[*i]).collect()
-}
-
-/// Where a take is at `lin` (0..1 of its time): the eye on a smooth curve through the keys' eyes (Catmull-Rom), the look's
-/// yaw and pitch (rad) the shorter way between its keys. None: fewer than two keys, or no time passes.
-pub fn at(take: &Take, lin: f32) -> Option<(Vec3, f32, f32)> {
-    let k = &take.keys;
-    let total = k.last()?.time.value();
-    if k.len() < 2 || total <= 0.0 {
-        return None;
-    }
-    let goal = lin.clamp(0.0, 1.0) * total;
-    let j = k.partition_point(|x| x.time.value() < goal).clamp(1, k.len() - 1);
-    let (a, b) = (&k[j - 1], &k[j]);
-    let span = b.time.value() - a.time.value();
-    let u = if span > 0.0 { ((goal - a.time.value()) / span).clamp(0.0, 1.0) } else { 1.0 };
-    let p = |i: usize| Vec3::from_array(k[i.min(k.len() - 1)].at);
-    let (p0, p1, p2, p3) = (p(j.saturating_sub(2)), p(j - 1), p(j), p(j + 1));
-    let (u2, u3) = (u * u, u * u * u);
-    let eye = 0.5 * ((2.0 * p1) + (p2 - p0) * u + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * u2 + (3.0 * p1 - p0 - 3.0 * p2 + p3) * u3);
-    let yaw = a.yaw.to_radians() + wrap_pi((b.yaw - a.yaw).to_radians()) * u;
-    let pitch = a.pitch.to_radians() + (b.pitch - a.pitch).to_radians() * u;
-    Some((eye, yaw, pitch))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scene_camera::Lens;
+    use crate::scene_camera::{Lens, TakeCurves};
 
     fn anchor() -> View {
         View::from_eye(Vec3::new(0.0, 1.6, 4.0), Vec3::new(0.0, 1.6, 0.0), Lens::focal(50.0))
@@ -314,9 +268,53 @@ mod tests {
         assert!(end.eye().distance(Vec3::from_array(last.at)) < 1e-3 && (end.distance - 4.0).abs() < 1e-4, "ends on its last key, aimed as far ahead as the anchor");
         // every pose is near the keys' way
         for t in [0.5, 1.5, 2.5, 3.5] {
-            let (eye, _, _) = at(&take, t / 4.0).unwrap();
+            let eye = Vec3::from_array(TakeCurves::of(&take).unwrap().at(t / 4.0).0);
             assert!((eye.x - t / 2.0).abs() < 0.08, "{t}: {eye:?}");
         }
+    }
+
+    #[test]
+    fn a_reduced_take_plays_the_same_move_to_the_eye() {
+        let mut r = Recorder::new("scene:duet > shot:wide", anchor());
+        walk(&mut r);
+        let (take, _) = r.take(None).unwrap();
+        let was = TakeCurves::of(&take).unwrap();
+        for tol in [0.01f32, 0.02, 0.05] {
+            let fewer = take.reduced(tol).unwrap();
+            assert!(fewer.keys.len() >= 2 && fewer.keys.len() < take.keys.len(), "{} of {} keys", fewer.keys.len(), take.keys.len());
+            assert_eq!((fewer.keys.first(), fewer.keys.last()), (take.keys.first(), take.keys.last()), "its ends stay");
+            let now = TakeCurves::of(&fewer).unwrap();
+            let (mut eye, mut look) = (0.0f32, 0.0f32);
+            for i in 0..=400 {
+                let lin = i as f32 / 400.0;
+                let ((e0, y0, p0), (e1, y1, p1)) = (was.at(lin), now.at(lin));
+                eye = eye.max(Vec3::from_array(e0).distance(Vec3::from_array(e1)));
+                look = look.max((y0 - y1).abs().max((p0 - p1).abs()));
+            }
+            assert!(eye < 2.0 * tol && look < 0.03, "tol {tol}: the eye strays {eye}, the look {look}");
+        }
+    }
+
+    #[test]
+    fn the_channels_meet_every_key_and_run_smoothly_between() {
+        let key = |x: f32, yaw: f32, t: f32| TakeKey { at: [x, 1.0, 0.0], yaw, pitch: 10.0, time: Length::Beats(t) };
+        let take = Take { keys: vec![key(0.0, 170.0, 0.0), key(1.0, -170.0, 1.0), key(3.0, -150.0, 2.0), key(4.0, -150.0, 4.0)] };
+        let c = TakeCurves::of(&take).unwrap();
+        for (k, lin) in take.keys.iter().zip([0.0, 0.25, 0.5, 1.0]) {
+            let (eye, yaw, pitch) = c.at(lin);
+            assert!(Vec3::from_array(eye).distance(Vec3::from_array(k.at)) < 1e-5, "{lin}: {eye:?}");
+            assert!(wrap_pi(yaw - k.yaw.to_radians()).abs() < 1e-5 && (pitch - 10f32.to_radians()).abs() < 1e-6);
+        }
+        // the look turns 20 degrees across the back, not 340 the long way round
+        let (_, yaw, _) = c.at(0.125);
+        assert!((wrap_pi(yaw) - 180f32.to_radians()).abs() < 1e-3 || (wrap_pi(yaw) + 180f32.to_radians()).abs() < 1e-3, "{}", yaw.to_degrees());
+        // a way between inner keys (t 1 to 2) leaves and arrives at its neighbours' slopes over their time apart:
+        // (3 − 0) / 2 at t 1 and (4 − 1) / 3 at t 2 (Catmull-Rom over time)
+        let (p1, p2, m1, m2) = (1.0f32, 3.0, 1.5, 1.0);
+        let u = 0.4f32;
+        let want = (2.0 * u.powi(3) - 3.0 * u * u + 1.0) * p1 + (u.powi(3) - 2.0 * u * u + u) * m1 + (3.0 * u * u - 2.0 * u.powi(3)) * p2 + (u.powi(3) - u * u) * m2;
+        assert!((c.at(0.25 + 0.25 * u).0[0] - want).abs() < 1e-4, "{} {want}", c.at(0.25 + 0.25 * u).0[0]);
+        assert!(TakeCurves::of(&Take { keys: vec![key(0.0, 0.0, 0.0)] }).is_none());
     }
 
     #[test]

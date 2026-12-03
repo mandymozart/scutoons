@@ -1,0 +1,703 @@
+//! A chapter's story as stored in `chapter:<toon>:<n>` (unification MODEL.md §2, round 2): the story scenes in reading
+//! order, each with its representations, its one canon mark, its picks and its shots. The shape and the checks live here
+//! once; shared/content/src/story.ts and shared/content/schema/story.schema.json are generated from these types
+//! (bin/deck-schema.rs), and the creator asks these checks through the build service's `/validate` (kind `chapters`).
+//! Shared vectors: server/tests/fixtures/story/story.json.
+use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// The story part of a chapter document: what replaces its `groups`.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StoryChapter {
+    /// the chapter's number: `chapter:<number>.<id>` names a representation of this chapter
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<u32>,
+    /// the tempo carried down to every story scene that sets none
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<Timing>,
+    /// the story scenes in reading order
+    pub scenes: Vec<StoryScene>,
+}
+
+/// One story scene: whatever represents it, in any medium, with the one mark new work starts from.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryScene {
+    /// its address inside the chapter, `chapter:<n>.<id>` (`story-25`)
+    pub id: String,
+    /// a text per locale
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub title: BTreeMap<String, String>,
+    /// the id of the one representation new work starts from and whose changes are reviewed first
+    #[serde(deserialize_with = "one_canon")]
+    pub canon: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<Timing>,
+    pub representations: Vec<Representation>,
+    /// who stands for this story scene where: the webtoon, a show, an experience
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picks: Vec<Pick>,
+    /// the story's items (action, dialog, review, prompt …), each pointing at a camera shot of a scene
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shots: Vec<Shot>,
+    /// what a person still has to place by hand
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+}
+
+/// One representation of a story scene; `kind` tells which.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Representation {
+    /// a scene of the season's script, by reference
+    Script {
+        id: String,
+        /// the season script: `season-script:<toon>:<n>`
+        #[serde(rename = "ref")]
+        reference: String,
+        /// the script scene's number
+        scene: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based: Option<Based>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Timing>,
+    },
+    /// a song on the timeline
+    Song {
+        id: String,
+        /// a Library address: `audio:<id>`
+        #[serde(rename = "ref")]
+        reference: String,
+        /// its place on the timeline, in seconds
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based: Option<Based>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Timing>,
+    },
+    Sketch {
+        id: String,
+        /// a Library address: `image:<id>`, `generator:<id>`
+        #[serde(rename = "ref")]
+        reference: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based: Option<Based>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Timing>,
+    },
+    Still {
+        id: String,
+        /// a Library address: `image:<id>`, `generator:<id>`
+        #[serde(rename = "ref")]
+        reference: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based: Option<Based>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Timing>,
+    },
+    /// a rendered video on the timeline
+    Video {
+        id: String,
+        /// a Library address: `video:<id>`
+        #[serde(rename = "ref")]
+        reference: String,
+        /// its place on the timeline, in seconds
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based: Option<Based>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Timing>,
+    },
+    /// a scene of the one scene format (a blocking, a deck scene, an experience scene); its "based on" lives in its row
+    Scene {
+        id: String,
+        /// `scene:<id>`
+        #[serde(rename = "ref")]
+        reference: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Timing>,
+    },
+    /// a webtoon scene: a chapter group as it was (renderer, slices, events, continues, end), its id its address
+    Webtoon {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        based: Option<Based>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        timing: Option<Timing>,
+        /// the group's own fields, unchanged
+        #[serde(flatten)]
+        #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<String, Value>"))]
+        group: Map<String, Value>,
+    },
+}
+
+/// "Based on": the base, the base's version last taken or reviewed, and what follows it per kind.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Based {
+    /// a representation's id in this chapter, or its address `chapter:<n>.<id>`
+    pub on: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<Version>,
+    /// every kind on ask when not given
+    #[serde(default, skip_serializing_if = "Follow::is_ask")]
+    pub follow: Follow,
+}
+
+/// A stored version the server stamps (a scene row's, a chapter's): what a base's `seen` names, in a scene row and in the
+/// chapter's list alike.
+pub type Version = u32;
+
+/// What follows the base, per kind.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Follow {
+    #[serde(default)]
+    pub pieces: FollowMode,
+    #[serde(default)]
+    pub keys: FollowMode,
+    #[serde(default)]
+    pub cameras: FollowMode,
+    #[serde(default)]
+    pub script: FollowMode,
+    #[serde(default)]
+    pub timing: FollowMode,
+}
+
+/// What a change of the base does here: take applies it, ask holds it back for the review, never holds it back.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FollowMode {
+    Take,
+    #[default]
+    Ask,
+    Never,
+}
+
+/// The kinds of a base's changes, each with its own follow setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FollowKind {
+    Pieces,
+    Keys,
+    Cameras,
+    Script,
+    Timing,
+}
+
+/// A storyfront's pick: which representation stands for the story scene there.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pick {
+    /// `webtoon`, `show:<id>` or `experience:<id>`
+    pub by: String,
+    /// a representation's id in this story scene
+    pub rep: String,
+    /// how a picked scene is drawn; on a pick of a scene only, and required there
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<SceneLook>,
+}
+
+/// How a scene is drawn (unification LOOKS.md): grey clay, previs, or everything it has.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SceneLook {
+    Blocking,
+    Previs,
+    Detail,
+}
+
+/// A shot of the story: its fields as the storyboard wrote them, pointing at a camera shot of a scene.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Shot {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<String>,
+    /// the tempo of this shot; its own length is its `length`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing: Option<Timing>,
+    #[serde(flatten)]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<String, Value>"))]
+    pub rest: Map<String, Value>,
+}
+
+/// The tempo and the shots' lengths, carried down from the chapter to the story scene, the shot and the representation:
+/// the level nearest the storyfront that sets one counts.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Timing {
+    /// beats per minute
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tempo: Option<f64>,
+    /// a shot's id → its length in seconds, over the shot's own `length`; not on a shot
+    #[serde(default, rename = "length", skip_serializing_if = "BTreeMap::is_empty")]
+    pub lengths: BTreeMap<String, f64>,
+}
+
+/// The timing one shot plays with in one representation, and what of its base's timing waits for the review.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Timed {
+    pub tempo: Option<f64>,
+    /// seconds
+    pub length: Option<f64>,
+    /// the base's timing changes since `seen`, each with its fate by the setting for timing
+    pub review: Vec<crate::follow::BaseChange>,
+}
+
+fn one_canon<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    match Value::deserialize(d)? {
+        Value::String(s) => Ok(s),
+        Value::Array(marks) => Err(serde::de::Error::custom(format!(
+            "a story scene has exactly one canon mark, not {} ({})",
+            marks.len(),
+            marks.iter().map(|m| m.as_str().map_or_else(|| m.to_string(), str::to_string)).collect::<Vec<_>>().join(", ")
+        ))),
+        other => Err(serde::de::Error::custom(format!("the canon is a representation's id, not {other}"))),
+    }
+}
+
+impl Follow {
+    pub(crate) fn is_ask(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// the setting for one kind
+    pub fn mode(&self, kind: FollowKind) -> FollowMode {
+        match kind {
+            FollowKind::Pieces => self.pieces,
+            FollowKind::Keys => self.keys,
+            FollowKind::Cameras => self.cameras,
+            FollowKind::Script => self.script,
+            FollowKind::Timing => self.timing,
+        }
+    }
+}
+
+impl Representation {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Script { id, .. }
+            | Self::Song { id, .. }
+            | Self::Sketch { id, .. }
+            | Self::Still { id, .. }
+            | Self::Video { id, .. }
+            | Self::Scene { id, .. }
+            | Self::Webtoon { id, .. } => id,
+        }
+    }
+
+    /// the stored word of its kind
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Script { .. } => "script",
+            Self::Song { .. } => "song",
+            Self::Sketch { .. } => "sketch",
+            Self::Still { .. } => "still",
+            Self::Video { .. } => "video",
+            Self::Scene { .. } => "scene",
+            Self::Webtoon { .. } => "webtoon",
+        }
+    }
+
+    /// its base, when the chapter stores it (a scene's lives in its row)
+    pub fn based(&self) -> Option<&Based> {
+        match self {
+            Self::Script { based, .. }
+            | Self::Song { based, .. }
+            | Self::Sketch { based, .. }
+            | Self::Still { based, .. }
+            | Self::Video { based, .. }
+            | Self::Webtoon { based, .. } => based.as_ref(),
+            Self::Scene { .. } => None,
+        }
+    }
+
+    pub fn timing(&self) -> Option<&Timing> {
+        match self {
+            Self::Script { timing, .. }
+            | Self::Song { timing, .. }
+            | Self::Sketch { timing, .. }
+            | Self::Still { timing, .. }
+            | Self::Video { timing, .. }
+            | Self::Scene { timing, .. }
+            | Self::Webtoon { timing, .. } => timing.as_ref(),
+        }
+    }
+}
+
+impl Timing {
+    fn problems(&self, who: &str, on_shot: bool, out: &mut Vec<String>) {
+        if self.tempo.is_some_and(|t| !t.is_finite() || t <= 0.0) {
+            out.push(format!("{who}: a tempo is a number of beats per minute above 0"));
+        }
+        if on_shot && !self.lengths.is_empty() {
+            out.push(format!("{who}: a shot's own length is its `length`, not a timing's"));
+        }
+        for (shot, l) in &self.lengths {
+            if !l.is_finite() || *l <= 0.0 {
+                out.push(format!("{who}: the length of {shot} is a number of seconds above 0"));
+            }
+        }
+    }
+}
+
+/// A chapter document's story, by its version: today's groups, or story scenes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChapterStory {
+    /// the form before story scenes: the groups as stored, read as they are
+    Groups(Vec<Value>),
+    Scenes(StoryChapter),
+}
+
+impl ChapterStory {
+    /// A chapter document's story, or why it cannot be read.
+    pub fn read(doc: &Value) -> Result<Self, Vec<String>> {
+        let has = |k: &str| doc.get(k).is_some();
+        if has("scenes") && has("groups") {
+            return Err(vec!["a chapter holds story scenes or groups, not both".into()]);
+        }
+        if has("scenes") {
+            return serde_json::from_value(doc.clone()).map(Self::Scenes).map_err(|e| vec![e.to_string()]);
+        }
+        match doc.get("groups") {
+            None => Ok(Self::Groups(Vec::new())),
+            Some(Value::Array(groups)) => Ok(Self::Groups(groups.clone())),
+            Some(_) => Err(vec!["a chapter's groups are a list".into()]),
+        }
+    }
+
+    /// Everything the core refuses in a chapter document, in words; empty = valid.
+    pub fn problems_of(doc: &Value) -> Vec<String> {
+        match Self::read(doc) {
+            Ok(Self::Scenes(story)) => story.problems(),
+            Ok(Self::Groups(_)) => Vec::new(),
+            Err(problems) => problems,
+        }
+    }
+}
+
+fn slug(id: &str) -> bool {
+    let mut chars = id.chars();
+    chars.next().is_some_and(|c| c.is_ascii_alphanumeric()) && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// where a base lives, seen from this chapter
+enum BaseAt<'a> {
+    Here(&'a str),
+    Elsewhere,
+    Bad,
+}
+
+impl StoryChapter {
+    fn base_at<'a>(&self, on: &'a str) -> BaseAt<'a> {
+        let Some(address) = on.strip_prefix("chapter:") else {
+            return BaseAt::Here(on);
+        };
+        let Some((n, id)) = address.split_once('.') else { return BaseAt::Bad };
+        let Ok(n) = n.parse::<u32>() else { return BaseAt::Bad };
+        if !slug(id) {
+            BaseAt::Bad
+        } else if self.number == Some(n) {
+            BaseAt::Here(id)
+        } else {
+            BaseAt::Elsewhere
+        }
+    }
+
+    /// a representation of this chapter by its id
+    pub fn representation(&self, id: &str) -> Option<&Representation> {
+        self.scenes.iter().flat_map(|s| &s.representations).find(|r| r.id() == id)
+    }
+
+    /// The timing story scene `scene`'s shot `shot` plays with in representation `rep` (none: the story scene's own
+    /// timing). Nearest first: the representation, its base's timing as its setting for timing lets it through (take:
+    /// the base as it is now; ask, never: the base as it was at `seen`, which `then` gives as a version of its chapter –
+    /// without one, the base now), then the base's base the same way, the shot, the story scene, the chapter. A base in
+    /// another chapter is not read here. None: no such story scene, shot or representation.
+    pub fn timing(&self, scene: &str, shot: Option<&str>, rep: Option<&str>, then: &dyn Fn(&str, Version) -> Option<Representation>) -> Option<Timed> {
+        use crate::follow::{BaseChange, Fate};
+        let s = self.scenes.iter().find(|s| s.id == scene)?;
+        let shot = match shot {
+            Some(id) => Some(s.shots.iter().find(|x| x.id == id)?),
+            None => None,
+        };
+        let mut nearer: Vec<Option<Timing>> = Vec::new();
+        let mut review = Vec::new();
+        if let Some(id) = rep {
+            let mut at = s.representations.iter().find(|r| r.id() == id)?;
+            nearer.push(at.timing().cloned());
+            let mut passed = HashSet::from([at.id()]);
+            while let Some(b) = at.based() {
+                let BaseAt::Here(base_id) = self.base_at(&b.on) else { break };
+                let Some(base) = self.representation(base_id).filter(|r| passed.insert(r.id())) else { break };
+                let now = base.timing().cloned();
+                let fate = Fate::of(b.follow.timing);
+                let was = b.seen.and_then(|v| then(base_id, v)).map(|r| r.timing().cloned());
+                nearer.push(match was {
+                    Some(was) if was != now => {
+                        if passed.len() == 2 {
+                            let value = |t: &Option<Timing>| t.as_ref().and_then(|t| serde_json::to_value(t).ok());
+                            review.push(BaseChange { at: vec!["timing".into()], kind: FollowKind::Timing, was: value(&was), now: value(&now), fate });
+                        }
+                        if fate == Fate::Taken { now } else { was }
+                    }
+                    _ => now,
+                });
+                at = base;
+            }
+        }
+        let length_of = |t: &Option<Timing>| shot.and_then(|sh| t.as_ref()?.lengths.get(&sh.id).copied());
+        let own_length = shot.and_then(|sh| sh.rest.get("length").and_then(Value::as_f64));
+        let above = [shot.and_then(|sh| sh.timing.clone()), s.timing.clone(), self.timing.clone()];
+        let tempo = nearer.iter().chain(&above).find_map(|t| t.as_ref()?.tempo);
+        let length = nearer.iter().find_map(length_of).or(own_length).or_else(|| above[1..].iter().find_map(length_of));
+        Some(Timed { tempo, length, review })
+    }
+
+    /// Everything the core refuses in this story, each in words naming where; empty = valid.
+    pub fn problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if let Some(t) = &self.timing {
+            t.problems("the chapter's timing", false, &mut out);
+        }
+        for s in &self.scenes {
+            let shots: HashSet<&str> = s.shots.iter().map(|x| x.id.as_str()).collect();
+            let mut timed: Vec<(String, &Timing)> = s.timing.iter().map(|t| (format!("{}: its timing", s.id), t)).collect();
+            timed.extend(s.representations.iter().filter_map(|r| Some((format!("{}: the timing of \"{}\"", s.id, r.id()), r.timing()?))));
+            for (who, t) in timed {
+                t.problems(&who, false, &mut out);
+                for shot in t.lengths.keys().filter(|k| !shots.contains(k.as_str())) {
+                    out.push(format!("{who}: \"{shot}\" is no shot of this story scene"));
+                }
+            }
+            for sh in &s.shots {
+                if let Some(t) = &sh.timing {
+                    t.problems(&format!("{}: the timing of shot \"{}\"", s.id, sh.id), true, &mut out);
+                }
+            }
+        }
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut reps: HashMap<&str, &Representation> = HashMap::new();
+        let scene_ids: HashSet<&str> = self.scenes.iter().map(|s| s.id.as_str()).collect();
+        for s in &self.scenes {
+            for id in std::iter::once(s.id.as_str()).chain(s.representations.iter().map(Representation::id)) {
+                if !slug(id) {
+                    out.push(format!("{}: \"{id}\" is not an address (letters, digits, - and _)", s.id));
+                }
+                if !seen.insert(id) {
+                    out.push(format!("{}: the id \"{id}\" is taken twice in this chapter", s.id));
+                }
+            }
+            for r in &s.representations {
+                reps.entry(r.id()).or_insert(r);
+            }
+        }
+
+        for s in &self.scenes {
+            let holds = |id: &str| s.representations.iter().find(|r| r.id() == id);
+            if s.representations.is_empty() {
+                out.push(format!("{}: holds no representation, so its canon has nothing to mark", s.id));
+            } else if holds(&s.canon).is_none() {
+                out.push(format!("{}: the canon names \"{}\", which this story scene does not hold", s.id, s.canon));
+            }
+            for p in &s.picks {
+                let who = format!("{}: the pick by {} of \"{}\"", s.id, p.by, p.rep);
+                let front_ok = p.by == "webtoon"
+                    || ["show:", "experience:"].iter().any(|f| p.by.strip_prefix(f).is_some_and(|id| !id.is_empty()));
+                if !front_ok {
+                    out.push(format!("{who}: a pick is made by the webtoon, a show:<id> or an experience:<id>"));
+                }
+                let Some(r) = holds(&p.rep) else {
+                    out.push(format!("{who}: this story scene holds no such representation"));
+                    continue;
+                };
+                match (r.kind(), p.look) {
+                    ("scene", None) => out.push(format!("{who}: a pick of a scene needs its look (blocking, previs or detail)")),
+                    ("scene", Some(_)) => {}
+                    (kind, Some(_)) => out.push(format!("{who}: only a pick of a scene has a look, this is a {kind}")),
+                    _ => {}
+                }
+                if p.by == "webtoon" && r.kind() != "webtoon" {
+                    out.push(format!("{who}: the webtoon picks webtoon scenes only, this is a {}", r.kind()));
+                }
+            }
+            for r in &s.representations {
+                let Some(b) = r.based() else { continue };
+                let who = format!("{}: \"{}\" is based on \"{}\"", s.id, r.id(), b.on);
+                match self.base_at(&b.on) {
+                    BaseAt::Bad => out.push(format!("{who}, which is neither an id nor chapter:<n>.<id>")),
+                    BaseAt::Elsewhere => {}
+                    BaseAt::Here(id) if reps.contains_key(id) => {}
+                    BaseAt::Here(id) if scene_ids.contains(id) => {
+                        out.push(format!("{who}, a story scene; a base is a representation"))
+                    }
+                    BaseAt::Here(_) => out.push(format!("{who}, which this chapter does not hold")),
+                }
+            }
+        }
+        out.extend(self.loops(&reps));
+        out
+    }
+
+    /// every loop of bases inside this chapter, once each
+    fn loops(&self, reps: &HashMap<&str, &Representation>) -> Vec<String> {
+        let base: HashMap<&str, &str> = reps
+            .iter()
+            .filter_map(|(id, r)| match self.base_at(&r.based()?.on) {
+                BaseAt::Here(b) if reps.contains_key(b) => Some((*id, b)),
+                _ => None,
+            })
+            .collect();
+        let mut reported: HashSet<&str> = HashSet::new();
+        let mut out = Vec::new();
+        let order: Vec<&str> = self.scenes.iter().flat_map(|s| s.representations.iter().map(Representation::id)).collect();
+        for start in order {
+            let mut path = vec![start];
+            let mut at = start;
+            while let Some(&next) = base.get(at) {
+                if let Some(i) = path.iter().position(|p| *p == next) {
+                    let ring = &path[i..];
+                    if ring.iter().all(|r| reported.insert(*r)) {
+                        let mut words: Vec<&str> = ring.to_vec();
+                        words.push(next);
+                        out.push(format!("\"based on\" runs in a loop: {}", words.join(" > ")));
+                    }
+                    break;
+                }
+                path.push(next);
+                at = next;
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn vectors() -> Vec<Value> {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../server/tests/fixtures/story/story.json");
+        let text = std::fs::read_to_string(path).expect("the shared story vectors");
+        let v: Value = serde_json::from_str(&text).unwrap();
+        v["cases"].as_array().unwrap().clone()
+    }
+
+    #[test]
+    fn the_shared_vectors_answer_as_recorded() {
+        let cases = vectors();
+        assert!(cases.len() >= 8);
+        let mut wrong = Vec::new();
+        for c in cases {
+            let name = c["name"].as_str().unwrap();
+            let want: Vec<String> = serde_json::from_value(c["problems"].clone()).unwrap();
+            let got = ChapterStory::problems_of(&c["chapter"]);
+            println!("{name}: {}", if got.is_empty() { "valid".to_string() } else { serde_json::to_string(&got).unwrap() });
+            if got != want {
+                wrong.push(name.to_string());
+            }
+        }
+        assert!(wrong.is_empty(), "answered otherwise than recorded: {wrong:?}");
+    }
+
+    #[test]
+    fn a_valid_story_round_trips_unchanged() {
+        for c in vectors().into_iter().filter(|c| c["problems"].as_array().unwrap().is_empty()) {
+            if let Ok(ChapterStory::Scenes(story)) = ChapterStory::read(&c["chapter"]) {
+                let back = serde_json::to_value(&story).unwrap();
+                assert_eq!(back["scenes"], c["chapter"]["scenes"], "{}", c["name"]);
+            }
+        }
+    }
+
+    fn timed_story() -> StoryChapter {
+        serde_json::from_value(json!({
+            "number": 3, "timing": { "tempo": 96 },
+            "scenes": [{
+                "id": "story-25", "canon": "blocking",
+                "representations": [
+                    { "kind": "scene", "id": "blocking", "ref": "scene:b", "timing": { "tempo": 100, "length": { "sb-2": 6 } } },
+                    { "kind": "webtoon", "id": "webtoon-1", "based": { "on": "blocking", "seen": 1, "follow": { "timing": "take" } }, "slices": [] },
+                    { "kind": "webtoon", "id": "webtoon-2", "based": { "on": "blocking", "seen": 1, "follow": { "timing": "never" } }, "timing": { "length": { "sb-1": 2.5 } }, "slices": [] },
+                    { "kind": "webtoon", "id": "webtoon-3", "based": { "on": "blocking", "seen": 1 }, "slices": [] },
+                    { "kind": "sketch", "id": "sketch", "ref": "image:s" }
+                ],
+                "shots": [{ "id": "sb-1", "length": 4 }, { "id": "sb-2", "length": 3, "timing": { "tempo": 120 } }]
+            }]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn timing_is_carried_down_and_the_level_nearer_the_storyfront_wins() {
+        let story = timed_story();
+        assert_eq!(story.problems(), Vec::<String>::new());
+        let none = |_: &str, _: Version| None;
+        let at = |shot: Option<&str>, rep: Option<&str>| {
+            let t = story.timing("story-25", shot, rep, &none).unwrap();
+            (t.tempo, t.length)
+        };
+        assert_eq!(at(None, None), (Some(96.0), None), "the chapter's tempo, carried down");
+        assert_eq!(at(Some("sb-1"), None), (Some(96.0), Some(4.0)), "the shot's own length");
+        assert_eq!(at(Some("sb-2"), None), (Some(120.0), Some(3.0)), "the shot's tempo over the chapter's");
+        assert_eq!(at(Some("sb-1"), Some("sketch")), (Some(96.0), Some(4.0)), "a representation without timing takes what is above");
+        assert_eq!(at(Some("sb-2"), Some("blocking")), (Some(100.0), Some(6.0)), "the representation's over the shot's");
+        assert_eq!(at(Some("sb-2"), Some("webtoon-1")), (Some(100.0), Some(6.0)), "its base's, taken");
+        assert_eq!(at(Some("sb-1"), Some("webtoon-2")), (Some(100.0), Some(2.5)), "its own length over everything");
+        assert_eq!(story.timing("story-25", Some("sb-9"), None, &none), None);
+    }
+
+    #[test]
+    fn a_bases_timing_changes_follow_the_setting_for_timing() {
+        use crate::follow::Fate;
+        let story = timed_story();
+        let earlier: Representation = serde_json::from_value(json!({ "kind": "scene", "id": "blocking", "ref": "scene:b", "timing": { "tempo": 90 } })).unwrap();
+        let then = |id: &str, v: Version| (id == "blocking" && v == 1).then(|| earlier.clone());
+        let read = |rep: &str| story.timing("story-25", Some("sb-2"), Some(rep), &then).unwrap();
+        let fates = |t: &Timed| t.review.iter().map(|c| (c.kind, c.fate, c.was.as_ref().map(|w| w["tempo"].clone()))).collect::<Vec<_>>();
+        let taken = read("webtoon-1");
+        assert_eq!((taken.tempo, taken.length), (Some(100.0), Some(6.0)), "take: the base now");
+        assert_eq!(fates(&taken), [(FollowKind::Timing, Fate::Taken, Some(json!(90.0)))]);
+        let never = read("webtoon-2");
+        assert_eq!((never.tempo, never.length), (Some(90.0), Some(3.0)), "never: the base as it was; the shot's length then counts");
+        assert_eq!(fates(&never)[0].1, Fate::NotTaken);
+        let asked = read("webtoon-3");
+        assert_eq!((asked.tempo, fates(&asked)[0].1), (Some(90.0), Fate::Waiting), "ask, the default: held back for the review");
+    }
+
+    #[test]
+    fn what_the_core_refuses_in_timing() {
+        let mut v = serde_json::to_value(timed_story()).unwrap();
+        v["timing"]["tempo"] = json!(0);
+        v["scenes"][0]["shots"][1]["timing"]["length"] = json!({ "sb-1": 2 });
+        v["scenes"][0]["representations"][0]["timing"]["length"]["sb-7"] = json!(-1);
+        assert_eq!(
+            ChapterStory::problems_of(&v),
+            [
+                "the chapter's timing: a tempo is a number of beats per minute above 0",
+                "story-25: the timing of \"blocking\": the length of sb-7 is a number of seconds above 0",
+                "story-25: the timing of \"blocking\": \"sb-7\" is no shot of this story scene",
+                "story-25: the timing of shot \"sb-2\": a shot's own length is its `length`, not a timing's",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_old_chapter_reads_as_its_groups() {
+        let doc = json!({ "number": 3, "groups": [{ "id": "scene-25", "slices": [] }] });
+        assert_eq!(ChapterStory::read(&doc), Ok(ChapterStory::Groups(vec![json!({ "id": "scene-25", "slices": [] })])));
+    }
+}

@@ -377,7 +377,6 @@
 		// another selection (or none) closes the in-place editor
 		if (editingText !== null && !(selection?.kind === 'dialog' && selection.index === editingText)) editingText = null;
 	});
-	const BOXED = ['caption', 'narration', 'lyrics'];
 	/** the box a tool draws while dragging */
 	const GHOST: Record<Tool, ItemKind> = { text: 'dialog', item: 'item', piece: 'piece', sample: 'sample', event: 'event' };
 	/** the stage's centre lines a moved box snapped to (owner 2026-10-17); Ctrl / Cmd while dragging = no centre snap */
@@ -671,6 +670,8 @@
 	});
 </script>
 
+<!-- the slice lies on the reader's paper in any theme: the marks drawn on it (boxes, handles, tags) take the day colours
+     there, as on a white stage -->
 <!-- one resolution in the whole app (owner 2026-09-30): the slice's 1x size (its own px – content, not a UI size) is the
      unit; fit = the area's height, at most 2x (E.4); zoomed = 1x × the factor, the area scrolls -->
 <div
@@ -686,6 +687,7 @@
 >
 	<div
 		class="slice creator-canvas"
+		data-theme="day"
 		bind:this={canvas}
 		style:aspect-ratio={imageLoaded ? null : `${sliceWidth} / ${sliceWidth * sliceRatio}`}
 		style:--cqw={canvasPx ? `${canvasPx / 100}px` : null}
@@ -757,8 +759,7 @@
 					onpointerdown={(e) => beginEdit(e, item, 'move')}
 				>
 					{#if item.kind === 'dialog' && editingText === item.index}
-						{@const d = slice?.dialog?.[item.index]}
-						<CanvasTextEdit {doc} path={item.path.slice(0, -1)} {locale} dialog={d} boxed={BOXED.includes(d?.variant)} onclose={() => (editingText = null)} />
+						<CanvasTextEdit {doc} path={item.path.slice(0, -1)} {locale} drawn={() => canvas?.querySelector<HTMLElement>(`.slice-layers > .dialog[data-index="${item.index}"]`)} rotation={item.rotation} scale={item.scale} onclose={() => (editingText = null)} />
 					{/if}
 					<span class="tag">{item.label}</span>
 					{#if item.revealedBy}
@@ -831,10 +832,11 @@
 	   slice of the strip must paint – and take the pointer – over that slice's picture and overlay, also where an old
 	   engine makes a container a stacking context. The lettering's cqw come from the reader's .slice-layers; the in-place
 	   editor's from --cqw (1 % of the canvas, measured) */
+	/* the slice lies on the reader's page, not on the stage: text without a frame keeps its ground in any theme */
 	.creator-canvas {
 		position: relative;
 		width: 100%;
-		background: var(--tool-ground);
+		background: var(--tool-reader-paper);
 		user-select: none;
 	}
 	.creator-canvas img {
