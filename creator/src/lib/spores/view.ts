@@ -2,47 +2,12 @@
 // deck's modules), sizes its canvas to the panel, runs its frames and hands it the pointer, the wheel and the keys. Every
 // decision is the widget's; this only moves events in and the gestures out.
 
-/** the wasm module's widget (deck/spores-web) */
-interface SporesWidget {
-	backend(): string;
-	set_theme(night: boolean): void;
-	resize(w: number, h: number, scale: number): void;
-	set_weave(json: string): void;
-	pointer_move(x: number, y: number): void;
-	pointer_down(x: number, y: number, button: number, shift: boolean): void;
-	pointer_up(): void;
-	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
-	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
-	selection(): string;
-	frame(secs: number): string;
-	free(): void;
-}
-
-interface SporesModule {
-	default(init: { module_or_path: string }): Promise<unknown>;
-	Spores: { create(canvas: HTMLCanvasElement, prefer: string): Promise<SporesWidget> };
-}
+import { loadEditorWidgets, type SporesWidget } from './wasm.ts';
 
 /** what the widget hands back: a gesture of deck-spores input.rs, as JSON */
 export interface SporeGesture {
 	kind: string;
 	[k: string]: unknown;
-}
-
-const modules = new Map<string, Promise<SporesModule>>();
-
-function sporesModule(base: string): Promise<SporesModule> {
-	let m = modules.get(base);
-	if (!m) {
-		m = (async () => {
-			const mod = (await import(/* @vite-ignore */ `${base}spores_web.js`)) as SporesModule;
-			await mod.default({ module_or_path: `${base}spores_web_bg.wasm` });
-			return mod;
-		})();
-		modules.set(base, m);
-		m.catch(() => modules.delete(base));
-	}
-	return m;
 }
 
 /** The widget on `canvas` inside `host` (sized to it), until `stop`. */
@@ -63,7 +28,7 @@ export class SporesView {
 
 	/** loads and starts; WebGPU where the browser has an adapter, else WebGL2. The backend's name. */
 	async start(): Promise<string> {
-		const mod = await sporesModule(this.base);
+		const mod = await loadEditorWidgets(this.base);
 		let widget: SporesWidget;
 		try {
 			widget = await mod.Spores.create(this.canvas, 'auto');

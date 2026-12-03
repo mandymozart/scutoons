@@ -13,6 +13,7 @@ pub mod info;
 pub mod library;
 pub mod status;
 pub mod table;
+pub mod timeline;
 pub mod typeahead;
 pub mod units;
 pub mod window;

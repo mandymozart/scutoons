@@ -1,0 +1,184 @@
+use super::*;
+use crate::base::draw::DrawList;
+use crate::base::tokens::{Theme, BASE};
+
+fn sample() -> Timeline {
+    Timeline::new(
+        30.0,
+        vec!["Picture".into(), "Sound".into()],
+        vec![
+            Clip {
+                lane: 0,
+                label: "Opening".into(),
+                start: 5.0,
+                end: 15.0,
+            },
+            Clip {
+                lane: 1,
+                label: "Room tone".into(),
+                start: 24.0,
+                end: 29.0,
+            },
+        ],
+    )
+}
+
+const AREA: Rect = Rect {
+    x: 16.0,
+    y: 8.0,
+    w: 600.0,
+    h: 140.0,
+};
+
+#[test]
+fn moves_between_lanes_and_trims_both_edges() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut timeline = sample();
+    let l = timeline.layout(&t, AREA);
+    let lane = |i| l.lane_y(i) + l.row * 0.5;
+    timeline.input(&t, AREA, Event::Press(l.x(10.0), lane(0)));
+    timeline.input(&t, AREA, Event::Move(l.x(13.0), lane(1)));
+    timeline.input(&t, AREA, Event::Release);
+    let moved = &timeline.clips()[0];
+    assert_eq!(moved.lane, 1);
+    assert!((moved.start - 8.0).abs() < 1e-5);
+    assert!((moved.end - 18.0).abs() < 1e-5);
+    timeline.input(&t, AREA, Event::Press(l.x(8.0) + 1.0, lane(1)));
+    timeline.input(&t, AREA, Event::Move(l.x(10.0) + 1.0, lane(1)));
+    timeline.input(&t, AREA, Event::Release);
+    timeline.input(&t, AREA, Event::Press(l.x(18.0) - 1.0, lane(1)));
+    timeline.input(&t, AREA, Event::Move(l.x(23.0) - 1.0, lane(1)));
+    timeline.input(&t, AREA, Event::Release);
+    assert!((timeline.clips()[0].start - 10.0).abs() < 1e-5);
+    assert!((timeline.clips()[0].end - 23.0).abs() < 1e-5);
+}
+
+#[test]
+fn scrubs_and_cancels_with_the_pointer_outside_the_track() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut timeline = sample();
+    let l = timeline.layout(&t, AREA);
+    timeline.input(&t, AREA, Event::Press(l.x(7.0), AREA.y + 2.0));
+    assert!((timeline.playhead() - 7.0).abs() < 1e-5);
+    timeline.input(&t, AREA, Event::Move(l.x(50.0), AREA.y - 40.0));
+    assert_eq!(timeline.playhead(), 30.0);
+    timeline.input(&t, AREA, Event::Cancel);
+    assert_eq!(timeline.playhead(), 0.0);
+}
+
+#[test]
+fn trims_stay_inside_the_timeline_and_a_cancel_restores_the_clip() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut timeline = sample();
+    let l = timeline.layout(&t, AREA);
+    let y = l.lane_y(0) + l.row * 0.5;
+    timeline.input(&t, AREA, Event::Press(l.x(5.0) + 1.0, y));
+    timeline.input(&t, AREA, Event::Move(l.x(-5.0), y));
+    assert_eq!(timeline.clips()[0].start, 0.0);
+    timeline.input(&t, AREA, Event::Cancel);
+    assert_eq!(timeline.clips()[0].start, 5.0);
+    timeline.input(&t, AREA, Event::Press(l.x(15.0) - 1.0, y));
+    timeline.input(&t, AREA, Event::Move(l.x(0.0), y));
+    timeline.input(&t, AREA, Event::Release);
+    let clip = &timeline.clips()[0];
+    assert!(clip.end > clip.start);
+    assert!(clip.end < 5.01);
+}
+
+#[test]
+fn zoom_keeps_the_time_at_the_pointer_and_scroll_moves_the_view() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut timeline = sample();
+    let l = timeline.layout(&t, AREA);
+    let at = (l.x(10.0), AREA.y + 2.0);
+    timeline.input(
+        &t,
+        AREA,
+        Event::Wheel {
+            at,
+            delta: (0.0, -180.0),
+            zoom: true,
+        },
+    );
+    let zoomed = timeline.layout(&t, AREA);
+    assert!(zoomed.span < l.span);
+    assert!((zoomed.time(at.0) - 10.0).abs() < 1e-5);
+    timeline.input(
+        &t,
+        AREA,
+        Event::Wheel {
+            at,
+            delta: (40.0, 0.0),
+            zoom: false,
+        },
+    );
+    assert!(timeline.layout(&t, AREA).first > zoomed.first);
+}
+
+#[test]
+fn the_same_lanes_and_clips_are_drawn_in_day_and_night() {
+    let timeline = sample();
+    for theme in [Theme::Night, Theme::Day] {
+        let t = Tokens::new(theme, BASE);
+        let mut list = DrawList::new(0.5);
+        timeline.draw(&mut list, &t, AREA);
+        let labels = list.texts();
+        assert!(labels.contains(&"Picture"));
+        assert!(labels.contains(&"Opening"));
+        assert!(labels.contains(&"Room tone"));
+    }
+}
+
+#[test]
+fn a_clip_stops_at_its_neighbour_and_the_grabbed_edge_is_trimmed() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut timeline = sample();
+    timeline.clips.push(Clip {
+        lane: 0,
+        label: "Wide shot".into(),
+        start: 18.0,
+        end: 22.0,
+    });
+    let l = timeline.layout(&t, AREA);
+    let y = l.lane_y(0) + l.row * 0.5;
+    let drag = |timeline: &mut Timeline, from, to| {
+        assert!(timeline.input(&t, AREA, Event::Press(from, y)));
+        assert!(timeline.input(&t, AREA, Event::Move(to, y)));
+        assert!(timeline.input(&t, AREA, Event::Release));
+    };
+
+    drag(&mut timeline, l.x(10.0), l.x(28.0));
+    assert_eq!(
+        (timeline.clips()[0].start, timeline.clips()[0].end),
+        (8.0, 18.0)
+    );
+
+    drag(&mut timeline, l.x(22.0) - 1.0, l.x(25.0) - 1.0);
+    assert!((timeline.clips()[2].end - 25.0).abs() < 1e-5);
+    assert_eq!(timeline.clips()[0].end, 18.0);
+
+    drag(&mut timeline, l.x(18.0) - 1.0, l.x(21.0) - 1.0);
+    drag(&mut timeline, l.x(18.0) + 1.0, l.x(15.0) + 1.0);
+    assert_eq!(timeline.clips()[0].end, 18.0);
+    assert_eq!(timeline.clips()[2].start, 18.0);
+
+    drag(&mut timeline, l.x(22.0), l.x(3.0));
+    assert_eq!(timeline.clips()[2].start, 18.0);
+}
+
+#[test]
+fn a_clip_changes_lanes_when_the_destination_has_room() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut timeline = sample();
+    let l = timeline.layout(&t, AREA);
+    let from = l.lane_y(0) + l.row * 0.5;
+    let to = l.lane_y(1) + l.row * 0.5;
+
+    timeline.input(&t, AREA, Event::Press(l.x(10.0), from));
+    timeline.input(&t, AREA, Event::Move(l.x(22.0), to));
+    assert_eq!(timeline.clips()[0].lane, 0);
+    timeline.input(&t, AREA, Event::Move(l.x(13.0), to));
+    timeline.input(&t, AREA, Event::Release);
+    assert_eq!(timeline.clips()[0].lane, 1);
+    assert!((timeline.clips()[0].start - 8.0).abs() < 1e-5);
+}

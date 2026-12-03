@@ -1,0 +1,214 @@
+use super::{Clip, Layout, Rect, Timeline, Tokens};
+
+pub enum Event {
+    Press(f32, f32),
+    Move(f32, f32),
+    Release,
+    Cancel,
+    Wheel {
+        at: (f32, f32),
+        delta: (f32, f32),
+        zoom: bool,
+    },
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Handle {
+    Body,
+    Start,
+    End,
+}
+
+pub(super) enum Drag {
+    Scrub(f64),
+    Clip {
+        index: usize,
+        handle: Handle,
+        grab_time: f64,
+        original: Clip,
+    },
+}
+
+impl Timeline {
+    /// Returns whether the widget took the input. Wheel deltas are in logical pixels.
+    pub fn input(&mut self, t: &Tokens, area: Rect, event: Event) -> bool {
+        let l = self.layout(t, area);
+        match event {
+            Event::Press(x, y)
+                if l.span > 0.0 && l.track.w > 0.0 && l.track.has(x, y) && self.drag.is_none() =>
+            {
+                self.begin(l, x, y);
+                true
+            }
+            Event::Move(x, y) if l.track.w > 0.0 && x.is_finite() && y.is_finite() => {
+                self.drag_to(l, x, y)
+            }
+            Event::Release => self.drag.take().is_some(),
+            Event::Cancel => match self.drag.take() {
+                Some(Drag::Scrub(original)) => {
+                    self.playhead = original;
+                    true
+                }
+                Some(Drag::Clip {
+                    index, original, ..
+                }) => {
+                    self.clips[index] = original;
+                    true
+                }
+                None => false,
+            },
+            Event::Wheel {
+                at: (x, y),
+                delta: (dx, dy),
+                zoom,
+            } if area.has(x, y)
+                && l.track.w > 0.0
+                && self.drag.is_none()
+                && dx.is_finite()
+                && dy.is_finite() =>
+            {
+                self.wheel(l, x, dx, dy, zoom)
+            }
+            _ => false,
+        }
+    }
+
+    fn clip_at(&self, l: Layout, x: f32, y: f32) -> Option<(usize, Handle)> {
+        if !l.body(l.track.x).has(x, y) {
+            return None;
+        }
+        self.selected
+            .into_iter()
+            .chain((0..self.clips.len()).rev())
+            .find_map(|i| {
+                let r = l.clip(&self.clips[i]);
+                if !r.has(x, y) {
+                    return None;
+                }
+                let grip = l.grip.min(r.w / 3.0);
+                let handle = if x < r.x + grip && r.x >= l.track.x {
+                    Handle::Start
+                } else if x > r.x + r.w - grip && r.x + r.w <= l.track.x + l.track.w {
+                    Handle::End
+                } else {
+                    Handle::Body
+                };
+                Some((i, handle))
+            })
+    }
+
+    fn begin(&mut self, l: Layout, x: f32, y: f32) {
+        let hit = self.clip_at(l, x, y);
+        let grab_time = l.time(x);
+        self.selected = hit.map(|(i, _)| i);
+        self.drag = Some(match hit {
+            Some((index, handle)) => Drag::Clip {
+                index,
+                handle,
+                grab_time,
+                original: self.clips[index].clone(),
+            },
+            None => {
+                let previous = self.playhead;
+                self.set_playhead(grab_time);
+                Drag::Scrub(previous)
+            }
+        });
+    }
+
+    fn drag_to(&mut self, l: Layout, x: f32, y: f32) -> bool {
+        let now = l.time(x);
+        match &self.drag {
+            Some(Drag::Scrub(_)) => self.set_playhead(now),
+            Some(Drag::Clip {
+                index,
+                handle,
+                grab_time,
+                original,
+            }) => {
+                let delta = now - grab_time;
+                let length = original.end - original.start;
+                let min_length = length.min(0.001);
+                let index = *index;
+                let (left, right) = self.neighbours(index);
+                match handle {
+                    Handle::Body => {
+                        let lane = ((y - l.lane_y(0)) / l.row).floor();
+                        let destination = if l.body(l.track.x).has(l.track.x, y)
+                            && lane >= 0.0
+                            && (lane as usize) < self.lanes.len()
+                        {
+                            lane as usize
+                        } else {
+                            self.clips[index].lane
+                        };
+                        let start = (original.start + delta).clamp(0.0, self.duration - length);
+                        let end = (start + length).min(self.duration);
+                        let lane_is_clear = destination != self.clips[index].lane
+                            && !self.clips.iter().any(|clip| {
+                                clip.lane == destination && clip.start < end && clip.end > start
+                            });
+                        let clip = &mut self.clips[index];
+                        if lane_is_clear {
+                            clip.lane = destination;
+                            clip.start = start;
+                            clip.end = end;
+                        } else {
+                            clip.start = start.clamp(left, (right - length).max(left));
+                            clip.end = (clip.start + length).min(right);
+                        }
+                    }
+                    Handle::Start => {
+                        self.clips[index].start = (original.start + delta)
+                            .clamp(left, (original.end - min_length).max(left));
+                    }
+                    Handle::End => {
+                        self.clips[index].end = (original.end + delta)
+                            .clamp((original.start + min_length).min(right), right);
+                    }
+                }
+            }
+            None => return false,
+        }
+        true
+    }
+
+    fn neighbours(&self, index: usize) -> (f64, f64) {
+        let clip = &self.clips[index];
+        let (mut left, mut right) = (0.0_f64, self.duration);
+        for (i, other) in self.clips.iter().enumerate() {
+            if i == index || other.lane != clip.lane {
+                continue;
+            }
+            if other.end <= clip.start {
+                left = left.max(other.end);
+            }
+            if other.start >= clip.end {
+                right = right.min(other.start);
+            }
+        }
+        (left, right)
+    }
+
+    fn wheel(&mut self, l: Layout, x: f32, dx: f32, dy: f32, zoom: bool) -> bool {
+        let max_y = (self.lanes.len() as f32 * l.row - l.body(l.track.x).h).max(0.0);
+        let mut delta = dx;
+        let mut first = l.first;
+        let mut scroll_y = l.scroll_y;
+        if zoom && l.span > 0.0 {
+            let at = x.clamp(l.track.x, l.track.x + l.track.w);
+            let fraction = f64::from((at - l.track.x) / l.track.w);
+            self.zoom = (self.zoom * (-f64::from(dy) / 300.0).exp()).clamp(1.0, 16.0);
+            first = l.time(at) - fraction * self.duration / self.zoom;
+            delta = 0.0;
+        } else if max_y > 0.0 {
+            scroll_y = (l.scroll_y + dy).clamp(0.0, max_y);
+        } else {
+            delta += dy;
+        }
+        let max_first = self.duration - self.duration / self.zoom;
+        self.first = (first + f64::from(delta / l.track.w) * l.span).clamp(0.0, max_first);
+        self.scroll_y = scroll_y;
+        zoom || self.first != l.first || scroll_y != l.scroll_y
+    }
+}

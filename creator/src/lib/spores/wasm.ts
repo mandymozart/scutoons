@@ -1,0 +1,49 @@
+/** the wasm module's widget (deck/spores-web) */
+export interface SporesWidget {
+	backend(): string;
+	set_theme(night: boolean): void;
+	resize(w: number, h: number, scale: number): void;
+	set_weave(json: string): void;
+	pointer_move(x: number, y: number): void;
+	pointer_down(x: number, y: number, button: number, shift: boolean): void;
+	pointer_up(): void;
+	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
+	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
+	selection(): string;
+	frame(secs: number): string;
+	free(): void;
+}
+
+interface EditorWidgets {
+	default(init: { module_or_path: string }): Promise<unknown>;
+	Spores: { create(canvas: HTMLCanvasElement, prefer: string): Promise<SporesWidget> };
+	TimelineSample: { create(canvas: HTMLCanvasElement, prefer: string): Promise<TimelineWidget> };
+}
+
+export interface TimelineWidget {
+	set_theme(day: boolean): void;
+	resize(w: number, h: number, scale: number): void;
+	pointer_down(x: number, y: number): boolean;
+	pointer_move(x: number, y: number): boolean;
+	pointer_up(): void;
+	pointer_cancel(): void;
+	wheel(x: number, y: number, dx: number, dy: number, zoom: boolean): boolean;
+	frame(): boolean;
+	free(): void;
+}
+
+const modules = new Map<string, Promise<EditorWidgets>>();
+
+export function loadEditorWidgets(base: string): Promise<EditorWidgets> {
+	let m = modules.get(base);
+	if (!m) {
+		m = (async () => {
+			const mod = (await import(/* @vite-ignore */ `${base}spores_web.js`)) as EditorWidgets;
+			await mod.default({ module_or_path: `${base}spores_web_bg.wasm` });
+			return mod;
+		})();
+		modules.set(base, m);
+		m.catch(() => modules.delete(base));
+	}
+	return m;
+}

@@ -1,0 +1,286 @@
+//! A horizontal editing surface. Hosts supply lanes and timed clips and read back the edits.
+use crate::base::draw::{DrawList, Rect};
+use crate::base::tokens::Tokens;
+use crate::editor::controls::fit_sans;
+
+mod input;
+#[cfg(test)]
+mod tests;
+
+pub use input::Event;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clip {
+    pub lane: usize,
+    pub label: String,
+    pub start: f64,
+    pub end: f64,
+}
+
+pub struct Timeline {
+    lanes: Vec<String>,
+    clips: Vec<Clip>,
+    duration: f64,
+    playhead: f64,
+    selected: Option<usize>,
+    zoom: f64,
+    first: f64,
+    scroll_y: f32,
+    drag: Option<input::Drag>,
+}
+
+impl Timeline {
+    /// Clip bounds are seconds within the span. Existing overlaps are preserved.
+    pub fn new(duration: f64, lanes: Vec<String>, mut clips: Vec<Clip>) -> Self {
+        let duration = if duration.is_finite() {
+            duration.max(0.0)
+        } else {
+            0.0
+        };
+        clips.retain(|c| {
+            c.lane < lanes.len()
+                && c.start.is_finite()
+                && c.end.is_finite()
+                && c.start >= 0.0
+                && c.start < c.end
+                && c.end <= duration
+        });
+        Self {
+            lanes,
+            clips,
+            duration,
+            playhead: 0.0,
+            selected: None,
+            zoom: 1.0,
+            first: 0.0,
+            scroll_y: 0.0,
+            drag: None,
+        }
+    }
+
+    pub fn clips(&self) -> &[Clip] {
+        &self.clips
+    }
+
+    pub fn playhead(&self) -> f64 {
+        self.playhead
+    }
+
+    pub fn set_playhead(&mut self, time: f64) {
+        if time.is_finite() {
+            self.playhead = time.clamp(0.0, self.duration);
+        }
+    }
+
+    fn layout(&self, t: &Tokens, area: Rect) -> Layout {
+        let header = t.size.rem(8.0).min(area.w * 0.35);
+        Layout {
+            track: Rect {
+                x: area.x + header,
+                y: area.y,
+                w: (area.w - header).max(0.0),
+                h: area.h,
+            },
+            row: t.size.row,
+            scroll_y: self.scroll_y.min(
+                (self.lanes.len() as f32 * t.size.row - (area.h - t.size.row).max(0.0)).max(0.0),
+            ),
+            first: self.first,
+            span: self.duration / self.zoom,
+            grip: t.size.rem(0.45),
+            pad: t.size.gap * 0.5,
+        }
+    }
+
+    pub fn draw(&self, d: &mut DrawList, t: &Tokens, area: Rect) {
+        let l = self.layout(t, area);
+        let previous = d.current_clip();
+        let Some(outer) = clipped(area, previous) else {
+            return;
+        };
+        d.clip(Some(outer));
+        d.rect(area.x, area.y, area.w, area.h, t.color.panel());
+        d.rect(area.x, area.y, area.w, l.row, t.color.surface_head);
+        d.rect(l.track.x, area.y, t.size.edge, area.h, t.color.line);
+        let clock = format!("{:.2} s", self.playhead);
+        let clock = fit_sans(
+            d,
+            t.size.small,
+            &clock,
+            l.track.x - area.x - 2.0 * t.size.pad,
+        );
+        d.sans(
+            area.x + t.size.pad,
+            area.y + (l.row - t.size.small) * 0.5,
+            t.size.small,
+            &clock,
+            t.color.text,
+        );
+
+        if let Some(body) = clipped(l.body(area.x), Some(outer)) {
+            d.clip(Some(body));
+            for (i, label) in self.lanes.iter().enumerate() {
+                let y = l.lane_y(i);
+                if y + l.row <= body.y || y >= body.y + body.h {
+                    continue;
+                }
+                let label = fit_sans(
+                    d,
+                    t.size.small,
+                    label,
+                    l.track.x - area.x - 2.0 * t.size.pad,
+                );
+                d.sans(
+                    area.x + t.size.pad,
+                    y + (l.row - t.size.small) * 0.5,
+                    t.size.small,
+                    &label,
+                    t.color.muted,
+                );
+                d.rect(
+                    area.x,
+                    y + l.row - t.size.edge,
+                    area.w,
+                    t.size.edge,
+                    t.color.line,
+                );
+            }
+            if let Some(tracks) = clipped(l.body(l.track.x), Some(body)) {
+                d.clip(Some(tracks));
+                for (i, clip) in self
+                    .clips
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| Some(*i) != self.selected)
+                {
+                    self.draw_clip(d, t, l, i, clip, tracks);
+                }
+                if let Some(i) = self.selected {
+                    self.draw_clip(d, t, l, i, &self.clips[i], tracks);
+                }
+            }
+        }
+
+        if let Some(track) = clipped(l.track, Some(outer)).filter(|_| l.span > 0.0) {
+            d.clip(Some(track));
+            let x = l.x(self.playhead).min(l.track.x + l.track.w - t.size.edge);
+            if self.playhead >= l.first && self.playhead <= l.first + l.span {
+                d.rect(x, area.y, t.size.edge, area.h, t.color.text);
+                let r = t.size.rem(0.28);
+                d.round_rect(
+                    x - r,
+                    area.y,
+                    r * 2.0 + t.size.edge,
+                    r * 2.0,
+                    r * 0.35,
+                    t.color.text,
+                );
+            }
+        }
+        d.clip(previous);
+    }
+
+    fn draw_clip(
+        &self,
+        d: &mut DrawList,
+        t: &Tokens,
+        l: Layout,
+        i: usize,
+        clip: &Clip,
+        track: Rect,
+    ) {
+        let r = l.clip(clip);
+        let Some(visible) = clipped(r, Some(track)) else {
+            return;
+        };
+        let selected = self.selected == Some(i);
+        let (border, ink) = if selected {
+            (t.color.text, t.color.text)
+        } else {
+            (t.color.line, t.color.muted)
+        };
+        let radius = t.size.radius.min(r.h * 0.5).min(r.w * 0.5);
+        let edge = t.size.edge.min(r.w * 0.5);
+        d.round_rect(r.x, r.y, r.w, r.h, radius, t.color.control);
+        d.outline(r.x, r.y, r.w, r.h, (radius, edge), border);
+        let grip = l.grip.min(r.w / 3.0);
+        let left = (r.x + grip + t.size.pad).max(visible.x + t.size.pad);
+        let right = (r.x + r.w - grip).min(visible.x + visible.w);
+        let label = fit_sans(d, t.size.small, &clip.label, right - left);
+        d.sans(
+            left,
+            r.y + (r.h - t.size.small) * 0.5,
+            t.size.small,
+            &label,
+            ink,
+        );
+        if r.w >= 4.0 * l.grip {
+            let h = r.h * 0.34;
+            let y = r.y + (r.h - h) * 0.5;
+            for x in [r.x + grip * 0.5, r.x + r.w - grip * 0.5] {
+                d.rect(x, y, t.size.edge, h, ink);
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Layout {
+    track: Rect,
+    row: f32,
+    scroll_y: f32,
+    first: f64,
+    span: f64,
+    grip: f32,
+    pad: f32,
+}
+
+impl Layout {
+    fn body(self, x: f32) -> Rect {
+        Rect {
+            x,
+            y: self.track.y + self.row,
+            w: self.track.x + self.track.w - x,
+            h: (self.track.h - self.row).max(0.0),
+        }
+    }
+
+    fn x(self, time: f64) -> f32 {
+        self.track.x + ((time - self.first) / self.span) as f32 * self.track.w
+    }
+
+    fn time(self, x: f32) -> f64 {
+        self.first + f64::from((x - self.track.x) / self.track.w) * self.span
+    }
+
+    fn lane_y(self, lane: usize) -> f32 {
+        self.track.y + self.row + lane as f32 * self.row - self.scroll_y
+    }
+
+    fn clip(self, clip: &Clip) -> Rect {
+        let x = self.x(clip.start);
+        Rect {
+            x,
+            y: self.lane_y(clip.lane) + self.pad,
+            w: self.x(clip.end) - x,
+            h: self.row - 2.0 * self.pad,
+        }
+    }
+}
+
+fn clipped(r: Rect, bounds: Option<Rect>) -> Option<Rect> {
+    let (x, y, right, bottom) = bounds.map_or((r.x, r.y, r.x + r.w, r.y + r.h), |b| {
+        (
+            r.x.max(b.x),
+            r.y.max(b.y),
+            (r.x + r.w).min(b.x + b.w),
+            (r.y + r.h).min(b.y + b.h),
+        )
+    });
+    (right > x && bottom > y).then_some(Rect {
+        x,
+        y,
+        w: right - x,
+        h: bottom - y,
+    })
+}
