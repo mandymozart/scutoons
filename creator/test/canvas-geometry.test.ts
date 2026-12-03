@@ -1,7 +1,7 @@
 // npm run test -w creator (node's own runner, like @scutoons/content)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { centreSnap, deltas, dialogScale, gridSteps, movedRect, pointInBox, rotationAngle, scaleFactor, scaledRect, transformedDeltas } from '../src/lib/editor/canvas-geometry.ts';
+import { centreSnap, deltas, dialogScale, gridSteps, movedRect, pointInBox, rotationAngle, scaleFactor, scaledRect, transformedDeltas, unturn } from '../src/lib/editor/canvas-geometry.ts';
 
 const near = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
 const box = { x: 10, y: 20, width: 40, height: 10 };
@@ -136,4 +136,14 @@ test('pointInBox: the pointer in a turned / scaled box’s own frame, % of the b
 	near(scaled.y, 50);
 	// outside the box: clamped onto its edge
 	assert.deepEqual(pointInBox({ x: 95, y: 0 }, box, px), { x: 100, y: 0 });
+});
+
+test('unturn: a distance on screen in a turned / scaled box’s own frame (the in-place text editor’s place)', () => {
+	assert.deepEqual(unturn(3, 4), { x: 3, y: 4 });
+	// turned 90° clockwise: right on screen is the box's up; at scale 2 half as far
+	const r = unturn(10, 0, 90, 2);
+	near(r.x, 0);
+	near(r.y, -5);
+	const back = unturn(-6, 8, -30, 1);
+	near(Math.hypot(back.x, back.y), 10);
 });
