@@ -1,4 +1,4 @@
-Status: answered 2026-12-03 by the owner (#1121, epic #1069, stage H, H3); his answers are section 9 and the [generators] line "#1121 answered" in decisions/creator.md. Nothing built. Replaces RENDERED-VIDEO.md (its capture and lane sections still hold and are taken in here). Read from main at 952606ad6. A point marked *(my reading)* is the agent's proposal that the answers left standing. Pictures: `draft.html?s=U10` to `U15` with U11, U11b and U11c (the Story workspace), U1 and U9 redrawn. A prototype to click through: `transforms-prototype.html`; the open questions it surfaced are section 10.
+Status: answered 2026-12-03 by the owner in three rounds (#1121, epic #1069, stage H, H3): the paper's five questions, then the prototype's 22, then the canvas itself (any spore, typed pores, the start event as a spore, versions on the canvas). His words are in section 1, on #1121 and in the [generators] lines of decisions/creator.md. Nothing built. Replaces RENDERED-VIDEO.md (its capture and lane sections still hold). A point marked *(my reading)* is the agent's proposal; section 6a (instance and clone) and the two fields of section 4 are recommendations still to be confirmed. Pictures: `draft.html?s=U10` to `U15` with U11, U11b, U11c. To click through: `transforms-prototype.html`. Still open: section 10.
 
 # TRANSFORMS: every representation can be made from another one, on a spore canvas
 
@@ -13,6 +13,10 @@ Status: answered 2026-12-03 by the owner (#1121, epic #1069, stage H, H3); his a
 7. The answers to this paper's questions, the same day (section 9): *"we do not need to set a budget at this point. keep it simple."* and *"the add spore canvas from my point of view is added from within the library hierachical the same level as upload select... so can reuse the library asset selection we already got. no need to reinvent the wheel. just add weave next to the upload. select works as is. if someone selects a spore canvas that has been created earlier, it will create a clone with the name of the slot and some indication for now and it will be without the data of the canvas it was cloned from. all canvases appear in the library like modules do and rigs etc."*
 8. On what ships: *"add an acceptance criteria that we need an example"*, *"working so we can click through and find the loop holes in the logic"*.
 9. On the prototype, the same day: *"it can also take any other spore or nodes we got and get events from anywhere in the universe and network. i hope that is clear."* (section 7)
+10. On the prototype's questions 1 to 22 (the words by number are on #1121; applied in sections 4 to 7, listed in section 9).
+11. On the start event: *"the event start is a node just as any other.... look at osct again how events are added to the canvas. and add is a right click context. as in osct. there it works beuatolful"*
+12. On pores: *"the spores can define their pores as modules and rigs can define their ports. is the same thing. only those of the same type can be connected. please review oscts our our canvases. its is the same thing. just used a a different context. all canvases have access to the same thins across the universe and network."*
+13. On versions and runs: *"the generated versions appear on the canvas, and can also be moved anywhere. and can also be grouped. when we designed this we already made that assumption. run commands stay in the event spores. so i can click a play button in what ever event spore there is."*
 
 Words 2 and 4 read together: a rendered and a generated video **mean** something different (what made them), but they are **the same thing** (a video file, one kind, one lane). The decision line of 2026-12-03 in decisions/creator.md says so now.
 
@@ -24,9 +28,11 @@ A story scene has representations (MODEL.md 2.2). **Any representation can be ma
   - **the built-in Render spore** (shipped, because we need it): a scene in a look, through the shots' cameras, a stretch, to an MP4;
   - **another renderer written as a Rust module** (the owner's module slot for looks: own prepasses, later a real-time generator), a spore like the built-in one;
   - **a gen-AI chain**: prompt, skills and reference spores into an image, video or 3D spore, with condition spores.
-- **The default canvas** for a slot that a renderer can fill is the built-in one: the source, one Render spore, one output. Its output is **picked automatically** and **versioned**: each run is a version on the canvas, exactly as a generator's runs and takes are (AI-HOOKS §0: runs stay on the canvas until deleted). A gen-AI canvas yields several takes per run, and one is picked by hand or by its rules.
-- **Running any spore re-renders the slot's media**: a run of the canvas (from any spore in it) gives a new version at the output, and the slot takes it (auto-accept) or holds it as a candidate.
-- **A canvas's start event comes from any address** through the ⚡ inlet and its picker (lap2/SPORES-VIEW: the same inlet on a show's row, a listen spore, a generator's run, an XR rule; SPORES-FACES point 6: every end of an event wire is an address). The base's *changed*, a show row, a publish, a night run: each can start it.
+- **The default canvas** for a slot that a renderer can fill is the built-in one: the source, one Render spore, one output. Between them sit the pick spore and a "by hand" event spore wired to Render's start. Its output is **picked automatically** (the pick spore's default, the latest) and **versioned**: each run is a version on the canvas, exactly as a generator's runs and takes are (AI-HOOKS §0: runs stay on the canvas until deleted). A gen-AI canvas yields several takes per run, and the pick spore says which.
+- **Running any spore re-renders the slot's media**: a run of the canvas (from any spore in it) gives a new version on the canvas, and the slot holds whichever one the pick spore points at.
+- **A run starts at an event spore, and nowhere else.** A start event is a spore on the canvas like any other, wired to the start pore of what it starts; its address comes from anywhere (section 7). Every event spore carries a play button; "by hand" is an event spore with nothing but the play. No run button on the bar, on a renderer or on the output.
+- **The pick is a spore of its own**, before the output: by default it takes the latest; it can be swapped for a judge spore or a condition, or be driven by any event wired into it (owner: *"again here we want the modular logic to allow us various options"*).
+- **Versions are items on the canvas.** Every version and take lands on the canvas near the spore that made it, as an item like any node: it can be moved anywhere and grouped with others (a named group). The pick spore points at one of them. Of all of them only the picked one shows in the Library.
 - **What comes out is an ordinary representation of its kind**: a video is a video, a scene is a scene. Where it came from is told by its `based`: on what, which version, made by which canvas, which run and version. The canvas **stays in place** as the slot's stand-in, so the result is made again when its base moves on. No "rendered video" type, no "generated video" type, no second lane, no generate panel.
 
 The direction is free: a scene becomes a video, a still becomes a video, a video becomes a scene for a show's rows, a scene becomes a webtoon scene's slices, a script becomes a blocking. Whatever is made can serve any storyfront through a pick (MODEL.md 2.6).
@@ -58,16 +64,16 @@ The built-in spores are few and ours (Render, Frame, Animatic, Slices, Scroll, D
 
 ```
 based: { on: "story-25-blocking", seen: 4,
-         made_by: { canvas: "generator:story-25-render", version: 1, run: 7 },
+         made_by: { canvas: "generator:story-25-render", version: 1, run: 7, from: 4 },
          follow: { ... } }
 
 based: { on: "story-25-still", seen: 2,
-         made_by: { canvas: "generator:cat-pope-walk", version: 3, run: 3, take: 2 },
+         made_by: { canvas: "generator:cat-pope-walk", version: 3, run: 3, take: 2, from: 2 },
          follow: { ... } }
 ```
 
 - `on`: the representation the canvas starts from, the source the slot wove in. Other inputs of the canvas (a character's sheet, a skills text) are recorded on its run, not followed.
-- `seen`: the base's version when the run started (a scene row's version, a piece's Library version; `Version`, u32, story.rs).
+- **Two versions of the base, not one** *(recommendation, on the owner's "i need a good recommendation")*: `made_by.from` is the base's version when the run started; it is a fact of the run and never changes ("Made from v4"). `seen` is the version the result was last accepted against ("Reviewed up to v6"); a new pick sets it to `from`, and Keep moves it up. The mark shows when the base is past `seen`. With one field, Keep would overwrite what the result was really made from.
 - `made_by`: the canvas (its `generator:` address and its own version, since the weave is versioned), the **run**, and the **take** where a run yields several. A single-output canvas has no take: run and version are one.
 - The renderer spore's settings (look, stretch, size, fps, cameras) live on the canvas, versioned with it, not on `based`.
 - Not on `based`: cost, model, licence ([ai-license], RULES G3: noted, never blocking), the prompt as sent. They stay on the generation record with its `from` (AI-HOOKS §3), stored once.
@@ -76,39 +82,83 @@ based: { on: "story-25-still", seen: 2,
 
 ## 5. When the base moves on
 
-Two ways, the same result: a new version at the canvas's output.
+Two ways, the same result: a new version on the canvas.
 
-- **Wired**: the canvas's ⚡ inlet listens to the base's *changed* (or any address: a show row's GO, a publish, a night run). The base moves, the canvas runs, the output gets a new version, the slot takes it if it is auto-accept. Nothing to review; `seen` moves with the run.
-- **Not wired** (the default): the result is marked on its lane and in the Inspector, "made from the blocking v4, it is at v6", with **Run again** (the canvas, same weave) and **Keep** (`seen` moves up). This is `follow` on ask. *never*: no mark.
-- **A wired canvas simply runs when its start event fires**, whatever spores it holds. There is no budget setting for now (owner, 2026-12-03: *"we do not need to set a budget at this point. keep it simple."*). Cost and licence are still noted on the generation record (section 4).
-- **Auto-accept** (AI-HOOKS §0) is the slot's setting: a new version at the output goes straight in. For the default canvas it is on (the owner: *"a single output that gets selected automatically"*); for a gen-AI canvas the picked take goes in, by hand or by the canvas's pick rule.
+- **Wired**: an event spore on the canvas listens to the base's *changed* (or any address: a show row's GO, a publish, a night run) and is wired to the start pore of the spore it starts. The base moves, the canvas runs, the pick spore takes the new version, the slot holds it. Nothing to review; `seen` moves with the pick.
+- **Not wired** (the default): the result is marked on its lane and in the Inspector, "the blocking is at v6, this is reviewed up to v4", with **Run again** and **Keep** (`seen` moves up, `made_by.from` stays). *Run again* on the slot presses play on the canvas's "by hand" event spore from there; a canvas without one offers "Open the canvas" instead *(my reading of "run commands stay in the event spores")*.
+- **A wired canvas simply runs when its start event fires**, whatever spores it holds. There is no budget setting for now (owner: *"we do not need to set a budget at this point. keep it simple."*). A canvas that holds a paid spore **asks once** when a start event from an address is wired to it: "may run by itself and costs money". Budget control is its own, later topic (#1147, a proposal); nothing of it is built here. Cost and licence are still noted on the generation record (section 4).
+- **A run asked for while one is running cancels it and starts again** (owner).
+- **Wired, but the pick spore is by hand**: the slot keeps its result and shows a mark that a new version waits for review (owner).
+- **Downstream of another slot**: a result made from another slot's result is orphaned when that slot is emptied or takes something else; it keeps what it has, and the canvas can be run again (owner).
+- **A wire that closes a loop is refused for now**, with a warning that says which canvases it would close over (owner: *"i am certain some loops maybe important but we need to really watch out for this"*).
 
-So `follow: take` on a made result reads as "wired to the base's *changed*", and is drawn as that wire on the canvas, not as a hidden setting (answer 2).
+So `follow: take` on a made result reads as "an event spore on the base's *changed*", drawn on the canvas, not a hidden setting (answer 2).
 
 ## 6. A slot: Upload and Library, and Weave inside the Library
 
-Every slot (H6: preview = button, empty = dashed slot): a representation's slot in the Inspector, a lane's empty stretch, a shot's picture, a show row's scene, a slice. It keeps the two ways in it has (lap 3 L3, decided 2026-11-24), and gets no third button (owner, 2026-12-03; U11):
+Every slot (H6: preview = button, empty = dashed slot): a representation's slot in the Inspector, a lane's empty stretch, a shot's picture, a show row's scene, a slice. It keeps the two ways in it has (lap 3 L3, decided 2026-11-24), and gets no third button (owner; U11):
 
 - **Upload**: a file from the machine.
-- **Library**: the Library's asset selection we already have ("Pick for" and the slot, only what fits; lap 2 C12c). It is reused as it is, and selecting works as it does today. Two things are new in it:
-  - **Weave** sits next to Upload, on the same level. It makes a new spore canvas for the slot: named after the slot, with the slot's source woven in (the story scene's canon, or the representation the slot is made from) and the **required output spore** placed and locked to what the slot takes (AI-HOOKS §0: MP4 for a video slot, a scene for a row). Where a built-in spore makes that output from that source, the canvas starts as the default: source, Render, output, run once, version 1 picked (U11b). The owner can swap the renderer (U12), weave further, or start from an empty weave.
-  - **All spore canvases are in the Library**, like modules and rigs: among the assets, a tile kind of their own (the weave as the picture, the output spore's format in the corner; old spores.html step 9). The selection lists those whose output spore fits the slot (the core's `takes`).
-- **Picking a canvas that was made earlier gives the slot a clone**, never the canvas itself (U11c). The clone is named after the slot, carries a mark that it is a clone (*"some indication for now"*: a small chip on its tab, in the Inspector and on its Library tile, with the canvas it was cloned from), and comes **without the data** of the original: the weave, its wires and settings are copied; runs, takes and versions are not. The clone's output spore is the slot's. The original keeps its runs and its own slot.
-- **An example ships**: the Library holds at least one working spore canvas from the start, "Scene to video", the built-in Render canvas (a scene's blocking to a video, its output picked and versioned). A collaborator can open it, run it, and pick it for a slot, which clones it.
+- **Library**: the Library's asset selection we already have ("Pick for" and the slot; lap 2 C12c), reused as it is. New in it:
+  - **Weave** sits next to Upload, on the same level. It makes a new spore canvas for the slot: named after the slot, with the slot's source woven in and the **required output spore** placed and locked to what the slot takes (AI-HOOKS §0), the pick spore before it and a "by hand" event spore. Where a built-in spore makes that output from that source, the canvas starts as the default (U11b).
+  - **All spore canvases are in the Library**, like modules and rigs: among the assets, a tile kind of their own. Of a canvas's versions **only the picked one** shows in the Library, as a file (owner: *"otherwise we swamp our library"*).
+  - **What fits is shown; a switch shows all** *(the coordinator's answer to 17, unless the owner objects)*: the selection lists what fits the slot; "show all" shows the rest dimmed, each with the sentence why it does not fit (its output spore's type against the slot's).
+  - **Orphans**: a canvas whose slot let go of it stays in the Library. The Library has a filter for orphans, and archives (preferred) or deletes on demand (owner).
+- **An example ships**: "Scene to video", the built-in Render canvas (a scene's blocking to a video, its output picked and versioned). A collaborator can open it, run it from its event spore, and pick it for a slot. Its rights follow the admin permissions (owner).
 
-## 7. Where the spores come from and where they sit
+### 6a. Instance and clone *(recommendation, on the owner's answers 5, 6, 7 and 10)*
 
-The owner (2026-12-03): *"it can also take any other spore or nodes we got and get events from anywhere in the universe and network. i hope that is clear."* So:
+A canvas is a **weave**: its spores, wires and settings, with a version. A slot never owns a copy by default; it **uses** a canvas.
 
-- **Any spore.** A slot's canvas is the one Spores canvas, not a special transform canvas with a short list. Its add menu offers every kind of spore and node we have (lap 3 SPORES-FACES, lap 2 SPORES-VIEW, deck/spores): renderers and gen-AI spores, and as well modules, rig and sound spores, story spores (a chapter, a choice), listen spores, show rows, XR rules, conditions, Library sources, skills and reference spores. The list is open. The only fixed thing on the canvas is the required output spore.
-- **Events from anywhere.** The ⚡ takes its start from any address in the universe and across the network: another scene, another chapter or toon, a show's row, a far deck over the relay, a MIDI or DMX input, a found XR target, a generator's run elsewhere, a story event. It is the existing inlet and its one picker (SPORES-VIEW: one inlet, one picker, the scope pills widen it); every end of an event or control wire is an address, and a far end is drawn dashed (SPORES-FACES point 6). A sound never crosses the relay ("Audio goes up, not across"): what crosses is the event that starts it, or its level as a control.
-- **The same outward.** A canvas's own events (run started, succeeded, failed, a version picked) are addresses others can listen to: a show's row, another canvas, a scene's listen spore.
+1. **What a pick gives.** Picking a canvas for a slot gives an **instance**, the default; the selection's "a canvas comes as: an instance / a clone" switches it. An instance **shares** the weave and cannot change its spores. **Its own** are: the source (this slot's), the runs, the versions and takes on the canvas, the pick, and which start events from outside are switched on (point 5). Whoever tries to change a spore in an instance is prompted: "Clone it first". A **clone** is a canvas of its own, free to deviate, made without the original's runs, takes and versions; when an instance is cloned in place, the runs it made in this slot stay with the slot. No branching and no merging back (owner).
+2. **Home.** A canvas woven for a slot has its home there, and that slot may change the weave; so may the Library (by rights). A change reaches every instance.
+3. **Names.** An instance has no name of its own: it shows the canvas's name with the mark "instance" (on the tab, in the slot, in the Inspector: "Instance of Cat Pope walk v3"). The Library lists a canvas once, with "in 3 slots". A clone is named after its slot and carries "clone of Cat Pope walk v3"; if that name is taken it gets a number. **Picking a slot's own former canvas again takes the same canvas back**, with the runs it had there: no second copy, no second name. That settles the equal names of question 7.
+4. **Deleting the original.** Every slot that uses it, at home or as an instance, keeps its picked result as a plain file (owner); a slot without a result is empty. Clones are untouched: "clone of" is a **note** of the name and version it came from, not a link, so nothing dangles however deep the chain of clones goes. Archive is the Library's first offer: an archived canvas leaves the selection and keeps serving the slots that use it.
+5. **Start events.** The hand's press and an address are two different event spores (section 7), so they are told apart by what they are. On a pick, to an instance or a clone: a "by hand" event spore and events from **here** (my source changed, this canvas's own events) come along live, the first resolving to the new slot's own source. Event spores that listen **outside** (the toon, the universe, the network) come along **switched off**, and are switched on by hand: per slot for an instance, on the spore for a clone. A fresh pick therefore never runs by itself on someone else's event.
+6. **A weave that cannot take the new source** (a Render spore, a still as source): a warning with **Cancel** or **Wire it broken** (owner); the broken wire is drawn as one and the canvas refuses to run until it is mended.
 
-Within that:
+## 7. One Spores canvas: pores, events, and what is the same in OSCT
 
-1. **In a slot's canvas**: every transformation, built-in, Rust module or gen-AI.
-2. **The look's module slot** (owner's thought, LOOKS §8, recorded only): a look today is one plan per look; later a look takes a Rust module with its own prepasses, wired in the Spores canvas. The Render spore draws in whatever look it is set to, so a new look gives new videos, frames and slices without a new transformation. The real-time generator the owner names is such a renderer.
-3. **The rules of a canvas**: its ⚡ inlet (what starts a run, from any address), condition spores (what passes), the pick (automatic for a single output, by hand or a judge spore for takes). No budget (answer 2).
+The owner (2026-12-03): *"it can also take any other spore or nodes we got and get events from anywhere in the universe and network"*, and *"the spores can define their pores as modules and rigs can define their ports. is the same thing. only those of the same type can be connected … its is the same thing. just used a a different context. all canvases have access to the same thins across the universe and network."* So:
+
+- **One mechanism.** A spore declares its pores exactly as a module or a rig declares its ports: an Interface of typed items (lap 3 SPORES-FACES: a name, a signal, a direction, a range and default, how many wires it accepts). There is no rule of its own for a "transform" canvas.
+- **Only ends of the same type connect** (this answers question 18). While a wire is dragged only the matching ends light up; a wire between different types is not offered, and is refused with a sentence if tried. A type is the signal and, for media, what it carries (a scene, a video, a still). A wire that stops matching later (a clone on another source) is a broken wire, drawn as one.
+- **Any spore.** The add menu offers every kind of spore and node we have: renderers and gen-AI spores, modules, rig and sound spores, story spores (a chapter, a choice), listen spores, show rows, XR rules, conditions, Library sources, skills and reference spores, events. The list is open.
+- **Adding is the right click**, as on OSCT's Logic canvas: on the empty canvas a menu with a filter on top and the families under their headers, each row its name and its type; on a spore, a wire or a version its own actions; a wire let go on the empty canvas offers what can be made and wired to that pore. No add button.
+- **A start event is an event spore**, added like any other and wired to the start pore of what it starts. Its own setting is its address, browsed by scope (here, this chapter, this toon, the universe, the decks on the network): another scene, another chapter or toon, a show's row, a far deck over the relay, a MIDI or DMX input, a found XR target, a generator's run elsewhere, a story event. Every end of an event wire is an address, and a far end is dashed (SPORES-FACES point 6). **This replaces lap 2 SPORES-VIEW's "one inlet, one picker"**: the ⚡ slot hanging on a listener with a picker of its own goes; what stays of it is the list of addresses and its scope pills, now the event spore's setting, and its rule that one connection has one truth (the wire).
+- **Run lives in the event spores.** Each carries a play button; pressing it fires that event by hand and runs what it is wired to. "By hand" is the event spore with no address behind it. This is also how a GUI event is told from a network or universe event: they are different spores, wired the same way.
+- **The same outward.** A canvas's own events (run started, succeeded, failed, refused, a version picked) are addresses others can listen to. A run that is refused before it starts (a broken wire, an empty source) fires "refused", not "failed" (owner).
+- **Across the network**: a sound never crosses the relay ("Audio goes up, not across"); what crosses is the event that starts it, or its level as a control. A far start event that fires while the relay is down is **lost**, and the event spore shows that its far source cannot be reached (owner). Listening to another toon's events needs rights on both toons, by the admin permissions, and that toon sees its listeners in its "Sends" (owner).
+- **Every canvas reaches the same things.** The add menu and the event spore's address browser are not narrowed by what the canvas was opened on. Only the slot's required output is fixed.
+
+### 7a. OSCT's canvas and ours, side by side
+
+Read: OSCT origin/main c73ebacd, `editor/src/lib/panels/LogicCanvas.svelte`, `LogicMenu.svelte`, `LogicBox.svelte`, `logic/palette.ts`, `logic/fire.ts`, `logic/signals.ts`; ours: deck/spores, lap 2 SPORES-VIEW, lap 3 SPORES-FACES.
+
+| | OSCT's Logic canvas | Our Spores canvas | |
+|---|---|---|---|
+| A node declares typed ends | a box's ports with a signal, a type and a kind (`types.ts`, `spec-ports.ts`) | a spore's pores, a module's and a rig's ports: the Interface (SPORES-FACES) | the same |
+| One signal table | `signals.ts` draws from the deck's own table (`deck-kit base/signal.rs`): pin shape, wire weight, colour | the deck's table | the same table already |
+| Which ends connect | the strict connect: a rule's `on` takes an event, its `when` a condition, its `+` an action; anything else is refused | only ends of the same type | the same rule |
+| Adding | a right click on the empty canvas (also the panel's + and a drop from the Library): `LogicMenu` with a filter on top, families under headers (Events, Conditions, Actions), the type on the right with its pin, a grey line where something cannot be added and why; typing `emit name` offers a new one | the right-click menu, by family, the type on the right | taken over |
+| A wire let go on empty canvas | `wireChoices`: only what can be made and wired to that port | the same, by the pore's type | taken over |
+| An event | a box of its own with an outlet, wired to a rule's `on`; a far one is the "Elsewhere" box | an event spore, wired to a start pore; a far end dashed | the same |
+| Firing by hand | a play on an event box's head ("Fire … on the stage, by hand"), the right click for a payload; a rule box has "Run this rule" (`fire.ts`) | a play on every event spore; "by hand" is an event spore with nothing behind it | taken over |
+| What it reaches | the experience's events, variables and nodes | every address in the universe and across the network | ours reaches further (SPORES-FACES) |
+
+What differs is only the **context**: what the canvas is opened on, and which output it must end in.
+
+| Opened on | It must end in |
+|---|---|
+| a slot of a representation (this paper) | the required output spore, locked to what the slot takes |
+| a rig, an instrument | the rig's own outlets (its bus, its exposed items) |
+| a show's row | the row's fire and its cells |
+| a scene's listen spore, an XR rule | what the scene or the rule does |
+| OSCT: a node, a scene, the experience | the rule's actions |
+
+Nothing else changes with the context: the same spores to add, the same addresses to listen to and to send to, the same pores and wires.
+
+The look's module slot (owner's thought, LOOKS §8, recorded only) stays as it was: a look later takes a Rust module with its own prepasses, wired on this same canvas; the Render spore draws in whatever look it is set to.
 
 ## 8. What changes
 
@@ -124,53 +174,64 @@ Within that:
 
 **The tickets of stage H** (what the answers change)
 
-- **H1 #1114, the one slot and the one spore canvas.** No "one button" on the slot: the slot keeps Upload and Library, and the way to a canvas is Weave in the Library's asset selection, next to Upload. The Library gets a tile kind for spore canvases and lists every canvas, filtered by the output spore against the slot's `takes`. Picking an existing canvas clones it for the slot (the name of the slot, the clone mark, no runs, takes or versions). Every kind of piece (sketch, still, video, song, script) takes a canvas as its stand-in (`generator:<id>`). No budget setting. Its example and its prototype are in the ticket's "Done when".
-- **H2 #1115, no generate panel beside the canvas.** Unchanged in aim, wider in what goes: besides the creator's Generate panel, any separate "new generator" entry on a slot has no place; Weave in the Library is the only way to a new canvas. The canvas is the one Spores canvas with its whole add menu and the one ⚡ picker (section 7), no cut-down copy for generation.
-- **H3 #1121** is recut from "a rendered video from previs work" to "the built-in Render spore and the video slot's default canvas": the Render spore in the core (RENDERED-VIDEO §3: offscreen, fixed rate, deterministic, the encoder adapter), then Frame (answer 1); the default canvas (source, Render, output, auto-picked, versioned); `made_by`; the wire on the base's *changed*, and without one the mark with Run again and Keep. One kind of video, one lane. It ships the example canvas "Scene to video" in the Library. Gen-AI chains on that canvas are #1114's, not a second path. Done when: a previs stretch of story scene 25 comes back as a video on its lane and plays with the playhead; and at least one working example spore canvas is in the Library, the built-in Render canvas (a scene's blocking to a video, its output picked and versioned), that a collaborator can open, run, and pick or clone for a slot (owner, 2026-12-03: *"add an acceptance criteria that we need an example"*, *"working so we can click through and find the loop holes in the logic"*). Before the build, the clickable prototype (`transforms-prototype.html`) is walked through with the owner.
+- **H1 #1114, the one slot and the one spore canvas.** No "one button" on the slot: Upload and Library, and Weave next to Upload in the Library's selection. The Library gets a tile kind for spore canvases, lists picked results only, shows what fits with a "show all" switch, and has the orphan filter with archive and delete. A pick gives an instance or a clone (section 6a). Every kind of piece takes a canvas as its stand-in. The canvas is the one Spores canvas: typed pores, the right-click menu, event spores with a play, the pick spore, versions as items that move and group (sections 2 and 7). No budget setting. Its example and its prototype are in the ticket's "Done when".
+- **H2 #1115, no generate panel beside the canvas.** Unchanged in aim, wider in what goes: besides the creator's Generate panel, any separate "new generator" entry on a slot, any run button outside an event spore, and any ⚡ inlet with a picker of its own. No cut-down canvas for generation.
+- **H3 #1121** is recut from "a rendered video from previs work" to "the built-in Render spore and the video slot's default canvas": the Render spore in the core (RENDERED-VIDEO §3: offscreen, fixed rate, deterministic, the encoder adapter), then Frame (answer 1); the default canvas (source, Render, the pick spore, output, a "by hand" event spore; versioned); `made_by` with `from`; an event spore on the base's *changed*, and without one the mark with Run again and Keep. One kind of video, one lane. It ships the example canvas "Scene to video" in the Library. Gen-AI chains on that canvas are #1114's, not a second path. Done when: a previs stretch of story scene 25 comes back as a video on its lane and plays with the playhead; and at least one working example spore canvas is in the Library, the built-in Render canvas, that a collaborator can open, run, and pick for a slot (owner: *"add an acceptance criteria that we need an example"*, *"working so we can click through and find the loop holes in the logic"*). Before the build, the clickable prototype (`transforms-prototype.html`) is walked through with the owner.
+- **Budget control** is not in stage H: #1147, a proposal for later.
 
 **RENDERED-VIDEO.md** kept: the capture in the core; the encoder adapter; one video lane per story scene, videos stacked by base; the video plays silent beside the song. Dropped: "generator = server adapter" (Runway and Luma are gen-AI spores inside a canvas), the split rendered against generated, "which generator first" (it is which spore a canvas uses), `seen` u64 against u32 (one type now).
 
 **The drawn screens**
 - U1: the lane is "Video", its clip "made from the blocking v4 by Render, run 7"; the empty stretch is a slot with Upload and Library, not "not rendered".
 - U9: the box "Video, rendered" becomes "Video, made from the blocking on a canvas"; the arrow from the blocking to it is a canvas.
-- New, all in the Story workspace: U10 the logic, U11 a slot with Upload and Library and the Library's selection with Weave next to Upload and the canvases as tiles, U11b the default render canvas that Weave makes, U11c the clone a slot gets when an earlier canvas is picked, U12 the same canvas with the renderer swapped (a Rust renderer, a gen-AI chain), U13 a start event wired from another address, U14 the result in Story with the mark, U15 a video to a scene for a show's row.
+- New, all in the Story workspace: U10 the logic, U11 a slot with Upload and Library and the Library's selection (Weave next to Upload, the canvases as tiles, "a canvas comes as", "show all"), U11b the default render canvas that Weave makes (an event spore with its play, the pick spore, the version on the canvas), U11c the instance a slot gets when an earlier canvas is picked, U12 the same canvas with the renderer swapped (a Rust renderer, a gen-AI chain), U13 a start event wired from another address, U14 the result in Story with the mark, U15 a video to a scene for a show's row.
 - Not drawn and gone: the creator storyboard's Generate step, Generate panel and pipeline row (decision of 2026-12-03); the module chip apart from a canvas.
 
 ## 9. The owner's answers (2026-12-03)
 
-1. **The built-in spores.** As recommended: Render first (scene to video, #1121), then Frame (scene to a still, slices through cameras); Animatic, Scroll, Dialog and Sound when a slot needs them (RULES L1).
-2. **Following the base.** As recommended: a made result follows by a wire, the canvas's ⚡ on the base's *changed*, drawn on the canvas; unwired it gets the mark with Run again and Keep. Changed: **no budget setting for now** (*"keep it simple"*). A wired canvas simply runs when its start event fires.
-3. **`based.made_by`.** As recommended: canvas, version, run and take; the renderer's settings on the canvas; cost and licence on the generation record.
-4. **Which slots take a canvas as stand-in.** Every kind of piece (sketch, still, video, song, script) takes `generator:<id>` until it yields. A scene is made into a row and carries `made_by` there.
-5. **Rendered and generated video.** One kind of video, one lane; they differ only in the canvas that made them.
+**To this paper's five questions**
 
-Beyond the five: no third button on the slot, Weave next to Upload inside the Library's selection, all canvases in the Library, a clone for a canvas picked again (section 6); an example ships (sections 6 and 8).
+1. **The built-in spores.** As recommended: Render first (scene to video, #1121), then Frame; Animatic, Scroll, Dialog and Sound when a slot needs them (RULES L1).
+2. **Following the base.** As recommended, by a wire (now: an event spore), else the mark with Run again and Keep. **No budget setting for now.**
+3. **`based.made_by`.** As recommended.
+4. **Which slots take a canvas as stand-in.** Every kind of piece. A scene is made into a row and carries `made_by` there.
+5. **Rendered and generated video.** One kind of video, one lane.
 
-## 10. Open questions the prototype surfaced
+**To the prototype's 22 questions** (his words by number on #1121)
 
-`transforms-prototype.html` holds the logic of sections 2 to 6 as state in the page, to click through. Where the paper has no answer, the prototype shows an "open question" note at that point and decides nothing. The list:
+| | Question | Answer | In |
+|---|---|---|---|
+| 1 | automatic pick with several takes | the pick is a spore: the latest by default, or a judge spore, a condition, any event | 2 |
+| 2 | a run asked for while one runs | cancel the running one, start again | 5 |
+| 3 | a wire loop | refused for now, with a warning | 5 |
+| 4 | deleting a version a slot holds | the slot keeps its canvas and has no result | 6a |
+| 5 | deleting a canvas a slot holds | the slot keeps the result as a plain file | 6a.4 |
+| 6 | the original changes after cloning | instance or clone; an instance cannot change its spores; no branching | 6a |
+| 7 | one canvas, two slots, equal names | instances have no name of their own; the own former canvas comes back as itself | 6a.3 |
+| 8 | Keep and `seen` | two fields: made from, reviewed up to *(recommended)* | 4 |
+| 9 | a clone whose weave cannot take the source | a warning: Cancel or Wire it broken | 6a.6 |
+| 10 | a clone's start wire | the hand and an address are different event spores; outside events come along switched off | 6a.5 |
+| 11 | a canvas left in no slot | stays in the Library; an orphan filter; archive or delete on demand | 6 |
+| 12 | the shipped example | its rights follow the admin permissions | 6 |
+| 13 | wired, picked by hand | the slot keeps its result and shows "a new version waits for review" | 5 |
+| 14 | a take that failed its condition | a hand may pick it | 2 |
+| 15 | results as Library assets | only the picked one | 6 |
+| 16 | a slot made from another slot | orphaned; the canvas can be run again | 5 |
+| 17 | misfits in the selection | what fits, with a "show all" switch *(the coordinator's, unless he objects)* | 6 |
+| 18 | a wire the receiving spore has no inlet for | only ends of the same type connect | 7 |
+| 19 | a far start event while the relay is down | lost; the spore shows its far source cannot be reached | 7 |
+| 20 | listening to another toon | rights on both toons (admin); that toon sees its listeners in "Sends" | 7 |
+| 21 | a paid spore started from the network | asks once when a start event is wired; budget control is #1147, later | 5 |
+| 22 | a canvas's own events | a refused run fires "refused", not "failed" | 7 |
 
-1. **Automatic pick with several takes.** The output picks automatically and a run yields several takes. Which one: the first that passes the condition, the latest, none until a hand picks, or a judge spore?
-2. **A run asked for while one is running** (by hand or by a start event; a MIDI note or a clock can ask many times a second). Drop it, queue one, or cancel and start again?
-3. **A wire loop.** Canvas A's result starts canvas B, and B's starts A (or a canvas listens to its own "run succeeded"). Refuse the wire that closes the loop, run each canvas once per chain, or let it run?
-4. **Deleting a version a slot holds.** Refuse, fall to the newest that remains, or leave the slot with its canvas and no result?
-5. **Deleting a canvas a slot holds.** Refuse while held, keep the picked result as a plain file (its `made_by` then names a canvas that is gone), or empty the slot? Its clones' "clone of" then points at nothing.
-6. **The original changes after cloning.** Does the clone hear of it (a mark, as for a base), or are the two apart for good?
-7. **One canvas, two slots.** A pick always clones, so no canvas is in two slots. Then picking a slot's own former canvas clones it once more, and two canvases carry the same name. Take it back instead? How are equal names told apart?
-8. **Keep and `seen`.** Keep moves `seen` up. After that `based` no longer says which version the result was really made from. One field or two (made from, reviewed up to)?
-9. **A clone's source.** The prototype points the clone's source spore at the new slot's source. Fit is checked by the output spore only: when the weave cannot take that source (a Render spore, a still as source), is the pick refused like a misfit, or cloned with a broken wire to mend?
-10. **A clone's start wire.** Does a clone keep the original's ⚡? It is part of the weave, but it lets a fresh clone run by itself on the next event.
-11. **A canvas left in no slot** when its slot is emptied or takes something else. Kept in the Library, deleted with the change, or offered for deletion?
-12. **The shipped example.** What does it run on while it is in no slot (a sample scene of its own, or one the collaborator names)? Can a collaborator edit or delete it, or only run and clone it?
-13. **Wired, but picked by hand.** The event runs the canvas, nothing is picked, the slot keeps the old result. Does it show the base's mark, a mark that newer results wait, or nothing?
-14. **A take that failed its condition.** Can it still be picked by hand?
-15. **Results as assets.** Are a canvas's versions and takes Library assets that another slot can pick as files, or do they live only on their canvas?
-16. **A slot made from another slot** (row 04's scene from the video slot's result). When the slot upstream is emptied or takes an uploaded file, is the result downstream stale, orphaned or untouched, and what is the source's version then?
-17. **Misfits in the selection.** The drawn selection lists only what fits (lap 2 C12c), so a misfit is never seen and never refused with a sentence. Hidden, or shown dimmed with the sentence?
-18. **Any spore on the canvas.** What does a wire mean that the receiving spore has no inlet for (a module's sound into Render, a rig's pose into a prompt)? Refused at the port by the Interface, or carried and ignored?
-19. **A far start event while the relay is down.** Lost, or delivered when the relay is back (every one, or only the latest)? And the canvas then runs on a base that may have moved on.
-20. **Listening to another toon.** Who may wire a canvas to another toon's events: any member, or only where that toon offers the event? Does the other toon see who listens?
-21. **A paid spore started from the network.** With no budget, an event from a far deck, another toon or an XR reader starts a paid gen-AI run as often as it fires. Fine without a cap, or does a start from outside need a confirmation or a limit?
-22. **A canvas's own events.** Does a run refused before it starts (a broken weave, an empty source) fire "failed"? "A version picked" and the slot's "changed" are two addresses for one moment: both, or one?
+## 10. Still open: what the rework raised
+
+The prototype shows each of these as an "open question" where it is met and decides nothing.
+
+23. **The weave changes under an instance.** The canvas is edited at its home; an instance's results were made with the older weave. A mark with Run again and Keep (as for a base), a run by itself, or nothing?
+24. **Who edits a canvas that has instances.** Here: its home slot and the Library, and every instance follows. Should such an edit say "used in 3 slots" first? When the home slot lets go of the canvas, is its home the Library?
+25. **An event wired to one spore.** Does the canvas run from that spore on (what lies before is taken from the last run), or always the whole weave? The same for the hand's "run the selected spores".
+26. **Picked results in the Library.** When the pick moves on, does the entry become the new result (one entry, its versions) or does a second entry appear? Does a slot that took the old one as a file hear of it?
+27. **Loops the check cannot see.** The refusal sees the canvases on this deck. A loop through a far deck or another toon cannot be seen from here, nor one that closes when a canvas is picked into a slot later. Is a guard at run time enough (stop after one round, with a warning)?
 
 Also seen while drawing: lap 3 L1 made Upload a quiet icon at the end of Find; U11 draws Upload and Weave as two buttons with words, so that Weave can be read. Icon or word is the owner's call.
