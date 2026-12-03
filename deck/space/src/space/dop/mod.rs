@@ -242,8 +242,8 @@ struct Run {
     base: Base,
     at: f64,
     len: f64,
-    /// a fly-through along a timed track: its points' knots
-    knots: Option<Vec<track::Knot>>,
+    /// its own curves: a timed fly-through's, a take's
+    knots: Option<moves::Keyed>,
 }
 
 /// Plays cues: one at a time, the next from where the last ended.
@@ -323,7 +323,10 @@ impl Director {
             Some(l) => l,
             None => timed.map_or(cue.spec.length, |p| p.length(cue.spec.length)),
         };
-        let knots = timed.and_then(|p| p.knots(cue.spec.length, clock.per_bar, clock.bpm));
+        let knots = match cue.spec.take.as_ref().filter(|_| cue.spec.kind == MoveKind::Take) {
+            Some(t) => crate::scene_camera::TakeCurves::of(t).map(moves::Keyed::Take),
+            None => timed.and_then(|p| p.timing(cue.spec.length, clock.per_bar, clock.bpm)).map(moves::Keyed::Fly),
+        };
         let tempo = matches!(length, crate::scene_camera::Length::Beats(_) | crate::scene_camera::Length::Bars(_));
         let run = if clock.running && (tempo || cue.spec.start == Start::Bar || on_beat.is_some()) {
             let at = if cue.spec.start == Start::Bar { clock.bar_after(at_beat) } else { at_beat };
@@ -367,7 +370,7 @@ impl Director {
             }
             let from = *run.from.get_or_insert(now);
             let to = focused(&run.cue, &from, aimed(&run.cue, subject), subject);
-            let ctx = moves::Ctx { track, secs: clock.secs, knots: run.knots.as_deref() };
+            let ctx = moves::Ctx { track, secs: clock.secs, knots: run.knots.as_ref() };
             let (k, start, p) = round(run, clock);
             // ping-pong: every second round runs back
             let back = run.cue.spec.repeat == Repeat::PingPong && k % 2 == 1;
