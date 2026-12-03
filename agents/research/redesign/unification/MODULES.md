@@ -1,4 +1,4 @@
-Status 2026-12-03: paper for #1141 (epic #1069), lane 3, read only in code. Not built. Waits for the owner's answers to the five questions at the end.
+Status 2026-12-03: answered 2026-12-03, tickets cut (#1142 M1 to #1146 M5, epic #1069). Paper for #1141, lane 3, read only in code. Not built.
 
 # Modules in the deck editor, as OSCT does it
 
@@ -39,32 +39,33 @@ Read in OSCT at `origin/main` **c73ebacd** (Dec 1 2026, "release 6.33.2 to produ
 ## What differs, and why
 - **No materialized copy.** OSCT copies an instrument's modules into the graph; the deck flattens a rig at resolve (`rig/flatten.rs`) from documents. With a pin (1:1 point 6) the reference gives the same safety without a second copy to keep in step.
 - **Code modules are Rust, not plugin TypeScript**: the bundle carries the source and the wasm hash the build service wrote, not a `codeSha256` of transpiled code. The catalog already loads modules by hash (decisions/deck.md 2026-11-22, single source of truth).
-- **No install per toon.** OSCT installs per experience because experiences live on separate instances and databases. SCUTOONS' factory is the platform's, seen by every toon; the bundle version is recorded on each pin instead (question 2).
-- **Two preset kinds stay**: instrument presets (`preset:<id>`, lineage) and rig presets (every knob of one rig). OSCT has only the first; the rig preset is the deck's mood-like snapshot of a whole rig.
+- **No install per toon.** OSCT installs per experience because experiences live on separate instances and databases. SCUTOONS has one factory bundle for the whole platform, seen by every toon; the bundle version is recorded on each pin instead (answer 2).
+- **Two preset kinds stay, on one preset line** (answer 5): instrument presets (`preset:<id>`, lineage) and rig presets (every knob of one rig). OSCT has only the first; the rig preset is the deck's mood-like snapshot of a whole rig.
 - **Placing and wiring stay the Spores canvas and the being** (SPORES-FACES.md), with addresses as link ends where OSCT has `{ at, item }`. Nothing to take over there.
-- **The Module workspace stays for making code modules.** The owner said on 2026-11-26 "Module doesn't get its own workspace" about placing and wiring; making a Rust module still needs code, build and audition, as OSCT's Code tab does (question 4).
+- **No Module workspace; modules open in Rigging** (answer 4). The Rigging view is the place for modules, not only for characters. What today's Module workspace does (working copy, build, problems, heard alone, autosave) moves there, and `Workspace::Module` goes. No code view for now, unlike OSCT's Code tab: code comes in through the MCP, and people open it in their own IDE.
+- **Two places publish** (answer 3). The deck editor publishes too, and the browser keeps publishing.
 
 ## What goes from the creator (#667 is closed)
-The Sound design workspace and its views (`creator/src/lib/components/sound/`: sound-workspace, module-view, knobs-strip, signal-strip, sound-monitor, sound-views, rig-gate, rig-empty-state, rig-spores-offer, mood-chip), the rig panes (`components/rigs/`: assignment-pane, policy-bar, rig-body-slot), their stores (`lib/editor/rig-session.svelte.ts`, `module-store.ts`, `module-catalog.ts`, `rig-assign.ts`, `sound-readout.svelte.ts`), the character's Rig tab and the factory Compile button. What stays: the Library lists rigs, modules and presets read-only with "Open in deck" (`components/shell/open-in-deck.svelte`), and the rig as a name on a character.
+Only the editing goes; the creator's publishing stays (answer 3). The Sound design workspace and its views (`creator/src/lib/components/sound/`: sound-workspace, module-view, knobs-strip, signal-strip, sound-monitor, sound-views, rig-gate, rig-empty-state, rig-spores-offer, mood-chip), the rig panes (`components/rigs/`: assignment-pane, policy-bar, rig-body-slot), their stores (`lib/editor/rig-session.svelte.ts`, `module-store.ts`, `module-catalog.ts`, `rig-assign.ts`, `sound-readout.svelte.ts`), the character's Rig tab and the factory Compile button. What stays: publishing in the browser, and the Library lists rigs, modules and presets read-only with Publish and "Open in deck" (`components/shell/open-in-deck.svelte`), and the rig as a name on a character.
 
-## Build tickets (sketches, for #1069)
-**M1 Factory bundle with a version (line 1, after XR step 5 #1139).**
+## Build tickets (cut 2026-12-03 under #1069; the tickets are the source, these are the sketches they came from)
+**M1 #1142 One factory bundle for the platform, with a version (line 1, after XR step 5 #1139).**
 > "also with verisoning and how they are built in and factory presets work in bundles" (owner, 2026-12-03)
 
-**What:** One factory bundle in the repository (`deck/factory/manifest.toml` or similar): id, semver, author, the items (modules with source and wasm hash, instruments, instrument presets, rigs, rig presets), each with revision and sha256. A migration replaces the per-row seeding; the API refuses a bundle changed under the same version and an update that retires or changes an item a published document pins. The build service compiles its modules on install, not by a button in the creator.
+**What:** One factory bundle for the whole platform, in the repository (`deck/factory/manifest.toml` or similar): id, semver, author, the items (modules with source and wasm hash, instruments, instrument presets, rigs, rig presets), each with revision and sha256. A migration replaces the per-row seeding; the API refuses a bundle changed under the same version and an update that retires or changes an item a published document pins. The build service compiles its modules on install, not by a button in the creator.
 
 **Done when:** the bundle installs on a fresh local database and on staging with row counts in the dry run; a second install changes nothing; a changed item under the same version is refused; core and server tests green.
 
-**Needs first:** the owner's answers to questions 1 and 2.
+**Needs first:** nothing (answered).
 
 **Estimate:** L, about $14 to 20 list.
 
 **Docs:** this paper; agents/CATALOG.md "Instruments, presets, rigs"; OSCT `FactoryInstaller.php`, `editor/tools/factory/README.md`.
 
-**M2 Placements pin, publish freezes (line 1, after M1).**
+**M2 #1143 Placements pin, publish freezes, Update to newest (line 1, after M1).**
 > "also with verisoning" (owner, 2026-12-03)
 
-**What:** A holder's rig, a track's instrument and preset, a module node pin `{ id, version }` (and the bundle version for a factory item); scene-content serves the pinned versions; publishing a scene or show refuses a missing pin with its path; "Update to newest" is a deliberate edit with the differences listed.
+**What:** A holder's rig, a track's instrument and preset, a module node pin `{ id, version }` (and the bundle version for a factory item); scene-content serves the pinned versions; publishing a scene or show refuses a missing pin with its path; "Update to newest" in the deck editor is a deliberate edit with the differences listed (answer 1); nothing moves a pin by itself.
 
 **Done when:** a scene published on rig version 3 still plays version 3 after the rig is published as 4; the editor offers the update; core tests with vectors.
 
@@ -74,48 +75,48 @@ The Sound design workspace and its views (`creator/src/lib/components/sound/`: s
 
 **Docs:** this paper; deck/space/src/scene_document.rs; device_preset.rs (`audio_preset_version` as the precedent).
 
-**M3 Factory and own in the deck editor's Library and preset line (line 2, after K1 #1122).**
+**M3 #1144 Modules in Rigging, factory and own in the Library, one preset line (line 2, after K1 #1122).**
 > "the editor has to be able to handle modules as well" (owner, 2026-12-03)
 
-**What:** The Library shows factory and own modules, instruments, presets and rigs together, a factory one marked "Factory" with its bundle version; "Edit a copy" derives (`origin`). The Inspector's PRESET line for a track's instrument preset as for a rig preset: "Own values", the presets, factory marked, a pinned old one shown as pinned; "Save as preset"; picking again resets; a diagnostic line for dropped values. Screen: the Inspector's PRESET line gains a dropdown in the kit's reduced style and one "Save as preset" pill; the Library card gains a small "Factory" badge.
+**What:** Modules open in the Rigging view (answer 4): the Module workspace's working copy, build, problems, solo listening and autosave move there, `Workspace::Module` goes, code opens in the person's own IDE or comes in through the MCP, no code view. The Library shows factory and own modules, instruments, presets and rigs together, a factory one marked "Factory" with its bundle version; "Edit a copy" derives (`origin`). One PRESET line in the Inspector for instrument presets and rig presets alike (answer 5): "Own values", the presets, factory marked, a pinned old one shown as pinned; "Save as preset"; picking again resets; a diagnostic line for dropped values. Screen: the Inspector's PRESET line gains a dropdown in the kit's reduced style and one "Save as preset" pill; the Library card gains a small "Factory" badge.
 
-**Done when:** a factory preset picked, changed, saved as one's own and reset in the native editor, reloaded; night and day shots.
+**Done when:** a module opened from the Library in Rigging, built and heard alone; a factory preset picked, changed, saved as one's own and reset in the native editor, reloaded; no Module workspace tab left; night and day shots.
 
-**Needs first:** M2 for the pinned line; the rest can start before.
+**Needs first:** K1 #1122; M2 for the pinned line, the rest can start before.
 
-**Estimate:** M, about $8 to 16 list.
+**Estimate:** M to L, about $10 to 20 list.
 
-**Docs:** this paper; deck/editor/src/rig_presets.rs, inspector.rs; OSCT `InstrumentPresets.svelte`.
+**Docs:** this paper; deck/editor/src/module/mod.rs, rig_presets.rs, inspector.rs, library.rs; OSCT `InstrumentPresets.svelte`.
 
-**M4 Publish in the deck editor (line 2, after M3).**
+**M4 #1145 The deck editor publishes too (line 2, after M3).**
 > "there shouldnt be any rig and module editing in creator. so of course it is only in the deck." (owner, 2026-12-03)
 
-**What:** Publish rigs, modules, instruments and presets from the deck editor (the same API the creator calls, review rules included); the module's Compile from the Module workspace for a module of one's own.
+**What:** Publish rigs, modules, instruments and presets from the deck editor too (the same API the browser calls, review rules included); a module of one's own is compiled by the build service on publish. The browser's publishing stays (answer 3). It does not wait for the wasm host (D7 #1100).
 
-**Done when:** a rig and a module published from the native editor on staging; the creator not used.
+**Done when:** a rig and a module published from the native editor on staging, the creator not used; the same items still publish from the browser.
 
-**Needs first:** nothing; before M5.
+**Needs first:** nothing; before M5. Publish sits on the open item's header, in the Module workspace until M3 lands, in Rigging after.
 
 **Estimate:** M, about $8 to 16 list.
 
 **Docs:** this paper; deck/editor/src/rigs.rs, module/mod.rs.
 
-**M5 The creator's rig and module editing goes (line 2, after M4).**
+**M5 #1146 The creator's rig and module editing goes, its publishing stays (line 2, after M4).**
 > "there shouldnt be any rig and module editing in creator" (owner, 2026-12-03)
 
-**What:** Remove the files listed in "What goes from the creator"; the Library and the character keep "Open in deck".
+**What:** Remove the editing listed in "What goes from the creator"; publishing in the browser stays; the Library and the character keep "Open in deck".
 
-**Done when:** creator build and check green; no route opens a rig or a module for editing; "twins introduced: none".
+**Done when:** creator build and check green; no route opens a rig or a module for editing; a rig still publishes from the browser; "twins introduced: none".
 
-**Needs first:** M4.
+**Needs first:** M3 and M4.
 
 **Estimate:** M, about $8 to 16 list.
 
 **Docs:** this paper; PLAN.md "Stages" F (the same kind of removal).
 
-## Questions for the owner
-1. **Pin or follow?** Today a scene follows the newest published rig; OSCT pins the version and updates on purpose. *Recommendation: pin, with "Update to newest" in the editor (M2).*
-2. **Install per toon, or one platform bundle?** OSCT installs per experience. *Recommendation: one platform bundle every toon sees, its version recorded on each pin; no install step.*
-3. **Publish from the deck editor?** Today the deck editor saves drafts and the browser publishes. *Recommendation: yes, the deck editor publishes (M4), so the creator can lose the editing at once rather than wait for the wasm host (D7 #1100).*
-4. **The Module workspace stays for making code modules?** You said on 2026-11-26 a module gets no workspace of its own. *Recommendation: keep it as the place to write, build and hear a Rust module; placing and wiring stay in Spores and on the being.*
-5. **Rig presets beside instrument presets?** OSCT has only instrument presets. *Recommendation: keep both: instrument presets ship in the bundle, rig presets are the whole rig's snapshot, both picked on the same PRESET line.*
+## The owner's answers (2026-12-03, on #1141; decisions/creator.md [modules])
+1. **Pin or follow?** Pin, with "Update to newest" in the deck editor (M2). *"recommeded works"*
+2. **Install per toon, or one platform bundle?** One factory bundle for the whole platform, its version recorded on each pin; no install per toon (M1). *"one per platform"*
+3. **Publish from the deck editor?** Yes, the deck editor publishes (M4), and the browser keeps publishing too; M5 removes only the creator's editing. *"yes, keep the browser for publishing"*
+4. **Keep the Module workspace for making code modules?** No. The Rigging view is the place for modules, not only for characters (M3). A code view stays out for now: code comes in through the MCP, and people open it in their own IDE. *"we got the rigging view which is supposed to be for this exact purpose. it it not exclusively for characters."*
+5. **Rig presets beside instrument presets?** Yes, both on one preset line (M3). *"sounds good"*
