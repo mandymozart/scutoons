@@ -137,11 +137,11 @@ for i, (o, ms, b, r, t) in enumerate(orders):
         rest = sorted(n for n in ms if not stage_of_in(o, n))
         if rest:
             rows.append(f'<div class="tl"><span class="tlk">In no stage</span>{"".join(tick(n, ms) for n in rest)}</div>')
-        body = (f'<div class="sec"><div class="sh"><b>Stages, as the plan cut them</b><span class="m">{sn} stages. Arrow: needs this first.</span></div>{g}</div>'
-                f'<div class="sec"><div class="sh"><b>Tickets</b><span class="m">click a stage to see only its tickets, again for all; hover a number for its title</span></div>{"".join(rows)}</div>')
+        body = (f'<div class="sec"><div class="sh"><b>Stages, as the plan cut them</b></div>{g}</div>'
+                f'<div class="sec"><div class="sh"><b>Tickets</b></div>{"".join(rows)}</div>')
     else:
-        extra = ""; body = f'<div class="sec"><div class="sh"><b>Tickets</b><span class="m">dark: built, blue: running, outline: to do</span></div>{pills(ms)}</div>'
-    holds = f'<div class="sec"><div class="sh"><b>What it holds</b><span class="m">from GitHub ({src})</span></div><div class="chips"><span class="chip"><em>EPIC</em> {esc(o["title"])} #{o["epic"]}</span>' + \
+        extra = ""; body = f'<div class="sec"><div class="sh"><b>Tickets</b></div>{pills(ms)}</div>'
+    holds = f'<div class="sec"><div class="sh"><b>What it holds</b></div><div class="chips"><span class="chip"><em>EPIC</em> {esc(o["title"])} #{o["epic"]}</span>' + \
             (f'<span class="chip"><em>{len(o["singles"])} TICKETS</em> single, in no epic</span>' if o.get("singles") else "") + "</div></div>"
     details.append(f'<section class="card detail" data-d="{o["id"]}"{"" if i == 0 else " hidden"}><div class="ch"><h2>{esc(o["title"])}</h2><span class="tag">ORDER</span></div>'
                    f'{kpis(b, r, t, len(waiting), extra)}{holds}{body}</section>')
