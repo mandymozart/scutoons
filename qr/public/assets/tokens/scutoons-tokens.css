@@ -8,8 +8,10 @@
 	/* ── Color ─────────────────────────────────────────────────────────────── */
 	/* text, headings, primary button bg, 2px structural borders */
 	--ink: #000000;
+	/* the reader's page, which a slice lies on; the tools remap --paper, never this */
+	--reader-paper: #ffffff;
 	/* page bg, text on ink, secondary buttons */
-	--paper: #ffffff;
+	--paper: var(--reader-paper);
 	/* signature accent: fills and glows only, never text or small icons (~1.8:1 on paper) */
 	--primary-cyan: #00d1ff;
 	/* acid VFX trio: onomatopoeia / interaction highlights in the VN layer only */
