@@ -1,5 +1,5 @@
 {
-	"$comment": "The sequence core's vectors (deck/sequence, #1089): a sequence, then what next(), a story event, random access and window() give from a step. Steps by id; `to` is a step of this sequence, `away` another sequence's address, neither = the end.",
+	"$comment": "The sequence core's vectors (deck/sequence, #1089): a sequence, then what next(), a story event, random access and window() give from a step. Steps by id; `to` is a step of this sequence, `away` another sequence's address, neither = the end; `from: null` is a cursor on no step yet; `fired` lists every step an event fires.",
 	"cases": [
 		{
 			"name": "a chain",
@@ -81,7 +81,7 @@
 					{ "id": "row-1" },
 					{ "id": "row-2" },
 					{ "id": "row-3", "fire": ["door-open", "vote:left"] },
-					{ "id": "row-4", "fire": ["vote:right"] }
+					{ "id": "row-4", "fire": ["vote:right", "door-open"] }
 				]
 			},
 			"fire": [
@@ -90,7 +90,15 @@
 				{ "from": "row-1", "event": "vote:right", "to": "row-4" },
 				{ "from": "row-2", "event": "nobody-fires-this", "to": "row-2", "moved": false }
 			],
-			"next": [{ "from": "row-3", "to": "row-4", "why": "order" }]
+			"fired": [
+				{ "event": "door-open", "steps": ["row-3", "row-4"] },
+				{ "event": "vote:right", "steps": ["row-4"] },
+				{ "event": "nobody-fires-this", "steps": [] }
+			],
+			"next": [
+				{ "from": null, "to": "row-1", "why": "order" },
+				{ "from": "row-3", "to": "row-4", "why": "order" }
+			]
 		},
 		{
 			"name": "random access",

@@ -28,6 +28,13 @@ fn a_cursor_per_driver() {
 }
 
 #[test]
+fn an_empty_sequence_ends_before_its_first_step() {
+    let empty = Sequence::new("show:empty", vec![]);
+    assert_eq!(empty.next_from(None).to, To::End);
+    assert!(empty.fired("door-open").is_empty());
+}
+
+#[test]
 fn the_steps_of_a_storyfront_come_from_the_picks() {
     let chapter: StoryChapter = serde_json::from_value(json!({
         "number": 3,

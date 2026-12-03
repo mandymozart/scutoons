@@ -65,7 +65,7 @@ impl Alone {
         &self.outlet
     }
 
-    /// the pieces this deck's outlet plays, each once, in row order (to fetch before the first row)
+    /// the pieces this deck's outlet plays, each once, in the sequence window's order (to fetch before the first row)
     pub fn needs(&self) -> Vec<String> {
         crate::ready::needs(self.subtree.conductor().show(), &self.outlet).into_iter().map(|n| n.piece).collect()
     }

@@ -41,14 +41,23 @@ pub struct Need {
     pub row: String,
 }
 
-/// The pieces `outlet` plays in `show`, each once, in row order. A `values` cell names the piece it expects too; a mirror
-/// plays what its outlet plays in that row. A device outlet names none (it plays what a row sends).
+/// The pieces `outlet` plays in `show`, each once, in the order the sequence core's window prepares the rows. A `values`
+/// cell names the piece it expects too; a mirror plays what its outlet plays, also in the rows after it that keep it. A
+/// device outlet names none (it plays what a row sends).
 pub fn needs(show: &Show, outlet: &str) -> Vec<Need> {
     let mut out: Vec<Need> = Vec::new();
-    for row in &show.rows {
-        let cell = match row.cells.get(outlet) {
-            Some(Cell::Mirror { of }) => row.cells.get(of),
-            other => other,
+    let seq = crate::sequence::sequence(show, &[]);
+    let mut mirror: Option<&str> = None;
+    for row in crate::sequence::fetch_order(&seq).into_iter().map(|i| &show.rows[i]) {
+        let own = row.cells.get(outlet);
+        match own {
+            Some(Cell::Mirror { of }) => mirror = Some(of),
+            Some(Cell::Play { .. } | Cell::Black) => mirror = None,
+            _ => {}
+        }
+        let cell = match mirror {
+            Some(of) => row.cells.get(of),
+            None => own,
         };
         let piece = match cell {
             Some(Cell::Play { piece: Some(p), .. }) | Some(Cell::Values { piece: p, .. }) => p,
