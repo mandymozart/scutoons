@@ -40,6 +40,14 @@ Codex start, one ticket per process (handoffs skill, `references/codex-runner.md
 - Codex and the orchestrator talk through `C:\Development\scutoons\.git\lines\`: `to-codex.md` (the orchestrator's messages), `from-codex.md` (Codex's reports and questions), `go-line2` (the start signal with the main SHA). Not in git.
 - Line 2 works on one branch, `feature/1069-line2` in `C:\Development\scutoons-line2`, a commit per ticket; the orchestrator merges it into main at each stage end after the review. Line 1 runs one Agent-tool worker per ticket.
 
+## Delegating to Devin (owner 2026-12-03)
+A lane may hand a flagged ticket to Devin (SWE 2.1) instead of its own worker. The label on the ticket says which tier fits; no label means the lane keeps it.
+- **devin:fast** (small, mechanical, one area, the brief says everything): #1133 stage A fixes, #1123 K2, #1115 H2, #1125 the chapter check rerun with media.
+- **devin:medium** (one feature in existing patterns, clear acceptance): #1122 K1, #1097 D4, #1109 F3, #1040, #1126, lap 3 Stage H #1058 to #1061.
+- **devin:high** (a new piece with a fixed contract, several files, no owner design open): #1089 C2-1, #1090 C2-2, #1092 C2-4, #1093 C2-5 (line 1, the sequence core); #1095 D2, #1096 D3, #1108 F2 (line 2); #1130 the looks build.
+- **Kept by the lanes** (model and data risk, architecture, owner papers, big removals): #1084 to #1087 (the model, the migration, production), #1091 (the conductor's GO), #1094 D1 and #1100 D7 (the wasm host), #1098 D5 and #1099 D6 (the hub), E3 to E6, F1, F4, G1 to G3, H1, H3.
+How: the lane posts the brief as a comment on the ticket ("Devin brief", the same as a worker's: read order, branch from local main, files, acceptance with scoped checks, shots, no merge, no push, no attribution line) and sets the ticket In progress with Devin named. Devin counts as that lane's builder, not an extra one, and takes the heavy lock like everyone else. The orchestrator checks its branch, merges, and books its usage (RULES [devin]: billing_mode=subscription, model adaptive).
+
 ## Lane 3, paper and review (no builds)
 Work that needs no build and never takes the heavy lock, run beside the two lines: research and papers, stage reviews, briefs drafted ahead, ticket texts. One agent at a time, read only in the code (it writes only its paper or review file). Owner 2026-12-03, "Yes, both".
 
