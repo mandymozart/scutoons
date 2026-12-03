@@ -311,6 +311,27 @@ impl Representation {
         }
     }
 
+    /// what it refers to (`scene:<id>`, `audio:<id>` …); a webtoon scene holds its own slices
+    pub fn reference(&self) -> Option<&str> {
+        match self {
+            Self::Script { reference, .. }
+            | Self::Song { reference, .. }
+            | Self::Sketch { reference, .. }
+            | Self::Still { reference, .. }
+            | Self::Video { reference, .. }
+            | Self::Scene { reference, .. } => Some(reference),
+            Self::Webtoon { .. } => None,
+        }
+    }
+
+    /// the group's fields of a webtoon scene
+    pub fn group(&self) -> Option<&Map<String, Value>> {
+        match self {
+            Self::Webtoon { group, .. } => Some(group),
+            _ => None,
+        }
+    }
+
     /// its base, when the chapter stores it (a scene's lives in its row)
     pub fn based(&self) -> Option<&Based> {
         match self {
