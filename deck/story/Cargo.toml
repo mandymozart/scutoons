@@ -1,0 +1,19 @@
+# deck-story: a chapter's story as stored (story.rs) and what follows a base (follow.rs) – the one model's types and
+# their checks, on serde alone. deck-space re-exports both (`deck_space::story`, `deck_space::follow`); the sequence
+# core and the reader's wasm (sequence-web) read them here, without the space, its UI and egui.
+[package]
+name = "deck-story"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# the JSON Schema and the TS types (deck-space's bin deck-schema)
+schema = ["dep:schemars"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+schemars = { version = "1", optional = true }

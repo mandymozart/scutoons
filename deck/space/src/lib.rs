@@ -37,7 +37,8 @@ pub mod relay;
 pub mod resolver;
 pub mod rig;
 pub mod scene;
-pub mod follow;
+// the one model's story types live in deck-story (no space, no UI): read here as they always were
+pub use deck_story::follow;
 pub mod scene_based;
 pub mod scene_camera;
 pub mod scene_dop;
@@ -51,7 +52,9 @@ pub mod scene_video;
 pub mod scene_play;
 pub mod scene_resolve;
 pub mod snap;
-pub mod story;
+pub use deck_story::story;
+#[cfg(test)]
+mod story_rows;
 pub mod tempo;
 pub mod veil;
 

@@ -3,7 +3,7 @@
 //! deck-show's to give (`deck_show::sequence`). Each keeps its own rules of play: which chapter is readable next, the
 //! random label of an `anyOf`, the hold of an event or the tracker's confidence stay with the container's player.
 use crate::{End, Sequence, Step};
-use deck_space::story::StoryChapter;
+use deck_story::story::StoryChapter;
 use serde_json::Value;
 
 /// `chapter:<n>`, the address a chapter's steps and story scenes are named under
@@ -22,6 +22,24 @@ pub fn of_chapter(chapter: &StoryChapter) -> Sequence {
         step.end = group.get("end").and_then(group_end);
     }
     seq
+}
+
+/// The chapter as the reader is served it (MODEL.md §2.9: per story scene its id, title, picked webtoon scenes and the
+/// webtoon's picks, no canon): its number and scenes are read, the rest of the reader's chapter is not. The served
+/// projection leaves out the canon, which a sequence never reads, so a story scene without one takes its first
+/// representation's id.
+pub fn of_served_chapter(chapter: &Value) -> Result<Sequence, serde_json::Error> {
+    let mut scenes = chapter.get("scenes").cloned().unwrap_or(Value::Array(Vec::new()));
+    for scene in scenes.as_array_mut().into_iter().flatten() {
+        let Some(scene) = scene.as_object_mut() else { continue };
+        if !scene.contains_key("canon") {
+            let first = scene.get("representations").and_then(|r| r.get(0)).and_then(|r| r.get("id")).cloned();
+            scene.insert("canon".into(), first.unwrap_or_else(|| Value::String(String::new())));
+        }
+    }
+    let number = chapter.get("number").cloned().unwrap_or(Value::Null);
+    let story: StoryChapter = serde_json::from_value(serde_json::json!({ "number": number, "scenes": scenes }))?;
+    Ok(of_chapter(&story))
 }
 
 /// A group's authored end (`{ target: { type, value, label?, toon? }, auto? }`) as an address, None when unusable. A
