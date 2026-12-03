@@ -31,6 +31,10 @@
 //! - a character's idle on its model (#817, kind `animation-fit`, `id` = `character:<id>/<persona>`): `FitCheck
 //!   { animation | clip, model }`, the one rule – a library animation's turned joints all in the model, or a clip of the
 //!   model by name. Shared vectors for both: server/tests/fixtures/assets/skeletons.json.
+//! - a chapter's story (kind `chapters`, `id` = `<toon>:<n>`, the `chapter:<toon>:<n>` document): story.rs
+//!   `ChapterStory::problems_of` – one canon mark naming a representation it holds, picks of what it holds with a look on
+//!   a scene's only, bases that exist and run in no loop; a chapter of groups is its older version, read as it is. Shared
+//!   vectors: server/tests/fixtures/story/story.json.
 //!
 //! The lookups travel by value: the instruments it names, the presets it names with their ancestors, the descriptors of
 //! the modules it names (the API reads them from its catalog). Every problem a check lists is in the answer, each naming
@@ -149,7 +153,8 @@ impl Request {
             "spots" => "spots of asset",
             "skeleton" => "skeleton of asset",
             "animation-fit" => "animation of",
-            other => return Err(format!("unknown kind '{other}' (instruments, presets, rigs, scenes, uses, device-presets, rig-presets, spots, skeleton, animation-fit)")),
+            "chapters" => "chapter",
+            other => return Err(format!("unknown kind '{other}' (instruments, presets, rigs, scenes, uses, device-presets, rig-presets, spots, skeleton, animation-fit, chapters)")),
         };
         let who = format!("{label} {}", self.id);
         let checked = match label {
@@ -162,6 +167,10 @@ impl Request {
             "spots of asset" => self.spots(&who).map(|_| Vec::new()),
             "skeleton of asset" => self.said(&who, |d: deck_catalog::Skeleton| d.problems()),
             "animation of" => self.said(&who, |d: deck_catalog::FitCheck| d.problems()),
+            "chapter" => {
+                let problems: Problems = crate::story::ChapterStory::problems_of(&self.document).into_iter().map(|p| format!("{who}: {p}")).collect();
+                if problems.is_empty() { Ok(Vec::new()) } else { Err(problems) }
+            }
             _ => self.rig(&who),
         };
         Ok(match checked {
@@ -378,6 +387,15 @@ mod tests {
         // #489: a holder's problems and a preview its filter refuses
         let p = ask("x", r#"{"format":2,"id":"x","holder":[{"id":"who","fill":{"kind":["character"]},"preview":"item:incense"}]}"#);
         assert_eq!(p, ["scene x: holder who: its preview: 'item:incense' is an item, the placeholder takes character"]);
+    }
+
+    /// a chapter's story through the route: valid, and a pick of a representation it does not hold
+    #[test]
+    fn chapters() {
+        let ask = |document: &str| Request { kind: "chapters".into(), id: "catpope:3".into(), document: serde_json::from_str(document).unwrap(), ..Default::default() }.problems().unwrap();
+        assert_eq!(ask(r#"{"groups":[{"id":"scene-25"}]}"#), Vec::<String>::new());
+        let story = r#"{"scenes":[{"id":"story-25","canon":"scene-25","representations":[{"kind":"webtoon","id":"scene-25"}],"picks":[{"by":"webtoon","rep":"scene-26"}]}]}"#;
+        assert_eq!(ask(story), ["chapter catpope:3: story-25: the pick by webtoon of \"scene-26\": this story scene holds no such representation"]);
     }
 
     /// #489: the four templates (SCENES.md §9.5, server/tests/fixtures/scenes/templates) pass as published scenes

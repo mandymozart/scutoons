@@ -1,0 +1,205 @@
+{
+	"$comment": "Shared vectors of a chapter's story (deck/space/src/story.rs): each case a chapter document and the core's problems for it, in its words (none = valid). Read by the Rust test in story.rs and by shared/content/test/story.test.ts.",
+	"cases": [
+		{
+			"name": "a story scene with every kind, picked by the webtoon and a show",
+			"chapter": {
+				"number": 3,
+				"timing": { "tempo": 96 },
+				"scenes": [
+					{
+						"id": "story-25",
+						"title": { "de": "Winterliches Bergdorf" },
+						"canon": "story-25-blocking",
+						"representations": [
+							{ "kind": "script", "id": "story-25-script", "ref": "season-script:catpope:1", "scene": 25 },
+							{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" },
+							{
+								"kind": "webtoon",
+								"id": "scene-25",
+								"based": {
+									"on": "story-25-blocking",
+									"seen": 1,
+									"follow": { "pieces": "ask", "keys": "ask", "cameras": "take", "script": "ask", "timing": "never" }
+								},
+								"renderer": { "type": "vertical" },
+								"slices": [{ "image": "catpope/3/25-1.webp", "width": 390, "height": 624 }],
+								"continues": true
+							},
+							{ "kind": "song", "id": "story-25-song", "ref": "audio:winter", "at": 1.5 },
+							{ "kind": "sketch", "id": "story-25-sketch", "ref": "image:winter-sketch" },
+							{ "kind": "still", "id": "story-25-still", "ref": "image:winter-still" },
+							{ "kind": "video", "id": "story-25-video", "ref": "video:winter", "at": 4.5 }
+						],
+						"picks": [
+							{ "by": "webtoon", "rep": "scene-25" },
+							{ "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "blocking" },
+							{ "by": "experience:poster", "rep": "story-25-blocking", "look": "detail" }
+						],
+						"shots": [{ "id": "sb-25-1", "camera": "sb-25-1", "action": "The village under snow.", "length": 4 }],
+						"notes": "second location: the chapel"
+					},
+					{
+						"id": "story-28",
+						"canon": "scene-28-duel",
+						"representations": [
+							{ "kind": "webtoon", "id": "scene-28", "slices": [] },
+							{ "kind": "webtoon", "id": "scene-28-duel", "based": { "on": "chapter:3.story-25-blocking" }, "renderer": { "type": "horizontal" }, "slices": [] },
+							{ "kind": "webtoon", "id": "scene-28-b", "based": { "on": "chapter:2.scene-10" }, "slices": [] }
+						],
+						"picks": [
+							{ "by": "webtoon", "rep": "scene-28" },
+							{ "by": "webtoon", "rep": "scene-28-duel" },
+							{ "by": "webtoon", "rep": "scene-28-b" }
+						]
+					}
+				]
+			},
+			"problems": []
+		},
+		{
+			"name": "an old chapter of groups reads as its version",
+			"chapter": { "number": 3, "groups": [{ "id": "scene-25", "renderer": { "type": "vertical" }, "slices": [] }] },
+			"problems": []
+		},
+		{
+			"name": "a second canon mark",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": ["story-25-blocking", "scene-25"],
+						"representations": [
+							{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" },
+							{ "kind": "webtoon", "id": "scene-25", "slices": [] }
+						]
+					}
+				]
+			},
+			"problems": ["a story scene has exactly one canon mark, not 2 (story-25-blocking, scene-25)"]
+		},
+		{
+			"name": "the canon on a representation the story scene does not hold",
+			"chapter": {
+				"scenes": [{ "id": "story-25", "canon": "story-25-blocking", "representations": [{ "kind": "webtoon", "id": "scene-25", "slices": [] }] }]
+			},
+			"problems": ["story-25: the canon names \"story-25-blocking\", which this story scene does not hold"]
+		},
+		{
+			"name": "a pick of a missing representation",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "scene-25",
+						"representations": [{ "kind": "webtoon", "id": "scene-25", "slices": [] }],
+						"picks": [{ "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "previs" }]
+					}
+				]
+			},
+			"problems": ["story-25: the pick by show:feilchen-live of \"story-25-blocking\": this story scene holds no such representation"]
+		},
+		{
+			"name": "a loop of bases",
+			"chapter": {
+				"number": 3,
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "scene-25",
+						"representations": [
+							{ "kind": "webtoon", "id": "scene-25", "based": { "on": "story-25-still" }, "slices": [] },
+							{ "kind": "still", "id": "story-25-still", "ref": "image:winter", "based": { "on": "chapter:3.scene-26" } }
+						]
+					},
+					{
+						"id": "story-26",
+						"canon": "scene-26",
+						"representations": [{ "kind": "webtoon", "id": "scene-26", "based": { "on": "scene-25" }, "slices": [] }]
+					}
+				]
+			},
+			"problems": ["\"based on\" runs in a loop: scene-25 > story-25-still > scene-26 > scene-25"]
+		},
+		{
+			"name": "a representation based on itself",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-sketch",
+						"representations": [{ "kind": "sketch", "id": "story-25-sketch", "ref": "image:a", "based": { "on": "story-25-sketch" } }]
+					}
+				]
+			},
+			"problems": ["\"based on\" runs in a loop: story-25-sketch > story-25-sketch"]
+		},
+		{
+			"name": "a pick of a scene without its look, and a look on a webtoon pick",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [
+							{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" },
+							{ "kind": "webtoon", "id": "scene-25", "slices": [] }
+						],
+						"picks": [
+							{ "by": "show:feilchen-live", "rep": "story-25-blocking" },
+							{ "by": "webtoon", "rep": "scene-25", "look": "detail" }
+						]
+					}
+				]
+			},
+			"problems": ["story-25: the pick by show:feilchen-live of \"story-25-blocking\": a pick of a scene needs its look (blocking, previs or detail)", "story-25: the pick by webtoon of \"scene-25\": only a pick of a scene has a look, this is a webtoon"]
+		},
+		{
+			"name": "a look that does not exist",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" }],
+						"picks": [{ "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "toon" }]
+					}
+				]
+			},
+			"problems": ["unknown variant `toon`, expected one of `blocking`, `previs`, `detail`"]
+		},
+		{
+			"name": "the webtoon picking a scene, and a base that is a story scene",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-25",
+						"canon": "story-25-blocking",
+						"representations": [
+							{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" },
+							{ "kind": "webtoon", "id": "scene-25", "based": { "on": "story-26" }, "slices": [] }
+						],
+						"picks": [{ "by": "webtoon", "rep": "story-25-blocking", "look": "blocking" }]
+					},
+					{ "id": "story-26", "canon": "scene-26", "representations": [{ "kind": "webtoon", "id": "scene-26", "slices": [] }] }
+				]
+			},
+			"problems": ["story-25: the pick by webtoon of \"story-25-blocking\": the webtoon picks webtoon scenes only, this is a scene", "story-25: \"scene-25\" is based on \"story-26\", a story scene; a base is a representation"]
+		},
+		{
+			"name": "an id taken twice in the chapter",
+			"chapter": {
+				"scenes": [
+					{ "id": "story-25", "canon": "scene-25", "representations": [{ "kind": "webtoon", "id": "scene-25", "slices": [] }] },
+					{ "id": "story-26", "canon": "scene-25", "representations": [{ "kind": "webtoon", "id": "scene-25", "slices": [] }] }
+				]
+			},
+			"problems": ["story-26: the id \"scene-25\" is taken twice in this chapter"]
+		},
+		{
+			"name": "groups and story scenes in one chapter",
+			"chapter": { "groups": [], "scenes": [] },
+			"problems": ["a chapter holds story scenes or groups, not both"]
+		}
+	]
+}

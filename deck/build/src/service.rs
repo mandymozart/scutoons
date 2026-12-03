@@ -8,7 +8,8 @@
 //! `POST /validate` (header `X-Build-Token`, #313) `{ kind: instruments | presets | rigs | scenes | uses | spots, id, document, instruments?, presets?,
 //!   modules?, scenes?, book? }` (`modules`: a code rig's policy descriptor, #408; kind `scenes`: a `scene:<id>` document before its publish, #243;
 //!   kind `uses`: a use `{ scene, with }` with its scene in `scenes` and the toon's book in `book`, #504; kind `spots`: a model
-//!   version's spots, `id` the asset's, with the module it is the body of in `modules`)
+//!   version's spots, `id` the asset's, with the module it is the body of in `modules`; kind `chapters`: a `chapter:<toon>:<n>`
+//!   document's story, story.rs)
 //!   → `200 { problems: [..], warnings?: [..] }` (none = valid) – deck-space's own checks (rig/validate.rs), the words the creator shows;
 //!   the API asks before every catalog write of the three kinds. No queue and no live-show refusal: a check is
 //!   microseconds of the core, never rustc. `400` for a body that is not such a request, `401` without the token.
