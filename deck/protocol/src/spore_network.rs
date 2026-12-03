@@ -245,6 +245,104 @@ pub struct Port {
 	pub matter: Option<Matter>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum InterfaceAccepts {
+	#[serde(rename = "one")]
+	One,
+	#[serde(rename = "many")]
+	Many,
+}
+
+impl InterfaceAccepts {
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			InterfaceAccepts::One => "one",
+			InterfaceAccepts::Many => "many",
+		}
+	}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InterfaceItem {
+	pub id: String,
+	pub label: String,
+	pub signal: Signal,
+	pub dir: Direction,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub min: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub max: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub default: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub value: Option<f64>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub unit: Option<String>,
+	pub accepts: InterfaceAccepts,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Interface {
+	pub items: Vec<InterfaceItem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Control {
+	#[serde(rename = "scrub")]
+	Scrub,
+	#[serde(rename = "pills")]
+	Pills,
+	#[serde(rename = "toggle")]
+	Toggle,
+	#[serde(rename = "button")]
+	Button,
+	#[serde(rename = "knob")]
+	Knob,
+	#[serde(rename = "wave")]
+	Wave,
+	#[serde(rename = "scope")]
+	Scope,
+	#[serde(rename = "level")]
+	Level,
+	#[serde(rename = "steps")]
+	Steps,
+}
+
+impl Control {
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			Control::Scrub => "scrub",
+			Control::Pills => "pills",
+			Control::Toggle => "toggle",
+			Control::Button => "button",
+			Control::Knob => "knob",
+			Control::Wave => "wave",
+			Control::Scope => "scope",
+			Control::Level => "level",
+			Control::Steps => "steps",
+		}
+	}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FaceEntry {
+	pub item: String,
+	pub port: bool,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub control: Option<Control>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub anchor: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Faces {
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub spore: Option<Vec<FaceEntry>>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub inspector: Option<Vec<FaceEntry>>,
+	pub body: Vec<FaceEntry>,
+}
+
 /// A spore: one thing of a level – a group, a rule, a cell, a module, a generator. Its `kind` is its spore type, registered by a scope's projector, a plugin, a component or a module.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Spore {
@@ -259,10 +357,17 @@ pub struct Spore {
 	/// What the spore is, in the one grammar.
 	pub address: String,
 	pub driver: Driver,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub interface: Option<Interface>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub faces: Option<Faces>,
 	pub ports: Vec<Port>,
 	/// The address of the level a double-click opens; none: a leaf.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub enter: Option<String>,
+	/// True when the scope offers an editor for this spore's address.
+	#[serde(rename = "canOpenEditor", default, skip_serializing_if = "Option::is_none")]
+	pub can_open_editor: Option<bool>,
 	/// An asset reference for the spore's image (a world spore's origin, a preview).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub picture: Option<String>,
@@ -302,15 +407,30 @@ pub struct Thread {
 	pub count: Option<u64>,
 }
 
-/// A thread that leaves the level, named by its far end; following it changes the weave's scope.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StubBus {
+	pub label: String,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub channels: Option<u64>,
+}
+
+/// A cable that leaves the level. Its local item is named directly or by the from end of its thread for out and the to end for in.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stub {
 	/// The thread's id; its spore at the level's edge is a `far` spore.
 	pub thread: String,
 	pub side: Direction,
-	/// The far end's address.
-	pub far: String,
+	/// The outside address of a non-audio stub.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub far: Option<String>,
 	pub label: String,
+	pub signal: Signal,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub bus: Option<StubBus>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub local: Option<End>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub crosses: Option<Transport>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

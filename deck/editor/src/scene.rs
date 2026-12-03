@@ -41,7 +41,11 @@ pub struct SceneView {
     pub poster_rects: Vec<(Rect, usize)>,
     /// the rig presets the editor knows (its catalog's and this session's): what the members' rigs may play on
     pub presets: Vec<RigPreset>,
+    /// this opening of the scene: a reopened scene is another view, even of the same document
+    pub opened: u64,
 }
+
+static OPENED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// `bundle` with these knob values written into its tracks (a slot no track's node names is left)
 fn with_values(bundle: &Bundle, positions: &[(String, f32)]) -> Bundle {
@@ -85,7 +89,7 @@ impl SceneView {
         let set = |l: &str| k.and_then(|k| k.set(l));
         let (edit, resolved) = SceneEdit::open(doc, base, &rig, &set).map_err(|p| format!("scene:{id}: {}", p.join("; ")))?;
         let notes = note.into_iter().chain(resolved.notes).collect();
-        Ok((SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new() }, resolved.scene, notes))
+        Ok((SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }, resolved.scene, notes))
     }
 
     /// what this editor keeps of the scene (its rigs as scene-content gave them), for opening its newest again
@@ -526,7 +530,7 @@ mod tests {
     }
 
     /// the panel model: the default stack shows in the tree far to near, a layer's inspector has its picture, its anchor,
-    /// Remove and its depth knob, and the stage plays the scene with it
+    /// Type path, Clear, Remove and its depth knob, and the stage plays the scene with it
     #[test]
     fn the_parallax_stack_in_the_tree_and_a_layers_inspector() {
         let (mut view, _, _) = SceneView::open(duet(), None).expect("it plays");
@@ -541,7 +545,7 @@ mod tests {
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 320.0, h: 2000.0 };
         let fields: Vec<Field> = inspect(&mut d, &t, area, &view, (None, true)).into_iter().map(|(_, f)| f).collect();
-        assert_eq!(fields, [Field::Picture, Field::Anchor, Field::Remove, Field::Knob(0)]);
+        assert_eq!(fields, [Field::Picture, Field::Anchor, Field::Fill, Field::Empty, Field::Remove, Field::Knob(0)]);
         assert_eq!(view.scene().unwrap().stage.layers[l].image.as_deref(), Some("layers/hills.png"), "the stage plays it");
     }
 

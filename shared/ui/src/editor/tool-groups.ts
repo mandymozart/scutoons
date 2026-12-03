@@ -103,6 +103,54 @@ export const openFocus = (byKeyboard: boolean): "first" | "panel" => (byKeyboard
  */
 export const closesOnResize = (widthAtOpen: number, width: number): boolean => width !== widthAtOpen;
 
+/**
+ * Closes a toolbar menu on a press outside it: `inside` gives the menu and its trigger, `close` runs for any other
+ * target. Returns the cleanup (an `$effect`'s return).
+ */
+export const closeOnOutsideTap = (inside: () => readonly (Node | null | undefined)[], close: () => void): (() => void) => {
+  const down = (event: PointerEvent) => {
+    const target = event.target as Node | null;
+    if (target && inside().some(node => node?.contains(target))) return;
+    close();
+  };
+  window.addEventListener("pointerdown", down, true);
+  return () => window.removeEventListener("pointerdown", down, true);
+};
+
+/** A screen length (px) in rem for a style (RULES H2): `root` is the root font size in px */
+export const toRem = (px: number, root: number): string => `${px / (root || 16)}rem`;
+
+/** How long a press is held (ms) before a tool opens its settings */
+export const HOLD_MS = 450;
+
+/**
+ * A press that opens something when held: `down` starts the hold (main button only), `end` drops it before it fires,
+ * `click` says whether the click that follows counts – the release of a hold that fired does not.
+ */
+export const holdPress = (ms = HOLD_MS, timers: { set: (run: () => void, ms: number) => unknown; clear: (id: unknown) => void } = { set: (run, t) => setTimeout(run, t), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) }) => {
+  let timer: unknown;
+  let held = false;
+  return {
+    down(button: number, onHold: () => void) {
+      if (button !== 0) return;
+      held = false;
+      timers.clear(timer);
+      timer = timers.set(() => {
+        held = true;
+        onHold();
+      }, ms);
+    },
+    end() {
+      timers.clear(timer);
+    },
+    click(): boolean {
+      if (!held) return true;
+      held = false;
+      return false;
+    },
+  };
+};
+
 /** A box on the screen (px) – a `DOMRect`'s part a menu's place needs */
 export interface ScreenBox {
   left: number;

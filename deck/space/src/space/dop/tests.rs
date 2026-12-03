@@ -827,3 +827,52 @@ fn a_recorded_take_plays_its_keys_on_their_times_and_ends_on_its_shot() {
     }
     assert!((n as f32 - 120.0).abs() <= 2.0, "8 beats at 240 bpm: {n} frames");
 }
+
+/// The director takes the camera from an orthographic free view (numpad 5, a snap mid-flight) as a shot's glide does: the
+/// move starts from the free view's lens, no flight writes over it, and a perspective shot ends perspective
+#[test]
+fn a_move_from_an_orthographic_free_view_takes_its_lens_and_no_flight_writes_over_it() {
+    use crate::scene_document::SceneDocument;
+    use crate::scene_resolve::{core_rigs, no_sets, resolve};
+    use crate::space::camera::AxisView;
+    use crate::space::portrait::Portraits;
+    let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
+    doc.recast(&["character:catpope".into()]);
+    doc.camera = Some(camera());
+    let scene = resolve(&doc, &Default::default(), true, &core_rigs, &no_sets).unwrap().scene;
+    let g = crate::graph::Graph::build(&scene).unwrap();
+    let mut s = crate::space::Space::new(&g, g.first(crate::graph::Kind::Space).unwrap(), &scene.being, std::path::Path::new("/nowhere"), Portraits::manual());
+    let mut ctl = crate::space::values::Table::new(&g);
+    s.camera.free = true;
+    s.set_view(1280.0, 720.0);
+    s.set_camera(Some("scene:duet"), scene.camera.clone());
+    let mut t = 0.0;
+    let mut frame = |s: &mut crate::space::Space| {
+        t += 1.0 / 60.0;
+        s.update(1.0 / 60.0, t, &mut ctl, &crate::tempo::Now::default(), &|_, _| 0.0);
+    };
+    s.camera.toggle_ortho();
+    for _ in 0..30 {
+        frame(&mut s);
+    }
+    assert!(s.camera.lens().2.is_some(), "orthographic by hand");
+    let flat = View::of(&s.camera);
+    assert!(flat.lens.ortho() && (flat.lens.size - s.camera.lens().2.unwrap()).abs() < 1e-5, "a view of the free view keeps its orthographic lens: {:?}", flat.lens);
+    // a snap starts a flight; a move cued while it runs takes over from there
+    s.camera.snap(AxisView::Top);
+    frame(&mut s);
+    assert!(s.camera.flying());
+    let cue = s.dop.cue(spec(MoveKind::Glide), "wide").unwrap();
+    s.dop.play_on(vec![cue], None);
+    frame(&mut s);
+    assert!(!s.camera.flying() && !s.camera.orthographic() && s.camera.axis_view.is_none(), "the director has the camera: {:?}", s.camera);
+    let mut last = s.camera;
+    for _ in 0..200 {
+        frame(&mut s);
+        assert!(!s.camera.flying());
+        last = s.camera;
+    }
+    let wide = View::of_shot(&camera().shots[0]);
+    assert!(View::of(&last).gap(&wide) < 1e-3, "it ends on the shot: {:?} vs {wide:?}", View::of(&last));
+    assert_eq!(last.proj(1.6).w_axis.w, 0.0, "a perspective shot ends perspective");
+}

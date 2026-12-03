@@ -110,7 +110,7 @@ pub fn field(d: &mut DrawList, t: &Tokens, cam: &Cam, canvas: Rect) {
         unit *= 2.0;
     }
     for (p, _) in canvas::dots(canvas, cam.at, cam.view, unit, |_| 1.0) {
-        d.disc(p.0, p.1, 1.0, t.color.line);
+        d.disc(p.0, p.1, 1.0, faded(t.color.line, 0.5));
     }
 }
 

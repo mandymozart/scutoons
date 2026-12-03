@@ -87,6 +87,8 @@ pub struct WireLink {
     pub input: String,
     #[serde(rename = "type")]
     pub ty: &'static str,
+    #[serde(skip)]
+    pub channels: Option<u8>,
     pub scale: f32,
     pub offset: f32,
     /// the path whose value flows on the cable – the output's `node.port` (an audio output's is its block's peak)
@@ -157,6 +159,10 @@ pub struct View {
     pub nodes: Vec<ViewNode>,
     pub links: Vec<ViewLink>,
     pub stubs: Vec<Stub>,
+    #[serde(skip)]
+    pub(super) authored_homes: Vec<Option<protocol::spore_network::Home>>,
+    #[serde(skip)]
+    pub(super) authored_faces: std::collections::BTreeMap<String, super::spore_face::AuthoredFaces>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -169,6 +175,8 @@ pub struct ViewNode {
     pub outputs: Vec<WirePort>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub world: Option<WireWorld>,
+    #[serde(skip)]
+    pub(super) interface: Option<protocol::spore_network::Interface>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -181,6 +189,8 @@ pub struct ViewLink {
     pub input: String,
     #[serde(rename = "type")]
     pub ty: &'static str,
+    #[serde(skip)]
+    pub channels: Option<u8>,
     pub scale: f32,
     pub offset: f32,
     /// the slot whose value flows on it (`WireLink::value`)
@@ -203,6 +213,8 @@ pub struct Stub {
     pub other: String,
     #[serde(rename = "type")]
     pub ty: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bus: Option<protocol::spore_network::StubBus>,
     pub value: String,
     pub home: Home,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -250,6 +262,15 @@ impl Played {
     /// One level of the wiring (#433, MODULE-WIRING §4): see `View`. Errors when the scene does not build as a graph
     /// or `context` names nothing.
     pub fn wire_view(&self, context: &str) -> Result<View> {
+        self.wire_view_in_scene(context, None)
+    }
+
+    /// Project wiring with the parent scene name when the host has one.
+    pub fn wire_view_in_scene(&self, context: &str, scene: Option<&str>) -> Result<View> {
+        self.wire_view_with_language(context, scene, protocol::spore_text::Language::English)
+    }
+
+    pub(super) fn wire_view_with_language(&self, context: &str, scene: Option<&str>, language: protocol::spore_text::Language) -> Result<View> {
         let w = self.wiring()?;
         let level = self.level(context)?;
         let is_rig = !self.tracks.is_empty();
@@ -293,11 +314,11 @@ impl Played {
                 None
             }
         };
-        let mut view = View { context: context.trim().to_string(), levels: vec!["rig".to_string()], nodes: Vec::new(), links: Vec::new(), stubs: Vec::new() };
+        let mut view = View { context: context.trim().to_string(), levels: vec!["rig".to_string()], nodes: Vec::new(), links: Vec::new(), stubs: Vec::new(), authored_homes: self.authored_homes.clone(), authored_faces: self.authored_faces.clone() };
         match &level {
             Level::Rig => {
                 // the boxes: the tracks in their order, the policy, the being, a plain scene's own nodes
-                let mut boxes: Vec<(Group, ViewNode)> = self.tracks.iter().map(|t| (Group::Track(t.track.clone()), ViewNode { id: t.track.clone(), kind: "track".into(), inputs: Vec::new(), outputs: Vec::new(), world: None })).collect();
+                let mut boxes: Vec<(Group, ViewNode)> = self.tracks.iter().map(|t| (Group::Track(t.track.clone()), ViewNode { id: t.track.clone(), kind: "track".into(), inputs: Vec::new(), outputs: Vec::new(), world: None, interface: None })).collect();
                 for n in &w.nodes {
                     let g = group(n);
                     if g != Group::Sum && !boxes.iter().any(|(b, _)| *b == g) {
@@ -307,7 +328,7 @@ impl Played {
                             _ => n.id.clone(),
                         };
                         let own = matches!(g, Group::Own(_));
-                        boxes.push((g, ViewNode { id, kind: n.kind.clone(), inputs: if own { n.inputs.clone() } else { Vec::new() }, outputs: if own { n.outputs.clone() } else { Vec::new() }, world: n.world.clone() }));
+                        boxes.push((g, ViewNode { id, kind: n.kind.clone(), inputs: if own { n.inputs.clone() } else { Vec::new() }, outputs: if own { n.outputs.clone() } else { Vec::new() }, world: n.world.clone(), interface: None }));
                     }
                 }
                 let groups: Vec<Group> = boxes.iter().map(|(g, _)| g.clone()).collect();
@@ -321,20 +342,31 @@ impl Played {
                             let (out, input) = (name(l.from, &l.out), name(l.to, &l.input));
                             port(&mut boxes[a].1.outputs, &out, l.ty);
                             port(&mut boxes[b].1.inputs, &input, l.ty);
-                            view.links.push(ViewLink { id: k, from: a, out, to: b, input, ty: l.ty, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro });
+                            view.links.push(ViewLink { id: k, from: a, out, to: b, input, ty: l.ty, channels: l.channels, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro });
                         }
                         (Some(a), None) => {
                             let out = name(l.from, &l.out);
                             port(&mut boxes[a].1.outputs, &out, l.ty);
-                            view.stubs.push(Stub { id: k, node: a, port: out, input: false, other: leaf(l.to, &l.input), ty: l.ty, value: l.value.clone(), home: h, readonly: ro });
+                            view.stubs.push(Stub { id: k, node: a, port: out, input: false, other: leaf(l.to, &l.input), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro });
                         }
                         (None, Some(b)) => {
                             let input = name(l.to, &l.input);
                             port(&mut boxes[b].1.inputs, &input, l.ty);
-                            view.stubs.push(Stub { id: k, node: b, port: input, input: true, other: leaf(l.from, &l.out), ty: l.ty, value: l.value.clone(), home: h, readonly: ro });
+                            view.stubs.push(Stub { id: k, node: b, port: input, input: true, other: leaf(l.from, &l.out), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro });
                         }
                         // inside one box, or inside the sum
                         _ => {}
+                    }
+                }
+                // Public event ports must remain available after their last route is cut.
+                for (index, node) in w.nodes.iter().enumerate().filter(|(_, node)| !node.track.is_empty()) {
+                    let Some(box_index) = at(index) else { continue };
+                    let box_node = &mut boxes[box_index].1;
+                    for pin in node.inputs.iter().filter(|pin| pin.ty == "event" && self.public_events.contains(&format!("{}.{}", node.id, pin.name))) {
+                        port(&mut box_node.inputs, &name(index, &pin.name), pin.ty);
+                    }
+                    for pin in node.outputs.iter().filter(|pin| pin.ty == "event" && self.public_events.contains(&format!("{}.{}", node.id, pin.name))) {
+                        port(&mut box_node.outputs, &name(index, &pin.name), pin.ty);
                     }
                 }
                 view.nodes = boxes.into_iter().map(|(_, n)| n).collect();
@@ -342,14 +374,14 @@ impl Played {
             Level::Track(t) => {
                 view.levels.push(format!("track:{t}"));
                 let inside: Vec<usize> = (0..w.nodes.len()).filter(|&i| group(&w.nodes[i]) == Group::Track(t.clone())).collect();
-                view.nodes = inside.iter().map(|&i| ViewNode { id: local(&w.nodes[i]), kind: w.nodes[i].kind.clone(), inputs: w.nodes[i].inputs.clone(), outputs: w.nodes[i].outputs.clone(), world: w.nodes[i].world.clone() }).collect();
+                view.nodes = inside.iter().map(|&i| ViewNode { id: local(&w.nodes[i]), kind: w.nodes[i].kind.clone(), inputs: w.nodes[i].inputs.clone(), outputs: w.nodes[i].outputs.clone(), world: w.nodes[i].world.clone(), interface: None }).collect();
                 let at = |i: usize| inside.iter().position(|&x| x == i);
                 for (k, l) in w.links.iter().enumerate() {
                     let (h, ro) = (home(k), readonly(l, &home(k)));
                     match (at(l.from), at(l.to)) {
-                        (Some(a), Some(b)) => view.links.push(ViewLink { id: k, from: a, out: l.out.clone(), to: b, input: l.input.clone(), ty: l.ty, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro }),
-                        (Some(a), None) => view.stubs.push(Stub { id: k, node: a, port: l.out.clone(), input: false, other: leaf(l.to, &l.input), ty: l.ty, value: l.value.clone(), home: h, readonly: ro }),
-                        (None, Some(b)) => view.stubs.push(Stub { id: k, node: b, port: l.input.clone(), input: true, other: leaf(l.from, &l.out), ty: l.ty, value: l.value.clone(), home: h, readonly: ro }),
+                        (Some(a), Some(b)) => view.links.push(ViewLink { id: k, from: a, out: l.out.clone(), to: b, input: l.input.clone(), ty: l.ty, channels: l.channels, scale: l.scale, offset: l.offset, value: l.value.clone(), home: h, readonly: ro }),
+                        (Some(a), None) => view.stubs.push(Stub { id: k, node: a, port: l.out.clone(), input: false, other: leaf(l.to, &l.input), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro }),
+                        (None, Some(b)) => view.stubs.push(Stub { id: k, node: b, port: l.input.clone(), input: true, other: leaf(l.from, &l.out), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro }),
                         (None, None) => {}
                     }
                 }
@@ -363,7 +395,7 @@ impl Played {
                 } else {
                     view.levels.push(format!("module:{}", n.id));
                 }
-                view.nodes.push(ViewNode { id: local(n), kind: n.kind.clone(), inputs: n.inputs.clone(), outputs: n.outputs.clone(), world: n.world.clone() });
+                view.nodes.push(ViewNode { id: local(n), kind: n.kind.clone(), inputs: n.inputs.clone(), outputs: n.outputs.clone(), world: n.world.clone(), interface: None });
                 // the other end of a cable: inside the same track its own `node.port`, else its rig-level leaf
                 let other = |j: usize, p: &str| -> String { if !n.track.is_empty() && w.nodes[j].track == n.track { format!("{}.{p}", local(&w.nodes[j])) } else { leaf(j, p) } };
                 for (k, l) in w.links.iter().enumerate() {
@@ -371,13 +403,35 @@ impl Played {
                     // a node's insides are the engine's (a module's: its Rust): nothing here is edited
                     let ro = Some("module");
                     if l.from == i {
-                        view.stubs.push(Stub { id: k, node: 0, port: l.out.clone(), input: false, other: other(l.to, &l.input), ty: l.ty, value: l.value.clone(), home: h, readonly: ro });
+                        view.stubs.push(Stub { id: k, node: 0, port: l.out.clone(), input: false, other: other(l.to, &l.input), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro });
                     } else if l.to == i {
-                        view.stubs.push(Stub { id: k, node: 0, port: l.input.clone(), input: true, other: other(l.from, &l.out), ty: l.ty, value: l.value.clone(), home: h, readonly: ro });
+                        view.stubs.push(Stub { id: k, node: 0, port: l.input.clone(), input: true, other: other(l.from, &l.out), ty: l.ty, bus: None, value: l.value.clone(), home: h, readonly: ro });
                     }
                 }
             }
         }
+        let text = language.text();
+        let bus_label = match &level {
+            Level::Rig => scene.filter(|name| !name.is_empty()).unwrap_or(text.scene_bus),
+            Level::Track(_) => if self.rig_subject.is_empty() { text.rig_bus } else { &self.rig_subject },
+            Level::Node(id) => w.nodes.iter().find(|node| &node.id == id)
+                .map(|node| node.track.as_str()).filter(|track| !track.is_empty()).unwrap_or(text.rig_bus),
+        };
+        for stub in view.stubs.iter_mut().filter(|stub| stub.ty == "audio") {
+            let link = &w.links[stub.id];
+            let source = &w.nodes[link.from];
+            let label = if !stub.input {
+                bus_label
+            } else if !source.track.is_empty() {
+                source.track.as_str()
+            } else {
+                ""
+            };
+            stub.bus = link.channels.map(|channels| protocol::spore_network::StubBus {
+                label: label.into(), channels: Some(u64::from(channels)),
+            });
+        }
+        super::weave::add_interfaces(self, &w, &level, &mut view);
         Ok(view)
     }
 }
@@ -445,13 +499,22 @@ impl Played {
             .enumerate()
             .map(|(k, l)| {
                 let (f, t) = (&g.nodes[l.from.0], &g.nodes[l.to.0]);
-                let out = f.kind.outputs()[l.from.1].name;
+                let output = &f.kind.outputs()[l.from.1];
+                let out = output.name;
+                let channels = if l.ty == PortType::Audio {
+                    match output.channels {
+                        Some(deck_catalog::Channels::Count(n)) => Some(n),
+                        None => Some(2), // ABI v1 uses a stereo pair.
+                        Some(deck_catalog::Channels::Any(_)) => None,
+                    }
+                } else { None };
                 WireLink {
                     from: l.from.0,
                     out: out.to_string(),
                     to: l.to.0,
                     input: t.kind.inputs()[l.to.1].name.to_string(),
                     ty: port_type(l.ty),
+                    channels,
                     scale: l.scale,
                     offset: l.offset,
                     value: format!("{}.{out}", f.id),

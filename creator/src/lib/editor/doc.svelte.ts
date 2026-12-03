@@ -168,6 +168,8 @@ export class ContentDoc {
 
 	private undoStack = $state<string[]>([]);
 	private redoStack = $state<string[]>([]);
+	/** Undo and Redo replace the draft, giving its rows new object identities. */
+	historyRevision = $state(0);
 	private lastKey: string | null = null;
 	private lastTime = 0;
 	/** time of the newest undo step (pages editing several docs undo the most recently edited one) */
@@ -385,6 +387,7 @@ export class ContentDoc {
 		if (previous === undefined) return;
 		this.redoStack.push(this.snapshot());
 		this.data = JSON.parse(previous);
+		this.historyRevision++;
 		this.lastKey = null;
 	}
 
@@ -393,6 +396,7 @@ export class ContentDoc {
 		if (next === undefined) return;
 		this.undoStack.push(this.snapshot());
 		this.data = JSON.parse(next);
+		this.historyRevision++;
 		this.lastKey = null;
 	}
 

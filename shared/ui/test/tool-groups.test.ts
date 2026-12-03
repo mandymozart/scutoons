@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import { expect } from "./expect.ts";
-import { activeIndex, activeOption, closesOnResize, expandedGroups, groupWidth, menuPlace, menuStep, openFocus, toolbarWidth, type GroupShape, type ToolbarMetrics } from "../src/editor/tool-groups.ts";
+import { activeIndex, activeOption, closesOnResize, expandedGroups, groupWidth, menuPlace, menuStep, openFocus, toRem, toolbarWidth, type GroupShape, type ToolbarMetrics } from "../src/editor/tool-groups.ts";
 
 const shading = [
   { value: "wireframe", name: "Wire" },
@@ -92,6 +92,14 @@ describe("a toolbar panel on a phone", () => {
   it("stays open when only the height changes (the keyboard, the address bar)", () => {
     expect(closesOnResize(360, 360)).toBe(false);
     expect(closesOnResize(360, 780)).toBe(true);
+  });
+});
+
+describe("toRem", () => {
+  it("writes a screen length in rem of the root font size, 16 px when that is unknown", () => {
+    expect(toRem(32, 16)).toBe("2rem");
+    expect(toRem(30, 20)).toBe("1.5rem");
+    expect(toRem(8, NaN)).toBe("0.5rem");
   });
 });
 

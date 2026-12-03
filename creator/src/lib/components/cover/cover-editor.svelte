@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { Segmented, liveRegion, region } from '@scutoons/ui';
+	import { liveRegion, region } from '@scutoons/ui';
 	import { moveAt } from '$lib/editor/move.ts';
 	import {
 		COVER_LIMITS,
@@ -21,6 +21,7 @@
 	import { toonUrl } from '$lib/utils/cdn.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import CoverLetteringCanvas from '$lib/components/cover/cover-lettering-canvas.svelte';
+	import CoverToolbar from '$lib/components/cover/cover-toolbar.svelte';
 	import CoverInspector from '$lib/components/cover/cover-inspector.svelte';
 	import CoverPreviews from '$lib/components/cover/cover-previews.svelte';
 
@@ -164,19 +165,7 @@
 </script>
 
 <div class="cover-editor" data-testid="cover-editor">
-	<div class="toolbar">
-		<span class="sc-label">{m['creator.cover_mode']()}</span>
-		<Segmented
-			label={m['creator.cover_mode']()}
-			value={mode}
-			onchange={setMode}
-			options={[
-				{ value: 'off', label: m['creator.cover_mode_off'](), testid: 'cover-mode-off' },
-				{ value: 'default', label: m['creator.cover_mode_default'](), testid: 'cover-mode-default' },
-				{ value: 'custom', label: m['creator.cover_mode_custom'](), testid: 'cover-mode-custom' }
-			]}
-		/>
-	</div>
+	<CoverToolbar {mode} onmode={setMode} />
 	<p class="hint">{mode === 'off' ? m['creator.cover_mode_hint_off']() : mode === 'default' ? m['creator.cover_mode_hint_default']() : m['creator.cover_mode_hint_custom']()}</p>
 
 	<!-- the cover canvas + its Lines list = ONE selection region (DESIGN.md "Selection"): live, the selected line shows its
@@ -214,12 +203,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
-	}
-	.toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-05) var(--space-1);
 	}
 	.hint {
 		margin: 0;

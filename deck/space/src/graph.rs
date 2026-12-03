@@ -338,6 +338,11 @@ pub struct Link {
 /// the most channels a port carries (plan 2.6)
 pub const MAX_CHANNELS: usize = 32;
 
+/// Audio and event inlets accept multiple cables; other inlets accept one.
+pub fn accepts_multiple(ty: PortType) -> bool {
+    matches!(ty, PortType::Audio | PortType::Event)
+}
+
 /// A checked graph: every link joins an output to an input of the same type, a control input has at most one link, an
 /// audio input sums its links (in the scene's order), an event input takes any number of event cables (#430: each once,
 /// with a name in common – world.rs), no cycles but through a `feedback` node; `order` is a topological order (sources first).
@@ -483,7 +488,7 @@ fn link_of(l: &LinkDef, nodes: &[Node], by_id: &HashMap<String, usize>, links: &
     }
     // several audio links into one input are summed (a bus, a mixer's channel), an event input hears all its
     // cables; a control input takes one
-    if !matches!(fty, PortType::Audio | PortType::Event) && links.iter().any(|x: &Link| x.to == (ti, tp)) {
+    if !accepts_multiple(fty) && links.iter().any(|x: &Link| x.to == (ti, tp)) {
         return Err("the input already has a link".into());
     }
     if !l.map.is_empty() && fty != PortType::Audio {

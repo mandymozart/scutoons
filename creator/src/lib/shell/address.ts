@@ -7,7 +7,7 @@ import { editHref, parseEditKey, rigHome } from '../editor/edit-key.ts';
 import { experienceHref } from '../editor/experiences.ts';
 
 /** what an opened item is edited in – one background and its default panels each */
-export type WorkspaceKind = 'toon' | 'chapter' | 'storyboard' | 'character' | 'catalog' | 'map' | 'scene' | 'experience' | 'flow' | 'sound' | 'text' | 'generate' | 'help';
+export type WorkspaceKind = 'toon' | 'chapter' | 'storyboard' | 'character' | 'catalog' | 'map' | 'scene' | 'experience' | 'spores' | 'sound' | 'text' | 'generate' | 'help';
 
 /** an item's kind → its workspace and the icon its tab carries */
 const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
@@ -23,7 +23,7 @@ const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
 	scenes: { workspace: 'scene', icon: 'box' },
 	experience: { workspace: 'experience', icon: 'aperture' },
 	experiences: { workspace: 'experience', icon: 'aperture' },
-	flow: { workspace: 'flow', icon: 'git-merge' },
+	spores: { workspace: 'spores', icon: 'share-2' },
 	rig: { workspace: 'sound', icon: 'sliders' },
 	module: { workspace: 'sound', icon: 'cpu' },
 	kanon: { workspace: 'text', icon: 'file-text' },
@@ -58,7 +58,7 @@ export const AREAS = {
 	map: 'map:world',
 	scenes: 'scenes:all',
 	experiences: 'experiences:all',
-	flow: 'flow:universe',
+	spores: 'spores:universe',
 	/** a new spore generator on the Generate canvas (AI-HOOKS.md §0) – no stored generator documents yet */
 	generate: 'generator:new',
 	guide: 'guide:style',
@@ -82,7 +82,7 @@ export function startsAtTop(from: URL | null | undefined, to: URL | null | undef
 }
 
 const TOON = /^[a-z0-9][a-z0-9_-]*$/;
-const RESERVED = new Set(['workspace', 'characters', 'map', 'scenes', 'experiences', 'flow', 'guide', 'notifications', 'catalog', 'edit', 'kanon', 'generate', 'toons', 'docs', 'h', 'kit']);
+const RESERVED = new Set(['workspace', 'characters', 'map', 'scenes', 'experiences', 'spores', 'guide', 'notifications', 'catalog', 'edit', 'kanon', 'generate', 'toons', 'docs', 'h', 'kit']);
 
 /**
  * The address a creator URL edits: one item per tab, so a toon's own pages (its board, script, credits,
@@ -105,8 +105,8 @@ export function addressOf(pathname: string, search = ''): string | null {
 			return second ? `scene:${second}` : AREAS.scenes;
 		case 'experiences':
 			return second ? `experience:${second}` : AREAS.experiences;
-		case 'flow':
-			return AREAS.flow;
+		case 'spores':
+			return AREAS.spores;
 		case 'generate':
 			return AREAS.generate;
 		case 'guide':
@@ -142,7 +142,7 @@ export function hrefOf(address: string): string | null {
 	if (address === AREAS.map || kind === 'place' || kind === 'route' || kind === 'region') return kind === 'map' ? '/map' : `/map?${kind === 'place' ? 'location' : kind}=${encodeURIComponent(id)}`;
 	if (address === AREAS.scenes) return '/scenes';
 	if (address === AREAS.experiences) return '/experiences';
-	if (address === AREAS.flow) return '/flow';
+	if (address === AREAS.spores) return '/spores';
 	if (address === AREAS.generate) return '/generate';
 	if (address === AREAS.guide) return '/guide';
 	if (address === AREAS.notifications) return '/notifications';

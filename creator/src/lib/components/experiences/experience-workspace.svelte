@@ -2,13 +2,15 @@
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { askDialog, Icon } from '@scutoons/ui';
-	import { Button } from '@scutoons/ui/editor';
+	import { Button, StageToolbar, type StageToolGroup } from '@scutoons/ui/editor';
 	import { NEUTRAL_LOCALE } from '@scutoons/content';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
 	import { experienceFacts, experienceHref, experienceKey, experienceOutline, pluginRows, titleIn } from '$lib/editor/experiences.ts';
 	import { entityOf, entitySlot, experienceFiles, nodeDocPath, targetDocPath, targetPlace, targetsSharing, type NodeRef, type PartAction, type XrFile } from '$lib/editor/xr-nodes.ts';
-	import { projectXr } from '@scutoons/xr-engine/network';
+	import { editXrInspectorFace, editXrWire, projectXr, xrInspectorSpore } from '@scutoons/xr-engine/network';
+	import type { Spores } from '@scutoons/api';
+	import { saveXrSporeEdit } from '$lib/spores/xr-edits.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import {
 		xrAddNode,
@@ -31,9 +33,10 @@
 	import { toast } from '$lib/toasts.ts';
 	import { publishOutcome } from '$lib/editor/scenes.ts';
 	import type { PublishRefusal } from '$lib/editor/publish-report.ts';
-	import { STAGE_LOADING, type StagePlacement, type StageTool, type StageView } from '$lib/editor/xr-stage.ts';
+	import { STAGE_LOADING, STAGE_TOOLS, STAGE_VIEWS, type StagePlacement, type StageTool, type StageView } from '$lib/editor/xr-stage.ts';
 	import { getCreatorNav, usePageNav } from '$lib/nav.svelte.ts';
 	import { shell, usePageDoc, useTabs } from '$lib/shell/shell.svelte.ts';
+	import { stageItemCell } from '$lib/shell/item-cell.svelte.ts';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import ExperienceMeta from '$lib/components/experiences/experience-meta.svelte';
@@ -45,8 +48,8 @@
 
 	/**
 	 * The XR editor's workspace (#482): the stage is the experience and fills the whole workspace; the panels lie over it –
-	 * the outline in the Tree, the meta in the Experience tab, the scenes strip with the stage's view in the Scenes tab;
-	 * Publish and History are the bar's, as everywhere. Experiences are opened from the Library. Parts and surfaces are added
+	 * the outline in the Tree, the meta in the Experience tab, the scenes strip in the Scenes tab and the stage tools on
+	 * the stage toolbar; Publish and History are the bar's, as everywhere. Experiences are opened from the Library. Parts and surfaces are added
 	 * with the Tree's footer, moved, duplicated, grouped and removed in the Tree, placed with the gizmo.
 	 */
 	let { id }: { id: string | null } = $props();
@@ -81,6 +84,12 @@
 	});
 
 	const content = $derived(doc && !doc.loading ? (doc.data[NEUTRAL_LOCALE] ?? null) : null);
+	function onface(face: Spores.Faces | null) {
+		if (!doc || !content || !id || !scene || !selected?.path) return;
+		const result = editXrInspectorFace({ ...($state.snapshot(content) as object), id }, scene, selected.target, selected.path, face);
+		if (result.ok) saveXrSporeEdit(doc, result);
+		else problems = [result.reason];
+	}
 	const unknown = $derived(!!doc && !doc.loading && !doc.error && doc.source[NEUTRAL_LOCALE] === 'missing');
 
 	/** a new poster: its title asked, its first draft saved, then it opens */
@@ -100,10 +109,56 @@
 	const facts = $derived(content && id ? experienceFacts(content, id) : null);
 	const scenes = $derived(experienceOutline((content as { configuration?: unknown } | null)?.configuration).scenes);
 	const scene = $derived(scenes.find((s) => s.id === picked)?.id ?? scenes[0]?.id ?? '');
+	const faceSpore = $derived(content && id && scene && selected?.path
+		? xrInspectorSpore({ ...($state.snapshot(content) as object), id }, scene, selected.target, selected.path)
+		: null);
 	const configuration = $derived((content as { configuration?: unknown } | null)?.configuration);
 	const plugins = $derived(pluginRows((content as { plugins?: unknown } | null)?.plugins));
 	const base = $derived(doc?.base[NEUTRAL_LOCALE] ?? null);
 	const unpublished = $derived(!!doc && base !== null && doc.published[NEUTRAL_LOCALE] !== base);
+
+	const viewName: Record<StageView, () => string> = {
+		reader: m['creator.experiences_stage_view_reader'],
+		top: m['creator.experiences_stage_view_top'],
+		low: m['creator.experiences_stage_view_low'],
+		far: m['creator.experiences_stage_view_far']
+	};
+	const viewIcon: Record<StageView, string> = { reader: 'smartphone', top: 'arrow-down', low: 'minus', far: 'maximize' };
+	const toolName: Record<StageTool, () => string> = {
+		select: m['creator.experiences_tool_select'],
+		translate: m['creator.experiences_tool_move'],
+		rotate: m['creator.experiences_tool_rotate'],
+		scale: m['creator.experiences_tool_scale']
+	};
+	const toolIcon: Record<StageTool, string> = { select: 'mouse-pointer', translate: 'move', rotate: 'rotate-cw', scale: 'maximize-2' };
+	const stageCell = $derived(stageItemCell());
+	const stageGroups = $derived.by((): StageToolGroup[] => {
+		const idle = shown.phase !== 'playing';
+		return [
+			{
+				id: 'tools',
+				label: m['creator.experiences_stage_tool'](),
+				kind: 'radio',
+				testid: 'experience-tools',
+				tools: STAGE_TOOLS.map((t) => ({ id: t, icon: toolIcon[t], name: toolName[t](), on: tool === t, disabled: idle, run: () => (tool = t), testid: `experience-tool-${t}` }))
+			},
+			{
+				id: 'views',
+				label: m['creator.experiences_stage_view'](),
+				kind: 'radio',
+				testid: 'experience-views',
+				tools: STAGE_VIEWS.map((v) => ({ id: v, icon: viewIcon[v], name: viewName[v](), on: view === v, disabled: idle, run: () => (view = v), testid: `experience-view-${v}` }))
+			},
+			{
+				id: 'actions',
+				label: m['creator.experiences_stage_replay'](),
+				kind: 'actions',
+				icon: 'rotate-ccw',
+				testid: 'experience-stage-actions',
+				tools: [{ id: 'replay', icon: 'rotate-ccw', name: m['creator.experiences_stage_replay'](), run: () => ((run += 1), (view = 'reader')), testid: 'experience-stage-replay' }]
+			}
+		];
+	});
 
 	const TYPES: Record<string, () => string> = {
 		book: () => m['creator.experiences_type_book'](),
@@ -225,7 +280,7 @@
 	 * nothing yet, else next to a part that holds a file or inside the selected part; a surface of a preset beside the
 	 * scene's row (the stage opens the scene anew to lay it out).
 	 */
-	function onadd(add: XrTreeAdd, file: XrFile | null) {
+	function onadd(ref: NodeRef | null, add: XrTreeAdd, file: XrFile | null) {
 		if (add.add === 'surface') {
 			const scenes = (configuration as { scenes?: { id?: string; surfaces?: unknown[] }[] } | undefined)?.scenes ?? [];
 			const index = scenes.findIndex((s) => s.id === scene);
@@ -235,7 +290,6 @@
 			run += 1;
 			return;
 		}
-		const ref = selected;
 		if (add.add !== 'node' || !ref) return;
 		const root = treeOf(ref.target);
 		const node = xrNewNode(add.type, file ? { id: `${ref.target}-${Date.now().toString(36)}`, assetType: file.assetType, src: file.src } : undefined);
@@ -264,16 +318,38 @@
 		}
 	}
 
-	// the Spores tab (#763): the experience's logic as a weave from its top level (its scenes, groups, plugins and what
-	// joins them – OSCT's projection), offered while the experience is open; read only
-	// until the scope's ops exist. A scene's own level is entered from there (its weave is empty without rules of its own).
+	// The Spores tab follows the current context within this experience.
 	const sporesAddress = $derived(id ? `experience:${id}` : '');
+	let sporeLocation = $state<{ root: string; target: string }>();
 	$effect(() => {
 		const address = sporesAddress;
 		if (!address) return;
+		const weave = () => content && id ? projectXr(
+			{ ...($state.snapshot(content) as object), id },
+			sporeLocation?.root === address ? sporeLocation.target : address
+		) : null;
+		const navigate = (target: string) => {
+			const current = weave();
+			if (current?.levels.some((level) => level.address === target) ||
+				current?.spores.some((spore) => spore.enter === target)) {
+				sporeLocation = { root: address, target };
+			}
+		};
 		sporeScope.set({
-			address,
-			weave: () => (content && id ? projectXr({ ...($state.snapshot(content) as object), id }, address) : null)
+			address, weave, enter: navigate, level: navigate,
+			apply: (edit) => {
+				if (!doc || !content || edit.kind === 'set' || edit.kind === 'fire' || edit.kind === 'group') return;
+				const current = weave();
+				if (!current) return;
+				const result = editXrWire({ ...($state.snapshot(content) as object), id }, current.context, edit);
+				if (!result.ok) {
+					problems = [result.reason];
+					return;
+				}
+				saveXrSporeEdit(doc, result);
+				problems = [];
+				for (const target of result.targets) showEdits(target);
+			}
 		});
 		return () => sporeScope.drop(address);
 	});
@@ -290,7 +366,7 @@
 {/snippet}
 
 {#snippet inspector()}
-	<ExperienceInspector {configuration} {selected} {onedit} />
+	<ExperienceInspector {configuration} {selected} {onedit} {faceSpore} {onface} />
 {/snippet}
 
 {#snippet meta()}
@@ -298,12 +374,13 @@
 {/snippet}
 
 {#snippet strip()}
-	{#if facts}<ExperienceScenes {scenes} current={scene} assets={facts.assets} bind:view bind:tool playing={shown.phase === 'playing'} onpick={(s) => ((picked = s), (view = 'reader'), (selected = null))} onreplay={() => ((run += 1), (view = 'reader'))} />{/if}
+	{#if facts}<ExperienceScenes {scenes} current={scene} assets={facts.assets} onpick={(s) => ((picked = s), (view = 'reader'), (selected = null))} />{/if}
 {/snippet}
 
 <div class="xr-workspace" data-testid="experience-workspace">
 	{#if facts && scene}
 		<ExperienceStage {content} assets={facts.assets} {scene} {view} {run} {selected} onpick={(ref) => (selected = ref)} {edited} {moved} {tool} handles={shell.settings.gizmoAlways} {onplace} bind:shown />
+		<StageToolbar label={m['creator.experiences_stage_tool']()} groups={stageGroups} cell={stageCell} />
 	{:else}
 		<div class="empty">
 			{#if !id}

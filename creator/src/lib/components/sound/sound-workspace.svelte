@@ -17,6 +17,7 @@
 	import { editHref, selectedModule, type EditTarget } from '$lib/editor/edit-key.ts';
 	import { createModuleStore, moduleKey } from '$lib/editor/module-store.ts';
 	import { factoryChoices, firstDraft, idProblem, NO_MODULES, readCatalog, templateOf, type ModuleCatalog } from '$lib/editor/module-catalog.ts';
+	import RigSporesOffer from '$lib/components/sound/rig-spores-offer.svelte';
 	import { openRigSession } from '$lib/editor/rig-session.svelte.ts';
 	import { loadRigRules } from '@scutoons/live-deck/assign';
 	import { getLocale } from '$lib/paraglide/runtime.js';
@@ -96,6 +97,8 @@
 		extra: () => [{ href: editHref(target.key, { w: 'sound' }), label: `${m['creator.sound_title']()} · ${target.key}` }]
 	});
 </script>
+
+{#if session}<RigSporesOffer {session} address={target.key} />{/if}
 
 {#snippet rustTab()}
 	<RigGate subject={'subject' in target ? target.subject : null} character={'character' in target ? target.character : ''} {selected} modules={catalog.ids} factory={Object.keys(catalog.factory)} onopen={select} reload={loadModules}>

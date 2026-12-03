@@ -52,6 +52,7 @@ pub const ICONS: &[(&str, &str)] = &[
     ("open", r#"<line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline>"#),
     ("trash", r#"<polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line>"#),
     ("link", r#"<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>"#),
+    ("more-horizontal", r#"<circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle><circle cx="5" cy="12" r="1"></circle>"#),
     ("menu", r#"<line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line>"#),
     ("info", r#"<circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line>"#),
     ("activity", r#"<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>"#),
@@ -188,7 +189,7 @@ mod tests {
 
     #[test]
     fn the_ones_the_editor_uses_are_there() {
-        for name in ["up", "down", "next", "close", "play-fill", "stop-fill", "grip", "menu", "info", "account", "tool", "pointer", "maximize", "square", "window-min", "window-max", "window-restore", "home", "map", "user", "package", "smile", "code", "video", "list", "plus", "minus"] {
+        for name in ["up", "down", "next", "close", "play-fill", "stop-fill", "grip", "menu", "more-horizontal", "info", "account", "tool", "pointer", "maximize", "square", "window-min", "window-max", "window-restore", "home", "map", "user", "package", "smile", "code", "video", "list", "plus", "minus"] {
             assert!(has(name), "{name}");
         }
     }

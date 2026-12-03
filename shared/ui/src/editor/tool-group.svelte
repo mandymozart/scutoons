@@ -1,19 +1,24 @@
 <script lang="ts" module>
+	// over 300 lines: a group's two shapes (buttons, menu) share one option state, its gestures and its settings menu
 	import type { ToolOption } from './tool-groups.ts';
+	import type { StageToolMore } from './stage-toolbar.ts';
 
-	export type ToolGroupOption = ToolOption & { icon: string };
+	/** `more`: settings the option opens (ToolMore) – a press when it doesn't `runs`, else a hold, right click, `corner` or → */
+	export type ToolGroupOption = ToolOption & { icon: string; disabled?: boolean; testid?: string; more?: StageToolMore; runs?: boolean; corner?: string };
 </script>
 
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import Icon from '../icon.svelte';
-	import { activeIndex, activeOption, menuPlace, menuStep } from './tool-groups.ts';
+	import ToolMore from './tool-more.svelte';
+	import { activeIndex, activeOption, closeOnOutsideTap, holdPress, menuPlace, menuStep, toRem } from './tool-groups.ts';
 
 	/**
 	 * One group of a stage toolbar: collapsed, one button with the active option's icon (a corner mark says it opens more)
 	 * whose menu of options attaches to it; expanded, the options side by side as pressed buttons. The menu is a WAI-ARIA
 	 * menu (↑ ↓ ← →, Home / End, Enter / Space choose, Esc or Tab close), fixed to the screen and kept on it; a tap outside
-	 * closes it. With `selected` the group is a set of toggles: each option on or off, the menu stays open after a choice.
+	 * closes it. With `selected` the group is a set of toggles: each option on or off, the menu stays open after a choice;
+	 * with `actions` too it is a group of commands: the ones in `selected` show pressed, a choice closes the menu.
 	 */
 	let {
 		label,
@@ -22,6 +27,8 @@
 		selected,
 		icon,
 		expanded = false,
+		actions = false,
+		testid,
 		onchoose
 	}: {
 		label: string;
@@ -31,6 +38,10 @@
 		/** Toggles, collapsed: the button's icon unless exactly one option is on */
 		icon?: string;
 		expanded?: boolean;
+		/** Commands, not a choice: with `selected` the pressed ones; the collapsed button shows `icon` */
+		actions?: boolean;
+		/** The collapsed button's test id */
+		testid?: string;
 		onchoose: (value: string) => void;
 	} = $props();
 
@@ -38,19 +49,74 @@
 	const active = $derived(activeOption(options, selected ? (selected[0] ?? '') : value));
 	const isOn = (option: ToolGroupOption) => (selected ? selected.includes(option.value) : option.value === active.value);
 	const onNames = $derived(selected ? options.filter((o) => selected.includes(o.value)).map((o) => o.name) : []);
-	const buttonIcon = $derived(!selected || selected.length === 1 ? active.icon : (icon ?? active.icon));
-	const buttonName = $derived(!selected ? active.name : onNames.length ? onNames.join(', ') : '–');
+	const buttonIcon = $derived(actions ? (icon ?? options[0]?.icon ?? '') : !selected || selected.length === 1 ? active.icon : (icon ?? active.icon));
+	const buttonName = $derived(actions ? options.map((o) => o.name).join(', ') : !selected ? active.name : onNames.length ? onNames.join(', ') : '–');
 	const menuId = $props.id();
 	let open = $state(false);
 	let trigger = $state<HTMLButtonElement>();
 	let menu = $state<HTMLDivElement>();
 	let at = $state({ left: 0, top: 0 });
+	let root = $state(16);
 	const items: HTMLButtonElement[] = $state([]);
+
+	let moreOf = $state<string | null>(null);
+	let moreAt = $state<HTMLElement | null>(null);
+	const moreOption = $derived(moreOf ? options.find((o) => o.value === moreOf && o.more) : undefined);
+	const hold = holdPress();
+	const openMore = (value: string, el: HTMLElement) => {
+		moreAt = el;
+		moreOf = value;
+	};
+	const closeMore = (refocus: boolean) => {
+		moreOf = null;
+		if (refocus) moreAt?.focus();
+	};
+	// a fold or unfold (the cell resized) takes the settings' anchor away
+	let wasExpanded: boolean | undefined;
+	$effect(() => {
+		if (wasExpanded !== undefined && expanded !== wasExpanded) untrack(() => closeMore(false));
+		wasExpanded = expanded;
+	});
+	/** a press on an option: a hold's release counts for nothing; its corner, or an option that doesn't run, opens its settings */
+	const press = (option: ToolGroupOption, event: MouseEvent, run: () => void) => {
+		if (option.more) {
+			if (!hold.click()) return;
+			if (!option.runs || (event.target as Element).closest('.corner'))
+				return moreOf === option.value ? closeMore(false) : openMore(option.value, event.currentTarget as HTMLElement);
+		}
+		run();
+	};
+	const gestures = (option: ToolGroupOption) =>
+		option.more
+			? {
+					onpointerdown: (e: PointerEvent) => {
+						const el = e.currentTarget as HTMLElement;
+						hold.down(e.button, () => openMore(option.value, el));
+					},
+					onpointerup: hold.end,
+					onpointerleave: hold.end,
+					onpointercancel: hold.end,
+					oncontextmenu: (e: MouseEvent) => {
+						e.preventDefault();
+						hold.end();
+						openMore(option.value, e.currentTarget as HTMLElement);
+					},
+					onkeydown: (e: KeyboardEvent) => {
+						if (e.key !== 'ArrowRight') return;
+						e.preventDefault();
+						e.stopPropagation();
+						openMore(option.value, e.currentTarget as HTMLElement);
+					},
+					'aria-haspopup': 'menu' as const,
+					'aria-expanded': moreOf === option.value
+				}
+			: {};
 
 	const focusItem = (index: number) => items[index]?.focus();
 	const show = async () => {
 		if (!trigger) return;
 		const r = trigger.getBoundingClientRect();
+		root = parseFloat(getComputedStyle(document.documentElement).fontSize);
 		at = { left: r.left, top: r.bottom + 2 };
 		open = true;
 		await tick();
@@ -62,22 +128,14 @@
 	};
 	const close = (refocus: boolean) => {
 		open = false;
+		moreOf = null;
 		if (refocus) trigger?.focus();
 	};
 	const choose = (next: string) => {
 		onchoose(next);
-		if (!toggles) close(true);
+		if (!toggles || actions) close(true);
 	};
-	$effect(() => {
-		if (!open) return;
-		const down = (event: PointerEvent) => {
-			const target = event.target as Element | null;
-			if (target && (menu?.contains(target) || trigger?.contains(target))) return;
-			close(false);
-		};
-		window.addEventListener('pointerdown', down, true);
-		return () => window.removeEventListener('pointerdown', down, true);
-	});
+	$effect(() => (open ? closeOnOutsideTap(() => [menu, trigger], () => close(false)) : undefined));
 	const triggerKey = (event: KeyboardEvent) => {
 		if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
 		event.preventDefault();
@@ -117,9 +175,15 @@
 				aria-pressed={isOn(option)}
 				title={option.label}
 				aria-label={option.label}
-				onclick={() => onchoose(option.value)}><Icon name={option.icon} size="1rem" strokeWidth={2} /></button
+				disabled={option.disabled}
+				data-testid={option.testid}
+				class:cornered={option.corner !== undefined}
+				{...gestures(option)}
+				onclick={(e) => press(option, e, () => onchoose(option.value))}
+				><Icon name={option.icon} size="1rem" strokeWidth={2} />{#if option.corner !== undefined}<span class="corner">{option.corner}</span>{/if}</button
 			>
 		{/each}
+		{#if moreOption?.more && moreAt}<ToolMore more={moreOption.more} anchor={moreAt} onclose={closeMore} />{/if}
 	{:else}
 		<button
 			bind:this={trigger}
@@ -131,6 +195,7 @@
 			aria-controls={open ? menuId : undefined}
 			title="{label}: {buttonName}"
 			aria-label="{label}: {buttonName}"
+			data-testid={testid}
 			onclick={() => (open ? close(false) : void show())}
 			onkeydown={triggerKey}
 		>
@@ -138,22 +203,26 @@
 		</button>
 		{#if open}
 			<!-- svelte-ignore a11y_interactive_supports_focus -->
-			<div bind:this={menu} id={menuId} class="flyout" role="menu" aria-label={label} tabindex="-1" style:left="{at.left}px" style:top="{at.top}px" onkeydown={menuKey}>
+			<div bind:this={menu} id={menuId} class="flyout" role="menu" aria-label={label} tabindex="-1" data-sc-tip="side" popover="manual" {@attach (node) => node.showPopover?.()} style:left={toRem(at.left, root)} style:top={toRem(at.top, root)} onkeydown={menuKey}>
 				{#each options as option, i (option.value)}
 					<button
 						bind:this={items[i]}
 						type="button"
 						class="item"
 						class:on={isOn(option)}
-						role={toggles ? 'menuitemcheckbox' : 'menuitemradio'}
-						aria-checked={isOn(option)}
+						role={actions ? 'menuitem' : toggles ? 'menuitemcheckbox' : 'menuitemradio'}
+						aria-checked={actions ? undefined : isOn(option)}
 						tabindex={(toggles ? i === 0 : option.value === active.value) ? 0 : -1}
 						title={option.label}
-						onclick={() => choose(option.value)}
+						disabled={option.disabled}
+						data-testid={option.testid}
+						{...gestures(option)}
+						onclick={(e) => press(option, e, () => choose(option.value))}
 					>
-						<Icon name={option.icon} size="1rem" strokeWidth={2} /><span class="name">{option.name}</span>{#if option.key}<kbd>{option.key}</kbd>{/if}
+						<Icon name={option.icon} size="1rem" strokeWidth={2} /><span class="name">{option.name}</span>{#if option.corner !== undefined}<span class="corner">{option.corner}</span>{/if}{#if option.key}<kbd>{option.key}</kbd>{/if}
 					</button>
 				{/each}
+				{#if moreOption?.more && moreAt}<ToolMore more={moreOption.more} anchor={moreAt} onclose={closeMore} />{/if}
 			</div>
 		{/if}
 	{/if}
@@ -200,8 +269,11 @@
 		border-bottom-color: var(--tool-muted);
 	}
 	.flyout {
+		/* a popover (RULES H15): in the top layer, over every floating panel, whatever stacking context the toolbar sits in */
 		position: fixed;
-		z-index: 2000;
+		inset: auto;
+		margin: 0;
+		overflow: visible;
 		display: flex;
 		flex-direction: column;
 		min-width: 9rem;
@@ -235,10 +307,33 @@
 	.name {
 		flex: 1;
 	}
+	/* a tool's value in its corner (the icon steps up-left for it) – its own target: a press there opens the settings */
+	.cornered > :global(svg) {
+		translate: -0.1875rem -0.1875rem;
+	}
+	.tool > .corner {
+		position: absolute;
+		right: 0.0625rem;
+		bottom: 0;
+		padding: 0 0.125rem;
+		font-size: var(--type-caption-size);
+		line-height: 1;
+	}
+	.corner {
+		font-variant-numeric: tabular-nums;
+	}
+	.tool:not(.on) > .corner {
+		opacity: 0.6;
+	}
 	kbd {
 		font: inherit;
 		font-size: var(--editor-small);
 		color: var(--tool-muted);
+	}
+	.tool:disabled,
+	.item:disabled {
+		opacity: var(--kit-icon-button-disabled-opacity);
+		cursor: default;
 	}
 	.tool:focus-visible,
 	.item:focus-visible {
@@ -246,10 +341,10 @@
 		outline-offset: -2px;
 	}
 	@media (hover: hover) {
-		.tool:not(.on, .open):hover {
+		.tool:not(.on, .open, :disabled):hover {
 			background: var(--kit-icon-button-hover-ground);
 		}
-		.item:not(.on):hover {
+		.item:not(.on, :disabled):hover {
 			background: var(--kit-menu-item-hover-ground);
 		}
 	}

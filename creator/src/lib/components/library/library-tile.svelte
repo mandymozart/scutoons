@@ -4,23 +4,17 @@
 </script>
 
 <script lang="ts">
+	import type { EntryMenuInvocation } from '$lib/components/library/library-menu.svelte';
 	import { assetThumbKey, THUMB_HEIGHT, THUMB_WIDTH, type LibraryEntry } from '@scutoons/api';
-	import { Icon } from '@scutoons/ui';
-	import { Thumb } from '@scutoons/ui/editor';
+	import { IconButton, Thumb } from '@scutoons/ui/editor';
 	import { ModelThumb } from '@scutoons/media';
-	import { library } from '$lib/editor/library.svelte.ts';
+	import { library, useOpenDetails } from '$lib/editor/library.svelte.ts';
 	import { filePath } from '$lib/editor/library-list.ts';
+	import { sold } from '$lib/editor/library-sold.svelte.ts';
 	import { thumbs, urlToStill } from '$lib/shell/thumbs.svelte.ts';
 	import { FILE_ICONS, iconOf } from '$lib/shell/address.ts';
 	import { m } from '$lib/paraglide/messages.js';
 
-	/**
-	 * One entry of the Library's answer as a tile (or a list row): its picture in the kit's Thumb (a video's frame, a
-	 * character's look …) or its type's / kind's icon with "No still yet" as hover text, its name and what it is. A 3D
-	 * model without a still renders one here and stores it once for everyone (`PUT /thumbs`, #842). A click selects
-	 * (Ctrl / ⌘ adds, Shift a run), a double click or Enter steps into a thing or uses a file, right-click or ⋯ opens a
-	 * file's menu, a file drags onto a stage or a slot.
-	 */
 	let {
 		entry,
 		selected = false,
@@ -28,7 +22,8 @@
 		fresh = false,
 		onpress,
 		onopen,
-		onmenu
+		onmenu,
+		menuOpen = false
 	}: {
 		entry: LibraryEntry;
 		selected?: boolean;
@@ -36,14 +31,17 @@
 		fresh?: boolean;
 		onpress: (keys: { shift: boolean; toggle: boolean }) => void;
 		onopen: () => void;
-		onmenu?: (x: number, y: number) => void;
+		onmenu?: (invocation: EntryMenuInvocation) => void;
+		menuOpen?: boolean;
 	} = $props();
 
 	const TYPE_ICONS: Record<string, string> = { place: 'map-pin', show: 'play', instrument: 'music', person: 'user' };
 	const path = $derived(filePath(entry));
+	const openDetails = useOpenDetails();
 	const icon = $derived(entry.kind ? (FILE_ICONS[entry.kind] ?? 'file') : (TYPE_ICONS[entry.type ?? ''] ?? iconOf(entry.address)));
 	const what = $derived(entry.type ? m[`library.type_${entry.type}`]() : m[`library.file_${entry.kind ?? 'file'}`]());
 	const family = $derived(path ? library.familyAt(entry.address) : undefined);
+	const soldAs = $derived(row && entry.type === 'item' ? sold.mark(entry.address) : null);
 	/** a model whose still is not stored yet: rendered here, sent up once */
 	const renders = $derived(entry.kind === 'model' && !entry.picture && !!path);
 
@@ -64,12 +62,20 @@
 	}
 
 	function key(event: KeyboardEvent) {
+		if (event.target !== event.currentTarget) return;
 		if (event.key === 'Enter') onopen();
-		else if (event.key === ' ') (event.preventDefault(), onpress({ shift: event.shiftKey, toggle: event.ctrlKey || event.metaKey }));
-		else if (onmenu && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+		else if (event.key === ' ') {
 			event.preventDefault();
-			const r = (event.currentTarget as HTMLElement).getBoundingClientRect();
-			onmenu(r.left, r.bottom);
+			event.stopPropagation();
+			if (event.repeat) return;
+			const toggle = event.ctrlKey || event.metaKey;
+			if (onmenu && (entry.type || family) && selected && library.chosen.length === 1 && !toggle && !event.shiftKey && !event.altKey) {
+				openDetails(entry.address, event.currentTarget as HTMLElement);
+			} else onpress({ shift: event.shiftKey, toggle });
+		} else if (onmenu && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+			event.preventDefault();
+			const row = event.currentTarget as HTMLElement;
+			onmenu({ address: entry.address, anchor: row, origin: row });
 		}
 	}
 
@@ -77,8 +83,7 @@
 		if (!onmenu) return;
 		event.preventDefault();
 		event.stopPropagation();
-		if (!selected) onpress({ shift: false, toggle: false });
-		onmenu(event.clientX, event.clientY);
+		onmenu({ address: entry.address, anchor: { x: event.clientX, y: event.clientY }, origin: event.currentTarget as HTMLElement });
 	}
 </script>
 
@@ -111,21 +116,23 @@
 	<span class="text">
 		<span class="name">{entry.name}</span>
 		<span class="what" class:fresh>{fresh ? m['library.just_uploaded']() : what}</span>
+		{#if soldAs}<span class="sold" class:out={soldAs === 'sold-out'} data-testid="library-sold">{soldAs === 'sold-out' ? m['creator.sold_out']() : soldAs.price}</span>{/if}
 	</span>
-	{#if onmenu && path}
-		<button
-			type="button"
+	{#if onmenu}
+		<IconButton
 			class="more"
+			icon="more-horizontal"
+			label={m['library.actions']()}
 			data-control-exempt="tile action"
-			title={m['library.actions']()}
-			aria-label={m['library.actions']()}
+			aria-haspopup="menu"
+			aria-expanded={menuOpen}
+			ondblclick={(e) => e.stopPropagation()}
 			onclick={(e) => {
 				e.stopPropagation();
-				const r = e.currentTarget.getBoundingClientRect();
-				if (!selected) onpress({ shift: false, toggle: false });
-				onmenu(r.left, r.bottom);
-			}}><Icon name="more-horizontal" size="0.85rem" /></button
-		>
+				const button = e.currentTarget as HTMLButtonElement;
+				onmenu?.({ address: entry.address, anchor: button, origin: button });
+			}}
+		/>
 	{/if}
 </div>
 
@@ -143,10 +150,18 @@
 	.tile :global(.pic) {
 		border-radius: var(--kit-radius-tile);
 	}
-	.tile:focus-visible :global(.pic),
-	.tile.selected :global(.pic) {
+	.tile:focus-visible :global(.pic) {
 		outline: 0.125rem solid var(--tool-text);
 		outline-offset: 0.0625rem;
+	}
+	.tile.selected {
+		border-radius: var(--kit-radius-tile);
+		background: var(--tool-selected);
+		color: var(--tool-bright);
+	}
+	.tile.selected .name,
+	.tile.selected .what {
+		color: var(--tool-bright);
 	}
 	.text {
 		display: flex;
@@ -170,25 +185,19 @@
 	.what.fresh {
 		color: var(--tool-text);
 	}
-	.more {
+	.tile :global(.more) {
+		--kit-h: 1.5rem;
+		min-height: 0;
 		position: absolute;
 		top: 0.3rem;
 		right: 0.3rem;
-		width: 1.5rem;
-		height: 1.5rem;
-		display: none;
-		place-items: center;
-		padding: 0;
-		border: var(--editor-edge) solid var(--tool-line);
-		border-radius: 50%;
-		background: var(--tool-popover);
-		color: var(--tool-text);
-		text-shadow: var(--tool-halo);
-		cursor: pointer;
+		opacity: 0;
+		pointer-events: none;
 	}
-	.tile:hover .more,
-	.tile:focus-within .more {
-		display: inline-grid;
+	.tile:is(:hover, :focus-within, .selected) :global(.more),
+	.tile :global(.more[aria-expanded='true']) {
+		opacity: 1;
+		pointer-events: auto;
 	}
 
 	/* list rows */
@@ -200,18 +209,23 @@
 		padding: 0 0.4rem 0 0.2rem;
 		border-radius: var(--editor-radius);
 	}
+	.tile.row:has(> :global(.more)) {
+		min-height: max(var(--editor-tree-row), var(--control-height));
+	}
 	.tile.row:hover {
 		background: var(--tool-hover);
 	}
 	.tile.row.selected {
-		outline: 0.125rem solid var(--tool-text);
+		--kit-icon-button-rest-text: var(--tool-bright);
+		background: var(--tool-selected);
+	}
+	.row.selected .name,
+	.row.selected .what {
+		color: var(--tool-bright);
 	}
 	.row :global(.pic) {
 		flex: none;
 		width: 2.4rem;
-	}
-	.row.selected :global(.pic) {
-		outline: none;
 	}
 	.row .text {
 		flex: 1 1 auto;
@@ -223,7 +237,22 @@
 	.row .name {
 		flex: 1 1 auto;
 	}
-	.row .more {
+	.text:has(> .sold) .what {
+		flex: none;
+	}
+	.sold {
+		flex: none;
+		color: var(--tool-text);
+		font-size: var(--editor-label);
+		white-space: nowrap;
+	}
+	.sold.out {
+		color: var(--tool-muted);
+	}
+	.row.selected .sold {
+		color: var(--tool-bright);
+	}
+	.tile.row :global(.more) {
 		position: static;
 	}
 </style>

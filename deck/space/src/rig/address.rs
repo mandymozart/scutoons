@@ -229,6 +229,22 @@ impl ShotAddress {
         word(toon, "a shot's toon")?;
         Ok(ShotAddress { toon: toon.to_string(), chapter: chapter.parse().map_err(|_| bad())?, shot: shot.to_string() })
     }
+
+    /// The shot as a section on the Log's path, under `chapter` (that chapter's scope); none when it is another chapter's
+    pub fn scope(&self, chapter: &str) -> Option<String> {
+        deck_ui::messages::section_scope(chapter, &self.toon, self.chapter, &self.shot)
+    }
+}
+
+/// `{ chapter, address }` → the section's path, or none (not a shot, or not that chapter's) – the creator's, through space-web
+pub fn section_scope_json(request: &str) -> Result<Option<String>, String> {
+    #[derive(serde::Deserialize)]
+    struct R {
+        chapter: String,
+        address: String,
+    }
+    let r: R = serde_json::from_str(request).map_err(|e| e.to_string())?;
+    Ok(ShotAddress::parse(&r.address).ok().and_then(|a| a.scope(&r.chapter)))
 }
 /// the reserved action that plays one of a scene camera's moves (and its chain): `move:<id>`
 pub const MOVE: &str = "move";
@@ -590,6 +606,20 @@ mod tests {
         for bad in ["shot:wide", "shot:catpope:03:sb-1", "shot:catpope:3:wide", "shot:catpope:3:sb-", "scene:catpope:3:sb-1", "shot::3:sb-1"] {
             assert!(ShotAddress::parse(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_shot_is_a_section_under_its_own_chapter() {
+        use super::{section_scope_json, ShotAddress, SHOT};
+        assert_eq!(deck_ui::messages::SECTION, SHOT, "one word for the section's address and its path");
+        let shot = ShotAddress::parse("shot:catpope:3:sb-25-1").unwrap();
+        assert_eq!(shot.scope("toon/catpope/season/1/chapter/3").as_deref(), Some("toon/catpope/season/1/chapter/3/shot/sb-25-1"));
+        assert_eq!(shot.scope("toon/catpope/season/1/chapter/4"), None);
+        assert_eq!(shot.scope("toon/other/season/1/chapter/3"), None);
+        let json = |address: &str| section_scope_json(&serde_json::json!({ "chapter": "toon/catpope/season/1/chapter/3", "address": address }).to_string());
+        assert_eq!(json("shot:catpope:3:sb-25-1"), Ok(Some("toon/catpope/season/1/chapter/3/shot/sb-25-1".into())));
+        assert_eq!(json("chapter:catpope:3"), Ok(None), "a chapter is no section");
+        assert!(section_scope_json("{}").is_err());
     }
 
     #[test]

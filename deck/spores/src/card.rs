@@ -9,6 +9,14 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::colour::{self, Rgb};
 use deck_kit::editor::controls::{self, Rect};
 use deck_kit::editor::icons;
+use protocol::spore_network::{Control, Direction as Side, InterfaceItem};
+
+pub struct FaceRow<'a> {
+    pub item: &'a InterfaceItem,
+    pub item_index: usize,
+    pub control: Option<Control>,
+    pub pin: Option<(Side, usize)>,
+}
 
 /// how strong the kind's colour is: in the border, the head's tint, the line under the head
 const BORDER: f32 = 0.55;
@@ -20,11 +28,25 @@ const DIVIDE: f32 = 0.22;
 pub struct Boxed {
     pub body: Rect,
     pub fold: Option<Rect>,
+    pub editor: Option<Rect>,
+    pub more: Option<Rect>,
+    pub controls: Vec<(Rect, usize, Control)>,
+}
+
+pub struct Card<'a> {
+    pub node: &'a Node,
+    pub placed: &'a Placed,
+    pub tint: Option<Rgb>,
+    pub enterable: bool,
+    pub openable: bool,
+    pub problem_rows: usize,
+    pub has_footer: bool,
+    pub face: &'a [FaceRow<'a>],
 }
 
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
 /// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
-pub fn card(d: &mut DrawList, t: &Tokens, (n, p, tint): (&Node, &Placed, Option<Rgb>), cam: &Cam, v: &dyn Seen) -> Boxed {
+pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enterable, openable, problem_rows, has_footer, face }: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
     let z = cam.view.zoom;
     let body = cam.rect(p.rect);
     let (o, w, h) = ((body.x, body.y), body.w, body.h);
@@ -32,7 +54,10 @@ pub fn card(d: &mut DrawList, t: &Tokens, (n, p, tint): (&Node, &Placed, Option<
     let kind = tint.map_or_else(|| main_colour(t, n), |c| colour::rgba(c, 1.0));
     let head = if n.collapsed { h } else { t.size.rem(2.0) * z };
     let (selected, hovered) = (v.selected(&n.id), v.hovered(&n.id));
-    d.round_rect(o.0, o.1, w, h, radius, if selected { t.color.selected } else { t.color.control });
+    d.round_rect(o.0, o.1, w, h, radius, t.color.panel());
+    if selected {
+        d.round_rect(o.0, o.1, w, h, radius, t.color.selected);
+    }
     // the head's tint, its top corners the card's: drawn whole and clipped at the head's foot
     let before = d.current_clip();
     let head_box = Rect { x: o.0, y: o.1, w, h: head };
@@ -50,13 +75,15 @@ pub fn card(d: &mut DrawList, t: &Tokens, (n, p, tint): (&Node, &Placed, Option<
         faded(kind, if n.far { BORDER_FAR } else { BORDER })
     };
     d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
-    let fold = head_line(d, t, n, (o, w, head), kind, z);
-    preview(d, t, n, (o, w, h), z, v);
-    pins(d, t, n, p, cam, w);
+    let (fold, editor, more) = head_line(d, t, n, (o, w, head), kind, z, (enterable, openable));
+    let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
+    preview(d, t, n, (o, w, h - footer - problem_rows as f32 * t.size.rem(2.0) * z), z, v);
+    pins(d, t, n, p, cam, w, face);
+    let controls = if n.collapsed { Vec::new() } else { face_rows(d, t, n, body, cam, face, v) };
     if let Some(a) = v.flashing(&n.id) {
         flash(d, t, (o, w, h), radius, kind, a);
     }
-    Boxed { body, fold }
+    Boxed { body, fold, editor, more, controls }
 }
 
 /// where two rectangles overlap (none: an empty one)
@@ -65,8 +92,9 @@ fn meet(a: Rect, b: Rect) -> Rect {
     Rect { x, y, w: ((a.x + a.w).min(b.x + b.w) - x).max(0.0), h: ((a.y + a.h).min(b.y + b.h) - y).max(0.0) }
 }
 
-/// the head: the kind's icon, the name (cut with an ellipsis), the kind's word small, the fold at its end; the fold's place
-fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32) -> Option<Rect> {
+/// the head: the kind's icon, the name (cut with an ellipsis), the kind's word small, the fold at its end, the … of a
+/// spore with an inside before it; the places of the fold, the editor and the …
+fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32, (enterable, openable): (bool, bool)) -> (Option<Rect>, Option<Rect>, Option<Rect>) {
     let (font, small, pad) = (t.size.font * z, t.size.small * z, t.size.pad * z);
     let fs = (12.0 * z).clamp(9.0, 18.0);
     let fold = (z >= 0.45).then_some(Rect { x: o.0 + w - pad - fs, y: o.1 + (head - fs) * 0.5, w: fs, h: fs });
@@ -74,21 +102,110 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
         d.icon(f.x, f.y, f.w, if n.collapsed { "next" } else { "down" }, t.color.muted);
     }
     if z < 0.3 {
-        return fold;
+        return (fold, None, None);
     }
     let is = font * 1.1;
     d.icon(o.0 + pad, o.1 + (head - is) * 0.5, is, icons::of_kind(n.kind), kind);
     let x = o.0 + pad + is + pad * 0.7;
-    let end = fold.map_or(o.0 + w - pad, |f| f.x - pad * 0.6);
-    let word_w = if n.kind.is_empty() { 0.0 } else { d.sans_width(small, n.kind) };
+    let mut end = fold.map_or(o.0 + w - pad, |f| f.x - pad * 0.6);
+    let more = enterable.then(|| {
+        end -= fs;
+        let r = Rect { x: end, y: o.1 + (head - fs) * 0.5, w: fs, h: fs };
+        d.icon(r.x, r.y, fs, "more-horizontal", t.color.muted);
+        end -= pad * 0.6;
+        r
+    });
+    let editor = openable.then(|| {
+        end -= fs;
+        let r = Rect { x: end, y: o.1 + (head - fs) * 0.5, w: fs, h: fs };
+        d.icon(r.x, r.y, fs, "window-restore", t.color.text);
+        end -= pad * 0.6;
+        r
+    });
+    let word = if openable && !n.detail.is_empty() { &n.detail } else { n.kind };
+    let word_w = d.sans_width(small, word);
     let room = (end - x).max(0.0);
     let word_w = if word_w <= room * 0.45 { word_w } else { 0.0 };
     let name_room = (room - word_w - if word_w > 0.0 { pad } else { 0.0 }).max(0.0);
     d.sans(x, o.1 + (head - font * 1.25) * 0.5, font, &sans_fit(d, &n.title, font, name_room), t.color.text);
     if word_w > 0.0 {
-        d.sans(end - word_w, o.1 + (head - small * 1.25) * 0.5, small, n.kind, t.color.muted);
+        d.sans(end - word_w, o.1 + (head - small * 1.25) * 0.5, small, word, t.color.muted);
     }
-    fold
+    (fold, editor, more)
+}
+
+/// A card's footer toggles ports that have no cable.
+pub fn hidden_ports(d: &mut DrawList, t: &Tokens, body: Rect, zoom: f32, count: usize, open: bool, cursor: (f32, f32)) -> Rect {
+    let h = t.size.rem(1.45) * zoom;
+    let pad = t.size.pad * zoom;
+    let font = t.size.small * zoom;
+    let label = format!("{}{count}", if open { "−" } else { "+" });
+    let w = d.sans_width(font, &label) + 2.0 * pad;
+    let r = Rect { x: body.x + pad, y: body.y + body.h - h - pad * 0.5, w, h };
+    let state = if r.has(cursor.0, cursor.1) { "hover" } else { "rest" };
+    let ink = controls::tab_frame(d, t, r, h * 0.5, state);
+    d.sans(r.x + pad, r.y + (h - font * 1.25) * 0.5, font, &label, ink);
+    r
+}
+
+/// The editor's border-card copy, shared by the two widget hosts.
+const INTERFACE_TITLES: [[&str; 2]; 2] = [["Interface · in", "Interface · out"], ["Interface · Eingang", "Interface · Ausgang"]];
+
+pub fn border(d: &mut DrawList, t: &Tokens, border: &crate::view::Border, cam: &Cam, german: bool) -> Vec<(Rect, crate::Hit)> {
+    use crate::weave::StubTarget;
+    use protocol::spore_network::Direction;
+    let r = cam.rect(border.rect);
+    let z = cam.view.zoom;
+    let pad = t.size.pad * z;
+    let font = t.size.font * z;
+    let small = t.size.small * z;
+    let is_inlet = border.side == Direction::In;
+    let radius = t.size.radius * z;
+    let head = border.head_height * z;
+    d.round_rect(r.x, r.y, r.w, r.h, radius, t.color.control);
+    d.outline(r.x, r.y, r.w, r.h, (radius, t.size.edge), t.color.line);
+    d.sans(r.x + pad, r.y + (head - font * 1.25) * 0.5, font, INTERFACE_TITLES[usize::from(german)][usize::from(!is_inlet)], t.color.text);
+    let mut hits = Vec::with_capacity(border.rows.len());
+    for (i, row) in border.rows.iter().enumerate() {
+        let h = border.row_height * z;
+        let row_rect = Rect { y: r.y + head + i as f32 * h, h, ..r };
+        let ink = t.color.signals.of(row.signal);
+        d.rect(row_rect.x, row_rect.y, row_rect.w, t.size.edge, t.color.line);
+        d.sans(r.x + pad, row_rect.y + h * 0.12, font, &sans_fit(d, &row.label, font, r.w - 2.0 * pad), t.color.text);
+        let sub_y = row_rect.y + h * 0.55;
+        if row.local.is_none() {
+            controls::status_chip(d, t, Rect { x: r.x + pad, y: sub_y, w: r.w - 2.0 * pad, h: h * 0.42 }, z,
+                if german { "Anschluss fehlt" } else { "Missing local port" }, true);
+        } else { match &row.target {
+            StubTarget::Address { address: Some(address), name, far } => {
+                let name = name.as_deref().unwrap_or(address);
+                d.sans(r.x + pad, sub_y, small, &sans_fit(d, name, small, r.w - 2.0 * pad), t.color.muted);
+                if *far {
+                    controls::dashed(d, row_rect, 4.0 * z, t.size.edge, t.color.muted);
+                }
+            }
+            StubTarget::Audio(Some(bus)) => {
+                let suffix = if german { "Kan." } else { "ch" };
+                let label = match bus.channels {
+                    None => if german { "Kanalzahl offen" } else { "Channel count unresolved" }.into(),
+                    Some(channels) if bus.label.is_empty() => format!("{channels} {suffix}"),
+                    Some(channels) => {
+                        let direction = if row.side == Side::In { "↓" } else { "↑" };
+                        format!("{direction} {} · {channels} {suffix}", bus.label)
+                    }
+                };
+                let meter = r.w * 0.15;
+                d.sans(r.x + pad, sub_y, small, &sans_fit(d, &label, small, r.w - 3.0 * pad - meter), t.color.muted);
+                d.round_rect(r.x + r.w - pad - meter, sub_y + small * 0.4, meter, small * 0.22, small * 0.11, faded(ink, 0.25));
+            }
+            _ => {}
+        }
+        }
+        let pin = cam.s(crate::view::border_pin(border, i));
+        d.pin(pin, font * 0.32, (row.signal.shape(), (1.0, 0.0)), ink, t.color.surface);
+        hits.push((row_rect, crate::Hit::Stub(row.stub)));
+    }
+    hits
 }
 
 /// the picture of what it plays, under its pins
@@ -109,8 +226,58 @@ fn preview(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, h): ((f32, f32), f32, 
     }
 }
 
+fn face_rows(d: &mut DrawList, t: &Tokens, node: &Node, body: Rect, cam: &Cam, rows: &[FaceRow<'_>], shown: &dyn Seen) -> Vec<(Rect, usize, Control)> {
+    let mut hits = Vec::new();
+    let rem = cam.unit * cam.view.zoom;
+    let font = t.size.small * cam.view.zoom;
+    let pad = t.size.pad * cam.view.zoom;
+    let h = 1.5 * rem;
+    for (i, row) in rows.iter().enumerate() {
+        let pin = row.pin.and_then(|(side, i)| match side {
+            Side::In => node.ins.get(i),
+            Side::Out => node.outs.get(i),
+        });
+        let value = shown.control_value(&node.id, &row.item.id).or_else(|| pin.and_then(|p| p.value.as_deref()?.parse::<f64>().ok()))
+            .or(row.item.value).or(row.item.default).unwrap_or(0.0);
+        let (min, max) = (row.item.min.unwrap_or(0.0), row.item.max.unwrap_or(1.0));
+        let fraction = if max > min { ((value - min) / (max - min)).clamp(0.0, 1.0) as f32 } else { 0.0 };
+        let y = body.y + 2.0 * rem + (i as f32 + 0.2) * h;
+        let control = Rect { x: body.x + body.w - 3.0 * rem, y, w: 2.0 * rem, h };
+        let hide_label = matches!(row.control, Some(Control::Button));
+        if !hide_label {
+            let cap = if row.control.is_some() { body.w - 4.0 * rem } else { body.w - 2.0 * pad };
+            let label = sans_fit(d, &row.item.label, font, cap);
+            let x = if row.item.dir == Side::Out && row.control.is_none() { body.x + body.w - pad - d.sans_width(font, &label) } else { body.x + pad };
+            d.sans(x, y + (h - font * 1.25) * 0.5, font, &label, t.color.text);
+        }
+        let meter = Rect { y: y + h * 0.42, h: h * 0.16, ..control };
+        let mut hit = control;
+        match row.control {
+            Some(Control::Knob) => controls::inline_knob(d, t, control, fraction, false),
+            Some(Control::Toggle) => { controls::switch(d, t, Rect { y: y + h * 0.2, h: h * 0.6, ..control }, value >= 0.5); }
+            Some(Control::Button) => {
+                hit = controls::pill_tab(d, t, (body.x + pad, y, h), None, &row.item.label, "rest");
+            }
+            Some(Control::Scrub | Control::Pills) => {
+                controls::level_bar(d, t, meter, fraction, t.color.muted);
+                d.text(control.x, y, font, &format!("{value:.2}"), t.color.text);
+            }
+            Some(Control::Level | Control::Wave | Control::Scope | Control::Steps) => {
+                controls::level_bar(d, t, meter, fraction, t.color.signals.of(crate::weave::signal(row.item.signal)));
+            }
+            None => {}
+        }
+        if row.item.signal != protocol::spore_network::Signal::Audio {
+            if let Some(action @ (Control::Knob | Control::Scrub | Control::Toggle | Control::Button)) = row.control {
+                hits.push((hit, row.item_index, action));
+            }
+        }
+    }
+    hits
+}
+
 /// the pins on the card's edge in their signal's colour; open and near enough, each its label and its value in mono
-fn pins(d: &mut DrawList, t: &Tokens, n: &Node, p: &Placed, cam: &Cam, w: f32) {
+fn pins(d: &mut DrawList, t: &Tokens, n: &Node, p: &Placed, cam: &Cam, w: f32, face: &[FaceRow<'_>]) {
     let z = cam.view.zoom;
     let (small, pad) = (t.size.small * z, t.size.pad * z);
     let r = t.size.rem(0.32) * z;
@@ -119,13 +286,14 @@ fn pins(d: &mut DrawList, t: &Tokens, n: &Node, p: &Placed, cam: &Cam, w: f32) {
     let ink = faded(t.color.text, 0.8);
     for (pins, at, inlet) in [(&n.ins, &p.ins, true), (&n.outs, &p.outs, false)] {
         let mut drawn: Vec<(f32, f32)> = Vec::new();
-        for (pin, q) in pins.iter().zip(at) {
+        for (index, (pin, q)) in pins.iter().zip(at).enumerate() {
             let q = cam.s(*q);
             if !drawn.contains(&q) {
                 d.pin(q, r, (pin.signal.shape(), flow), t.color.signals.of(pin.signal), t.color.control);
                 drawn.push(q);
             }
-            if !labels {
+            let side = if inlet { Side::In } else { Side::Out };
+            if !labels || face.iter().any(|row| row.pin == Some((side, index))) {
                 continue;
             }
             if cam.dir == Direction::Tb {
@@ -221,7 +389,7 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, (n, &p, None), &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
         d
     }
 

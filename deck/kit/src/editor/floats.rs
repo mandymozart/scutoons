@@ -315,6 +315,29 @@ fn crowd(a: &Rect, b: &Rect, gap: f32) -> bool {
     a.x < right(b) + gap - EPS && b.x < right(a) + gap - EPS && a.y < bottom(b) + gap - EPS && b.y < bottom(a) + gap - EPS
 }
 
+/// Where a box of `size` goes from `area`'s top right corner (Blender's gizmo corner): along the top wall leftwards past
+/// each obstacle in the way, then the same just below each obstacle's bottom edge, highest first, always `gap` clear of
+/// every obstacle; none when nowhere is free.
+pub fn clear_top_corner((w, h): (f32, f32), obstacles: &[Rect], area: Rect, gap: f32) -> Option<Rect> {
+    let mut rows: Vec<f32> = std::iter::once(area.y).chain(obstacles.iter().map(|o| bottom(o) + gap)).filter(|y| *y >= area.y - EPS && y + h <= bottom(&area) + EPS).collect();
+    rows.sort_by(f32::total_cmp);
+    for y in rows {
+        let mut x = right(&area) - w;
+        // each step moves left past one obstacle: at most as many steps as there are obstacles
+        for _ in 0..=obstacles.len() {
+            if x < area.x - EPS {
+                break;
+            }
+            let at = Rect { x, y, w, h };
+            match obstacles.iter().find(|o| crowd(o, &at, gap)) {
+                None => return Some(at),
+                Some(o) => x = o.x - gap - w,
+            }
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 fn inside(r: &Rect, area: &Rect) -> bool {
     r.x >= area.x - EPS && r.y >= area.y - EPS && right(r) <= right(area) + EPS && bottom(r) <= bottom(area) + EPS
@@ -673,6 +696,11 @@ impl Floats {
         true
     }
 
+    /// whether the pointer left the last press's spot since (a press that stays is a click)
+    pub fn travelled(&self) -> bool {
+        self.travelled
+    }
+
     /// a panel moved, resized or scrolled by the pointer
     pub fn dragging(&self) -> bool {
         self.hold.is_some()
@@ -971,6 +999,33 @@ mod tests {
 
     fn spec(id: &'static str, place: Place) -> Spec {
         Spec { id, name: id, icon: "list", about: "", place, essential: false, inline: false }
+    }
+
+    #[test]
+    fn the_top_corner_search_steps_left_past_obstacles_then_below_them() {
+        let a = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        let size = (200.0, 100.0);
+        assert_eq!(clear_top_corner(size, &[], a, 10.0), Some(Rect { x: 800.0, y: 0.0, w: 200.0, h: 100.0 }), "free: the corner");
+        // a panel at the top right: left of it, a gap apart
+        let right_panel = Rect { x: 700.0, y: 0.0, w: 300.0, h: 600.0 };
+        assert_eq!(clear_top_corner(size, &[right_panel], a, 10.0).unwrap().x, 490.0);
+        // a pill in the way too: past it as well
+        let pill = Rect { x: 350.0, y: 0.0, w: 300.0, h: 40.0 };
+        assert_eq!(clear_top_corner(size, &[right_panel, pill], a, 10.0).unwrap().x, 140.0);
+        // and a panel at the top left: no room on the top row, so just under the pill, left of the right panel
+        let left_panel = Rect { x: 0.0, y: 0.0, w: 250.0, h: 300.0 };
+        let r = clear_top_corner(size, &[right_panel, pill, left_panel], a, 10.0).unwrap();
+        assert_eq!((r.x, r.y), (490.0, 50.0));
+        for o in [right_panel, pill, left_panel] {
+            assert!(!crowd(&o, &r, 10.0), "{o:?} clear of {r:?}");
+        }
+        // nowhere free
+        let wall = Rect { x: 0.0, y: 0.0, w: 1000.0, h: 600.0 };
+        assert_eq!(clear_top_corner(size, &[wall], a, 10.0), None);
+        // too tall for the rows under the obstacles: never past the bottom wall
+        let r = clear_top_corner((200.0, 590.0), &[pill], a, 10.0).unwrap();
+        assert!(r.y + r.h <= 600.0 && !crowd(&pill, &r, 10.0), "{r:?}");
+        assert_eq!(clear_top_corner((200.0, 590.0), &[Rect { x: 0.0, y: 0.0, w: 1000.0, h: 20.0 }], a, 10.0), None);
     }
 
     /// the four and a toolbar at the top's middle

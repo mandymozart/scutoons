@@ -19,6 +19,20 @@ pub struct Body {
     /// how tall it stands, metres; none = its kind's card height
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub height: Option<f32>,
+    /// An authored control sits on a triangle of this body, in barycentric coordinates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pores: Vec<BodyPore>,
+}
+
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyPore {
+    pub context: String,
+    pub spore: String,
+    pub item: String,
+    pub triangle: usize,
+    pub weights: [f32; 3],
 }
 
 /// the tallest body a stage takes, metres (a tower is a set, not a rig)
@@ -40,6 +54,12 @@ impl Body {
         }
         if let Some(h) = self.height.filter(|h| !(h.is_finite() && *h > 0.0 && *h <= MAX_HEIGHT)) {
             out.push(format!("body: the height {h} is no length (more than 0, at most {MAX_HEIGHT} metres)"));
+        }
+        for pore in &self.pores {
+            if pore.spore.is_empty() || pore.item.is_empty() || pore.weights.iter().any(|w| !w.is_finite() || !(0.0..=1.0).contains(w))
+                || (pore.weights.iter().sum::<f32>() - 1.0).abs() > 1e-4 {
+                out.push(format!("body: invalid pore for {}.{}", pore.spore, pore.item));
+            }
         }
         out
     }
@@ -98,7 +118,7 @@ mod tests {
     use deck_catalog::spot::{Attach, File};
 
     fn body(model: &str) -> Body {
-        Body { model: model.into(), height: None }
+        Body { model: model.into(), height: None, pores: Vec::new() }
     }
 
     #[test]
@@ -137,4 +157,20 @@ mod tests {
         let tail = Attached { spot: "tail".into(), ..exhaust };
         assert_eq!(tail.find(&spots), Err("attach rig:item.takeyari-exhaust: the body has no spot 'tail'".into()));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_authored_pore_reloads_and_drives_its_interface_control() {
+    let mut bundle = super::Bundle::core("character.catpope").unwrap().unwrap();
+    bundle.rig.body = Some(Body { model: "coat.glb".into(), height: None, pores: Vec::new() });
+    let pore = BodyPore { context: "".into(), spore: "voice".into(), item: "voice.index".into(), triangle: 0, weights: [0.2, 0.3, 0.5] };
+    let placed = bundle.place_body_pore(pore.clone()).unwrap();
+    let restored: super::Bundle = toml::from_str(&toml::to_string(&placed).unwrap()).unwrap();
+    assert_eq!(restored.rig.body.as_ref().unwrap().pores, [pore]);
+    let changed = restored.set_spore_control("", "voice", "voice.index", 4.0).unwrap();
+    let weave = changed.spores("").unwrap();
+    let item = weave.spores.iter().find(|node| node.id == "voice").unwrap()
+        .interface.as_ref().unwrap().items.iter().find(|item| item.id == "voice.index").unwrap();
+    assert_eq!(item.value, Some(4.0));
 }

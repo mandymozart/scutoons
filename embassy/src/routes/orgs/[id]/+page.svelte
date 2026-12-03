@@ -2,7 +2,8 @@
 	import { crossAppClick } from '@scutoons/pwa';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Badge, Button, Icon, SplitView } from '@scutoons/ui';
+	import { Icon, SplitView } from '@scutoons/ui';
+	import { Button, Chip, Field, Select, Toggle } from '@scutoons/ui/editor';
 	import {
 		ACTIVITY_KINDS,
 		CALL_OUTCOMES,
@@ -218,9 +219,9 @@
 			<h1>{org.name}</h1>
 			<div class="row">
 				<span class="muted">{label('type', org.type)}{org.city || org.country ? ` · ${[org.city, org.country].filter(Boolean).join(', ')}` : ''}</span>
-				{#if org.tier}<Badge tone="accent">{org.tier}</Badge>{/if}
-				{#if org.do_not_contact}<Badge tone="error">{m['org.blocked']()}</Badge>{/if}
-				{#each org.tags as tag (tag)}<Badge>{tag}</Badge>{/each}
+				{#if org.tier}<Chip on label={org.tier} />{/if}
+				{#if org.do_not_contact}<Chip tone="error" label={m['org.blocked']()} />{/if}
+				{#each org.tags as tag (tag)}<Chip label={tag} />{/each}
 				{#if org.territories.length}<span class="caption muted"><Icon name="map-pin" /> {org.territories.join(' ')}</span>{/if}
 			</div>
 		</header>
@@ -230,7 +231,7 @@
 				<OrgForm {org} onsubmit={save}>
 					{#snippet actions()}
 						<Button type="submit" disabled={working}>{m['org.save']()}</Button>
-						<Button variant="clear" onclick={() => (editing = false)}>{m['org.cancel']()}</Button>
+						<Button variant="quiet" onclick={() => (editing = false)}>{m['org.cancel']()}</Button>
 					{/snippet}
 				</OrgForm>
 			</section>
@@ -250,11 +251,11 @@
 						<Icon name="shopping-bag" />
 						<span class="sc-label">{m['store.title']()}</span>
 						{#if shown}
-							<Badge tone="published">{m['store.badge_listed']()}</Badge>
+							<Chip tone="ok" label={m['store.badge_listed']()} />
 						{:else}
-							<Badge tone="draft">{m['store.badge_hidden']()}</Badge>
+							<Chip tone="warning" label={m['store.badge_hidden']()} />
 						{/if}
-						{#if org.independent}<Badge tone="info">{m['store.badge_independent']()}</Badge>{/if}
+						{#if org.independent}<Chip on label={m['store.badge_independent']()} />{/if}
 					</div>
 					{#if org.listed && !org.carries.length}
 						<p class="caption warn">{m['store.listed_without_products']()}</p>
@@ -283,11 +284,11 @@
 			{/if}
 			{#if org.notes}<p class="notes">{org.notes}</p>{/if}
 			<p class="caption muted">{m['org.source']()}: {org.source || '–'}</p>
-			<Button size="sm" variant="secondary" onclick={() => (editing = true)}>{m['org.edit']()}</Button>
+			<Button variant="framed" onclick={() => (editing = true)}>{m['org.edit']()}</Button>
 		{/if}
 
 		{#if detail.drafts?.length}
-			<h2>{m['mail.drafts']()} <Badge tone="info">{detail.drafts.length}</Badge></h2>
+			<h2>{m['mail.drafts']()} <Chip on label={String(detail.drafts.length)} /></h2>
 			<ul class="drafts" data-testid="org-drafts">
 				{#each detail.drafts as d (d.id)}
 					<li class:is-open={d.id === draftId}>
@@ -305,79 +306,47 @@
 			{#each detail.leads as lead (lead.id)}
 				<div class="card lead">
 					<span>{label('track', lead.track)}</span>
-					<label class="field">
-						<span>{m['org.stage']()}</span>
-						<select value={lead.stage} disabled={!mayWork(lead)} onchange={(e) => setLead(lead, { stage: e.currentTarget.value as Stage })}>
-							{#each STAGES as s (s)}<option value={s}>{label('stage', s)}</option>{/each}
-						</select>
-					</label>
-					<label class="field">
-						<span>{m['org.next_at']()} {lead.next_at ? `· ${relativeDay(lead.next_at)}` : ''}</span>
-						<input type="date" value={lead.next_at ?? ''} disabled={!mayWork(lead)} onchange={(e) => setLead(lead, { next_at: e.currentTarget.value || null })} />
-					</label>
-					<label class="field">
-						<span>{m['org.owner']()}</span>
-						<select value={lead.owner_id ?? ''} disabled={!mayWork(lead)} onchange={(e) => setLead(lead, { owner_id: e.currentTarget.value || null })}>
-							<option value="">{m['org.nobody']()}</option>
-							{#each ownerChoices(lead) as member (member.id)}<option value={member.id}>{member.email}</option>{/each}
-							{#if lead.owner_id && !ownerChoices(lead).some((t) => t.id === lead.owner_id)}
-								<option value={lead.owner_id}>{lead.owner_email}</option>
-							{/if}
-						</select>
-					</label>
+					<label class="field"><span>{m['org.stage']()}</span><Select label={m['org.stage']()} value={lead.stage} disabled={!mayWork(lead)} onchange={(stage) => setLead(lead, { stage: stage as Stage })} options={STAGES.map((s) => ({ value: s, label: label('stage', s) }))} /></label>
+					<Field label={`${m['org.next_at']()} ${lead.next_at ? `· ${relativeDay(lead.next_at)}` : ''}`} type="date" value={lead.next_at ?? ''} disabled={!mayWork(lead)} onchange={(e) => setLead(lead, { next_at: e.currentTarget.value || null })} />
+					<label class="field"><span>{m['org.owner']()}</span><Select
+						label={m['org.owner']()}
+						value={lead.owner_id ?? ''}
+						disabled={!mayWork(lead)}
+						onchange={(owner) => setLead(lead, { owner_id: owner || null })}
+						options={[
+							{ value: '', label: m['org.nobody']() },
+							...ownerChoices(lead).map((member) => ({ value: member.id, label: member.email ?? member.id })),
+							...(lead.owner_id && !ownerChoices(lead).some((t) => t.id === lead.owner_id) ? [{ value: lead.owner_id, label: lead.owner_email ?? lead.owner_id }] : [])
+						]}
+					/></label>
 				</div>
 			{/each}
 		</div>
 		{#if missingTracks.length}
 			<div class="row add-tracks">
 				{#each missingTracks as t (t)}
-					<Button size="sm" variant="secondary" onclick={() => setLead({ track: t }, {})}>{m['org.add_track']({ track: label('track', t) })}</Button>
+					<Button variant="framed" onclick={() => setLead({ track: t }, {})}>{m['org.add_track']({ track: label('track', t) })}</Button>
 				{/each}
 			</div>
 		{/if}
 
 		<h2>{m['org.log_title']()}</h2>
 		<form class="card sc-fields" data-cols="fit" onsubmit={log} data-testid="log-form">
-			<label class="field">
-				<span>{m['org.kind']()}</span>
-				<select bind:value={kind}>
-					{#each ACTIVITY_KINDS as k (k)}<option value={k}>{label('kind', k)}</option>{/each}
-				</select>
-			</label>
+			<label class="field"><span>{m['org.kind']()}</span><Select label={m['org.kind']()} bind:value={kind} options={ACTIVITY_KINDS.map((k) => ({ value: k, label: label('kind', k) }))} /></label>
 			{#if kind === 'mail_out'}
-				<label class="check wide"><input type="checkbox" bind:checked={onlyLog} /> {m['mail.only_log']()}</label>
+				<div class="wide"><Toggle label={m['mail.only_log']()} shown on={onlyLog} onchange={(on) => (onlyLog = on)} /></div>
 			{/if}
 			{#if kind === 'call'}
-				<label class="field">
-					<span>{m['org.outcome']()}</span>
-					<select bind:value={outcome}>
-						{#each CALL_OUTCOMES as o (o)}<option value={o}>{label('outcome', o).replace(' …', '')}</option>{/each}
-					</select>
-				</label>
+				<label class="field"><span>{m['org.outcome']()}</span><Select label={m['org.outcome']()} bind:value={outcome} options={CALL_OUTCOMES.map((o) => ({ value: o, label: label('outcome', o).replace(' …', '') }))} /></label>
 			{/if}
-			<label class="field">
-				<span>{m['org.track']()}</span>
-				<select bind:value={track}>
-					<option value="">{m['org.no_track']()}</option>
-					{#each TRACKS as t (t)}<option value={t}>{label('track', t)}</option>{/each}
-				</select>
-			</label>
+			<label class="field"><span>{m['org.track']()}</span><Select label={m['org.track']()} bind:value={track} options={[{ value: '', label: m['org.no_track']() }, ...TRACKS.map((t) => ({ value: t, label: label('track', t) }))]} /></label>
 			{#if !writing}
-			<label class="field">
-				<span>{m['org.person']()}</span>
-				<select bind:value={personId}>
-					<option value="">{m['org.nobody_specific']()}</option>
-					{#each detail.people as p (p.id)}<option value={p.id}>{p.name || p.email}</option>{/each}
-				</select>
-			</label>
+			<label class="field"><span>{m['org.person']()}</span><Select label={m['org.person']()} bind:value={personId} options={[{ value: '', label: m['org.nobody_specific']() }, ...detail.people.map((p) => ({ value: p.id, label: p.name || p.email }))]} /></label>
 			<label class="field wide">
 				<span>{m['org.note']()}</span>
 				<textarea rows="2" bind:value={note}></textarea>
 			</label>
-			<label class="field">
-				<span>{m['org.next_override']()}</span>
-				<input type="date" bind:value={nextAt} required={kind === 'call' && outcome === 'call_back'} />
-			</label>
+			<Field label={m['org.next_override']()} type="date" bind:value={nextAt} required={kind === 'call' && outcome === 'call_back'} />
 			<div class="wide row"><Button type="submit" disabled={working}>{m['org.log']()}</Button></div>
 			{/if}
 		</form>
@@ -400,28 +369,28 @@
 					{#if person.phone}<a class="tel" href={telHref(person.phone)}><Icon name="phone" /> {person.phone}</a>{/if}
 					{#if person.email}<a href={`mailto:${person.email}`}><Icon name="mail" /> {person.email}</a>{/if}
 					{#if person.link}<a href={person.link} target="_blank" rel="noopener noreferrer"><Icon name="external-link" label={person.link} /></a>{/if}
-					{#if person.do_not_contact}<Badge tone="error">{m['org.blocked']()}</Badge>{/if}
-					<Button size="sm" variant="clear" onclick={() => (personForm = { ...person })}>{m['org.edit']()}</Button>
-					{#if isAmbassador}<Button size="sm" variant="clear" onclick={() => removePerson(person)}>{m['org.remove']()}</Button>{/if}
+					{#if person.do_not_contact}<Chip tone="error" label={m['org.blocked']()} />{/if}
+					<Button variant="quiet" onclick={() => (personForm = { ...person })}>{m['org.edit']()}</Button>
+					{#if isAmbassador}<Button variant="quiet" onclick={() => removePerson(person)}>{m['org.remove']()}</Button>{/if}
 				</li>
 			{/each}
 		</ul>
 		{#if personForm}
 			<form class="card sc-fields" data-cols="fit" onsubmit={savePerson}>
-				<label class="field"><span>{m['org.person_name']()}</span><input bind:value={personForm.name} /></label>
-				<label class="field"><span>{m['org.person_role']()}</span><input bind:value={personForm.role} /></label>
-				<label class="field"><span>{m['org.person_phone']()}</span><input type="tel" bind:value={personForm.phone} /></label>
-				<label class="field"><span>{m['org.person_email']()}</span><input type="email" bind:value={personForm.email} /></label>
-				<label class="field"><span>{m['org.person_link']()}</span><input bind:value={personForm.link} /></label>
-				<label class="field"><span>{m['org.person_language']()}</span><input bind:value={personForm.language} maxlength="16" /></label>
-				<label class="check wide"><input type="checkbox" bind:checked={personForm.do_not_contact} /> {m['org.do_not_contact']()}</label>
+				<Field label={m['org.person_name']()} bind:value={personForm.name} />
+				<Field label={m['org.person_role']()} bind:value={personForm.role} />
+				<Field label={m['org.person_phone']()} type="tel" bind:value={personForm.phone} />
+				<Field label={m['org.person_email']()} type="email" bind:value={personForm.email} />
+				<Field label={m['org.person_link']()} bind:value={personForm.link} />
+				<Field label={m['org.person_language']()} bind:value={personForm.language} maxlength={16} />
+				<div class="wide"><Toggle label={m['org.do_not_contact']()} shown on={!!personForm.do_not_contact} onchange={(on) => personForm && (personForm.do_not_contact = on)} /></div>
 				<div class="wide row">
 					<Button type="submit" disabled={working}>{m['org.save']()}</Button>
-					<Button variant="clear" onclick={() => (personForm = null)}>{m['org.cancel']()}</Button>
+					<Button variant="quiet" onclick={() => (personForm = null)}>{m['org.cancel']()}</Button>
 				</div>
 			</form>
 		{:else}
-			<Button size="sm" variant="secondary" onclick={() => (personForm = { name: '', role: '', email: '', phone: '', link: '', language: '' })}>{m['org.add_person']()}</Button>
+			<Button variant="framed" onclick={() => (personForm = { name: '', role: '', email: '', phone: '', link: '', language: '' })}>{m['org.add_person']()}</Button>
 		{/if}
 
 		<h2>{m['org.timeline']()}</h2>
@@ -444,7 +413,7 @@
 		</ol>
 
 		{#if isAmbassador}
-			<p class="danger"><Button size="sm" variant="secondary" onclick={remove}>{m['org.delete']()}</Button></p>
+			<p class="danger"><Button variant="framed" onclick={remove}>{m['org.delete']()}</Button></p>
 		{/if}
 	{/if}
 {/snippet}
@@ -507,7 +476,8 @@
 	}
 	.store .warn {
 		padding: var(--space-025) var(--space-05);
-		border: var(--border-width-regular) solid var(--state-warning);
+		border: var(--editor-edge) solid var(--tool-warn);
+		border-radius: var(--editor-radius);
 	}
 	.carried {
 		display: flex;
@@ -557,7 +527,7 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-		border-left: var(--border-width-regular) solid var(--ink);
+		border-left: var(--editor-edge) solid var(--tool-line);
 	}
 	.timeline li {
 		display: flex;
@@ -581,10 +551,10 @@
 		list-style: none;
 	}
 	.drafts li {
-		border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+		border-bottom: var(--editor-edge) solid var(--tool-line);
 	}
 	.drafts li:first-child {
-		border-top: var(--border-width-hairline) solid var(--border-subtle);
+		border-top: var(--editor-edge) solid var(--tool-line);
 	}
 	.drafts a {
 		display: flex;
@@ -593,15 +563,15 @@
 		gap: var(--space-1);
 		min-height: var(--control-height);
 		padding: var(--space-05);
-		color: var(--ink);
+		color: var(--tool-text);
 		text-decoration: none;
 	}
 	.drafts a:hover {
-		background: var(--surface-hover);
+		background: var(--tool-hover);
 	}
 	.drafts li.is-open a {
-		background: var(--select-live-bg);
-		box-shadow: inset var(--border-width-regular) 0 0 var(--select-live-border);
+		background: var(--tool-selected);
+		box-shadow: inset var(--editor-edge) 0 0 var(--tool-text);
 	}
 	.draft-what {
 		display: flex;

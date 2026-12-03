@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from '@scutoons/ui';
+	import { Button, Field } from '@scutoons/ui/editor';
 	import { CALL_OUTCOMES, type CallOutcome } from '@scutoons/api';
 	import { addDays, label, todayIso } from '$lib/labels.ts';
 	import { m } from '$lib/paraglide/messages.js';
@@ -26,18 +26,14 @@
 				onlog('call_back', date);
 			}}
 		>
-			<label class="field">
-				<span>{m['today.call_back_on']()}</span>
-				<input type="date" bind:value={date} min={todayIso()} required />
-			</label>
-			<Button type="submit" size="sm" {disabled}>{m['today.save']()}</Button>
-			<Button variant="clear" size="sm" onclick={() => (askDate = false)}>{m['org.cancel']()}</Button>
+			<Field label={m['today.call_back_on']()} type="date" bind:value={date} min={todayIso()} required />
+			<Button type="submit" {disabled}>{m['today.save']()}</Button>
+			<Button variant="quiet" onclick={() => (askDate = false)}>{m['org.cancel']()}</Button>
 		</form>
 	{:else}
 		{#each CALL_OUTCOMES as outcome (outcome)}
 			<Button
-				size="sm"
-				variant={outcome === 'reached' ? 'primary' : 'secondary'}
+				variant={outcome === 'reached' ? 'primary' : 'framed'}
 				{disabled}
 				onclick={() => (outcome === 'call_back' ? (askDate = true) : onlog(outcome))}
 			>

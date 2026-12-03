@@ -26,6 +26,7 @@ const PICKS_KEY = 'sc-creator-launcher';
  * what the bar's one Publish dialog asks of it (RULES H18) and its documents for the History view.
  */
 export interface PageDoc {
+	toonOverview?: { toon: string; canCreateSeason: boolean; createSeason: () => Promise<void> };
 	saving?: boolean;
 	errors?: number;
 	warnings?: number;
@@ -42,6 +43,7 @@ export interface PageDoc {
 	docs?: ContentDoc[];
 	undo?: () => void;
 	redo?: () => void;
+	historyPending?: boolean;
 }
 
 /** a line of the ☰ menu that opens its own panel beside it */
@@ -290,14 +292,19 @@ export function usePageStatus(status: () => Snippet | null) {
 	});
 }
 
-/** the room a workspace's shown panels leave free across the window (client px); a band across the window (the Timeline) narrows nothing */
+/**
+ * the room a workspace's shown panels leave free across the window (client px); a band across the window or a panel in its
+ * lower half (the Timeline, also when the Inspector narrows it) narrows nothing – else the room, and the stage toolbar in it,
+ * would follow the Timeline's width, which follows the panels yielding to that toolbar
+ */
 export function freeOf(floats: Floats | null, W: number): { left: number; right: number } {
 	if (!floats) return { left: 0, right: W };
+	const middle = floats.area.y + floats.area.h / 2;
 	return freeRoom(
 		Object.entries(floats.views)
 			.filter(([id]) => !floats.closed(id) && floats.shown.has(id))
 			.map(([, v]) => v.rect)
-			.filter((r) => r.w < W / 2),
+			.filter((r) => r.w < W / 2 && r.y <= middle),
 		W
 	);
 }

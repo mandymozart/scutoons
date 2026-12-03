@@ -61,6 +61,18 @@ export const cellOf = (s: StageState, view: string): Cell | undefined => {
 export const slotRects = (s: StageState, area: Rect): Array<{ cell: Cell; view: string | null; rect: Rect }> =>
 	CELLS[s.layout].map((cell, i) => ({ cell, view: s.slots[i] ?? null, rect: cellRect(cell, area) }));
 
+/**
+ * The cell the open item's own view shows through (inside `area`): the topmost free cell, the wider of two; the whole
+ * area while no cell holds a view; null when every cell does. `has(view)`: the view shows in its cell.
+ */
+export const itemCell = (s: StageState, area: Rect, has: (view: string) => boolean = () => true): Rect | null => {
+	const cells = slotRects(s, area);
+	const free = cells.filter((c) => !c.view || !has(c.view));
+	if (free.length === cells.length) return area;
+	free.sort((a, b) => a.rect.y - b.rect.y || b.rect.w - a.rect.w || a.rect.x - b.rect.x);
+	return free[0]?.rect ?? null;
+};
+
 /** A view off the stage: its cell is free; with no view left the stage is empty */
 export const offStage = (s: StageState, view: string): StageState => {
 	if (!isOn(s, view)) return s;

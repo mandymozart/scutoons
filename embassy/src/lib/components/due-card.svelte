@@ -1,7 +1,8 @@
 <script lang="ts">
 	// One lead to work on: organisation, track / stage, why it is here (`hint`), the last log entry, every phone number
 	// and address, the call outcome buttons – on Today's due list and in the weekly portion.
-	import { Badge, Icon } from '@scutoons/ui';
+	import { Icon } from '@scutoons/ui';
+	import { Chip } from '@scutoons/ui/editor';
 	import type { CallOutcome, DueItem } from '@scutoons/api';
 	import { label, relativeDay, telHref } from '$lib/labels.ts';
 	import { m } from '$lib/paraglide/messages.js';
@@ -36,9 +37,9 @@
 		<span class="muted caption">{[item.org.city, item.org.country].filter(Boolean).join(', ')}</span>
 	</div>
 	<div class="row badges">
-		<Badge tone="ink">{label('track', item.lead.track)}</Badge>
-		<Badge>{label('stage', item.lead.stage)}</Badge>
-		{#if item.org.tier}<Badge tone="accent">{item.org.tier}</Badge>{/if}
+		<Chip on label={label('track', item.lead.track)} />
+		<Chip label={label('stage', item.lead.stage)} />
+		{#if item.org.tier}<Chip on label={item.org.tier} />{/if}
 		{#if showDue}
 			<span class="caption" class:late={item.overdue_days > 0}>
 				{item.overdue_days > 0 ? m['today.overdue']({ days: item.overdue_days }) : m['today.due_today']()}
@@ -89,7 +90,7 @@
 		margin: var(--space-05) 0;
 	}
 	.late {
-		color: var(--state-error);
+		color: var(--tool-stop);
 		font-weight: var(--font-weight-regular);
 	}
 	.last {

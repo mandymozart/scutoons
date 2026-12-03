@@ -39,6 +39,40 @@ export interface Port {
 	matter?: Matter;
 }
 
+export type InterfaceAccepts = 'one' | 'many';
+
+export interface InterfaceItem {
+	id: string;
+	label: string;
+	signal: Signal;
+	dir: Direction;
+	min?: number;
+	max?: number;
+	default?: number;
+	value?: number;
+	unit?: string;
+	accepts: InterfaceAccepts;
+}
+
+export interface Interface {
+	items: InterfaceItem[];
+}
+
+export type Control = 'scrub' | 'pills' | 'toggle' | 'button' | 'knob' | 'wave' | 'scope' | 'level' | 'steps';
+
+export interface FaceEntry {
+	item: string;
+	port: boolean;
+	control?: Control;
+	anchor?: string;
+}
+
+export interface Faces {
+	spore?: FaceEntry[];
+	inspector?: FaceEntry[];
+	body: FaceEntry[];
+}
+
 /** A spore: one thing of a level – a group, a rule, a cell, a module, a generator. Its `kind` is its spore type, registered by a scope's projector, a plugin, a component or a module. */
 export interface Spore {
 	/** Unique within the view. */
@@ -51,9 +85,13 @@ export interface Spore {
 	/** What the spore is, in the one grammar. */
 	address: string;
 	driver: Driver;
+	interface?: Interface;
+	faces?: Faces;
 	ports: Port[];
 	/** The address of the level a double-click opens; none: a leaf. */
 	enter?: string;
+	/** True when the scope offers an editor for this spore's address. */
+	canOpenEditor?: boolean;
 	/** An asset reference for the spore's image (a world spore's origin, a preview). */
 	picture?: string;
 }
@@ -85,14 +123,23 @@ export interface Thread {
 	count?: number;
 }
 
-/** A thread that leaves the level, named by its far end; following it changes the weave's scope. */
+export interface StubBus {
+	label: string;
+	channels?: number;
+}
+
+/** A cable that leaves the level. Its local item is named directly or by the from end of its thread for out and the to end for in. */
 export interface Stub {
 	/** The thread's id; its spore at the level's edge is a `far` spore. */
 	thread: string;
 	side: Direction;
-	/** The far end's address. */
-	far: string;
+	/** The outside address of a non-audio stub. */
+	far?: string;
 	label: string;
+	signal: Signal;
+	bus?: StubBus;
+	local?: End;
+	crosses?: Transport;
 }
 
 export type Severity = 'error' | 'warning';

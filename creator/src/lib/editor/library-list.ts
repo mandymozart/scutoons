@@ -2,6 +2,7 @@
 // Library"): which query a place asks, the type select's choices, Find, the order and the groups shown, the levels of a
 // thing stepped into. The server resolves what an entry is; this only arranges what it answered. Tests: test/library-list.test.ts.
 import type { FileKind, FileOrigin, LibraryEntry, LibraryLevel, LibraryQuery, ThingType } from '@scutoons/api';
+import { formatPrice, isSoldOut, pickVariant, variantPrice, type Product, type ProductCatalog } from '@scutoons/content';
 import { wordsIn } from '../shell/launcher.ts';
 
 /** the places (LIBRARY.md "places"): This item · This season's cast · This toon · Everything · Unused · Recently added */
@@ -151,6 +152,25 @@ export function typeRuns(entries: readonly LibraryEntry[]): { key: string; entri
 		else runs.push({ key, entries: [e] });
 	}
 	return runs;
+}
+
+/** the shop's products by the address a Library entry has: the item each is sold as (`item:<item_id>`) and its own */
+export function soldIndex(catalog: Pick<ProductCatalog, 'products'>): Map<string, Product[]> {
+	const index = new Map<string, Product[]>();
+	const add = (address: string, p: Product) => index.set(address, [...(index.get(address) ?? []), p]);
+	for (const p of catalog.products) {
+		if (p.item_id) add(`item:${p.item_id}`, p);
+		add(`product:${p.id}`, p);
+	}
+	return index;
+}
+
+/** what a sold entry's row ends with: the shop's price of the first product still on sale, else sold out; null = not sold */
+export function soldMark(index: ReadonlyMap<string, readonly Product[]>, address: string, currency: string, locale: string): { price: string } | 'sold-out' | null {
+	const products = index.get(address);
+	if (!products?.length) return null;
+	const open = products.find((p) => !isSoldOut(p));
+	return open ? { price: formatPrice(variantPrice(open, pickVariant(open)), currency, locale) } : 'sold-out';
 }
 
 /** a level's identity: a mood shares its look's address and adds its own name */

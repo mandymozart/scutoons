@@ -1,0 +1,11 @@
+name = "Drop a video on a scene"
+about = "#955: one file player is created with the dropped source"
+
+[[step]]
+do = "drop_video"
+[step.with]
+file = "clips/example.webm"
+[step.expect]
+videos = 1
+kind = "video"
+src = "clips/example.webm"

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { projectXr } from '../src/network.ts';
-import { doc } from './network-fixture.ts';
+import { editXrInspectorFace, editXrWire, projectXr, xrInspectorSpore } from '../src/network.ts';
+import { doc, readerSource as source, readerFace as face } from './network-fixture.ts';
+import { loadGameConfiguration } from '../osct/engine/src/content/game-config';
 
 test('the experience level: its scenes, the goto between them, the plugin, in the contract', () => {
 	const view = projectXr(doc, 'experience:demo');
@@ -33,6 +34,17 @@ test('the scene level: the node rule, its home as a JSON pointer into the shared
 		assert.equal(far?.address, stub.far);
 	}
 	assert.ok(view.stubs.some((s) => s.far === 'experience:demo/scene:back'), JSON.stringify(view.stubs));
+});
+
+test('an experience, scene and target form a navigable breadcrumb trail', () => {
+	const root = projectXr(doc, 'experience:demo');
+	const scene = root.spores.find((spore) => spore.enter === 'experience:demo/scene:poster');
+	assert.ok(scene?.enter);
+	const poster = projectXr(doc, scene.enter);
+	const node = poster.spores.find((spore) => spore.enter?.includes('/target:cat'));
+	assert.ok(node?.enter);
+	const target = projectXr(doc, node.enter);
+	assert.deepEqual(target.levels.map((level) => level.address), [root.context, poster.context, target.context]);
 });
 
 test('every thread joins spores and ports of the weave; an unknown address falls back to the experience', () => {
@@ -74,4 +86,78 @@ test('SCUTOONS listens to events: no weave says hear (OSCT 6.0 listens itself)',
 	}
 	const plugin = projectXr(doc, 'experience:demo/scene:poster').spores.find((s) => s.kind === 'plugin');
 	assert.ok(plugin?.ports.some((p) => p.id === 'listens' && p.label === 'listens'));
+});
+
+test('a Spores cut changes the owning XR rule and reprojects without mutating the original', () => {
+	const context = 'experience:demo/scene:poster';
+	const before = projectXr(doc, context);
+	const stubIds = new Set(before.stubs.map((stub) => stub.thread));
+	const edge = before.threads.find((thread) => thread.home?.path.endsWith('/do/1') && !stubIds.has(thread.id));
+	assert.ok(edge);
+	const cut = editXrWire(doc, context, { kind: 'cut', thread: edge.id });
+	assert.ok(cut.ok, cut.ok ? undefined : cut.reason);
+	assert.deepEqual(cut.targets, ['cat']);
+	assert.ok(!projectXr({ ...doc, configuration: cut.configuration }, context).threads.some((thread) => thread.id === edge.id));
+	assert.deepEqual(projectXr(doc, context), before);
+	assert.equal(editXrWire(doc, 'experience:other', { kind: 'cut', thread: edge.id }).ok, false);
+});
+
+test('the XR Inspector saves one spore face and preserves its sibling and Interface', () => {
+	const before = xrInspectorSpore(doc, 'poster', 'cat', [0]);
+	assert.ok(before?.interface?.items.length);
+	const item = before.interface.items[0];
+	const face = { inspector: [{ item: item.id, port: false }], body: [] };
+	const changed = editXrInspectorFace(doc, 'poster', 'cat', [0], face);
+	assert.ok(changed.ok, changed.ok ? undefined : changed.reason);
+	const restored = JSON.parse(JSON.stringify({ ...doc, configuration: changed.configuration, sporeFaces: changed.sporeFaces }));
+	const after = xrInspectorSpore(restored, 'poster', 'cat', [0]);
+	assert.deepEqual(after?.faces, face);
+	assert.deepEqual(after?.interface, before.interface);
+	assert.equal(after?.faces?.spore, undefined);
+	const child = restored.configuration.entities.overlay.children[0];
+	child.type = 'light';
+	const expanded = xrInspectorSpore(restored, 'poster', 'cat', [0]);
+	assert.ok(expanded?.interface?.items.some((item) => item.id === 'p:intensity'));
+	assert.ok(!before.interface.items.some((item) => item.id === 'p:intensity'));
+	assert.equal(expanded?.faces?.spore, undefined);
+	assert.deepEqual(expanded?.faces?.inspector, face.inspector);
+	assert.equal(xrInspectorSpore(restored, 'poster', 'cat', [])?.faces, undefined);
+	assert.equal(xrInspectorSpore(doc, 'poster', 'cat', [0])?.faces, undefined);
+	const children = restored.configuration.entities.overlay.children;
+	children.unshift({ type: 'model', name: 'another child', assets: [] });
+	assert.equal(xrInspectorSpore(restored, 'poster', 'cat', [0])?.faces, undefined);
+	assert.deepEqual(xrInspectorSpore(restored, 'poster', 'cat', [1])?.faces, face);
+});
+
+test('an XR Inspector parameter can be edited from its schema default', () => {
+	const light = { type: 'light', name: 'key', assets: [] };
+	const source = structuredClone(doc);
+	source.configuration.entities.overlay.children.push({ ...light, components: [] });
+	const before = xrInspectorSpore(source, 'poster', 'cat', [1]);
+	assert.deepEqual(before?.parameterFields['p:intensity'], { at: ['light', 'intensity'], kind: 'number', value: 0.25 });
+	Object.assign(source.configuration.entities.overlay.children[1], { light: { intensity: 0.75 } });
+	const after = xrInspectorSpore(source, 'poster', 'cat', [1]);
+	assert.equal(after?.parameterFields['p:intensity'].value, 0.75);
+});
+
+test('XR text face parameters use the node’s authored text and color fields', () => {
+	const source = structuredClone(doc);
+	const text = { type: 'text', name: 'Caption', assets: [], components: [], text: 'A line', color: '#804020' };
+	source.configuration.entities.overlay.children.push(text);
+	const fields = xrInspectorSpore(source, 'poster', 'cat', [1])?.parameterFields;
+	assert.deepEqual(fields?.['p:text'], { at: ['text'], kind: 'text', value: 'A line' });
+	assert.deepEqual(fields?.['p:color'], { at: ['color'], kind: 'color', value: '#804020' });
+});
+
+test('a saved SCUTOONS Inspector face survives a reload through the XR reader', async () => {
+	const result = editXrInspectorFace(source, 'poster', 'lamp', [], face);
+	assert.ok(result.ok);
+	const saved = JSON.parse(JSON.stringify({ ...source, configuration: result.configuration, sporeFaces: result.sporeFaces }));
+	const vector = JSON.parse(readFileSync(new URL('./xr-face-document.vector.json', import.meta.url), 'utf8'));
+	assert.deepEqual(saved, vector);
+	assert.equal(await loadGameConfiguration({ bundled: async () => vector.configuration }), null);
+	assert.deepEqual(xrInspectorSpore(saved, 'poster', 'lamp', [])?.faces, face);
+	const reset = editXrInspectorFace(saved, 'poster', 'lamp', [], null);
+	assert.ok(reset.ok);
+	assert.deepEqual(reset.sporeFaces, {});
 });

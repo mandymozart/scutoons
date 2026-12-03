@@ -329,40 +329,23 @@ Wordmark always "SCUTOONS" and always the logo file, never re-set in type.
   chain: the groups above count as read. Creator: a jumping group that continues into an unlabelled one gets a note
   above its script with "Label vergeben"; unreachable groups / slices / events and never-true tests carry a warning
   chip ("unerreichbar", "nie wahr", "Endlosschleife").
-- **Flow panel** (owner 2026-10-06; `components/flow/`, @scutoons/content flow.ts): a read-only, zoomable graph of the
-  story flow ("Ablauf" / "Flow") on every level, one look (boxes, edges, buttons, minimap). Opened by a round Feather
-  `git-merge` button in the top bar (a page's `usePageNav({ actions })`; its `title` says what it
-  shows and how to use it – no intro line in the panel); docked on the right like Problems / History on EVERY level
-  (in the AppShell's right dock, the page makes room – never an overlay; drags wider up to half the window,
-  one stored width, 28rem by default; `?flow=1` opens it (a deep link); the Flow sits next to Problems / History, the Reader
-  and Info – several panels side by side, one per kind, each in its place (10.57); every page hands its panel to the
-  shell with `useDock` – agents/DOCKING.md "Several panels"; it folds to a rail like every dock panel; a click on a box
-  moves the main and, with the Reader open, the Reader too). ONE panel across pages (UI-CONCEPTS E.3 b): `FlowDock` (`kind: 'flow'`) stays mounted toon →
-  season → chapter (a box, the sidebar, a crumb – the next page's Flow takes it over), a new level is rebuilt at the
-  kept zoom; the Flow only reads the current place and navigates only on a click on a box. Svelte Flow + dagre are loaded only when it
-  opens; zoom / fit are one square segmented group (a toolbar: "Round vs square"), a minimap bottom right. A box navigates (read-only otherwise).
-  The panel is edge to edge (owner 2026-10-06): its header is every dock panel's (one control row, title, round close
-  button, the divider across), the canvas has no frame of its own; the toon's dead-things line sits under a divider.
-  - Readable first: the first view is 1:1 – centred on what's open (the group in the editor), else the entry (first
-    group / chapter / toon) near the top; "Show everything" fits down to 0.5 at most (smaller is unreadable – the
-    minimap shows the rest). Edges follow dagre's route and their labels sit where dagre made room for them (a label is a
-    node in dagre's layout), so the labels of edges leaving one box never overlap (`flow-edge.svelte`).
-  - **Pictures** (owner 2026-10-06): every box shows small images – the graph model names them as data (`FlowNode.image`
-    / `badge` / `faces`, flow.ts), the creator resolves them (`flow/flow-pictures.svelte.ts`): a group – its first slice
-    (left, the low variant) and a face stack of the characters acting in its script (joins + speakers + askText, in
-    order of appearance, persona / look / mood as named; 3 + "+n"); a chapter – its thumbnail; a toon – its avatar
-    (round); a slice – its image on top; a run / step – the speaker's face, a question – who asks it; an item tap – the
-    catalog item; a jump / exit – where it lands (the label's group's first slice, else the chapter's thumbnail; another
-    toon's avatar as a small badge). Faces = the registry's avatar view (`characterImage`, the reader's rule). Other
-    chapters / toons come from the flow index (each toon's `avatar`, per chapter `thumbnail` + label → first slice –
-    `chapterPictures`, TS and PHP agree). Icons (Feather, in the title): `message-square` messages, `git-branch` a
-    question, `corner-down-right` a jump, `help-circle` askText, `type` a text box, `check` once for good, `repeat` again
-    (per page view / period, an endless loop), `log-in` an entry point (a group something outside jumps to); a group's
-    layout at the title's end (`align-justify` vertical, `film` horizontal = the pinned strip, `columns` endless). Rules: only small
-    files; loaded lazily (one IntersectionObserver on the canvas, a box within one canvas size of the view); every box
-    kind has a fixed rem size with its picture place (`boxSize`), so the layout never moves while pictures load; no
-    picture / not found / broken = the dashed empty slot; an image's `title` is its name; zoomed out below 0.6 faces hide
-    and pictures fade (their places stay). No toggle.
+- **Story flow in the Spores tab** (owner 2026-10-06, workspace host 2026-11-21; `lib/spores/story-navigation.svelte.ts`,
+  `@scutoons/content` flow.ts): a read-only graph of the story flow on every level, drawn by the shared Spores canvas
+  (deck-spores in wasm) in the workspace's **Weave** tab – not a docked Svelte Flow panel. The same flow model is
+  projected into a `Spores.Weave`: SCUTOONS → toon → season → chapter → group → slice, with the open item's local
+  groups / slices supplied by the page and the levels above loaded through the flow index. A spore's levels are the path;
+  Enter steps in, Back / the level path returns, and a spore that names a story place can open the editor. The chapter
+  editor's Weave follows its group / slice selection. The tab is a normal floating view (hidden · panel · stage · full
+  in Views); it folds, moves and shares tabs like every panel.
+  - **The weave's reading** (`storyWeave`, `lib/spores/story.ts`): local story places are spores (label + kind/count as
+    the detail, a story `FlowImage` as the picture where one exists); story places outside the shown level are stubs on
+    its border with the far address; edges are threads carrying their signal, label and count. Problems are the weave's
+    problems (never / stuck / loop / unreachable), not painted boxes. The canvas owns layout, zoom and selection; there is
+    no second Svelte Flow layer, minimap or icon table.
+  - **Pictures** (owner 2026-10-06, through `FlowNode.image`): a group's first slice, a chapter's thumbnail, a toon's
+    avatar, a slice's image and the target's picture resolve through the weave's `picture` hook (`storyPicture` and the
+    root's toon avatar). The old face/icon overlays are not recreated on the Spores canvas; the spore's label and detail
+    carry what the overlay said.
   - Expressions step 3: an `if: { expr }` is a condition like a simple test (dashed, its text on the edge – the
     expression as written; never judged "never true"); `askText` is a step of its own on the group / slice level
     ("fragt → name / reader.name" + the question) and sets its variable (scope toon) for reach and dead things; a
@@ -415,10 +398,11 @@ Wordmark always "SCUTOONS" and always the logo file, never re-set in type.
   (phone: the screen's; desktop: the reader's 500 px column of a 1440 px window, centred), scrolled up / down inside
   the screen's fixed height with the wheel's own scroll (no remap; at either end the page scrolls on). An endless
   group has none.
-- **Reader panel** (BACKLOG 10.49, agents/DOCKING.md "The Reader panel"): the chapter editor's top bar has a round
-  `smartphone` button left of the Flow's; it docks the viewer's draft preview – a phone (or, the square
-  phone / desktop group in its header, a 1440 × 810 window) scaled into the panel, following the group / slice open in
-  the editor, reloaded after every saved draft.
+- **Preview tab** (BACKLOG 10.49, workspace host 2026-11-21; `components/reader/preview-tab.svelte`): the chapter
+  workspace offers **Preview** as a floating view. It holds the viewer's draft at the open group / slice – a phone screen
+  or, from its toolbar, a 1440 × 810 desktop window – scaled inside the view's stage inset, following the selection and
+  reloading after a draft save. Open / place it through Views like every panel; the retired right-dock reader rule lives
+  in `archive/DOCKING.md`.
 - **Follow-up bar** = the chapter's **end actions** (`chapter/next-bar.svelte` on the chapter page, owner 2026-10-01;
   since 2026-10-07 choices of the VN message box, BACKLOG 10.48 / UI-CONCEPTS E.5): what comes after the shown group
   (of linked groups: after the last one).
@@ -882,18 +866,17 @@ default in brackets ("(nein)"); a select's default likewise ("(Links)").
 ### Notifications (owner 2026-10-07, BACKLOG 10.44, UI-CONCEPTS E.1) – creator, admin, embassy
 
 Three kinds, three places; none moves the layout:
-- **Transient info → a toast** (@scutoons/ui `createToaster` + `ToastStack`, one per app: admin / embassy
-  `lib/toasts.ts` context, the creator a module toaster `lib/toasts.ts` – `toast(message, { type, timeout, action })`).
-  Fixed bottom-left (owner 2026-10-07: bottom-right covered fields in use), **above the ActionBar** when the page has one, never in the page flow; fades after 4 s.
-  Creator: Saved, Published, Nothing to save / publish, review submitted, event ids assigned (8 s), "added to the cast"
-  (+ **Undo**). Errors are toasts that stay until dismissed (`type: 'error'`, announced as an alert). A toast may carry
-  ONE `action` (`{ label, run }`, a secondary button before the ×; it runs, then the toast goes; such a toast stays 8 s).
-  An editor page's new save / publish replaces its previous toast (`DocSession.notify`).
-- **State that needs doing → in the ActionBar**, where the doing happens: unsaved changes = the Save button's dot
-  ("Save draft •"; phones "Save •"); the languages that aren't live = ONE chip next to Publish (`status/live-chip.svelte`:
-  the codes + the worst state, its colour = that state – "de en · draft ▾", phones "de en ▾"; a neutral chapter /
-  scene / season stands for all its text languages) that opens the file-status list upwards (per file: label,
-  languages, state in words; Esc / outside click closes). Nothing when everything is live.
+- **Transient info → the Log in the creator, a toast in admin / embassy** (@scutoons/ui `createToaster` +
+  `ToastStack`; creator `lib/toasts.ts`, `log/log.svelte.ts`). Every creator notice becomes a Log event; the status bar's
+  left pill shows the newest and opens the Log, which keeps all of them with kind, level, scope and age. Only a creator
+  notice that needs an answer (an action such as Undo) still floats as a toast above the status bar. Admin / embassy keep
+  the page toast: fixed bottom-left, above the ActionBar when the page has one, never in the page flow; fades after 4 s.
+  Errors stay until dismissed; an action toast stays 8 s. An editor page's new save / publish replaces its previous
+  answer (`DocSession.notify` / `published`).
+- **State that needs doing → where the doing happens**: creator autosave shows a short "saving…" in the status bar while
+  it runs, Publish's dot names unpublished drafts, and the status bar's right counts open the Log's problems. Admin /
+  embassy keep the ActionBar state: unsaved changes = Save's dot; languages not live = one status chip next to Publish
+  opening the file list.
 - **Blocking problems → a bar in the flow, only these**: a save conflict (Reload / Overwrite), an autosave to recover,
   a converted document (`page/doc-notices.svelte`). Contextual hints inside an editor's own area (legacy texts, "label
   the next group") stay where they belong; they are not notifications.
@@ -935,31 +918,28 @@ Three kinds, three places; none moves the layout:
   toon's files (`../<toon>/…`, ASSETS.md "Paths in content") and adds the sounds it uses to the chapter's library.
 - **Feedback:** a toast – "Copied: text box", "Pasted: slices (2) · files from catpope: 4", "Settings pasted onto: …";
   a paste over an item's placement limit is refused (an error toast that stays; ITEMS.md "Item limits").
-- **The menu:** a right-click (on a phone the long-press) inside a copy region opens Copy · Cut · Paste · Paste
-  settings at the pointer (`clip-menu.svelte`; the browser's own menu stays in fields, on grips, on links). Phones (no
-  keys): the same four as one square group in the ActionBar's "More". A menu paste reads the system clipboard where the
-  browser allows it, else the clip copied last in this tab.
+- **The menu:** a right-click inside a copy region opens Copy · Cut · Paste · Paste settings at the pointer
+  (`clip-menu.svelte`; the browser's own menu stays in fields, on grips, on links). A menu paste reads the system
+  clipboard where the browser allows it, else the clip copied last in this tab.
 
-### Slice editor: tool strip + zoom (owner 2026-10-07, BACKLOG 10.47, UI-CONCEPTS E.4) – the creator's chapter editor
+### Slice editor: stage tools + zoom (owner 2026-10-07, BACKLOG 10.47, UI-CONCEPTS E.4) – the creator's chapter editor
 
-- **The strip, left of the canvas** (never over the art; no toolbar row above it): two square vertical groups
-  (`sc-seg is-column`, `Segmented vertical`). **View**: the grid (one button, pressed = snap on, the size in its
-  corner; hold, right-click, the corner number or → open the sizes 5 / 10 / 15 / 30 – picking one switches snap on),
-  the zoom (a zoom icon), and – when the slice has texts with `{…}` – the sample-reader preview (an eye, pressed when
-  not "as written"). **Content**: text · item · piece (`shapes`: a triangle, a square, a circle; scissors stays Cut) ·
-  sound · event (each opens its inspector tab; text, item and piece share Layers, which keeps the one picked).
-- **Flyouts**: one at a time, beside its button, over the canvas; Esc / ← / a click outside closes it, the focus goes
-  back to its button. The zoom flyout is the Flow's look – one square group: zoom out · percentage · zoom in · fit ·
-  **1:1** (original size).
-- **Phones** (owner 2026-10-21): two fingers on the slice area zoom it (the same 50–300 %, the point between the fingers
-  stays; the second finger drops the first one's drag – `pinchZoom`); the grid is "Grid" / "Raster" in the top row's •••.
-  A text tapped open has the caret at the end (a desktop's double click selects the words), no handles over it, and the
-  field is selectable by a finger (the canvas itself is `user-select: none`).
+- **The tools live on the stage toolbar** (`components/slice/slice-toolbar.svelte`, @scutoons/ui `StageToolbar`), at the
+  top centre of the Chapter's stage cell – not as a strip inside the canvas. **View**: the grid (pressed = snap on, the
+  size in its corner; hold, right-click, the size or → opens the sizes 5 / 10 / 15 / 30 – picking one switches snap on),
+  zoom, the strip's seams and – when texts hold `{…}` – the sample-reader preview (pressed when not "as written").
+  **Content**: text · item · piece · sound · event, each tied to its Inspector tab; text, item and piece share Layers,
+  which keeps the one picked.
+- **Flyouts**: one at a time from a stage tool, over the canvas; Esc / ← / a click outside closes it, the focus goes
+  back to its button. Zoom's flyout: zoom out · percentage · zoom in · fit · **1:1**.
 - **Zoom**: 50–300 % of the slice's 1x width, remembered on this device (`scutoons_creator_zoom`; fit = null). Fit =
-  the area's height, at most 2x the slice (a phone: the full width, the area scrolls down). Zoomed, the canvas is laid
-  out at that width – no transform – and the area scrolls; boxes, handles and snapping stay in slice coordinates.
-  Ctrl / Cmd + wheel (a trackpad pinch) over the area zooms around the pointer, flyout open or not.
-- **Phones** (< 768): the same strip at the canvas's left, the canvas the rest of the width; buttons ≥ 2.75rem.
+  the area's height, at most 2x the slice. Zoomed, the canvas is laid out at that width – no transform – and the area
+  scrolls; boxes, handles and snapping stay in slice coordinates. Ctrl / Cmd + wheel (a trackpad pinch) over the area
+  zooms around the pointer, flyout open or not.
+- **Touch in the desktop floor** (from 744 CSS px): two fingers on the slice area zoom it (the same 50–300 %, the point
+  between the fingers stays; the second finger drops the first one's drag – `pinchZoom`). A text tapped open has the
+  caret at the end; no handles over it; the field is selectable by a finger (the canvas itself is `user-select: none`).
+  Below the floor the creator isn't mounted; it has no phone layout.
 - **Centre guides** (owner 2026-10-17): a moved box whose centre or edge comes within 0.5rem of the stage's centre line
   snaps onto it (also with the grid on) and a 2px dark-cyan guide (`--select-live-text`) shows that line; Ctrl / Cmd
   while dragging = no centre snap (`centreSnap`, canvas-geometry.ts).
@@ -1029,21 +1009,19 @@ Three kinds, three places; none moves the layout:
 
 ### Steps and the timeline (owner 2026-10-19, research/STUDIO-LAYOUT.md, research/TIMELINE.md) – the creator's Storyboard page
 
-- **Steps** (the Storyboard page): a square tab row in the top bar (`.sc-seg`, the current one inverted, its number key before
-  the word – keys 1–6 outside text fields); a step is a remembered SET of what is open over ONE layout ("it makes sense
-  for it to always look the same"): the sidebar, the main view and the dock keep their places, only the open panels,
-  the inspector's tab, the timeline's fold and the widths differ per step. The step's panels: an icon group
-  (`.sc-seg` square, `aria-pressed`) right of the steps; T / N toggle the sidebar / the step's panels (Blender).
-- **Panel head** (every dock panel, the creator's): icon + title (cut with …), `DockFold` (the leftmost: Fold the page),
-  maximize, ✕; an inspector's tab row (`Segmented` stretch) directly under the head.
-- **Buttons** (owner 2026-10-19: "Use the dogma from the creator please"): the creator's button rules (creator +layout
-  "Creator-wide controls") – ink primary, `.secondary`, `.ghost`, disabled 0.5, one control height – also on the phone
-  page of the handheld camera (inverted on ink); never a native-looking control: sliders, checkboxes and file inputs
-  become `ScrubNumber`, `Segmented` and a slot with a button.
-- **Timeline** (`@scutoons/ui` Timeline in the AppShell's bottom region, DOCKING "Bottom region"): a linear time axis
+- **Steps** (the Storyboard page): a step is a remembered SET of what is open over the workspace ("it makes sense for it
+  to always look the same"). The page offers its working areas as floating tabs (`useTabs`: Filmstrip, Timeline, and a
+  step's Shot / Script / Rhythm / Generate / Handheld / Output panels); only which panels are open, the Inspector's tab
+  and sizes differ per step. A step's controls are kit controls; T / N remain the workspace toggles where the workspace
+  offers them.
+- **Panel head** (every floating view, the creator's): icon + title (cut with …), tab row, fold / place controls through
+  the Views model; an inspector's tab row sits directly under the head.
+- **Buttons** (owner 2026-10-19: "Use the dogma from the creator please"): the editor kit everywhere – `Button`,
+  `Segmented`, `ScrubNumber` and the one control height, never native-looking controls.
+- **Timeline** (`@scutoons/ui` Timeline, offered as the Storyboard workspace's Timeline tab): a linear time axis
   (ms; the ruler's ticks 1-2-5, markers = scene / bar / row labels with a line), lanes with a 5rem label column; a tall
-  lane carries pictures (the app draws an item's inside); the selected item inverted, the playhead an ink line;
-  click / drag the ruler or a lane's background = the playhead (the app selects on release), ← → / Home / End move the
+  lane carries pictures (the app draws an item's inside); the selected item uses the kit's selected state, the playhead
+  an ink line; click / drag the ruler or a lane's background = the playhead (the app selects on release), ← → / Home / End move the
   selection in a lane, Ctrl + wheel / + / − zoom, 0 fits; a kept part (trim, TIMELINE §4 way C) has in / out lines with bracket cursors and a tab, a slip bar
   (or Alt-drag), hold-to-zoom to frames, readouts while trimming – the app shows the in / out pair; ← → by the lane's
   step, Shift ×10, Alt ×0.1); a lane can be not selectable (a take: a press seeks); a hover shows the app's preview
@@ -1055,37 +1033,17 @@ Three kinds, three places; none moves the layout:
   the picked shots' clips; the view mode Shot · Take · Rendered · Generated (a square `Segmented`, like Blender's viewport
   shading) says which clip and what the main view shows.
 
-### Phones and tablets (owner-approved phone draft 2026-10-07, BACKLOG 10.50, UI-CONCEPTS E.9) – creator, admin, embassy
+### Small screens – creator, admin, embassy
 
-- **The drawer** (< 768, the sidebar): its fold button closes it (no rail on a phone – a fold remembered on a desktop
-  never shows there); a pick in it (a link, Meta, Audio, a group that opens, a slice – `data-drawer-pick`) closes it.
-- **Content first:** the toon page lists its chapters, then its languages (every width); the chapter page on a phone
-  leads with its groups (meta) and a group with its slice thumbnails – a tap opens the slice editor.
-- **The slice bar** (chapter editor, < 768): a row above the ActionBar – ‹ Slice n/m ›, undo, redo, ⚠ (the problems'
-  count in its corner, opens Problems); round icon buttons. "More" keeps the rest (copy / paste, History). No note
-  field in the bar – Save asks for the versions' note (owner 2026-10-18) – and no reader-preview links (the docked
-  reader is the preview). Toasts sit above it (`--sc-above-action-bar`).
-- **The bottom bar is grouped at every width** (owner 2026-10-11 phones, 2026-10-12 desktop – UI-CONCEPTS E.10):
-  Save · History (undo, redo, versions) · Publish · More, icons only at every width (owner 2026-10-21: "so please remove everywhere" – the word is the tooltip and the accessible name, also the bar's Info); Save carries a dot while dirty, Publish while
-  drafts are not live; on a desktop Problems (and the chapter editor's slice stepper) lead the row. A selection (a text
-  box, a place, a character, picked slices / groups – a long press picks on a phone) swaps the row for its own actions
-  with ‹ – on phones only.
-- **More on a phone** is a sheet flush on the ActionBar, the page above it dimmed (a tap there closes it; the toasts
-  wait under the dim).
-- **The inspector on a phone** is a sheet whose head is its tab row (icon + count, the label the accessible name and
-  tooltip). Closed it is only that row, on the bottom bar – the canvas area gets the rest (owner 2026-10-18: never an
-  open-looking empty sheet). A tap on a tab opens it there, on the open tab closes it. Opened by a tap it starts right
-  under the slice and takes the room a short slice leaves, at least 45 % (owner 2026-10-18 "a straight cut after the
-  line"). Dragging the tab row (touch or mouse) sets exactly the dragged height – it follows the finger, the canvas
-  area takes the rest; let go below 6rem = closed (and the next open fills the room again).
-- **Touch targets** (coarse pointer): every control ≥ `--control-height` high (44px), frameless icon-only buttons and
-  sort grips as wide as high, crumbs and logo links full height, canvas handles 1rem with a 2.75rem target, map
-  markers a 2.75rem target, a Toggle keeps its switch track with a full-height target. Standalone text links are still
-  open (E.9).
-- **No page wider than the screen** at 375 or 768: lists of fields stack below 1024 (moods, the admin homepage), grid
-  columns are `min(Nrem, 100%)` wide, an sr-only word sits inside a positioned scroll box, the embassy's top nav shows
-  icons only from 768 to 1023; a page's own bar actions go into "More" when narrow (the bar's end keeps the primary
-  ones).
+- **The creator has no phone layout** (owner, 2026-11-24): it mounts from **744 CSS px** (the smallest tablet). Below it
+  the workspace isn't mounted and the page shows the desktop-floor notice; a window narrowed later hides the workspace
+  instead of reflowing it. Explicit handheld routes (the handheld camera page) stay separate.
+- **Touch at the creator's floor** keeps the desktop layout: one control height grows to its touch target, two-finger
+  zoom stays on the slice canvas, and floating panels / stage controls keep their places.
+- **Admin and embassy still run AppShell** (archive/DOCKING.md): their sidebar becomes a drawer under 768 px, a pick
+  closes it, their ActionBar groups Save · History · Publish · More, and narrow pages must not get wider than 375 / 768 px.
+  Their earlier phone rules stay until those apps are moved into the deck model.
+- **The reader is untouched by this rule**: Part 1's viewer, shop and QR layouts continue to cover phones.
 
 ### Creator: content language (i18n) + translate mode (owner 2026-10-02)
 
@@ -1169,11 +1127,13 @@ the toon's Kanon text and every season's / chapter's script with its state – D
 - **Language**: the top bar's i18n switch (the only language switch; one script at a time, `?lang=` opens one). A missing translation shows "Start empty" / "Copy the de script" (no "create locale" bars: the page's
   MetaPage has `translationsOptional`). A toon without a script opens with an empty, clean (not dirty) source text.
 - **Title page**: a collapsed block with the 6 meta fields (per language, text).
-- **Bottom bar**: the normal MetaPage ActionBar (Save draft – it asks for the note –, Publish, History with restore, undo/redo, problems).
-- **Outline** (the page's left region, agents/DOCKING.md: its Divider drags it 16rem … half the page, its fold button
-  or a drag folds it to a rail "Outline", both remembered; above the text under 900px; own scroll): chapters (uppercase, "KAPITEL 1 · DENIAL"), their scenes (number + heading, one
+- **Page tools**: the normal MetaPage document bar (autosave status, Publish, History with restore, undo/redo) and the
+  workspace's Log / Inspector views.
+- **Outline** (the page's left region inside the script editor; the archived AppShell rule is `archive/DOCKING.md`):
+  its Divider drags it 16rem … half the page, its fold button or a drag folds it to a rail "Outline", both remembered;
+  above the text under 900px; own scroll. Chapters (uppercase, "KAPITEL 1 · DENIAL"), their scenes (number + heading, one
   line, ellipsis) and songs (italic); a click puts the cursor at the line and scrolls it to the top; the item the cursor
-  is in is marked. Below it a collapsible **Format rules** panel (also in the Info panel): a summary of the screenplay
+  is in is marked. Below it a collapsible **Format rules** panel (also in the Facts view): a summary of the screenplay
   editor's Writing Guide + a link to its README.
 - **Performance** (1–2k lines): the textarea is the working copy; it is written into the doc 300 ms after the last
   keystroke (and before save / publish / language switch / outline jump / blur), so a keystroke never copies,
@@ -1224,14 +1184,11 @@ page"). The toon settings have no cover.
   "not drawn yet" when it is not the look's own), the views as three icon squares at the end of the look row (face ·
   bust · figure), the grid square swaps the picture for the look's ExpressionGrid (every mood × view to fill), the moods
   as a strip under it; it zooms (two fingers / Ctrl + wheel, drag pans while zoomed, double click fits).
-- **The inspector** (`character-inspector.svelte`) is a right region with its Divider (22rem, remembered:
-  `sc-panel-width:character-inspector`); its icon tabs Profile · 3D model (a tiny "3D" badge) · Wanted images · Prompts
-  (sparkles) all show the **level picked on the page** – a tap on the head (character), a persona, a look; the page
-  rings it – under one title (face · tab · level · name). Profile: the identity / the persona's fields + transitions /
-  the look's label, default, remove; 3D model: the persona's GLB + body / the look's own GLB + its A-pose; Wanted: what
-  that level lacks; Prompts: the persona + look's. Phones: the inspector is a sheet from below (as tall as its content,
-  at most 60 %; its head drags it to any height – `SheetDrag`), the bar's selection row opens it: ‹ · Profile · Kanon ·
-  3D model · Wanted · Prompts · All moods · Delete.
+- **The character's working views** are workspace tabs (`useTabs` in `character-editor.svelte`), not a fixed right dock:
+  Sheet · 3D · Kanon · Expressions · Rig · Voice · Cast · Generations. They all show the **level picked on the page** – a
+  tap on the head (character), a persona, a look; the page rings it – under one title (face · tab · level · name).
+  Sheet carries the profile / identity, transitions, labels and wanted-image fields; 3D the model and A-pose; Kanon the
+  level's prose; Rig, Voice, Cast and Generations keep their own tools.
 - **The Kanon** (K3, #82, research/KANON.md): a text square (`kanon-square.svelte`: file icon, borderless like the view
   squares, inverted while open) ends each level – the head, the persona row (the row scrolls, the square stays), the look
   row (after the views) – with a state dot: hollow = not written, the draft / published chip colour otherwise. It picks
@@ -1278,7 +1235,7 @@ labels the levels 1x / 2x / 3x for the later slice images. Used by the season tr
 - **Icons where a word makes no sense** (map tools, zoom, close, drag handle, play/pause); **text where a word is clearer**.
   The close / remove cross is the exception to Feather: the one drawn `CloseIcon` (see "Close cross").
   An icon-only control always has an accessible name (`label` / `aria-label`) and a tooltip.
-- Brutalist defaults: stroke 2.5, square caps, `currentColor`, 1.25em (scales with the fluid root type).
+- Tool defaults: stroke 2.5, square caps, `currentColor`, 1.25em (scales with the kit's fluid root type).
 - The brand's own hand-drawn icons (viewer: chapter, map, inventory, account …) stay as they are.
 - **No "hand" tool for panning:** canvases pan with the middle mouse button or Space + drag (and two fingers on touch).
 
@@ -1292,12 +1249,21 @@ every component, how each app builds from it): `shared/tokens/editor.css` and `k
 Palette D: no accent – `primary-cyan` (Part 1) is the reader's, not the tools'; the badge is the kit's Chip; on, focus and
 selected are the text colour, colour says only ok, warning and error (RULES H11). Round where the kit is round (pills,
 chips, a standalone icon button), the editor radius elsewhere (H4, H12). The rules: RULES H2–H19 (rem, one control
-height, bold very rarely, no side bars, see-through grounds, depth layers, no hint lines). The creator's layout is the
-workspace host (H5); the admin and the embassy keep AppShell (archive/DOCKING.md) and their pages as they are until moved.
-Root size: deck-kit's base (`--editor-base`, 14px) × Settings › UI size, from 768px (tools.css). Selection regions
-(`use:region`, `liveRegion`) are `@scutoons/ui` `selection.svelte.ts`. **Check:** `npm run check:tools-css` – no px font
-size, no bold beyond the title, no literal colours or grey grounds, blur on the overlay level only, no raw controls, no
-local button / pill / tab rules, `editor.css` and `kit.css` in step with `kit/tokens.toml`.
+height, bold very rarely, no side bars, see-through grounds, depth layers, no hint lines).
+
+**The creator's layout is the workspace host** (H5; `creator/src/lib/shell`): the stage is the window, the page or a
+workspace's main view sits on it, and its working views are tabs in floating panels. `useTabs` fills a tab; a preset
+(`shell/presets.ts`) places its panel; Views opens, folds, joins, maximizes or sends a view to the stage. The stage
+toolbar belongs to what is on the stage; the status bar is the bottom pill (Log, saving, problem counts). There are no
+top-bar area menus, page sidebars, fixed right docks or an ActionBar. The creator mounts only from **744 CSS px**; under
+it the desktop-floor notice replaces the workspace. Selection regions (`use:region`, `liveRegion`) are `@scutoons/ui`
+`selection.svelte.ts`.
+
+**Admin and embassy keep the archived AppShell / ActionBar model** (`archive/DOCKING.md`) until their migration; the kit
+components still style them. Root size: deck-kit's base (`--editor-base`, 14px) × Settings › UI size, from 768px
+(tools.css). **Check:** `npm run check:tools-css` – no px font size, no bold beyond the title, no literal colours or grey
+grounds, blur on the overlay level only, no raw controls, no local button / pill / tab rules, `editor.css` and `kit.css`
+in step with `kit/tokens.toml`.
 
 ## One control height (owner rule, 2026-10-02) – tools AND the viewer
 

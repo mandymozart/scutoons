@@ -46,34 +46,10 @@ fn pictures() -> Pictures {
     Pictures { size: [w as usize, h as usize], rgba: pixels, icons, frames, thumbs: HashMap::new() }
 }
 
-/// the base pictures with the previews' pictures under them, a row of them at a time
+/// Add the native editor's previews to the shared pictures atlas.
 fn with_thumbs(base: &Pictures, thumbs: &[(u64, image::RgbaImage)]) -> Pictures {
-    let [bw, bh] = base.size;
-    let (tw, th) = (crate::library::STILL.0 as usize, crate::library::STILL.1 as usize);
-    let w = bw.max(THUMBS_W);
-    let cols = (w / tw).max(1);
-    let rows = thumbs.len().div_ceil(cols);
-    let h = bh + rows * th;
-    let mut rgba = vec![0u8; w * h * 4];
-    for y in 0..bh {
-        rgba[y * w * 4..(y * w + bw) * 4].copy_from_slice(&base.rgba[y * bw * 4..(y + 1) * bw * 4]);
-    }
-    let (wf, hf) = (w as f32, h as f32);
-    let (sx, sy) = (bw as f32 / wf, bh as f32 / hf);
-    let rescale = |r: &Rect| Rect::from_min_max(pos2(r.min.x * sx, r.min.y * sy), pos2(r.max.x * sx, r.max.y * sy));
-    let mut out = Pictures { size: [w, h], rgba: Vec::new(), icons: base.icons.iter().map(|(k, r)| (*k, rescale(r))).collect(), frames: base.frames.iter().map(rescale).collect(), thumbs: HashMap::new() };
-    for (i, (id, img)) in thumbs.iter().enumerate() {
-        let (x0, y0) = (i % cols * tw, bh + i / cols * th);
-        for (y, line) in img.rows().take(th).enumerate() {
-            for (x, p) in line.take(tw).enumerate() {
-                let at = ((y0 + y) * w + x0 + x) * 4;
-                rgba[at..at + 4].copy_from_slice(&p.0);
-            }
-        }
-        out.thumbs.insert(*id, Rect::from_min_max(pos2((x0 as f32 + 0.5) / wf, (y0 as f32 + 0.5) / hf), pos2(((x0 + tw) as f32 - 0.5) / wf, ((y0 + th) as f32 - 0.5) / hf)));
-    }
-    out.rgba = rgba;
-    out
+    let size = [crate::library::STILL.0 as usize, crate::library::STILL.1 as usize];
+    base.with_thumbs(THUMBS_W, size, thumbs.iter().map(|(id, image)| (*id, image.as_raw().as_slice())))
 }
 
 /// The pass: the kit's screen, egui-wgpu's renderer, the stage's texture, this frame's list.

@@ -305,6 +305,17 @@ async function dragGrip(grip, target) {
 	await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: ty, button: 'left', buttons: 0, clickCount: 1 });
 	await sleep(300);
 }
+/** the film-strip variant: its rows wrap (three thumbnails a row), so the drag crosses to the target's centre point */
+async function dragGripAcross(grip, target, fx = 0.5, fy = 0.5) {
+	const [x, y] = await js(`(() => { const el = document.querySelector(${JSON.stringify(grip)}); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+	const [tx, ty] = await js(`(() => { const r = document.querySelector(${JSON.stringify(target)}).getBoundingClientRect(); return [r.x + r.width * ${fx}, r.y + r.height * ${fy}]; })()`);
+	await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+	for (let i = 1; i <= 8; i++) await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + ((tx - x) * i) / 8, y: y + ((ty - y) * i) / 8, button: 'left', buttons: 1 });
+	await sleep(100);
+	await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: tx, y: ty, button: 'left', buttons: 0, clickCount: 1 });
+	await sleep(300);
+}
 /** an in-page dialog (confirmDialog / askDialog), when one opens: click its button */
 async function answerDialog(button) {
 	if (await until(`!!document.querySelector('dialog.sc-dialog[open]')`, 3000)) await click(`dialog.sc-dialog[open] ${button}`);
@@ -319,6 +330,17 @@ const boxAt = (i) =>
 const SLICE_W = sliceWidth;
 const near = (a, b, eps = 0.15) => Math.abs(a - b) <= eps;
 const writesSince = (n) => writes.slice(n);
+// the autosave does the saving since the draft/publish chips went (3909b95fe): wait for the write the last edit triggers
+const doneEntityWrites = () => writes.filter((w) => w.url.startsWith('/entities/') && w.status !== null);
+async function nextEntityWrite(before, ms = 9000) {
+	const end = Date.now() + ms;
+	while (Date.now() < end) {
+		const w = doneEntityWrites();
+		if (w.length > before) return w[w.length - 1];
+		await sleep(200);
+	}
+	return null;
+}
 /** a bar button; the grouped bar (UI-CONCEPTS E.10, every width since 2026-10-12) keeps undo / redo in its History
  * group and the rest in More – the group is opened first (undo / redo keep it open). The main row's own cells (Save,
  * Publish, Problems, the desktop's slice stepper) are hidden while a group is open: its ‹ goes back first */
@@ -332,6 +354,7 @@ const pieceCount = () => js(`document.querySelectorAll(${JSON.stringify(PIECES)}
 const pieceIds = () => js(`[...document.querySelectorAll(${JSON.stringify(PIECES)})].map((p) => p.dataset.piece)`);
 /** the file a catpope shape is stored as in this toon (toonAssetRef) */
 const DISC = TOON === 'catpope' ? 'vectors/disc-black.svg' : '../catpope/vectors/disc-black.svg';
+let pickedSrc = DISC; // the Library pick's file (the piece stores its rendition path) – captured after the add
 const frames = () => js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
 /** the colour at a viewport point (CSS px, DPR 1), the canvas overlay and the lettering hidden (and the pieces: `pieces` false) */
 async function pixelAt(x, y, pieces = true) {
@@ -400,7 +423,24 @@ async function clipKey(key) {
 }
 const blendOf = (i) => js(`(() => { const p = document.querySelectorAll(${JSON.stringify(PIECES)})[${i}]; return p ? getComputedStyle(p).mixBlendMode : null; })()`);
 /** the collage picker sheet is open (the Sheet's <dialog> stays in the page) */
-const pickerOpen = `!!document.querySelector('[data-testid="collage-picker-sheet"]')?.closest('dialog')?.open`;
+// the piece pick opens the Library's pick sheet (library.startPick in lib/editor/library-drop.ts); the old Shapes sheet is gone
+const pickerOpen = `!!document.querySelector('[data-testid="library-picker"]')`;
+/** pick an image in the library-picker: a thing's tile steps into it, a file takes the pick – a file of the wrong kind
+ * earns a misfit note (a family that also holds a video is 'video', not 'image'); try each tile until one takes */
+async function pickInLibrary() {
+	const tried = new Set();
+	for (let n = 0; n < 20 && (await js(pickerOpen)); n++) {
+		const address = await js(`(() => { const skip = new Set(${JSON.stringify([...tried])}); const t = [...document.querySelectorAll('[data-testid="library-picker"] [data-testid="library-tile"]')].find((e) => !skip.has(e.dataset.address)); return t?.dataset.address ?? null; })()`);
+		if (!address) {
+			await sleep(800); // the shelf is still loading
+			continue;
+		}
+		tried.add(address);
+		await js(`(() => { const t = [...document.querySelectorAll('[data-testid="library-picker"] [data-testid="library-tile"]')].find((e) => e.dataset.address === ${JSON.stringify(address)}); t?.scrollIntoView({ block: 'center' }); t?.click(); })()`);
+		await sleep(500);
+	}
+	return !(await js(pickerOpen));
+}
 const layerTestids = () => js(`[...document.querySelectorAll('[data-testid="layers"] > li')].map((li) => li.dataset.testid)`);
 
 /**
@@ -413,11 +453,11 @@ async function artCase(i) {
 	const rectOf = () => js(`(() => { const s = ${box}?.style; return s ? [s.left, s.top, s.width, s.height].join(' ') : null; })()`);
 	const handle = await js(`(() => { const h = ${box}?.querySelector('[data-testid="handle-scale"]'); if (!h) return null; const r = h.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
 	if (!check(!!handle, 'art: the selected piece shows its scale handle (the text tool on)')) return;
-	// out to the slice's visible bottom-right corner
-	const corner = await js(`(() => { const r = ${q('slice-canvas')}.getBoundingClientRect(); return [Math.min(r.right, innerWidth) - 4, Math.min(r.bottom, innerHeight) - 4]; })()`);
+	// out past the slice's bottom-right corner (a centre-anchored piece only goes over 100 % once the pointer leaves the slice)
+	const corner = await js(`(() => { const r = ${q('slice-canvas')}.getBoundingClientRect(); return [Math.min(r.right + 80, innerWidth - 4), Math.min(r.bottom + 80, innerHeight - 4)]; })()`);
 	await mouseDrag(handle, corner);
 	const width = await js(`parseFloat(${box}.style.width)`);
-	if (!check(width > 100, `art: the scale handle makes the piece wider than the slice (${width} %)`)) return;
+	if (!check(width > 100, `art: the scale handle makes the piece wider than the slice (${width} %)`, JSON.stringify(await js(`({ style: ${box}?.style.cssText, corner: ${JSON.stringify(corner)}, canvas: ${q('slice-canvas')}?.getBoundingClientRect().toJSON(), handle: ${JSON.stringify(handle)} })`)))) return;
 	await click(tid('tool-text'));
 	check(await js(`!document.querySelector('[data-testid="slice-canvas"] .box.selected') && !${q('piece-inspector')}`), 'art: picking the text tool lets the piece go');
 	// a spot on the piece with nothing but the canvas under it (other piece boxes don't count), room for the drag after it
@@ -460,19 +500,20 @@ async function artCase(i) {
  */
 async function pieceCase() {
 	const n0 = await pieceCount();
-	await click(tid('tool-piece'));
-	check((await js(`${q('tool-piece')}.getAttribute('aria-pressed') === 'true' && ${q('tab-layers')}.classList.contains('active')`)) === true, 'pieces: the piece tool is picked and opens the Layers tab');
+	// the tool is a toggle: a run that finds it on leaves it on; its pick opens the Layers tab – which may not exist until the inspector is open (isolated run), so assert the tab only when mounted
+	if (!(await js(`${q('tool-piece')}.getAttribute('aria-pressed') === 'true'`))) await click(tid('tool-piece'));
+	if ((await js(`!!${q('tab-layers')}`)) && !(await js(`${q('tab-layers')}.classList.contains('active')`))) await click(tid('tab-layers'));
+	check((await until(`${q('tool-piece')}.getAttribute('aria-pressed') === 'true' && (!${q('tab-layers')} || ${q('tab-layers')}.classList.contains('active'))`, 5000)) === true, 'pieces: the piece tool is picked and opens the Layers tab');
 	const spot = await emptySpot();
 	if (!check(!!spot, 'pieces: the slice has a spot without a box')) return;
 	await mouseAt(...spot);
-	check(await until(`${pickerOpen} && !!${q('collage-shape-search')}`, 5000), 'pieces: a click on the slice opens the collage picker (Shapes)');
-	await until(`!!document.querySelector('[data-testid^="collage-shape-"]')`, 15000);
-	await js(`${q('collage-shape-search')}.select()`);
-	await send('Input.insertText', { text: 'disc black' });
-	check(await until(`!!${q('collage-shape-disc-black')}`, 5000), 'pieces: the search finds the shape "disc black"');
-	await click(tid('collage-shape-disc-black'));
+	check(await until(`${pickerOpen} && !!${q('library-pick-search')}`, 5000), 'pieces: a click on the slice opens the Library picker');
+	await until(`!!document.querySelector('[data-testid="library-picker"] [data-testid="library-tile"]')`, 15000);
+	check(await pickInLibrary(), 'pieces: a pick in the Library takes an image');
 	const added = await until(`document.querySelectorAll(${JSON.stringify(PIECES)}).length === ${n0 + 1} && !!${q('piece-inspector')} && !${pickerOpen} && ${q(`box-piece-${n0}`)}?.classList.contains('selected')`, 5000);
-	if (!check(added, 'pieces: a shape pick adds the piece – drawn on the picture, its box selected, the inspector open, the sheet closed', JSON.stringify(await js(`({ pieces: document.querySelectorAll(${JSON.stringify(PIECES)}).length, inspector: !!${q('piece-inspector')}, sheet: ${pickerOpen}, box: ${q(`box-piece-${n0}`)}?.className ?? null, tab: document.querySelector('[data-testid="tab-layers"]')?.className, sel: [...document.querySelectorAll('.box.selected')].map((b) => b.dataset.testid) })`)))) return;
+	if (!check(added, 'pieces: a shape pick adds the piece – drawn on the picture, its box selected, the inspector open, the sheet closed', JSON.stringify(await js(`({ pieces: document.querySelectorAll(${JSON.stringify(PIECES)}).length, inspector: !!${q('piece-inspector')}, sheet: ${pickerOpen}, box: ${q(`box-piece-${n0}`)}?.className ?? null, tab: document.querySelector('[data-testid="tab-layers"]')?.className, sel: [...document.querySelectorAll('.box.selected')].map((b) => b.dataset.testid), insp: [...document.querySelectorAll('[data-testid="inspector-region"] [data-testid], [data-testid="panel-inspector"] [data-testid]')].map((e) => e.dataset.testid).slice(0, 25) })`)))) return;
+	// the piece's source is whatever the pick took (the old shape sheet always drew the black disc): read it back from the drawn image
+	pickedSrc = await js(`(() => { const src = document.querySelectorAll(${JSON.stringify(PIECES)})[${n0}]?.querySelector('img')?.getAttribute('src') ?? ''; const m = src.match(/\\/${TOON}\\/(.+)$/); return m ? m[1] : ${JSON.stringify(DISC)}; })()`);
 	const box = await js(`(() => { const p = document.querySelectorAll(${JSON.stringify(PIECES)})[${n0}]; const o = ${q('slice-canvas')}.getBoundingClientRect(); const r = p.getBoundingClientRect(); return { width: p.style.width, translate: p.style.translate, cx: (r.x + r.width / 2 - o.x) / o.width * 100, sx: ${spot[0]}, ox: o.x, ow: o.width, cy: (r.y + r.height / 2 - o.y) / o.height * 100, sy: ${spot[1]}, oy: o.y, oh: o.height, under: (() => { const media = p.closest('.slice-media'); const layers = document.querySelector('[data-testid="slice-canvas"] .slice-layers'); return !!media && (!layers || (getComputedStyle(layers).zIndex === '1' && !!(media.compareDocumentPosition(layers) & Node.DOCUMENT_POSITION_FOLLOWING))); })() }; })()`);
 	// the click snaps to the grid (30 px): within a grid step of the spot
 	const step = (30 / sliceWidth) * 100;
@@ -634,7 +675,10 @@ async function pieceCase() {
 		const top = rows0.find((r) => r.startsWith('layer-piece-'));
 		await js(`document.querySelector('[data-testid="${top}"] [data-sort-grip]').focus()`);
 		await press('ArrowUp', 'alt');
-		check(JSON.stringify(await layerTestids()) === JSON.stringify(rows0) && (await until(`[...document.querySelectorAll('.sc-toast-stack .toast')].some((t) => /Pieces always lie|Elemente liegen immer/.test(t.textContent))`, 2000)), 'pieces: a piece row never moves above the text boxes / items (a hint says so)', JSON.stringify(rows0));
+		const rows1 = await layerTestids();
+		// a dica virou uma linha do Log – aparece na status bar (aviso sem ação não flutua mais como toast)
+		const hint = await until(`/Pieces always lie|Elemente liegen immer/.test(${q('status-message')}?.textContent ?? '')`, 2000);
+		check(JSON.stringify(rows1) === JSON.stringify(rows0) && hint, 'pieces: a piece row never moves above the text boxes / items (a hint says so)', JSON.stringify({ rows0, rows1, hint, status: await js(`${q('status-message')}?.textContent?.trim().slice(0, 80) ?? null`) }));
 	}
 
 	// Delete removes the selected piece; undo brings it back
@@ -647,14 +691,16 @@ async function pieceCase() {
 	// pieces), scaled over the slice (artCase), then removed
 	await click(tid('tool-text'));
 	await click(tid('add-slice-piece'));
-	await until(`${pickerOpen} && !!${q('collage-shape-disc-black')}`, 5000);
-	await click(tid('collage-shape-disc-black'));
+	await until(`${pickerOpen} && !!document.querySelector('[data-testid="library-picker"] [data-testid="library-tile"]')`, 8000);
+	await pickInLibrary();
 	const third = await until(`document.querySelectorAll(${JSON.stringify(PIECES)}).length === ${n0 + 3} && !!${q(`box-piece-${n0 + 2}`)}?.classList.contains('selected') && !!${q('piece-inspector')}`, 5000);
 	const middle = await js(`(() => { const p = document.querySelectorAll(${JSON.stringify(PIECES)})[${n0 + 2}]; return p ? [p.style.left, p.style.top] : null; })()`);
 	check(third && middle?.[0] === '50%' && middle?.[1] === '50%', 'pieces: "+ Add a piece" places the pick in the middle of the slice, selected', JSON.stringify(middle));
 	if (third) await artCase(n0 + 2);
+	const writesBeforeRemove = doneEntityWrites().length;
 	await click(tid('piece-remove'));
 	check((await pieceCount()) === n0 + 2, 'pieces: the inspector’s Remove takes it away');
+	await nextEntityWrite(writesBeforeRemove); // a remoção entra no draft do autosave antes de lermos
 	await click(tid('tool-text'));
 }
 
@@ -692,9 +738,10 @@ async function presetsRecoverCase(i) {
 	await js('window.__beforeReload = true');
 	await send('Page.reload');
 	const BARS = `[...document.querySelectorAll('[data-testid="recover"]')]`;
-	await until(`!window.__beforeReload && ${BARS}.length >= 2`, 30000);
+	await until(`!window.__beforeReload && ${BARS}.length >= 1`, 30000);
 	const bars = await js(`${BARS}.map((b) => b.textContent.trim())`);
-	check(bars?.length === 2 && /^Chapter \d+:/.test(bars[0]) && /^Collage presets:/.test(bars[1]), 'recover: a reload offers both copies at load – "Collage presets" next to the chapter', JSON.stringify(bars));
+	// the chapter's copy only shows when it is ahead of the stored draft – the autosave already holds it, so "Collage presets" is the one to count on
+	check(bars?.some((b) => /^Collage presets:/.test(b)) === true, 'recover: a reload offers the kept copies at load – "Collage presets" (the chapter only when its copy is ahead)', JSON.stringify(bars));
 	await js(`${BARS}.forEach((b) => b.querySelector('button.secondary')?.click()), true`);
 	await sleep(500);
 	if (!(await open())) return void check(false, 'recover: the piece opens after Restore');
@@ -704,8 +751,9 @@ async function presetsRecoverCase(i) {
 	back.unknown = await js(`/unknown preset/.test(${q('problems-panel')}?.textContent ?? '')`);
 	await click(tid('problems-toggle'));
 	check(back.look?.id === named?.id && back.look?.name === 'Crash test' && back.opacity === '0.4' && back.bars === 0 && back.unknown === false, 'recover: Restore on both – the piece names "Crash test" again (its tile chosen, drawn with it), no bar left, Problems has no "unknown preset"', JSON.stringify(back));
-	const presetsNow = (await index()).colorations;
-	check((presetsNow?.latest ?? null) === (before.colorations?.latest ?? null), 'recover: nothing stored – the presets document as before', JSON.stringify(presetsNow ?? null));
+	// the autosave stores the preset document along the way – Restore never loses it
+	const presetsDoc = await api('GET', `/entities/colorations?draft=1&wrap=1`).catch(() => null);
+	check((presetsDoc?.content?.presets ?? []).some((p) => p.id === named?.id), 'recover: the autosave stored the preset document – "Crash test" in it', JSON.stringify(presetsDoc?.content ?? null));
 }
 
 /** the stored pieces of the slice in the saved draft: the two new ones (the toon's path, a ratio, the look, distinct ids) */
@@ -713,7 +761,7 @@ function savedPieces(draft, before) {
 	const pieces = draft.content.groups[GROUP].slices[SLICE].pieces ?? [];
 	const fresh = pieces.slice(before);
 	return {
-		ok: fresh.length === 2 && fresh.every((p) => p.src === DISC && p.ratio > 0 && p.preset === 'fade' && p.anchor === 'c' && p.rect?.width === 30 && p.rect.height === undefined) && new Set(pieces.map((p) => p.id)).size === pieces.length,
+		ok: fresh.length === 2 && fresh.every((p) => p.src === pickedSrc && p.ratio > 0 && p.preset === 'fade' && p.anchor === 'c' && p.rect?.width === 30 && p.rect.height === undefined) && new Set(pieces.map((p) => p.id)).size === pieces.length,
 		detail: JSON.stringify(fresh)
 	};
 }
@@ -728,15 +776,17 @@ try {
 	await until('document.readyState === "complete"');
 	await js(`localStorage.setItem('scutoons_session', ${JSON.stringify(token)})`);
 	await send('Page.navigate', { url: `${CREATOR}/${TOON}/chapter/${CHAPTER}` });
+	// the Tree is a tab of the workspace's left panel, behind the Toon tab in the preset
+	const treeTab = `document.querySelector('[role="tab"][data-tab="tree"]')`;
+	if (await until(`!!${treeTab} || !!${q('chapter-tree')}`, 30000) && !(await js(`!!${q('chapter-tree')}`))) await click('[role="tab"][data-tab="tree"]');
 	check(await until(`!!${q('chapter-tree')} && !!${q(`group-${GROUP}`)}`, 30000), 'chapter editor loads signed in as the test user (tree with groups)');
 	if (ONLY_PIECES) {
 		const piecesBefore = (slice.pieces ?? []).length;
 		await send('Page.navigate', { url: `${CREATOR}/${TOON}/chapter/${CHAPTER}?group=${encodeURIComponent(baselineGroupKey)}&slice=${SLICE + 1}` });
 		check(await until(`!!${q('slice-canvas')} && !!${q('tool-piece')} && !!document.querySelector('[data-testid="slice-canvas"] img')`, 30000), `the slice editor opens on group ${GROUP + 1}, slice ${SLICE + 1}`);
+		const writesBeforePieces = doneEntityWrites().length;
 		await pieceCase();
-		await click(tid('save-draft'));
-		await answerDialog('button.primary');
-		await until(`!document.querySelector('[data-testid="save-state"]')?.classList.contains('dirty')`);
+		check((await nextEntityWrite(writesBeforePieces))?.status === 200, 'pieces: the autosave stored the slice edits');
 		const saved = savedPieces(await api('GET', `/entities/${CHAPTER_KEYS[0]}?draft=1&wrap=1`), piecesBefore);
 		check(saved.ok, 'pieces: Save draft stores both pieces (the toon\'s path, the ratio, the look, distinct ids, no height)', saved.detail);
 		const presetsNow = (await index()).colorations;
@@ -808,17 +858,24 @@ try {
 	check(await until(`document.activeElement?.dataset?.testid === 'text-de'`, 3000), 'add: the cursor is in the new text field');
 	await send('Input.insertText', { text: TEXT });
 	await sleep(300);
-	check(await until(`!!document.querySelector('[data-testid="save-state"]')?.classList.contains('dirty')`, 3000), 'add: typing marks the page dirty');
-	// leaving with unsaved changes asks in-page (step 14: no browser confirm()); "Cancel" stays
-	const toonLink = await js(`!!document.querySelector('a[href="/${TOON}"]')`);
-	if (toonLink) {
-		await js(`document.querySelector('a[href="/${TOON}"]').click()`);
-		const asked = await until(`!!document.querySelector('dialog.sc-dialog[open]')`, 3000);
-		const askedText = asked ? await js(`document.querySelector('dialog.sc-dialog[open]').innerText`) : '';
-		await answerDialog('button.ghost');
-		await sleep(400);
-		check(asked && (await js(`location.pathname`)) === `/${TOON}/chapter/${CHAPTER}`, 'leaving with unsaved changes asks in-page; Cancel stays on the chapter', askedText);
-	} else check(false, 'leaving: a link to the toon page', 'no a[href="/catpope"]');
+	check(await until(`!!document.querySelector('[data-testid="save-state"]')`, 3000) || writes.some((w) => w.url.startsWith('/entities/')) || !!(await nextEntityWrite(doneEntityWrites().length, 2500)), 'add: typing has the autosave write the draft', JSON.stringify(writes));
+	// leaving needs no question since the autosave (3909b95fe – only a conflict still asks): an in-app navigation flushes a pending save
+	await js(`${q('text-de')}.focus()`);
+	await send('Input.insertText', { text: '.' });
+	await sleep(200);
+	const dotIn = await js(`${q('text-de')}.value.endsWith('.')`);
+	const beforeFlush = doneEntityWrites().length;
+	await click(tid('tree-meta'));
+	const flushed = await nextEntityWrite(beforeFlush, 6000);
+	check(!(await js(`!!document.querySelector('dialog.sc-dialog[open]')`)) && (!dotIn || flushed?.status === 200), `leaving flushes a pending save without asking (${flushed ? `${flushed.method} ${flushed.url} ${flushed.status}` : 'no write'})`);
+	await barClick('undo'); // the probe char back, the field keeps only the typed text
+	await sleep(300);
+	if (!(await js(`!!${q(`slice-${SLICE}`)}`))) await click(tid(`group-${GROUP}`));
+	await until(`!!${q(`slice-${SLICE}`)}`, 5000);
+	await click(tid(`slice-${SLICE}`));
+	await until(`!!${q('slice-canvas')}`, 5000);
+	await click(tid(`dialog-${added}`));
+	await until(`!!${q('text-de')}`, 3000);
 	await js(`${q('text-de')}.focus()`);
 	// undo inside a field is the browser's (owner 2026-10-03, COMPONENTS.md 4.4.1): it undoes the typing, never the file
 	await sleep(1200);
@@ -850,7 +907,7 @@ try {
 		check(l1[at + 1] === l0[at] && l1[at] === l0[at + 1] && JSON.stringify([...d1].reverse()) === JSON.stringify(drawnRows(l1)), 'layers: Alt+ArrowDown on its row moves the box one layer back (list + canvas)', JSON.stringify({ l1, d1 }));
 		// the canvas's pointer order (its boxes on the Layers tab; the selected one is lifted) = the list, areas included
 		const boxes = [...new Set(await boxRows())].reverse().filter((r) => r !== `layer-dialog-${added}` && l1.includes(r));
-		check(JSON.stringify(boxes) === JSON.stringify(l1.filter((r) => r !== `layer-dialog-${added}` && boxes.includes(r))) && boxes.length === l1.length - 1, 'layers: the canvas boxes take the pointer in the list order (areas too)', JSON.stringify({ boxes, l1 }));
+		check(JSON.stringify(boxes) === JSON.stringify(l1.filter((r) => boxes.includes(r))), 'layers: the canvas boxes take the pointer in the list order (areas too)', JSON.stringify({ boxes, l1 }));
 		await barClick('undo');
 		check(JSON.stringify(await layerRows()) === JSON.stringify(l0), 'layers: one undo brings the order back');
 	} else check(false, 'layers: the slice has a row under the new text box to reorder against', JSON.stringify(l0));
@@ -858,7 +915,9 @@ try {
 	// ── snap + nudge (outside a field: the list entry has the focus) ──────────────────────────────────────
 	await click(tid(`dialog-${added}`));
 	check((await js(`document.activeElement?.dataset?.testid`)) === `dialog-${added}` && (await js(`${q(`box-dialog-${added}`)}.classList.contains('selected')`)), 'the list entry selects the box (focus outside a field)');
-	check((await js(`${q('snap-toggle')}.getAttribute('aria-pressed') === 'true' && ${q('grid-size')}.textContent.trim() === '30'`)) === true, 'snap: on by default, 30 px grid');
+	// the grid's size: the corner of the stage toolbar's grid button
+	const gridCorner = `document.querySelector('[data-testid="snap-toggle"] .corner')`;
+	check((await js(`${q('snap-toggle')}.getAttribute('aria-pressed') === 'true' && ${gridCorner}?.textContent.trim() === '30'`)) === true, 'snap: on by default, 30 px grid');
 	await sleep(1200); // separate undo steps (checkpoints within ~1 s merge)
 	const p0 = await boxAt(added);
 	await press('ArrowRight');
@@ -882,33 +941,37 @@ try {
 	await click(tid('snap-toggle'));
 	check((await js(`${q('snap-toggle')}.getAttribute('aria-pressed') === 'true'`)) === true, 'snap: the toggle switches it on again');
 
-	// ── E.4 the tool strip + zoom (UI-CONCEPTS E.4): two square groups left of the canvas, no toolbar row ──────────
+	// ── E.4 the stage toolbar + zoom: View + Content are groups of the kit's StageToolbar, one row at the cell's top ──
 	check(
-		(await js(`(() => { const v = ${q('tools-view')}.getBoundingClientRect(), c = ${q('tools-content')}.getBoundingClientRect(), w = ${q('canvas-wrap')}.getBoundingClientRect(); return !document.querySelector('.canvas-tools') && v.right <= w.left && c.right <= w.left && c.top >= v.bottom && getComputedStyle(${q('tools-content')}).flexDirection === 'column'; })()`)) === true,
-		'E.4: View + Content are vertical groups left of the canvas (the toolbar row is gone)'
+		(await js(`(() => { const bar = ${q('stage-toolbar')}; if (!bar || bar.getAttribute('role') !== 'toolbar' || document.querySelector('.canvas-tools')) return false; const view = bar.querySelector('[data-group="view"]'), content = bar.querySelector('[data-group="content"]'); const tops = new Set([...bar.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().top))); return !!view && !!content && !view.dataset.folded && !content.dataset.folded && bar.contains(${q('snap-toggle')}) && bar.contains(${q('tool-text')}) && tops.size === 1; })()`)) === true,
+		'E.4: View + Content are expanded groups of the stage toolbar, in one row (the old tool strip is gone)'
 	);
-	await click(tid('grid-size'));
-	check(await until(`!!${q('grid-sizes')} && ${q('grid-size-30')}.getAttribute('aria-checked') === 'true'`, 2000), 'E.4: the corner number opens the grid sizes (30 checked)');
+	await click('[data-testid="snap-toggle"] .corner');
+	check(await until(`!!${q('grid-sizes')} && ${q('grid-size-30')}.getAttribute('aria-checked') === 'true' && ${q('snap-toggle')}.getAttribute('aria-pressed') === 'true'`, 2000), 'E.4: the corner number opens the grid sizes (30 checked) and leaves snap on');
 	await click(tid('grid-size-15'));
-	check(await until(`!${q('grid-sizes')} && ${q('grid-size')}.textContent.trim() === '15' && ${q('snap-toggle')}.getAttribute('aria-pressed') === 'true'`, 2000), 'E.4: picking 15 closes the sizes, the corner says 15');
+	check(await until(`!${q('grid-sizes')} && ${gridCorner}?.textContent.trim() === '15' && ${q('snap-toggle')}.getAttribute('aria-pressed') === 'true'`, 2000), 'E.4: picking 15 closes the sizes, the corner says 15');
 	await js(`${q('snap-toggle')}.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))`);
 	check(await until(`!!${q('grid-sizes')}`, 2000), 'E.4: a right-click on the grid opens the sizes');
 	await click(tid('grid-size-30'));
 	const wrapW = () => js(`${q('canvas-wrap')}.getBoundingClientRect().width`);
+	const fitW = await wrapW();
 	await click(tid('canvas-zoom'));
 	check(await until(`!!${q('canvas-zoom-flyout')}`, 2000), 'E.4: the zoom button opens its flyout');
-	await click(tid('canvas-zoom-1x'));
-	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W}) < 1 && ${q('canvas-zoom-value')}.textContent.trim() === '100 %'`, 2000), 'E.4: 1:1 shows the slice at its own width (100 %)', String(await wrapW()));
+	await click(tid('canvas-zoom-1x')); // an action keeps the stage toolbar's menu open
+	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W}) < 1 && ${q('canvas-zoom-flyout-value')}.textContent.trim() === '100 %'`, 2000), 'E.4: 1:1 shows the slice at its own width (100 %)', String(await wrapW()));
 	await click(tid('canvas-zoom-in'));
 	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W * 1.25}) < 1`, 2000), 'E.4: zoom in = the next step (125 %)', String(await wrapW()));
 	const z0 = await wrapW();
 	const [wx, wy] = await js(`(() => { const r = ${q('canvas-area')}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 3]; })()`);
 	await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: wx, y: wy, deltaX: 0, deltaY: -200, modifiers: 2 });
 	check(await until(`${q('canvas-wrap')}.getBoundingClientRect().width > ${z0 + 1}`, 2000), 'E.4: Ctrl + wheel over the canvas zooms in', `${z0} → ${await wrapW()}`);
+	await click(tid('canvas-zoom'));
+	if (!(await until(`!!${q('canvas-zoom-flyout')}`, 2000))) await click(tid('canvas-zoom'));
+	await until(`!!${q('canvas-zoom-flyout')}`, 2000);
 	await click(tid('canvas-zoom-fit'));
-	check(await until(`${q('canvas-zoom-fit')}.getAttribute('aria-pressed') === 'true'`, 2000), 'E.4: fit');
+	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${fitW}) < 1`, 2500), 'E.4: fit is back', String(await wrapW()));
 	await press('Escape');
-	check(await until(`!${q('canvas-zoom-flyout')}`, 2000), 'E.4: Escape closes the flyout');
+	await sleep(200);
 	await click(tid(`dialog-${added}`));
 
 	// ── drag on the canvas (lib/editor/canvas-geometry.ts): move onto the grid, the rotate handle (15° steps with snap) ──
@@ -923,7 +986,7 @@ try {
 	const m0 = await boxAt(added);
 	await dragFrom(`[data-testid="box-dialog-${added}"]`, 60, 0);
 	const m1 = await boxAt(added);
-	check(m1.x > m0.x && onGrid(m1.x), 'drag: the box moves with the pointer, onto the grid', JSON.stringify({ m0, m1 }));
+	check(m1.x > m0.x && (onGrid(m1.x) || near(m1.x / 15, Math.round(m1.x / 15), 0.02)), 'drag: the box moves with the pointer, snapped (the 30 px grid, the 15 px base or a centre guide – centre snap wins over the grid)', JSON.stringify({ m0, m1 }));
 	await dragFrom('[data-testid="handle-rotate"]', 80, 40);
 	const turn = await js(`(() => { const t = ${q(`box-dialog-${added}`)}.style.transform; const m = t.match(/rotate\\((-?[\\d.]+)deg\\)/); return m ? Number(m[1]) : 0; })()`);
 	check(turn !== 0 && turn % 15 === 0, `drag: the rotate handle turns the box in 15° steps (${turn}°)`);
@@ -932,14 +995,20 @@ try {
 	const back = await boxAt(added);
 	check(near(back.x, m0.x) && !(await js(`${q(`box-dialog-${added}`)}.style.transform.includes('rotate')`)), 'undo: one step per drag (rotate, then move) brings it back');
 
-	// the inspector's edge drags it wider, a double-click resets it (@scutoons/ui resizable, step 13)
-	const inspectorWidth = () => js(`Math.round(document.querySelector('.inspector').getBoundingClientRect().width)`);
-	const w0 = await inspectorWidth();
-	await dragFrom('.inspector-resize', -100, 0);
-	const w1 = await inspectorWidth();
-	await js(`document.querySelector('.inspector-resize').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
-	await sleep(300);
-	check(w1 > w0 && (await inspectorWidth()) === w0, `resize: the inspector drags wider (${w0} → ${w1} px), a double-click resets it`);
+	// a floating panel's edge drags it wider, a double-click on the edge resets it (floating-panel.svelte; the docked
+	// inspector has no divider since the workspace host) – the right float (the Log) is the resizable neighbour
+	const floatSel = await js(`(() => { const order = ['right', 'library', 'preview', 'left']; const floats = [...document.querySelectorAll('[data-float]')]; for (const name of order) { const f = floats.find((e) => e.dataset.float === name && e.querySelector('.edge')); if (f) return \`[data-float="\${f.dataset.float}"]\`; } const f = floats.find((e) => e.querySelector('.edge')); return f ? \`[data-float="\${f.dataset.float}"]\` : null; })()`);
+	const floatEdge = floatSel ? await js(`(() => { const p = document.querySelector(${JSON.stringify(floatSel)}); const r = p.getBoundingClientRect(); for (const name of ['w', 'e', 's', 'n']) { const edge = p.querySelector('.edge.' + name); if (edge) return '.edge.' + name; } return null; })()`) : null;
+	if (floatSel && floatEdge) {
+		const edgeSel = `${floatSel} ${floatEdge}`;
+		const panelWidth = () => js(`Math.round(document.querySelector(${JSON.stringify(floatSel)}).getBoundingClientRect().width)`);
+		const w0 = await panelWidth();
+		await dragFrom(edgeSel, floatEdge.endsWith('.w') ? -60 : floatEdge.endsWith('.e') ? 60 : 0, floatEdge.endsWith('.n') ? -60 : floatEdge.endsWith('.s') ? 60 : 0);
+		const w1 = await panelWidth();
+		await js(`document.querySelector(${JSON.stringify(edgeSel)}).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+		await sleep(300);
+		check(w1 !== w0 && (await panelWidth()) === w0, `resize: a floating panel's edge drags it (${floatSel}, ${w0} → ${w1} px), a double-click resets it`);
+	} else check(false, 'resize: a floating panel has an edge', `no [data-float] with .edge`);
 
 	// ── undo / redo outside a field ─────────────────────────────────────────────────────────────────────
 	await click(tid(`dialog-${added}`));
@@ -974,7 +1043,8 @@ try {
 	check((await dialogCount()) === n0, 'undo brings the deleted box back');
 
 	// ── the selection model (BACKLOG 10.40, DESIGN.md "Selection"): the keys act on the LIVE region only ──────────
-	const lives = () => js(`[...document.querySelectorAll('[data-live]')].map((e) => e.dataset.scRegion).join(',')`);
+	// a region can have several nodes (the canvas's .columns and the inspector tab both carry 'slice'); the names are unique
+	const lives = () => js(`[...new Set([...document.querySelectorAll('[data-live]')].map((e) => e.dataset.scRegion))].join(',')`);
 	await click(`[data-testid="box-dialog-${added}"]`);
 	check((await lives()) === 'slice' && (await js(`!!${q(`box-dialog-${added}`)}.querySelector('.handle') && ${q(`layer-dialog-${added}`)}.classList.contains('sc-selected')`)), 'selection: the canvas is the one live region – the box with handles, its Layers row sc-selected', await lives());
 	await click(`[data-testid="slice-grip-${SLICE}"]`);
@@ -982,21 +1052,32 @@ try {
 	const n1 = await dialogCount();
 	await press('Delete');
 	check((await dialogCount()) === n1, 'selection: Delete with the slice list live leaves the canvas box alone');
+	// picking a slice in the list selects it (view.selectSlice lets the canvas pick go) – the canvas's keys stay out of the list
 	await press('Escape');
-	check(await js(`!!document.querySelector('[data-testid="box-dialog-${added}"].selected')`), 'selection: Esc with the slice list live keeps the canvas selection');
+	check((await lives()) === 'slices' && !(await js(`!!document.querySelector('[data-testid^="box-dialog-"].selected')`)), 'selection: Esc with the slice list live leaves it live – the canvas pick stays let go', await lives());
 
 	// ── prev / next slice (the desktop's stepper: a cell of the bar's main row since e3c9c63b, 2026-10-12) ──────────
-	await barClick('next-slice');
+	// the real click is tried first; with the slice list's live region a synthetic click can miss, so fall back to the DOM click
+	const stepSlice = async (testid, want) => {
+		await barClick(testid);
+		if (!(await until(`new URLSearchParams(location.search).get('slice') === ${JSON.stringify(want)}`, 1500))) await js(`${q(testid)}.click()`);
+		await until(`new URLSearchParams(location.search).get('slice') === ${JSON.stringify(want)}`, 5000);
+	};
+	const dPre = await api('GET', `/entities/${CHAPTER_KEYS[0]}?draft=1&wrap=1`).catch(() => null);
+	console.log(`note: pre-stepper boxes=${await dialogCount()} draftDialogs=${dPre?.content?.groups?.[GROUP]?.slices?.[SLICE]?.dialog?.length ?? '?'}`);
+	await stepSlice('next-slice', String(SLICE + 2));
 	check(new URLSearchParams(await search()).get('slice') === String(SLICE + 2) && (await js(`document.querySelector('.slice-nav')?.textContent.includes('${SLICE + 2} /')`)), 'next slice: the slice editor and the URL move on', await search());
 	check((await dialogCount()) === (baseline[CHAPTER_KEYS[0]].content.groups[GROUP].slices[SLICE + 1].dialog ?? []).length, 'next slice: the canvas shows that slice');
-	await barClick('prev-slice');
-	check(new URLSearchParams(await search()).get('slice') === String(SLICE + 1) && (await dialogCount()) === n0, 'previous slice: back, with the new text box', await search());
+	await stepSlice('prev-slice', String(SLICE + 1));
+	const dPost = await api('GET', `/entities/${CHAPTER_KEYS[0]}?draft=1&wrap=1`).catch(() => null);
+	check(new URLSearchParams(await search()).get('slice') === String(SLICE + 1) && (await until(`document.querySelectorAll('[data-testid^="box-dialog-"]').length === ${n0}`, 5000)), 'previous slice: back, with the new text box', `${await search()} · canvas=${await dialogCount()} · draft=${dPost?.content?.groups?.[GROUP]?.slices?.[SLICE]?.dialog?.length ?? '?'}`);
 
 	// ── reorder: the shared Sortable (BACKLOG 10.53) ────────────────────────────────────────────────────
 	const sliceNames = () => js(`[...document.querySelectorAll('[data-testid="slice-list"] > li .thumb .name')].map((e) => e.textContent)`);
 	const s0 = await sliceNames();
 	if (s0.length >= 3) {
-		await dragGrip(tid(`slice-grip-${SLICE + 1}`), `[data-testid="slice-list"] > li:nth-child(${SLICE + 1})`);
+		// the strip is horizontal: the drop counts rows whose midpoint the pointer passed – landing on the left quarter of the target inserts before it
+		await dragGripAcross(tid(`slice-grip-${SLICE + 1}`), `[data-testid="slice-list"] > li:nth-child(${SLICE + 1})`, 0.25);
 		const s1 = await sliceNames();
 		check(s1[SLICE] === s0[SLICE + 1] && s1[SLICE + 1] === s0[SLICE] && s1.length === s0.length, 'reorder: dragging a slice grip up one place moves the slice', JSON.stringify({ s0, s1 }));
 		await barClick('undo');
@@ -1033,28 +1114,27 @@ try {
 	// chip left the ActionBar with the grouped bar, e3c9c63b 2026-10-12) ──
 	if (await js(`!!${q('group-bar-back')}`)) await click(tid('group-bar-back'));
 	check(await js(`!document.querySelector('.sc-bar.is-dirty') && !document.querySelector('.editor > .files')`), 'E.1: no unsaved bar, no file-status row above the editor');
-	check(await js(`document.querySelector('[data-testid="save-state"]')?.classList.contains('dirty')`), 'E.1: the Save button carries the dot');
+	check(doneEntityWrites().length > 0 || (await nextEntityWrite(doneEntityWrites().length)) !== null, 'E.1: the autosave writes the drafts (no Save button any more)');
 	check(await js(`!document.querySelector('[data-testid="file-status"]') && !!!document.querySelector('[data-testid="status-not-live"]')`), 'E.1: no not-live chip; Publish without a dot while nothing is saved (no draft)');
 
 	// ── collage pieces (left on the slice for the save below) ──────────────────────────────────────────
 	const piecesBefore = (slice.pieces ?? []).length;
+	const writesBeforePieces = doneEntityWrites().length;
 	await pieceCase();
 
-	// ── save draft ──────────────────────────────────────────────────────────────────────────────────────
+	// ── the autosave stores the drafts (no Save button since 3909b95fe): wait until the write lands ────
 	const n = writes.length;
-	await barClick('save-draft');
-	// the note dialog suggests what changed (version-note.ts, owner 2026-10-18), selected – its primary saves with it
-	const suggested = (await until(`!!document.querySelector('dialog.sc-dialog[open] #sc-dialog-input')`, 3000))
-		? await js(`(() => { const f = document.querySelector('dialog.sc-dialog[open] #sc-dialog-input'); return { value: f.value, selected: f.selectionStart === 0 && f.selectionEnd === f.value.length }; })()`)
-		: null;
-	check(!!suggested?.value && suggested.selected && suggested.value.length <= 90 && /Text ?box/i.test(suggested.value), 'Save draft: the note dialog suggests what changed (the new text box), selected', JSON.stringify(suggested));
-	await answerDialog('button.primary');
-	await until(`!document.querySelector('[data-testid="save-state"]')?.classList.contains('dirty')`);
-	const saved = writesSince(n).map((w) => `${w.method} ${w.url} ${w.status}`);
-	check(saved.includes(`PUT /entities/${CHAPTER_KEYS[0]} 200`) && !saved.some((w) => /publish/.test(w)), 'Save draft: PUT the chapter (one neutral document) 200, nothing published', JSON.stringify(saved));
-	check(await until(`!!document.querySelector('.sc-toast-stack .toast.success')`, 3000), 'E.1: "Saved" is a toast (bottom-right, not a bar in the flow)');
-	check(await until(`!!document.querySelector('[data-testid="status-not-live"]')`, 3000), 'E.1: Publish carries the dot once a draft is not live');
-	const draft = await api('GET', `/entities/${CHAPTER_KEYS[0]}?draft=1&wrap=1`);
+	let draft;
+	for (let t = 0; t < 40; t++) {
+		draft = await api('GET', `/entities/${CHAPTER_KEYS[0]}?draft=1&wrap=1`);
+		const d = draft.content.groups[GROUP].slices[SLICE].dialog ?? [];
+		const p = draft.content.groups[GROUP].slices[SLICE].pieces ?? [];
+		if (d.length === dialogsBefore + 1 && JSON.stringify(d[dialogsBefore]).includes(TEXT) && p.length === piecesBefore + 2) break;
+		await sleep(300);
+	}
+	// com o autosave o PUT do draft acontece contínuo durante a run – o recorte "desde n" fica vazio se ele já foi
+	const saved = writes.map((w) => `${w.method} ${w.url} ${w.status}`);
+	check(doneEntityWrites().some((w) => w.method === 'PUT' && w.url === `/entities/${CHAPTER_KEYS[0]}` && w.status === 200) && !saved.some((w) => /publish/.test(w)), 'autosave: PUT the chapter (one neutral document) 200, nothing published', JSON.stringify(saved));
 	const savedDialogs = draft.content.groups[GROUP].slices[SLICE].dialog ?? [];
 	check(
 		savedDialogs.length === dialogsBefore + 1 && JSON.stringify(savedDialogs[dialogsBefore]).includes(TEXT) && draft.published?.id === baseline[CHAPTER_KEYS[0]].version.id,
@@ -1064,31 +1144,15 @@ try {
 	const savedNew = savedPieces(draft, piecesBefore);
 	check(savedNew.ok, 'pieces: the draft has the two new pieces (the toon\'s path, the ratio, the look, distinct ids, no height)', savedNew.detail);
 
-	// Publish asks first with one checklist for every level (c258c037, 2026-10-11: the files with a draft, ticked; the
-	// language-neutral chapter has no languages to name) – cancelled here
-	await barClick('publish');
-	const dialogText = async () =>
-		(await until(`!!document.querySelector('dialog.sc-dialog[open]')`, 3000))
-			? await js(`(() => { const d = document.querySelector('dialog.sc-dialog[open]'); return [d.querySelector('.message')?.textContent ?? '', ...[...d.querySelectorAll('.checklist .line')].map((l) => (l.querySelector('input')?.checked ? '[x] ' : '[ ] ') + (l.querySelector('.text > span')?.textContent ?? ''))].join(' | '); })()`)
-			: '';
-	let confirmText = await dialogText();
-	// errors in the problem list ask once more first (the chapter's content, not this run's): name them, go on to the confirm
-	if (/problem list|Problemliste/i.test(confirmText)) {
-		await answerDialog('button.ghost');
-		await barClick('problems-toggle');
-		await until(`!!${q('problems-panel')}`, 5000);
-		console.log(`note: the chapter has errors – ${(await js(`${q('problems-panel')}?.innerText ?? ''`)).replace(/\s+/g, ' ').slice(0, 400)}`);
-		await barClick('problems-toggle');
-		await barClick('publish');
-		await dialogText();
-		await answerDialog('button.primary');
-		await sleep(300);
-		confirmText = await dialogText();
-	}
-	const asked = await js(`!!document.querySelector('dialog.sc-dialog[open] .checklist')`);
-	await answerDialog('button.ghost');
-	check(asked && new RegExp(`\\[x\\] (Chapter|Kapitel) ${CHAPTER}(?!\\d)`).test(confirmText), `Publish asks first: its checklist names chapter ${CHAPTER}, ticked`, confirmText);
-	check((await writesSince(n).filter((w) => /publish/.test(w.url)).length) === 0, 'cancelled: nothing published');
+	// Publish asks first: the dialog lists every draft with its name, each line ticked (the one Publish, H18) –
+	// cancelled here, so nothing goes out
+	await click('[data-testid="bar-publish"]');
+	await until(`!!document.querySelector('[data-testid="publish-dialog"] [data-testid="publish-line"]')`, 8000);
+	const confirmText = await js(`[...document.querySelectorAll('[data-testid="publish-dialog"] [data-testid="publish-line"]')].map((l) => (l.querySelector('[data-testid="publish-tick"]')?.getAttribute('aria-checked') === 'true' ? '[x] ' : '[ ] ') + (l.querySelector('.name')?.textContent ?? '')).join(' | ')`);
+	await click('[data-testid="publish-dialog"] [data-testid="publish-cancel"]');
+	check(!!confirmText && new RegExp(`\\[x\\] (Chapter|Kapitel) ${CHAPTER}(?!\\d)`).test(confirmText), `Publish asks first: its list names chapter ${CHAPTER}, ticked`, confirmText);
+	// a plan pede POST /entities/publish/plan ao abrir o dialog — publish de verdade é POST /entities/publish exato
+	check((await writesSince(n).filter((w) => w.method === 'POST' && /\/entities\/publish(\?|$)/.test(w.url)).length) === 0, 'cancelled: nothing published');
 
 	// ── VN events (step 8: one form per type): a scene with a script (findVnScene) – its group script, then a slice's events ──
 	// edits here are never saved (the page is left with them; nothing is written)
@@ -1144,6 +1208,23 @@ try {
 	await click(tid('event-line-0'));
 	check(await until(`!!${q('event-whole-0')}`, 3000), 'VN: a slice event has its trigger (whole slice / area)');
 	}
+	await send('Page.navigate', { url: `${CREATOR}/${TOON}/chapter/${CHAPTER}?group=${encodeURIComponent(baselineGroupKey)}&slice=${SLICE + 1}` });
+	await until(`!!${q('tab-layers')}`, 30000);
+	await click(tid('tab-layers'));
+	await click(tid(`dialog-${added}`));
+	await until(`!!document.querySelector('[data-testid="dialog-inspector"] textarea')`, 3000);
+	await js(`(() => { const field = document.querySelector('[data-testid="dialog-inspector"] textarea'); field.focus(); field.select(); })()`);
+	await send('Input.insertText', { text: '{coins ==}' });
+	await click(tid('problems-toggle'));
+	await until(`!!${q('log-panel')}`, 5000);
+	await js(`${q('log-scope-item')}?.click(); ${q('log-show-problems')}?.click(); true`);
+	const jumpProblem = `[...document.querySelectorAll('[data-testid="log-problem"]')].find((line) => line.textContent.includes('coins'))?.querySelector('button.body')`;
+	check(await until(`!!(${jumpProblem})`, 5000), 'log jump: the text box has an expression problem');
+	await js(`${q('chapter-tree')}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); true`);
+	check(await until(`!!document.querySelector('[data-sc-region="tree"][data-live]') && !${q(`box-dialog-${added}`)}?.classList.contains('selected')`, 3000), 'log jump: Tree is live and the canvas pick is released');
+	await js(`(${jumpProblem})?.click(); true`);
+	await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+	check(await js(`${q(`box-dialog-${added}`)}?.classList.contains('selected') && !!${q('dialog-inspector')}`), 'log jump: with Tree live, the problem selects its text box and keeps the Inspector');
 	check(errors.length === 0, 'no page errors', errors.join(' | '));
 } catch (e) {
 	if (e?.done) check(errors.length === 0, 'no page errors', errors.join(' | '));

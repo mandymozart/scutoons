@@ -27,7 +27,16 @@ pub const QUEUE: usize = 1024;
 /// `midi.note` – the live MIDI in. None without hosts.
 pub fn start(events: &mut Events, glitches: Arc<Glitches>) -> std::io::Result<Option<Running>> {
     let seq = events.take_sequencer();
-    if seq.is_none() && !events.has_routes() {
+    #[cfg(feature = "midi")]
+    let venue_midi = {
+        use crate::stage_environment::StageEnvironment;
+        StageEnvironment::read(&StageEnvironment::path()).ok().is_some_and(|environment| {
+            environment.venue().is_some_and(|venue| !venue.midi.is_empty())
+        })
+    };
+    #[cfg(not(feature = "midi"))]
+    let venue_midi = false;
+    if seq.is_none() && !events.has_routes() && !venue_midi {
         return Ok(None);
     }
     let seq = seq.map(|s| super::sequencer::spawn(s, glitches)).transpose()?;
@@ -36,8 +45,10 @@ pub fn start(events: &mut Events, glitches: Arc<Glitches>) -> std::io::Result<Op
     let (d, inlet) = Dispatcher::new(routing, events.counters.clone());
     let dispatch = d.spawn()?;
     #[cfg(feature = "midi")]
-    let midi = match hears_midi {
-        true => Some(super::midi_in::spawn(super::midi_in::System, events.names.clone(), inlet.clone())?),
+    let (hardware_tx, hardware_midi) = sync_channel(128);
+    #[cfg(feature = "midi")]
+    let midi = match hears_midi || venue_midi {
+        true => Some(super::midi_in::spawn(super::midi_in::System, events.names.clone(), inlet.clone(), hardware_tx)?),
         false => None,
     };
     #[cfg(not(feature = "midi"))]
@@ -49,6 +60,8 @@ pub fn start(events: &mut Events, glitches: Arc<Glitches>) -> std::io::Result<Op
         counters: events.counters.clone(),
         #[cfg(feature = "midi")]
         _midi: midi,
+        #[cfg(feature = "midi")]
+        hardware_midi,
         _dispatch: dispatch,
         _seq: seq,
     }))
@@ -167,8 +180,27 @@ pub struct Running {
     pub counters: Arc<Counters>,
     #[cfg(feature = "midi")]
     _midi: Option<super::midi_in::Thread>,
+    #[cfg(feature = "midi")]
+    hardware_midi: Receiver<[u8; 3]>,
     _dispatch: Thread,
     _seq: Option<super::sequencer::Thread>,
+}
+
+impl Running {
+    #[cfg(feature = "midi")]
+    pub fn hardware_midi(&self) -> impl Iterator<Item = [u8; 3]> + '_ {
+        self.hardware_midi.try_iter()
+    }
+
+    #[cfg(feature = "midi")]
+    pub fn enable_hardware_midi(&mut self, names: deck_events::Names) -> std::io::Result<()> {
+        if self._midi.is_none() {
+            let (tx, rx) = sync_channel(128);
+            self._midi = Some(super::midi_in::spawn(super::midi_in::System, names, self.inlet.clone(), tx)?);
+            self.hardware_midi = rx;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

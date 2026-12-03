@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ScrubNumber } from '@scutoons/ui';
+	import { installTooltips, ScrubNumber } from '@scutoons/ui';
 	import UnitNumber from '$lib/components/fields/unit-number.svelte';
 	import { readSettings, SETTINGS_KEY } from '$lib/shell/settings.ts';
 	import KitStates from '$lib/components/page/kit-states.svelte';
@@ -49,6 +49,8 @@
 	// Day / Night and the colour-blind colours only in the creator's Settings (Look): the demo follows what they keep in this browser
 	let day = $state(false);
 	let colorblind = $state(false);
+	// the kit's one tooltip, as in the creator (outside its (app) layout)
+	$effect(() => installTooltips());
 	$effect(() => {
 		try {
 			const kept = readSettings(JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? 'null'));

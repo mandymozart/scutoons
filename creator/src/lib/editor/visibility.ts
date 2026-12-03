@@ -69,8 +69,8 @@ export function syncChapters(chapters: Record<number, ContentDoc>): ContentDoc[]
 	return Object.values(chapters).filter((doc) => doc && !doc.loading && syncChapter(doc));
 }
 
-/** Chapter numbers of a season doc. */
-export function seasonChapterNumbers(season: ContentDoc | null | undefined): number[] {
+/** Chapter numbers in sequence order; older locale documents can contribute additional chapters. */
+export function seasonChapterNumbers(season: Pick<ContentDoc, 'present' | 'data'> | null | undefined): number[] {
 	if (!season) return [];
-	return [...new Set(season.present.flatMap((l) => (season.data[l]?.sequence ?? []).map((i: SequenceItem) => Number(i.number))))].sort((a, b) => a - b);
+	return [...new Set(season.present.flatMap((l) => (season.data[l]?.sequence ?? []).map((i: SequenceItem) => Number(i.number))))];
 }

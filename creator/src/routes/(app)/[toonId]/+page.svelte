@@ -16,17 +16,22 @@
 	import { fileLabel, fileLabels } from '$lib/labels.ts';
 	import ChapterBadges from '$lib/components/status/chapter-badges.svelte';
 	import { getCreatorNav } from '$lib/nav.svelte.ts';
-	import { usePageDoc, useTabs } from '$lib/shell/shell.svelte.ts';
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
 	import { pageRedo, pageUndo } from '$lib/editor/history.svelte.ts';
 	import { getCreatorSession } from '$lib/session.svelte.ts';
-	import FlowTab from '$lib/components/flow/flow-tab.svelte';
 	import { listLanguage, otherTexts } from '$lib/editor/text-language.svelte.ts';
 
+	import { shell, usePageDoc } from '$lib/shell/shell.svelte.ts';
+	import { sporeScope } from '$lib/spores/scope.svelte.ts';
+	import { storyOffer } from '$lib/spores/story-navigation.svelte.ts';
+
 	const toonId = $derived(page.params.toonId as string);
+	$effect(() => {
+		const address = `toon:${toonId}`;
+		sporeScope.set(storyOffer(address, address));
+		return () => sporeScope.drop(address);
+	});
 	const nav = getCreatorNav();
-	// the toon's Flow is a tab; Publish is the bar's
-	useTabs(() => ({ flow: flowTab }));
 	/** the toon's display name in the UI language (never the id as a title) */
 
 	/** Native names for the language picker (codes = the `Language` enum). */
@@ -42,7 +47,11 @@
 	let chapters = $state<Record<number, ContentDoc>>({});
 	/** chapter numbers that have a file in the content store (any locale), in the season or not */
 	let storedChapters = $state<number[]>([]);
-	let busy = $state(false);
+	let filesReady = $state(false);
+	let filesLoad = 0;
+	let creatingSeason = $state(false);
+	let creatingChapter = $state(false);
+	const busy = $derived(creatingSeason || creatingChapter);
 	let message = $state<string | null>(null);
 	let error = $state<string | null>(null);
 	let addLanguage = $state<string>('');
@@ -85,30 +94,39 @@
 
 	/** (Re)loads the season and its chapters in the toon's languages. */
 	async function loadFiles(languages: ToonLanguages) {
+		const run = ++filesLoad;
+		filesReady = false;
+		const toon = toonId;
 		langs = languages;
-		const nextSeason = toonDoc(entities.season(toonId, 1), languages);
+		const nextSeason = toonDoc(entities.season(toon, 1), languages);
 		await nextSeason.load();
+		if (run !== filesLoad) return;
 		season = nextSeason;
 		// chapters of the season (every language) + chapter files in the store that no season lists
 		let stored: number[] = [];
+		let indexRead = false;
 		try {
-			const refs = (await contentIndex(toonId)).entities.map((e) => parseEntityKey(e.key));
+			const refs = (await contentIndex(toon)).entities.map((e) => parseEntityKey(e.key));
 			stored = [...new Set(refs.filter((r) => r?.kind === 'chapter').map((r) => r!.number!))];
+			indexRead = true;
 		} catch {
 			/* index unavailable: the season's chapters only */
 		}
+		if (run !== filesLoad) return;
 		storedChapters = stored;
 		const numbers = new Set<number>(stored);
 		for (const l of nextSeason.present) for (const item of nextSeason.data[l]?.sequence ?? []) numbers.add(Number(item.number));
 		const docs: Record<number, ContentDoc> = {};
 		await Promise.all(
 			[...numbers].map(async (number) => {
-				const chapter = toonDoc(entities.chapter(toonId, number), languages);
+				const chapter = toonDoc(entities.chapter(toon, number), languages);
 				await chapter.load();
 				docs[number] = chapter;
 			})
 		);
+		if (run !== filesLoad) return;
 		chapters = docs;
+		filesReady = indexRead && Object.values(docs).every((doc) => !doc.error);
 	}
 
 	onMount(load);
@@ -172,6 +190,9 @@
 
 	/** "Create season 1": the season saved as a draft, existing chapter files adopted */
 	async function createSeason() {
+		const toon = toonId;
+		if (!canCreateSeason || page.route.id !== '/(app)/[toonId]' || season?.entity !== entities.season(toon, 1)
+			|| shell.doc?.toonOverview?.createSeason !== createSeason) return;
 		message = null;
 		error = null;
 		const adopted = startSeason();
@@ -179,10 +200,11 @@
 			error = m['creator.not_loaded']();
 			return;
 		}
-		busy = true;
+		creatingSeason = true;
 		try {
 			const files = [season].filter((d) => d.dirty);
 			for (const doc of files) await doc.save(`create ${doc.entity}`);
+			void nav.loadSeasons(toon);
 			message = [
 				m['creator.season_created']({ files: fileLabels(files.map((d) => d.entity)) }),
 				adopted.length ? m['creator.chapters_adopted']({ numbers: adopted.join(', ') }) : ''
@@ -190,7 +212,7 @@
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
-			busy = false;
+			creatingSeason = false;
 		}
 	}
 
@@ -212,7 +234,7 @@
 			error = m['creator.not_loaded']();
 			return;
 		}
-		busy = true;
+		creatingChapter = true;
 		try {
 			// what waits is saved first: the season is saved below
 			if (!(await session.flush())) return;
@@ -229,7 +251,7 @@
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
 		} finally {
-			busy = false;
+			creatingChapter = false;
 		}
 	}
 
@@ -239,7 +261,8 @@
 	/** chapters a language-neutral chapter's sync changed: saved along (published with the season) */
 	let synced: ContentDoc[] = [];
 	const session = new DocSession({
-		docs: () => pageDocs,
+		// The initial season draft has its own explicit save, even if it outlasts the autosave timer.
+		docs: () => creatingSeason ? pageDocs.filter((doc) => doc !== season) : pageDocs,
 		companions: () => synced,
 		beforeSave: () => {
 			reloadAfter = languagesChanged;
@@ -251,9 +274,11 @@
 		}
 	});
 	useAutosave(session);
+	const canCreateSeason = $derived(seasonMissing && filesReady && !!index && !index.error && !busy && !session.anySaving && !languagesChanged);
 	// the bar's Publish saves the page first and has it read again what went live; ↶ ↷ the toon's and the season's edits
 	const creator = getCreatorSession();
 	usePageDoc(() => ({
+		toonOverview: { toon: toonId, canCreateSeason, createSeason },
 		saving: busy || session.anySaving,
 		unpublished: pageDocs.some((d) => d.unpublished.length > 0),
 		...session.publishHooks,
@@ -273,7 +298,7 @@
 				<section class="season-missing" data-testid="season-missing">
 					<h2>{m['creator.season']({ number: 1 })}</h2>
 					<p>{m['creator.season_missing']()}</p>
-					<button disabled={busy || languagesChanged} onclick={createSeason} data-testid="create-season"><Icon name="plus" /> {m['creator.create_season']()}</button>
+					<button disabled={!canCreateSeason} onclick={createSeason} data-testid="create-season"><Icon name="plus" /> {m['creator.create_season']()}</button>
 				</section>
 			{:else}
 				<div class="season-head">
@@ -349,10 +374,6 @@
 		</section>
 	</main>
 </div>
-{#snippet flowTab()}
-	<FlowTab input={{ level: 'toon', toon: toonId }} />
-{/snippet}
-
 <style>
 	.browser {
 		box-sizing: border-box;

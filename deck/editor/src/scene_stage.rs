@@ -412,28 +412,31 @@ impl crate::App {
         }
     }
 
-    /// A book entry let go on the scene: a slot under it takes it as its preview, elsewhere the first slot that admits
-    /// it; the core's words where it was let go when none does.
+    /// A Library card let go on the scene. The core chooses or creates its slot, layer or player.
     pub(crate) fn scene_drop(&mut self, address: &str, kind: deck_catalog::library::Kind, x: f32, y: f32) {
+        if self.play.playing() {
+            return self.refuse("stop the scene before dropping a Library card".into(), x, y);
+        }
+        let (sx, sy) = self.stage_pixel(x, y);
         let Some(view) = self.scene.as_mut() else { return };
         if kind == deck_catalog::library::Kind::Image {
-            let layer = match under(&view.marks, x, y) {
-                Some(Mark::Layer(l)) => Some(l),
-                _ => view.edit.empty_layer(),
+            let target = match under(&view.marks, x, y) {
+                Some(Mark::Layer(layer)) => Some(layer),
+                _ => None,
             };
-            let Some(l) = layer else {
-                self.refuse("no empty layer: add the parallax stack or a layer first".into(), x, y);
-                return;
-            };
-            let done = view.edit.fill_layer(l, Some(address));
-            view.sel = Part::Layer(l);
+            let done = view.edit.drop_picture(address, target).map(|i| view.sel = Part::Layer(i));
             return self.scene_changed(done, format!("{address} fills the layer"), x, y);
         }
-        let slot = match under(&view.marks, x, y) {
-            Some(Mark::Slot(s)) => Ok(s),
-            _ => view.edit.slot_for(address),
+        if kind == deck_catalog::library::Kind::Video {
+            let done = view.edit.add_video_file(address).map(|i| view.sel = Part::Video(i));
+            return self.scene_changed(done, format!("{address} plays in a new video node"), x, y);
+        }
+        let target = match under(&view.marks, x, y) {
+            Some(Mark::Slot(slot)) => Some(slot),
+            _ => None,
         };
-        match slot.and_then(|s| view.edit.fill(s, address).map(|()| s)) {
+        let at = self.stage.space.new_member_offset(sx, sy);
+        match view.edit.drop_filler(kind, address, target, at) {
             Ok(s) => {
                 view.sel = Part::Slot(s);
                 let id = view.edit.doc.holders[s].id.clone();

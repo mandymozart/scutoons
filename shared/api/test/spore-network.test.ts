@@ -7,7 +7,7 @@ import type { Weave } from '../src/spore-network.ts';
 const file = JSON.parse(readFileSync(new URL('../../../server/schema/api/spore-network.vectors.json', import.meta.url), 'utf8')) as { weaves: Weave[] };
 
 test('every scope the projectors have so far has a weave', () => {
-	assert.deepEqual(file.weaves.map((w) => w.scope), ['story', 'rig', 'network', 'xr']);
+	assert.deepEqual([...new Set(file.weaves.map((w) => w.scope))], ['story', 'rig', 'network', 'xr']);
 });
 
 test('every thread joins ports that exist, out to in, with the thread’s signal (a far end takes any)', () => {

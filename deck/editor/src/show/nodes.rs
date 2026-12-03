@@ -136,6 +136,7 @@ impl Host {
     fn nodes_gesture(&mut self, g: Gesture) {
         let c = self.shown().rows.get(self.row).map(|r| r.nodes.clone()).unwrap_or_default();
         match g {
+            Gesture::OpenEditor(_) | Gesture::Level(_) | Gesture::Enter(_) | Gesture::Follow(_) | Gesture::Set { .. } | Gesture::Fire { .. } | Gesture::Menu { .. } | Gesture::Unfold { .. } | Gesture::Refused(_) => {}
             Gesture::TakeSpore { id, from } => self.nodes.hand = Some(Hand::Node { node: id, from }),
             Gesture::TakePin(at) => self.pin_press(at),
             Gesture::Fold(node) => {
@@ -206,20 +207,20 @@ impl Host {
 pub fn draw(d: &mut DrawList, t: &Tokens, host: &mut Host, (g, frames): (&Graph, &Frames), a: Rect) {
     let (pad, small) = (t.size.pad, t.size.small);
     let head = t.size.row;
-    for (r, hit) in deck_spores::view::head(d, t, &host.nodes, g, a) {
+    for (r, hit) in deck_spores::view::head(d, t, &host.nodes, (g, &[]), a, host.cursor) {
         host.hits.push((r, Hit::Nodes(hit)));
     }
     let canvas = Rect { x: a.x, y: a.y + head, w: a.w, h: (a.h - head).max(0.0) };
     let doc = host.shown().rows.get(host.row).map(|r| r.nodes.clone()).unwrap_or_default();
     let spores = spore_canvas(&doc);
     let (typing, cursor, flow) = (host.typing.clone(), host.cursor, host.flow);
-    let laid = deck_spores::view::lay(t, &mut host.nodes, (g, frames, &spores), cursor, canvas);
+    let laid = deck_spores::view::lay(t, &mut host.nodes, (g, frames, &spores, None), cursor, canvas);
     let (lifted, marked) = node_wire::marks(host);
     let editing = |id: &str| match &typing {
         Some((Typing::Note(x), field)) if x == id => Some(field.text.clone()),
         _ => None,
     };
-    let lent = deck_spores::view::Lent { flow, lifted, marked: &marked, editing: &editing };
+    let lent = deck_spores::view::Lent { weave: None, german: false, flow, lifted, marked: &marked, editing: &editing };
     let hits = deck_spores::view::paint(d, t, &mut host.nodes, (g, &laid, &spores), lent, cursor);
     host.hits.extend(hits.into_iter().map(|(r, h)| (r, Hit::Nodes(h))));
     node_wire::draw(d, t, host, &laid.cam, canvas);

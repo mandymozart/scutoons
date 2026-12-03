@@ -2,7 +2,7 @@
 	// The first visit of a liaison / ambassador (owner 2026-10-05: "we need an onboarding which lets liaisons set their
 	// pace"): what Embassy is for, then their first name (owner 2026-10-07: mails are signed with it), pace and
 	// reminder – shown once, until they start; Today has the same choices later.
-	import { Button } from '@scutoons/ui';
+	import { Button } from '@scutoons/ui/editor';
 	import type { PaceReminder } from '@scutoons/api';
 	import { ApiError, embassy } from '$lib/api.ts';
 	import { saveName, setPace } from '$lib/pace.svelte.ts';

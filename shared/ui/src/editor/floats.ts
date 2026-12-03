@@ -33,6 +33,8 @@ export interface Place {
   size?: Size;
   /** An inline panel (a toolbar) as one column instead of one row */
   vertical?: boolean;
+  /** The person put it here (a drag or a resize): it may lie over what default places keep clear of (`avoid`) */
+  member?: boolean;
 }
 
 /** A dimension a spec asks for: rem, all the room there is, or what the content measured */
@@ -131,6 +133,21 @@ export const nearestFree = (r: Rect, taken: readonly Rect[], area: Rect, gap: nu
 };
 
 /**
+ * The free place for `r` nearest to it straight above or below (its x kept): how a panel yields to the pill – a page that
+ * keeps its stage clear of the panels' sides places the pill by them, so a sideways step would move the pill again
+ */
+const nearestFreeY = (r: Rect, taken: readonly Rect[], area: Rect, gap: number): Rect | null => {
+  const ys = [r.y, area.y, bottom(area) - r.h, ...taken.flatMap(o => [bottom(o) + gap, o.y - gap - r.h])];
+  let best: Rect | null = null;
+  for (const y of ys) {
+    const c = { ...r, y };
+    if (!inside(c, area) || taken.some(o => crowd(c, o, gap))) continue;
+    if (!best || Math.abs(y - r.y) < Math.abs(best.y - r.y)) best = c;
+  }
+  return best;
+};
+
+/**
  * How far a panel may reach along an axis from its anchored `edge` – away from it, up or left when `back` – inside the
  * band `lo..hi` across: to the wall, or the gap before an obstacle in the band
  */
@@ -224,6 +241,11 @@ export interface LayoutInput {
   placed?: ReadonlySet<string>;
   /** The panel in the hand: it lies where the pointer has it, over the others, which stay as they are */
   held?: { id: string; rect: Rect } | null;
+  /**
+   * Rectangles every panel keeps clear of (the stage toolbar's pill) by moving, never by shrinking below its least size –
+   * except one the member put there (`Place.member`)
+   */
+  avoid?: readonly Rect[];
 }
 
 /**
@@ -232,7 +254,7 @@ export interface LayoutInput {
  * the nearest free place). Only a `fill` dimension grows from its corner to the wall or the gap before a panel clear of
  * it (the ones before it as they grew, the later ones as large as they claim)
  */
-export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}, placed = new Set(Object.keys(places)), held = null }: LayoutInput): Record<string, View> => {
+export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}, placed = new Set(Object.keys(places)), held = null, avoid = [] }: LayoutInput): Record<string, View> => {
   const { gap } = m;
   const views: Record<string, View> = {};
   const panels = specs
@@ -247,24 +269,36 @@ export const layout = ({ specs, places, shown, area, m, measured = {}, asks = {}
       const at: [number, number] = [isRight(place.corner) ? right(area) - place.dx : area.x + place.dx, isBottom(place.corner) ? bottom(area) - place.dy : area.y + place.dy];
       // the least rectangle inside the walls: what the panel claims and where it is held from
       const least = clampInto(fromCorner(at, place.corner, { w: fill.w ? min.w : want.w, h: fill.h ? min.h : want.h }), area);
-      return { spec, corner: place.corner, collapsed, fill, want, min, least, placed: placed.has(spec.id), anchor: [0, 0] as [number, number] };
+      const own = placed.has(spec.id) && !!places[spec.id]?.member;
+      return { spec, corner: place.corner, collapsed, fill, want, min, least, placed: placed.has(spec.id), own, anchor: [0, 0] as [number, number] };
     });
   const defaults = (list: readonly (typeof panels)[number][]) => list.filter(q => !q.placed).map(q => q.least);
+  // a panel moves for the pill only where it lies over it (no gap tolerance), straight up or down; it then ends a gap clear of it
+  const overPill = (r: Rect) => avoid.some(o => crowd(r, o, 0));
   panels.forEach((p, k) => {
-    const before = defaults(panels.slice(0, k));
-    if (!p.placed && before.some(o => crowd(p.least, o, gap))) {
+    const before = [...avoid, ...defaults(panels.slice(0, k))];
+    if (!p.placed && defaults(panels.slice(0, k)).some(o => crowd(p.least, o, gap))) {
       p.least = nearestFree(p.least, [...before, ...defaults(panels.slice(k + 1))], area, gap) ?? nearestFree(p.least, before, area, gap) ?? p.least;
+    }
+    if (!p.own && overPill(p.least)) {
+      // a place the member did not choose (a default, a saved or a frozen one) yields: clear of the others if it can, else only of the pill
+      const others = p.placed ? panels.filter(q => q !== p).map(q => q.least) : [...defaults(panels.slice(0, k)), ...defaults(panels.slice(k + 1))];
+      p.least = nearestFreeY(p.least, [...avoid, ...others], area, gap) ?? nearestFreeY(p.least, avoid, area, gap) ?? p.least;
     }
     p.anchor = [isRight(p.corner) ? right(p.least) : p.least.x, isBottom(p.corner) ? bottom(p.least) : p.least.y];
   });
   const claims = panels.map(p => p.least);
   const grown: Rect[] = [];
   panels.forEach((p, k) => {
-    // only panels clear of it bound a `fill`: one lying over it is an overlap, not a wall
-    const obstacles = [...grown, ...claims.slice(k + 1)].filter(o => !crowd(p.least, o, gap));
-    const w = p.fill.w ? Math.max(p.min.w, Math.min(p.want.w, reach(p.anchor[0], isRight(p.corner), [p.least.y, bottom(p.least)], obstacles, area, gap, true))) : p.want.w;
+    // only panels clear of it bound a `fill`: one lying over it is an overlap, not a wall. The pill bounds a size only where it
+    // truly lies in the panel's band (no gap tolerance), and never a panel the member put where it is
+    const bound = (list: readonly Rect[]) => [...list, ...grown, ...claims.slice(k + 1)].filter(o => !crowd(p.least, o, gap));
+    const keep = p.own ? [] : avoid;
+    const obstaclesW = bound(keep.filter(o => o.y < bottom(p.least) - EPS && bottom(o) > p.least.y + EPS));
+    const w = p.fill.w ? Math.max(p.min.w, Math.min(p.want.w, reach(p.anchor[0], isRight(p.corner), [p.least.y, bottom(p.least)], obstaclesW, area, gap, true))) : p.want.w;
     const band = fromCorner(p.anchor, p.corner, { w, h: p.least.h });
-    const h = p.fill.h ? Math.max(p.min.h, Math.min(p.want.h, reach(p.anchor[1], isBottom(p.corner), [band.x, right(band)], obstacles, area, gap, false))) : p.want.h;
+    const obstaclesH = bound(keep.filter(o => o.x < right(band) - EPS && right(o) > band.x + EPS));
+    const h = p.fill.h ? Math.max(p.min.h, Math.min(p.want.h, reach(p.anchor[1], isBottom(p.corner), [band.x, right(band)], obstaclesH, area, gap, false))) : p.want.h;
     const rect = clampInto(fromCorner(p.anchor, p.corner, { w, h }), area);
     grown.push(rect);
     views[p.spec.id] = { rect, collapsed: p.collapsed };
@@ -305,7 +339,7 @@ export const isPlace = (value: unknown): value is Place => {
   const size = p.size as Record<string, unknown> | undefined;
   return (CORNERS as readonly unknown[]).includes(p.corner) && finite(p.dx) && finite(p.dy)
     && (p.collapsed === undefined || typeof p.collapsed === "boolean") && (p.closed === undefined || typeof p.closed === "boolean")
-    && (p.vertical === undefined || typeof p.vertical === "boolean")
+    && (p.vertical === undefined || typeof p.vertical === "boolean") && (p.member === undefined || typeof p.member === "boolean")
     && (size === undefined || (typeof size === "object" && size !== null && finite(size.w) && finite(size.h)));
 };
 
