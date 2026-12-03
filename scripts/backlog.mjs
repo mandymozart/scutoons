@@ -6,9 +6,12 @@
 //   npm run backlog -- all               every status (Deployed / Done = closed issues on the board)
 //   npm run backlog -- set <N> <status>  puts issue #N on the board with that status ("none" clears it)
 import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 
 const OWNER = 'mandymozart';
 const REPO = `${OWNER}/scutoons`;
+const BOARD_CACHE = path.join(execFileSync('git', ['rev-parse', '--git-common-dir'], { encoding: 'utf8' }).trim(), 'backlog-board.json');
 const BOARD = 'SCUTOONS';
 const ORDER = ['Backlog', 'Proposals', 'Ready', 'In progress', 'Review on staging', 'Deployed', 'Done'];
 const SHORT = ['Ready', 'In progress', 'Review on staging', 'Backlog'];
@@ -19,6 +22,11 @@ const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 
 const ghJson = (...args) => JSON.parse(gh(...args, '--format', 'json'));
 
 function board() {
+  // the board's ids and its Status options hardly change: keep them a day, GitHub's GraphQL limit is shared by every agent
+  try {
+    const c = JSON.parse(readFileSync(BOARD_CACHE, 'utf8'));
+    if (Date.now() - c.at < 24 * 3600 * 1000 && c.found?.status?.options?.length) return c.found;
+  } catch {}
   let projects;
   try {
     projects = ghJson('project', 'list', '--owner', OWNER).projects;
@@ -28,7 +36,9 @@ function board() {
   const p = projects.find((x) => x.title === BOARD);
   if (!p) throw new Error(`no project "${BOARD}" for ${OWNER}`);
   const status = ghJson('project', 'field-list', String(p.number), '--owner', OWNER).fields.find((f) => f.name === 'Status');
-  return { number: String(p.number), id: p.id, url: p.url, status };
+  const found = { number: String(p.number), id: p.id, url: p.url, status };
+  try { writeFileSync(BOARD_CACHE, JSON.stringify({ at: Date.now(), found })); } catch {}
+  return found;
 }
 
 function set(n, wanted) {
