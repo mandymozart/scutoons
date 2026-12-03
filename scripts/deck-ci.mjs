@@ -167,8 +167,8 @@ const steps = touched
 				// build checks for the browser, one build: the Live outlet's logic (plan, composer, crossfade, text layout, routing; #378)
 				// and the deck's UI model (the HUD's lines, the bar's items, the F1 mode; #374)
 				step('🎭 deck-outlet + deck-ui wasm32', 'cargo', ['build', '--target', 'wasm32-unknown-unknown', '-p', 'deck-outlet', '-p', 'deck-ui'], deck),
-				// #89: the show core builds for the browser – a build check
-				step('🎼 deck-show wasm32', 'cargo', ['build', '--target', 'wasm32-unknown-unknown', '-p', 'deck-show'], deck),
+				// #89: the show core builds for the browser, and the sequence core (#1089) with it – a build check
+				step('🎼 deck-show + deck-sequence wasm32', 'cargo', ['build', '--target', 'wasm32-unknown-unknown', '-p', 'deck-show', '-p', 'deck-sequence'], deck),
 				// live-deck's in-process relay tests spawn debug/relay.exe of the deck's target: a stale binary fails them after a relay change (the P8 merge)
 				step('🧊 relay binary', 'cargo', ['build', '-p', 'relay'], deck),
 				// #366: the relay client's wasm (relay-web) – live-deck's tests run the core's scripted links through client.ts

@@ -1548,6 +1548,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deck-sequence"
+version = "0.1.0"
+dependencies = [
+ "deck-space",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "deck-show"
 version = "0.1.0"
 dependencies = [
