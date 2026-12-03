@@ -18,7 +18,8 @@ serde_json.workspace = true
 deck-core = { workspace = true, features = ["tempo"] }
 # the one parser of places (rig/address.rs, RULES A14)
 deck-space = { path = "../space", default-features = false }
-# the sequence core (#1090): a show's rows as its steps (sequence.rs)
+# the sequence core (#1090, #1091): a show's rows as its steps – GO's next row, the rows an event fires, the order a deck
+# fetches its pieces in (sequence.rs)
 deck-sequence = { path = "../sequence" }
 # #481 (owner 2026-11-11: "Ja use the crate in core"): the deck's dialogs are drawn with the component library's panel
 # into a layer the kit paints through egui (#485) – one drawing for the native deck and the browser deck (face.rs)

@@ -1,6 +1,6 @@
 //! The one reader of the sequence vectors (tests/vectors.json, tests/containers.json), for this crate's tests and the
-//! containers' (deck-show reads a show's case with it). A case names steps by id: `next` (what GO answers), `fire` (a
-//! story event), `seek` (random access), `window`; `steps`, when given, is the sequence a container made. Panics on the
+//! containers' (deck-show reads a show's case with it). A case names steps by id: `next` (what GO answers; `from: null`
+//! is a cursor on no step yet), `fire` (a story event's jump), `fired` (every step it fires), `seek` (random access), `window`; `steps`, when given, is the sequence a container made. Panics on the
 //! first answer that differs.
 use crate::{Budget, Cursor, Driver, Next, Sequence, To, Why};
 use serde_json::Value;
@@ -44,7 +44,12 @@ pub fn check(seq: &Sequence, case: &Value) {
     }
 
     for n in case["next"].as_array().into_iter().flatten() {
+        if n["from"].is_null() {
+            assert_eq!(seq.next_from(None), expected_next(seq, n), "{name}: next from no step yet");
+            continue;
+        }
         let from = at(seq, &n["from"]);
+        assert_eq!(seq.next_from(Some(from)), seq.next(from), "{name}: next_from {}", n["from"]);
         assert_eq!(seq.next(from), expected_next(seq, n), "{name}: next from {}", n["from"]);
         let mut cursor = Cursor::new(Driver::Conductor, from);
         let went = seq.go(&mut cursor);
@@ -63,6 +68,10 @@ pub fn check(seq: &Sequence, case: &Value) {
             assert_eq!(cursor.step, at(seq, &j["to"]), "{name}: {key} {j}");
             assert_eq!(cursor.at, if moved { 0.0 } else { 3.5 }, "{name}: {key} {j}");
         }
+    }
+
+    for f in case["fired"].as_array().into_iter().flatten() {
+        assert_eq!(ids(seq, &seq.fired(f["event"].as_str().expect("an event"))), strings(&f["steps"]), "{name}: fired {f}");
     }
 
     for w in case["window"].as_array().into_iter().flatten() {
