@@ -9,6 +9,7 @@ The owner, 2026-12-03: *"you handle the order and the delegation to two producti
 - One ticket per run, own worktree from local `main`, branch `<kind>/<N>-<short-title>`, own `npm install`. No merge, no push, no attribution line (RULES B2, B4). The orchestrator merges into `main`.
 - **The heavy lock:** before `npm run deck:ci`, a wasm build, PHPUnit / Docker or a headless browser, create `C:\Development\scutoons\.git\heavy-check.lock` with your branch name in it; if it exists, wait for it to go (as a background wait, not a loop of checks); delete it when your command ends. Take it atomically, never by "check, then write": in bash `( set -C; echo <branch> > .git/heavy-check.lock )` succeeds only if no lock exists; in PowerShell `New-Item -ItemType File <path> -Value <branch>` without `-Force` (2026-12-03: two workers each saw the lock free and the second overwrote the first's). Delete only a lock that names your branch. One heavy check on this PC at a time across both lines. Nothing below 8 GB free RAM.
 - Acceptance as the ticket says, plus for deck / shared / viewer / creator work: `npm run check:core-only` green, "twins introduced: none" (RULES A6, A7).
+- **Checks per ticket, deck:ci per stage** (owner 2026-12-03, "Yes, both"): a ticket runs only the checks of what it touched (cargo test and clippy -D warnings, native and wasm32, for the touched crates; `npm run check`; the creator build if creator changed; check:core-only; its browser or native check with shots). Scoped cargo runs still take the heavy lock, but they take minutes. The full `npm run deck:ci` runs **once per stage**: line 1 on main after the stage's last ticket is merged, line 2 on feature/1069-line2 before the stage goes into main. A red deck:ci is fixed before the next stage starts; each ticket's own commit shows which one broke it.
 - Report ≤ 15 lines as a comment on the ticket (branch + tip, done, checks, left out, servers stopped), then `python C:\Development\agents\costs\report_usage.py --issues N` with the funding note (workspace CLAUDE.md "Reporting usage"). An Agent-tool worker does not report usage; the orchestrator books it.
 - Writing to the owner: plain words, no middle dots as separators.
 
@@ -39,7 +40,10 @@ Codex start, one ticket per process (handoffs skill, `references/codex-runner.md
 - Codex and the orchestrator talk through `C:\Development\scutoons\.git\lines\`: `to-codex.md` (the orchestrator's messages), `from-codex.md` (Codex's reports and questions), `go-line2` (the start signal with the main SHA). Not in git.
 - Line 2 works on one branch, `feature/1069-line2` in `C:\Development\scutoons-line2`, a commit per ticket; the orchestrator merges it into main at each stage end after the review. Line 1 runs one Agent-tool worker per ticket.
 
-## Review (Devin)
+## Lane 3, paper and review (no builds)
+Work that needs no build and never takes the heavy lock, run beside the two lines: research and papers, stage reviews, briefs drafted ahead, ticket texts. One agent at a time, read only in the code (it writes only its paper or review file). Owner 2026-12-03, "Yes, both".
+
+## Review (Devin, or lane 3 when Devin is not there)
 Fresh context, read only, at the end of each stage (A, B, C, C2, D, E, F, G, H, K): the stage goal, baseline and candidate commits, the tickets and their reported checks. A full gate rerun only under the heavy lock. Findings numbered on the stage's first ticket; one focused recheck at most (multi-agent-efficiency skill).
 
 ## Owner gates
