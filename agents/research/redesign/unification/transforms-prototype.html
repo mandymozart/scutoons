@@ -1,0 +1,487 @@
+<!-- status: prototype for the owner (#1121, #1114, epic #1069), 2026-12-03. The logic of TRANSFORMS.md sections 2 to 6 as state in the page, to click through and find the loopholes. Not the product, nothing built from it. Self-contained: no library, no server, open the file. Where the paper has no answer the page shows an "open question" and decides nothing; the list is TRANSFORMS.md section 10. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Transforms prototype: slots, the Library, spore canvases</title>
+<style>
+/* the kit's night tokens (shared/tokens editor.css, palette D), copied so the file stands alone */
+:root{--ground:#000;--text:#f3f3f0;--muted:#a7af9b;--line:#3a4034;--warn:#f0a030;--danger:#c0392b;
+  --panel:color-mix(in srgb,var(--ground) 85%,transparent);--control:color-mix(in srgb,var(--text) 6%,transparent);--hover:color-mix(in srgb,var(--text) 10%,transparent);--selected:color-mix(in srgb,var(--text) 16%,transparent);
+  --sig-event:#f3f3f0;--sig-control:#46d36a;--sig-picture:#6f9bff;--sig-address:#b46bff;--sig-scene:#ff6b8a;--sig-audio:#19b8d8;
+  --small:.86rem;--label:.72rem;--r:.36rem;--pad:.57rem}
+html{font-size:14px}
+body{margin:0;background:var(--ground);color:var(--text);font:1rem/1.35 'ABC Areal','Noto Sans',system-ui,sans-serif;overflow:hidden}
+*{box-sizing:border-box}
+.label{font-size:var(--label);letter-spacing:.15em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)} .small{font-size:var(--small)} .warn{color:var(--warn)}
+svg.i{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* pill, pill tab, button, chip: the kit's shapes */
+.kp{display:inline-flex;align-items:center;gap:2px;height:2.6rem;padding:0 .29rem;border:1px solid var(--line);border-radius:1.3rem;background:var(--panel)}
+.kt{display:inline-flex;align-items:center;gap:.35rem;height:2rem;padding:0 .7rem;border-radius:1rem;color:var(--muted);white-space:nowrap;cursor:pointer;border:1px solid transparent}
+.kt:hover{border-color:var(--line)} .kt.on{color:var(--text)} .kt .x{opacity:.6;margin-left:.2rem}
+.kb{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;height:1.75rem;padding:0 .8rem;border:1px solid var(--line);border-radius:.9rem;background:none;color:var(--text);font:inherit;font-size:var(--small);white-space:nowrap;cursor:pointer}
+.kb:hover{background:var(--hover)} .kb.primary{background:var(--text);color:var(--ground);border-color:var(--text)} .kb.plain{border-color:transparent} .kb[disabled]{opacity:.4;cursor:default}
+.kib{display:inline-grid;place-items:center;width:1.5rem;height:1.5rem;border-radius:50%;border:0;background:none;color:var(--muted);cursor:pointer;padding:0} .kib:hover{color:var(--text);background:var(--hover)}
+.kc{display:inline-flex;align-items:center;gap:.3rem;height:1.25rem;padding:0 .55rem;border:1px solid var(--line);border-radius:1rem;color:var(--muted);font-size:var(--label);white-space:nowrap}
+.kc.on{border-color:var(--text);color:var(--text)} .kc.link{cursor:pointer} .kc.link:hover{color:var(--text)}
+.kc svg{width:var(--label);height:var(--label)}
+select,input{height:1.75rem;padding:0 .5rem;border:1px solid var(--line);border-radius:var(--r);background:var(--control);color:var(--text);font:inherit;font-size:var(--small)}
+select option{background:#1a1c18}
+/* an open question: the one loud thing on the page, since finding them is the point */
+.oq{display:inline-flex;align-items:center;height:1.25rem;padding:0 .55rem;border:1px dashed var(--warn);border-radius:1rem;color:var(--warn);font-size:var(--label);white-space:nowrap;cursor:help}
+.oqbox{margin:.5rem 0;padding:.45rem .6rem;border:1px dashed var(--warn);border-radius:.6rem;color:var(--warn);font-size:var(--small)}
+/* layout */
+#bar{position:absolute;left:12px;right:12px;top:8px;display:flex;gap:.5rem;align-items:center}
+#main{position:absolute;left:0;top:50px;right:27rem;bottom:0;overflow:auto;padding:14px}
+#side{position:absolute;top:58px;right:14px;bottom:14px;width:25.5rem;display:flex;flex-direction:column;gap:.6rem}
+.fp{border:1px solid var(--line);border-radius:.72rem;background:var(--panel);padding:var(--pad) .8rem .7rem}
+.fp>.hd{display:flex;align-items:center;gap:.5rem;min-height:1.9rem;margin-bottom:.3rem}
+.fp>.hd .sp{flex:1}
+.row{display:flex;gap:.6rem;align-items:center;min-height:1.6rem;font-size:var(--small)} .row>.k{width:5.2rem;flex:none;color:var(--muted)}
+.slots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.slot{border:1px dashed var(--line);border-radius:var(--r);min-height:74px;display:flex;align-items:center;justify-content:center;gap:.4rem;padding:.4rem}
+.slot.full{border-style:solid;justify-content:flex-start;gap:.6rem}
+.face{flex:none;width:96px;height:56px;border:1px solid var(--line);border-radius:.4rem}
+.face.video{background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--sig-picture) 34%,var(--ground)) 0 22px,color-mix(in srgb,var(--sig-picture) 20%,var(--ground)) 22px 24px)}
+.face.still{background:linear-gradient(160deg,color-mix(in srgb,var(--sig-picture) 38%,var(--ground)),color-mix(in srgb,var(--sig-scene) 24%,var(--ground)))}
+.face.scene{background:color-mix(in srgb,var(--sig-scene) 22%,var(--ground))}
+.face.none{border-style:dashed}
+.mark{margin:.45rem 0 0;padding:.45rem .6rem;border:1px solid var(--warn);border-radius:.6rem;color:var(--warn);font-size:var(--small)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.6rem,1fr));gap:.7rem .6rem}
+.th{font-size:var(--small);min-width:0;cursor:pointer;position:relative} .th.x{opacity:.4}
+.th .pv{position:relative;height:66px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.th:hover .pv{border-color:var(--text)}
+.th .pv .c1{position:absolute;left:.25rem;top:.25rem;display:flex;gap:.2rem} .th .pv .c2{position:absolute;right:.25rem;bottom:.25rem}
+.th .pv .kc{background:var(--ground)}
+.th .nm{padding:.2rem .1rem 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .th .mt{padding:0 .1rem;color:var(--muted);font-size:var(--label)}
+.th .del{position:absolute;right:.2rem;top:.2rem;background:var(--ground)}
+/* the canvas */
+#stage{position:relative;height:430px;border:1px solid var(--line);border-radius:.72rem;overflow:hidden;background-image:radial-gradient(color-mix(in srgb,var(--line) 70%,transparent) 1px,transparent 1px);background-size:22px 22px}
+.spore{position:absolute;width:200px;border:1px solid var(--line);border-radius:.54rem;background:var(--panel);font-size:var(--small);z-index:3}
+.spore.out{border:1.5px solid var(--text)}
+.spore .sh{display:flex;align-items:center;gap:.35rem;height:2rem;padding:0 .5rem 0 .6rem;border-bottom:1px solid var(--line);cursor:grab;white-space:nowrap;border-radius:.5rem .5rem 0 0}
+.spore .sb{padding:.3rem .6rem .45rem} .spore .sb select{width:100%;margin-top:.2rem}
+.port{position:absolute;top:11px;width:14px;height:14px;border:1.5px solid var(--muted);background:var(--ground);cursor:pointer;z-index:4} .port.i{left:-16px} .port.o{right:-16px}
+.port:hover,.port.on{border-color:var(--text);background:var(--text)}
+.zap{position:absolute;left:-11px;top:-11px;width:20px;height:20px;border-radius:50%;border:1px solid var(--line);background:var(--ground);display:grid;place-items:center;color:var(--muted);z-index:5} .zap.on{border-color:var(--sig-event);color:var(--sig-event)}
+#wires{position:absolute;inset:0;width:100%;height:100%;z-index:2}
+#wires path.w{fill:none;stroke-width:1.6;opacity:.9} #wires path.hit{fill:none;stroke:transparent;stroke-width:12;cursor:pointer;pointer-events:stroke}
+.res{display:flex;gap:.5rem;flex-wrap:wrap}
+.res .rv{width:112px;font-size:var(--label)} .res .rv .face{width:112px;height:50px;opacity:.7} .res .rv.pick .face{border:2px solid var(--text);opacity:1} .res .rv.bad .face{opacity:.35}
+/* overlay: the Library's selection, a question */
+#over{position:fixed;inset:0;background:rgb(0 0 0 / .6);display:none;z-index:50;place-items:center} #over.on{display:grid}
+#over .box{width:min(46rem,92vw);max-height:86vh;overflow:auto;border:1px solid var(--line);border-radius:.72rem;background:color-mix(in srgb,#1a1c18 92%,transparent);padding:.8rem 1rem 1rem}
+#log{flex:1;min-height:0;overflow:auto;font-size:var(--small)} #log div{padding:.15rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent)}
+#qs{max-height:55%;overflow:auto;font-size:var(--small)} #qs .q{padding:.3rem 0;border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent)} #qs .q b{font-weight:400;color:var(--warn)}
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="main"></div>
+<div id="side">
+  <div class="fp" id="qs"></div>
+  <div class="fp" style="flex:1;min-height:0;display:flex;flex-direction:column"><div class="hd"><span class="label">Log</span></div><div id="log"></div></div>
+</div>
+<div id="over"><div class="box" id="box"></div></div>
+<script>
+'use strict';
+/* ── the open questions: where TRANSFORMS.md has no answer. Shown at the point they are met; nothing is decided here. ── */
+const QS = {
+  takes: ['Automatic pick with several takes', 'The output picks "automatically" and a run yields several takes. Which one is picked: the first that passes the condition, the latest, none until a hand picks, or does it need a judge spore?'],
+  busy: ['A run asked for while one is running', 'By hand or by a start event; a MIDI note or a clock can ask many times a second. Drop the new one, queue one behind, or cancel the running one and start again?'],
+  loop: ['A wire loop', 'Canvas A\'s result starts canvas B, and B\'s result starts A. What stops it: refuse the wire that closes the loop, let each canvas run once per chain, or let it run?'],
+  delVersion: ['Deleting a version a slot holds', 'Refuse, let the slot fall to the newest that remains, or leave the slot with its canvas and no result?'],
+  delCanvas: ['Deleting a canvas a slot holds', 'Refuse while it is held, keep the picked result in the slot as a plain file (its "made by" then names a canvas that is gone), or empty the slot? Its clones\' "clone of" then points at nothing.'],
+  origMoved: ['The original changes after cloning', 'Does a clone hear that the canvas it was cloned from moved on (a mark, with take or keep, like a base), or are the two apart for good?'],
+  twoSlots: ['One canvas, two slots', 'A pick always clones, so no canvas is in two slots. Then picking a slot\'s own former canvas clones it once more, and two canvases carry the same name. Take it back instead? How are equal names told apart?'],
+  keep: ['Keep and "seen"', 'Keep moves "seen" up to the base\'s version. After that, "based on" no longer says which version the result was really made from; only the run knows. One field or two (made from, reviewed up to)?'],
+  cloneSource: ['A clone\'s source', 'The prototype points the clone\'s source spore at the new slot\'s source. Fit is checked by the output spore only: when the weave cannot take that source (a Render spore, a still as source), is the pick refused like a misfit, or cloned with a broken wire to mend?'],
+  cloneStart: ['A clone\'s start wire', 'Does a clone keep the original\'s start event (⚡)? It is part of the weave, but it lets a fresh clone run by itself on the next event.'],
+  orphan: ['A canvas left in no slot', 'A slot is emptied or takes something else. Its canvas stays in the Library, in no slot. Kept, deleted with the change, or offered for deletion?'],
+  example: ['The shipped example', 'What does it run on while it is in no slot: a sample scene of its own, or one the collaborator names? Can a collaborator edit or delete it, or only run and clone it?'],
+  wiredByHand: ['Wired, but picked by hand', 'A start event runs the canvas, the pick is by hand, so nothing is picked. The slot keeps the old result. Does it show the base\'s mark, a mark that newer results wait, or nothing?'],
+  failedTake: ['A take that failed its condition', 'Can it still be picked by hand?'],
+  resultsAsAssets: ['Results as assets', 'Are a canvas\'s versions and takes Library assets of their own that another slot can pick as files, or do they live only on their canvas?'],
+  upstream: ['A slot made from another slot', 'Row 04\'s scene is made from the video slot\'s result. When that slot is emptied or takes an uploaded file, is the result downstream stale, orphaned, or untouched? And what is the source\'s "version" then?'],
+  misfit: ['Misfits in the selection', 'The drawn selection lists only what fits (lap 2 C12c), so a misfit is never seen and never refused with a sentence. The prototype shows misfits dimmed so the refusal can be reached. Which is it?'],
+  anySpore: ['Any spore on the canvas', 'Every spore and node we have can be placed and wired here. What does a wire mean that the receiving spore has no inlet for (a module\'s sound into Render, a rig\'s pose into a prompt)? Refused at the port by the Interface, or carried and ignored?'],
+  offline: ['A far start event while the relay is down', 'A start event from a far deck fires while this deck is offline. Lost, or delivered when the relay is back (every one, or only the latest)? And does the canvas then run on a base that moved on meanwhile?'],
+  rights: ['Listening to another toon', 'Who may wire a canvas to another toon\'s events: any member, or only where that toon offers the event? Does the other toon see who listens to it?'],
+  paidNet: ['A paid spore started from the network', 'There is no budget for now. An event from a far deck, another toon or an XR reader can then start a paid gen-AI run as often as it fires. Fine without a cap, or does a start from outside need a confirmation or a limit?'],
+  ownEvents: ['A canvas\'s own events', 'Run started, succeeded, failed and a version picked are addresses others can listen to. Does a run that is refused before it starts (a broken weave, an empty source) fire "failed"? And "a version picked" and the slot\'s "changed" are two addresses for one moment: both, or one?'],
+};
+const QK = Object.keys(QS), met = [];
+const qn = (id) => QK.indexOf(id) + 1;
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+const meet = (id) => { if (!met.includes(id)) { met.push(id); log(`<span class="warn">open question ${qn(id)}: ${QS[id][0]}</span>`); } };
+const oq = (id) => { meet(id); return `<span class="oq" title="${esc(QS[id][1])}">open question ${qn(id)}</span>`; };
+const oqbox = (id) => { meet(id); return `<div class="oqbox">open question ${qn(id)}, ${QS[id][0].toLowerCase()}: ${QS[id][1]}</div>`; };
+
+const I = { upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', book: 'M5 4h13v16H5zM9 4v16', node: 'M12 3v6M12 15v6M3 12h6M15 12h6', zap: 'M13 2 4 14h7l-1 8 9-12h-7z', x: 'M6 6l12 12M18 6 6 18', play: 'M7 4l12 8-12 8z', plus: 'M12 5v14M5 12h14', film: 'M4 4h16v16H4zM9 4v16M15 4v16', trash: 'M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13' };
+const ic = (n) => `<svg class="i" viewBox="0 0 24 24"><path d="${I[n]}"/></svg>`;
+const KIND = { video: 'a video', still: 'a still', scene: 'a scene', text: 'a text', ref: 'a reference', event: 'an event', control: 'a control value', audio: 'a sound' };
+const SIG = { video: 'picture', still: 'picture', scene: 'scene', text: 'address', ref: 'address', event: 'event', control: 'control', audio: 'audio' };
+const MEDIA = ['video', 'still', 'scene'];
+/* the add menu: every kind of spore and node the Spores canvas has, by family, a few real ones each. The list is open. [type, name, what, gives] */
+const FAMILIES = [
+  ['Renderers', [['render', 'Render', 'built-in, a scene to a video'], ['frame', 'Frame', 'built-in, one frame as a still'], ['render:1', 'Ink prepass', 'a Rust module']]],
+  ['Gen-AI', [['genai:i2v', 'Image to video'], ['genai:v2v', 'Video to video'], ['genai:i2i', 'Image to image'], ['genai:v2s', 'Video to scene', 'pose and camera solve']]],
+  ['Conditions and picks', [['cond', 'Condition', 'the figure stays in frame'], ['any', 'Judge', 'picks a take', 'control']]],
+  ['Sources', [['prompt', 'Prompt'], ['any', 'Skills: how Cat Pope moves', 'the Kanon', 'text'], ['any', 'Reference: Cat Pope\'s sheet', '', 'ref'], ['any', 'Library: noir-still.png', '', 'still'], ['any', 'Library: Nave', '', 'scene']]],
+  ['Story', [['any', 'Chapter 3: started', '', 'event'], ['any', 'Choice: open the door', '', 'event'], ['any', 'ch3.dialog-start', 'a story event', 'event']]],
+  ['Listen', [['any', 'Listen: MIDI note C3', '', 'event'], ['any', 'Listen: DMX channel 12', '', 'control']]],
+  ['Show', [['any', 'Feilchen live, row 02', 'its fire', 'event'], ['any', 'Vote: the result', '', 'event']]],
+  ['XR', [['any', 'XR rule: the door is found', '', 'event']]],
+  ['Modules and sound', [['any', 'module:osc', '', 'audio'], ['any', 'cathedral_voice', 'an instrument', 'audio'], ['any', 'Follower', 'a sound\'s level', 'control'], ['any', 'Clock: bar', '', 'event']]],
+  ['Rig', [['any', 'Cat Pope\'s rig: pose', '', 'control'], ['any', 'Camera wide: move', '', 'control']]]];
+const SCOPES = [['here', 'Here'], ['chapter', 'This chapter'], ['toon', 'This toon'], ['universe', 'Universe'], ['net', 'Decks on the network']];
+const RENDERERS = ['Render, built-in', 'Ink prepass, a Rust module', 'Real-time generator, a Rust module'];
+const MODELS = { i2v: ['Image to video', 'still', 'video'], v2v: ['Video to video', 'video', 'video'], i2i: ['Image to image', 'still', 'still'], v2s: ['Video to scene', 'video', 'scene'] };
+const W = 200;
+
+/* ── the state ── */
+let S, uid = 0; const timers = {};
+const id = (p) => `${p}${++uid}`;
+function init() {
+  uid = 0; met.length = 0; Object.values(timers).forEach(clearTimeout);
+  S = { bases: { blocking: { name: 'the blocking', kind: 'scene', v: 4 } },
+    slots: [
+      { id: 'video25', name: 'Story 25, Video', what: 'a shot\'s video', kind: 'video', from: { base: 'blocking' }, holds: null, v: 0 },
+      { id: 'still25', name: 'Story 25, Still', what: 'a still', kind: 'still', from: { base: 'blocking' }, holds: null, v: 0 },
+      { id: 'video253', name: 'Shot 25-3, Video', what: 'a video made from the still', kind: 'video', from: { slot: 'still25' }, holds: null, v: 0 },
+      { id: 'row04', name: 'Feilchen live, row 04', what: 'a show row\'s scene, made from the video', kind: 'scene', from: { slot: 'video25' }, holds: null, v: 0 }],
+    assets: [{ id: 'a1', name: 's1-trailer-loop.mp4', kind: 'video' }, { id: 'a2', name: 'story-24-video-1.mp4', kind: 'video' }, { id: 'a3', name: 'noir-still.png', kind: 'still' }, { id: 'a4', name: 'Nave', kind: 'scene' }],
+    canvases: {}, order: [], log: [], offline: false, pending: {}, ui: { view: 'story', tabs: [], picker: null, ask: null, wireFrom: null } };
+  const ex = newCanvas('Scene to video', 'video', { base: 'blocking' });
+  ex.example = true;
+  const r = addSpore(ex, 'render', 300, 60, true);
+  ex.wires.push([ex.spores[0].id, r.id], [r.id, ex.spores[1].id]);
+  log('The Library ships one example canvas: Scene to video (the built-in Render).');
+}
+function newCanvas(name, kind, from) {
+  const c = { id: id('c'), name, kind, from, v: 1, spores: [], wires: [], start: null, auto: true, results: [], picked: null, runs: 0, running: false, queued: false, cloneOf: null };
+  c.spores.push({ id: id('s'), type: 'source', x: 40, y: 60 }, { id: id('s'), type: 'output', x: 760, y: 60 });
+  S.canvases[c.id] = c; S.order.push(c.id); return c;
+}
+const log = (t) => { if (S) S.log.unshift(t); };
+const C = (cid) => S.canvases[cid];
+const slotOf = (c) => S.slots.find(s => s.holds && s.holds.canvas === c.id);
+const slotById = (sid) => S.slots.find(s => s.id === sid);
+/* a source: a base (the blocking) or another slot's result */
+function src(from) {
+  if (from.base) { const b = S.bases[from.base]; return { name: b.name, kind: b.kind, v: b.v, addr: 'base:' + from.base }; }
+  const s = slotById(from.slot), k = held(s);
+  return { name: `${s.name}`, kind: k ? s.kind : null, v: s.v, addr: 'slot:' + s.id, empty: !k };
+}
+/* what a slot shows: a file, or its canvas's picked result */
+function held(s) {
+  if (!s.holds) return null;
+  if (s.holds.asset) return { file: S.assets.find(a => a.id === s.holds.asset) };
+  const c = C(s.holds.canvas), r = c && c.results.find(x => x.id === c.picked);
+  return r ? { canvas: c, r } : null;
+}
+/* every address that sends events, by the scope it comes from; a far end is anything not from here */
+function addresses() {
+  const L = [], add = (a, name, path, scope, o = {}) => L.push({ a, name, path, scope, ...o });
+  add('base:blocking', 'the blocking: changed', 'story scene 25', 'here');
+  S.slots.forEach(s => add('slot:' + s.id, `${s.name}: changed`, 'story scene 25', 'here'));
+  S.order.map(C).forEach(c => [['started', 'run started'], ['succeeded', 'run succeeded'], ['failed', 'run failed'], ['picked', 'a version picked']].forEach(([e, n]) => add(`canvas:${c.id}:${e}`, `${c.name}: ${n}`, 'a canvas\'s own event', 'here', { own: c.id })));
+  add('ext:ch3pub', 'Chapter 3: published', 'Cat Pope, season 1', 'chapter');
+  add('ext:s24', 'Story 24, Video: changed', 'chapter 3, another story scene', 'chapter');
+  add('show:row04', 'Feilchen live, row 04: GO', 'the show, on this deck', 'toon');
+  add('ext:ch5', 'ch5.dialog-start', 'Cat Pope, chapter 5, a story event', 'toon');
+  add('ext:night', 'Night run, 02:00', 'a driver', 'toon');
+  add('ext:toptoy', 'Top Toy, chapter 1: published', 'another toon', 'universe', { other: true });
+  add('ext:xr', 'XR target found: the cathedral door', 'Cat Pope, XR, a reader\'s phone', 'universe');
+  add('ext:gen', 'Katzenpapst, rigged GLB: run succeeded', 'a generator\'s run elsewhere', 'universe');
+  add('net:row02', 'Feilchen live, row 02: GO', 'deck:left, over the relay', 'net');
+  add('net:midi', 'MIDI note C3', 'deck:stage, its listen spore, over the relay', 'net');
+  add('net:dmx', 'DMX channel 12', 'deck:stage, its listen spore, over the relay', 'net');
+  add('net:audio', 'Master bus', 'deck:left, a sound', 'net', { off: 'A sound never crosses the relay. Send the event that starts it, or its level as a control.' });
+  return L;
+}
+const addrOf = (a) => addresses().find(x => x.a === a) || { a, name: a, scope: 'here' };
+const addrName = (a) => addrOf(a).name;
+const outside = (a) => ['universe', 'net'].includes(addrOf(a).scope);
+const paid = (c) => c.spores.some(s => s.type === 'genai');
+
+/* ── the weave: what each spore gets and gives ── */
+function addSpore(c, type, x, y, quiet, extra) {
+  const n = c.spores.length - 2, sp = { id: id('s'), type, x: x ?? 60 + (n % 4) * 235, y: y ?? 230 + (Math.floor(n / 4) % 2) * 110 };
+  const [t, sub] = type.split(':'); sp.type = t;
+  if (t === 'render') sp.renderer = +(sub || 0); if (t === 'genai') sp.model = sub || 'i2v'; if (t === 'prompt') sp.text = 'snow, cold breath, noir light';
+  if (t === 'any') Object.assign(sp, extra);
+  c.spores.push(sp); if (!quiet) touch(c); return sp;
+}
+/* an edit after a run makes a new version of the weave */
+function touch(c) { if (c.results.some(r => r.cv === c.v)) { c.v++; log(`${c.name}: the weave changed after a run, it is v${c.v} now.`); } }
+function evalCanvas(c) {
+  const out = {}, seen = new Set();
+  const ev = (sp) => {
+    if (out[sp.id]) return out[sp.id];
+    if (seen.has(sp.id)) return { err: 'A wire leads back into its own chain.' };
+    seen.add(sp.id);
+    const ins = c.wires.filter(w => w[1] === sp.id).map(w => ev(c.spores.find(s => s.id === w[0])));
+    const media = ins.filter(i => i.err || MEDIA.includes(i.kind)), m = media[0], bad = media.find(i => i.err);
+    const odd = ins.some(i => !i.err && !MEDIA.includes(i.kind) && i.kind !== 'event' && !(sp.type === 'genai' && (i.kind === 'text' || i.kind === 'ref'))) || (sp.type === 'any' && ins.length > 0 && sp.gives !== 'control');
+    let r;
+    if (sp.type === 'source') { const s = src(c.from); r = s.kind ? { kind: s.kind } : { err: `The source is empty: ${s.name} holds nothing.` }; }
+    else if (sp.type === 'prompt') r = { kind: 'text' };
+    else if (sp.type === 'any') r = { kind: sp.gives };
+    else if (!m) r = { err: 'Nothing is wired in.' };
+    else if (bad) r = { err: bad.err, far: true };
+    else if (sp.type === 'render') r = m.kind === 'scene' ? { kind: 'video' } : { err: `Render takes a scene, this is ${KIND[m.kind]}.` };
+    else if (sp.type === 'frame') r = m.kind === 'scene' || m.kind === 'video' ? { kind: 'still' } : { err: `Frame takes a scene or a video, this is ${KIND[m.kind]}.` };
+    else if (sp.type === 'genai') { const [n, i, o] = MODELS[sp.model]; r = m.kind === i ? { kind: o, multi: true } : { err: `${n} takes ${KIND[i]}, this is ${KIND[m.kind]}.` }; }
+    else if (sp.type === 'cond') r = { kind: m.kind, cond: true };
+    else if (sp.type === 'output') r = m.kind === c.kind ? { kind: m.kind } : { err: `The output spore takes ${KIND[c.kind]}, this is ${KIND[m.kind]}.` };
+    if (m && !r.err) { r.multi = r.multi || m.multi; r.cond = r.cond || m.cond; r.by = sp.type === 'render' ? RENDERERS[sp.renderer].split(',')[0] : sp.type === 'frame' ? 'Frame' : sp.type === 'genai' ? MODELS[sp.model][0] : m.by; }
+    r.odd = odd; return out[sp.id] = r;
+  };
+  c.spores.forEach(ev); return out;
+}
+
+/* ── running ── */
+function run(cid, why, chain = []) {
+  const c = C(cid); if (!c) return;
+  if (c.running) { meet('busy');
+    return ask('busy', `${c.name} is running, and another run is asked for (${why}).`, [
+      ['Drop the new one', () => log(`${c.name}: the new run was dropped.`)],
+      ['Queue one behind', () => { c.queued = true; log(`${c.name}: one run queued.`); }],
+      ['Cancel and start again', () => { clearTimeout(timers[cid]); c.running = false; log(`${c.name}: the running one was cancelled.`); run(cid, why, chain); }]]); }
+  const e = evalCanvas(c)[c.spores[1].id];
+  if (e.err) { log(`${c.name} did not run (${why}): ${e.err}`); if (listeners(`canvas:${cid}:failed`).length) meet('ownEvents'); fire(`canvas:${cid}:failed`, chain.concat(cid)); return render(); }
+  c.running = true; const seen = src(c.from).v;
+  log(`${c.name}: run ${c.runs + 1} started (${why}).`);
+  fire(`canvas:${cid}:started`, chain.concat(cid));
+  timers[cid] = setTimeout(() => finish(c, e, seen, chain), 1300);
+  render();
+}
+function finish(c, e, seen, chain) {
+  c.running = false; const run = ++c.runs, n = e.multi ? 3 : 1, made = [];
+  for (let t = 1; t <= n; t++) { const r = { id: id('r'), run, take: e.multi ? t : null, seen, cv: c.v, ok: !(e.cond && t === 3), kind: c.kind, by: e.by }; c.results.push(r); made.push(r); }
+  log(`${c.name}: run ${run} done, ${e.multi ? '3 takes' : 'version v' + run}.`);
+  fire(`canvas:${c.id}:succeeded`, chain.concat(c.id));
+  const after = () => { if (c.queued) { c.queued = false; run_(c.id, 'the queued run', chain); } render(); };
+  if (!c.auto) { log(`${c.name}: the pick is by hand, nothing picked.`); return after(); }
+  if (!e.multi) { pick(c, made[0].id, chain, 'automatically'); return after(); }
+  meet('takes');
+  ask('takes', `${c.name} picks automatically, and run ${run} gave three takes${e.cond ? ' (take 3 failed its condition)' : ''}.`, [
+    ['The first that passed', () => { pick(c, made.find(r => r.ok).id, chain, 'automatically, the first that passed'); after(); }],
+    ['The latest take', () => { pick(c, made[2].id, chain, 'automatically, the latest'); after(); }],
+    ['None until a hand picks', () => { log(`${c.name}: nothing picked.`); after(); }]]);
+}
+const run_ = (...a) => run(...a);
+function pick(c, rid, chain = [], how = 'by hand') {
+  c.picked = rid; const r = c.results.find(x => x.id === rid), s = slotOf(c);
+  log(`${c.name}: ${rname(r)} picked ${how}.`);
+  fire(`canvas:${c.id}:picked`, chain.concat(c.id));
+  if (s) { s.kept = null; changed(s, chain.concat(c.id)); }
+}
+/* a slot's content changed: its address fires, and whatever is wired to it starts */
+function changed(s, chain = []) { s.v++; fire('slot:' + s.id, chain); }
+const listeners = (addr) => S.order.map(C).filter(c => c.start === addr);
+function fire(addr, chain = []) {
+  const A = addrOf(addr);
+  if (A.scope === 'net' && S.offline && listeners(addr).length && !chain.includes('late')) { meet('offline');
+    return ask('offline', `${A.name} fired on ${A.path.split(',')[0]} while the relay is down. ${listeners(addr).map(c => c.name).join(', ')} listen${listeners(addr).length === 1 ? 's' : ''} to it.`, [
+      ['Lost', () => log(`${A.name}: lost, the relay is down.`)],
+      ['Delivered when the relay is back, the latest only', () => { S.pending[addr] = 1; log(`${A.name}: held until the relay is back.`); }],
+      ['Delivered when the relay is back, every one', () => { S.pending[addr] = (S.pending[addr] || 0) + 1; log(`${A.name}: held until the relay is back (${S.pending[addr]} waiting).`); }]]); }
+  chain = chain.filter(x => x !== 'late');
+  for (const cid of S.order) { const c = C(cid); if (c.start !== addr) continue;
+    if (outside(addr) && paid(c)) { meet('paidNet'); log(`<span class="warn">${c.name} holds a gen-AI spore and was started from outside (${A.name}). No budget stands in the way.</span>`); }
+    if (chain.includes(cid)) { meet('loop'); S.ui.note = `A wire loop: ${chain.map(x => C(x).name).concat(c.name).join(' > ')}. The prototype stops here, after one round.`; log(`<span class="warn">${S.ui.note}</span>`); continue; }
+    run(cid, addrName(addr), chain); }
+}
+const rname = (r) => r.take ? `run ${r.run}, take ${r.take}` : `v${r.run}`;
+
+/* ── slots, the Library's selection ── */
+function setHolds(s, holds) {
+  const old = s.holds && s.holds.canvas && C(s.holds.canvas);
+  s.holds = holds; s.kept = null;
+  if (old) { meet('orphan'); log(`${old.name} stays in the Library, in no slot.`); }
+  changed(s);
+}
+function upload(s) { const a = { id: id('a'), name: `${s.id}-upload-${S.assets.length - 3}.${{ video: 'mp4', still: 'png', scene: 'scene' }[s.kind]}`, kind: s.kind, up: true }; S.assets.push(a); log(`${s.name}: a file was uploaded and put in.`); setHolds(s, { asset: a.id }); }
+function weave(s) {
+  const c = newCanvas(s.name, s.kind, s.from), so = src(s.from);
+  if (so.kind === 'scene' && s.kind === 'video') { const r = addSpore(c, 'render', 300, 60, true); c.wires.push([c.spores[0].id, r.id], [r.id, c.spores[1].id]); }
+  else if (so.kind === 'scene' && s.kind === 'still') { const r = addSpore(c, 'frame', 300, 60, true); c.wires.push([c.spores[0].id, r.id], [r.id, c.spores[1].id]); }
+  log(`Weave: a new canvas "${c.name}" for the slot, the source woven in, the output spore locked to ${KIND[s.kind]}${c.spores.length > 2 ? ', the built-in spore between them' : ''}.`);
+  setHolds(s, { canvas: c.id }); open(c.id);
+}
+function cloneFor(s, o) {
+  if (o.kind !== s.kind) { log(`Refused: the output spore of "${o.name}" is ${KIND[o.kind]}, this slot takes ${KIND[s.kind]}.`); S.ui.refused = `The output spore of "${o.name}" is ${KIND[o.kind]}. This slot takes ${KIND[s.kind]}.`; return false; }
+  const c = newCanvas(s.name, s.kind, s.from); c.spores = []; const map = {};
+  o.spores.forEach(sp => { const n = { ...sp, id: id('s') }; map[sp.id] = n.id; c.spores.push(n); });
+  c.wires = o.wires.map(w => [map[w[0]], map[w[1]]]); c.start = o.start; c.auto = o.auto; c.cloneOf = { id: o.id, name: o.name, v: o.v };
+  log(`"${o.name}" was picked: the slot gets a clone named "${c.name}", without runs, takes or versions.`);
+  setHolds(s, { canvas: c.id }); open(c.id); return true;
+}
+function open(cid) { if (!S.ui.tabs.includes(cid)) S.ui.tabs.push(cid); S.ui.view = cid; S.ui.wireFrom = null; }
+function stale(s) { const h = held(s); if (!h || !h.canvas) return null; const so = src(h.canvas.from), seen = s.kept ?? h.r.seen; return so.v > seen ? { so, seen, from: h.r.seen } : null; }
+function delResult(c, rid) {
+  const go = () => { c.results = c.results.filter(r => r.id !== rid); };
+  if (c.picked !== rid) { go(); return log(`${c.name}: a result was deleted.`); }
+  const s = slotOf(c); meet('delVersion');
+  ask('delVersion', `${rname(c.results.find(r => r.id === rid))} is the picked one${s ? `, and ${s.name} holds it` : ''}.`, [
+    ['Refuse', () => log('The delete was refused.')],
+    ['Fall to the newest that remains', () => { go(); const l = c.results[c.results.length - 1]; c.picked = null; if (l) pick(c, l.id, [], 'because the picked one was deleted'); else if (s) changed(s); }],
+    ['Leave the slot without a result', () => { go(); c.picked = null; if (s) changed(s); log(`${c.name}: no result picked.`); }]]);
+}
+function delCanvas(c) {
+  const s = slotOf(c), go = () => { clearTimeout(timers[c.id]); delete S.canvases[c.id]; S.order = S.order.filter(x => x !== c.id); S.ui.tabs = S.ui.tabs.filter(x => x !== c.id); if (S.ui.view === c.id) S.ui.view = 'story'; S.order.forEach(x => { const k = C(x); if (k.cloneOf && k.cloneOf.id === c.id) k.cloneOf.gone = true; }); log(`The canvas "${c.name}" was deleted.`); };
+  if (!s) return go();
+  meet('delCanvas'); const h = held(s);
+  ask('delCanvas', `${s.name} holds "${c.name}"${h ? ` and shows its ${rname(h.r)}` : ''}.`, [
+    ['Refuse while it is held', () => log('The delete was refused.')],
+    ['Keep the result as a plain file', () => { if (h) { const a = { id: id('a'), name: `${c.name} ${rname(h.r)}`, kind: s.kind, gone: c.name }; S.assets.push(a); s.holds = { asset: a.id }; } else s.holds = null; go(); changed(s); }],
+    ['Empty the slot', () => { s.holds = null; go(); changed(s); }]]);
+}
+function ask(qid, text, opts) { S.ui.ask = { qid, text, opts }; render(); }
+
+/* ── drawing ── */
+const face = (k) => `<span class="face ${k || 'none'}"></span>`;
+const btn = (label, act, arg = '', o = {}) => `<button class="kb ${o.cls || ''}" data-act="${act}" data-arg="${arg}" ${o.off ? 'disabled' : ''}>${o.icon ? ic(o.icon) : ''}${label}</button>`;
+const row = (k, v) => `<div class="row"><span class="k">${k}</span><span>${v}</span></div>`;
+function drawSlot(s) {
+  const h = held(s), c = s.holds && s.holds.canvas && C(s.holds.canvas), so = src(s.from), st = stale(s);
+  let inner, info = '';
+  if (!s.holds) inner = `<div class="slot">${btn('Upload', 'upload', s.id, { icon: 'upload' })}${btn('Library', 'library', s.id, { icon: 'book' })}</div>`;
+  else if (h && h.file) { inner = `<div class="slot full">${face(s.kind)}<span style="flex:1;min-width:0">${h.file.name}<div class="muted small">${h.file.gone ? `kept from "${h.file.gone}", a canvas that is gone` : h.file.up ? 'uploaded' : 'a file from the Library'}</div></span></div>`; }
+  else { const waiting = c.results.filter(r => h && r.run > h.r.run).length;
+    inner = `<div class="slot full">${face(h ? s.kind : '')}<span style="flex:1;min-width:0"><span class="kc link" data-act="open" data-arg="${c.id}">${ic('node')}${c.name}</span> ${c.cloneOf ? '<span class="kc on">clone</span>' : ''}<div class="muted small" style="margin-top:.25rem">${c.running ? 'running…' : h ? `${rname(h.r)} picked` : 'no result yet'}</div></span></div>`;
+    if (h) info = row('Based on', `${so.name}, seen v${s.kept ?? h.r.seen}${s.kept != null ? ` <span class="muted">(made from v${h.r.seen})</span> ${oq('keep')}` : ''}`) + row('Made by', `${c.name} v${h.r.cv}, run ${h.r.run}${h.r.take ? `, take ${h.r.take}` : ''}, ${h.r.by}`);
+    if (st) info += `<div class="mark">${so.empty ? `${so.name} is empty now` : `${so.name} is at v${so.v}`}, this was made from v${st.from}${s.kept != null ? `, kept at v${st.seen}` : ''}${c.start === so.addr ? '' : ', and the canvas is not wired to it'}<div style="display:flex;gap:.4rem;margin-top:.4rem;flex-wrap:wrap">${btn('Run again', 'run', c.id)}${btn('Keep', 'keep', s.id)}${waiting && !c.auto ? `<span class="small">${waiting} newer on the canvas, not picked</span> ${oq('wiredByHand')}` : ''}${s.from.slot ? oq('upstream') : ''}</div></div>`; }
+  return `<div class="fp"><div class="hd"><span>${s.name}</span><span class="muted small">${s.what}</span><span class="sp"></span>${s.holds ? `${btn('Library', 'library', s.id, { icon: 'book', cls: 'plain' })}<button class="kib" title="Empty the slot" data-act="empty" data-arg="${s.id}">${ic('x')}</button>` : ''}</div>
+    ${inner}${row('Takes', KIND[s.kind])}${row('From', `${so.name}${so.empty ? ' <span class="muted">(empty)</span>' : `, v${so.v}`}`)}${info}</div>`;
+}
+const canvasPic = (c) => { const n = Math.min(c.spores.length, 5); return `<svg viewBox="0 0 150 66" style="position:absolute;inset:0;width:100%;height:100%" fill="none" stroke-width="1.3">${[...Array(n)].map((_, i) => `<rect x="${10 + i * (130 / n)}" y="26" width="${130 / n - 8}" height="14" rx="3" stroke="${i === n - 1 ? 'var(--text)' : `var(--sig-${SIG[c.kind]})`}"/>`).join('')}</svg>`; };
+function tile(o, s) {
+  if (o.spores) { const fit = !s || o.kind === s.kind, sl = slotOf(o);
+    return `<div class="th ${fit ? '' : 'x'}" data-act="${s ? 'pickCanvas' : 'open'}" data-arg="${o.id}" title="${fit ? '' : `Its output spore is ${KIND[o.kind]}, this slot takes ${KIND[s.kind]}.`}"><div class="pv">${canvasPic(o)}<span class="c1">${o.example ? '<span class="kc on">example</span>' : ''}${o.cloneOf ? '<span class="kc on">clone</span>' : ''}</span><span class="c2"><span class="kc">${o.kind}</span></span>${s || o.example ? '' : `<button class="kib del" title="Delete the canvas" data-act="delCanvas" data-arg="${o.id}">${ic('trash')}</button>`}</div><div class="nm">${o.name}</div><div class="mt">Spore canvas v${o.v}, ${sl ? 'in 1 slot' : 'in no slot'}, ${o.runs} run${o.runs === 1 ? '' : 's'}</div></div>`; }
+  return `<div class="th" ${s ? `data-act="pickAsset" data-arg="${o.id}"` : ''}><div class="pv"><span class="face ${o.kind}" style="position:absolute;inset:0;width:auto;height:auto;border:0"></span></div><div class="nm">${o.name}</div><div class="mt">${o.kind[0].toUpperCase() + o.kind.slice(1)}${o.up ? ', uploaded' : ''}</div></div>`;
+}
+function drawStory() {
+  return `<div class="fp" style="margin-bottom:.7rem"><div class="hd"><span class="label">Story scene 25, Winterliches Bergdorf</span><span class="sp"></span>
+      <span class="small">the blocking, the canon, v${S.bases.blocking.v}</span>${btn('Change the blocking', 'bump', '')}${btn('Row 04: GO', 'go', '', { icon: 'play' })}</div>
+</div>
+    <div class="slots">${S.slots.map(drawSlot).join('')}</div>
+    <div class="fp" style="margin-top:.7rem"><div class="hd"><span class="label">Library</span><span class="muted small">every spore canvas is here, among the assets</span></div>
+      <div class="tiles">${[...S.order.map(C), ...S.assets].sort((a, b) => a.name.localeCompare(b.name)).map(o => tile(o)).join('')}</div></div>
+    ${drawUniverse()}`;
+}
+function drawSpore(c, sp, ev) {
+  const e = ev[sp.id], so = src(c.from), fixed = sp.type === 'source' || sp.type === 'output';
+  const name = { source: 'Source', output: `Output: ${c.kind}`, render: 'Render', frame: 'Frame', genai: 'Gen-AI', cond: 'Condition', prompt: 'Prompt', any: sp.name }[sp.type];
+  let body = { source: `${so.name}${so.empty ? ', empty' : `, v${so.v}`}`, output: `locked by the slot to ${KIND[c.kind]}`, frame: 'one frame through a camera', cond: 'the figure stays in frame', prompt: `<input style="width:100%" data-chg="text" data-arg="${sp.id}" value="${esc(sp.text || '')}">` }[sp.type] || '';
+  if (sp.type === 'render') body = `<select data-chg="renderer" data-arg="${sp.id}">${RENDERERS.map((r, i) => `<option value="${i}" ${i === sp.renderer ? 'selected' : ''}>${r}</option>`).join('')}</select>`;
+  if (sp.type === 'genai') body = `<select data-chg="model" data-arg="${sp.id}">${Object.entries(MODELS).map(([k, m]) => `<option value="${k}" ${k === sp.model ? 'selected' : ''}>${m[0]}</option>`).join('')}</select><div class="muted" style="font-size:var(--label);margin-top:.2rem">3 takes a run</div>`;
+  if (sp.type === 'any') body = `<span class="muted">${sp.family}${sp.what ? ', ' + sp.what : ''}</span>${sp.gives === 'event' ? `<div style="margin-top:.3rem">${btn('Fire', 'fireSpore', sp.id, { icon: 'zap' })}</div>` : ''}`;
+  if (sp.type === 'output') body += `<select data-chg="auto"><option value="1" ${c.auto ? 'selected' : ''}>pick: automatically</option><option value="0" ${c.auto ? '' : 'selected'}>pick: by hand</option></select>`;
+  return `<div class="spore ${sp.type === 'output' ? 'out' : ''}" data-sp="${sp.id}" style="left:${sp.x}px;top:${sp.y}px;border-color:${sp.type === 'output' ? '' : `color-mix(in srgb,var(--sig-${SIG[e.kind] || 'event'}) 55%,transparent)`}">
+    ${sp.type === 'source' || sp.type === 'prompt' ? '' : `<span class="port i" data-act="wireTo" data-arg="${sp.id}" title="Wire in"></span>`}${sp.type === 'output' ? '' : `<span class="port o ${S.ui.wireFrom === sp.id ? 'on' : ''}" data-act="wireFrom" data-arg="${sp.id}" title="Wire out: press here, then an inlet"></span>`}
+    <div class="sh" data-drag="${sp.id}"><span style="flex:1;overflow:hidden;text-overflow:ellipsis">${name}</span>${sp.type === 'render' && sp.renderer === 0 || sp.type === 'frame' ? '<span class="kc">built-in</span>' : sp.type === 'render' ? '<span class="kc">Rust</span>' : sp.type === 'genai' ? '<span class="kc">gen-AI</span>' : ''}${fixed ? '' : `<button class="kib" data-act="delSpore" data-arg="${sp.id}" title="Remove">${ic('x')}</button>`}</div>
+    <div class="sb">${body}<div class="${e.err ? 'warn' : 'muted'}" style="font-size:var(--label);margin-top:.25rem">${e.err ? (e.far ? 'waits for what is wired in' : e.err) : `gives ${KIND[e.kind]}`}</div>${e.odd ? `<div style="margin-top:.25rem">${oq('anySpore')}</div>` : ''}</div></div>`;
+}
+function drawWires(c) {
+  const pos = Object.fromEntries(c.spores.map(s => [s.id, s]));
+  return c.wires.map((w, i) => { const a = pos[w[0]], b = pos[w[1]]; if (!a || !b) return ''; const x1 = a.x + W + 9, y1 = a.y + 18, x2 = b.x - 9, y2 = b.y + 18, d = `M${x1} ${y1} C ${x1 + 60} ${y1}, ${x2 - 60} ${y2}, ${x2} ${y2}`, k = a.type === 'prompt' ? 'address' : a.type === 'any' ? SIG[a.gives] : 'picture';
+    return `<path class="w" d="${d}" stroke="var(--sig-${k})"/><path class="hit" d="${d}" data-act="unwire" data-arg="${i}"><title>Remove this wire</title></path>`; }).join('');
+}
+function drawCanvas(c) {
+  const ev = evalCanvas(c), s = slotOf(c), o = c.cloneOf && C(c.cloneOf.id);
+  const res = c.results.map(r => `<div class="rv ${r.id === c.picked ? 'pick' : ''} ${r.ok ? '' : 'bad'}"><span class="face ${r.kind}" style="display:block"></span><div>${rname(r)}${r.id === c.picked ? ' <span class="muted">picked</span>' : ''}</div><div class="muted">${r.by}, canvas v${r.cv}, from v${r.seen}${r.ok ? '' : ', failed its condition'}</div><div style="display:flex;gap:.2rem;margin-top:.2rem;align-items:center">${r.id === c.picked ? '' : `<button class="kb" style="height:1.4rem;padding:0 .5rem;font-size:var(--label)" data-act="pick" data-arg="${r.id}">Pick</button>`}<button class="kib" title="Delete" data-act="delResult" data-arg="${r.id}">${ic('trash')}</button>${r.ok ? '' : oq('failedTake')}</div></div>`).join('');
+  return `<div class="fp" style="margin-bottom:.7rem"><div class="hd" style="flex-wrap:wrap">${ic('node')}<span>${c.name}</span>${c.example ? '<span class="kc on">example</span>' : ''}${c.cloneOf ? `<span class="kc on">clone</span><span class="muted small">of ${c.cloneOf.gone ? `"${c.cloneOf.name}", which is gone` : `"${c.cloneOf.name}" v${c.cloneOf.v}`}</span>` : ''}<span class="muted small">v${c.v}, ${s ? `the canvas of ${s.name}` : 'in no slot'}</span><span class="sp"></span>
+      <button class="kb" data-act="zap" title="What starts a run: any address">${ic('zap')}${c.start ? 'starts on ' + addrName(c.start) : 'starts by hand'}</button>
+      ${btn(c.running ? 'Running…' : 'Run', 'run', c.id, { icon: 'play', cls: 'primary' })}</div>
+      <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">${btn('Add a spore', 'addMenu', '', { icon: 'plus' })}<span class="muted small">this is the one Spores canvas: every spore and node we have can be placed. Wire: press a spore's right port, then another's left port; press a wire to remove it</span></div>
+      ${c.start && addrOf(c.start).other ? `<div style="margin-top:.5rem">${oq('rights')}</div>` : ''}${c.start && outside(c.start) && paid(c) ? `<div style="margin-top:.5rem">${oq('paidNet')}</div>` : ''}
+      ${c.example ? oqbox('example') : ''}
+      ${c.cloneOf && !c.results.length ? `<div style="display:flex;gap:.4rem;margin-top:.5rem;flex-wrap:wrap;align-items:center"><span class="small muted">a fresh clone: the weave came along, the runs did not</span>${oq('cloneSource')}${c.start ? oq('cloneStart') : ''}${S.order.filter(x => C(x).name === c.name).length > 1 ? oq('twoSlots') : ''}</div>` : ''}
+      ${o && o.v > c.cloneOf.v ? `<div class="oqbox">"${o.name}" is at v${o.v} now; this clone was made from v${c.cloneOf.v}. ${oq('origMoved')}</div>` : ''}${c.cloneOf && c.cloneOf.gone ? `<div style="margin-top:.5rem">${oq('delCanvas')}</div>` : ''}</div>
+    <div id="stage"><svg id="wires">${drawWires(c)}</svg>${c.spores.map(sp => drawSpore(c, sp, ev)).join('')}
+      <span class="zap ${c.start ? 'on' : ''}" data-act="zap" style="cursor:pointer;left:${c.spores[1].x - 26}px;top:${c.spores[1].y - 37}px" title="${c.start ? 'starts on ' + addrName(c.start) : 'starts by hand'}">${ic('zap')}</span>
+      ${c.start ? `<span class="kc on" style="position:absolute;z-index:5;left:${c.spores[1].x}px;top:${c.spores[1].y - 34}px;background:var(--ground);${addrOf(c.start).scope === 'here' ? '' : 'border-style:dashed;'}" title="${addrOf(c.start).scope === 'here' ? '' : 'a far end: ' + esc(addrOf(c.start).path)}">${addrName(c.start)}</span>` : ''}</div>
+    <div class="fp" style="margin-top:.7rem"><div class="hd"><span class="label">${c.results.some(r => r.take) ? 'Runs, versions and takes' : 'Versions'}</span><span class="muted small">they stay on the canvas until deleted</span></div><div class="res">${res}</div></div>`;
+}
+function drawPicker(s) {
+  const fits = S.assets.filter(a => a.kind === s.kind), all = [...S.order.map(C), ...fits].sort((a, b) => a.name.localeCompare(b.name));
+  return `<div style="display:flex;align-items:center;gap:.45rem;margin-bottom:.6rem"><span class="label">Library</span><span>Pick for</span><span class="kc on">${s.name}</span><span class="muted small">takes ${KIND[s.kind]}</span><span style="flex:1"></span>${btn('Cancel', 'cancel', '', { cls: 'plain' })}</div>
+    <div style="display:flex;gap:.4rem;align-items:center;margin-bottom:.7rem"><input style="flex:1" placeholder="Find" disabled>${btn('Upload', 'upload', s.id, { icon: 'upload' })}${btn('Weave', 'weave', s.id, { icon: 'node' })}</div>
+    ${S.ui.refused ? `<div class="mark" style="margin:0 0 .7rem">${S.ui.refused}</div>` : ''}
+    <div class="tiles">${all.map(o => tile(o, s)).join('')}</div>
+    <div style="display:flex;gap:.4rem;margin-top:.8rem;flex-wrap:wrap">${oq('misfit')}${S.order.some(x => C(x).results.length) ? oq('resultsAsAssets') : ''}${S.order.some(x => C(x).name === s.name) ? oq('twoSlots') : ''}</div>`;
+}
+function drawZap(c) {
+  const sc = S.ui.zap, L = addresses().filter(x => x.scope === sc);
+  return `<div style="display:flex;align-items:center;gap:.45rem;margin-bottom:.6rem">${ic('zap')}<span>What starts</span><span class="kc on">${c.name}</span><span style="flex:1"></span>${btn('Cancel', 'cancel', '', { cls: 'plain' })}</div>
+    <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.6rem">${SCOPES.map(([k, n]) => `<span class="kc link ${k === sc ? 'on' : ''}" data-act="zscope" data-arg="${k}">${n}</span>`).join('')}</div>
+    <div class="row" style="cursor:pointer;padding:0 .4rem;border-radius:var(--r);${c.start ? '' : 'background:var(--selected);'}" data-act="setStart" data-arg=""><span style="flex:1">manual</span><span class="muted">clears the inlet</span></div>
+    ${L.map(x => { const who = listeners(x.a).filter(k => k !== c).map(k => k.name); return `<div class="row" style="padding:0 .4rem;border-radius:var(--r);${x.off ? 'opacity:.45;' : 'cursor:pointer;'}${c.start === x.a ? 'background:var(--selected);' : ''}" ${x.off ? `title="${esc(x.off)}"` : `data-act="setStart" data-arg="${x.a}"`}><span style="flex:1;min-width:0">${x.name} <span class="muted">${x.path}</span></span><span class="muted">${x.off ? x.off : who.length ? 'also heard by ' + who.join(', ') : ''}</span></div>`; }).join('')}
+    <div class="muted small" style="margin-top:.7rem">Every end of an event wire is an address: another scene, chapter or toon, a show's row, a far deck over the relay, a MIDI or DMX input, a found XR target, a generator's run, a story event. A far end is drawn dashed.</div>`;
+}
+function drawAdd() {
+  return `<div style="display:flex;align-items:center;gap:.45rem;margin-bottom:.6rem"><span class="label">Add a spore</span><span class="muted small">every kind we have, by family, a few of each. The list is open.</span><span style="flex:1"></span>${btn('Cancel', 'cancel', '', { cls: 'plain' })}</div>
+    ${FAMILIES.map(([f, items], fi) => `<div class="row" style="align-items:flex-start;margin-bottom:.35rem"><span class="k" style="width:9rem;padding-top:.2rem">${f}</span><span style="display:flex;gap:.3rem;flex-wrap:wrap">${items.map((it, ii) => `<button class="kb" data-act="add" data-arg="${fi}.${ii}" title="${esc(it[2] || '')}">${it[1]}</button>`).join('')}</span></div>`).join('')}`;
+}
+function drawUniverse() {
+  const L = addresses().filter(x => x.scope !== 'here' && !x.off && x.a !== 'show:row04');
+  return `<div class="fp" style="margin-top:.7rem"><div class="hd"><span class="label">Events from elsewhere</span><span class="muted small">fire one to see who it starts</span><span class="sp"></span>${btn(S.offline ? 'The relay is down' : 'The relay is up', 'relay', '', { cls: S.offline ? 'primary' : '' })}</div>
+    ${SCOPES.slice(1).map(([k, n]) => `<div class="row" style="align-items:flex-start;margin-bottom:.3rem"><span class="k" style="width:9rem;padding-top:.2rem">${n}</span><span style="display:flex;gap:.3rem;flex-wrap:wrap">${L.filter(x => x.scope === k).map(x => `<button class="kb" data-act="fireExt" data-arg="${x.a}" title="${esc(x.path)}" style="${k === 'net' ? 'border-style:dashed' : ''}">${ic('zap')}${x.name}${listeners(x.a).length ? ` <span class="muted">${listeners(x.a).length}</span>` : ''}</button>`).join('')}</span></div>`).join('')}</div>`;
+}
+function render() {
+  const u = S.ui, c = C(u.view);
+  if (u.view !== 'story' && !c) u.view = 'story';
+  document.getElementById('bar').innerHTML = `<span class="kp"><span class="kt ${u.view === 'story' ? 'on' : ''}" data-act="view" data-arg="story">${ic('film')}Story</span>${u.tabs.filter(C).map(t => `<span class="kt ${u.view === t ? 'on' : ''}" data-act="view" data-arg="${t}">${ic('node')}${C(t).name}${C(t).cloneOf ? ' <span class="kc on">clone</span>' : ''}<span class="x" data-act="close" data-arg="${t}">${ic('x')}</span></span>`).join('')}</span><span style="flex:1"></span><span class="muted small">a prototype of TRANSFORMS.md, to click through; nothing here is saved</span>${btn('Start over', 'reset')}`;
+  document.getElementById('main').innerHTML = (u.note ? `<div class="oqbox" style="margin-top:0">${u.note} ${oq('loop')}</div>` : '') + (c ? drawCanvas(c) : drawStory());
+  const over = document.getElementById('over'), box = document.getElementById('box');
+  if (u.ask) box.innerHTML = `<div class="label" style="color:var(--warn)">open question ${qn(u.ask.qid)}: ${QS[u.ask.qid][0]}</div><p>${u.ask.text}</p><p class="muted small">${QS[u.ask.qid][1]}</p><p class="small">The paper has no answer. Try one here:</p><div style="display:flex;gap:.4rem;flex-wrap:wrap">${u.ask.opts.map((o, i) => btn(o[0], 'answer', i)).join('')}</div>`;
+  else if (u.picker) box.innerHTML = drawPicker(slotById(u.picker));
+  else if (u.zap && c) box.innerHTML = drawZap(c);
+  else if (u.addMenu && c) box.innerHTML = drawAdd();
+  over.className = u.ask || u.picker || (c && (u.zap || u.addMenu)) ? 'on' : '';
+  document.getElementById('qs').innerHTML = `<div class="hd"><span class="label">Open questions met</span><span class="sp"></span><span class="muted small">${met.length} of ${QK.length}</span><button class="kb plain" data-act="allq">${u.allq ? 'Only met' : 'Show all'}</button></div>${(u.allq ? QK : met).map(k => `<div class="q"><b>${qn(k)}. ${QS[k][0]}.</b> ${QS[k][1]}</div>`).join('') || '<div class="muted">None yet. They show where the logic has no answer.</div>'}`;
+  document.getElementById('log').innerHTML = S.log.map(l => `<div>${l}</div>`).join('');
+}
+
+/* ── the hands ── */
+const ACT = {
+  view: (a) => { S.ui.view = a; S.ui.wireFrom = null; }, close: (a) => { S.ui.tabs = S.ui.tabs.filter(t => t !== a); if (S.ui.view === a) S.ui.view = 'story'; },
+  open: (a) => open(a), reset: () => init(), allq: () => { S.ui.allq = !S.ui.allq; },
+  library: (a) => { S.ui.picker = a; S.ui.refused = null; }, cancel: () => { S.ui.picker = null; S.ui.zap = null; S.ui.addMenu = false; },
+  zap: () => { const c = C(S.ui.view); S.ui.zap = c.start ? addrOf(c.start).scope : 'here'; }, zscope: (a) => { S.ui.zap = a; }, addMenu: () => { S.ui.addMenu = true; },
+  setStart: (a) => { const c = C(S.ui.view); c.start = a || null; S.ui.zap = null; log(`${c.name}: ${c.start ? 'starts on ' + addrName(c.start) + ' (' + addrOf(c.start).path + ')' : 'starts by hand'}.`); },
+  fireExt: (a) => { S.ui.note = null; const A = addrOf(a); log(`${A.name} fired (${A.path}).${listeners(a).length ? '' : ' Nobody listens.'}`); fire(a); },
+  relay: () => { S.offline = !S.offline; log(`The relay is ${S.offline ? 'down' : 'up again'}.`); if (!S.offline) { const P = S.pending; S.pending = {}; for (const a in P) for (let i = 0; i < P[a]; i++) { log(`${addrName(a)}: delivered late.`); fire(a, ['late']); } } },
+  fireSpore: (a) => { const c = C(S.ui.view), sp = c.spores.find(x => x.id === a); if (c.wires.some(w => w[0] === a)) run(c.id, `${sp.name} fired on the canvas`); else log(`${sp.name} fired; nothing is wired to it.`); },
+  upload: (a) => { S.ui.picker = null; upload(slotById(a)); },
+  weave: (a) => { S.ui.picker = null; weave(slotById(a)); },
+  pickAsset: (a) => { const s = slotById(S.ui.picker); S.ui.picker = null; log(`${s.name}: ${S.assets.find(x => x.id === a).name} was put in.`); setHolds(s, { asset: a }); },
+  pickCanvas: (a) => { const s = slotById(S.ui.picker); if (s.holds && s.holds.canvas === a) { S.ui.refused = 'The slot holds this canvas already.'; return; } if (cloneFor(s, C(a))) S.ui.picker = null; },
+  empty: (a) => { const s = slotById(a); log(`${s.name} was emptied.`); setHolds(s, null); },
+  bump: () => { const b = S.bases.blocking; b.v++; S.ui.note = null; log(`The blocking changed: v${b.v}.`); fire('base:blocking'); },
+  go: () => { S.ui.note = null; log('Feilchen live, row 04: GO.'); fire('show:row04'); },
+  run: (a) => { S.ui.note = null; run(a, 'by hand'); }, keep: (a) => { const s = slotById(a); s.kept = src(held(s).canvas.from).v; log(`${s.name}: kept, seen moves to v${s.kept}.`); },
+  add: (a) => { const c = C(S.ui.view), [fi, ii] = a.split('.'), [f, items] = FAMILIES[fi], it = items[ii]; addSpore(c, it[0], undefined, undefined, false, { name: it[1], what: it[2], gives: it[3], family: f }); S.ui.addMenu = false; }, delSpore: (a) => { const c = C(S.ui.view); c.spores = c.spores.filter(s => s.id !== a); c.wires = c.wires.filter(w => w[0] !== a && w[1] !== a); touch(c); },
+  wireFrom: (a) => { S.ui.wireFrom = S.ui.wireFrom === a ? null : a; },
+  wireTo: (a) => { const c = C(S.ui.view), f = S.ui.wireFrom; if (!f || f === a) return; if (!c.wires.some(w => w[0] === f && w[1] === a)) { c.wires.push([f, a]); touch(c); } S.ui.wireFrom = null; },
+  unwire: (a) => { const c = C(S.ui.view); c.wires.splice(+a, 1); touch(c); },
+  pick: (a) => { const c = C(S.ui.view); pick(c, a); }, delResult: (a) => delResult(C(S.ui.view), a), delCanvas: (a) => delCanvas(C(a)),
+  answer: (a) => { const q = S.ui.ask; S.ui.ask = null; log(`Tried for open question ${qn(q.qid)}: ${q.opts[a][0]}.`); q.opts[a][1](); },
+};
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-act]'); if (!t || t.disabled) return; e.stopPropagation(); ACT[t.dataset.act](t.dataset.arg); render(); });
+document.addEventListener('change', (e) => { const t = e.target.closest('[data-chg]'); if (!t) return; const c = C(S.ui.view), sp = c.spores.find(s => s.id === t.dataset.arg), k = t.dataset.chg;
+  if (k === 'auto') c.auto = t.value === '1'; else if (k === 'renderer') { sp.renderer = +t.value; touch(c); } else if (k === 'model') { sp.model = t.value; touch(c); } else if (k === 'text') { sp.text = t.value; touch(c); }
+  render(); });
+/* dragging a spore by its head */
+let drag = null;
+document.addEventListener('pointerdown', (e) => { const h = e.target.closest('[data-drag]'); if (!h || e.target.closest('button')) return; const c = C(S.ui.view), sp = c.spores.find(s => s.id === h.dataset.drag); drag = { c, sp, x: e.clientX - sp.x, y: e.clientY - sp.y }; });
+document.addEventListener('pointermove', (e) => { if (!drag) return; drag.sp.x = Math.max(10, e.clientX - drag.x); drag.sp.y = Math.max(14, e.clientY - drag.y); const el = document.querySelector(`[data-sp="${drag.sp.id}"]`); el.style.left = drag.sp.x + 'px'; el.style.top = drag.sp.y + 'px'; document.getElementById('wires').innerHTML = drawWires(drag.c); });
+document.addEventListener('pointerup', () => { if (drag) { drag = null; render(); } });
+init(); render();
+</script>
+</body>
+</html>

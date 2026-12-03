@@ -24,9 +24,9 @@ const tRow = (k, v, o = {}) => `<div style="display:flex;gap:.6rem;align-items:c
 const tBtn = (t, o = {}) => `<span class="kb ${o.primary ? 'primary' : o.pressed ? 'pressed' : 'framed'}" style="height:1.75rem;border-radius:.9rem;font-size:var(--editor-small)">${o.icon ? ic(o.icon) : ''}${t}</span>`;
 /* the canvas tab in the bar: the story scene's video slot, its canvas */
 const tBar = (name) => uBar({ tabs: [['node', name], ['film', 'Chapter 3'], ['user', 'catpope']] });
-/* the video lane in the Story timeline: a clip made on a canvas, or the slot's empty stretch with its buttons */
+/* the video lane in the Story timeline: a clip made on a canvas, or the slot's empty stretch with Upload and Library */
 const tClip = (t0, t1, y, h, text, o = {}) => `<div class="abs" style="left:${UX + t0 * UK}px;top:${y}px;width:${(t1 - t0) * UK - 3}px;height:${h}px;box-sizing:border-box;border:${o.pick ? '2px solid var(--tool-text)' : '1px solid var(--tool-line)'};border-radius:.3rem;overflow:hidden;background:${tVidFace};font-size:var(--editor-label);line-height:${h - 3}px;padding:0 .4rem;white-space:nowrap;text-shadow:var(--tool-halo)">${text}</div>${o.mark ? uMark(t0 + .4, y + 4) : ''}`;
-const tGap = (t0, t1, y, h, o = {}) => `<div class="abs" style="left:${UX + t0 * UK}px;top:${y}px;width:${(t1 - t0) * UK - 3}px;height:${h}px;box-sizing:border-box;border:1px dashed var(--tool-line);border-radius:.3rem;display:flex;align-items:center;gap:.3rem;padding:0 .3rem;font-size:var(--editor-label)">${o.buttons === false ? '' : `${qi('upload', { muted: true, title: 'Upload' })}${qi('book', { muted: true, title: 'Library' })}${qi('node', { pressed: o.pressed, title: 'New spore canvas' })}`}</div>`;
+const tGap = (t0, t1, y, h, o = {}) => `<div class="abs" style="left:${UX + t0 * UK}px;top:${y}px;width:${(t1 - t0) * UK - 3}px;height:${h}px;box-sizing:border-box;border:1px dashed var(--tool-line);border-radius:.3rem;display:flex;align-items:center;gap:.3rem;padding:0 .3rem;font-size:var(--editor-label)">${o.buttons === false ? '' : `${qi('upload', { muted: true, title: 'Upload' })}${qi('book', { muted: !o.pressed, pressed: o.pressed, title: 'Library' })}`}${o.text ? `<span class="muted" style="display:flex;align-items:center;gap:.3rem;white-space:nowrap;overflow:hidden">${o.text}</span>` : ''}</div>`;
 /* the Story timeline under a canvas or a scene: ruler, scenes, shots dimmed, the video lane (y 758), the song */
 const tTimeline = (video, o = {}) => `${uTimeline(o)}<div class="abs" style="left:0;top:0;width:1600px;height:951px;z-index:25">${uRuler(650)}${uScenesLane()}${uShotsDim(694, 52)}${uLane(752, o.rows2 ? 50 : 26, 'Video', { line: false })}${video}${uSongLane()}${uHead(24.6, 652, 900)}</div>`;
 
@@ -63,11 +63,48 @@ add('U', 'U10', 'The logic: every representation can be made from another one, o
     <div style="display:flex;gap:.5rem">${['Render', 'Ink prepass', 'Image to video'].map((n, i) => `<div style="flex:1;border:1px solid color-mix(in srgb,var(--sig-${i === 2 ? 'picture' : 'scene'}) 55%,transparent);border-radius:.54rem;padding:.3rem .55rem;font-size:var(--editor-small);background:var(--tool-panel)"><div style="display:flex;align-items:center;gap:.3rem">${ics(i === 2 ? 'sparkles' : 'node', .8)}${n}</div><div class="muted" style="font-size:var(--editor-label)">${['built-in, 3D to video', 'a Rust module, own prepass', 'a gen-AI chain'][i]}</div></div>`).join('')}</div></div>
   ${mk(1, 46, 86)}${mk(2, 690, 250)}${mk(3, 980, 846)}${mk(4, 1302, 396)}${mk(5, 1160, 636)}${mk(6, 6, 396)}`));
 
-/* ── U11: a slot's one button opens the default render canvas ── */
+/* ── U11: a slot takes its asset through the Library; Weave sits next to Upload there ── */
 const tRenderRows = [['look', 'previs'], ['stretch', '0:19.9 to 0:31.4'], ['cameras', 'the shots\''], ['size', '1280 x 720, 24 fps']];
-add('U', 'U11', 'A slot\'s one button: the default render canvas, its output picked automatically and versioned', 'your words of 2026-12-03: "the asset for any slot anywhere just gets a button like upload or select from library … behind the button is not the upload button, but a spore canvas is created" and "a built in default that renders a 3d into a video … a single output that gets selected automatically and versioned"; AI-HOOKS §0; spores.html steps 1 and 3 (old drafts)',
-  ['the video slot of story scene 25, empty: its stretch on the Video lane and its slot in the Inspector carry the same three buttons, Upload, Library, New spore canvas. The third is pressed',
-   'a canvas is created and opens as a tab of its own in the bar, on the Story workspace\'s stage; it is a spore generator in the Library from now on',
+/* a delicate mark (the kit's Chip): clone, example, the output's format */
+const tChip = (t, o = {}) => `<span style="display:inline-block;flex:none;padding:0 .45rem;height:1.05rem;line-height:1rem;border:1px solid ${o.c || 'var(--tool-line)'};border-radius:999px;font-size:var(--editor-label);color:${o.c || 'var(--tool-muted)'};white-space:nowrap;${o.style || ''}">${t}</span>`;
+/* a spore canvas's Library tile, a kind of its own: the weave as its picture, the output spore's format in the corner (old spores.html step 9) */
+const tCanvasPic = (o = {}) => `<svg style="position:absolute;inset:0;width:100%;height:100%;stroke-width:1.3" viewBox="0 0 120 62" fill="none">${o.chain ? `<rect x="8" y="10" width="24" height="14" rx="3" stroke="var(--sig-address)"/><rect x="8" y="38" width="24" height="14" rx="3" stroke="var(--sig-picture)"/><path d="M32 17 C 40 17, 40 31, 48 31 M32 45 C 40 45, 40 31, 48 31" stroke="var(--sig-picture)"/>` : `<rect x="8" y="24" width="24" height="14" rx="3" stroke="var(--sig-scene)"/><path d="M32 31 H48" stroke="var(--sig-scene)"/>`}<rect x="48" y="24" width="24" height="14" rx="3" stroke="var(--sig-${o.chain ? 'picture' : 'scene'})"/><path d="M72 31 H88" stroke="var(--sig-picture)"/><rect x="88" y="24" width="24" height="14" rx="3" stroke="var(--tool-text)" stroke-width="1.8"/></svg><span style="position:absolute;right:.25rem;bottom:.25rem;display:flex">${tChip(o.out || 'MP4', { style: 'background:var(--tool-ground)' })}</span>${o.mark ? `<span style="position:absolute;left:.25rem;top:.25rem;display:flex">${tChip(o.mark, { c: 'var(--tool-text)', style: 'background:var(--tool-ground)' })}</span>` : ''}`;
+const tFilePic = `<span style="position:absolute;inset:0;background:${tVidFace}"></span>`;
+/* the Library's asset selection as drawn (lap 2 C12c "Pick for", lap 3 L1 and L3), with Weave next to Upload */
+const tLibPick = (x, y, w, h, slot, tiles) => tPanel(x, y, w, h, dkHead('grid', { name: 'Library' }), `
+  <div style="display:flex;align-items:center;gap:.45rem;margin:.1rem 0 .5rem">Pick for <span class="kc on">${slot}</span><span style="flex:1"></span><span class="kb plain" style="height:1.75rem" title="Esc">Cancel</span></div>
+  <div style="display:flex;gap:.3rem;flex-wrap:wrap;margin-bottom:.5rem">${['This toon', 'This season\'s cast', 'Everything'].map((n, i) => `<span class="kc ${i ? '' : 'on'}">${n}</span>`).join('')}</div>
+  <div style="display:flex;gap:.4rem;align-items:center;margin-bottom:.5rem"><span class="fld" style="flex:1">${ic('search')}<span class="ph">Find</span></span>${tBtn('Upload', { icon: 'upload' })}${tBtn('Weave', { icon: 'node' })}</div>
+  <div style="display:flex;align-items:center;gap:.35rem;margin-bottom:.6rem"><span class="fld sel quiet" title="Type">Fits a video</span><span class="fld sel quiet" title="Sort">By name</span><span style="flex:1"></span><span class="kib muted" title="As a list">${ic('list')}</span></div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.6rem .55rem">${tiles.map(([n, m, pic, o = {}]) => libTile([n, m, pic, { ...o, pvH: 62 }])).join('')}</div>`);
+const tSlotRows = `${tRow('Story scene', '25, Winterliches Bergdorf')}${tRow('From', 'the canon: blocking')}${tRow('Takes', 'a video, MP4')}`;
+const tStoryBack = (name, pick = 'Video') => `<div class="abs" style="left:250px;top:50px;width:566px;height:520px;overflow:hidden">${blockView()}</div>${uBar()}${cellName(262, 62, name)}${uReps(0, uRepList(pick))}`;
+add('U', 'U11', 'A slot takes its asset through the Library: Upload and Weave side by side, the spore canvases among the assets', 'your words of 2026-12-03: "the add spore canvas from my point of view is added from within the library hierachical the same level as upload select... so can reuse the library asset selection we already got. no need to reinvent the wheel. just add weave next to the upload. select works as is" and "all canvases appear in the library like modules do and rigs etc."; lap 2 C12c (the pick), lap 3 L1 and L3 (a slot takes its content one way); old spores.html step 9 (a canvas\'s tile)',
+  ['the video slot of story scene 25, empty: its slot in the Inspector and its stretch on the Video lane carry Upload and Library, nothing else. There is no third button. Library is pressed',
+   'the Library\'s asset selection as it is: "Pick for" and the slot, the places, Find, only what fits the slot. Selecting works as it does today',
+   'Weave sits next to Upload, on the same level: it makes a new spore canvas for this slot, with the required output spore placed (U11b)',
+   'all spore canvases are in the Library, like modules and rigs, among the assets: a tile kind of their own, the weave as the picture and the output spore\'s format in the corner. Only those whose output fits the slot are listed here',
+   'the example that ships: "Scene to video", the built-in Render canvas (a scene\'s blocking to a video, its output picked and versioned). A collaborator can open it, run it, and pick it for a slot',
+   'picking a canvas that was made earlier gives the slot a clone of it (U11c); picking a file puts the file in'],
+  () => uFrame(`
+  ${tStoryBack('Video, empty')}
+  ${tLibPick(826, 58, 404, 506, 'Story 25, Video', [
+    ['Cat Pope walk', 'Spore canvas, in 1 slot', tCanvasPic({ chain: true })],
+    ['s1-trailer-loop.mp4', 'Video, 0:12', tFilePic],
+    ['Scene to video', 'Spore canvas, Render', tCanvasPic({ mark: 'example' })],
+    ['Story 24, video', 'Spore canvas, in 1 slot', tCanvasPic()],
+    ['story-24-video-1.mp4', 'Video, 0:19', tFilePic]])}
+  ${tPanel(1240, 58, 346, 250, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Video, empty</div>
+    <div class="slot" style="height:84px;display:flex;align-items:center;justify-content:center;gap:.4rem">${tBtn('Upload', { icon: 'upload' })}${tBtn('Library', { icon: 'book', pressed: true })}</div>
+    ${tSlotRows}`)}
+  ${tTimeline(tGap(19.9, 56.7, 756, 20, { pressed: true }))}
+  ${uStatus('Chapter 3, scene 25, video: pick for the slot')}
+  ${mk(1, 1218, 110)}${mk(2, 804, 96)}${mk(3, 1196, 132)}${mk(4, 804, 250)}${mk(5, 1206, 298)}${mk(6, 804, 350)}`));
+
+/* ── U11b: Weave made the slot's canvas ── */
+add('U', 'U11b', 'Weave: a new spore canvas for the slot, the required output spore placed; here the default render canvas', 'your words of 2026-12-03: "behind the button is not the upload button, but a spore canvas is created" and "a built in default that renders a 3d into a video … a single output that gets selected automatically and versioned"; AI-HOOKS §0 (the required output spore); U11 (Weave, next to Upload in the Library\'s selection)',
+  ['Weave was pressed in the Library\'s selection (U11): the slot holds its new canvas as its stand-in, and the picked version shows in the slot',
+   'the canvas is named after the slot and opens as a tab of its own in the bar, on the Story workspace\'s stage; it is in the Library from now on',
    'the source is woven in: the story scene\'s canon, the blocking, version 4',
    'the renderer spore, the built-in Render, with its settings: the look, the stretch, the shots\' cameras, the size. A scene to a video is what it makes, so the canvas starts as the default',
    'the required output spore, placed by the slot and locked to what it takes: a video, MP4. Its pick is automatic',
@@ -81,23 +118,54 @@ add('U', 'U11', 'A slot\'s one button: the default render canvas, its output pic
     ${tVersions(1040, 300, 'Versions', [['v1', 'run 1, now', true]])}
   `)}
   ${tWires([[610, 233, 700, 233, 'scene'], [950, 233, 1040, 233, 'picture']])}
-  ${tBar('Story 25, video canvas')}
-  ${tPanel(14, 58, 330, 290, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Video, empty</div>
-    <div class="slot" style="height:84px;display:flex;align-items:center;justify-content:center;gap:.4rem">${tBtn('Upload', { icon: 'upload' })}${tBtn('Library', { icon: 'book' })}${tBtn('New spore canvas', { icon: 'node', pressed: true })}</div>
-    ${tRow('Story scene', '25, Winterliches Bergdorf')}${tRow('From', 'the canon: blocking')}${tRow('Takes', 'a video, MP4')}`)}
+  ${tBar('Story 25, video')}
+  ${tPanel(14, 58, 330, 290, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Video</div>
+    <div style="display:flex;gap:.6rem;align-items:center;margin-bottom:.4rem"><div style="flex:none;width:96px;height:56px;border:1px solid var(--tool-line);border-radius:.4rem;background:${tVidFace}"></div><div style="flex:1;min-width:0"><span class="kc">${ic('node')}Story 25, video</span><div class="muted" style="font-size:var(--editor-label);margin-top:.3rem">v1, picked automatically</div></div></div>
+    ${tSlotRows}${tRow('Made by', 'this canvas, v1, run 1')}`)}
   ${tTimeline(`${tClip(19.9, 31.4, 756, 20, 'v1, made from the blocking v4 by Render', { pick: true })}${tGap(31.4, 56.7, 756, 20)}`)}
-  ${uStatus('Chapter 3, scene 25, video: canvas created, run 1 done')}
+  ${uStatus('Chapter 3, scene 25, video: canvas made, run 1 done')}
   ${mk(1, 0, 54)}${mk(2, 14, 14)}${mk(3, 360, 196)}${mk(4, 960, 150)}${mk(5, 1270, 196)}${mk(6, 1270, 340)}${mk(7, 676, 154)}`));
+
+/* ── U11c: an earlier canvas picked: the slot holds its clone ── */
+add('U', 'U11c', 'An earlier canvas picked: the slot holds a clone, named after the slot, without the original\'s runs', 'your words of 2026-12-03: "if someone selects a spore canvas that has been created earlier, it will create a clone with the name of the slot and some indication for now and it will be without the data of the canvas it was cloned from"; U11 (the Library\'s selection); U12 (the original, "Cat Pope walk", a gen-AI chain)',
+  ['"Cat Pope walk" was picked in the Library\'s selection (U11). The slot does not take that canvas: it gets a clone of it, a canvas of its own',
+   'the clone is named after the slot, "Story 25, video", and carries a mark that it is a clone ("some indication for now"): here a small chip, on the tab, in the Inspector and on its Library tile',
+   'the weave comes along: the spores, their wires and settings as they stood in the original',
+   'the data does not: no runs, no takes, no versions. The runs list is empty until this canvas runs; the output spore is the slot\'s',
+   'the slot holds the canvas as its stand-in and stays empty on the lane until a run yields',
+   'the Inspector says which canvas it was cloned from. The original keeps its own runs and its own slot'],
+  () => uFrame(`
+  ${tStage(`
+    ${tSpore(380, 70, 220, 'Still', 'story-25-still, v2', 'picture', { icon: 'image' })}
+    ${tSpore(380, 190, 220, 'Prompt', 'Cat Pope walks, snow, noir', 'address', { icon: 'edit' })}
+    ${tSpore(380, 290, 220, 'Skills', 'Kanon: how Cat Pope moves', 'address', { icon: 'file' })}
+    ${tSpore(690, 150, 250, 'Image to video', 'Runway gen4_turbo', 'picture', { icon: 'sparkles', tag: 'gen-AI', inlet: false, rows: [['length', '11.5 s'], ['takes', '3 a run']] })}
+    ${tSpore(1030, 160, 220, 'Output: video', 'MP4, set by the slot', 'picture', { icon: 'film', pick: true, rows: [['pick', 'by hand'], ['to', 'story 25, Video']] })}
+    <div class="abs" style="left:1030px;top:310px;z-index:3"><div class="label" style="margin-bottom:.35rem">Runs</div><div class="slot" style="width:220px;height:46px"></div></div>
+  `)}
+  ${tWires([[600, 153, 690, 235, 'picture'], [600, 273, 690, 250, 'address'], [600, 373, 690, 265, 'address'], [940, 243, 1030, 243, 'picture']])}
+  ${tBar(`Story 25, video&nbsp;${tChip('clone', { c: 'var(--tool-text)' })}`)}
+  ${tPanel(14, 58, 330, 330, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Video, no run yet</div>
+    <div class="slot" style="height:64px;display:flex;align-items:center;justify-content:center;gap:.45rem"><span class="kc">${ic('node')}Story 25, video</span>${tChip('clone', { c: 'var(--tool-text)' })}</div>
+    ${tSlotRows}
+    ${uLbl('This canvas')}
+    ${tRow('Clone of', `<span class="kc">${ic('node')}Cat Pope walk</span>`)}${tRow('Runs', '<span class="muted">none</span>')}${tRow('Versions', '<span class="muted">none</span>')}`)}
+  ${tTimeline(tGap(19.9, 56.7, 756, 20, { buttons: false, text: `${ics('node', .7)} Story 25, video, clone, no run yet` }))}
+  ${uStatus('Chapter 3, scene 25, video: clone of Cat Pope walk, no run yet')}
+  ${mk(1, 0, 54)}${mk(2, 14, 14)}${mk(3, 356, 116)}${mk(4, 1260, 356)}${mk(5, 1112, 754)}${mk(6, 0, 278)}`));
 
 /* ── U12: the same canvas, the renderer swapped ── */
 const tMenu = (x, y, w, rows) => `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;z-index:35;border:1px solid var(--tool-line);border-radius:.6rem;background:var(--tool-panel);padding:.25rem;font-size:var(--editor-small)">${rows.map(r => r ? `<div class="lrow" style="min-height:2.1rem;padding:.15rem .55rem;display:flex;align-items:center;gap:.5rem;border-radius:.4rem;${r[2] ? 'background:var(--tool-selected);' : ''}">${ics(r[3] || 'node', .85)}<span style="flex:1"><span style="display:block">${r[0]}</span><span class="muted" style="font-size:var(--editor-label)">${r[1]}</span></span>${r[2] ? '<span class="muted">✓</span>' : ''}</div>` : '<div style="height:1px;margin:.25rem .3rem;background:var(--tool-line)"></div>').join('')}</div>`;
+/* the canvas's +: every kind of spore and node, by family (the list is open) */
+const tAddMenu = (x, y, w) => `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;z-index:35;border:1px solid var(--tool-line);border-radius:.6rem;background:var(--tool-panel);padding:.35rem .5rem .4rem;font-size:var(--editor-label)"><div style="display:flex;align-items:center;gap:.35rem;font-size:var(--editor-small);margin-bottom:.2rem">${ics('plus', .8)}Add a spore</div>${[['Renderers', 'Render, Frame, Ink prepass'], ['Gen-AI', 'image to video, video to scene'], ['Conditions', 'a condition, a judge'], ['Sources', 'Library, prompt, skills, reference'], ['Story', 'a chapter, a choice, an event'], ['Listen', 'MIDI, DMX, a far deck'], ['Show, XR', 'a row, a vote, an XR rule'], ['Modules', 'osc, cathedral_voice, a clock'], ['Rig', 'a pose, a camera\'s move']].map(([f, e]) => `<div style="display:flex;gap:.4rem;line-height:1.55;white-space:nowrap"><span style="width:4.6rem;flex:none">${f}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis">${e}</span></div>`).join('')}</div>`;
 add('U', 'U12', 'The same canvas, the renderer swapped: a Rust renderer, or a gen-AI chain with takes', 'your words of 2026-12-03: "i see it like in blender, the eve renderer or a spore canvas or another one that is written with a module in rust"; "there you can wire together a workflow select the driver spores, prompt spores, etc. … one gets selected either automatically or manually"; AI-HOOKS §0 (takes, conditions, runs kept)',
   ['the Render spore\'s renderer, opened from its head: the built-in Render, a renderer written as a Rust module (here an ink prepass, your module slot for looks), or a gen-AI chain. Swapping keeps the source and the output',
    'here the chain: Render stays the first step, and a video-to-video spore restyles its frames with a prompt',
    'a prompt spore, a skills spore (the Kanon text) and a reference spore (the still v2) are woven into the gen-AI spore',
    'a condition spore checks each take; take 3 fails with the core\'s sentence',
    'a run yields several takes, so the output\'s pick is by hand here: take 2 picked. The earlier versions of the default render stay on the canvas',
-   'the gen-AI spore is paid: its cost and licence go to the generation record, and the canvas shows the budget it runs under'],
+   'the gen-AI spore\'s cost and licence go to the generation record, noted and never blocking. No budget is set on a canvas for now (your word of 2026-12-03: "keep it simple")',
+   'the canvas\'s +: this is the one Spores canvas, so it offers every kind of spore and node we have, by family, and any of them can be placed and wired. The list is open (your word of 2026-12-03: "it can also take any other spore or nodes we got")'],
   () => uFrame(`
   ${tStage(`
     ${tSpore(80, 60, 210, 'Blocking', 'story-25-blocking, v4', 'scene', { icon: 'cube' })}
@@ -105,7 +173,7 @@ add('U', 'U12', 'The same canvas, the renderer swapped: a Rust renderer, or a ge
     ${tSpore(80, 200, 210, 'Prompt', 'snow, cold breath, noir light', 'address', { icon: 'edit' })}
     ${tSpore(80, 290, 210, 'Skills', 'Kanon: how Cat Pope moves', 'address', { icon: 'file' })}
     ${tSpore(80, 380, 210, 'Reference', 'still v2, noir', 'picture', { icon: 'image' })}
-    ${tSpore(660, 190, 250, 'Video to video', 'Runway aleph2, a keyframe at 0', 'picture', { icon: 'sparkles', tag: 'gen-AI', rows: [['length', '11.5 s'], ['budget', '20 euro, this canvas']] })}
+    ${tSpore(660, 190, 250, 'Video to video', 'Runway aleph2, a keyframe at 0', 'picture', { icon: 'sparkles', tag: 'gen-AI', rows: [['length', '11.5 s'], ['takes', '3 a run']] })}
     ${tSpore(990, 200, 200, 'Condition', 'PLF stays in frame', 'control', { icon: 'check' })}
     ${tSpore(1260, 190, 220, 'Output: video', 'MP4, set by the slot', 'picture', { icon: 'film', pick: true, rows: [['pick', 'by hand'], ['to', 'story 25, Video']] })}
     ${tVersions(1010, 330, 'Run 3, takes', [['take 1', 'passed', false], ['take 2', 'passed', true], ['take 3', 'PLF leaves the frame', false]], { w: 104 })}
@@ -113,18 +181,20 @@ add('U', 'U12', 'The same canvas, the renderer swapped: a Rust renderer, or a ge
   `)}
   ${tWires([[290, 143, 350, 143, 'scene'], [580, 143, 660, 280, 'picture'], [290, 283, 660, 295, 'address'], [290, 373, 660, 310, 'address'], [290, 463, 660, 325, 'picture'], [910, 283, 990, 283, 'picture'], [1190, 283, 1260, 283, 'picture']])}
   ${tMenu(350, 175, 280, [['Render', 'built-in, a scene to a video', 1, 'node'], ['Ink prepass', 'a Rust module, own prepass', 0, 'cpu'], ['Real-time generator', 'a Rust module, later', 0, 'cpu'], null, ['Render, then a gen-AI chain', 'as woven here', 0, 'sparkles']])}
+  ${tAddMenu(1346, 344, 242)}
   ${tBar('Story 25, video canvas')}
   ${tTimeline(`${tClip(19.9, 31.4, 756, 20, 'take 2 of run 3, Video to video on the Render', { pick: true })}${tGap(31.4, 56.7, 756, 20, { buttons: false })}`)}
   ${uStatus('Chapter 3, scene 25, video canvas: run 3, 3 takes, take 2 picked')}
-  ${mk(1, 330, 180)}${mk(2, 640, 232)}${mk(3, 56, 244)}${mk(4, 970, 244)}${mk(5, 1240, 374)}${mk(6, 900, 236)}`));
+  ${mk(1, 330, 180)}${mk(2, 640, 232)}${mk(3, 56, 244)}${mk(4, 970, 244)}${mk(5, 1240, 374)}${mk(6, 900, 236)}${mk(7, 1324, 340)}`));
 
 /* ── U13: a start event wired from another address ── */
-add('U', 'U13', 'A start event from another address: the blocking changed, the canvas renders again', 'your words of 2026-12-03: "running any spore can rerender the slots media. spores also can take their start events from other addresses. we did establish that already."; lap2 SPORES-VIEW (the ⚡ inlet and its picker, the same inlet on a row, a listen spore, a generator\'s run, an XR rule); lap3 SPORES-FACES point 6 (every end of an event wire is an address)',
-  ['the Render spore\'s ⚡ inlet, pressed: Find opens under it, as at a show\'s row. Every line is an address that sends events',
+const tPick = (x, y, w, scope, rows) => `<div class="abs" style="left:${x}px;top:${y}px;width:${w}px;z-index:35;border:1px solid var(--tool-line);border-radius:.6rem;background:var(--tool-panel);padding:.4rem;font-size:var(--editor-small)"><div class="fld" style="margin-bottom:.35rem">${ic('search')}<span class="ph">Find</span></div><div style="display:flex;gap:.2rem;margin-bottom:.3rem">${['Here', 'Chapter', 'Toon', 'Universe', 'Network'].map(n => `<span class="kc ${n === scope ? 'on' : ''}" style="padding:0 .45rem">${n}</span>`).join('')}</div>${rows.map(r => `<div class="lrow" style="min-height:1.95rem;padding:.05rem .45rem;display:flex;align-items:center;gap:.45rem;border-radius:.4rem;${r[2] ? 'background:var(--tool-selected);' : ''}">${ics(r[3] || 'zap', .85)}<span style="flex:1;min-width:0"><span style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r[0]}</span><span class="muted" style="display:block;font-size:var(--editor-label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${r[1]}</span></span>${r[4] ? tChip('far', { style: 'border-style:dashed' }) : ''}${r[2] ? '<span class="muted">✓</span>' : ''}</div>`).join('')}</div>`;
+add('U', 'U13', 'A start event from any address, here or across the network: the blocking changed, the canvas renders again', 'your words of 2026-12-03: "it can also take any other spore or nodes we got and get events from anywhere in the universe and network" and "running any spore can rerender the slots media. spores also can take their start events from other addresses. we did establish that already."; lap2 SPORES-VIEW (the ⚡ inlet and its picker, the same inlet on a row, a listen spore, a generator\'s run, an XR rule); lap3 SPORES-FACES point 6 (every end of an event wire is an address)',
+  ['the Render spore\'s ⚡ inlet, pressed: the one picker opens under it, as at a show\'s row: Find, the scope pills that widen it (here, this chapter, this toon, the universe, the network), and every line an address that sends events',
    'picked: the blocking\'s "changed". The wire comes in from the far address as its stub, named by its far end',
-   'others that could start it: a show row\'s GO, the chapter published, a night run. Each is only an address on a wire',
+   'the start can come from anywhere in the universe and across the network (your word of 2026-12-03): a story event of another chapter, a show row\'s GO here or on a far deck over the relay, a found XR target, a generator\'s run elsewhere, a MIDI input. A far end carries the dashed mark. A sound never crosses the relay',
    'the blocking moved from v4 to v6: the canvas ran by itself, v7 is picked automatically and the slot holds it. Nothing to review; seen moves with the run',
-   'the canvas\'s rules in the Inspector: what starts it, how the output is picked, the budget. The built-in Render costs machine time only; a canvas with a paid spore runs from a wire only with a budget you set'],
+   'the canvas\'s rules in the Inspector: what starts it and how the output is picked. A wired canvas simply runs when its start event fires; there is no budget setting for now (your word of 2026-12-03). The same outward: the canvas\'s own events (run started, succeeded, failed, a version picked) are addresses others can listen to'],
   () => uFrame(`
   ${tStage(`
     ${tSpore(70, 150, 230, 'Blocking: changed', 'story-25-blocking, from v4 to v6', 'event', { icon: 'zap', rows: [['far end', 'chapter:3.story-25-blocking']] })}
@@ -134,10 +204,10 @@ add('U', 'U13', 'A start event from another address: the blocking changed, the c
     ${tVersions(1000, 330, 'Versions, on the canvas', [['v1', 'by hand', false], ['v2', 'by hand', false], ['v3', 'blocking v2', false], ['v4', 'blocking v3', false], ['v5', 'by hand', false], ['v6', 'blocking v4', false], ['v7', 'blocking v6', true]], { w: 74 })}
   `)}
   ${tWires([[300, 205, 689, 206, 'event', 1], [600, 233, 700, 250, 'scene'], [950, 233, 1040, 233, 'picture']])}
-  ${tMenu(690, 270, 300, [['the blocking: changed', 'chapter 3, story 25, this toon', 1, 'cube'], ['the canon: changed', 'whichever holds the mark', 0, 'star'], ['Feilchen live, row 04: GO', 'a show row, Show', 0, 'play'], ['chapter 3: published', 'this toon', 0, 'cloud'], ['night run, 02:00', 'a driver', 0, 'clock'], null, ['manual', 'clears the inlet', 0, 'x']])}
+  ${tPick(676, 262, 292, 'Network', [['the blocking: changed', 'here, story scene 25', 1, 'cube'], ['ch5.dialog-start', 'this toon, chapter 5, a story event', 0, 'book', 1], ['Feilchen live, row 04: GO', 'this toon, the show', 0, 'play', 1], ['XR target found: the cathedral door', 'the universe, a reader\'s phone', 0, 'map', 1], ['Katzenpapst, rigged GLB: run succeeded', 'the universe, a generator\'s run', 0, 'sparkles', 1], ['Feilchen live, row 02: GO', 'deck:left, over the relay', 0, 'play', 1], ['MIDI note C3', 'deck:stage, its listen spore, over the relay', 0, 'zap', 1], ['manual', 'clears the inlet', 0, 'x']])}
   ${tBar('Story 25, video canvas')}
   ${tPanel(1286, 58, 300, 300, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Canvas, story 25 render, v1</div>
-    ${tRow('Starts on', `<span class="kc on">${ic('zap')}the blocking: changed</span>`)}${tRow('Output pick', 'automatically')}${tRow('Slot', 'auto-accept')}${tRow('Budget', 'none needed, built-in only')}${tRow('Runs', '7, kept until deleted')}`)}
+    ${tRow('Starts on', `<span class="kc on">${ic('zap')}the blocking: changed</span>`)}${tRow('Output pick', 'automatically')}${tRow('Slot', 'auto-accept')}${tRow('Runs', '7, kept until deleted')}${tRow('Sends', 'run started, succeeded, failed, a version picked')}`)}
   ${tTimeline(`${tClip(19.9, 31.4, 756, 20, 'v7, made from the blocking v6 by Render, run 7', { pick: true })}${tGap(31.4, 56.7, 756, 20, { buttons: false })}`)}
   ${uStatus('Chapter 3, scene 25: the blocking changed, the video canvas ran, v7 in the slot')}
   ${mk(1, 676, 120)}${mk(2, 46, 148)}${mk(3, 1000, 330)}${mk(4, 980, 376)}${mk(5, 1262, 54)}`));
@@ -172,7 +242,7 @@ add('U', 'U14', 'The result in Story: the video lane and the Inspector, based on
 
 /* ── U15: video to a scene, for a show's row ── */
 add('U', 'U15', 'The other direction: a video becomes a scene for a show\'s row', 'your words of 2026-12-03: "a transformation process from any type of source story scene can become also a 3d scene for the rows or slices"; MODEL.md 2.6 (picks and the look); AI-HOOKS §0',
-  ['the slot: the show Feilchen live, row 04, takes a scene. Its one button made this canvas, with the source woven in: the video v7 of story scene 25',
+  ['the slot: the show Feilchen live, row 04, takes a scene. Weave in its Library selection made this canvas, with the source woven in: the video v7 of story scene 25',
    'pose solve and camera solve read the frames; the scene spore places PLF\'s and Cat Pope\'s holders with their keys and the camera\'s move in the blocking\'s place',
    'the output: a scene, a new scene row, based on the video v7 and made by this canvas (its row\'s based carries made by)',
    'the show\'s row picks it like any representation, with a look: previs. The story scene now lists a deck scene made from its video',
