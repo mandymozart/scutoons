@@ -71,7 +71,7 @@ Old section names in code comments (until 2026-11-03): "Backlog" = C · "Git, se
 
 ## C · Backlog — GitHub issues (every session except hotfixes; 2026-10-19 [issues-only])
 - **C1** All open work is an issue in `mandymozart/scutoons`; bugs, features, owner steps, open decisions. Never a backlog in docs, memory or HANDOVER. Old numbers 10.N: `gh issue list -s all --search '"10.N" in:body'`.
-- **C2** Board **SCUTOONS**, six statuses (2026-10-20 [board]): Backlog (order top down = the owner's priority) · Proposals (new issues, open `decide`) · In progress · Review on staging (built + committed) · Deployed (closed by the push) · Done (the owner).
+- **C2** Board **SCUTOONS**, seven statuses (2026-10-20, 2026-12-03 [board]): Backlog (order top down = the owner's priority) · Proposals (new issues, open `decide`) · Ready (its Needs first all closed and its brief exists; the orchestrator moves it there, a line takes it from the top) · In progress · Review on staging (built + committed) · Deployed (closed by the push) · Done (the owner).
   Move the standalone issue or parent epic on start and finish with `npm run backlog -- set N "In progress"`. Epic sub-issues record progress on GitHub under the parent (2026-10-21 [board-move], 2026-11-27 [epic-subissues]).
 - **C3** Start: the owner names `#N`, or the request becomes an issue before the first edit (search first, then `gh issue create`); read `gh issue view N --comments`. Unattended: `npm run backlog`, top down.
 - **C4** Anything outside the issue becomes a new issue (no status = the owner's inbox), unless the owner says so (CLAUDE.md one level up: ask before scope creep).

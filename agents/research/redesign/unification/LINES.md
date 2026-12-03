@@ -33,6 +33,11 @@ Waiting for an owner gate: lap 3 Stage I leftovers, if any are not built.
 
 Codex start, one ticket per process (handoffs skill, `references/codex-runner.md`): `codex exec -C <worktree> -m <model> -c 'model_reasoning_effort="high"' -s workspace-write -o <log> "Read agents/research/redesign/unification/LINES.md and do line 2's next ticket #N only, then stop."`
 
+## Board and messages
+- **Ready** (RULES C2, 2026-12-03): the orchestrator moves a ticket there when its Needs first are closed or merged; a line takes the top Ready ticket of its own files, sets In progress, and at the end Review on staging.
+- Codex and the orchestrator talk through `C:\Development\scutoons\.git\lines\`: `to-codex.md` (the orchestrator's messages), `from-codex.md` (Codex's reports and questions), `go-line2` (the start signal with the main SHA). Not in git.
+- Line 2 works on one branch, `feature/1069-line2` in `C:\Development\scutoons-line2`, a commit per ticket; the orchestrator merges it into main at each stage end after the review. Line 1 runs one Agent-tool worker per ticket.
+
 ## Review (Devin)
 Fresh context, read only, at the end of each stage (A, B, C, C2, D, E, F, G, H, K): the stage goal, baseline and candidate commits, the tickets and their reported checks. A full gate rerun only under the heavy lock. Findings numbered on the stage's first ticket; one focused recheck at most (multi-agent-efficiency skill).
 
