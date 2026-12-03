@@ -370,7 +370,7 @@
 		width: calc(var(--slice-w) * var(--zoom));
 	}
 	.placeholder {
-		background: var(--tool-ground);
+		background: var(--tool-reader-paper);
 	}
 	/* the slice's number at its seam: left of the column (vertical), on the art's top-left corner (horizontal) */
 	.number {
