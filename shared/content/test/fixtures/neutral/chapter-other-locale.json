@@ -22,7 +22,7 @@
 			"ko": "설명"
 		},
 		"thumbnail": "",
-		"groups": []
+		"scenes": []
 	},
 	"cases": [
 		{
@@ -37,7 +37,7 @@
 					"release": "",
 					"description": "설명",
 					"thumbnail": "",
-					"groups": [],
+					"scenes": [],
 					"language": "ko",
 					"status": "draft"
 				}

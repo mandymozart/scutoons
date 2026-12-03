@@ -311,7 +311,7 @@ export function chapterReach(groups: readonly any[], facts?: ToonFacts): Chapter
 	const eventNodes: number[][] = [];
 	groups.forEach(() => gIn.push(node()));
 	groups.forEach((g, gi) => {
-		const base: Path = ['groups', gi];
+		const base: Path = ['webtoon', gi];
 		const slices: any[] = Array.isArray(g?.slices) ? g.slices : [];
 		const events: any[] = Array.isArray(g?.events) ? g.events : [];
 		const sNodes = slices.map((_, k) => node(0, [...base, 'slices', k]));

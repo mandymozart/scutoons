@@ -69,12 +69,12 @@ pub fn toon_url(api: &str, toon: &str) -> String {
     format!("{}/library/toons/{}", api.trim().trim_end_matches('/'), encode(toon.trim()))
 }
 
-/// `GET <api>/library/toons/<toon>/chapters/<n>` – a chapter with its groups
+/// `GET <api>/library/toons/<toon>/chapters/<n>` – a chapter with the webtoon scenes its webtoon reads
 pub fn chapter_url(api: &str, toon: &str, chapter: u32) -> String {
     format!("{}/chapters/{chapter}", toon_url(api, toon))
 }
 
-/// a chapter's jump places (deck-core `places`: its groups' labels, in order, each once)
+/// a chapter's jump places (deck-core `places`: the ids of the webtoon scenes it reads, in order, each once)
 pub fn labels(json: &str) -> Result<Vec<String>, String> {
     let v: Value = serde_json::from_str(json).map_err(|e| format!("the chapter: {e}"))?;
     Ok(deck_core::places::chapter_labels(&v))
@@ -172,7 +172,8 @@ mod tests {
     #[test]
     fn a_chapter_s_labels_are_the_panel_s_places_to_pick() {
         assert_eq!(chapter_url("https://api.scutoons.com/api/", "cat pope", 3), "https://api.scutoons.com/api/library/toons/cat%20pope/chapters/3");
-        let chapter = r#"{ "number": 3, "groups": [{ "id": "dialog-start" }, {}, { "id": "harbour" }, { "id": "dialog-start" }] }"#;
+        let chapter = r#"{ "number": 3, "scenes": [{ "id": "story-1", "canon": "dialog-start", "representations": [{ "kind": "webtoon", "id": "dialog-start" }, { "kind": "webtoon", "id": "harbour" }, { "kind": "webtoon", "id": "unpicked" }],
+            "picks": [{ "by": "webtoon", "rep": "dialog-start" }, { "by": "webtoon", "rep": "harbour" }, { "by": "webtoon", "rep": "dialog-start" }] }] }"#;
         let found = labels(chapter).unwrap();
         assert_eq!(found, ["dialog-start", "harbour"], "in order, each once");
         assert!(labels("not json").is_err());

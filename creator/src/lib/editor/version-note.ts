@@ -5,6 +5,7 @@
 // language through `NoteWords` (version-note-words.ts gives the paraglide words, the tests their own). Texts of a
 // language-neutral document are locale maps (agents/NEUTRAL.md): a change only in a translation is "texts (en)
 // translated", not an edit of the box.
+import { webtoonScenes } from '@scutoons/content';
 import { pieceName } from '@scutoons/content';
 
 export type NoteKind = 'textbox' | 'item' | 'piece' | 'tail' | 'slice' | 'group' | 'event' | 'sound' | 'text' | 'settings' | 'entry' | 'created';
@@ -267,14 +268,14 @@ export function groupRef(group: any, index: number): GroupRef {
 	return typeof group?.id === 'string' && group.id.trim() ? { id: group.id.trim() } : { number: index + 1 };
 }
 
-/** a chapter's changes (its groups – `groupChanges`) */
+/** a chapter's changes (its webtoon scenes – `groupChanges`) */
 export function chapterChanges(before: any, after: any, ctx: NoteContext): NoteChange[] {
 	if (!before) return [{ kind: 'created', action: 'added' }];
 	const out: NoteChange[] = [];
 	const langs = new Set<string>();
-	fields(before, after, ['groups'], undefined, ctx.languages, out, langs);
-	const a = list(before.groups);
-	const b = list(after?.groups);
+	fields(before, after, ['scenes'], undefined, ctx.languages, out, langs);
+	const a = webtoonScenes(before);
+	const b = webtoonScenes(after);
 	const key = (g: any) => (typeof g?.id === 'string' && g.id ? `id:${g.id}` : undefined);
 	const pairs = pairById(a, b, key);
 	for (const [x, y, i, j] of pairs) {

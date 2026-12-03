@@ -81,7 +81,7 @@ final class ContentSchemasTest extends TestCase
     public function testStoredShapesThatTheReadersAccept(): void
     {
         // narration (no speaker) in a group of a (per-locale) chapter – as stored for catpope
-        $chapter = fn(array $group) => ['title' => 'Eins', 'author' => 'M', 'language' => 'de', 'release' => '2025-10-04', 'description' => '', 'thumbnail' => '', 'number' => 1, 'groups' => [['id' => 'g1'] + $group]];
+        $chapter = fn(array $group) => ['title' => 'Eins', 'author' => 'M', 'language' => 'de', 'release' => '2025-10-04', 'description' => '', 'thumbnail' => '', 'number' => 1, 'scenes' => self::scenesOf([['id' => 'g1'] + $group])];
         self::assertSame([], $this->problems('chapter', $chapter(['events' => [['type' => 'showMessage', 'params' => ['text' => 'Ein sonniger Sonntag.', 'wait' => true]]]])));
         self::assertNotSame([], $this->problems('chapter', $chapter(['events' => [['type' => 'showMessage', 'params' => ['wait' => true]]]])), 'text is required');
         self::assertSame([], $this->problems('locations', ['anything' => 1]), 'the old map is not checked');
@@ -93,14 +93,14 @@ final class ContentSchemasTest extends TestCase
         $schemas = $this->get(ContentSchemas::class);
         $check = fn(string $key, mixed $content) => $schemas->problemsOf(EntityKey::parse($key), json_decode((string) json_encode($content)));
         $neutral = ['title' => ['de' => 'Eins', 'en' => 'One'], 'author' => 'M', 'number' => 1, 'release' => ['de' => '2025-10-04'], 'description' => ['de' => ''],
-            'thumbnail' => '', 'groups' => [['id' => 'g1', 'slices' => [['image' => 'a.webp', 'width' => 1, 'height' => 1, 'dialog' => [['rect' => ['x' => 0, 'y' => 0, 'width' => 1], 'text' => ['de' => ['a', 'b'], 'en' => 'ab']]]]],
-                'events' => [['type' => 'addChoice', 'params' => ['label' => ['de' => 'Ja']]]]]]];
+            'thumbnail' => '', 'scenes' => self::scenesOf([['id' => 'g1', 'slices' => [['image' => 'a.webp', 'width' => 1, 'height' => 1, 'dialog' => [['rect' => ['x' => 0, 'y' => 0, 'width' => 1], 'text' => ['de' => ['a', 'b'], 'en' => 'ab']]]]],
+                'events' => [['type' => 'addChoice', 'params' => ['label' => ['de' => 'Ja']]]]]])];
         self::assertSame([], $check('chapter:catpope:1', $neutral));
         self::assertNotSame([], $check('chapter:catpope:1:de', $neutral), 'per locale: texts are strings');
         $perLocale = ['language' => 'de', 'title' => 'Eins'] + $neutral;
         self::assertNotSame([], $check('chapter:catpope:1', ['title' => 'Eins'] + $neutral), 'neutral: a title is a locale map');
         self::assertNotSame([], $check('chapter:catpope:1', $perLocale));
-        $group = fn(array $events) => ['groups' => [['id' => 'g1', 'slices' => [], 'events' => $events]]] + $neutral;
+        $group = fn(array $events) => ['scenes' => self::scenesOf([['id' => 'g1', 'slices' => [], 'events' => $events]])] + $neutral;
         self::assertSame([], $check('chapter:catpope:1', $group([['type' => 'showMessage', 'params' => ['text' => ['de' => 'Na?'], 'mood' => 'sad']]])));
         self::assertNotSame([], $check('chapter:catpope:1', $group([['type' => 'showMessage', 'params' => ['text' => 'Na?']]])), 'neutral: a text is a locale map');
         self::assertFalse(EntityKey::isValid('scene:catpope:1:kiosk'), 'one document per chapter since 2026-10-19: no scene documents');
@@ -117,8 +117,8 @@ final class ContentSchemasTest extends TestCase
     {
         $schemas = $this->get(ContentSchemas::class);
         $chapter = fn(array $style) => ['title' => ['de' => 'Eins'], 'author' => 'M', 'number' => 1, 'release' => ['de' => '2025-10-04'], 'description' => ['de' => ''],
-            'thumbnail' => '', 'groups' => [['id' => 'g1', 'slices' => [['image' => 'a.webp', 'width' => 1, 'height' => 1,
-                'pieces' => [['id' => 'piece-a', 'src' => 'catpope/vectors/wreath.svg', 'ratio' => 1, 'rect' => ['x' => 0, 'y' => 0, 'width' => 10], 'style' => $style]]]]]]];
+            'thumbnail' => '', 'scenes' => self::scenesOf([['id' => 'g1', 'slices' => [['image' => 'a.webp', 'width' => 1, 'height' => 1,
+                'pieces' => [['id' => 'piece-a', 'src' => 'catpope/vectors/wreath.svg', 'ratio' => 1, 'rect' => ['x' => 0, 'y' => 0, 'width' => 10], 'style' => $style]]]]]])];
         $check = fn(array $style) => $schemas->problemsOf(EntityKey::parse('chapter:catpope:1'), json_decode((string) json_encode($chapter($style))));
         self::assertNotSame([], $check(['fill' => 'url(https://x/p.png)']), 'a url() fill');
         self::assertNotSame([], $check(['shadow' => ['color' => '#000) url(https://x/f.svg#f)', 'x' => 0, 'y' => 0, 'blur' => 1]]), 'a url() behind a colour');
@@ -164,16 +164,16 @@ final class ContentSchemasTest extends TestCase
         $schemas = $this->get(ContentSchemas::class);
         $check = fn(string $key, mixed $content) => $schemas->problemsOf(EntityKey::parse($key), json_decode((string) json_encode($content)));
         $chapter = fn(array $dialog, array $message, array $label) => ['title' => ['de' => 'Eins'], 'author' => 'M', 'number' => 1, 'release' => ['de' => '2025-10-04'], 'description' => ['de' => ''],
-            'thumbnail' => '', 'groups' => [['id' => 'g1', 'slices' => [['image' => 'a.webp', 'width' => 1, 'height' => 1, 'dialog' => [['rect' => ['x' => 0, 'y' => 0, 'width' => 1], 'text' => $dialog]],
+            'thumbnail' => '', 'scenes' => self::scenesOf([['id' => 'g1', 'slices' => [['image' => 'a.webp', 'width' => 1, 'height' => 1, 'dialog' => [['rect' => ['x' => 0, 'y' => 0, 'width' => 1], 'text' => $dialog]],
                 'items' => [['id' => 'i1', 'item' => 'coin', 'rect' => ['x' => 0, 'y' => 0, 'width' => 1, 'height' => 1], 'events' => [['type' => 'showMessage', 'params' => ['text' => $message]]]]]]],
-                'events' => [['type' => 'addChoice', 'params' => ['label' => $label]]]]]];
+                'events' => [['type' => 'addChoice', 'params' => ['label' => $label]]]]])];
         $fine = $chapter(['de' => ['{map.total - map.unlocked} Orte', '{map.totl}'], 'en' => '{coins == 1: coin|coins}'], ['de' => '{Hallo.|Du schon wieder?|Geh weg!} {clock(t)}'], ['de' => '{unknown_fn(1)} {coinz}']);
         self::assertSame([], $check('chapter:catpope:1', $fine), 'unknown names / functions are warnings in the creator, not a reason to refuse');
         $broken = $chapter(['de' => ['ok', 'Noch {map.total - } Orte']], ['de' => 'Es ist {time:clock} Uhr'], ['de' => 'Ja {coins', 'en' => 'fine']);
         self::assertSame([
-            '/groups/0/slices/0/dialog/0/text/de/1: expected a value – at 19 (expr:expected-value)',
-            '/groups/0/slices/0/items/0/events/0/params/text/de: `{time:clock}` is the old clock form – write `{clock(time)}` – at 8–19 (expr:old-clock-syntax)',
-            '/groups/0/events/0/params/label/de: missing `}` – at 4–9 (expr:missing-close)',
+            '/scenes/0/representations/0/slices/0/dialog/0/text/de/1: expected a value – at 19 (expr:expected-value)',
+            '/scenes/0/representations/0/slices/0/items/0/events/0/params/text/de: `{time:clock}` is the old clock form – write `{clock(time)}` – at 8–19 (expr:old-clock-syntax)',
+            '/scenes/0/representations/0/events/0/params/label/de: missing `}` – at 4–9 (expr:missing-close)',
         ], $check('chapter:catpope:1', $broken));
         self::assertNotSame([], $check('chapter:catpope:1', $chapter(['de' => 'x'], ['de' => '{a +}'], ['de' => 'x'])));
         self::assertSame([], $check('chapter:catpope:1', $chapter(['de' => 'x'], ['de' => '{a + 1}'], ['de' => 'x'])));
@@ -184,15 +184,15 @@ final class ContentSchemasTest extends TestCase
     {
         $schemas = $this->get(ContentSchemas::class);
         $check = fn(mixed $content) => $schemas->problemsOf(EntityKey::parse('chapter:catpope:1'), json_decode((string) json_encode($content)));
-        $scene = fn(string $condition, string $question) => ['title' => ['de' => 'Eins'], 'author' => 'M', 'number' => 1, 'release' => ['de' => '2025-10-04'], 'description' => ['de' => ''], 'thumbnail' => '', 'groups' => [['id' => 'g1', 'slices' => [], 'events' => [
+        $scene = fn(string $condition, string $question) => ['title' => ['de' => 'Eins'], 'author' => 'M', 'number' => 1, 'release' => ['de' => '2025-10-04'], 'description' => ['de' => ''], 'thumbnail' => '', 'scenes' => self::scenesOf([['id' => 'g1', 'slices' => [], 'events' => [
             ['id' => 'e1', 'type' => 'showMessage', 'if' => ['expr' => $condition], 'params' => ['text' => ['de' => 'Hallo']]],
             ['id' => 'e2', 'type' => 'askText', 'params' => ['text' => ['de' => $question], 'scope' => 'reader']],
-        ]]]];
+        ]]])];
         self::assertSame([], $check($scene('count("e1") < 3 and not has("cucumber")', 'Wie heißt du, {reader.name}?')));
         self::assertSame([], $check($scene('coinz > 2', 'Name?')), 'an unknown name is a doubt (a warning in the creator)');
         self::assertSame([
-            '/groups/0/events/0/if/expr: expected a value – at 10 (expr:expected-value)',
-            '/groups/0/events/1/params/text/de: missing `}` – at 5–11 (expr:missing-close)',
+            '/scenes/0/representations/0/events/0/if/expr: expected a value – at 10 (expr:expected-value)',
+            '/scenes/0/representations/0/events/1/params/text/de: missing `}` – at 5–11 (expr:missing-close)',
         ], $check($scene('coins > (', 'Und {reader')));
     }
 
@@ -201,13 +201,13 @@ final class ContentSchemasTest extends TestCase
         $user = $this->user('creator@example.com');
         $this->get(Roles::class)->grant((string) $user['id'], Roles::CREATOR);
         $auth = ['Authorization' => 'Bearer ' . $this->get(Sessions::class)->create((string) $user['id'])];
-        $scene = fn(string $text) => (string) json_encode(['content' => ['title' => ['de' => 'Eins'], 'author' => 'M', 'number' => 1, 'release' => ['de' => '2025-10-04'], 'description' => ['de' => ''], 'thumbnail' => '', 'groups' => [['id' => 'g1', 'slices' => [], 'events' => [['type' => 'showMessage', 'params' => ['text' => ['de' => $text]]]]]]]]);
+        $scene = fn(string $text) => (string) json_encode(['content' => ['title' => ['de' => 'Eins'], 'author' => 'M', 'number' => 1, 'release' => ['de' => '2025-10-04'], 'description' => ['de' => ''], 'thumbnail' => '', 'scenes' => self::scenesOf([['id' => 'g1', 'slices' => [], 'events' => [['type' => 'showMessage', 'params' => ['text' => ['de' => $text]]]]]])]]);
 
         $bad = $this->request('PUT', '/api/entities/chapter:smoke:1', $auth, $scene('Hallo {name'));
         self::assertSame(422, $bad->getStatusCode(), (string) $bad->getBody());
         $body = json_decode((string) $bad->getBody(), true);
-        self::assertStringContainsString("has a text that can't be shown: /groups/0/events/0/params/text/de: missing `}`", (string) ($body['message'] ?? $body['error'] ?? ''));
-        self::assertSame(['/groups/0/events/0/params/text/de: missing `}` – at 7–11 (expr:missing-close)'], $body['problems'] ?? null);
+        self::assertStringContainsString("has a text that can't be shown: /scenes/0/representations/0/events/0/params/text/de: missing `}`", (string) ($body['message'] ?? $body['error'] ?? ''));
+        self::assertSame(['/scenes/0/representations/0/events/0/params/text/de: missing `}` – at 7–11 (expr:missing-close)'], $body['problems'] ?? null);
 
         $good = $this->request('PUT', '/api/entities/chapter:smoke:1', $auth, $scene('Hallo {coinz}'));
         self::assertSame(200, $good->getStatusCode(), (string) $good->getBody());

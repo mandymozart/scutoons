@@ -70,7 +70,7 @@ export function eventListsOf(group: unknown, base: Path): { events: unknown[]; p
 export function stuckPoints(groups: readonly unknown[]): StuckPoint[] {
 	const out: StuckPoint[] = [];
 	groups.forEach((g, gi) => {
-		for (const list of eventListsOf(g, ['groups', gi])) {
+		for (const list of eventListsOf(g, ['webtoon', gi])) {
 			for (const q of questionsOf(list.events, list.path)) {
 				if (q.choices.length && q.choices.every((c) => c.conditional)) out.push({ path: q.at, code: 'all-choices-hidden', choices: q.choices.map((c) => c.path) });
 			}

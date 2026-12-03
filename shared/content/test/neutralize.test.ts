@@ -21,6 +21,7 @@ import {
 	type ToonIndex,
 	type ToonSettings
 } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 const L = { source: 'de', languages: ['de', 'en'] };
 const slice = (text: unknown, extra: object = {}) => ({ image: 'a.webp', width: 390, height: 625, dialog: [{ id: 'd1', rect: { x: 1, y: 2, width: 50 }, text, size: 4 }], ...extra });
@@ -35,7 +36,7 @@ const chapter = (l: string, over: object = {}): Chapter =>
 		description: l === 'de' ? 'Beschreibung' : 'Description',
 		thumbnail: 't.jpg',
 		keyvisual: 'kv.webp',
-		groups: [
+		scenes: storyOf([
 			{ ref: { src: 'chapter1/scene-1.json' } },
 			{
 				label: 'g',
@@ -45,9 +46,12 @@ const chapter = (l: string, over: object = {}): Chapter =>
 					{ type: 'addChoice', params: { label: l === 'de' ? 'Ja' : 'Yes' } }
 				]
 			}
-		],
+		]),
 		...over
 	}) as unknown as Chapter;
+/** the webtoon scene of story scene i (one per story scene here, storyOf) */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const webtoon = (c: { scenes?: unknown }, i: number): any => (c.scenes as any[])[i].representations[0];
 const kinds = (report: { kind: string; path: string }[]) => report.map((r) => `${r.kind} ${r.path}`);
 
 test('chapter: texts become locale maps, language + status are dropped, the rest stays once', () => {
@@ -59,7 +63,7 @@ test('chapter: texts become locale maps, language + status are dropped, the rest
 	assert.equal('language' in doc, false);
 	assert.equal('status' in doc, false);
 	assert.equal(doc.keyvisual, 'kv.webp', 'a legacy keyvisual string stays a string');
-	const g = doc.groups[1];
+	const g = webtoon(doc, 1);
 	assert.deepEqual(g.slices![1].dialog![0].text, { de: ['a', 'b'], en: 'ab' }, 'string vs string[] per locale');
 	assert.deepEqual((g.events![0] as any).params, { text: { de: 'Na?', en: 'Well?' }, character: 'catpope' });
 	assert.deepEqual((g.events![1] as any).params.label, { de: 'Ja', en: 'Yes' });
@@ -69,13 +73,13 @@ test('chapter: texts become locale maps, language + status are dropped, the rest
 
 test('chapter: a missing locale, a per-locale image and text-box size (source wins, reported), no source', () => {
 	const en = chapter('en');
-	const g = en.groups[1];
+	const g = webtoon(en, 1);
 	g.slices![0] = slice('Hello', { image: 'a-en.webp' }) as never;
 	(g.slices![1].dialog![0] as any).size = 3.5;
 	const { doc, report } = neutralizeChapter({ de: chapter('de'), en }, 'de');
-	assert.deepEqual(kinds(report), ['differs groups.1.slices.0.image', 'differs groups.1.slices.1.dialog.0.size']);
+	assert.deepEqual(kinds(report), ['differs scenes.1.representations.0.slices.0.image', 'differs scenes.1.representations.0.slices.1.dialog.0.size']);
 	assert.deepEqual(report[0].values, { de: 'a.webp', en: 'a-en.webp' });
-	assert.equal(doc.groups[1].slices![0].image, 'a.webp');
+	assert.equal(webtoon(doc, 1).slices![0].image, 'a.webp');
 	const only = neutralizeChapter({ de: chapter('de') }, 'de');
 	assert.deepEqual(only.report, []);
 	assert.deepEqual(only.doc.title, { de: 'Eins' });
@@ -87,35 +91,35 @@ test('chapter: a missing locale, a per-locale image and text-box size (source wi
 
 test("chapter: structure mismatches – the source wins, the other locale's texts there are reported, never guessed", () => {
 	const en = chapter('en');
-	en.groups[1].slices!.push(slice('Extra') as never);
-	(en.groups[1].events![1] as any).type = 'showMessage';
-	(en.groups[1].events![1] as any).params = { text: 'Other' };
+	webtoon(en, 1).slices!.push(slice('Extra') as never);
+	(webtoon(en, 1).events![1] as any).type = 'showMessage';
+	(webtoon(en, 1).events![1] as any).params = { text: 'Other' };
 	const { doc, report } = neutralizeChapter({ de: chapter('de'), en }, 'de');
 	assert.deepEqual(kinds(report), [
-		'text-lost groups.1.slices.0.dialog.0.text',
-		'text-lost groups.1.slices.1.dialog.0.text',
-		'text-lost groups.1.slices.2.dialog.0.text',
-		'structure groups.1.slices',
-		'structure groups.1.events.1',
-		'text-lost groups.1.events.1.params.text'
+		'text-lost scenes.1.representations.0.slices.0.dialog.0.text',
+		'text-lost scenes.1.representations.0.slices.1.dialog.0.text',
+		'text-lost scenes.1.representations.0.slices.2.dialog.0.text',
+		'structure scenes.1.representations.0.slices',
+		'structure scenes.1.representations.0.events.1',
+		'text-lost scenes.1.representations.0.events.1.params.text'
 	]);
 	assert.deepEqual(report[3].values, { de: 2, en: 3 });
 	assert.deepEqual(report.filter((r) => r.kind === 'text-lost').map((r) => r.values.en), ['Hello', 'ab', 'Extra', 'Other']);
 	assert.deepEqual(report[4].values, { de: 'addChoice', en: 'showMessage' });
-	assert.deepEqual(doc.groups[1].slices![0].dialog![0].text, { de: 'Hallo' }, 'mismatched slices: no en texts taken');
-	assert.deepEqual((doc.groups[1].events![1] as any).params.label, { de: 'Ja' });
-	assert.deepEqual((doc.groups[1].events![0] as any).params.text, { de: 'Na?', en: 'Well?' }, 'the matching event keeps its en text');
+	assert.deepEqual(webtoon(doc, 1).slices![0].dialog![0].text, { de: 'Hallo' }, 'mismatched slices: no en texts taken');
+	assert.deepEqual((webtoon(doc, 1).events![1] as any).params.label, { de: 'Ja' });
+	assert.deepEqual((webtoon(doc, 1).events![0] as any).params.text, { de: 'Na?', en: 'Well?' }, 'the matching event keeps its en text');
 });
 
 test("chapter: blank and missing texts are reported (they show the source's text)", () => {
 	const en = chapter('en', { description: '' });
-	delete (en.groups[1].slices![0].dialog![0] as any).text;
+	delete (webtoon(en, 1).slices![0].dialog![0] as any).text;
 	const { doc, report } = neutralizeChapter({ de: chapter('de'), en }, 'de');
-	assert.deepEqual(kinds(report), ['text-missing description', 'text-missing groups.1.slices.0.dialog.0.text']);
+	assert.deepEqual(kinds(report), ['text-missing description', 'text-missing scenes.1.representations.0.slices.0.dialog.0.text']);
 	assert.deepEqual(report[0].values, { en: '' });
 	assert.deepEqual(report[1].values, { en: null });
 	assert.equal(resolveChapter(doc, 'en', L).description, 'Beschreibung');
-	assert.equal(resolveChapter(doc, 'en', L).groups[1].slices![0].dialog![0].text, 'Hallo');
+	assert.equal(webtoon(resolveChapter(doc, 'en', L), 1).slices![0].dialog![0].text, 'Hallo');
 });
 
 test('season: status per locale, neutral cover, per-locale cover difference reported', () => {

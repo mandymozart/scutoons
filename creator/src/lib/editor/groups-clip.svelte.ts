@@ -6,6 +6,7 @@ import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 import { applyGroupSettings, clipPlacements, makeClip, mergeSounds, prepareGroup, remapSounds, soundsOf } from '$lib/editor/clip.ts';
 import { clipWhat, pastedMessage, type ClipHandler } from '$lib/editor/clipboard.svelte.ts';
 import { boxIdSource, getClipContext } from '$lib/editor/clip-context.ts';
+import { webtoonList, writeWebtoonScenes } from '$lib/editor/webtoon-edit.ts';
 import { m } from '$lib/paraglide/messages.js';
 
 export interface GroupsClipOptions {
@@ -38,7 +39,7 @@ export function groupsClipHandler(o: GroupsClipOptions): ClipHandler {
 		const gone = pickedNow();
 		if (!gone.length) return;
 		o.chapter().edit((file) => {
-			if (Array.isArray(file.groups)) for (const i of [...gone].reverse()) file.groups.splice(i, 1);
+			writeWebtoonScenes(file, webtoonList(file).filter((_, i) => !gone.includes(i)));
 		});
 		o.pick([]);
 		o.onremove(gone);
@@ -56,8 +57,9 @@ export function groupsClipHandler(o: GroupsClipOptions): ClipHandler {
 		o.chapter().edit((file) => {
 			const map = mergeSounds(file, clip.sounds, clip.toon, o.chapter().toon);
 			for (const g of prepared) for (const s of g.slices ?? []) remapSounds(s, map);
-			file.groups ??= [];
-			file.groups.splice(at, 0, ...prepared);
+			const list = webtoonList(file);
+			list.splice(at, 0, ...prepared);
+			writeWebtoonScenes(file, list);
 		});
 		o.onpaste(at);
 		o.pick(prepared.map((_, n) => at + n));
@@ -70,7 +72,8 @@ export function groupsClipHandler(o: GroupsClipOptions): ClipHandler {
 		const targets = pickedNow();
 		if (!targets.length || !source) return { message: m['creator.clip_no_settings']() };
 		o.chapter().edit((file) => {
-			for (const i of targets) if (file.groups?.[i]) applyGroupSettings(file.groups[i], source);
+			const list = webtoonList(file);
+			for (const i of targets) if (list[i]) applyGroupSettings(list[i], source);
 		});
 		return { message: pastedMessage(clip, o.chapter().toon, true, m['creator.clip_what_groups']({ count: targets.length })) };
 	}

@@ -109,7 +109,7 @@ export function registerStoryTools(server: McpServer, config: Config): void {
 		'read_flow',
 		{
 			description:
-				'The story flow as the creator\'s Flow panel shows it. No toon: SCUTOONS – one box per toon, the jumps between toons and to products / XR. A toon: its chapters (by season) and how they lead into each other, which can be reached (`status`). A chapter: its groups, labels, choices (with their texts and tests), jumps, triggers and exits, plus where readers can get stuck. A group (index or id): that group only. Node `path` → read_entity `path` on the chapter.',
+				'The story flow as the creator\'s Flow panel shows it. No toon: SCUTOONS – one box per toon, the jumps between toons and to products / XR. A toon: its chapters (by season) and how they lead into each other, which can be reached (`status`). A chapter: its webtoon scenes, labels, choices (with their texts and tests), jumps, triggers and exits, plus where readers can get stuck. A webtoon scene (index or id): that one only. Node `path` = ["webtoon", <index>, …]: the index in the `webtoon` list of list_chapters, whose `path` leads read_entity there.',
 			inputSchema: z.object({
 				toon: z.string().optional().describe('left out = all of SCUTOONS'),
 				season: z.number().int().optional().describe('toon level: only this season'),
@@ -157,7 +157,7 @@ export function registerStoryTools(server: McpServer, config: Config): void {
 				nodes: flow.nodes.map(node),
 				edges: flow.edges.map(edge),
 				exits: gi === undefined ? chapterExits(flow) : undefined,
-				stuck: stuckPoints(gi === undefined ? groups : [groups[gi]]).map((s) => (gi === undefined ? s : { ...s, path: ['groups', gi, ...s.path.slice(2)] }))
+				stuck: stuckPoints(gi === undefined ? groups : [groups[gi]]).map((s) => (gi === undefined ? s : { ...s, path: ['webtoon', gi, ...s.path.slice(2)] }))
 			});
 		})
 	);

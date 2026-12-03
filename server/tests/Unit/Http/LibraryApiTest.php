@@ -56,8 +56,8 @@ final class LibraryApiTest extends TestCase
         $this->publish('t', '_', 'index.json', ['id' => 't', 'status' => 'published', 'languages' => ['de', 'en']]);
         $this->publish('t', 'de', 'toon.json', ['id' => 't', 'status' => 'published']);
         $this->publish('t', 'de', 'season1.json', ['sequence' => [['number' => 1, 'status' => 'published'], ['number' => 2, 'status' => 'draft']]]);
-        $this->publish('t', 'de', 'chapter1.json', ['title' => 'Eins', 'groups' => []]);
-        $this->publish('t', 'de', 'chapter2.json', ['title' => 'Zwei', 'groups' => []]);
+        $this->publish('t', 'de', 'chapter1.json', ['title' => 'Eins', 'scenes' => self::scenesOf([])]);
+        $this->publish('t', 'de', 'chapter2.json', ['title' => 'Zwei', 'scenes' => self::scenesOf([])]);
         $this->publish('scutoons', '_', 'events.json', [['title' => 'E']]);
     }
 
@@ -65,7 +65,7 @@ final class LibraryApiTest extends TestCase
     {
         $r = $this->request('/api/library/toons/t/chapters/1?locale=en', ['Origin' => 'https://elsewhere.test']);
         self::assertSame(200, $r->getStatusCode());
-        self::assertSame(['title' => 'Eins', 'groups' => []], self::json($r));
+        self::assertSame(['title' => 'Eins', 'scenes' => self::scenesOf([])], self::json($r));
         self::assertSame('application/json; charset=utf-8', $r->getHeaderLine('Content-Type'));
         self::assertSame('public, max-age=60', $r->getHeaderLine('Cache-Control'));
         self::assertSame(['de', '1'], [$r->getHeaderLine('Content-Language'), $r->getHeaderLine('X-Content-Fallback')]);
@@ -97,7 +97,7 @@ final class LibraryApiTest extends TestCase
 
     public function testDraftModeNeedsTheCreatorRole(): void
     {
-        $this->publish('t', 'de', 'chapter2.json', ['title' => 'Zwei (neu)', 'groups' => []], false);
+        $this->publish('t', 'de', 'chapter2.json', ['title' => 'Zwei (neu)', 'scenes' => self::scenesOf([])], false);
         self::assertSame([401, 'unauthorized'], [($r = $this->request('/api/library/toons/t/chapters/2?draft=1'))->getStatusCode(), self::json($r)['error']]);
         $user = $this->user();
         $token = $this->get(Sessions::class)->create((string) $user['id']);
@@ -117,14 +117,14 @@ final class LibraryApiTest extends TestCase
                 'music' => ['tracks' => [['id' => 'a', 'path' => 's1/a.128.mp3', 'variants' => ['low' => 's1/a.96.mp3', 'high' => 's1/a.320.mp3']]]],
                 'sampleLibrary' => [['id' => 'b', 'path' => 's1/b.128.mp3']],
             ],
-            'groups' => [[
+            'scenes' => self::scenesOf([[
                 'slices' => [
                     ['image' => 's1/one.webp', 'imageVariants' => ['medium' => 's1/one@2x.webp', 'high' => 's1/one@3x.webp'], 'items' => [['item' => 'cup']]],
                     ['image' => 's1/two.webp', 'video' => ['src' => 's1/v.720p.mp4', 'variants' => ['low' => 's1/v.480p.mp4', 'medium' => 's1/v.720p.mp4']]],
                     ['image' => '../other/x.webp', 'download' => 's1/album.zip'],
                 ],
                 'events' => [['type' => 'joinScene', 'params' => ['character' => 'hero', 'persona' => 'masked']]],
-            ]],
+            ]]),
         ]);
         $this->publish('scutoons', '_', 'characters.json', ['characters' => [
             ['id' => 'hero', 'image' => 'characters/hero/hero.svg', 'personas' => [
@@ -176,7 +176,7 @@ final class LibraryApiTest extends TestCase
         // the gates of the chapter itself: a draft chapter and a coming-soon one have no files
         self::assertSame([403, 'not_public'], [($d = $this->request('/api/library/toons/t/chapters/2/files'))->getStatusCode(), self::json($d)['error']]);
         self::assertSame(404, $this->request('/api/library/toons/nope/chapters/1/files')->getStatusCode());
-        $this->publish('t', 'de', 'chapter3.json', ['title' => 'Drei', 'isPreview' => true, 'groups' => []]);
+        $this->publish('t', 'de', 'chapter3.json', ['title' => 'Drei', 'isPreview' => true, 'scenes' => self::scenesOf([])]);
         $this->publish('t', 'de', 'season1.json', ['sequence' => [['number' => 1, 'status' => 'published'], ['number' => 2, 'status' => 'coming-soon'], ['number' => 3, 'status' => 'published']]]);
         self::assertSame([403, 'coming_soon'], [($c = $this->request('/api/library/toons/t/chapters/2/files'))->getStatusCode(), self::json($c)['error']]);
         self::assertFalse(self::json($this->request('/api/library/toons/t/chapters/3/files'))['gated'], 'a free preview chapter');

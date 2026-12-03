@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace Scutoons\Domain\Content\Expr;
 
+use Scutoons\Domain\Content\StoryScenes;
 use stdClass;
 
 /**
@@ -25,7 +26,7 @@ final class TextCheck
     /**
      * The blocking problems of a neutral document: "<json pointer>: <message> – at <from>–<to> (expr:<code>)".
      *
-     * @param string $kind `chapter` (its `groups`); other kinds have no texts checked here
+     * @param string $kind `chapter` (every webtoon scene it holds); other kinds have no texts checked here
      * @return list<string>
      */
     public static function problems(string $kind, mixed $doc, int $limit = 20): array
@@ -33,7 +34,7 @@ final class TextCheck
         $check = new self();
         if (!$doc instanceof stdClass) return [];
         if ($kind === 'chapter') {
-            foreach (is_array($doc->groups ?? null) ? $doc->groups : [] as $i => $group) $check->group($group, "/groups/$i");
+            foreach (StoryScenes::every($doc) as [$path, $scene]) $check->group($scene, $path);
         }
         return array_slice($check->out, 0, $limit);
     }

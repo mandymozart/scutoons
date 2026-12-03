@@ -17,10 +17,10 @@
 	 */
 	let { dialog, lang, shown, zoom }: { dialog: Dialog; lang: string; shown: TextBoxState; zoom: number } = $props();
 
-	const SLICE = ['groups', 0, 'slices', 0];
+	const SLICE = ['scenes', 0, 'representations', 0, 'slices', 0];
 	const doc = untrack(() => {
 		const d = new ContentDoc(`chapter:kit:${lang}`, [lang], lang);
-		d.data = { [lang]: { groups: [{ slices: [{ dialog: [structuredClone($state.snapshot(dialog))] }] }] } };
+		d.data = { [lang]: { scenes: [{ id: 'story-kit', canon: 'kit', representations: [{ kind: 'webtoon', id: 'kit', slices: [{ dialog: [structuredClone($state.snapshot(dialog))] }] }] }] } };
 		d.loading = false;
 		return d;
 	});

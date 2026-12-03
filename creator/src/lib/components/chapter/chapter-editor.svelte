@@ -83,6 +83,7 @@
 	import { SHOT_PARAM } from '$lib/editor/storyboard-handover.ts';
 	import { shownCharacterName, textLanguage } from '$lib/editor/text-language.svelte.ts';
 	import { exprContext, fieldKey } from '$lib/editor/expr-context.svelte.ts';
+	import { previewText, webtoonAt, webtoonSpots } from '@scutoons/content';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { chapterAddress, parseStoryChapter } from '$lib/spores/story.ts';
 	import { findStorySeason, projectStoryChapter, storyOffer } from '$lib/spores/story-navigation.svelte.ts';
@@ -156,7 +157,16 @@
 	let images = $state<string[]>([]);
 
 	const chapterData = $derived(chapter.data[chapter.primary]);
-	const groups = $derived<any[]>(chapterData?.groups ?? []);
+	/** the chapter's webtoon scenes, in story order, each with its place in the document (@scutoons/content webtoon.ts) */
+	const spots = $derived(webtoonSpots<any>(chapterData));
+	const groups = $derived<any[]>(spots.map((s) => s.scene));
+	/** each webtoon scene's story scene, named in the text language, for the tree */
+	const stories = $derived(
+		spots.map((s, i) => {
+			const story = chapterData?.scenes?.[s.story];
+			return { id: String(story?.id ?? ''), name: previewText(story?.title, [displayLocale, languages.source]) || String(story?.id ?? ''), first: i === 0 || spots[i - 1].story !== s.story };
+		})
+	);
 	/**
 	 * A slice sample picked as files (asset picker / upload; `src` = the 128k default, `variants` = its levels): its
 	 * sample-library id. An entry with that file gets the levels; a file not in the chapter's library yet is added to it
@@ -273,14 +283,14 @@
 		}, 250);
 		return () => clearTimeout(timer);
 	});
-	/** chapter path (groups.g.…) → its mark */
+	/** the webtoon list's path (webtoon.g.…) → its mark */
 	const marks = $derived.by(() => {
 		const out = new Map<string, ReachMark>();
 		const r = reach;
 		if (!r) return out;
-		r.groups.forEach((x, gi) => x === 'unreachable' && out.set(`groups.${gi}`, 'unreachable'));
-		r.slices.forEach((list, gi) => list.forEach((x, si) => x === 'unreachable' && r.groups[gi] !== 'unreachable' && out.set(`groups.${gi}.slices.${si}`, 'unreachable')));
-		r.events.forEach((list, gi) => list.forEach((x, i) => x === 'unreachable' && r.groups[gi] !== 'unreachable' && out.set(`groups.${gi}.events.${i}`, 'unreachable')));
+		r.groups.forEach((x, gi) => x === 'unreachable' && out.set(`webtoon.${gi}`, 'unreachable'));
+		r.slices.forEach((list, gi) => list.forEach((x, si) => x === 'unreachable' && r.groups[gi] !== 'unreachable' && out.set(`webtoon.${gi}.slices.${si}`, 'unreachable')));
+		r.events.forEach((list, gi) => list.forEach((x, i) => x === 'unreachable' && r.groups[gi] !== 'unreachable' && out.set(`webtoon.${gi}.events.${i}`, 'unreachable')));
 		for (const p of r.loops) out.set(p.join('.'), 'loop');
 		for (const p of r.neverTrue) out.set(p.slice(0, -1).join('.'), 'never');
 		for (const p of r.stuck ?? []) out.set(p.join('.'), 'stuck');
@@ -365,13 +375,16 @@
 		},
 		locale: readerLocale
 	});
-	const groupLabel = (i: number) => groupName(groups[i], i);
-	useProblems(() => ({ problems, docs: allDocs, home: chapter.entity, place: (p) => problemPlace(p, chapter.entity, groupLabel), message: problemMessage, ongoto: gotoProblem }));
+	const groupAt = (path: Path) => {
+		const at = webtoonAt(chapterData, path);
+		return at ? { label: groupName(groups[at.index], at.index), rest: at.rest } : null;
+	};
+	useProblems(() => ({ problems, docs: allDocs, home: chapter.entity, place: (p) => problemPlace(p, chapter.entity, groupAt), message: problemMessage, ongoto: gotoProblem }));
 	// the Log's Selection scope: the picked group or slice, as a problem's path inside the chapter
 	$effect(() => {
 		const item = log.item;
 		const group = view.section === 'group' || view.section === 'slice' ? view.groupIndex : -1;
-		log.selection = item && group >= 0 ? `${item}/groups/${group}${view.section === 'slice' && view.sliceIndex >= 0 ? `/slices/${view.sliceIndex}` : ''}` : null;
+		log.selection = item && group >= 0 && spots[group] ? `${item}/${spots[group].path.join('/')}${view.section === 'slice' && view.sliceIndex >= 0 ? `/slices/${view.sliceIndex}` : ''}` : null;
 		return () => (log.selection = null);
 	});
 	useTabs(() => ({ tree, filmstrip: groups.length ? slicesTab : null, preview: previewTab, inspector: view.section === 'slice' && activeDoc && activeSlice ? inspectorTab : null }));
@@ -496,7 +509,7 @@
 		keepPiece(() => d.undo());
 	}
 	const redoLast = () => keepPiece(() => redoDoc?.redo());
-	const groupPath = $derived<Path>(['groups', view.groupIndex]);
+	const groupPath = $derived<Path>(spots[view.groupIndex]?.path ?? ['scenes', -1]);
 	const slicePath = $derived<Path>([...groupPath, 'slices', view.sliceIndex]);
 	const activeGroup = $derived(activeDoc?.get(activeDoc.primary, groupPath));
 	const activeSlice = $derived(view.sliceIndex >= 0 ? activeDoc?.get(activeDoc.primary, slicePath) : null);
@@ -573,11 +586,11 @@
 	/** a storyboard shot handed over (`?shot=`): its slice, cut on first use (chapter-shot.ts) */
 	async function openShot(shot: string) {
 		const storyboard = () => getDraft<ChapterStoryboard>(storyboardKey(toon, chapterNumber)).then((r) => r.content ?? null, () => null);
-		const answer = await shotSlice({ data: () => chapterData ?? null, edit: (change) => chapter.edit(change) }, { toon, chapter: chapterNumber, shot }, storyboard);
+		const answer = await shotSlice({ data: () => (chapterData ? { groups: groups } : null), edit: (change) => chapter.edit(change) }, { toon, chapter: chapterNumber, shot }, storyboard);
 		if (answer.ok) {
 			view.selectGroup(answer.spot.group);
 			view.selectSlice(answer.spot.slice);
-			if (answer.made) void fillSliceSize(chapter, ['groups', answer.spot.group, 'slices', answer.spot.slice], (path) => toonUrl(toon, path));
+			if (answer.made && spots[answer.spot.group]) void fillSliceSize(chapter, [...spots[answer.spot.group].path, 'slices', answer.spot.slice], (path) => toonUrl(toon, path));
 		} else {
 			toast(answer.why === 'no-shot' ? m['storyboard.handover_no_shot']({ shot }) : m['storyboard.handover_no_group'](), { type: 'error' });
 		}
@@ -663,7 +676,7 @@
 		for (const d of sliceDocs) {
 			const data = d.data[d.primary];
 			if (!data) continue;
-			const groupsOf: [Path, any][] = Array.isArray(data.groups) ? data.groups.map((g: any, gi: number) => [['groups', gi], g]) : [[[], data]];
+			const groupsOf: [Path, any][] = Array.isArray(data.scenes) ? webtoonSpots(data).map((w) => [w.path, w.scene]) : [[[], data]];
 			for (const [base, g] of groupsOf)
 				for (const [si, s] of (g?.slices ?? []).entries())
 					for (const [ii, it] of (s?.items ?? []).entries()) if (it?.item === id) return { file: d.entity, path: [...base, 'slices', si, 'items', ii] };
@@ -690,9 +703,11 @@
 			return;
 		}
 		if (p.file !== chapter.entity) return;
-		if (path[0] === 'groups' && typeof path[1] === 'number') {
-			view.selectGroup(path[1]);
-			path = path.slice(2);
+		// a path into the document, or into the webtoon list (the Flow's, reach's)
+		const inside = path[0] === 'webtoon' && typeof path[1] === 'number' ? { index: path[1], rest: path.slice(2) } : webtoonAt(chapterData, path);
+		if (inside) {
+			view.selectGroup(inside.index);
+			path = inside.rest;
 		} else {
 			view.section = path[0] === 'audio' ? 'audio' : 'meta';
 			return;
@@ -970,7 +985,7 @@
 		<GroupPanel doc={activeDoc} {groupPath} {toon} {chapterNumber} {groupLabels} last={view.groupIndex === groups.length - 1} idProblem={(from, to) => groupRenameProblem(groups, from, to)} onrename={renameGroup} />
 		<h3 class="sub">{m['creator.vn']()}</h3>
 		{#if activeGroup?.events}
-			<VnEvents doc={activeDoc} eventsPath={[...groupPath, 'events']} {characters} {choices} dialogs={edits.boxChoices(activeGroup?.slices, [displayLocale, languages.source])} {groupLabels} markOf={(i) => markAt('groups', view.groupIndex, 'events', i)} />
+			<VnEvents doc={activeDoc} eventsPath={[...groupPath, 'events']} {characters} {choices} dialogs={edits.boxChoices(activeGroup?.slices, [displayLocale, languages.source])} {groupLabels} markOf={(i) => markAt('webtoon', view.groupIndex, 'events', i)} />
 		{:else}
 			<p><button class="secondary" onclick={() => activeDoc?.edit((f) => { const g = getAt(f, groupPath); if (g) g.events = []; })}>+ {m['creator.vn_script_add']()}</button></p>
 		{/if}
@@ -1001,7 +1016,7 @@
 {/snippet}
 
 {#snippet tree()}
-	<ChapterTree {view} {chapter} {groups} {groupName} {activeDoc} {groupPath} {chapterNumber} {markAt} />
+	<ChapterTree {view} {chapter} {groups} {groupName} {activeDoc} {groupPath} {chapterNumber} {markAt} {stories} />
 {/snippet}
 
 <div class="editor">
@@ -1121,7 +1136,7 @@
 		onaddtext={(preset) => addDialog(undefined, preset)}
 		oncreatebox={createBoxForEvent}
 		onremove={removeSelected}
-		eventMark={(i) => markAt('groups', view.groupIndex, 'slices', view.sliceIndex, 'events', i)}
+		eventMark={(i) => markAt('webtoon', view.groupIndex, 'slices', view.sliceIndex, 'events', i)}
 	/>
 		{/if}
 	</div>

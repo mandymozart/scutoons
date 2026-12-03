@@ -12,7 +12,8 @@
 //                            source language, else its other languages, else the document's first locale
 //   a text in that locale    `resolveText`: the served locale → the source → the toon's other languages → the first
 //                            text there is (a text is there when it isn't blank); none → ''
-import type { Chapter, Dialog, Group, Season, SequenceItem, Slice, SliceItem, ToonIndex, ToonSettings } from './content.ts';
+import type { Chapter, Dialog, Group, OtherRepresentation, Season, SequenceItem, Slice, SliceItem, ToonIndex, ToonSettings } from './content.ts';
+import type { Based, StoryScene, Timing } from './story.ts';
 import type { AcceptedWarnings } from './accepted.ts';
 import type { SensitiveFlag } from './sensitive.ts';
 import type { LocaleText } from './credits.ts';
@@ -118,14 +119,25 @@ export type GroupDoc = Omit<Group, 'slices' | 'events' | 'accepted_warnings'> &
 		events?: VNEventDoc[];
 	};
 
+/** A stored webtoon scene: a representation of kind `webtoon` (story.ts), its group fields with their texts per locale */
+export type WebtoonSceneDoc = GroupDoc & { kind: 'webtoon'; based?: Based | null; timing?: Timing | null };
+
+/** A stored story scene (story.ts `StoryScene`, its shape and checks the core's) with its webtoon scenes typed for their texts */
+export type StorySceneDoc = Omit<StoryScene, 'representations'> & {
+	representations: (OtherRepresentation | WebtoonSceneDoc)[];
+};
+
 /** The stored chapter `chapter:<toon>:<n>` */
-export type ChapterDoc = Omit<Chapter, 'title' | 'description' | 'release' | 'language' | 'status' | 'groups' | 'accepted_warnings'> &
+export type ChapterDoc = Omit<Chapter, 'title' | 'description' | 'release' | 'language' | 'status' | 'scenes' | 'accepted_warnings'> &
 	AcceptedWarnings & {
 		title: LocaleText;
 		description: LocaleText;
 		/** per language (a translation can be released later) */
 		release: LocaleText;
-		groups: GroupDoc[];
+		/** the story scenes in reading order (unification MODEL.md §2) */
+		scenes: StorySceneDoc[];
+		/** the tempo carried down to every story scene that sets none */
+		timing?: Timing | null;
 	};
 
 export type SequenceItemDoc = Omit<SequenceItem, 'status'> & {
@@ -282,7 +294,15 @@ export function resolveChapter(doc: ChapterDoc, locale: string, languages: Neutr
 	for (const key of ['title', 'description', 'release']) textField(out, key, chain);
 	out.language = locale;
 	if (status) out.status = status;
-	if (Array.isArray(doc.groups)) out.groups = doc.groups.map((g) => resolveGroupWith(g, chain));
+	if (Array.isArray(doc.scenes))
+		out.scenes = doc.scenes.map((scene) => {
+			if (!isObject(scene)) return scene;
+			const copy: Record<string, unknown> = { ...scene };
+			if (Object.hasOwn(scene, 'title')) textField(copy, 'title', chain);
+			if (Array.isArray(scene.representations))
+				copy.representations = scene.representations.map((r: unknown) => (isObject(r) && r.kind === 'webtoon' ? resolveGroupWith(r, chain) : r));
+			return copy;
+		});
 	return out as unknown as Chapter;
 }
 

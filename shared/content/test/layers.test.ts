@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasSliceLayers, setSliceLayers, sliceEventAreas, sliceLayers, validateFile } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 test('no layer: items under the text boxes, each in array order', () => {
 	assert.deepEqual(sliceLayers({ dialog: [{}, {}], items: [{}] }), [
@@ -33,15 +34,15 @@ test('setSliceLayers numbers every entry back to front; the arrays keep their or
 
 test('validation: layer is a whole number ≥ 0 on text boxes and placed items', () => {
 	const rect = { x: 10, y: 10, width: 20 };
-	const chapter = (slice: object) => ({ title: 'P', number: 1, groups: [{ slices: [{ image: 'images/p.webp', width: 390, height: 625, ...slice }] }] });
+	const chapter = (slice: object) => ({ title: 'P', number: 1, scenes: storyOf([{ slices: [{ image: 'images/p.webp', width: 390, height: 625, ...slice }] }]) });
 	const layerProblems = (slice: object) =>
 		validateFile('chapter', chapter(slice), 'de', { file: 'x' } as never)
 			.filter((p) => p.path.includes('layer'))
 			.map((p) => `${p.level} ${p.path.join('.')}`);
 	assert.deepEqual(layerProblems({ dialog: [{ rect, text: 'A', layer: 1 }], items: [{ id: 'x-1', item: 'x', rect, layer: 0 }] }), []);
 	assert.deepEqual(layerProblems({ dialog: [{ rect, text: 'A', layer: -1 }], items: [{ id: 'x-1', item: 'x', rect, layer: 1.5 }] }), [
-		'error groups.0.slices.0.dialog.0.layer',
-		'error groups.0.slices.0.items.0.layer'
+		'error scenes.0.representations.0.slices.0.dialog.0.layer',
+		'error scenes.0.representations.0.slices.0.items.0.layer'
 	]);
 });
 
@@ -97,7 +98,7 @@ test('validation: layer is a whole number ≥ 0 on slice events and samples', ()
 		title: 'P',
 		number: 1,
 		audio: { sampleLibrary: [{ id: 'b', src: 'b.mp3' }] },
-		groups: [{ slices: [{ image: 'images/p.webp', width: 390, height: 625, ...slice }] }]
+		scenes: storyOf([{ slices: [{ image: 'images/p.webp', width: 390, height: 625, ...slice }] }])
 	});
 	const layerProblems = (slice: object) =>
 		validateFile('chapter', chapter(slice), 'de', { file: 'x' } as never)
@@ -107,8 +108,8 @@ test('validation: layer is a whole number ≥ 0 on slice events and samples', ()
 	const audio = (layer: number) => ({ audio: { samples: [{ id: 'b', trigger: { type: 'click', mode: 'poly', rect }, layer }] } });
 	assert.deepEqual(layerProblems({ events: [event(2)], audio: audio(0) }), []);
 	assert.deepEqual(layerProblems({ events: [event(-1)], audio: audio(0.5) }), [
-		'error groups.0.slices.0.audio.audio.samples.0.layer',
-		'error groups.0.slices.0.events.0.layer'
+		'error scenes.0.representations.0.slices.0.audio.audio.samples.0.layer',
+		'error scenes.0.representations.0.slices.0.events.0.layer'
 	]);
 });
 

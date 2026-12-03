@@ -25,6 +25,7 @@ import {
 	remapSounds,
 	soundsOf
 } from '../src/lib/editor/clip.ts';
+import { storyOf } from './story-of.ts';
 
 test('a clip round-trips through the clipboard text; anything else is not a clip', () => {
 	const entry = { id: 'a', rect: { x: 1, y: 2, width: 3 } };
@@ -132,7 +133,7 @@ test('settings only (Shift+V)', () => {
 });
 
 test('placements are counted per catalog item (a chapter, a scene, a clip)', () => {
-	const chapter = { groups: [{ slices: [{ items: [{ item: 'coin' }, { item: 'coin' }] }, { items: [{ item: 'key' }] }] }, { ref: { src: 'x' } }] };
+	const chapter = { scenes: storyOf([{ slices: [{ items: [{ item: 'coin' }, { item: 'coin' }] }, { items: [{ item: 'key' }] }] }, { ref: { src: 'x' } }]) };
 	assert.deepEqual([...countPlacements(chapter)], [['coin', 2], ['key', 1]]);
 	assert.deepEqual([...countPlacements({ slices: [{ items: [{ item: 'coin' }] }] })], [['coin', 1]]);
 	assert.deepEqual([...clipPlacements(makeClip('item', 't', [{ item: 'coin' }]))], [['coin', 1]]);

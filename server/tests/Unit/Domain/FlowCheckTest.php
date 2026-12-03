@@ -43,7 +43,7 @@ final class FlowCheckTest extends TestCase
      */
     private static function chapter(array $events, array $more = []): array
     {
-        return ['number' => 2, 'groups' => [['id' => 'start', 'slices' => [[]], 'events' => $events], ...$more]];
+        return ['number' => 2, 'scenes' => self::scenesOf([['id' => 'start', 'slices' => [[]], 'events' => $events], ...$more])];
     }
 
     public function testQuestionsWhoseChoicesCanAllBeHidden(): void
@@ -52,20 +52,20 @@ final class FlowCheckTest extends TestCase
         $show = ['type' => 'showChoices', 'params' => new \stdClass()];
         $hidden = $this->problems('chapter:catpope:2', self::chapter([$choice('A', ['variable' => 'x', 'op' => 'set']), $choice('B', ['expr' => 'y > 2']), $show]));
         self::assertCount(1, $hidden);
-        self::assertStringStartsWith('/groups/0/events/2: every choice of this question has a condition', $hidden[0]);
+        self::assertStringStartsWith('/scenes/0/representations/0/events/2: every choice of this question has a condition', $hidden[0]);
         self::assertSame([], $this->problems('chapter:catpope:2', self::chapter([$choice('A', ['variable' => 'x', 'op' => 'set']), $choice('Go on'), $show])), 'one unconditional choice');
         // the questions of a slice trigger and of a placed item's taps too; an unconditional divert ends a question's choices
         $slice = ['events' => [$choice('A', ['variable' => 'x', 'op' => 'set']), $show], 'items' => [['id' => 'i', 'item' => 'cucumber', 'action' => 'events', 'events' => [$choice('B', ['expr' => 'x']), $show]]]];
-        $doc = ['number' => 2, 'groups' => [['id' => 'start', 'slices' => [$slice], 'events' => [$choice('C'), ['type' => 'divert', 'params' => ['to' => 'p']], ['type' => 'label', 'params' => ['name' => 'p']], $choice('D', ['expr' => 'x']), $show]]]];
+        $doc = ['number' => 2, 'scenes' => self::scenesOf([['id' => 'start', 'slices' => [$slice], 'events' => [$choice('C'), ['type' => 'divert', 'params' => ['to' => 'p']], ['type' => 'label', 'params' => ['name' => 'p']], $choice('D', ['expr' => 'x']), $show]]])];
         $found = $this->problems('chapter:catpope:2', $doc);
-        self::assertSame(['/groups/0/events/4', '/groups/0/slices/0/events/1', '/groups/0/slices/0/items/0/events/1'], array_map(fn($p) => explode(':', $p)[0], $found));
+        self::assertSame(['/scenes/0/representations/0/events/4', '/scenes/0/representations/0/slices/0/events/1', '/scenes/0/representations/0/slices/0/items/0/events/1'], array_map(fn($p) => explode(':', $p)[0], $found));
     }
 
     public function testDivertsAndJumpsIntoNothing(): void
     {
         $this->store('toon:toptoy', ['id' => 'toptoy']);
-        $this->store('chapter:toptoy:1', ['number' => 1, 'groups' => [['id' => 'hyper', 'slices' => [[]]], ['id' => 'boss', 'slices' => [[]]]]]);
-        $this->store('chapter:catpope:3', ['number' => 3, 'groups' => [['id' => 'forest', 'slices' => [[]]]]]);
+        $this->store('chapter:toptoy:1', ['number' => 1, 'scenes' => self::scenesOf([['id' => 'hyper', 'slices' => [[]]], ['id' => 'boss', 'slices' => [[]]]])]);
+        $this->store('chapter:catpope:3', ['number' => 3, 'scenes' => self::scenesOf([['id' => 'forest', 'slices' => [[]]]])]);
         $jump = fn(array $target) => ['type' => 'jumpTo', 'params' => ['target' => $target]];
         $doc = self::chapter([
             ['type' => 'divert', 'params' => ['to' => 'nowhere']],
@@ -83,18 +83,18 @@ final class FlowCheckTest extends TestCase
         ], [['id' => 'later', 'slices' => [[]], 'end' => ['target' => ['type' => 'chapter', 'value' => '3', 'label' => 'cave']]]]);
         $found = $this->problems('chapter:catpope:2', $doc);
         self::assertSame([
-            '/groups/0/events/0/params/to: there is no point "nowhere" in this group\'s script (stuck:missing-point)',
-            '/groups/0/events/3/params/target/label: chapter 2 has no group "gone" (stuck:missing-label)',
-            '/groups/0/events/5/params/target/value: the toon has no chapter 9 (stuck:missing-chapter)',
-            '/groups/0/events/6/params/target/anyOf: toptoy chapter 1 has no group "nope" (stuck:missing-label)',
-            '/groups/0/events/7/params/target/toon: there is no toon "nobody" (stuck:missing-toon)',
-            '/groups/0/events/9/params/target/value: there is no toon "nobody" (stuck:missing-toon)',
-            '/groups/0/events/10/params/onSelect/0/divert/to: there is no point "missing" in this group\'s script (stuck:missing-point)',
-            '/groups/0/events/10/params/onSelect/1/jumpTo/target/label: chapter 3 has no group "lake" (stuck:missing-label)',
-            '/groups/1/end/target/label: chapter 3 has no group "cave" (stuck:missing-label)',
+            '/scenes/0/representations/0/events/0/params/to: there is no point "nowhere" in this webtoon scene\'s script (stuck:missing-point)',
+            '/scenes/0/representations/0/events/3/params/target/label: chapter 2 has no webtoon scene "gone" (stuck:missing-label)',
+            '/scenes/0/representations/0/events/5/params/target/value: the toon has no chapter 9 (stuck:missing-chapter)',
+            '/scenes/0/representations/0/events/6/params/target/anyOf: toptoy chapter 1 has no webtoon scene "nope" (stuck:missing-label)',
+            '/scenes/0/representations/0/events/7/params/target/toon: there is no toon "nobody" (stuck:missing-toon)',
+            '/scenes/0/representations/0/events/9/params/target/value: there is no toon "nobody" (stuck:missing-toon)',
+            '/scenes/0/representations/0/events/10/params/onSelect/0/divert/to: there is no point "missing" in this webtoon scene\'s script (stuck:missing-point)',
+            '/scenes/0/representations/0/events/10/params/onSelect/1/jumpTo/target/label: chapter 3 has no webtoon scene "lake" (stuck:missing-label)',
+            '/scenes/1/representations/0/end/target/label: chapter 3 has no webtoon scene "cave" (stuck:missing-label)',
         ], $found);
         // the saved chapter: its own new labels count
-        self::assertSame([], $this->problems('chapter:toptoy:1', ['number' => 1, 'groups' => [['id' => 'big-boss', 'slices' => [[]], 'events' => [$jump(['type' => 'chapter', 'value' => '1', 'label' => 'big-boss'])]]]]));
+        self::assertSame([], $this->problems('chapter:toptoy:1', ['number' => 1, 'scenes' => self::scenesOf([['id' => 'big-boss', 'slices' => [[]], 'events' => [$jump(['type' => 'chapter', 'value' => '1', 'label' => 'big-boss'])]]])]));
         self::assertSame([], $this->problems('chapter:catpope:2:de', $doc), 'legacy per-locale documents are not checked');
     }
 
@@ -116,7 +116,7 @@ final class FlowCheckTest extends TestCase
             ['type' => 'addChoice', 'params' => ['label' => ['de' => 'A']], 'if' => ['variable' => 'x', 'op' => 'set']],
             ['type' => 'showChoices', 'params' => new \stdClass()],
         ]];
-        $neutral = ['number' => 2, 'title' => ['de' => 'Zwei'], 'author' => 'A', 'release' => ['de' => '2026-01-01'], 'description' => ['de' => ''], 'thumbnail' => '', 'groups' => [$group]];
+        $neutral = ['number' => 2, 'title' => ['de' => 'Zwei'], 'author' => 'A', 'release' => ['de' => '2026-01-01'], 'description' => ['de' => ''], 'thumbnail' => '', 'scenes' => self::scenesOf([$group])];
         $refused = $put($neutral);
         self::assertSame(422, $refused->getStatusCode(), (string) $refused->getBody());
         $body = json_decode((string) $refused->getBody(), true);
@@ -125,7 +125,7 @@ final class FlowCheckTest extends TestCase
         $group['events'][] = ['type' => 'addChoice', 'params' => ['label' => ['de' => 'Weiter']]];
         $group['events'][] = ['type' => 'showChoices', 'params' => new \stdClass()];
         $group['events'][1] = ['type' => 'addChoice', 'params' => ['label' => ['de' => 'B']]];
-        $neutral['groups'] = [$group];
+        $neutral['scenes'] = self::scenesOf([$group]);
         $ok = $put($neutral);
         self::assertSame(200, $ok->getStatusCode(), (string) $ok->getBody());
     }

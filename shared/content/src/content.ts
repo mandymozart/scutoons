@@ -15,6 +15,7 @@ import type { LocaleText } from './credits.ts';
 import type { Anchor } from './anchor.ts';
 import type { CollagePiece } from './collage.ts';
 import type { FreeTail } from './dialog-tail.ts';
+import type { Based, Representation, StoryScene, Timing } from './story.ts';
 
 export interface KeyVisual {
 	image: string;
@@ -484,6 +485,25 @@ export interface Group extends AcceptedWarnings {
 	end?: GroupEnd;
 }
 
+/**
+ * A webtoon scene: the representation of a story scene the webtoon reads (story.ts `Representation`, kind `webtoon`) –
+ * its renderer, slices, events, `continues` and `end`; its `id` is its address `chapter:<n>.<id>`.
+ */
+export type WebtoonScene = Group & { kind: 'webtoon'; based?: Based | null; timing?: Timing | null };
+
+/** every representation of a story scene but a webtoon scene (story.ts) */
+export type OtherRepresentation = Exclude<Representation, { kind: 'webtoon' }>;
+
+/**
+ * A story scene of a served chapter (story.ts `StoryScene`, its title in the served locale). The reader gets only the
+ * webtoon scenes the webtoon picks, in the order of the picks, and no canon (server StoryScenes::forReader).
+ */
+export type ChapterStoryScene = Omit<StoryScene, 'representations' | 'title' | 'canon'> & {
+	canon?: string;
+	title?: string;
+	representations: (OtherRepresentation | WebtoonScene)[];
+};
+
 /** A group's authored end (`Group.end`): the destination; `auto` = go there at once, else the follow-up bar offers it */
 export interface GroupEnd {
 	target: JumpToTarget;
@@ -506,7 +526,8 @@ export interface Chapter extends AcceptedWarnings {
 	/** a plain string = the image path (older chapters, e.g. catpope 3–5; the viewer reads both) */
 	keyvisual?: KeyVisual | string;
 	audio?: AudioConfiguration;
-	groups: Group[];
+	/** the story scenes in reading order; the reader is served each with the webtoon scenes the webtoon picks (webtoon.ts) */
+	scenes: ChapterStoryScene[];
 	isPreview?: boolean;
 	/** how "Show hints" highlights the chapter's tap / hover / sound areas (fx.ts `HIGHLIGHTERS`); none = fireflies */
 	highlight?: Highlighter;
@@ -790,10 +811,10 @@ export function isToonListed(toon: Pick<ToonIndex, 'status' | 'announced'>): boo
 }
 
 /**
- * A chapter in a season's overview (the library's `ChapterSummary`): the chapter without its content (`groups`,
+ * A chapter in a season's overview (the library's `ChapterSummary`): the chapter without its content (`scenes`,
  * `audio`) and its deprecated own `status`, plus the season entry's `number`, `status` (never the chapter file's).
  */
-export type LoadedSequenceItem = Omit<Chapter, 'status' | 'groups' | 'audio'> & {
+export type LoadedSequenceItem = Omit<Chapter, 'status' | 'scenes' | 'audio'> & {
 	number: number;
 	status: Status;
 };

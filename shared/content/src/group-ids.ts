@@ -1,4 +1,5 @@
-// A chapter group's id (`Group.id`): its address inside the chapter (`chapter:<n>.<id>`, RULES A14). Unique per chapter,
+import { webtoonScenes, webtoonSpots } from './webtoon.ts';
+// A webtoon scene's id (`Group.id`): its address inside the chapter (`chapter:<n>.<id>`, RULES A14). Unique per chapter,
 // slug-safe, editable: a rename rewrites every reference to it in the toon (`renameGroupId`).
 
 /** what an id may look like: letters, digits, `-` and `_`, not starting with a sign (the schema's `@pattern` on `Group.id`) */
@@ -44,8 +45,8 @@ export interface GroupIdChange {
 }
 
 export interface RenameGroupIdInput {
-	/** the toon's chapters: each its number and its document (`groups`, anything that holds jump targets); changed in place */
-	chapters: { number: number | string; doc: { groups?: unknown; [k: string]: unknown } }[];
+	/** the toon's chapters: each its number and its document (`scenes`, anything that holds jump targets); changed in place */
+	chapters: { number: number | string; doc: { scenes?: unknown; [k: string]: unknown } }[];
 	/** the chapter the renamed group belongs to */
 	chapter: number;
 	from: string;
@@ -64,13 +65,27 @@ const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'obj
  */
 export function renameGroupId({ chapters, chapter, from, to, toon }: RenameGroupIdInput): GroupIdChange[] {
 	const home = chapters.find((c) => Number(c.number) === chapter);
-	const groups = (Array.isArray(home?.doc?.groups) ? home.doc.groups : []) as { id?: unknown }[];
+	const groups = webtoonScenes<{ id?: unknown }>(home?.doc as { scenes?: unknown[] });
 	const index = groups.findIndex((g) => g?.id === from);
-	if (index < 0) throw new Error(`no group "${from}" in chapter ${chapter}`);
+	if (index < 0) throw new Error(`no webtoon scene "${from}" in chapter ${chapter}`);
 	if (from === to) return [];
-	const problem = groupIdProblem(groups, index, to);
+	// ids are unique across the chapter's story scenes and representations (story.rs)
+	const stories = (Array.isArray(home?.doc?.scenes) ? home.doc.scenes : []).filter(isObj);
+	const taken = stories.flatMap((s) => [s.id, ...(Array.isArray(s.representations) ? s.representations : []).map((r: any) => r?.id)]);
+	const problem = groupIdProblem(groups, index, to) ?? (taken.includes(to) ? `"${to}" is taken in this chapter` : null);
 	if (problem) throw new Error(problem);
 	groups[index].id = to;
+	// what names it inside its chapter: the canon, the picks, a base
+	const address = `chapter:${chapter}.`;
+	for (const s of stories) {
+		if (s.canon === from) s.canon = to;
+		for (const pick of Array.isArray(s.picks) ? s.picks : []) if (isObj(pick) && pick.rep === from) pick.rep = to;
+		for (const r of Array.isArray(s.representations) ? s.representations : []) {
+			if (!isObj(r) || !isObj(r.based)) continue;
+			if (r.based.on === from) r.based.on = to;
+			else if (r.based.on === address + from) r.based.on = address + to;
+		}
+	}
 
 	const changes: GroupIdChange[] = [];
 	const intoHere = (t: Record<string, any>) =>
@@ -102,10 +117,12 @@ export function describeGroupIdChange(change: GroupIdChange, chapters: RenameGro
 	for (let i = 0; i < p.length; i++) {
 		const key = p[i];
 		const next = p[i + 1];
-		if (key === 'groups' && typeof next === 'number') {
-			const g = (c?.doc?.groups as { id?: string }[] | undefined)?.[next];
-			parts.push(`group ${next + 1}${g?.id ? ` (${g.id})` : ''}`);
-			i++;
+		if (key === 'scenes' && typeof next === 'number' && p[i + 2] === 'representations' && typeof p[i + 3] === 'number') {
+			const scenes = (c?.doc?.scenes ?? []) as { representations?: { id?: string }[] }[];
+			const g = scenes[next]?.representations?.[p[i + 3] as number];
+			const index = webtoonSpots(c?.doc as { scenes?: unknown[] }).findIndex((s) => s.story === next && s.rep === p[i + 3]);
+			parts.push(`webtoon scene ${index + 1}${g?.id ? ` (${g.id})` : ''}`);
+			i += 3;
 		} else if (key === 'slices' && typeof next === 'number') {
 			parts.push(`slice ${next + 1}`);
 			i++;

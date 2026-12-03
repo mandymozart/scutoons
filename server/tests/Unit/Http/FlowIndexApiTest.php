@@ -47,7 +47,7 @@ final class FlowIndexApiTest extends TestCase
         $jump = fn(string $type, string $value, ?string $label = null) => ['type' => $type, 'value' => $value] + ($label !== null ? ['label' => $label] : []);
         $this->store('toon:catpope', ['id' => 'catpope', 'status' => 'published', 'avatar' => 'avatar.webp', 'title' => ['de' => 'Katzenpapst', 'en' => 'Cat Pope']]);
         $this->store('season:catpope:1', ['number' => 1, 'sequence' => [['number' => 2, 'status' => ['de' => 'draft']], ['number' => 3, 'status' => ['de' => 'draft']]]]);
-        $this->store('chapter:catpope:2', ['number' => 2, 'thumbnail' => 's1/c2/thumb.jpg', 'groups' => [
+        $this->store('chapter:catpope:2', ['number' => 2, 'thumbnail' => 's1/c2/thumb.jpg', 'scenes' => self::scenesOf([
             ['id' => 'start', 'continues' => true, 'slices' => [['events' => [['type' => 'jumpTo', 'params' => ['target' => $jump('product', 'vinyl')], 'trigger' => ['type' => 'click']]]]],
                 'events' => [
                     ['type' => 'setVariable', 'params' => ['variable' => 'searching', 'value' => 'yes']],
@@ -63,9 +63,10 @@ final class FlowIndexApiTest extends TestCase
                 ]],
             ['id' => 'middle', 'slices' => [['image' => 's1/c2/m.webp', 'imageVariants' => ['low' => 's1/c2/m.webp', 'medium' => 's1/c2/m.2x.webp']]]],
             ['id' => 'scene-9', 'slices' => [[]], 'end' => ['target' => $jump('chapter', '3', 'forest'), 'auto' => true]],
-        ]]);
-        // a legacy per-locale chapter (no neutral document): read too
-        $this->store('chapter:toptoy:1:de', ['number' => 1, 'groups' => [['id' => 'city', 'slices' => [[]], 'end' => ['target' => $jump('toon', 'catpope')]]]]);
+        ])]);
+        // a legacy per-locale chapter (no neutral document): read too (in story scenes: 2026-12-03-story-scenes converts
+        // every chapter version, per-locale ones too)
+        $this->store('chapter:toptoy:1:de', ['number' => 1, 'scenes' => self::scenesOf([['id' => 'city', 'slices' => [[]], 'end' => ['target' => $jump('toon', 'catpope')]]])]);
 
         self::assertSame(401, $this->request('/api/creator/flow-index')->getStatusCode());
         self::assertSame(403, $this->request('/api/creator/flow-index', $this->token('member'))->getStatusCode());
@@ -100,7 +101,7 @@ final class FlowIndexApiTest extends TestCase
 
         // the same versions: the cached answer; a new version: a new answer
         self::assertSame($index, (array) json_decode((string) $this->request('/api/creator/flow-index', $token)->getBody(), true));
-        $this->store('chapter:toptoy:1:de', ['number' => 1, 'groups' => [['id' => 'city', 'slices' => [[]]]]]);
+        $this->store('chapter:toptoy:1:de', ['number' => 1, 'scenes' => self::scenesOf([['id' => 'city', 'slices' => [[]]]])]);
         $again = (array) json_decode((string) $this->request('/api/creator/flow-index', $token)->getBody(), true);
         self::assertCount(4, $again['edges']);
     }
@@ -113,7 +114,7 @@ final class FlowIndexApiTest extends TestCase
     {
         $into = fn(string $toon, string $chapter, string $label) => ['type' => 'chapter', 'value' => $chapter, 'toon' => $toon, 'label' => $label];
         // catpope: `middle` follows a linked group – only toptoy's jump names a label "middle" (toptoy's, not this one)
-        $this->store('chapter:catpope:3', ['number' => 3, 'groups' => [
+        $this->store('chapter:catpope:3', ['number' => 3, 'scenes' => self::scenesOf([
             ['id' => 'forest', 'continues' => true, 'slices' => [[]], 'events' => [
                 ['type' => 'addChoice', 'params' => ['label' => ['de' => 'Hyper City'], 'onSelect' => ['jumpTo' => ['target' => $into('toptoy', '1', 'hyper')]]]],
                 ['type' => 'addChoice', 'params' => ['label' => ['de' => 'Mitte'], 'onSelect' => ['jumpTo' => ['target' => $into('toptoy', '1', 'middle')]]]],
@@ -121,14 +122,14 @@ final class FlowIndexApiTest extends TestCase
             ]],
             ['id' => 'middle', 'slices' => [['image' => 's1/c2/m.webp', 'imageVariants' => ['low' => 's1/c2/m.webp', 'medium' => 's1/c2/m.2x.webp']]]],
             ['id' => 'biker', 'slices' => [[]]],
-        ]]);
+        ])]);
         // toptoy: `hyper` and `middle` follow linked groups – reached from catpope only; `lost` from nowhere
-        $this->store('chapter:toptoy:1', ['number' => 1, 'groups' => [
+        $this->store('chapter:toptoy:1', ['number' => 1, 'scenes' => self::scenesOf([
             ['id' => 'city', 'continues' => true, 'slices' => [[]]],
             ['id' => 'hyper', 'continues' => true, 'slices' => [[]]],
             ['id' => 'middle', 'continues' => true, 'slices' => [[]]],
             ['id' => 'lost', 'slices' => [[]], 'end' => ['target' => $into('catpope', '3', 'biker')]],
-        ]]);
+        ])]);
         $response = $this->request('/api/creator/flow-index', $this->token('creator'));
         self::assertSame(200, $response->getStatusCode());
         $index = (array) json_decode((string) $response->getBody(), true);
@@ -151,13 +152,13 @@ final class FlowIndexApiTest extends TestCase
     public function testVariablesAcrossToons(): void
     {
         $set = fn(string $v) => ['type' => 'setVariable', 'params' => ['variable' => $v, 'value' => 1, 'op' => 'add']];
-        $this->store('chapter:toptoy:1', ['number' => 1, 'groups' => [['id' => 'a', 'slices' => [[]], 'events' => [$set('global.mama_tips'), $set('lonely')]]]]);
-        $this->store('chapter:catpope:2', ['number' => 2, 'thumbnail' => 's1/c2/thumb.jpg', 'groups' => [['id' => 'b', 'slices' => [[]], 'events' => [
+        $this->store('chapter:toptoy:1', ['number' => 1, 'scenes' => self::scenesOf([['id' => 'a', 'slices' => [[]], 'events' => [$set('global.mama_tips'), $set('lonely')]]])]);
+        $this->store('chapter:catpope:2', ['number' => 2, 'thumbnail' => 's1/c2/thumb.jpg', 'scenes' => self::scenesOf([['id' => 'b', 'slices' => [[]], 'events' => [
             $set('global.mama_tips'),
             ['type' => 'showMessage', 'params' => ['text' => ['de' => 'Mama!']], 'if' => ['variable' => 'global.mama_tips', 'op' => '>=', 'value' => 2]],
             ['type' => 'showMessage', 'params' => ['text' => ['de' => '{yellowmouse.rocket} {nowhere} {lonely}']]],
-        ]]]]);
-        $this->store('chapter:yellowmouse:1', ['number' => 1, 'groups' => [['id' => 'c', 'slices' => [[]], 'events' => [$set('rocket')]]]]);
+        ]]])]);
+        $this->store('chapter:yellowmouse:1', ['number' => 1, 'scenes' => self::scenesOf([['id' => 'c', 'slices' => [[]], 'events' => [$set('rocket')]]])]);
         $index = (array) json_decode((string) $this->request('/api/creator/flow-index', $this->token('creator'))->getBody(), true);
         self::assertSame(['set' => ['catpope', 'toptoy'], 'read' => ['catpope']], $index['variables']['mama_tips']);
         self::assertSame(['set' => ['yellowmouse'], 'read' => ['catpope']], $index['variables']['yellowmouse/rocket']);

@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyseExpression, analyseText, isStoryPath, isWrittenVariable, validateFile } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 const codes = (r: { errors: { code: string; suggestion?: string }[] }) => r.errors.map((e) => `${e.code}${e.suggestion ? `→${e.suggestion}` : ''}`);
 
@@ -32,7 +33,7 @@ test('a namespace is never a variable domain: inventory.x / reader.x can not be 
 	assert.equal(isWrittenVariable('reader.name'), false);
 });
 
-const chapter = (events: object[]) => ({ number: 1, groups: [{ id: 'a', slices: [{ image: 'x.webp' }], events }] });
+const chapter = (events: object[]) => ({ number: 1, scenes: storyOf([{ id: 'a', slices: [{ image: 'x.webp' }], events }]) });
 const check = (events: object[], items?: string[]) =>
 	validateFile('chapter', chapter(events), 'de', { file: 'c', ...(items ? { items } : {}) } as never).filter((p) => /item|give|qty/.test(p.message));
 

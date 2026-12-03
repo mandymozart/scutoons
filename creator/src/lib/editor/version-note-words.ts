@@ -1,6 +1,7 @@
 // The version note's suggestion for a page's unsaved files (DESIGN.md "Version notes", owner 2026-10-18): version-note.ts
 // diffs each dirty file against its stored version, this module gives it the UI language's words (paraglide) and the
 // names (the item catalog, the collage pieces). Deterministic – nothing is sent anywhere.
+import { webtoonScenes } from '@scutoons/content';
 import { m } from '$lib/paraglide/messages.js';
 import { docLabel } from '$lib/labels.ts';
 import { itemCatalog, itemName } from '$lib/editor/catalog.svelte.ts';
@@ -84,7 +85,7 @@ export function suggestNote(docs: ContentDoc[]): string {
 	const story = dirty.filter((d) => d.kind === 'chapter');
 	const meta = dirty.filter((d) => !story.includes(d));
 	const chapter = docs.find((d) => d.kind === 'chapter');
-	const groups = chapter ? (chapter.data[chapter.primary]?.groups?.length ?? 0) : 0;
+	const groups = chapter ? webtoonScenes(chapter.data[chapter.primary]).length : 0;
 	const parts: { label: string; text: string }[] = [];
 	if (story.length) {
 		const text = summarizeChanges(story.flatMap(docChanges), noteWords, { multipleGroups: groups > 1 });

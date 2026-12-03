@@ -23,6 +23,7 @@ import { isFreeTail, TAIL_KINDS, TAIL_SIDES } from './dialog-tail.ts';
 /** a variable's spelling (variables.ts) */
 const VARIABLE_FORM = 'a variable is a name of letters, digits and _ (not starting with a digit) – this toon\'s; global.name for every toon, <toon>.name for another toon\'s (never reader. / inventory. / … – that is what the reader has, not a variable)';
 import { stuckMessage, stuckPoints } from './stuck.ts';
+import { webtoonSpots } from './webtoon.ts';
 import { LEGACY_CHARACTER_IDS, REGULAR_PERSONA, resolveCharacterId } from './characters.ts';
 import {
 	DEFAULT_SLICE,
@@ -1004,16 +1005,16 @@ function checkGroupLinks(c: Collector, g: any, path: Path, ctx: ValidateContext)
  * The chapter's chains (chains.ts, owner 2026-10-06): the last group can't continue; group ids are unique in the chapter
  * – what can't be reached at all is `checkReach`'s. `groups` = the chapter's groups with each scene in place of its ref.
  */
-function checkChains(c: Collector, groups: any[]) {
+function checkChains(c: Collector, groups: any[], at: (gi: number) => Path) {
 	const seen = new Map<string, number>();
 	groups.forEach((g, i) => {
 		if (!isObj(g)) return;
 		if (isStr(g.id) && g.id) {
 			const first = seen.get(g.id);
-			if (first !== undefined) c.error(['groups', i, 'id'], `group id "${g.id}" is taken by group ${first + 1} – ids are unique in a chapter`);
+			if (first !== undefined) c.error([...at(i), 'id'], `webtoon scene id "${g.id}" is taken by webtoon scene ${first + 1} – ids are unique in a chapter`);
 			else seen.set(g.id, i);
 		}
-		if (g.continues === true && i === groups.length - 1) c.error(['groups', i, 'continues'], "the chapter's last group can't continue (nothing follows it on the page)");
+		if (g.continues === true && i === groups.length - 1) c.error([...at(i), 'continues'], "the chapter's last webtoon scene can't continue (nothing follows it on the page)");
 	});
 }
 
@@ -1021,19 +1022,20 @@ function checkChains(c: Collector, groups: any[]) {
  * Reachability (reach.ts, owner 2026-10-06): unreachable groups / slices / script events, conditions that can never be
  * true (only with the toon's facts), loops with no way out.
  */
-function checkReach(c: Collector, groups: any[], facts: ToonFacts | undefined) {
+function checkReach(c: Collector, groups: any[], facts: ToonFacts | undefined, at: (gi: number) => Path) {
 	const r = chapterReach(groups, facts);
-	r.groups.forEach((reach, gi) => reach === 'unreachable' && c.warn(['groups', gi], 'unreachable: nothing leads to this group (no jump to its id, and the content before it always leaves or never finishes)'));
+	const doc = (p: Path): Path => (p[0] === 'webtoon' && typeof p[1] === 'number' ? [...at(p[1]), ...p.slice(2)] : p);
+	r.groups.forEach((reach, gi) => reach === 'unreachable' && c.warn(at(gi), 'unreachable: nothing leads to this webtoon scene (no jump to its id, and the content before it always leaves or never finishes)'));
 	r.slices.forEach((list, gi) => {
 		if (r.groups[gi] === 'unreachable') return;
-		list.forEach((reach, si) => reach === 'unreachable' && c.warn(['groups', gi, 'slices', si], 'unreachable: a slice before always leaves when it is seen'));
+		list.forEach((reach, si) => reach === 'unreachable' && c.warn([...at(gi), 'slices', si], 'unreachable: a slice before always leaves when it is seen'));
 	});
 	r.events.forEach((list, gi) => {
 		if (r.groups[gi] === 'unreachable') return;
-		list.forEach((reach, i) => reach === 'unreachable' && c.warn(['groups', gi, 'events', i], 'unreachable: no run of the script gets here (an unconditional divert or jumpTo before it, and nothing leads here)'));
+		list.forEach((reach, i) => reach === 'unreachable' && c.warn([...at(gi), 'events', i], 'unreachable: no run of the script gets here (an unconditional divert or jumpTo before it, and nothing leads here)'));
 	});
-	for (const p of r.neverTrue) c.warn(p, `never true: "${String(getIf(groups, p)?.variable ?? '')}" is set nowhere (in no toon), so this test always fails`);
-	for (const p of r.loops) c.warn(p, 'endless loop: from here the script only goes round (no end, no jump)');
+	for (const p of r.neverTrue) c.warn(doc(p), `never true: "${String(getIf(groups, p)?.variable ?? '')}" is set nowhere (in no toon), so this test always fails`);
+	for (const p of r.loops) c.warn(doc(p), 'endless loop: from here the script only goes round (no end, no jump)');
 }
 
 /**
@@ -1042,7 +1044,7 @@ function checkReach(c: Collector, groups: any[], facts: ToonFacts | undefined) {
  * warning at the first place this chapter sets or tests it. Known = what any toon sets or reads (the facts) and this
  * chapter's own names.
  */
-function checkVariableNames(c: Collector, groups: any[], facts: ToonFacts) {
+function checkVariableNames(c: Collector, groups: any[], facts: ToonFacts, at: (gi: number) => Path) {
 	const first = new Map<string, Path>();
 	const walk = (v: unknown, path: Path) => {
 		if (!v || typeof v !== 'object') return;
@@ -1056,7 +1058,7 @@ function checkVariableNames(c: Collector, groups: any[], facts: ToonFacts) {
 		if (isObj(o.if)) at(o.if.variable, [...path, 'if', 'variable']);
 		for (const key in o) walk(o[key], [...path, key]);
 	};
-	groups.forEach((g, gi) => walk(g, ['groups', gi]));
+	groups.forEach((g, gi) => walk(g, at(gi)));
 	// storage keys (variables.ts): `x` here and `catpope.x` elsewhere are one variable; shown as written here
 	const known = new Set([...facts.variables, ...(facts.reads ?? []), ...[...first.keys()].map((n) => factKey(facts, n))]);
 	for (const [name, path] of first) {
@@ -1067,7 +1069,7 @@ function checkVariableNames(c: Collector, groups: any[], facts: ToonFacts) {
 
 /** the `if` at a reach path (groups.g.….if) */
 function getIf(groups: any[], path: (string | number)[]): any {
-	let v: any = { groups };
+	let v: any = { webtoon: groups };
 	for (const key of path) v = v?.[key];
 	return v;
 }
@@ -1094,11 +1096,11 @@ function checkEventIds(c: Collector, groups: any[], base: (gi: number) => Path) 
 	groups.forEach((g, gi) => {
 		if (!isObj(g)) return;
 		const gp = base(gi);
-		visit(g.events, [...gp, 'events'], `group ${gi + 1}`);
+		visit(g.events, [...gp, 'events'], `webtoon scene ${gi + 1}`);
 		(Array.isArray(g.slices) ? g.slices : []).forEach((s: any, si: number) => {
 			if (!isObj(s)) return;
-			visit(s.events, [...gp, 'slices', si, 'events'], `group ${gi + 1}, slice ${si + 1}`);
-			(Array.isArray(s.items) ? s.items : []).forEach((it: any, ii: number) => isObj(it) && visit(it.events, [...gp, 'slices', si, 'items', ii, 'events'], `group ${gi + 1}, slice ${si + 1}, item ${ii + 1}`));
+			visit(s.events, [...gp, 'slices', si, 'events'], `webtoon scene ${gi + 1}, slice ${si + 1}`);
+			(Array.isArray(s.items) ? s.items : []).forEach((it: any, ii: number) => isObj(it) && visit(it.events, [...gp, 'slices', si, 'items', ii, 'events'], `webtoon scene ${gi + 1}, slice ${si + 1}, item ${ii + 1}`));
 		});
 	});
 	if (missing) c.warn([], `${missing} event${missing === 1 ? ' has' : 's have'} no id yet (the reader's save game needs them) – open it in the creator and save: it assigns them`);
@@ -1108,14 +1110,14 @@ function checkEventIds(c: Collector, groups: any[], base: (gi: number) => Path) 
  * Text box ids are unique within the chapter (owner 2026-10-06): linked groups share one page, and an
  * showTextBox event reveals a box by its id. The creator assigns fresh ids; this is the safety net.
  */
-function checkDialogIds(c: Collector, groups: any[]) {
+function checkDialogIds(c: Collector, groups: any[], at: (gi: number) => Path) {
 	const seen = new Map<string, string>();
 	groups.forEach((g, gi) =>
 		(isObj(g) && Array.isArray(g.slices) ? g.slices : []).forEach((s: any, si: number) =>
 			(isObj(s) && Array.isArray(s.dialog) ? s.dialog : []).forEach((d: any, di: number) => {
 				if (!isStr(d?.id) || !d.id) return;
-				const where = `group ${gi + 1}, slice ${si + 1}`;
-				if (seen.has(d.id)) c.error(['groups', gi, 'slices', si, 'dialog', di, 'id'], `text box id "${d.id}" is used twice in this chapter (also ${seen.get(d.id)})`);
+				const where = `webtoon scene ${gi + 1}, slice ${si + 1}`;
+				if (seen.has(d.id)) c.error([...at(gi), 'slices', si, 'dialog', di, 'id'], `text box id "${d.id}" is used twice in this chapter (also ${seen.get(d.id)})`);
 				else seen.set(d.id, where);
 			})
 		)
@@ -1127,7 +1129,7 @@ function checkDialogIds(c: Collector, groups: any[]) {
  * (`picked:<placement id>`, 2026-10-19 – research/TEXT-ACROSS-SLICES.md §5 step 3), so two placements with one id would
  * share it. The creator assigns random ids; the same id twice on one slice is the slice check's.
  */
-function checkPlacementIds(c: Collector, groups: any[]) {
+function checkPlacementIds(c: Collector, groups: any[], at: (gi: number) => Path) {
 	const seen = new Map<string, { where: string; slice: string }>();
 	groups.forEach((g, gi) =>
 		(isObj(g) && Array.isArray(g.slices) ? g.slices : []).forEach((s: any, si: number) =>
@@ -1135,8 +1137,8 @@ function checkPlacementIds(c: Collector, groups: any[]) {
 				if (!isStr(it?.id) || !it.id) return;
 				const slice = `${gi}/${si}`;
 				const before = seen.get(it.id);
-				if (!before) seen.set(it.id, { where: `group ${gi + 1}, slice ${si + 1}`, slice });
-				else if (before.slice !== slice) c.error(['groups', gi, 'slices', si, 'items', ii, 'id'], `placement id "${it.id}" is used twice in this chapter (also ${before.where}) – a reader would take both at once`);
+				if (!before) seen.set(it.id, { where: `webtoon scene ${gi + 1}, slice ${si + 1}`, slice });
+				else if (before.slice !== slice) c.error([...at(gi), 'slices', si, 'items', ii, 'id'], `placement id "${it.id}" is used twice in this chapter (also ${before.where}) – a reader would take both at once`);
 			})
 		)
 	);
@@ -1177,15 +1179,18 @@ function checkChapter(c: Collector, ch: any, locale: string, ctx: ValidateContex
 		if (new Set(sids).size !== sids.length) c.error(['audio', 'sampleLibrary'], 'sample ids must be unique');
 		(ch.audio?.sampleLibrary ?? []).forEach((t: any, i: number) => checkAudioVariants(c, t, ['audio', 'sampleLibrary', i]));
 	}
-	if (!Array.isArray(ch.groups) || !ch.groups.length) c.error(['groups'], 'chapter needs at least one group');
+	const spots = webtoonSpots(ch);
+	if (!spots.length) c.error(['scenes'], 'chapter needs at least one webtoon scene');
 	else {
-		ch.groups.forEach((g: any, i: number) => checkGroup(c, g, ['groups', i], { ...ctx, audio: ch.audio }));
-		checkChains(c, ch.groups);
-		checkReach(c, ch.groups, ctx.facts);
-		if (ctx.facts) checkVariableNames(c, ch.groups, ctx.facts);
-		checkDialogIds(c, ch.groups);
-		checkPlacementIds(c, ch.groups);
-		checkEventIds(c, ch.groups, (gi) => ['groups', gi]);
+		const scenes = spots.map((s) => s.scene);
+		const at = (gi: number): Path => spots[gi].path;
+		scenes.forEach((g: any, i: number) => checkGroup(c, g, at(i), { ...ctx, audio: ch.audio }));
+		checkChains(c, scenes, at);
+		checkReach(c, scenes, ctx.facts, at);
+		if (ctx.facts) checkVariableNames(c, scenes, ctx.facts, at);
+		checkDialogIds(c, scenes, at);
+		checkPlacementIds(c, scenes, at);
+		checkEventIds(c, scenes, at);
 	}
 }
 
@@ -1470,7 +1475,7 @@ function checkMediaLocale(c: Collector, data: unknown) {
 
 /** Walks every slice of a chapter/group file */
 export function forEachSlice(kind: string, data: any, fn: (slice: any, path: Path) => void) {
-	const groups: [any, Path][] = kind === 'chapter' ? (data?.groups ?? []).map((g: any, i: number) => [g, ['groups', i]]) : [[data, []]];
+	const groups: [any, Path][] = kind === 'chapter' ? webtoonSpots(data).map((s) => [s.scene, s.path]) : [[data, []]];
 	for (const [g, gp] of groups) (g?.slices ?? []).forEach((s: any, i: number) => fn(s, [...gp, 'slices', i]));
 }
 

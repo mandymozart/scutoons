@@ -116,7 +116,7 @@ final class FlowIndex
         foreach ($docs as $entity => $doc) {
             $parts = explode(':', (string) $entity);
             if ($parts[0] !== 'chapter' || count($parts) < 3) continue;
-            $groups = is_array($doc['groups'] ?? null) ? array_values($doc['groups']) : [];
+            $groups = StoryScenes::webtoon($doc);
             $events = [];
             self::collectEvents($groups, $events);
             $choices = [];
@@ -194,7 +194,7 @@ final class FlowIndex
     private static function choices(array $doc, int $version): array
     {
         $out = [];
-        foreach (is_array($doc['groups'] ?? null) ? array_values($doc['groups']) : [] as $group) {
+        foreach (StoryScenes::webtoon($doc) as $group) {
             if (!is_array($group)) continue;
             $label = is_string($group['id'] ?? null) && $group['id'] !== '' ? $group['id'] : null;
             $lists = [is_array($group['events'] ?? null) ? $group['events'] : []];
@@ -317,7 +317,7 @@ final class FlowIndex
                 }
                 $toons[$toon]['seasons'][(int) $parts[2]] = $list;
             } elseif ($kind === 'chapter' && isset($parts[2])) {
-                $groups = is_array($doc['groups'] ?? null) ? array_values($doc['groups']) : [];
+                $groups = StoryScenes::webtoon($doc);
                 $chapters[$toon][(int) $parts[2]] = $groups;
                 $toons[$toon]['chapters'][(int) $parts[2]] = self::pictures($groups, $doc['thumbnail'] ?? null);
             }
