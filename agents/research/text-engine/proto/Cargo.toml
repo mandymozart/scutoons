@@ -1,0 +1,40 @@
+# #775 prototype: one node label and one balloon text, edited with an IME, drawn on deck-kit's base (egui's text and
+# painting, the kit's tokens) – in the browser inside a creator-like panel (wasm, wgpu on a canvas, the way
+# deck/spores-web does it) and natively (eframe on winit + wgpu). Research only: its own workspace, never shipped, it
+# changes nothing in deck/kit, deck/editor or the creator. Run: TEXT-ENGINE.md §4.
+[workspace]
+resolver = "2"
+
+[package]
+name = "text-proto"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "text-proto"
+path = "src/main.rs"
+
+[dependencies]
+deck-kit = { path = "../../../../deck/kit" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eframe = "0.37"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["std", "webgpu", "webgl", "wgsl"] }
+egui-wgpu = { version = "0.37", default-features = false }
+wasm-bindgen = "=0.2.129"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["HtmlCanvasElement"] }
+serde_json = "1"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+opt-level = "s"
+strip = true
