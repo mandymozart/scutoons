@@ -20,7 +20,7 @@
           "type": "string"
         },
         "seen": {
-          "format": "uint64",
+          "format": "uint32",
           "minimum": 0,
           "type": [
             "integer",
@@ -81,6 +81,7 @@
       "type": "object"
     },
     "FollowMode": {
+      "description": "What a change of the base does here: take applies it, ask holds it back for the review, never holds it back.",
       "enum": [
         "take",
         "ask",
@@ -150,6 +151,16 @@
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
+            },
+            "timing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Timing"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -191,6 +202,16 @@
             "ref": {
               "description": "a Library address: `audio:<id>`",
               "type": "string"
+            },
+            "timing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Timing"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -222,6 +243,16 @@
             "ref": {
               "description": "a Library address: `image:<id>`, `generator:<id>`",
               "type": "string"
+            },
+            "timing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Timing"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -253,6 +284,16 @@
             "ref": {
               "description": "a Library address: `image:<id>`, `generator:<id>`",
               "type": "string"
+            },
+            "timing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Timing"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -293,6 +334,16 @@
             "ref": {
               "description": "a Library address: `video:<id>`",
               "type": "string"
+            },
+            "timing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Timing"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -315,6 +366,16 @@
             "ref": {
               "description": "`scene:<id>`",
               "type": "string"
+            },
+            "timing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Timing"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -344,6 +405,16 @@
             "kind": {
               "const": "webtoon",
               "type": "string"
+            },
+            "timing": {
+              "anyOf": [
+                {
+                  "$ref": "#/definitions/Timing"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -375,6 +446,17 @@
         },
         "id": {
           "type": "string"
+        },
+        "timing": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Timing"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "the tempo of this shot; its own length is its `length`"
         }
       },
       "required": [
@@ -448,8 +530,16 @@
     },
     "Timing": {
       "additionalProperties": false,
-      "description": "The tempo, carried down: the lowest one set counts.",
+      "description": "The tempo and the shots' lengths, carried down from the chapter to the story scene, the shot and the representation:\nthe level nearest the storyfront that sets one counts.",
       "properties": {
+        "length": {
+          "additionalProperties": {
+            "format": "double",
+            "type": "number"
+          },
+          "description": "a shot's id → its length in seconds, over the shot's own `length`; not on a shot",
+          "type": "object"
+        },
         "tempo": {
           "description": "beats per minute",
           "format": "double",

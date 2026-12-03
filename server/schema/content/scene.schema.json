@@ -153,6 +153,34 @@
       ],
       "type": "object"
     },
+    "Curve": {
+      "additionalProperties": false,
+      "description": "A value over time (see the module's text).",
+      "properties": {
+        "key": {
+          "items": {
+            "$ref": "#/definitions/Key"
+          },
+          "type": "array"
+        },
+        "next": {
+          "default": 0,
+          "description": "the id the next new key takes",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "time": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/TimeBase"
+            }
+          ],
+          "default": "seconds"
+        }
+      },
+      "type": "object"
+    },
     "Ease": {
       "oneOf": [
         {
@@ -280,6 +308,7 @@
       "type": "object"
     },
     "FollowMode": {
+      "description": "What a change of the base does here: take applies it, ask holds it back for the review, never holds it back.",
       "enum": [
         "take",
         "ask",
@@ -301,6 +330,16 @@
           "type": "string"
         }
       ]
+    },
+    "Handle": {
+      "description": "A handle as an offset from its key: `[time, value]`.",
+      "items": {
+        "format": "double",
+        "type": "number"
+      },
+      "maxItems": 2,
+      "minItems": 2,
+      "type": "array"
     },
     "Holder": {
       "additionalProperties": false,
@@ -474,6 +513,55 @@
         }
       ],
       "description": "A holder's value: a parameter's number, or a track's preset choice."
+    },
+    "Key": {
+      "additionalProperties": false,
+      "description": "A key: its id, when, its value, the way to the next key and its two handles.",
+      "properties": {
+        "id": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "in": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Handle"
+            }
+          ],
+          "description": "points back in time (its time ≤ 0)"
+        },
+        "mode": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Mode"
+            }
+          ],
+          "default": "bezier"
+        },
+        "out": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Handle"
+            }
+          ],
+          "description": "points forward in time (its time ≥ 0)"
+        },
+        "time": {
+          "format": "double",
+          "type": "number"
+        },
+        "value": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "value"
+      ],
+      "type": "object"
     },
     "Layer": {
       "additionalProperties": false,
@@ -717,6 +805,16 @@
         }
       ],
       "description": "The scene's location: a reference, or a placeholder."
+    },
+    "Mode": {
+      "description": "how the curve goes from a key to the next one",
+      "enum": [
+        "step",
+        "linear",
+        "bezier",
+        "ease"
+      ],
+      "type": "string"
     },
     "MoveDef": {
       "additionalProperties": false,
@@ -1376,6 +1474,23 @@
       ],
       "type": "object"
     },
+    "TimeBase": {
+      "description": "what the keys' times count",
+      "oneOf": [
+        {
+          "enum": [
+            "seconds",
+            "bars"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "beats",
+          "description": "on the tempo clock",
+          "type": "string"
+        }
+      ]
+    },
     "Track": {
       "additionalProperties": false,
       "description": "The trolley track: its first point is the start, its last the end.",
@@ -1485,6 +1600,13 @@
         }
       ],
       "description": "its primary camera: shots, track, moves (scene_camera.rs)"
+    },
+    "curve": {
+      "additionalProperties": {
+        "$ref": "#/definitions/Curve"
+      },
+      "description": "the keyed fields: a field's address (`holder.pope.spot`, `camera.shot.wide.distance`) → its curve (scene_keys.rs)",
+      "type": "object"
     },
     "format": {
       "const": 2,

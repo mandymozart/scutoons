@@ -6,10 +6,13 @@
 //! each overwrite over it, then the row's own entities. A mark is worked out on reading and never written: an overwrite
 //! whose base value is no longer the one it saw holds, marked; one whose entity left the base is kept in the row, marked,
 //! and not applied. A loop of bases, a missing base and an own entity under a base's id are refused with their reason.
-//! Which of a base's changes reach the row by itself (take, ask, never per kind) is stored here and decided by the review.
+//! Which of a base's changes since `seen` reach the row (take, ask, never per kind) is follow.rs's, read here when the
+//! base's earlier versions are at hand (`resolve_with`); keys and their states are scene_keys.rs's.
+use crate::follow::{id_of, BaseChange, Reading};
 use crate::scene_camera::SceneCamera;
 use crate::scene_document::{id_problem, SceneDocument};
-use crate::story::Follow;
+use crate::scene_keys::{self, KeyState};
+use crate::story::{Follow, FollowKind, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -23,7 +26,7 @@ pub struct BasedOn {
     pub on: String,
     /// the base's version this scene last took or reviewed
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seen: Option<u32>,
+    pub seen: Option<Version>,
     /// every kind on ask when not given
     #[serde(default, skip_serializing_if = "Follow::is_ask")]
     pub follow: Follow,
@@ -61,32 +64,69 @@ pub enum Marked {
     Gone,
 }
 
-/// A scene as it plays: its base and its own parts in one document, and the marks on the way.
+/// A scene as it plays: its base and its own parts in one document, the marks on the way, the base's changes since
+/// `seen` with their fate, and every key's state.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Resolved {
     pub doc: SceneDocument,
     pub marks: Vec<Mark>,
+    /// this row's base's changes since the version it has seen (none without that version at hand)
+    pub review: Vec<BaseChange>,
+    pub keys: Vec<KeyState>,
 }
 
 /// the fields an overwrite may start from
-const ROOTS: [&str; 6] = ["location", "stage", "holder", "node", "camera", "outputs"];
+const ROOTS: [&str; 7] = ["location", "stage", "holder", "node", "camera", "outputs", "curve"];
 /// lists whose entries are entities, named by their `id`
 const ENTITY_LISTS: [&[&str]; 4] = [&["holder"], &["node"], &["camera", "shot"], &["camera", "move"]];
+/// a document's header: never a change of the base
+const HEADER: [&str; 4] = ["format", "id", "version", "toons"];
 
-/// `scene` with its base and its base's bases read through, `base_of` giving a scene row by its id. A scene based on none
-/// is returned as it is.
-pub fn resolve(scene: &SceneDocument, base_of: &dyn Fn(&str) -> Option<SceneDocument>) -> Result<Resolved, Vec<String>> {
-    resolve_in(scene, base_of, &mut Vec::new())
+/// the scene rows a resolve reads: a base as it is now, and as it was at a version
+struct Rows<'a> {
+    now: &'a dyn Fn(&str) -> Option<SceneDocument>,
+    then: &'a dyn Fn(&str, Version) -> Option<SceneDocument>,
 }
 
-fn resolve_in(scene: &SceneDocument, base_of: &dyn Fn(&str) -> Option<SceneDocument>, chain: &mut Vec<String>) -> Result<Resolved, Vec<String>> {
+/// `scene` with its base and its base's bases read through, `base_of` giving a scene row by its id. A scene based on none
+/// is returned as it is. Each base is read as it is now.
+pub fn resolve(scene: &SceneDocument, base_of: &dyn Fn(&str) -> Option<SceneDocument>) -> Result<Resolved, Vec<String>> {
+    resolve_with(scene, base_of, &|_, _| None)
+}
+
+/// `resolve`, with `then_of` giving a scene row as it was at a version: a base's changes since the version a row has
+/// `seen` reach it by its follow setting per kind and are listed for the review (follow.rs). A base whose seen version
+/// is not at hand is read as it is now.
+pub fn resolve_with(
+    scene: &SceneDocument,
+    now_of: &dyn Fn(&str) -> Option<SceneDocument>,
+    then_of: &dyn Fn(&str, Version) -> Option<SceneDocument>,
+) -> Result<Resolved, Vec<String>> {
+    resolve_in(scene, &Rows { now: now_of, then: then_of }, &mut Vec::new())
+}
+
+/// what kind of a base's change a path names: keys, cameras, else pieces (a scene holds no script and no timing)
+fn kind_of(at: &[String]) -> FollowKind {
+    match at.first().map(String::as_str) {
+        Some("curve") => FollowKind::Keys,
+        Some("camera") => FollowKind::Cameras,
+        _ => FollowKind::Pieces,
+    }
+}
+
+fn json_of(doc: &SceneDocument) -> Value {
+    doc.to_json().ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
+}
+
+fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Result<Resolved, Vec<String>> {
     let mut problems = Vec::new();
     shape_problems(scene, &mut problems);
     if !problems.is_empty() {
         return Err(problems.into_iter().map(|p| format!("{}: {p}", scene.id)).collect());
     }
     let Some(based) = &scene.based else {
-        return Ok(Resolved { doc: scene.clone(), marks: Vec::new() });
+        let keys = scene_keys::states(scene, scene, None, &[]);
+        return Ok(Resolved { doc: scene.clone(), marks: Vec::new(), review: Vec::new(), keys });
     };
     chain.push(scene.id.clone());
     if chain.contains(&based.on) {
@@ -94,23 +134,41 @@ fn resolve_in(scene: &SceneDocument, base_of: &dyn Fn(&str) -> Option<SceneDocum
         ring.push(&based.on);
         return Err(vec![format!("\"based on\" runs in a loop: {}", ring.join(" > "))]);
     }
-    let Some(base) = base_of(&based.on) else {
+    let Some(base) = (rows.now)(&based.on) else {
         return Err(vec![format!("{}: it is based on '{}', which is not found", scene.id, based.on)]);
     };
-    let Resolved { doc: base, mut marks } = resolve_in(&base, base_of, chain)?;
+    let Resolved { doc: base_doc, mut marks, .. } = resolve_in(&base, rows, chain)?;
+    let now = json_of(&base_doc);
+    let seen = match based.seen.filter(|v| Some(*v) != base.version).and_then(|v| (rows.then)(&based.on, v)) {
+        Some(earlier) => json_of(&resolve_in(&earlier, rows, chain)?.doc),
+        None => now.clone(),
+    };
+    let covered = |at: &[String]| scene.overwrites.iter().any(|o| at.starts_with(&o.at));
+    let curve = |at: &[String]| at.first().is_some_and(|s| s == "curve");
+    let (mut whole, mut review) = crate::follow::follow(&seen, &now, &based.follow, &Reading { kind_of: &kind_of, whole: &curve, covered: &covered });
+    review.retain(|c| !HEADER.contains(&c.at[0].as_str()));
 
-    let mut whole: Value = base.to_json().ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
     for o in &scene.overwrites {
-        match slot(&mut whole, &o.at) {
+        match lookup(&now, &o.at) {
             None => marks.push(Mark { scene: scene.id.clone(), at: o.at.clone(), why: Marked::Gone }),
-            Some(Slot { now, put }) => {
-                if now != o.seen {
-                    marks.push(Mark { scene: scene.id.clone(), at: o.at.clone(), why: Marked::Changed { now } });
-                }
+            Some(there) if !scene_keys::same(&o.at, &o.seen, &there) => marks.push(Mark { scene: scene.id.clone(), at: o.at.clone(), why: Marked::Changed { now: there } }),
+            Some(_) => {}
+        }
+        let put = match slot(&mut whole, &o.at) {
+            Some(put) => {
                 put(o.value.clone());
+                true
+            }
+            None => false,
+        };
+        // a key the base dropped stays, as this row's own
+        if let (false, Some((field, _))) = (put, scene_keys::key_at(&o.at)) {
+            if let Some(Value::Array(keys)) = whole.get_mut("curve").and_then(|c| c.get_mut(field)).and_then(|c| c.get_mut("key")) {
+                keys.push(o.value.clone());
             }
         }
     }
+    scene_keys::settle(&mut whole, &scene.overwrites);
     let mut doc = SceneDocument::from_value(whole).map_err(|e| vec![format!("{}: its overwrites leave no readable scene: {e:#}", scene.id)])?;
 
     let who = |kind: &str, id: &str| format!("{}: {kind} '{id}' is the base's already – change it by an overwrite", scene.id);
@@ -152,6 +210,12 @@ fn resolve_in(scene: &SceneDocument, base_of: &dyn Fn(&str) -> Option<SceneDocum
             }
         }
     }
+    for address in scene.curves.keys() {
+        match scene_keys::entity(&scene_keys::path(address)) {
+            Some((list, id)) if scene_keys::has(scene, list, id) => {}
+            _ => problems.push(format!("{}: curve on '{address}' keys a field of the base's – key it by an overwrite", scene.id)),
+        }
+    }
     if !problems.is_empty() {
         return Err(problems);
     }
@@ -162,36 +226,109 @@ fn resolve_in(scene: &SceneDocument, base_of: &dyn Fn(&str) -> Option<SceneDocum
     doc.listeners.extend(scene.listeners.iter().cloned());
     doc.nodes.extend(scene.nodes.iter().cloned());
     doc.links.extend(scene.links.iter().cloned());
+    doc.curves.extend(scene.curves.iter().map(|(a, c)| (a.clone(), c.clone())));
+    // a curve the row keeps for a field whose entity left the base: kept in the row, marked, not played
+    let gone: Vec<String> = doc.curves.keys().filter(|a| scene_keys::missing(&doc, &scene_keys::path(a)).is_some()).cloned().collect();
+    for address in gone {
+        doc.curves.remove(&address);
+        let at = vec!["curve".to_string(), address];
+        marks.retain(|m| !(m.scene == scene.id && m.at == at));
+        marks.push(Mark { scene: scene.id.clone(), at, why: Marked::Gone });
+    }
+    let keys = scene_keys::states(scene, &doc, Some(&now), &marks);
     chain.pop();
-    Ok(Resolved { doc, marks })
+    Ok(Resolved { doc, marks, review, keys })
 }
 
-/// where an overwrite lands: the value there now, and how to put the new one
-struct Slot<'a> {
-    now: Option<Value>,
-    put: Box<dyn FnOnce(Value) + 'a>,
+/// How a mark is cleared (U2: "take the base's", "keep mine").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Clear {
+    TakeBase,
+    KeepMine,
 }
 
-/// the place `at` names in `doc`; none = an entity on the way is gone (or the value there is no longer a field holder)
-fn slot<'a>(doc: &'a mut Value, at: &[String]) -> Option<Slot<'a>> {
+/// Clears the mark of the row's overwrite at `at`, `base` being its base as it reads now (resolved): take the base's
+/// deletes the overwrite; keep mine makes what the base holds there now the overwrite's `seen` – none for a key the base
+/// dropped, which so stays as an own key. False: no overwrite there, or (keep mine) its entity left the base.
+pub fn clear_mark(row: &mut SceneDocument, at: &[String], how: Clear, base: &SceneDocument) -> bool {
+    let Some(i) = row.overwrites.iter().position(|o| o.at == at) else { return false };
+    match how {
+        Clear::TakeBase => {
+            row.overwrites.remove(i);
+            true
+        }
+        Clear::KeepMine => match lookup(&json_of(base), at) {
+            Some(now) => {
+                row.overwrites[i].seen = now;
+                true
+            }
+            None => false,
+        },
+    }
+}
+
+/// inside `curve` a field's curve and its key list are never made up on the way: a missing one is gone
+fn in_curve(at: &[String], i: usize) -> bool {
+    i >= 1 && at[0] == "curve"
+}
+
+/// The value at `at` in `doc`, read without changing it: none = an entity on the way is gone (or the value there is no
+/// longer a field holder); `Some(None)` = no value there. A field missing on the way reads as an empty one, as `slot`
+/// makes it; a key missing from its curve is no value there (the base dropped it).
+pub(crate) fn lookup(doc: &Value, at: &[String]) -> Option<Option<Value>> {
+    let (last, path) = at.split_last()?;
+    let mut here = Some(doc);
+    for (i, seg) in path.iter().enumerate() {
+        here = match here {
+            None if in_curve(at, i) => return None,
+            None => None,
+            Some(Value::Object(fields)) => match fields.get(seg) {
+                None if in_curve(at, i) => return None,
+                v => v,
+            },
+            Some(Value::Array(list)) => Some(list.iter().find(|e| id_of(e).as_deref() == Some(seg))?),
+            Some(_) => return None,
+        };
+    }
+    match here {
+        None => Some(None),
+        Some(Value::Object(fields)) => Some(fields.get(last).cloned()),
+        Some(Value::Array(list)) => match list.iter().find(|e| id_of(e).as_deref() == Some(last)) {
+            Some(e) => Some(Some(e.clone())),
+            None if scene_keys::key_at(at).is_some() => Some(None),
+            None => None,
+        },
+        Some(_) => None,
+    }
+}
+
+/// how to put a value at the place `at` names in `doc`; none = an entity on the way is gone (or the value there is no
+/// longer a field holder)
+fn slot<'a>(doc: &'a mut Value, at: &[String]) -> Option<Box<dyn FnOnce(Value) + 'a>> {
     let (last, path) = at.split_last()?;
     let mut here = doc;
-    for seg in path {
+    for (i, seg) in path.iter().enumerate() {
         here = match here {
-            Value::Object(fields) => fields.entry(seg.clone()).or_insert_with(|| Value::Object(Default::default())),
-            Value::Array(list) => list.iter_mut().find(|e| e.get("id").and_then(Value::as_str) == Some(seg))?,
+            Value::Object(fields) => {
+                if in_curve(at, i) && !fields.contains_key(seg) {
+                    return None;
+                }
+                fields.entry(seg.clone()).or_insert_with(|| Value::Object(Default::default()))
+            }
+            Value::Array(list) => list.iter_mut().find(|e| id_of(e).as_deref() == Some(seg))?,
             _ => return None,
         };
     }
     match here {
         Value::Object(fields) => {
-            let now = fields.get(last).cloned();
             let key = last.clone();
-            Some(Slot { now, put: Box::new(move |v| { fields.insert(key, v); }) })
+            Some(Box::new(move |v| {
+                fields.insert(key, v);
+            }))
         }
         Value::Array(list) => {
-            let entry = list.iter_mut().find(|e| e.get("id").and_then(Value::as_str) == Some(last))?;
-            Some(Slot { now: Some(entry.clone()), put: Box::new(move |v| *entry = v) })
+            let entry = list.iter_mut().find(|e| id_of(e).as_deref() == Some(last))?;
+            Some(Box::new(move |v| *entry = v))
         }
         _ => None,
     }
@@ -229,6 +366,8 @@ pub fn shape_problems(scene: &SceneDocument, out: &mut Vec<String>) {
         }
         if !ROOTS.contains(&o.at[0].as_str()) {
             out.push(format!("{who}: a scene changes its base's {} only", ROOTS.join(", ")));
+        } else if o.at[0] == "curve" {
+            scene_keys::overwrite_problems(o, &who, out);
         } else if ENTITY_LISTS.iter().any(|l| l.len() == o.at.len() && l.iter().zip(&o.at).all(|(a, b)| a == b)) {
             out.push(format!("{who}: a list of entities is not overwritten whole – change one by its id, or add your own"));
         } else if o.at.last().is_some_and(|s| s == "id") {
@@ -393,7 +532,7 @@ mod tests {
         let over = |path: Value| said(json!({ "overwrite": [{ "at": path, "value": 1 }] }));
         assert_eq!(over(json!(["holder"])), ["overwrite at holder: a list of entities is not overwritten whole – change one by its id, or add your own"]);
         assert_eq!(over(json!(["holder", "pope", "id"])), ["overwrite at holder > pope > id: an id names its entity and is not overwritten"]);
-        assert_eq!(over(json!(["toons"])), ["overwrite at toons: a scene changes its base's location, stage, holder, node, camera, outputs only"]);
+        assert_eq!(over(json!(["toons"])), ["overwrite at toons: a scene changes its base's location, stage, holder, node, camera, outputs, curve only"]);
         assert_eq!(over(json!([])), ["overwrite at nothing: `at` names a field from the document's top, none empty"]);
         let twice = json!({ "overwrite": [{ "at": ["stage", "name"], "value": "a" }, { "at": ["stage", "name"], "value": "b" }, { "at": ["stage"], "value": {} }] });
         assert_eq!(said(twice), ["overwrite at stage > name: overwritten twice", "overwrite at stage: lies inside or around the overwrite at stage > name"]);
