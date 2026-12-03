@@ -91,6 +91,9 @@ pub struct SceneDocument {
     /// its primary camera: shots, track, moves (scene_camera.rs)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<crate::scene_camera::SceneCamera>,
+    /// the keyed fields: a field's address (`holder.pope.spot`, `camera.shot.wide.distance`) → its curve (scene_keys.rs)
+    #[serde(default, rename = "curve", skip_serializing_if = "BTreeMap::is_empty")]
+    pub curves: BTreeMap<String, deck_core::curve::Curve>,
 }
 
 /// #517: a scene's listener – "listen to this event when this character …, then do this" (owner 2026-11-13 [scenes]). A story
@@ -587,6 +590,7 @@ impl SceneDocument {
             links: scene.links.clone(),
             outputs: scene.outputs.clone(),
             camera: scene.camera.clone(),
+            curves: BTreeMap::new(),
         }
     }
 
@@ -610,6 +614,7 @@ impl SceneDocument {
             links: Vec::new(),
             outputs: None,
             camera: None,
+            curves: BTreeMap::new(),
         }
     }
 
@@ -863,6 +868,7 @@ impl SceneDocument {
             let holders: Vec<&str> = self.holders.iter().map(|h| h.id.as_str()).collect();
             c.problems(&holders, &mut out);
         }
+        crate::scene_keys::problems(self, &mut out);
         out
     }
 }

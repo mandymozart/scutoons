@@ -14,6 +14,7 @@ namespace Scutoons\Generated;
  * @phpstan-type Attach array{module: string, params?: array<string, float>, slot: string}
  * @phpstan-type Background array{colour?: string | null, image?: string | null, video?: string | null}
  * @phpstan-type BasedOn array{follow?: Follow, on: string, seen?: int | null}
+ * @phpstan-type Curve array{key?: list<Key>, next?: int, time?: TimeBase}
  * @phpstan-type Ease 'linear' | 'in' | 'out' | 'in_out' | 'whip'
  * @phpstan-type Enter 'start' | 'join'
  * @phpstan-type Fill array{kind: list<'character' | 'persona' | 'look' | 'item' | 'location'>, parent?: string | null, ref?: list<string>}
@@ -21,8 +22,10 @@ namespace Scutoons\Generated;
  * @phpstan-type Follow array{cameras?: FollowMode, keys?: FollowMode, pieces?: FollowMode, script?: FollowMode, timing?: FollowMode}
  * @phpstan-type FollowMode 'take' | 'ask' | 'never'
  * @phpstan-type Form 'look' | 'card'
+ * @phpstan-type Handle array{float, float}
  * @phpstan-type Holder array{arrange?: Arrange | null, at?: array{float, float, float} | null, clip?: string | null, enter?: Enter, fill?: Fill | null, form?: Form | null, id: string, label?: array<string, string> | null, max?: int | null, module?: list<Attach>, preset?: string | null, preview?: Fillers | null, ref?: string | null, rig?: RigPin | null, spot?: string | null, take?: Take, values?: array<string, HolderValue>}
  * @phpstan-type HolderValue float | string
+ * @phpstan-type Key array{id: int, in?: Handle, mode?: Mode, out?: Handle, time: float, value: float}
  * @phpstan-type Layer array{anchor?: Anchor, depth: float, image?: string | null}
  * @phpstan-type Length array{beats: float} | array{bars: float} | array{seconds: float}
  * @phpstan-type Lens array{focal?: float, focus?: float | null, projection?: Projection, size?: float}
@@ -30,6 +33,7 @@ namespace Scutoons\Generated;
  * @phpstan-type Listener array{character?: string | null, do: Act, id?: string | null, on: string}
  * @phpstan-type LocationPlaceholder array{fill: Fill, id: string, label?: array<string, string> | null, preview?: string | null}
  * @phpstan-type LocationSlot string | LocationPlaceholder
+ * @phpstan-type Mode 'step' | 'linear' | 'bezier' | 'ease'
  * @phpstan-type MoveDef array{amount?: float, ease?: Ease, follow?: string | null, height?: float, id: string, kind: MoveKind, length: Length, repeat?: Repeat, rounds?: float, side?: Side, start?: Start, take?: Take2 | null, then?: string | null, to: string, turn?: Turn}
  * @phpstan-type MoveKind 'cut' | 'glide' | 'in' | 'fly' | 'crane_down' | 'crane_up' | 'spiral' | 'push' | 'pull' | 'orbit' | 'truck' | 'tilt' | 'zoom' | 'dolly_zoom' | 'whip' | 'follow' | 'shake' | 'rack' | 'take'
  * @phpstan-type NodeDef array<string, mixed>
@@ -49,10 +53,11 @@ namespace Scutoons\Generated;
  * @phpstan-type Take 'one' | 'many'
  * @phpstan-type Take2 array{key: list<TakeKey>}
  * @phpstan-type TakeKey array{at: array{float, float, float}, pitch: float, time: Length, yaw: float}
+ * @phpstan-type TimeBase 'seconds' | 'bars' | 'beats'
  * @phpstan-type Track array{point: list<TrackPoint>}
  * @phpstan-type TrackPoint array{at: array{float, float, float}, ease?: Ease | null, handle?: array{float, float, float} | null, time?: Length | null}
  * @phpstan-type Turn 'right' | 'left'
- * @phpstan-type SceneDocument array{based?: BasedOn | null, camera?: SceneCamera | null, format: 2, holder?: list<Holder>, id: string, link?: list<LinkDef>, listener?: list<Listener>, location?: LocationSlot | null, node?: list<NodeDef>, outputs?: array<string, mixed> | null, overwrite?: list<Overwrite>, stage?: StageSettings, toons?: list<string>, version?: int | null}
+ * @phpstan-type SceneDocument array{based?: BasedOn | null, camera?: SceneCamera | null, curve?: array<string, Curve>, format: 2, holder?: list<Holder>, id: string, link?: list<LinkDef>, listener?: list<Listener>, location?: LocationSlot | null, node?: list<NodeDef>, outputs?: array<string, mixed> | null, overwrite?: list<Overwrite>, stage?: StageSettings, toons?: list<string>, version?: int | null}
  */
 final class SceneTypes
 {

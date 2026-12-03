@@ -19,6 +19,7 @@ export type Follow = {
 	timing?: FollowMode;
 };
 
+/** What a change of the base does here: take applies it, ask holds it back for the review, never holds it back. */
 export type FollowMode = "take" | "ask" | "never";
 
 /** A storyfront's pick: which representation stands for the story scene there. */
@@ -40,6 +41,7 @@ export type Representation = {
 	ref: string;
 	/** the script scene's number */
 	scene: number;
+	timing?: Timing | null;
 } | {
 	/** its place on the timeline, in seconds */
 	at?: number | null;
@@ -48,18 +50,21 @@ export type Representation = {
 	kind: "song";
 	/** a Library address: `audio:<id>` */
 	ref: string;
+	timing?: Timing | null;
 } | {
 	based?: Based | null;
 	id: string;
 	kind: "sketch";
 	/** a Library address: `image:<id>`, `generator:<id>` */
 	ref: string;
+	timing?: Timing | null;
 } | {
 	based?: Based | null;
 	id: string;
 	kind: "still";
 	/** a Library address: `image:<id>`, `generator:<id>` */
 	ref: string;
+	timing?: Timing | null;
 } | {
 	/** its place on the timeline, in seconds */
 	at?: number | null;
@@ -68,15 +73,18 @@ export type Representation = {
 	kind: "video";
 	/** a Library address: `video:<id>` */
 	ref: string;
+	timing?: Timing | null;
 } | {
 	id: string;
 	kind: "scene";
 	/** `scene:<id>` */
 	ref: string;
+	timing?: Timing | null;
 } | {
 	based?: Based | null;
 	id: string;
 	kind: "webtoon";
+	timing?: Timing | null;
 	[key: string]: unknown;
 };
 
@@ -87,6 +95,8 @@ export type SceneLook = "blocking" | "previs" | "detail";
 export type Shot = {
 	camera?: string | null;
 	id: string;
+	/** the tempo of this shot; its own length is its `length` */
+	timing?: Timing | null;
 	[key: string]: unknown;
 };
 
@@ -118,8 +128,10 @@ export type StoryScene = {
 	title?: { [key: string]: string };
 };
 
-/** The tempo, carried down: the lowest one set counts. */
+/** The tempo and the shots' lengths, carried down from the chapter to the story scene, the shot and the representation: the level nearest the storyfront that sets one counts. */
 export type Timing = {
+	/** a shot's id → its length in seconds, over the shot's own `length`; not on a shot */
+	length?: { [key: string]: number };
 	/** beats per minute */
 	tempo?: number | null;
 };

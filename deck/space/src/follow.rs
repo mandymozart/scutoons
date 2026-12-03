@@ -1,0 +1,217 @@
+//! What of its base's changes reaches a representation (unification MODEL.md §2.4, U8): the base as it was at `seen`, the
+//! version last taken or reviewed, against the base now, change by change. Each change is of a kind (pieces, keys,
+//! cameras, script, timing) whose follow setting decides it: take applies it, ask holds it back and lists it for the
+//! review, never holds it back and lists it as not taken. Nothing is written: the follower reads its base through this.
+//!
+//! A change is named by the same path an overwrite takes (scene_based.rs): field names from the top, an entity of a list
+//! by its id. An entity added or removed is one change; inside an entity found on both sides each field is one.
+use crate::story::{Follow, FollowKind, FollowMode};
+use serde_json::Value;
+
+/// One change of the base since `seen`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BaseChange {
+    pub at: Vec<String>,
+    pub kind: FollowKind,
+    /// none: not there at `seen`
+    pub was: Option<Value>,
+    /// none: gone since
+    pub now: Option<Value>,
+    pub fate: Fate,
+}
+
+/// What became of a base's change here, by the setting for its kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fate {
+    /// take: applied
+    Taken,
+    /// ask: held back until the review answers it
+    Waiting,
+    /// never: held back, listed
+    NotTaken,
+}
+
+impl Fate {
+    pub fn of(mode: FollowMode) -> Fate {
+        match mode {
+            FollowMode::Take => Fate::Taken,
+            FollowMode::Ask => Fate::Waiting,
+            FollowMode::Never => Fate::NotTaken,
+        }
+    }
+}
+
+/// How a document's paths are read for following.
+pub struct Reading<'a> {
+    /// the kind of the change at a path
+    pub kind_of: &'a dyn Fn(&[String]) -> FollowKind,
+    /// the entities of the list at this path are each one change, never read field by field
+    pub whole: &'a dyn Fn(&[String]) -> bool,
+    /// a change the follower answers itself (an overwrite there): applied by its setting, not listed
+    pub covered: &'a dyn Fn(&[String]) -> bool,
+}
+
+/// The base this follower reads – `seen` with the changes its settings take – and every change, each with its fate.
+pub fn follow(seen: &Value, now: &Value, follow: &Follow, reading: &Reading) -> (Value, Vec<BaseChange>) {
+    let mut found = Vec::new();
+    diff(&mut Vec::new(), Some(seen), Some(now), reading.whole, &mut found);
+    let mut base = seen.clone();
+    let mut review = Vec::new();
+    for (at, was, now) in found {
+        let kind = (reading.kind_of)(&at);
+        let fate = Fate::of(follow.mode(kind));
+        if fate == Fate::Taken {
+            put(&mut base, &at, now.clone());
+        }
+        if !(reading.covered)(&at) {
+            review.push(BaseChange { at, kind, was, now, fate });
+        }
+    }
+    (base, review)
+}
+
+/// an entity's id in a list: its `id`, a text or a whole number
+pub fn id_of(e: &Value) -> Option<String> {
+    match e.get("id")? {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => n.as_u64().map(|n| n.to_string()),
+        _ => None,
+    }
+}
+
+fn entities(list: &[Value]) -> bool {
+    list.iter().all(|e| id_of(e).is_some())
+}
+
+type Found = (Vec<String>, Option<Value>, Option<Value>);
+
+fn diff(path: &mut Vec<String>, old: Option<&Value>, new: Option<&Value>, whole: &dyn Fn(&[String]) -> bool, out: &mut Vec<Found>) {
+    if old == new {
+        return;
+    }
+    match (old, new) {
+        (Some(Value::Object(a)), Some(Value::Object(b))) => {
+            for k in a.keys().chain(b.keys().filter(|k| !a.contains_key(*k))) {
+                path.push(k.clone());
+                diff(path, a.get(k), b.get(k), whole, out);
+                path.pop();
+            }
+        }
+        (Some(Value::Array(a)), Some(Value::Array(b))) if entities(a) && entities(b) && !(a.is_empty() && b.is_empty()) => {
+            let one = whole(path);
+            let find = |list: &[Value], id: &str| list.iter().find(|e| id_of(e).as_deref() == Some(id)).cloned();
+            for e in a {
+                let id = id_of(e).unwrap_or_default();
+                let there = find(b, &id);
+                path.push(id);
+                match there {
+                    Some(t) if !one => diff(path, Some(e), Some(&t), whole, out),
+                    Some(t) if t == *e => {}
+                    t => out.push((path.clone(), Some(e.clone()), t)),
+                }
+                path.pop();
+            }
+            for e in b.iter().filter(|e| find(a, &id_of(e).unwrap_or_default()).is_none()) {
+                path.push(id_of(e).unwrap_or_default());
+                out.push((path.clone(), None, Some(e.clone())));
+                path.pop();
+            }
+        }
+        _ => out.push((path.clone(), old.cloned(), new.cloned())),
+    }
+}
+
+/// `now` put at `at` (none: removed); false when the way there is gone
+fn put(doc: &mut Value, at: &[String], now: Option<Value>) -> bool {
+    let Some((last, path)) = at.split_last() else { return false };
+    let mut here = doc;
+    for seg in path {
+        here = match here {
+            Value::Object(fields) => match fields.get_mut(seg) {
+                Some(v) => v,
+                None => return false,
+            },
+            Value::Array(list) => match list.iter_mut().find(|e| id_of(e).as_deref() == Some(seg)) {
+                Some(v) => v,
+                None => return false,
+            },
+            _ => return false,
+        };
+    }
+    match here {
+        Value::Object(fields) => {
+            match now {
+                Some(v) => fields.insert(last.clone(), v),
+                None => fields.remove(last),
+            };
+            true
+        }
+        Value::Array(list) => {
+            let i = list.iter().position(|e| id_of(e).as_deref() == Some(last));
+            match (i, now) {
+                (Some(i), Some(v)) => list[i] = v,
+                (Some(i), None) => {
+                    list.remove(i);
+                }
+                (None, Some(v)) => list.push(v),
+                (None, None) => {}
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn at(path: &[&str]) -> Vec<String> {
+        path.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn reading<'a>(covered: &'a dyn Fn(&[String]) -> bool) -> Reading<'a> {
+        Reading {
+            kind_of: &|p: &[String]| if p[0] == "curve" { FollowKind::Keys } else if p[0] == "camera" { FollowKind::Cameras } else { FollowKind::Pieces },
+            whole: &|p: &[String]| p[0] == "curve",
+            covered,
+        }
+    }
+
+    #[test]
+    fn each_kind_follows_its_own_setting() {
+        let seen = json!({
+            "holder": [{ "id": "pope", "spot": "spot_left" }, { "id": "nun", "spot": "spot_right" }],
+            "camera": { "height": 1.6 },
+            "curve": { "holder.pope.turn": { "next": 2, "key": [{ "id": 0, "time": 0, "value": 1 }, { "id": 1, "time": 2, "value": 3 }] } }
+        });
+        let now = json!({
+            "holder": [{ "id": "pope", "spot": "spot_back" }, { "id": "crow", "spot": "spot_centre" }],
+            "camera": { "height": 1.2 },
+            "curve": { "holder.pope.turn": { "next": 2, "key": [{ "id": 0, "time": 0, "value": 5 }] } }
+        });
+        let none = |_: &[String]| false;
+        let setting = Follow { pieces: FollowMode::Take, keys: FollowMode::Ask, cameras: FollowMode::Never, ..Follow::default() };
+        let (base, review) = follow(&seen, &now, &setting, &reading(&none));
+        let mut listed: Vec<(String, FollowKind, Fate)> = review.iter().map(|c| (c.at.join(" > "), c.kind, c.fate)).collect();
+        listed.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            listed,
+            [
+                ("camera > height".into(), FollowKind::Cameras, Fate::NotTaken),
+                ("curve > holder.pope.turn > key > 0".into(), FollowKind::Keys, Fate::Waiting),
+                ("curve > holder.pope.turn > key > 1".into(), FollowKind::Keys, Fate::Waiting),
+                ("holder > crow".into(), FollowKind::Pieces, Fate::Taken),
+                ("holder > nun".into(), FollowKind::Pieces, Fate::Taken),
+                ("holder > pope > spot".into(), FollowKind::Pieces, Fate::Taken),
+            ]
+        );
+        assert_eq!(base["holder"], now["holder"], "pieces taken");
+        assert_eq!((base["camera"].clone(), base["curve"].clone()), (seen["camera"].clone(), seen["curve"].clone()), "the others held back");
+        let all = Follow { pieces: FollowMode::Take, keys: FollowMode::Take, cameras: FollowMode::Take, script: FollowMode::Take, timing: FollowMode::Take };
+        assert_eq!(follow(&seen, &now, &all, &reading(&none)).0, now, "take everything: the base now");
+        let covered = |p: &[String]| p.starts_with(&at(&["camera", "height"]));
+        assert_eq!(follow(&seen, &now, &setting, &reading(&covered)).1.len(), 5, "a change under an overwrite is the overwrite's");
+    }
+}

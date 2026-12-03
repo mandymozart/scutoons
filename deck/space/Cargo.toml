@@ -27,7 +27,7 @@ native = ["being", "image/png", "image/webp", "image/jpeg"]
 media = ["being", "dep:deck-media"]
 # the generator (src/bin/deck-schema.rs): kinds.json, the JSON Schema and the TS types from the catalog and
 # the documents' types (#315). Never in a wasm build.
-schema = ["dep:schemars", "deck-catalog/schema"]
+schema = ["dep:schemars", "deck-catalog/schema", "deck-core/schema"]
 # #427: the sandbox scenes' texts (scene.rs `sandbox`, the cathedral …) compiled in – the tests' dev-dependencies and a
 # dev build of the browser deck (space-web's `sandbox`); a deck's release build carries none
 sandbox = []
