@@ -16,6 +16,8 @@ default = ["analysis", "tempo"]
 analysis = ["dep:rustfft"]
 # the tempo map (beat = f(audio frame)), quantize grids, tap tempo, the least squares fit – deck/native's tempo clock
 tempo = []
+# the JSON Schema of the stored forms (the curve) for the generator; never in a wasm build
+schema = ["dep:schemars"]
 
 [dependencies]
 deck-catalog = { path = "../catalog" }
@@ -25,3 +27,4 @@ libm = "0.2"
 toml = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+schemars = { version = "1", optional = true }
