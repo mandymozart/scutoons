@@ -60,7 +60,7 @@ pub fn flat(eye: Vec3, rot: Quat) -> [f64; 7] {
 }
 
 /// the eye's look as a shot's yaw and pitch (rad): the eye stands that way from its aim
-fn angles(rot: Quat) -> (f32, f32) {
+pub(crate) fn angles(rot: Quat) -> (f32, f32) {
     let b = (rot * Vec3::Z).normalize_or_zero();
     (b.x.atan2(b.z), b.y.clamp(-1.0, 1.0).asin())
 }
