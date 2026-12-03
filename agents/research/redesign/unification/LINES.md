@@ -29,6 +29,19 @@ Lap 3 merged into main 2026-12-03 (059efa4e1). Filler, done 2026-12-03: #1131 an
 
 **Owner 2026-12-03, evening: "hand over more work to the codex lane since claude is running out of allowance."** From now on Codex also takes line 1's tickets (core and data), with both its workers; Claude finishes what is running (C2-4 #1092, #1040), starts no new build workers, and keeps the orchestration, the merges and lane 3's papers. Two writers never touch the same files: Codex's two workers split by files, not by line. Codex's queue, in order: the stage B tempo fix; #1135; #1126 X4; B8 #1149; B7 #1148; #1094 D1; M1 #1142; C2-5 #1093; M4 #1145; B9 #1150; M2 #1143; then line 2's list below and line 1's list above as their Needs first clear. Model, data and production risk still get a review by the orchestrator before the merge.
 
+## The order by dependencies (reviewed 2026-12-03, 23:00; owner: "overall queue should really depend on dependencies across the order")
+Counted from every open ticket's Needs first: 48 open, 11 free to start. What decides the finish line:
+- **The critical path is Story:** D1 #1094 > D2 #1095 > D5 #1098 > D6 #1099 > D7 #1100 > F1 #1107 (with F2, F3) > F4 #1110 > G1 #1111 > G2 #1112 > G3 #1113. Ten tickets in a row; 26 open tickets wait on D1. D1 starts before anything else that is free.
+- **Second:** X2 #1124 (the experience format on paper): 9 tickets wait on it (the XR steps, and M1 through XR step 5).
+- **Third:** K2 #1123 (5 wait: E3, XR step 4) and K1 #1122 (4 wait: M3, XR step 4).
+- **Side chains that need nothing from Story:** the Spore canvas core H8 #1155 > H4 #1151, H5 #1152; H7 #1154; C2-5 #1093; the modules M1 #1142 > M2 #1143 > M3 #1144; B8 #1149 (before D7), B7 #1148 (before D5), B9 #1150.
+
+**Lanes by that:**
+- **Codex worker A (deck/editor, deck/kit: the critical path, never idle):** the stage B tempo fix > **D1 #1094** > D2 #1095 > B7 #1148 > D5 #1098 > D6 #1099 > D7 #1100 > F1, F2 > F4 > G1 > G2 > G3. D3 #1096 and X4 #1126 after D1 when A waits for a review.
+- **Codex worker B (core, server, deck/spores, papers):** #1135 (running) > the #1040 fix (two casts) > H8 #1155 > X2 #1124 (paper, for the owner) > H7 #1154 > C2-5 #1093 > M1 #1142 > H4 #1151 > H5 #1152 > B8 #1149 > M2 #1143 > XR step 2 #1136 and step 5 #1139 (after the owner read X2) > B9 #1150 > M4 #1145.
+- **Devin:** K4 #1134 (running) > K2 #1123 > K1 #1122 > X3 #1125 > #672 > then D4 #1097 and F3 #1109 as D1 lands, M3 #1144 after K1 and M2.
+- **The owner's:** C7 #1087 (no push until the order is through), TRANSFORMS questions 23 to 27, reading X2 when it is written.
+
 ## Line 2, editor (Codex; the first chunk by the orchestrator)
 Files: `deck/kit`, `deck/editor`, `deck/spores*`, `deck/native`, `creator/` (the wasm host, the Story workspace). Never the scene format or migrations.
 1. Lap 3's built and reviewed work into `main` (the orchestrator, owner's word 2026-12-03); must land before K2 and D1
