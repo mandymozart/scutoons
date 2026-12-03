@@ -27,6 +27,7 @@ use deck_space::fetched::Fetched;
 use deck_space::piece::{available, Found};
 use deck_space::published::SceneRef;
 use deck_space::rig::address::Place;
+use deck_space::scene::builtin;
 use protocol::{Flash, FlashReport};
 use std::collections::HashMap;
 
@@ -348,9 +349,10 @@ impl Flashed {
             c.asked = true;
             let needs = told.unwrap_or_else(|| c.doc.as_ref().and_then(|d| d.as_ref().ok()).map(|d| ready::needs(d, &self.outlet)).unwrap_or_default());
             for need in needs {
-                // #513: a published scene the deck does not carry is fetched by the core's loader (deck-space published.rs)
+                // #513: every published scene is loaded by the core's loader (deck-space published.rs), whatever copy the
+                // deck keeps – only a built-in scene is not (#1041: the native deck's `carried` answers every scene)
                 match Place::parse(&need.piece) {
-                    Ok(p) if p.kind == "scene" && carried(&p).is_none() => {
+                    Ok(p) if p.kind == "scene" && builtin(&p.id).is_none() => {
                         let _ = fetched.scene(&SceneRef { id: p.id, version: None });
                     }
                     _ => {
@@ -364,7 +366,7 @@ impl Flashed {
         }
         let Some(Checking { show, doc, .. }) = self.checking.take() else { return };
         let fetched = &*fetched;
-        let has = |piece: &str| available(piece, |p| carried(p).or_else(|| fetched.have(p)));
+        let has = |piece: &str| available(piece, |p| here(carried(p), || fetched.have(p)));
         let report = match self.deck.check_told(&show, has) {
             Some(report) => report,
             None => self.deck.check(&show, doc.unwrap_or_else(|| Err("the show was not fetched".into())), has),
@@ -383,6 +385,16 @@ impl Flashed {
     }
 }
 
+/// What the deck has of a piece for the check: what it carries, else what it fetched – also where it carries only why
+/// it has none (a native deck without a copy), so the loader's outcome is what counts
+fn here(carried: Option<Found>, fetched: impl FnOnce() -> Option<Found>) -> Option<Found> {
+    match carried {
+        None => fetched(),
+        Some(Found::Missing(why)) => fetched().or(Some(Found::Missing(why))),
+        found => found,
+    }
+}
+
 /// the API refused: its message when it has one
 fn refusal(status: u16, body: &str) -> String {
     let said = serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v.get("message").and_then(|m| m.as_str()).map(str::to_owned));
@@ -396,7 +408,6 @@ fn refusal(status: u16, body: &str) -> String {
 mod tests {
     use super::*;
     use crate::dialog::Tone;
-    use deck_space::scene::builtin;
 
     /// a show with the outlet `left`: a built-in scene, then a character whose rig the deck does not carry
     const SHOW: &str = r#"{ "id": "top", "version": 3, "toons": ["catpope"], "outlets": [{ "id": "left" }],
@@ -497,6 +508,37 @@ mod tests {
         f.flash(&Flash { id: Some("two".into()), ..told }, API, "", &mut fetched);
         f.turn(0.0, &mut fetched, carried);
         assert!(fetched.asks().iter().any(|(p, path)| *p == nave_at && path == "/scenes/nave"));
+    }
+
+    /// #1041: a deck whose `carried` answers every scene (the native deck: its cache copy, else why it has none) still
+    /// loads the published scenes a flash names through the core's loader, as the browser deck does; the check reads the
+    /// loader's outcome where the deck has no copy
+    #[test]
+    fn a_deck_with_a_cache_loads_the_published_scenes_a_flash_names() {
+        const SCENES: &str = r#"{ "id": "top", "version": 3, "toons": ["catpope"], "outlets": [{ "id": "left" }],
+            "rows": [{ "id": "a", "cells": { "left": { "mode": "play", "piece": "scene:nave" } } },
+                     { "id": "b", "cells": { "left": { "mode": "play", "piece": "scene:crypt" } } },
+                     { "id": "c", "cells": { "left": { "mode": "play", "piece": "scene:outlet" } } }] }"#;
+        let no_copy = |p: &Place| carried(p).or_else(|| (p.kind == "scene").then(|| Found::Missing(format!("{p}: the API can't be reached and this deck has no copy"))));
+        let mut told = flash("one");
+        told.needs = Some(ready::flash_needs(&ready::read(SCENES).unwrap()));
+        let (nave_at, crypt_at) = (Place::new("scene", "nave"), Place::new("scene", "crypt"));
+        let (mut f, mut fetched) = (Flashed::new("left", "native"), Fetched::carried_only());
+        f.flash(&told, API, "", &mut fetched);
+        f.turn(0.0, &mut fetched, no_copy);
+        let asked: Vec<Place> = fetched.asks().into_iter().map(|(p, _)| p).collect();
+        assert_eq!(asked, [nave_at.clone(), crypt_at.clone()], "the loader is asked for each, the built-in one is carried");
+        let text = builtin("test-pattern").unwrap().to_string();
+        fetched.loaded(&nave_at, Ok(text.clone()));
+        fetched.loaded(&crypt_at, Err("scene:crypt is not published".into()));
+        f.turn(0.0, &mut fetched, no_copy);
+        let r = f.reports();
+        assert_eq!(r[0].lacks.as_deref(), Some(&["row b: scene:crypt is not published".to_string()][..]), "the loader's words");
+        // a copy the deck keeps from before: the next flash loads it again (a new version reaches the deck then)
+        let kept = |p: &Place| carried(p).or_else(|| (p.kind == "scene").then(|| Found::Scene(text.clone())));
+        f.flash(&Flash { id: Some("two".into()), ..told }, API, "", &mut fetched);
+        f.turn(0.0, &mut fetched, kept);
+        assert!(fetched.asks().iter().any(|(p, _)| *p == nave_at), "the kept copy is loaded again");
     }
 
     /// #475: the conductor says what the outlet plays – a deck that may not read the show checks all the same
