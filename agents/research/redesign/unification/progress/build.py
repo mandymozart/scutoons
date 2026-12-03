@@ -59,6 +59,7 @@ ORDER = ["built", "run", "lock", "prog", "you", "todo"]
 NAME = {"built": "built", "run": "running", "lock": "waiting for the lock", "prog": "in progress", "you": "waiting for you", "todo": "to do"}
 
 def counts(states):
+    states = list(states)
     return {k: sum(1 for x in states if x == k) for k in ORDER}
 
 def ring(c, size=76, stroke=10, label=True):
