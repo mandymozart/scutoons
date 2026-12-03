@@ -107,7 +107,7 @@ def stage_graph(o, ms):
         ns = [n for n in ms if stage_of_in(o, n) == s["key"]]
         b = sum(1 for n in ns if ms[n] == "built"); r = sum(1 for n in ns if ms[n] == "running")
         x, y = xy(s["key"]); cls = "done" if ns and b == len(ns) else ("act run" if r else "act" if b else "")
-        boxes.append(f'<div class="st {cls}" style="left:{x}px;top:{y}px;width:{W}px;height:{H}px" title="{esc(", ".join(f"#{n} {title(n)}" for n in sorted(ns)))}">'
+        boxes.append(f'<div class="st {cls}" data-st="{o["id"]}-{s["key"]}" style="left:{x}px;top:{y}px;width:{W}px;height:{H}px" title="{esc(", ".join(f"#{n} {title(n)}" for n in sorted(ns)))}">'
                      f'<span class="sr">{ring(b,r,len(ns)-b-r,22,4,False)}<small>{b}/{len(ns)}</small></span>{esc(s["name"])}</div>')
     nost = [n for n in ms if not stage_of_in(o, n)]
     nb = sum(1 for n in nost if ms[n] == "built"); nr = sum(1 for n in nost if ms[n] == "running")
@@ -118,8 +118,8 @@ def stage_graph(o, ms):
 def tick(n, ms):
     k = ms[n]; who = next((e["agent"] for e in run["running"] if e["n"] == n), "")
     t = re.sub(r"^Unify ", "", title(n))
-    return (f'<span class="pill {k}" title="{esc(title(n))}">{"<i class=spin></i>" if k == "running" else ""}#{n} {esc(t[:46])}'
-            f'{f" <em>{esc(who)}</em>" if who else ""}</span>')
+    tip = esc(title(n) + (f" ({who})" if who else ""))
+    return f'<span class="pill {k}" title="{tip}">{"<i class=spin></i>" if k == "running" else ""}#{n}</span>'
 
 def pills(ms):
     return '<div class="chips">' + "".join(tick(n, ms) for n in sorted(ms)) + "</div>"
@@ -133,12 +133,12 @@ for i, (o, ms, b, r, t) in enumerate(orders):
         for st in o["stages"]:
             ns = sorted(n for n in ms if stage_of_in(o, n) == st["key"])
             if ns:
-                rows.append(f'<div class="tl"><span class="tlk">{esc(st["name"])}</span>{"".join(tick(n, ms) for n in ns)}</div>')
+                rows.append(f'<div class="tl" data-st="{o["id"]}-{st["key"]}"><span class="tlk">{esc(st["name"])}</span>{"".join(tick(n, ms) for n in ns)}</div>')
         rest = sorted(n for n in ms if not stage_of_in(o, n))
         if rest:
             rows.append(f'<div class="tl"><span class="tlk">In no stage</span>{"".join(tick(n, ms) for n in rest)}</div>')
         body = (f'<div class="sec"><div class="sh"><b>Stages, as the plan cut them</b><span class="m">{sn} stages. Arrow: needs this first.</span></div>{g}</div>'
-                f'<div class="sec"><div class="sh"><b>Tickets</b><span class="m">by stage; dark: built, pulsing: being worked on, outline: to do</span></div>{"".join(rows)}</div>')
+                f'<div class="sec"><div class="sh"><b>Tickets</b><span class="m">click a stage to see only its tickets, again for all; hover a number for its title</span></div>{"".join(rows)}</div>')
     else:
         extra = ""; body = f'<div class="sec"><div class="sh"><b>Tickets</b><span class="m">dark: built, blue: running, outline: to do</span></div>{pills(ms)}</div>'
     holds = f'<div class="sec"><div class="sh"><b>What it holds</b><span class="m">from GitHub ({src})</span></div><div class="chips"><span class="chip"><em>EPIC</em> {esc(o["title"])} #{o["epic"]}</span>' + \
@@ -172,13 +172,15 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 .chips{{display:flex;flex-wrap:wrap;gap:6px}}.chip{{border:1px solid #dcdce2;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:500;background:#fff}}.chip em{{font-style:normal;font-size:10.5px;color:#70717b;letter-spacing:.04em;margin-right:3px}}
 .sec{{padding:14px 18px;border-bottom:1px solid #e6e6ea;overflow:auto}}.sh{{display:flex;justify-content:space-between;margin-bottom:10px;gap:10px}}.sh b{{font-weight:600}}
 .graph{{position:relative;margin:6px 0 10px}}.graph > svg{{position:absolute;inset:0}}
-.st{{position:absolute;display:flex;align-items:center;gap:10px;border:1px solid #dcdce2;border-radius:8px;background:#fff;padding:4px 10px;font-size:13px;line-height:1.2}}
+.st{{cursor:pointer;position:absolute;display:flex;align-items:center;gap:10px;border:1px solid #dcdce2;border-radius:8px;background:#fff;padding:4px 10px;font-size:13px;line-height:1.2}}
 .st.done{{background:#f4f4f6}}.st.act{{border-color:#6d74f6}}.sr{{display:flex;flex-direction:column;align-items:center;gap:1px;width:28px;flex:none;line-height:1;font-size:10.5px;color:#70717b}}.sr svg{{display:block}}
 @keyframes pulse{{0%{{box-shadow:0 0 0 0 #6d74f680}}70%{{box-shadow:0 0 0 7px #6d74f600}}100%{{box-shadow:0 0 0 0 #6d74f600}}}}
 @keyframes spin{{to{{transform:rotate(360deg)}}}}
 .st.run{{animation:pulse 1.8s infinite}}
 .pill.running{{animation:pulse 1.8s infinite}}
 .spin{{display:inline-block;width:9px;height:9px;margin-right:5px;border:2px solid #6d74f6;border-right-color:transparent;border-radius:50%;animation:spin .9s linear infinite;vertical-align:-1px}}
+.tl[hidden]{{display:none}}
+.st.sel{{outline:2px solid #202128;outline-offset:2px}}
 .tl{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px solid #f0f0f2}}.tl:first-child{{border:0}}
 .tlk{{width:150px;flex:none;font-size:12.5px;color:#52535c;font-weight:500}}
 .pill em{{font-style:normal;font-size:11px;color:#70717b}}.pill.built em{{color:#c9cad1}}
@@ -202,6 +204,9 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 <script>
 document.querySelectorAll('.ocard').forEach(c=>c.onclick=()=>{{document.querySelectorAll('.ocard').forEach(x=>x.classList.toggle('on',x===c));
 document.querySelectorAll('.detail').forEach(d=>d.hidden=d.dataset.d!==c.dataset.o)}});
+document.querySelectorAll('.st[data-st]').forEach(b=>b.onclick=()=>{{const k=b.dataset.st,on=!b.classList.contains('sel'),sec=b.closest('.detail');
+sec.querySelectorAll('.st').forEach(x=>x.classList.remove('sel'));if(on)b.classList.add('sel');
+sec.querySelectorAll('.tl[data-st]').forEach(r=>r.hidden=on&&r.dataset.st!==k)}});
 </script></body></html>"""
 open(os.path.join(OUT, "progress.html"), "w", encoding="utf-8").write(page)
 print("ok", now, src, [(o["title"], b, r, t) for o, ms, b, r, t in orders])
