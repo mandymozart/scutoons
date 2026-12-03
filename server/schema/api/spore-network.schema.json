@@ -141,6 +141,130 @@
 				"dir"
 			]
 		},
+		"InterfaceAccepts": {
+			"type": "string",
+			"enum": [
+				"one",
+				"many"
+			]
+		},
+		"InterfaceItem": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"label": {
+					"type": "string"
+				},
+				"signal": {
+					"$ref": "#/definitions/Signal"
+				},
+				"dir": {
+					"$ref": "#/definitions/Direction"
+				},
+				"min": {
+					"type": "number"
+				},
+				"max": {
+					"type": "number"
+				},
+				"default": {
+					"type": "number"
+				},
+				"value": {
+					"type": "number"
+				},
+				"unit": {
+					"type": "string"
+				},
+				"accepts": {
+					"$ref": "#/definitions/InterfaceAccepts"
+				}
+			},
+			"required": [
+				"id",
+				"label",
+				"signal",
+				"dir",
+				"accepts"
+			]
+		},
+		"Interface": {
+			"type": "object",
+			"properties": {
+				"items": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/InterfaceItem"
+					}
+				}
+			},
+			"required": [
+				"items"
+			]
+		},
+		"Control": {
+			"type": "string",
+			"enum": [
+				"scrub",
+				"pills",
+				"toggle",
+				"button",
+				"knob",
+				"wave",
+				"scope",
+				"level",
+				"steps"
+			]
+		},
+		"FaceEntry": {
+			"type": "object",
+			"properties": {
+				"item": {
+					"type": "string"
+				},
+				"port": {
+					"type": "boolean"
+				},
+				"control": {
+					"$ref": "#/definitions/Control"
+				},
+				"anchor": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"item",
+				"port"
+			]
+		},
+		"Faces": {
+			"type": "object",
+			"properties": {
+				"spore": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/FaceEntry"
+					}
+				},
+				"inspector": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/FaceEntry"
+					}
+				},
+				"body": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/FaceEntry"
+					}
+				}
+			},
+			"required": [
+				"body"
+			]
+		},
 		"Spore": {
 			"type": "object",
 			"properties": {
@@ -168,6 +292,12 @@
 				"driver": {
 					"$ref": "#/definitions/Driver"
 				},
+				"interface": {
+					"$ref": "#/definitions/Interface"
+				},
+				"faces": {
+					"$ref": "#/definitions/Faces"
+				},
 				"ports": {
 					"type": "array",
 					"items": {
@@ -177,6 +307,10 @@
 				"enter": {
 					"type": "string",
 					"description": "The address of the level a double-click opens; none: a leaf."
+				},
+				"canOpenEditor": {
+					"type": "boolean",
+					"description": "True when the scope offers an editor for this spore's address."
 				},
 				"picture": {
 					"type": "string",
@@ -266,8 +400,23 @@
 			],
 			"description": "A thread woven between two spores' ports."
 		},
+		"StubBus": {
+			"type": "object",
+			"properties": {
+				"label": {
+					"type": "string"
+				},
+				"channels": {
+					"type": "integer",
+					"minimum": 1
+				}
+			},
+			"required": [
+				"label"
+			]
+		},
 		"Stub": {
-			"description": "A thread that leaves the level, named by its far end; following it changes the weave's scope.",
+			"description": "A cable that leaves the level. Its local item is named directly or by the from end of its thread for out and the to end for in.",
 			"type": "object",
 			"properties": {
 				"thread": {
@@ -279,17 +428,29 @@
 				},
 				"far": {
 					"type": "string",
-					"description": "The far end's address."
+					"description": "The outside address of a non-audio stub."
 				},
 				"label": {
 					"type": "string"
+				},
+				"signal": {
+					"$ref": "#/definitions/Signal"
+				},
+				"bus": {
+					"$ref": "#/definitions/StubBus"
+				},
+				"local": {
+					"$ref": "#/definitions/End"
+				},
+				"crosses": {
+					"$ref": "#/definitions/Transport"
 				}
 			},
 			"required": [
 				"thread",
 				"side",
-				"far",
-				"label"
+				"label",
+				"signal"
 			]
 		},
 		"Severity": {

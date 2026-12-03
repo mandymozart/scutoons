@@ -34,6 +34,7 @@
 	import { emptyWorkspace } from '$lib/shell/workspaces.ts';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import ShellBar from '$lib/components/shell/shell-bar.svelte';
+	import TextOriginal from '$lib/components/fields/text-original.svelte';
 	import Workspace from '$lib/components/shell/workspace.svelte';
 	import StatusBar from '$lib/components/shell/status-bar.svelte';
 	import Dashboard from '$lib/components/shell/dashboard.svelte';
@@ -57,7 +58,12 @@
 	// the creator's dialogs and sheets open on the overlay level (RULES H15)
 	useOverlayLevel();
 	setupMedia({ assets: assetsApi, cdn: asset, locale: getLocale, host: libraryHost });
-	setupCatalog({ locale: getLocale, locales, adminUrl: ADMIN_URL });
+	setupCatalog({
+		locale: getLocale,
+		locales,
+		adminUrl: ADMIN_URL,
+		textLanguage: { current: () => textLanguage.names, source: PLATFORM_SOURCE_LANGUAGE, Original: TextOriginal }
+	});
 	provideUiLabels({
 		get reset() { return m['creator.field_reset'](); },
 		get mixed() { return m['creator.field_mixed'](); },

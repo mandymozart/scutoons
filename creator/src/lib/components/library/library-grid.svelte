@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { EntryMenuInvocation } from '$lib/components/library/library-menu.svelte';
 	import type { LibraryEntry } from '@scutoons/api';
 	import { library } from '$lib/editor/library.svelte.ts';
 	import { typeRuns } from '$lib/editor/library-list.ts';
@@ -18,6 +19,7 @@
 		label,
 		onopen,
 		onmenu,
+		menuAddress,
 		onpress,
 		chosen
 	}: {
@@ -27,7 +29,8 @@
 		grouped?: boolean;
 		label: string;
 		onopen: (entry: LibraryEntry) => void;
-		onmenu?: (x: number, y: number) => void;
+		onmenu?: (invocation: EntryMenuInvocation) => void;
+		menuAddress?: string;
 		onpress?: (entry: LibraryEntry) => void;
 		chosen?: string | null;
 	} = $props();
@@ -45,9 +48,10 @@
 	});
 	$effect(() => {
 		const node = end;
+		const next = Math.min(shown + PAGE, entries.length);
 		if (!node) return;
 		const io = new IntersectionObserver((seen) => {
-			if (seen.some((s) => s.isIntersecting)) shown += PAGE;
+			if (seen.some((s) => s.isIntersecting)) shown = next;
 		});
 		io.observe(node);
 		return () => io.disconnect();
@@ -83,6 +87,7 @@
 					onpress={(k) => (onpress ? onpress(e) : library.click(e.address, k, order))}
 					onopen={() => onopen(e)}
 					{onmenu}
+					menuOpen={menuAddress === e.address}
 				/>
 			{/each}
 		</div>
@@ -114,6 +119,7 @@
 		gap: 0;
 	}
 	.end {
+		flex: none;
 		height: 1px;
 	}
 </style>

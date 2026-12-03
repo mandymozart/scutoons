@@ -35,12 +35,38 @@ pub const BUILD: [Spec; 11] = [
     spec("audio", "Audio", "activity", "The sound card, its inputs and outputs, the map and the test tones.", Place::at(BL, 740.0, 0.0).folded()),
     spec("info", "Info", "info", "What is under the pointer: its name and what it does.", Place::at(BL, 450.0, 0.0)),
     spec("mixer", "Mixer", "sliders", "One strip per track at the level of the tree shown; inside a track its gains.", Place::at(BR, 0.0, 0.0)),
-    spec("dop", "Camera tools", "dop-camera", "The scene's camera: its lens, its shots, the moves between them and the trolley track.", Place::at(TL, 340.0, 0.0)),
-    spec("tools", "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this view offers.", Place::at(TR, 360.0, 0.0)).inline().essential(),
+    spec("dop", "Camera tools", "dop-camera", "The scene's camera: its lens, its shots, the moves between them and the trolley track.", IN_COLUMN),
+    spec(TOOLS, "Tools", "tool", "The stage's tools: the tool in hand, the view, grid & snap, framing – what this view offers.", TOP_CENTRE).inline().essential(),
     HISTORY,
     LOG,
     SETTINGS_PANEL,
 ];
+
+pub const TOOLS: &str = "tools";
+pub const DOP: &str = "dop";
+
+/// Build's Tools until the viewer moves them by the grip: the stage's top centre. The kit's places hang from a corner,
+/// so a `dx` no drag leaves (`release` keeps it ≥ 0) marks it, and each layout centres the pill in that frame's room.
+pub const TOP_CENTRE: Place = Place::at(TL, -1.0, 0.0);
+
+/// Build's Camera tools until the viewer moves them: under the view gizmo, the two one column in the stage's free space
+/// (`floats::clear_top_corner`). Marked like `TOP_CENTRE`; the layout resolves it each frame.
+pub const IN_COLUMN: Place = Place::at(TR, -1.0, 0.0);
+
+/// the Camera tools' default before the column: old caches keep it as if the viewer had put it there
+pub(crate) const OLD_DOP_DEFAULT: Place = Place::at(TL, 340.0, 0.0);
+
+/// whether a kept Camera tools place is the old default (folded or closed alike): not a place the viewer gave
+pub(crate) fn old_dop_default(p: &Place) -> bool {
+    Place { collapsed: false, closed: false, ..*p } == OLD_DOP_DEFAULT
+}
+
+/// the view gizmo's size (logical px)
+pub const GIZMO: (f32, f32) = (80.0, 80.0);
+
+fn centred(p: &Place) -> bool {
+    p.dx < 0.0
+}
 
 /// a Show tab's: authoring and running at once – the rows band is the cue matrix (a row's ▶ fires it, a cell's ▶ launches
 /// it by hand); Next, Stage now and Session are the optional panels of a running show
@@ -132,6 +158,13 @@ pub struct Open {
     hits: usize,
 }
 
+impl Open {
+    /// The viewport for content that fits itself, such as the Spores canvas.
+    pub fn visible_area(&self) -> Rect {
+        self.view.content
+    }
+}
+
 /// one workspace's panels
 pub struct Panels {
     pub floats: Floats,
@@ -152,6 +185,12 @@ pub struct Panels {
     /// the views on the stage and the one full screen (the editor's session holds them per workspace)
     pub stage: StageState,
     pub full: Option<String>,
+    /// the places nothing may cover, as the last layout had them
+    pub fixed: Vec<Rect>,
+    /// a workspace with the view gizmo: its size; the layout finds it a place (with the Camera tools under it)
+    pub gizmo: Option<(f32, f32)>,
+    /// where the last layout put the view gizmo
+    pub gizmo_at: Option<Rect>,
     /// this frame's panels as drawn: each one's range of the draw list
     drawn: RefCell<Vec<(&'static str, usize, usize)>>,
 }
@@ -161,7 +200,7 @@ pub const SETTINGS: &str = "settings";
 
 impl Panels {
     pub fn new(specs: &[Spec]) -> Panels {
-        Panels { floats: Floats::new(specs), measured: HashMap::from([(crate::library::PANEL, LIBRARY_START)]), known: Vec::new(), grew: false, settings: None, tools: None, play: &[], playing: None, plays: BTreeMap::new(), stage: StageState::default(), full: None, drawn: RefCell::new(Vec::new()) }
+        Panels { floats: Floats::new(specs), measured: HashMap::from([(crate::library::PANEL, LIBRARY_START)]), known: Vec::new(), grew: false, settings: None, tools: None, play: &[], playing: None, plays: BTreeMap::new(), stage: StageState::default(), full: None, fixed: Vec::new(), gizmo: None, gizmo_at: None, drawn: RefCell::new(Vec::new()) }
     }
 
     /// a workspace that plays: Play shows its tab kind's own preset, remembered per tab kind
@@ -211,10 +250,26 @@ impl Panels {
     /// the places kept under `name`: Edit's shown, Play's per tab kind for when it plays
     pub fn recall(&mut self, name: &str, all: &Remembered) {
         if let Some(p) = all.get(name) {
-            self.floats.restore(p);
+            let mut p = p.clone();
+            if let Some(dop) = p.get_mut(DOP).filter(|d| old_dop_default(d)) {
+                *dop = Place { collapsed: dop.collapsed, closed: dop.closed, ..IN_COLUMN };
+            }
+            self.floats.restore(&p);
         }
         let prefix = format!("{name}.play.");
         self.plays = all.iter().filter_map(|(k, p)| Some((k.strip_prefix(prefix.as_str())?.to_string(), p.clone()))).collect();
+    }
+
+    /// The button let go over the panels (`Floats::release`). A plain click on the Camera tools' head keeps their place as
+    /// it was, so a column place is not taken for the viewer's.
+    pub fn release(&mut self) -> bool {
+        let kept = self.floats.moving().filter(|id| *id == DOP && !self.floats.travelled()).and_then(|id| self.floats.places().get(id).copied());
+        let released = self.floats.release();
+        if let Some(was) = kept {
+            let now = self.floats.places()[DOP];
+            self.floats.restore(&BTreeMap::from([(DOP.to_string(), Place { collapsed: now.collapsed, closed: now.closed, ..was })]));
+        }
+        released
     }
 
     /// the panels that close, and whether each is open
@@ -321,6 +376,7 @@ impl Panels {
     /// height it drew last frame); places nothing may cover
     pub fn layout(&mut self, d: &DrawList, t: &Tokens, (size, top): ((f32, f32), f32), fixed: &[Rect], shown: &[(&'static str, f32, Option<f32>)]) {
         let m = Metrics::of(t, d);
+        self.fixed = fixed.to_vec();
         self.floats.measure_names(|name| d.sans_width(t.size.font, name));
         let extra = self.settings.map(|(w, h)| (SETTINGS, w, Some(h))).into_iter().chain(self.tools.map(|(w, h)| ("tools", w, Some(h)))).chain([(crate::log::PANEL, crate::log::WIDTH, None), (HISTORY.id, crate::history_panel::WIDTH, None)]);
         let shown: Vec<(&'static str, f32, Option<f32>)> = shown.iter().copied().chain(extra).collect();
@@ -346,7 +402,64 @@ impl Panels {
         };
         let cells: Vec<(&str, Rect)> = cells.into_iter().map(|(id, r)| (id, Rect { x: r.x.max(room.x), y: r.y.max(room.y), w: r.w.min(room.w), h: r.h.min(room.h) })).collect();
         self.floats.set_stage(&cells);
-        self.floats.layout(room, fixed, &shown, m);
+        let tools = self.floats.places().get(TOOLS).copied().filter(centred);
+        let dop = self.floats.places().get(DOP).copied().filter(centred);
+        self.gizmo_at = None;
+        if tools.is_none() && self.gizmo.is_none() {
+            return self.floats.layout(room, fixed, &shown, m);
+        }
+        // the Camera tools hang under the gizmo while the viewer has not put them anywhere
+        let in_column = self.gizmo.is_some() && dop.is_some() && full.is_none() && !self.floats.staged(DOP) && shown.iter().any(|s| s.id == DOP);
+        let mut tools_w = self.floats.view(TOOLS).map_or(0.0, |v| v.whole.w);
+        // the Camera tools as large as their content asks, else as short as a panel gets (their content then scrolls)
+        let dop_sizes = {
+            let content = shown.iter().find(|s| s.id == DOP).map_or((0.0, 0.0), |s| s.content);
+            let (w, h) = match self.floats.view(DOP).filter(|v| v.collapsed) {
+                Some(pill) => (pill.whole.w, pill.whole.h),
+                None => m.frame(content),
+            };
+            let w = w.min(room.w);
+            [(w, h.min(room.h)), (w, h.min(m.head + m.min.1))]
+        };
+        // the Tools' place is resolved from the width laid out last frame, laid out again only when it changed
+        for _ in 0..2 {
+            let mut resolved = BTreeMap::new();
+            if let Some(marker) = tools {
+                resolved.insert(TOOLS.to_string(), Place { dx: ((room.w - tools_w) * 0.5).max(0.0), ..marker });
+            }
+            self.floats.restore(&resolved);
+            let mut fixed_now = fixed.to_vec();
+            if let Some(g) = self.gizmo {
+                // the gizmo (and the Camera tools under it) take the free space the other panels leave, from the top right
+                let others: Vec<Shown> = shown.iter().filter(|s| !(in_column && s.id == DOP)).copied().collect();
+                self.floats.layout(room, fixed, &others, m);
+                let around: Vec<Rect> = fixed.iter().copied().chain(others.iter().filter_map(|s| self.floats.view(s.id)).map(|v| v.whole)).collect();
+                let column = |(w, h): (f32, f32)| if in_column { (g.0.max(w), g.1 + m.gap + h) } else { g };
+                let free = dop_sizes.iter().find_map(|s| Some((floats::clear_top_corner(column(*s), &around, room, m.gap)?, s.0)));
+                // nowhere free: the top right corner, over what lies there
+                let (c, dop_w) = free.unwrap_or_else(|| {
+                    let (w, h) = column(dop_sizes[1]);
+                    (Rect { x: room.x + room.w - w, y: room.y, w, h }, dop_sizes[1].0)
+                });
+                let gizmo = Rect { x: c.x + c.w - g.0, y: c.y, w: g.0, h: g.1 };
+                if let Some(marker) = dop.filter(|_| in_column) {
+                    resolved.insert(DOP.to_string(), Place { corner: TL, dx: c.x + c.w - dop_w - room.x, dy: gizmo.y + gizmo.h + m.gap - room.y, ..marker });
+                    self.floats.restore(&resolved);
+                }
+                fixed_now.push(gizmo);
+                self.gizmo_at = Some(gizmo);
+            }
+            self.floats.layout(room, &fixed_now, &shown, m);
+            self.fixed = fixed_now;
+            let now = self.floats.view(TOOLS).map_or(tools_w, |v| v.whole.w);
+            let same = (now - tools_w).abs() < 0.5;
+            tools_w = now;
+            if same {
+                break;
+            }
+        }
+        let markers: BTreeMap<String, Place> = [(TOOLS, tools), (DOP, dop)].into_iter().filter_map(|(id, p)| Some((id.to_string(), p?))).collect();
+        self.floats.restore(&markers);
     }
 
     /// a panel's ground and chrome; open, the content's place (`hits` = how many places were pressed before it): a
@@ -587,6 +700,162 @@ mod tests {
         assert!(p.floats.press(pill.whole.x + 2.0, pill.whole.y + 2.0));
         p.floats.release();
         assert!(!p.floats.collapsed("tools"), "a click on the wrench opens it");
+    }
+
+    #[test]
+    fn builds_tools_start_at_the_stages_top_centre_until_moved_and_a_kept_place_wins() {
+        let (t, d) = (Tokens::default(), DrawList::new(0.6));
+        let shown = typical("build");
+        let centre = |p: &Panels, size: (f32, f32)| {
+            let (room, v) = (Panels::room(size, 52.0, t.size.gap), p.floats.view(TOOLS).unwrap().whole);
+            (v.x + v.w * 0.5 - (room.x + room.w * 0.5), v.y - room.y)
+        };
+        let mut p = Panels::with_play(&BUILD, &BUILD_PLAY);
+        p.tools = Some((8.0 * t.size.row, t.size.row));
+        for size in [(1920.0, 1080.0), (1600.0, 900.0), (1280.0, 720.0), (1024.0, 640.0)] {
+            p.layout(&d, &t, (size, 52.0), &[], &shown);
+            let (dx, dy) = centre(&p, size);
+            assert!(dx.abs() < 0.5 && dy.abs() < 0.01, "{size:?}: top centre, off by {dx},{dy}");
+        }
+        p.floats.toggle(TOOLS);
+        p.layout(&d, &t, ((1600.0, 900.0), 52.0), &[], &shown);
+        assert!(p.floats.view(TOOLS).unwrap().collapsed && centre(&p, (1600.0, 900.0)).0.abs() < 0.5, "the wrench at the centre");
+        p.floats.toggle(TOOLS);
+        assert!(p.show_mode(Some("scene")));
+        p.layout(&d, &t, ((1600.0, 900.0), 52.0), &[], &shown);
+        assert!(centre(&p, (1600.0, 900.0)).0.abs() < 0.5, "Play's preset starts from Edit's");
+        p.show_mode(None);
+        let mut all = Remembered::new();
+        p.remember("build", &mut all);
+        assert!(centred(&all["build"][TOOLS]), "kept as the default, not as the place it fell on");
+        p.layout(&d, &t, ((1600.0, 900.0), 52.0), &[], &shown);
+        let h = p.floats.view(TOOLS).unwrap().handle;
+        assert!(p.floats.press(h.x + 2.0, h.y + 2.0));
+        p.floats.drag_to(h.x + 2.0 - 300.0, h.y + 302.0);
+        p.floats.release();
+        let moved = p.floats.places()[TOOLS];
+        assert!(!centred(&moved), "moved by the grip: the viewer's place");
+        p.layout(&d, &t, ((1920.0, 1080.0), 52.0), &[], &shown);
+        assert_eq!(p.floats.places()[TOOLS], moved, "a new window size leaves it where it was put");
+        // a cache from before: Edit's Tools moved and folded, Play's elsewhere
+        let edit = Place::at(BL, 120.0, 40.0).folded();
+        let play = Place::at(TR, 200.0, 80.0);
+        let mut old = Remembered::new();
+        old.insert("build".into(), BTreeMap::from([(TOOLS.to_string(), edit)]));
+        old.insert("build.play.asset".into(), BTreeMap::from([(TOOLS.to_string(), play)]));
+        let mut q = Panels::with_play(&BUILD, &BUILD_PLAY);
+        q.recall("build", &old);
+        assert_eq!(q.floats.places()[TOOLS], edit);
+        q.show_mode(Some("asset"));
+        assert_eq!(q.floats.places()[TOOLS], play);
+        q.show_mode(None);
+        assert_eq!(q.floats.places()[TOOLS], edit);
+        assert!(!q.floats.close(TOOLS) && !q.floats.closed(TOOLS), "essential: it only folds");
+        for specs in [&SHOW[..], &MODULE[..]] {
+            assert!(specs.iter().any(|s| s.id == TOOLS && !centred(&s.place)), "the other workspaces keep their places");
+        }
+    }
+
+    fn apart(a: Rect, b: Rect) -> bool {
+        a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+    }
+
+    /// Build with the gizmo and the Camera tools, laid out until it settles: the gizmo, the Camera tools and every other
+    /// panel shown
+    fn build_column(p: &mut Panels, t: &Tokens, d: &DrawList, size: (f32, f32)) -> (Rect, Rect, Vec<(&'static str, Rect)>) {
+        let mut shown = typical("build");
+        shown.push((DOP, crate::dop::WIDTH, Some(3.0 * t.size.row)));
+        for _ in 0..3 {
+            p.layout(d, t, (size, 52.0), &[], &shown);
+        }
+        let others = shown.iter().map(|s| s.0).chain([TOOLS]).filter(|id| *id != DOP).filter_map(|id| Some((id, p.floats.view(id)?.whole))).collect();
+        (p.gizmo_at.expect("a place for the gizmo"), p.floats.view(DOP).expect("the Camera tools").whole, others)
+    }
+
+    fn build_with_gizmo(t: &Tokens) -> Panels {
+        let mut p = Panels::with_play(&BUILD, &BUILD_PLAY);
+        p.tools = Some((8.0 * t.size.row, t.size.row));
+        p.gizmo = Some(GIZMO);
+        p
+    }
+
+    #[test]
+    fn the_gizmo_and_the_camera_tools_are_one_column_in_the_free_space_on_every_size() {
+        let (t, d) = (Tokens::default(), DrawList::new(0.6));
+        let gap = t.size.gap;
+        // the defaults, then the Tools and a panel moved into the top right (too crowded for a column at 1100 px)
+        for moved in [false, true] {
+            for size in [(1100.0, 720.0), (1320.0, 800.0), (1920.0, 1080.0)].into_iter().filter(|s| !moved || s.0 > 1100.0) {
+                let mut p = build_with_gizmo(&t);
+                if moved {
+                    p.floats.restore(&BTreeMap::from([(TOOLS.to_string(), Place::at(TR, 0.0, 0.0)), ("info".to_string(), Place::at(TR, 310.0, 0.0))]));
+                }
+                let (gizmo, dop, others) = build_column(&mut p, &t, &d, size);
+                let room = Panels::room((size.0, size.1 - deck_kit::editor::status::reserve(&t)), 52.0, gap);
+                assert!((dop.y - (gizmo.y + gizmo.h + gap)).abs() < 0.01, "{size:?} {moved}: a gap under the gizmo: {gizmo:?} {dop:?}");
+                assert!((dop.x + dop.w - (gizmo.x + gizmo.w)).abs() < 0.01, "{size:?} {moved}: one column, right edges in line");
+                assert!(gizmo.x >= room.x - 0.01 && gizmo.x + gizmo.w <= room.x + room.w + 0.01 && dop.y + dop.h <= room.y + room.h + 0.01, "{size:?} {moved}: inside the room");
+                for (id, r) in &others {
+                    assert!(apart(gizmo, *r) && apart(dop, *r), "{size:?} {moved}: the column clear of {id} {r:?}: {gizmo:?} {dop:?}");
+                }
+                assert!(centred(&p.floats.places()[DOP]), "{size:?} {moved}: still the default, not the place it fell on");
+                if !moved {
+                    // free from the top right: no column place further right on its row
+                    assert!(others.iter().any(|(_, r)| r.x > gizmo.x && r.y < dop.y + dop.h + gap && gizmo.y < r.y + r.h + gap) || (gizmo.x + gizmo.w - room.x - room.w).abs() < 0.01, "{size:?}: as far right as it goes");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_stage_with_no_free_space_puts_the_column_in_the_top_right_corner_inside_the_room() {
+        let (t, d) = (Tokens::default(), DrawList::new(0.6));
+        for size in [(1100.0, 720.0), (1920.0, 1080.0)] {
+            let mut p = build_with_gizmo(&t);
+            // the Library resized over the whole stage: nowhere is free
+            p.floats.restore(&BTreeMap::from([(crate::library::PANEL.to_string(), Place { size: Some((5000.0, 5000.0)), ..Place::at(BL, 0.0, 0.0) })]));
+            let (gizmo, dop, _) = build_column(&mut p, &t, &d, size);
+            let room = Panels::room((size.0, size.1 - deck_kit::editor::status::reserve(&t)), 52.0, t.size.gap);
+            assert!((gizmo.x + gizmo.w - (room.x + room.w)).abs() < 0.01 && (gizmo.y - room.y).abs() < 0.01, "{size:?}: the top right corner: {gizmo:?} in {room:?}");
+            assert!(gizmo.x >= room.x && gizmo.y + gizmo.h <= room.y + room.h, "{size:?}: inside the room");
+            assert!((dop.y - (gizmo.y + gizmo.h + t.size.gap)).abs() < 0.01 && (dop.x + dop.w - (gizmo.x + gizmo.w)).abs() < 0.01, "{size:?}: the Camera tools still under it: {dop:?}");
+            assert!(dop.x >= room.x - 0.01 && dop.y + dop.h <= room.y + room.h + 0.01, "{size:?}: inside the room");
+        }
+    }
+
+    #[test]
+    fn a_saved_camera_tools_place_wins_the_old_default_does_not_and_a_click_saves_nothing() {
+        let (t, d) = (Tokens::default(), DrawList::new(0.6));
+        let size = (1320.0, 800.0);
+        // a place the viewer gave: kept, and the gizmo alone finds its place clear of it
+        let saved = Place::at(BL, 120.0, 40.0);
+        let mut p = build_with_gizmo(&t);
+        p.recall("build", &BTreeMap::from([("build".to_string(), BTreeMap::from([(DOP.to_string(), saved)]))]));
+        let (gizmo, dop, others) = build_column(&mut p, &t, &d, size);
+        assert_eq!(p.floats.places()[DOP], saved, "a saved place is used as it is");
+        assert!(dop.y > gizmo.y + gizmo.h + t.size.gap + 1.0 && apart(gizmo, dop), "not in the column: {gizmo:?} {dop:?}");
+        assert!(others.iter().all(|(_, r)| apart(gizmo, *r)));
+        // the old default (#1036's TopLeft 340,0) in a cache counts as never moved; its fold stays
+        let mut q = build_with_gizmo(&t);
+        q.recall("build", &BTreeMap::from([("build".to_string(), BTreeMap::from([(DOP.to_string(), OLD_DOP_DEFAULT)]))]));
+        assert!(centred(&q.floats.places()[DOP]));
+        let (gizmo, dop, _) = build_column(&mut q, &t, &d, size);
+        assert!((dop.y - (gizmo.y + gizmo.h + t.size.gap)).abs() < 0.01, "back under the gizmo");
+        let mut r = build_with_gizmo(&t);
+        r.recall("build", &BTreeMap::from([("build".to_string(), BTreeMap::from([(DOP.to_string(), OLD_DOP_DEFAULT.folded())]))]));
+        assert!(centred(&r.floats.places()[DOP]) && r.floats.collapsed(DOP));
+        // a plain click on the head: no place saved; a drag: the viewer's place
+        let h = q.floats.view(DOP).unwrap().handle;
+        let (x, y) = (h.x + 4.0, h.y + h.h * 0.5);
+        assert!(q.floats.press(x, y));
+        q.floats.drag_to(x + 1.0, y);
+        assert!(q.release());
+        assert!(centred(&q.floats.places()[DOP]), "a click saves nothing: {:?}", q.floats.places()[DOP]);
+        build_column(&mut q, &t, &d, size);
+        assert!(q.floats.press(x, y));
+        q.floats.drag_to(x - 200.0, y + 150.0);
+        assert!(q.release());
+        assert!(!centred(&q.floats.places()[DOP]), "moved by the head: kept");
     }
 
     #[test]

@@ -1,59 +1,47 @@
 <script lang="ts">
-	// The variants board's tool row (#125; VARIANTS-CANVAS §3.2, §3.5): the editor switch (V – `lead`), "Compare · n" – a
-	// square toggle (C; shown once a card is selected or Compare is open), "Show rejected · n" (hidden at 0, not remembered), the zoom − · % · + (the % back to 100 %; 0 fits) and +
-	// (round): images or videos for the current shot – the keys' way to what a drop on a band does.
-	import type { Snippet } from 'svelte';
-	import { Icon, IconButton } from '@scutoons/ui';
+	// The variants board's tools on the stage toolbar (T2), handed up through `ontools`: Compare · n – a toggle (C; shown
+	// once a card is selected or Compare is open), Show rejected · n (hidden at 0, not remembered), the zoom (its menu: out ·
+	// in · back to 100 %; 0 fits) and Add: images or videos for the current shot – the keys' way to what a drop on a band does.
+	import type { StageTool, StageToolGroup } from '@scutoons/ui/editor';
 	import { m } from '$lib/paraglide/messages.js';
 	import { ACCEPT } from '$lib/editor/storyboard-generate.ts';
 	import { percent, zoomStep, ZOOM_MAX, ZOOM_MIN } from '$lib/editor/storyboard-board-zoom.ts';
 	import type { StoryboardPage } from '$lib/editor/storyboard-page.svelte.ts';
 
-	let { sb, lead, rejected, selected, oncompare, onzoom, onfiles }: { sb: StoryboardPage; lead: Snippet; rejected: number; selected: number; oncompare: () => void; onzoom: (z: number) => void; onfiles: (files: File[]) => void } = $props();
+	let { sb, rejected, selected, oncompare, onzoom, onfiles, ontools }: { sb: StoryboardPage; rejected: number; selected: number; oncompare: () => void; onzoom: (z: number) => void; onfiles: (files: File[]) => void; ontools: (groups: StageToolGroup[]) => void } = $props();
 	const board = $derived(sb.board);
 	let picker = $state<HTMLInputElement>();
+
+	const groups = $derived.by((): StageToolGroup[] => {
+		const zoom = percent(board.zoom);
+		const tools: StageTool[] = [];
+		if (selected || board.compare)
+			tools.push({ id: 'compare', icon: 'columns', name: m['storyboard.compare_n']({ n: selected }), label: board.compare ? m['storyboard.compare_close']() : m['storyboard.compare_open_hint']({ n: selected }), key: 'C', on: board.compare, run: oncompare, testid: 'compare-toggle' });
+		if (rejected)
+			tools.push({ id: 'rejected', icon: 'archive', name: m['storyboard.board_show_rejected']({ n: rejected }), label: m['storyboard.board_show_rejected_hint'](), on: board.showRejected, run: () => (board.showRejected = !board.showRejected), testid: 'show-rejected' });
+		tools.push({
+			id: 'zoom',
+			icon: 'zoom-in',
+			name: m['creator.storyboard_tool_zoom'](),
+			label: m['creator.storyboard_tool_zoom_at']({ percent: zoom }),
+			testid: 'board-zoom',
+			more: {
+				label: m['storyboard.board_zoom'](),
+				readout: zoom,
+				kind: 'actions',
+				testid: 'board-zoom-menu',
+				options: [
+					{ id: 'out', name: m['storyboard.board_zoom_out'](), icon: 'zoom-out', disabled: board.zoom <= ZOOM_MIN, run: () => onzoom(zoomStep(board.zoom, -1)), testid: 'board-zoom-out' },
+					{ id: 'in', name: m['storyboard.board_zoom_in'](), icon: 'zoom-in', disabled: board.zoom >= ZOOM_MAX, run: () => onzoom(zoomStep(board.zoom, 1)), testid: 'board-zoom-in' },
+					{ id: '100', name: '100 %', label: m['storyboard.board_zoom_hint'](), icon: 'square', on: board.zoom === 1, run: () => onzoom(1), testid: 'board-zoom-100' }
+				]
+			}
+		});
+		if (sb.current) tools.push({ id: 'add', icon: 'upload', name: m['creator.storyboard_tool_add'](), label: m['storyboard.board_add']({ shot: sb.current }), run: () => picker?.click(), testid: 'board-add' });
+		return [{ id: 'board', label: m['creator.storyboard_tool_board'](), kind: 'actions', icon: 'grid', testid: 'board-tools', tools }];
+	});
+	$effect(() => ontools(groups));
+	$effect(() => () => ontools([]));
 </script>
 
-<div class="tools">
-	{@render lead()}
-	{#if selected || board.compare}
-		<div class="sc-seg">
-			<button type="button" aria-pressed={board.compare} title={board.compare ? m['storyboard.compare_close']() : m['storyboard.compare_open_hint']({ n: selected })} onclick={oncompare} data-testid="compare-toggle"><Icon name="columns" />{m['storyboard.compare_n']({ n: selected })}</button>
-		</div>
-	{/if}
-	<span class="spacer" aria-hidden="true"></span>
-	{#if rejected}
-		<div class="sc-seg">
-			<button type="button" aria-pressed={board.showRejected} title={m['storyboard.board_show_rejected_hint']()} onclick={() => (board.showRejected = !board.showRejected)} data-testid="show-rejected">{m['storyboard.board_show_rejected']({ n: rejected })}</button>
-		</div>
-	{/if}
-	<div class="sc-seg" role="group" aria-label={m['storyboard.board_zoom']()}>
-		<button type="button" class="is-square" aria-label={m['storyboard.board_zoom_out']()} title={m['storyboard.board_zoom_out']()} disabled={board.zoom <= ZOOM_MIN} onclick={() => onzoom(zoomStep(board.zoom, -1))}><Icon name="minus" /></button>
-		<button type="button" class="pct" title={m['storyboard.board_zoom_hint']()} onclick={() => onzoom(1)} data-testid="board-zoom">{percent(board.zoom)}</button>
-		<button type="button" class="is-square" aria-label={m['storyboard.board_zoom_in']()} title={m['storyboard.board_zoom_in']()} disabled={board.zoom >= ZOOM_MAX} onclick={() => onzoom(zoomStep(board.zoom, 1))}><Icon name="plus" /></button>
-	</div>
-	{#if sb.current}
-		<IconButton label={m['storyboard.board_add']({ shot: sb.current })} class="sc-round" onclick={() => picker?.click()} data-testid="board-add"><Icon name="upload" /></IconButton>
-		<input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={(e) => { onfiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} />
-	{/if}
-</div>
-
-<style>
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: var(--space-05);
-		padding: var(--space-025) var(--space-1);
-		container-type: inline-size;
-	}
-	.spacer {
-		flex: 1 1 0;
-	}
-	.sc-seg > button {
-		white-space: nowrap;
-	}
-	.pct {
-		min-width: 4.5rem;
-		font-variant-numeric: tabular-nums;
-	}
-</style>
+<input bind:this={picker} type="file" accept={ACCEPT} multiple hidden onchange={(e) => { onfiles([...(e.currentTarget.files ?? [])]); e.currentTarget.value = ''; }} data-testid="board-add-input" />

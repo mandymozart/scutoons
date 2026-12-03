@@ -52,11 +52,10 @@ pub fn bezier(c: &[Vec3; 4], t: f32) -> Vec3 {
     Vec3::new(axis(|p| p.x), axis(|p| p.y), axis(|p| p.z))
 }
 
-/// the way a segment runs at `t`: the difference of two of its points close by
-fn bezier_d(c: &[Vec3; 4], t: f32) -> Vec3 {
-    const H: f32 = 1e-3;
-    let (a, b) = ((t - H).max(0.0), (t + H).min(1.0));
-    (bezier(c, b) - bezier(c, a)) / (b - a)
+/// the way a segment runs at `t`: the cubic's own derivative
+pub(crate) fn bezier_tangent(c: &[Vec3; 4], t: f32) -> Vec3 {
+    let u = 1.0 - t;
+    (c[1] - c[0]) * (3.0 * u * u) + (c[2] - c[1]) * (6.0 * u * t) + (c[3] - c[2]) * (3.0 * t * t)
 }
 
 impl Path {
@@ -171,7 +170,7 @@ impl Path {
     /// the way the track runs at `s` (unit length; a degenerate spot: towards the end)
     pub fn tangent(&self, s: f32) -> Vec3 {
         let (seg, t) = self.locate(s);
-        bezier_d(&self.segs[seg], t).try_normalize().unwrap_or_else(|| (self.at(1.0) - self.at(0.0)).try_normalize().unwrap_or(Vec3::NEG_Z))
+        bezier_tangent(&self.segs[seg], t).try_normalize().unwrap_or_else(|| (self.at(1.0) - self.at(0.0)).try_normalize().unwrap_or(Vec3::NEG_Z))
     }
 }
 
@@ -215,7 +214,7 @@ mod tests {
             let want = c[0] * (s * s * s) + c[1] * (3.0 * s * s * t) + c[2] * (3.0 * s * t * t) + c[3] * (t * t * t);
             assert!(bezier(&c, t).distance(want) < 1e-5, "{t}");
         }
-        let d = bezier_d(&c, 0.0).normalize();
+        let d = bezier_tangent(&c, 0.0).normalize();
         assert!(d.distance(Vec3::new(1.0, 2.0, 0.0).normalize()) < 1e-2, "leaves along its first handle: {d:?}");
     }
 

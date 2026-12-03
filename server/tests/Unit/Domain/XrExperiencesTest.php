@@ -56,6 +56,7 @@ final class XrExperiencesTest extends TestCase
             'source' => ['osct' => ['experience' => 'demo-book', 'scene' => 'catpope', 'build' => '42', 'schema' => '5.1', 'app' => '4.1.0']],
             'plugins' => [['id' => 'toon', 'api' => '3.1', 'code' => 'export default {}'], ['id' => 'hover-2', 'api' => '3.0', 'code' => str_repeat('x', CatalogValidator::XR_PLUGIN_MAX_BYTES)]],
             'toons' => [],
+            'sporeFaces' => ['scene:poster/target:lamp/part:lamp' => ['inspector' => [], 'body' => []]],
         ]);
         self::assertSame([], $this->problems($full));
     }

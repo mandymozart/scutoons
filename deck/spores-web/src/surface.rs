@@ -11,7 +11,7 @@ use wasm_bindgen::JsValue;
 
 /// an icon's side in the pictures, px; the pictures' width
 const ICON: u32 = 48;
-const PICTURES_W: u32 = 512;
+pub(super) const PICTURES_W: u32 = 512;
 /// the deck's mono face
 const MONO: &[u8] = include_bytes!("../../outlet/assets/IBMPlexMono-Bold-latin.ttf");
 
@@ -20,7 +20,7 @@ pub(super) fn err(e: impl std::fmt::Display) -> JsValue {
 }
 
 /// Feather's icons, the widget's only pictures
-fn pictures() -> Pictures {
+pub(super) fn pictures() -> Pictures {
     let h = deck_kit::editor::icons::raster_height(PICTURES_W, ICON);
     let mut rgba = vec![255u8; (PICTURES_W * h * 4) as usize];
     rgba.chunks_exact_mut(4).for_each(|p| p[3] = 0);

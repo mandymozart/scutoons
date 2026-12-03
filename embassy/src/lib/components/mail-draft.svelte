@@ -21,7 +21,8 @@
 	// days). On the organisation page – or a stored draft (`stored`, agents/MCP.md "Draft → link": the member's own AI
 	// saved it, the link opened it in the right dock): sent with its id (only its author sends it; the API deletes it once
 	// sent) or discarded. `framed` = the card frame (the log form); the dock shows it without.
-	import { Button, Icon, confirmDialog } from '@scutoons/ui';
+	import { Icon, confirmDialog } from '@scutoons/ui';
+	import { Button, Field, Select } from '@scutoons/ui/editor';
 	import { ApiError, embassy } from '$lib/api.ts';
 	import { getEmbassySession } from '$lib/session.svelte.ts';
 	import { getToaster } from '$lib/toasts.ts';
@@ -111,17 +112,12 @@
 			{/if}{draft.track ? ` · ${label('track', draft.track)}` : ''}
 		</span>
 	</p>
-	<label class="field">
-		<span>{m['mail.to']()}</span>
-		{#if recipients.length > 1}
-			<select bind:value={to} disabled={done || notMine}>
-				{#each recipients as r (r.email)}<option value={r.email}>{r.label}</option>{/each}
-			</select>
-		{:else}
-			<input value={draft.name && draft.name !== to ? `${draft.name} <${to}>` : to} readonly />
-		{/if}
-	</label>
-	<label class="field"><span>{m['mail.subject']()}</span><input bind:value={subject} maxlength="300" readonly={done || notMine} /></label>
+	{#if recipients.length > 1}
+		<label class="field"><span>{m['mail.to']()}</span><Select label={m['mail.to']()} bind:value={to} disabled={done || notMine} options={recipients.map((r) => ({ value: r.email, label: r.label }))} /></label>
+	{:else}
+		<Field label={m['mail.to']()} value={draft.name && draft.name !== to ? `${draft.name} <${to}>` : to} readonly />
+	{/if}
+	<Field label={m['mail.subject']()} bind:value={subject} maxlength={300} readonly={done || notMine} />
 	<label class="field"><span>{m['mail.text']()}</span><textarea bind:value={text} rows={stored ? 14 : 8} readonly={done || notMine}></textarea></label>
 	{#if error}<p class="sc-error">{error}</p>{/if}
 	<div class="row">
@@ -132,7 +128,7 @@
 		{:else}
 			<span class="caption muted">{m['mail.footer_note']()}</span>
 			<span class="buttons">
-				{#if stored}<Button variant="clear" onclick={discard} disabled={sending} data-testid="mail-discard">{m['mail.discard']()}</Button>{/if}
+				{#if stored}<Button variant="quiet" onclick={discard} disabled={sending} data-testid="mail-discard">{m['mail.discard']()}</Button>{/if}
 				<Button type="submit" disabled={sending}>{sending ? m['mail.sending']() : m['mail.send']()}</Button>
 			</span>
 		{/if}
@@ -148,8 +144,9 @@
 	.mail.framed {
 		margin-top: var(--space-1);
 		padding: var(--space-1);
-		border: var(--border-width-regular) solid var(--ink);
-		background: var(--paper);
+		border: var(--editor-edge) solid var(--tool-line);
+		border-radius: var(--kit-radius-box);
+		background: var(--tool-panel);
 	}
 	.head {
 		display: flex;

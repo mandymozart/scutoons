@@ -120,7 +120,8 @@ fn worst(c: &Curve, a: usize, b: usize, tol: f64) -> Option<usize> {
     // inside the ways too (an overshoot between keys): the key nearer in time to the worst point stays
     for m in a..b {
         let (t0, t1) = (keys[m].time, keys[m + 1].time);
-        for f in [0.25, 0.5, 0.75] {
+        for q in 1..=8 {
+            let f = q as f64 / 9.0;
             let e = off(t0 + (t1 - t0) * f);
             if e > most {
                 let near = if f <= 0.5 { m } else { m + 1 };
@@ -312,6 +313,38 @@ mod tests {
         // a step that holds what the next way would have held
         let s = curve(TimeBase::Seconds, Mode::Step, &[(0.0, 1.0), (1.0, 1.0), (2.0, 3.0)]);
         assert_eq!(ids(&reduce(&s, Selection::All, 0.0).unwrap()), [0, 2]);
+    }
+
+    #[test]
+    fn reduce_keeps_dense_ease_and_bezier_curves_within_the_tolerance() {
+        let pts: Vec<(f64, f64)> = (0..=80)
+            .map(|i| {
+                let t = i as f64 / 20.0;
+                (t, 2.0 * (t * 1.3).sin() + 0.3 * (t * 7.0).sin())
+            })
+            .collect();
+        for mode in [Mode::Ease, Mode::Bezier] {
+            let mut c = curve(TimeBase::Seconds, mode, &pts);
+            if mode == Mode::Bezier {
+                for i in 0..pts.len() {
+                    let before = i.saturating_sub(1);
+                    let after = (i + 1).min(pts.len() - 1);
+                    let slope = (pts[after].1 - pts[before].1) / (pts[after].0 - pts[before].0);
+                    let back = if i == 0 { 0.0 } else { (pts[i].0 - pts[i - 1].0) / 3.0 };
+                    let ahead = if i + 1 == pts.len() { 0.0 } else { (pts[i + 1].0 - pts[i].0) / 3.0 };
+                    let id = c.keys()[i].id;
+                    c.set_handles(id, Handle::new(-back, -slope * back), Handle::new(ahead, slope * ahead));
+                }
+            }
+            let tol = 0.01;
+            let r = reduce(&c, Selection::All, tol).unwrap();
+            assert!(r.keys().len() < c.keys().len(), "{mode:?}: keys left out");
+            for i in 0..=1600 {
+                let t = i as f64 * 0.0025;
+                let e = (r.value_at(t).unwrap() - c.value_at(t).unwrap()).abs();
+                assert!(e <= tol + 1e-9, "{mode:?} tol {tol}: {e} at {t}");
+            }
+        }
     }
 
     #[test]

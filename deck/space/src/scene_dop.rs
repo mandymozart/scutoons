@@ -296,6 +296,7 @@ fn phones_of(c: &mut SceneCamera, shot: Option<usize>) -> Result<&mut Option<Pho
 #[cfg(test)]
 mod tests {
     use crate::scene_camera::*;
+    use crate::scene::NodeDef;
     use crate::scene_document::SceneDocument;
     use crate::scene_edit::SceneEdit;
     use deck_core::units::Unit;
@@ -347,6 +348,8 @@ mod tests {
         e.remove_track_point(2).unwrap();
         e.set_track_unit(Unit::Bars, 4, 120.0).unwrap();
         let fly = e.add_move(MoveSpec::of(MoveKind::Fly), "shot2").unwrap();
+        assert!(e.set_point_time(1, Some(Length::Bars(4.0))).unwrap_err().contains("arrives at or after the move's end"), "the move's end is not a point's arrival");
+        assert_eq!(e.camera().track.unwrap().points[1].time, Some(Length::Bars(2.0)), "a refused change leaves the track");
         let crane = e.add_move(MoveSpec::of(MoveKind::CraneDown), "shot1").unwrap();
         assert_eq!(e.camera().moves[crane].id, "crane1");
         let mut m = e.camera().moves[fly].clone();
@@ -359,6 +362,24 @@ mod tests {
         let played = e.resolved(&core_rigs, &no_sets).unwrap().scene;
         assert_eq!(played.camera, e.doc.camera, "the stage plays it");
         assert!(e.changed());
+    }
+
+    #[test]
+    fn a_timed_track_point_is_checked_at_the_scene_tempo() {
+        let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
+        doc.recast(&["character:catpope".into()]);
+        let mut tempo = toml::Table::new();
+        tempo.insert("bpm".into(), toml::Value::Float(240.0));
+        tempo.insert("beats".into(), toml::Value::Integer(4));
+        doc.nodes.push(NodeDef { id: "tempo".into(), kind: "tempo".into(), params: tempo });
+        let (mut e, _) = SceneEdit::open(doc, None, &core_rigs, &no_sets).unwrap();
+        e.add_shot(view(10.0)).unwrap();
+        e.add_shot(view(-40.0)).unwrap();
+        e.add_track([-2.0, 1.5, 3.0], [2.0, 1.5, 3.0]).unwrap();
+        e.add_track_point(0).unwrap();
+        e.add_move(MoveSpec::of(MoveKind::Fly), "shot2").unwrap();
+        let refusal = e.set_point_time(1, Some(Length::Seconds(5.0))).unwrap_err();
+        assert!(refusal.contains("arrives at or after the move's end"), "{refusal}");
     }
 
     /// the DOP panel's access row: a phone may take the primary camera or a shot, who by the one condition control

@@ -291,7 +291,7 @@ mod tests {
                 eye = eye.max(Vec3::from_array(e0).distance(Vec3::from_array(e1)));
                 look = look.max((y0 - y1).abs().max((p0 - p1).abs()));
             }
-            assert!(eye < 2.0 * tol && look < 0.03, "tol {tol}: the eye strays {eye}, the look {look}");
+            assert!(eye <= tol && look < 0.03, "tol {tol}: the eye strays {eye}, the look {look}");
         }
     }
 

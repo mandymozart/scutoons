@@ -831,7 +831,7 @@ impl Take {
     /// The take with fewer keys (the DOP panel's Reduce): as it plays, the eye strays at most `tolerance` metres from the
     /// take as it was, the look as far as a recording lets it for that; the keys kept are unchanged, the first and the last
     /// stay. The core's Reduce measures straight ways and the take plays smooth ones, so the reduced take is played against
-    /// the old one and the tolerance halved until it keeps to it.
+    /// the old one and left-out keys come back where it strays.
     pub fn reduced(&self, tolerance: f32) -> Result<Take, String> {
         if !tolerance.is_finite() || tolerance < 0.0 {
             return Err("a tolerance is a number, not below zero".to_string());
@@ -860,7 +860,7 @@ impl Take {
                 let ((e0, y0, p0), (e1, y1, p1)) = (was.at(lin), now.at(lin));
                 let d = (0..3).map(|a| (e0[a] - e1[a]).powi(2)).sum::<f32>().sqrt();
                 let look = (y0 - y1).abs().max((p0 - p1).abs());
-                (d - 1e-5).max(0.0) / tolerance.max(1e-6) + (look - 1e-5).max(0.0) / look_rad.max(1e-6)
+                d / tolerance.max(1e-6) + look / look_rad.max(1e-6)
             };
             // in each way between two kept keys that strays, the left-out key nearest its worst moment comes back
             let mut worst: Vec<(f32, f64)> = vec![(1.0, 0.0); fewer.keys.len()];
@@ -873,15 +873,25 @@ impl Take {
                 }
             }
             let mut added = false;
-            for (_, t) in worst.into_iter().filter(|w| w.0 > 1.0) {
-                let at = times.partition_point(|&x| x < t);
-                let left = at.checked_sub(1).filter(|&i| !keep[i]);
-                let right = Some(at).filter(|&i| i < k.len() && !keep[i]);
-                let nearest = match (left, right) {
-                    (Some(a), Some(b)) => Some(if t - times[a] <= times[b] - t { a } else { b }),
-                    (a, b) => a.or(b),
+            for (way, w) in worst.into_iter().enumerate().filter(|(_, w)| w.0 > 1.0) {
+                if way + 1 >= fewer.keys.len() {
+                    continue;
+                }
+                let t = w.1;
+                let (t0, t1) = (f64::from(fewer.keys[way].time.value()), f64::from(fewer.keys[way + 1].time.value()));
+                let (Some(first), Some(last)) = (times.iter().position(|&x| x == t0), times.iter().position(|&x| x == t1)) else { continue };
+                let nearest_in = (first + 1..last)
+                    .filter(|&i| !keep[i])
+                    .min_by(|&a, &b| (times[a] - t).abs().total_cmp(&(times[b] - t).abs()));
+                let nearest_out = || {
+                    let before = (0..first).rev().find(|&i| !keep[i]);
+                    let after = (last + 1..k.len()).find(|&i| !keep[i]);
+                    match (before, after) {
+                        (Some(a), Some(b)) => Some(if (t - times[a]).abs() <= (times[b] - t).abs() { a } else { b }),
+                        (a, b) => a.or(b),
+                    }
                 };
-                if let Some(i) = nearest {
+                if let Some(i) = nearest_in.or_else(nearest_out) {
                     keep[i] = true;
                     added = true;
                 }
@@ -1080,6 +1090,11 @@ impl SceneCamera {
 
     /// the core's checks; `holders` are the scene's holder ids (what a follow may name)
     pub fn problems(&self, holders: &[&str], out: &mut Vec<String>) {
+        self.problems_on_clock(holders, 4, 120.0, out);
+    }
+
+    /// the core's checks at the tempo the scene plays at
+    pub fn problems_on_clock(&self, holders: &[&str], per_bar: u32, bpm: f64, out: &mut Vec<String>) {
         self.lens.problems("camera lens", out);
         if !(HEIGHT_RANGE.0..=HEIGHT_RANGE.1).contains(&self.height) {
             out.push(format!("camera: the eye height is {}–{} m", HEIGHT_RANGE.0, HEIGHT_RANGE.1));
@@ -1132,6 +1147,16 @@ impl SceneCamera {
             }
             if m.spec.kind == MoveKind::Fly && self.track.is_none() {
                 out.push(format!("{who}: a fly-through runs along the camera's track – the scene has none"));
+            }
+            if m.spec.kind == MoveKind::Fly {
+                if let Some(track) = self.track.as_ref().filter(|t| t.points.last().is_some_and(|p| p.time.is_none())) {
+                    let end = m.spec.length.seconds(per_bar, bpm) as f32;
+                    for (i, time) in track.points.iter().enumerate().filter_map(|(i, p)| p.time.map(|t| (i, t))) {
+                        if time.seconds(per_bar, bpm) as f32 >= end {
+                            out.push(format!("{who}: track point {} arrives at or after the move's end", i + 1));
+                        }
+                    }
+                }
             }
             if let Some(why) = m.spec.follow.as_deref().and_then(|a| aim_problem(a, holders)) {
                 out.push(format!("{who}: it follows {why}"));
@@ -1295,6 +1320,26 @@ mod tests {
         assert!(!serde_json::to_string(&MoveSpec::of(MoveKind::Glide)).unwrap().contains("repeat"), "once is the default, not written");
         let track = c.track.as_ref().unwrap();
         assert_eq!(track.length(Length::Bars(8.0)), Length::Bars(4.0), "the end's time is the fly-through's length");
+
+        for arrives in [Length::Bars(4.0), Length::Bars(5.0), Length::Seconds(8.0), Length::Seconds(8.5)] {
+            let mut late = c.clone();
+            let t = late.track.as_mut().unwrap();
+            t.points[1].time = Some(arrives);
+            t.points[2].time = None;
+            let mut out = Vec::new();
+            late.problems(&[], &mut out);
+            assert!(out.join(" | ").contains("arrives at or after the move's end"), "{arrives:?}: {out:?}");
+        }
+        let mut late = c.clone();
+        let t = late.track.as_mut().unwrap();
+        t.points[1].time = Some(Length::Seconds(5.0));
+        t.points[2].time = None;
+        let mut out = Vec::new();
+        late.problems(&[], &mut out);
+        assert!(!out.join(" | ").contains("arrives at or after the move's end"), "5 s is inside 4 bars at 120 bpm: {out:?}");
+        let mut out = Vec::new();
+        late.problems_on_clock(&[], 4, 240.0, &mut out);
+        assert!(out.join(" | ").contains("arrives at or after the move's end"), "5 s is past 4 bars at 240 bpm: {out:?}");
 
         let t = c.track.as_mut().unwrap();
         t.points[1].time = Some(Length::Bars(5.0));

@@ -4,6 +4,7 @@
 //! scene model live in deck-space (deck/space, #198).
 pub mod audio;
 pub mod cache;
+pub mod stage_environment;
 pub mod chapter;
 pub mod clock;
 pub mod cpu;

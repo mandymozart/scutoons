@@ -38,6 +38,64 @@ pub fn paths(graph: &Graph) -> Vec<String> {
     out
 }
 
+fn profile(dir: Option<&Path>, name: &str) -> Result<String, String> {
+    let path = dir.map_or_else(|| Path::new(name).to_path_buf(), |dir| dir.join(name));
+    std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// Start the scene and venue together, using each document's own profile directory.
+pub fn start_scene(
+    scene: Option<(&toml::Table, Option<&Path>)>,
+    venue: Option<(&toml::Table, Option<&Path>)>,
+    graph: &Graph, tempo: Arc<Shared>, before: &mut Option<Outputs>, switch: Switch,
+) -> (Option<Outputs>, Option<String>) {
+    let scene_load = |name: &str| profile(scene.and_then(|(_, dir)| dir), name);
+    let venue_load = |name: &str| profile(venue.and_then(|(_, dir)| dir), name);
+    let known = paths(graph);
+    let scene = scene.map(|(table, _)| (table, &scene_load as deck_outputs::config::Loader<'_>));
+    let venue = venue.map(|(table, _)| (table, &venue_load as deck_outputs::config::Loader<'_>));
+    match deck_outputs::scene_plan(scene, venue, &known).map_err(anyhow::Error::msg).and_then(|(plan, note)| {
+        Outputs::start_plan(plan, graph, tempo, before, switch).map(|outputs| (outputs, note))
+    }) {
+        Ok(result) => result,
+        Err(error) => {
+            tracing::error!("outputs off: {error:#}");
+            (None, Some(format!("{error:#}")))
+        }
+    }
+}
+
+#[cfg(test)]
+mod venue_tests;
+
+#[cfg(test)]
+#[test]
+fn venue_wins_by_channel_and_keeps_both_fixture_namespaces() {
+    let scene = r#"
+dmx = 'auto'
+fixture = [{id='wash',profile='dimmer',address=2}]
+map = [{from='scene.level',to=[{dmx=12},{dmx='wash.dimmer'},{dmx=13}]}]
+"#.parse().unwrap();
+    let venue = r#"
+fixture = [{id='wash',profile='dimmer',address=12}]
+map = [{from='venue.level',to=[{dmx='wash.dimmer'}]},{from='missing.level',to=[{dmx=13}]}]
+"#.parse().unwrap();
+    let known = vec!["scene.level".into(), "venue.level".into()];
+    let load = |_: &str| Err("no file".into());
+    let (plan, note) = deck_outputs::scene_plan(Some((&scene, &load)), Some((&venue, &load)), &known).unwrap();
+    assert!(note.unwrap().contains("missing.level"));
+    use adapters_dmx_usbpro::{mock::Widget, DmxUsbProAdapter};
+    let widget = Widget::default();
+    let ports = Ports { dmx: Some(Box::new(DmxUsbProAdapter::with_opener("overlay", None, widget.opener()))), ..Ports::default() };
+    let slots = vec![Slot::Out(0, 0); plan.paths.len()];
+    let outputs = Outputs::launch(plan, ports, slots, None, String::new(), Arc::default(), (None, None, false)).unwrap();
+    outputs.values.set(0, 1.0);
+    outputs.values.set(1, 0.5);
+    assert!(widget.wait_frame(std::time::Duration::from_secs(5), |frame| {
+        frame[1] == 255 && (127..=128).contains(&frame[11]) && frame[12] == 255
+    }).is_some(), "scene channels and the venue override share a live DMX frame");
+}
+
 fn slot(graph: &Graph, path: &str) -> Option<Slot> {
     let (id, port) = path.split_once('.')?;
     let (i, n) = graph.nodes.iter().enumerate().find(|(_, n)| n.id == id)?;
@@ -106,11 +164,12 @@ impl Outputs {
     /// plan; anything else ends `before` dark first (its port is free for the new one).
     pub fn start_after(table: &toml::Table, dir: Option<&Path>, graph: &Graph, tempo: Arc<Shared>, before: &mut Option<Outputs>, switch: Switch) -> Result<Option<Outputs>> {
         let known = paths(graph);
-        let load = |name: &str| -> Result<String, String> {
-            let p = dir.map_or_else(|| Path::new(name).to_path_buf(), |d| d.join(name));
-            std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))
-        };
-        let plan = deck_outputs::parse(table, Some(&known), &load).map_err(|errs| anyhow!("the scene's [outputs]:\n  {}", errs.join("\n  ")))?;
+        let plan = deck_outputs::parse(table, Some(&known), &|name| profile(dir, name))
+            .map_err(|errs| anyhow!("the scene's [outputs]:\n  {}", errs.join("\n  ")))?;
+        Self::start_plan(plan, graph, tempo, before, switch)
+    }
+
+    fn start_plan(plan: Plan, graph: &Graph, tempo: Arc<Shared>, before: &mut Option<Outputs>, switch: Switch) -> Result<Option<Outputs>> {
         if plan.is_empty() {
             return Ok(None);
         }

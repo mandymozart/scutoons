@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Badge, Button } from '@scutoons/ui';
+	import { Button, Chip, Field, Select, Toggle } from '@scutoons/ui/editor';
 	import { ORG_TYPES, STAGES, TIERS, TRACKS, type OrgSummary } from '@scutoons/api';
 	import { embassy } from '$lib/api.ts';
 	import { label, relativeDay } from '$lib/labels.ts';
@@ -62,59 +62,16 @@
 <h1>{m['leads.title']()}</h1>
 
 <div class="filters">
-	<label class="field search">
-		<span>{m['leads.search']()}</span>
-		<input type="search" value={q} oninput={(e) => search(e.currentTarget.value)} />
-	</label>
-	<label class="field">
-		<span>{m['leads.track']()}</span>
-		<select value={params.track} onchange={(e) => set('track', e.currentTarget.value)}>
-			<option value="">{m['leads.all']()}</option>
-			{#each TRACKS as t (t)}<option value={t}>{label('track', t)}</option>{/each}
-		</select>
-	</label>
-	<label class="field">
-		<span>{m['leads.stage']()}</span>
-		<select value={params.stage} onchange={(e) => set('stage', e.currentTarget.value)}>
-			<option value="">{m['leads.all']()}</option>
-			{#each STAGES as s (s)}<option value={s}>{label('stage', s)}</option>{/each}
-		</select>
-	</label>
-	<label class="field">
-		<span>{m['leads.type']()}</span>
-		<select value={params.type} onchange={(e) => set('type', e.currentTarget.value)}>
-			<option value="">{m['leads.all']()}</option>
-			{#each ORG_TYPES as t (t)}<option value={t}>{label('type', t)}</option>{/each}
-		</select>
-	</label>
-	<label class="field narrow">
-		<span>{m['leads.country']()}</span>
-		<input value={params.country} maxlength="2" placeholder="AT" onchange={(e) => set('country', e.currentTarget.value.trim().toUpperCase())} />
-	</label>
-	<label class="field narrow">
-		<span>{m['leads.tier']()}</span>
-		<select value={params.tier} onchange={(e) => set('tier', e.currentTarget.value)}>
-			<option value="">{m['leads.all']()}</option>
-			{#each TIERS as t (t)}<option value={t}>{t}</option>{/each}
-		</select>
-	</label>
-	<label class="field">
-		<span>{m['leads.owner']()}</span>
-		<select value={params.owner} onchange={(e) => set('owner', e.currentTarget.value)}>
-			<option value="">{m['leads.all']()}</option>
-			<option value="me">{m['today.mine']()}</option>
-			<option value="none">{m['today.unowned']()}</option>
-		</select>
-	</label>
-	<label class="check">
-		<input type="checkbox" checked={params.due === '1'} onchange={(e) => set('due', e.currentTarget.checked ? '1' : '')} />
-		{m['leads.due_only']()}
-	</label>
+	<div class="search"><Field label={m['leads.search']()} type="search" value={q} oninput={(e) => search(e.currentTarget.value)} /></div>
+	<label class="field"><span>{m['leads.track']()}</span><Select label={m['leads.track']()} value={params.track} onchange={(v) => set('track', v)} options={[{ value: '', label: m['leads.all']() }, ...TRACKS.map((t) => ({ value: t, label: label('track', t) }))]} /></label>
+	<label class="field"><span>{m['leads.stage']()}</span><Select label={m['leads.stage']()} value={params.stage} onchange={(v) => set('stage', v)} options={[{ value: '', label: m['leads.all']() }, ...STAGES.map((s) => ({ value: s, label: label('stage', s) }))]} /></label>
+	<label class="field"><span>{m['leads.type']()}</span><Select label={m['leads.type']()} value={params.type} onchange={(v) => set('type', v)} options={[{ value: '', label: m['leads.all']() }, ...ORG_TYPES.map((t) => ({ value: t, label: label('type', t) }))]} /></label>
+	<div class="narrow"><Field label={m['leads.country']()} value={params.country} maxlength={2} placeholder="AT" onchange={(e) => set('country', e.currentTarget.value.trim().toUpperCase())} /></div>
+	<label class="field narrow"><span>{m['leads.tier']()}</span><Select label={m['leads.tier']()} value={params.tier} onchange={(v) => set('tier', v)} options={[{ value: '', label: m['leads.all']() }, ...TIERS.map((t) => ({ value: t, label: t }))]} /></label>
+	<label class="field"><span>{m['leads.owner']()}</span><Select label={m['leads.owner']()} value={params.owner} onchange={(v) => set('owner', v)} options={[{ value: '', label: m['leads.all']() }, { value: 'me', label: m['today.mine']() }, { value: 'none', label: m['today.unowned']() }]} /></label>
+	<Toggle label={m['leads.due_only']()} shown on={params.due === '1'} onchange={(on) => set('due', on ? '1' : '')} />
 	<!-- answered before, quiet for 90 days, nothing planned: worth a call again (owner 2026-10-04) -->
-	<label class="check" title={m['leads.quiet_hint']()}>
-		<input type="checkbox" checked={params.quiet === '1'} onchange={(e) => set('quiet', e.currentTarget.checked ? '1' : '')} />
-		{m['leads.quiet_only']()}
-	</label>
+	<Toggle label={m['leads.quiet_only']()} shown title={m['leads.quiet_hint']()} on={params.quiet === '1'} onchange={(on) => set('quiet', on ? '1' : '')} />
 </div>
 
 {#if error}
@@ -133,8 +90,8 @@
 				<span class="title">
 					<span>{org.name}</span>
 					<span class="muted caption">{label('type', org.type)}{org.city || org.country ? ` · ${[org.city, org.country].filter(Boolean).join(', ')}` : ''}</span>
-					{#if org.tier}<Badge tone="accent">{org.tier}</Badge>{/if}
-					{#if org.do_not_contact}<Badge tone="error">{m['org.blocked']()}</Badge>{/if}
+					{#if org.tier}<Chip on label={org.tier} />{/if}
+					{#if org.do_not_contact}<Chip tone="error" label={m['org.blocked']()} />{/if}
 				</span>
 				<span class="leads">
 					{#each shownLead(org) as lead (lead.id)}
@@ -151,13 +108,13 @@
 </ul>
 
 {#if items.length < total}
-	<Button variant="secondary" disabled={loading} onclick={() => load(items.length)}>{m['leads.more']()}</Button>
+	<Button variant="framed" disabled={loading} onclick={() => load(items.length)}>{m['leads.more']()}</Button>
 {/if}
 
 <style>
 	.filters {
 		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr));
 		align-items: end;
 		gap: var(--space-05) var(--space-075);
 		margin-bottom: var(--space-1);
@@ -165,11 +122,15 @@
 	.filters .search {
 		grid-column: 1 / -1;
 	}
+	.filters :global(.field),
+	.filters :global(.kit-select) {
+		width: 100%;
+	}
 	.list {
 		margin: 0 0 var(--space-1);
 		padding: 0;
 		list-style: none;
-		border-top: var(--border-width-hairline) solid var(--border-subtle);
+		border-top: var(--editor-edge) solid var(--tool-line);
 	}
 	.list a {
 		display: flex;
@@ -177,11 +138,10 @@
 		gap: var(--space-025);
 		padding: var(--space-075) var(--space-05);
 		text-decoration: none;
-		border-bottom: var(--border-width-hairline) solid var(--border-subtle);
+		border-bottom: var(--editor-edge) solid var(--tool-line);
 	}
 	.list a:hover {
-		outline: var(--border-width-regular) solid var(--ink);
-		outline-offset: calc(-1 * var(--border-width-regular));
+		background: var(--tool-hover);
 	}
 	.title {
 		display: flex;

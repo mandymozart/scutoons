@@ -4,6 +4,7 @@
 import type { CanvasSelection, Tool } from '$lib/components/slice/slice-canvas.svelte';
 import { loadCatalog } from '$lib/editor/catalog.svelte.ts';
 import { piecePlace, type PiecePlace } from '$lib/editor/canvas-pieces.ts';
+import { shell } from '$lib/shell/shell.svelte.ts';
 
 export type Section = 'meta' | 'audio' | 'group' | 'slice';
 /**
@@ -137,6 +138,7 @@ export class ChapterView {
 		this.sliceIndex = index;
 		this.selection = null;
 		this.section = 'slice';
+		shell.open('inspector');
 	}
 	/**
 	 * the strip (TEXT-ACROSS-SLICES.md §4): the slice in the view's centre, or the one a pointer went down on, becomes the
@@ -151,6 +153,7 @@ export class ChapterView {
 	/** a canvas / list selection opens its layer's tab (the Layers tab keeps an area picked in its stack) */
 	select(next: CanvasSelection | null) {
 		this.selection = next;
+		if (next) shell.open('inspector'); // #751: a canvas / list pick opens the panel its inspector lives in
 		if (next && KINDS[this.inspectorTab]?.includes(next.kind)) return;
 		if (next?.kind === 'dialog' || next?.kind === 'item' || next?.kind === 'piece') this.setTab('layers');
 		else if (next?.kind === 'sample') this.setTab('audio');

@@ -1294,6 +1294,7 @@ dependencies = [
  "tracing-subscriber",
  "ureq",
  "wgpu",
+ "windows-sys 0.52.0",
  "winit",
 ]
 
@@ -1348,9 +1349,11 @@ dependencies = [
  "deck-catalog",
  "deck-core",
  "deck-events",
+ "deck-kit",
  "deck-module",
  "deck-show",
  "deck-space",
+ "deck-spores",
  "deck-ui",
  "delay-module",
  "drumseq-module",
@@ -1551,6 +1554,7 @@ dependencies = [
 name = "deck-sequence"
 version = "0.1.0"
 dependencies = [
+ "deck-sequence",
  "deck-space",
  "serde",
  "serde_json",
@@ -1562,6 +1566,7 @@ version = "0.1.0"
 dependencies = [
  "deck-core",
  "deck-kit",
+ "deck-sequence",
  "deck-space",
  "deck-ui",
  "protocol",
@@ -1616,6 +1621,7 @@ name = "deck-spores"
 version = "0.1.0"
 dependencies = [
  "deck-kit",
+ "deck-space",
  "protocol",
  "serde_json",
 ]

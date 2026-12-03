@@ -6,6 +6,26 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect};
 use deck_space::scene_modules::{On, SlotRow};
 
+/// The layer which opened the Library. Its index is meaningful only in this Scene's opening stack.
+pub(crate) struct LayerTarget {
+    scene: String,
+    pub layer: usize,
+    layers: Vec<deck_space::Layer>,
+}
+
+impl LayerTarget {
+    pub(crate) fn capture(view: &crate::scene::SceneView, layer: usize) -> Option<Self> {
+        let doc = &view.edit.doc;
+        doc.stage.layers.get(layer)?;
+        Some(Self { scene: doc.id.clone(), layer, layers: doc.stage.layers.clone() })
+    }
+
+    pub(crate) fn matches(&self, view: &crate::scene::SceneView) -> bool {
+        view.inside.is_none() && view.sel == deck_space::scene_edit::Part::Layer(self.layer)
+            && view.edit.doc.id == self.scene && view.edit.doc.stage.layers == self.layers
+    }
+}
+
 /// what a press or a drop lands on
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Part {

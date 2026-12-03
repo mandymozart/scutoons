@@ -6,6 +6,10 @@ use deck_space::story::StoryChapter;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+pub mod containers;
+#[cfg(feature = "vectors")]
+pub mod vectors;
+
 /// An ordered list of steps owned by one document, addressed as `<address>.<step id>`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,9 +29,10 @@ pub struct Sequence {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
-    /// stable, never reused: a picked representation's id (a webtoon scene keeps its group's address)
+    /// stable, never reused: the container's unit – a webtoon scene's id (its group's address), a show's row, an
+    /// experience's picked representation
     pub id: String,
-    /// the story scene this step stands for
+    /// the story scene this step stands for: its id in a chapter, `chapter:<n>.<id>` from a show or an experience
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene: Option<String>,
     /// flows into the next step on the same page: one chain, one loading unit
@@ -188,9 +193,19 @@ impl Sequence {
         }
     }
 
-    /// The step a story event fires, if any.
-    pub fn fired(&self, event: &str) -> Option<usize> {
-        self.steps.iter().position(|s| s.fire.iter().any(|f| f == event))
+    /// What follows `at`; `None` is a cursor on no step yet (a show before its first GO): the first step in order, an
+    /// empty sequence its own end.
+    pub fn next_from(&self, at: Option<usize>) -> Next {
+        match at {
+            Some(from) => self.next(from),
+            None if !self.steps.is_empty() => Next { to: To::Step(0), why: Why::Order, auto: false },
+            None => self.next(0),
+        }
+    }
+
+    /// Every step a story event fires, in order: a conductor fires each of them; a cursor's jump lands on the first.
+    pub fn fired(&self, event: &str) -> Vec<usize> {
+        (0..self.steps.len()).filter(|&i| self.steps[i].fire.iter().any(|f| f == event)).collect()
     }
 
     /// Moves the cursor to what `next()` names when that is a step here; returns what it named.
@@ -211,9 +226,9 @@ impl Sequence {
         }).is_some()
     }
 
-    /// A jump by a story event: false when the event fires no step.
+    /// A jump by a story event, to the first step it fires: false when it fires none.
     pub fn fire(&self, cursor: &mut Cursor, event: &str) -> bool {
-        self.fired(event).map(|i| {
+        self.fired(event).first().map(|&i| {
             cursor.step = i;
             cursor.at = 0.0;
         }).is_some()

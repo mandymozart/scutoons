@@ -1,7 +1,8 @@
 import { Raycaster, Vector2, type Object3D } from 'three';
 import { modelOf, nodeOf, pickable, pickByFilter, type StageHit } from '../osct/editor/src/lib/stage/pick';
 import { outline, SELECTION_COLOR, type Outline } from '../osct/editor/src/lib/stage/shading';
-import { entityNodes, getTarget, getTargets } from '../osct/engine/src/content/game-config';
+import { entityNodes, getTargets } from '../osct/engine/src/content/game-config';
+import type { EntityData } from '../osct/engine/src/types';
 import { BACKDROP_LAYER } from '../osct/engine/src/scene/view';
 import type { SceneInspection } from '../osct/engine/src/types/scene';
 import type { XrNodeRef } from './stage-api';
@@ -11,7 +12,7 @@ import type { XrNodeRef } from './stage-api';
  * `hits`, `pickedObject`): a click picks the nearest node under the pointer at its most specific (the node, else the
  * printed image); the selected node wears the selection's outline.
  */
-export function stagePicking(inspect: () => SceneInspection | null, scene: string) {
+export function stagePicking(inspect: () => SceneInspection | null, scene: string, overrides: ReadonlyMap<string, EntityData>) {
 	const raycaster = new Raycaster();
 	// the printed images and the desk lie on the backdrop layer (OSCT's stage-core enables it too)
 	raycaster.layers.enable(BACKDROP_LAYER);
@@ -26,7 +27,7 @@ export function stagePicking(inspect: () => SceneInspection | null, scene: strin
 		const byObject = new Map<Object3D, { targetId: string; path: number[]; model: number[] | null }>();
 		const roots: Object3D[] = [];
 		for (const target of getTargets(scene)) {
-			const tree = getTarget(target.id)?.entity;
+			const tree = overrides.get(target.id) ?? target.entity;
 			if (!tree) continue;
 			const nodes = entityNodes(tree);
 			const models = new Set(nodes.filter(({ node }) => node.type === 'model').map(({ path }) => path.join('.')));

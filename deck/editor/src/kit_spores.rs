@@ -101,7 +101,7 @@ pub fn rows(d: &mut DrawList, t: &Tokens, g: &mut Grid, (pad, w): (f32, f32)) {
                 let n = Node { title: "from the shot".into(), kind: "group", ..spore(false, true) };
                 let p = Placed { rect: Rect { x: 0.0, y: 0.0, w: r.w.min(t.size.rem(11.0)), h: t.size.rem(2.0) }, ins: vec![(0.0, unit)], outs: vec![(r.w.min(t.size.rem(11.0)), unit)] };
                 let tint = deck_kit::editor::colour::rgb(&deck_kit::base::tokens::to_hex(t.color.group(0)));
-                deck_spores::card::card(d, t, (&n, &p, tint), &c, &Still::default());
+                deck_spores::card::card(d, t, deck_spores::card::Card { node: &n, placed: &p, tint, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &c, &Still::default());
             }
             _ => {}
         }
@@ -120,7 +120,7 @@ pub fn rows(d: &mut DrawList, t: &Tokens, g: &mut Grid, (pad, w): (f32, f32)) {
         let size = (r.w.min(t.size.rem(11.0)), if n.collapsed { t.size.rem(2.0) } else { r.h - unit });
         let p = Placed { rect: Rect { x: unit * 0.5, y: 0.0, w: size.0, h: size.1 }, ins: vec![(unit * 0.5, size.1 * 0.6)], outs: vec![(unit * 0.5 + size.0, size.1 * 0.6)] };
         let from = d.prims().len();
-        deck_spores::card::card(d, t, (&n, &p, None), &cam(r.x, r.y), &v);
+        deck_spores::card::card(d, t, deck_spores::card::Card { node: &n, placed: &p, tint: None, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam(r.x, r.y), &v);
         if i == 4 {
             d.fade_from(from, t.kit("tile", "disabled").opacity);
         }
@@ -157,4 +157,30 @@ pub fn rows(d: &mut DrawList, t: &Tokens, g: &mut Grid, (pad, w): (f32, f32)) {
             d.pin(end, t.size.rem(0.32), (Signal::Picture.shape(), (1.0, 0.0)), t.color.signals.picture, t.color.surface);
         }
     });
+    let h = t.size.rem(20.0);
+    d.rect(pad, g.y, w - 2.0 * pad, t.size.edge, t.color.line);
+    head(d, t, pad, g.y, h, "Interface", "one weave");
+    cathedral(d, t, Rect { x: g.at(0), y: g.y + unit * 0.5, w: w - g.at(0) - pad, h: h - unit });
+    g.y += h;
+}
+
+fn cathedral(d: &mut DrawList, t: &Tokens, a: Rect) {
+    use deck_spores::{view, weave, State};
+    use protocol::spore_network::{Canvas, Weave};
+
+    let json = include_str!("../../../server/schema/api/spore-network.vectors.json");
+    let vectors: serde_json::Value = serde_json::from_str(json).expect("shared weaves");
+    let raw = vectors["weaves"].as_array().and_then(|v| v.iter().find(|w| w["context"] == "rig:catpope")).expect("shared Cathedral voice weave");
+    let w: Weave = serde_json::from_value(raw.clone()).expect("Cathedral voice weave");
+    let drawn = weave::graph(&w);
+    let empty = Canvas::default();
+    let doc = w.canvas.as_ref().unwrap_or(&empty);
+    let mut state = State::default();
+    let pointer = (-1.0, -1.0);
+    view::head(d, t, &state, (&drawn.graph, &w.levels), a, pointer);
+    let canvas = Rect { y: a.y + t.size.row, h: a.h - t.size.row, ..a };
+    let laid = view::lay(t, &mut state, (&drawn.graph, &drawn.frames, doc, Some(&w)), pointer, canvas);
+    let lent = view::Lent { weave: Some(&w), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
+    view::paint(d, t, &mut state, (&drawn.graph, &laid, doc), lent, pointer);
+    d.clip(None);
 }

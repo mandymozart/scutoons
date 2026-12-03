@@ -60,8 +60,8 @@
 	--kit-chip-rest-ground: transparent;
 	--kit-chip-hover-border: var(--tool-muted);
 	--kit-chip-hover-text: var(--tool-text);
-	--kit-chip-on-border: var(--tool-text);
-	--kit-chip-on-ground: color-mix(in srgb, var(--tool-text) 12%, transparent);
+	--kit-chip-on-border: transparent;
+	--kit-chip-on-ground: var(--tool-selected);
 	--kit-chip-on-text: var(--tool-text);
 	--kit-chip-disabled-opacity: 0.4;
 	--kit-chip-ok-border: var(--tool-go);

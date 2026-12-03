@@ -116,7 +116,11 @@ impl DrawList {
         let f = |c: &mut [f32; 4]| c[3] *= share;
         for p in self.prims.iter_mut().skip(from) {
             match p {
-                Prim::Rect { color, .. } | Prim::Outline { color, .. } | Prim::Text { color, .. } | Prim::Icon { color, .. } | Prim::Segment { color, .. } | Prim::Poly { color, .. } => f(color),
+                Prim::Text { color, halo, .. } | Prim::Icon { color, halo, .. } => {
+                    f(color);
+                    f(halo);
+                }
+                Prim::Rect { color, .. } | Prim::Outline { color, .. } | Prim::Segment { color, .. } | Prim::Poly { color, .. } => f(color),
                 Prim::Gradient { corners, .. } => corners.iter_mut().for_each(f),
                 Prim::Logo { .. } | Prim::Clip(_) | Prim::Picture { .. } => {}
             }

@@ -1,0 +1,10 @@
+name = "Drop an image on a scene without layers"
+about = "#954: the scene gets its default parallax stack and the dropped image fills its farthest layer"
+
+[[step]]
+do = "drop_image"
+[step.with]
+file = "art/matte.png"
+[step.expect]
+layers = 7
+image = "art/matte.png"

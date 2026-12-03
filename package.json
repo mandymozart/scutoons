@@ -38,6 +38,7 @@
 		"check:creator-reader": "node scripts/dev/creator-reader-check.mjs",
 		"check:creator-collage": "node scripts/dev/creator-collage-check.mjs",
 		"check:creator-strip": "node scripts/dev/creator-strip-check.mjs",
+		"check:creator-stage-tools": "node --experimental-transform-types --no-warnings scripts/dev/creator-stage-tools-check.mjs",
 		"check:endless": "node scripts/dev/endless-check.mjs",
 		"check:endless-engines": "node scripts/dev/endless-engines-check.mjs",
 		"check:crossing": "node scripts/dev/crossing-check.mjs",
@@ -90,5 +91,8 @@
 	"devDependencies": {
 		"playwright-core": "1.55.0",
 		"svgo": "^3.3.2"
+	},
+	"dependencies": {
+		"@google/genai": "^3.4.0"
 	}
 }

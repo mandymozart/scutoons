@@ -1,5 +1,7 @@
 // The Library's actions on one or several families – the tile's menu, the details, the selection bar and the keys (F2,
 // Delete) share them: rename (the name only), delete (refused while used, then Delete anyway), download, copy the path.
+import { goto } from '$app/navigation';
+import { hrefOf } from '$lib/shell/address.ts';
 import type { AssetFamily } from '@scutoons/media';
 import { askDialog, confirmDialog } from '@scutoons/ui';
 import { ApiError } from '@scutoons/api';
@@ -10,6 +12,20 @@ import { toast } from '$lib/toasts.ts';
 import { m } from '$lib/paraglide/messages.js';
 
 const reason = (e: unknown) => (e instanceof ApiError && e.status === 403 ? m['library.admin_only']() : e instanceof Error ? e.message : String(e));
+
+export function copyAddress(address: string) {
+	navigator.clipboard?.writeText(address).catch(() => {});
+}
+
+/** Open the exact Library address with the same rule as the stepped-in view. */
+export async function openThing(address: string): Promise<string> {
+	const answer = (await library.opener()).open(address);
+	if (!answer.ok) return answer.why;
+	const href = hrefOf(answer.address);
+	if (!href) return m['library.no_page']({ address: answer.address });
+	await goto(href);
+	return '';
+}
 
 /** F2: a new name; every URL and every use stay */
 export async function renameFamily(family: AssetFamily) {

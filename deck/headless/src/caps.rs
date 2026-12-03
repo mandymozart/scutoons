@@ -27,6 +27,54 @@ use deck_space::rig::wiring::Wiring;
 use deck_space::rig::Bundle;
 use serde_json::{json, Value};
 
+fn empty_scene() -> deck_space::scene_edit::SceneEdit {
+    use deck_space::scene_document::SceneDocument;
+    use deck_space::scene_edit::SceneEdit;
+    use deck_space::scene_resolve::{core_rigs, no_sets};
+    SceneEdit::open(SceneDocument::new("empty", "Empty", vec![]), None, &core_rigs, &no_sets)
+        .expect("an empty scene plays").0
+}
+
+fn drop_character(input: &Value) -> Value {
+    let Some(character) = input["character"].as_str() else {
+        return json!({ "error": "a character address is required" });
+    };
+    let at = serde_json::from_value(input["at"].clone()).unwrap_or(None);
+    let mut edit = empty_scene();
+    match edit.drop_filler(deck_catalog::library::Kind::Character, character, None, at) {
+        Ok(i) => {
+            let holder = &edit.doc.holders[i];
+            json!({ "holders": edit.doc.holders.len(), "preview": holder.preview.as_ref().map(|p| p.list()), "at": holder.at })
+        }
+        Err(error) => json!({ "error": error }),
+    }
+}
+
+fn drop_image(input: &Value) -> Value {
+    let Some(file) = input["file"].as_str() else {
+        return json!({ "error": "an image file is required" });
+    };
+    let mut edit = empty_scene();
+    match edit.drop_picture(file, None) {
+        Ok(i) => json!({ "layers": edit.doc.stage.layers.len(), "image": edit.doc.stage.layers[i].image }),
+        Err(error) => json!({ "error": error }),
+    }
+}
+
+fn drop_video(input: &Value) -> Value {
+    let Some(file) = input["file"].as_str() else {
+        return json!({ "error": "a video file is required" });
+    };
+    let mut edit = empty_scene();
+    match edit.add_video_file(file) {
+        Ok(i) => {
+            let node = &edit.doc.nodes[i];
+            json!({ "videos": edit.videos().len(), "kind": node.kind, "src": node.params.get("src").and_then(toml::Value::as_str) })
+        }
+        Err(error) => json!({ "error": error }),
+    }
+}
+
 /// a capability the core lacks: its move ticket, what it is, where it lives today
 #[derive(Debug, Clone, PartialEq)]
 pub struct Missing {
@@ -55,7 +103,7 @@ pub const CAPS: &[(&str, &str, &str, &str)] = &[("test_missing", "#0", "a stand-
 
 /// the steps the core answers now (their move tickets landed): name, ticket – `hud` (#374, deck-ui) is a step of the
 /// runner's (lib.rs: it reads the deck's clock)
-pub const MOVED: &[(&str, &str)] = &[("stats", "#364"), ("lead", "#365"), ("mood", "#367"), ("rig_facts", "#368"), ("device_text", "#373"), ("meters", "#373"), ("gesture", "#376"), ("knob", "#369"), ("sync", "#371"), ("relay_join", "#366"), ("quality_options", "#375"), ("code_rig", "#408"), ("code_rig_deck", "#410"), ("event_rig", "#430"), ("ballot", "#556"), ("midi_notes", "#734")];
+pub const MOVED: &[(&str, &str)] = &[("stats", "#364"), ("lead", "#365"), ("mood", "#367"), ("rig_facts", "#368"), ("device_text", "#373"), ("meters", "#373"), ("gesture", "#376"), ("knob", "#369"), ("sync", "#371"), ("relay_join", "#366"), ("quality_options", "#375"), ("code_rig", "#408"), ("code_rig_deck", "#410"), ("event_rig", "#430"), ("ballot", "#556"), ("midi_notes", "#734"), ("drop_character", "#953"), ("drop_image", "#954"), ("drop_video", "#955")];
 
 /// Call the capability `name` with the step's input: its answer, or what is missing.
 pub fn call(name: &str, input: &Value) -> Result<Value, Missing> {
@@ -76,6 +124,9 @@ pub fn call(name: &str, input: &Value) -> Result<Value, Missing> {
         "event_rig" => return Ok(event_rig(input)),
         "midi_notes" => return Ok(midi_notes(input)),
         "ballot" => return Ok(ballot(input)),
+        "drop_character" => return Ok(drop_character(input)),
+        "drop_image" => return Ok(drop_image(input)),
+        "drop_video" => return Ok(drop_video(input)),
         _ => {}
     }
     match CAPS.iter().find(|c| c.0 == name) {

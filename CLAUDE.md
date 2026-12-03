@@ -15,3 +15,7 @@ Start from the issue the owner names or create it before the first edit, name it
 - `agents/research/` (line 1 = status) · `agents/archive/` (frozen, grep only).
 
 Keep context small: grep and targeted reads, never whole files.
+
+For planned multi-agent work, follow the shared [multi-agent-efficiency policy](C:/Development/agents/skills/coding/with-project-management/multi-agent-efficiency/SKILL.md).
+
+For a dispatched or reviewed workflow unit, follow the [workflow outcome booking instructions](AGENTS.md#workflow-outcomes).

@@ -70,6 +70,12 @@ mod take;
 mod tools;
 mod toon;
 mod wires;
+mod rig_spores;
+mod spore_gesture;
+mod tools_gesture;
+mod view_gesture;
+mod layer_gesture;
+mod file_drop;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -84,7 +90,8 @@ use std::time::Instant;
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, Ime, KeyEvent, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
-use winit::keyboard::{Key, ModifiersState, NamedKey};
+use deck_space::space::camera::AxisView;
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{Window, WindowId};
 
 static CACHE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -99,6 +106,7 @@ pub fn cache_dir() -> PathBuf {
 
 struct Args {
     rig: String,
+    spores_language: protocol::spore_text::Language,
     /// `--rig` was given: its tab opens (else the last tabs or Home; a check run without item flags starts on Home)
     rig_given: bool,
     /// the tabs a check run opens (`--open scene:nave,character:catpope`; `home`: none), the one in front (`--tab`, an
@@ -258,7 +266,7 @@ struct Args {
 }
 
 fn args() -> Result<Args> {
-    let mut a = Args { rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
+    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut val = || it.next().with_context(|| format!("{k} needs a value"));
@@ -267,6 +275,7 @@ fn args() -> Result<Args> {
                 a.rig = val()?;
                 a.rig_given = true;
             }
+            "--locale" => a.spores_language = protocol::spore_text::Language::from_tag(&val()?),
             "--tab-cap" => a.tab_cap = Some(val()?.parse()?),
             "--tab-list" => a.tab_list = true,
             "--tabs-file" => a.tabs_file = Some(PathBuf::from(val()?)),
@@ -501,7 +510,7 @@ fn args() -> Result<Args> {
                 a.size = Some((w.trim().parse()?, h.trim().parse()?));
             }
             "--help" | "-h" => {
-                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
+                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
                 std::process::exit(0);
             }
             v if v.get(..14).is_some_and(|s| s.eq_ignore_ascii_case("scutoons-deck:")) => a.link = Some(v.to_string()),
@@ -528,9 +537,11 @@ fn args() -> Result<Args> {
 enum Tab {
     Rig,
     Text,
+    Spores,
+    Hardware,
 }
 
-const TABS: [(Tab, &str); 2] = [(Tab::Rig, "Inspector"), (Tab::Text, "Text")];
+const TABS: [(Tab, &str); 4] = [(Tab::Rig, "Inspector"), (Tab::Spores, "Spores"), (Tab::Hardware, "Hardware"), (Tab::Text, "Text")];
 /// a scrub-number's travel for the knob's whole range (pixels)
 const SCRUB_PX: f32 = 240.0;
 
@@ -761,11 +772,17 @@ struct App {
     settings_file: Option<PathBuf>,
     settings_hits: Vec<(Rect, settings::Press)>,
     panel: Panel,
+    rig_spores: rig_spores::RigSpores,
+    pore_hits: Vec<(Rect, usize)>,
+    pore_view: Option<Rect>,
+    hardware_venue: String,
     mods: ModifiersState,
     cursor: (f32, f32),
     last: Option<Instant>,
     started: Instant,
     frames: u64,
+    /// a check run's view navigation steps (view_gesture.rs)
+    view_probe: view_gesture::Probe,
     /// per frame: the UI's build and encode time (ms), the frame interval (ms)
     ui_ms: Vec<f32>,
     frame_ms: Vec<f32>,
@@ -821,7 +838,7 @@ struct App {
     instance: Option<instance::Instance>,
     row: device_row::DeviceRow,
     /// the ☰ menu open, and what is open beside it; its places this frame
-    main_menu: Option<main_menu::Side>,
+    main_menu: Option<main_menu::State>,
     menu_hits: Vec<(Rect, main_menu::Press)>,
     /// the overlay level's still (RULES H15): none, being taken this frame, or under the overlay
     still: Still,
@@ -893,6 +910,8 @@ struct App {
     /// the library panel (library.rs) and a module to open once the Module workspace lists it
     library: library::Library,
     library_open: Option<String>,
+    /// the Scene layer a dropped file's upload is for (file_drop.rs)
+    layer_drop: Option<file_drop::DropTarget>,
 }
 
 /// the language of the book's labels: the editor's own words are English (not translated yet)
@@ -947,9 +966,10 @@ fn run() -> Result<i32> {
     };
     let version = made_on.unwrap_or(at);
     let stage = stage::Stage::new(base, plays, args.volume)?;
-    let panels_file = args.frames.is_none().then(|| cache_dir().join("editor-panels.json"));
+    let panels_file = (args.frames.is_none() || tools_gesture::wanted(args.gesture.as_ref())).then(|| cache_dir().join("editor-panels.json"));
     let remembered = panels_file.as_deref().map(panels::load).unwrap_or_default();
     let mut build = panels::Panels::with_play(&panels::BUILD, &panels::BUILD_PLAY);
+    build.gizmo = Some(panels::GIZMO);
     let settings_file = args.frames.is_none().then(|| settings::file(&cache));
     let app_colour = colour::Colour::load(args.frames.is_none().then(|| colour::file(&cache)));
     let mut app_settings = settings_file.as_deref().map(settings::load).unwrap_or_default();
@@ -1055,6 +1075,11 @@ fn run() -> Result<i32> {
     let app_history = history::History::new(std::sync::Arc::new(show::api::Api::new(args.api.clone())));
     let creator = args.creator_session.as_deref().map(creator_cards::Loader::from_file).unwrap_or_default();
     let mut app = App {
+        rig_spores: rig_spores::RigSpores::with_language(args.spores_language),
+        pore_hits: Vec::new(),
+        pore_view: None,
+        hardware_venue: deck_native::stage_environment::StageEnvironment::read(&deck_native::stage_environment::StageEnvironment::path())
+            .map_or_else(|_| String::new(), |environment| environment.active),
         panel: Panel { tab: args.tab, field: text::Field::with("Grüße an die Bühne – type here"), drag: None, hits: Vec::new(), field_rect: Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, advance: 8.0 },
         args,
         window: None,
@@ -1076,6 +1101,7 @@ fn run() -> Result<i32> {
         posters: Default::default(),
         media: Default::default(),
         frames: 0,
+        view_probe: Default::default(),
         ui_ms: Vec::new(),
         frame_ms: Vec::new(),
         latency: latency::Probe::from_env(),
@@ -1153,6 +1179,7 @@ fn run() -> Result<i32> {
         tools: tools::Tools::default(),
         library: app_library,
         library_open: None,
+        layer_drop: None,
     };
     event_loop.run_app(&mut app).context("the event loop")?;
     app.flush_all();
@@ -1268,6 +1295,40 @@ impl App {
         1000.0 / mean.max(0.1)
     }
 
+    /// a tool's key in Build: Q W E R without Ctrl
+    fn tool_shortcut(&self, key: &Key) -> Option<tools::Tool> {
+        let Key::Character(c) = key else { return None };
+        (self.workspace == show::Workspace::Stage && !self.mods.control_key()).then(|| tools::tool_key(c)).flatten()
+    }
+
+    /// Blender's numpad on Build's stage: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 the opposite of the axis
+    /// view now, 5 orthographic, 0 the start view. With Alt held the keys do nothing. Whether the key was one of them.
+    fn numpad(&mut self, key: PhysicalKey) -> bool {
+        let PhysicalKey::Code(code) = key else { return false };
+        if self.workspace != show::Workspace::Stage || !matches!(code, KeyCode::Numpad1 | KeyCode::Numpad3 | KeyCode::Numpad7 | KeyCode::Numpad9 | KeyCode::Numpad5 | KeyCode::Numpad0) {
+            return false;
+        }
+        if self.mods.alt_key() {
+            return true;
+        }
+        let ctrl = self.mods.control_key() || self.mods.super_key();
+        let c = &mut self.stage.space.camera;
+        let pick = |a: AxisView| if ctrl { a.opposite() } else { a };
+        match code {
+            KeyCode::Numpad1 => c.snap(pick(AxisView::Front)),
+            KeyCode::Numpad3 => c.snap(pick(AxisView::Right)),
+            KeyCode::Numpad7 => c.snap(pick(AxisView::Top)),
+            KeyCode::Numpad9 => {
+                if let Some(v) = c.axis_view {
+                    c.snap(v.opposite());
+                }
+            }
+            KeyCode::Numpad5 => c.toggle_ortho(),
+            _ => c.fly_home(),
+        }
+        true
+    }
+
     /// a press on the tools pill, or an option its menu or a key picked
     fn tool_press(&mut self, p: tools::Press) {
         if let Some(why) = tools::later(p) {
@@ -1325,7 +1386,7 @@ impl App {
         match (a, self.workspace) {
             (A::Open, _) => self.open_rigs(x, y),
             // New …: a scene, a module, a show, beside the ☰ menu
-            (A::New, _) => self.main_menu = Some(main_menu::Side::New),
+            (A::New, _) => self.open_main_menu(Some(main_menu::Side::New)),
             (A::Audio, _) => {
                 if self.workspace != show::Workspace::Stage {
                     if let Some(i) = self.tabs.list.iter().position(|t| matches!(t.kind, tabs::Kind::Scene | tabs::Kind::Character)) {
@@ -1413,7 +1474,7 @@ impl App {
         if let Some((name, text)) = self.tools.help_at(x, y) {
             return Some(Help::new(name, text));
         }
-        if let Some(p) = self.menu_hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, p)| *p) {
+        if let Some(p) = self.main_menu.as_ref().and_then(|menu| menu.hit(&self.menu_hits, (x, y))) {
             return Some(match p {
                 main_menu::Press::Line(main_menu::Line::Do(a)) => Help::new(main_menu::LINES.iter().flatten().find(|l| l.0 == main_menu::Line::Do(a)).map_or("", |l| l.1), self.menu_why_not(a).unwrap_or("Click to do it.")),
                 main_menu::Press::View(_, s) => Help::new(s.word(), "The view's state: hidden, a floating panel, on the stage (it takes a cell) or full (a box over the blurred workspace)."),
@@ -1498,8 +1559,11 @@ impl App {
             Hit::Crumb(d) => Help::new(self.stage.path.get(d - 1)?.clone(), "Back to this level. Esc or shift+tab goes one level up."),
             Hit::Switch if self.playing() => Help::new("Edit · Play", "Playing: it runs as a deck would, the panels that play are out and Edit's rest. A click goes back to Edit, its panels as you left them; what you changed while playing is dropped unless you Keep it."),
             Hit::Switch => Help::new("Edit · Play", "Editing: the body holds still, the ports show, inputs from outside only light their ports. A click plays it as a deck would, with Play's own panels – what you change there is remembered for this kind of tab."),
-            Hit::Axis(Some(a)) => Help::new(format!("{}{}", if a < 3 { "+" } else { "-" }, ["X", "Y", "Z"][a % 3]), "Click to look along this axis, drag to orbit."),
-            Hit::Axis(None) => Help::new("View", "Drag to orbit, click an axis to look along it."),
+            Hit::Axis(Some(a)) => {
+                let v = deck_space::space::camera::AxisView::of_axis(a % 3, a < 3);
+                Help::new(format!("{}{} · {}", if a < 3 { "+" } else { "-" }, ["X", "Y", "Z"][a % 3], v.name()), "Click to look from this side, orthographic; again for the opposite side. Drag to orbit, back to perspective.")
+            }
+            Hit::Axis(None) => Help::new("View", "Drag to orbit, click an axis to look from its side. Numpad 1 front, 3 right, 7 top (Ctrl the opposite), 9 the other side, 5 orthographic, 0 home."),
             Hit::Stage if self.wire => Help::new("Stage", "Left drag orbits; middle or right drag, Shift + drag or two fingers pan; the wheel zooms, F frames. Right click finds any port."),
             Hit::Stage => Help::new("Stage", "Drag a knob to turn it, anywhere else to orbit. Middle or right drag, Shift + drag or two fingers pan; the wheel zooms, F frames all, a double click frames a member."),
             Hit::Knob(i) => Help::new(self.stage.knobs.get(i)?.label.clone(), "Drag or use the wheel to turn it in the engine."),
@@ -1716,11 +1780,6 @@ impl App {
             }
             return;
         }
-        // the ☰ menu takes every press while it is open: a place does what it says, anywhere else closes it
-        if self.main_menu.is_some() {
-            let p = self.menu_hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, p)| *p);
-            return self.main_menu_press(p);
-        }
         // the switcher over the workspace takes every press (a place does what it says, anywhere else closes it); Home
         // the ones under the bar
         if self.switcher || (self.switcher_shows() && y > bar::bottom(&self.tokens.tokens)) {
@@ -1731,6 +1790,10 @@ impl App {
                 self.switcher = false;
                 return;
             }
+        }
+        // The Show typeahead is drawn over the panels and owns the next press, including dismissal.
+        if self.workspace == show::Workspace::Show && self.history.asking.is_none() && self.show.context_press(x, y) {
+            return;
         }
         // a panel taken full: a press outside its box puts it back as a panel
         if let Some(id) = self.panels().full.clone() {
@@ -1785,10 +1848,6 @@ impl App {
                 return;
             }
         } else if self.workspace != show::Workspace::Stage {
-            // #551: the right click's typeahead on the selected cells takes the press while it is open
-            if self.show.context_press(x, y) {
-                return;
-            }
             if let Some(h) = self.show.hit(x, y) {
                 if h == show::Hit::BackgroundColour {
                     return self.colour_open(colour::Target::Show);
@@ -1821,7 +1880,7 @@ impl App {
             Hit::TabFront(i) => self.activate(i),
             Hit::TabClose(i) => self.close_tab(i),
             Hit::TabList => self.tab_list = true,
-            Hit::Menu => self.main_menu = Some(main_menu::Side::None),
+            Hit::Menu => self.open_main_menu(None),
             Hit::Panic => self.panic_pill(),
             Hit::Account => {
                 let line = self.auth.line(&deck_link::pairing::app_url());
@@ -1844,6 +1903,9 @@ impl App {
             Hit::Crumb(i) if self.workspace != show::Workspace::Stage => self.show.press(show::Hit::Crumb(i)),
             Hit::Routing(f) => routing::act(&mut self.routing, &mut self.stage, &self.args.api, f),
             Hit::Tab(t) => {
+                if t == Tab::Hardware && self.panel.tab != t {
+                    self.panel.field = text::Field::default();
+                }
                 self.panel.tab = t;
                 self.focus(false);
             }
@@ -1988,6 +2050,7 @@ impl App {
                 }
             }
             Hit::Body(i) => {
+                self.stage.space.camera.stop_flight();
                 let double = self.last_body.is_some_and(|(j, at)| j == i && at.elapsed().as_millis() < 400);
                 self.last_body = Some((i, Instant::now()));
                 self.sel = self.bodies[i].3.clone();
@@ -1999,6 +2062,7 @@ impl App {
                 }
             }
             Hit::Stage => {
+                self.stage.space.camera.stop_flight();
                 self.focus(false);
                 self.armed = None;
                 if self.scene_mark_press(x, y) {
@@ -2105,6 +2169,7 @@ impl App {
             return;
         }
         if matches!(self.hit(x, y), Hit::Stage | Hit::Port(_)) {
+            self.stage.space.camera.stop_flight();
             self.panel.drag = Some(match button {
                 MouseButton::Right => Drag::Right(x, y),
                 _ if self.mods.shift_key() => Drag::Orbit(x, y),
@@ -2666,7 +2731,7 @@ impl App {
         }
         // a panel let go on a screen edge or corner takes the stage there
         let dropped = self.panels().floats.moving().zip(self.zone_now());
-        if self.panels_mut().floats.release() {
+        if self.panels_mut().release() {
             if let Some((id, cell)) = dropped {
                 self.drop_on_stage(id, cell);
             }
@@ -2723,7 +2788,8 @@ impl App {
                 return self.open_menu(on, x, y);
             }
             Some(Drag::Gizmo(Some(axis), false, ..)) => {
-                self.stage.space.camera.view_along(axis % 3, axis < 3);
+                let c = &mut self.stage.space.camera;
+                c.snap(c.clicked_view(AxisView::of_axis(axis % 3, axis < 3)));
                 return;
             }
             _ => return,
@@ -2768,6 +2834,53 @@ impl App {
             }
             Err(sentence) => self.refuse(sentence, x, y),
         }
+    }
+
+    fn body_pore_press(&mut self) -> bool {
+        if self.play.playing() || self.scene.is_some() || !matches!(self.hit(self.cursor.0, self.cursor.1), Hit::Stage | Hit::Port(_)) {
+            return false;
+        }
+        let (x, y) = self.cursor;
+        let Some(view) = self.pore_view.filter(|view| view.has(x, y)) else { return false };
+        if let Some((context, spore, item)) = self.rig_spores.body_target.take() {
+            let result = self.stage.bundle.rig.body.as_ref().ok_or_else(|| "This rig has no authored body model.".to_string()).and_then(|body| {
+                let ray = self.stage.space.camera.ray(x - view.x, y - view.y, view.w, view.h);
+                let (triangle, weights) = self.stage.space.pick_body_surface(&body.model, &ray, self.started.elapsed().as_secs_f32())
+                    .ok_or_else(|| "Click a visible triangle of the rig's model.".to_string())?;
+                self.stage.bundle.place_body_pore(deck_space::rig::body::BodyPore { context, spore, item, triangle, weights })
+            });
+            self.change_spores(result, "Placed body pore".into(), x, y);
+            return true;
+        }
+        let Some(index) = self.pore_hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, index)| *index) else { return false };
+        let Some(pore) = self.stage.bundle.rig.body.as_ref().and_then(|body| body.pores.get(index)) else { return false };
+        let done = self.stage.bundle.spores(&pore.context).map_err(|why| format!("{why:#}")).and_then(|weave| {
+            let item = weave.spores.iter().find(|spore| spore.id == pore.spore)
+                .and_then(|spore| spore.interface.as_ref()?.items.iter().find(|item| item.id == pore.item))
+                .ok_or_else(|| "The pore's control is missing.".to_string())?;
+            let (min, max) = (item.min.unwrap_or(0.0), item.max.unwrap_or(1.0));
+            let value = if item.value.or(item.default).unwrap_or(min) >= (min + max) * 0.5 { min } else { max };
+            self.stage.bundle.set_spore_control(&pore.context, &pore.spore, &pore.item, value)
+        });
+        self.change_spores(done, "Set body pore control".into(), x, y);
+        true
+    }
+
+    fn finish_spore_drag(&mut self) {
+        let (_, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
+        if let Some(change) = change {
+            self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
+        }
+    }
+
+    fn change_spores(&mut self, done: Result<deck_space::rig::Bundle, String>, text: String, x: f32, y: f32) {
+        let done = done.and_then(|next| {
+            if matches!(self.draft, rigs::Copy::Outbox) {
+                self.rigs.check_spores_write(&self.stage.bundle, &next)?;
+            }
+            Ok(next)
+        });
+        self.change(done, text, x, y);
     }
 
     /// a changed rig on the stage and in the draft; false and the sentence when it does not play
@@ -2817,6 +2930,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
+        if self.script_spore_gesture() || self.script_tools_gesture() || self.script_view_gesture() || self.script_layer_gesture() { return; }
         self.script_history();
         self.script_colour();
         self.script_library();
@@ -2967,6 +3081,25 @@ impl App {
         if k.state != ElementState::Pressed {
             return;
         }
+        if self.panel.tab == Tab::Hardware && k.logical_key == Key::Named(NamedKey::Enter) {
+            use deck_native::stage_environment::StageEnvironment;
+            let path = StageEnvironment::path();
+            let result = StageEnvironment::read(&path).and_then(|mut environment| {
+                environment.edit(&self.panel.field.text)?;
+                environment.save(&path)?;
+                Ok(environment)
+            });
+            match result {
+                Ok(environment) => {
+                    self.stage.load_hardware_midi(environment.venue().map_or("", |venue| venue.midi.as_str()));
+                    self.hardware_venue = environment.active;
+                    self.panel.field = text::Field::default();
+                    self.note("Saved the stage environment".into());
+                }
+                Err(error) => self.refuse(format!("{error:#}"), self.cursor.0, self.cursor.1),
+            }
+            return;
+        }
         let (ctrl, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
         let f = &mut self.panel.field;
         match k.logical_key.as_ref() {
@@ -3096,8 +3229,14 @@ impl App {
         let publish = self.tabs.list.iter().any(|t| t.dirty) || (self.tabs.front.is_some() && self.live_dirty());
         let dash = self.switch_data();
         self.creator.poll();
-        let menu_views = if self.main_menu == Some(main_menu::Side::Views) { self.menu_views() } else { Vec::new() };
-        let menu_disabled: Vec<main_menu::Line> = [bar::Action::Open, bar::Action::New, bar::Action::Settings, bar::Action::Audio, bar::Action::Account, bar::Action::Quit].into_iter().filter(|a| self.menu_why_not(*a).is_some()).map(main_menu::Line::Do).chain(self.deck_ws().is_none().then_some(main_menu::Line::Views)).collect();
+        let now = Instant::now();
+        let menu_motion = self.settings.motion.allows(self.settings.motion.panel_transitions);
+        let child = self.main_menu.as_mut().and_then(|menu| {
+            menu.tick(now, menu_motion);
+            menu.child.frame(now, menu_motion)
+        });
+        let menu_views = if child.is_some_and(|c| c.id == main_menu::Side::Views) { self.menu_views() } else { Vec::new() };
+        let menu_disabled: Vec<_> = main_menu::LINES.iter().flatten().map(|l| l.0).filter(|&l| !self.menu_line_enabled(l)).collect();
         let load = self.load_words();
         // the overlay level (RULES H15): the switcher over a workspace, a panel taken full, the new scene's prompt, a Show's
         // dialog
@@ -3240,6 +3379,22 @@ impl App {
         }
         self.show.frame();
         self.panel.hits.clear();
+        self.rig_spores.clear_area();
+        self.pore_hits.clear();
+        self.pore_view = (self.workspace == show::Workspace::Stage && stage_w > 0.0 && stage_h > 0.0)
+            .then_some(Rect { x: stage_x, y: top, w: stage_w, h: stage_h });
+        if let (Some(view), Some(body)) = (self.pore_view, &self.stage.bundle.rig.body) {
+            let matrix = self.stage.space.camera.view_proj(view.w / view.h);
+            for (index, at) in self.stage.space.body_pore_points(body, self.started.elapsed().as_secs_f32()) {
+                let clip = matrix * at.extend(1.0);
+                if clip.w <= 0.0 || clip.z < 0.0 || clip.z > clip.w { continue; }
+                let x = view.x + (clip.x / clip.w + 1.0) * view.w * 0.5;
+                let y = view.y + (1.0 - clip.y / clip.w) * view.h * 0.5;
+                if !view.has(x, y) { continue; }
+                ui.disc(x, y, 5.0, t.color.selection);
+                self.pore_hits.push((Rect { x: x - 8.0, y: y - 8.0, w: 16.0, h: 16.0 }, index));
+            }
+        }
         self.marks.clear();
         self.clusters.clear();
         let (pad, font, row) = (t.size.pad, t.size.font, t.size.row);
@@ -3419,8 +3574,7 @@ impl App {
         } else {
             ui.keep_cards(&[]);
         }
-        // Build's panels and what each asks for this frame; the view gizmo is a place no panel covers
-        let gizmo = Rect { x: wf * 0.5 - 40.0, y: bar_bottom + 16.0, w: 80.0, h: 80.0 };
+        // Build's panels and what each asks for this frame; the view gizmo takes a place in the free space they leave
         let panning = match self.panel.drag {
             Some(Drag::Balance(i, _, _, v)) => Some((i, v)),
             _ => None,
@@ -3443,8 +3597,10 @@ impl App {
         let (mixer_w, mixer_h) = mixer::size(t, &self.stage, &view);
         let info_h = t.size.small * 1.4 * 6.0;
         let dop_h = self.scene.as_ref().map_or(t.size.row * 2.0, |v| dop::height(t, v));
-        let shown = [("tree", t.size.tree, None), (library::PANEL, library::WIDTH, None), ("inspector", t.size.inspector, None), ("audio", 320.0, None), ("info", 260.0, Some(info_h)), ("mixer", mixer_w, Some(mixer_h)), ("dop", dop::WIDTH, Some(dop_h))];
-        self.build.layout(ui, t, ((wf, hf), bar_bottom), &[gizmo], &shown);
+        let spores_height = (self.panel.tab == Tab::Spores && self.scene.is_none()).then_some(t.size.rem(24.0));
+        let shown = [("tree", t.size.tree, None), (library::PANEL, library::WIDTH, None), ("inspector", t.size.inspector, spores_height), ("audio", 320.0, None), ("info", 260.0, Some(info_h)), ("mixer", mixer_w, Some(mixer_h)), ("dop", dop::WIDTH, Some(dop_h))];
+        self.build.layout(ui, t, ((wf, hf), bar_bottom), &[], &shown);
+        let gizmo = self.build.gizmo_at.unwrap_or(Rect { x: wf - panels::GIZMO.0 - t.size.gap, y: bar_bottom + t.size.gap, w: panels::GIZMO.0, h: panels::GIZMO.1 });
         let covered = |floats: &deck_kit::editor::floats::Floats, x: f32, y: f32| y < bar_bottom || floats.covers(x, y);
         // the Wire side: the ports around the being's points, the core's list on this frame's places (not under a panel)
         if self.wire {
@@ -3785,10 +3941,27 @@ impl App {
                         }
                     }
                 }
-                Tab::Text => {
+                Tab::Spores => {
+                    let visible = o.visible_area();
+                    let top = y.max(visible.y);
+                    let area = Rect { y: top, h: (visible.y + visible.h - top).max(0.0), ..visible };
+                    if self.scene.is_none() && area.h >= row {
+                        self.rig_spores.draw(ui, t, &self.stage.bundle, area, self.cursor, self.started.elapsed().as_secs_f32());
+                    } else if self.scene.is_some() {
+                        ui.text(a.x, y, t.size.small, "Open a rig to weave it in Spores.", t.color.muted);
+                    }
+                }
+                Tab::Text | Tab::Hardware => {
                     let cols = (a.w / ui.advance(font * 0.85)) as usize;
-                    ui.text(a.x, y, font * 0.85, &controls::fit("umlauts, dead keys, IME · shift+arrows · ctrl+a/c/x/v", cols), t.color.muted);
-                    y += row * 0.8;
+                    let help = if self.panel.tab == Tab::Hardware {
+                        [format!("Venue · {}", if self.hardware_venue.is_empty() { "None" } else { &self.hardware_venue }),
+                            "venue <name>".into(), "cc <channel> <controller> <node.port>".into(), "dmx <channel> <node.port>".into()]
+                            .into_iter().collect::<Vec<_>>()
+                    } else { vec!["umlauts, dead keys, IME · shift+arrows · ctrl+a/c/x/v".into()] };
+                    for line in help {
+                        ui.text(a.x, y, font * 0.85, &controls::fit(&line, cols), t.color.muted);
+                        y += row * 0.8;
+                    }
                     let (fx, fw) = (a.x, a.w);
                     let focused = self.panel.field.focused;
                     ui.rect(fx, y, fw, row, t.color.control);
@@ -4035,6 +4208,9 @@ impl App {
             self.show.hits.clear();
         }
         if !taking {
+            if self.workspace == show::Workspace::Show {
+                self.show.draw_context(ui, t, (wf, hf));
+            }
             if let Some(p) = self.scene_prompt.as_mut() {
                 p.draw(ui, t, (wf, hf));
             }
@@ -4044,10 +4220,18 @@ impl App {
             // the switcher over the workspace, or Home under the bar (the still's first frame keeps the last places)
             self.switch_hits = dash.map(|d| d.draw(ui, t, (wf, hf), self.cursor)).unwrap_or_default();
         }
-        self.menu_hits.clear();
-        if let Some(side) = self.main_menu {
-            let m = main_menu::Menu { disabled: &menu_disabled, side, views: &menu_views, load: &load, build: deck_native::BUILD };
-            self.menu_hits = main_menu::draw(ui, t, placed.menu, &m, self.cursor);
+        if let Some(menu) = &self.main_menu {
+            let m = main_menu::Menu { disabled: &menu_disabled, active: menu.child.active(), child, focus: menu.focus, views: &menu_views, load: &load, build: deck_native::BUILD };
+            let hits = main_menu::draw(ui, t, placed.menu, &m, self.cursor);
+            if self.args.frames.is_some() {
+                if hits != self.menu_hits {
+                    tracing::trace!(target: "deck_editor::main_menu", bar = ?placed.menu, ?hits, "layout");
+                }
+                tracing::trace!(target: "deck_editor::main_menu", active = ?m.active, focus = ?m.focus, frame = ?child.map(|c| (c.id, c.opacity, c.offset_y)), motion = menu_motion, "draw");
+            }
+            self.menu_hits = hits;
+        } else {
+            self.menu_hits.clear();
         }
         self.tab_lines.clear();
         if self.tab_list {
@@ -4189,7 +4373,10 @@ impl ApplicationHandler for App {
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => el.exit(),
-            WindowEvent::DroppedFile(path) => self.library_file(&path),
+            WindowEvent::DroppedFile(path) => {
+                let at = self.drop_point();
+                self.file_dropped(&path, at);
+            }
             WindowEvent::Resized(s) => {
                 if let Some(g) = self.gpu.as_mut() {
                     g.resize(s.width, s.height);
@@ -4203,15 +4390,44 @@ impl ApplicationHandler for App {
             WindowEvent::CursorMoved { position, .. } => {
                 self.latency.event(self.panels().floats.dragging());
                 let s = self.scale();
-                self.pointer(position.x as f32 / s, position.y as f32 / s);
+                let cursor = (position.x as f32 / s, position.y as f32 / s);
+                if self.main_menu.is_some() {
+                    if cursor != self.cursor {
+                        self.main_menu_pointer(cursor);
+                    }
+                    self.cursor = cursor;
+                    return;
+                }
+                if self.rig_spores.pointer(cursor) {
+                    self.cursor = cursor;
+                    return;
+                }
+                self.pointer(cursor.0, cursor.1);
+            }
+            WindowEvent::CursorLeft { .. } if self.main_menu.is_some() => {
+                self.cursor = (f32::NAN, f32::NAN);
+                self.main_menu_pointer(self.cursor);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
-                if !self.frame_press() {
+                if let Some(menu) = &self.main_menu {
+                    let hit = menu.hit(&self.menu_hits, self.cursor);
+                    self.main_menu_press(hit);
+                    return;
+                }
+                if self.rig_spores.press(self.cursor, self.mods.shift_key(), self.mods.alt_key(), !self.play.playing() && self.scene.is_none()) {
+                    if self.rig_spores.body_target.is_some() { self.note("Click the model to place the pore. Escape cancels.".into()); }
+                    return;
+                }
+                if !self.frame_press() && !self.body_pore_press() {
                     self.press();
                 }
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: button @ (MouseButton::Middle | MouseButton::Right), .. } => self.press_view(button),
-            WindowEvent::MouseInput { state: ElementState::Released, .. } => {
+            WindowEvent::MouseInput { state: ElementState::Released, button, .. } => {
+                if self.rig_spores.take_release(button == MouseButton::Left) {
+                    self.finish_spore_drag();
+                    return;
+                }
                 if let Some(w) = self.window.clone() {
                     if self.frame.release(&w, el, self.cursor) {
                         return;
@@ -4235,6 +4451,9 @@ impl ApplicationHandler for App {
                 };
                 let band = if self.mods.shift_key() { (steps, 0.0) } else { (across, steps) };
                 let fingers = matches!(delta, MouseScrollDelta::PixelDelta(_));
+                if self.rig_spores.wheel(self.cursor, (across, steps), fingers, self.mods.control_key()) {
+                    return;
+                }
                 if self.workspace == show::Workspace::Show && self.show.nodes_wheel(self.cursor, (across, steps), fingers, self.mods.control_key()) {
                     return;
                 }
@@ -4289,13 +4508,19 @@ impl ApplicationHandler for App {
                     self.panic_pill();
                 }
             }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.main_menu.is_some()
+                && !self.mods.control_key() && !self.mods.super_key() && !self.mods.alt_key()
+                && self.main_menu_key(&event.logical_key) => {}
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed
+                && event.logical_key == Key::Named(NamedKey::Escape) && self.rig_spores.escape() => {}
             // Esc in a Show's dialog: a field typed stops, the confirm steps back, else it closes
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && self.workspace == show::Workspace::Show && self.show.dialog() => self.show.dialog_escape(),
             // the window's focus: a newer version of the open show is asked for at once (H19)
             WindowEvent::Focused(true) => self.show.newer.focus = true,
             // Esc closes the ☰ menu, the switcher open over a workspace, a panel taken full
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && (self.main_menu.is_some() || self.switcher || self.panels().full.is_some()) => {
-                if self.main_menu.take().is_none() && !std::mem::take(&mut self.switcher) {
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape)
+                && (self.switcher || (self.panels().full.is_some() && !(self.workspace == show::Workspace::Show && self.show.context.is_some()))) => {
+                if !std::mem::take(&mut self.switcher) {
                     if let Some(id) = self.panels().full.clone() {
                         self.view_to(&id, deck_ui::stage::ViewState::Panel);
                     }
@@ -4359,7 +4584,8 @@ impl ApplicationHandler for App {
                     self.history_key(self.mods.shift_key());
                 } else if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Delete) && self.workspace == show::Workspace::Stage {
                     self.remove_selected();
-                } else if let Some(tool) = (event.state == ElementState::Pressed && self.workspace == show::Workspace::Stage && !self.mods.control_key()).then(|| if let Key::Character(c) = &event.logical_key { tools::tool_key(c) } else { None }).flatten() {
+                } else if event.state == ElementState::Pressed && self.numpad(event.physical_key) {
+                } else if let Some(tool) = (event.state == ElementState::Pressed).then(|| self.tool_shortcut(&event.logical_key)).flatten() {
                     self.tools.tool = tool;
                 } else if let Some(l) = (event.state == ElementState::Pressed && !self.mods.control_key()).then(|| tools::look_key(&event.logical_key, self.stage.space.dop.camera.shots.len())).flatten() {
                     self.look_to(l);

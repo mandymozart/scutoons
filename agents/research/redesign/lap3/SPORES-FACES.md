@@ -1,4 +1,4 @@
-<!-- status: concept, round 1 (2026-11-26, lap 3, epic #903) – one wiring for the deck, the creator and XR in the deck's Spores widget, with OSCT's model of a module (Interface · Inside · three faces). Decided by the owner: one widget for all wiring, Flow and the other graph views gone, Module no workspace of its own (NOTES.md notes 36, 37). Everything under "The model in SCUTOONS" and "The laps" is the proposal the tickets are cut from. Read for it: OSCT feature/373-sound-lap1 (f32e398f), SCUTOONS main 99ca65565, the XR session's drafts (wip/482-xr-experiences-7f10f7). Screens: draft.html F1–F4. -->
+<!-- status: lap 1 implemented locally on feature/929-spores-lap1 (#929). The model below includes subsequent proposals. -->
 # One wiring – spores with faces
 
 ## The owner's words (2026-11-26)
@@ -27,8 +27,8 @@ The prototype (`agents/design/claw-faces/`) shows all four views of one network 
 |---|---|---|
 | Module | module → instrument → rig, layers of one mechanism (law.md) | none |
 | Interface | three partial ones: an instrument's `expose` (path, label, range – `deck/space/src/rig/instrument.rs`), a module's registered ports with ranges and defaults (`modreg.rs` `ModuleDef`), and `RigFace` / `Addressable` – "what a rig lists to the editor" (`rig/face.rs`) | one named thing with items for inlets, outlets and events; "how many wires" (the engine has the rule: a control inlet one, audio and events many) |
-| Inside | decided 2026-11-09: "an instrument is entered, like a lower level of a tree … from outside only the outlets"; the core has the levels (`rig/wiring.rs` `wire_view`: Rig · Track · Node) and the contract has them (`Weave.levels`, `Spore.enter`, `stubs`) | the widget drops all three when it draws (`deck/spores/src/weave.rs`) |
-| Spore face | a spore's card: pins with a read-only value | controls on the card; the choice of items (the contract's `Port.hidden` exists and is dropped) |
+| Inside | decided 2026-11-09: "an instrument is entered, like a lower level of a tree … from outside only the outlets"; the core has the levels (`rig/wiring.rs` `wire_view`: Rig · Track · Node) and the contract has them (`Weave.levels`, `Spore.enter`, `stubs`) | Spores draws the trail and border cards and exposes entry through its host |
+| Spore face | a spore's card: pins with a read-only value | Spores draws face controls and holds unused hidden ports behind a per-card reveal |
 | Inspector face | the deck's Inspector with a track's knobs | the choice and order of items |
 | Body, pore | the Rigging workspace wires **on the being in 3D** already (ports on the model, cables as hoses – `deck/editor/src/wires.rs`); the contract knows a pore (`Matter::Organic`); a rig has a `Body` and `Attached` parts | placing a pore by a click; controls on the body |
 | A link's end | an **address** – `/deck:left/scene:nave/character:catpope/analog:synth.volume` (one parser, `deck/space/src/rig/address.rs`); a far end is a world node | none – this is where SCUTOONS reaches further: OSCT's `{at, item}` is the relative address |
@@ -47,6 +47,12 @@ So the model is not new to SCUTOONS – it names what the deck has in three plac
 7. **The body has pores.** On the spore face and in the Inspector an item connects through a port; on the body it connects through a pore – for a cable and for a hand alike (owner, 2026-11-26: "the body has pores"; before it, 2026-11-22: a pore where it connects to organic matter).
 8. **XR is a scope like the others.** Its levels are the experience, a scene, a target's node – entered the same way; a found target is a spore's outlet; its sound modules (when the engine copy reaches OSCT's sound) are spores with the same Interface. Nothing of XR's rules moves into Rust: the projector stays OSCT's logic package.
 9. **Module gets no workspace.** A module is made and wired where it is used: dropped from the Library onto a holder, a camera or the stage, entered in Spores.
+10. **A face is per spore; the default is the Interface; a group gets a face** (owner, 2026-11-26: *"Face per spore. A module has a default, which is the Interface, if it is used without a face in a canvas. If a few modules get selected together one can create a face for them … it's sort of a group. Rigs kind of work the same but have a more advanced internal routing than just a group of modules. To the outside they appear the same."*).
+    - A face belongs to one spore on one canvas. A spore nobody gave a face shows its module's whole Interface – as the rig's weave does today, and as `expose` reads ("empty = every control input").
+    - Several spores selected together can get one face: a **group** – this canvas's, not a Library item (owner: *"this canvas first – it's a low level"*). What is picked for it is the group's Interface – the items of its members that the outside may reach; folded, the group is one card with that face; entered, it is its members with the Interface at the borders (point 5).
+    - A rig is the same thing from outside – an Interface, faces, an Inside – with more routing inside (tracks, sends, the mixer, the buses up) than a group has. Module → group → instrument → rig is one mechanism at four sizes.
+    - Kept apart: the **Interface** is what a thing lets the outside reach and travels with it; a **face** is what one spore shows of it.
+    - **The ladder of contracts** (owner, 2026-11-26: *"Very low level is value, then group as a low-level contract in the universe between two modules. Modules are for longer-lived contracts across canvases and workspaces. Finally we got core code, which is the strongest. I read it like that."*): a **value** (one wire, the lowest) → a **group** (a contract between a few modules on one canvas) → a **module** (longer-lived, across canvases and workspaces) → **core code** (the strongest). The Interface has one shape on every rung; the rung says where it is stored and how far a change reaches (this canvas · this canvas · every canvas that uses the module · a release).
 
 ## Who weaves where (decided 2026-11-26)
 *"Creator and deck editor render the same spore weave, so both can weave. And the XR editor has an Inspector where the Inspector face can be rewired too. But I would not let the XR editor wire the body. Body wiring is for now the deck editor’s responsibility, since it is our long-term editing goal."*
@@ -74,9 +80,11 @@ An event or a control value is a message: it can be sent to any address, across 
 In the contract: a stub that carries audio names its bus and its channel count instead of a far address (ticket K4).
 
 ## Dragging into a scene (the deck's Scene workspace)
-Read from the code: a slot is added only through the Inspector's Add pill (a typeahead: slot · character | persona | look | item, video · kind), and only while nothing plays. A drop from the Library fills a slot that already exists and never makes one; with no fitting slot it refuses ("no empty slot on this stage takes …"). A dropped image needs an empty layer first. Model, video and audio entries are refused on a scene.
-
-Proposed, and drawn on F4: **a drop makes what it needs.** A character or an item dropped on the stage makes its slot at that spot and fills it; an image makes its layer; a video its video node; a module attaches to the member it is dropped on, or to the scene when dropped on the empty stage. Open: what a bare 3D model becomes in a scene (an item without a catalog entry, or a new holder kind).
+In lap 1, a character or item drop can create and fill a slot in one scene document edit. The drop places the
+new member at the pointer's floor intersection when the ray reaches the floor and uses the first staging spot
+otherwise. An image fills a free layer or creates its layer, adding the default stack on a bare stage. A video
+creates a file player with its source set. Model and Audio remain refused on a scene. Module drops address the
+existing camera and holder slots.
 
 ## The laps
 **Lap 1 – the widget learns levels and the Interface; Flow is Spores. Local only.**
@@ -86,11 +94,42 @@ Proposed, and drawn on F4: **a drop makes what it needs.** A character or an ite
 - The rig's wiring reaches the widget as a weave (read only), with its Interface from `expose`.
 - XR's weave gets its levels and `enter`.
 - The deck's Scene: a drop makes its slot, layer or video node.
-- **Proof:** one weave fixture with two levels, border ports and a knob renders the same native and in wasm; in the local creator Flow opens Spores, a chapter is entered and left by the path; in the deck a character dropped on an empty stage stands there.
+- **Proof:** one weave fixture with two levels, border ports and a knob renders the same native and in wasm; in the local creator a chapter is entered from `/spores` and left by its breadcrumb; in the deck a character dropped on an empty stage stands there.
 
 **Lap 2 – faces nailed in, editing.** Weaving a rig in the Spores view **in both apps** (the core's ops through wasm in the creator); XR's rules edited in it (ops into OSCT's logic package) and the Inspector face rewired in the XR editor's Inspector; the Inspector face's choice and order; "Create face from selection"; **in the deck editor only:** the body – pores placed by a click on the model, controls on the body; the mapping of MIDI and DMX on the hardware layer (P3).
 
 **Lap 3 – roll-out.** XR's engine copy at OSCT's sound; sound modules in XR; the reader.
+
+## Lap 2 build order and answers
+
+Lap 1 passed on `5856e28a4` (#960). Continue on the same local epic branch. #961 tracks the first rig slice. The owner approved the split and asked to continue through the end of Lap 2. Implementation runs in order on the epic branch.
+
+1. **Project the source edge (#962).** Map the existing rig wiring `Home` into `Thread.home` using the owning document address and a JSON pointer to the authored edge. The current projection drops this information. Test an authored route, an instrument link and the corresponding border representation. Generated and bound links have no authored home. A preset link can have a home and still be read-only under the current core rules. Never infer permission from the presence of a home.
+2. **Share the wire intent (#963).** Define connect, cut by ID, and reconnect by ID plus new endpoint in `deck/spores`. Native Deck and WASM consume the same intent. Lift selects the actual cable, including the second of two feeding one input. Test that selection and cancellation in the shared hand and compile the WASM consumer.
+3. **Apply connect and exact cut in the core (#964).** Use `Bundle::connected` and `Bundle::cut`, resolve from the current projection and validate before accepting a changed bundle. Prove a cut removes only the selected edge and a rejected operation changes nothing.
+4. **Apply reconnect atomically (#965).** Require the selected thread and its expected source edge to match the current document revision. Stage the cut and new connection in one candidate bundle. Prove success, refusal of stale or incompatible input, and preservation of the old edge on failure. Leave cross-document reconnect unavailable where the save path cannot commit it atomically.
+5. **Prove gesture to projection (#966).** Run a headless fixture through the real hand, rig edit and re-projection, including Escape. This step needs no running editor or server.
+
+Then build the native Deck rig host and its save/undo path. Follow with Creator's WASM rig host and versioned drafts. Save inter-track routes to the rig and intra-track links to the instrument. Persist preset changes only through a writable preset draft. Refuse writes to missing, read-only or stale owners, and retain the previous native editor until the shared path has parity. Verify reload in each host.
+
+Next edit XR rules through the existing OSCT logic operations. Use one undo step per accepted edit in the experience session, preserve rules whose authoritative document cannot be edited from this host, and keep the vendored package untouched.
+
+Then build the spore and Inspector face editors, including choice, order and Create face from selection. Persist explicit face choices on each spore. With no such choice, render its full Interface. Reset removes the custom face and restores that default. Verify per-spore edits leave siblings alone and that XR Inspector rewiring saves and undoes through the existing session.
+
+### Create face from selection
+
+The owner settled per-spore ownership, the full-Interface default, and the group/rig contract. The owner approved the four build choices below on 2026-11-26.
+
+- **a · Storage.** Store the group's authored Interface in the owning canvas document, on the group record keyed by a stable group ID. Each exposed item keeps a stable group-local ID and a reference to the member spore and Interface item. Store the group's face separately on that same record. Project the same IDs on the folded card and the Inside border. A missing member item leaves a visible broken reference, so a rename or removal cannot silently redirect a wire. Legacy frame-only groups still load.
+- **b · Reuse.** Keep the group local to its canvas in Lap 2. Defer promotion to a reusable module or instrument. This preserves ordinary event and control groups without introducing a silent audio outlet or changing the instrument contract.
+- **c · Rig Interface.** Project one Interface from existing explicitly exposed items and declared public ports. Keep track membership, persona and mood selection, and policy internals in their existing views. Include a mood or policy value only when the core already exposes it as a stable, typed, addressable item. Render an exposed finite choice with pills. Preserve the current RigFace behavior while moving eligible entries to the common projection.
+- **d · Long defaults.** Reuse the hidden-port affordance to cap the default card's visible rows. A single expansion reveals the full Interface in stable order. This is presentation state. It leaves the full Interface addressable, keeps the Inside border complete, and leaves authored face choices untouched.
+
+In Deck only, split body picking and anchor persistence from the device mapping. Verify a pore and its control after reload. The hardware mapping belongs to the venue/deck stage environment. Verify MIDI and DMX independently and prove that two venues using one rig keep separate assignments.
+
+**Cut from Lap 2:** story controls, any default behavior for bare model drops, inter-deck audio streaming, and reader/XR sound rollout. Story stays on the shared Spores view. Lap 1 review notes are separate from the cable slice. Keep the reviewed commits and both worktrees as they stand during this work.
+
+**Pass criteria:** native and WASM rig edits exercise the same Rust operations and reload successfully, XR rule edits save and undo/redo through the existing experience session, and face and body changes round-trip under the approved storage and presentation rules. Verify a group's exposed IDs and outside cables survive fold, enter and reload, a missing member stays diagnosable, and expanding a long default reveals all items without changing the authored Interface. Include real host evidence, `npm run check` and fresh full default-tier `npm run deck:ci` in independent review.
 
 ## Not in this
 - OSCT's audio engine: SCUTOONS' sound runs in the deck's engine; only the words and the Interface are shared.
@@ -100,5 +139,5 @@ Proposed, and drawn on F4: **a drop makes what it needs.** A character or an ite
 ## Open
 0. Audio between decks as a stream – not planned; today only events and levels cross. Say if it should be researched.
 1. What a bare 3D model dropped into a scene becomes.
-2. (who may change an Interface: answered 2026-11-26 – both apps weave.) Whether the Inspector face is stored per spore (as OSCT plans, a derivative of the module's default) or only per module.
+2. (answered 2026-11-26: a face per spore, the default is the Interface – model point 10.) What that leaves: **(a, b) answered 2026-11-26: "this canvas first – it's a low level"** – a group with a face is this canvas's; its Interface is stored on the group (the contract's `Group` is only a frame today – id, label, colour, spores, folded – and gains it) and its face shows when the group is folded. Later, not now: "keep as a module" (the group used again; in a rig that is an instrument, which must have a sound outlet today, so a group without sound could not be one yet). **(c, d) answered 2026-11-26** in "Create face from selection" (approved by the owner in Codex's session): a rig's Interface from explicitly exposed items and declared public ports, tracks · moods · personas · policy stay in their views; a long default card capped by the hidden-port affordance.
 3. Whether a story spore (a chapter, a choice) gets controls at all, or only ports.

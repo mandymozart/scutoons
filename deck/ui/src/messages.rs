@@ -190,7 +190,16 @@ impl Message {
 /// whether `scope` lies at or under `prefix` (whole segments: `chapter/2` is not under `chapter/20`); an empty prefix is everything
 pub fn in_scope(scope: &str, prefix: &str) -> bool {
     let prefix = prefix.trim_end_matches('/');
-    prefix.is_empty() || scope.strip_prefix(prefix).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    let under = |path: &str, parent: &str| path.strip_prefix(parent).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    if prefix.is_empty() || under(scope, prefix) {
+        return true;
+    }
+    // A chapter belongs to its toon. An event posted before its season was known
+    // keeps its chapter identity when the Item or Chapter filter gains a season.
+    let Some((toon, place)) = prefix.strip_prefix("toon/").and_then(|p| p.split_once("/season/")) else { return false };
+    let Some((_, chapter)) = place.split_once('/') else { return false };
+    let Some((event_toon, event_chapter)) = scope.strip_prefix("toon/").and_then(|p| p.split_once('/')) else { return false };
+    event_toon == toon && chapter.starts_with("chapter/") && under(event_chapter, chapter)
 }
 
 /// the deck editor's level pills
@@ -467,6 +476,7 @@ struct View {
 #[serde(rename_all = "lowercase")]
 pub enum Scope {
     Selection,
+    Section,
     Item,
     Chapter,
     Season,
@@ -476,11 +486,12 @@ pub enum Scope {
 }
 
 impl Scope {
-    pub const ALL: [Scope; 7] = [Scope::Selection, Scope::Item, Scope::Chapter, Scope::Season, Scope::Toon, Scope::Show, Scope::All];
+    pub const ALL: [Scope; 8] = [Scope::Selection, Scope::Section, Scope::Item, Scope::Chapter, Scope::Season, Scope::Toon, Scope::Show, Scope::All];
 
     pub fn word(self) -> &'static str {
         match self {
             Scope::Selection => "Selection",
+            Scope::Section => "Section",
             Scope::Item => "Item",
             Scope::Chapter => "Chapter",
             Scope::Season => "Season",
@@ -489,10 +500,35 @@ impl Scope {
             Scope::All => "All",
         }
     }
+
+    /// its level on the path (Universe → toon → season → chapter → section); none for a scope that is no level.
+    /// Universe is how the path names All: one empty prefix, not a second scope.
+    pub fn level(self) -> Option<&'static str> {
+        match self {
+            Scope::Section => Some("Section"),
+            Scope::Chapter => Some("Chapter"),
+            Scope::Season => Some("Season"),
+            Scope::Toon => Some("Toon"),
+            Scope::All => Some("Universe"),
+            Scope::Selection | Scope::Item | Scope::Show => None,
+        }
+    }
 }
 
 /// the scope of every live show's lines
 pub const SHOW_SCOPE: &str = "show";
+
+/// A section's word on a path: the story's unit is today's storyboard shot, whose one address is deck-space's
+/// `shot:<toon>:<chapter>:<id>` (`rig::address::SHOT`, pinned equal there). Its path lies under its chapter's.
+pub const SECTION: &str = "shot";
+
+/// a section's scope under its chapter's (`toon/a/season/1/chapter/3` + `sb-1` → `toon/a/season/1/chapter/3/shot/sb-1`);
+/// none when `chapter` is not chapter `number` of `toon`
+pub fn section_scope(chapter: &str, toon: &str, number: u32, id: &str) -> Option<String> {
+    let ends_there = ancestor(chapter, "chapter").as_deref() == Some(chapter) && chapter.ends_with(&format!("/chapter/{number}"));
+    let in_toon = ancestor(chapter, "toon").is_some_and(|t| t == format!("toon/{toon}") && chapter.starts_with("toon/"));
+    (ends_there && in_toon && !id.is_empty() && !id.contains('/')).then(|| format!("{chapter}/{SECTION}/{id}"))
+}
 
 /// `scope` cut after its `word/<id>` pair (`chapter` in `toon/a/season/1/chapter/3/groups/0` → `toon/a/season/1/chapter/3`)
 fn ancestor(scope: &str, word: &str) -> Option<String> {
@@ -501,14 +537,17 @@ fn ancestor(scope: &str, word: &str) -> Option<String> {
 }
 
 /// The scope pills for the open item and the selection: each with its prefix, or none where the item has no such place
-/// (a character has no chapter). Selection follows the selection; Chapter, Season and Toon are the item's ancestors.
+/// (a character has no chapter). Selection follows the selection; Section is the section the selection (else the item)
+/// lies in, never one guessed from a chapter; Chapter, Season and Toon are the item's ancestors.
 pub fn scopes(item: Option<&str>, selection: Option<&str>) -> Vec<(Scope, Option<String>)> {
     let item = item.filter(|s| !s.is_empty());
+    let selection = selection.filter(|x| !x.is_empty());
     Scope::ALL
         .into_iter()
         .map(|s| {
             let prefix = match s {
-                Scope::Selection => selection.filter(|x| !x.is_empty()).map(str::to_string),
+                Scope::Selection => selection.map(str::to_string),
+                Scope::Section => selection.and_then(|x| ancestor(x, SECTION)).or_else(|| item.and_then(|i| ancestor(i, SECTION))),
                 Scope::Item => item.map(str::to_string),
                 Scope::Chapter => item.and_then(|i| ancestor(i, "chapter")),
                 Scope::Season => item.and_then(|i| ancestor(i, "season")),
@@ -521,16 +560,32 @@ pub fn scopes(item: Option<&str>, selection: Option<&str>) -> Vec<(Scope, Option
         .collect()
 }
 
-/// `{ item, selection }` → `[{ scope, words, prefix }]` (prefix null: not offered)
+/// The path for the open item and the selection, from Universe down: each level the item or selection has, with its prefix
+/// (Universe → toon → season → chapter → section).
+pub fn path(item: Option<&str>, selection: Option<&str>) -> Vec<(Scope, String)> {
+    let mut levels: Vec<(Scope, String)> = scopes(item, selection).into_iter().filter(|(s, _)| s.level().is_some()).filter_map(|(s, p)| Some((s, p?))).collect();
+    levels.reverse();
+    levels
+}
+
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Place {
+    item: Option<String>,
+    selection: Option<String>,
+}
+
+/// `{ item, selection }` → `[{ scope, words, level, prefix }]` (prefix null: not offered; level null: not on the path)
 pub fn scopes_json(request: &str) -> Result<String, String> {
-    #[derive(Deserialize, Default)]
-    #[serde(default)]
-    struct R {
-        item: Option<String>,
-        selection: Option<String>,
-    }
-    let r: R = serde_json::from_str(request).map_err(|e| e.to_string())?;
-    let out: Vec<serde_json::Value> = scopes(r.item.as_deref(), r.selection.as_deref()).into_iter().map(|(s, prefix)| serde_json::json!({ "scope": s, "words": s.word(), "prefix": prefix })).collect();
+    let r: Place = serde_json::from_str(request).map_err(|e| e.to_string())?;
+    let out: Vec<serde_json::Value> = scopes(r.item.as_deref(), r.selection.as_deref()).into_iter().map(|(s, prefix)| serde_json::json!({ "scope": s, "words": s.word(), "level": s.level(), "prefix": prefix })).collect();
+    serde_json::to_string(&out).map_err(|e| e.to_string())
+}
+
+/// `{ item, selection }` → `[{ scope, level, prefix }]`, Universe first
+pub fn path_json(request: &str) -> Result<String, String> {
+    let r: Place = serde_json::from_str(request).map_err(|e| e.to_string())?;
+    let out: Vec<serde_json::Value> = path(r.item.as_deref(), r.selection.as_deref()).into_iter().map(|(s, prefix)| serde_json::json!({ "scope": s, "level": s.level(), "prefix": prefix })).collect();
     serde_json::to_string(&out).map_err(|e| e.to_string())
 }
 
@@ -620,6 +675,11 @@ mod tests {
 
     #[test]
     fn a_scope_is_a_prefix_of_whole_segments() {
+        assert!(in_scope("toon/a/chapter/2", "toon/a/season/1/chapter/2"));
+        assert!(!in_scope("toon/b/chapter/2", "toon/a/season/1/chapter/2"));
+        assert!(!in_scope("toon/a/chapter/20", "toon/a/season/1/chapter/2"));
+        assert!(!in_scope("toon/a/chapter/2", "toon/a/season/1"));
+        assert!(!in_scope("toon/a/season/2/chapter/2", "toon/a/season/1/chapter/2"));
         assert!(in_scope("toon/a/season/1/chapter/2/groups/1", "toon/a/season/1/chapter/2"));
         assert!(in_scope("toon/a/season/1/chapter/2", "toon/a/season/1/chapter/2/"));
         assert!(!in_scope("toon/a/season/1/chapter/20", "toon/a/season/1/chapter/2"));
@@ -697,6 +757,7 @@ mod tests {
             prefixes,
             [
                 ("Selection", Some("toon/a/season/1/chapter/3/groups/0/slices/2")),
+                ("Section", None),
                 ("Item", Some("toon/a/season/1/chapter/3")),
                 ("Chapter", Some("toon/a/season/1/chapter/3")),
                 ("Season", Some("toon/a/season/1")),
@@ -706,7 +767,52 @@ mod tests {
             ]
         );
         let character = scopes(Some("character/catpope"), None);
-        assert_eq!(character.iter().filter(|(_, p)| p.is_none()).map(|(s, _)| *s).collect::<Vec<_>>(), [Scope::Selection, Scope::Chapter, Scope::Season, Scope::Toon]);
+        assert_eq!(character.iter().filter(|(_, p)| p.is_none()).map(|(s, _)| *s).collect::<Vec<_>>(), [Scope::Selection, Scope::Section, Scope::Chapter, Scope::Season, Scope::Toon]);
+    }
+
+    fn path_of(item: Option<&str>, selection: Option<&str>) -> Vec<(&'static str, String)> {
+        path(item, selection).into_iter().map(|(s, p)| (s.level().unwrap(), p)).collect()
+    }
+
+    #[test]
+    fn the_path_runs_from_universe_to_the_picked_section() {
+        let ch = "toon/a/season/1/chapter/3";
+        let section = "toon/a/season/1/chapter/3/shot/sb-25-1";
+        let own = |l: &[(&'static str, &str)]| l.iter().map(|(w, p)| (*w, p.to_string())).collect::<Vec<_>>();
+        let chapter_path = own(&[("Universe", ""), ("Toon", "toon/a"), ("Season", "toon/a/season/1"), ("Chapter", ch)]);
+        assert_eq!(path_of(Some(ch), None), chapter_path, "a chapter: chapter → season → toon, no section");
+        assert_eq!(path_of(Some(ch), Some(ch)), chapter_path, "a chapter-only pick invents no section");
+        assert_eq!(path_of(Some(ch), Some("toon/a/season/1/chapter/3/groups/0/slices/2")), chapter_path, "a slice is no section");
+        let with_section = own(&[("Universe", ""), ("Toon", "toon/a"), ("Season", "toon/a/season/1"), ("Chapter", ch), ("Section", section)]);
+        assert_eq!(path_of(Some(ch), Some(section)), with_section, "a picked section adds its level");
+        assert_eq!(path_of(Some(ch), Some("toon/a/season/1/chapter/3/shot/sb-25-1/figures/0")), with_section, "inside a section: that section");
+        assert_eq!(path_of(Some(section), None), with_section, "a section open as the item: its own ancestry");
+        assert_eq!(path_of(Some("character/catpope"), None), own(&[("Universe", "")]), "no toon place: only Universe");
+        assert_eq!(path_of(None, None), own(&[("Universe", "")]));
+    }
+
+    #[test]
+    fn universe_is_the_one_empty_prefix() {
+        for (item, selection) in [(None, None), (Some("toon/a/season/1/chapter/3"), Some("toon/a/season/1/chapter/3/shot/sb-1")), (Some("character/x"), None)] {
+            let empty: Vec<Scope> = scopes(item, selection).into_iter().filter(|(_, p)| p.as_deref() == Some("")).map(|(s, _)| s).collect();
+            assert_eq!(empty, [Scope::All]);
+        }
+        assert_eq!(Scope::ALL.iter().filter_map(|s| s.level()).collect::<Vec<_>>(), ["Section", "Chapter", "Season", "Toon", "Universe"]);
+        assert_eq!(Scope::All.word(), "All", "the Log's pill keeps its word; Universe is its level");
+    }
+
+    #[test]
+    fn a_section_scope_lies_under_its_own_chapter() {
+        let ch = "toon/a/season/1/chapter/3";
+        assert_eq!(section_scope(ch, "a", 3, "sb-1").as_deref(), Some("toon/a/season/1/chapter/3/shot/sb-1"));
+        assert_eq!(section_scope("toon/a/chapter/3", "a", 3, "sb-1").as_deref(), Some("toon/a/chapter/3/shot/sb-1"), "a season not known yet");
+        for (chapter, toon, number) in [(ch, "b", 3), (ch, "a", 4), ("toon/a/season/1/chapter/30", "a", 3), ("toon/a/season/1", "a", 1), ("toon/a/season/1/chapter/3/groups/0", "a", 3), ("x/toon/a/chapter/3", "a", 3)] {
+            assert_eq!(section_scope(chapter, toon, number, "sb-1"), None, "{chapter} is not chapter {number} of {toon}");
+        }
+        assert_eq!(section_scope(ch, "a", 3, ""), None);
+        assert_eq!(section_scope(ch, "a", 3, "sb-1/x"), None);
+        let found = section_scope(ch, "a", 3, "sb-1").unwrap();
+        assert_eq!(scopes(Some(ch), Some(&found))[1], (Scope::Section, Some(found.clone())));
     }
 
     #[test]
@@ -729,7 +835,12 @@ mod tests {
         let k: serde_json::Value = serde_json::from_str(&kinds_json()).unwrap();
         assert_eq!((k["kinds"][0]["kind"].as_str(), k["kinds"][1]["label"].as_str(), k["kinds"].as_array().map(Vec::len)), (Some("logic"), Some("Saves"), Some(9)));
         let s: serde_json::Value = serde_json::from_str(&scopes_json(r#"{"item":"character/x"}"#).unwrap()).unwrap();
-        assert_eq!((s[1]["prefix"].as_str(), s[2]["prefix"].is_null()), (Some("character/x"), true));
+        assert_eq!((s[2]["prefix"].as_str(), s[3]["prefix"].is_null(), s[1]["scope"].as_str()), (Some("character/x"), true, Some("section")));
+        assert_eq!((s[2]["level"].is_null(), s[7]["level"].as_str(), s[7]["words"].as_str()), (true, Some("Universe"), Some("All")));
+        let p: serde_json::Value = serde_json::from_str(&path_json(r#"{"item":"toon/a/season/1/chapter/3","selection":"toon/a/season/1/chapter/3/shot/sb-1"}"#).unwrap()).unwrap();
+        let read: Vec<(&str, &str)> = p.as_array().unwrap().iter().map(|l| (l["level"].as_str().unwrap(), l["prefix"].as_str().unwrap())).collect();
+        assert_eq!(read, [("Universe", ""), ("Toon", "toon/a"), ("Season", "toon/a/season/1"), ("Chapter", "toon/a/season/1/chapter/3"), ("Section", "toon/a/season/1/chapter/3/shot/sb-1")]);
+        assert_eq!(p[0]["scope"], "all");
     }
 
     #[test]

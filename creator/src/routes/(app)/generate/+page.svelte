@@ -2,30 +2,26 @@
 	import { Chip } from '@scutoons/ui/editor';
 	import { usePageNav } from '$lib/nav.svelte.ts';
 	import { useTabs } from '$lib/shell/shell.svelte.ts';
-	import { addSpore, removeSpore, type OutputFormat, type Spore } from '$lib/editor/spores.ts';
-	import { hookNote } from '$lib/components/generate/spore-names.ts';
+	import { goto } from '$app/navigation';
+	import { formatName, hookNote, sporeName } from '$lib/components/generate/spore-names.ts';
 	import { m } from '$lib/paraglide/messages.js';
-	import SporeCanvas from '$lib/components/generate/spore-canvas.svelte';
-	import SporePalette from '$lib/components/generate/spore-palette.svelte';
+	import { generateWeave, GENERATE_LEVEL } from '$lib/spores/generate.ts';
+	import { sporeScope } from '$lib/spores/scope.svelte.ts';
+	import { ROOT_LEVEL } from '$lib/spores/story.ts';
 
-	/**
-	 * Generate: a new spore generator on the spore canvas (AI-HOOKS.md §0) – the workspace's main view is the canvas, the
-	 * Spores tab weaves spores in, Runs will list a generator's runs. A shell for now: no generator documents, no drivers,
-	 * no generation backend; what is woven lives until the page is left.
-	 */
 	usePageNav({ fill: true });
-	let spores = $state<Spore[]>([]);
-	let output = $state<OutputFormat>('picture');
-	useTabs(() => ({ canvas: canvasTab, spores: sporesTab, runs: runsTab }));
+	useTabs(() => ({ runs: runsTab }));
+	$effect(() => {
+		sporeScope.set({
+			address: GENERATE_LEVEL,
+			weave: () => generateWeave({ title: m['shell.ws_generate'](), name: sporeName, format: formatName }),
+			level(address) {
+				if (address === ROOT_LEVEL.address) void goto('/spores');
+			}
+		});
+		return () => sporeScope.drop(GENERATE_LEVEL);
+	});
 </script>
-
-{#snippet canvasTab()}
-	<SporeCanvas {spores} bind:output onremove={(id) => (spores = removeSpore(spores, id))} />
-{/snippet}
-
-{#snippet sporesTab()}
-	<SporePalette onadd={(kind) => (spores = addSpore(spores, kind))} />
-{/snippet}
 
 {#snippet runsTab()}
 	<div class="runs" data-testid="generate-runs">

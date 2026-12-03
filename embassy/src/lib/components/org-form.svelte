@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount } from 'svelte';
+	import { Field, Select, Toggle } from '@scutoons/ui/editor';
 	import { ORG_TYPES, TIERS, isStockist, type Org, type OrgInput } from '@scutoons/api';
 	import type { Product } from '@scutoons/content';
 	import { label, splitList } from '$lib/labels.ts';
@@ -74,88 +75,35 @@
 </script>
 
 <form class="sc-fields" data-cols="fit" onsubmit={submit}>
-	<label class="field wide">
-		<span>{m['org.name']()}</span>
-		<input bind:value={name} required maxlength="255" />
-	</label>
-	<label class="field">
-		<span>{m['org.type']()}</span>
-		<select bind:value={type}>
-			{#each ORG_TYPES as t (t)}<option value={t}>{label('type', t)}</option>{/each}
-		</select>
-	</label>
-	<label class="field">
-		<span>{m['org.tier']()}</span>
-		<select bind:value={tier}>
-			<option value="">{m['org.tier_none']()}</option>
-			{#each TIERS as t (t)}<option value={t}>{t}</option>{/each}
-		</select>
-	</label>
-	<label class="field">
-		<span>{m['org.city']()}</span>
-		<input bind:value={city} />
-	</label>
-	<label class="field">
-		<span>{m['org.country']()}</span>
-		<input bind:value={country} maxlength="2" pattern="[A-Za-z]{'{'}2{'}'}" />
-	</label>
-	<label class="field">
-		<span>{m['org.phone']()}</span>
-		<input type="tel" bind:value={phone} />
-	</label>
-	<label class="field">
-		<span>{m['org.email']()}</span>
-		<input type="email" bind:value={email} />
-	</label>
-	<label class="field wide">
-		<span>{m['org.website']()}</span>
-		<input bind:value={website} inputmode="url" />
-	</label>
+	<div class="wide"><Field label={m['org.name']()} bind:value={name} required maxlength={255} /></div>
+	<label class="field"><span>{m['org.type']()}</span><Select label={m['org.type']()} bind:value={type} options={ORG_TYPES.map((t) => ({ value: t, label: label('type', t) }))} /></label>
+	<label class="field"><span>{m['org.tier']()}</span><Select label={m['org.tier']()} bind:value={tier} options={[{ value: '', label: m['org.tier_none']() }, ...TIERS.map((t) => ({ value: t, label: t }))]} /></label>
+	<Field label={m['org.city']()} bind:value={city} />
+	<Field label={m['org.country']()} bind:value={country} maxlength={2} pattern="[A-Za-z]{2}" />
+	<Field label={m['org.phone']()} type="tel" bind:value={phone} />
+	<Field label={m['org.email']()} type="email" bind:value={email} />
+	<div class="wide"><Field label={m['org.website']()} bind:value={website} inputmode="url" /></div>
 	<label class="field wide">
 		<span>{m['org.links']()}</span>
 		<textarea rows="2" bind:value={links}></textarea>
 	</label>
-	<label class="field">
-		<span>{m['org.tags']()}</span>
-		<input bind:value={tags} />
-	</label>
-	<label class="field">
-		<span>{m['org.territories']()}</span>
-		<input bind:value={territories} placeholder="DE, AT, CH" />
-	</label>
-	<label class="field">
-		<span>{m['org.source']()}</span>
-		<input bind:value={source} />
-	</label>
+	<Field label={m['org.tags']()} bind:value={tags} />
+	<Field label={m['org.territories']()} bind:value={territories} placeholder="DE, AT, CH" />
+	<Field label={m['org.source']()} bind:value={source} />
 	<label class="field wide">
 		<span>{m['org.notes']()}</span>
 		<textarea rows="3" bind:value={notes}></textarea>
 	</label>
-	<label class="check wide">
-		<input type="checkbox" bind:checked={doNotContact} />
-		{m['org.do_not_contact']()}
-	</label>
+	<div class="wide"><Toggle label={m['org.do_not_contact']()} shown on={doNotContact} onchange={(on) => (doNotContact = on)} /></div>
 	{#if stockist}
 		<fieldset class="wide store" data-testid="store-fields">
 			<legend>{m['store.title']()}</legend>
 			<p class="caption muted">{m['store.intro']()}</p>
-			<label class="check" title={m['store.listed_hint']()}>
-				<input type="checkbox" bind:checked={listed} data-testid="store-listed" />
-				{m['store.listed']()}
-			</label>
-			<label class="check" title={m['store.independent_hint']()}>
-				<input type="checkbox" bind:checked={independent} data-testid="store-independent" />
-				{m['store.independent']()}
-			</label>
+			<Toggle label={m['store.listed']()} shown title={m['store.listed_hint']()} on={listed} onchange={(on) => (listed = on)} data-testid="store-listed" />
+			<Toggle label={m['store.independent']()} shown title={m['store.independent_hint']()} on={independent} onchange={(on) => (independent = on)} data-testid="store-independent" />
 			<div class="sc-fields" data-cols="fit">
-				<label class="field">
-					<span>{m['store.address']()}</span>
-					<input bind:value={address} maxlength="255" placeholder={m['store.address_placeholder']()} />
-				</label>
-				<label class="field">
-					<span>{m['store.opening']()}</span>
-					<input bind:value={opening} maxlength="255" placeholder={m['store.opening_placeholder']()} />
-				</label>
+				<Field label={m['store.address']()} bind:value={address} maxlength={255} placeholder={m['store.address_placeholder']()} />
+				<Field label={m['store.opening']()} bind:value={opening} maxlength={255} placeholder={m['store.opening_placeholder']()} />
 			</div>
 			<div class="carries" role="group" aria-label={m['store.carries']()}>
 				<span class="caption muted">{m['store.carries']()}</span>
@@ -165,17 +113,9 @@
 				<ul>
 					{#each products as product (product.id)}
 						{@const icon = productIcon(product)}
-						<li>
-							<label class="check product" title={product.id}>
-								<input
-									type="checkbox"
-									checked={carries.includes(product.id)}
-									onchange={(e) => toggleCarry(product.id, e.currentTarget.checked)}
-									data-product={product.id}
-								/>
-								{#if icon}<img src={icon} alt="" width="40" height="40" loading="lazy" />{/if}
-								<span>{product.name}</span>
-							</label>
+						<li class="product" title={product.id} data-product={product.id}>
+							{#if icon}<img src={icon} alt="" width="40" height="40" loading="lazy" />{/if}
+							<Toggle label={product.name} shown on={carries.includes(product.id)} onchange={(on) => toggleCarry(product.id, on)} />
 						</li>
 					{/each}
 					{#each unknownCarries as id (id)}
@@ -206,9 +146,11 @@
 		padding: 0;
 		list-style: none;
 	}
-	/* a long product name wraps; the checkbox keeps its size */
-	.product input {
-		flex: none;
+	.product {
+		display: flex;
+		align-items: center;
+		gap: var(--space-05);
+		min-width: 0;
 	}
 	.product img {
 		width: 2.5rem;

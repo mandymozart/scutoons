@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { Button } from '@scutoons/ui';
+	import { Button } from '@scutoons/ui/editor';
 	import type { ImportReport, OrgInput } from '@scutoons/api';
 	import { ApiError, embassy } from '$lib/api.ts';
 	import { getEmbassySession } from '$lib/session.svelte.ts';
@@ -14,6 +14,7 @@
 	let report = $state<ImportReport | null>(null);
 	let error = $state<string | null>(null);
 	let working = $state(false);
+	let fileInput = $state<HTMLInputElement>();
 
 	async function pick(event: Event) {
 		const file = (event.currentTarget as HTMLInputElement).files?.[0];
@@ -54,15 +55,15 @@
 	<p class="card">{m['import.ambassador_only']()}</p>
 {:else}
 	<p class="intro">{m['import.intro']()}</p>
-	<label class="field file">
-		<span>{m['import.file']()}</span>
-		<input type="file" accept="application/json,.json" onchange={pick} />
-	</label>
+	<div class="file">
+		<input bind:this={fileInput} type="file" accept="application/json,.json" onchange={pick} hidden />
+		<Button variant="framed" onclick={() => fileInput?.click()}>{m['import.file']()}</Button>
+	</div>
 	{#if fileError}<p class="error-box">{fileError}</p>{/if}
 	{#if organisations}
 		<p>{m['import.loaded']({ count: organisations.length })}</p>
 		<div class="row">
-			<Button variant="secondary" disabled={working} onclick={() => run(true)}>{m['import.dry_run']()}</Button>
+			<Button variant="framed" disabled={working} onclick={() => run(true)}>{m['import.dry_run']()}</Button>
 			<Button disabled={working || !report?.dry_run} onclick={() => run(false)}>{m['import.run']()}</Button>
 		</div>
 	{/if}

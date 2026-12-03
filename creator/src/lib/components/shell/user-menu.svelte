@@ -16,11 +16,11 @@
 </script>
 
 <Menu label={m['shell.account_menu']({ who })} about={m['shell.user_menu']()} icon="user" width="19rem" bind:open={shell.userMenu} testid="bar-account" menuTestid="user-menu">
-	{#snippet children(close)}
+	{#snippet children(close, focusTrigger)}
 		{#if roles.length}<MenuHead label={roles.join(' · ')} />{/if}
 		<MenuItem icon="user" label={who} data-testid="user-menu-who" />
 		<hr />
-		<MenuItem icon="settings" label={m['shell.settings']()} onclick={() => (close(), shell.open('settings'))} data-testid="user-menu-settings" />
+		<MenuItem icon="settings" label={m['shell.settings']()} onclick={() => (close(), shell.open('settings'), focusTrigger())} data-testid="user-menu-settings" />
 		<MenuItem icon="users" label={m['shell.switch_user']()} title={m['shell.switch_user_about']()} onclick={() => (close(), signOut())} data-testid="switch-user" />
 		<MenuItem icon="log-out" label={m['creator.sign_out']()} onclick={() => (close(), signOut())} data-testid="sign-out" />
 	{/snippet}

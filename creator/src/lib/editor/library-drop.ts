@@ -1,7 +1,7 @@
 // The Library as the creator's media host: a slot's pick opens the Library on what fits, a tile dragged over a slot or
 // a tree row (a slice row, a mood cell) asks the core whether the file fits; a drop that doesn't fit says why.
-import type { AssetFamily, DropAnswer, LibraryFitAnswer, MediaHost, PickedFile, SlotFit } from '@scutoons/media';
-import type { RegistryCharacter } from '@scutoons/content';
+import type { AssetFamily, DropAnswer, LibraryFitAnswer, MediaHost, PickedFile, SlotFit, SlotPick } from '@scutoons/media';
+import { MEDIA_QUALITIES, VIDEO_QUALITY_LABELS, type RegistryCharacter } from '@scutoons/content';
 import { library } from '$lib/editor/library.svelte.ts';
 import { imageRatio, libraryPiece, type PickedPiece } from '$lib/editor/collage-pick.ts';
 import { asset } from '$lib/utils/cdn.ts';
@@ -22,7 +22,11 @@ export function misfitWords(answer: LibraryFitAnswer): string {
 }
 
 /** a family's files as a slot reads them (its levels, its still) */
-const filesOf = (family: AssetFamily | null): PickedFile[] => family?.versions.map((v) => ({ path: v.path, kind: v.kind, quality: v.quality })) ?? [];
+const filesOf = (family: AssetFamily | null): PickedFile[] => family?.versions.map(({ path, kind, quality, label }) => {
+	// The shelf reads the rendition name even when the registry has no quality tag.
+	const namedLevel = kind === 'video' ? MEDIA_QUALITIES.find((level) => VIDEO_QUALITY_LABELS[level] === label) : undefined;
+	return { path, kind, quality: quality ?? namedLevel ?? null };
+}) ?? [];
 
 /** while a tile is over a target that takes `fit`: whether it fits, and why not (null: no tile is dragged) */
 export function overAsset(e: DragEvent, fit: SlotFit): DropAnswer | null {
@@ -49,21 +53,51 @@ export function dropAsset(e: DragEvent, fit: SlotFit, apply: (path: string, file
 	return answer.ok;
 }
 
+async function dropFile(file: File, request: SlotPick, live: () => boolean) {
+	try {
+		if (!library.core) await library.load();
+		if (!live()) return;
+		const asked = library.core?.uploadPath(file.name, null, request.place) ?? null;
+		const path = await library.uploadAndRefresh(file, asked);
+		if (!live()) return;
+		const answer = library.takes(path, request);
+		if (answer.ok) request.onpick(path, filesOf(library.familyOf(path)));
+		else toast(misfitWords(answer), { type: 'warning', kind: 'library' });
+	} catch (error) {
+		if (live()) toast(m['library.upload_failed']({ reason: error instanceof Error ? error.message : String(error) }), { type: 'error', kind: 'library' });
+	}
+}
+
 /** what answers every media slot in the creator (setupMedia's `host`) */
 export const libraryHost: MediaHost = {
-	// TODO(#701): an upload while picking goes to the slot's folder (`request.place`), not the open item's
 	pick(request) {
 		void library.load();
-		library.startPick({
+		return library.startPick({
 			label: request.label,
 			kinds: request.kinds,
 			square: request.square,
 			value: request.value || undefined,
+			folder: request.place || undefined,
 			onpick: (path) => request.onpick(path, filesOf(library.familyOf(path)))
 		});
 	},
-	over: overAsset,
-	drop: dropAsset
+	over(event, fit) {
+		return overAsset(event, fit) ?? (event.dataTransfer?.types.includes('Files') ? { ok: true } : null);
+	},
+	drop(event, request) {
+		if (isAssetDrag(event)) {
+			dropAsset(event, request, request.onpick);
+			return;
+		}
+		const file = event.dataTransfer?.files[0];
+		if (!file) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const focus = library.focusRevision;
+		let active = true;
+		void dropFile(file, request, () => active && library.focusRevision === focus);
+		return () => { active = false; };
+	}
 };
 
 /** a collage piece from the Library: any picture; one without sizes gets its ratio by decoding it */

@@ -2,11 +2,23 @@
 export interface SporesWidget {
 	backend(): string;
 	set_theme(night: boolean): void;
+	set_language(language: string): void;
 	resize(w: number, h: number, scale: number): void;
 	set_weave(json: string): void;
+	set_story_pictures(keys: string[], rgba: Uint8Array): void;
 	pointer_move(x: number, y: number): void;
 	pointer_down(x: number, y: number, button: number, shift: boolean): void;
-	pointer_up(): void;
+	pointer_up(x: number, y: number): void;
+	pointer_cancel(): void;
+	pointer_double(x: number, y: number): boolean;
+	context(x: number, y: number): boolean;
+	run_action(spore: string, action: string): boolean;
+	unfold(spore: string, json: string): void;
+	connections(spore: string): string;
+	follow(address: string): void;
+	pick(spore: string): void;
+	set_can_unfold(can: boolean): void;
+	revision(): number;
 	wheel(x: number, y: number, dx: number, dy: number, fingers: boolean, pinch: boolean): boolean;
 	key(key: string, down: boolean, shift: boolean, ctrl: boolean): boolean;
 	selection(): string;

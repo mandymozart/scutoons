@@ -1029,6 +1029,21 @@ pub extern "C" fn hl_bones(len: usize) -> i32 {
     })
 }
 
+/// Run the Spores paint and hit conformance on the supplied contract weave.
+pub mod spores;
+
+#[no_mangle]
+pub extern "C" fn hl_spores(len: usize) -> i32 {
+    IO.with(|io| {
+        let mut io = io.borrow_mut();
+        let answer = spores::answer(&io.0[..len.min(io.0.len())]);
+        let ok = answer.is_ok();
+        io.1 = answer.unwrap_or_else(|e| e).into_bytes();
+        let n = io.1.len() as i32;
+        if ok { n } else { -n }
+    })
+}
+
 /// wasm: the outbox's address (its length is what `hl_run` or `hl_bones` returned)
 #[no_mangle]
 pub extern "C" fn hl_outbox() -> *const u8 {
