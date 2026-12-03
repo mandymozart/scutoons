@@ -5,9 +5,6 @@ import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { applyRigSporeEdit } from '../src/lib/spores/rig-edits.ts';
 import { faceEdit } from '../src/lib/spores/dispatch.ts';
-import { saveXrSporeEdit } from '../src/lib/spores/xr-edits.ts';
-import '../../shared/xr-engine/test/register.mjs';
-import { doc as experience } from '../../shared/xr-engine/test/network-fixture.ts';
 
 let server;
 before(async () => {
@@ -19,36 +16,6 @@ before(async () => {
 	});
 });
 after(async () => { await server?.close(); });
-
-test('Creator checkpoints a cut and a face independently; both survive redo and reload', async () => {
-	const { ContentDoc } = await server.ssrLoadModule('/src/lib/editor/doc.svelte.ts');
-	const { editXrWire, editXrInspectorFace, projectXr, xrInspectorSpore } = await import('../../shared/xr-engine/src/network.ts');
-	const doc = new ContentDoc('experience:demo', ['_'], '_');
-	doc.data._ = structuredClone(experience);
-	const context = 'experience:demo/scene:poster';
-	const weave = projectXr(doc.data._, context);
-	const edge = weave.threads.find((thread) => thread.home?.path.endsWith('/do/1') && !weave.stubs.some((s) => s.thread === thread.id));
-	assert.ok(edge);
-	const cut = editXrWire(doc.data._, context, { kind: 'cut', thread: edge.id });
-	assert.ok(cut.ok);
-	saveXrSporeEdit(doc, cut);
-	const hasCable = () => projectXr(doc.data._, context).threads.some((t) => t.id === edge.id);
-	const faceAt = () => xrInspectorSpore(doc.data._, 'poster', 'cat', [0]);
-	const face = { inspector: [{ item: faceAt().interface.items[0].id, port: false }], body: [] };
-	const edit = editXrInspectorFace(doc.data._, 'poster', 'cat', [0], face);
-	assert.ok(edit.ok);
-	saveXrSporeEdit(doc, edit);
-	doc.undo();
-	assert.equal(faceAt().faces, undefined);
-	assert.equal(hasCable(), false);
-	doc.undo();
-	assert.equal(hasCable(), true);
-	doc.redo();
-	doc.redo();
-	doc.data._ = JSON.parse(JSON.stringify(doc.data._));
-	assert.equal(hasCable(), false);
-	assert.deepEqual(faceAt().faces, face);
-});
 
 test('Creator saves a rig face and an instrument cable through their own versioned paths; stale and unwritable drafts survive', async () => {
 	const edge = { id: 'one', from: { spore: 'source', port: 'out' }, to: { spore: 'sink', port: 'in' } };

@@ -346,7 +346,7 @@
 						<MenuItem label={m['creator.slice_insert_before']()} onclick={() => { finish(); pickFiles(index, 'before'); }} data-testid="slice-insert-before-{index}" />
 						<MenuItem label={m['creator.slice_insert_after']()} onclick={() => { finish(); pickFiles(index, 'after'); }} data-testid="slice-insert-after-{index}" />
 						<MenuItem label={m['creator.add_slice']()} disabled={!request.add} onclick={() => { finish(); request.add?.(); }} data-testid="slice-add-{index}" />
-						<MenuItem label={m['creator.experiences_part_duplicate']()} kbd={treeActionHints.duplicate} disabled={!request.duplicate}
+						<MenuItem label={m['creator.duplicate_label']()} kbd={treeActionHints.duplicate} disabled={!request.duplicate}
 							onclick={() => { finish(); request.duplicate?.(); }} data-testid="slice-duplicate-{index}" />
 						<MenuItem label={m['creator.slice_remove']()} kbd={treeActionHints.remove} disabled={!request.remove}
 							onclick={() => { finish(); request.remove?.(); }} data-testid="slice-remove-{index}" />

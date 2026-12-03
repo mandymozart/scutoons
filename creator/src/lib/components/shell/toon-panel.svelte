@@ -87,7 +87,7 @@
 			</Menu>
 		{/snippet}
 		<IconButton icon="copy" label={m['creator.clip_copy']()} disabled />
-		<IconButton icon="layers" label={m['creator.experiences_part_group']()} disabled />
+		<IconButton icon="layers" label={m['creator.group_label']()} disabled />
 		<IconButton icon="trash-2" label={m['creator.delete_label']()} disabled />
 	</TreeFooter>
 {/key}

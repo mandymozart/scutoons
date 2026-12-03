@@ -132,7 +132,7 @@ final class CatalogValidator
 
     /**
      * An XR experience (@scutoons/content xr.ts XrExperience): its fields and their types only. Whether the configuration
-     * plays is the contract's guard in @scutoons/xr-engine (the reader, the importer), never checked here.
+     * plays is checked by the reader's @scutoons/xr-engine contract.
      * @param array<string, mixed> $experience
      * @return list<string>
      */

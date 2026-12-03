@@ -6,11 +6,10 @@ import type { WorkspaceKind } from './address.ts';
 
 export * from './presets.ts';
 
-/** the Filmstrip's name where it shows one kind of part (lap 2 C3: one panel for shots, slices and XR scenes) */
+/** the Filmstrip's name where it shows one kind of part (lap 2 C3: one panel for shots and slices) */
 const FILMSTRIP_NAMES: Partial<Record<string, () => string>> = {
 	storyboard: () => m['shell.filmstrip_shots'](),
-	chapter: () => m['shell.filmstrip_slices'](),
-	experience: () => m['shell.filmstrip_scenes']()
+	chapter: () => m['shell.filmstrip_slices']()
 };
 
 /** the tabs, named for the workspace `kind` where a tab's name depends on it (the Filmstrip) */
@@ -51,8 +50,6 @@ export function tabSpecs(kind?: WorkspaceKind | 'home' | string): TabSpec[] {
 		{ id: 'generate', name: m['storyboard.panel_generate'](), icon: 'zap', about: m['storyboard.panel_generate']() },
 		{ id: 'handheld', name: m['storyboard.panel_handheld'](), icon: 'smartphone', about: m['storyboard.panel_handheld']() },
 		{ id: 'output', name: m['storyboard.panel_output'](), icon: 'download', about: m['storyboard.panel_output']() },
-		{ id: 'experience', name: m['shell.panel_experience'](), icon: 'aperture', about: m['shell.panel_experience_about']() },
-		{ id: 'scenes', name: m['shell.panel_scenes'](), icon: 'film', about: m['shell.panel_scenes_about']() },
 		{ id: 'rust', name: m['shell.panel_rust'](), icon: 'code', about: m['shell.panel_rust_about']() },
 		{ id: 'parameters', name: m['shell.panel_parameters'](), icon: 'sliders', about: m['shell.panel_parameters_about']() },
 		{ id: 'nodes', name: m['shell.panel_nodes'](), icon: 'share-2', about: m['shell.panel_nodes_about']() },

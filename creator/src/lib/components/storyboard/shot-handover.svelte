@@ -1,20 +1,18 @@
 <script lang="ts">
 	// A shot hands over by a link (storyboard-handover.ts): its slice in the chapter (cut there on first use), the deck (its
-	// scene, else the shot itself – the deck makes the scene, #873) and its XR experience. Where an address opens in the
+	// scene, else the shot itself – the deck makes the scene, #873). Where an address opens in the
 	// deck is the core's (deck-catalog `library::open`): a made scene's own answer, else where a scene opens.
 	import { Button } from '@scutoons/ui/editor';
 	import { m } from '$lib/paraglide/messages.js';
 	import { library } from '$lib/editor/library.svelte.ts';
 	import { onDeckLink } from '$lib/shell/deck.ts';
-	import { deckTarget, shotDeckLink, sliceHref, xrHref } from '$lib/editor/storyboard-handover.ts';
-	import { AREAS, hrefOf } from '$lib/shell/address.ts';
+	import { deckTarget, shotDeckLink, sliceHref } from '$lib/editor/storyboard-handover.ts';
 	import type { StoryboardPage } from '$lib/editor/storyboard-page.svelte.ts';
 
 	let { sb }: { sb: StoryboardPage } = $props();
 
 	const entry = $derived(sb.sel);
 	const target = $derived(entry ? deckTarget(entry.shot.made, sb.toon, sb.chapter, entry.id) : null);
-	const xr = $derived(entry ? xrHref(entry.shot.made) : null);
 
 	let deckHref = $state<string | null>(null);
 	let why = $state<string | null>(null);
@@ -48,7 +46,6 @@
 			onclick={onDeckLink}
 			data-testid="handover-deck">{m['storyboard.handover_deck']()}</Button
 		>
-		<Button variant="quiet" icon="aperture" href={xr ?? hrefOf(AREAS.experiences) ?? undefined} title={xr ? m['storyboard.handover_xr_hint']() : m['storyboard.handover_xr_none_hint']()} data-testid="handover-xr">{m['storyboard.handover_xr']()}</Button>
 	</div>
 {/if}
 

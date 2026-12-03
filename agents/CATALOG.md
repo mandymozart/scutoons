@@ -282,5 +282,5 @@ fine" stores `accepted_warnings` in the entry's `data` (a list-wide warning in m
   `experience:<id>`, ids `[a-z][a-z0-9-]{1,63}`) = @scutoons/content `xr.ts` `XrExperience` { id, type, title, toons, source?, assets,
   configuration, plugins }: OSCT's game configuration unchanged, the CDN folder of its files, its compiled plugins as code. Checked
   shallowly (the configuration's contract is the engine's guard, in the reader). The reader reads the published one with
-  `GET /api/library/experiences/<id>` and plays it at `/xr/<id>`; the MCP's `import_xr_experience` saves drafts from a published OSCT
-  version. No creator page yet (research/XR.md §10.8).
+  `GET /api/library/experiences/<id>` and plays it at `/xr/<id>`. Authorized creators can preview the latest draft through
+  the same reader with `?draft=1`. The legacy format serves the poster (#674) until #1117 replaces the reader.
