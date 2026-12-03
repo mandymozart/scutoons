@@ -62,6 +62,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Media, (w, h): (f32, f32), top
             if !line.dragging() {
                 line.set_view(view);
             }
+            line.set_clock_tempo(reading.tempo);
             line.sync_trim(span, o.at());
         }
     } else {

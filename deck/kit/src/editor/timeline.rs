@@ -160,6 +160,11 @@ impl Timeline {
         self.ruler.set_bpm(bpm);
     }
 
+    /// Use the host clock's BPM and beats per bar, or show seconds alone.
+    pub fn set_clock_tempo(&mut self, tempo: Option<(f64, u32)>) {
+        self.ruler.set_clock_tempo(tempo);
+    }
+
     pub fn tap_tempo(&mut self, now_ns: u64) {
         self.ruler.tap_tempo(now_ns);
     }

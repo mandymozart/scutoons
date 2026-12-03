@@ -48,6 +48,15 @@ impl Ruler {
         }
     }
 
+    pub(super) fn set_clock_tempo(&mut self, tempo: Option<(f64, u32)>) {
+        self.mode = if let Some((bpm, per_bar)) = tempo {
+            self.map = TempoMap::new(bpm, per_bar, 1.0);
+            RulerMode::Both
+        } else {
+            RulerMode::Time
+        };
+    }
+
     pub(super) fn tap_tempo(&mut self, now_ns: u64) {
         if let Some(bpm) = self.taps.tap(now_ns) {
             self.map = self.map.with_bpm(0.0, bpm);
@@ -227,6 +236,44 @@ mod tests {
     use super::*;
     use crate::base::tokens::{Theme, BASE};
     use crate::editor::timeline::Timeline;
+
+    #[test]
+    fn the_retained_ruler_tracks_clock_tempo_meter_and_availability() {
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut line = Timeline::new(10.0, Vec::new(), Vec::new());
+        let area = Rect {
+            w: 1240.0,
+            h: 140.0,
+            ..Rect::default()
+        };
+        let bars = |line: &Timeline| {
+            let grid = line.ruler.grids(&t, line.layout(&t, area))[1]?;
+            let map = grid.map.unwrap();
+            Some(
+                grid.marks(0.0, 6.01)
+                    .filter(|&(_, beat)| position(beat, map.per_bar).beat_in_bar == 0)
+                    .map(|(time, _)| time)
+                    .collect::<Vec<_>>(),
+            )
+        };
+
+        line.set_clock_tempo(Some((60.0, 3)));
+        assert_eq!(bars(&line).unwrap(), [0.0, 3.0, 6.0]);
+        line.set_clock_tempo(Some((120.0, 3)));
+        assert_eq!(bars(&line).unwrap(), [0.0, 1.5, 3.0, 4.5, 6.0]);
+        line.set_clock_tempo(Some((120.0, 5)));
+        assert_eq!(bars(&line).unwrap(), [0.0, 2.5, 5.0]);
+
+        line.set_clock_tempo(None);
+        assert_eq!(line.ruler_mode(), RulerMode::Time);
+        assert_eq!(line.height(&t), t.size.row);
+        assert!(bars(&line).is_none());
+
+        line.set_clock_tempo(Some((60.0, 5)));
+        assert_eq!(line.ruler_mode(), RulerMode::Both);
+        assert_eq!(line.height(&t), 2.0 * t.size.row);
+        assert_eq!(bars(&line).unwrap(), [0.0, 5.0]);
+    }
 
     #[test]
     fn the_visible_bar_grid_uses_the_entered_or_tapped_tempo() {
