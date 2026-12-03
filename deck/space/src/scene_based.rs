@@ -12,7 +12,7 @@ use crate::follow::{id_of, BaseChange, Reading};
 use crate::scene_camera::SceneCamera;
 use crate::scene_document::{id_problem, SceneDocument};
 use crate::scene_keys::{self, KeyState};
-use crate::story::{Follow, FollowKind};
+use crate::story::{Follow, FollowKind, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -26,7 +26,7 @@ pub struct BasedOn {
     pub on: String,
     /// the base's version this scene last took or reviewed
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seen: Option<u32>,
+    pub seen: Option<Version>,
     /// every kind on ask when not given
     #[serde(default, skip_serializing_if = "Follow::is_ask")]
     pub follow: Follow,
@@ -85,7 +85,7 @@ const HEADER: [&str; 4] = ["format", "id", "version", "toons"];
 /// the scene rows a resolve reads: a base as it is now, and as it was at a version
 struct Rows<'a> {
     now: &'a dyn Fn(&str) -> Option<SceneDocument>,
-    then: &'a dyn Fn(&str, u32) -> Option<SceneDocument>,
+    then: &'a dyn Fn(&str, Version) -> Option<SceneDocument>,
 }
 
 /// `scene` with its base and its base's bases read through, `base_of` giving a scene row by its id. A scene based on none
@@ -100,7 +100,7 @@ pub fn resolve(scene: &SceneDocument, base_of: &dyn Fn(&str) -> Option<SceneDocu
 pub fn resolve_with(
     scene: &SceneDocument,
     now_of: &dyn Fn(&str) -> Option<SceneDocument>,
-    then_of: &dyn Fn(&str, u32) -> Option<SceneDocument>,
+    then_of: &dyn Fn(&str, Version) -> Option<SceneDocument>,
 ) -> Result<Resolved, Vec<String>> {
     resolve_in(scene, &Rows { now: now_of, then: then_of }, &mut Vec::new())
 }

@@ -145,11 +145,15 @@ pub struct Based {
     /// a representation's id in this chapter, or its address `chapter:<n>.<id>`
     pub on: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seen: Option<u64>,
+    pub seen: Option<Version>,
     /// every kind on ask when not given
     #[serde(default, skip_serializing_if = "Follow::is_ask")]
     pub follow: Follow,
 }
+
+/// A stored version the server stamps (a scene row's, a chapter's): what a base's `seen` names, in a scene row and in the
+/// chapter's list alike.
+pub type Version = u32;
 
 /// What follows the base, per kind.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -422,7 +426,7 @@ impl StoryChapter {
     /// the base as it is now; ask, never: the base as it was at `seen`, which `then` gives as a version of its chapter –
     /// without one, the base now), then the base's base the same way, the shot, the story scene, the chapter. A base in
     /// another chapter is not read here. None: no such story scene, shot or representation.
-    pub fn timing(&self, scene: &str, shot: Option<&str>, rep: Option<&str>, then: &dyn Fn(&str, u64) -> Option<Representation>) -> Option<Timed> {
+    pub fn timing(&self, scene: &str, shot: Option<&str>, rep: Option<&str>, then: &dyn Fn(&str, Version) -> Option<Representation>) -> Option<Timed> {
         use crate::follow::{BaseChange, Fate};
         let s = self.scenes.iter().find(|s| s.id == scene)?;
         let shot = match shot {
@@ -641,7 +645,7 @@ mod tests {
     fn timing_is_carried_down_and_the_level_nearer_the_storyfront_wins() {
         let story = timed_story();
         assert_eq!(story.problems(), Vec::<String>::new());
-        let none = |_: &str, _: u64| None;
+        let none = |_: &str, _: Version| None;
         let at = |shot: Option<&str>, rep: Option<&str>| {
             let t = story.timing("story-25", shot, rep, &none).unwrap();
             (t.tempo, t.length)
@@ -661,7 +665,7 @@ mod tests {
         use crate::follow::Fate;
         let story = timed_story();
         let earlier: Representation = serde_json::from_value(json!({ "kind": "scene", "id": "blocking", "ref": "scene:b", "timing": { "tempo": 90 } })).unwrap();
-        let then = |id: &str, v: u64| (id == "blocking" && v == 1).then(|| earlier.clone());
+        let then = |id: &str, v: Version| (id == "blocking" && v == 1).then(|| earlier.clone());
         let read = |rep: &str| story.timing("story-25", Some("sb-2"), Some(rep), &then).unwrap();
         let fates = |t: &Timed| t.review.iter().map(|c| (c.kind, c.fate, c.was.as_ref().map(|w| w["tempo"].clone()))).collect::<Vec<_>>();
         let taken = read("webtoon-1");

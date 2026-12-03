@@ -57,7 +57,7 @@ pub struct SceneDocument {
     pub id: String,
     /// the number the server stamps on every change (as a show's); absent until the first save
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub version: Option<u32>,
+    pub version: Option<crate::story::Version>,
     /// the toons whose address books list it; empty = a template, listed in every toon's book (#504, `is_template`)
     #[serde(default)]
     pub toons: Vec<String>,
