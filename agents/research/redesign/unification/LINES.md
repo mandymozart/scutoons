@@ -27,6 +27,8 @@ Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `
 Waiting for an owner gate: lap 3 Stage H (#1058 to #1061) as filler.
 Lap 3 merged into main 2026-12-03 (059efa4e1). Filler, done 2026-12-03: #1131 and #1132, the slice editor's text box flaws the kit showed (creator/src/lib/components/slice, shared/reader); next free slot on line 1.
 
+**Owner 2026-12-03, evening: "hand over more work to the codex lane since claude is running out of allowance."** From now on Codex also takes line 1's tickets (core and data), with both its workers; Claude finishes what is running (C2-4 #1092, #1040), starts no new build workers, and keeps the orchestration, the merges and lane 3's papers. Two writers never touch the same files: Codex's two workers split by files, not by line. Codex's queue, in order: the stage B tempo fix; #1135; #1126 X4; B8 #1149; B7 #1148; #1094 D1; M1 #1142; C2-5 #1093; M4 #1145; B9 #1150; M2 #1143; then line 2's list below and line 1's list above as their Needs first clear. Model, data and production risk still get a review by the orchestrator before the merge.
+
 ## Line 2, editor (Codex; the first chunk by the orchestrator)
 Files: `deck/kit`, `deck/editor`, `deck/spores*`, `deck/native`, `creator/` (the wasm host, the Story workspace). Never the scene format or migrations.
 1. Lap 3's built and reviewed work into `main` (the orchestrator, owner's word 2026-12-03); must land before K2 and D1
