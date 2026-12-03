@@ -6,6 +6,10 @@ use deck_space::story::StoryChapter;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
+pub mod containers;
+#[cfg(feature = "vectors")]
+pub mod vectors;
+
 /// An ordered list of steps owned by one document, addressed as `<address>.<step id>`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -25,9 +29,10 @@ pub struct Sequence {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Step {
-    /// stable, never reused: a picked representation's id (a webtoon scene keeps its group's address)
+    /// stable, never reused: the container's unit – a webtoon scene's id (its group's address), a show's row, an
+    /// experience's picked representation
     pub id: String,
-    /// the story scene this step stands for
+    /// the story scene this step stands for: its id in a chapter, `chapter:<n>.<id>` from a show or an experience
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene: Option<String>,
     /// flows into the next step on the same page: one chain, one loading unit

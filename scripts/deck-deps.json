@@ -198,6 +198,7 @@
 		"deck-outlet": "core (the Live outlet's logic)",
 		"deck-ui": "core (the deck's UI model)",
 		"deck-show": "core (the show core, #89 – the headless host fires a show's rows at its deck, #467)",
+		"deck-sequence": "core (the sequence core, #1089 – deck-show gives it a show's rows as steps, #1090)",
 		"deck-kit": "core (the component library, #456 – deck-show draws the deck's dialogs with its panel, #481; owner 2026-11-11; #485: painted through egui)",
 		"ahash": "via egui / epaint: hashing (no-rng, std; no getrandom)",
 		"bitflags": "via egui",

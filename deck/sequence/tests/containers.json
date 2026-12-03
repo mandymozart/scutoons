@@ -1,0 +1,143 @@
+{
+	"$comment": "The containers' vectors (#1090): the chapter, a show and an experience made into sequences from `chapters` (the one model, story.rs), then what GO, a fired row, a found target and window() give. Read with deck_sequence::vectors; the show's case runs in deck-show (tests/sequence.rs), which also asks its conductor's GO. `found` names the scene that holds the target.",
+	"chapters": [
+		{
+			"number": 3,
+			"scenes": [
+				{
+					"id": "story-24", "canon": "scene-24",
+					"representations": [{ "kind": "webtoon", "id": "scene-24", "continues": true, "slices": [] }],
+					"picks": [{ "by": "webtoon", "rep": "scene-24" }]
+				},
+				{
+					"id": "story-25", "canon": "story-25-blocking",
+					"representations": [
+						{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" },
+						{ "kind": "webtoon", "id": "scene-25", "end": { "target": { "type": "chapter", "value": "3", "label": "scene-27" } }, "slices": [] }
+					],
+					"picks": [
+						{ "by": "webtoon", "rep": "scene-25" },
+						{ "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "blocking" },
+						{ "by": "experience:poster", "rep": "story-25-blocking", "look": "detail" }
+					]
+				},
+				{
+					"id": "story-26", "canon": "story-26-script",
+					"representations": [{ "kind": "script", "id": "story-26-script", "ref": "season-script:catpope:1", "scene": 26 }],
+					"picks": [{ "by": "show:feilchen-live", "rep": "story-26-script" }]
+				},
+				{
+					"id": "story-27", "canon": "scene-27",
+					"representations": [
+						{ "kind": "webtoon", "id": "scene-27", "continues": true, "slices": [] },
+						{ "kind": "webtoon", "id": "scene-28", "end": { "target": { "type": "chapter", "value": 4 }, "auto": true }, "slices": [] }
+					],
+					"picks": [{ "by": "webtoon", "rep": "scene-27" }, { "by": "webtoon", "rep": "scene-28" }]
+				},
+				{
+					"id": "story-29", "canon": "scene-29",
+					"representations": [{ "kind": "webtoon", "id": "scene-29", "slices": [] }],
+					"picks": [{ "by": "webtoon", "rep": "scene-29" }]
+				}
+			]
+		},
+		{
+			"number": 4,
+			"scenes": [
+				{
+					"id": "story-1", "canon": "door",
+					"representations": [{ "kind": "scene", "id": "door", "ref": "scene:poster-door" }],
+					"picks": [{ "by": "experience:poster", "rep": "door", "look": "detail" }, { "by": "experience:other", "rep": "door", "look": "previs" }]
+				},
+				{
+					"id": "story-2", "canon": "yard",
+					"representations": [{ "kind": "scene", "id": "yard", "ref": "scene:poster-yard" }],
+					"picks": [{ "by": "experience:poster", "rep": "yard", "look": "detail" }]
+				}
+			]
+		}
+	],
+	"cases": [
+		{
+			"name": "the chapter",
+			"container": "chapter",
+			"chapter": 3,
+			"steps": [
+				{ "id": "scene-24", "scene": "story-24", "chained": true },
+				{ "id": "scene-25", "scene": "story-25", "end": { "to": "chapter:3.scene-27" } },
+				{ "id": "scene-27", "scene": "story-27", "chained": true },
+				{ "id": "scene-28", "scene": "story-27", "end": { "to": "chapter:4", "auto": true } },
+				{ "id": "scene-29", "scene": "story-29" }
+			],
+			"next": [
+				{ "from": "scene-24", "to": "scene-27", "why": "authored" },
+				{ "from": "scene-25", "to": "scene-27", "why": "authored" },
+				{ "from": "scene-27", "away": "chapter:4", "why": "authored", "auto": true },
+				{ "from": "scene-29", "why": "end" }
+			],
+			"seek": [{ "from": "scene-24", "id": "scene-29", "to": "scene-29" }],
+			"window": [
+				{ "at": "scene-24", "ahead": 1, "behind": 0, "held": [], "prepare": ["scene-24", "scene-25", "scene-27", "scene-28"], "keep": [], "release": [] },
+				{ "at": "scene-27", "ahead": 1, "behind": 1, "held": ["scene-24", "scene-25", "scene-29"], "prepare": ["scene-27", "scene-28"], "keep": ["scene-25", "scene-24"], "release": ["scene-29"], "away": "chapter:4" }
+			]
+		},
+		{
+			"name": "a show",
+			"container": "show",
+			"show": {
+				"id": "feilchen-live",
+				"version": 1,
+				"reads": 2,
+				"toons": ["catpope"],
+				"outlets": [{ "id": "stage" }],
+				"rows": [
+					{ "id": "opening", "cells": { "stage": { "mode": "play", "piece": "scene:catpope-3-25-blocking" } } },
+					{ "id": "door", "fire": { "event": "ch3.door-open", "how": "auto" }, "cells": { "stage": { "mode": "play", "piece": "scene:nave" } } },
+					{ "id": "after-door", "fire": { "event": "row:door", "how": "auto" } },
+					{ "id": "finale", "fire": { "event": "ch3.end", "how": "manual" }, "cells": { "stage": { "mode": "play", "piece": "scene:catpope-3-25-blocking" } } }
+				]
+			},
+			"steps": [
+				{ "id": "opening", "scene": "chapter:3.story-25" },
+				{ "id": "door", "fire": ["ch3.door-open"] },
+				{ "id": "after-door", "fire": ["row:door"] },
+				{ "id": "finale", "scene": "chapter:3.story-25", "fire": ["ch3.end"] }
+			],
+			"next": [
+				{ "from": "opening", "to": "door", "why": "order" },
+				{ "from": "door", "to": "after-door", "why": "order" },
+				{ "from": "after-door", "to": "finale", "why": "order" },
+				{ "from": "finale", "why": "end" }
+			],
+			"fire": [
+				{ "from": "opening", "event": "ch3.door-open", "to": "door" },
+				{ "from": "opening", "event": "row:door", "to": "after-door" },
+				{ "from": "door", "event": "ch3.end", "to": "finale" },
+				{ "from": "finale", "event": "nobody-fires-this", "to": "finale", "moved": false }
+			],
+			"window": [
+				{ "at": "door", "ahead": 1, "behind": 1, "held": ["opening", "finale"], "prepare": ["door", "after-door"], "keep": ["opening"], "release": ["finale"] }
+			]
+		},
+		{
+			"name": "an experience",
+			"container": "experience",
+			"experience": "poster",
+			"steps": [
+				{ "id": "chapter:3.story-25-blocking", "scene": "chapter:3.story-25" },
+				{ "id": "chapter:4.door", "scene": "chapter:4.story-1" },
+				{ "id": "chapter:4.yard", "scene": "chapter:4.story-2" }
+			],
+			"found": [
+				{ "from": "chapter:3.story-25-blocking", "holder": "scene:poster-yard", "to": "chapter:4.yard" },
+				{ "from": "chapter:4.yard", "holder": "scene:catpope-3-25-blocking", "to": "chapter:3.story-25-blocking" },
+				{ "from": "chapter:4.door", "holder": "scene:nowhere", "to": "chapter:4.door", "moved": false }
+			],
+			"seek": [{ "from": "chapter:4.yard", "id": "chapter:4.door", "to": "chapter:4.door" }],
+			"next": [{ "from": "chapter:4.door", "why": "end" }],
+			"window": [
+				{ "at": "chapter:4.door", "ahead": 1, "behind": 0, "held": ["chapter:4.yard"], "prepare": ["chapter:4.door", "chapter:3.story-25-blocking"], "keep": ["chapter:4.yard"], "release": [] }
+			]
+		}
+	]
+}

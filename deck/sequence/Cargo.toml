@@ -8,10 +8,16 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# the vectors' one reader, for this crate's tests and the containers' (deck-show)
+vectors = []
+
 [dependencies]
 # the one model: a chapter's story scenes and their picks (story.rs)
 deck-space = { path = "../space", default-features = false }
 serde.workspace = true
+# a webtoon scene's group fields (story.rs keeps them as JSON)
+serde_json.workspace = true
 
 [dev-dependencies]
-serde_json.workspace = true
+deck-sequence = { path = ".", features = ["vectors"] }
