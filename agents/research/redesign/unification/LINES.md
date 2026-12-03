@@ -13,7 +13,7 @@ The owner, 2026-12-03: *"you handle the order and the delegation to two producti
 - Report ≤ 15 lines as a comment on the ticket (branch + tip, done, checks, left out, servers stopped), then `python C:\Development\agents\costs\report_usage.py --issues N` with the funding note (workspace CLAUDE.md "Reporting usage"). An Agent-tool worker does not report usage; the orchestrator books it.
 - Writing to the owner: plain words, no middle dots as separators.
 
-## Line 1, core and data (Claude, Opus 5.5 high)
+## Line 1, core and data (Claude, Opus 5.5 high; two workers at once on files that do not overlap, owner 2026-12-03)
 Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `deck/show`, `shared/content`, `server/` (migrations), `viewer/` (reader). Never `deck/kit`, `deck/editor`, `creator/src/lib/components/storyboard`.
 1. #1081 C1 and #1120 D8, both on paper, for the owner to read
 2. #1073 A1, #1074 A2
