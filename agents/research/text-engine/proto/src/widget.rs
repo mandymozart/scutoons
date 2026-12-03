@@ -1,4 +1,4 @@
-//! The prototype's widget: a Flow node whose label is edited in place and a speech balloon whose text is lettered in
+//! The prototype's widget: a spore whose label is edited in place and a speech balloon whose text is lettered in
 //! place, both on deck-kit's base (egui's context, its shaped text and its painter; the kit's tokens, night and day).
 //! Editing is ours: a tiny model (text, cursor, anchor, preedit, undo) fed egui's events – typed text, keys, the IME's
 //! preedit and commit, copy, cut and paste – the same events natively (winit) and in the browser (the page's textarea).

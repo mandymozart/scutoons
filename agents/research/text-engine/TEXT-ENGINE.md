@@ -1,10 +1,10 @@
-Status 2026-12-03: research for #775 done on `research/775-text-engine`, waiting for the owner's answers (§7); nothing built in deck/kit, deck/editor or the creator.
+Status 2026-12-03: research for #775 done on `research/775-text-engine`, waiting for the owner's answers (§7); nothing built in deck/kit, deck/editor or the creator. Corrected 2026-12-03: the node canvas is the Spores canvas (the designs' name; "Flow" was #763's old word), and the balloon is the separate lettering case.
 
 # A text engine for deck-kit's widgets (#775)
 
 The question (#775, owner 2026-11-21: *"also i get the text engine issue. we should really takle this."*): a canvas our own
 code draws gets none of the browser's text. What carries shaping, line breaking, rich spans, editing with IME,
-accessibility and one layout in the browser and natively, for the Flow canvas first (labels only, #763), then the slice
+accessibility and one layout in the browser and natively, for the Spores canvas first (labels only, #763), then the slice
 editor's lettering (#1112 G2) and perhaps the reader (#764)?
 
 ## 1. Where the deck's text is today
@@ -91,8 +91,8 @@ textarea's position, which the widget reports per frame.
 
 ## 5. The prototype
 
-`proto/` (its own workspace; it depends on deck-kit by path and changes nothing in it): a Flow node whose **label** is
-edited in place, and a webtoon **balloon** whose text is lettered in place, centred and wrapped. Drawn on deck-kit's base
+`proto/` (its own workspace; it depends on deck-kit by path and changes nothing in it): two separate cases on one test page. A spore whose **label** is
+edited in place (the Spores canvas case), and, apart from it, a webtoon **balloon** whose text is lettered in place (the lettering case of a webtoon scene, not part of the Spores canvas), centred and wrapped. Drawn on deck-kit's base
 (egui's context, painter and shaped text; the kit's tokens, night and day; the kit's Noto Sans with Noto Sans KR behind
 it). The editing model is ours and small (`widget.rs`, its `Field` about 90 lines: text, cursor, anchor, preedit, undo; arrows, Home /
 End, select all, undo, copy / cut / paste, Enter, Tab, Escape, click and drag to select). Both hosts feed it the same
@@ -121,7 +121,7 @@ balloon). Known roughness: the balloon's tail seam, the label sits low in the ca
 **One engine path, in two steps, under the kit (H8), drawn by the kit's one renderer (L7), each step built when its
 widget needs it (L1, L3).**
 
-1. **The Flow canvas, labels only (first):** stay on **egui's text**, as the kit has it. It costs no bytes (already in
+1. **The Spores canvas, labels only (first):** stay on **egui's text**, as the kit has it. It costs no bytes (already in
    every browser widget), shapes Hangul and Latin, falls back to a Korean face. Labels are one line, so its two gaps
    (bidi, CJK breaking) do not show. What the kit needs added: a Korean face in the fallback list (Noto Sans KR, OFL),
    subset and loaded on demand, not baked into the wasm. Editing stays in the panels, as #763 decided.
@@ -142,13 +142,13 @@ widget needs it (L1, L3).**
    web adapter or a hidden DOM mirror. Until that exists, the reader stays HTML (or draws lettering from the core while
    the text also sits in the DOM, see question 5).
 
-Order: (a) the Korean face in the kit; (b) the Flow canvas's labels on it (part of the Flow canvas's own build);
+Order: (a) the Korean face in the kit; (b) the Spores canvas's labels on it;
 (c) the kit's text field and the browser IME bridge, when the first in-place edit is wanted; (d) parley as `rich-text`
 for G2; (e) accessibility; (f) the reader, after C2-4 (#1092) brings the core into it as wasm.
 
 ## 7. Owner questions
 
-1. Flow canvas labels on egui's text as it is, editing stays in the panels (#763), no new engine now? Recommended: yes.
+1. Spores canvas labels on egui's text as it is, editing stays in the panels (#763), no new engine now? Recommended: yes.
 2. In-place editing on canvases later through one kit text field and the hidden-textarea bridge, not the visible DOM
    overlay? Recommended: yes (one layout, works natively too).
 3. The slice editor's lettering on parley, as a kit build feature only the slice editor and reader carry (+302 KB brotli
@@ -172,7 +172,7 @@ for G2; (e) accessibility; (f) the reader, after C2-4 (#1092) brings the core in
   node in place with the Korean IME.
 - **Creator: the IME bridge for kit widgets** (S, line 2's files): one TS adapter (a `ui:` / `adapter:` line in
   bridge-files.json) that every kit widget in a creator panel uses: hidden textarea at the reported caret, composition,
-  input, keys, clipboard. Done when the Spores tab or the Flow canvas takes Korean in place.
+  input, keys, clipboard. Done when the Spores canvas takes Korean in place.
 - **Kit: `rich-text` on parley** (L, for #1112): parley under the kit behind a feature; glyph runs into the kit's atlas;
   keep-all, bidi, spans; `PlainEditor` behind the text field. Done when a balloon letters Korean with keep-all and a
   mixed Latin / Korean run, natively and in the browser, with the same line breaks.
