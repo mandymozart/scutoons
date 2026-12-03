@@ -31,6 +31,81 @@ const AREA: Rect = Rect {
 };
 
 #[test]
+fn media_draws_on_the_time_axis_and_scrubs_without_becoming_a_clip() {
+    use crate::base::draw::Prim;
+
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut timeline = sample();
+    timeline.add_media_lane(
+        MediaLane::new("Sound file".into(), 0.0, 10.0, Media::Audio(vec![0.4, 0.9])).unwrap(),
+    );
+    let frames = vec![
+        VideoFrame {
+            time: 4.0,
+            picture: 42,
+        },
+        VideoFrame {
+            time: 0.0,
+            picture: 41,
+        },
+    ];
+    timeline.add_media_lane(
+        MediaLane::new(
+            "Video file".into(),
+            2.0,
+            10.0,
+            Media::Video {
+                aspect: 1.5,
+                frames,
+            },
+        )
+        .unwrap(),
+    );
+    let area = Rect { h: 300.0, ..AREA };
+    let l = timeline.layout(&t, area);
+    let media_y = l.lane_y(2) + 3.0 * l.row;
+    for (time, key) in [(7.0, Some(42)), (4.0, Some(41)), (13.0, None)] {
+        assert!(timeline.input(&t, area, Event::Press(l.x(time), media_y)));
+        timeline.input(&t, area, Event::Release);
+        assert!(timeline.selected.is_none());
+        assert!((timeline.playhead() - time).abs() < 1e-5);
+        let media = timeline.media_lanes();
+        assert_eq!(
+            media[1].frame_at(timeline.playhead()).map(|f| f.picture),
+            key
+        );
+        if time < 10.0 {
+            assert!((media[0].source_time(timeline.playhead()).unwrap() - time).abs() < 1e-5);
+        } else {
+            assert_eq!(media[0].source_time(timeline.playhead()), None);
+        }
+    }
+    assert_eq!(
+        timeline.media_lanes()[1].frame_at(12.0).map(|f| f.picture),
+        None
+    );
+
+    let mut list = DrawList::new(0.5);
+    timeline.draw(&mut list, &t, area);
+    let labels = list.texts();
+    for text in ["Sound file", "Video file", "10.00 s", NOT_RENDERED] {
+        assert!(labels.contains(&text), "{labels:?}");
+    }
+    assert!(list
+        .prims()
+        .iter()
+        .any(|prim| matches!(prim, Prim::Rect { color, .. } if *color == t.color.signals.audio)));
+    assert!(list
+        .prims()
+        .iter()
+        .any(|prim| matches!(prim, Prim::Picture { key: 41, .. })));
+    assert!(list
+        .prims()
+        .iter()
+        .any(|prim| matches!(prim, Prim::Picture { key: 42, .. })));
+}
+
+#[test]
 fn moves_between_lanes_and_trims_both_edges() {
     let t = Tokens::new(Theme::Night, BASE);
     let mut timeline = sample();

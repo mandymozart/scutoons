@@ -5277,6 +5277,7 @@ name = "spores-web"
 version = "0.1.0"
 dependencies = [
  "deck-kit",
+ "deck-media",
  "deck-spores",
  "egui-wgpu",
  "protocol",

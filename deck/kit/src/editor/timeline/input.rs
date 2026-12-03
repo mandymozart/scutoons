@@ -198,7 +198,7 @@ impl Timeline {
     }
 
     fn wheel(&mut self, l: Layout, x: f32, dx: f32, dy: f32, zoom: bool) -> bool {
-        let max_y = (self.lanes.len() as f32 * l.row - l.body(l.track.x).h).max(0.0);
+        let max_y = (l.content_h - l.body(l.track.x).h).max(0.0);
         let mut delta = dx;
         let mut first = l.first;
         let mut scroll_y = l.scroll_y;

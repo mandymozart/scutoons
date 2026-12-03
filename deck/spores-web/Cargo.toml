@@ -16,6 +16,7 @@ crate-type = ["cdylib", "rlib"]
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 deck-spores = { path = "../spores" }
 deck-kit = { path = "../kit", features = ["editor", "icons"] }
+deck-media = { path = "../media" }
 protocol = { workspace = true }
 serde_json.workspace = true
 wgpu = { version = "30", default-features = false, features = ["std", "webgpu", "webgl", "wgsl"] }

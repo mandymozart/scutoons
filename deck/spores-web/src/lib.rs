@@ -6,6 +6,7 @@
 
 mod surface;
 mod timeline;
+mod timeline_media;
 
 use deck_kit::base::graph::Graph;
 use deck_kit::base::tokens::{Theme, Tokens, BASE};

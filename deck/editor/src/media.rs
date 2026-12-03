@@ -10,6 +10,7 @@ use deck_core::sound_preview::Clip;
 use deck_core::trim::Trim;
 use deck_core::units::{Refs, Unit};
 use deck_kit::editor::controls::Rect;
+use deck_kit::editor::timeline::waveform_peaks;
 use deck_space::video::{Converter, Movie, Texture};
 use std::io::Read;
 use std::sync::mpsc::{channel, Receiver};
@@ -313,20 +314,6 @@ fn fetch(path: &str, cdn: &str) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// the peaks of `columns` columns of interleaved samples
-pub fn peaks(samples: &[f32], channels: usize, columns: usize) -> Vec<f32> {
-    let frames = samples.len() / channels.max(1);
-    if frames == 0 || columns == 0 {
-        return Vec::new();
-    }
-    (0..columns)
-        .map(|c| {
-            let (a, b) = (c * frames / columns, ((c + 1) * frames / columns).max(c * frames / columns + 1).min(frames));
-            samples[a * channels..b * channels].iter().fold(0.0f32, |p, x| p.max(x.abs())).min(1.0)
-        })
-        .collect()
-}
-
 fn load(sort: Sort, bytes: Vec<u8>) -> Result<Got, String> {
     match sort {
         Sort::Image => image::load_from_memory(&bytes).map(|i| Got::Image(Arc::new(i.to_rgba8()))).map_err(|e| format!("the image: {e}")),
@@ -334,7 +321,7 @@ fn load(sort: Sort, bytes: Vec<u8>) -> Result<Got, String> {
             let pcm = deck_media::audio::decode(bytes).map_err(|e| e.0)?.ok_or("the file has no sound")?;
             let ch = usize::from(pcm.channels.max(1));
             let clip = Arc::new(Clip::from_interleaved(pcm.rate, pcm.channels, &pcm.samples));
-            Ok(Got::Wave(Wave { peaks: peaks(&pcm.samples, ch, COLUMNS), seconds: pcm.seconds(), clip }))
+            Ok(Got::Wave(Wave { peaks: waveform_peaks(&pcm.samples, ch, COLUMNS), seconds: pcm.seconds(), clip }))
         }
         Sort::Video | Sort::Model => Ok(Got::Bytes(bytes)),
     }
@@ -613,9 +600,9 @@ mod tests {
     #[test]
     fn a_waveform_holds_each_columns_peak() {
         let samples = [0.1, -0.2, 0.5, 0.0, -0.9, 0.3, 0.2, 0.1];
-        assert_eq!(peaks(&samples, 2, 2), [0.5, 0.9]);
-        assert_eq!(peaks(&samples, 1, 4), [0.2, 0.5, 0.9, 0.2]);
-        assert!(peaks(&[], 2, 4).is_empty());
+        assert_eq!(waveform_peaks(&samples, 2, 2), [0.5, 0.9]);
+        assert_eq!(waveform_peaks(&samples, 1, 4), [0.2, 0.5, 0.9, 0.2]);
+        assert!(waveform_peaks(&[], 2, 4).is_empty());
     }
 
     fn opened(used: bool) -> Open {

@@ -4,11 +4,13 @@ use crate::base::tokens::Tokens;
 use crate::editor::controls::fit_sans;
 
 mod input;
+mod media;
 mod ruler;
 #[cfg(test)]
 mod tests;
 
 pub use input::Event;
+pub use media::{waveform_peaks, Media, MediaLane, VideoFrame, NOT_RENDERED};
 pub use ruler::RulerMode;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -22,6 +24,7 @@ pub struct Clip {
 pub struct Timeline {
     lanes: Vec<String>,
     clips: Vec<Clip>,
+    media: Vec<MediaLane>,
     duration: f64,
     playhead: f64,
     selected: Option<usize>,
@@ -51,6 +54,7 @@ impl Timeline {
         Self {
             lanes,
             clips,
+            media: Vec::new(),
             duration,
             playhead: 0.0,
             selected: None,
@@ -64,6 +68,14 @@ impl Timeline {
 
     pub fn clips(&self) -> &[Clip] {
         &self.clips
+    }
+
+    pub fn add_media_lane(&mut self, lane: MediaLane) {
+        self.media.push(lane);
+    }
+
+    pub fn media_lanes(&self) -> &[MediaLane] {
+        &self.media
     }
 
     pub fn playhead(&self) -> f64 {
@@ -99,6 +111,8 @@ impl Timeline {
     fn layout(&self, t: &Tokens, area: Rect) -> Layout {
         let header = t.size.rem(8.0).min(area.w * 0.35);
         let ruler_h = self.ruler.height(t);
+        let content_h =
+            (self.lanes.len() as f32 + media::ROWS * self.media.len() as f32) * t.size.row;
         Layout {
             track: Rect {
                 x: area.x + header,
@@ -108,9 +122,10 @@ impl Timeline {
             },
             row: t.size.row,
             ruler_h,
+            content_h,
             scroll_y: self
                 .scroll_y
-                .min((self.lanes.len() as f32 * t.size.row - (area.h - ruler_h).max(0.0)).max(0.0)),
+                .min((content_h - (area.h - ruler_h).max(0.0)).max(0.0)),
             first: self.first,
             span: self.duration / self.zoom,
             grip: t.size.rem(0.45),
@@ -172,6 +187,7 @@ impl Timeline {
                     self.draw_clip(d, t, l, i, &self.clips[i], tracks);
                 }
             }
+            self.draw_media(d, t, l, area, body);
         }
 
         if let Some(track) = clipped(l.track, Some(outer)).filter(|_| l.span > 0.0) {
@@ -242,6 +258,7 @@ struct Layout {
     track: Rect,
     row: f32,
     ruler_h: f32,
+    content_h: f32,
     scroll_y: f32,
     first: f64,
     span: f64,

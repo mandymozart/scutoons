@@ -141,7 +141,7 @@
 		<Button title="Tap in time to set the tempo" onclick={tapTempo}>Tap tempo</Button>
 	</div>
 {/if}
-<canvas bind:this={canvas} aria-label="Timeline sample" title="Drag clips to move or trim. Scroll to pan, Ctrl or Command and scroll to zoom."></canvas>
+<canvas bind:this={canvas} aria-label="Timeline with a waveform, video frame strip and video preview" title="Drag the ruler or media lanes to scrub. Drag clips to move or trim. Scroll to pan, Ctrl or Command and scroll to zoom."></canvas>
 {#if failed}
 	<p class="sc-empty">The timeline could not load.</p>
 {/if}
@@ -159,7 +159,7 @@
 	canvas {
 		display: block;
 		width: 100%;
-		height: 11rem;
+		height: 20rem;
 		touch-action: none;
 	}
 </style>

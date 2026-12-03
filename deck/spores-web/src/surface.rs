@@ -162,6 +162,10 @@ impl CanvasSurface {
         self.screen.again();
     }
 
+    pub(super) fn set_pictures(&mut self, pictures: Pictures) {
+        self.screen.set_pictures(pictures);
+    }
+
     /// the canvas's size in device pixels, `scale` device pixels per CSS pixel
     pub(super) fn resize(&mut self, w: u32, h: u32, scale: f32) {
         let (w, h) = (w.max(1), h.max(1));

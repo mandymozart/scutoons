@@ -1,6 +1,8 @@
 use super::surface::CanvasSurface;
+use super::timeline_media;
+use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
-use deck_kit::editor::timeline::{Clip, Event, RulerMode, Timeline};
+use deck_kit::editor::timeline::{Clip, Event, RulerMode, Timeline, NOT_RENDERED};
 use wasm_bindgen::prelude::*;
 
 const RULER_MODES: [(&str, RulerMode); 3] = [
@@ -14,6 +16,7 @@ pub struct TimelineSample {
     surface: CanvasSurface,
     tokens: Tokens,
     timeline: Timeline,
+    video_aspect: f32,
 }
 
 #[wasm_bindgen]
@@ -24,12 +27,12 @@ impl TimelineSample {
     ) -> Result<TimelineSample, JsValue> {
         let lanes = ["Picture", "Sound", "Titles"].map(str::to_string).to_vec();
         let clips = [
-            (0, "Opening", 1.0, 9.0),
-            (0, "Wide shot", 11.0, 20.0),
-            (1, "Room tone", 2.0, 18.0),
-            (1, "Music", 19.0, 29.0),
-            (2, "Intro", 3.0, 8.0),
-            (2, "Credits", 23.0, 29.0),
+            (0, "Opening", 0.1, 1.2),
+            (0, "Wide shot", 1.5, 2.7),
+            (1, "Room tone", 0.3, 2.4),
+            (1, "Music", 2.6, 3.9),
+            (2, "Intro", 0.4, 1.1),
+            (2, "Credits", 3.0, 3.9),
         ]
         .into_iter()
         .map(|(lane, label, start, end)| Clip {
@@ -39,12 +42,19 @@ impl TimelineSample {
             end,
         })
         .collect();
-        let mut timeline = Timeline::new(30.0, lanes, clips);
-        timeline.set_playhead(6.0);
+        let mut timeline = Timeline::new(4.0, lanes, clips);
+        let sound = timeline_media::sound()?;
+        let (video, pictures, video_aspect) = timeline_media::video()?;
+        timeline.add_media_lane(sound);
+        timeline.add_media_lane(video);
+        timeline.set_playhead(0.25);
+        let mut surface = CanvasSurface::create(canvas, &prefer).await?;
+        surface.set_pictures(pictures);
         Ok(Self {
-            surface: CanvasSurface::create(canvas, &prefer).await?,
+            surface,
             tokens: Tokens::new(Theme::Night, BASE),
             timeline,
+            video_aspect,
         })
     }
 
@@ -108,13 +118,68 @@ impl TimelineSample {
 
     pub fn frame(&mut self) -> Result<bool, JsValue> {
         let mut list = self.surface.draw_list();
-        self.timeline
-            .draw(&mut list, &self.tokens, self.surface.area());
+        let (timeline, preview) = self.areas();
+        self.timeline.draw(&mut list, &self.tokens, timeline);
+        self.draw_preview(&mut list, preview);
         self.surface.paint(list, self.tokens.color.stage)
     }
+}
 
+impl TimelineSample {
     fn send(&mut self, event: Event) -> bool {
-        self.timeline
-            .input(&self.tokens, self.surface.area(), event)
+        self.timeline.input(&self.tokens, self.areas().0, event)
+    }
+
+    fn areas(&self) -> (Rect, Rect) {
+        let canvas = self.surface.area();
+        let preview = self.tokens.size.rem(14.0).min(canvas.w * 0.28);
+        let timeline = Rect {
+            w: canvas.w - preview,
+            ..canvas
+        };
+        (
+            timeline,
+            Rect {
+                x: timeline.w,
+                w: preview,
+                ..canvas
+            },
+        )
+    }
+
+    fn draw_preview(&self, d: &mut DrawList, area: Rect) {
+        let t = &self.tokens;
+        d.rect(area.x, area.y, t.size.edge, area.h, t.color.line);
+        let x = area.x + t.size.pad;
+        let y = area.y + t.size.row;
+        let w = (area.w - 2.0 * t.size.pad).max(0.0);
+        let h = w / self.video_aspect;
+        d.clip(Some(area));
+        d.sans(
+            x,
+            area.y + t.size.pad,
+            t.size.small,
+            "Video preview",
+            t.color.muted,
+        );
+        if let Some(frame) = self.timeline.media_lanes()[1].frame_at(self.timeline.playhead()) {
+            d.picture(x, y, w, h, frame.picture);
+        } else {
+            d.outline(x, y, w, h, (0.0, t.size.edge), t.color.line);
+            let label = deck_kit::editor::controls::fit_sans(
+                d,
+                t.size.small,
+                NOT_RENDERED,
+                w - 2.0 * t.size.pad,
+            );
+            d.sans(
+                x + t.size.pad,
+                y + (h - t.size.small) * 0.5,
+                t.size.small,
+                &label,
+                t.color.muted,
+            );
+        }
+        d.clip(None);
     }
 }
