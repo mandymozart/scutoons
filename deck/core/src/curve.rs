@@ -283,8 +283,9 @@ impl Curve {
     }
 }
 
-/// The value at `time` (between the two keys' times) on the way from key `a` to key `b`, by `a`'s mode and the two handles.
-fn way_at(a: &Key, b: &Key, time: f64) -> f64 {
+/// The value at `time` (between the two keys' times) on the way from key `a` to key `b`, by `a`'s mode and the two handles –
+/// one way read alone, without a curve around it.
+pub fn way_at(a: &Key, b: &Key, time: f64) -> f64 {
     let span = b.time - a.time;
     let u = (time - a.time) / span;
     match a.mode {
