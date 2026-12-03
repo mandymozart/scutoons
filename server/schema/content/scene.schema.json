@@ -122,6 +122,37 @@
       },
       "type": "object"
     },
+    "BasedOn": {
+      "additionalProperties": false,
+      "description": "\"Based on\": the base scene, the base's version last taken or reviewed, and what follows it per kind.",
+      "properties": {
+        "follow": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/Follow"
+            }
+          ],
+          "description": "every kind on ask when not given"
+        },
+        "on": {
+          "description": "the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other",
+          "type": "string"
+        },
+        "seen": {
+          "description": "the base's version this scene last took or reviewed",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "on"
+      ],
+      "type": "object"
+    },
     "Ease": {
       "oneOf": [
         {
@@ -200,6 +231,61 @@
         }
       ],
       "description": "One filler or several (a spawn zone's members)."
+    },
+    "Follow": {
+      "additionalProperties": false,
+      "description": "What follows the base, per kind.",
+      "properties": {
+        "cameras": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        },
+        "keys": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        },
+        "pieces": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        },
+        "script": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        },
+        "timing": {
+          "allOf": [
+            {
+              "$ref": "#/definitions/FollowMode"
+            }
+          ],
+          "default": "ask"
+        }
+      },
+      "type": "object"
+    },
+    "FollowMode": {
+      "enum": [
+        "take",
+        "ask",
+        "never"
+      ],
+      "type": "string"
     },
     "Form": {
       "description": "how a member stands on the stage (a holder may choose it: `form = \"card\"` / `\"look\"`)",
@@ -843,6 +929,30 @@
       ],
       "type": "object"
     },
+    "Overwrite": {
+      "additionalProperties": false,
+      "description": "One value of the base changed here.",
+      "properties": {
+        "at": {
+          "description": "where, from the document's top: field names, and an entity's id in a list of entities\n(`[\"holder\", \"pope\", \"spot\"]`, `[\"node\", \"space\", \"hue\"]`, `[\"camera\", \"shot\", \"wide\", \"yaw\"]`)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "seen": {
+          "description": "the base's value when it was overwritten; none = the base had none there"
+        },
+        "value": {
+          "description": "the value it has in this scene"
+        }
+      },
+      "required": [
+        "at",
+        "value"
+      ],
+      "type": "object"
+    },
     "Phones": {
       "additionalProperties": false,
       "description": "Who may take a camera on a phone (LIVE-CAMERAS.md §4, §5): the one condition control's filter (any one fact; none:\nanyone with the code) and the time without a pose before it returns (none: only Leave, a take-over or the conductor).",
@@ -1354,6 +1464,17 @@
   },
   "description": "One `scene:<id>` document as the API stores it.",
   "properties": {
+    "based": {
+      "anyOf": [
+        {
+          "$ref": "#/definitions/BasedOn"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "the scene it is based on: what this row does not store is read from there (scene_based.rs)"
+    },
     "camera": {
       "anyOf": [
         {
@@ -1424,6 +1545,13 @@
         "object",
         "null"
       ]
+    },
+    "overwrite": {
+      "description": "the base's values changed here, each with the base's value it saw",
+      "items": {
+        "$ref": "#/definitions/Overwrite"
+      },
+      "type": "array"
     },
     "stage": {
       "allOf": [

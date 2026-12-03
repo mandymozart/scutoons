@@ -223,7 +223,7 @@ fn one_canon<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
 }
 
 impl Follow {
-    fn is_ask(&self) -> bool {
+    pub(crate) fn is_ask(&self) -> bool {
         *self == Self::default()
     }
 }

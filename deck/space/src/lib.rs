@@ -37,6 +37,7 @@ pub mod relay;
 pub mod resolver;
 pub mod rig;
 pub mod scene;
+pub mod scene_based;
 pub mod scene_camera;
 pub mod scene_dop;
 pub mod scene_document;
