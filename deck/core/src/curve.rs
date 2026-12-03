@@ -14,6 +14,8 @@
 use crate::units::Unit;
 use serde::{Deserialize, Serialize};
 
+pub mod tools;
+
 /// what the keys' times count
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -277,19 +279,23 @@ impl Curve {
             return Some(last.value);
         }
         let i = keys.partition_point(|k| k.time <= time) - 1;
-        let (a, b) = (&keys[i], &keys[i + 1]);
-        let span = b.time - a.time;
-        let u = (time - a.time) / span;
-        Some(match a.mode {
-            Mode::Step => a.value,
-            Mode::Linear => a.value + (b.value - a.value) * u,
-            Mode::Ease => a.value + (b.value - a.value) * ease(u),
-            Mode::Bezier => {
-                let (o, n) = limit(span, a.out_handle, b.in_handle);
-                let s = solve(o.time / span, 1.0 + n.time / span, u);
-                bernstein(a.value, a.value + o.value, b.value + n.value, b.value, s)
-            }
-        })
+        Some(way_at(&keys[i], &keys[i + 1], time))
+    }
+}
+
+/// The value at `time` (between the two keys' times) on the way from key `a` to key `b`, by `a`'s mode and the two handles.
+fn way_at(a: &Key, b: &Key, time: f64) -> f64 {
+    let span = b.time - a.time;
+    let u = (time - a.time) / span;
+    match a.mode {
+        Mode::Step => a.value,
+        Mode::Linear => a.value + (b.value - a.value) * u,
+        Mode::Ease => a.value + (b.value - a.value) * ease(u),
+        Mode::Bezier => {
+            let (o, n) = limit(span, a.out_handle, b.in_handle);
+            let s = solve(o.time / span, 1.0 + n.time / span, u);
+            bernstein(a.value, a.value + o.value, b.value + n.value, b.value, s)
+        }
     }
 }
 
