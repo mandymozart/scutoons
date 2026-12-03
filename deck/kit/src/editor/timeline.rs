@@ -4,10 +4,12 @@ use crate::base::tokens::Tokens;
 use crate::editor::controls::fit_sans;
 
 mod input;
+mod ruler;
 #[cfg(test)]
 mod tests;
 
 pub use input::Event;
+pub use ruler::RulerMode;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Clip {
@@ -27,6 +29,7 @@ pub struct Timeline {
     first: f64,
     scroll_y: f32,
     drag: Option<input::Drag>,
+    ruler: ruler::Ruler,
 }
 
 impl Timeline {
@@ -55,6 +58,7 @@ impl Timeline {
             first: 0.0,
             scroll_y: 0.0,
             drag: None,
+            ruler: ruler::Ruler::default(),
         }
     }
 
@@ -72,8 +76,29 @@ impl Timeline {
         }
     }
 
+    pub fn ruler_mode(&self) -> RulerMode {
+        self.ruler.mode
+    }
+
+    pub fn set_ruler_mode(&mut self, mode: RulerMode) {
+        self.ruler.mode = mode;
+    }
+
+    pub fn bpm(&self) -> f64 {
+        self.ruler.bpm()
+    }
+
+    pub fn set_bpm(&mut self, bpm: f64) {
+        self.ruler.set_bpm(bpm);
+    }
+
+    pub fn tap_tempo(&mut self, now_ns: u64) {
+        self.ruler.tap_tempo(now_ns);
+    }
+
     fn layout(&self, t: &Tokens, area: Rect) -> Layout {
         let header = t.size.rem(8.0).min(area.w * 0.35);
+        let ruler_h = self.ruler.height(t);
         Layout {
             track: Rect {
                 x: area.x + header,
@@ -82,9 +107,10 @@ impl Timeline {
                 h: area.h,
             },
             row: t.size.row,
-            scroll_y: self.scroll_y.min(
-                (self.lanes.len() as f32 * t.size.row - (area.h - t.size.row).max(0.0)).max(0.0),
-            ),
+            ruler_h,
+            scroll_y: self
+                .scroll_y
+                .min((self.lanes.len() as f32 * t.size.row - (area.h - ruler_h).max(0.0)).max(0.0)),
             first: self.first,
             span: self.duration / self.zoom,
             grip: t.size.rem(0.45),
@@ -100,22 +126,9 @@ impl Timeline {
         };
         d.clip(Some(outer));
         d.rect(area.x, area.y, area.w, area.h, t.color.panel());
-        d.rect(area.x, area.y, area.w, l.row, t.color.surface_head);
+        d.rect(area.x, area.y, area.w, l.ruler_h, t.color.surface_head);
         d.rect(l.track.x, area.y, t.size.edge, area.h, t.color.line);
-        let clock = format!("{:.2} s", self.playhead);
-        let clock = fit_sans(
-            d,
-            t.size.small,
-            &clock,
-            l.track.x - area.x - 2.0 * t.size.pad,
-        );
-        d.sans(
-            area.x + t.size.pad,
-            area.y + (l.row - t.size.small) * 0.5,
-            t.size.small,
-            &clock,
-            t.color.text,
-        );
+        self.ruler.draw(d, t, l, area.x, self.playhead, outer);
 
         if let Some(body) = clipped(l.body(area.x), Some(outer)) {
             d.clip(Some(body));
@@ -228,6 +241,7 @@ impl Timeline {
 struct Layout {
     track: Rect,
     row: f32,
+    ruler_h: f32,
     scroll_y: f32,
     first: f64,
     span: f64,
@@ -239,9 +253,9 @@ impl Layout {
     fn body(self, x: f32) -> Rect {
         Rect {
             x,
-            y: self.track.y + self.row,
+            y: self.track.y + self.ruler_h,
             w: self.track.x + self.track.w - x,
-            h: (self.track.h - self.row).max(0.0),
+            h: (self.track.h - self.ruler_h).max(0.0),
         }
     }
 
@@ -254,7 +268,7 @@ impl Layout {
     }
 
     fn lane_y(self, lane: usize) -> f32 {
-        self.track.y + self.row + lane as f32 * self.row - self.scroll_y
+        self.track.y + self.ruler_h + lane as f32 * self.row - self.scroll_y
     }
 
     fn clip(self, clip: &Clip) -> Rect {

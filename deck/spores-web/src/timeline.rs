@@ -1,7 +1,13 @@
 use super::surface::CanvasSurface;
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
-use deck_kit::editor::timeline::{Clip, Event, Timeline};
+use deck_kit::editor::timeline::{Clip, Event, RulerMode, Timeline};
 use wasm_bindgen::prelude::*;
+
+const RULER_MODES: [(&str, RulerMode); 3] = [
+    ("time", RulerMode::Time),
+    ("beats", RulerMode::Beats),
+    ("both", RulerMode::Both),
+];
 
 #[wasm_bindgen]
 pub struct TimelineSample {
@@ -49,6 +55,31 @@ impl TimelineSample {
 
     pub fn resize(&mut self, w: u32, h: u32, scale: f32) {
         self.surface.resize(w, h, scale);
+    }
+
+    pub fn ruler_mode(&self) -> String {
+        RULER_MODES
+            .iter()
+            .find(|(_, mode)| *mode == self.timeline.ruler_mode())
+            .map_or_else(String::new, |(name, _)| (*name).into())
+    }
+
+    pub fn set_ruler_mode(&mut self, name: &str) {
+        if let Some((_, mode)) = RULER_MODES.iter().find(|(id, _)| *id == name) {
+            self.timeline.set_ruler_mode(*mode);
+        }
+    }
+
+    pub fn bpm(&self) -> f64 {
+        (self.timeline.bpm() * 100.0).round() / 100.0
+    }
+
+    pub fn set_bpm(&mut self, bpm: f64) {
+        self.timeline.set_bpm(bpm);
+    }
+
+    pub fn tap_tempo(&mut self, now_ms: f64) {
+        self.timeline.tap_tempo((now_ms * 1_000_000.0) as u64);
     }
 
     pub fn pointer_down(&mut self, x: f32, y: f32) -> bool {

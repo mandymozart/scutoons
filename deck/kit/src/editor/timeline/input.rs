@@ -41,7 +41,7 @@ impl Timeline {
                 true
             }
             Event::Move(x, y) if l.track.w > 0.0 && x.is_finite() && y.is_finite() => {
-                self.drag_to(l, x, y)
+                self.drag_to(t, l, x, y)
             }
             Event::Release => self.drag.take().is_some(),
             Event::Cancel => match self.drag.take() {
@@ -116,7 +116,7 @@ impl Timeline {
         });
     }
 
-    fn drag_to(&mut self, l: Layout, x: f32, y: f32) -> bool {
+    fn drag_to(&mut self, t: &Tokens, l: Layout, x: f32, y: f32) -> bool {
         let now = l.time(x);
         match &self.drag {
             Some(Drag::Scrub(_)) => self.set_playhead(now),
@@ -127,6 +127,13 @@ impl Timeline {
                 original,
             }) => {
                 let delta = now - grab_time;
+                let target = |time| {
+                    if delta == 0.0 {
+                        time
+                    } else {
+                        self.ruler.snap(t, l, time + delta)
+                    }
+                };
                 let length = original.end - original.start;
                 let min_length = length.min(0.001);
                 let index = *index;
@@ -142,7 +149,7 @@ impl Timeline {
                         } else {
                             self.clips[index].lane
                         };
-                        let start = (original.start + delta).clamp(0.0, self.duration - length);
+                        let start = target(original.start).clamp(0.0, self.duration - length);
                         let end = (start + length).min(self.duration);
                         let lane_is_clear = destination != self.clips[index].lane
                             && !self.clips.iter().any(|clip| {
@@ -159,11 +166,11 @@ impl Timeline {
                         }
                     }
                     Handle::Start => {
-                        self.clips[index].start = (original.start + delta)
+                        self.clips[index].start = target(original.start)
                             .clamp(left, (original.end - min_length).max(left));
                     }
                     Handle::End => {
-                        self.clips[index].end = (original.end + delta)
+                        self.clips[index].end = target(original.end)
                             .clamp((original.start + min_length).min(right), right);
                     }
                 }

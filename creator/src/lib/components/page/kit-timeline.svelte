@@ -1,10 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { Button, Pill, PillTabs, ScrubNumber } from '@scutoons/ui/editor';
 	import { loadEditorWidgets, type TimelineWidget } from '$lib/spores/wasm.ts';
 
+	const rulerModes = [
+		{ id: 'time', label: 'Time', title: 'Show and snap to time' },
+		{ id: 'beats', label: 'Beats', title: 'Show and snap to beats' },
+		{ id: 'both', label: 'Both', title: 'Show both rulers and snap to the nearest grid line' }
+	];
 	let { day }: { day: boolean } = $props();
 	let canvas: HTMLCanvasElement;
 	let widget = $state.raw<TimelineWidget>();
+	let rulerMode = $state<string>();
+	let bpm = $state<number>();
 	let failed = $state(false);
 	let frame = 0;
 
@@ -17,6 +25,27 @@
 				failed = true;
 			}
 		});
+	}
+
+	function selectRuler(mode: string) {
+		if (!widget) return;
+		widget.set_ruler_mode(mode);
+		rulerMode = widget.ruler_mode();
+		paint();
+	}
+
+	function setTempo(value: number | undefined) {
+		if (!widget || value === undefined) return;
+		widget.set_bpm(value);
+		bpm = widget.bpm();
+		paint();
+	}
+
+	function tapTempo() {
+		if (!widget) return;
+		widget.tap_tempo(performance.now());
+		bpm = widget.bpm();
+		paint();
 	}
 
 	$effect(() => {
@@ -85,6 +114,8 @@
 				return;
 			}
 			widget = sample;
+			rulerMode = sample.ruler_mode();
+			bpm = sample.bpm();
 			observer = new ResizeObserver(fit);
 			observer.observe(canvas);
 			fit();
@@ -101,16 +132,34 @@
 	});
 </script>
 
+{#if widget && !failed}
+	<div class="timeline-controls">
+		<Pill><PillTabs items={rulerModes} on={rulerMode} onselect={selectRuler} label="Timeline ruler" /></Pill>
+		<div class="tempo-field">
+			<ScrubNumber label="Tempo (BPM)" unit="BPM" value={bpm} step={0.1} required onchange={setTempo} />
+		</div>
+		<Button title="Tap in time to set the tempo" onclick={tapTempo}>Tap tempo</Button>
+	</div>
+{/if}
 <canvas bind:this={canvas} aria-label="Timeline sample" title="Drag clips to move or trim. Scroll to pan, Ctrl or Command and scroll to zoom."></canvas>
 {#if failed}
 	<p class="sc-empty">The timeline could not load.</p>
 {/if}
 
 <style>
+	.timeline-controls {
+		display: flex;
+		align-items: center;
+		gap: var(--editor-gap);
+		margin-block-end: var(--editor-gap);
+	}
+	.tempo-field {
+		width: 7rem;
+	}
 	canvas {
 		display: block;
 		width: 100%;
-		height: 10rem;
+		height: 11rem;
 		touch-action: none;
 	}
 </style>

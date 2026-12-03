@@ -182,3 +182,51 @@ fn a_clip_changes_lanes_when_the_destination_has_room() {
     assert_eq!(timeline.clips()[0].lane, 1);
     assert!((timeline.clips()[0].start - 8.0).abs() < 1e-5);
 }
+
+#[test]
+fn moving_and_trimming_snap_to_the_selected_ruler() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let area = Rect { w: 1240.0, ..AREA };
+    assert_eq!(sample().ruler_mode(), RulerMode::Both);
+    for (mode, bpm, delta, expected) in [
+        (RulerMode::Time, 120.0, 1.28, 6.0),
+        (RulerMode::Beats, 120.0, 1.28, 6.5),
+        (RulerMode::Both, 120.0, 1.28, 6.5),
+        (RulerMode::Both, 100.0, 1.92, 7.0),
+    ] {
+        let mut timeline = sample();
+        timeline.set_ruler_mode(mode);
+        timeline.set_bpm(bpm);
+        let l = timeline.layout(&t, area);
+        let y = l.lane_y(0) + l.row * 0.5;
+        let drag = |timeline: &mut Timeline, from, to| {
+            assert!(timeline.input(&t, area, Event::Press(from, y)));
+            assert!(timeline.input(&t, area, Event::Move(to, y)));
+            assert!(timeline.input(&t, area, Event::Release));
+        };
+
+        drag(&mut timeline, l.x(10.0), l.x(10.0 + delta));
+        assert_eq!(timeline.clips()[0].start, expected, "{mode:?}");
+        assert_eq!(timeline.clips()[0].end, expected + 10.0, "{mode:?}");
+
+        let mut timeline = sample();
+        timeline.set_ruler_mode(mode);
+        timeline.set_bpm(bpm);
+        drag(&mut timeline, l.x(5.0) + 1.0, l.x(5.0 + delta) + 1.0);
+        assert_eq!(timeline.clips()[0].start, expected, "{mode:?}");
+        assert_eq!(timeline.clips()[0].end, 15.0, "{mode:?}");
+    }
+}
+
+#[test]
+fn selecting_a_clip_keeps_an_existing_off_grid_edge() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut timeline = sample();
+    timeline.clips[0].start = 5.2;
+    let l = timeline.layout(&t, AREA);
+    let (x, y) = (l.x(10.0), l.lane_y(0) + l.row * 0.5);
+    assert!(timeline.input(&t, AREA, Event::Press(x, y)));
+    assert!(timeline.input(&t, AREA, Event::Move(x, y)));
+    assert!(timeline.input(&t, AREA, Event::Release));
+    assert_eq!(timeline.clips()[0].start, 5.2);
+}

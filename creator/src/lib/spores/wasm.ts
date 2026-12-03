@@ -23,6 +23,11 @@ interface EditorWidgets {
 export interface TimelineWidget {
 	set_theme(day: boolean): void;
 	resize(w: number, h: number, scale: number): void;
+	ruler_mode(): string;
+	set_ruler_mode(mode: string): void;
+	bpm(): number;
+	set_bpm(bpm: number): void;
+	tap_tempo(nowMs: number): void;
 	pointer_down(x: number, y: number): boolean;
 	pointer_move(x: number, y: number): boolean;
 	pointer_up(): void;
