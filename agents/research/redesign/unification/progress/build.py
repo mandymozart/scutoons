@@ -54,9 +54,9 @@ def kind(n):
 def title(n):
     return run["titles"].get(str(n)) or board.get(n, {}).get("title") or f"#{n}"
 
-COL = {"built": "#202128", "run": "#6d74f6", "lock": "#e08a2c", "prog": "#b9bdf9", "you": "#a0521c", "todo": "#ececf0"}
-ORDER = ["built", "run", "lock", "prog", "you", "todo"]
-NAME = {"built": "built", "run": "running", "lock": "waiting for the lock", "prog": "in progress", "you": "waiting for you", "todo": "to do"}
+COL = {"deployed": "#2f8a57", "built": "#202128", "run": "#6d74f6", "lock": "#e08a2c", "prog": "#b9bdf9", "you": "#a0521c", "todo": "#ececf0"}
+ORDER = ["deployed", "built", "run", "lock", "prog", "you", "todo"]
+NAME = {"deployed": "deployed", "built": "built, not pushed", "run": "running", "lock": "waiting for the lock", "prog": "in progress", "you": "waiting for you", "todo": "to do"}
 
 def counts(states):
     states = list(states)
@@ -70,7 +70,7 @@ def ring(c, size=76, stroke=10, label=True):
         f = c[k] / tot
         if f: out.append(f'<circle r="{R}" cx="{cx}" cy="{cx}" fill="none" stroke="{COL[k]}" stroke-width="{stroke}" stroke-dasharray="{f*C:.2f} {C:.2f}" stroke-dashoffset="{-off*C:.2f}" transform="rotate(-90 {cx} {cx})"/>')
         off += f
-    if label: out.append(f'<text x="{cx}" y="{cx+4}" text-anchor="middle" font-size="{size*0.17:.0f}" font-weight="500" fill="#202128">{round(c["built"]/tot*100)}%</text>')
+    if label: out.append(f'<text x="{cx}" y="{cx+4}" text-anchor="middle" font-size="{size*0.17:.0f}" font-weight="500" fill="#202128">{round((c["built"]+c["deployed"])/tot*100)}%</text>')
     return "".join(out) + "</svg>"
 
 def members(o):
@@ -96,6 +96,7 @@ owner_set = set(run["status"].get("owner", []))
 worked = {e["n"] for e in run["running"]}
 
 def state(n, k):
+    if board.get(n, {}).get("status") in ("Deployed", "Done") or n in set(run["status"].get("deployed", [])): return "deployed"
     if k == "built": return "built"
     if n in owner_set: return "you"
     if k == "running":
@@ -110,13 +111,13 @@ for o in run["orders"]:
         ms = {n: (over.get(n) or k) for n, k in ms.items()}
     ms = {n: state(n, k) for n, k in ms.items()}
     c = counts(ms.values())
-    orders.append((o, ms, c["built"], c["run"], len(ms) - c["built"] - c["run"]))
+    orders.append((o, ms, c["built"] + c["deployed"], c["run"], len(ms) - c["built"] - c["deployed"] - c["run"]))
 
 waiting = run["waiting"]
 B = sum(x[2] for x in orders); R = sum(x[3] for x in orders); T = sum(x[4] for x in orders)
 
 def kpis(c, extra=""):
-    cells = "".join(f'<div class="kpi{" warn" if k == "you" else ""}"><b>{c[k]}</b>{f"<small> of {sum(c.values())}</small>" if k == "built" else ""}<span><i class="d" style="background:{COL[k]}"></i>{NAME[k]}</span></div>' for k in ORDER if c[k] or k in ("built", "run", "todo"))
+    cells = "".join(f'<div class="kpi{" warn" if k == "you" else ""}"><b>{c[k]}</b>{f"<small> of {sum(c.values())}</small>" if k == "built" else ""}<span><i class="d" style="background:{COL[k]}"></i>{NAME[k]}</span></div>' for k in ORDER if c[k] or k in ("deployed", "built", "run", "todo"))
     return f'<div class="kpis">{ring(c)}{cells}{extra}</div>'
 
 cards = "".join(
@@ -144,16 +145,16 @@ def stage_graph(o, ms):
     boxes = []
     for s in o["stages"]:
         ns = [n for n in ms if stage_of_in(o, n) == s["key"]]
-        b = sum(1 for n in ns if ms[n] == "built"); r = sum(1 for n in ns if ms[n] in ("run", "lock", "prog"))
+        b = sum(1 for n in ns if ms[n] in ("built", "deployed")); r = sum(1 for n in ns if ms[n] in ("run", "lock", "prog"))
         x, y = xy(s["key"]); live = any(ms[n] == "run" for n in ns)
         cls = "done" if ns and b == len(ns) else ("act run" if live else "act" if (r or b) else "")
         boxes.append(f'<div class="st {cls}" data-st="{o["id"]}-{s["key"]}" style="left:{x}px;top:{y}px;width:{W}px;height:{H}px" title="{esc(", ".join(f"#{n} {title(n)}" for n in sorted(ns)))}">'
                      f'<span class="sr">{ring(counts(ms[n] for n in ns),22,4,False)}<small>{b}/{len(ns)}</small></span>{esc(s["name"])}</div>')
     nost = [n for n in ms if not stage_of_in(o, n)]
-    nb = sum(1 for n in nost if ms[n] == "built"); nr = sum(1 for n in nost if ms[n] == "run")
+    nb = sum(1 for n in nost if ms[n] in ("built", "deployed")); nr = sum(1 for n in nost if ms[n] == "run")
     return (f'<div class="graph" style="width:{w}px;height:{h}px"><svg width="{w}" height="{h}"><defs><marker id="ar-{o["id"]}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#b9bac3"/></marker></defs>{"".join(lines)}</svg>{"".join(boxes)}</div>' +
             (f'<p class="m">In no stage: <span class="chip">{nb} of {len(nost)} single tickets built, {nr} running</span></p>' if nost else "")), \
-           sum(1 for s in o["stages"] if [n for n in ms if stage_of_in(o, n) == s["key"]] and all(ms[n] == "built" for n in ms if stage_of_in(o, n) == s["key"])), len(o["stages"])
+           sum(1 for s in o["stages"] if [n for n in ms if stage_of_in(o, n) == s["key"]] and all(ms[n] in ("built", "deployed") for n in ms if stage_of_in(o, n) == s["key"])), len(o["stages"])
 
 def tick(n, ms):
     k = ms[n]; who = next((e["agent"] for e in run["running"] if e["n"] == n), "")
@@ -226,6 +227,7 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 .tlk{{width:150px;flex:none;font-size:12.5px;color:#52535c;font-weight:500}}
 .pill em{{font-style:normal;font-size:11px;color:#70717b}}.pill.built em{{color:#c9cad1}}
 .pill{{border:1px solid #dcdce2;border-radius:99px;padding:1px 8px;font-size:12px}}
+.pill.s-deployed{{background:#2f8a57;color:#fff;border-color:#2f8a57}}
 .pill.s-built{{background:#202128;color:#fff;border-color:#202128}}
 .pill.s-run{{background:#eef0ff;border-color:#6d74f6;color:#2b3480;animation:pulse 1.8s infinite}}
 .pill.s-lock{{background:#fff7ed;border:1px dashed #e08a2c;color:#8a5a1c}}
