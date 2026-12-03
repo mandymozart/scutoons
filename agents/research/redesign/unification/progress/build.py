@@ -136,7 +136,7 @@ rn = "".join(f'<div class="ev"><div class="et"><b>{esc(e["title"])}</b><span cla
 wt = "".join(f'<div class="ev"><b>{esc(e["title"])}</b><p>{esc(e["holds"])}</p></div>' for e in waiting)
 now = datetime.datetime.now().strftime("%H:%M")
 
-page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orchestration</title>
+page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orchestration</title><meta http-equiv="refresh" content="300">
 <style>
 *{{box-sizing:border-box}}body{{margin:0;background:#f1f1f3;color:#202128;font:14px/1.45 system-ui,"Segoe UI",sans-serif}}
 header{{display:flex;justify-content:center;align-items:center;gap:14px;padding:12px 16px;background:#fff;border-bottom:1px solid #dcdce2}}
@@ -165,9 +165,8 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 .ev p{{margin:2px 0}}.et{{display:flex;gap:8px;align-items:center;flex-wrap:wrap}}.et b{{font-weight:600}}.ag{{border:1px solid #dcdce2;border-radius:99px;padding:0 8px;font-size:11.5px;background:#fff}}
 @media (max-width:900px){{.ocards,.cols{{grid-template-columns:1fr}}.col{{border-right:0;border-bottom:1px solid #e6e6ea}}}}
 </style></head><body>
-<header><nav><span>Usage</span><span>Allowances</span><span>Costs</span><span>Ledger</span><span>Providers</span><span>Outcomes</span><span class="on">Orchestration</span></nav><span class="scope">3 Dec 2026, scutoons, refactor run. Updated {now}</span></header>
 <main>
-<section class="card"><div class="ch"><h2>Orders</h2><span class="m">board: {src}; notes: this run</span></div>
+<section class="card"><div class="ch"><h2>Orders</h2><span class="m">updated {now}, board: {src}; reloads every 5 minutes</span></div>
 {kpis(B, R, T, len(waiting), f'<div class="sep"></div><div class="kpi"><b>{len(orders)}</b><span>orders</span></div><div class="kpi"><b>{len(run["running"])}</b><span>agents working</span></div>')}
 <div class="ocards">{cards}</div></section>
 {"".join(details)}
