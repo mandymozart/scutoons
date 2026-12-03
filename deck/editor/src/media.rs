@@ -10,7 +10,7 @@ use deck_core::sound_preview::Clip;
 use deck_core::trim::Trim;
 use deck_core::units::{Refs, Unit};
 use deck_kit::editor::controls::Rect;
-use deck_kit::editor::timeline::waveform_peaks;
+use deck_kit::editor::timeline::{waveform_peaks, Timeline, TrimEdge};
 use deck_space::video::{Converter, Movie, Texture};
 use std::io::Read;
 use std::sync::mpsc::{channel, Receiver};
@@ -219,11 +219,6 @@ pub const TRIM_UNIT: &str = "trim";
 pub enum Hit {
     /// a unit switch's segment: that kind of value is read in that unit from now on
     Unit(&'static str, Unit),
-    /// the timeline: the playhead goes there
-    Seek,
-    /// the in point's handle, the out point's
-    Start,
-    End,
     /// an edit's field
     Edit(Field),
 }
@@ -271,16 +266,13 @@ pub struct Media {
     pub open: Option<Open>,
     conv: Option<Converter>,
     pub hits: Vec<(Rect, Hit)>,
-    /// a handle, the playhead or an edit's field held by the pointer
+    /// an edit field held by the pointer
     pub drag: Option<Hit>,
     /// the held field's place on screen
     pub field: Option<Rect>,
     /// the asset's edits on their way to the API
     pub saved: Option<Receiver<Result<(), String>>>,
-    /// the timeline's place on screen (for a drag)
-    pub line: Option<Rect>,
-    /// the stretch of the file the timeline shows, s
-    pub view: (f64, f64),
+    pub timeline: Option<(Rect, Timeline)>,
     out: Option<Out>,
 }
 
@@ -404,15 +396,14 @@ impl Open {
 
     /// The in or out point to `seconds` (source): the use's trim when it was opened from a use, else the asset's; the
     /// other point stays. Err: no file length yet.
-    pub fn set_point(&mut self, which: Hit, seconds: f64) -> Result<Point, String> {
+    pub fn set_point(&mut self, which: TrimEdge, seconds: f64) -> Result<Point, String> {
         use deck_core::trim::SHORTEST;
         let length = self.source_length().ok_or("not loaded yet")?;
         let s = seconds.clamp(0.0, length);
         let moved = |t: Trim, (a, b): (f64, f64)| match which {
-            Hit::Start => Trim::new(s.min(b - SHORTEST).max(0.0), t.end),
-            Hit::End if s >= length - 1e-3 => Trim::new(a, 0.0),
-            Hit::End => Trim::new(a, s.max(a + SHORTEST)),
-            Hit::Seek | Hit::Edit(_) | Hit::Unit(..) => t,
+            TrimEdge::Start => Trim::new(s.min(b - SHORTEST).max(0.0), t.end),
+            TrimEdge::End if s >= length - 1e-3 => Trim::new(a, 0.0),
+            TrimEdge::End => Trim::new(a, s.max(a + SHORTEST)),
         };
         let point = if self.used.is_some() {
             self.trim = moved(self.trim, self.edits.span(self.trim, length));
@@ -478,6 +469,13 @@ fn start_out(key: &str, volume: f32, live: bool) -> Result<Out, String> {
 }
 
 impl Media {
+    pub fn reset_input(&mut self) {
+        self.hits.clear();
+        self.drag = None;
+        self.field = None;
+        self.timeline = None;
+    }
+
     /// The preview voice follows the open sound: playing → from its playhead inside the use's span, on the cue while
     /// `live`, else main; anything else → it stops. Ok(Some(note)): live without a cue of its own (heard nowhere).
     pub fn sound(&mut self, volume: f32, live: bool) -> Result<Option<String>, String> {
@@ -614,10 +612,10 @@ mod tests {
     #[test]
     fn the_trim_moves_the_uses_points_and_the_file_stays() {
         let mut o = opened(true);
-        assert_eq!(o.set_point(Hit::Start, 2.0), Ok(Point::Use(Trim::new(2.0, 0.0))));
-        assert_eq!(o.set_point(Hit::End, 5.0), Ok(Point::Use(Trim::new(2.0, 5.0))));
-        assert_eq!(o.set_point(Hit::Start, 9.0), Ok(Point::Use(Trim::new(5.0 - deck_core::trim::SHORTEST, 5.0))), "the in point stays before the out point");
-        assert_eq!(o.set_point(Hit::End, 10.0), Ok(Point::Use(Trim::new(5.0 - deck_core::trim::SHORTEST, 0.0))), "the file's end is no out point");
+        assert_eq!(o.set_point(TrimEdge::Start, 2.0), Ok(Point::Use(Trim::new(2.0, 0.0))));
+        assert_eq!(o.set_point(TrimEdge::End, 5.0), Ok(Point::Use(Trim::new(2.0, 5.0))));
+        assert_eq!(o.set_point(TrimEdge::Start, 9.0), Ok(Point::Use(Trim::new(5.0 - deck_core::trim::SHORTEST, 5.0))), "the in point stays before the out point");
+        assert_eq!(o.set_point(TrimEdge::End, 10.0), Ok(Point::Use(Trim::new(5.0 - deck_core::trim::SHORTEST, 0.0))), "the file's end is no out point");
         assert_eq!(o.length(), Some(10.0));
         o.seek(7.0);
         assert!((o.at() - 7.0).abs() < 1e-9);
@@ -627,14 +625,14 @@ mod tests {
     #[test]
     fn without_a_use_the_handles_move_the_assets_trim_and_a_use_cuts_inside_it() {
         let mut o = opened(false);
-        assert_eq!(o.set_point(Hit::Start, 2.0), Ok(Point::Asset(Trim::new(2.0, 0.0))));
-        assert_eq!(o.set_point(Hit::End, 6.0), Ok(Point::Asset(Trim::new(2.0, 6.0))));
+        assert_eq!(o.set_point(TrimEdge::Start, 2.0), Ok(Point::Asset(Trim::new(2.0, 0.0))));
+        assert_eq!(o.set_point(TrimEdge::End, 6.0), Ok(Point::Asset(Trim::new(2.0, 6.0))));
         assert_eq!(o.trim, Trim::WHOLE, "no use: its trim stays whole");
         assert_eq!(o.span(), Some((2.0, 6.0)));
         o.used = Some(Use { scene: "scene:nave".into(), node: "v".into() });
-        o.set_point(Hit::Start, 1.0).unwrap();
+        o.set_point(TrimEdge::Start, 1.0).unwrap();
         assert_eq!(o.span(), Some((2.0, 6.0)), "a use's in point before the asset's: the asset's");
-        o.set_point(Hit::End, 4.0).unwrap();
+        o.set_point(TrimEdge::End, 4.0).unwrap();
         assert_eq!(o.span(), Some((2.0, 4.0)));
     }
 

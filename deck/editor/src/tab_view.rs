@@ -114,7 +114,7 @@ impl crate::App {
         match self.workspace {
             Workspace::Home | Workspace::Show => None,
             Workspace::Media => {
-                self.media.drag = None;
+                self.media.reset_input();
                 self.media.silence();
                 let o = self.media.open.take()?;
                 own.then(|| Kept::Media(Box::new(o)))
@@ -365,7 +365,7 @@ impl crate::App {
                 self.take_host(empty);
             }
             Workspace::Media => {
-                self.media.drag = None;
+                self.media.reset_input();
                 self.media.silence();
                 self.media.open = None;
             }

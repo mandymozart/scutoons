@@ -12,6 +12,12 @@ pub enum Event {
     },
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TrimEdge {
+    Start,
+    End,
+}
+
 #[derive(Clone, Copy)]
 pub(super) enum Handle {
     Body,
@@ -90,6 +96,8 @@ impl Timeline {
                     Handle::Start
                 } else if x > r.x + r.w - grip && r.x + r.w <= l.track.x + l.track.w {
                     Handle::End
+                } else if self.trim_only {
+                    return None;
                 } else {
                     Handle::Body
                 };
@@ -118,6 +126,11 @@ impl Timeline {
 
     fn drag_to(&mut self, t: &Tokens, l: Layout, x: f32, y: f32) -> bool {
         let now = l.time(x);
+        let now = if self.trim_only {
+            now.clamp(l.first, l.first + l.span)
+        } else {
+            now
+        };
         match &self.drag {
             Some(Drag::Scrub(_)) => self.set_playhead(now),
             Some(Drag::Clip {
@@ -130,12 +143,18 @@ impl Timeline {
                 let target = |time| {
                     if delta == 0.0 {
                         time
+                    } else if self.trim_only {
+                        time + delta
                     } else {
                         self.ruler.snap(t, l, time + delta)
                     }
                 };
                 let length = original.end - original.start;
-                let min_length = length.min(0.001);
+                let min_length = if self.trim_only {
+                    0.0
+                } else {
+                    length.min(0.001)
+                };
                 let index = *index;
                 let (left, right) = self.neighbours(index);
                 match handle {

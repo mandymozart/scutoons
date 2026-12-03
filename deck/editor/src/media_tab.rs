@@ -5,13 +5,14 @@
 use crate::media::{self, Hit, Use};
 use crate::show::Workspace;
 use deck_core::trim::Trim;
+use deck_kit::editor::timeline::Event;
 
 impl crate::App {
     /// the medium `key` takes the front tab's stage (silent: a medium is no rig)
     pub(crate) fn media_load(&mut self, key: &str, used: Option<Use>, trim: Trim) {
         self.workspace = Workspace::Media;
         self.stage.rest();
-        self.media.drag = None;
+        self.media.reset_input();
         self.media.silence();
         let api = (!self.args.api.is_empty()).then(|| crate::show::api::Api::new(self.args.api.clone()));
         self.media.open = media::Open::new(key, self.library.cdn(), api, used, trim);
@@ -79,22 +80,21 @@ impl crate::App {
         self.stage.beat.map(|(bpm, _)| (bpm, self.stage.per_bar))
     }
 
-    /// a press on the timeline: the playhead goes there, a handle is taken; a unit's segment: its kind is read in it
     pub(crate) fn media_press(&mut self, x: f32, y: f32) -> bool {
-        let Some(&(r, h)) = self.media.hits.iter().rev().find(|(r, _)| r.has(x, y)) else { return false };
+        let Some(&(r, h)) = self.media.hits.iter().rev().find(|(r, _)| r.has(x, y)) else {
+            return self.media_timeline_input(Event::Press(x, y));
+        };
         if let Hit::Unit(kind, unit) = h {
             self.change_settings(|s| s.units.set(kind, unit));
             return true;
         }
         self.media.drag = Some(h);
         self.media.field = matches!(h, Hit::Edit(_)).then_some(r);
-        self.media_drag_to(x);
+        self.media_drag_to(x, y);
         true
     }
 
-    /// the pointer held: the playhead, the point or the edit's value follows it (the use or the asset takes it when it
-    /// is let go)
-    pub(crate) fn media_drag_to(&mut self, x: f32) {
+    pub(crate) fn media_drag_to(&mut self, x: f32, y: f32) -> bool {
         if let (Some(Hit::Edit(f)), Some(r)) = (self.media.drag, self.media.field) {
             let tempo = self.tempo();
             if let Some(o) = self.media.open.as_mut() {
@@ -109,23 +109,38 @@ impl crate::App {
                 }
                 o.set_edit(f, v);
             }
-            return self.media_sound();
+            self.media_sound();
+            return true;
         }
-        let (Some(h), Some(r)) = (self.media.drag, self.media.line) else { return };
-        let Some(o) = self.media.open.as_mut() else { return };
-        let Some(length) = o.source_length() else { return };
-        let (lo, hi) = if self.media.view.1 > self.media.view.0 { self.media.view } else { (0.0, length) };
-        let s = lo + f64::from(((x - r.x) / r.w.max(1.0)).clamp(0.0, 1.0)) * (hi - lo);
-        if h == Hit::Seek {
-            o.seek(s);
-            return self.media_sound();
+        self.media.timeline.as_ref().is_some_and(|(_, line)| line.dragging())
+            && self.media_timeline_input(Event::Move(x, y))
+    }
+
+    fn media_timeline_input(&mut self, event: Event) -> bool {
+        let Some((area, line)) = self.media.timeline.as_mut() else { return false };
+        let Some(o) = self.media.open.as_mut() else { return false };
+        let previous = line.trim_drag();
+        if !line.input(&self.tokens.tokens, *area, event) {
+            return false;
         }
-        if let Err(why) = o.set_point(h, s) {
-            self.media.drag = None;
-            let (x, y) = self.cursor;
-            return self.refuse(why, x, y);
+        if let Some((edge, seconds)) = line.trim_drag() {
+            if previous.is_none_or(|point| point == (edge, seconds)) {
+                return true;
+            }
+            if let Err(why) = o.set_point(edge, seconds) {
+                line.input(&self.tokens.tokens, *area, Event::Cancel);
+                let (x, y) = self.cursor;
+                self.refuse(why, x, y);
+                return true;
+            }
+            if let Some(span) = o.span() {
+                line.sync_trim(span, o.at());
+            }
+        } else {
+            o.seek(line.playhead());
         }
         self.media_sound();
+        true
     }
 
     /// a check run's `--asset NODE[,play]`: once its scene is open, that video node in its Asset tab; `--asset play`: the
@@ -157,15 +172,20 @@ impl crate::App {
     }
 
     pub(crate) fn media_release(&mut self) {
-        let Some(h) = self.media.drag.take() else { return };
+        let trim = self.media.timeline.as_mut().is_some_and(|(area, line)| {
+            let trim = line.trim_drag().is_some();
+            line.input(&self.tokens.tokens, *area, Event::Release);
+            trim
+        });
+        let field = self.media.drag.take().is_some();
         self.media.field = None;
-        if matches!(h, Hit::Seek | Hit::Unit(..)) {
+        if !trim && !field {
             return;
         }
         let (x, y) = self.cursor;
         let used = self.media.open.as_ref().and_then(|o| Some((o.used.clone()?, o.trim)));
-        match (h, used) {
-            (Hit::Start | Hit::End, Some((used, trim))) => match self.trim_use(&used, trim) {
+        match (trim, used) {
+            (true, Some((used, trim))) => match self.trim_use(&used, trim) {
                 Ok(()) => self.note(format!("{} › {}: in {:.2} s, out {} – the file stays whole", used.scene, used.node, trim.start, if trim.end > 0.0 { format!("{:.2} s", trim.end) } else { "its end".into() })),
                 Err(why) => self.refuse(why, x, y),
             },

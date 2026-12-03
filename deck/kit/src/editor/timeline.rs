@@ -9,7 +9,7 @@ mod ruler;
 #[cfg(test)]
 mod tests;
 
-pub use input::Event;
+pub use input::{Event, TrimEdge};
 pub use media::{waveform_peaks, Media, MediaLane, VideoFrame, NOT_RENDERED};
 pub use ruler::RulerMode;
 
@@ -32,6 +32,7 @@ pub struct Timeline {
     first: f64,
     scroll_y: f32,
     drag: Option<input::Drag>,
+    trim_only: bool,
     ruler: ruler::Ruler,
 }
 
@@ -62,12 +63,58 @@ impl Timeline {
             first: 0.0,
             scroll_y: 0.0,
             drag: None,
+            trim_only: false,
             ruler: ruler::Ruler::default(),
         }
     }
 
     pub fn clips(&self) -> &[Clip] {
         &self.clips
+    }
+
+    /// A source clip whose edges can be trimmed and whose body scrubs.
+    pub fn for_trim(duration: f64, lane: String, clip: Clip, view: (f64, f64)) -> Self {
+        let mut line = Self::new(duration, vec![lane], vec![clip]);
+        line.set_view(view);
+        line.trim_only = true;
+        line
+    }
+
+    pub fn duration(&self) -> f64 {
+        self.duration
+    }
+
+    pub fn set_view(&mut self, view: (f64, f64)) {
+        let (first, last) = view;
+        if first >= 0.0 && last <= self.duration && last > first {
+            self.first = first;
+            self.zoom = self.duration / (last - first);
+        }
+    }
+
+    /// Reflect the host's effective source bounds and playback position.
+    pub fn sync_trim(&mut self, (start, end): (f64, f64), playhead: f64) {
+        if let Some(clip) = self.clips.first_mut() {
+            clip.start = start;
+            clip.end = end;
+        }
+        self.set_playhead(playhead);
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    pub fn trim_drag(&self) -> Option<(TrimEdge, f64)> {
+        let Some(input::Drag::Clip { index, handle, .. }) = &self.drag else {
+            return None;
+        };
+        let clip = &self.clips[*index];
+        match handle {
+            input::Handle::Start => Some((TrimEdge::Start, clip.start)),
+            input::Handle::End => Some((TrimEdge::End, clip.end)),
+            input::Handle::Body => None,
+        }
     }
 
     pub fn add_media_lane(&mut self, lane: MediaLane) {
@@ -111,8 +158,7 @@ impl Timeline {
     fn layout(&self, t: &Tokens, area: Rect) -> Layout {
         let header = t.size.rem(8.0).min(area.w * 0.35);
         let ruler_h = self.ruler.height(t);
-        let content_h =
-            (self.lanes.len() as f32 + media::ROWS * self.media.len() as f32) * t.size.row;
+        let content_h = self.content_height(t);
         Layout {
             track: Rect {
                 x: area.x + header,
@@ -131,6 +177,14 @@ impl Timeline {
             grip: t.size.rem(0.45),
             pad: t.size.gap * 0.5,
         }
+    }
+
+    pub fn height(&self, t: &Tokens) -> f32 {
+        self.ruler.height(t) + self.content_height(t)
+    }
+
+    fn content_height(&self, t: &Tokens) -> f32 {
+        (self.lanes.len() as f32 + media::ROWS * self.media.len() as f32) * t.size.row
     }
 
     pub fn draw(&self, d: &mut DrawList, t: &Tokens, area: Rect) {

@@ -2,6 +2,46 @@ use super::*;
 use crate::base::draw::DrawList;
 use crate::base::tokens::{Theme, BASE};
 
+#[test]
+fn a_source_clip_scrubs_in_its_body_and_trims_continuously_at_its_edges() {
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut line = Timeline::for_trim(
+        60.0,
+        "Asset".into(),
+        Clip {
+            lane: 0,
+            label: "Video".into(),
+            start: 17.0,
+            end: 23.0,
+        },
+        (8.0, 32.0),
+    );
+    let l = line.layout(&t, AREA);
+    let y = l.lane_y(0) + l.row * 0.5;
+
+    assert!(line.input(&t, AREA, Event::Press(l.x(20.0), y)));
+    assert!(line.input(&t, AREA, Event::Move(l.x(21.0), y)));
+    assert!(line.trim_drag().is_none());
+    assert!((line.playhead() - 21.0).abs() < 1e-5);
+    assert_eq!(line.clips()[0].start, 17.0);
+    assert!(line.input(&t, AREA, Event::Release));
+
+    let offset = 1.0;
+    assert!(line.input(&t, AREA, Event::Press(l.x(17.0) + offset, y)));
+    assert_eq!(line.trim_drag(), Some((TrimEdge::Start, 17.0)));
+    assert!(line.input(&t, AREA, Event::Move(l.x(18.17) + offset, y)));
+    assert!((line.clips()[0].start - 18.17).abs() < 1e-5);
+    assert_eq!(line.clips()[0].end, 23.0);
+    assert!(line.input(&t, AREA, Event::Release));
+    assert!(!line.dragging());
+
+    assert!(line.input(&t, AREA, Event::Press(l.x(23.0) - offset, y)));
+    assert_eq!(line.trim_drag(), Some((TrimEdge::End, 23.0)));
+    assert!(line.input(&t, AREA, Event::Move(l.x(22.13) - offset, y)));
+    assert!((line.clips()[0].end - 22.13).abs() < 1e-5);
+    assert!(line.input(&t, AREA, Event::Release));
+}
+
 fn sample() -> Timeline {
     Timeline::new(
         30.0,

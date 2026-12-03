@@ -1604,8 +1604,8 @@ impl App {
         if self.module.dragging() {
             return self.module.drag_to(x, &mut self.stage);
         }
-        if self.media.drag.is_some() {
-            return self.media_drag_to(x);
+        if self.media_drag_to(x, y) {
+            return;
         }
         if self.grid.scrub_to(x) {
             return;

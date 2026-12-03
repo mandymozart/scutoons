@@ -6,6 +6,7 @@ use deck_core::units::{self, Unit};
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect};
+use deck_kit::editor::timeline::{Clip, Timeline};
 use deck_kit::editor::units::{self as unit_field, Prefs};
 
 /// what the units are read with: the units chosen per kind of value, the tempo `(bpm, per_bar)` when known
@@ -29,7 +30,6 @@ pub fn fit(r: Rect, aspect: f32) -> Rect {
 
 pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Media, (w, h): (f32, f32), top: f32, reading: &Reading) -> Option<Rect> {
     m.hits.clear();
-    m.line = None;
     let aspect = m.aspect();
     let o = m.open.as_ref()?;
     let (pad, font, small, row) = (t.size.pad * 2.0, t.size.font, t.size.small, t.size.row);
@@ -51,7 +51,24 @@ pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Media, (w, h): (f32, f32), top
     let timed = matches!(o.body, Body::Video(_) | Body::Audio(_));
     let fields: Vec<Field> = Field::ALL.into_iter().filter(|f| timed && (!f.picture() || matches!(o.body, Body::Video(_)))).collect();
     let field_rows = fields.len().div_ceil(4) as f32;
-    let line_h = if timed { row * 3.0 + field_rows * (row + 4.0) + row * 0.5 } else { 0.0 };
+    if let Some((length, span @ (a, b))) = o.source_length().zip(o.span()).filter(|(_, (a, b))| b > a) {
+        let view = crate::media::view(span, length);
+        if m.timeline.as_ref().is_none_or(|(_, line)| line.duration() != length && !line.dragging()) {
+            let whose = if o.used.is_some() { "Use" } else { "Asset" };
+            let clip = Clip { lane: 0, label: crate::tabs::name_of(&o.key), start: a, end: b };
+            m.timeline = Some((Rect::default(), Timeline::for_trim(length, whose.into(), clip, view)));
+        }
+        if let Some((_, line)) = m.timeline.as_mut() {
+            if !line.dragging() {
+                line.set_view(view);
+            }
+            line.sync_trim(span, o.at());
+        }
+    } else {
+        m.timeline = None;
+    }
+    let timeline_h = m.timeline.as_ref().map_or(0.0, |(_, line)| line.height(t));
+    let line_h = if timed { timeline_h + row * 2.5 + field_rows * (row + 4.0) } else { 0.0 };
     // the status bar along the bottom is about as tall as the bar on top
     let stage = Rect { x: x0, y, w: w0, h: (h - y - pad - line_h - top).max(row) };
     let mut card = None;
@@ -85,9 +102,13 @@ pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Media, (w, h): (f32, f32), top
         }
     }
     if let (true, Some(length)) = (timed, o.source_length()) {
-        let line = Rect { x: x0, y: stage.y + stage.h + row * 0.5, w: w0, h: row };
-        timeline(d, t, m, line, length, reading);
-        edits(d, t, m, &fields, Rect { x: x0, y: line.y + row * 2.5, w: w0, h: row }, reading);
+        let line = Rect { x: x0, y: stage.y + stage.h + row * 0.5, w: w0, h: timeline_h };
+        if let Some((area, timeline)) = m.timeline.as_mut() {
+            *area = line;
+            timeline.draw(d, t, line);
+        }
+        trim_readout(d, t, m, line, length, reading);
+        edits(d, t, m, &fields, Rect { x: x0, y: line.y + line.h + row * 1.5, w: w0, h: row }, reading);
     }
     card
 }
@@ -136,38 +157,10 @@ fn edits(d: &mut DrawList, t: &Tokens, m: &mut Media, fields: &[Field], r: Rect,
     m.hits.extend(placed);
 }
 
-fn timeline(d: &mut DrawList, t: &Tokens, m: &mut Media, r: Rect, length: f64, reading: &Reading) {
+fn trim_readout(d: &mut DrawList, t: &Tokens, m: &mut Media, r: Rect, length: f64, reading: &Reading) {
     let Some(o) = m.open.as_ref() else { return };
     let small = t.size.small;
     let (a, b) = o.span().unwrap_or((0.0, length));
-    let (aa, ab) = o.edits.trim.span(length);
-    // the stretch shown: kept while a handle is held, so the file does not move under the pointer
-    if m.drag.is_none() || m.view.1 <= m.view.0 {
-        m.view = crate::media::view((a, b), length);
-    }
-    let (lo, hi) = m.view;
-    let x_of = |s: f64| r.x + ((s - lo) / (hi - lo).max(1e-6)).clamp(0.0, 1.0) as f32 * r.w;
-    d.rect(r.x, r.y, r.w, r.h, t.color.control);
-    // the whole file under it, the stretch shown marked
-    let whole = |s: f64| r.x + (s / length.max(1e-6)) as f32 * r.w;
-    d.rect(r.x, r.y + r.h + 2.0, r.w, 3.0, t.color.line);
-    d.rect(whole(lo), r.y + r.h + 2.0, (whole(hi) - whole(lo)).max(2.0), 3.0, t.color.muted);
-    // the asset's span under the use's: a use cuts only inside it
-    if o.used.is_some() {
-        d.rect(x_of(aa), r.y + r.h - 3.0, x_of(ab) - x_of(aa), 3.0, alpha(t.color.text, 0.5));
-    }
-    d.rect(x_of(a), r.y, x_of(b) - x_of(a), r.h, t.color.selection);
-    let head = x_of(o.at());
-    d.rect(head - 1.0, r.y - 3.0, 2.0, r.h + 6.0, t.color.bright);
-    m.line = Some(r);
-    m.hits.push((r, Hit::Seek));
-    let hw = 6.0;
-    for (s, hit) in [(a, Hit::Start), (b, Hit::End)] {
-        let x = x_of(s);
-        let held = m.drag == Some(hit);
-        d.rect(x - hw * 0.5, r.y - 4.0, hw, r.h + 8.0, if held { t.color.bright } else { t.color.text });
-        m.hits.push((Rect { x: x - hw * 2.0, y: r.y - 6.0, w: hw * 4.0, h: r.h + 12.0 }, hit));
-    }
     let whose = if o.used.is_some() { "the use's" } else { "the asset's" };
     let lap = o.playback().map_or(b - a, |p| p.lap());
     // the trim's points and lengths in the unit chosen for it (s · frames · beats at the clock's tempo), its switch at the end
