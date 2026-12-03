@@ -1,4 +1,4 @@
-Status 2026-12-03: research for #775 done on `research/775-text-engine`, waiting for the owner's answers (§7); nothing built in deck/kit, deck/editor or the creator. Corrected 2026-12-03: the node canvas is the Spores canvas (the designs' name; "Flow" was #763's old word), and the balloon is the separate lettering case.
+Status 2026-12-03: research for #775 done on `research/775-text-engine`, waiting for the owner's answers (§7); nothing built in deck/kit, deck/editor or the creator. Corrected 2026-12-03: the node canvas is the Spores canvas (the designs' name; "Flow" was #763's old word), and the text box is the separate lettering case.
 
 # A text engine for deck-kit's widgets (#775)
 
@@ -13,7 +13,7 @@ editor's lettering (#1112 G2) and perhaps the reader (#764)?
   reads outlines (variable fonts too), vello_cpu rasters into egui's atlas, fallback runs down a family list. Rich spans
   are `LayoutJob` sections (face, size, colour, underline, background, variation axes). What it lacks: **no bidi**
   (epaint's own TODO), **CJK wrap breaks between any two CJK characters, Hangul included** (epaint text_layout.rs
-  `is_cjk_break_allowed`), so a Korean balloon breaks inside words; no hyphenation; accessibility only through egui's own
+  `is_cjk_break_allowed`), so a Korean text box breaks inside words; no hyphenation; accessibility only through egui's own
   widgets, which the kit does not use.
 - The decks' screens keep the slim `ab_glyph` atlas (#485) and are out of this question.
 - No CJK face ships: the kit's faces are Noto Sans Latin subsets.
@@ -70,10 +70,10 @@ Tested 2026-12-03 on this Windows 10 PC (Korean IME, Microsoft 2-set, installed)
 - **Browser, headed Chrome with WebGPU (backend: webgpu), canvas mode:** Korean typed through Chrome's IME pipeline
   (CDP `Input.imeSetComposition` steps ㅎ, 하, 한 then commit; ㄱ, 그, 글 then commit). The page saw the real event
   sequence (`compositionstart`, `compositionupdate` ㅎ 하 한, `compositionend` 한, again for 글), the canvas drew each
-  preedit underlined at the caret, and the fields read back right: the balloon `거기 누구야?\n…대답해!한글`, the label,
+  preedit underlined at the caret, and the fields read back right: the text box `거기 누구야?\n…대답해!한글`, the label,
   retitled with select-all, two compositions, a backspace inside the text and plain typing, `옥상 3`. No console errors
   (one 404, the favicon).
-- **Browser, hybrid mode:** the same composition in the visible textarea over the balloon; the field read back
+- **Browser, hybrid mode:** the same composition in the visible textarea over the text box; the field read back
   `…대답해!한`. Works, with the expected cost: while editing, the browser's layout and Chrome's own composition marking
   (yellow ground) show, not ours (shot 03).
 - **Not tested by hand:** the OS IME's own key handling (typing g, k, s with the Korean layout on) in Chrome and in the
@@ -92,7 +92,7 @@ textarea's position, which the widget reports per frame.
 ## 5. The prototype
 
 `proto/` (its own workspace; it depends on deck-kit by path and changes nothing in it): two separate cases on one test page. A spore whose **label** is
-edited in place (the Spores canvas case), and, apart from it, a webtoon **balloon** whose text is lettered in place (the lettering case of a webtoon scene, not part of the Spores canvas), centred and wrapped. Drawn on deck-kit's base
+edited in place (the Spores canvas case), and, apart from it, a webtoon **text box** whose text is lettered in place (the lettering case of a webtoon scene, not part of the Spores canvas), centred and wrapped. Drawn on deck-kit's base
 (egui's context, painter and shaped text; the kit's tokens, night and day; the kit's Noto Sans with Noto Sans KR behind
 it). The editing model is ours and small (`widget.rs`, its `Field` about 90 lines: text, cursor, anchor, preedit, undo; arrows, Home /
 End, select all, undo, copy / cut / paste, Enter, Tab, Escape, click and drag to select). Both hosts feed it the same
@@ -112,9 +112,9 @@ serve the repo root, open `agents/research/text-engine/proto/web/index.html`; na
 (`--day`, F2 switches). The test driver is `web/drive.mjs`.
 
 Shots (C:\Users\Nutzer\AppData\Local\Temp\scutoons-shots\775-text-engine\): `01-canvas-night-composing.png` (the
-balloon mid-composition of 글, preedit underlined, caret after it), `02-canvas-day-selection.png` (the label in edit, two
+text box mid-composition of 글, preedit underlined, caret after it), `02-canvas-day-selection.png` (the label in edit, two
 syllables selected), `03-overlay-day-composing.png` (the hybrid: the browser's own textarea composing 한 over the
-balloon). Known roughness: the balloon's tail seam, the label sits low in the card.
+text box). Known roughness: the text box's tail seam, the label sits low in the card.
 
 ## 6. Recommendation and order
 
@@ -131,7 +131,7 @@ widget needs it (L1, L3).**
    textarea at the caret, a thin TS adapter shared by every widget the creator hosts. Not egui's `TextEdit` (its look,
    not ours; +41 KB) and not the visible DOM overlay (two layouts, a jump on focus, nothing natively).
 3. **The slice editor's lettering (G2, #1112), then the reader:** **parley under the kit**, as a build feature
-   (`rich-text`, L3) only the slice editor and the reader carry: UAX #14 with `keep-all` (a Korean balloon must not break
+   (`rich-text`, L3) only the slice editor and the reader carry: UAX #14 with `keep-all` (a Korean text box must not break
    inside a word, which egui does), bidi, rich spans (face, size, weight axis, colour per run), and `PlainEditor`, which
    already holds the compose range the IME bridge feeds. Its glyph runs are rastered by what egui links already (skrifa,
    vello_cpu) into the kit's atlas, so one renderer stays. +302 KB brotli in those two widgets only.
@@ -153,7 +153,7 @@ for G2; (e) accessibility; (f) the reader, after C2-4 (#1092) brings the core in
    overlay? Recommended: yes (one layout, works natively too).
 3. The slice editor's lettering on parley, as a kit build feature only the slice editor and reader carry (+302 KB brotli
    there)? Recommended: yes; cosmic-text with glyphon is the fallback if size wins over one renderer.
-4. Korean balloons break only at spaces (`keep-all`) unless the letterer breaks by hand? Recommended: yes, the webtoon
+4. Korean text boxes break only at spaces (`keep-all`) unless the letterer breaks by hand? Recommended: yes, the webtoon
    convention.
 5. The reader: keep HTML text, or draw lettering with the core (same layout as the editor) and keep the text in the DOM
    only for screen readers and search? Recommended: the core draws it, with the text in the DOM, once #1092 is in.
@@ -174,9 +174,16 @@ for G2; (e) accessibility; (f) the reader, after C2-4 (#1092) brings the core in
   bridge-files.json) that every kit widget in a creator panel uses: hidden textarea at the reported caret, composition,
   input, keys, clipboard. Done when the Spores canvas takes Korean in place.
 - **Kit: `rich-text` on parley** (L, for #1112): parley under the kit behind a feature; glyph runs into the kit's atlas;
-  keep-all, bidi, spans; `PlainEditor` behind the text field. Done when a balloon letters Korean with keep-all and a
+  keep-all, bidi, spans; `PlainEditor` behind the text field. Done when a text box letters Korean with keep-all and a
   mixed Latin / Korean run, natively and in the browser, with the same line breaks.
 - **Kit: accessibility for text** (M, research first): AccessKit nodes from the kit's text fields; the browser adapter
   or a DOM mirror. Done when a screen reader reads a node label in the native editor and in the creator.
 - **Reader: lettering from the core** (M, after #1092 and G2): the reader draws lettering through the core's wasm with
   the same layout as the slice editor, the text kept in the DOM.
+
+## 9. The owner's answers (2026-12-03)
+- **Names:** there are no balloons; the slice editor has **text boxes** (in code `Dialog`, `Slice.dialog`; variants bubble, caption, narration, lyrics; shapes box, wobbly; free tails speech and thought; the presets Narration, Speech, Thought, Onomatopoeia, Story, Scene, Lyrics). This paper says text box throughout.
+- **T2, "later":** *"should we do it right once?"* Yes: the kit text field with the hidden-textarea bridge is built once and used for every text edited on a canvas (spore labels, text boxes, later the reader). This also replaces T1's in-between step (labels edited in panels only).
+- **T3:** asked whether parley is the font. It is not: parley is the layout engine (shaping, line breaking, keep-all, bidi, cursor and composition); the faces are separate (T6, and the lettering faces Bangers / ABC Areal Mono today). Still open: parley or cosmic-text.
+- **T4:** text boxes, not balloons; kit entries for the text boxes as stage elements and their variations come first (filed as their own ticket). The keep-all question stays open.
+- **T7:** no Mac; skipped for now. The Korean keyboard test on this PC stays.
