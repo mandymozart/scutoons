@@ -957,11 +957,8 @@ try {
 	const fitW = await wrapW();
 	await click(tid('canvas-zoom'));
 	check(await until(`!!${q('canvas-zoom-flyout')}`, 2000), 'E.4: the zoom button opens its flyout');
-	await click(tid('canvas-zoom-1x')); // a pick closes the flyout
-	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W}) < 1`, 2000), 'E.4: 1:1 shows the slice at its own width', String(await wrapW()));
-	await click(tid('canvas-zoom'));
-	await until(`!!${q('canvas-zoom-flyout')}`, 2000);
-	check((await js(`${q('canvas-zoom-flyout-value')}?.textContent`))?.trim() === '100 %', 'E.4: the flyout readout says 100 %', String(await js(`${q('canvas-zoom-flyout-value')}?.textContent`)));
+	await click(tid('canvas-zoom-1x')); // an action keeps the stage toolbar's menu open
+	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W}) < 1 && ${q('canvas-zoom-flyout-value')}.textContent.trim() === '100 %'`, 2000), 'E.4: 1:1 shows the slice at its own width (100 %)', String(await wrapW()));
 	await click(tid('canvas-zoom-in'));
 	check(await until(`Math.abs(${q('canvas-wrap')}.getBoundingClientRect().width - ${SLICE_W * 1.25}) < 1`, 2000), 'E.4: zoom in = the next step (125 %)', String(await wrapW()));
 	const z0 = await wrapW();
