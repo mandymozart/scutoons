@@ -101,3 +101,10 @@ picks: [
 - Acceptance: headless vectors per look (which passes run); the blocking golden equal on lean and full; `deck:ci`, `check:core-only`, twins introduced: none.
 - Then, its own ticket: the creator's three.js storyboard renderer goes (A6).
 - Left out (RULES L1, filled when a scene needs it): toon edges on detail, showpiece effects, clustered lights.
+
+## 8. The owner's answers (2026-12-03)
+- **1, blocking:** *"for the looks we can go for grey for blocked now. super simple."* Blocking is a plain grey clay look: grey material on set and figures, the shot's light, no ink, no storyboard black and white. So the ink pass and its prepass are not built now, and question 5 (the prepass on lean decks) falls away.
+- **2 to 4, 6 to 9:** *"the rest is fine"*, as recommended: clips hold in blocking; previs = textures, baked light, clips, fog, no post or effects; detail = everything, capped by tier and quality; the migration carries the shot's light into the blocking's camera shot; the stage switch is a view only; `look` on scene picks only, required, three values (`SceneLook` in code); a new pick takes the stage's look.
+- **Thought aloud, not to build yet:** *"i would love to add a module slot later for looks so we can create our own prepasses with rust modules and spores ... eventually this is were a modular real time generator can go to render scenes just like the 3d is doing now."* A look may one day be a slot that takes a Rust module (wired in the Spores canvas) with its own prepasses, the place for a modular real-time generator. Recorded only; the build ticket keeps the three looks fixed and leaves room for it (one plan per look, not hard-wired passes).
+
+The build ticket (section 7) changes accordingly: blocking draws grey clay lit by the shot's key and rim, no ink pass in WGSL, no prepass; the rest as sketched.
