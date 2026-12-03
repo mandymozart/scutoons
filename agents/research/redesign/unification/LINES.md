@@ -23,6 +23,7 @@ Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `
 6. #775 research (the text engine), started while a gate is open, by about day 5
 7. #1108 F2, #1106 E6, the text engine's build tickets, #1110 F4, #1113 G3, #1115 H2, #659
 8. XR under #482 (owner's plan of 2026-12-02/03, xr/PLAN.md on feature/1016-scenes): #1136 step 2, the experience items in the core (after the owner reads #1124), then #1139 step 5, the experience document, Library type and Publish
+9. Modules (stage M, #1141 answered): #1142 M1 the one factory bundle (Ready), then #1143 M2 placements pin, publish freezes, Update to newest
 Waiting for an owner gate: lap 3 Stage H (#1058 to #1061) as filler.
 Lap 3 merged into main 2026-12-03 (059efa4e1). Filler, done 2026-12-03: #1131 and #1132, the slice editor's text box flaws the kit showed (creator/src/lib/components/slice, shared/reader); next free slot on line 1.
 
@@ -33,6 +34,7 @@ Files: `deck/kit`, `deck/editor`, `deck/spores*`, `deck/native`, `creator/` (the
 3. #1123 K2, #1094 D1 (its acceptance includes the Story workspace building to wasm), #1097 D4, #1095 D2, #1096 D3, #1098 D5, #1099 D6, #1100 D7, #1122 K1
 4. #1103 E3, #1104 E4, #1105 E5, #1107 F1, #1109 F3, #1114 H1, #1111 G1, #1112 G2
 5. XR under #482: #1135 step 8 now (the second worker, before D1: the creator's XR workspace, the engine's editor half and the import go; the reader and the stored shape stay for the poster #674); later #1137 step 3 (free parts, after Deck lap 1's drops #952 to #956), #1138 step 4 (after #1136, #1137, K1, K2), #1140 step 7 (after #929 and #1136)
+6. Modules (stage M, #1141 answered): #1145 M4 the deck editor publishes too (Ready), #1144 M3 modules in Rigging, the Library and one preset line (after K1 #1122), then #1146 M5 the creator's rig and module editing goes, its publishing stays (after M3 and M4)
 Waiting for an owner gate: lap 3 Stage I leftovers, if any are not built.
 
 Codex start, one ticket per process (handoffs skill, `references/codex-runner.md`): `codex exec -C <worktree> -m <model> -c 'model_reasoning_effort="high"' -s workspace-write -o <log> "Read agents/research/redesign/unification/LINES.md and do line 2's next ticket #N only, then stop."`
@@ -45,9 +47,9 @@ Codex start, one ticket per process (handoffs skill, `references/codex-runner.md
 ## Delegating to Devin (owner 2026-12-03)
 A lane may hand a flagged ticket to Devin (SWE 2.1) instead of its own worker. The label on the ticket says which tier fits; no label means the lane keeps it.
 - **devin:fast** (small, mechanical, one area, the brief says everything): #1133 stage A fixes, #1123 K2, #1115 H2, #1125 the chapter check rerun with media.
-- **devin:medium** (one feature in existing patterns, clear acceptance): #1122 K1, #1097 D4, #1109 F3, #1040, #1126, lap 3 Stage H #1058 to #1061.
+- **devin:medium** (one feature in existing patterns, clear acceptance): #1122 K1, #1097 D4, #1109 F3, #1040, #1126, lap 3 Stage H #1058 to #1061, #1144 M3, #1145 M4.
 - **devin:high** (a new piece with a fixed contract, several files, no owner design open): #1089 C2-1, #1090 C2-2, #1092 C2-4, #1093 C2-5 (line 1, the sequence core); #1095 D2, #1096 D3, #1108 F2 (line 2); #1130 the looks build.
-- **Kept by the lanes** (model and data risk, architecture, owner papers, big removals): #1084 to #1087 (the model, the migration, production), #1091 (the conductor's GO), #1094 D1 and #1100 D7 (the wasm host), #1098 D5 and #1099 D6 (the hub), E3 to E6, F1, F4, G1 to G3, H1, H3.
+- **Kept by the lanes** (model and data risk, architecture, owner papers, big removals): #1084 to #1087 (the model, the migration, production), #1091 (the conductor's GO), #1094 D1 and #1100 D7 (the wasm host), #1098 D5 and #1099 D6 (the hub), E3 to E6, F1, F4, G1 to G3, H1, H3, #1142 M1 and #1143 M2 (the bundle and the pins), #1146 M5 (a big removal).
 How: the lane posts the brief as a comment on the ticket ("Devin brief", the same as a worker's: read order, branch from local main, files, acceptance with scoped checks, shots, no merge, no push, no attribution line) and sets the ticket In progress with Devin named. Devin counts as that lane's builder, not an extra one, and takes the heavy lock like everyone else. The orchestrator checks its branch, merges, and books its usage (RULES [devin]: billing_mode=subscription, model adaptive).
 
 ## Lane 3, paper and review (no builds)
