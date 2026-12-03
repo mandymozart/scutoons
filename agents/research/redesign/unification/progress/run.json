@@ -296,8 +296,8 @@
    1121
   ],
   "running": [
-   1135,
-   1134
+   1134,
+   1135
   ],
   "todo": [
    1122,
@@ -456,19 +456,22 @@
    "n": 1079,
    "title": "Stage B tempo fix",
    "agent": "Codex, line 2",
-   "note": "then line 2 into main (Sunday, by the orchestrator)"
+   "note": "then line 2 into main (Sunday, by the orchestrator)",
+   "branch": "feature/1069-line2"
   },
   {
    "n": 1135,
    "title": "XR workspace removed",
    "agent": "Codex, line 2b",
-   "note": "worker 2 starts now; then X4 #1126 and D1 #1094"
+   "note": "worker 2 starts now; then X4 #1126 and D1 #1094",
+   "branch": "feature/1069-line2b"
   },
   {
    "n": 1134,
    "title": "egui's cost per frame",
    "agent": "Devin",
-   "note": "no start line yet; K1 #1122 next"
+   "note": "no start line yet; K1 #1122 next",
+   "branch": "research/1134-egui-cost"
   }
  ],
  "waiting": [

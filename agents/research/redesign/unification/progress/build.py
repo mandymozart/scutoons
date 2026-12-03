@@ -27,6 +27,24 @@ for it in items:
         board[c["number"]] = {"status": it.get("status") or "", "title": c.get("title", "")}
 BUILT = {"Review on staging", "Deployed", "Done"}
 over = {n: k for k, ns in run["status"].items() for n in ns}
+def _git_common():
+    try: return os.path.abspath(os.path.join(REPO, subprocess.run(["git", "rev-parse", "--git-common-dir"], capture_output=True, text=True, cwd=REPO).stdout.strip()))
+    except Exception: return os.path.join(REPO, ".git")
+GC = _git_common()
+branch_of = {e.get("branch"): e["n"] for e in run["running"] if e.get("branch")}
+def _nums(name):
+    name = name.replace("_", "/")
+    hit = [n for b, n in branch_of.items() if b and b.replace("_", "/") == name]
+    return hit or [int(x) for x in re.findall(r"(?<!\d)(1\d{3})(?!\d)", name) if int(x) != 1069]
+holder = []
+try: holder = _nums(open(os.path.join(GC, "heavy-check.lock"), encoding="utf-8").read().strip())
+except Exception: pass
+waiting_set = set(run["status"].get("waiting", [])) | {e["n"] for e in run["running"] if e.get("state") == "waiting"}
+try:
+    for f in os.listdir(os.path.join(GC, "heavy-queue")):
+        waiting_set |= set(_nums(re.sub(r"^\d+-", "", f)))
+except Exception: pass
+waiting_set -= set(holder)
 
 def kind(n):
     if n in over: return over[n]
@@ -106,7 +124,8 @@ def stage_graph(o, ms):
     for s in o["stages"]:
         ns = [n for n in ms if stage_of_in(o, n) == s["key"]]
         b = sum(1 for n in ns if ms[n] == "built"); r = sum(1 for n in ns if ms[n] == "running")
-        x, y = xy(s["key"]); cls = "done" if ns and b == len(ns) else ("act run" if r else "act" if b else "")
+        x, y = xy(s["key"]); live = any(ms[n] == "running" and n not in waiting_set and any(e["n"] == n for e in run["running"]) for n in ns)
+        cls = "done" if ns and b == len(ns) else ("act run" if live else "act" if (r or b) else "")
         boxes.append(f'<div class="st {cls}" data-st="{o["id"]}-{s["key"]}" style="left:{x}px;top:{y}px;width:{W}px;height:{H}px" title="{esc(", ".join(f"#{n} {title(n)}" for n in sorted(ns)))}">'
                      f'<span class="sr">{ring(b,r,len(ns)-b-r,22,4,False)}<small>{b}/{len(ns)}</small></span>{esc(s["name"])}</div>')
     nost = [n for n in ms if not stage_of_in(o, n)]
@@ -119,7 +138,10 @@ def tick(n, ms):
     k = ms[n]; who = next((e["agent"] for e in run["running"] if e["n"] == n), "")
     t = re.sub(r"^Unify ", "", title(n))
     tip = esc(title(n) + (f" ({who})" if who else ""))
-    return f'<span class="pill {k}" title="{tip}">{"<i class=spin></i>" if k == "running" else ""}#{n}</span>'
+    w = k == "running" and n in waiting_set
+    live = k == "running" and not w and any(e["n"] == n for e in run["running"])
+    if w: tip += " (waiting for its turn at the build lock)"
+    return f'<span class="pill {k}{" wait" if w else " live" if live else ""}" title="{tip}">{"<i class=pause></i>" if w else "<i class=spin></i>" if live else ""}#{n}</span>'
 
 def pills(ms):
     return '<div class="chips">' + "".join(tick(n, ms) for n in sorted(ms)) + "</div>"
@@ -147,7 +169,7 @@ for i, (o, ms, b, r, t) in enumerate(orders):
                    f'{kpis(b, r, t, len(waiting), extra)}{holds}{body}</section>')
 
 bl = "".join(f'<div class="ev"><div class="et"><b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span></div><p>{esc(e["text"])}</p><span class="m">#{e["n"]}, today {e["time"]}</span></div>' for e in run["built"][:6])
-rn = "".join(f'<div class="ev"><div class="et"><i class="spin"></i><b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span></div><span class="m">#{e["n"]}, {esc(e["note"])}</span></div>' for e in run["running"])
+rn = "".join(f'<div class="ev"><div class="et">{"<i class=pause></i>" if e["n"] in waiting_set else "<i class=spin></i>"}<b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span>{"<span class=wchip>waiting for the lock</span>" if e["n"] in waiting_set else ""}</div><span class="m">#{e["n"]}, {esc(e["note"])}</span></div>' for e in run["running"])
 wt = "".join(f'<div class="ev"><b>{esc(e["title"])}</b><p>{esc(e["holds"])}</p></div>' for e in waiting)
 now = datetime.datetime.now().strftime("%H:%M")
 
@@ -177,10 +199,13 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 @keyframes pulse{{0%{{box-shadow:0 0 0 0 #6d74f680}}70%{{box-shadow:0 0 0 7px #6d74f600}}100%{{box-shadow:0 0 0 0 #6d74f600}}}}
 @keyframes spin{{to{{transform:rotate(360deg)}}}}
 .st.run{{animation:pulse 1.8s infinite}}
-.pill.running{{animation:pulse 1.8s infinite}}
+.pill.running.live{{animation:pulse 1.8s infinite}}
 .spin{{display:inline-block;width:9px;height:9px;margin-right:5px;border:2px solid #6d74f6;border-right-color:transparent;border-radius:50%;animation:spin .9s linear infinite;vertical-align:-1px}}
 .tl[hidden]{{display:none}}
 .st.sel{{outline:2px solid #202128;outline-offset:2px}}
+.pill.running.wait{{animation:none;background:#fff7ed;border:1px dashed #c98a3c;color:#8a5a1c}}
+.pause{{display:inline-block;width:7px;height:9px;margin-right:5px;border-left:2.5px solid #c98a3c;border-right:2.5px solid #c98a3c;vertical-align:-1px}}
+.wchip{{border:1px dashed #c98a3c;color:#8a5a1c;border-radius:99px;padding:0 8px;font-size:11.5px;background:#fff7ed}}
 .tl{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px solid #f0f0f2}}.tl:first-child{{border:0}}
 .tlk{{width:150px;flex:none;font-size:12.5px;color:#52535c;font-weight:500}}
 .pill em{{font-style:normal;font-size:11px;color:#70717b}}.pill.built em{{color:#c9cad1}}
