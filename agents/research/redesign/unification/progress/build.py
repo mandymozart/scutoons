@@ -106,7 +106,7 @@ def stage_graph(o, ms):
     for s in o["stages"]:
         ns = [n for n in ms if stage_of_in(o, n) == s["key"]]
         b = sum(1 for n in ns if ms[n] == "built"); r = sum(1 for n in ns if ms[n] == "running")
-        x, y = xy(s["key"]); cls = "done" if ns and b == len(ns) else "act" if r or b else ""
+        x, y = xy(s["key"]); cls = "done" if ns and b == len(ns) else ("act run" if r else "act" if b else "")
         boxes.append(f'<div class="st {cls}" style="left:{x}px;top:{y}px;width:{W}px;height:{H}px" title="{esc(", ".join(f"#{n} {title(n)}" for n in sorted(ns)))}">'
                      f'<span class="sr">{ring(b,r,len(ns)-b-r,22,4,False)}<small>{b}/{len(ns)}</small></span>{esc(s["name"])}</div>')
     nost = [n for n in ms if not stage_of_in(o, n)]
@@ -115,15 +115,30 @@ def stage_graph(o, ms):
             (f'<p class="m">In no stage: <span class="chip">{nb} of {len(nost)} single tickets built, {nr} running</span></p>' if nost else "")), \
            sum(1 for s in o["stages"] if [n for n in ms if stage_of_in(o, n) == s["key"]] and all(ms[n] == "built" for n in ms if stage_of_in(o, n) == s["key"])), len(o["stages"])
 
+def tick(n, ms):
+    k = ms[n]; who = next((e["agent"] for e in run["running"] if e["n"] == n), "")
+    t = re.sub(r"^Unify ", "", title(n))
+    return (f'<span class="pill {k}" title="{esc(title(n))}">{"<i class=spin></i>" if k == "running" else ""}#{n} {esc(t[:46])}'
+            f'{f" <em>{esc(who)}</em>" if who else ""}</span>')
+
 def pills(ms):
-    return '<div class="chips">' + "".join(f'<span class="pill {ms[n]}" title="{esc(title(n))}">#{n}</span>' for n in sorted(ms)) + "</div>"
+    return '<div class="chips">' + "".join(tick(n, ms) for n in sorted(ms)) + "</div>"
 
 details = []
 for i, (o, ms, b, r, t) in enumerate(orders):
     if "stages" in o:
         g, sb, sn = stage_graph(o, ms)
         extra = f'<div class="sep"></div><div class="kpi"><b>{sb}</b><small> of {sn}</small><span>stages built</span></div><div class="kpi"><b>{o["lanes"]}</b><span>lanes and Devin</span></div>'
-        body = f'<div class="sec"><div class="sh"><b>Stages, as the plan cut them</b><span class="m">{sn} stages. Arrow: needs this first. Hover a stage for its tickets.</span></div>{g}</div>'
+        rows = []
+        for st in o["stages"]:
+            ns = sorted(n for n in ms if stage_of_in(o, n) == st["key"])
+            if ns:
+                rows.append(f'<div class="tl"><span class="tlk">{esc(st["name"])}</span>{"".join(tick(n, ms) for n in ns)}</div>')
+        rest = sorted(n for n in ms if not stage_of_in(o, n))
+        if rest:
+            rows.append(f'<div class="tl"><span class="tlk">In no stage</span>{"".join(tick(n, ms) for n in rest)}</div>')
+        body = (f'<div class="sec"><div class="sh"><b>Stages, as the plan cut them</b><span class="m">{sn} stages. Arrow: needs this first.</span></div>{g}</div>'
+                f'<div class="sec"><div class="sh"><b>Tickets</b><span class="m">by stage; dark: built, pulsing: being worked on, outline: to do</span></div>{"".join(rows)}</div>')
     else:
         extra = ""; body = f'<div class="sec"><div class="sh"><b>Tickets</b><span class="m">dark: built, blue: running, outline: to do</span></div>{pills(ms)}</div>'
     holds = f'<div class="sec"><div class="sh"><b>What it holds</b><span class="m">from GitHub ({src})</span></div><div class="chips"><span class="chip"><em>EPIC</em> {esc(o["title"])} #{o["epic"]}</span>' + \
@@ -132,7 +147,7 @@ for i, (o, ms, b, r, t) in enumerate(orders):
                    f'{kpis(b, r, t, len(waiting), extra)}{holds}{body}</section>')
 
 bl = "".join(f'<div class="ev"><div class="et"><b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span></div><p>{esc(e["text"])}</p><span class="m">#{e["n"]}, today {e["time"]}</span></div>' for e in run["built"][:6])
-rn = "".join(f'<div class="ev"><div class="et"><b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span></div><span class="m">#{e["n"]}, {esc(e["note"])}</span></div>' for e in run["running"])
+rn = "".join(f'<div class="ev"><div class="et"><i class="spin"></i><b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span></div><span class="m">#{e["n"]}, {esc(e["note"])}</span></div>' for e in run["running"])
 wt = "".join(f'<div class="ev"><b>{esc(e["title"])}</b><p>{esc(e["holds"])}</p></div>' for e in waiting)
 now = datetime.datetime.now().strftime("%H:%M")
 
@@ -159,6 +174,14 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 .graph{{position:relative;margin:6px 0 10px}}.graph > svg{{position:absolute;inset:0}}
 .st{{position:absolute;display:flex;align-items:center;gap:10px;border:1px solid #dcdce2;border-radius:8px;background:#fff;padding:4px 10px;font-size:13px;line-height:1.2}}
 .st.done{{background:#f4f4f6}}.st.act{{border-color:#6d74f6}}.sr{{display:flex;flex-direction:column;align-items:center;gap:1px;width:28px;flex:none;line-height:1;font-size:10.5px;color:#70717b}}.sr svg{{display:block}}
+@keyframes pulse{{0%{{box-shadow:0 0 0 0 #6d74f680}}70%{{box-shadow:0 0 0 7px #6d74f600}}100%{{box-shadow:0 0 0 0 #6d74f600}}}}
+@keyframes spin{{to{{transform:rotate(360deg)}}}}
+.st.run{{animation:pulse 1.8s infinite}}
+.pill.running{{animation:pulse 1.8s infinite}}
+.spin{{display:inline-block;width:9px;height:9px;margin-right:5px;border:2px solid #6d74f6;border-right-color:transparent;border-radius:50%;animation:spin .9s linear infinite;vertical-align:-1px}}
+.tl{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px solid #f0f0f2}}.tl:first-child{{border:0}}
+.tlk{{width:150px;flex:none;font-size:12.5px;color:#52535c;font-weight:500}}
+.pill em{{font-style:normal;font-size:11px;color:#70717b}}.pill.built em{{color:#c9cad1}}
 .pill{{border:1px solid #dcdce2;border-radius:99px;padding:1px 8px;font-size:12px}}.pill.built{{background:#202128;color:#fff;border-color:#202128}}.pill.running{{background:#eef0ff;border-color:#6d74f6;color:#2b3480}}
 .cols{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}.col{{padding:14px 18px;border-right:1px solid #e6e6ea;display:grid;gap:12px;align-content:start}}.col:last-child{{border:0;background:#fdf6f0}}
 .col .sh{{margin:0}}.col.w .sh b{{color:#a0521c}}
