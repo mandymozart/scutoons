@@ -83,10 +83,14 @@ def stage_of(n):
     return "C2" if m.group(1) == "C" and m.group(2) == "2" and m.group(3) else m.group(1)
 
 orders = []
+idle = set()
 for o in run["orders"]:
     ms = members(o)
     if "tickets" in o:
         ms = {n: (over.get(n) or k) for n, k in ms.items()}
+    worked = {e["n"] for e in run["running"]}
+    idle |= {n for n, k in ms.items() if k == "running" and n not in worked}
+    ms = {n: ("todo" if n in idle else k) for n, k in ms.items()}
     b = sum(1 for k in ms.values() if k == "built"); r = sum(1 for k in ms.values() if k == "running")
     orders.append((o, ms, b, r, len(ms) - b - r))
 
@@ -138,10 +142,11 @@ def tick(n, ms):
     k = ms[n]; who = next((e["agent"] for e in run["running"] if e["n"] == n), "")
     t = re.sub(r"^Unify ", "", title(n))
     tip = esc(title(n) + (f" ({who})" if who else ""))
+    if n in idle: tip += " (marked In progress on the board, no worker on it now)"
     w = k == "running" and n in waiting_set
     live = k == "running" and not w and any(e["n"] == n for e in run["running"])
     if w: tip += " (waiting for its turn at the build lock)"
-    return f'<span class="pill {k}{" wait" if w else " live" if live else ""}" title="{tip}">{"<i class=pause></i>" if w else "<i class=spin></i>" if live else ""}#{n}</span>'
+    return f'<span class="pill {k}{" wait" if w else " live" if live else " idle" if n in idle else ""}" title="{tip}">{"<i class=pause></i>" if w else "<i class=spin></i>" if live else ""}#{n}</span>'
 
 def pills(ms):
     return '<div class="chips">' + "".join(tick(n, ms) for n in sorted(ms)) + "</div>"
@@ -204,6 +209,7 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 .tl[hidden]{{display:none}}
 .st.sel{{outline:2px solid #202128;outline-offset:2px}}
 .pill.running.wait{{animation:none;background:#fff7ed;border:1px dashed #c98a3c;color:#8a5a1c}}
+.pill.idle{{border-color:#9aa0f5;color:#2b3480}}
 .pause{{display:inline-block;width:7px;height:9px;margin-right:5px;border-left:2.5px solid #c98a3c;border-right:2.5px solid #c98a3c;vertical-align:-1px}}
 .wchip{{border:1px dashed #c98a3c;color:#8a5a1c;border-radius:99px;padding:0 8px;font-size:11.5px;background:#fff7ed}}
 .tl{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px solid #f0f0f2}}.tl:first-child{{border:0}}
