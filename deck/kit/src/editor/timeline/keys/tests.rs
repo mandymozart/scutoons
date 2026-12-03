@@ -1,0 +1,183 @@
+use super::super::{Clip, Event, Media, MediaLane, RulerMode};
+use super::*;
+use crate::base::draw::{DrawList, Prim};
+use crate::base::tokens::{Theme, BASE};
+use deck_core::curve::{Mode, TimeBase};
+
+const AREA: Rect = Rect {
+    x: 16.0,
+    y: 8.0,
+    w: 600.0,
+    h: 300.0,
+};
+
+fn sample(base: TimeBase) -> (Tokens, Timeline, [u32; 4]) {
+    let tokens = Tokens::new(Theme::Night, BASE);
+    let mut line = Timeline::new(
+        4.0,
+        vec!["Picture".into(), "Sound".into()],
+        vec![Clip {
+            lane: 0,
+            label: "Opening".into(),
+            start: 0.05,
+            end: 0.8,
+        }],
+    );
+    line.set_ruler_mode(RulerMode::Beats);
+    line.set_bpm(120.0);
+    let mut curve = Curve::new(base);
+    let scale = if base == TimeBase::Beats { 2.0 } else { 1.0 };
+    let ids = [(0.5, 0.2), (1.5, 0.8), (2.5, 0.4), (3.5, 0.9)].map(|(time, value)| {
+        let id = curve.insert(time * scale, value).unwrap();
+        curve.set_mode(id, Mode::Linear);
+        id
+    });
+    let mut row = KeyRow::new(curve);
+    row.set_style(
+        ids[0],
+        KeyStyle {
+            hollow: true,
+            marked: false,
+        },
+    );
+    row.set_style(
+        ids[2],
+        KeyStyle {
+            hollow: false,
+            marked: true,
+        },
+    );
+    assert!(line.set_key_row(0, row));
+    let l = line.layout(&tokens, AREA);
+    assert!(line.input(
+        &tokens,
+        AREA,
+        Event::Press(AREA.x + 5.0, l.lane_y(0) + l.row * 0.5)
+    ));
+    (tokens, line, ids)
+}
+
+fn close_to(actual: f64, expected: f64) {
+    assert!((actual - expected).abs() < 1e-8, "{actual} != {expected}");
+}
+
+#[test]
+fn box_move_add_delete_edit_the_core_curve_and_keep_ids() {
+    let (t, mut line, ids) = sample(TimeBase::Seconds);
+    let l = line.layout(&t, AREA);
+    let y = l.lane_y(0) + 1.5 * l.row;
+    let send = |line: &mut Timeline, event| assert!(line.input(&t, AREA, event));
+
+    line.set_playhead(1.5);
+    close_to(line.key_value(0).unwrap(), 0.8);
+    send(&mut line, Event::Press(l.x(2.8), y - 9.0));
+    send(&mut line, Event::Move(l.x(1.2), y + 9.0));
+    send(&mut line, Event::Release);
+    assert_eq!(line.key_row(0).unwrap().picked(), &ids[1..3]);
+
+    send(&mut line, Event::Press(l.x(1.5), y));
+    send(&mut line, Event::Move(l.x(2.6), y));
+    assert_eq!(
+        line.key_row(0).unwrap().curve().key(ids[1]).unwrap().time,
+        1.5
+    );
+    send(&mut line, Event::Move(l.x(2.0), y));
+    send(&mut line, Event::Release);
+    let row = line.key_row(0).unwrap();
+    assert_eq!(row.picked(), &ids[1..3]);
+    assert_eq!(
+        row.curve().keys().iter().map(|k| k.id).collect::<Vec<_>>(),
+        ids
+    );
+    assert_eq!(row.curve().key(ids[1]).unwrap().time, 2.0);
+    assert_eq!(row.curve().key(ids[2]).unwrap().time, 3.0);
+    assert!(row.style(ids[2]).marked);
+    close_to(line.key_value(0).unwrap(), 0.6);
+
+    send(&mut line, Event::DeleteKeys);
+    assert!(line.key_row(0).unwrap().curve().key(ids[1]).is_none());
+    close_to(line.key_value(0).unwrap(), 0.2 + 0.7 / 3.0);
+    send(&mut line, Event::AddKeyAt(l.x(2.0), y));
+    let row = line.key_row(0).unwrap();
+    let new_id = row.picked()[0];
+    assert!(new_id > ids[3]);
+    let added = row.curve().key(new_id).unwrap();
+    assert_eq!(added.time, 2.0);
+    close_to(added.value, 0.55);
+    assert!(!line.input(&t, AREA, Event::AddKeyAt(l.x(2.0), y)));
+    line.set_playhead(2.0);
+    send(&mut line, Event::AddKey);
+    assert_eq!(line.key_row(0).unwrap().picked(), &[new_id]);
+}
+
+#[test]
+fn cancel_restores_curve_and_pick_and_moves_use_the_rulers_tempo() {
+    let (t, mut line, ids) = sample(TimeBase::Beats);
+    let l = line.layout(&t, AREA);
+    let y = l.lane_y(0) + 1.5 * l.row;
+    let send = |line: &mut Timeline, event| assert!(line.input(&t, AREA, event));
+    let original = line.key_row(0).unwrap().curve().clone();
+    send(&mut line, Event::Press(l.x(0.5), y));
+    send(&mut line, Event::Move(l.x(1.0), y));
+    assert_eq!(
+        line.key_row(0).unwrap().curve().key(ids[0]).unwrap().time,
+        2.0
+    );
+    send(&mut line, Event::Cancel);
+    assert_eq!(line.key_row(0).unwrap().curve(), &original);
+    assert!(line.key_row(0).unwrap().picked().is_empty());
+    assert!(line.key_row(0).unwrap().style(ids[0]).hollow);
+
+    line.set_bpm(240.0);
+    line.set_playhead(0.75);
+    close_to(line.key_value(0).unwrap(), 0.8);
+    send(&mut line, Event::Press(l.x(0.25), y));
+    send(&mut line, Event::Move(l.x(0.5), y));
+    send(&mut line, Event::Release);
+    let row = line.key_row(0).unwrap();
+    assert_eq!(row.picked(), &[ids[0]]);
+    assert_eq!(row.curve().key(ids[0]).unwrap().time, 2.0);
+    assert!(!row.style(ids[0]).hollow);
+}
+
+#[test]
+fn key_row_uses_the_shared_layout_without_becoming_a_clip_destination() {
+    let (t, mut line, ids) = sample(TimeBase::Seconds);
+    line.add_media_lane(MediaLane::new("Wave".into(), 0.0, 4.0, Media::Audio(vec![0.4])).unwrap());
+    let l = line.layout(&t, AREA);
+    let y = |row| l.lane_y(0) + row * l.row;
+    let send = |line: &mut Timeline, event| assert!(line.input(&t, AREA, event));
+    send(&mut line, Event::Press(l.x(0.4), y(0.5)));
+    send(&mut line, Event::Move(l.x(0.4), y(1.5)));
+    assert_eq!(line.clips()[0].lane, 0);
+    send(&mut line, Event::Move(l.x(0.4), y(2.5)));
+    assert_eq!(line.clips()[0].lane, 1);
+    send(&mut line, Event::Release);
+
+    send(&mut line, Event::Press(l.x(3.0), y(3.5)));
+    send(&mut line, Event::Release);
+    close_to(line.playhead(), 3.0);
+    send(&mut line, Event::Press(l.x(1.5), y(1.5)));
+    send(&mut line, Event::Release);
+    assert_eq!(line.key_row(0).unwrap().picked(), &[ids[1]]);
+
+    let mut d = DrawList::new(0.5);
+    line.draw(&mut d, &t, AREA);
+    assert!(d
+        .prims()
+        .iter()
+        .any(|p| matches!(p, Prim::Text { start, end, .. }
+        if d.text_of(*start, *end) == "Value 0.65")));
+    assert_eq!(
+        d.prims()
+            .iter()
+            .filter(|p| matches!(p, Prim::Poly { n: 4, .. }))
+            .count(),
+        4
+    );
+
+    send(&mut line, Event::Press(AREA.x + 5.0, y(0.5)));
+    assert_eq!(line.layout(&t, AREA).lane_y(1), y(1.0));
+    assert!(!line.input(&t, AREA, Event::DeleteKeys));
+    assert_eq!(line.key_row(0).unwrap().curve().keys().len(), ids.len());
+}

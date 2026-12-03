@@ -62,7 +62,7 @@
 			widget?.resize(Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale), scale);
 			paint();
 		};
-		const at = (e: PointerEvent | WheelEvent) => {
+		const at = (e: MouseEvent) => {
 			const r = canvas.getBoundingClientRect();
 			return [e.clientX - r.left, e.clientY - r.top] as const;
 		};
@@ -79,6 +79,7 @@
 		const { signal } = events;
 		canvas.addEventListener('pointerdown', (e) => {
 			if (e.button !== 0 || pointer !== undefined || !widget?.pointer_down(...at(e))) return;
+			canvas.focus({ preventScroll: true });
 			canvas.setPointerCapture(e.pointerId);
 			pointer = e.pointerId;
 			paint();
@@ -89,6 +90,14 @@
 		canvas.addEventListener('pointerup', (e) => finish(e, false), { signal });
 		canvas.addEventListener('pointercancel', (e) => finish(e, true), { signal });
 		canvas.addEventListener('lostpointercapture', (e) => finish(e, true), { signal });
+		canvas.addEventListener('dblclick', (e) => {
+			if (widget?.add_key_at(...at(e))) paint();
+		}, { signal });
+		canvas.addEventListener('keydown', (e) => {
+			if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || !widget?.key(e.key)) return;
+			e.preventDefault();
+			paint();
+		}, { signal });
 		canvas.addEventListener('wheel', (e) => {
 			const scale = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
 				: e.deltaMode === WheelEvent.DOM_DELTA_PAGE ? canvas.clientHeight : 1;
@@ -141,7 +150,13 @@
 		<Button title="Tap in time to set the tempo" onclick={tapTempo}>Tap tempo</Button>
 	</div>
 {/if}
-<canvas bind:this={canvas} aria-label="Timeline with a waveform, video frame strip and video preview" title="Drag the ruler or media lanes to scrub. Drag clips to move or trim. Scroll to pan, Ctrl or Command and scroll to zoom."></canvas>
+<canvas
+	bind:this={canvas}
+	data-testid="kit-timeline-canvas"
+	tabindex="0"
+	aria-label="Timeline with clips, curve keys and media"
+	title="Click Picture to open its keys. Drag a key to move it or drag from empty space to pick a box. Double-click empty space or press Insert at the playhead to add a key. Press Delete to remove picked keys. Drag the ruler or media to scrub. Scroll to pan, Ctrl or Command and scroll to zoom."
+></canvas>
 {#if failed}
 	<p class="sc-empty">The timeline could not load.</p>
 {/if}
@@ -159,7 +174,7 @@
 	canvas {
 		display: block;
 		width: 100%;
-		height: 20rem;
+		height: 22rem;
 		touch-action: none;
 	}
 </style>

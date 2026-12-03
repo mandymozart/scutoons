@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 deck-spores = { path = "../spores" }
+deck-core = { path = "../core", default-features = false }
 deck-kit = { path = "../kit", features = ["editor", "icons"] }
 deck-media = { path = "../media" }
 protocol = { workspace = true }

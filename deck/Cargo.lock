@@ -5276,6 +5276,7 @@ dependencies = [
 name = "spores-web"
 version = "0.1.0"
 dependencies = [
+ "deck-core",
  "deck-kit",
  "deck-media",
  "deck-spores",

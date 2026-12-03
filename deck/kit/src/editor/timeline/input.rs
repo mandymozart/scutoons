@@ -1,10 +1,13 @@
-use super::{Clip, Layout, Rect, Timeline, Tokens};
+use super::{keys::KeyDrag, Clip, Layout, Rect, Timeline, Tokens};
 
 pub enum Event {
     Press(f32, f32),
     Move(f32, f32),
     Release,
     Cancel,
+    AddKey,
+    AddKeyAt(f32, f32),
+    DeleteKeys,
     Wheel {
         at: (f32, f32),
         delta: (f32, f32),
@@ -27,6 +30,7 @@ pub(super) enum Handle {
 
 pub(super) enum Drag {
     Scrub(f64),
+    Keys(KeyDrag),
     Clip {
         index: usize,
         handle: Handle,
@@ -40,16 +44,35 @@ impl Timeline {
     pub fn input(&mut self, t: &Tokens, area: Rect, event: Event) -> bool {
         let l = self.layout(t, area);
         match event {
-            Event::Press(x, y)
-                if l.span > 0.0 && l.track.w > 0.0 && l.track.has(x, y) && self.drag.is_none() =>
-            {
-                self.begin(l, x, y);
+            Event::Press(x, y) if l.span > 0.0 && l.track.w > 0.0 && self.drag.is_none() => {
+                if self.toggle_keys(l, area, x, y) {
+                    self.scroll_y = self.layout(t, area).scroll_y;
+                    return true;
+                }
+                if !l.track.has(x, y) {
+                    return false;
+                }
+                if let Some(keys) = self.begin_keys(t, l, x, y) {
+                    self.drag = Some(Drag::Keys(keys));
+                } else {
+                    self.begin(l, x, y);
+                }
                 true
             }
             Event::Move(x, y) if l.track.w > 0.0 && x.is_finite() && y.is_finite() => {
-                self.drag_to(t, l, x, y)
+                if matches!(self.drag, Some(Drag::Keys(_))) {
+                    self.drag_keys(t, l, x, y)
+                } else {
+                    self.drag_to(t, l, x, y)
+                }
             }
-            Event::Release => self.drag.take().is_some(),
+            Event::Release => match self.drag.take() {
+                Some(Drag::Keys(keys)) => {
+                    self.end_keys(keys, false);
+                    true
+                }
+                other => other.is_some(),
+            },
             Event::Cancel => match self.drag.take() {
                 Some(Drag::Scrub(original)) => {
                     self.playhead = original;
@@ -61,8 +84,17 @@ impl Timeline {
                     self.clips[index] = original;
                     true
                 }
+                Some(Drag::Keys(keys)) => {
+                    self.end_keys(keys, true);
+                    true
+                }
                 None => false,
             },
+            Event::AddKey if self.drag.is_none() => self.add_key(self.playhead),
+            Event::AddKeyAt(x, y) if l.span > 0.0 && self.drag.is_none() => {
+                self.add_key_at(t, l, x, y)
+            }
+            Event::DeleteKeys if self.drag.is_none() => self.delete_keys(),
             Event::Wheel {
                 at: (x, y),
                 delta: (dx, dy),
@@ -107,6 +139,9 @@ impl Timeline {
 
     fn begin(&mut self, l: Layout, x: f32, y: f32) {
         let hit = self.clip_at(l, x, y);
+        if hit.is_some() {
+            self.clear_picked_keys();
+        }
         let grab_time = l.time(x);
         self.selected = hit.map(|(i, _)| i);
         self.drag = Some(match hit {
@@ -159,15 +194,9 @@ impl Timeline {
                 let (left, right) = self.neighbours(index);
                 match handle {
                     Handle::Body => {
-                        let lane = ((y - l.lane_y(0)) / l.row).floor();
-                        let destination = if l.body(l.track.x).has(l.track.x, y)
-                            && lane >= 0.0
-                            && (lane as usize) < self.lanes.len()
-                        {
-                            lane as usize
-                        } else {
-                            self.clips[index].lane
-                        };
+                        let destination = l
+                            .lane_at(y, self.lanes.len())
+                            .unwrap_or(self.clips[index].lane);
                         let start = target(original.start).clamp(0.0, self.duration - length);
                         let end = (start + length).min(self.duration);
                         let lane_is_clear = destination != self.clips[index].lane
@@ -194,7 +223,7 @@ impl Timeline {
                     }
                 }
             }
-            None => return false,
+            Some(Drag::Keys(_)) | None => return false,
         }
         true
     }

@@ -2,14 +2,17 @@
 use crate::base::draw::{DrawList, Rect};
 use crate::base::tokens::Tokens;
 use crate::editor::controls::fit_sans;
+use std::collections::BTreeMap;
 
 mod input;
+mod keys;
 mod media;
 mod ruler;
 #[cfg(test)]
 mod tests;
 
 pub use input::{Event, TrimEdge};
+pub use keys::{KeyRow, KeyStyle};
 pub use media::{waveform_peaks, Media, MediaLane, VideoFrame, NOT_RENDERED};
 pub use ruler::RulerMode;
 
@@ -25,6 +28,8 @@ pub struct Timeline {
     lanes: Vec<String>,
     clips: Vec<Clip>,
     media: Vec<MediaLane>,
+    key_rows: BTreeMap<usize, KeyRow>,
+    open_keys: Option<usize>,
     duration: f64,
     playhead: f64,
     selected: Option<usize>,
@@ -56,6 +61,8 @@ impl Timeline {
             lanes,
             clips,
             media: Vec::new(),
+            key_rows: BTreeMap::new(),
+            open_keys: None,
             duration,
             playhead: 0.0,
             selected: None,
@@ -176,6 +183,7 @@ impl Timeline {
             span: self.duration / self.zoom,
             grip: t.size.rem(0.45),
             pad: t.size.gap * 0.5,
+            open_keys: self.open_keys,
         }
     }
 
@@ -184,7 +192,8 @@ impl Timeline {
     }
 
     fn content_height(&self, t: &Tokens) -> f32 {
-        (self.lanes.len() as f32 + media::ROWS * self.media.len() as f32) * t.size.row
+        let rows = self.lanes.len() + usize::from(self.open_keys.is_some());
+        (rows as f32 + media::ROWS * self.media.len() as f32) * t.size.row
     }
 
     pub fn draw(&self, d: &mut DrawList, t: &Tokens, area: Rect) {
@@ -206,14 +215,14 @@ impl Timeline {
                 if y + l.row <= body.y || y >= body.y + body.h {
                     continue;
                 }
-                let label = fit_sans(
-                    d,
-                    t.size.small,
-                    label,
-                    l.track.x - area.x - 2.0 * t.size.pad,
-                );
+                let mut x = area.x + t.size.pad;
+                if self.key_rows.contains_key(&i) {
+                    keys::draw_fold(d, t, x, y + l.row * 0.5, self.open_keys == Some(i));
+                    x += t.size.rem(1.0);
+                }
+                let label = fit_sans(d, t.size.small, label, l.track.x - x - t.size.pad);
                 d.sans(
-                    area.x + t.size.pad,
+                    x,
                     y + (l.row - t.size.small) * 0.5,
                     t.size.small,
                     &label,
@@ -241,6 +250,7 @@ impl Timeline {
                     self.draw_clip(d, t, l, i, &self.clips[i], tracks);
                 }
             }
+            self.draw_keys(d, t, l, area, body);
             self.draw_media(d, t, l, area, body);
         }
 
@@ -318,6 +328,7 @@ struct Layout {
     span: f64,
     grip: f32,
     pad: f32,
+    open_keys: Option<usize>,
 }
 
 impl Layout {
@@ -339,7 +350,21 @@ impl Layout {
     }
 
     fn lane_y(self, lane: usize) -> f32 {
-        self.track.y + self.ruler_h + lane as f32 * self.row - self.scroll_y
+        let row = lane + usize::from(self.open_keys.is_some_and(|open| lane > open));
+        self.track.y + self.ruler_h + row as f32 * self.row - self.scroll_y
+    }
+
+    fn lane_at(self, y: f32, count: usize) -> Option<usize> {
+        if !self.body(self.track.x).has(self.track.x, y) {
+            return None;
+        }
+        let row = ((y - self.lane_y(0)) / self.row) as usize;
+        let lane = match self.open_keys {
+            Some(open) if row == open + 1 => return None,
+            Some(open) if row > open + 1 => row - 1,
+            _ => row,
+        };
+        (lane < count).then_some(lane)
     }
 
     fn clip(self, clip: &Clip) -> Rect {

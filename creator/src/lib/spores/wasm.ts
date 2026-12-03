@@ -32,6 +32,8 @@ export interface TimelineWidget {
 	pointer_move(x: number, y: number): boolean;
 	pointer_up(): void;
 	pointer_cancel(): void;
+	add_key_at(x: number, y: number): boolean;
+	key(key: string): boolean;
 	wheel(x: number, y: number, dx: number, dy: number, zoom: boolean): boolean;
 	frame(): boolean;
 	free(): void;

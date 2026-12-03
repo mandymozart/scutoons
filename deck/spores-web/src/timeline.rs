@@ -1,8 +1,11 @@
 use super::surface::CanvasSurface;
 use super::timeline_media;
+use deck_core::curve::{Curve, Mode};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
-use deck_kit::editor::timeline::{Clip, Event, RulerMode, Timeline, NOT_RENDERED};
+use deck_kit::editor::timeline::{
+    Clip, Event, KeyRow, KeyStyle, RulerMode, Timeline, NOT_RENDERED,
+};
 use wasm_bindgen::prelude::*;
 
 const RULER_MODES: [(&str, RulerMode); 3] = [
@@ -43,6 +46,7 @@ impl TimelineSample {
         })
         .collect();
         let mut timeline = Timeline::new(4.0, lanes, clips);
+        timeline.set_key_row(0, opacity_keys());
         let sound = timeline_media::sound()?;
         let (video, pictures, video_aspect) = timeline_media::video()?;
         timeline.add_media_lane(sound);
@@ -108,6 +112,18 @@ impl TimelineSample {
         self.send(Event::Cancel);
     }
 
+    pub fn add_key_at(&mut self, x: f32, y: f32) -> bool {
+        self.send(Event::AddKeyAt(x, y))
+    }
+
+    pub fn key(&mut self, key: &str) -> bool {
+        match key {
+            "Insert" => self.send(Event::AddKey),
+            "Delete" => self.send(Event::DeleteKeys),
+            _ => false,
+        }
+    }
+
     pub fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, zoom: bool) -> bool {
         self.send(Event::Wheel {
             at: (x, y),
@@ -123,6 +139,33 @@ impl TimelineSample {
         self.draw_preview(&mut list, preview);
         self.surface.paint(list, self.tokens.color.stage)
     }
+}
+
+fn opacity_keys() -> KeyRow {
+    let mut curve = Curve::default();
+    let keys = [(0.5, 0.2), (1.5, 0.8), (2.5, 0.4), (3.5, 0.9)].map(|(time, value)| {
+        let id = curve.insert(time, value).expect("a finite sample key");
+        curve.set_mode(id, Mode::Linear);
+        id
+    });
+    let mut row = KeyRow::new(curve);
+    for id in [keys[0], keys[3]] {
+        row.set_style(
+            id,
+            KeyStyle {
+                hollow: true,
+                marked: false,
+            },
+        );
+    }
+    row.set_style(
+        keys[2],
+        KeyStyle {
+            hollow: false,
+            marked: true,
+        },
+    );
+    row
 }
 
 impl TimelineSample {

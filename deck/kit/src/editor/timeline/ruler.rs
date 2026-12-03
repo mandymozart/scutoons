@@ -1,5 +1,6 @@
 use super::{clipped, fit_sans, DrawList, Layout, Rect, Tokens};
 use deck_core::tempo::{position, Config, Quantize, Tap, TempoMap};
+use deck_core::units::Refs;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RulerMode {
@@ -28,6 +29,14 @@ impl Default for Ruler {
 }
 
 impl Ruler {
+    pub(super) fn units(&self) -> Refs {
+        Refs {
+            bpm: Some(self.map.bpm),
+            per_bar: Some(self.map.per_bar),
+            ..Refs::default()
+        }
+    }
+
     pub(super) fn bpm(&self) -> f64 {
         self.map.bpm
     }
