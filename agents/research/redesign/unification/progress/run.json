@@ -290,13 +290,13 @@
    903,
    1141,
    1101,
-   1102
+   1102,
+   1092,
+   1040
   ],
   "running": [
-   1092,
    1135,
    1134,
-   1040,
    1121
   ],
   "todo": [
@@ -345,6 +345,13 @@
   "1121": "H3 Transformations: paper and prototype"
  },
  "built": [
+  {
+   "n": 1092,
+   "title": "The core in the reader",
+   "agent": "Claude, line 1",
+   "text": "Merged: the reader loads the sequence core as wasm after the first page; its wasm tree went from 95 crates to 21.",
+   "time": "21:50"
+  },
   {
    "n": 1076,
    "title": "Stage B reviewed",
@@ -443,18 +450,6 @@
    "title": "Stage B tempo fix",
    "agent": "Codex, line 2",
    "note": "then line 2 into main (Sunday, by the orchestrator)"
-  },
-  {
-   "n": 1092,
-   "title": "The core in the reader",
-   "agent": "Claude, line 1",
-   "note": "wasm, first page drawn before the core loads"
-  },
-  {
-   "n": 1040,
-   "title": "Camera word on the beat",
-   "agent": "Claude, line 1",
-   "note": "a single ticket of Scenes; a deck's column follows a re-assign live"
   },
   {
    "n": 1135,
