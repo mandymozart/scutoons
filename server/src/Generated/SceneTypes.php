@@ -13,10 +13,13 @@ namespace Scutoons\Generated;
  * @phpstan-type ArrangeKind 'row' | 'cluster'
  * @phpstan-type Attach array{module: string, params?: array<string, float>, slot: string}
  * @phpstan-type Background array{colour?: string | null, image?: string | null, video?: string | null}
+ * @phpstan-type BasedOn array{follow?: Follow, on: string, seen?: int | null}
  * @phpstan-type Ease 'linear' | 'in' | 'out' | 'in_out' | 'whip'
  * @phpstan-type Enter 'start' | 'join'
  * @phpstan-type Fill array{kind: list<'character' | 'persona' | 'look' | 'item' | 'location'>, parent?: string | null, ref?: list<string>}
  * @phpstan-type Fillers string | list<string>
+ * @phpstan-type Follow array{cameras?: FollowMode, keys?: FollowMode, pieces?: FollowMode, script?: FollowMode, timing?: FollowMode}
+ * @phpstan-type FollowMode 'take' | 'ask' | 'never'
  * @phpstan-type Form 'look' | 'card'
  * @phpstan-type Holder array{arrange?: Arrange | null, at?: array{float, float, float} | null, clip?: string | null, enter?: Enter, fill?: Fill | null, form?: Form | null, id: string, label?: array<string, string> | null, max?: int | null, module?: list<Attach>, preset?: string | null, preview?: Fillers | null, ref?: string | null, rig?: RigPin | null, spot?: string | null, take?: Take, values?: array<string, HolderValue>}
  * @phpstan-type HolderValue float | string
@@ -30,6 +33,7 @@ namespace Scutoons\Generated;
  * @phpstan-type MoveDef array{amount?: float, ease?: Ease, follow?: string | null, height?: float, id: string, kind: MoveKind, length: Length, repeat?: Repeat, rounds?: float, side?: Side, start?: Start, take?: Take2 | null, then?: string | null, to: string, turn?: Turn}
  * @phpstan-type MoveKind 'cut' | 'glide' | 'in' | 'fly' | 'crane_down' | 'crane_up' | 'spiral' | 'push' | 'pull' | 'orbit' | 'truck' | 'tilt' | 'zoom' | 'dolly_zoom' | 'whip' | 'follow' | 'shake' | 'rack' | 'take'
  * @phpstan-type NodeDef array<string, mixed>
+ * @phpstan-type Overwrite array{at: list<string>, seen?: mixed, value: mixed}
  * @phpstan-type Phones array{for?: array<string, mixed> | null, release_ms?: int | null}
  * @phpstan-type Projection 'perspective' | 'orthographic'
  * @phpstan-type Repeat 'once' | 'loop' | 'ping_pong'
@@ -48,7 +52,7 @@ namespace Scutoons\Generated;
  * @phpstan-type Track array{point: list<TrackPoint>}
  * @phpstan-type TrackPoint array{at: array{float, float, float}, ease?: Ease | null, handle?: array{float, float, float} | null, time?: Length | null}
  * @phpstan-type Turn 'right' | 'left'
- * @phpstan-type SceneDocument array{camera?: SceneCamera | null, format: 2, holder?: list<Holder>, id: string, link?: list<LinkDef>, listener?: list<Listener>, location?: LocationSlot | null, node?: list<NodeDef>, outputs?: array<string, mixed> | null, stage?: StageSettings, toons?: list<string>, version?: int | null}
+ * @phpstan-type SceneDocument array{based?: BasedOn | null, camera?: SceneCamera | null, format: 2, holder?: list<Holder>, id: string, link?: list<LinkDef>, listener?: list<Listener>, location?: LocationSlot | null, node?: list<NodeDef>, outputs?: array<string, mixed> | null, overwrite?: list<Overwrite>, stage?: StageSettings, toons?: list<string>, version?: int | null}
  */
 final class SceneTypes
 {
