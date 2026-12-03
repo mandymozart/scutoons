@@ -11,14 +11,18 @@ run = json.load(open(os.path.join(HERE, "run.json"), encoding="utf-8"))
 
 CACHE = os.path.join(HERE, "board-cache.json")
 src = "board"
+MAX_AGE = int(os.environ.get("BOARD_MAX_AGE_MIN", "30")) * 60  # GitHub's GraphQL limit is shared: read the board at most every 30 minutes
+import time
 try:
+    if os.path.exists(CACHE) and time.time() - os.path.getmtime(CACHE) < MAX_AGE:
+        raise RuntimeError("cache is fresh")
     out = subprocess.run(["gh", "project", "item-list", "3", "--owner", "mandymozart", "--format", "json", "--limit", "1000"],
                          capture_output=True, text=True, encoding="utf-8", cwd=REPO, check=True).stdout
     items = json.loads(out)["items"]; json.dump(items, open(CACHE, "w", encoding="utf-8"))
 except Exception:
     p = CACHE if os.path.exists(CACHE) else os.path.join(os.environ.get("TMP", ""), "items.json")
     d = json.load(open(p, encoding="utf-8")); items = d["items"] if isinstance(d, dict) else d
-    src = "last board read"
+    src = "board as of " + datetime.datetime.fromtimestamp(os.path.getmtime(p)).strftime("%H:%M")
 
 board = {}
 for it in items:
