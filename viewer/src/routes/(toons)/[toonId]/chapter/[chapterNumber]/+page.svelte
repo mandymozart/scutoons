@@ -12,7 +12,9 @@
 		nextStep,
 		seasonMusic,
 		seasonMusicDownload,
-		type ReadingSpotRef
+		webtoonScenes,
+		type ReadingSpotRef,
+		type WebtoonScene
 	} from '@scutoons/content';
 	import { getInventoryContext } from '$lib/contexts/inventory.svelte.ts';
 	import { getMembershipContext } from '$lib/contexts/membership.svelte.ts';
@@ -52,21 +54,24 @@
 	$effect(() => (data.chapter ? wakeLock.hold('chapter', { idle: true }) : undefined));
 	$effect(() => {
 		const chapter = data.chapter;
-		vn?.setPlace(chapter ? { toon: page.params.toonId ?? '', chapter: chapter.number, labels: chapter.groups.flatMap((g) => (g.id ? [g.id] : [])) } : null);
+		vn?.setPlace(chapter ? { toon: page.params.toonId ?? '', chapter: chapter.number, labels: scenes.flatMap((g) => (g.id ? [g.id] : [])) } : null);
 	});
 	
+	// the webtoon scenes the webtoon reads, in reading order (the server serves only its picks)
+	const scenes = $derived(webtoonScenes<WebtoonScene>(data.chapter));
+
 	let group = $derived(
 		!data.chapter
 			? undefined
-			: currentLabel && data.chapter.groups.find((g) => g.id === currentLabel)
-			? data.chapter.groups.find((g) => g.id === currentLabel)
-			: data.chapter.groups[0]
+			: currentLabel && scenes.find((g) => g.id === currentLabel)
+			? scenes.find((g) => g.id === currentLabel)
+			: scenes[0]
 	);
 
 	// linked groups (owner 2026-10-06, @scutoons/content chains.ts): the shown group's whole chain is one page, its slices
 	// numbered on across it; the follow-up bar comes after its last group
 	const chain = $derived.by(() => {
-		const groups = data.chapter?.groups ?? [];
+		const groups = scenes;
 		const at = group ? groups.indexOf(group) : -1;
 		if (at < 0) return null;
 		const { start, end } = chainOf(groups, at);
@@ -101,7 +106,7 @@
 		if (type === 'goto' && from?.url.href === to?.url.href) replays++;
 		// "continue" (the start button): the spot the reader stopped at instead (BACKLOG 10.69)
 		const chapter = data.chapter;
-		if (to?.url.searchParams.has('resume') && chapter) return void resume(chapter.number, chapter.groups);
+		if (to?.url.searchParams.has('resume') && chapter) return void resume(chapter.number, scenes);
 		const c = chain;
 		if (!c || c.at === c.start) return;
 		const offset = c.groups[c.at - c.start].offset;
@@ -173,14 +178,14 @@
 		const chapter = data.chapter;
 		if (!r || r.seq === shown || !chapter || r.toon !== page.params.toonId || r.chapter !== chapter.number) return;
 		shown = r.seq;
-		untrack(() => void showSpot(r, chapter.groups, () => creatorLink.request?.seq === r.seq));
+		untrack(() => void showSpot(r, scenes, () => creatorLink.request?.seq === r.seq));
 	});
 
 	// "continue" (the toon page's start button, BACKLOG 10.69): an arrival with `?resume` opens the chapter at the furthest
 	// spot of the current read-through (its checkpoint's group / slice); the parameter leaves the URL. A chapter read to
 	// its end, or a checkpoint without a spot (from before), opens at its top as before.
 	let resumes = 0;
-	async function resume(number: number, groups: NonNullable<typeof data.chapter>['groups']) {
+	async function resume(number: number, groups: WebtoonScene[]) {
 		const seq = ++resumes;
 		const checkpoint = game.state.progress.find((c) => c.uri === chapterCheckpointUri(page.params.toonId ?? '', number));
 		const spot = checkpoint && checkpointPosition(checkpoint) < 1 ? checkpointSpot(checkpoint) : null;
@@ -196,7 +201,7 @@
 	}
 
 	/** Scrolls to a group / slice of the chapter, opening its chain first when it is another one; `current` = still wanted */
-	async function showSpot(r: ReadingSpotRef, groups: NonNullable<typeof data.chapter>['groups'], current: () => boolean) {
+	async function showSpot(r: ReadingSpotRef, groups: WebtoonScene[], current: () => boolean) {
 		if (!groups[r.group]) return;
 		const inChain = () => !!chain && r.group >= chain.start && r.group <= chain.end;
 		if (!inChain()) {
@@ -230,14 +235,14 @@
 		const chapter = data.chapter;
 		const c = chain;
 		if (!chapter || !c) return null;
-		const count = (g: (typeof chapter.groups)[number]) => g.slices?.length ?? 0;
+		const count = (g: WebtoonScene) => g.slices?.length ?? 0;
 		const number = chapter.number;
 		// the page = the chain: its slices count from the chain's first group, its end is the chapter's end with the last group
 		return {
-			offset: chapter.groups.slice(0, c.start).reduce((sum, g) => sum + count(g), 0),
+			offset: scenes.slice(0, c.start).reduce((sum, g) => sum + count(g), 0),
 			count: c.count,
-			total: chapter.groups.reduce((sum, g) => sum + count(g), 0),
-			last: c.end === chapter.groups.length - 1,
+			total: scenes.reduce((sum, g) => sum + count(g), 0),
+			last: c.end === scenes.length - 1,
 			onRead: (position, index) => {
 				const fresh = visiting !== number;
 				visiting = number;
@@ -281,8 +286,8 @@
 			return { number: Number(item.number), status: item.status, isPreview: loaded?.isPreview, release: loaded?.release };
 		});
 		return nextStep({
-			groups: chapter.groups,
-			group: chapter.groups.indexOf(group),
+			groups: scenes,
+			group: scenes.indexOf(group),
 			chapter: chapter.number,
 			sequence,
 			includeDrafts: showDrafts(),

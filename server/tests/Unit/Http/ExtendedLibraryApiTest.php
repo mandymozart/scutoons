@@ -299,8 +299,8 @@ final class ExtendedLibraryApiTest extends TestCase
             'stage' => ['name' => 'Nave'], 'node' => [], 'link' => []]);
         $this->store('show:duet', ['id' => 'duet', 'toons' => ['catpope'], 'rows' => [['id' => 'a', 'cells' => ['left' => ['piece' => 'scene:nave', 'who' => 'character:catpope']]]]], false);
         $this->store('season:catpope:1', ['number' => 1, 'title' => ['en' => 'Season one'], 'sequence' => [['number' => 1, 'status' => 'published']]]);
-        $this->store('chapter:catpope:1', ['number' => 1, 'title' => ['en' => 'The beginning'], 'groups' => [['id' => 'a', 'events' => [['type' => 'show', 'params' => ['character' => 'catpope']], ['type' => 'giveItem', 'params' => ['item' => 'camera']]]]]]);
-        $this->store('chapter:catpope:2', ['number' => 2, 'title' => ['en' => 'Later'], 'groups' => []]);
+        $this->store('chapter:catpope:1', ['number' => 1, 'title' => ['en' => 'The beginning'], 'scenes' => self::scenesOf([['id' => 'a', 'events' => [['type' => 'show', 'params' => ['character' => 'catpope']], ['type' => 'giveItem', 'params' => ['item' => 'camera']]]]])]);
+        $this->store('chapter:catpope:2', ['number' => 2, 'title' => ['en' => 'Later'], 'scenes' => []]);
         $this->store('people', ['people' => [['id' => 'mandy', 'name' => 'Mandy Mozart'], ['id' => 'una', 'name' => 'Una Ryu']]]);
         $this->store('credits:catpope', ['toon' => 'catpope', 'sections' => [['id' => 'toon', 'lead' => [['person' => 'mandy', 'roles' => [['role' => 'writer']]]]]]]);
         $this->store('kanon:character.catpope:de', ['id' => 'character.catpope', 'text' => 'Ein Papst.'], false);

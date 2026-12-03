@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterReach, deadThings, isStoryPath, similarVariable, toonFacts, validateFile, variableKey, variableRef, variablesElsewhere, writtenVariable } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 const set = (variable: string) => ({ type: 'setVariable', params: { variable, value: 1, op: 'add' } });
 const msg = (text: string, cond?: object) => ({ type: 'showMessage', params: { text }, ...(cond ? { if: cond } : {}) });
@@ -69,11 +70,11 @@ test('similarVariable: a slip that makes a second variable', () => {
 });
 
 test('validation warns at the place a chapter sets / tests a look-alike name', () => {
-	const data = { number: 1, groups: [{ id: 'a', slices: [{ image: 'x.webp' }], events: [set('visits_harbor')] }] };
+	const data = { number: 1, scenes: storyOf([{ id: 'a', slices: [{ image: 'x.webp' }], events: [set('visits_harbor')] }]) };
 	const facts = toonFacts([], { toon: 'catpope', elsewhere: { sets: ['catpope/visits_harbour'], reads: [] } });
 	const problems = validateFile('chapter', data, 'de', { file: 'c', facts } as never).filter((p) => p.message.includes('looks like'));
 	assert.equal(problems.length, 1);
-	assert.deepEqual(problems[0].path, ['groups', 0, 'events', 0, 'params', 'variable']);
+	assert.deepEqual(problems[0].path, ['scenes', 0, 'representations', 0, 'events', 0, 'params', 'variable']);
 	assert.match(problems[0].message, /"visits_harbor" looks like "visits_harbour"/);
 	assert.equal(validateFile('chapter', data, 'de', { file: 'c' } as never).filter((p) => p.message.includes('looks like')).length, 0, 'without facts nothing is judged');
 });

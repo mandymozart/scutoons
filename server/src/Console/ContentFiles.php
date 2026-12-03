@@ -25,7 +25,7 @@ use Scutoons\Domain\Content\EntityKey;
  *   <toon>/<l>/season-script<N>.json, chapter-script<N>.json          → season-script:<toon>:<N>:<l>, chapter-script:<toon>:<N>:<l>
  *   scutoons/<l>/kanon/<subject>.json  (a Kanon text)                → kanon:<subject>:<l>  (creator only, like the script)
  *   <toon>/_/storyboard<N>.json        (a chapter's storyboard)      → storyboard:<toon>:<N>  (creator only, like the script)
- * A chapter is one file with its groups inline (the scene files `chapter<N>/<name>.json` went 2026-10-19).
+ * A chapter is one file with its story scenes inline (the scene files `chapter<N>/<name>.json` went 2026-10-19).
  * Legacy per-locale characters.json / credits.json (replaced by the registry and the credits entities) are no entities.
  */
 final class ContentFiles

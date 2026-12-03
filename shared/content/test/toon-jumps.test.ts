@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterFlow, chapterReach, deadThings, incomingJumps, intoOtherToon, targetToon, toonFacts, toonFlow, toonReach, universeFlow, validateFile, type FlowEdge } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 const choice = (label: string, onSelect?: object) => ({ type: 'addChoice', params: { label, ...(onSelect ? { onSelect } : {}) } });
 const into = (toon: string, value: string, label?: string, extra: object = {}) => ({ type: 'chapter', value, toon, ...(label ? { label } : {}), ...extra });
@@ -86,11 +87,11 @@ test('flow: chapter / toon level exits into the other toon, toon reach entries, 
 });
 
 test('validation: toon only on chapter targets; toon / chapter / label checked where the caller knows them – a known missing place is an error (owner 2026-10-06)', () => {
-	const chapter = (target: object) => ({ number: 3, groups: [{ id: 'a', slices: [{ image: 'x.webp' }], end: { target } }] });
+	const chapter = (target: object) => ({ number: 3, scenes: storyOf([{ id: 'a', slices: [{ image: 'x.webp' }], end: { target } }]) });
 	const run = (target: object, targets?: object) =>
 		validateFile('chapter', chapter(target), 'de', { file: 'x', ...(targets ? { targets } : {}) } as never)
 			.filter((p) => p.path.includes('end'))
-			.map((p) => `${p.level} ${p.path.slice(3).join('.')}: ${p.message}`);
+			.map((p) => `${p.level} ${p.path.slice(5).join('.')}: ${p.message}`);
 	assert.deepEqual(run(into('toptoy', '1', 'hyper')), [], 'no context: nothing to check');
 	assert.deepEqual(run({ type: 'toon', value: 'toptoy', toon: 'toptoy' }), ['error target.toon: toon belongs to a chapter target (a chapter of another toon) – a toon page is type "toon"']);
 	assert.deepEqual(run(into('', '1')), ['error target.toon: toon must be a toon id (absent = this toon)']);

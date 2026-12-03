@@ -19,6 +19,7 @@ import {
 	type GroupDoc,
 	type SeasonDoc
 } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 const L = { source: 'de', languages: ['de', 'en'] };
 const rect = { x: 10, y: 10, width: 50 };
@@ -31,7 +32,7 @@ const chapterDoc = (over: Partial<ChapterDoc> = {}): ChapterDoc =>
 		release: { de: '2025-10-04', en: '2025-10-04' },
 		description: { de: 'Beschreibung', en: 'Description' },
 		thumbnail: 't.webp',
-		groups: [
+		scenes: storyOf([
 			{
 				id: 'g',
 				renderer: { type: 'vertical' },
@@ -42,7 +43,7 @@ const chapterDoc = (over: Partial<ChapterDoc> = {}): ChapterDoc =>
 					{ id: 'e3', type: 'showChoices' }
 				]
 			}
-		],
+		]),
 		...over
 	}) as unknown as ChapterDoc;
 
@@ -56,9 +57,9 @@ test('forEachText: every locale-map leaf with its path and kind', () => {
 		'title title',
 		'release release',
 		'description description',
-		'dialog groups.0.slices.0.dialog.0.text',
-		'message groups.0.events.0.params.text',
-		'choice groups.0.events.1.params.label'
+		'dialog scenes.0.representations.0.slices.0.dialog.0.text',
+		'message scenes.0.representations.0.events.0.params.text',
+		'choice scenes.0.representations.0.events.1.params.label'
 	]);
 	const season: string[] = [];
 	forEachText('season', { title: { de: 'S' }, sequence: [{ number: 1, status: { de: 'published' } }] }, (path, _v, leaf) => season.push(`${leaf} ${path.join('.')}`));
@@ -72,20 +73,20 @@ test('validateNeutral: a complete chapter has no problems', () => {
 test('validateNeutral: missing / untranslated / long texts per locale, the structure once', () => {
 	const doc = chapterDoc();
 	(doc.title as Record<string, string>).en = '';
-	const group = doc.groups[0] as GroupDoc;
+	const group = doc.scenes[0].representations[0] as unknown as GroupDoc;
 	(group.slices![0].dialog![0].text as Record<string, string>).en = 'Hello there, this is far too long';
 	(group.events![0] as any).params.text = { de: 'Na, du?' };
 	(group.events![1] as any).params.label = { de: 'Ja', en: 'Ja' };
 	delete (group.slices![0] as any).image;
 	const problems = validateNeutral('chapter', doc, L, { file: 'chapter:x:1', seasonStatus: 'published' });
 	assert.deepEqual(lines(problems), [
-		'error - groups.0.slices.0.image',
+		'error - scenes.0.representations.0.slices.0.image',
 		'warning en title',
-		'warning en groups.0.slices.0.dialog.0.text',
-		'warning en groups.0.events.0.params.text',
-		'info en groups.0.events.1.params.label'
+		'warning en scenes.0.representations.0.slices.0.dialog.0.text',
+		'warning en scenes.0.representations.0.events.0.params.text',
+		'info en scenes.0.representations.0.events.1.params.label'
 	]);
-	assert.match(problems.find((p) => p.path.join('.') === 'groups.0.events.0.params.text')!.message, /^missing en text for "Na, du\?"$/);
+	assert.match(problems.find((p) => p.path.join('.') === 'scenes.0.representations.0.events.0.params.text')!.message, /^missing en text for "Na, du\?"$/);
 	assert.match(problems[1].message, /^missing en title$/);
 });
 
@@ -104,9 +105,9 @@ test('validateNeutral: shapes of the locale maps, a source without text, season 
 test('validateNeutral: a group in a chapter – its texts', () => {
 	// one document per chapter (2026-10-19): a group's problems, paths relative to the group
 	const inChapter = (group: GroupDoc) =>
-		lines(validateNeutral('chapter', { title: { de: 'K', en: 'C' }, groups: [group] }, L, { file: 'chapter:x:1' }))
-			.filter((l) => l.split(' ')[2]?.startsWith('groups.0.'))
-			.map((l) => l.replace(' groups.0.', ' '));
+		lines(validateNeutral('chapter', { title: { de: 'K', en: 'C' }, scenes: storyOf([group]) } as never, L, { file: 'chapter:x:1' }))
+			.filter((l) => l.split(' ')[2]?.startsWith('scenes.0.representations.0.'))
+			.map((l) => l.replace(' scenes.0.representations.0.', ' '));
 	const scene = { id: 'scene-1', renderer: { type: 'vertical' }, slices: [], events: [{ id: 'e1', type: 'showMessage', params: { text: { de: 'Hi' } } }] } as unknown as GroupDoc;
 	assert.deepEqual(inChapter(scene), ['warning en events.0.params.text']);
 	// a message with no text in any language (chapter 2's `text: {}`): an empty box in the reader
@@ -156,7 +157,7 @@ test('accepted warnings in a neutral document keep their locale', () => {
 });
 
 test('planConversion: published + newer draft, unchanged steps, the toon order', () => {
-	const de = { title: 'Eins', number: 1, language: 'de', release: '2025-10-04', groups: [] };
+	const de = { title: 'Eins', number: 1, language: 'de', release: '2025-10-04', scenes: [] };
 	const en = { ...de, title: 'One', language: 'en' };
 	const enDraft = { ...en, title: 'One!' };
 	const input = { kind: 'chapter' as const, source: 'de', languages: ['de', 'en'], published: { en: { id: 2, content: en }, de: { id: 1, content: de } }, newest: { de: { id: 1, content: de }, en: { id: 3, content: enDraft } } };
@@ -175,18 +176,18 @@ test('planConversion: published + newer draft, unchanged steps, the toon order',
 });
 
 test('visibleDifferences: what readers see, not the deprecated fields', () => {
-	const de = { title: 'Eins', number: 1, language: 'de', release: '2025-10-04', groups: [{ id: 'g', interaction: 'x', slices: [{ image: 'a.webp', dialog: [{ rect, text: 'Hallo', size: 4 }] }] }] };
-	const en = { ...de, language: 'en', groups: [{ id: 'g', slices: [{ image: 'a.webp', dialog: [{ rect, text: '', size: 5 }] }] }] };
+	const de = { title: 'Eins', number: 1, language: 'de', release: '2025-10-04', scenes: storyOf([{ id: 'g', interaction: 'x', slices: [{ image: 'a.webp', dialog: [{ rect, text: 'Hallo', size: 4 }] }] }]) };
+	const en = { ...de, language: 'en', scenes: storyOf([{ id: 'g', slices: [{ image: 'a.webp', dialog: [{ rect, text: '', size: 5 }] }] }]) };
 	const { report } = neutralizeChapter({ de, en } as never, 'de');
 	assert.deepEqual(
 		visibleDifferences(report).map((r) => `${r.kind} ${r.path}`),
-		['text-missing groups.0.slices.0.dialog.0.text', 'differs groups.0.slices.0.dialog.0.size']
+		['text-missing scenes.0.representations.0.slices.0.dialog.0.text', 'differs scenes.0.representations.0.slices.0.dialog.0.size']
 	);
-	assert.equal(report.some((r) => r.path === 'groups.0.interaction'), true, 'the report itself has it');
+	assert.equal(report.some((r) => r.path === 'scenes.0.representations.0.interaction'), true, 'the report itself has it');
 });
 
 test('resolveSlice / previewText: the creator canvas and list lines', () => {
-	const slice = (chapterDoc().groups[0] as GroupDoc).slices![0];
+	const slice = (chapterDoc().scenes[0].representations[0] as unknown as GroupDoc).slices![0];
 	assert.equal(resolveSlice(slice, 'en', L).dialog![0].text, 'Hello');
 	assert.equal(resolveSlice(slice, 'fr', L).dialog![0].text, 'Hallo', 'falls back to the source');
 	assert.equal(previewText({ de: ['a', 'b'] }, ['en', 'de']), 'a b');
@@ -196,7 +197,7 @@ test('resolveSlice / previewText: the creator canvas and list lines', () => {
 
 test('validateNeutral: expressions in texts (EXPRESSIONS.md §4) – syntax errors, doubts as warnings, the old clock form', () => {
 	const doc = chapterDoc();
-	const group = doc.groups[0] as GroupDoc;
+	const group = doc.scenes[0].representations[0] as unknown as GroupDoc;
 	(group.slices![0].dialog![0] as any).text = { de: ['Noch {map.total - map.unlocked} Orte', '{map.totl}'], en: ['{coins == 1: coin|coins}', 'ok'] };
 	(group.events![0] as any).params.text = { de: 'Es ist {time:clock} Uhr', en: 'It is {clock(time)}' };
 	(group.events![1] as any).params.label = { de: 'Ja {coins', en: 'Yes {coinz}' };
@@ -205,10 +206,10 @@ test('validateNeutral: expressions in texts (EXPRESSIONS.md §4) – syntax erro
 	assert.deepEqual(
 		problems.map((p) => `${p.level} ${p.locale} ${p.path.join('.')} ${p.code}`),
 		[
-			'warning de groups.0.slices.0.dialog.0.text expr:unknown-name',
-			'error de groups.0.events.0.params.text expr:old-clock-syntax',
-			'error de groups.0.events.1.params.label expr:missing-close',
-			'warning en groups.0.events.1.params.label expr:unknown-variable'
+			'warning de scenes.0.representations.0.slices.0.dialog.0.text expr:unknown-name',
+			'error de scenes.0.representations.0.events.0.params.text expr:old-clock-syntax',
+			'error de scenes.0.representations.0.events.1.params.label expr:missing-close',
+			'warning en scenes.0.representations.0.events.1.params.label expr:unknown-variable'
 		]
 	);
 	assert.equal(problems[0].message, 'the de text (line 2): unknown name `map.totl` – did you mean `map.total`? – at 2–9 `map.totl`');

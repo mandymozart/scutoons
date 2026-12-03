@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterChanges, groupChanges, metaChanges, numberRange, summarizeChanges, type GroupRef, type NoteContext, type NoteWords } from '../src/lib/editor/version-note.ts';
+import { storyOf } from './story-of.ts';
 
 const groupName = (g: GroupRef) => ('id' in g ? `Gruppe ${g.id}` : `Gruppe ${g.number}`);
 const one: Record<string, string> = { textbox: 'Textbox', item: 'Item', piece: 'Collage-Stück', tail: 'Zeiger', slice: 'Slice', group: 'Gruppe', event: 'Event', sound: 'Sound', entry: 'Eintrag' };
@@ -99,13 +100,13 @@ test('only the English texts changed: "Texte (en) übersetzt", not an edit of th
 });
 
 test('a chapter: its settings by name, a group added, the order of groups, the sound', () => {
-	const before = { title: { de: 'Alt' }, description: { de: 'D' }, groups: [{ id: 'a', slices: [] }, { id: 'b', slices: [] }], audio: { music: 'a.mp3' } };
+	const before = { title: { de: 'Alt' }, description: { de: 'D' }, scenes: storyOf([{ id: 'a', slices: [] }, { id: 'b', slices: [] }]), audio: { music: 'a.mp3' } };
 	const after = clone(before) as any;
 	after.title.de = 'Neu';
 	after.release = { de: '2026-11-01' };
 	assert.equal(summarizeChanges(chapterChanges(before, after, ctx), words), 'Titel, Erscheinungsdatum geändert');
-	after.groups.reverse();
-	after.groups.push({ id: 'c', slices: [] });
+	after.scenes.reverse();
+	after.scenes.push({ ...storyOf([{ id: 'c', slices: [] }])[0], id: 'story-3' });
 	after.audio.music = 'b.mp3';
 	assert.equal(summarizeChanges(chapterChanges(before, after, ctx), words), "Gruppe 'c' hinzugefügt, Gruppen umsortiert, Sound geändert, …");
 	after.audio.music = 'a.mp3';
@@ -114,10 +115,10 @@ test('a chapter: its settings by name, a group added, the order of groups, the s
 });
 
 test('slice events and a text box added, all on one slice of a chapter with several groups: the group and slice in front', () => {
-	const before = { title: { de: 'T' }, groups: [{ id: 'intro', slices: [slice('a.webp')] }, { id: 'main', slices: [slice('b.webp'), slice('c.webp')] }] };
+	const before = { title: { de: 'T' }, scenes: storyOf([{ id: 'intro', slices: [slice('a.webp')] }, { id: 'main', slices: [slice('b.webp'), slice('c.webp')] }]) };
 	const after = clone(before) as any;
-	after.groups[1].slices[1].events = [{ id: 'e1', type: 'showMessage' }, { id: 'e2', type: 'fx' }];
-	after.groups[1].slices[1].dialog = [box('n', '')];
+	after.scenes[1].representations[0].slices[1].events = [{ id: 'e1', type: 'showMessage' }, { id: 'e2', type: 'fx' }];
+	after.scenes[1].representations[0].slices[1].dialog = [box('n', '')];
 	assert.equal(summarizeChanges(chapterChanges(before, after, ctx), words, { multipleGroups: true }), 'Gruppe main, Slice 2: Textbox hinzugefügt, 2 Events hinzugefügt');
 });
 

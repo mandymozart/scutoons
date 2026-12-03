@@ -5,6 +5,7 @@ namespace Scutoons\Domain\Addresses;
 
 use Scutoons\Domain\Catalog\CatalogStore;
 use Scutoons\Domain\Content\FlowIndex;
+use Scutoons\Domain\Content\StoryScenes;
 use Scutoons\Domain\Content\Variables;
 use Scutoons\Domain\Library\Library;
 use Scutoons\Generated\AddressBookTypes;
@@ -25,7 +26,7 @@ use stdClass;
  * - **regions**: every region of the world map (one map for all toons) – `region:<id>`; references
  * - **items**: the catalog's items of the toon and the shared ones (no toon) – `item:<id>`; addresses
  * - **seasons**: the toon's seasons – `season:<number>`; references
- * - **chapters**: the toon's chapters – `chapter:<number>`, each followed by its **groups** – `chapter:<number>.<id>`; references
+ * - **chapters**: the toon's chapters – `chapter:<number>`, each followed by its **webtoon scenes** – `chapter:<number>.<id>`; references
  * - **products**: the shop's products of the toon and the shared ones – `product:<id>`; references
  * - **toons**: every toon, this one first – `toon:<id>`; references (a jump's other toon; XR targets have no catalog to list)
  * - **scenes** (#487, research/SCENES.md §3 / §8): the deck scenes whose published version names the toon in its `toons` –
@@ -305,7 +306,7 @@ final class AddressBook
             $chapter = "chapter:$m[1]";
             $chapters[(int) $m[1]] = [['ref' => $chapter, 'kind' => 'chapter', 'name' => $m[1], 'labels' => self::text($doc->title ?? null), 'origin' => $origin]];
             $ids = [];
-            foreach (self::objects($doc instanceof stdClass ? $doc->groups ?? null : null) as $group) {
+            foreach (self::objects(array_column(StoryScenes::every($doc), 1)) as $group) {
                 $id = $group->id ?? null;
                 if (!is_string($id) || preg_match(self::GROUP_ID, $id) !== 1 || isset($ids[$id])) continue;
                 $ids[$id] = true;

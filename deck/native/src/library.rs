@@ -24,7 +24,7 @@ pub struct Library {
     pub cache: PathBuf,
 }
 
-pub use deck_space::chapter::{Audio, Chapter, Group, Music, MusicTrack, Slice};
+pub use deck_space::chapter::{Audio, Chapter, Music, MusicTrack, Slice, WebtoonScene};
 
 impl Library {
     fn agent() -> ureq::Agent {
@@ -302,8 +302,9 @@ mod tests {
     const CHAPTER: &str = r#"{"title":"Leugnen","audio":{"music":{"defaultTrack":"calmness","tracks":[
         {"id":"tension","path":"s1/c2/t.128.mp3"},
         {"id":"calmness","path":"s1/c1/c.128.mp3","variants":{"low":"s1/c1/c.96.mp3","high":"s1/c1/c.320.mp3"}}]}},
-        "groups":[{"slices":[{"image":"s1/c1/a.webp","imageVariants":{"medium":"s1/c1/a.2x.webp"},
-          "dialog":[{"rect":{"x":1,"y":2,"width":50},"text":"Leugnen","font":"lettering"}]},{"width":3}]}]}"#;
+        "scenes":[{"id":"story-1","canon":"scene-1","picks":[{"by":"webtoon","rep":"scene-1"}],"representations":[{"kind":"webtoon","id":"scene-1",
+          "slices":[{"image":"s1/c1/a.webp","imageVariants":{"medium":"s1/c1/a.2x.webp"},
+          "dialog":[{"rect":{"x":1,"y":2,"width":50},"text":"Leugnen","font":"lettering"}]},{"width":3}]}]}]}"#;
 
     #[test]
     fn the_music_path_follows_track_default_and_quality() {

@@ -1,3 +1,4 @@
+import { webtoonScenes } from '@scutoons/content';
 /**
  * Hidden stable event ids (agents/EXPRESSIONS.md §5): every VN event of a chapter / scene – a group's script, a slice's
  * triggered events, a placed item's tap events – carries an `id` the reader's save game remembers it by (repeat rules,
@@ -30,12 +31,12 @@ function groupEventLists(group: unknown): Obj[][] {
 }
 
 /**
- * Gives every event of a chapter (`groups`) or of one group an id – in place; the number of events that
+ * Gives every event of a chapter (its webtoon scenes) or of one webtoon scene an id – in place; the number of events that
  * got one. `taken`: ids used elsewhere (they stay with their owner).
  */
 export function assignEventIds(doc: unknown, kind: 'chapter' | 'group', taken: Iterable<string> = []): number {
 	if (!isObj(doc)) return 0;
-	const groups = kind === 'chapter' ? (Array.isArray(doc.groups) ? doc.groups : []) : [doc];
+	const groups = kind === 'chapter' ? webtoonScenes(doc) : [doc];
 	const used = new Set<string>(taken);
 	let assigned = 0;
 	for (const group of groups)

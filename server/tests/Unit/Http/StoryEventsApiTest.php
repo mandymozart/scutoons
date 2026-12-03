@@ -43,8 +43,8 @@ final class StoryEventsApiTest extends TestCase
     public function testTheStoryEventsPerChapter(): void
     {
         // Cat Pope's chapter 2: a joinScene in a slice's events (named by its persona's character), a showMessage without
-        // an id, in the second group a leaveScene and a long message without a speaker
-        $this->store('chapter:catpope:2', ['number' => 2, 'groups' => [
+        // an id, in the second webtoon scene a leaveScene and a long message without a speaker
+        $this->store('chapter:catpope:2', ['number' => 2, 'scenes' => self::scenesOf([
             ['id' => 'start', 'continues' => true, 'slices' => [['events' => [
                 ['id' => 'join-cat', 'type' => 'joinScene', 'params' => ['characters' => [['character' => 'catpope', 'persona' => 'biker']]]],
             ]]], 'events' => [
@@ -55,13 +55,13 @@ final class StoryEventsApiTest extends TestCase
                 ['id' => 'long', 'type' => 'showMessage', 'params' => ['text' => ['en' => str_repeat('a', 100)]]],
                 ['type' => 'jumpTo', 'params' => ['target' => ['type' => 'chapter', 'value' => '3']]],
             ]],
-        ]]);
+        ])]);
         // toptoy's chapter 1: a setVariable (a story event type too) with an id; a group without events
-        $this->store('chapter:toptoy:1', ['number' => 1, 'groups' => [
+        $this->store('chapter:toptoy:1', ['number' => 1, 'scenes' => self::scenesOf([
             ['id' => 'city', 'slices' => [[]], 'events' => [['id' => 'set1', 'type' => 'setVariable', 'params' => ['variable' => 'visits', 'value' => 1]]]],
-        ]]);
+        ])]);
         // a chapter of a toon without a story event: listed with no events
-        $this->store('chapter:toptoy:2', ['number' => 2, 'groups' => [['slices' => [[]]]]]);
+        $this->store('chapter:toptoy:2', ['number' => 2, 'scenes' => self::scenesOf([['slices' => [[]]]])]);
 
         self::assertSame(401, $this->request('/api/creator/story-events')->getStatusCode());
         self::assertSame(403, $this->request('/api/creator/story-events', $this->token('member'))->getStatusCode());
@@ -96,7 +96,7 @@ final class StoryEventsApiTest extends TestCase
     public function testTheChoicesOfAPublishedChapter(): void
     {
         $choice = fn(?string $id, array $label, array $extra = []) => ['type' => 'addChoice', 'params' => ['label' => $label]] + ($id !== null ? ['id' => $id] : []) + $extra;
-        $published = $this->get(EntityStore::class)->insertPublished(EntityKey::parse('chapter:catpope:3'), (string) json_encode(['number' => 3, 'groups' => [
+        $published = $this->get(EntityStore::class)->insertPublished(EntityKey::parse('chapter:catpope:3'), (string) json_encode(['number' => 3, 'scenes' => self::scenesOf([
             ['id' => 'nave', 'slices' => [['events' => [
                 // a slice's question; its "Only if" option is listed too
                 $choice('stay', ['de' => 'Bleiben', 'en' => 'Stay']),
@@ -113,22 +113,22 @@ final class StoryEventsApiTest extends TestCase
                 ['type' => 'showChoices'],
             ]],
             ['slices' => [['items' => [['events' => [$choice('pet', ['de' => 'Streicheln']), ['id' => 'ch3.cat', 'type' => 'showChoices']]]]]]],
-        ]], JSON_UNESCAPED_UNICODE), null);
+        ])], JSON_UNESCAPED_UNICODE), null);
         // a newer draft changes the labels and adds a question: events come from it, choices stay the published version's
-        $this->get(EntityStore::class)->insert(EntityKey::parse('chapter:catpope:3'), (string) json_encode(['number' => 3, 'groups' => [
+        $this->get(EntityStore::class)->insert(EntityKey::parse('chapter:catpope:3'), (string) json_encode(['number' => 3, 'scenes' => self::scenesOf([
             ['id' => 'nave', 'events' => [$choice('stay', ['de' => 'Doch bleiben']), ['id' => 'ch3.draft', 'type' => 'showChoices']]],
-        ]]), null, 'draft', null);
+        ])]), null, 'draft', null);
         // a chapter never published: no choices
-        $this->get(EntityStore::class)->insert(EntityKey::parse('chapter:catpope:4'), (string) json_encode(['number' => 4, 'groups' => [
+        $this->get(EntityStore::class)->insert(EntityKey::parse('chapter:catpope:4'), (string) json_encode(['number' => 4, 'scenes' => self::scenesOf([
             ['events' => [$choice('a', ['en' => 'A']), ['id' => 'ch4.q', 'type' => 'showChoices']]],
-        ]]), null, 'draft', null);
+        ])]), null, 'draft', null);
 
         $response = $this->request('/api/creator/story-events', $this->token('creator'));
         self::assertSame(200, $response->getStatusCode());
         $chapters = ((array) json_decode((string) $response->getBody(), true))['toons'][0]['chapters'];
         self::assertSame([3, 4], array_column($chapters, 'number'));
         self::assertSame(['stay', 'ch3.draft'], array_column($chapters[0]['events'], 'id'), 'the events are the newest version\'s');
-        // per group: its script's questions, then its slices' (FlowCheck's order)
+        // per webtoon scene: its script's questions, then its slices' (FlowCheck's order); the second one's id is scenesOf's
         self::assertSame([
             ['event' => null, 'group' => 'nave', 'options' => [
                 ['id' => null, 'label' => ['en' => 'Yes']],
@@ -138,7 +138,7 @@ final class StoryEventsApiTest extends TestCase
                 ['id' => 'stay', 'label' => ['de' => 'Bleiben', 'en' => 'Stay']],
                 ['id' => 'go', 'label' => ['de' => 'Gehen', 'en' => 'Go']],
             ], 'version' => $published],
-            ['event' => 'ch3.cat', 'group' => null, 'options' => [['id' => 'pet', 'label' => ['de' => 'Streicheln']]], 'version' => $published],
+            ['event' => 'ch3.cat', 'group' => 'scene-2', 'options' => [['id' => 'pet', 'label' => ['de' => 'Streicheln']]], 'version' => $published],
         ], $chapters[0]['choices']);
         self::assertSame([], $chapters[1]['choices'], 'never published');
     }

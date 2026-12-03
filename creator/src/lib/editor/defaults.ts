@@ -37,7 +37,7 @@ export function newChapter(number: number, locale: string, author = 'Mandy Mozar
 		// the chapter's folder (agents/ASSETS.md "Folder convention"): <toon>/s<season>/c<chapter>/
 		thumbnail: `${chapterFolder(number, season)}/${slug}-thumbnail.webp`,
 		keyvisual: { image: `${chapterFolder(number, season)}/${slug}-key-visual.webp` },
-		groups: [newGroup('scene-1')]
+		scenes: [{ id: 'story-1', title: '', representations: [{ ...newGroup('scene-1'), kind: 'webtoon' }], picks: [{ by: 'webtoon', rep: 'scene-1' }] }]
 	};
 }
 
@@ -49,7 +49,7 @@ export function newChapterDoc(number: number, languages: readonly string[], auth
 		title: Object.fromEntries(languages.map((l) => [l, chapterTitle(number, l)])),
 		description: {},
 		release: Object.fromEntries(languages.map((l) => [l, release])),
-		groups: rest.groups as ChapterDoc['groups']
+		scenes: rest.scenes.map(({ title: _title, ...scene }) => ({ ...scene, canon: 'scene-1' })) as ChapterDoc['scenes']
 	};
 }
 

@@ -90,9 +90,9 @@ mod tests {
     fn setup(name: &str) -> (std::path::PathBuf, Composer) {
         let root = temp_dir(name);
         let cache = root.join("cache");
-        let chapter = r#"{ "title": "s1c2", "groups": [ { "slices": [
+        let chapter = r#"{ "title": "s1c2", "scenes": [ { "id": "story-1", "canon": "scene-1", "picks": [ { "by": "webtoon", "rep": "scene-1" } ], "representations": [ { "kind": "webtoon", "id": "scene-1", "slices": [
             { "image": "s1c2/a.png", "width": 390, "height": 624, "dialog": [ { "rect": { "x": 10, "y": 10, "width": 80 }, "text": { "de": "Die Predigt stand bevor", "en": "The sermon was at hand" } } ] },
-            { "image": "s1c2/b.png", "width": 390, "height": 624 } ] } ] }"#;
+            { "image": "s1c2/b.png", "width": 390, "height": 624 } ] } ] } ] }"#;
         let ch = cache.join("api/toons/catpope/chapters/2.json");
         std::fs::create_dir_all(ch.parent().unwrap()).unwrap();
         std::fs::write(ch, chapter).unwrap();

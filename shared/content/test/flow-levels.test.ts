@@ -258,9 +258,9 @@ test('step 3: expression conditions, askText, repeat rules (once for good), the 
 	// (5) (6) once for good: marked on the trigger / item tap; no repeat = every = one run
 	const triggers = f.nodes.filter((n) => n.kind === 'trigger');
 	assert.deepEqual(triggers.map((n) => [n.trigger, n.repeat ?? 'every']), [['click', 'once'], ['hover', 'every'], ['item', 'once']]);
-	assert.deepEqual(reach.once, [['groups', 0, 'slices', 0, 'events', 0], ['groups', 0, 'slices', 0, 'items', 0, 'events', 0]]);
+	assert.deepEqual(reach.once, [['webtoon', 0, 'slices', 0, 'events', 0], ['webtoon', 0, 'slices', 0, 'items', 0, 'events', 0]]);
 	const hover = groupFlow(groups, 0, { chapter: 2, facts, reach }).nodes.find((n) => n.kind === 'trigger' && n.trigger === 'hover')!;
-	assert.equal(hover.path?.join('.'), 'groups.0.slices.0.events.2');
+	assert.equal(hover.path?.join('.'), 'webtoon.0.slices.0.events.2');
 	// (4) askText: a step of its own on the group level – the question and where the answer goes
 	const g = groupFlow(groups, 0, { chapter: 2, facts, reach });
 	assert.deepEqual([node(g, 'g0e0')?.kind, node(g, 'g0e0')?.event, node(g, 'g0e0')?.asks, node(g, 'g0e0')?.first], ['step', 'askText', 'hero', 'What’s your name?']);

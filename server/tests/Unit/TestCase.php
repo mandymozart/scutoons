@@ -134,7 +134,38 @@ abstract class TestCase extends BaseTestCase
     protected static function chapterJson(array $fields = []): string
     {
         return (string) json_encode($fields + ['title' => 'Eins', 'author' => 'A', 'number' => 1, 'language' => 'de', 'release' => '2026-01-01',
-            'description' => '', 'thumbnail' => 'images/t.webp', 'groups' => []], JSON_UNESCAPED_SLASHES);
+            'description' => '', 'thumbnail' => 'images/t.webp', 'scenes' => []], JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * Webtoon scenes as a chapter's story scenes, one story scene each, picked by the webtoon (a scene without an id
+     * gets `scene-<n>`)
+     * @param list<array<string, mixed>> $webtoon
+     * @return list<array<string, mixed>>
+     */
+    protected static function scenesOf(array $webtoon): array
+    {
+        $out = [];
+        foreach (array_values($webtoon) as $i => $scene) {
+            $id = is_string($scene['id'] ?? null) && $scene['id'] !== '' ? $scene['id'] : 'scene-' . ($i + 1);
+            $out[] = ['id' => "story-$id", 'canon' => $id, 'representations' => [['kind' => 'webtoon', 'id' => $id] + $scene],
+                'picks' => [['by' => 'webtoon', 'rep' => $id]]];
+        }
+        return $out;
+    }
+
+    /**
+     * The webtoon scenes of a chapter (decoded as arrays), in story order
+     * @param array<string, mixed> $chapter
+     * @return list<array<string, mixed>>
+     */
+    protected static function webtoonOf(array $chapter): array
+    {
+        $out = [];
+        foreach ($chapter['scenes'] ?? [] as $scene) {
+            foreach ($scene['representations'] ?? [] as $rep) if (($rep['kind'] ?? null) === 'webtoon') $out[] = $rep;
+        }
+        return $out;
     }
 
     private static function remove(string $path): void

@@ -10,6 +10,7 @@
 	import { clickSelect, moveMany } from '$lib/editor/multi-select.ts';
 	import { useClipHandler } from '$lib/editor/clipboard.svelte.ts';
 	import { groupsClipHandler } from '$lib/editor/groups-clip.svelte.ts';
+	import { addWebtoonScene, webtoonList, writeWebtoonScenes } from '$lib/editor/webtoon-edit.ts';
 	import { newGroup } from '$lib/editor/defaults.ts';
 	import { newGroupId } from '@scutoons/content';
 	import SliceList from '$lib/components/chapter/slice-list.svelte';
@@ -34,6 +35,7 @@
 		activeDoc,
 		groupPath,
 		chapterNumber,
+		stories = [],
 		markAt = () => null
 	}: {
 		view: ChapterView;
@@ -44,6 +46,8 @@
 		activeDoc: ContentDoc | null;
 		groupPath: Path;
 		chapterNumber: number;
+		/** per webtoon scene: its story scene's id and name, and whether it is the story scene's first */
+		stories?: { id: string; name: string; first: boolean }[];
 		/** the reachability mark at a chapter path (groups.g, groups.g.slices.s – @scutoons/content reach.ts) */
 		markAt?: (...path: (string | number)[]) => ReachMark;
 	} = $props();
@@ -77,10 +81,9 @@
 		const moving = picked.length > 1 && picked.includes(from) ? [...picked] : [from];
 		let map = new Map<number, number>();
 		chapter.edit((file) => {
-			if (!Array.isArray(file.groups)) return;
-			const result = moveMany(file.groups, moving, from, to);
+			const result = moveMany(webtoonList(file), moving, from, to);
 			map = result.map;
-			file.groups.splice(0, file.groups.length, ...result.list);
+			writeWebtoonScenes(file, result.list);
 		});
 		picked = moving.map((i) => map.get(i) ?? i).sort((a, b) => a - b);
 		anchor = map.get(anchor ?? -1) ?? picked[0];
@@ -88,8 +91,8 @@
 	}
 	async function removeGroup(index: number) {
 		const g = groups[index];
-		if (!(await confirmRemove(m['creator.remove_confirm']({ what: `group ${g?.id || index + 1}` })))) return;
-		chapter.edit((file) => file.groups.splice(index, 1));
+		if (!(await confirmRemove(m['creator.remove_confirm']({ what: `${m['creator.webtoon_scene']()} ${g?.id || index + 1}` })))) return;
+		chapter.edit((file) => writeWebtoonScenes(file, webtoonList(file).filter((_, i) => i !== index)));
 		view.groupIndex = Math.max(0, index - 1);
 		view.section = 'meta';
 	}
@@ -117,7 +120,7 @@
 
 	/** one "Add group" (owner 2026-10-03: "Add separate scene" was a storage detail); new groups live in the chapter */
 	function addGroup() {
-		chapter.edit((file) => file.groups.push(newGroup(newGroupId(file.groups))));
+		chapter.edit((file) => addWebtoonScene(file, newGroup(newGroupId(webtoonList(file)))));
 		view.selectGroup(groups.length - 1);
 	}
 </script>
@@ -133,7 +136,11 @@
 	<div class="groups" use:sortable={{ onmove: moveGroups }}>
 	{#each groups as g, gi (gi)}
 		{@const open = gi === view.groupIndex && view.inGroup && !view.collapsed}
+		{@const story = stories[gi]}
 		<div class="group" class:open data-sort-row>
+			{#if story?.first}
+				<div class="story sc-nav-head" title={m['creator.story_scene']()} data-testid="story-{story.id}">{story.name}</div>
+			{/if}
 			<div class="group-row" class:sc-selected={picked.includes(gi)} data-testid="group-row-{gi}">
 				<SortGrip label={m['creator.sort_move']({ name: groupName(g, gi) })} title={m['creator.sort_hint']()} testid="group-grip-{gi}" />
 				<button
@@ -146,7 +153,7 @@
 					data-testid="group-{gi}"
 				>
 					<span class="name">{groupName(g, gi)}</span>
-					<ReachChip mark={markAt('groups', gi)} />
+					<ReachChip mark={markAt('webtoon', gi)} />
 					<span class="hint">
 						{#if linksToNext(groups, gi)}
 							<span class="link" title={m['creator.group_linked']()} data-testid="group-linked-{gi}"><Icon name="link" size="0.875rem" label={m['creator.group_linked']()} /></span>
@@ -163,7 +170,7 @@
 			{#if open}
 				{#if activeDoc && !activeDoc.loading}
 					<div class="slices" data-child-slices={view.section === 'group' ? '' : undefined}>
-						<SliceList doc={activeDoc} {groupPath} {chapterNumber} markOf={(si) => markAt('groups', gi, 'slices', si)} selected={view.section === 'slice' ? view.sliceIndex : -1} onselect={(i) => view.selectSlice(i)} />
+						<SliceList doc={activeDoc} {groupPath} {chapterNumber} markOf={(si) => markAt('webtoon', gi, 'slices', si)} selected={view.section === 'slice' ? view.sliceIndex : -1} onselect={(i) => view.selectSlice(i)} />
 					</div>
 				{:else}
 					<p class="hint pad">{m['creator.loading']()}</p>
@@ -181,6 +188,9 @@
 	/* ── the chapter tree in the sidebar (entries: tools.css sc-nav-item / sc-nav-head) ── */
 	.tree {
 		padding: 0 0 var(--space-05);
+	}
+	.story {
+		padding-top: var(--space-05);
 	}
 	.group-row {
 		display: flex;

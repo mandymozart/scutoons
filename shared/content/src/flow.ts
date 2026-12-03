@@ -349,13 +349,13 @@ function runsOf(slice: any, gi: number, k: number): TriggerRun[] {
 	(Array.isArray(slice?.events) ? slice.events : []).forEach((e: any, j: number) => {
 		if (!e?.trigger) return;
 		const key = triggerKey(e.trigger);
-		if (!runs.has(key)) runs.set(key, { trigger: String(e.trigger.type ?? ''), repeat: runRepeat(e.trigger).mode, events: [], idx: [], base: ['groups', gi, 'slices', k, 'events'] });
+		if (!runs.has(key)) runs.set(key, { trigger: String(e.trigger.type ?? ''), repeat: runRepeat(e.trigger).mode, events: [], idx: [], base: ['webtoon', gi, 'slices', k, 'events'] });
 		runs.get(key)!.events.push(e);
 		runs.get(key)!.idx.push(j);
 	});
 	(Array.isArray(slice?.items) ? slice.items : []).forEach((item: any, x: number) => {
 		if (!Array.isArray(item?.events) || !item.events.length) return;
-		runs.set(`item${x}`, { trigger: 'item', ...(typeof item.item === 'string' && item.item ? { item: item.item } : {}), repeat: runRepeat(item).mode, events: item.events, idx: item.events.map((_: unknown, j: number) => j), base: ['groups', gi, 'slices', k, 'items', x, 'events'] });
+		runs.set(`item${x}`, { trigger: 'item', ...(typeof item.item === 'string' && item.item ? { item: item.item } : {}), repeat: runRepeat(item).mode, events: item.events, idx: item.events.map((_: unknown, j: number) => j), base: ['webtoon', gi, 'slices', k, 'items', x, 'events'] });
 	});
 	return [...runs.values()];
 }
@@ -416,7 +416,7 @@ class Builder {
 			kind: 'group',
 			status,
 			group: gi,
-			path: ['groups', gi],
+			path: ['webtoon', gi],
 			name: this.name(g, gi),
 			count: slices.length,
 			...(dead.length ? { deadSlices: dead } : {}),
@@ -650,7 +650,7 @@ class Builder {
 	groupScript(gi: number, detail: boolean): Pending[] {
 		const g = this.groups[gi];
 		const events: any[] = Array.isArray(g?.events) ? g.events : [];
-		const base = ['groups', gi, 'events'];
+		const base = ['webtoon', gi, 'events'];
 		const start: Pending[] = [{ from: `g${gi}`, kind: 'then' }];
 		if (!events.length) return start;
 		return this.script(
@@ -685,7 +685,7 @@ class Builder {
 					const at = script.findIndex((e: any) => e?.type === 'label' && e.params?.name === lone.params?.to);
 					const point = `g${gi}e${at}`;
 					if (at >= 0 && !this.byId.has(point) && o.points) {
-						this.add({ id: point, kind: 'label', status: this.statusAt(['groups', gi, 'events', at], this.reach.events[gi]?.[at] ?? 'unreachable'), group: gi, path: ['groups', gi, 'events', at], name: String(lone.params?.to ?? ''), stub: true });
+						this.add({ id: point, kind: 'label', status: this.statusAt(['webtoon', gi, 'events', at], this.reach.events[gi]?.[at] ?? 'unreachable'), group: gi, path: ['webtoon', gi, 'events', at], name: String(lone.params?.to ?? ''), stub: true });
 					}
 					if (at >= 0 && this.byId.has(point)) {
 						this.edge(id, point, 'divert', { ...this.cond(lone), ...(this.never.has([...run.base, run.idx[0]].join('.')) ? { never: true } : {}) });
@@ -794,13 +794,13 @@ export function sliceFlow(groups: readonly any[], gi: number, k: number, options
 	if (!slice) return b.done();
 	const group = b.group(gi, true);
 	const image = sliceImage(slice, k, { group: gi, ...(options.toon ? { toon: options.toon } : {}) });
-	const head = b.add({ id: `g${gi}s${k}`, kind: 'slice', status: reach.slices[gi]?.[k] ?? 'unreachable', group: gi, slice: k, path: ['groups', gi, 'slices', k], name: `${k + 1}`, ...(image ? { image } : {}) });
+	const head = b.add({ id: `g${gi}s${k}`, kind: 'slice', status: reach.slices[gi]?.[k] ?? 'unreachable', group: gi, slice: k, path: ['webtoon', gi, 'slices', k], name: `${k + 1}`, ...(image ? { image } : {}) });
 	b.edge(group, head, 'then');
 	// the group's script events that reveal one of this slice's text boxes
 	const boxes = new Set<string>((Array.isArray(slice.dialog) ? slice.dialog : []).map((d: any) => d?.id).filter((id: unknown): id is string => typeof id === 'string'));
 	(Array.isArray(g.events) ? g.events : []).forEach((e: any, j: number) => {
 		if (e?.type !== 'showTextBox' || !boxes.has(e.params?.dialog)) return;
-		const path = ['groups', gi, 'events', j];
+		const path = ['webtoon', gi, 'events', j];
 		const at = b.add({ id: `g${gi}e${j}`, kind: conditional(e) ? 'step' : 'run', status: b.statusAt(path, reach.events[gi]?.[j] ?? 'unreachable'), group: gi, path, events: [j, j], boxes: [String(e.params.dialog)], stub: true, ...(conditional(e) ? { event: 'showTextBox', condition: conditionText(e.if) } : {}) });
 		b.edge(group, at, 'then');
 		b.edge(at, head, 'reveal', b.cond(e));

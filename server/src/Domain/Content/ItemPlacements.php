@@ -33,8 +33,7 @@ final class ItemPlacements
         $out = [];
         $doc = $content instanceof stdClass ? $content : (is_array($content) ? json_decode((string) json_encode($content)) : null);
         if (!$doc instanceof stdClass) return $out;
-        $groups = is_array($doc->groups ?? null) ? $doc->groups : [];
-        foreach ($groups as $group) {
+        foreach (array_column(StoryScenes::every($doc), 1) as $group) {
             if (!$group instanceof stdClass || !is_array($group->slices ?? null)) continue;
             foreach ($group->slices as $slice) {
                 if (!$slice instanceof stdClass || !is_array($slice->items ?? null)) continue;

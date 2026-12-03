@@ -50,10 +50,11 @@ export interface NeutralizeResult<T> {
 	base: string;
 }
 
-type Ctx = 'chapter' | 'season' | 'group' | 'slice' | 'dialog' | 'event' | 'item' | 'sequence' | 'params-showMessage' | 'params-addChoice' | 'params-askText' | 'toon' | 'toon-entry';
+type Ctx = 'chapter' | 'season' | 'story' | 'group' | 'slice' | 'dialog' | 'event' | 'item' | 'sequence' | 'params-showMessage' | 'params-addChoice' | 'params-askText' | 'toon' | 'toon-entry';
 
 const TEXT: Partial<Record<Ctx, readonly string[]>> = {
 	chapter: ['title', 'description', 'release'],
+	story: ['title'],
 	season: ['title', 'description', 'release'],
 	// the per-language toon settings (their `status` becomes the entry's `languageStatus`) and the entry itself
 	toon: ['title', 'description', 'release', 'status'],
@@ -66,7 +67,9 @@ const TEXT: Partial<Record<Ctx, readonly string[]>> = {
 };
 const DROP: Partial<Record<Ctx, readonly string[]>> = { chapter: ['language', 'status'], season: ['language'], toon: ['language'] };
 const CHILD: Partial<Record<Ctx, Record<string, Ctx>>> = {
-	chapter: { groups: 'group' },
+	chapter: { scenes: 'story' },
+	// a story scene's representations: only a webtoon scene holds texts (its slices and events)
+	story: { representations: 'group' },
 	group: { slices: 'slice', events: 'event' },
 	slice: { dialog: 'dialog', events: 'event', items: 'item' },
 	item: { events: 'event' },

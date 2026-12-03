@@ -1,4 +1,4 @@
-// Renaming a chapter group's id along (@scutoons/content renameGroupId): the open chapter changes in the editor (one undo
+// Renaming a webtoon scene's id along (@scutoons/content renameGroupId): the open chapter changes in the editor (one undo
 // step), the toon's other chapters that refer to the group are saved as new drafts in one batch.
 import { describeGroupIdChange, groupIdProblem, renameGroupId, type GroupIdChange } from '@scutoons/content';
 
@@ -6,7 +6,7 @@ import { describeGroupIdChange, groupIdProblem, renameGroupId, type GroupIdChang
 export interface OtherChapter {
 	key: string;
 	number: number;
-	content: { groups?: unknown; [k: string]: unknown };
+	content: { scenes?: unknown; [k: string]: unknown };
 	base: number | null;
 }
 
@@ -23,7 +23,7 @@ export interface GroupRenameInput {
 	from: string;
 	to: string;
 	/** the open chapter's document (not changed: the plan works on a copy) */
-	current: { groups?: unknown; [k: string]: unknown };
+	current: { scenes?: unknown; [k: string]: unknown };
 	others: readonly OtherChapter[];
 }
 
@@ -32,7 +32,7 @@ const copy = <T>(v: T): T => structuredClone(v);
 /** why the open chapter can't take `to` as the id of its group `from`, or null */
 export function groupRenameProblem(groups: readonly ({ id?: unknown } | null | undefined)[], from: string, to: string): string | null {
 	const index = groups.findIndex((g) => g?.id === from);
-	if (index < 0) return `no group "${from}" in this chapter`;
+	if (index < 0) return `no webtoon scene "${from}" in this chapter`;
 	return groupIdProblem(groups, index, to);
 }
 
@@ -51,6 +51,6 @@ export function planGroupRename({ toon, chapter, from, to, current, others }: Gr
 }
 
 /** the rename on the open chapter's document itself (inside the editor's edit step); its own references go along */
-export function applyGroupRename(file: { groups?: unknown; [k: string]: unknown }, input: { toon: string; chapter: number; from: string; to: string }): void {
+export function applyGroupRename(file: { scenes?: unknown; [k: string]: unknown }, input: { toon: string; chapter: number; from: string; to: string }): void {
 	renameGroupId({ chapters: [{ number: input.chapter, doc: file }], chapter: input.chapter, from: input.from, to: input.to, toon: input.toon });
 }
