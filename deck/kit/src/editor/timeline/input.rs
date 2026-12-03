@@ -45,7 +45,7 @@ impl Timeline {
         let l = self.layout(t, area);
         match event {
             Event::Press(x, y) if l.span > 0.0 && l.track.w > 0.0 && self.drag.is_none() => {
-                if self.toggle_keys(l, area, x, y) {
+                if self.toggle_graph(l, area, x, y) || self.toggle_keys(l, area, x, y) {
                     self.scroll_y = self.layout(t, area).scroll_y;
                     return true;
                 }

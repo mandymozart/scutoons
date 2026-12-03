@@ -1,6 +1,7 @@
 use super::super::{fit_sans, DrawList};
 use super::{clipped, marquee, KeyDrag, KeyStyle, Layout, Rect, Timeline, Tokens};
 use crate::base::signal::Shape;
+use crate::editor::controls::pills;
 
 impl Timeline {
     pub(in crate::editor::timeline) fn draw_keys(
@@ -16,31 +17,50 @@ impl Timeline {
         };
         let row = &self.key_rows[&lane];
         d.clip(Some(body));
+        let gutter = Rect {
+            w: l.track.x - body.x,
+            ..body
+        };
+        d.clip(clipped(gutter, Some(body)));
+        let toggle = pills(
+            d,
+            t,
+            area.x,
+            g.rect.y,
+            l.row,
+            &[if self.graph_open { "Keys" } else { "Curve" }],
+            0,
+        )[0];
         let label = self
             .key_value(lane)
-            .map_or_else(|| "Keys".to_owned(), |v| format!("Value {v:.2}"));
+            .map_or_else(String::new, |v| format!("Value {v:.2}"));
         let label = fit_sans(
             d,
-            t.size.small,
+            t.size.label,
             &label,
-            l.track.x - area.x - 2.0 * t.size.pad,
+            l.track.x - toggle.x - toggle.w - t.size.pad,
         );
         d.sans(
-            area.x + t.size.pad,
-            g.rect.y + (l.row - t.size.small) * 0.5,
-            t.size.small,
+            toggle.x + toggle.w,
+            g.rect.y + (l.row - t.size.label) * 0.5,
+            t.size.label,
             &label,
             t.color.muted,
         );
+        g.draw_scale(d, t);
+        d.clip(Some(body));
         d.rect(
             area.x,
-            g.rect.y + l.row - t.size.edge,
+            g.rect.y + g.rect.h - t.size.edge,
             area.w,
             t.size.edge,
             t.color.line,
         );
         if let Some(clip) = clipped(g.visible, Some(body)) {
             d.clip(Some(clip));
+            if l.span > 0.0 {
+                g.draw_graph(d, t, row);
+            }
             if let Some(super::super::input::Drag::Keys(KeyDrag::Select { start, end, .. })) =
                 &self.drag
             {

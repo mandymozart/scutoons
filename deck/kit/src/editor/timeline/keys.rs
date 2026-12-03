@@ -1,11 +1,14 @@
 use super::{clipped, Layout, Rect, Timeline, Tokens};
 mod draw;
+mod graph;
 use deck_core::curve::{
     tools::{retime, Selection},
-    Curve, Key,
+    Curve, Handle, Key,
 };
 use deck_core::units::{convert, Unit};
 pub(super) use draw::draw_fold;
+pub use graph::CurveEdit;
+use graph::{GraphScale, HandleSide};
 use std::collections::BTreeMap;
 
 #[cfg(test)]
@@ -53,6 +56,17 @@ impl KeyRow {
     pub(super) fn clear_selection(&mut self) {
         self.picked.clear();
     }
+
+    fn finish_edit(&mut self, original: &Curve) {
+        self.picked.retain(|id| self.curve.key(*id).is_some());
+        self.styles.retain(|id, style| {
+            let key = self.curve.key(*id);
+            if key != original.key(*id) {
+                style.hollow = false;
+            }
+            key.is_some()
+        });
+    }
 }
 
 pub(super) enum KeyDrag {
@@ -60,7 +74,17 @@ pub(super) enum KeyDrag {
         original: Curve,
         anchor: f64,
         start_x: f32,
+        start_y: f32,
+        graph: Option<GraphScale>,
         previous: Vec<u32>,
+    },
+    Handle {
+        original: Curve,
+        id: u32,
+        side: HandleSide,
+        handle: Handle,
+        start: (f32, f32),
+        graph: GraphScale,
     },
     Select {
         start: (f32, f32),
@@ -109,6 +133,7 @@ impl Timeline {
             return false;
         }
         self.clear_picked_keys();
+        self.graph_open = false;
         self.open_keys = (self.open_keys != Some(lane)).then_some(lane);
         true
     }
@@ -124,7 +149,7 @@ impl Timeline {
         let row = self.key_row(lane)?;
         let rect = Rect {
             y: l.lane_y(lane) + l.row,
-            h: l.row,
+            h: l.keys_h,
             ..l.track
         };
         let visible = clipped(rect, Some(l.body(l.track.x)))?;
@@ -135,6 +160,15 @@ impl Timeline {
                 rect,
                 visible,
                 scale: self.key_scale(row),
+                graph: self.graph_open.then(|| match &self.drag {
+                    Some(super::input::Drag::Keys(
+                        KeyDrag::Move {
+                            graph: Some(graph), ..
+                        }
+                        | KeyDrag::Handle { graph, .. },
+                    )) => *graph,
+                    _ => GraphScale::for_curve(&row.curve),
+                }),
             },
         ))
     }
@@ -147,7 +181,20 @@ impl Timeline {
         let row = self.key_rows.get_mut(&lane)?;
         let previous = row.picked.clone();
         self.selected = None;
-        Some(match g.hit(t, row, x, y) {
+        let hit = g.hit(t, row, x, y);
+        if hit.is_none() {
+            if let Some((graph, id, side, handle)) = g.hit_handle(t, row, x, y) {
+                return Some(KeyDrag::Handle {
+                    original: row.curve.clone(),
+                    id,
+                    side,
+                    handle,
+                    start: (x, y),
+                    graph,
+                });
+            }
+        }
+        Some(match hit {
             Some(key) => {
                 if !row.picked.contains(&key.id) {
                     row.picked = vec![key.id];
@@ -156,6 +203,8 @@ impl Timeline {
                     original: row.curve.clone(),
                     anchor: key.time,
                     start_x: x,
+                    start_y: y,
+                    graph: g.graph,
                     previous,
                 }
             }
@@ -197,6 +246,7 @@ impl Timeline {
                 original,
                 anchor,
                 start_x,
+                start_y,
                 ..
             } => {
                 let offset = if x == *start_x {
@@ -205,10 +255,6 @@ impl Timeline {
                     let target = *anchor / g.scale + l.time(x) - l.time(*start_x);
                     self.ruler.snap(t, l, target) * g.scale - *anchor
                 };
-                if offset == 0.0 {
-                    row.curve.clone_from(original);
-                    return true;
-                }
                 let mut keys = original
                     .keys()
                     .iter()
@@ -217,16 +263,52 @@ impl Timeline {
                 let last = keys.next_back().unwrap_or(first);
                 let low = -first.time;
                 let high = self.duration * g.scale - last.time;
-                if low <= high {
-                    if let Ok(curve) = retime(
+                let mut curve = if offset == 0.0 {
+                    original.clone()
+                } else if low <= high {
+                    let Ok(curve) = retime(
                         original,
                         Selection::Ids(&row.picked),
                         1.0,
                         offset.clamp(low, high),
-                    ) {
-                        row.curve = curve;
+                    ) else {
+                        return true;
+                    };
+                    curve
+                } else {
+                    return true;
+                };
+                if let Some(graph) = g.graph {
+                    let delta = graph.value_delta(g.plot(), *start_y, y);
+                    for &id in &row.picked {
+                        curve.set_value(id, original.key(id).expect("picked key").value + delta);
                     }
                 }
+                row.curve = curve;
+            }
+            KeyDrag::Handle {
+                original,
+                id,
+                side,
+                handle,
+                start,
+                graph,
+            } => {
+                let key = original.key(*id).expect("dragged handle has a key");
+                let mut curve = original.clone();
+                if (x, y) != *start {
+                    let (start_x, start_y) = *start;
+                    let handle = Handle::new(
+                        handle.time + (l.time(x) - l.time(start_x)) * g.scale,
+                        handle.value + graph.value_delta(g.plot(), start_y, y),
+                    );
+                    let (incoming, outgoing) = match side {
+                        HandleSide::In => (handle, key.out_handle),
+                        HandleSide::Out => (key.in_handle, handle),
+                    };
+                    curve.set_handles(*id, incoming, outgoing);
+                }
+                row.curve = curve;
             }
         }
         true
@@ -244,14 +326,9 @@ impl Timeline {
                 row.picked = previous;
             }
             KeyDrag::Select { previous, .. } if cancel => row.picked = previous,
-            KeyDrag::Move { original, .. } => {
-                for id in &row.picked {
-                    if row.curve.key(*id) != original.key(*id) {
-                        if let Some(style) = row.styles.get_mut(id) {
-                            style.hollow = false;
-                        }
-                    }
-                }
+            KeyDrag::Handle { original, .. } if cancel => row.curve = original,
+            KeyDrag::Move { original, .. } | KeyDrag::Handle { original, .. } => {
+                row.finish_edit(&original)
             }
             KeyDrag::Select { .. } => {}
         }
@@ -262,24 +339,46 @@ impl Timeline {
             return false;
         };
         let row = &self.key_rows[&lane];
-        if !g.visible.has(x, y) || g.hit(t, row, x, y).is_some() {
+        if !g.visible.has(x, y)
+            || g.hit(t, row, x, y).is_some()
+            || g.hit_handle(t, row, x, y).is_some()
+        {
             return false;
         }
-        self.add_key(self.ruler.snap(t, l, l.time(x)))
+        let value = g.graph.map(|graph| graph.value_at(g.plot(), y));
+        self.insert_key(self.ruler.snap(t, l, l.time(x)), value)
     }
 
     pub(super) fn add_key(&mut self, seconds: f64) -> bool {
+        self.insert_key(seconds, None)
+    }
+
+    fn insert_key(&mut self, seconds: f64, value: Option<f64>) -> bool {
         let Some(lane) = self.open_keys else {
             return false;
         };
         let time = seconds.clamp(0.0, self.duration) * self.key_scale(&self.key_rows[&lane]);
         let row = self.key_rows.get_mut(&lane).expect("open key row");
-        let value = row.curve.value_at(time).unwrap_or_default();
+        let value = value.unwrap_or_else(|| row.curve.value_at(time).unwrap_or_default());
+        let original = row
+            .curve
+            .keys()
+            .iter()
+            .find(|key| key.time == time)
+            .copied();
         let Some(id) = row.curve.insert(time, value) else {
             return false;
         };
         self.selected = None;
         row.picked = vec![id];
+        if original
+            .as_ref()
+            .is_some_and(|key| Some(key) != row.curve.key(id))
+        {
+            if let Some(style) = row.styles.get_mut(&id) {
+                style.hollow = false;
+            }
+        }
         true
     }
 
@@ -301,13 +400,16 @@ struct KeyGeometry {
     rect: Rect,
     visible: Rect,
     scale: f64,
+    graph: Option<GraphScale>,
 }
 
 impl KeyGeometry {
     fn point(&self, key: &Key) -> (f32, f32) {
         (
             self.l.x(key.time / self.scale),
-            self.rect.y + self.rect.h * 0.5,
+            self.graph.map_or(self.rect.y + self.rect.h * 0.5, |graph| {
+                graph.y(self.plot(), key.value)
+            }),
         )
     }
 

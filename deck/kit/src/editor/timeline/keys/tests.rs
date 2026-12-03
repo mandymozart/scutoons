@@ -181,3 +181,129 @@ fn key_row_uses_the_shared_layout_without_becoming_a_clip_destination() {
     assert!(!line.input(&t, AREA, Event::DeleteKeys));
     assert_eq!(line.key_row(0).unwrap().curve().keys().len(), ids.len());
 }
+
+fn open_graph(t: &Tokens, line: &mut Timeline) {
+    let l = line.layout(t, AREA);
+    assert!(line.input(
+        t,
+        AREA,
+        Event::Press(AREA.x + 5.0, l.lane_y(0) + 1.5 * l.row)
+    ));
+    assert!(line.curve_open());
+}
+
+#[test]
+fn graph_moves_keys_and_each_bezier_handle_on_the_shared_curve() {
+    let (t, mut line, ids) = sample(TimeBase::Seconds);
+    open_graph(&t, &mut line);
+    let send = |line: &mut Timeline, event| assert!(line.input(&t, AREA, event));
+    let l = line.layout(&t, AREA);
+    let (_, graph) = line.key_geometry(l).unwrap();
+    let row = line.key_row(0).unwrap();
+    let (x, y) = graph.point(row.curve().key(ids[0]).unwrap());
+    send(&mut line, Event::Press(x, y));
+    send(&mut line, Event::Move(l.x(1.0), y - 18.0));
+    send(&mut line, Event::Release);
+    let row = line.key_row(0).unwrap();
+    let key = row.curve().key(ids[0]).unwrap();
+    close_to(key.time, 1.0);
+    assert!(key.value > 0.2 && !row.style(ids[0]).hollow);
+
+    for mode in Mode::ALL {
+        line.edit_curve(CurveEdit::Mode(mode)).unwrap();
+        assert_eq!(
+            line.key_row(0).unwrap().curve().key(ids[0]).unwrap().mode,
+            mode
+        );
+    }
+    line.edit_curve(CurveEdit::Mode(Mode::Bezier)).unwrap();
+    for (id, time, grip_time) in [(ids[0], 1.0, 1.125), (ids[1], 1.5, 1.375)] {
+        let (_, graph) = line.key_geometry(l).unwrap();
+        let key = line.key_row(0).unwrap().curve().key(id).unwrap();
+        let (_, y) = graph.point(key);
+        send(&mut line, Event::Press(l.x(time), y));
+        send(&mut line, Event::Release);
+        let before = line.key_row(0).unwrap().curve().clone();
+        send(&mut line, Event::Press(l.x(grip_time), y));
+        send(&mut line, Event::Move(l.x(grip_time), y - 16.0));
+        assert_ne!(
+            line.key_row(0).unwrap().curve().value_at(1.25),
+            before.value_at(1.25)
+        );
+        send(&mut line, Event::Cancel);
+        assert_eq!(line.key_row(0).unwrap().curve(), &before);
+
+        send(&mut line, Event::Press(l.x(grip_time), y));
+        send(&mut line, Event::Move(l.x(grip_time), y - 16.0));
+        send(&mut line, Event::Release);
+        let row = line.key_row(0).unwrap();
+        let key = row.curve().key(id).unwrap();
+        assert_eq!(key.time, time);
+        assert_eq!(row.picked(), &[id]);
+        assert!(if id == ids[0] {
+            key.out_handle.value > 0.0
+        } else {
+            key.in_handle.value > 0.0
+        });
+    }
+    assert_eq!(l.lane_at(l.lane_y(0) + 2.0 * l.row, 2), None);
+    assert_eq!(l.lane_at(l.lane_y(1) + 0.25 * l.row, 2), Some(1));
+    send(&mut line, Event::Press(l.x(1.25), AREA.y + 1.0));
+    send(&mut line, Event::Release);
+    close_to(line.playhead(), 1.25);
+}
+
+#[test]
+fn graph_tools_edit_only_picked_ids_and_reject_invalid_retime_atomically() {
+    let (t, mut line, ids) = sample(TimeBase::Seconds);
+    open_graph(&t, &mut line);
+    assert!(line.edit_curve(CurveEdit::Smooth { width: 2.0 }).is_err());
+    let l = line.layout(&t, AREA);
+    let (_, graph) = line.key_geometry(l).unwrap();
+    let send = |line: &mut Timeline, event| assert!(line.input(&t, AREA, event));
+    send(&mut line, Event::Press(l.x(0.25), graph.visible.y + 1.0));
+    send(
+        &mut line,
+        Event::Move(l.x(3.0), graph.visible.y + graph.visible.h - 1.0),
+    );
+    send(&mut line, Event::Release);
+    let before = line.key_row(0).unwrap().curve().clone();
+    assert_eq!(line.curve_selection().unwrap().picked(), &ids[..3]);
+
+    line.edit_curve(CurveEdit::Normalise {
+        low: 0.0,
+        high: 1.0,
+    })
+    .unwrap();
+    close_to(
+        line.key_row(0).unwrap().curve().key(ids[0]).unwrap().value,
+        0.0,
+    );
+    close_to(
+        line.key_row(0).unwrap().curve().key(ids[1]).unwrap().value,
+        1.0,
+    );
+    line.edit_curve(CurveEdit::Smooth { width: 2.0 }).unwrap();
+    assert!(line.key_row(0).unwrap().curve().key(ids[1]).unwrap().value < 1.0);
+    line.edit_curve(CurveEdit::Reduce { tolerance: 1.0 })
+        .unwrap();
+    assert_eq!(line.curve_selection().unwrap().picked(), &[ids[0], ids[2]]);
+    assert!(line.key_row(0).unwrap().curve().key(ids[1]).is_none());
+    let reduced = line.key_row(0).unwrap().curve().clone();
+    assert!(line
+        .edit_curve(CurveEdit::Retime {
+            scale: 1.0,
+            offset: -1.0
+        })
+        .is_err());
+    assert_eq!(line.key_row(0).unwrap().curve(), &reduced);
+    line.edit_curve(CurveEdit::Retime {
+        scale: 0.5,
+        offset: 0.25,
+    })
+    .unwrap();
+    let row = line.key_row(0).unwrap();
+    close_to(row.curve().key(ids[2]).unwrap().time, 1.75);
+    assert_eq!(row.curve().key(ids[3]), before.key(ids[3]));
+    assert!(row.style(ids[2]).marked);
+}

@@ -10,7 +10,7 @@ use deck_kit::editor::controls::{self, Rect};
 use deck_core::units::{self, Refs, Unit};
 use deck_kit::editor::units as unit_field;
 use deck_kit::editor::{fold, icons};
-use deck_space::scene_camera::{fov_of, height_preset, Ease, EYE_HEIGHTS, Length, Lens, MoveKind, MoveSpec, Projection, Repeat, SceneCamera, Side, Source, Start, Turn, FOCAL_PRESETS, FOCUS_RANGE, MAX_ROUNDS, SIZE_RANGE};
+use deck_space::scene_camera::{fov_of, height_preset, Ease, EYE_HEIGHTS, Length, Lens, MoveKind, MoveSpec, Projection, Repeat, SceneCamera, Side, Source, Start, Turn, FOCAL_PRESETS, FOCUS_RANGE, MAX_ROUNDS, SIZE_RANGE, TAKE_EYE_TOL};
 use deck_space::space::dop::View;
 use deck_ui::filter::Condition;
 
@@ -110,6 +110,7 @@ pub enum Field {
     Keep,
     Kept(usize),
     PlayKept,
+    ReduceKept,
     RemoveKept,
     AddTrack,
     AddPoint,
@@ -638,8 +639,13 @@ fn move_body(d: &mut DrawList, t: &Tokens, a: Rect, y: &mut f32, view: &SceneVie
         *y += t.size.tree_row;
     }
     *y += 4.0;
-    if sel.kept.is_some() {
-        pills_row(d, t, a, y, &["Play", "Remove"], usize::MAX, &[Field::PlayKept, Field::RemoveKept], out);
+    if let Some(kept) = sel.kept.and_then(|i| cam.moves.get(i)) {
+        if let Some(take) = &kept.spec.take {
+            caption(d, t, a, y, &format!("{} keys / {} m tolerance", take.keys.len(), TAKE_EYE_TOL));
+            pills_row(d, t, a, y, &["Play", "Reduce", "Remove"], usize::MAX, &[Field::PlayKept, Field::ReduceKept, Field::RemoveKept], out);
+        } else {
+            pills_row(d, t, a, y, &["Play", "Remove"], usize::MAX, &[Field::PlayKept, Field::RemoveKept], out);
+        }
     }
 }
 
@@ -964,6 +970,14 @@ impl crate::App {
             }
             Field::Slot(_) => self.note("drop a module from the library on the slot".into()),
             Field::Detach(i) => self.slot_detach(deck_space::scene_modules::On::Camera, i, x, y),
+            Field::ReduceKept => {
+                let Some(i) = sel.kept else { return };
+                let done = view.edit.reduce_take(i, TAKE_EYE_TOL);
+                if done.is_ok() {
+                    sel.draft = view.edit.camera().moves[i].spec.clone();
+                }
+                self.dop_done(done, "reduced the camera take".into(), x, y);
+            }
             Field::RemoveKept => {
                 let Some(i) = sel.kept.take() else { return };
                 let done = view.edit.remove_move(i);
@@ -1273,7 +1287,28 @@ impl crate::App {
 mod tests {
     use super::*;
     use crate::show::build::SceneOpen;
+    use deck_space::scene_camera::{Take, TakeKey};
     use deck_space::scene_document::SceneDocument;
+
+    #[test]
+    fn reduce_is_offered_only_for_the_selected_take() {
+        let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
+        doc.recast(&["character:catpope".into()]);
+        let (mut view, _, _) = SceneView::open(SceneOpen { doc, base: Some(1), kept: None, note: None, save: None }, None).unwrap();
+        view.dop.open = Part::Move.bit();
+        let end = View { target: glam::Vec3::Y, yaw: 0.0, pitch: 0.0, distance: 3.0, lens: Lens::focal(30.0) };
+        let keys = (0..3).map(|i| TakeKey { at: [i as f32, 1.0, 3.0], yaw: 0.0, pitch: 0.0, time: Length::Seconds(i as f32) }).collect();
+        let take = view.edit.add_take(Take { keys }, end.shot("")).unwrap();
+        let to = view.edit.camera().moves[take].to.clone();
+        let glide = view.edit.add_move(MoveSpec::of(MoveKind::Glide), &to).unwrap();
+        let area = Rect { x: 0.0, y: 0.0, w: WIDTH, h: 4000.0 };
+        for selected in [None, Some(glide), Some(take)] {
+            view.dop.kept = selected;
+            let mut list = DrawList::new(0.6);
+            let fields = draw(&mut list, &Tokens::default(), area, &view, None, Units::default(), None);
+            assert_eq!(fields.iter().any(|(_, f)| *f == Field::ReduceKept), selected == Some(take));
+        }
+    }
 
     /// the panel model: the camera's source with the handheld placeholder, the lens presets and the typed value, the
     /// shots, the move's settings by kind, the track once there is one

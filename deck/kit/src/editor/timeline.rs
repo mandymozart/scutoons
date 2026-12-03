@@ -12,7 +12,7 @@ mod ruler;
 mod tests;
 
 pub use input::{Event, TrimEdge};
-pub use keys::{KeyRow, KeyStyle};
+pub use keys::{CurveEdit, KeyRow, KeyStyle};
 pub use media::{waveform_peaks, Media, MediaLane, VideoFrame, NOT_RENDERED};
 pub use ruler::RulerMode;
 
@@ -30,6 +30,7 @@ pub struct Timeline {
     media: Vec<MediaLane>,
     key_rows: BTreeMap<usize, KeyRow>,
     open_keys: Option<usize>,
+    graph_open: bool,
     duration: f64,
     playhead: f64,
     selected: Option<usize>,
@@ -63,6 +64,7 @@ impl Timeline {
             media: Vec::new(),
             key_rows: BTreeMap::new(),
             open_keys: None,
+            graph_open: false,
             duration,
             playhead: 0.0,
             selected: None,
@@ -184,6 +186,7 @@ impl Timeline {
             grip: t.size.rem(0.45),
             pad: t.size.gap * 0.5,
             open_keys: self.open_keys,
+            keys_h: self.keys_height(t),
         }
     }
 
@@ -192,8 +195,18 @@ impl Timeline {
     }
 
     fn content_height(&self, t: &Tokens) -> f32 {
-        let rows = self.lanes.len() + usize::from(self.open_keys.is_some());
-        (rows as f32 + media::ROWS * self.media.len() as f32) * t.size.row
+        (self.lanes.len() as f32 + media::ROWS * self.media.len() as f32) * t.size.row
+            + self.keys_height(t)
+    }
+
+    fn keys_height(&self, t: &Tokens) -> f32 {
+        if self.graph_open {
+            6.0 * t.size.row
+        } else if self.open_keys.is_some() {
+            t.size.row
+        } else {
+            0.0
+        }
     }
 
     pub fn draw(&self, d: &mut DrawList, t: &Tokens, area: Rect) {
@@ -329,6 +342,7 @@ struct Layout {
     grip: f32,
     pad: f32,
     open_keys: Option<usize>,
+    keys_h: f32,
 }
 
 impl Layout {
@@ -350,20 +364,28 @@ impl Layout {
     }
 
     fn lane_y(self, lane: usize) -> f32 {
-        let row = lane + usize::from(self.open_keys.is_some_and(|open| lane > open));
-        self.track.y + self.ruler_h + row as f32 * self.row - self.scroll_y
+        let keys_h = self
+            .open_keys
+            .filter(|&open| lane > open)
+            .map_or(0.0, |_| self.keys_h);
+        self.track.y + self.ruler_h + lane as f32 * self.row + keys_h - self.scroll_y
     }
 
     fn lane_at(self, y: f32, count: usize) -> Option<usize> {
         if !self.body(self.track.x).has(self.track.x, y) {
             return None;
         }
-        let row = ((y - self.lane_y(0)) / self.row) as usize;
-        let lane = match self.open_keys {
-            Some(open) if row == open + 1 => return None,
-            Some(open) if row > open + 1 => row - 1,
-            _ => row,
-        };
+        let mut offset = y - self.lane_y(0);
+        if let Some(open) = self.open_keys {
+            let keys_start = (open + 1) as f32 * self.row;
+            if offset >= keys_start {
+                if offset < keys_start + self.keys_h {
+                    return None;
+                }
+                offset -= self.keys_h;
+            }
+        }
+        let lane = (offset / self.row) as usize;
         (lane < count).then_some(lane)
     }
 

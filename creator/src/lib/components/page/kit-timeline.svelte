@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { Button, Pill, PillTabs, ScrubNumber } from '@scutoons/ui/editor';
 	import { loadEditorWidgets, type TimelineWidget } from '$lib/spores/wasm.ts';
+	import TimelineCurveControls from '$lib/components/page/timeline-curve-controls.svelte';
 
 	const rulerModes = [
 		{ id: 'time', label: 'Time', title: 'Show and snap to time' },
@@ -13,10 +14,16 @@
 	let widget = $state.raw<TimelineWidget>();
 	let rulerMode = $state<string>();
 	let bpm = $state<number>();
+	let curveOpen = $state(false);
+	let picked = $state(0);
+	let mode = $state<string>();
 	let failed = $state(false);
 	let frame = 0;
 
 	function paint(retry = true) {
+		curveOpen = widget?.curve_open() ?? false;
+		picked = widget?.picked_keys() ?? 0;
+		mode = widget?.curve_mode();
 		cancelAnimationFrame(frame);
 		frame = requestAnimationFrame(() => {
 			try {
@@ -149,13 +156,17 @@
 		</div>
 		<Button title="Tap in time to set the tempo" onclick={tapTempo}>Tap tempo</Button>
 	</div>
+	{#if curveOpen}
+		<TimelineCurveControls {widget} {picked} {mode} onchange={paint} />
+	{/if}
 {/if}
 <canvas
 	bind:this={canvas}
+	class:curve-open={curveOpen}
 	data-testid="kit-timeline-canvas"
 	tabindex="0"
 	aria-label="Timeline with clips, curve keys and media"
-	title="Click Picture to open its keys. Drag a key to move it or drag from empty space to pick a box. Double-click empty space or press Insert at the playhead to add a key. Press Delete to remove picked keys. Drag the ruler or media to scrub. Scroll to pan, Ctrl or Command and scroll to zoom."
+	title="Click Picture, then Curve to open its graph. Drag a key or a Bezier handle, or drag empty space to pick keys. Double-click empty space or press Insert at the playhead to add a key. Press Delete to remove picked keys. Drag the ruler or media to scrub. Scroll to pan, Ctrl or Command and scroll to zoom."
 ></canvas>
 {#if failed}
 	<p class="sc-empty">The timeline could not load.</p>
@@ -176,5 +187,8 @@
 		width: 100%;
 		height: 22rem;
 		touch-action: none;
+	}
+	canvas.curve-open {
+		height: 33rem;
 	}
 </style>

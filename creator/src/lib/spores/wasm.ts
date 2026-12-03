@@ -28,6 +28,15 @@ export interface TimelineWidget {
 	bpm(): number;
 	set_bpm(bpm: number): void;
 	tap_tempo(nowMs: number): void;
+	curve_open(): boolean;
+	picked_keys(): number;
+	curve_modes(): string[];
+	curve_mode(): string | undefined;
+	set_curve_mode(mode: string): void;
+	normalise_keys(low: number, high: number): void;
+	reduce_keys(tolerance: number): void;
+	smooth_keys(width: number): void;
+	retime_keys(scale: number, offset: number): void;
 	pointer_down(x: number, y: number): boolean;
 	pointer_move(x: number, y: number): boolean;
 	pointer_up(): void;
