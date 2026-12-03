@@ -22,6 +22,7 @@ Files: `deck/core`, `deck/space` (scene format, DOP), the new `deck/sequence`, `
 6. #775 research (the text engine), started while a gate is open, by about day 5
 7. #1108 F2, #1106 E6, the text engine's build tickets, #1110 F4, #1113 G3, #1115 H2, #659
 Waiting for an owner gate: lap 3 Stage H (#1058 to #1061) as filler.
+Filler, Ready (owner 2026-12-03 "cue them in"): #1131 and #1132, the slice editor's text box flaws the kit showed (creator/src/lib/components/slice, shared/reader); next free slot on line 1.
 
 ## Line 2, editor (Codex; the first chunk by the orchestrator)
 Files: `deck/kit`, `deck/editor`, `deck/spores*`, `deck/native`, `creator/` (the wasm host, the Story workspace). Never the scene format or migrations.
