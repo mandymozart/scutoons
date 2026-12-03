@@ -32,7 +32,7 @@
 //!   { animation | clip, model }`, the one rule – a library animation's turned joints all in the model, or a clip of the
 //!   model by name. Shared vectors for both: server/tests/fixtures/assets/skeletons.json.
 //! - a chapter's story (kind `chapters`, `id` = `<toon>:<n>`, the `chapter:<toon>:<n>` document): story.rs
-//!   `ChapterStory::problems_of` – one canon mark naming a representation it holds, picks of what it holds with a look on
+//!   `StoryChapter::problems_of` – one canon mark naming a representation it holds, picks of what it holds with a look on
 //!   a scene's only, bases that exist and run in no loop; a chapter of groups is its older version, read as it is. Shared
 //!   vectors: server/tests/fixtures/story/story.json.
 //!
@@ -168,7 +168,7 @@ impl Request {
             "skeleton of asset" => self.said(&who, |d: deck_catalog::Skeleton| d.problems()),
             "animation of" => self.said(&who, |d: deck_catalog::FitCheck| d.problems()),
             "chapter" => {
-                let problems: Problems = crate::story::ChapterStory::problems_of(&self.document).into_iter().map(|p| format!("{who}: {p}")).collect();
+                let problems: Problems = crate::story::StoryChapter::problems_of(&self.document).into_iter().map(|p| format!("{who}: {p}")).collect();
                 if problems.is_empty() { Ok(Vec::new()) } else { Err(problems) }
             }
             _ => self.rig(&who),
@@ -393,7 +393,8 @@ mod tests {
     #[test]
     fn chapters() {
         let ask = |document: &str| Request { kind: "chapters".into(), id: "catpope:3".into(), document: serde_json::from_str(document).unwrap(), ..Default::default() }.problems().unwrap();
-        assert_eq!(ask(r#"{"groups":[{"id":"scene-25"}]}"#), Vec::<String>::new());
+        assert_eq!(ask(r#"{"number":3}"#), Vec::<String>::new());
+        assert_eq!(ask(r#"{"groups":[{"id":"scene-25"}]}"#), ["chapter catpope:3: a chapter holds story scenes, not groups"]);
         let story = r#"{"scenes":[{"id":"story-25","canon":"scene-25","representations":[{"kind":"webtoon","id":"scene-25"}],"picks":[{"by":"webtoon","rep":"scene-26"}]}]}"#;
         assert_eq!(ask(story), ["chapter catpope:3: story-25: the pick by webtoon of \"scene-26\": this story scene holds no such representation"]);
     }

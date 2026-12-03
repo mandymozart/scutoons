@@ -94,7 +94,7 @@ final class TeamPushTest extends TestCase
     private function draft(string $author, int $minutesAgo, string $path = 'chapter1.json'): int
     {
         $key = 'chapter:t:' . (int) preg_replace('/\D/', '', $path);
-        return $this->get(EntityStore::class)->insert(EntityKey::parse($key), '{"title":"x","groups":[]}', $author, 'draft', null, $this->clock->utc(-$minutesAgo * 60));
+        return $this->get(EntityStore::class)->insert(EntityKey::parse($key), '{"title":"x","scenes":[]}', $author, 'draft', null, $this->clock->utc(-$minutesAgo * 60));
     }
 
     // ── preferences ──────────────────────────────────────────────────────────────────────────────────────

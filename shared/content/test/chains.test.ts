@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertLinear } from './linear.ts';
+import { storyOf } from './story-of.ts';
 import { chainOf, chainsOf, chainSlices, groupEnd, hasVisualNovel, linksToNext, nextStep, chapterReach, neverTrue, scriptJumps, toonFacts, validateFile } from '../src/index.ts';
 
 const slices = (n: number) => Array.from({ length: n }, () => ({ image: 'images/p.webp', width: 390, height: 625 }));
@@ -107,13 +108,13 @@ test('chapterReach: never-true conditions cut their branch; endless loops; big c
 	// "if v is set → divert to p" with v set nowhere: p is unreachable, the test is reported
 	const r = chapterReach([{ slices: [{}], events: [{ type: 'divert', params: { to: 'p' }, if: { variable: 'v', op: 'set' } }, jump, { type: 'label', params: { name: 'p' } }, msg] }], facts);
 	assert.deepEqual(r.events[0], ['reachable', 'reachable', 'unreachable', 'unreachable']);
-	assert.deepEqual(r.neverTrue, [['groups', 0, 'events', 0, 'if']]);
+	assert.deepEqual(r.neverTrue, [['webtoon', 0, 'events', 0, 'if']]);
 	// a slice event's condition too, at its own index
 	const r2 = chapterReach([{ slices: [{ events: [{ ...msg, trigger: { type: 'click' } }, { ...msg, trigger: { type: 'intersect' }, if: { variable: 'w', op: '>', value: 1 } }] }] }], facts);
-	assert.deepEqual(r2.neverTrue, [['groups', 0, 'slices', 0, 'events', 1, 'if']]);
+	assert.deepEqual(r2.neverTrue, [['webtoon', 0, 'slices', 0, 'events', 1, 'if']]);
 	// a loop with no way out; a menu loop with a way out is fine
 	const loop = chapterReach([{ slices: [{}], events: [{ type: 'label', params: { name: 'a' } }, msg, { type: 'divert', params: { to: 'a' } }] }]);
-	assert.deepEqual(loop.loops, [['groups', 0, 'events', 2]]);
+	assert.deepEqual(loop.loops, [['webtoon', 0, 'events', 2]]);
 	const menu = chapterReach([
 		{
 			slices: [{}],
@@ -181,35 +182,35 @@ test("validate: continues / end on groups and the chapter's chains", () => {
 		number: 1,
 		language: 'de',
 		release: '2025-01-01',
-		groups: groups.map((g, i) => ({ id: `g${i}`, renderer: { type: 'vertical' }, slices: slices(1), ...g }))
+		scenes: storyOf(groups.map((g, i) => ({ id: `g${i}`, renderer: { type: 'vertical' }, slices: slices(1), ...g })))
 	});
 	const list = (data: object, ctx: object = {}) =>
 		validateFile('chapter', data, 'de', { file: 'x', ...ctx } as never)
-			.filter((p) => /continues|end|label|^groups\.\d+\.id$/.test(p.path.join('.')))
+			.filter((p) => /continues|end|label|^scenes\.\d+\.representations\.\d+\.id$/.test(p.path.join('.')))
 			.map((p) => `${p.level} ${p.path.join('.')}`);
 	const problems = (groups: object[]) => list(chapter(groups));
 	assert.deepEqual(problems([{ continues: true }, { continues: false, end: { target: { type: 'chapter', value: '2' }, auto: true } }]), []);
 	// the last group can't continue
-	assert.deepEqual(problems([{}, { continues: true }]), ['error groups.1.continues']);
+	assert.deepEqual(problems([{}, { continues: true }]), ['error scenes.1.representations.0.continues']);
 	// not a boolean; end not an object, a bad target, auto not a boolean
-	assert.deepEqual(problems([{ continues: 'true' }, {}]), ['error groups.0.continues']);
-	assert.deepEqual(problems([{ end: 'x' }]), ['error groups.0.end']);
+	assert.deepEqual(problems([{ continues: 'true' }, {}]), ['error scenes.0.representations.0.continues']);
+	assert.deepEqual(problems([{ end: 'x' }]), ['error scenes.0.representations.0.end']);
 	assert.deepEqual(problems([{ end: { target: { type: 'nope', value: '' }, auto: 'yes' } }]), [
-		'error groups.0.end.target.type',
-		'error groups.0.end.target.value',
-		'error groups.0.end.auto'
+		'error scenes.0.representations.0.end.target.type',
+		'error scenes.0.representations.0.end.target.value',
+		'error scenes.0.representations.0.end.auto'
 	]);
 	// end on a group that continues: ignored (warning)
-	assert.deepEqual(problems([{ continues: true, end: { target: { type: 'chapter', value: '2' } } }, {}]), ['warning groups.0.end']);
+	assert.deepEqual(problems([{ continues: true, end: { target: { type: 'chapter', value: '2' } } }, {}]), ['warning scenes.0.representations.0.end']);
 	// VN groups link like any other (owner 2026-10-06)
 	assert.deepEqual(problems([{ continues: true, events: [] }, {}]), []);
 	assert.deepEqual(problems([{ continues: true }, { events: [] }]), []);
 	// ids: required, slug-safe, unique in the chapter
 	const jump = { type: 'jumpTo', params: { target: { type: 'chapter', value: '2' } }, if: { variable: 'v', op: 'set' } };
-	assert.deepEqual(problems([{ continues: true, events: [jump] }, { id: undefined }]), ['error groups.1.id']);
+	assert.deepEqual(problems([{ continues: true, events: [jump] }, { id: undefined }]), ['error scenes.1.representations.0.id']);
 	assert.deepEqual(problems([{ continues: true, events: [jump] }, {}]), []);
-	assert.deepEqual(problems([{ id: 'a b' }]), ['error groups.0.id']);
-	assert.deepEqual(problems([{ id: 'x' }, { id: 'x' }]), ['error groups.1.id']);
+	assert.deepEqual(problems([{ id: 'a b' }]), ['error scenes.0.representations.0.id']);
+	assert.deepEqual(problems([{ id: 'x' }, { id: 'x' }]), ['error scenes.1.representations.0.id']);
 });
 
 test('validate: text box ids unique in the chapter; unreachable content warns', () => {
@@ -222,7 +223,7 @@ test('validate: text box ids unique in the chapter; unreachable content warns', 
 		number: 1,
 		language: 'de',
 		release: '2025-01-01',
-		groups
+		scenes: storyOf(groups)
 	});
 	const group = (id: string, o: object) => ({ id, renderer: { type: 'vertical' }, ...o });
 	const run = (data: object, ctx: object = {}, re = /dialog\.\d+\.id|unreachable/) =>
@@ -230,9 +231,9 @@ test('validate: text box ids unique in the chapter; unreachable content warns', 
 			.filter((p) => re.test(p.path.join('.')) || re.test(p.message))
 			.map((p) => `${p.level} ${p.path.join('.')}`);
 	const slice = (dialog: object[] = []) => ({ ...slices(1)[0], dialog });
-	assert.deepEqual(run(chapter([group('a', { slices: [slice([box('d1')])] }), group('b', { slices: [slice([box('d1'), box('d2')])] })])), ['error groups.1.slices.0.dialog.0.id']);
+	assert.deepEqual(run(chapter([group('a', { slices: [slice([box('d1')])] }), group('b', { slices: [slice([box('d1'), box('d2')])] })])), ['error scenes.1.representations.0.slices.0.dialog.0.id']);
 	// unreachable: events after an unconditional jump, the group after it
 	const jump = { type: 'jumpTo', params: { target: { type: 'chapter', value: '2' } } };
 	const data = chapter([group('a', { continues: true, slices: [slice()], events: [jump, { type: 'hideMessage' }] }), { renderer: { type: 'vertical' }, slices: [slice()] }]);
-	assert.deepEqual(run(data, {}, /unreachable/), ['warning groups.1', 'warning groups.0.events.1']);
+	assert.deepEqual(run(data, {}, /unreachable/), ['warning scenes.1.representations.0', 'warning scenes.0.representations.0.events.1']);
 });

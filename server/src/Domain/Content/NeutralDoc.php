@@ -123,8 +123,15 @@ final class NeutralDoc
         foreach (['title', 'description', 'release'] as $field) self::textField($out, $field, $chain);
         $out->language = $locale;
         if ($status !== null && $status !== '') $out->status = $status;
-        if (is_array($doc->groups ?? null)) $out->groups = array_map(fn(mixed $g) => self::group($g, $chain), $doc->groups);
-        return $out;
+        if (is_array($doc->scenes ?? null)) {
+            $out->scenes = array_map(function (mixed $scene) use ($chain): mixed {
+                if (!$scene instanceof stdClass || !property_exists($scene, 'title')) return $scene;
+                $copy = clone $scene;
+                $copy->title = self::text($scene->title, $chain) ?? '';
+                return $copy;
+            }, $doc->scenes);
+        }
+        return StoryScenes::mapWebtoon($out, fn(mixed $w) => self::webtoonScene($w, $chain));
     }
 
     /** @param list<string> $chain */
@@ -166,12 +173,12 @@ final class NeutralDoc
     }
 
     /** @param list<string> $chain */
-    public static function group(mixed $group, array $chain): mixed
+    public static function webtoonScene(mixed $scene, array $chain): mixed
     {
-        if (!$group instanceof stdClass) return $group;
-        $out = clone $group;
-        if (is_array($group->slices ?? null)) $out->slices = array_map(fn(mixed $s) => self::slice($s, $chain), $group->slices);
-        if (property_exists($group, 'events')) $out->events = self::events($group->events, $chain);
+        if (!$scene instanceof stdClass) return $scene;
+        $out = clone $scene;
+        if (is_array($scene->slices ?? null)) $out->slices = array_map(fn(mixed $s) => self::slice($s, $chain), $scene->slices);
+        if (property_exists($scene, 'events')) $out->events = self::events($scene->events, $chain);
         return $out;
     }
 

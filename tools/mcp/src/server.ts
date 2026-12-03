@@ -28,6 +28,7 @@ import {
 	parseEntityKey,
 	resolveText,
 	scriptLabels,
+	webtoonSpots,
 	toonLanguages,
 	toonName,
 	validateCast,
@@ -92,7 +93,7 @@ export const mimeOf = (name: string) => MIME[name.split('.').pop()?.toLowerCase(
 
 // ── patch operations ─────────────────────────────────────────────────────────────────────────────────────────────────
 
-const pathSchema = z.array(z.union([z.string(), z.number().int()])).describe('JSON path, e.g. ["groups", 5, "events", 0]');
+const pathSchema = z.array(z.union([z.string(), z.number().int()])).describe('JSON path, e.g. ["scenes", 5, "representations", 0, "events", 0]');
 const opSchema = z.object({
 	op: z.enum(['set', 'insert', 'remove']).describe('set = replace / create the value at path; insert = into the array at path (last element = index, or "-" for the end); remove = delete the key / array element'),
 	path: pathSchema,
@@ -336,7 +337,7 @@ export function registerContentTools(server: McpServer, config: Config, options:
 		'list_chapters',
 		{
 			description:
-				'The chapters of a toon (seasons, chapter numbers, titles, status from the season in `locale`) with their groups: index, id, slice count and the script points (label names a divert can go to). A jumpTo targets a group by its label. Without `chapter` every chapter is listed. `key` = the document to read / save (language-neutral: `chapter:<toon>:<n>`).',
+				'The chapters of a toon (seasons, chapter numbers, titles, status from the season in `locale`) with their webtoon scenes in story order: index, id, its story scene, its JSON path in the chapter, slice count and the script points (label names a divert can go to). A jumpTo targets a webtoon scene by its id. Without `chapter` every chapter is listed. `key` = the document to read / save (language-neutral: `chapter:<toon>:<n>`).',
 			inputSchema: z.object({
 				toon: z.string(),
 				chapter: z.number().int().min(0).optional().describe('only this chapter'),
@@ -368,11 +369,14 @@ export function registerContentTools(server: McpServer, config: Config, options:
 					continue;
 				}
 				const doc = found.doc;
-				const groups = [];
-				for (const [i, g] of ((doc.content?.groups ?? []) as Json[]).entries()) {
-					groups.push({
+				const webtoon = [];
+				for (const [i, spot] of webtoonSpots<Json>(doc.content).entries()) {
+					const g = spot.scene;
+					webtoon.push({
 						index: i,
 						id: g?.id ?? null,
+						story: doc.content?.scenes?.[spot.story]?.id ?? null,
+						path: spot.path,
 						slices: Array.isArray(g?.slices) ? g.slices.length : 0,
 						events: Array.isArray(g?.events) ? g.events.length : 0,
 						points: scriptLabels(g?.events)
@@ -385,7 +389,7 @@ export function registerContentTools(server: McpServer, config: Config, options:
 					title: resolveText(doc.content?.title, chain),
 					status: statusOf.get(n) ?? null,
 					version: versionMeta(doc),
-					groups
+					webtoon
 				});
 			}
 			return text({ toon, locale: lang, languages: index.languages, seasons: numbers('season'), chapters });

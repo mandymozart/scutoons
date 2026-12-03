@@ -13,7 +13,7 @@ type Step = { key: string } | { index: number; id: string | null };
 /** `slices` → `slice` */
 const singular = (key: string) => (/ies$/.test(key) ? key.replace(/ies$/, 'y') : /[^s]s$/.test(key) ? key.slice(0, -1) : key);
 
-/** a pointer in words: `groups/1/slices/3/image` → `group 2 · slice 4 · image`, an element with an id by its id */
+/** a pointer in words: `slices/3/image` → `slice 4 · image`, an element with an id by its id */
 export function partWords(steps: readonly Step[]): string {
 	const words: string[] = [];
 	for (let i = 0; i < steps.length; i++) {
@@ -28,7 +28,7 @@ export function partWords(steps: readonly Step[]): string {
 	return words.join(' · ');
 }
 
-/** where a use leads in its item's page: a chapter's group and slice, a character's persona and look */
+/** where a use leads in its item's page: a chapter's webtoon scene and slice, a character's persona and look */
 export function anchorOf(item: string, steps: readonly Step[]): string {
 	const after = (key: string) => {
 		const at = steps.findIndex((s) => 'key' in s && s.key === key);
@@ -37,10 +37,10 @@ export function anchorOf(item: string, steps: readonly Step[]): string {
 	};
 	const params = new URLSearchParams();
 	if (item.startsWith('chapter:')) {
-		const group = after('groups');
+		const group = after('representations');
 		const slice = after('slices');
-		if (group) params.set('group', String(group.index + 1));
-		if (group && slice) params.set('slice', String(slice.index + 1));
+		if (group?.id) params.set('group', group.id);
+		if (group?.id && slice) params.set('slice', String(slice.index + 1));
 	} else if (item.startsWith('character:')) {
 		const persona = after('personas');
 		const look = after('looks');

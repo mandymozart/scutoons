@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterFlow, chapterReach, questionsOf, stuckPoints, validateFile } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 const choice = (label: string, cond?: object) => ({ type: 'addChoice', params: { label }, ...(cond ? { if: cond } : {}) });
 const show = { type: 'showChoices', params: {} };
@@ -22,22 +23,23 @@ test('stuckPoints: a question whose every choice is conditional – in scripts, 
 	];
 	assert.deepEqual(
 		stuckPoints(groups).map((p) => p.path.join('.')),
-		['groups.0.events.4', 'groups.0.slices.0.events.1', 'groups.0.slices.0.items.0.events.1']
+		['webtoon.0.events.4', 'webtoon.0.slices.0.events.1', 'webtoon.0.slices.0.items.0.events.1']
 	);
 	assert.deepEqual(stuckPoints([{ events: [show] }]), [], 'no choice at all: nothing hidden (the reader goes on)');
 });
 
 test('validation refuses it (an error at the showChoices); reach + the Flow graph mark it "stuck"', () => {
-	const data = { number: 1, groups: [{ id: 'a', renderer: { type: 'vertical' }, slices: [{ image: 'x.webp' }], events: [choice('A', set), choice('B', { expr: 'y' }), show] }] };
+	const groups = [{ id: 'a', renderer: { type: 'vertical' }, slices: [{ image: 'x.webp' }], events: [choice('A', set), choice('B', { expr: 'y' }), show] }];
+	const data = { number: 1, scenes: storyOf(groups) };
 	const problems = validateFile('chapter', data, 'de', { file: 'c' } as never).filter((p) => p.message.includes('every choice'));
 	assert.equal(problems.length, 1);
 	assert.equal(problems[0].level, 'error');
-	assert.deepEqual(problems[0].path, ['groups', 0, 'events', 2]);
-	assert.deepEqual(chapterReach(data.groups).stuck, [['groups', 0, 'events', 2]]);
-	const flow = chapterFlow(data.groups);
+	assert.deepEqual(problems[0].path, ['scenes', 0, 'representations', 0, 'events', 2]);
+	assert.deepEqual(chapterReach(groups).stuck, [['webtoon', 0, 'events', 2]]);
+	const flow = chapterFlow(groups);
 	assert.ok(flow.nodes.some((n) => n.kind === 'choices' && n.status === 'stuck'), JSON.stringify(flow.nodes.map((n) => [n.kind, n.status])));
 	// one unconditional choice: fine
-	data.groups[0].events.splice(2, 0, choice('Weiter'));
+	groups[0].events.splice(2, 0, choice('Weiter')); // the scene in data shares this events list
 	assert.equal(validateFile('chapter', data, 'de', { file: 'c' } as never).filter((p) => p.message.includes('every choice')).length, 0);
-	assert.ok(!chapterFlow(data.groups).nodes.some((n) => n.status === 'stuck'));
+	assert.ok(!chapterFlow(groups).nodes.some((n) => n.status === 'stuck'));
 });

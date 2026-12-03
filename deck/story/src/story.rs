@@ -269,7 +269,7 @@ fn one_canon<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
 }
 
 impl Follow {
-    pub(crate) fn is_ask(&self) -> bool {
+    pub fn is_ask(&self) -> bool {
         *self == Self::default()
     }
 
@@ -374,38 +374,22 @@ impl Timing {
     }
 }
 
-/// A chapter document's story, by its version: today's groups, or story scenes.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ChapterStory {
-    /// the form before story scenes: the groups as stored, read as they are
-    Groups(Vec<Value>),
-    Scenes(StoryChapter),
-}
-
-impl ChapterStory {
-    /// A chapter document's story, or why it cannot be read.
+impl StoryChapter {
+    /// A chapter document's story, or why it cannot be read. The groups went with the move to story scenes
+    /// (server/migrations/mysql/2026-12-03-story-scenes): a document that still holds them is refused, not read.
     pub fn read(doc: &Value) -> Result<Self, Vec<String>> {
-        let has = |k: &str| doc.get(k).is_some();
-        if has("scenes") && has("groups") {
-            return Err(vec!["a chapter holds story scenes or groups, not both".into()]);
+        if doc.get("groups").is_some() {
+            return Err(vec!["a chapter holds story scenes, not groups".into()]);
         }
-        if has("scenes") {
-            return serde_json::from_value(doc.clone()).map(Self::Scenes).map_err(|e| vec![e.to_string()]);
+        if doc.get("scenes").is_none() {
+            return Ok(Self { number: doc.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()), timing: None, scenes: Vec::new() });
         }
-        match doc.get("groups") {
-            None => Ok(Self::Groups(Vec::new())),
-            Some(Value::Array(groups)) => Ok(Self::Groups(groups.clone())),
-            Some(_) => Err(vec!["a chapter's groups are a list".into()]),
-        }
+        serde_json::from_value(doc.clone()).map_err(|e| vec![e.to_string()])
     }
 
     /// Everything the core refuses in a chapter document, in words; empty = valid.
     pub fn problems_of(doc: &Value) -> Vec<String> {
-        match Self::read(doc) {
-            Ok(Self::Scenes(story)) => story.problems(),
-            Ok(Self::Groups(_)) => Vec::new(),
-            Err(problems) => problems,
-        }
+        Self::read(doc).map_or_else(|problems| problems, |story| story.problems())
     }
 }
 
@@ -625,7 +609,7 @@ mod tests {
         for c in cases {
             let name = c["name"].as_str().unwrap();
             let want: Vec<String> = serde_json::from_value(c["problems"].clone()).unwrap();
-            let got = ChapterStory::problems_of(&c["chapter"]);
+            let got = StoryChapter::problems_of(&c["chapter"]);
             println!("{name}: {}", if got.is_empty() { "valid".to_string() } else { serde_json::to_string(&got).unwrap() });
             if got != want {
                 wrong.push(name.to_string());
@@ -637,7 +621,7 @@ mod tests {
     #[test]
     fn a_valid_story_round_trips_unchanged() {
         for c in vectors().into_iter().filter(|c| c["problems"].as_array().unwrap().is_empty()) {
-            if let Ok(ChapterStory::Scenes(story)) = ChapterStory::read(&c["chapter"]) {
+            if let Ok(story) = StoryChapter::read(&c["chapter"]) {
                 let back = serde_json::to_value(&story).unwrap();
                 assert_eq!(back["scenes"], c["chapter"]["scenes"], "{}", c["name"]);
             }
@@ -706,7 +690,7 @@ mod tests {
         v["scenes"][0]["shots"][1]["timing"]["length"] = json!({ "sb-1": 2 });
         v["scenes"][0]["representations"][0]["timing"]["length"]["sb-7"] = json!(-1);
         assert_eq!(
-            ChapterStory::problems_of(&v),
+            StoryChapter::problems_of(&v),
             [
                 "the chapter's timing: a tempo is a number of beats per minute above 0",
                 "story-25: the timing of \"blocking\": the length of sb-7 is a number of seconds above 0",
@@ -717,8 +701,9 @@ mod tests {
     }
 
     #[test]
-    fn an_old_chapter_reads_as_its_groups() {
+    fn an_old_chapter_of_groups_is_refused() {
         let doc = json!({ "number": 3, "groups": [{ "id": "scene-25", "slices": [] }] });
-        assert_eq!(ChapterStory::read(&doc), Ok(ChapterStory::Groups(vec![json!({ "id": "scene-25", "slices": [] })])));
+        assert_eq!(StoryChapter::read(&doc), Err(vec!["a chapter holds story scenes, not groups".to_string()]));
+        assert_eq!(StoryChapter::read(&json!({ "number": 3 })).map(|s| s.scenes.len()), Ok(0));
     }
 }

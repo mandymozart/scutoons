@@ -45,6 +45,7 @@ export * from './log.ts';
 export * from './variables.ts';
 export * from './save-game.ts';
 export * from './chains.ts';
+export * from './webtoon.ts';
 export * from './reach.ts';
 export * from './stuck.ts';
 export * from './slice-edges.ts';

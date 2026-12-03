@@ -14,19 +14,39 @@ const MAX_SIDE: u32 = 4096;
 /// the caption texture's width
 const CAPTION_W: u32 = 1536;
 
-/// The part of a chapter (shared/content/src/content.ts `Chapter`, audio.ts `AudioConfiguration`) the stage reads.
+/// The part of a chapter (shared/content/src/content.ts `Chapter`, audio.ts `AudioConfiguration`) the stage reads: the
+/// webtoon scenes its webtoon reads, in reading order (deck-core `places::webtoon_scenes`, the one reading rule).
 #[derive(Debug, Deserialize)]
+#[serde(try_from = "Stored")]
 pub struct Chapter {
-    #[serde(default)]
     pub title: String,
-    #[serde(default)]
     pub audio: Option<Audio>,
-    #[serde(default)]
-    pub groups: Vec<Group>,
+    pub webtoon: Vec<WebtoonScene>,
 }
 
+/// the chapter as stored or served: its story scenes as they are, read through the rule
+#[derive(Deserialize)]
+struct Stored {
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    audio: Option<Audio>,
+    #[serde(default)]
+    scenes: serde_json::Value,
+}
+
+impl TryFrom<Stored> for Chapter {
+    type Error = serde_json::Error;
+    fn try_from(s: Stored) -> Result<Self, Self::Error> {
+        let doc = serde_json::json!({ "scenes": s.scenes });
+        let webtoon = deck_core::places::webtoon_scenes(&doc).into_iter().map(|w| serde_json::from_value(w.clone())).collect::<Result<_, _>>()?;
+        Ok(Self { title: s.title, audio: s.audio, webtoon })
+    }
+}
+
+/// A webtoon scene the stage reads: its slices.
 #[derive(Debug, Deserialize)]
-pub struct Group {
+pub struct WebtoonScene {
     #[serde(default)]
     pub slices: Vec<Slice>,
 }
@@ -89,7 +109,7 @@ impl MusicTrack {
 impl Chapter {
     /// the slices with an image, in reading order
     pub fn slices(&self) -> impl Iterator<Item = &Slice> {
-        self.groups.iter().flat_map(|g| &g.slices).filter(|s| s.image.is_some() || !s.image_variants.is_empty())
+        self.webtoon.iter().flat_map(|w| &w.slices).filter(|s| s.image.is_some() || !s.image_variants.is_empty())
     }
 
     /// the slices' image paths at `quality` and their dialog

@@ -5,6 +5,7 @@
 import { DEFAULT_SLICE, toonAssetRef } from '@scutoons/content';
 import { readShotAsset, sceneName, sliceOfShot, sliceSpotFor, type ChapterStoryboard, type SliceGroups, type SliceSpot } from '@scutoons/content/storyboard';
 import { nextSliceImage } from './defaults.ts';
+import { webtoonList } from './webtoon-edit.ts';
 import { shotEntries } from './storyboard-shots.ts';
 
 export interface ShotSliceDoc {
@@ -33,7 +34,7 @@ export async function shotSlice(
 	if (!spot) return { ok: false, why: 'no-group' };
 	const asset = readShotAsset(entry.shot.asset);
 	doc.edit((file) => {
-		const group = file.groups[spot.group];
+		const group = webtoonList(file)[spot.group];
 		group.slices ??= [];
 		const image = asset?.at === 'file' && asset.kind === 'image' ? toonAssetRef(at.toon, asset.path) : nextSliceImage(group.slices, spot.slice, at.chapter);
 		group.slices.splice(spot.slice, 0, { image, width: DEFAULT_SLICE.width, height: DEFAULT_SLICE.height, shot: at.shot });

@@ -15,7 +15,7 @@ const KEY = contextKey('jump-places');
 async function chapterLabels(keys: { chapter: string | null }): Promise<string[]> {
 	if (!keys.chapter) return [];
 	const doc: any = (await getDraft(keys.chapter)).content;
-	return (await placesCore()).jumpLabels(Array.isArray(doc?.groups) ? doc.groups : []);
+	return (await placesCore()).jumpLabels(doc);
 }
 
 export class JumpPlaces {

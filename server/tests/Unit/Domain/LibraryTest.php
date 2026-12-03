@@ -70,7 +70,7 @@ final class LibraryTest extends TestCase
     private const ENTRY_NAME = ['title' => ['de' => 'T de', 'en' => 'T en'], 'i18n' => ['de' => ['name' => 'T de'], 'en' => ['name' => 'T en']]];
 
     /**
-     * A toon `t` (source de, languages de + en): season 1 = ch. 1 published, 2 draft, 3 coming-soon; ch. 1 has two groups.
+     * A toon `t` (source de, languages de + en): season 1 = ch. 1 published, 2 draft, 3 coming-soon; ch. 1 has two webtoon scenes.
      * The toon entry holds the toon's settings per language; chapters and the season are language-neutral
      * documents (texts per locale, agents/NEUTRAL.md).
      * @param array<string, mixed> $entry more fields of the toon entry
@@ -80,18 +80,18 @@ final class LibraryTest extends TestCase
         $this->doc('t', '_', 'index.json', $entry + self::ENTRY + self::ENTRY_TEXTS);
         $this->seedSeason();
         $this->chapter1(['label' => 'scene', 'events' => [['type' => 'joinScene', 'params' => ['character' => 'plf']]], 'params' => new \stdClass()]);
-        $this->doc('t', '_', 'chapter2.json', ['title' => ['de' => 'Zwei de', 'en' => 'Zwei en'], 'number' => 2, 'groups' => []]);
-        $this->doc('t', '_', 'chapter3.json', ['title' => ['de' => 'Drei'], 'number' => 3, 'release' => ['de' => '2026-12-01'], 'groups' => [['label' => 'secret']]]);
+        $this->doc('t', '_', 'chapter2.json', ['title' => ['de' => 'Zwei de', 'en' => 'Zwei en'], 'number' => 2, 'scenes' => self::scenesOf([])]);
+        $this->doc('t', '_', 'chapter3.json', ['title' => ['de' => 'Drei'], 'number' => 3, 'release' => ['de' => '2026-12-01'], 'scenes' => self::scenesOf([['label' => 'secret']])]);
     }
 
     /**
-     * seedToon()'s chapter 1 with this first group (then the group `inline`)
+     * seedToon()'s chapter 1 with this first webtoon scene (then the webtoon scene `inline`), one story scene each
      * @param array<string, mixed> $first
      */
     private function chapter1(array $first): void
     {
         $this->doc('t', '_', 'chapter1.json', ['title' => ['de' => 'Eins de', 'en' => 'Eins en'], 'number' => 1, 'release' => ['de' => '2025-10-04', 'en' => '2025-10-04'], 'thumbnail' => 'x.webp',
-            'audio' => ['volume' => 1.0], 'groups' => [$first, ['label' => 'inline', 'slices' => []]]]);
+            'audio' => ['volume' => 1.0], 'scenes' => self::scenesOf([$first, ['label' => 'inline', 'slices' => []]])]);
     }
 
     /**
@@ -141,9 +141,9 @@ final class LibraryTest extends TestCase
         $chapters = $data['seasons'][0]['chapters'];
         self::assertSame([1, 3], array_column($chapters, 'number'), 'the draft chapter is not listed, coming-soon is');
         self::assertSame(['title' => 'Eins en', 'number' => 1, 'release' => '2025-10-04', 'thumbnail' => 'x.webp', 'language' => 'en', 'status' => 'published'], $chapters[0],
-            'summary = chapter without groups/audio/own status (+ the served language) + season type/number/status');
+            'summary = chapter without scenes/audio/own status (+ the served language) + season type/number/status');
         self::assertSame('Drei', $chapters[1]['title'], 'coming-soon: en file missing → de file');
-        self::assertArrayNotHasKey('groups', $chapters[1]);
+        self::assertArrayNotHasKey('scenes', $chapters[1]);
     }
 
     public function testChapterAndLocaleFallback(): void
@@ -152,7 +152,8 @@ final class LibraryTest extends TestCase
         $answer = $this->library()->chapter('t', 1, 'en', false);
         $data = self::decode($answer->body);
         self::assertSame(['en', false], [$answer->locale, $answer->fallback]);
-        self::assertSame(['scene', 'inline'], array_column($data['groups'], 'label'), 'the groups as stored in the chapter');
+        self::assertSame(['scene', 'inline'], array_column(self::webtoonOf($data), 'label'), 'the webtoon scenes as stored in the chapter');
+        self::assertSame(['story-scene-1', 'story-scene-2'], array_column($data['scenes'], 'id'), 'one story scene each');
         self::assertSame([], $answer->missing);
         self::assertStringContainsString('"params":{}', $answer->body, '{} stays an object');
         self::assertStringContainsString('"volume":1.0', $answer->body, 'zero fractions are kept');
@@ -177,7 +178,7 @@ final class LibraryTest extends TestCase
             }
         }
         // draft mode (creators): no gates, the newest version
-        $this->doc('t', '_', 'chapter2.json', ['title' => ['de' => 'Zwei neu'], 'number' => 2, 'groups' => []], false);
+        $this->doc('t', '_', 'chapter2.json', ['title' => ['de' => 'Zwei neu'], 'number' => 2, 'scenes' => self::scenesOf([])], false);
         self::assertSame('Zwei neu', self::decode($this->library()->chapter('t', 2, 'de', true)->body)['title']);
         self::assertSame('Drei', self::decode($this->library()->chapter('t', 3, 'de', true)->body)['title']);
     }
@@ -335,8 +336,8 @@ final class LibraryTest extends TestCase
         $this->doc('t', '_', 'index.json', ['status' => 'draft', 'announce' => true, 'i18n' => ['de' => ['name' => 'T de'], 'en' => ['name' => 'T en']]] + self::ENTRY);
         $this->doc('t', '_', 'season1.json', ['title' => ['de' => 'S'], 'number' => 1, 'sequence' => []]);
         $this->doc('t', '_', 'season1.json', ['title' => ['de' => 'S'], 'number' => 1, 'sequence' => [['number' => 1, 'status' => ['de' => 'draft', 'en' => 'draft']]]], false);
-        $this->doc('t', '_', 'chapter1.json', ['title' => ['de' => 'Alt'], 'number' => 1, 'groups' => []], false);
-        $this->doc('t', '_', 'chapter1.json', ['title' => ['de' => 'Neu'], 'number' => 1, 'groups' => [['label' => 'g', 'slices' => []]]], false);
+        $this->doc('t', '_', 'chapter1.json', ['title' => ['de' => 'Alt'], 'number' => 1, 'scenes' => self::scenesOf([])], false);
+        $this->doc('t', '_', 'chapter1.json', ['title' => ['de' => 'Neu'], 'number' => 1, 'scenes' => self::scenesOf([['label' => 'g', 'slices' => []]])], false);
 
         $toon = $this->library()->toon('t', 'en', true);
         $data = self::decode($toon->body);
@@ -363,7 +364,7 @@ final class LibraryTest extends TestCase
         $this->seedToon();
         $this->seedSeason();
         $this->doc('t', '_', 'season1.json', ['title' => ['de' => 'S de'], 'number' => 1, 'sequence' => [['number' => 1, 'status' => 'published'], ['number' => 4, 'status' => ['de' => 'draft']]]], false);
-        $this->doc('t', '_', 'chapter4.json', ['title' => ['de' => 'Vier'], 'number' => 4, 'groups' => []], false);
+        $this->doc('t', '_', 'chapter4.json', ['title' => ['de' => 'Vier'], 'number' => 4, 'scenes' => self::scenesOf([])], false);
         self::assertSame('Vier', self::decode($this->library()->chapter('t', 4, 'de', true)->body)['title']);
         self::assertSame([1, 4], array_column(self::decode($this->library()->toon('t', 'de', true)->body)['seasons'][0]['chapters'], 'number'));
         try {
@@ -450,10 +451,10 @@ final class LibraryTest extends TestCase
     public function testCastHasTheStarAndTheChapterCharacters(): void
     {
         $this->seedToon();
-        $this->doc('t', '_', 'chapter2.json', ['title' => ['de' => 'Zwei de', 'en' => 'Zwei en'], 'number' => 2, 'groups' => [['label' => 'g', 'events' => [
+        $this->doc('t', '_', 'chapter2.json', ['title' => ['de' => 'Zwei de', 'en' => 'Zwei en'], 'number' => 2, 'scenes' => self::scenesOf([['label' => 'g', 'events' => [
             ['type' => 'showMessage', 'params' => ['character' => 'star', 'text' => ['de' => 'Hi']]],
             ['type' => 'showMessage', 'params' => ['character' => 'crows', 'text' => ['de' => 'Kra']]],
-        ]]]]);
+        ]]])]);
         $this->doc('t', '_', 'cast.json', ['seasons' => ['1' => [['character' => 'boy', 'personas' => ['regular']], ['character' => 'crows', 'personas' => ['regular']]], '2' => [['character' => 'star', 'personas' => ['regular', 'x']]]]]);
         $this->doc(Library::PLATFORM, '_', 'characters.json', ['characters' => [['id' => 'star', 'own_toon' => 't'], ['id' => 'boy'], ['id' => 'crows'], ['id' => 'other', 'own_toon' => 'u']]]);
         $all = self::decode($this->library()->cast('t', null, false)->body);
@@ -519,7 +520,7 @@ final class LibraryTest extends TestCase
         $this->chapter1(['label' => 'scene v2']);
         $after = $this->library()->chapter('t', 1, 'de', false);
         self::assertNotSame($first->etag, $after->etag, 'a publish changes the key');
-        self::assertSame('scene v2', self::decode($after->body)['groups'][0]['label']);
+        self::assertSame('scene v2', self::webtoonOf(self::decode($after->body))[0]['label']);
     }
 
     /**
@@ -532,7 +533,7 @@ final class LibraryTest extends TestCase
         $piece = fn(string $id, string $preset, array $more = []) => ['id' => $id, 'src' => 'catpope/vectors/wreath.svg', 'ratio' => 1, 'rect' => ['x' => 10, 'y' => 20, 'width' => 30], 'preset' => $preset] + $more;
         $pieces = [$piece('piece-a', 'night', ['style' => ['opacity' => 0.5, 'shadow' => null]]), $piece('piece-b', 'negative'), $piece('piece-c', 'nope'), $piece('piece-d', 'dawn')];
         $this->chapter1(['label' => 'scene', 'slices' => [['image' => 'a.webp', 'width' => 390, 'height' => 625, 'pieces' => $pieces]]]);
-        $answered = fn(bool $draft) => self::decode($this->library()->chapter('t', 1, 'de', $draft)->body)['groups'][0]['slices'][0]['pieces'];
+        $answered = fn(bool $draft) => self::webtoonOf(self::decode($this->library()->chapter('t', 1, 'de', $draft)->body))[0]['slices'][0]['pieces'];
         $before = $this->library()->chapter('t', 1, 'de', false);
         self::assertSame($pieces, $answered(false), 'no colorations document: as stored');
 
@@ -552,7 +553,7 @@ final class LibraryTest extends TestCase
         self::assertSame([$baked, $pieces[1], $pieces[2], $dawn + ['style' => ['fill' => '#ff1900']]], $answered(true));
         self::assertSame($this->library()->chapter('t', 1, 'de', true)->body, $this->library()->chapter('t', 1, 'de', true)->body, 'composed twice: the same body');
         $stored = json_decode((string) ($this->get(EntityStore::class)->latest('chapter:t:1')['json'] ?? ''), true);
-        self::assertSame($pieces, $stored['groups'][0]['slices'][0]['pieces'] ?? null, 'the stored chapter is untouched');
+        self::assertSame($pieces, self::webtoonOf($stored)[0]['slices'][0]['pieces'] ?? null, 'the stored chapter is untouched');
     }
 
     /** The screenplays and the Kanon (creator material) are never in a library answer and saving it changes no reader cache key */
@@ -727,9 +728,9 @@ final class LibraryTest extends TestCase
         ]]);
         $this->doc('t', '_', 'chapter1.json', ['title' => ['de' => 'N Eins', 'en' => 'N One'], 'number' => 1, 'release' => ['de' => '2025-10-04', 'en' => '2025-11-01'],
             'description' => ['de' => 'Beschreibung'], 'thumbnail' => 'x.webp', 'audio' => ['volume' => 1.0],
-            'groups' => [['label' => 'N scene', 'events' => [['type' => 'showMessage', 'params' => ['text' => ['de' => 'Na?'], 'character' => 'plf']]]],
+            'scenes' => self::scenesOf([['label' => 'N scene', 'events' => [['type' => 'showMessage', 'params' => ['text' => ['de' => 'Na?'], 'character' => 'plf']]]],
                 ['label' => 'inline', 'slices' => [['image' => 'a.webp', 'width' => 1, 'height' => 1,
-                'dialog' => [['rect' => ['x' => 0, 'y' => 0, 'width' => 1], 'text' => ['de' => 'Hallo', 'en' => 'Hello']]]]]]]]);
+                'dialog' => [['rect' => ['x' => 0, 'y' => 0, 'width' => 1], 'text' => ['de' => 'Hallo', 'en' => 'Hello']]]]]]])]);
     }
 
     public function testNeutralChapterWinsOverThePerLocaleDocuments(): void
@@ -740,9 +741,10 @@ final class LibraryTest extends TestCase
         $data = self::decode($answer->body);
         self::assertSame(['de', false, []], [$answer->locale, $answer->fallback, $answer->missing]);
         self::assertSame(['N Eins', 'de', 'published', '2025-10-04', 'Beschreibung'], [$data['title'], $data['language'], $data['status'], $data['release'], $data['description']]);
-        self::assertSame('N scene', $data['groups'][0]['label']);
-        self::assertSame('Na?', $data['groups'][0]['events'][0]['params']['text']);
-        self::assertSame('Hallo', $data['groups'][1]['slices'][0]['dialog'][0]['text']);
+        $webtoon = self::webtoonOf($data);
+        self::assertSame('N scene', $webtoon[0]['label']);
+        self::assertSame('Na?', $webtoon[0]['events'][0]['params']['text']);
+        self::assertSame('Hallo', $webtoon[1]['slices'][0]['dialog'][0]['text']);
         self::assertStringContainsString('"volume":1.0', $answer->body);
 
         // en: the neutral season says coming soon (the per-locale en season said published)
@@ -758,7 +760,7 @@ final class LibraryTest extends TestCase
         $data = self::decode($en->body);
         self::assertSame(['en', false], [$en->locale, $en->fallback]);
         self::assertSame(['N One', 'en', 'coming-soon', 'Beschreibung', 'Hello', 'Na?'],
-            [$data['title'], $data['language'], $data['status'], $data['description'], $data['groups'][1]['slices'][0]['dialog'][0]['text'], $data['groups'][0]['events'][0]['params']['text']]);
+            [$data['title'], $data['language'], $data['status'], $data['description'], self::webtoonOf($data)[1]['slices'][0]['dialog'][0]['text'], self::webtoonOf($data)[0]['events'][0]['params']['text']]);
 
         // the legacy answer is still there for the equivalence check (content:neutral-check)
         $legacy = self::decode($this->library()->legacyOnly()->chapter('t', 1, 'en', false)->body);
@@ -769,7 +771,7 @@ final class LibraryTest extends TestCase
     public function testNeutralFallbackWhenTheLocaleHasNoTitle(): void
     {
         $this->seedLegacy();
-        $this->doc('t', '_', 'chapter1.json', ['title' => ['de' => 'Nur de', 'en' => ' '], 'number' => 1, 'release' => ['de' => '2025-10-04'], 'groups' => []]);
+        $this->doc('t', '_', 'chapter1.json', ['title' => ['de' => 'Nur de', 'en' => ' '], 'number' => 1, 'release' => ['de' => '2025-10-04'], 'scenes' => self::scenesOf([])]);
         $answer = $this->library()->chapter('t', 1, 'en', false);
         $data = self::decode($answer->body);
         self::assertSame(['de', true], [$answer->locale, $answer->fallback]);
@@ -788,13 +790,13 @@ final class LibraryTest extends TestCase
         self::assertSame(['NS de', 'de'], [$season['season']['title'], $season['season']['language']]);
         self::assertSame([1, 3], array_column($season['chapters'], 'number'));
         self::assertSame(['title' => 'N Eins', 'number' => 1, 'release' => '2025-10-04', 'description' => 'Beschreibung', 'thumbnail' => 'x.webp',
-            'language' => 'de', 'status' => 'published'], $season['chapters'][0], 'summary of the neutral chapter: no groups / audio');
+            'language' => 'de', 'status' => 'published'], $season['chapters'][0], 'summary of the neutral chapter: no scenes / audio');
         self::assertSame('Drei', $season['chapters'][1]['title'], 'chapter 3 stays per locale');
         $en = self::decode($this->library()->toon('t', 'en', false)->body)['seasons'][0];
         self::assertSame(['NS en', 'coming-soon', 'N One', '2025-11-01'], [$en['season']['title'], $en['chapters'][0]['status'], $en['chapters'][0]['title'], $en['chapters'][0]['release']]);
         self::assertSame('coming-soon', $en['season']['sequence'][2]['status'], "a status missing in en → the source's");
         self::assertSame('published', self::decode($this->library()->season('t', 1, 'de', false)->body)['chapters'][0]['status']);
-        // cast?chapter= reads the neutral chapter (its groups' characters)
+        // cast?chapter= reads the neutral chapter (its webtoon scenes' characters)
         $this->doc('t', '_', 'cast.json', ['seasons' => ['1' => []]]);
         $this->doc('scutoons', '_', 'characters.json', ['characters' => [['id' => 'catpope'], ['id' => 'other']]]);
         $cast = self::decode($this->library()->cast('t', 1, false)->body);
@@ -806,7 +808,7 @@ final class LibraryTest extends TestCase
         $root = $this->dir . '/static';
         mkdir("$root/t/de/chapter1", 0777, true);
         mkdir("$root/t/_/chapter2", 0777, true);
-        file_put_contents("$root/t/_/chapter2.json", '{"title":{"de":"Zwei"},"groups":[]}');
+        file_put_contents("$root/t/_/chapter2.json", '{"title":{"de":"Zwei"},"scenes":[]}');
         file_put_contents("$root/t/_/chapter2/kiosk.json", '{"label":"kiosk"}');
         file_put_contents("$root/t/_/season2.json", '{"title":{"de":"S2"},"sequence":[]}');
         file_put_contents("$root/toons.json", json_encode([['id' => 'b', 'status' => 'published'], ['id' => 'a', 'status' => 'draft'], ['id' => 'Bad!']]));

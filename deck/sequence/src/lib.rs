@@ -2,7 +2,7 @@
 //! a show and an experience give it their steps; the reader's next step, the conductor's GO, the experience's prepared
 //! scenes and the editor's playhead all ask `next()` and `window()` here. No screen, no IO: the caller hands in what it
 //! has and does what comes back.
-use deck_space::story::StoryChapter;
+use deck_story::story::StoryChapter;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -78,8 +78,9 @@ pub struct Cursor {
     pub at: f64,
 }
 
-/// What `next()` leads to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What `next()` leads to; on the wire `{"step": 3}`, `{"away": "chapter:4"}` or `"end"`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum To {
     /// a step of this sequence, by index
     Step(usize),
@@ -90,14 +91,15 @@ pub enum To {
 }
 
 /// Which of the three rules answered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Why {
     Authored,
     Order,
     SequenceEnd,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Next {
     pub to: To,
     pub why: Why,
@@ -113,7 +115,7 @@ pub struct Budget {
 
 /// What a player does around a cursor: load `prepare` (nearest first), hold `keep`, free `release`; `away` is another
 /// sequence's step that lies within the budget (the next chapter), for the caller to fetch.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Window {
     pub prepare: Vec<usize>,
     pub keep: Vec<usize>,

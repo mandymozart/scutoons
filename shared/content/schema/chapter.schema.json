@@ -53,11 +53,12 @@
 				"audio": {
 					"$ref": "#/definitions/AudioConfiguration"
 				},
-				"groups": {
+				"scenes": {
 					"type": "array",
 					"items": {
-						"$ref": "#/definitions/Group"
-					}
+						"$ref": "#/definitions/ChapterStoryScene"
+					},
+					"description": "the story scenes in reading order; the reader is served each with the webtoon scenes the webtoon picks (webtoon.ts)"
 				},
 				"isPreview": {
 					"type": "boolean"
@@ -75,7 +76,7 @@
 				"release",
 				"description",
 				"thumbnail",
-				"groups"
+				"scenes"
 			]
 		},
 		"Language": {
@@ -176,9 +177,430 @@
 			},
 			"description": "One file per quality level (CDN paths like `src`); a missing level falls back (`pickQualityVariant`)."
 		},
-		"Group": {
+		"ChapterStoryScene": {
 			"type": "object",
 			"properties": {
+				"canon": {
+					"type": "string"
+				},
+				"title": {
+					"type": "string"
+				},
+				"representations": {
+					"type": "array",
+					"items": {
+						"anyOf": [
+							{
+								"$ref": "#/definitions/OtherRepresentation"
+							},
+							{
+								"$ref": "#/definitions/WebtoonScene"
+							}
+						]
+					}
+				},
+				"id": {
+					"type": "string",
+					"description": "its address inside the chapter, `chapter:<n>.<id>` (`story-25`)"
+				},
+				"notes": {
+					"type": [
+						"string",
+						"null"
+					],
+					"description": "what a person still has to place by hand"
+				},
+				"picks": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/Pick"
+					},
+					"description": "who stands for this story scene where: the webtoon, a show, an experience"
+				},
+				"shots": {
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/Shot"
+					},
+					"description": "the story's items (action, dialog, review, prompt …), each pointing at a camera shot of a scene"
+				},
+				"timing": {
+					"anyOf": [
+						{
+							"$ref": "#/definitions/Timing"
+						},
+						{
+							"type": "null"
+						}
+					]
+				}
+			},
+			"required": [
+				"id",
+				"representations"
+			],
+			"description": "A story scene of a served chapter (story.ts `StoryScene`, its title in the served locale). The reader gets only the webtoon scenes the webtoon picks, in the order of the picks, and no canon (server StoryScenes::forReader)."
+		},
+		"OtherRepresentation": {
+			"anyOf": [
+				{
+					"type": "object",
+					"properties": {
+						"based": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Based"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"id": {
+							"type": "string"
+						},
+						"kind": {
+							"type": "string",
+							"const": "script"
+						},
+						"ref": {
+							"type": "string",
+							"description": "the season script: `season-script:<toon>:<n>`"
+						},
+						"scene": {
+							"type": "number",
+							"description": "the script scene's number"
+						},
+						"timing": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Timing"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"required": [
+						"id",
+						"kind",
+						"ref",
+						"scene"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"at": {
+							"type": [
+								"number",
+								"null"
+							],
+							"description": "its place on the timeline, in seconds"
+						},
+						"based": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Based"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"id": {
+							"type": "string"
+						},
+						"kind": {
+							"type": "string",
+							"const": "song"
+						},
+						"ref": {
+							"type": "string",
+							"description": "a Library address: `audio:<id>`"
+						},
+						"timing": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Timing"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"required": [
+						"id",
+						"kind",
+						"ref"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"based": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Based"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"id": {
+							"type": "string"
+						},
+						"kind": {
+							"type": "string",
+							"const": "sketch"
+						},
+						"ref": {
+							"type": "string",
+							"description": "a Library address: `image:<id>`, `generator:<id>`"
+						},
+						"timing": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Timing"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"required": [
+						"id",
+						"kind",
+						"ref"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"based": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Based"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"id": {
+							"type": "string"
+						},
+						"kind": {
+							"type": "string",
+							"const": "still"
+						},
+						"ref": {
+							"type": "string",
+							"description": "a Library address: `image:<id>`, `generator:<id>`"
+						},
+						"timing": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Timing"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"required": [
+						"id",
+						"kind",
+						"ref"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"at": {
+							"type": [
+								"number",
+								"null"
+							],
+							"description": "its place on the timeline, in seconds"
+						},
+						"based": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Based"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"id": {
+							"type": "string"
+						},
+						"kind": {
+							"type": "string",
+							"const": "video"
+						},
+						"ref": {
+							"type": "string",
+							"description": "a Library address: `video:<id>`"
+						},
+						"timing": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Timing"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"required": [
+						"id",
+						"kind",
+						"ref"
+					]
+				},
+				{
+					"type": "object",
+					"properties": {
+						"id": {
+							"type": "string"
+						},
+						"kind": {
+							"type": "string",
+							"const": "scene"
+						},
+						"ref": {
+							"type": "string",
+							"description": "`scene:<id>`"
+						},
+						"timing": {
+							"anyOf": [
+								{
+									"$ref": "#/definitions/Timing"
+								},
+								{
+									"type": "null"
+								}
+							]
+						}
+					},
+					"required": [
+						"id",
+						"kind",
+						"ref"
+					]
+				}
+			],
+			"description": "every representation of a story scene but a webtoon scene (story.ts)"
+		},
+		"Based": {
+			"type": "object",
+			"properties": {
+				"follow": {
+					"$ref": "#/definitions/Follow",
+					"description": "every kind on ask when not given"
+				},
+				"on": {
+					"type": "string",
+					"description": "a representation's id in this chapter, or its address `chapter:<n>.<id>`"
+				},
+				"seen": {
+					"type": [
+						"number",
+						"null"
+					]
+				}
+			},
+			"required": [
+				"on"
+			],
+			"description": "\"Based on\": the base, the base's version last taken or reviewed, and what follows it per kind."
+		},
+		"Follow": {
+			"type": "object",
+			"properties": {
+				"cameras": {
+					"$ref": "#/definitions/FollowMode"
+				},
+				"keys": {
+					"$ref": "#/definitions/FollowMode"
+				},
+				"pieces": {
+					"$ref": "#/definitions/FollowMode"
+				},
+				"script": {
+					"$ref": "#/definitions/FollowMode"
+				},
+				"timing": {
+					"$ref": "#/definitions/FollowMode"
+				}
+			},
+			"description": "What follows the base, per kind."
+		},
+		"FollowMode": {
+			"type": "string",
+			"enum": [
+				"take",
+				"ask",
+				"never"
+			],
+			"description": "What a change of the base does here: take applies it, ask holds it back for the review, never holds it back."
+		},
+		"Timing": {
+			"type": "object",
+			"properties": {
+				"length": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "number"
+					},
+					"description": "a shot's id → its length in seconds, over the shot's own `length`; not on a shot"
+				},
+				"tempo": {
+					"type": [
+						"number",
+						"null"
+					],
+					"description": "beats per minute"
+				}
+			},
+			"description": "The tempo and the shots' lengths, carried down from the chapter to the story scene, the shot and the representation: the level nearest the storyfront that sets one counts."
+		},
+		"WebtoonScene": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "webtoon"
+				},
+				"based": {
+					"anyOf": [
+						{
+							"$ref": "#/definitions/Based"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
+				"timing": {
+					"anyOf": [
+						{
+							"$ref": "#/definitions/Timing"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"accepted_warnings": {
 					"type": "array",
 					"items": {
@@ -227,8 +649,10 @@
 				}
 			},
 			"required": [
-				"id"
-			]
+				"id",
+				"kind"
+			],
+			"description": "A webtoon scene: the representation of a story scene the webtoon reads (story.ts `Representation`, kind `webtoon`) – its renderer, slices, events, `continues` and `end`; its `id` is its address `chapter:<n>.<id>`."
 		},
 		"Renderer": {
 			"type": "string",
@@ -3403,6 +3827,74 @@
 				"target"
 			],
 			"description": "A group's authored end (`Group.end`): the destination; `auto` = go there at once, else the follow-up bar offers it"
+		},
+		"Pick": {
+			"type": "object",
+			"properties": {
+				"by": {
+					"type": "string",
+					"description": "`webtoon`, `show:<id>` or `experience:<id>`"
+				},
+				"look": {
+					"anyOf": [
+						{
+							"$ref": "#/definitions/SceneLook"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "how a picked scene is drawn; on a pick of a scene only, and required there"
+				},
+				"rep": {
+					"type": "string",
+					"description": "a representation's id in this story scene"
+				}
+			},
+			"required": [
+				"by",
+				"rep"
+			],
+			"description": "A storyfront's pick: which representation stands for the story scene there."
+		},
+		"SceneLook": {
+			"type": "string",
+			"enum": [
+				"blocking",
+				"previs",
+				"detail"
+			],
+			"description": "How a scene is drawn (unification LOOKS.md): grey clay, previs, or everything it has."
+		},
+		"Shot": {
+			"type": "object",
+			"properties": {
+				"camera": {
+					"type": [
+						"string",
+						"null"
+					]
+				},
+				"id": {
+					"type": "string"
+				},
+				"timing": {
+					"anyOf": [
+						{
+							"$ref": "#/definitions/Timing"
+						},
+						{
+							"type": "null"
+						}
+					],
+					"description": "the tempo of this shot; its own length is its `length`"
+				}
+			},
+			"required": [
+				"id"
+			],
+			"additionalProperties": {},
+			"description": "A shot of the story: its fields as the storyboard wrote them, pointing at a camera shot of a scene."
 		},
 		"Highlighter": {
 			"type": "string",

@@ -2,6 +2,7 @@
 // validation.   npm test -w @scutoons/content   (node --test, TypeScript run directly by Node 22)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { storyOf } from './story-of.ts';
 import {
 	matchCharacterImageFile,
 	castIndex,
@@ -80,7 +81,7 @@ const B = (look: string, view: string, mood: string) => png('catpope-biker', loo
 
 /** a group's problems, validated inside a chapter (one document per chapter since 2026-10-19) */
 const groupProblems = (group: object, locale: string, ctx: Parameters<typeof validateFile>[3]) =>
-	validateFile('chapter', { title: 'x', groups: [group] }, locale, ctx).filter((p) => p.path[0] === 'groups');
+	validateFile('chapter', { title: 'x', scenes: storyOf([group]) }, locale, ctx).filter((p) => p.path[0] === 'scenes');
 
 test('1. persona + look + mood', () => {
 	assert.equal(characterImage(catpope, { persona: 'biker', look: 'helmet', mood: 'dizzy' }, 'portrait'), B('helmet', 'portrait', 'dizzy'));

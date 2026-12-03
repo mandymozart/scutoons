@@ -48,8 +48,8 @@ final class FlowCheck
         $this->doc = $content;
         $this->out = [];
         $this->labels = [];
-        foreach (is_array($content->groups ?? null) ? $content->groups : [] as $i => $group) {
-            if ($group instanceof stdClass) $this->group($group, "/groups/$i");
+        foreach (StoryScenes::every($content) as [$path, $scene]) {
+            if ($scene instanceof stdClass) $this->group($scene, $path);
         }
         return array_slice($this->out, 0, $limit);
     }
@@ -119,7 +119,7 @@ final class FlowCheck
     /** @param array<string, true> $points */
     private function point(mixed $to, string $at, array $points): void
     {
-        if (is_string($to) && $to !== '' && !isset($points[$to])) $this->out[] = "$at: there is no point \"$to\" in this group's script (stuck:missing-point)";
+        if (is_string($to) && $to !== '' && !isset($points[$to])) $this->out[] = "$at: there is no point \"$to\" in this webtoon scene's script (stuck:missing-point)";
     }
 
     private function target(stdClass $target, string $at): void
@@ -147,7 +147,7 @@ final class FlowCheck
         if (is_string($target->label ?? null) && $target->label !== '') $wanted[] = ['label', $target->label];
         foreach (is_array($target->anyOf ?? null) ? $target->anyOf : [] as $l) if (is_string($l) && $l !== '') $wanted[] = ['anyOf', $l];
         foreach ($wanted as [$field, $label]) {
-            if (!in_array($label, $labels, true)) $this->out[] = "$at/$field: $where has no group \"$label\" (stuck:missing-label)";
+            if (!in_array($label, $labels, true)) $this->out[] = "$at/$field: $where has no webtoon scene \"$label\" (stuck:missing-label)";
         }
     }
 
@@ -170,9 +170,9 @@ final class FlowCheck
         $chapter = $self && $this->key->kind === 'chapter' ? $this->doc : $this->newest("chapter:$toon:$number");
         if (!$chapter instanceof stdClass) return $this->labels[$id] = null;
         $labels = [];
-        foreach (is_array($chapter->groups ?? null) ? $chapter->groups : [] as $group) {
-            if (!$group instanceof stdClass) continue;
-            if (is_string($group->id ?? null) && $group->id !== '') $labels[] = $group->id;
+        foreach (StoryScenes::webtoon($chapter) as $scene) {
+            if (!$scene instanceof stdClass) continue;
+            if (is_string($scene->id ?? null) && $scene->id !== '') $labels[] = $scene->id;
         }
         return $this->labels[$id] = $labels;
     }

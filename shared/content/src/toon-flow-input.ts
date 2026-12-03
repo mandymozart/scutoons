@@ -4,6 +4,7 @@
 // creator's Flow panel, the MCP server's read_flow). Moved from creator/src/lib/editor/toon-flow.ts (agents/MCP.md).
 import { deadThings, type DeadThings, type FlowChapter, type FlowSeason, type ToonFlowInput } from './flow.ts';
 import { toonFacts } from './reach.ts';
+import { webtoonScenes } from './webtoon.ts';
 
 /** a text (a string or a locale map) in `locale`, else the first one */
 export function localeText(value: unknown, locale: string): string {
@@ -60,7 +61,7 @@ export function toonFlowInput(sources: ToonFlowSources): { input: ToonFlowInput;
 	for (const [entity, doc] of byEntity) {
 		const [kind, , number] = entity.split(':');
 		if (kind !== 'chapter' || number === undefined) continue;
-		const groups = Array.isArray(doc?.groups) ? doc.groups : [];
+		const groups = webtoonScenes(doc);
 		const n = Number(number);
 		chapters.push({
 			number: n,

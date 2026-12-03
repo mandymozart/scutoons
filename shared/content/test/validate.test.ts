@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dialogFit, entities, entityKeyFor, estimatedWidth, parseEntityKey, stageProblems, validateFile, validateLocales } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 const season = (extra: object) => ({ title: 'S', description: 'D', language: 'de', number: 1, sequence: [], ...extra });
 const problems = (kind: string, data: object) => validateFile(kind, data, 'de', { file: 'x' } as never).map((p) => `${p.level} ${p.path.join('.')}`);
@@ -10,9 +11,9 @@ const problems = (kind: string, data: object) => validateFile(kind, data, 'de', 
  * group, the chapter-wide ones (path []) kept, the chapter's own fields left out
  */
 const groupFile = (group: object) =>
-	validateFile('chapter', { title: 'x', groups: [group] }, 'de', { file: 'x' } as never)
-		.filter((p) => p.path.length === 0 || (p.path[0] === 'groups' && p.path[1] === 0))
-		.map((p) => ({ ...p, path: p.path.slice(2) }));
+	validateFile('chapter', { title: 'x', scenes: storyOf([group]) }, 'de', { file: 'x' } as never)
+		.filter((p) => p.path.length === 0 || (p.path[0] === 'scenes' && p.path[1] === 0 && p.path[3] === 0))
+		.map((p) => ({ ...p, path: p.path.slice(4) }));
 
 test('season.download: optional, music is a path, complete a path or null', () => {
 	assert.deepEqual(problems('season', season({})), []);
@@ -49,61 +50,61 @@ test('colorations (research/COLLAGE.md §12): a platform-wide, language-neutral 
 
 test('slice video: player is a boolean', () => {
 	const chapter = (video: unknown) => ({
-		title: 'P', number: 0, groups: [{ slices: [{ image: 'images/p.webp', width: 390, height: 206, video }] }]
+		title: 'P', number: 0, scenes: storyOf([{ slices: [{ image: 'images/p.webp', width: 390, height: 206, video }] }])
 	});
 	const videoProblems = (video: unknown) => problems('chapter', chapter(video)).filter((p) => p.includes('.video'));
 	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', player: true }), []);
-	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', player: 'yes' }), ['error groups.0.slices.0.video.player']);
+	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', player: 'yes' }), ['error scenes.0.representations.0.slices.0.video.player']);
 });
 
 test('slice video: variants { low, medium, high }, controls, viewport; sources is gone', () => {
 	const chapter = (video: unknown, extra: object = {}) => ({
-		title: 'P', number: 0, groups: [{ slices: [{ image: 'images/p.webp', width: 390, height: 206, video, ...extra }] }]
+		title: 'P', number: 0, scenes: storyOf([{ slices: [{ image: 'images/p.webp', width: 390, height: 206, video, ...extra }] }])
 	});
 	const videoProblems = (video: unknown, extra?: object) => problems('chapter', chapter(video, extra)).filter((p) => p.includes('.video') || p.includes('.dialog'));
 	const variants = { low: 'videos/p.480p.mp4', medium: 'videos/p.720p.mp4', high: 'videos/p.1080p.mp4' };
 	assert.deepEqual(videoProblems({ src: 'videos/p.720p.mp4', variants, player: true, controls: false, viewport: { position: 'top', fit: 'cover' } }), []);
 	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', variants: { low: '', ultra: 'videos/p.4k.mp4' } }), [
-		'error groups.0.slices.0.video.variants.low',
-		'error groups.0.slices.0.video.variants.ultra'
+		'error scenes.0.representations.0.slices.0.video.variants.low',
+		'error scenes.0.representations.0.slices.0.video.variants.ultra'
 	]);
-	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', variants: ['videos/q.mp4'] }), ['error groups.0.slices.0.video.variants']);
-	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', sources: [{ src: 'videos/q.mp4' }] }), ['error groups.0.slices.0.video.sources']);
+	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', variants: ['videos/q.mp4'] }), ['error scenes.0.representations.0.slices.0.video.variants']);
+	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', sources: [{ src: 'videos/q.mp4' }] }), ['error scenes.0.representations.0.slices.0.video.sources']);
 	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', controls: 'yes', viewport: { position: 'left', fit: 'fill' } }), [
-		'error groups.0.slices.0.video.controls',
-		'error groups.0.slices.0.video.viewport.position',
-		'error groups.0.slices.0.video.viewport.fit'
+		'error scenes.0.representations.0.slices.0.video.controls',
+		'error scenes.0.representations.0.slices.0.video.viewport.position',
+		'error scenes.0.representations.0.slices.0.video.viewport.fit'
 	]);
-	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', viewport: {} }, { dialog: [{ rect: { x: 1, y: 1, width: 10 }, text: 'x' }] }), ['warning groups.0.slices.0.dialog']);
+	assert.deepEqual(videoProblems({ src: 'videos/p.mp4', viewport: {} }, { dialog: [{ rect: { x: 1, y: 1, width: 10 }, text: 'x' }] }), ['warning scenes.0.representations.0.slices.0.dialog']);
 	for (const fit of ['contain', 'width', 'height', 'cover']) assert.deepEqual(videoProblems({ src: 'videos/p.mp4', viewport: { fit, position: 'bottom' } }), []);
 });
 
 test('slice.sensitive: a boolean, the same in every language (ITEMS.md "Sensitive slices")', () => {
-	const chapter = (slice: object) => ({ title: 'P', number: 0, groups: [{ slices: [{ image: 'images/p.webp', width: 390, height: 625, ...slice }] }] });
+	const chapter = (slice: object) => ({ title: 'P', number: 0, scenes: storyOf([{ slices: [{ image: 'images/p.webp', width: 390, height: 625, ...slice }] }]) });
 	const sliceProblems = (slice: object) => problems('chapter', chapter(slice)).filter((p) => p.includes('slices.0'));
 	assert.deepEqual(sliceProblems({ sensitive: true }), []);
 	assert.deepEqual(sliceProblems({ sensitive: false }), []);
-	assert.deepEqual(sliceProblems({ sensitive: 'yes' }), ['error groups.0.slices.0.sensitive']);
-	assert.deepEqual(sliceProblems({ sensitive: 1 }), ['error groups.0.slices.0.sensitive']);
+	assert.deepEqual(sliceProblems({ sensitive: 'yes' }), ['error scenes.0.representations.0.slices.0.sensitive']);
+	assert.deepEqual(sliceProblems({ sensitive: 1 }), ['error scenes.0.representations.0.slices.0.sensitive']);
 	const locales = validateLocales('chapter', 'x', { de: chapter({ sensitive: true }), en: chapter({}) }, 'de').map((p) => `${p.level} ${p.locale} ${p.path.join('.')}`);
-	assert.deepEqual(locales, ['warning en groups.0.slices.0.sensitive']);
+	assert.deepEqual(locales, ['warning en scenes.0.representations.0.slices.0.sensitive']);
 	assert.deepEqual(validateLocales('chapter', 'x', { de: chapter({ sensitive: true }), en: chapter({ sensitive: true }) }, 'de'), []);
 });
 
 test('slice video frame: a ratio within 4:1 … 1:4, the slice height follows it', () => {
 	const chapter = (video: unknown, height: number) => ({
-		title: 'P', number: 0, groups: [{ slices: [{ image: 'images/p.webp', width: 390, height, video }] }]
+		title: 'P', number: 0, scenes: storyOf([{ slices: [{ image: 'images/p.webp', width: 390, height, video }] }])
 	});
 	const framed = (frame: unknown, height = 693, extra: object = {}) =>
 		problems('chapter', chapter({ src: 'videos/p.mp4', frame, ...extra }, height)).filter((p) => p.includes('.video') || p.endsWith('.height'));
 	assert.deepEqual(framed({ ratio: '9:16', fit: 'cover', position: 'top' }), []);
 	assert.deepEqual(framed({ ratio: [1, 4] }, 1560), []);
 	assert.deepEqual(framed({ ratio: '6:13' }, 845), []);
-	assert.deepEqual(framed({ ratio: '1:5' }, 1950), ['error groups.0.slices.0.video.frame.ratio']);
-	assert.deepEqual(framed({ ratio: 'tall' }), ['error groups.0.slices.0.video.frame.ratio']);
-	assert.deepEqual(framed({ ratio: '9:16', fit: 'stretch' }), ['error groups.0.slices.0.video.frame.fit']);
-	assert.deepEqual(framed({ ratio: '9:16' }, 625), ['warning groups.0.slices.0.height']);
-	assert.deepEqual(framed({ ratio: '9:16' }, 693, { viewport: {} }), ['warning groups.0.slices.0.video.frame']);
+	assert.deepEqual(framed({ ratio: '1:5' }, 1950), ['error scenes.0.representations.0.slices.0.video.frame.ratio']);
+	assert.deepEqual(framed({ ratio: 'tall' }), ['error scenes.0.representations.0.slices.0.video.frame.ratio']);
+	assert.deepEqual(framed({ ratio: '9:16', fit: 'stretch' }), ['error scenes.0.representations.0.slices.0.video.frame.fit']);
+	assert.deepEqual(framed({ ratio: '9:16' }, 625), ['warning scenes.0.representations.0.slices.0.height']);
+	assert.deepEqual(framed({ ratio: '9:16' }, 693, { viewport: {} }), ['warning scenes.0.representations.0.slices.0.video.frame']);
 });
 
 test('season.trailer: { loop, poster, variants?, chapter? } (sources: older data)', () => {
@@ -201,8 +202,8 @@ test('media paths with a locale segment are warnings in every entity (media are 
 	] as const) assert.equal(mediaLocaleSegment(path), locale, path);
 	for (const path of ['images/s1-cover-square.webp', 'images/webtoon/s1c1/s1c1-slice-1.webp', 'images/dense.webp', 'audio/de.txt', 'de/notes.json', 'images/legend.svg', 'videos/s1-trailer-loop.1280w.mp4'])
 		assert.equal(mediaLocaleSegment(path), null, path);
-	const chapter = { title: 'C', groups: [{ slices: [{ image: 'images/webtoon/de/S1C1 - Slice 1.jpg' }] }] };
-	assert.ok(problems('chapter', chapter).includes('warning groups.0.slices.0.image'));
+	const chapter = { title: 'C', scenes: storyOf([{ slices: [{ image: 'images/webtoon/de/S1C1 - Slice 1.jpg' }] }]) };
+	assert.ok(problems('chapter', chapter).includes('warning scenes.0.representations.0.slices.0.image'));
 	assert.deepEqual(problems('season', season({ cover: { square: 'images/1x/en/s1-cover-square.jpg' } })), ['warning cover.square']);
 	assert.deepEqual(problems('season', season({ download: { image: 'images/vinyl-de.webp' } })), ['warning download.image']);
 	// a season's cover is the same in every language
@@ -224,7 +225,7 @@ test('isToonListed + toonTileColor: published or announced; the tile colour from
 });
 
 test('slice items: placed catalog items with an action chosen by the creator; text boxes / onomatopoeia scale', () => {
-	const chapter = (slice: object) => ({ title: 'P', number: 2, groups: [{ slices: [{ image: 's1/c2/a.webp', width: 390, height: 625, ...slice }] }] });
+	const chapter = (slice: object) => ({ title: 'P', number: 2, scenes: storyOf([{ slices: [{ image: 's1/c2/a.webp', width: 390, height: 625, ...slice }] }]) });
 	const sliceProblems = (slice: object) => problems('chapter', chapter(slice)).filter((p) => p.includes('slices.0.'));
 	const rect = { x: 40, y: 50, width: 25 };
 	assert.deepEqual(sliceProblems({ items: [{ id: 'repair_coupon-1', item: 'repair_coupon', rect }] }), [], 'action none by default');
@@ -234,40 +235,40 @@ test('slice items: placed catalog items with an action chosen by the creator; te
 		[],
 		'events without a trigger (the tap is the trigger)'
 	);
-	assert.deepEqual(sliceProblems({ items: [{ id: 'a', item: 'x', rect, action: 'events' }] }), ['warning groups.0.slices.0.items.0.events']);
+	assert.deepEqual(sliceProblems({ items: [{ id: 'a', item: 'x', rect, action: 'events' }] }), ['warning scenes.0.representations.0.slices.0.items.0.events']);
 	assert.deepEqual(sliceProblems({ items: [{ item: 'x', rect, action: 'take', qty: 0 }] }), [
-		'error groups.0.slices.0.items.0.id',
-		'error groups.0.slices.0.items.0.action',
-		'error groups.0.slices.0.items.0.qty'
+		'error scenes.0.representations.0.slices.0.items.0.id',
+		'error scenes.0.representations.0.slices.0.items.0.action',
+		'error scenes.0.representations.0.slices.0.items.0.qty'
 	]);
-	assert.deepEqual(sliceProblems({ items: [{ id: 'a', item: 'x', rect }, { id: 'a', item: 'y', rect }] }), ['error groups.0.slices.0.items']);
+	assert.deepEqual(sliceProblems({ items: [{ id: 'a', item: 'x', rect }, { id: 'a', item: 'y', rect }] }), ['error scenes.0.representations.0.slices.0.items']);
 	const withCatalog = validateFile('chapter', chapter({ items: [{ id: 'a', item: 'nope', rect }] }), 'de', { file: 'x', items: ['repair_coupon'] } as never);
-	assert.deepEqual(withCatalog.map((p) => `${p.level} ${p.path.join('.')}`).filter((p) => p.includes('slices.0.')), ['warning groups.0.slices.0.items.0.item']);
+	assert.deepEqual(withCatalog.map((p) => `${p.level} ${p.path.join('.')}`).filter((p) => p.includes('slices.0.')), ['warning scenes.0.representations.0.slices.0.items.0.item']);
 	// scale + rotation of text boxes; sfx is no variant any more
 	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', rotation: 10, scale: 1.5 }] }), []);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', scale: 0 }] }), ['error groups.0.slices.0.dialog.0.scale']);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', variant: 'sfx' }] }), ['error groups.0.slices.0.dialog.0.variant']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', scale: 0 }] }), ['error scenes.0.representations.0.slices.0.dialog.0.scale']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', variant: 'sfx' }] }), ['error scenes.0.representations.0.slices.0.dialog.0.variant']);
 	// lyrics (owner 2026-10-17): a song line, the caption box with musical notes
 	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'I want to be a cloud', variant: 'lyrics', font: 'mono' }] }), []);
 	// gradient paints (issue #94): color / stroke = a colour or a linear / radial gradient with ascending stops
 	const stops = [{ at: 0, color: '#ffc531' }, { at: 100, color: '#00ff94' }];
 	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'linear', angle: 180, stops }, stroke: { type: 'radial', center: { x: 50, y: 50 }, radius: 80, stops } }] }), []);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'linear', stops } }] }), ['error groups.0.slices.0.dialog.0.color.angle']);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'radial', center: { x: 50 }, radius: 0, stops } }] }), ['error groups.0.slices.0.dialog.0.color.center', 'error groups.0.slices.0.dialog.0.color.radius']);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', stroke: { type: 'linear', angle: 0, stops: [stops[1], stops[0]] } }] }), ['error groups.0.slices.0.dialog.0.stroke.stops.1.at']);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'conic', stops } }] }), ['error groups.0.slices.0.dialog.0.color']);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'linear', angle: 0, stops: [stops[0]] } }] }), ['error groups.0.slices.0.dialog.0.color.stops']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'linear', stops } }] }), ['error scenes.0.representations.0.slices.0.dialog.0.color.angle']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'radial', center: { x: 50 }, radius: 0, stops } }] }), ['error scenes.0.representations.0.slices.0.dialog.0.color.center', 'error scenes.0.representations.0.slices.0.dialog.0.color.radius']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', stroke: { type: 'linear', angle: 0, stops: [stops[1], stops[0]] } }] }), ['error scenes.0.representations.0.slices.0.dialog.0.stroke.stops.1.at']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'conic', stops } }] }), ['error scenes.0.representations.0.slices.0.dialog.0.color']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'LAUT', color: { type: 'linear', angle: 0, stops: [stops[0]] } }] }), ['error scenes.0.representations.0.slices.0.dialog.0.color.stops']);
 	// line height (owner 2026-10-17): × the font size, 0.5–3
 	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', lineHeight: 1.2 }] }), []);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', lineHeight: 0 }] }), ['error groups.0.slices.0.dialog.0.lineHeight']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', lineHeight: 0 }] }), ['error scenes.0.representations.0.slices.0.dialog.0.lineHeight']);
 	// box sizing (owner 2026-10-17, dialog-fit.ts): auto width needs no width (it is a max width); fixed needs a height
 	assert.deepEqual(sliceProblems({ dialog: [{ rect: { x: 10, y: 10 }, text: 'BAM', fit: 'width' }] }), []);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect: { x: 10, y: 10 }, text: 'BAM' }] }), ['error groups.0.slices.0.dialog.0.rect.width']);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', fit: 'fixed' }] }), ['error groups.0.slices.0.dialog.0.rect.height']);
-	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', fit: 'wide' }] }), ['error groups.0.slices.0.dialog.0.fit']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect: { x: 10, y: 10 }, text: 'BAM' }] }), ['error scenes.0.representations.0.slices.0.dialog.0.rect.width']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', fit: 'fixed' }] }), ['error scenes.0.representations.0.slices.0.dialog.0.rect.height']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect, text: 'BAM', fit: 'wide' }] }), ['error scenes.0.representations.0.slices.0.dialog.0.fit']);
 	// the side check on the drawn box: a long auto-width line anchored right at 95 % runs off the left side…
 	const long = 'Ein sehr langer Satz, der in keiner Sprache von selbst umbricht';
-	assert.deepEqual(sliceProblems({ dialog: [{ rect: { x: 95, y: 10 }, anchor: 'tr', text: long, fit: 'width' }] }), ['warning groups.0.slices.0.dialog.0.rect']);
+	assert.deepEqual(sliceProblems({ dialog: [{ rect: { x: 95, y: 10 }, anchor: 'tr', text: long, fit: 'width' }] }), ['warning scenes.0.representations.0.slices.0.dialog.0.rect']);
 	// …a max width keeps it on the slice; a short line needs none
 	assert.deepEqual(sliceProblems({ dialog: [{ rect: { x: 95, y: 10, width: 60 }, anchor: 'tr', text: long, fit: 'width' }] }), []);
 	assert.deepEqual(sliceProblems({ dialog: [{ rect: { x: 95, y: 10 }, anchor: 'tr', text: 'Hallo!', fit: 'width' }] }), []);
@@ -291,56 +292,56 @@ test('showTextBox event → text box (params.dialog); bubble frame + tail; outli
 	const chapter = (slice: object, events?: object[]) => ({
 		title: 'P',
 		number: 2,
-		groups: [{ id: 'g', renderer: { type: 'vertical' }, slices: [{ image: 's1/c2/a.webp', width: 390, height: 625, ...slice }], ...(events ? { events } : {}) }]
+		scenes: storyOf([{ id: 'g', renderer: { type: 'vertical' }, slices: [{ image: 's1/c2/a.webp', width: 390, height: 625, ...slice }], ...(events ? { events } : {}) }])
 	});
-	const list = (data: object) => problems('chapter', data).filter((p) => p.includes('groups.0.'));
+	const list = (data: object) => problems('chapter', data).filter((p) => p.includes('scenes.0.representations.0.'));
 	// a slice event revealing a box on its slice; an event without a box is an error (no own onomatopoeia any more)
 	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 'b1', effect: 'shiver', duration: 1500, delay: 200, mode: 'mono', wait: true })] })), []);
-	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({})] })), ['error groups.0.slices.0.events.0.params.dialog']);
+	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({})] })), ['error scenes.0.representations.0.slices.0.events.0.params.dialog']);
 	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 'b1', effect: 'boom', mode: 'x', wait: 1 })] })), [
-		'error groups.0.slices.0.events.0.params.effect',
-		'error groups.0.slices.0.events.0.params.mode',
-		'error groups.0.slices.0.events.0.params.wait'
+		'error scenes.0.representations.0.slices.0.events.0.params.effect',
+		'error scenes.0.representations.0.slices.0.events.0.params.mode',
+		'error scenes.0.representations.0.slices.0.events.0.params.wait'
 	]);
-	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 'nope' })] })), ['warning groups.0.slices.0.events.0.params.dialog']);
-	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 3 })] })), ['error groups.0.slices.0.events.0.params.dialog']);
+	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 'nope' })] })), ['warning scenes.0.representations.0.slices.0.events.0.params.dialog']);
+	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 3 })] })), ['error scenes.0.representations.0.slices.0.events.0.params.dialog']);
 	// a slice's event may reveal a box on another slice of its group (a box re-anchored across a seam keeps its id –
 	// TEXT-ACROSS-SLICES.md §5 step 2); a box in another group is not there
 	const twoSlices = (first: object, second: object, more: object[] = []) => ({
 		title: 'P',
 		number: 2,
-		groups: [{ id: 'g', renderer: { type: 'vertical' }, slices: [{ image: 's1/c2/a.webp', width: 390, height: 625, ...first }, { image: 's1/c2/b.webp', width: 390, height: 625, ...second }] }, ...more]
+		scenes: storyOf([{ id: 'g', renderer: { type: 'vertical' }, slices: [{ image: 's1/c2/a.webp', width: 390, height: 625, ...first }, { image: 's1/c2/b.webp', width: 390, height: 625, ...second }] }, ...more])
 	});
 	assert.deepEqual(list(twoSlices({ events: [ono({ dialog: 'b1' })] }, { dialog: [box()] })), []);
 	assert.deepEqual(list(twoSlices({ ...tapEventsOf('b1') }, { dialog: [box()] })), []);
 	assert.deepEqual(
 		problems('chapter', twoSlices({ events: [ono({ dialog: 'b1' })] }, {}, [{ id: 'h', renderer: { type: 'vertical' }, slices: [{ image: 's1/c2/c.webp', width: 390, height: 625, dialog: [box()] }] }])).filter((p) => p.includes('params.dialog')),
-		['warning groups.0.slices.0.events.0.params.dialog']
+		['warning scenes.0.representations.0.slices.0.events.0.params.dialog']
 	);
 	// a group script may reveal a box on any of the group's slices
 	const groupEvent = { type: 'showTextBox', params: { dialog: 'b1' } };
 	assert.deepEqual(list(chapter({ dialog: [box()] }, [groupEvent])), []);
-	assert.deepEqual(list(chapter({}, [groupEvent])), ['warning groups.0.events.0.params.dialog']);
+	assert.deepEqual(list(chapter({}, [groupEvent])), ['warning scenes.0.representations.0.events.0.params.dialog']);
 	// bubble: frame (a drawn bubble) + tail; outline
 	assert.deepEqual(list(chapter({ dialog: [box({ variant: 'bubble', frame: true, tail: 'bottom-right', stroke: '#000', strokeWidth: 0.1, color: '#fff' })] })), []);
 	assert.deepEqual(list(chapter({ dialog: [box({ tail: 'left', stroke: 3 })] })), [
-		'error groups.0.slices.0.dialog.0.stroke',
-		'error groups.0.slices.0.dialog.0.tail',
-		'info groups.0.slices.0.dialog.0.tail'
+		'error scenes.0.representations.0.slices.0.dialog.0.stroke',
+		'error scenes.0.representations.0.slices.0.dialog.0.tail',
+		'info scenes.0.representations.0.slices.0.dialog.0.tail'
 	]);
 	// a free tail (owner 2026-10-18): speech / thought, a tip anywhere (off the slice too), a base on a side
 	const drawn = (tail: unknown) => list(chapter({ dialog: [box({ variant: 'bubble', frame: true, tail })] }));
 	assert.deepEqual(drawn({ kind: 'speech', tip: { x: -20, y: 140 }, base: { side: 'bottom', at: 0.3 } }), []);
 	assert.deepEqual(drawn({ kind: 'thought', tip: { x: 50, y: 5 }, base: { side: 'left', at: 1 } }), []);
-	assert.deepEqual(drawn({ kind: 'speech', tip: { x: 1, y: 2 }, base: { side: 'bottom', at: 1.5 } }), ['error groups.0.slices.0.dialog.0.tail.base.at']);
-	assert.deepEqual(drawn({ kind: 'speech', tip: { x: 5000, y: 2 }, base: { side: 'top', at: 0 } }), ['warning groups.0.slices.0.dialog.0.tail.tip']);
-	assert.deepEqual(drawn({ kind: 'shout', tip: { x: 1, y: 2 }, base: { side: 'top', at: 0 } }), ['error groups.0.slices.0.dialog.0.tail']);
-	assert.deepEqual(drawn({ kind: 'speech', tip: { x: 1 }, base: { side: 'middle', at: 0 } }), ['error groups.0.slices.0.dialog.0.tail']);
+	assert.deepEqual(drawn({ kind: 'speech', tip: { x: 1, y: 2 }, base: { side: 'bottom', at: 1.5 } }), ['error scenes.0.representations.0.slices.0.dialog.0.tail.base.at']);
+	assert.deepEqual(drawn({ kind: 'speech', tip: { x: 5000, y: 2 }, base: { side: 'top', at: 0 } }), ['warning scenes.0.representations.0.slices.0.dialog.0.tail.tip']);
+	assert.deepEqual(drawn({ kind: 'shout', tip: { x: 1, y: 2 }, base: { side: 'top', at: 0 } }), ['error scenes.0.representations.0.slices.0.dialog.0.tail']);
+	assert.deepEqual(drawn({ kind: 'speech', tip: { x: 1 }, base: { side: 'middle', at: 0 } }), ['error scenes.0.representations.0.slices.0.dialog.0.tail']);
 	// placed item pickup mode
 	const item = (extra: object) => ({ items: [{ id: 'tuna_can-1', item: 'tuna_can', rect, action: 'pickup', ...extra }] });
 	for (const respawn of ['never', 'visit', { minutes: 30 }, { hours: 6 }, { days: 2 }]) assert.deepEqual(list(chapter(item({ respawn }))), [], JSON.stringify(respawn));
 	for (const respawn of ['daily', { hours: 0.5 }, { hours: 1, days: 1 }, { weeks: 1 }]) {
-		assert.deepEqual(list(chapter(item({ respawn }))), ['error groups.0.slices.0.items.0.respawn'], JSON.stringify(respawn));
+		assert.deepEqual(list(chapter(item({ respawn }))), ['error scenes.0.representations.0.slices.0.items.0.respawn'], JSON.stringify(respawn));
 	}
 	// against the catalog's rule: tuna every 1 … 24 h (default 4 h), weed never
 	const withRules = (respawn: unknown, id = 'tuna_can') =>
@@ -350,19 +351,19 @@ test('showTextBox event → text box (params.dialog); bubble frame + tail; outli
 		} as never).map((p) => `${p.level} ${p.path.join('.')}`).filter((p) => p.includes('items.0'));
 	assert.deepEqual(withRules({ hours: 2 }), []);
 	assert.deepEqual(withRules('never'), []);
-	assert.deepEqual(withRules({ minutes: 30 }), ['error groups.0.slices.0.items.0.respawn'], 'shorter than the item allows');
-	assert.deepEqual(withRules('visit'), ['error groups.0.slices.0.items.0.respawn'], 'every reload is shorter than 1 h');
-	assert.deepEqual(withRules({ days: 2 }), ['error groups.0.slices.0.items.0.respawn'], 'longer than the item allows');
-	assert.deepEqual(withRules({ hours: 2 }, 'weed'), ['error groups.0.slices.0.items.0.respawn'], 'the item never reappears');
+	assert.deepEqual(withRules({ minutes: 30 }), ['error scenes.0.representations.0.slices.0.items.0.respawn'], 'shorter than the item allows');
+	assert.deepEqual(withRules('visit'), ['error scenes.0.representations.0.slices.0.items.0.respawn'], 'every reload is shorter than 1 h');
+	assert.deepEqual(withRules({ days: 2 }), ['error scenes.0.representations.0.slices.0.items.0.respawn'], 'longer than the item allows');
+	assert.deepEqual(withRules({ hours: 2 }, 'weed'), ['error scenes.0.representations.0.slices.0.items.0.respawn'], 'the item never reappears');
 	// a placed item's tap events may reveal a text box in its group
 	const tapEvents = (dialog: string) => ({ items: [{ id: 'x-1', item: 'x', rect, action: 'events', events: [{ type: 'showTextBox', params: { dialog } }] }] });
 	assert.deepEqual(list(chapter({ dialog: [box()], ...tapEvents('b1') })), []);
-	assert.deepEqual(list(chapter({ dialog: [box()], ...tapEvents('b2') })), ['warning groups.0.slices.0.items.0.events.0.params.dialog']);
+	assert.deepEqual(list(chapter({ dialog: [box()], ...tapEvents('b2') })), ['warning scenes.0.representations.0.slices.0.items.0.events.0.params.dialog']);
 	// the box stays or disappears again; the wobbly (shout) bubble
 	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 'b1', stay: false })] })), []);
-	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 'b1', stay: 'no' })] })), ['error groups.0.slices.0.events.0.params.stay']);
+	assert.deepEqual(list(chapter({ dialog: [box()], events: [ono({ dialog: 'b1', stay: 'no' })] })), ['error scenes.0.representations.0.slices.0.events.0.params.stay']);
 	assert.deepEqual(list(chapter({ dialog: [box({ variant: 'bubble', frame: true, shape: 'wobbly' })] })), []);
-	assert.deepEqual(list(chapter({ dialog: [box({ variant: 'bubble', frame: true, shape: 'star' })] })), ['error groups.0.slices.0.dialog.0.shape']);
+	assert.deepEqual(list(chapter({ dialog: [box({ variant: 'bubble', frame: true, shape: 'star' })] })), ['error scenes.0.representations.0.slices.0.dialog.0.shape']);
 });
 
 test('VN flow in a group: enter before speaking, choices added then shown (owner 2026-10-03)', () => {
@@ -396,7 +397,7 @@ test('audio quality levels: variants on music tracks and samples (96k / 128k / 3
 	const chapter = (variants: unknown) => ({
 		title: 'C', description: 'D', number: 1, thumbnail: 't.webp', keyvisual: { image: 'k.webp' },
 		audio: { music: { tracks: [{ id: 'calm', path: 's1/c1/calm.128.mp3', variants }] }, sampleLibrary: [{ id: 'bell', path: 's1/c1/bell.128.mp3', variants }] },
-		groups: [{ slices: [{ image: 'a.webp', width: 390, height: 625 }] }]
+		scenes: storyOf([{ slices: [{ image: 'a.webp', width: 390, height: 625 }] }])
 	});
 	const audioProblems = (variants: unknown) => problems('chapter', chapter(variants)).filter((p) => p.includes('variants'));
 	assert.deepEqual(audioProblems({ low: 's1/c1/calm.96.mp3', medium: 's1/c1/calm.128.mp3', high: 's1/c1/calm.320.mp3' }), []);
@@ -485,7 +486,7 @@ test('renderer.params: only endless (FEATURES 10.100 §8); off horizontal ignore
 });
 
 test('slice pieces (research/COLLAGE.md §3, §12.5): checked on the slice host; limits and unknown presets (against ctx.presets) warn', () => {
-	const chapter = (slice: object) => ({ title: 'P', number: 1, groups: [{ slices: [{ image: 'images/p.webp', width: 390, height: 625, ...slice }] }] });
+	const chapter = (slice: object) => ({ title: 'P', number: 1, scenes: storyOf([{ slices: [{ image: 'images/p.webp', width: 390, height: 625, ...slice }] }]) });
 	const pieceProblems = (slice: object, presets?: object[]) =>
 		validateFile('chapter', chapter(slice), 'de', { file: 'x', presets } as never)
 			.map((p) => `${p.level} ${p.path.join('.')}`)
@@ -502,25 +503,25 @@ test('slice pieces (research/COLLAGE.md §3, §12.5): checked on the slice host;
 			]
 		}),
 		[
-			'error groups.0.slices.0.pieces.0.rect.height',
-			'error groups.0.slices.0.pieces.1.style.blend',
-			'error groups.0.slices.0.pieces.1.style.opacity',
-			'error groups.0.slices.0.pieces.2.style.blur',
-			'error groups.0.slices.0.pieces.3.at'
+			'error scenes.0.representations.0.slices.0.pieces.0.rect.height',
+			'error scenes.0.representations.0.slices.0.pieces.1.style.blend',
+			'error scenes.0.representations.0.slices.0.pieces.1.style.opacity',
+			'error scenes.0.representations.0.slices.0.pieces.2.style.blur',
+			'error scenes.0.representations.0.slices.0.pieces.3.at'
 		]
 	);
 	const many = Array.from({ length: 13 }, (_, i) => piece(i));
 	assert.deepEqual(pieceProblems({ pieces: [...many.slice(1), piece(0, { preset: 'mystery' })] }, []), [
-		'warning groups.0.slices.0.pieces.12.preset',
-		'warning groups.0.slices.0.pieces'
+		'warning scenes.0.representations.0.slices.0.pieces.12.preset',
+		'warning scenes.0.representations.0.slices.0.pieces'
 	]);
 	// without ctx.presets an id that is not a code look is not judged; with them a custom preset is fine, a deleted one warns
 	assert.deepEqual(pieceProblems({ pieces: [piece(0, { preset: 'mystery' })] }), []);
 	const presets = [{ id: 'night', name: 'Night', fill: '#1a2b6d' }, { id: 'old', name: 'Old', removed: true }];
-	assert.deepEqual(pieceProblems({ pieces: [piece(0, { preset: 'night' }), piece(1, { preset: 'old' }), piece(2, { preset: 'ink' })] }, presets), ['warning groups.0.slices.0.pieces.1.preset']);
-	assert.deepEqual(pieceProblems({ pieces: 'x' }), ['error groups.0.slices.0.pieces']);
+	assert.deepEqual(pieceProblems({ pieces: [piece(0, { preset: 'night' }), piece(1, { preset: 'old' }), piece(2, { preset: 'ink' })] }, presets), ['warning scenes.0.representations.0.slices.0.pieces.1.preset']);
+	assert.deepEqual(pieceProblems({ pieces: 'x' }), ['error scenes.0.representations.0.slices.0.pieces']);
 	// picture slices only
-	assert.deepEqual(pieceProblems({ video: { src: 'videos/p.mp4' }, pieces: [piece(0)] }), ['warning groups.0.slices.0.pieces']);
+	assert.deepEqual(pieceProblems({ video: { src: 'videos/p.mp4' }, pieces: [piece(0)] }), ['warning scenes.0.representations.0.slices.0.pieces']);
 });
 
 test('slice.shot: an optional storyboard shot id (Scene · Shot · Slice, research/TEXT-ACROSS-SLICES.md §10)', () => {
@@ -534,8 +535,8 @@ test('slice.shot: an optional storyboard shot id (Scene · Shot · Slice, resear
 
 test('placement ids are unique in the chapter (a pickup is remembered by its placement id alone)', () => {
 	const slice = (ids: string[]) => ({ image: 'a.webp', width: 390, height: 625, items: ids.map((id) => ({ id, item: 'cucumber', rect: { x: 1, y: 1, width: 10 } })) });
-	const chapter = (groups: object[]) => ({ title: 'x', author: 'a', description: '', thumbnail: '', groups });
+	const chapter = (groups: object[]) => ({ title: 'x', author: 'a', description: '', thumbnail: '', scenes: storyOf(groups) });
 	const dup = (groups: object[]) => validateFile('chapter', chapter(groups), 'de', { file: 'x' } as never).filter((p) => p.path.at(-1) === 'id' && p.path.includes('items')).map((p) => p.path.join('.'));
 	assert.deepEqual(dup([{ id: 'a', renderer: { type: 'vertical' }, slices: [slice(['c-1']), slice(['c-2'])] }]), []);
-	assert.deepEqual(dup([{ id: 'a', renderer: { type: 'vertical' }, slices: [slice(['c-1'])] }, { id: 'b', renderer: { type: 'vertical' }, slices: [slice(['c-1'])] }]), ['groups.1.slices.0.items.0.id']);
+	assert.deepEqual(dup([{ id: 'a', renderer: { type: 'vertical' }, slices: [slice(['c-1'])] }, { id: 'b', renderer: { type: 'vertical' }, slices: [slice(['c-1'])] }]), ['scenes.1.representations.0.slices.0.items.0.id']);
 });

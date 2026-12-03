@@ -68,10 +68,10 @@ final class AddressBookApiTest extends TestCase
         // items: the toon's and the shared ones (the fixture catalog: catpope's and no toon's)
         self::assertSame(['de' => 'Kamera', 'en' => 'Camera'], $by['item:camera']['labels']);
         self::assertArrayHasKey('item:scutoons_tshirt', $by, 'a shared item');
-        // chapters by number, each followed by its groups (an id once; an id that isn't slug-safe is left out), then
-        // the variables of the one save game
+        // chapters by number, each followed by its webtoon scenes (an id once; an id that isn't slug-safe is left out; the
+        // last one's id is made by scenesOf, scene-5), then the variables of the one save game
         $chapters = array_values(array_filter($book['entries'], fn(array $e) => in_array($e['kind'], ['chapter', 'group'], true)));
-        self::assertSame(['chapter:2', 'chapter:2.intro', 'chapter:2.das-ende', 'chapter:10'], array_column($chapters, 'ref'));
+        self::assertSame(['chapter:2', 'chapter:2.intro', 'chapter:2.das-ende', 'chapter:2.scene-5', 'chapter:10'], array_column($chapters, 'ref'));
         self::assertSame(['2', ['de' => 'Zwei']], [$by['chapter:2']['name'], $by['chapter:2']['labels']]);
         self::assertSame(['kind' => 'group', 'name' => 'das-ende', 'parent' => 'chapter:2', 'labels' => [], 'origin' => ['key' => 'chapter:catpope:2', 'state' => 'published']],
             array_diff_key($by['chapter:2.das-ende'], ['ref' => 1]), 'the name is the id as a jump stores it');
@@ -119,7 +119,7 @@ final class AddressBookApiTest extends TestCase
         self::assertArrayNotHasKey('character:catpope.human', $by);
         // a variable another toon sets (one save game) changes it too
         $before = $changed->getHeaderLine('ETag');
-        $this->store('chapter:toptoy:2', ['number' => 2, 'groups' => [['id' => 'a', 'events' => [['type' => 'setVariable', 'params' => ['variable' => 'global.moons', 'value' => '1']]]]]], false);
+        $this->store('chapter:toptoy:2', ['number' => 2, 'scenes' => self::scenesOf([['id' => 'a', 'events' => [['type' => 'setVariable', 'params' => ['variable' => 'global.moons', 'value' => '1']]]]])], false);
         $moons = $this->request('/api/addresses/catpope', $creator, ['If-None-Match' => $before]);
         self::assertSame(200, $moons->getStatusCode());
         self::assertContains('variable:global.moons', array_column(self::json($moons)['entries'], 'ref'));
@@ -283,7 +283,7 @@ final class AddressBookApiTest extends TestCase
 
     /**
      * #707 (decisions/deck.md D2 of the scenes epic): the story events and choice questions are `event:<id>` – a reference,
-     * after their chapter's groups, from the newest chapter (drafts included), a question with the options of its published
+     * after their chapter's webtoon scenes, from the newest chapter (drafts included), a question with the options of its published
      * version; in the book of a content editor and of the `live` role, none in a reader's (a deck paired by a reader)
      */
     public function testEvents(): void
@@ -301,14 +301,14 @@ final class AddressBookApiTest extends TestCase
             ]],
             ['id' => 'Not a slug!', 'slices' => [['events' => [['id' => 'e5slice', 'type' => 'fx', 'params' => []], ['type' => 'fx', 'params' => []]]]]],
         ];
-        $this->store('chapter:catpope:3', ['number' => 3, 'title' => ['en' => 'Three'], 'groups' => $groups]);
+        $this->store('chapter:catpope:3', ['number' => 3, 'title' => ['en' => 'Three'], 'scenes' => self::scenesOf($groups)]);
         // a newer draft: one more event, and a question changed only in the draft (its options stay the published ones)
         $groups[0]['events'][] = $message('e6draft', 'catpope', ['en' => 'Only a draft']);
         $groups[0]['events'][2] = $choice('e3left', ['en' => 'Left (new)']);
-        $this->store('chapter:catpope:3', ['number' => 3, 'title' => ['en' => 'Three'], 'groups' => $groups], false);
+        $this->store('chapter:catpope:3', ['number' => 3, 'title' => ['en' => 'Three'], 'scenes' => self::scenesOf($groups)], false);
         // the same id again in a later chapter: listed once, where it comes first; another toon's events are not in this book
-        $this->store('chapter:catpope:4', ['number' => 4, 'groups' => [['id' => 'x', 'events' => [$message('e1hello', 'boy', ['en' => 'again']), $message('e7four', 'boy', ['en' => str_repeat('a', 90)])]]]]);
-        $this->store('chapter:toptoy:1', ['number' => 1, 'groups' => [['id' => 'start', 'events' => [$message('e9mouse', 'mouse', ['de' => 'Piep'])]]]], false);
+        $this->store('chapter:catpope:4', ['number' => 4, 'scenes' => self::scenesOf([['id' => 'x', 'events' => [$message('e1hello', 'boy', ['en' => 'again']), $message('e7four', 'boy', ['en' => str_repeat('a', 90)])]]])]);
+        $this->store('chapter:toptoy:1', ['number' => 1, 'scenes' => self::scenesOf([['id' => 'start', 'events' => [$message('e9mouse', 'mouse', ['de' => 'Piep'])]]])], false);
 
         $events = fn(array $book) => array_column(array_values(array_filter($book['entries'], fn(array $e) => $e['kind'] === 'event')), null, 'ref');
         [$creator] = $this->session([Roles::CREATOR], 'creator@scutoons.test');
@@ -387,16 +387,16 @@ final class AddressBookApiTest extends TestCase
         $this->store('region:sunk', ['removed' => true, 'name' => ['de' => 'Versunken'], 'cells' => []]);
         $this->store('season:catpope:2', ['number' => 2, 'title' => ['de' => 'Staffel Zwei'], 'sequence' => []], false);
         $this->store('season:catpope:1', ['number' => 1, 'title' => ['de' => 'Staffel Eins'], 'sequence' => []]);
-        $this->store('chapter:catpope:10', ['number' => 10, 'title' => ['de' => 'Zehn'], 'groups' => []]);
+        $this->store('chapter:catpope:10', ['number' => 10, 'title' => ['de' => 'Zehn'], 'scenes' => self::scenesOf([])]);
         $set = fn(string $variable) => ['type' => 'setVariable', 'params' => ['variable' => $variable, 'value' => '1']];
-        $this->store('chapter:catpope:2', ['number' => 2, 'title' => ['de' => 'Zwei'], 'groups' => [
+        $this->store('chapter:catpope:2', ['number' => 2, 'title' => ['de' => 'Zwei'], 'scenes' => self::scenesOf([
             ['id' => 'intro', 'events' => [$set('coins')]],
             ['id' => 'das-ende'],
             ['id' => 'Das Ende?'],
             ['id' => 'intro'],
             ['events' => [$set('global.stars')]],
-        ]]);
-        $this->store('chapter:toptoy:1', ['number' => 1, 'title' => ['de' => 'Eins'], 'groups' => [['id' => 'start', 'events' => [$set('luck')]]]]);
+        ])]);
+        $this->store('chapter:toptoy:1', ['number' => 1, 'title' => ['de' => 'Eins'], 'scenes' => self::scenesOf([['id' => 'start', 'events' => [$set('luck')]]])]);
     }
 
     /** @param array<mixed> $doc */

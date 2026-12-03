@@ -1,5 +1,5 @@
 {
-	"$comment": "Shared vectors of a chapter's story (deck/space/src/story.rs): each case a chapter document and the core's problems for it, in its words (none = valid). Read by the Rust test in story.rs and by shared/content/test/story.test.ts.",
+	"$comment": "Shared vectors of a chapter's story (deck/space/src/story.rs): each case a chapter document and the core's problems for it, in its words (none = valid); `webtoon`, where given, the ids the webtoon reads in order (deck/core places.rs, server StoryScenes.php). Read by the Rust test in story.rs and by shared/content/test/story.test.ts.",
 	"cases": [
 		{
 			"name": "a story scene with every kind, picked by the webtoon and a show",
@@ -55,12 +55,14 @@
 					}
 				]
 			},
-			"problems": []
+			"problems": [],
+			"webtoon": ["scene-25", "scene-28", "scene-28-duel", "scene-28-b"]
 		},
 		{
-			"name": "an old chapter of groups reads as its version",
+			"name": "groups are gone: a chapter holds story scenes",
 			"chapter": { "number": 3, "groups": [{ "id": "scene-25", "renderer": { "type": "vertical" }, "slices": [] }] },
-			"problems": []
+			"problems": ["a chapter holds story scenes, not groups"],
+			"webtoon": []
 		},
 		{
 			"name": "a second canon mark",
@@ -184,7 +186,8 @@
 					{ "id": "story-26", "canon": "scene-26", "representations": [{ "kind": "webtoon", "id": "scene-26", "slices": [] }] }
 				]
 			},
-			"problems": ["story-25: the pick by webtoon of \"story-25-blocking\": the webtoon picks webtoon scenes only, this is a scene", "story-25: \"scene-25\" is based on \"story-26\", a story scene; a base is a representation"]
+			"problems": ["story-25: the pick by webtoon of \"story-25-blocking\": the webtoon picks webtoon scenes only, this is a scene", "story-25: \"scene-25\" is based on \"story-26\", a story scene; a base is a representation"],
+			"webtoon": []
 		},
 		{
 			"name": "an id taken twice in the chapter",
@@ -199,7 +202,32 @@
 		{
 			"name": "groups and story scenes in one chapter",
 			"chapter": { "groups": [], "scenes": [] },
-			"problems": ["a chapter holds story scenes or groups, not both"]
+			"problems": ["a chapter holds story scenes, not groups"]
+		},
+		{
+			"name": "the webtoon reads its picks in their order, and nothing it does not pick",
+			"chapter": {
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "scene-1",
+						"representations": [
+							{ "kind": "webtoon", "id": "scene-1", "slices": [] },
+							{ "kind": "webtoon", "id": "scene-1-b", "slices": [] },
+							{ "kind": "webtoon", "id": "scene-1-unpicked", "slices": [] }
+						],
+						"picks": [
+							{ "by": "webtoon", "rep": "scene-1-b" },
+							{ "by": "show:live", "rep": "scene-1-unpicked" },
+							{ "by": "webtoon", "rep": "scene-1" }
+						]
+					},
+					{ "id": "story-2", "canon": "scene-2", "representations": [{ "kind": "webtoon", "id": "scene-2", "slices": [] }] },
+					{ "id": "story-3", "canon": "scene-3", "representations": [{ "kind": "webtoon", "id": "scene-3", "slices": [] }], "picks": [{ "by": "webtoon", "rep": "scene-3" }] }
+				]
+			},
+			"problems": [],
+			"webtoon": ["scene-1-b", "scene-1", "scene-3"]
 		}
 	]
 }

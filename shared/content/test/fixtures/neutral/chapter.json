@@ -1,5 +1,5 @@
 {
-	"description": "a chapter in de + en: texts, release, inline group (text boxes as string and lines, VN message / choice, item events), a scene ref; chapter status from the season",
+	"description": "a chapter in de + en: texts, release, story scenes: a titled one with an inline webtoon scene (text boxes as string and lines, VN message / choice, item events), one with a scene ref; chapter status from the season",
 	"kind": "chapter",
 	"languages": {
 		"source": "de",
@@ -29,121 +29,151 @@
 		"audio": {
 			"volume": 1
 		},
-		"groups": [
+		"scenes": [
 			{
-				"ref": {
-					"src": "chapter1/scene-1.json"
-				}
+				"id": "story-1",
+				"canon": "scene-1",
+				"representations": [
+					{
+						"kind": "webtoon",
+						"ref": {
+							"src": "chapter1/scene-1.json"
+						}
+					}
+				],
+				"picks": [
+					{
+						"by": "webtoon",
+						"rep": "scene-1"
+					}
+				]
 			},
 			{
-				"id": "inline",
-				"renderer": {
-					"type": "vertical"
+				"id": "story-2",
+				"title": {
+					"de": "Der Morgen",
+					"en": "The morning"
 				},
-				"slices": [
+				"canon": "inline",
+				"representations": [
 					{
-						"image": "a.webp",
-						"width": 390,
-						"height": 625,
-						"dialog": [
+						"kind": "webtoon",
+						"id": "inline",
+						"renderer": {
+							"type": "vertical"
+						},
+						"slices": [
 							{
-								"id": "d1",
-								"rect": {
-									"x": 1,
-									"y": 2,
-									"width": 50
-								},
-								"text": {
-									"de": "EIN NEUER TAG",
-									"en": "A NEW DAY"
-								},
-								"variant": "narration"
-							},
-							{
-								"rect": {
-									"x": 1,
-									"y": 20,
-									"width": 50
-								},
-								"text": {
-									"de": [
-										"Zeile 1",
-										"Zeile 2"
-									],
-									"en": "one line"
-								}
+								"image": "a.webp",
+								"width": 390,
+								"height": 625,
+								"dialog": [
+									{
+										"id": "d1",
+										"rect": {
+											"x": 1,
+											"y": 2,
+											"width": 50
+										},
+										"text": {
+											"de": "EIN NEUER TAG",
+											"en": "A NEW DAY"
+										},
+										"variant": "narration"
+									},
+									{
+										"rect": {
+											"x": 1,
+											"y": 20,
+											"width": 50
+										},
+										"text": {
+											"de": [
+												"Zeile 1",
+												"Zeile 2"
+											],
+											"en": "one line"
+										}
+									}
+								],
+								"events": [
+									{
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Hallo",
+												"en": "Hello"
+											},
+											"character": "catpope",
+											"mood": "happy"
+										},
+										"trigger": {
+											"type": "intersect"
+										}
+									}
+								],
+								"items": [
+									{
+										"id": "apple-1",
+										"item": "apple",
+										"rect": {
+											"x": 0,
+											"y": 0,
+											"width": 10
+										},
+										"action": "events",
+										"events": [
+											{
+												"type": "addChoice",
+												"params": {
+													"label": {
+														"de": "Nimm",
+														"en": "Take"
+													},
+													"onSelect": {
+														"set": {
+															"variable": "a",
+															"value": "1"
+														}
+													}
+												}
+											}
+										]
+									}
+								]
 							}
 						],
 						"events": [
 							{
-								"type": "showMessage",
+								"type": "joinScene",
 								"params": {
-									"text": {
-										"de": "Hallo",
-										"en": "Hello"
-									},
-									"character": "catpope",
-									"mood": "happy"
-								},
-								"trigger": {
-									"type": "intersect"
-								}
-							}
-						],
-						"items": [
-							{
-								"id": "apple-1",
-								"item": "apple",
-								"rect": {
-									"x": 0,
-									"y": 0,
-									"width": 10
-								},
-								"action": "events",
-								"events": [
-									{
-										"type": "addChoice",
-										"params": {
-											"label": {
-												"de": "Nimm",
-												"en": "Take"
-											},
-											"onSelect": {
-												"set": {
-													"variable": "a",
-													"value": "1"
-												}
-											}
+									"characters": [
+										{
+											"character": "catpope"
 										}
+									]
+								}
+							},
+							{
+								"type": "addChoice",
+								"params": {
+									"label": {
+										"de": "Weiter",
+										"en": "Go on"
 									}
-								]
+								},
+								"if": {
+									"variable": "a",
+									"op": "set"
+								}
 							}
 						]
 					}
 				],
-				"events": [
+				"picks": [
 					{
-						"type": "joinScene",
-						"params": {
-							"characters": [
-								{
-									"character": "catpope"
-								}
-							]
-						}
-					},
-					{
-						"type": "addChoice",
-						"params": {
-							"label": {
-								"de": "Weiter",
-								"en": "Go on"
-							}
-						},
-						"if": {
-							"variable": "a",
-							"op": "set"
-						}
+						"by": "webtoon",
+						"rep": "inline"
 					}
 				]
 			}
@@ -166,106 +196,133 @@
 					"audio": {
 						"volume": 1
 					},
-					"groups": [
+					"scenes": [
 						{
-							"ref": {
-								"src": "chapter1/scene-1.json"
-							}
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
 						},
 						{
-							"id": "inline",
-							"renderer": {
-								"type": "vertical"
-							},
-							"slices": [
+							"id": "story-2",
+							"title": "Der Morgen",
+							"canon": "inline",
+							"representations": [
 								{
-									"image": "a.webp",
-									"width": 390,
-									"height": 625,
-									"dialog": [
+									"kind": "webtoon",
+									"id": "inline",
+									"renderer": {
+										"type": "vertical"
+									},
+									"slices": [
 										{
-											"id": "d1",
-											"rect": {
-												"x": 1,
-												"y": 2,
-												"width": 50
-											},
-											"text": "EIN NEUER TAG",
-											"variant": "narration"
-										},
-										{
-											"rect": {
-												"x": 1,
-												"y": 20,
-												"width": 50
-											},
-											"text": [
-												"Zeile 1",
-												"Zeile 2"
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "EIN NEUER TAG",
+													"variant": "narration"
+												},
+												{
+													"rect": {
+														"x": 1,
+														"y": 20,
+														"width": 50
+													},
+													"text": [
+														"Zeile 1",
+														"Zeile 2"
+													]
+												}
+											],
+											"events": [
+												{
+													"type": "showMessage",
+													"params": {
+														"text": "Hallo",
+														"character": "catpope",
+														"mood": "happy"
+													},
+													"trigger": {
+														"type": "intersect"
+													}
+												}
+											],
+											"items": [
+												{
+													"id": "apple-1",
+													"item": "apple",
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 10
+													},
+													"action": "events",
+													"events": [
+														{
+															"type": "addChoice",
+															"params": {
+																"label": "Nimm",
+																"onSelect": {
+																	"set": {
+																		"variable": "a",
+																		"value": "1"
+																	}
+																}
+															}
+														}
+													]
+												}
 											]
 										}
 									],
 									"events": [
 										{
-											"type": "showMessage",
+											"type": "joinScene",
 											"params": {
-												"text": "Hallo",
-												"character": "catpope",
-												"mood": "happy"
-											},
-											"trigger": {
-												"type": "intersect"
-											}
-										}
-									],
-									"items": [
-										{
-											"id": "apple-1",
-											"item": "apple",
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 10
-											},
-											"action": "events",
-											"events": [
-												{
-													"type": "addChoice",
-													"params": {
-														"label": "Nimm",
-														"onSelect": {
-															"set": {
-																"variable": "a",
-																"value": "1"
-															}
-														}
+												"characters": [
+													{
+														"character": "catpope"
 													}
-												}
-											]
+												]
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Weiter"
+											},
+											"if": {
+												"variable": "a",
+												"op": "set"
+											}
 										}
 									]
 								}
 							],
-							"events": [
+							"picks": [
 								{
-									"type": "joinScene",
-									"params": {
-										"characters": [
-											{
-												"character": "catpope"
-											}
-										]
-									}
-								},
-								{
-									"type": "addChoice",
-									"params": {
-										"label": "Weiter"
-									},
-									"if": {
-										"variable": "a",
-										"op": "set"
-									}
+									"by": "webtoon",
+									"rep": "inline"
 								}
 							]
 						}
@@ -291,103 +348,130 @@
 					"audio": {
 						"volume": 1
 					},
-					"groups": [
+					"scenes": [
 						{
-							"ref": {
-								"src": "chapter1/scene-1.json"
-							}
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
 						},
 						{
-							"id": "inline",
-							"renderer": {
-								"type": "vertical"
-							},
-							"slices": [
+							"id": "story-2",
+							"title": "The morning",
+							"canon": "inline",
+							"representations": [
 								{
-									"image": "a.webp",
-									"width": 390,
-									"height": 625,
-									"dialog": [
+									"kind": "webtoon",
+									"id": "inline",
+									"renderer": {
+										"type": "vertical"
+									},
+									"slices": [
 										{
-											"id": "d1",
-											"rect": {
-												"x": 1,
-												"y": 2,
-												"width": 50
-											},
-											"text": "A NEW DAY",
-											"variant": "narration"
-										},
-										{
-											"rect": {
-												"x": 1,
-												"y": 20,
-												"width": 50
-											},
-											"text": "one line"
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "A NEW DAY",
+													"variant": "narration"
+												},
+												{
+													"rect": {
+														"x": 1,
+														"y": 20,
+														"width": 50
+													},
+													"text": "one line"
+												}
+											],
+											"events": [
+												{
+													"type": "showMessage",
+													"params": {
+														"text": "Hello",
+														"character": "catpope",
+														"mood": "happy"
+													},
+													"trigger": {
+														"type": "intersect"
+													}
+												}
+											],
+											"items": [
+												{
+													"id": "apple-1",
+													"item": "apple",
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 10
+													},
+													"action": "events",
+													"events": [
+														{
+															"type": "addChoice",
+															"params": {
+																"label": "Take",
+																"onSelect": {
+																	"set": {
+																		"variable": "a",
+																		"value": "1"
+																	}
+																}
+															}
+														}
+													]
+												}
+											]
 										}
 									],
 									"events": [
 										{
-											"type": "showMessage",
+											"type": "joinScene",
 											"params": {
-												"text": "Hello",
-												"character": "catpope",
-												"mood": "happy"
-											},
-											"trigger": {
-												"type": "intersect"
-											}
-										}
-									],
-									"items": [
-										{
-											"id": "apple-1",
-											"item": "apple",
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 10
-											},
-											"action": "events",
-											"events": [
-												{
-													"type": "addChoice",
-													"params": {
-														"label": "Take",
-														"onSelect": {
-															"set": {
-																"variable": "a",
-																"value": "1"
-															}
-														}
+												"characters": [
+													{
+														"character": "catpope"
 													}
-												}
-											]
+												]
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Go on"
+											},
+											"if": {
+												"variable": "a",
+												"op": "set"
+											}
 										}
 									]
 								}
 							],
-							"events": [
+							"picks": [
 								{
-									"type": "joinScene",
-									"params": {
-										"characters": [
-											{
-												"character": "catpope"
-											}
-										]
-									}
-								},
-								{
-									"type": "addChoice",
-									"params": {
-										"label": "Go on"
-									},
-									"if": {
-										"variable": "a",
-										"op": "set"
-									}
+									"by": "webtoon",
+									"rep": "inline"
 								}
 							]
 						}
@@ -413,106 +497,133 @@
 					"audio": {
 						"volume": 1
 					},
-					"groups": [
+					"scenes": [
 						{
-							"ref": {
-								"src": "chapter1/scene-1.json"
-							}
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
 						},
 						{
-							"id": "inline",
-							"renderer": {
-								"type": "vertical"
-							},
-							"slices": [
+							"id": "story-2",
+							"title": "Der Morgen",
+							"canon": "inline",
+							"representations": [
 								{
-									"image": "a.webp",
-									"width": 390,
-									"height": 625,
-									"dialog": [
+									"kind": "webtoon",
+									"id": "inline",
+									"renderer": {
+										"type": "vertical"
+									},
+									"slices": [
 										{
-											"id": "d1",
-											"rect": {
-												"x": 1,
-												"y": 2,
-												"width": 50
-											},
-											"text": "EIN NEUER TAG",
-											"variant": "narration"
-										},
-										{
-											"rect": {
-												"x": 1,
-												"y": 20,
-												"width": 50
-											},
-											"text": [
-												"Zeile 1",
-												"Zeile 2"
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "EIN NEUER TAG",
+													"variant": "narration"
+												},
+												{
+													"rect": {
+														"x": 1,
+														"y": 20,
+														"width": 50
+													},
+													"text": [
+														"Zeile 1",
+														"Zeile 2"
+													]
+												}
+											],
+											"events": [
+												{
+													"type": "showMessage",
+													"params": {
+														"text": "Hallo",
+														"character": "catpope",
+														"mood": "happy"
+													},
+													"trigger": {
+														"type": "intersect"
+													}
+												}
+											],
+											"items": [
+												{
+													"id": "apple-1",
+													"item": "apple",
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 10
+													},
+													"action": "events",
+													"events": [
+														{
+															"type": "addChoice",
+															"params": {
+																"label": "Nimm",
+																"onSelect": {
+																	"set": {
+																		"variable": "a",
+																		"value": "1"
+																	}
+																}
+															}
+														}
+													]
+												}
 											]
 										}
 									],
 									"events": [
 										{
-											"type": "showMessage",
+											"type": "joinScene",
 											"params": {
-												"text": "Hallo",
-												"character": "catpope",
-												"mood": "happy"
-											},
-											"trigger": {
-												"type": "intersect"
-											}
-										}
-									],
-									"items": [
-										{
-											"id": "apple-1",
-											"item": "apple",
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 10
-											},
-											"action": "events",
-											"events": [
-												{
-													"type": "addChoice",
-													"params": {
-														"label": "Nimm",
-														"onSelect": {
-															"set": {
-																"variable": "a",
-																"value": "1"
-															}
-														}
+												"characters": [
+													{
+														"character": "catpope"
 													}
-												}
-											]
+												]
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Weiter"
+											},
+											"if": {
+												"variable": "a",
+												"op": "set"
+											}
 										}
 									]
 								}
 							],
-							"events": [
+							"picks": [
 								{
-									"type": "joinScene",
-									"params": {
-										"characters": [
-											{
-												"character": "catpope"
-											}
-										]
-									}
-								},
-								{
-									"type": "addChoice",
-									"params": {
-										"label": "Weiter"
-									},
-									"if": {
-										"variable": "a",
-										"op": "set"
-									}
+									"by": "webtoon",
+									"rep": "inline"
 								}
 							]
 						}

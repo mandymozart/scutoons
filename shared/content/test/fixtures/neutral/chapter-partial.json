@@ -23,47 +23,60 @@
 			"en": "only en"
 		},
 		"thumbnail": "",
-		"groups": [
+		"scenes": [
 			{
-				"slices": [
+				"id": "story-1",
+				"canon": "scene-1",
+				"representations": [
 					{
-						"image": "b.webp",
-						"width": 1,
-						"height": 1,
-						"dialog": [
+						"kind": "webtoon",
+						"slices": [
 							{
-								"rect": {
-									"x": 0,
-									"y": 0,
-									"width": 1
-								},
-								"text": {
-									"de": "Hallo",
-									"en": ""
-								}
-							},
-							{
-								"rect": {
-									"x": 0,
-									"y": 0,
-									"width": 1
-								},
-								"text": {
-									"en": [
-										"only",
-										"en"
-									]
-								}
-							},
-							{
-								"rect": {
-									"x": 0,
-									"y": 0,
-									"width": 1
-								},
-								"text": {}
+								"image": "b.webp",
+								"width": 1,
+								"height": 1,
+								"dialog": [
+									{
+										"rect": {
+											"x": 0,
+											"y": 0,
+											"width": 1
+										},
+										"text": {
+											"de": "Hallo",
+											"en": ""
+										}
+									},
+									{
+										"rect": {
+											"x": 0,
+											"y": 0,
+											"width": 1
+										},
+										"text": {
+											"en": [
+												"only",
+												"en"
+											]
+										}
+									},
+									{
+										"rect": {
+											"x": 0,
+											"y": 0,
+											"width": 1
+										},
+										"text": {}
+									}
+								]
 							}
 						]
+					}
+				],
+				"picks": [
+					{
+						"by": "webtoon",
+						"rep": "scene-1"
 					}
 				]
 			}
@@ -82,42 +95,55 @@
 					"release": "2026-01-01",
 					"description": "only en",
 					"thumbnail": "",
-					"groups": [
+					"scenes": [
 						{
-							"slices": [
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
 								{
-									"image": "b.webp",
-									"width": 1,
-									"height": 1,
-									"dialog": [
+									"kind": "webtoon",
+									"slices": [
 										{
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 1
-											},
-											"text": "Hallo"
-										},
-										{
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 1
-											},
-											"text": [
-												"only",
-												"en"
+											"image": "b.webp",
+											"width": 1,
+											"height": 1,
+											"dialog": [
+												{
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 1
+													},
+													"text": "Hallo"
+												},
+												{
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 1
+													},
+													"text": [
+														"only",
+														"en"
+													]
+												},
+												{
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 1
+													},
+													"text": ""
+												}
 											]
-										},
-										{
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 1
-											},
-											"text": ""
 										}
 									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
 								}
 							]
 						}
@@ -138,42 +164,55 @@
 					"release": "2026-01-01",
 					"description": "only en",
 					"thumbnail": "",
-					"groups": [
+					"scenes": [
 						{
-							"slices": [
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
 								{
-									"image": "b.webp",
-									"width": 1,
-									"height": 1,
-									"dialog": [
+									"kind": "webtoon",
+									"slices": [
 										{
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 1
-											},
-											"text": "Hallo"
-										},
-										{
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 1
-											},
-											"text": [
-												"only",
-												"en"
+											"image": "b.webp",
+											"width": 1,
+											"height": 1,
+											"dialog": [
+												{
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 1
+													},
+													"text": "Hallo"
+												},
+												{
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 1
+													},
+													"text": [
+														"only",
+														"en"
+													]
+												},
+												{
+													"rect": {
+														"x": 0,
+														"y": 0,
+														"width": 1
+													},
+													"text": ""
+												}
 											]
-										},
-										{
-											"rect": {
-												"x": 0,
-												"y": 0,
-												"width": 1
-											},
-											"text": ""
 										}
 									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
 								}
 							]
 						}

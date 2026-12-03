@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { actionsOf, evaluateText, formatClock, labelIndex, pickJumpLabel, scriptLabels, testCondition, validateFile } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 test('conditions: numbers as numbers, text as text, set / unset', () => {
 	const vars: Record<string, string | number> = { time: 420, name: 'Pope', zero: 0 };
@@ -43,9 +44,9 @@ test('validation: points, diverts, conditions, action lists, random targets', ()
 	const group = (events: object[], slices: object[] = []) => ({ id: 'g', renderer: { type: 'vertical' }, slices, events });
 	// a group's errors, checked inside a chapter (one document per chapter since 2026-10-19), paths relative to the group
 	const errs = (g: object) =>
-		validateFile('chapter', { title: 'x', groups: [g] }, 'de', { file: 'x' } as never)
-			.filter((p) => p.level === 'error' && p.path[0] === 'groups' && p.path[1] === 0)
-			.map((p) => p.path.slice(2).join('.'));
+		validateFile('chapter', { title: 'x', scenes: storyOf([g]) }, 'de', { file: 'x' } as never)
+			.filter((p) => p.level === 'error' && p.path[0] === 'scenes' && p.path[1] === 0 && p.path[3] === 0)
+			.map((p) => p.path.slice(4).join('.'));
 	assert.deepEqual(
 		errs(group([
 			{ type: 'label', params: { name: 'join' } },

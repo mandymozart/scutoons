@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dialogCollisions, groupAxis, sliceEdges, validateFile } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 const slice = (extra: object = {}) => ({ image: 'a.webp', width: 390, height: 625, ...extra });
 const group = (renderer: object, slices: object[]) => ({ label: 'g', renderer, slices });
@@ -24,9 +25,9 @@ test('sliceEdges: vertical cuts at the column and the group ends, a strip at the
 
 test('validator: nothing for an open edge, a warning per cut edge, a collision names the later box', () => {
 	const warnings = (g: object) =>
-		validateFile('chapter', { title: 'x', groups: [g] }, 'de', { file: 'x' } as never)
+		validateFile('chapter', { title: 'x', scenes: storyOf([g]) }, 'de', { file: 'x' } as never)
 			.filter((p) => p.level === 'warning' && p.path.includes('slices'))
-			.map((p) => `${p.path.slice(2).join('.')}: ${p.message}`);
+			.map((p) => `${p.path.slice(4).join('.')}: ${p.message}`);
 	const box = (y: number, h: number, text = 'Hallo', x = 10) => ({ rect: { x, y, width: 60, height: h }, text, fit: 'fixed' });
 	// vertical: a box crossing from slice 1 into slice 2 – open, no warning
 	assert.deepEqual(warnings(group({ type: 'vertical' }, [slice({ dialog: [box(90, 20)] }), slice()])), []);

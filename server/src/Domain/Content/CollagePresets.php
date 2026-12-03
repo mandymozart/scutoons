@@ -59,27 +59,23 @@ final class CollagePresets
     }
 
     /**
-     * A copy of a chapter answer with groups[].slices[].pieces baked – an explicit walk (a pickup's `pieces` is a count,
-     * content.ts); only what changes is copied, an empty index or nothing baked = the chapter itself
+     * A copy of a chapter answer with its webtoon scenes' slices[].pieces baked – an explicit walk (a pickup's `pieces`
+     * is a count, content.ts); only what changes is copied, an empty index or nothing baked = the chapter itself
      * @param array<string, stdClass> $index
      */
     public static function chapter(stdClass $chapter, array $index): stdClass
     {
-        if ($index === [] || !property_exists($chapter, 'groups') || !is_array($chapter->groups)) return $chapter;
-        $groups = array_map(fn(mixed $group) => self::group($group, $index), $chapter->groups);
-        if ($groups === $chapter->groups) return $chapter;
-        $out = clone $chapter;
-        $out->groups = $groups;
-        return $out;
+        if ($index === []) return $chapter;
+        return StoryScenes::mapWebtoon($chapter, fn(mixed $scene) => self::webtoonScene($scene, $index));
     }
 
     /** @param array<string, stdClass> $index */
-    private static function group(mixed $group, array $index): mixed
+    private static function webtoonScene(mixed $scene, array $index): mixed
     {
-        if (!$group instanceof stdClass || !property_exists($group, 'slices') || !is_array($group->slices)) return $group;
-        $slices = array_map(fn(mixed $slice) => self::slice($slice, $index), $group->slices);
-        if ($slices === $group->slices) return $group;
-        $out = clone $group;
+        if (!$scene instanceof stdClass || !property_exists($scene, 'slices') || !is_array($scene->slices)) return $scene;
+        $slices = array_map(fn(mixed $slice) => self::slice($slice, $index), $scene->slices);
+        if ($slices === $scene->slices) return $scene;
+        $out = clone $scene;
         $out->slices = $slices;
         return $out;
     }

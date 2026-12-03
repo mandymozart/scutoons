@@ -7,6 +7,7 @@ use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Content\CollagePresets;
 use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Content\NeutralDoc;
+use Scutoons\Domain\Content\StoryScenes;
 use Scutoons\Domain\Content\CollectionDocs;
 use Scutoons\Domain\Content\WorldMapDocs;
 use Scutoons\Generated\ContentTables;
@@ -325,7 +326,7 @@ final class Library
     }
 
     /**
-     * GET /library/toons/{toon}/chapters/{n}?locale= → Chapter (one document with its groups since 2026-10-19); a
+     * GET /library/toons/{toon}/chapters/{n}?locale= → Chapter: its story scenes with the webtoon scenes the webtoon picks (StoryScenes::forReader); a
      * language-neutral chapter resolved for the locale (NeutralDoc), else the per-locale documents
      */
     public function chapter(string $toon, int $number, ?string $locale, bool $draft): Answer
@@ -360,7 +361,8 @@ final class Library
             }
             // custom collage presets arrive baked: the snapshot's `colorations` – published, the newest in draft mode (agents/research/COLLAGE.md §12.3)
             $presets = CollagePresets::index($ctx->snapshot->doc(CollagePresets::KEY));
-            return [CollagePresets::chapter($chapter, $presets), $served];
+            $chapter = CollagePresets::chapter($chapter, $presets);
+            return [$neutral ? StoryScenes::forReader($chapter) : $chapter, $served];
         }, $ctx);
     }
 
@@ -379,7 +381,7 @@ final class Library
             if ($chapter !== null) {
                 $doc = $ctx->pick("chapter:$ctx->toon:$chapter", $ctx->source);
                 if ($doc === null || !$doc[1] instanceof stdClass) throw new ApiError(404, 'not_found', "Chapter $chapter of $ctx->toon not found.");
-                $ids = self::referencedCharacters($doc[1]);
+                $ids = self::referencedCharacters(StoryScenes::forReader($doc[1]));
             } else {
                 $ids = [];
                 foreach ((array) ($cast->seasons ?? []) as $entries) {
@@ -708,7 +710,7 @@ final class Library
     }
 
     /**
-     * ChapterSummary: the chapter file without `groups`, `audio` and its deprecated `status`, plus the season's `number`,
+     * ChapterSummary: the chapter file without `scenes`, `audio` and its deprecated `status`, plus the season's `number`,
      * `status` (the viewer's LoadedSequenceItem without the heavy fields; a sequence holds chapters only – no `type`,
      * BACKLOG 10.42). No file: empty title/thumbnail/release.
      */
@@ -716,7 +718,7 @@ final class Library
     {
         if ($chapter instanceof stdClass) {
             $summary = clone $chapter;
-            unset($summary->groups, $summary->audio, $summary->status);
+            unset($summary->scenes, $summary->audio, $summary->status);
         } else {
             $summary = new stdClass();
             $summary->title = '';

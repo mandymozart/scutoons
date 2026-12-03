@@ -93,23 +93,24 @@ final class CollagePresetsTest extends TestCase
         }
     }
 
-    /** groups[].slices[].pieces only, copies where something changes, the input untouched */
+    /** the webtoon scenes' slices[].pieces only, copies where something changes, the input untouched */
     public function testAChapterIsBakedAsACopy(): void
     {
         $index = self::index();
+        $plainScene = ['kind' => 'webtoon', 'id' => 'plain', 'slices' => [['image' => 'a.webp', 'pieces' => [['id' => 'piece-a', 'src' => 'v/x.svg', 'preset' => 'ink']]]]];
         $raw = [
             'title' => 'One', 'number' => 1,
-            'groups' => [
-                ['label' => 'vn', 'events' => [['type' => 'showMessage']]],
-                ['label' => 'plain', 'slices' => [['image' => 'a.webp', 'pieces' => [['id' => 'piece-a', 'src' => 'v/x.svg', 'preset' => 'ink']]]]],
-                ['label' => 'baked', 'slices' => [
+            'scenes' => [
+                self::story(['kind' => 'webtoon', 'id' => 'vn', 'events' => [['type' => 'showMessage']]]),
+                self::story($plainScene),
+                self::story(['kind' => 'webtoon', 'id' => 'baked', 'slices' => [
                     ['image' => 'b.webp', 'items' => [['id' => 'pickup', 'pieces' => 3, 'preset' => 'night']]],
                     ['image' => 'c.webp', 'pieces' => [
                         ['id' => 'piece-b', 'src' => 'v/x.svg', 'preset' => 'night', 'style' => ['opacity' => 0, 'shadow' => null]],
                         ['id' => 'piece-c', 'src' => 'v/x.svg', 'preset' => 'nope'],
                     ]],
-                ]],
-                'not a group',
+                ]], ['kind' => 'scene', 'id' => 'xr', 'slices' => [['pieces' => [['id' => 'piece-d', 'preset' => 'night']]]]]),
+                'not a story scene',
             ],
         ];
         $chapter = json_decode(self::encode($raw), false, 512, JSON_THROW_ON_ERROR);
@@ -118,24 +119,37 @@ final class CollagePresetsTest extends TestCase
         $baked = CollagePresets::chapter($chapter, $index);
         self::assertSame($before, self::encode($chapter), 'the input is untouched');
         self::assertNotSame($chapter, $baked);
-        $groups = $baked->groups;
-        self::assertIsArray($groups);
-        self::assertSame($chapter->groups[0], $groups[0], 'a group without slices: the same object');
-        self::assertSame($chapter->groups[1], $groups[1], 'nothing to bake: the same object');
-        self::assertSame('not a group', $groups[3]);
-        self::assertSame($chapter->groups[2]->slices[0], $groups[2]->slices[0], "a pickup's `pieces` is a count, not walked");
+        $scenes = $baked->scenes;
+        self::assertIsArray($scenes);
+        self::assertSame($chapter->scenes[0], $scenes[0], 'a webtoon scene without slices: the same story scene');
+        self::assertSame($chapter->scenes[1], $scenes[1], 'nothing to bake: the same story scene');
+        self::assertSame('not a story scene', $scenes[3]);
+        $was = $chapter->scenes[2]->representations;
+        $now = $scenes[2]->representations;
+        self::assertSame($was[1], $now[1], 'another representation is not baked');
+        self::assertSame($was[0]->slices[0], $now[0]->slices[0], "a pickup's `pieces` is a count, not walked");
         self::assertSame(['id' => 'piece-b', 'src' => 'v/x.svg', 'style' => ['blend' => 'multiply', 'opacity' => 0, 'fill' => '#1a2b6d']],
-            json_decode(self::encode($groups[2]->slices[1]->pieces[0]), true));
-        self::assertSame($chapter->groups[2]->slices[1]->pieces[1], $groups[2]->slices[1]->pieces[1], 'an unknown id: the same object');
+            json_decode(self::encode($now[0]->slices[1]->pieces[0]), true));
+        self::assertSame($was[0]->slices[1]->pieces[1], $now[0]->slices[1]->pieces[1], 'an unknown id: the same object');
         // the baked style is a copy: changing it leaves the presets' document alone
-        $groups[2]->slices[1]->pieces[0]->style->fill = '#ffffff';
+        $now[0]->slices[1]->pieces[0]->style->fill = '#ffffff';
         self::assertSame('#1a2b6d', $index['night']->fill);
 
         self::assertSame($chapter, CollagePresets::chapter($chapter, []), 'no presets: the chapter itself');
-        $plain = json_decode(self::encode(['groups' => [$raw['groups'][1]]]), false, 512, JSON_THROW_ON_ERROR);
+        $plain = json_decode(self::encode(['scenes' => [self::story($plainScene)]]), false, 512, JSON_THROW_ON_ERROR);
         self::assertInstanceOf(stdClass::class, $plain);
         self::assertSame($plain, CollagePresets::chapter($plain, $index), 'nothing baked: the chapter itself');
-        $none = (object) ['title' => 'no groups'];
+        $none = (object) ['title' => 'no scenes'];
         self::assertSame($none, CollagePresets::chapter($none, $index));
+    }
+
+    /**
+     * a story scene holding $reps, the first one picked by the webtoon
+     * @param array<string, mixed> ...$reps
+     * @return array<string, mixed>
+     */
+    private static function story(array ...$reps): array
+    {
+        return ['id' => 'story-' . $reps[0]['id'], 'canon' => $reps[0]['id'], 'representations' => $reps, 'picks' => [['by' => 'webtoon', 'rep' => $reps[0]['id']]]];
     }
 }

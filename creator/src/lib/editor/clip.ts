@@ -8,6 +8,7 @@
 // toon's files (`../<toon>/…`, @scutoons/content `rebaseToonAsset`). Ids are fresh on paste: events lose theirs (the
 // document's edit assigns new ones, event-ids.ts), text boxes get the target's next ids (a showTextBox event follows its
 // box), placements a random one (`newPlacementId`).
+import { webtoonScenes } from '@scutoons/content';
 import { newGroupId, rebaseToonAsset } from '@scutoons/content';
 
 export const CLIP_MARKER = 'scutoons/creator-clip';
@@ -431,11 +432,11 @@ export function applyGroupSettings(target: Obj, source: Obj): void {
 
 // ── item limits ────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** placements per catalog item in a chapter / scene document (or anything with groups / slices) */
+/** placements per catalog item in a chapter document (its webtoon scenes), a list of webtoon scenes, or one thing with slices */
 export function countPlacements(doc: unknown): Map<string, number> {
 	const out = new Map<string, number>();
 	const slices = (g: any) => list(g?.slices);
-	const groups = isObj(doc) && Array.isArray(doc.groups) ? doc.groups : [doc];
+	const groups = Array.isArray(doc) ? doc : isObj(doc) && Array.isArray(doc.scenes) ? webtoonScenes(doc) : [doc];
 	for (const g of groups) for (const s of slices(g)) for (const it of list(s?.items)) if (typeof it?.item === 'string') out.set(it.item, (out.get(it.item) ?? 0) + 1);
 	return out;
 }
@@ -448,6 +449,6 @@ export function clipPlacements(clip: Clip): Map<string, number> {
 		return out;
 	}
 	if (clip.kind === 'slices') return countPlacements({ slices: clip.entries });
-	if (clip.kind === 'groups') return countPlacements({ groups: clip.entries });
+	if (clip.kind === 'groups') return countPlacements(clip.entries);
 	return new Map();
 }

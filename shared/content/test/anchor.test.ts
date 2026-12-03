@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANCHORS, anchorAt, anchorFactors, anchorPoint, anchorTranslate, anchoredRect, reanchor, suggestedAnchor, validateFile } from '../src/index.ts';
+import { storyOf } from './story-of.ts';
 
 test('factors: none / tl = top-left; the nine points', () => {
 	assert.deepEqual(anchorFactors(undefined), { ax: 0, ay: 0 });
@@ -73,7 +74,7 @@ test('validation: the anchor enum; edge warnings use the drawn box', () => {
 	const chapter = (slice: object) => ({
 		title: 'P',
 		number: 2,
-		groups: [{ id: 'g', renderer: { type: 'vertical' }, slices: [{ image: 's1/c2/a.webp', width: 390, height: 625, ...slice }] }]
+		scenes: storyOf([{ id: 'g', renderer: { type: 'vertical' }, slices: [{ image: 's1/c2/a.webp', width: 390, height: 625, ...slice }] }])
 	});
 	const problems = (slice: object) =>
 		validateFile('chapter', chapter(slice), 'de', { file: 'x' } as never)
@@ -82,11 +83,11 @@ test('validation: the anchor enum; edge warnings use the drawn box', () => {
 	// a box at the right edge anchored there: inside the slice
 	assert.deepEqual(problems({ dialog: [{ rect: { x: 98, y: 10, width: 40 }, text: 'Hi', anchor: 'tr' }] }), []);
 	// the same numbers top-left: past the side
-	assert.deepEqual(problems({ dialog: [{ rect: { x: 98, y: 10, width: 40 }, text: 'Hi' }] }), ['warning groups.0.slices.0.dialog.0.rect']);
-	assert.deepEqual(problems({ dialog: [{ rect: { x: 10, y: 10, width: 40 }, text: 'Hi', anchor: 'middle' }] }), ['error groups.0.slices.0.dialog.0.anchor']);
+	assert.deepEqual(problems({ dialog: [{ rect: { x: 98, y: 10, width: 40 }, text: 'Hi' }] }), ['warning scenes.0.representations.0.slices.0.dialog.0.rect']);
+	assert.deepEqual(problems({ dialog: [{ rect: { x: 10, y: 10, width: 40 }, text: 'Hi', anchor: 'middle' }] }), ['error scenes.0.representations.0.slices.0.dialog.0.anchor']);
 	assert.deepEqual(problems({ items: [{ id: 'a-1', item: 'x', rect: { x: 50, y: 95, width: 20 }, anchor: 'b' }] }), []);
-	assert.deepEqual(problems({ items: [{ id: 'a-1', item: 'x', rect: { x: 50, y: 95, width: 20 }, anchor: 'down' }] }), ['error groups.0.slices.0.items.0.anchor']);
+	assert.deepEqual(problems({ items: [{ id: 'a-1', item: 'x', rect: { x: 50, y: 95, width: 20 }, anchor: 'down' }] }), ['error scenes.0.representations.0.slices.0.items.0.anchor']);
 	// the anchor on the right: x is the right edge – inside at 98, past the column at 110
 	assert.deepEqual(problems({ items: [{ id: 'a-1', item: 'x', rect: { x: 98, y: 10, width: 20 }, anchor: 'tr' }] }), []);
-	assert.deepEqual(problems({ items: [{ id: 'a-1', item: 'x', rect: { x: 110, y: 10, width: 20 } }] }), ['warning groups.0.slices.0.items.0.rect'], 'past the column (sliceEdges)');
+	assert.deepEqual(problems({ items: [{ id: 'a-1', item: 'x', rect: { x: 110, y: 10, width: 20 } }] }), ['warning scenes.0.representations.0.slices.0.items.0.rect'], 'past the column (sliceEdges)');
 });

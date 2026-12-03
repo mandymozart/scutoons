@@ -81,7 +81,7 @@ test('chapterFlow: statuses come from chapterReach – unreachable, never true, 
 	const dead = chapterFlow([g({ slices: [{}, { events: [{ ...jump('3'), trigger: { type: 'intersect' } }] }, {}] })]);
 	assert.deepEqual(node(dead, 'g0')?.deadSlices, [2]);
 	assert.deepEqual(out(dead, 'g0'), ['trigger:g0s1t0', 'follow:x:next']);
-	assert.deepEqual(node(dead, 'g0s1t0'), { id: 'g0s1t0', kind: 'trigger', status: 'reachable', group: 0, path: ['groups', 0, 'slices', 1, 'events', 0], slice: 1, trigger: 'intersect' });
+	assert.deepEqual(node(dead, 'g0s1t0'), { id: 'g0s1t0', kind: 'trigger', status: 'reachable', group: 0, path: ['webtoon', 0, 'slices', 1, 'events', 0], slice: 1, trigger: 'intersect' });
 });
 
 test('chapterFlow: slice triggers and item taps – a lone divert enters the script, random lists, exits', () => {
@@ -98,7 +98,7 @@ test('chapterFlow: slice triggers and item taps – a lone divert enters the scr
 	assert.equal(node(f, 'g0s0t1')?.trigger, 'item');
 	assert.deepEqual(out(f, 'g0s0t1'), ['then:g0s0t1e0']);
 	assert.deepEqual(out(f, 'g0s0t1e0'), ['random:g1', 'random:x:chapter:2:zz']);
-	assert.deepEqual(node(f, 'g0s0t1e0')?.path, ['groups', 0, 'slices', 0, 'items', 0, 'events', 0]);
+	assert.deepEqual(node(f, 'g0s0t1e0')?.path, ['webtoon', 0, 'slices', 0, 'items', 0, 'events', 0]);
 	// a cyclic big chapter stays fast
 	const big = (n: number) => Array.from({ length: n }, (_, i) => g({ id: `g${i}`, continues: i < n - 1, events: [{ type: 'label', params: { name: 'l' } }, { type: 'divert', params: { to: 'l' }, if: { variable: 'v', op: 'set' } }, jump('2', `g${(i + 7) % n}`)] }));
 	assert.equal(chapterFlow(big(300), { chapter: 2 }).nodes.filter((n) => n.kind === 'group').length, 300);
