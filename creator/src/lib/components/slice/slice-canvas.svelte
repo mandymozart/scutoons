@@ -377,7 +377,6 @@
 		// another selection (or none) closes the in-place editor
 		if (editingText !== null && !(selection?.kind === 'dialog' && selection.index === editingText)) editingText = null;
 	});
-	const BOXED = ['caption', 'narration', 'lyrics'];
 	/** the box a tool draws while dragging */
 	const GHOST: Record<Tool, ItemKind> = { text: 'dialog', item: 'item', piece: 'piece', sample: 'sample', event: 'event' };
 	/** the stage's centre lines a moved box snapped to (owner 2026-10-17); Ctrl / Cmd while dragging = no centre snap */
@@ -757,8 +756,7 @@
 					onpointerdown={(e) => beginEdit(e, item, 'move')}
 				>
 					{#if item.kind === 'dialog' && editingText === item.index}
-						{@const d = slice?.dialog?.[item.index]}
-						<CanvasTextEdit {doc} path={item.path.slice(0, -1)} {locale} dialog={d} boxed={BOXED.includes(d?.variant)} onclose={() => (editingText = null)} />
+						<CanvasTextEdit {doc} path={item.path.slice(0, -1)} {locale} drawn={() => canvas?.querySelector<HTMLElement>(`.slice-layers > .dialog[data-index="${item.index}"]`)} rotation={item.rotation} scale={item.scale} onclose={() => (editingText = null)} />
 					{/if}
 					<span class="tag">{item.label}</span>
 					{#if item.revealedBy}
