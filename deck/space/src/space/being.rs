@@ -39,6 +39,7 @@
 use crate::graph::{Domain, Graph, Kind, PortType};
 use crate::mood::Energy;
 use crate::space::camera::{Frame, Ray};
+use crate::space::dop::track::{bezier, bezier_tangent};
 use crate::space::feel::{self, Feel, Senses};
 use crate::space::values::{Knobs, Path, Values};
 use crate::params::{self, Spec};
@@ -2089,16 +2090,6 @@ pub fn tube(out: &mut Vec<TubeVertex>, c: &[Vec3; 4], r0: f32, r1: f32, flow: f3
             out.push(TubeVertex { pos: (p + normal * r).into(), normal: normal.into(), t, flow, tint, kind });
         }
     }
-}
-
-pub fn bezier(c: &[Vec3; 4], t: f32) -> Vec3 {
-    let u = 1.0 - t;
-    c[0] * (u * u * u) + c[1] * (3.0 * u * u * t) + c[2] * (3.0 * u * t * t) + c[3] * (t * t * t)
-}
-
-fn bezier_tangent(c: &[Vec3; 4], t: f32) -> Vec3 {
-    let u = 1.0 - t;
-    (c[1] - c[0]) * (3.0 * u * u) + (c[2] - c[1]) * (6.0 * u * t) + (c[3] - c[2]) * (3.0 * t * t)
 }
 
 /// a button's colour: the parameter's own (a colour control: its value), brighter with the value; one that can't be

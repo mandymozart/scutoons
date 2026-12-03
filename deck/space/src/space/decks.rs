@@ -6,9 +6,10 @@
 //! routes (presence: who sends values to whom), sagging between their cores; bubbles run along while values come.
 //!
 //! Joining / leaving allocates (a new being, new GPU buffers – `Space::generation`); a frame does not.
-use super::being::{bezier, hsv, kind, tube, Being, Bubble, Look, Sphere, TubeVertex, BUBBLES, BUBBLE_FILL};
+use super::being::{hsv, kind, tube, Being, Bubble, Look, Sphere, TubeVertex, BUBBLES, BUBBLE_FILL};
 use super::values::Mirror;
 use crate::graph::Graph;
+use crate::space::dop::track::bezier;
 use crate::tempo;
 use glam::Vec3;
 use protocol::{DeckQuality, LinkQuality, QualityLevel};

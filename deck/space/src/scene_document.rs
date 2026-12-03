@@ -861,7 +861,13 @@ impl SceneDocument {
         }
         if let Some(c) = &self.camera {
             let holders: Vec<&str> = self.holders.iter().map(|h| h.id.as_str()).collect();
-            c.problems(&holders, &mut out);
+            let tempo = self.nodes.iter().find(|n| n.kind == "tempo");
+            let number = |key: &str| {
+                tempo.and_then(|n| n.params.get(key)).and_then(|v| v.as_float().or_else(|| v.as_integer().map(|i| i as f64)))
+            };
+            let per_bar = number("beats").or_else(|| number("per_bar")).unwrap_or(4.0).round().clamp(1.0, 32.0) as u32;
+            let bpm = number("bpm").unwrap_or(120.0).max(1.0);
+            c.problems_on_clock(&holders, per_bar, bpm, &mut out);
         }
         out
     }

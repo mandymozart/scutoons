@@ -93,9 +93,13 @@ fn dolly_zoom(f: &View, t: &View, u: f32) -> View {
 }
 
 fn fly(f: &View, t: &View, u: f32, path: &Path) -> View {
-    let eye = path.at(u) + (f.eye() - path.at(0.0)) * (1.0 - u).powi(3) + (t.eye() - path.at(1.0)) * u.powi(3);
+    let eye_start = cubic([1.0, 0.0, 0.0, 0.0], u);
+    let eye_end = cubic([0.0, 0.0, 0.0, 1.0], u);
+    let eye = path.at(u) + (f.eye() - path.at(0.0)) * eye_start + (t.eye() - path.at(1.0)) * eye_end;
     let ahead = |v: &View| (v.target - v.eye()).try_normalize().unwrap_or(Vec3::NEG_Z);
-    let (a, b, c) = ((1.0 - u) * (1.0 - u), 2.0 * u * (1.0 - u), u * u);
+    let a = cubic([1.0, 1.0 / 3.0, 0.0, 0.0], u);
+    let b = cubic([0.0, 2.0 / 3.0, 2.0 / 3.0, 0.0], u);
+    let c = cubic([0.0, 0.0, 1.0 / 3.0, 1.0], u);
     let look = (ahead(f) * a + path.tangent(u) * b + ahead(t) * c).try_normalize().unwrap_or_else(|| ahead(t));
     let distance = log_lerp(f.distance, t.distance, u);
     View::from_eye(eye, eye + look * distance, lens(&f.lens, &t.lens, u))
