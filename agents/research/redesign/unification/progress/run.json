@@ -346,6 +346,13 @@
  },
  "built": [
   {
+   "n": 1081,
+   "title": "Stage C deck:ci green",
+   "agent": "Orchestrator",
+   "text": "All steps ok on main in 62 minutes, with C2-1 to C2-4, C5, C6 and lap 3 in.",
+   "time": "22:51"
+  },
+  {
    "n": 1092,
    "title": "The core in the reader",
    "agent": "Claude, line 1",
