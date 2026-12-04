@@ -1,4 +1,4 @@
-Status 2026-12-03: on paper for the owner (#1121, epic #1069, stage H, H3). Nothing built, nothing decided. Read from the code at da96676e7 and feature/1069-line2 at 13b757311. Every point marked *(my reading)* is the agent's proposal. Questions at the end.
+Status 2026-12-03: superseded by TRANSFORMS.md (the owner's words of 2026-12-03: one video kind, origin told by `based`, a spore canvas makes it, a renderer is a spore); its capture and lane sections are taken in there. Was: on paper for the owner (#1121, epic #1069, stage H, H3). Nothing built, nothing decided. Read from the code at da96676e7 and feature/1069-line2 at 13b757311. Every point marked *(my reading)* is the agent's proposal. Questions at the end.
 
 # RENDERED VIDEO: previs work captured, sent to a generator, kept as a representation
 

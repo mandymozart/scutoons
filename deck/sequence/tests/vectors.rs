@@ -1,5 +1,5 @@
 use deck_sequence::{vectors, Cursor, Driver, Sequence, To};
-use deck_space::story::StoryChapter;
+use deck_story::story::StoryChapter;
 use serde_json::{json, Value};
 
 fn cases() -> Vec<Value> {

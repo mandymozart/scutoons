@@ -1555,7 +1555,7 @@ name = "deck-sequence"
 version = "0.1.0"
 dependencies = [
  "deck-sequence",
- "deck-space",
+ "deck-story",
  "serde",
  "serde_json",
 ]
@@ -1593,6 +1593,7 @@ dependencies = [
  "deck-media-hw",
  "deck-module",
  "deck-outlet",
+ "deck-story",
  "deck-ui",
  "delay-module",
  "drumseq-module",
@@ -1623,6 +1624,15 @@ dependencies = [
  "deck-kit",
  "deck-space",
  "protocol",
+ "serde_json",
+]
+
+[[package]]
+name = "deck-story"
+version = "0.1.0"
+dependencies = [
+ "schemars",
+ "serde",
  "serde_json",
 ]
 
@@ -4951,6 +4961,15 @@ name = "semver"
 version = "1.0.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
+
+[[package]]
+name = "sequence-web"
+version = "0.1.0"
+dependencies = [
+ "deck-sequence",
+ "serde_json",
+ "wasm-bindgen",
+]
 
 [[package]]
 name = "serde"

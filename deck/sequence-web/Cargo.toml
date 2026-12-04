@@ -1,0 +1,21 @@
+# sequence-web (#1092): the sequence core (deck-sequence) for the reader, as wasm. The reader draws its first page, then
+# loads this behind it and asks it where a chapter goes next and what to prepare. Build: `npm run build:wasm -w
+# shared/live-deck -- --sequence` (also part of the default build, the deploy's). The adapter is plain Rust and tested
+# natively; only the bindings are wasm32's.
+[package]
+name = "sequence-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+deck-sequence = { path = "../sequence" }
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.129"

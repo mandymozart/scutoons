@@ -13,8 +13,8 @@ publish.workspace = true
 vectors = []
 
 [dependencies]
-# the one model: a chapter's story scenes and their picks (story.rs)
-deck-space = { path = "../space", default-features = false }
+# the one model: a chapter's story scenes and their picks (deck-story's story.rs, without the space and its UI)
+deck-story = { path = "../story" }
 serde.workspace = true
 # a webtoon scene's group fields (story.rs keeps them as JSON)
 serde_json.workspace = true

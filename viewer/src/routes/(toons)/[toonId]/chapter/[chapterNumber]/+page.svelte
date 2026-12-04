@@ -41,6 +41,8 @@
 	import { getSessionContext } from '$lib/contexts/session.svelte.ts';
 	import { isReadable } from '$lib/draft-preview.svelte.ts';
 	import { wakeLock } from '$lib/wake-lock.svelte.ts';
+	import { whenFirstScreen } from '$lib/lookahead.ts';
+	import { chapterSequence, loadSequenceCore, type ReaderSequence } from '$lib/sequence-core.ts';
 
 	let { data }: PageProps = $props();
 	// the next-bar's music link: the season's album (related items; older seasons: download.music)
@@ -276,6 +278,28 @@
 			})
 		);
 	});
+	// the sequence core (deck-sequence as wasm) arrives behind the first page and builds the chapter's sequence;
+	// TODO(#1093): the follow-up bar's next step and the lookahead ask it. An attachment after `use:audio`, so the chapter
+	// view's first screen is already the one waited for.
+	let sequence = $state<ReaderSequence | null>(null);
+	function coreBehind() {
+		const chapter = data.chapter;
+		if (!chapter) return;
+		let gone = false;
+		void chapterSequence(chapter, {
+			firstScreen: whenFirstScreen,
+			idle: (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200)),
+			load: () => loadSequenceCore()
+		}).then((built) => {
+			if (gone) built?.free();
+			else sequence = built;
+		});
+		return () => {
+			gone = true;
+			untrack(() => sequence)?.free();
+			sequence = null;
+		};
+	}
 	const step = $derived.by(() => {
 		const chapter = data.chapter;
 		if (!chapter || !group) return null;
@@ -350,7 +374,7 @@
 {:else}
 <MembershipBlocker isPreview={data.chapter.isPreview} saved={savedChapters.readable(page.params.toonId ?? '', data.chapter.number)}>
 	<!-- data-highlight: how "Show hints" marks the tap areas (the chapter's highlighter – components/toon/fireflies.ts) -->
-	<div class="chapter-view" data-highlight={data.chapter.highlight ?? 'fireflies'} use:audio={data.chapter.audio} {@attach trackReading(spot)}>
+	<div class="chapter-view" data-highlight={data.chapter.highlight ?? 'fireflies'} data-sequence={sequence?.next().why} use:audio={data.chapter.audio} {@attach trackReading(spot)} {@attach coreBehind}>
 		<!-- another chain, another group of it (`?label=` – also a jump back into the same chain) or another chapter starts
 		     the page from scratch (scripts, stage, the follow-up bar) -->
 		{#key `${data.chapter.number}:${chain?.start ?? currentLabel}:${chain?.at ?? ''}:${replays}`}
