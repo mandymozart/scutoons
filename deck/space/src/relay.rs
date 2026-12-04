@@ -617,6 +617,12 @@ impl Client {
     }
 
     /// #478: the name this client says (free text; the relay trims it) – in its next hello, and now when it is joined
+    /// the column an address filter is tested against from now (`Options::filter_group`): the deck's outlet moved to
+    /// another role, by the conductor's assign or its own choice, and the running link follows it
+    pub fn set_column(&mut self, column: Option<String>) {
+        self.o.filter_group = column;
+    }
+
     pub fn set_name(&mut self, name: &str) -> bool {
         let name = name.trim();
         self.o.nick = (!name.is_empty()).then(|| name.to_string());
@@ -2468,6 +2474,27 @@ mod tests {
         };
         assert_eq!(heard("left"), [("shot:close".to_string(), Some(8.0))]);
         assert!(heard("right").is_empty(), "the right column's camera is left alone");
+    }
+
+    /// a deck's space link joined beside the outlet of `right`; the conductor moves the outlet to `left`: the running link
+    /// takes left's cut from then on and no longer right's – no new link, no restart
+    #[test]
+    fn a_moved_column_takes_the_new_columns_cuts_on_the_running_link() {
+        let cut = |id: &str, group: &str| json!({ "kind": "address", "p": { "id": id, "address": "scene:nave", "action": "shot:close", "where": { "group": group } } });
+        let join = json!({ "relay": RELAY, "role": "musician", "group": "decks", "device": "native", "filter_group": "right" });
+        let mut c = Client::new(serde_json::from_value(join).unwrap()).unwrap();
+        c.start(0.0);
+        let at = |c: &mut Client, s: f64, what: &str, with: Value| step(c, s * 1000.0, &st(s, what, with)).unwrap();
+        at(&mut c, 0.0, "open", Value::Null);
+        at(&mut c, 0.1, "message", welcome("c3", json!({})));
+        let took = |c: &mut Client| c.take().into_iter().filter(|o| matches!(o, Out::Deck(In::Address { .. }))).count();
+        at(&mut c, 1.0, "message", cut("duo/1", "left"));
+        assert_eq!(took(&mut c), 0, "left's cut is not the right column's");
+        c.set_column(Some("left".into()));
+        at(&mut c, 2.0, "message", cut("duo/2", "left"));
+        assert_eq!(took(&mut c), 1, "moved: left's cut reaches it");
+        at(&mut c, 3.0, "message", cut("duo/3", "right"));
+        assert_eq!(took(&mut c), 0, "and the old column's no longer");
     }
 
     /// account and approval facts are the relay's to check (the server's proof): a deck doesn't drop an address for them

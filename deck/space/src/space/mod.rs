@@ -971,6 +971,18 @@ impl Space {
         self.cast_in.drain(..).collect()
     }
 
+    /// The deck's outlet moved to `column` (the conductor's assign, the deck's own choice): a show cell's camera cut is
+    /// tested against it from now, on the running link – no new link, no restart.
+    pub fn set_column(&mut self, column: Option<String>) {
+        if self.column == column {
+            return;
+        }
+        self.column.clone_from(&column);
+        if let Some(l) = &self.link {
+            l.column(column);
+        }
+    }
+
     /// The session's link (deck-native's link.rs: the relay at `ws://host:port/live/<code>`, joined as the space node's
     /// `join` says – a deck streams its being, the conductor gathers the decks'), or why there is none (the HUD).
     pub fn attach(&mut self, link: Result<Box<dyn Wire>, String>) {

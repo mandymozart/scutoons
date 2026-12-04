@@ -85,6 +85,10 @@ impl Side {
     /// comes first.
     pub fn frame(&mut self, live: Option<&Live>, own: Vec<protocol::Cell>, space: Option<&mut deck_space::space::Space>, scene: Option<&Path>, graph: &Graph, ctl: &mut Controls) -> Option<String> {
         let cast = space.and_then(|s| {
+            // the space link's column follows the outlet's role: a conductor's assign moves it without a restart
+            if let Some(role) = live.and_then(Live::role) {
+                s.set_column(role);
+            }
             s.ask_story(self.listens(scene));
             let came = s.take_cast();
             self.hear(scene, came)

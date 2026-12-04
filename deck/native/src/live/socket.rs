@@ -66,17 +66,22 @@ pub fn run(mut c: Client, side: &mut impl Side, stop: &AtomicBool, rejoin: Optio
         act(&mut c, &mut l, side);
         if let Some(sock) = l.ws.as_mut() {
             match sock.read() {
-                Ok(Ws::Text(t)) => c.text(now_ms(), &t),
+                Ok(Ws::Text(t)) => {
+                    // A local role change can arrive while the socket waits for the next word.
+                    let received = now_ms();
+                    side.feed(&mut c, received);
+                    c.text(received, &t);
+                }
                 Ok(Ws::Close(_)) => lost(&mut c, &mut l.ws, "the relay closed it"),
                 Ok(_) => {}
                 Err(tungstenite::Error::Io(e)) if config::timed_out(&e) => {}
                 Err(e) => lost(&mut c, &mut l.ws, &e.to_string()),
             }
-            hear(&mut c, &mut l, None);
+            hear(&mut c, &mut l, side, None);
         } else {
             let until = Duration::from_secs_f64(c.next_wake().map_or(f64::INFINITY, |at| ((at - now) / 1000.0).max(0.0)).min(NAP.as_secs_f64()));
             let wait = if c.on_quic() { QUIC_TURN.min(until) } else { until };
-            hear(&mut c, &mut l, Some(wait));
+            hear(&mut c, &mut l, side, Some(wait));
         }
         act(&mut c, &mut l, side);
     }
@@ -85,7 +90,7 @@ pub fn run(mut c: Client, side: &mut impl Side, stop: &AtomicBool, rejoin: Optio
 }
 
 /// what the helpers said; `wait`: for the first word at most this long
-fn hear(c: &mut Client, l: &mut Links, wait: Option<Duration>) {
+fn hear(c: &mut Client, l: &mut Links, side: &mut impl Side, wait: Option<Duration>) {
     let mut next = match wait {
         Some(w) => l.rx.recv_timeout(w),
         None => l.rx.try_recv().map_err(|_| RecvTimeoutError::Timeout),
@@ -105,7 +110,11 @@ fn hear(c: &mut Client, l: &mut Links, wait: Option<Duration>) {
             }
             Ev::Quic(n, e) if n == l.quic_dial => match e {
                 quic::Event::Opened => c.quic_opened(now),
-                quic::Event::Stream(b) => c.quic_stream(now, &b),
+                quic::Event::Stream(b) => {
+                    // A role change can arrive between chunks of the same stream batch.
+                    side.feed(c, now);
+                    c.quic_stream(now, &b);
+                }
                 quic::Event::Datagram(b) => c.quic_datagram(now, &b),
                 quic::Event::Closed(why) => {
                     l.quic = None;
@@ -179,5 +188,66 @@ fn act(c: &mut Client, l: &mut Links, side: &mut impl Side) {
                 other => side.hear(other, c),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deck_space::relay::{Options, DECKS};
+    use deck_space::space::wire::In;
+    use protocol::{Address, Envelope, Filter, Message, Role, Welcome};
+
+    #[test]
+    fn a_column_change_between_quic_chunks_applies_to_the_completed_word() {
+        struct Deck { chunks: u8 }
+
+        impl Side for Deck {
+            fn feed(&mut self, c: &mut Client, _: f64) {
+                self.chunks += 1;
+                if self.chunks == 2 {
+                    c.set_column(Some("left".into()));
+                }
+            }
+
+            fn hear(&mut self, _: Out, _: &Client) {}
+        }
+
+        let mut options = Options::new("wss://relay.test:7070/live/CAM?quic=udp.test:443", Role::Musician, Some(DECKS));
+        options.filter_group = Some("right".into());
+        let mut c = Client::new(options).unwrap();
+        c.start(0.0);
+        c.quic_opened(0.0);
+        assert!(c.on_quic());
+        let mut welcome = Envelope::new("relay", Message::Welcome(Welcome {
+            client: "c1".into(),
+            group: Some(DECKS.into()),
+            snapshot: Default::default(),
+            now: 0,
+            key: Some("key-c1".into()),
+        }));
+        welcome.seq = 1;
+        c.quic_stream(1.0, &protocol::lines::line(&serde_json::to_string(&welcome).unwrap()));
+        assert!(c.joined());
+        c.take();
+
+        let (tx, rx) = mpsc::channel();
+        let mut l = Links { ws: None, dialing: false, ws_dial: 0, quic: None, quic_dial: 1, tx, rx, poll: Duration::ZERO };
+        let mut word = Envelope::new("conductor", Message::Address(Address {
+            id: "show/1".into(),
+            address: "scene:stage".into(),
+            action: "shot:iso".into(),
+            r#where: Some(Filter { group: Some("left".into()), ..Default::default() }),
+            beat: None,
+        }));
+        word.seq = 2;
+        l.tx.send(Ev::Quic(1, quic::Event::Stream(serde_json::to_vec(&word).unwrap()))).unwrap();
+        l.tx.send(Ev::Quic(1, quic::Event::Stream(vec![b'\n']))).unwrap();
+
+        hear(&mut c, &mut l, &mut Deck { chunks: 0 }, None);
+
+        assert!(c.take().iter().any(|o| matches!(o,
+            Out::Deck(In::Address { address, action, beat: None }) if address == "scene:stage" && action == "shot:iso"
+        )));
     }
 }

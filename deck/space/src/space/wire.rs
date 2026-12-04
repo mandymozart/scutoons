@@ -25,6 +25,9 @@ pub trait Wire: Send {
     fn far(&self, _table: crate::far::FarTable) {}
     /// #517: the deck's playing scene listens to story events (`deck.story`) or no longer; a wire without the relay drops it
     fn story(&self, _on: bool) {}
+    /// the deck's outlet moved to another column: the link tests a show cell's address filter against it from now
+    /// (relay.rs `set_column`); a wire without the relay drops it
+    fn column(&self, _column: Option<String>) {}
     /// the next event, if any (never blocks)
     fn recv(&self) -> Option<In>;
     /// the link's state in a word (the HUD)
