@@ -1,4 +1,4 @@
-use super::{representation_style, scene_title, Pick, Read, Story};
+use super::{representation_style, scene_title, Controls, Key, Pick, Read, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, fit_sans};
@@ -90,45 +90,56 @@ fn description(rep: &Representation) -> String {
 /// The canvas host uses the same content and kit panels as the editor.
 pub struct BrowserView {
     panels: Floats,
-    hits: Hits,
+    controls: Controls,
 }
 
 impl Default for BrowserView {
     fn default() -> Self {
-        Self { panels: Floats::new(&[TREE, INSPECTOR]), hits: Vec::new() }
+        Self { panels: Floats::new(&[TREE, INSPECTOR]), controls: Controls::default() }
     }
 }
 
 impl BrowserView {
     pub fn draw(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) {
-        self.hits.clear();
         let metrics = Metrics::of(t, d);
         self.panels.measure_names(|name| d.sans_width(t.size.font, name));
-        self.panels.layout(area, &[], &story.panels(t), metrics);
-        story.draw_stage(d, t, area);
+        let stage = self.controls.draw_timeline(story, d, t, area, pointer);
+        self.panels.layout(stage, &[], &story.panels(t), metrics);
+        story.draw_stage(d, t, stage);
         for id in self.panels.paint_order() {
             let (Some(spec), Some(view)) = (self.panels.spec(id), self.panels.view(id)) else { continue };
             floats::begin(d, t, spec, &view, pointer);
             if let Some(area) = self.panels.content(id) {
                 if id == TREE.id {
-                    story.draw_tree(d, t, area, pointer, &mut self.hits);
-                    floats::clip_hits(&view, &mut self.hits, 0);
-                    floats::clip_hits_under(&self.panels.above(id), &mut self.hits, 0);
+                    story.draw_tree(d, t, area, pointer, &mut self.controls.tree);
+                    floats::clip_hits(&view, &mut self.controls.tree, 0);
+                    floats::clip_hits_under(&self.panels.above(id), &mut self.controls.tree, 0);
                 } else {
                     story.draw_inspector(d, t, area);
                 }
             }
             floats::end(d, &view);
         }
+        self.controls.draw_menu(d, t, area, pointer);
     }
 
     pub fn press(&mut self, story: &mut Story, (x, y): (f32, f32)) -> Option<Read> {
+        if let Some(request) = self.controls.menu_press(story, (x, y)) {
+            return request;
+        }
         if self.panels.press(x, y) {
             return None;
         }
         self.panels.raise_at(x, y);
-        let pick = hit(&self.hits, x, y)?;
-        story.pick(pick)
+        self.controls.press(story, (x, y), self.panels.covers(x, y)).flatten()
+    }
+
+    pub fn context(&mut self, story: &Story, x: f32, y: f32) -> bool {
+        self.controls.context(story, (x, y), self.panels.covers(x, y))
+    }
+
+    pub fn key(&mut self, story: &mut Story, key: Key, repeat: bool) -> bool {
+        self.controls.key(story, key, repeat).is_some()
     }
 
     pub fn move_to(&mut self, x: f32, y: f32) {
@@ -140,7 +151,7 @@ impl BrowserView {
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, steps: f32) -> bool {
-        self.panels.wheel(x, y, steps)
+        self.controls.wheel((x, y), steps, self.panels.covers(x, y)) || self.panels.wheel(x, y, steps)
     }
 }
 

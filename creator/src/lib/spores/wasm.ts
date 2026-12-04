@@ -39,6 +39,8 @@ export interface StoryWidget {
 	pointer_down(x: number, y: number): void;
 	pointer_move(x: number, y: number): void;
 	pointer_up(): void;
+	context(x: number, y: number): boolean;
+	key(key: string, repeat: boolean): boolean;
 	wheel(x: number, y: number, steps: number): boolean;
 	frame(): boolean;
 	free(): void;

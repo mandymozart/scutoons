@@ -12,8 +12,7 @@ fn descend(story: &mut Story) {
     story.pick(Pick::Scene("story-25".into()));
 }
 
-#[test]
-fn all_representation_kinds_share_one_list_with_one_canon_and_folded_shots() {
+pub(super) fn vector_story() -> Story {
     let vectors: Value = serde_json::from_str(include_str!("../../../../server/tests/fixtures/story/story.json")).unwrap();
     let fixture = json!({
         "toons": [{"id": "catpope", "title": {"en": "Cat Pope"}}],
@@ -22,6 +21,12 @@ fn all_representation_kinds_share_one_list_with_one_canon_and_folded_shots() {
     });
     let mut story = Story::default();
     story.load_fixture(&fixture.to_string()).unwrap();
+    story
+}
+
+#[test]
+fn all_representation_kinds_share_one_list_with_one_canon_and_folded_shots() {
+    let mut story = vector_story();
     descend(&mut story);
     let rows = story.rows();
     let reps: Vec<_> = rows.iter().filter_map(|(row, pick)| match pick {

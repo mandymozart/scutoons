@@ -1,0 +1,411 @@
+use super::{draw::hit, scene_row_label, ChapterKey, Hits, Pick, Read, Story};
+use deck_kit::base::draw::{DrawList, Rect};
+use deck_kit::base::tokens::Tokens;
+use deck_kit::editor::controls;
+use deck_kit::editor::timeline::ordered;
+use deck_story::story::{Representation, StoryChapter, StoryScene};
+use serde_json::Value;
+
+#[cfg(test)]
+mod tests;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ShotKey {
+    pub scene: String,
+    pub shot: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SliceKey {
+    shot: ShotKey,
+    representation: String,
+    index: usize,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub enum Level {
+    #[default]
+    Scenes,
+    Shots(String),
+    Slices(ShotKey),
+    Keys(SliceKey),
+}
+
+impl Level {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Scenes => "Story scenes",
+            Self::Shots(_) => "Shots",
+            Self::Slices(_) => "Slices",
+            Self::Keys(_) => "Keys",
+        }
+    }
+
+    fn parent(&self) -> Option<(Self, Pick)> {
+        Some(match self {
+            Self::Scenes => return None,
+            Self::Shots(scene) => (Self::Scenes, Pick::Scene(scene.clone())),
+            Self::Slices(key) => (Self::Shots(key.scene.clone()), Pick::Shot(key.clone())),
+            Self::Keys(key) => (Self::Slices(key.shot.clone()), Pick::Slice(key.clone())),
+        })
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    Enter,
+    Escape,
+}
+
+#[derive(Clone)]
+enum Action {
+    Inside(Pick),
+    Outside,
+}
+
+impl Action {
+    fn label(&self) -> &'static str {
+        match self {
+            Self::Inside(_) => "Go inside (Enter)",
+            Self::Outside => "Go outside (Exit)",
+        }
+    }
+
+    fn apply(self, story: &mut Story) -> Option<Read> {
+        match self {
+            Self::Inside(pick) => story.go_inside(pick),
+            Self::Outside => {
+                if let Some((parent, pick)) = story.level.parent() {
+                    story.level = parent;
+                    story.focused = Some(pick);
+                }
+                None
+            }
+        }
+    }
+}
+
+impl Story {
+    pub fn level(&self) -> &Level {
+        &self.level
+    }
+
+    fn current_chapter(&self) -> Option<&StoryChapter> {
+        self.chapters.get(self.chapter.as_ref()?)
+    }
+
+    pub(super) fn scene_by_id(&self, id: &str) -> Option<&StoryScene> {
+        self.current_chapter()?
+            .scenes
+            .iter()
+            .find(|scene| scene.id == id)
+    }
+
+    fn can_enter(&self, pick: &Pick) -> bool {
+        match pick {
+            Pick::Toon(_) | Pick::Season(_) | Pick::Chapter(_) => true,
+            Pick::Scene(id) => self.scene_by_id(id).is_some(),
+            Pick::Shot(key) => self
+                .scene_by_id(&key.scene)
+                .is_some_and(|scene| scene.shots.iter().any(|shot| shot.id == key.shot)),
+            Pick::Slice(key) => self.scene_by_id(&key.shot.scene).is_some_and(|scene| {
+                slices(scene, &key.shot.shot)
+                    .any(|(rep, index)| rep == key.representation && index == key.index)
+            }),
+            Pick::Representation(_) | Pick::Shots => false,
+        }
+    }
+
+    fn go_inside(&mut self, pick: Pick) -> Option<Read> {
+        if !self.can_enter(&pick) {
+            return None;
+        }
+        self.focused = None;
+        match pick {
+            Pick::Toon(toon) => {
+                if self.toon.as_ref() != Some(&toon) {
+                    self.toon = Some(toon.clone());
+                    self.season = None;
+                    self.reveal_season();
+                }
+                return Some(Read::Toon(toon));
+            }
+            Pick::Season(season) => self.season = Some(season),
+            Pick::Chapter(key) => {
+                self.open_chapter(key.clone());
+                self.level = Level::Scenes;
+                return Some(Read::Chapter(key));
+            }
+            Pick::Scene(scene) => {
+                self.reveal_scene(&scene);
+                self.level = Level::Shots(scene);
+            }
+            Pick::Shot(key) => {
+                self.reveal_scene(&key.scene);
+                self.shots = true;
+                self.level = Level::Slices(key);
+            }
+            Pick::Slice(key) => self.level = Level::Keys(key),
+            _ => {}
+        }
+        None
+    }
+
+    fn reveal_scene(&mut self, scene: &str) {
+        if let Some(key) = &self.chapter {
+            self.toon = Some(key.toon.clone());
+            self.reveal_season();
+        }
+        self.chapter_open = true;
+        if self.scene.as_deref() != Some(scene) {
+            self.select_scene(Some(scene.into()));
+        }
+    }
+
+    fn timeline_items(&self) -> Vec<(String, Pick)> {
+        match &self.level {
+            Level::Scenes => self
+                .current_chapter()
+                .into_iter()
+                .flat_map(|chapter| &chapter.scenes)
+                .map(|scene| (scene_row_label(scene), Pick::Scene(scene.id.clone())))
+                .collect(),
+            Level::Shots(id) => self
+                .scene_by_id(id)
+                .into_iter()
+                .flat_map(|scene| &scene.shots)
+                .map(|shot| {
+                    (
+                        shot.id.clone(),
+                        Pick::Shot(ShotKey {
+                            scene: id.clone(),
+                            shot: shot.id.clone(),
+                        }),
+                    )
+                })
+                .collect(),
+            Level::Slices(key) => self
+                .scene_by_id(&key.scene)
+                .into_iter()
+                .flat_map(|scene| slices(scene, &key.shot))
+                .map(|(rep, index)| {
+                    (
+                        format!("Slice {} ({rep})", index + 1),
+                        Pick::Slice(SliceKey {
+                            shot: key.clone(),
+                            representation: rep.into(),
+                            index,
+                        }),
+                    )
+                })
+                .collect(),
+            Level::Keys(_) => Vec::new(), // The chapter read carries no slice key curves.
+        }
+    }
+}
+
+fn slices<'a>(scene: &'a StoryScene, shot: &'a str) -> impl Iterator<Item = (&'a str, usize)> {
+    scene
+        .representations
+        .iter()
+        .filter_map(|rep| match rep {
+            Representation::Webtoon { group, .. } => {
+                Some((rep.id(), group.get("slices")?.as_array()?))
+            }
+            _ => None,
+        })
+        .flat_map(move |(rep, slices)| {
+            slices.iter().enumerate().filter_map(move |(index, slice)| {
+                (slice.get("shot").and_then(Value::as_str) == Some(shot)).then_some((rep, index))
+            })
+        })
+}
+
+struct Menu {
+    action: Action,
+    anchor: (f32, f32),
+    row: Option<Rect>,
+}
+
+/// Hit targets from the shared Story surfaces and the current context menu.
+#[derive(Default)]
+pub struct Controls {
+    pub tree: Hits,
+    items: Hits,
+    timeline: Option<Rect>,
+    menu: Option<Menu>,
+    chapter: Option<ChapterKey>,
+    first: usize,
+    last_start: usize,
+}
+
+impl Controls {
+    pub fn draw_timeline(
+        &mut self,
+        story: &Story,
+        d: &mut DrawList,
+        t: &Tokens,
+        area: Rect,
+        pointer: (f32, f32),
+    ) -> Rect {
+        self.tree.clear();
+        self.items.clear();
+        self.timeline = None;
+        if self.chapter != story.chapter {
+            self.chapter.clone_from(&story.chapter);
+            self.first = 0;
+        }
+        if story.chapter.is_none() {
+            return area;
+        }
+        let line = ordered::area(t, area);
+        let items = story.timeline_items();
+        let count = ordered::visible(t, line);
+        self.last_start = items.len().saturating_sub(count);
+        self.first = self.first.min(self.last_start);
+        let labels = items
+            .iter()
+            .skip(self.first)
+            .take(count)
+            .map(|(label, pick)| (label.as_str(), story.focused.as_ref() == Some(pick)));
+        let rects = ordered::draw(d, t, line, story.level.label(), labels, pointer);
+        self.items.extend(
+            rects
+                .into_iter()
+                .map(|(i, r)| (r, items[self.first + i].1.clone())),
+        );
+        self.timeline = Some(line);
+        Rect {
+            h: (line.y - area.y).max(0.0),
+            ..area
+        }
+    }
+
+    pub fn draw_menu(&mut self, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) {
+        let Some(menu) = &mut self.menu else { return };
+        let label = menu.action.label();
+        let w = (d.sans_width(t.size.font, label) + t.size.rem(2.0)).min(area.w);
+        let h = controls::choice_menu_height(t, 1);
+        if w <= 0.0 || area.h < h {
+            menu.row = None;
+            return;
+        }
+        let (x, y) = menu.anchor;
+        let at = (
+            x.clamp(area.x, area.x + area.w - w),
+            y.clamp(area.y, area.y + area.h - h),
+        );
+        menu.row = controls::menu(d, t, at, w, &[label], &[], pointer).pop();
+    }
+
+    pub fn context(&mut self, story: &Story, (x, y): (f32, f32), panel: bool) -> bool {
+        let dismissed = self.menu.take().is_some();
+        let item =
+            hit(&self.tree, x, y).or_else(|| (!panel).then(|| hit(&self.items, x, y)).flatten());
+        let action = match item {
+            Some(pick) if story.can_enter(&pick) => Action::Inside(pick),
+            None if !panel
+                && self.timeline.is_some_and(|r| r.has(x, y))
+                && story.level != Level::Scenes =>
+            {
+                Action::Outside
+            }
+            _ => return dismissed,
+        };
+        self.menu = Some(Menu {
+            action,
+            anchor: (x, y),
+            row: None,
+        });
+        true
+    }
+
+    pub fn menu_press(&mut self, story: &mut Story, (x, y): (f32, f32)) -> Option<Option<Read>> {
+        let menu = self.menu.take()?;
+        Some(if menu.row.is_some_and(|r| r.has(x, y)) {
+            self.run(story, menu.action)
+        } else {
+            None
+        })
+    }
+
+    pub fn press(
+        &self,
+        story: &mut Story,
+        (x, y): (f32, f32),
+        panel: bool,
+    ) -> Option<Option<Read>> {
+        if let Some(pick) = hit(&self.tree, x, y) {
+            return Some(story.pick(pick));
+        }
+        if !panel && self.timeline.is_some_and(|r| r.has(x, y)) {
+            story.focused = hit(&self.items, x, y);
+            return Some(None);
+        }
+        None
+    }
+
+    pub fn key(&mut self, story: &mut Story, key: Key, repeat: bool) -> Option<Option<Read>> {
+        if repeat {
+            return Some(None);
+        }
+        let action = if let Some(menu) = self.menu.take() {
+            if key == Key::Escape {
+                return Some(None);
+            }
+            menu.action
+        } else {
+            match key {
+                Key::Enter => {
+                    Action::Inside(story.focused.clone().filter(|pick| story.can_enter(pick))?)
+                }
+                Key::Escape if story.level != Level::Scenes => Action::Outside,
+                Key::Escape => return None,
+            }
+        };
+        Some(self.run(story, action))
+    }
+
+    pub fn wheel(&mut self, (x, y): (f32, f32), steps: f32, panel: bool) -> bool {
+        if self.menu.is_some() {
+            return true;
+        }
+        if panel || !self.timeline.is_some_and(|r| r.has(x, y)) {
+            return false;
+        }
+        if steps > 0.0 {
+            self.first = self.first.saturating_sub(1);
+        } else if steps < 0.0 {
+            self.first = (self.first + 1).min(self.last_start);
+        }
+        true
+    }
+
+    pub fn timeline_area(&self) -> Option<Rect> {
+        self.timeline
+    }
+
+    pub fn timeline_hits(&self) -> &Hits {
+        &self.items
+    }
+
+    pub fn context_hit(&self) -> Option<(&'static str, Rect)> {
+        let menu = self.menu.as_ref()?;
+        Some((menu.action.label(), menu.row?))
+    }
+
+    fn run(&mut self, story: &mut Story, action: Action) -> Option<Read> {
+        let before = story.level.clone();
+        let request = action.apply(story);
+        if before != story.level {
+            self.items.clear();
+            self.tree.clear();
+            self.first = story
+                .timeline_items()
+                .iter()
+                .position(|(_, pick)| story.focused.as_ref() == Some(pick))
+                .unwrap_or(0);
+        }
+        request
+    }
+}

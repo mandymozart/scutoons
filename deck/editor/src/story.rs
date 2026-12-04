@@ -1,10 +1,13 @@
 use crate::{panels, show, App};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
-use deck_ui::story_editor::{self as view, ChapterKey, Hits, Pick, Read, Story};
+use deck_ui::story_editor::{self as view, ChapterKey, Controls, Key, Pick, Read, Story};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
+
+mod replay;
+pub(crate) use replay::navigation_shot;
 
 const PANELS: [deck_kit::editor::floats::Spec; 4] = [
     view::STORY_PANEL, view::INSPECTOR_PANEL, panels::HOME[0], panels::HOME[1],
@@ -15,7 +18,7 @@ type Reading = (Read, Receiver<Result<Value, String>>);
 pub struct Native {
     story: Story,
     pub panels: panels::Panels,
-    hits: Hits,
+    controls: Controls,
     reads: Vec<Reading>,
     fixture: bool,
 }
@@ -28,7 +31,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), hits: Vec::new(), reads: Vec::new(), fixture: fixture.is_some() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), fixture: fixture.is_some() }
     }
 
     fn read(&mut self, what: Read, api: &show::api::Api) {
@@ -59,27 +62,41 @@ impl Native {
 
     pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, (w, h): (f32, f32), top: f32, pointer: (f32, f32)) {
         self.poll();
-        self.hits.clear();
+        let area = story_area(t, (w, h), top);
+        let stage = self.controls.draw_timeline(&self.story, d, t, area, pointer);
         let shown = self.story.panels(t).map(|p| (p.id, p.content.0, Some(p.content.1)));
-        self.panels.layout(d, t, ((w, h), top), &[], &shown);
-        self.story.draw_stage(d, t, Rect { x: 0.0, y: top, w, h: h - top });
+        self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
+        self.story.draw_stage(d, t, stage);
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
-            if let Some(open) = self.panels.open(d, t, id, pointer, self.hits.len()) {
+            if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {
                 if id == view::STORY_PANEL.id {
-                    self.story.draw_tree(d, t, open.area, pointer, &mut self.hits);
+                    self.story.draw_tree(d, t, open.area, pointer, &mut self.controls.tree);
                 } else {
                     self.story.draw_inspector(d, t, open.area);
                 }
-                self.panels.close(d, open, &mut self.hits);
+                self.panels.close(d, open, &mut self.controls.tree);
             }
         }
     }
+
+    pub fn draw_menu(&mut self, d: &mut DrawList, t: &Tokens, size: (f32, f32), top: f32, pointer: (f32, f32)) {
+        self.controls.draw_menu(d, t, story_area(t, size, top), pointer);
+    }
+
+    pub fn wheel(&mut self, at: (f32, f32), steps: f32) -> bool {
+        self.controls.wheel(at, steps, self.panels.floats.covers(at.0, at.1))
+    }
+}
+
+fn story_area(t: &Tokens, (w, h): (f32, f32), top: f32) -> Rect {
+    Rect { x: 0.0, y: top, w, h: (h - top - deck_kit::editor::status::reserve(t)).max(0.0) }
 }
 
 impl App {
     pub(crate) fn enter_story(&mut self, chapter: Option<ChapterKey>) {
         self.workspace = show::Workspace::Story;
+        self.story_editor.controls = Controls::default();
         self.stage.rest();
         self.scene = None;
         let api = show::api::Api::new(self.args.api.clone());
@@ -95,8 +112,43 @@ impl App {
 
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
         if self.panels().floats.covered(view::STORY_PANEL.id, x, y) { return false; }
-        let Some(pick) = view::hit(&self.story_editor.hits, x, y) else { return false };
-        if let Some(request) = self.story_editor.story.pick(pick) {
+        let story = &mut self.story_editor;
+        let request = story.controls.press(&mut story.story, (x, y), story.panels.floats.covers(x, y));
+        self.story_request(request)
+    }
+
+    pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {
+        let story = &mut self.story_editor;
+        story.controls.context(&story.story, (x, y), story.panels.floats.covers(x, y))
+    }
+
+    pub(crate) fn story_menu_press(&mut self, x: f32, y: f32) -> bool {
+        let story = &mut self.story_editor;
+        let request = story.controls.menu_press(&mut story.story, (x, y));
+        self.story_request(request)
+    }
+
+    pub(crate) fn story_key(&mut self, logical_key: &winit::keyboard::Key, repeat: bool) -> bool {
+        use winit::keyboard::{Key as WinitKey, NamedKey};
+        if self.panel.field.focused || self.main_menu.is_some()
+            || self.tab_list || self.switcher || self.panels().full.is_some()
+            || self.mods.control_key() || self.mods.super_key() || self.mods.alt_key() || self.mods.shift_key()
+        {
+            return false;
+        }
+        let key = match logical_key {
+            WinitKey::Named(NamedKey::Enter) => Key::Enter,
+            WinitKey::Named(NamedKey::Escape) => Key::Escape,
+            _ => return false,
+        };
+        let story = &mut self.story_editor;
+        let request = story.controls.key(&mut story.story, key, repeat);
+        self.story_request(request)
+    }
+
+    fn story_request(&mut self, request: Option<Option<Read>>) -> bool {
+        let Some(request) = request else { return false };
+        if let Some(request) = request {
             let api = show::api::Api::new(self.args.api.clone());
             self.story_editor.read(request.clone(), &api);
             if let Read::Chapter(key) = request {
@@ -112,7 +164,12 @@ impl App {
         if !self.story_editor.fixture || from != "story" { return false; }
         let representation = representation.clone();
         if self.exit == 0 {
-            if let Err(why) = self.replay_story_gesture(frames, &representation) {
+            let result = if representation == "navigation" {
+                self.replay_story_navigation(frames)
+            } else {
+                self.replay_story_gesture(frames, &representation)
+            };
+            if let Err(why) = result {
                 eprintln!("Story fixture failed on frame {}. {why}", self.frames);
                 self.exit = 1;
             }
@@ -156,8 +213,8 @@ impl App {
             if self.workspace != show::Workspace::Story {
                 return Err(format!("expected Story to expose {target:?}, found {:?}", self.workspace));
             }
-            let Some((rect, _)) = self.story_editor.hits.iter().find(|(_, pick)| pick == target) else {
-                let visible: Vec<_> = self.story_editor.hits.iter().map(|(_, pick)| pick).collect();
+            let Some((rect, _)) = self.story_editor.controls.tree.iter().find(|(_, pick)| pick == target) else {
+                let visible: Vec<_> = self.story_editor.controls.tree.iter().map(|(_, pick)| pick).collect();
                 return Err(format!("No clickable row for {target:?}. Visible rows {visible:?}. Status {:?}", self.story_editor.story.status));
             };
             let (x, y) = (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);

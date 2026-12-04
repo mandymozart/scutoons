@@ -56,8 +56,22 @@
 		};
 		canvas.addEventListener('pointerdown', (e) => {
 			if (e.button !== 0 || !e.isPrimary || !widget) return;
+			canvas.focus({ preventScroll: true });
 			canvas.setPointerCapture(e.pointerId);
 			widget.pointer_down(...at(e));
+			paint();
+		}, { signal });
+		canvas.addEventListener('contextmenu', (e) => {
+			if (!widget?.context(...at(e))) return;
+			e.preventDefault();
+			canvas.focus({ preventScroll: true });
+			paint();
+		}, { signal });
+		canvas.addEventListener('keydown', (e) => {
+			if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+			if (!widget?.key(e.key, e.repeat)) return;
+			e.preventDefault();
+			e.stopPropagation();
 			paint();
 		}, { signal });
 		canvas.addEventListener('pointermove', (e) => {
@@ -76,7 +90,8 @@
 		};
 		canvas.addEventListener('lostpointercapture', release, { signal });
 		canvas.addEventListener('wheel', (e) => {
-			const steps = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? -e.deltaY / 40 : -e.deltaY;
+			const delta = e.deltaY || e.deltaX;
+			const steps = e.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? -delta / 40 : -delta;
 			if (!widget?.wheel(...at(e), steps)) return;
 			e.preventDefault();
 			paint();
@@ -118,7 +133,7 @@
 		<Pill><Button variant="quiet" disabled={!widget} onclick={() => chooser.click()}>Open Story fixture</Button></Pill>
 		{#if problem}<span role="alert">{problem}</span>{/if}
 	</div>
-	<canvas bind:this={canvas} aria-label="Story workspace" />
+	<canvas bind:this={canvas} aria-label="Story workspace" tabindex="0"></canvas>
 </div>
 
 <style>

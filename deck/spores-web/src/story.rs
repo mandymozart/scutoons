@@ -1,6 +1,6 @@
 use crate::surface::{err, CanvasSurface};
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
-use deck_ui::story_editor::{BrowserView, Story};
+use deck_ui::story_editor::{BrowserView, Key, Story};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -54,6 +54,28 @@ impl StoryWorkspace {
     pub fn pointer_up(&mut self) {
         self.view.release();
         self.surface.repaint();
+    }
+
+    pub fn context(&mut self, x: f32, y: f32) -> bool {
+        let used = self.view.context(&self.story, x, y);
+        if used {
+            self.pointer = (x, y);
+            self.surface.repaint();
+        }
+        used
+    }
+
+    pub fn key(&mut self, key: &str, repeat: bool) -> bool {
+        let key = match key {
+            "Enter" => Key::Enter,
+            "Escape" => Key::Escape,
+            _ => return false,
+        };
+        let used = self.view.key(&mut self.story, key, repeat);
+        if used {
+            self.surface.repaint();
+        }
+        used
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, steps: f32) -> bool {

@@ -515,6 +515,7 @@ fn args() -> Result<Args> {
             "--help" | "-h" => {
                 println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--story-fixture FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
                 println!("For a Story fixture replay use --empty story --story-fixture FILE --frames 12 --gesture story,scene-25");
+                println!("For Story navigation use --empty story --story-fixture FILE --frames 18 --gesture story,navigation --screenshot FILE");
                 std::process::exit(0);
             }
             v if v.get(..14).is_some_and(|s| s.eq_ignore_ascii_case("scutoons-deck:")) => a.link = Some(v.to_string()),
@@ -1810,6 +1811,9 @@ impl App {
                 return self.view_to(&id, deck_ui::stage::ViewState::Panel);
             }
         }
+        if self.workspace == show::Workspace::Story && self.history.asking.is_none() && self.story_menu_press(x, y) {
+            return;
+        }
         if self.press_history(x, y) || self.press_status(x, y) {
             return;
         }
@@ -2174,6 +2178,13 @@ impl App {
         // #551: Show's right click on a cell of the rows band is the same typeahead, on the selected cells of a row
         // (show/ask.rs); elsewhere the stage pans as in Build
         if self.workspace == show::Workspace::Show && button == MouseButton::Right && self.show.context(x, y) {
+            return;
+        }
+        if self.workspace == show::Workspace::Story && button == MouseButton::Right
+            && self.main_menu.is_none() && !self.tools.menu_open() && !self.switcher && !self.tab_list
+            && self.history.asking.is_none() && self.scene_prompt.is_none() && self.edit.is_none()
+            && !self.colour.taking() && self.panels().full.is_none() && self.story_context(x, y)
+        {
             return;
         }
         if let (MouseButton::Right, Some(Drag::Cable(a) | Drag::Grab(a))) = (button, self.panel.drag) {
@@ -4230,6 +4241,9 @@ impl App {
             if self.workspace == show::Workspace::Show {
                 self.show.draw_context(ui, t, (wf, hf));
             }
+            if self.workspace == show::Workspace::Story && !overlay {
+                self.story_editor.draw_menu(ui, t, (wf, hf), bar_bottom, self.cursor);
+            }
             if let Some(p) = self.scene_prompt.as_mut() {
                 p.draw(ui, t, (wf, hf));
             }
@@ -4273,7 +4287,11 @@ impl App {
         }
         ui.flush(&gpu.device, &gpu.queue, &mut enc, &view, (wf, hf), t.color.stage);
         self.ui_ms.push(t0.elapsed().as_secs_f32() * 1000.0);
-        let shot = self.args.screenshot.clone().filter(|_| self.args.frames.is_some_and(|n| self.frames + 1 >= n) && gpu.can_capture);
+        let shot = gpu.can_capture.then(|| {
+            story::navigation_shot(&self.args, self.frames).or_else(|| {
+                self.args.screenshot.clone().filter(|_| self.args.frames.is_some_and(|n| self.frames + 1 >= n))
+            })
+        }).flatten();
         let readback = shot.as_ref().map(|_| copy_out(&gpu.device, &mut enc, &frame.texture, (w, h)));
         let still_copy = taking.then(|| copy_out(&gpu.device, &mut enc, &frame.texture, (w, h)));
         let card_copy = (!overlay && self.row.wants_still(self.frames)).then(|| copy_out(&gpu.device, &mut enc, &frame.texture, (w, h)));
@@ -4487,6 +4505,12 @@ impl ApplicationHandler for App {
                 }
                 let hit = self.hit(self.cursor.0, self.cursor.1);
                 let (cx, cy) = self.cursor;
+                let story_steps = if across == 0.0 { steps } else { across };
+                if self.workspace == show::Workspace::Story && !self.switcher && self.panels().full.is_none()
+                    && self.story_editor.wheel((cx, cy), story_steps)
+                {
+                    return;
+                }
                 if !matches!(hit, Hit::Knob(_) | Hit::Param(..)) && self.panels_mut().floats.wheel(cx, cy, steps) {
                     return;
                 }
@@ -4576,6 +4600,9 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::F9) => {
                 self.to_deck = true;
             }
+            WindowEvent::KeyboardInput { event, .. }
+                if self.workspace == show::Workspace::Story && event.state == ElementState::Pressed
+                    && self.story_key(&event.logical_key, event.repeat) => {}
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && !self.panel.field.focused {
                     if self.wire && !self.stage.path.is_empty() {

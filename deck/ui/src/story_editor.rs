@@ -5,10 +5,12 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 mod draw;
+mod navigation;
 #[cfg(test)]
 mod tests;
 
 pub use draw::{hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
+pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ChapterKey {
@@ -75,6 +77,8 @@ pub enum Pick {
     Scene(String),
     Representation(String),
     Shots,
+    Shot(ShotKey),
+    Slice(SliceKey),
 }
 
 #[derive(Default)]
@@ -89,6 +93,8 @@ pub struct Story {
     scene: Option<String>,
     representation: Option<String>,
     shots: bool,
+    level: Level,
+    focused: Option<Pick>,
     pub status: Option<String>,
 }
 
@@ -137,6 +143,8 @@ impl Story {
     pub fn open_chapter(&mut self, key: ChapterKey) {
         if self.chapter.as_ref() != Some(&key) {
             self.select_scene(None);
+            self.level = Level::default();
+            self.focused = None;
         }
         self.toon = Some(key.toon.clone());
         self.chapter = Some(key);
@@ -148,6 +156,8 @@ impl Story {
         self.chapter = None;
         self.chapter_open = false;
         self.select_scene(None);
+        self.level = Level::default();
+        self.focused = None;
     }
 
     fn reveal_season(&mut self) {
@@ -165,6 +175,7 @@ impl Story {
     }
 
     pub fn pick(&mut self, pick: Pick) -> Option<Read> {
+        self.focused = Some(pick.clone());
         match pick {
             Pick::Toon(toon) => {
                 if self.toon.as_ref() == Some(&toon) && self.has(&Read::Toon(toon.clone())) {
@@ -187,13 +198,13 @@ impl Story {
             Pick::Scene(scene) => self.select_scene((self.scene.as_ref() != Some(&scene)).then_some(scene)),
             Pick::Representation(rep) => self.representation = Some(rep),
             Pick::Shots => self.shots = !self.shots,
+            Pick::Shot(_) | Pick::Slice(_) => {}
         }
         None
     }
 
     fn current_scene(&self) -> Option<&StoryScene> {
-        let chapter = self.chapters.get(self.chapter.as_ref()?)?;
-        chapter.scenes.iter().find(|s| Some(&s.id) == self.scene.as_ref())
+        self.scene_by_id(self.scene.as_deref()?)
     }
 
     pub fn selection(&self) -> Option<(&StoryScene, &Representation)> {
@@ -236,7 +247,10 @@ impl Story {
                             row(4, "Shots".into(), "list", Some(self.shots), false, scene.shots.len().to_string(), Some(Pick::Shots));
                             if self.shots {
                                 for shot in &scene.shots {
-                                    row(5, shot.id.clone(), "camera", None, false, String::new(), None);
+                                    let key = ShotKey { scene: scene.id.clone(), shot: shot.id.clone() };
+                                    let inside = matches!(&self.level, Level::Slices(active) if active == &key);
+                                    let pick = Pick::Shot(key);
+                                    row(5, shot.id.clone(), "camera", None, inside || self.focused.as_ref() == Some(&pick), String::new(), Some(pick));
                                 }
                             }
                         }
