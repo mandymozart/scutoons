@@ -10,6 +10,7 @@ use deck_space::rig::address::Place;
 use deck_space::rig::edit::node_kinds;
 use deck_catalog::Descriptor;
 use deck_space::rig::{Bundle, Instrument};
+use deck_space::scene_edit::Part;
 
 /// a row of the Add typeahead
 #[derive(Debug, Clone, PartialEq)]
@@ -28,8 +29,7 @@ pub fn choices(track: Option<&str>, at_rig: bool, instruments: &[Instrument], mo
     if let Some(t) = track {
         rows.push(("world · far".into(), format!("node in {t} · its holder from the address book"), Choice::Far { track: t.to_string() }));
         rows.extend(node_kinds().into_iter().map(|k| (k.to_string(), format!("node in {t}"), Choice::Node { track: t.to_string(), kind: k })));
-    }
-    if at_rig {
+    } else if at_rig {
         rows.extend(instruments.iter().map(|i| (i.id.clone(), format!("track · {}", format!("{:?}", i.kind).to_lowercase()), Choice::Track(Box::new(i.clone())))));
         rows.extend(modules.iter().map(|m| (format!("module:{}", m.1.name), format!("track · {}", if m.0.out.is_some() { "sound" } else { "events" }), Choice::Module(Box::new(m.clone())))));
     }
@@ -83,17 +83,42 @@ pub fn remove_track(bundle: &Bundle, track: &str) -> Result<(Bundle, String), St
 
 /// Build's Add and Remove on the editor (main.rs): the typeahead, the pick, the selection taken away, a check run's
 impl crate::App {
-    /// the Add typeahead: inside a track (or with one selected) its nodes, at the rig a new track
+    /// whether the tree's plus can add at the level picked now: the scene itself, the rig, a track or a node in one
+    pub(crate) fn tree_add_available(&self) -> bool {
+        if self.play.playing() {
+            return false;
+        }
+        if let Some(view) = self.scene.as_ref().filter(|v| v.inside.is_none()) {
+            return view.sel == Part::Scene;
+        }
+        match &self.sel {
+            Sel::Rig | Sel::Track(_) => true,
+            Sel::Node(n) => self.stage.node_ids.get(*n).and_then(|id| of_node(&self.stage.ports, id)).is_some(),
+        }
+    }
+
+    /// the Add typeahead at the picked tree level: a picked track or node its nodes, the rig a new track
     pub(crate) fn open_add(&mut self, x: f32, y: f32) {
         let track = match &self.sel {
-            _ if !self.stage.path.is_empty() => self.stage.path.last().cloned(),
             Sel::Track(t) => Some(t.clone()),
-            Sel::Node(n) => self.stage.node_ids.get(*n).and_then(|id| of_node(&self.stage.ports, id)).map(|(t, _)| t),
+            Sel::Node(n) => match self.stage.node_ids.get(*n).and_then(|id| of_node(&self.stage.ports, id)) {
+                Some((t, _)) => Some(t),
+                None => return self.refuse("this node is the rig's own, not a track's: nothing to add into".into(), x, y),
+            },
             Sel::Rig => None,
         };
         let all = instruments(&self.stage.bundle, self.rigs.instruments());
-        let (items, add) = choices(track.as_deref(), self.stage.path.is_empty(), &all, &self.rigs.modules().0);
+        let (items, add) = choices(track.as_deref(), track.is_none(), &all, &self.rigs.modules().0);
         self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None });
+    }
+
+    /// the tree footer's plus pressed: the scene's Add at the scene, the rig's at its picked level
+    pub(crate) fn open_picked_add(&mut self, x: f32, y: f32) {
+        if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) {
+            self.scene_add(x, y);
+        } else {
+            self.open_add(x, y);
+        }
     }
 
     /// a row of Add chosen: a far node asks for its holder next, the rest lands at once
@@ -150,7 +175,7 @@ impl crate::App {
         }
     }
 
-    /// a check run's Add: open it at the Add pill, type, pick; a far node's holder then from `--far`
+    /// a check run's Add: open it at the tree footer's plus, type, pick; a far node's holder then from `--far`
     pub(crate) fn script_add(&mut self) {
         const START: u64 = 60;
         let Some((query, pick)) = self.args.add.clone() else { return };
@@ -171,7 +196,7 @@ impl crate::App {
                 if let Some(t) = self.args.select.clone().filter(|t| self.stage.bundle.rig.tracks.iter().any(|x| x.id == *t)) {
                     self.sel = Sel::Track(t);
                 }
-                self.open_add(at.0, at.1);
+                self.open_picked_add(at.0, at.1);
             }
             f if f == START + 10 => type_in(self, &query),
             f if f == START + 20 && pick => choose(self),
@@ -212,6 +237,8 @@ mod tests {
         let (_, at_rig) = choices(None, true, &all, &[]);
         let ids: Vec<&str> = at_rig.iter().filter_map(|c| if let Choice::Track(i) = c { Some(i.id.as_str()) } else { None }).collect();
         assert_eq!(ids, ["bells_air", "from_bells", "from_keys", "keys_tone"]);
+        let (_, picked_track) = choices(Some("tone"), true, &all, &[]);
+        assert!(picked_track.iter().all(|c| matches!(c, Choice::Node { .. } | Choice::Far { .. })), "a picked track adds nodes, not another level");
     }
 
     #[test]

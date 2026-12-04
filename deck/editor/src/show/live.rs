@@ -169,9 +169,9 @@ fn session(d: &mut DrawList, t: &Tokens, host: &mut Host, m: &Matrix, pointer: (
     for s in view::seats(c.show()) {
         rows.push(controls::TreeRow { depth: 1, label: s.id, detail: s.detail.replace("sub · ", ""), icon: "folder", open: None, selected: false });
     }
-    let n = rows.len();
-    controls::tree(d, t, a.x, y, a.w, &rows, pointer);
-    y += n as f32 * t.size.tree_row + pad;
+    let flow = Rect { x: a.x, y, w: a.w, h: rows.len() as f32 * t.size.tree_row + t.size.edge + t.size.row };
+    let laid = controls::tree_with_footer(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &rows, flow, pointer, false);
+    y += laid.height + pad;
     rail(d, &mut y, "FROM FAR");
     let readers = host.session_panel().readers_line();
     d.text(a.x, y, small, &fit(d, &readers, small, a.w), t.color.text);
