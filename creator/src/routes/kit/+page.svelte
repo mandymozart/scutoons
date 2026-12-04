@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { installTooltips, ScrubNumber } from '@scutoons/ui';
+	import { Icon, installTooltips, ScrubNumber } from '@scutoons/ui';
 	import UnitNumber from '$lib/components/fields/unit-number.svelte';
 	import { readSettings, SETTINGS_KEY } from '$lib/shell/settings.ts';
 	import KitStates from '$lib/components/page/kit-states.svelte';
 	import KitShell from '$lib/components/page/kit-shell.svelte';
 	import KitParts from '$lib/components/page/kit-parts.svelte';
 	import KitStage from '$lib/components/page/kit-stage.svelte';
-	import { at, Button, Floats, FloatingPanels, ListRow, Pill, PillTabs, Section, Toggle, ToolGroup, ToolMenu, type PanelSpec, type TabSpec } from '@scutoons/ui/editor';
+	import { at, Button, Floats, FloatingPanels, IconButton, Menu, MenuItem, Pill, PillTabs, Section, Toggle, ToolGroup, ToolMenu, TreeFooter, TreeRow, type PanelSpec, type TabSpec } from '@scutoons/ui/editor';
 
 	// Dev only: the editor kit over a stage – drag a panel by its grip, a tab into another panel or out onto the stage,
 	// resize an edge (the neighbours make room), fold by a double-click on the head; reload and the layout is back.
@@ -43,6 +43,38 @@
 		{ id: 'shell', label: 'Shell' }
 	];
 
+	type OutlineKind = 'chapter' | 'slice' | 'entity';
+	type OutlineRow = { id: string; label: string; depth: number; type: OutlineKind; icon: string; hint?: string };
+	const OUTLINE: OutlineRow[] = [
+		{ id: 'chapter', label: 'Chapter 3', depth: 0, type: 'chapter', icon: 'book', hint: 'webtoon' },
+		{ id: 'slice-1', label: 'Slice 1', depth: 1, type: 'slice', icon: 'layers', hint: 'vertical' },
+		{ id: 'catpope', label: 'Catpope', depth: 2, type: 'entity', icon: 'box', hint: 'character' },
+		{ id: 'lantern', label: 'Lantern', depth: 2, type: 'entity', icon: 'box', hint: 'item' },
+		{ id: 'slice-2', label: 'Slice 2', depth: 1, type: 'slice', icon: 'layers' },
+		{ id: 'slice-3', label: 'Slice 3', depth: 1, type: 'slice', icon: 'layers', hint: 'no lettering' }
+	];
+	const OUTLINE_KINDS: { id: OutlineKind; label: string }[] = [
+		{ id: 'chapter', label: 'Chapter' },
+		{ id: 'slice', label: 'Slice' },
+		{ id: 'entity', label: 'Entity' }
+	];
+
+	function filteredOutline(rows: OutlineRow[], filter: OutlineKind | 'all') {
+		if (filter === 'all') return rows;
+		const keep = new Set<number>();
+		rows.forEach((row, i) => {
+			if (row.type !== filter) return;
+			keep.add(i);
+			let depth = row.depth;
+			for (let j = i - 1; j >= 0 && depth > 0; j--) {
+				if (rows[j].depth >= depth) continue;
+				keep.add(j);
+				depth = rows[j].depth;
+			}
+		});
+		return rows.filter((_, i) => keep.has(i));
+	}
+
 	let workspace = $state('scene');
 	const page = $derived(workspace === 'states' || workspace === 'stage');
 	const floats = $derived(new Floats(`kit-${page ? 'scene' : workspace}`, PANELS, TABS));
@@ -74,6 +106,11 @@
 	let shadow = $state(false);
 	let glow = $state(true);
 	let strength = $state<number | undefined>(0.35);
+	let outlineFilter = $state<OutlineKind | 'all'>('all');
+	let outlinePick = $state('catpope');
+	const outlineKinds = $derived(OUTLINE_KINDS.filter((kind) => OUTLINE.some((row) => row.type === kind.id)));
+	const visibleOutline = $derived(filteredOutline(OUTLINE, outlineFilter));
+	const outlineFilterName = $derived(outlineKinds.find((kind) => kind.id === outlineFilter)?.label ?? 'All');
 </script>
 
 <svelte:head><title>Editor kit</title></svelte:head>
@@ -128,10 +165,32 @@
 				{/snippet}
 				{#snippet tab(id)}
 					{#if id === 'outline'}
-						<div class="list">
-							{#each ['Chapter 3', '· Slice 1', '· Slice 2', '·· Catpope', '·· Lantern', '· Slice 3'] as line (line)}
-								<ListRow dense label={line} selected={line.includes('Catpope')} onclick={() => {}} />
-							{/each}
+						<div class="outline">
+							<div class="outline-tree" role="tree" aria-label="Chapter outline">
+								{#each visibleOutline as row (row.id)}
+									<TreeRow depth={row.depth} label={row.label} icon={row.icon} hint={row.hint} selected={outlinePick === row.id} onpick={() => (outlinePick = row.id)} />
+								{/each}
+							</div>
+							<TreeFooter label="Outline actions" data-testid="kit-outline-footer">
+								{#snippet add()}
+									<IconButton icon="plus" label="Add" onclick={() => {}} data-testid="kit-outline-add" />
+								{/snippet}
+								<Menu label="Filter outline" role="menu" side="above" align="end" width="10rem" menuTestid="kit-outline-filter-menu">
+									{#snippet trigger(open, toggle)}
+										<button type="button" class="filter-control" aria-label={`Filter outline: ${outlineFilterName}`} aria-haspopup="menu" aria-expanded={open} onclick={toggle} data-testid="kit-outline-filter">
+											<span class="filter-icon" class:pressed={outlineFilter !== 'all'}><Icon name="filter" size="0.85rem" /></span>
+											{#if outlineFilter !== 'all'}<span class="filter-name">{outlineFilterName}</span>{/if}
+											<Icon name={open ? 'chevron-up' : 'chevron-down'} size="0.8rem" />
+										</button>
+									{/snippet}
+									{#snippet children(close, focusTrigger)}
+										<MenuItem role="menuitemradio" label="All" on={outlineFilter === 'all'} aria-checked={outlineFilter === 'all'} onclick={() => { outlineFilter = 'all'; close(); focusTrigger(); }} data-testid="kit-outline-filter-all" />
+										{#each outlineKinds as kind (kind.id)}
+											<MenuItem role="menuitemradio" label={kind.label} on={outlineFilter === kind.id} aria-checked={outlineFilter === kind.id} onclick={() => { outlineFilter = kind.id; close(); focusTrigger(); }} data-testid="kit-outline-filter-{kind.id}" />
+										{/each}
+									{/snippet}
+								</Menu>
+							</TreeFooter>
 						</div>
 					{:else if id === 'history'}
 						<ul class="list">
@@ -242,6 +301,62 @@
 		display: grid;
 		padding: 0.25rem;
 		white-space: pre;
+	}
+	.outline {
+		min-height: 100%;
+		display: flex;
+		flex-direction: column;
+	}
+	.outline-tree {
+		flex: 1;
+		display: grid;
+		align-content: start;
+		padding: 0.25rem;
+	}
+	.filter-control {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		box-sizing: border-box;
+		height: var(--control-height);
+		margin: 0;
+		padding: 0 0.55rem;
+		border: var(--editor-edge) solid transparent;
+		border-radius: calc(var(--control-height) / 2);
+		background: none;
+		color: var(--kit-select-quiet-rest-text, var(--tool-text));
+		font: inherit;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	@media (hover: hover) {
+		.filter-control:hover {
+			border-color: var(--kit-select-quiet-hover-border, var(--tool-line));
+		}
+	}
+	.filter-control[aria-expanded='true'] {
+		border-color: var(--kit-select-quiet-on-border, var(--tool-text));
+	}
+	.filter-icon {
+		display: inline-grid;
+		place-items: center;
+		width: 1.35rem;
+		height: 1.35rem;
+		border-radius: 50%;
+		color: var(--kit-icon-button-rest-text, currentColor);
+	}
+	.filter-icon.pressed {
+		background: var(--kit-icon-button-on-ground, var(--tool-pressed));
+		color: var(--kit-icon-button-on-text, var(--tool-pressed-text));
+	}
+	.filter-name {
+		overflow: hidden;
+		max-width: 8rem;
+		font-size: var(--editor-label);
+		letter-spacing: var(--editor-label-spacing);
+		text-overflow: ellipsis;
+		text-transform: uppercase;
+		white-space: nowrap;
 	}
 	.note {
 		margin: 0;

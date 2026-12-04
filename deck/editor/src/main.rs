@@ -155,6 +155,8 @@ struct Args {
     view: Option<usize>,
     /// a check run's level: enter this track
     enter: Option<String>,
+    /// a check run's tree type filter at the start (scene | member | slot | video | layer | rig | track | node)
+    tree_filter: Option<TreeKind>,
     /// parameter groups opened on the level entered, comma-separated in turn (`o1/o2`; `SRC,SRC/OSC 2`: an area, then its page)
     open: Option<String>,
     /// the selected node's inspector opened on this page of its sections (`SRC/OSC 2`)
@@ -270,7 +272,7 @@ struct Args {
 }
 
 fn args() -> Result<Args> {
-    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, publish_fixture: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
+    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, tree_filter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, publish_fixture: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut val = || it.next().with_context(|| format!("{k} needs a value"));
@@ -337,6 +339,10 @@ fn args() -> Result<Args> {
             "--enter" => {
                 a.enter = Some(val()?);
                 a.wire = true;
+            }
+            "--tree-filter" => {
+                let v = val()?;
+                a.tree_filter = Some(TreeKind::parse(&v).with_context(|| format!("--tree-filter takes scene, member, slot, video, layer, rig, track or node, not {v}"))?);
             }
             "--menu" => {
                 let v = val()?;
@@ -515,7 +521,7 @@ fn args() -> Result<Args> {
                 a.size = Some((w.trim().parse()?, h.trim().parse()?));
             }
             "--help" | "-h" => {
-                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--publish-fixture FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
+                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--publish-fixture FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --tree-filter KIND --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
                 std::process::exit(0);
             }
             v if v.get(..14).is_some_and(|s| s.eq_ignore_ascii_case("scutoons-deck:")) => a.link = Some(v.to_string()),
@@ -550,6 +556,77 @@ enum Tab {
 const TABS: [(Tab, &str); 4] = [(Tab::Rig, "Inspector"), (Tab::Spores, "Spores"), (Tab::Hardware, "Hardware"), (Tab::Text, "Text")];
 /// a scrub-number's travel for the knob's whole range (pixels)
 const SCRUB_PX: f32 = 240.0;
+
+/// a row type of Build's mixed scene/rig tree. The kit is told only the entries the rows hold; this list is the host's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TreeKind {
+    Scene,
+    Member,
+    Slot,
+    Video,
+    Layer,
+    Rig,
+    Track,
+    Node,
+}
+
+impl TreeKind {
+    const ORDER: [TreeKind; 8] = [TreeKind::Scene, TreeKind::Member, TreeKind::Slot, TreeKind::Video, TreeKind::Layer, TreeKind::Rig, TreeKind::Track, TreeKind::Node];
+
+    fn label(self) -> &'static str {
+        match self {
+            TreeKind::Scene => "Scene",
+            TreeKind::Member => "Member",
+            TreeKind::Slot => "Slot",
+            TreeKind::Video => "Video",
+            TreeKind::Layer => "Layer",
+            TreeKind::Rig => "Rig",
+            TreeKind::Track => "Track",
+            TreeKind::Node => "Node",
+        }
+    }
+
+    fn parse(text: &str) -> Option<TreeKind> {
+        TreeKind::ORDER.into_iter().find(|kind| kind.label().eq_ignore_ascii_case(text))
+    }
+}
+
+fn scene_tree_kind(part: deck_space::scene_edit::Part) -> TreeKind {
+    use deck_space::scene_edit::Part;
+    match part {
+        Part::Scene => TreeKind::Scene,
+        Part::Member(_) => TreeKind::Member,
+        Part::Slot(_) => TreeKind::Slot,
+        Part::Video(_) => TreeKind::Video,
+        Part::Layer(_) => TreeKind::Layer,
+    }
+}
+
+/// Which rows a type filter leaves: the rows of that type and every ancestor needed to read them. `rows` and `kinds`
+/// are parallel, in the tree's drawn order.
+fn kept_tree_rows(rows: &[controls::TreeRow], kinds: &[TreeKind], filter: Option<TreeKind>) -> Vec<bool> {
+    let Some(target) = filter else { return vec![true; rows.len()] };
+    debug_assert_eq!(rows.len(), kinds.len());
+    let mut keep = vec![false; rows.len()];
+    for (i, kind) in kinds.iter().enumerate() {
+        if *kind != target {
+            continue;
+        }
+        keep[i] = true;
+        let mut depth = rows[i].depth;
+        for j in (0..i).rev() {
+            if rows[j].depth >= depth {
+                continue;
+            }
+            keep[j] = true;
+            depth = rows[j].depth;
+            if depth == 0 {
+                break;
+            }
+        }
+    }
+    keep
+}
 
 /// what the pointer is over, from the last layout
 #[derive(Clone, Copy, PartialEq)]
@@ -610,6 +687,9 @@ enum Hit {
     Cluster(usize),
     /// a row of the rig's tree
     Row(usize),
+    /// the tree footer's filter button, or a choice in its menu (`None` = All)
+    TreeFilter,
+    TreeFilterPick(Option<TreeKind>),
     /// a step of the way down the tree, 0 = the rig (in Show: of the conductors' path)
     Crumb(usize),
     /// a track's body at the rig level
@@ -866,6 +946,10 @@ struct App {
     idle: Option<idle::Idle>,
     /// the tree's rows this frame: the level each one goes to (empty = the rig), what it selects
     rows: Vec<(Vec<String>, inspector::Sel)>,
+    /// the Build tree's type filter (`None` = All) and whether its menu is open; a scripted one waits for its type
+    tree_filter: Option<TreeKind>,
+    tree_filter_open: bool,
+    tree_filter_pending: bool,
     /// what the inspector shows
     sel: inspector::Sel,
     /// the inspector's page of a node's sections
@@ -1082,6 +1166,7 @@ fn run() -> Result<i32> {
     let app_routing = if args.frames.is_none() { app_routing.with_api(&args.api) } else { app_routing };
     let app_history = history::History::new(std::sync::Arc::new(show::api::Api::new(args.api.clone())));
     let creator = args.creator_session.as_deref().map(creator_cards::Loader::from_file).unwrap_or_default();
+    let scripted_tree_filter = args.tree_filter;
     let mut app = App {
         rig_spores: rig_spores::RigSpores::with_language(args.spores_language),
         pore_hits: Vec::new(),
@@ -1159,6 +1244,9 @@ fn run() -> Result<i32> {
         home_panels,
         idle: None,
         rows: Vec::new(),
+        tree_filter: scripted_tree_filter,
+        tree_filter_open: false,
+        tree_filter_pending: scripted_tree_filter.is_some(),
         sel: inspector::Sel::Rig,
         paging: inspector::Paging::default(),
         mixer_tab: None,
@@ -1566,6 +1654,8 @@ impl App {
             Hit::Body(i) => Help::new(self.bodies.get(i)?.2.clone(), "A track, one body from outside: only its outlets show. Double click, or point at it and press tab, to go in."),
             Hit::Crumb(0) => Help::new("rig", "Back to the rig, every track one body."),
             Hit::Row(_) => Help::new("Tree", "The rig, its tracks and their nodes. In Wire a click goes to that level."),
+            Hit::TreeFilter => Help::new("Filter", "Shows only one kind of row in the tree, with the rows above it kept for orientation. All brings every row back."),
+            Hit::TreeFilterPick(_) => Help::new("Filter", "Applies this kind to the tree; All brings every row back."),
             Hit::Crumb(d) => Help::new(self.stage.path.get(d - 1)?.clone(), "Back to this level. Esc or shift+tab goes one level up."),
             Hit::Switch if self.playing() => Help::new("Edit · Play", "Playing: it runs as a deck would, the panels that play are out and Edit's rest. A click goes back to Edit, its panels as you left them; what you changed while playing is dropped unless you Keep it."),
             Hit::Switch => Help::new("Edit · Play", "Editing: the body holds still, the ports show, inputs from outside only light their ports. A click plays it as a deck would, with Play's own panels – what you change there is remembered for this kind of tab."),
@@ -1807,6 +1897,11 @@ impl App {
         if self.workspace == show::Workspace::Show && self.history.asking.is_none() && self.show.context_press(x, y) {
             return;
         }
+        let hit = self.hit(x, y);
+        if self.tree_filter_open && !matches!(hit, Hit::TreeFilter | Hit::TreeFilterPick(_)) {
+            self.tree_filter_open = false;
+            return;
+        }
         // a panel taken full: a press outside its box puts it back as a panel
         if let Some(id) = self.panels().full.clone() {
             if !panels::Panels::full_box(self.window_size(), self.tokens.tokens.size.gap).has(x, y) {
@@ -1876,7 +1971,7 @@ impl App {
             }
             return;
         }
-        match self.hit(x, y) {
+        match hit {
             Hit::Live(p) => self.live_press(p),
             Hit::Plus | Hit::Chooser => self.open_switcher(),
             Hit::Undo => self.history_key(false),
@@ -2035,6 +2130,12 @@ impl App {
                     let on = self.stage.arm(&track);
                     self.note(format!("{track}: {}", if on { "armed, monitored" } else { "disarmed" }));
                 }
+            }
+            Hit::TreeFilter => self.tree_filter_open = !self.tree_filter_open,
+            Hit::TreeFilterPick(kind) => {
+                self.tree_filter = kind;
+                self.tree_filter_open = false;
+                self.tree_filter_pending = false;
             }
             Hit::Row(i) if self.scene.as_ref().is_some_and(|v| i < v.rows.len()) => {
                 let part = self.scene.as_ref().map(|v| v.rows[i]).expect("checked");
@@ -3858,37 +3959,86 @@ impl App {
                 ui.text(gx - w * 0.5, gy + R + 12.0 + small * 0.4, small, &label, ink);
             }
         }
-        // the rig's tree: the rig, its tracks, the nodes of the one entered
+        // the scene/rig tree: the scene's lines first, then the rig, its tracks, the nodes of the one entered
         if let Some(o) = self.build.open(ui, t, "tree", self.cursor, self.panel.hits.len()) {
             // a scene's lines (scene.rs), then the rig, its tracks, the nodes of the one entered
             let mut rows = self.scene.as_mut().map(|v| v.tree_rows()).unwrap_or_default();
+            let scene_parts = self.scene.as_ref().map(|v| v.rows.clone()).unwrap_or_default();
+            let scene_len = rows.len();
             let at_scene = self.scene.as_ref().is_some_and(|v| v.inside.is_none());
             let down = if self.scene.is_some() { 2 } else { 0 };
-            rows.push(controls::TreeRow { depth: down, label: "rig".into(), detail: String::new(), icon: "nodes", open: Some(true), selected: self.sel == inspector::Sel::Rig });
-            self.rows.clear();
-            self.rows.push((Vec::new(), inspector::Sel::Rig));
-            if at_scene {
-                rows.pop();
-                self.rows.clear();
-            }
-            for track in self.stage.bundle.rig.tracks.iter().filter(|_| !at_scene) {
-                let inside = self.stage.path.first() == Some(&track.id);
-                rows.push(controls::TreeRow { depth: down + 1, label: track.id.clone(), detail: if self.stage.silent.contains_key(&track.id) { format!("{} · silent", track.instrument) } else { track.instrument.clone() }, icon: "folder", open: Some(inside), selected: self.sel == inspector::Sel::Track(track.id.clone()) });
-                self.rows.push((vec![track.id.clone()], inspector::Sel::Track(track.id.clone())));
-                if inside {
-                    let mut seen: Vec<&str> = Vec::new();
-                    for p in self.stage.ports.iter().filter(|p| p.track == track.id) {
-                        let name = p.address.split_once(':').and_then(|(_, r)| r.split_once('.')).map_or("", |(n, _)| n);
-                        if !seen.contains(&name) {
-                            seen.push(name);
-                            let node = self.stage.node_ids.iter().position(|id| *id == p.node).unwrap_or(0);
-                            rows.push(controls::TreeRow { depth: down + 2, label: name.to_string(), detail: String::new(), icon: "sliders", open: None, selected: self.sel == inspector::Sel::Node(node) });
-                            self.rows.push((vec![track.id.clone()], inspector::Sel::Node(node)));
+            let mut rig_rows: Vec<(controls::TreeRow, (Vec<String>, inspector::Sel), TreeKind)> = Vec::new();
+            if !at_scene {
+                rig_rows.push((controls::TreeRow { depth: down, label: "rig".into(), detail: String::new(), icon: "nodes", open: Some(true), selected: self.sel == inspector::Sel::Rig }, (Vec::new(), inspector::Sel::Rig), TreeKind::Rig));
+                for track in &self.stage.bundle.rig.tracks {
+                    let inside = self.stage.path.first() == Some(&track.id);
+                    rig_rows.push((controls::TreeRow { depth: down + 1, label: track.id.clone(), detail: if self.stage.silent.contains_key(&track.id) { format!("{} · silent", track.instrument) } else { track.instrument.clone() }, icon: "folder", open: Some(inside), selected: self.sel == inspector::Sel::Track(track.id.clone()) }, (vec![track.id.clone()], inspector::Sel::Track(track.id.clone())), TreeKind::Track));
+                    if inside {
+                        let mut seen: Vec<&str> = Vec::new();
+                        for p in self.stage.ports.iter().filter(|p| p.track == track.id) {
+                            let name = p.address.split_once(':').and_then(|(_, r)| r.split_once('.')).map_or("", |(n, _)| n);
+                            if !seen.contains(&name) {
+                                seen.push(name);
+                                let node = self.stage.node_ids.iter().position(|id| *id == p.node).unwrap_or(0);
+                                rig_rows.push((controls::TreeRow { depth: down + 2, label: name.to_string(), detail: String::new(), icon: "sliders", open: None, selected: self.sel == inspector::Sel::Node(node) }, (vec![track.id.clone()], inspector::Sel::Node(node)), TreeKind::Node));
+                            }
                         }
                     }
                 }
             }
-            let laid = controls::tree_with_footer(ui, t, o.area, &rows, o.visible_area(), self.cursor, tree_add);
+            let rig_maps: Vec<(Vec<String>, inspector::Sel)> = rig_rows.iter().map(|(_, map, _)| map.clone()).collect();
+            let mut kinds: Vec<TreeKind> = scene_parts.iter().map(|part| scene_tree_kind(*part)).collect();
+            kinds.extend(rig_rows.iter().map(|(_, _, kind)| *kind));
+            rows.extend(rig_rows.into_iter().map(|(row, _, _)| row));
+
+            // The host's entries: All, then exactly the row types this context holds, in the tree's fixed reading order.
+            let held: Vec<TreeKind> = TreeKind::ORDER.into_iter().filter(|kind| kinds.contains(kind)).collect();
+            if self.tree_filter.is_some_and(|kind| held.contains(&kind)) {
+                self.tree_filter_pending = false;
+            } else if self.tree_filter.is_some() && !self.tree_filter_pending {
+                self.tree_filter = None;
+                self.tree_filter_open = false;
+            }
+            let filter_now = if self.tree_filter_pending { None } else { self.tree_filter };
+            let mut entries = vec![controls::TreeFilterEntry { label: "All", active: false }];
+            entries.extend(held.iter().map(|kind| controls::TreeFilterEntry { label: kind.label(), active: true }));
+            let choice_kinds: Vec<Option<TreeKind>> = std::iter::once(None).chain(held.iter().copied().map(Some)).collect();
+            let selected = filter_now.and_then(|kind| held.iter().position(|held| *held == kind)).map_or(0, |i| i + 1);
+
+            // Filter the mixed tree as one forest, then split the visible rows back into the scene and rig mappings in the
+            // order Hit::Row already means: scene rows first, rig rows after them.
+            let keep = kept_tree_rows(&rows, &kinds, filter_now);
+            let mut visible_rows = Vec::new();
+            let mut visible_scene_parts = Vec::new();
+            let mut visible_rig_maps = Vec::new();
+            for (i, row) in rows.into_iter().enumerate() {
+                if !keep.get(i).copied().unwrap_or(false) {
+                    continue;
+                }
+                if i < scene_len {
+                    if let Some(part) = scene_parts.get(i) {
+                        visible_scene_parts.push(*part);
+                    }
+                } else if let Some(map) = rig_maps.get(i - scene_len) {
+                    visible_rig_maps.push(map.clone());
+                }
+                visible_rows.push(row);
+            }
+            if let Some(view) = self.scene.as_mut() {
+                view.rows = visible_scene_parts;
+            }
+            self.rows = visible_rig_maps;
+
+            let filter = controls::TreeFilter { entries: &entries, selected, open: self.tree_filter_open };
+            let laid = controls::tree_with_footer_filter(ui, t, o.area, &visible_rows, o.visible_area(), self.cursor, controls::TreeActions { add: tree_add, filter: Some(filter) });
+            for (i, r) in laid.filter_choices.into_iter().enumerate() {
+                if let Some(kind) = choice_kinds.get(i) {
+                    self.panel.hits.push((r, Hit::TreeFilterPick(*kind)));
+                }
+            }
+            if let Some(r) = laid.filter_button {
+                self.panel.hits.push((r, Hit::TreeFilter));
+            }
             for (i, r) in laid.rows.into_iter().enumerate() {
                 self.panel.hits.push((r, Hit::Row(i)));
             }
@@ -4807,7 +4957,8 @@ fn size_key(key: &Key) -> Option<i32> {
 
 #[cfg(test)]
 mod typed {
-    use super::typed_number;
+    use super::{kept_tree_rows, typed_number, TreeKind};
+    use deck_kit::editor::controls::TreeRow;
 
     #[test]
     fn a_number_reads_as_people_write_it() {
@@ -4816,5 +4967,25 @@ mod typed {
         assert_eq!(typed_number("−3"), Some(-3.0));
         assert_eq!(typed_number("abc"), None);
         assert_eq!(typed_number("inf"), None);
+    }
+
+    #[test]
+    fn a_tree_kind_reads_as_the_check_run_writes_it() {
+        assert_eq!(TreeKind::parse("node"), Some(TreeKind::Node));
+        assert_eq!(TreeKind::parse("Scene"), Some(TreeKind::Scene));
+        assert_eq!(TreeKind::parse("entity"), None);
+    }
+
+    fn row(depth: usize) -> TreeRow {
+        TreeRow { depth, label: String::new(), detail: String::new(), icon: "nodes", open: None, selected: false }
+    }
+
+    #[test]
+    fn a_tree_type_filter_keeps_the_matched_rows_and_their_ancestors() {
+        let rows: Vec<TreeRow> = [0, 1, 2, 3, 4, 1].into_iter().map(row).collect();
+        let kinds = [TreeKind::Scene, TreeKind::Member, TreeKind::Rig, TreeKind::Track, TreeKind::Node, TreeKind::Slot];
+        assert_eq!(kept_tree_rows(&rows, &kinds, Some(TreeKind::Node)), [true, true, true, true, true, false]);
+        assert_eq!(kept_tree_rows(&rows, &kinds, Some(TreeKind::Member)), [true, true, false, false, false, false]);
+        assert_eq!(kept_tree_rows(&rows, &kinds, None), [true; 6]);
     }
 }
