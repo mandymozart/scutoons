@@ -298,7 +298,10 @@
    1135,
    1142,
    1040,
-   1094
+   1094,
+   1134,
+   1093,
+   1149
   ],
   "todo": [
    1122,
@@ -320,18 +323,17 @@
   ],
   "waiting": [
    1123,
-   1145,
    1148,
+   1155,
    1143,
-   1093,
-   1149,
-   1155
+   1070,
+   1095
   ],
   "running": [
    1123,
    1130,
-   1070,
-   1134
+   1058,
+   1145
   ]
  },
  "titles": {
@@ -360,6 +362,27 @@
   "1130": "Unify D8 follow-up for blocking, previs and detail looks"
  },
  "built": [
+  {
+   "n": 1149,
+   "title": "Split the kit timeline out of production Wasm",
+   "text": "81ff93a7. The production bundle saves 349,749 Brotli bytes. Rust, both Wasm builds, Creator and real Chromium passed. Review on staging.",
+   "agent": "Codex",
+   "time": "12:32"
+  },
+  {
+   "n": 1093,
+   "title": "Read chapter boundaries through the Rust core",
+   "text": "799729a22. Actual Chromium walked all 109 slices, honored draft gates and opened chapter 4 with one Wasm fetch. Viewer check and production build passed. Review on staging.",
+   "agent": "Codex",
+   "time": "12:02"
+  },
+  {
+   "n": 1134,
+   "title": "Measure the egui interface cost",
+   "text": "Devin reported 56d10b6ad. Ordinary native editor scenes took 5.9–6.5 ms for pass and tessellation; the 2,000-row tree took 120.6 ms. Corrected browser drag, Clippy and root checks passed. Awaiting independent review.",
+   "agent": "Devin",
+   "time": "11:59"
+  },
   {
    "n": 1094,
    "title": "Story workspace with native and wasm selection",
@@ -523,46 +546,42 @@
    "note": "Owner decisions from #1120 are in the brief. Shared Rust rendering plans, deck playback and Story view controls are being implemented against the D3 stage."
   },
   {
-   "n": 1070,
-   "title": "Wire the inside of an unfolded spore",
-   "agent": "Codex, Sol high",
-   "note": "Lap 3 fallback in its original #903 epic. Checking existing writable paths and preserving the read-only Story scope."
+   "n": 1058,
+   "title": "Edit a linked product from the item’s Sold section",
+   "agent": "Codex, Astra high",
+   "note": "Lap 3 Stage H fallback. Astra high is implementing Sold on and editing the existing linked product fields. Sold off awaits the owner decision."
   },
   {
-   "n": 1134,
-   "title": "Measure egui frame cost",
-   "agent": "Devin",
-   "note": "Devin's next benchmark pass holds the shared heavy lock. Its measured results are pending."
+   "n": 1145,
+   "title": "Build the combined native publishing editor",
+   "agent": "Codex, verification",
+   "note": "Building the checked H8, M2 and M4 snapshot. Verify the actual publish checklist, approval and retained revision on a disposable stack."
   }
  ],
  "waiting": [
   {
-   "title": "Typed Spore canvas (#1155)",
-   "holds": "Native Clippy passed. Wasm Clippy found an older protocol artifact from the shared crate cache. A target-specific clean and rebuild is queued before the visual replay."
+   "title": "Verify native and Wasm Story navigation (#1095)",
+   "holds": "The verified B8 tip has been passed to D2. Next proof uses Cat Pope and the real Rust menus in the native and Wasm editors."
+  },
+  {
+   "title": "Verify persisted unfolded Rig wiring (#1070)",
+   "holds": "Implementation and unattended proof complete. All 23 patch postimages and the cached fixture preflight passed. Real browser and PHP verification queued."
+  },
+  {
+   "title": "Replay the two-version publish proof (#1143)",
+   "holds": "M2 compiler and exact native test binary built. The launcher expected the binary under its disposable run. It now copies and hash-checks that same binary before starting HTTP verification."
+  },
+  {
+   "title": "Check typed Spore ports in native and Wasm (#1155)",
+   "holds": "The targeted cache repair worked. Wasm Clippy then surfaced an older eight-argument constructor; the private constructor now groups relay identity explicitly. Full gates requeued."
   },
   {
    "title": "Story Inspector (#1097)",
    "holds": "Ready on the board after D1 8837311bd. Devin has the exact source, scope and proof in the issue brief."
   },
   {
-   "title": "Split the optional kit timeline (#1149)",
-   "holds": "The verified post-D1 baseline is 9,535,127 bytes. B8 queued on the exact amended Story commit."
-  },
-  {
-   "title": "Cat Pope reader chapter replay (#1093)",
-   "holds": "The two disposable databases shared cached answers keyed by the same seed IDs. Isolated PHP and HTTP cache checks passed. The full walk is queued."
-  },
-  {
-   "title": "Placement version proof (#1143)",
-   "holds": "Exact mixed-version source and unattended HTTP/native proof prepared. The driver verified route contracts, the M1 guard and 26 locked Composer packages. Heavy proof follows the Story gate."
-  },
-  {
    "title": "Timeline controls and saved history (#1148)",
    "holds": "All 34 scoped and 38 combined tests pass. Local scene validation and disposable save, undo and redo setup verified. Desktop replay follows the Story camera commit."
-  },
-  {
-   "title": "Native rig and module publication (#1145)",
-   "holds": "Local test setup prepared for the real editor, both themes, review decisions and HTTP readback. Native and staging acceptance are pending."
   },
   {
    "title": "Trim, first drag and precise scrubbing (#1150)",
@@ -573,20 +592,12 @@
    "holds": "D3-only patch verified after D2. Eight Story tests passed. Driver exported the genuine migrated Cat Pope blocking with seven DOP shots for the desktop replay."
   },
   {
-   "title": "Story navigation (#1095)",
-   "holds": "Implemented menu and keyboard navigation. Four focused checks passed. Native and Chromium replays are ready for integration after B8."
-  },
-  {
    "title": "Story address parser (#1126)",
    "holds": "Rust and Creator source returned. The 12-file patch applies to D1. Compiled-wasm navigation tests follow integration."
   },
   {
    "title": "Tree controls (#1123) and tree filter (#1122)",
    "holds": "Devin committed K2 cb4ba8025. Verification queued. K1 dispatch sent, start unconfirmed."
-  },
-  {
-   "title": "Native publishing (#1145)",
-   "holds": "M4 source patch and local fixtures are ready. Integration patch verified against the M1 compiler changes. Build and visual acceptance follow integration."
   },
   {
    "title": "D1 Story selection replay",
