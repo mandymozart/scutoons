@@ -30,6 +30,19 @@ interface EditorWidgets {
 	default(init: { module_or_path: string }): Promise<unknown>;
 	Spores: { create(canvas: HTMLCanvasElement, prefer: string): Promise<SporesWidget> };
 	TimelineSample: { create(canvas: HTMLCanvasElement, prefer: string): Promise<TimelineWidget> };
+	StoryWorkspace: { create(canvas: HTMLCanvasElement, prefer: string): Promise<StoryWidget> };
+}
+
+export interface StoryWidget {
+	load_fixture(text: string): void;
+	set_theme(day: boolean): void;
+	resize(w: number, h: number, scale: number): void;
+	pointer_down(x: number, y: number): void;
+	pointer_move(x: number, y: number): void;
+	pointer_up(): void;
+	wheel(x: number, y: number, steps: number): boolean;
+	frame(): boolean;
+	free(): void;
 }
 
 export interface TimelineWidget {

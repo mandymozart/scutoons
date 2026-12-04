@@ -16,9 +16,10 @@ pub enum Kind {
     Module,
     Media,
     Show,
+    Chapter,
 }
 
-/// the three kinds of view a tab opens in
+/// the kinds of view a tab opens in
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
     /// the map: holders, camera, shots, parallax, events
@@ -26,6 +27,7 @@ pub enum View {
     /// one entity on an isolated stage
     Asset,
     Show,
+    Story,
 }
 
 impl Kind {
@@ -40,6 +42,7 @@ impl Kind {
             "module" => Kind::Module,
             "video" | "audio" | "image" | "model" | "media" => Kind::Media,
             "show" => Kind::Show,
+            "chapter" if deck_ui::story_editor::ChapterKey::parse(key).is_some() => Kind::Chapter,
             _ => return None,
         })
     }
@@ -53,6 +56,7 @@ impl Kind {
             Kind::Module => "code",
             Kind::Media => "video",
             Kind::Show => "list",
+            Kind::Chapter => "book",
         }
     }
 
@@ -60,6 +64,7 @@ impl Kind {
         match self {
             Kind::Scene => View::Scene,
             Kind::Show => View::Show,
+            Kind::Chapter => View::Story,
             _ => View::Asset,
         }
     }
@@ -73,6 +78,7 @@ impl Kind {
             Kind::Module => "module",
             Kind::Media => "medium",
             Kind::Show => "show",
+            Kind::Chapter => "chapter",
         }
     }
 }
@@ -83,6 +89,7 @@ impl View {
             View::Scene => "Scene",
             View::Asset => "Asset",
             View::Show => "Show",
+            View::Story => "Story",
         }
     }
 }
@@ -93,6 +100,7 @@ pub fn name_of(key: &str) -> String {
     let id = key.split_once(':').map_or(key, |(_, id)| id);
     match Kind::of(key) {
         Some(Kind::Media) => id.rsplit(['/', '\\']).next().unwrap_or(id).to_string(),
+        Some(Kind::Chapter) => format!("Chapter {}", id.rsplit(':').next().unwrap_or(id)),
         _ => id.to_string(),
     }
 }

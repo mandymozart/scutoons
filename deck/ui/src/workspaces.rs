@@ -1,4 +1,4 @@
-//! The deck editor's workspaces (the creator's workspaces.ts, the same rules): Scene · Rigging · Show, one flat row,
+//! The deck editor's workspaces: Scene · Rigging · Show · Story, one flat row,
 //! most used first, never grouped. An open item fits one workspace by its address' kind; a workspace the front item
 //! does not fit is dimmed in the row, and clicking it brings its own last item forward (or an open one of its kind),
 //! else it opens empty – nothing open there yet. Plain data; the editor keeps it with its resume state.
@@ -11,11 +11,12 @@ pub enum Workspace {
     Scene,
     Rigging,
     Show,
+    Story,
 }
 
 /// the row's order before any use. XR is the creator's workspace only: the deck has no XR features (decisions/deck.md
 /// 2026-11-23 [workspaces])
-pub const ALL: [Workspace; 3] = [Workspace::Scene, Workspace::Rigging, Workspace::Show];
+pub const ALL: [Workspace; 4] = [Workspace::Scene, Workspace::Rigging, Workspace::Show, Workspace::Story];
 
 impl Workspace {
     pub fn word(self) -> &'static str {
@@ -23,6 +24,7 @@ impl Workspace {
             Workspace::Scene => "Scene",
             Workspace::Rigging => "Rigging",
             Workspace::Show => "Show",
+            Workspace::Story => "Story",
         }
     }
 
@@ -31,6 +33,7 @@ impl Workspace {
             Workspace::Scene => "map",
             Workspace::Rigging => "tree",
             Workspace::Show => "list",
+            Workspace::Story => "book",
         }
     }
 
@@ -40,6 +43,7 @@ impl Workspace {
             Workspace::Scene => "The map: holders, camera and shots, events.",
             Workspace::Rigging => "One entity on its own stage: a character with its rig, an item, a module, a medium.",
             Workspace::Show => "Authoring and running a show: rows, cells, GO, the session and the vote.",
+            Workspace::Story => "Chapters, their story scenes and representations.",
         }
     }
 
@@ -50,6 +54,7 @@ impl Workspace {
             "scene" => Workspace::Scene,
             "character" | "item" | "emotion" | "module" | "video" | "audio" | "image" | "model" | "media" => Workspace::Rigging,
             "show" => Workspace::Show,
+            "chapter" => Workspace::Story,
             _ => return None,
         })
     }
@@ -137,7 +142,7 @@ mod tests {
         u.entered(Some(Workspace::Rigging), Workspace::Show, Some("show:duet"));
         u.entered(Some(Workspace::Show), Workspace::Show, Some("show:trio"));
         assert_eq!(u.uses[&Workspace::Show], 2, "staying in a workspace counts no use");
-        assert_eq!(u.row(), [Workspace::Show, Workspace::Rigging, Workspace::Scene]);
+        assert_eq!(u.row(), [Workspace::Show, Workspace::Rigging, Workspace::Scene, Workspace::Story]);
         assert_eq!(u.last[&Workspace::Show], "show:trio");
         assert!(!u.fresh());
     }

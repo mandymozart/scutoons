@@ -79,6 +79,7 @@ mod tests {
         assert_eq!(opening("scutoons-deck://stage/scene:nave"), Opening::Item("scene:nave".into()));
         assert_eq!(opening("SCUTOONS-Deck://asset/image:catpope/m%C3%BCller.webp"), Opening::Item("image:catpope/müller.webp".into()));
         assert_eq!(opening("scutoons-deck://show"), Opening::Workspace(Workspace::Show, None));
+        assert_eq!(opening("scutoons-deck://story/chapter:catpope:3"), Opening::Item("chapter:catpope:3".into()));
         assert_eq!(opening("scutoons-deck://stage/"), Opening::Workspace(Workspace::Scene, None));
         assert!(matches!(opening("scutoons-deck://rigging/rig:catpope"), Opening::Workspace(Workspace::Rigging, Some(_))), "no rig tab in the deck yet");
         assert!(matches!(opening("scutoons-deck://stage/shot:catpope:3:sb-25-1"), Opening::Workspace(Workspace::Scene, Some(_))), "a shot is no tab yet: its workspace comes up");

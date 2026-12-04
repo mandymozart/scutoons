@@ -63,6 +63,7 @@ mod settings;
 mod show;
 mod slots;
 mod status;
+mod story;
 mod sign_in;
 mod tab_view;
 mod tabs;
@@ -119,6 +120,7 @@ struct Args {
     /// where the tabs are remembered: a check run's own file (`--tabs-file`, a warm start tried by hand), else none in a
     /// check run and the cache's otherwise
     tabs_file: Option<PathBuf>,
+    story_fixture: Option<PathBuf>,
     /// a check run's inputs from outside (play.rs `Input::parse`), at this frame; its Stop at that frame
     inputs: Vec<String>,
     input_at: Option<u64>,
@@ -266,7 +268,7 @@ struct Args {
 }
 
 fn args() -> Result<Args> {
-    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
+    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, story_fixture: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut val = || it.next().with_context(|| format!("{k} needs a value"));
@@ -371,6 +373,7 @@ fn args() -> Result<Args> {
             "--api" => a.api = val()?,
             "--toon" => a.toon = Some(val()?),
             "--book" => a.book = Some(PathBuf::from(val()?)),
+            "--story-fixture" => a.story_fixture = Some(PathBuf::from(val()?)),
             "--story-events" => a.story = Some(PathBuf::from(val()?)),
             "--module" => {
                 a.module.open = Some(val()?);
@@ -423,7 +426,7 @@ fn args() -> Result<Args> {
             "--creator-session" => a.creator_session = Some(PathBuf::from(val()?)),
             "--stage" => a.stage_views = resume::parse_stage(&val()?),
             "--full" => a.full_view = Some(val()?),
-            "--empty" => a.empty_ws = Some(resume::parse_ws(&val()?).context("--empty scene | rigging | show")?),
+            "--empty" => a.empty_ws = Some(resume::parse_ws(&val()?).context("--empty scene | rigging | show | story")?),
             "--open-build" => a.script.open_build = true,
             "--to-cell" => a.script.to_cell = true,
             "--new-scene" => a.script.new_scene = Some(show::NewScene::parse(&val()?).context("--new-scene ID,NAME,FILLER+FILLER[,play|build]")?),
@@ -510,7 +513,8 @@ fn args() -> Result<Args> {
                 a.size = Some((w.trim().parse()?, h.trim().parse()?));
             }
             "--help" | "-h" => {
-                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
+                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--story-fixture FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
+                println!("For a Story fixture replay use --empty story --story-fixture FILE --frames 12 --gesture story,scene-25");
                 std::process::exit(0);
             }
             v if v.get(..14).is_some_and(|s| s.eq_ignore_ascii_case("scutoons-deck:")) => a.link = Some(v.to_string()),
@@ -855,6 +859,7 @@ struct App {
     tab_lines: Vec<(Rect, bar::ListLine)>,
     /// Home's panels: only what every view has
     home_panels: panels::Panels,
+    story_editor: story::Native,
     /// Home's stage: the deck's idle scene
     idle: Option<idle::Idle>,
     /// the tree's rows this frame: the level each one goes to (empty = the rig), what it selects
@@ -982,12 +987,13 @@ fn run() -> Result<i32> {
     let event_loop = EventLoop::new().context("no event loop (no display?)")?;
     let wire = args.wire;
     let app_workspace = args.workspace;
-    let app_autosaves = args.frames.is_none();
+    let app_autosaves = args.frames.is_none() && args.story_fixture.is_none();
+    let story_editor = story::Native::new(args.story_fixture.as_deref());
     // a check run keeps no grid settings
     let app_grid_file = args.frames.is_none().then(|| grid::cache_file(&cache));
     // a check run (--frames) never asks for a sign-in: SCUTOONS_TOKEN or the kept token only
-    let auth = sign_in::Auth::start(&args.api, &cache, args.frames.is_none());
-    let mut rigs = if args.frames.is_none() || args.script.new_scene.is_some() { rigs::Rigs::new(&args.api, &cache, &subject, version, auth.token().is_some()) } else { rigs::Rigs::offline(&cache, &subject, version, "a check run asks no server") };
+    let auth = sign_in::Auth::start(&args.api, &cache, app_autosaves);
+    let mut rigs = if app_autosaves || args.script.new_scene.is_some() { rigs::Rigs::new(&args.api, &cache, &subject, version, auth.token().is_some()) } else { rigs::Rigs::offline(&cache, &subject, version, "a check run asks no server") };
     if let Some(dir) = &args.catalog {
         rigs.read_catalog(dir).map_err(|e| anyhow::anyhow!("--catalog {}: {e}", dir.display()))?;
     }
@@ -995,7 +1001,7 @@ fn run() -> Result<i32> {
     if stage.bundle != stage.base {
         rigs.auto.edit(Instant::now());
     }
-    let rig_toon = if args.toon.is_none() && args.book.is_none() { toon::RigToon::new(&args.api, &subject, &cache) } else { toon::RigToon::none() };
+    let rig_toon = if args.story_fixture.is_none() && args.toon.is_none() && args.book.is_none() { toon::RigToon::new(&args.api, &subject, &cache) } else { toon::RigToon::none() };
     let mut app_show = show::Host::new(args.show_file.clone(), args.show_id.clone(), args.relay.clone(), args.api.clone());
     app_show.toon.clone_from(&args.toon);
     app_show.nodes.direction = args.nodes.unwrap_or(app_settings.node_flow);
@@ -1149,6 +1155,7 @@ fn run() -> Result<i32> {
         tab_list,
         tab_lines: Vec::new(),
         home_panels,
+        story_editor,
         idle: None,
         rows: Vec::new(),
         sel: inspector::Sel::Rig,
@@ -1250,6 +1257,7 @@ impl App {
             show::Workspace::Stage => &self.build,
             show::Workspace::Module => &self.module.panels,
             show::Workspace::Show => &self.show.show_panels,
+            show::Workspace::Story => &self.story_editor.panels,
             show::Workspace::Home | show::Workspace::Media => &self.home_panels,
         }
     }
@@ -1259,6 +1267,7 @@ impl App {
             show::Workspace::Stage => &mut self.build,
             show::Workspace::Module => &mut self.module.panels,
             show::Workspace::Show => &mut self.show.show_panels,
+            show::Workspace::Story => &mut self.story_editor.panels,
             show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
         }
     }
@@ -1841,6 +1850,10 @@ impl App {
                 return self.module.press(h, x, &self.stage);
             }
             if self.panels().floats.covers(x, y) {
+                return;
+            }
+        } else if self.workspace == show::Workspace::Story {
+            if self.story_press(x, y) || self.panels().floats.covers(x, y) {
                 return;
             }
         } else if self.workspace == show::Workspace::Home {
@@ -2930,7 +2943,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
-        if self.script_spore_gesture() || self.script_tools_gesture() || self.script_view_gesture() || self.script_layer_gesture() { return; }
+        if self.script_story_gesture() || self.script_spore_gesture() || self.script_tools_gesture() || self.script_view_gesture() || self.script_layer_gesture() { return; }
         self.script_history();
         self.script_colour();
         self.script_library();
@@ -3340,7 +3353,7 @@ impl App {
         let open = Some((t.size.rem(22.0), settings::height(t)));
         self.tools.shots = self.stage.space.dop.camera.shots.iter().map(|s| s.id.clone()).collect();
         let shots = &self.tools.shots;
-        for (p, ws) in [(&mut self.build, show::Workspace::Stage), (&mut self.module.panels, show::Workspace::Module), (&mut self.show.show_panels, show::Workspace::Show), (&mut self.home_panels, show::Workspace::Home)] {
+        for (p, ws) in [(&mut self.build, show::Workspace::Stage), (&mut self.module.panels, show::Workspace::Module), (&mut self.show.show_panels, show::Workspace::Show), (&mut self.home_panels, show::Workspace::Home), (&mut self.story_editor.panels, show::Workspace::Story)] {
             p.settings = open;
             p.tools = Some(tools::size(t, ws, shots));
         }
@@ -3374,7 +3387,7 @@ impl App {
         let t0 = Instant::now();
         ui.begin();
         // a medium is shown on its own: no stage behind it; Home by day shows the stage's colour alone
-        if self.workspace != show::Workspace::Media && (self.workspace != show::Workspace::Home || home_idles) {
+        if !matches!(self.workspace, show::Workspace::Media | show::Workspace::Story) && (self.workspace != show::Workspace::Home || home_idles) {
             ui.stage(stage_x, top, stage_w, stage_h);
         }
         self.show.frame();
@@ -3510,6 +3523,7 @@ impl App {
             self.show.flow = self.settings.motion.allows(self.settings.motion.signal_flow).then(|| self.started.elapsed().as_secs_f32());
             match self.workspace {
                 show::Workspace::Show => show::author::draw(ui, t, &mut self.show, wf, hf, self.cursor),
+                show::Workspace::Story => self.story_editor.draw(ui, t, (wf, hf), bar_bottom, self.cursor),
                 show::Workspace::Module => module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref()),
                 show::Workspace::Home => {
                     self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[]);
@@ -4096,7 +4110,7 @@ impl App {
                         None => self.library.browser.hits.clear(),
                     }
                 }
-                show::Workspace::Home | show::Workspace::Media => self.library.browser.hits.clear(),
+                show::Workspace::Home | show::Workspace::Media | show::Workspace::Story => self.library.browser.hits.clear(),
             }
         }
         // the card in the hand, over every workspace's panels
@@ -4112,6 +4126,7 @@ impl App {
                 show::Workspace::Stage => &mut self.build,
                 show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
+                show::Workspace::Story => &mut self.story_editor.panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
             let mut places = Vec::new();
@@ -4131,6 +4146,7 @@ impl App {
                 show::Workspace::Stage => &mut self.build,
                 show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
+                show::Workspace::Story => &mut self.story_editor.panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
             if let Some(o) = ws.open(ui, t, panels::SETTINGS, cursor, 0) {
@@ -4146,6 +4162,7 @@ impl App {
                 show::Workspace::Stage => &mut self.build,
                 show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
+                show::Workspace::Story => &mut self.story_editor.panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
             (self.log_hits, self.opens_log) = status::draw(ui, t, (wf, hf), &self.log, ws, (typing.as_deref(), &words), self.cursor);
@@ -4159,6 +4176,7 @@ impl App {
                 show::Workspace::Stage => &mut self.build,
                 show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
+                show::Workspace::Story => &mut self.story_editor.panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
             self.history_hits = history_panel::draw_all(ui, t, (wf, hf), ws, &self.history, self.cursor);
@@ -4168,6 +4186,7 @@ impl App {
             show::Workspace::Stage => &self.build,
             show::Workspace::Module => &self.module.panels,
             show::Workspace::Show => &self.show.show_panels,
+            show::Workspace::Story => &self.story_editor.panels,
             show::Workspace::Home | show::Workspace::Media => &self.home_panels,
         };
         painted.restack(ui);

@@ -20,6 +20,7 @@ deck-kit = { path = "../kit" }
 deck-spores = { path = "../spores" }
 deck-core = { path = "../core", default-features = false }
 deck-kit = { path = "../kit", features = ["editor", "icons"] }
+deck-ui = { path = "../ui", features = ["editor"] }
 deck-media = { path = "../media" }
 protocol = { workspace = true }
 serde_json.workspace = true

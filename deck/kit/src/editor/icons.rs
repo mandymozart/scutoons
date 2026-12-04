@@ -3,6 +3,7 @@
 //! caps; an adapter rasterises them. Only where a word makes no sense.
 pub const ICONS: &[(&str, &str)] = &[
     ("list", r#"<line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line>"#),
+    ("star", r#"<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>"#),
     ("tree", r#"<line x1="9" y1="5" x2="21" y2="5"></line><line x1="13" y1="12" x2="21" y2="12"></line><line x1="13" y1="19" x2="21" y2="19"></line><path d="M4 3v16h5"></path><line x1="4" y1="12" x2="9" y2="12"></line>"#),
     ("inspector", r#"<rect x="6" y="6" width="12" height="12"></rect><rect x="3" y="3" width="4" height="4"></rect><rect x="17" y="3" width="4" height="4"></rect><rect x="3" y="17" width="4" height="4"></rect><rect x="17" y="17" width="4" height="4"></rect>"#),
     ("nodes", r#"<rect x="9" y="2" width="6" height="6" rx="1"></rect><rect x="2" y="16" width="6" height="6" rx="1"></rect><rect x="16" y="16" width="6" height="6" rx="1"></rect><path d="M12 8v4M5 16v-4h14v4"></path>"#),

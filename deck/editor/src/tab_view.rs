@@ -70,6 +70,7 @@ impl crate::App {
     pub(crate) fn live_key(&self) -> Option<(String, String)> {
         match self.workspace {
             Workspace::Home => None,
+            Workspace::Story => self.tabs.front().map(|t| (t.key.clone(), t.name.clone())),
             Workspace::Stage => Some(match &self.scene {
                 Some(v) => (v.edit.key(), v.edit.doc.id.clone()),
                 None => rig_key(&self.stage.bundle.rig.subject),
@@ -87,7 +88,7 @@ impl crate::App {
     pub(crate) fn live_dirty(&self) -> bool {
         let dirty = |pending: bool, state: &crate::autosave::State| pending || *state != crate::autosave::State::Clean;
         match self.workspace {
-            Workspace::Home | Workspace::Media => false,
+            Workspace::Home | Workspace::Media | Workspace::Story => false,
             Workspace::Stage => match &self.scene {
                 Some(v) => dirty(v.auto.pending(), &v.auto.state),
                 None => dirty(self.rigs.auto.pending(), &self.rigs.auto.state),
@@ -112,7 +113,7 @@ impl crate::App {
         }
         let camera = self.stage.space.camera;
         match self.workspace {
-            Workspace::Home | Workspace::Show => None,
+            Workspace::Home | Workspace::Show | Workspace::Story => None,
             Workspace::Media => {
                 self.media.reset_input();
                 self.media.silence();
@@ -235,6 +236,7 @@ impl crate::App {
     fn load(&mut self, key: &str, kind: Kind) {
         let (x, y) = self.cursor;
         match kind {
+            Kind::Chapter => self.enter_story(deck_ui::story_editor::ChapterKey::parse(key)),
             Kind::Show => {
                 self.wake_stage();
                 if self.live_show_key() != key {
@@ -369,7 +371,7 @@ impl crate::App {
                 self.media.silence();
                 self.media.open = None;
             }
-            Workspace::Home => {}
+            Workspace::Home | Workspace::Story => {}
         }
     }
 

@@ -6,6 +6,7 @@
 	import KitShell from '$lib/components/page/kit-shell.svelte';
 	import KitParts from '$lib/components/page/kit-parts.svelte';
 	import KitTimeline from '$lib/components/page/kit-timeline.svelte';
+	import KitStory from '$lib/components/page/kit-story.svelte';
 	import KitStage from '$lib/components/page/kit-stage.svelte';
 	import { at, Button, Floats, FloatingPanels, ListRow, Pill, PillTabs, Section, Toggle, ToolGroup, ToolMenu, type PanelSpec, type TabSpec } from '@scutoons/ui/editor';
 
@@ -42,7 +43,8 @@
 		{ id: 'states', label: 'States' },
 		{ id: 'stage', label: 'Stage' },
 		{ id: 'shell', label: 'Shell' },
-		{ id: 'timeline', label: 'Timeline' }
+		{ id: 'timeline', label: 'Timeline' },
+		{ id: 'story', label: 'Story' }
 	];
 
 	let workspace = $state('scene');
@@ -85,7 +87,7 @@
 		<span class="name">Editor kit</span>
 		<Pill as="nav" label="Workspaces"><PillTabs items={WORKSPACES} on={workspace} onselect={(id) => (workspace = id)} /></Pill>
 		<span class="spacer"></span>
-		{#if workspace === 'timeline'}
+		{#if workspace === 'timeline' || workspace === 'story'}
 			<Pill><Button variant="quiet" onclick={() => (day = !day)}>{day ? 'Night' : 'Day'}</Button></Pill>
 		{:else if !page}
 			<Pill><Button variant="quiet" icon="rotate-ccw" onclick={() => floats.reset()}>Reset layout</Button></Pill>
@@ -101,6 +103,8 @@
 			<KitShell onleave={() => (workspace = 'scene')} />
 		{:else if workspace === 'timeline'}
 			<KitTimeline {day} />
+		{:else if workspace === 'story'}
+			<KitStory {day} />
 		{:else}
 		{#key floats}
 			<FloatingPanels {floats}>

@@ -175,7 +175,7 @@ mod tests {
         }
         assert_eq!(texts.iter().filter(|s| **s == "Creator").count(), 2, "a chip on each creator's card");
         let kinds: Vec<Press> = places.iter().map(|(_, p)| *p).collect();
-        assert_eq!(kinds, [Press::Recent(0), Press::Workspace(Workspace::Scene), Press::Workspace(Workspace::Rigging), Press::Workspace(Workspace::Show), Press::Creator(0), Press::Creator(1)]);
+        assert_eq!(kinds, [Press::Recent(0), Press::Workspace(Workspace::Scene), Press::Workspace(Workspace::Rigging), Press::Workspace(Workspace::Show), Press::Workspace(Workspace::Story), Press::Creator(0), Press::Creator(1)]);
         assert!(!texts.iter().any(|s| s.contains("Needs review") || s.contains("Find")), "no Needs review box, no search field");
         let right = places.iter().map(|(r, _)| r.x + r.w).fold(0.0, f32::max);
         let left = places.iter().map(|(r, _)| r.x).fold(f32::MAX, f32::min);
@@ -190,7 +190,7 @@ mod tests {
         let c = cards(None);
         let places = draw(&mut d, &t, (1280.0, 800.0), 60.0, &Switch { recent: &[], cards: &c, creator: &[] }, (0.0, 0.0));
         assert!(!d.texts().contains(&"LAST OPENED"));
-        assert_eq!(places.len(), 3);
+        assert_eq!(places.len(), c.len());
         assert!(places.iter().all(|(r, _)| r.y > 60.0), "under the bar");
     }
 }

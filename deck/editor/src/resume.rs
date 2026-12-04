@@ -50,6 +50,9 @@ impl App {
             self.empty_ws = Some(w);
             self.switcher = self.args.switcher;
         }
+        if front.is_none() && self.empty_ws == Some(Workspace::Story) {
+            self.enter_story(None);
+        }
         if self.args.main_menu {
             self.open_main_menu(self.args.views_open.then_some(main_menu::Side::Views));
         }
@@ -135,6 +138,11 @@ impl App {
             Click::Empty => {
                 self.home();
                 self.empty_ws = Some(w);
+                if w == Workspace::Story {
+                    self.enter_story(None);
+                } else if self.workspace == show::Workspace::Story {
+                    self.workspace = show::Workspace::Home;
+                }
             }
         }
     }
@@ -318,6 +326,7 @@ impl App {
             Workspace::Scene => "open a scene (☰ Open) or start a new one (☰ New)",
             Workspace::Rigging => "open a character, an item or a module (☰ Open)",
             Workspace::Show => "open a show (☰ Open) or start a new one (☰ New)",
+            Workspace::Story => return None,
         };
         Some(format!("{}: nothing open yet – {how}.", w.word()))
     }

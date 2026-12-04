@@ -24,7 +24,8 @@ export const workspaceName = (kind: WorkspaceKind): string => NAMES[kind]();
 const DECK_NAMES: Record<string, () => string> = {
 	stage: () => m['shell.deck_ws_stage'](),
 	rigging: () => m['shell.deck_ws_rigging'](),
-	show: () => m['shell.deck_ws_show']()
+	show: () => m['shell.deck_ws_show'](),
+	story: () => m['shell.deck_ws_story']()
 };
 
 export const deckWorkspaceName = (workspace: string): string => DECK_NAMES[workspace]?.() ?? workspace;

@@ -16,7 +16,7 @@ test("the deck's device row as read", () => {
 });
 
 test("the deck's cards in the deck's order", () => {
-	assert.deepEqual(DECK_CARDS, ['stage', 'rigging', 'show']);
+	assert.deepEqual(DECK_CARDS, ['stage', 'rigging', 'show', 'story']);
 });
 
 test("the creator's links (deck-link.vectors.json creator_links)", () => {

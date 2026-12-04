@@ -46,6 +46,7 @@ pub fn id_of(w: Workspace) -> &'static str {
         Workspace::Scene => "stage",
         Workspace::Rigging => "rigging",
         Workspace::Show => "show",
+        Workspace::Story => "story",
     }
 }
 
@@ -56,6 +57,7 @@ pub fn workspace_of(id: &str) -> Option<Workspace> {
         "stage" => Some(Workspace::Scene),
         "rigging" | "module" | "asset" => Some(Workspace::Rigging),
         "show" => Some(Workspace::Show),
+        "story" => Some(Workspace::Story),
         _ => None,
     }
 }

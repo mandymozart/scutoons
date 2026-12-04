@@ -2496,6 +2496,7 @@
 		"deck_ws_stage": "Scene",
 		"deck_ws_rigging": "Rigging",
 		"deck_ws_show": "Show",
+		"deck_ws_story": "Story",
 		"no_still": "No still yet",
 		"dash_welcome": "Welcome, {name}",
 		"dash_now": "now",

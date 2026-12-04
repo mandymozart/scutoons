@@ -162,6 +162,24 @@ impl Api {
         }
     }
 
+    pub(crate) fn read_story(&self, read: &deck_ui::story_editor::Read) -> Result<serde_json::Value, String> {
+        use deck_ui::story_editor::Read;
+        let path = match read {
+            Read::Toons => "library/toons".to_string(),
+            Read::Toon(id) => format!("library/toons/{id}"),
+            Read::Chapter(key) => {
+                let key = key.address();
+                return self.draft(&key)?.map(|draft| draft.content).ok_or_else(|| format!("{key}: chapter not found"));
+            }
+        };
+        let url = format!("{}/{path}?draft=1", self.base);
+        match self.auth(Self::agent().get(&url)).call() {
+            Ok(r) => r.into_json().map_err(|why| format!("{path}: {why}")),
+            Err(ureq::Error::Status(code, r)) => Err(self.refused_words("Story", code, &r.into_json().unwrap_or_default())),
+            Err(why) => Err(format!("{path}: {why}")),
+        }
+    }
+
     /// Save `content` as a new draft of `key` on `base` (the version it was read at; None = the first) → the new version.
     /// Someone else's newer save is a 409, said in words: nothing is overwritten.
     pub fn save_draft(&self, key: &str, content: &serde_json::Value, base: Option<u64>, message: &str) -> Result<u64, Refusal> {

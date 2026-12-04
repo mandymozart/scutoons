@@ -5,6 +5,7 @@
 #![cfg(target_arch = "wasm32")]
 
 mod surface;
+mod story;
 mod timeline;
 mod timeline_media;
 use deck_kit::base::graph::{Direction, Graph};

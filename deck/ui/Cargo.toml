@@ -11,12 +11,16 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+editor = ["dep:deck-story", "deck-kit/editor"]
+
 [dependencies]
 # the monitor's report (#364): its bar items, their judgement, its lines and the glitch warning's words
 deck-core = { workspace = true }
 # #386: the menu is built from the component library's live components, a layer of the kit's egui screen (#485: the
 # HUD's pixel face, font8x8, as egui's texture); never the editor's components
 deck-kit = { path = "../kit", features = ["live"] }
+deck-story = { path = "../story", optional = true }
 # #546: the filter's model speaks the wire's facts (`Filter`, `Admits`, `Account`): serde types, no I/O
 protocol = { workspace = true }
 # the Log's lines and filters as JSON for the creator (messages.rs, through space-web)

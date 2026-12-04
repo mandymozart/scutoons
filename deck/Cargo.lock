@@ -1642,6 +1642,7 @@ version = "0.1.0"
 dependencies = [
  "deck-core",
  "deck-kit",
+ "deck-story",
  "protocol",
  "serde",
  "serde_json",
@@ -5314,6 +5315,7 @@ dependencies = [
  "deck-kit",
  "deck-media",
  "deck-spores",
+ "deck-ui",
  "egui-wgpu",
  "protocol",
  "serde_json",

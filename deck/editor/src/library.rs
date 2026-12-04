@@ -783,7 +783,7 @@ impl crate::App {
             Workspace::Stage => Purpose::Build,
             Workspace::Module => Purpose::Module,
             Workspace::Show => Purpose::Show,
-            Workspace::Home | Workspace::Media => {
+            Workspace::Home | Workspace::Media | Workspace::Story => {
                 self.show.carried = None;
                 return;
             }
@@ -831,7 +831,7 @@ impl crate::App {
             Workspace::Module => playing_key(None, self.module.open.as_ref().filter(|_| self.module.heard).map(|o| o.id.as_str())),
             // a Show scene on the stage: its still is the node's preview
             Workspace::Show => self.stage.scene.as_ref().map(|id| format!("scene:{id}")),
-            Workspace::Home | Workspace::Media => None,
+            Workspace::Home | Workspace::Media | Workspace::Story => None,
         };
         if self.library.playing(key, self.frames) {
             self.stage.ask_still();

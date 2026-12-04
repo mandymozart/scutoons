@@ -5,11 +5,12 @@ import { readDeckState } from '@scutoons/api';
 import { deckCards, deckMissing, fillDeckHooks, onDeckLink } from '../src/lib/shell/deck.ts';
 
 test("the deck's cards in the deck's order, each on its last item", () => {
-	const state = readDeckState({ app: 'deck', v: 1, workspace: 'show', last: { stage: 'scene:avatar-home', show: 'show:new show' } });
+	const state = readDeckState({ app: 'deck', v: 1, workspace: 'show', last: { stage: 'scene:avatar-home', show: 'show:new show', story: 'chapter:catpope:3' } });
 	assert.deepEqual(deckCards(state), [
 		{ id: 'deck-stage', workspace: 'stage', item: 'scene:avatar-home', href: 'scutoons-deck://stage/scene:avatar-home' },
 		{ id: 'deck-rigging', workspace: 'rigging', item: null, href: 'scutoons-deck://rigging' },
-		{ id: 'deck-show', workspace: 'show', item: 'show:new show', href: 'scutoons-deck://show/show:new%20show' }
+		{ id: 'deck-show', workspace: 'show', item: 'show:new show', href: 'scutoons-deck://show/show:new%20show' },
+		{ id: 'deck-story', workspace: 'story', item: 'chapter:catpope:3', href: 'scutoons-deck://story/chapter:catpope:3' }
 	]);
 });
 
@@ -19,7 +20,8 @@ test('no row of the deck: its cards with nothing open', () => {
 		[
 			[null, 'scutoons-deck://stage'],
 			[null, 'scutoons-deck://rigging'],
-			[null, 'scutoons-deck://show']
+			[null, 'scutoons-deck://show'],
+			[null, 'scutoons-deck://story']
 		]
 	);
 });

@@ -1,0 +1,278 @@
+use deck_kit::editor::controls::TreeRow;
+use deck_story::story::{Representation, StoryChapter, StoryScene};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+mod draw;
+#[cfg(test)]
+mod tests;
+
+pub use draw::{hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
+
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub struct ChapterKey {
+    pub toon: String,
+    pub number: u32,
+}
+
+impl ChapterKey {
+    pub fn parse(key: &str) -> Option<Self> {
+        let (toon, number) = key.strip_prefix("chapter:")?.split_once(':')?;
+        if toon.is_empty() || !toon.bytes().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == b'-') {
+            return None;
+        }
+        Some(Self { toon: toon.into(), number: number.parse().ok()? })
+    }
+
+    pub fn address(&self) -> String {
+        format!("chapter:{}:{}", self.toon, self.number)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Read {
+    Toons,
+    Toon(String),
+    Chapter(ChapterKey),
+}
+
+#[derive(Deserialize)]
+struct Toon {
+    id: String,
+    #[serde(default)]
+    title: BTreeMap<String, String>,
+}
+
+#[derive(Deserialize)]
+struct ToonDetail {
+    seasons: Vec<Season>,
+}
+
+#[derive(Deserialize)]
+struct Season {
+    number: u32,
+    chapters: Vec<ChapterSummary>,
+}
+
+#[derive(Deserialize)]
+struct ChapterSummary {
+    number: u32,
+}
+
+#[derive(Deserialize)]
+struct Fixture {
+    toons: Value,
+    details: BTreeMap<String, Value>,
+    chapters: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pick {
+    Toon(String),
+    Season(u32),
+    Chapter(ChapterKey),
+    Scene(String),
+    Representation(String),
+    Shots,
+}
+
+#[derive(Default)]
+pub struct Story {
+    toons: Option<Vec<Toon>>,
+    details: BTreeMap<String, ToonDetail>,
+    chapters: BTreeMap<ChapterKey, StoryChapter>,
+    toon: Option<String>,
+    season: Option<u32>,
+    chapter: Option<ChapterKey>,
+    chapter_open: bool,
+    scene: Option<String>,
+    representation: Option<String>,
+    shots: bool,
+    pub status: Option<String>,
+}
+
+impl Story {
+    pub fn has(&self, read: &Read) -> bool {
+        match read {
+            Read::Toons => self.toons.is_some(),
+            Read::Toon(toon) => self.details.contains_key(toon),
+            Read::Chapter(key) => self.chapters.contains_key(key),
+        }
+    }
+
+    pub fn receive(&mut self, read: &Read, data: Value) -> Result<(), String> {
+        match read {
+            Read::Toons => self.toons = Some(serde_json::from_value(data).map_err(|why| why.to_string())?),
+            Read::Toon(toon) => {
+                self.details.insert(toon.clone(), serde_json::from_value(data).map_err(|why| why.to_string())?);
+                self.reveal_season();
+            }
+            Read::Chapter(key) => {
+                let story = StoryChapter::read(&data).map_err(|why| why.join("\n"))?;
+                if story.number.is_some_and(|number| number != key.number) {
+                    return Err(format!("{} returned a different chapter", key.address()));
+                }
+                self.chapters.insert(key.clone(), story);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn load_fixture(&mut self, text: &str) -> Result<(), String> {
+        let Fixture { toons, details, chapters } = serde_json::from_str(text).map_err(|why| why.to_string())?;
+        let mut fixture = Self::default();
+        fixture.receive(&Read::Toons, toons)?;
+        for (toon, data) in details {
+            fixture.receive(&Read::Toon(toon), data)?;
+        }
+        for (key, data) in chapters {
+            let key = ChapterKey::parse(&key).ok_or_else(|| format!("{key}: invalid chapter address"))?;
+            fixture.receive(&Read::Chapter(key), data)?;
+        }
+        *self = fixture;
+        Ok(())
+    }
+
+    pub fn open_chapter(&mut self, key: ChapterKey) {
+        if self.chapter.as_ref() != Some(&key) {
+            self.select_scene(None);
+        }
+        self.toon = Some(key.toon.clone());
+        self.chapter = Some(key);
+        self.chapter_open = true;
+        self.reveal_season();
+    }
+
+    pub fn close_chapter(&mut self) {
+        self.chapter = None;
+        self.chapter_open = false;
+        self.select_scene(None);
+    }
+
+    fn reveal_season(&mut self) {
+        if let Some((key, details)) = self.chapter.as_ref().and_then(|key| self.details.get(&key.toon).map(|d| (key, d))) {
+            if self.toon.as_ref() == Some(&key.toon) {
+                self.season = details.seasons.iter().find(|s| s.chapters.iter().any(|c| c.number == key.number)).map(|s| s.number);
+            }
+        }
+    }
+
+    fn select_scene(&mut self, scene: Option<String>) {
+        self.scene = scene;
+        self.representation = None;
+        self.shots = false;
+    }
+
+    pub fn pick(&mut self, pick: Pick) -> Option<Read> {
+        match pick {
+            Pick::Toon(toon) => {
+                if self.toon.as_ref() == Some(&toon) && self.has(&Read::Toon(toon.clone())) {
+                    self.toon = None;
+                    return None;
+                }
+                self.toon = Some(toon.clone());
+                self.season = None;
+                self.reveal_season();
+                return Some(Read::Toon(toon));
+            }
+            Pick::Season(season) => self.season = (self.season != Some(season)).then_some(season),
+            Pick::Chapter(key) if self.chapter.as_ref() == Some(&key) && self.has(&Read::Chapter(key.clone())) => {
+                self.chapter_open = !self.chapter_open;
+            }
+            Pick::Chapter(key) => {
+                self.open_chapter(key.clone());
+                return Some(Read::Chapter(key));
+            }
+            Pick::Scene(scene) => self.select_scene((self.scene.as_ref() != Some(&scene)).then_some(scene)),
+            Pick::Representation(rep) => self.representation = Some(rep),
+            Pick::Shots => self.shots = !self.shots,
+        }
+        None
+    }
+
+    fn current_scene(&self) -> Option<&StoryScene> {
+        let chapter = self.chapters.get(self.chapter.as_ref()?)?;
+        chapter.scenes.iter().find(|s| Some(&s.id) == self.scene.as_ref())
+    }
+
+    pub fn selection(&self) -> Option<(&StoryScene, &Representation)> {
+        let scene = self.current_scene()?;
+        let id = self.representation.as_deref()?;
+        Some((scene, scene.representations.iter().find(|rep| rep.id() == id)?))
+    }
+
+    fn rows(&self) -> Vec<(TreeRow, Option<Pick>)> {
+        let mut rows = Vec::new();
+        let mut row = |depth, label, icon, open, selected, detail, pick| {
+            rows.push((TreeRow { depth, label, icon, open, selected, detail }, pick));
+        };
+        for toon in self.toons.iter().flatten() {
+            let open = self.toon.as_ref() == Some(&toon.id);
+            row(0, title(&toon.title, &toon.id).to_string(), "book", Some(open), false, String::new(), Some(Pick::Toon(toon.id.clone())));
+            if !open { continue; }
+            let Some(details) = self.details.get(&toon.id) else { continue };
+            for season in &details.seasons {
+                let open = self.season == Some(season.number);
+                row(1, format!("Season {}", season.number), "folder", Some(open), false, String::new(), Some(Pick::Season(season.number)));
+                if !open { continue; }
+                for chapter in &season.chapters {
+                    let key = ChapterKey { toon: toon.id.clone(), number: chapter.number };
+                    let active = self.chapter.as_ref() == Some(&key);
+                    let open = active && self.chapter_open;
+                    row(2, format!("Chapter {}", chapter.number), "entry", Some(open), active, String::new(), Some(Pick::Chapter(key.clone())));
+                    if !open { continue; }
+                    let Some(story) = self.chapters.get(&key) else { continue };
+                    for scene in &story.scenes {
+                        let open = self.scene.as_ref() == Some(&scene.id);
+                        row(3, scene_row_label(scene), "video", Some(open), open && self.representation.is_none(), String::new(), Some(Pick::Scene(scene.id.clone())));
+                        if !open { continue; }
+                        for rep in &scene.representations {
+                            let (label, icon) = representation_style(rep);
+                            let (icon, detail) = if scene.canon == rep.id() { ("star", "Canon") } else { (icon, "") };
+                            row(4, format!("{label} ({})", rep.id()), icon, None, self.representation.as_deref() == Some(rep.id()), detail.into(), Some(Pick::Representation(rep.id().into())));
+                        }
+                        if !scene.shots.is_empty() {
+                            row(4, "Shots".into(), "list", Some(self.shots), false, scene.shots.len().to_string(), Some(Pick::Shots));
+                            if self.shots {
+                                for shot in &scene.shots {
+                                    row(5, shot.id.clone(), "camera", None, false, String::new(), None);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        rows
+    }
+}
+
+fn scene_title(scene: &StoryScene) -> &str {
+    title(&scene.title, &scene.id)
+}
+
+fn title<'a>(titles: &'a BTreeMap<String, String>, id: &'a str) -> &'a str {
+    titles.get("en").or_else(|| titles.values().next()).map(String::as_str).unwrap_or(id)
+}
+
+fn scene_row_label(scene: &StoryScene) -> String {
+    let title = scene_title(scene);
+    if title == scene.id {
+        return title.to_string();
+    }
+    let id = scene.id.strip_prefix("story-").unwrap_or(&scene.id);
+    format!("{id} {title}")
+}
+
+fn representation_style(rep: &Representation) -> (&'static str, &'static str) {
+    match rep {
+        Representation::Script { .. } => ("Script", "entry"),
+        Representation::Song { .. } => ("Song", "activity"),
+        Representation::Sketch { .. } => ("Sketch", "image"),
+        Representation::Still { .. } => ("Still", "image"),
+        Representation::Video { .. } => ("Video", "video"),
+        Representation::Scene { .. } => ("Scene", "map"),
+        Representation::Webtoon { .. } => ("Webtoon", "book"),
+    }
+}

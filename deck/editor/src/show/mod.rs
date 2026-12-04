@@ -67,6 +67,7 @@ use std::path::PathBuf;
 pub enum Workspace {
     Stage,
     Show,
+    Story,
     /// a module's code, build and audition (crate::module)
     Module,
     /// a video, image, sound or 3D set on its own (crate::media)
