@@ -5,7 +5,9 @@
    "title": "Deck Editor Unification",
    "epic": 1069,
    "prefix": "Unify ",
-   "singles": [],
+   "singles": [
+    1130
+   ],
    "stages": [
     {
      "key": "A",
@@ -293,32 +295,23 @@
    1121,
    1079,
    1080,
-   1135
-  ],
-  "running": [
-   1094,
+   1135,
+   1142,
    1040,
-   1155,
-   1154,
-   1093,
-   1134,
-   1142
+   1094
   ],
   "todo": [
    1122,
-   1123,
    1125,
-   1126,
    1087,
-   1143,
    1144,
-   1145,
    1146,
    1151,
    1152,
    1153,
    1114,
-   1115
+   1115,
+   1097
   ],
   "owner": [
    1087,
@@ -326,9 +319,19 @@
    1124
   ],
   "waiting": [
-   1040,
-   1154,
+   1123,
+   1145,
+   1148,
+   1143,
+   1093,
+   1149,
    1155
+  ],
+  "running": [
+   1123,
+   1130,
+   1070,
+   1134
   ]
  },
  "titles": {
@@ -353,9 +356,38 @@
   "1155": "H8 One typed interface",
   "1114": "H1 One slot, one canvas",
   "1115": "H2 No generate panel",
-  "1121": "H3 Transformations: paper and prototype"
+  "1121": "H3 Transformations: paper and prototype",
+  "1130": "Unify D8 follow-up for blocking, previs and detail looks"
  },
  "built": [
+  {
+   "n": 1094,
+   "title": "Story workspace with native and wasm selection",
+   "text": "8837311bd. Cat Pope scene 25 selected in both renderers, canon star verified and seven shots opened. Review on staging.",
+   "agent": "Codex",
+   "time": "11:38"
+  },
+  {
+   "n": 1040,
+   "title": "Camera cuts on the beat and live column changes",
+   "agent": "Codex",
+   "time": "11:26",
+   "text": "b69c31c33. All three real relay tests, 866 library tests and both Clippy runs passed. Review on staging."
+  },
+  {
+   "n": 1142,
+   "title": "Install and replay the platform factory bundle",
+   "agent": "Codex",
+   "time": "11:13",
+   "text": "eaf9d04a1. All 35 items kept on repeat, 19 unchanged module hashes. 830 Rust tests and 695 PHP tests passed. Review on staging."
+  },
+  {
+   "n": 1154,
+   "title": "H7 core records the origin and review version",
+   "agent": "Codex",
+   "text": "0bcbbec96. 739 Rust checks passed, native and wasm Clippy passed, six generated files verified. Inspector waits for #1097.",
+   "time": "08:46"
+  },
   {
    "n": 1124,
    "title": "XR scene format paper",
@@ -485,44 +517,84 @@
  ],
  "running": [
   {
-   "n": 1094,
-   "title": "D1 Story workspace",
-   "agent": "Codex, Worker A",
-   "branch": "feature/1069-line2",
-   "note": "Wasm built, wasm Clippy and the real Cat Pope fixture passed. Editor regression fixes applied. Root and native validation continue."
+   "n": 1130,
+   "title": "Build blocking, previs and detail looks",
+   "agent": "Codex, Astra high",
+   "note": "Owner decisions from #1120 are in the brief. Shared Rust rendering plans, deck playback and Story view controls are being implemented against the D3 stage."
+  },
+  {
+   "n": 1070,
+   "title": "Wire the inside of an unfolded spore",
+   "agent": "Codex, Sol high",
+   "note": "Lap 3 fallback in its original #903 epic. Checking existing writable paths and preserving the read-only Story scope."
   },
   {
    "n": 1134,
-   "title": "Measure editor UI cost",
+   "title": "Measure egui frame cost",
    "agent": "Devin",
-   "branch": "research/1134-egui-cost",
-   "note": "Devin confirmed work at 07:28 and is checking the benchmark harness."
-  },
-  {
-   "n": 1142,
-   "title": "Platform factory bundle",
-   "agent": "Codex, factory worker",
-   "note": "Building versioned factory content, install checks and published pin protection."
-  },
-  {
-   "n": 1093,
-   "title": "Reader chapter replay",
-   "agent": "Codex, reader worker",
-   "note": "Preparing executable Cat Pope visual acceptance after 22 scoped tests. The wasm and Viewer checks are queued."
+   "note": "Devin's next benchmark pass holds the shared heavy lock. Its measured results are pending."
   }
  ],
  "waiting": [
   {
-   "title": "Typed Spore canvas checks (#1155)",
-   "holds": "Core and native/wasm adapters implemented. Scoped integration checks and the native and Creator gesture replay are pending."
+   "title": "Typed Spore canvas (#1155)",
+   "holds": "Native Clippy passed. Wasm Clippy found an older protocol artifact from the shared crate cache. A target-specific clean and rebuild is queued before the visual replay."
   },
   {
-   "title": "Reader core checks (#1093)",
-   "holds": "22 scoped tests passed. Real wasm bundle, Viewer checks and Cat Pope browser replay are pending."
+   "title": "Story Inspector (#1097)",
+   "holds": "Ready on the board after D1 8837311bd. Devin has the exact source, scope and proof in the issue brief."
   },
   {
-   "title": "H7 core verification",
-   "holds": "The 17 model, schema and vector changes are integrated on the lane. Isolated Rust checks queued. Inspector follows #1097."
+   "title": "Split the optional kit timeline (#1149)",
+   "holds": "The verified post-D1 baseline is 9,535,127 bytes. B8 queued on the exact amended Story commit."
+  },
+  {
+   "title": "Cat Pope reader chapter replay (#1093)",
+   "holds": "The two disposable databases shared cached answers keyed by the same seed IDs. Isolated PHP and HTTP cache checks passed. The full walk is queued."
+  },
+  {
+   "title": "Placement version proof (#1143)",
+   "holds": "Exact mixed-version source and unattended HTTP/native proof prepared. The driver verified route contracts, the M1 guard and 26 locked Composer packages. Heavy proof follows the Story gate."
+  },
+  {
+   "title": "Timeline controls and saved history (#1148)",
+   "holds": "All 34 scoped and 38 combined tests pass. Local scene validation and disposable save, undo and redo setup verified. Desktop replay follows the Story camera commit."
+  },
+  {
+   "title": "Native rig and module publication (#1145)",
+   "holds": "Local test setup prepared for the real editor, both themes, review decisions and HTTP readback. Native and staging acceptance are pending."
+  },
+  {
+   "title": "Trim, first drag and precise scrubbing (#1150)",
+   "holds": "B9 and corrected B7 pass all 38 scoped checks. X4 applies after both. Native and browser replays await their turn."
+  },
+  {
+   "title": "Story camera assignment (#1096)",
+   "holds": "D3-only patch verified after D2. Eight Story tests passed. Driver exported the genuine migrated Cat Pope blocking with seven DOP shots for the desktop replay."
+  },
+  {
+   "title": "Story navigation (#1095)",
+   "holds": "Implemented menu and keyboard navigation. Four focused checks passed. Native and Chromium replays are ready for integration after B8."
+  },
+  {
+   "title": "Story address parser (#1126)",
+   "holds": "Rust and Creator source returned. The 12-file patch applies to D1. Compiled-wasm navigation tests follow integration."
+  },
+  {
+   "title": "Tree controls (#1123) and tree filter (#1122)",
+   "holds": "Devin committed K2 cb4ba8025. Verification queued. K1 dispatch sent, start unconfirmed."
+  },
+  {
+   "title": "Native publishing (#1145)",
+   "holds": "M4 source patch and local fixtures are ready. Integration patch verified against the M1 compiler changes. Build and visual acceptance follow integration."
+  },
+  {
+   "title": "D1 Story selection replay",
+   "holds": "Actual 1600 by 900 native captures passed for both Webtoon and canon. A missing star glyph was visible. Replaced with a vector icon, awaiting native and wasm captures."
+  },
+  {
+   "title": "H7 Inspector",
+   "holds": "Core 0bcbbec96 is ready for review. The Inspector follows #1097."
   },
   {
    "title": "Read the XR scene format (#1124)",
@@ -535,10 +607,6 @@
   {
    "title": "Shared heavy lock",
    "holds": "The stale #1092 lock was verified and released at 07:23 with owner approval. The Viewer, Story and camera checks can now take turns."
-  },
-  {
-   "title": "Devin lane",
-   "holds": "Devin confirmed #1134 harness work at 07:28. K2 #1123 is dispatched next."
   },
   {
    "title": "Transform questions 23 to 27",
