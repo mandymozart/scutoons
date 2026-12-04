@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertLinear } from './linear.ts';
 import { storyOf } from './story-of.ts';
-import { chainOf, chainsOf, chainSlices, groupEnd, hasVisualNovel, linksToNext, nextStep, chapterReach, neverTrue, scriptJumps, toonFacts, validateFile } from '../src/index.ts';
+import { chainOf, chainsOf, chainSlices, groupEnd, hasVisualNovel, linksToNext, chapterReach, neverTrue, scriptJumps, toonFacts, validateFile } from '../src/index.ts';
 
 const slices = (n: number) => Array.from({ length: n }, () => ({ image: 'images/p.webp', width: 390, height: 625 }));
 
@@ -148,29 +148,6 @@ test('groupEnd: a usable target only', () => {
 	assert.equal(groupEnd({ end: { target: { type: 'chapter', value: '' } } }), null);
 	assert.deepEqual(groupEnd({ end: { target: { type: 'chapter', value: '3', label: 'x' } } }), { target: { type: 'chapter', value: '3', label: 'x' }, auto: false });
 	assert.deepEqual(groupEnd({ end: { target: { type: 'toon', value: 'other' }, auto: true } }), { target: { type: 'toon', value: 'other' }, auto: true });
-});
-
-test("nextStep: after the chain's last group; an authored end wins", () => {
-	const sequence = [{ number: 1, status: 'published', isPreview: true }, { number: 2, status: 'published', isPreview: true }];
-	const groups = [
-		{ id: 'a', continues: true },
-		{ id: 'b' },
-		{ id: 'c', continues: true },
-		{ end: { target: { type: 'chapter', value: '2', label: 'x' }, auto: true } },
-		{ id: 'e' }
-	];
-	// any group of the chain a–b: the group after it
-	assert.deepEqual(nextStep({ groups, group: 0, chapter: 1, sequence, member: false }), { kind: 'group', label: 'c' });
-	assert.deepEqual(nextStep({ groups, group: 1, chapter: 1, sequence, member: false }), { kind: 'group', label: 'c' });
-	// the chain c–d ends with an authored end
-	const jump = { kind: 'jump', target: { type: 'chapter', value: '2', label: 'x' }, auto: true };
-	assert.deepEqual(nextStep({ groups, group: 2, chapter: 1, sequence, member: false }), jump);
-	assert.deepEqual(nextStep({ groups, group: 3, chapter: 1, sequence, member: false }), jump);
-	// an end in the middle of a chain is never read
-	const middle = [{ id: 'a', continues: true, end: { target: { type: 'toon', value: 't' } } }, { id: 'b' }, { id: 'c' }];
-	assert.deepEqual(nextStep({ groups: middle, group: 0, chapter: 1, sequence, member: false }), { kind: 'group', label: 'c' });
-	// a chain to the chapter's end → the next chapter
-	assert.deepEqual(nextStep({ groups: [{ id: 'a', continues: true }, { id: 'b' }], group: 0, chapter: 1, sequence, member: false }), { kind: 'chapter', chapter: 2 });
 });
 
 test("validate: continues / end on groups and the chapter's chains", () => {

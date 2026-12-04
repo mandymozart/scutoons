@@ -83,7 +83,7 @@ export function chainSlices(
 
 /**
  * The group's authored end (`Group.end`) when it is usable: a known target type with a value. Only a chain's last group
- * ends anything (`nextStep` asks it), so an `end` on a group that flows on is never read.
+ * ends anything, so an `end` on a group that flows on is never read.
  */
 export function groupEnd(group: { end?: unknown } | null | undefined): GroupEnd | null {
 	if (!group) return null;

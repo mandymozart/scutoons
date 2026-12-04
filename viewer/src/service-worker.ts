@@ -37,6 +37,8 @@ const STATIC = files.filter((f) =>
 	/^\/(css\/[^/]+\.css|SCUTOONS-logo-animated\.svg|site\.webmanifest|favicon[^/]*|app-icon-[^/]+)$/.test(f)
 );
 const STATIC_SET = new Set(STATIC);
+// Saved chapters need the sequence on reload. Cache it on use, after the reader's first screen.
+const SEQUENCE_FILES = new Set(['/live/sequence_web.js', '/live/sequence_web_bg.wasm']);
 
 /** data saver / 2G: precache only what the page has already loaded (index.html's files, from the HTTP cache) */
 function frugal(): boolean {
@@ -111,9 +113,13 @@ async function immutable(request: Request, path: string): Promise<Response> {
 	return response;
 }
 
-async function staticFile(request: Request, path: string): Promise<Response> {
+async function staticFile(request: Request, path: string, cacheOnUse = false): Promise<Response> {
 	try {
-		return await fetch(request);
+		const response = await fetch(request);
+		if (cacheOnUse && response.ok) {
+			await caches.open(CACHE).then((cache) => cache.put(path, response.clone())).catch(() => {});
+		}
+		return response;
 	} catch {
 		const cache = await caches.open(CACHE);
 		return (await cache.match(path)) ?? Response.error();
@@ -168,6 +174,7 @@ if (__SW_OFF__) {
 		}
 		if (request.mode === 'navigate') return event.respondWith(navigate(event));
 		if (BUILD.has(url.pathname)) return event.respondWith(immutable(request, url.pathname));
+		if (SEQUENCE_FILES.has(url.pathname)) return event.respondWith(staticFile(request, url.pathname, true));
 		if (STATIC_SET.has(url.pathname)) return event.respondWith(staticFile(request, url.pathname));
 	});
 

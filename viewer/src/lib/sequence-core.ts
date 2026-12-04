@@ -38,12 +38,34 @@ export interface SequenceModule {
 /** the reader's chapter as served: its number and story scenes are what the core reads */
 export interface ServedChapter {
 	number: number;
-	scenes?: readonly unknown[] | null;
+	language?: string;
+	scenes?: readonly { id: string; title?: string }[] | null;
+	nextChapter?: number;
+}
+
+function coreChapterJson(chapter: ServedChapter): string {
+	const scenes = (chapter.scenes ?? []).map((scene) => {
+		if (typeof scene.title !== 'string') return scene;
+		// The API resolves the title for this locale. The core's story type carries titles by locale.
+		if (!chapter.language) throw new Error('The served chapter has a localized title without a language');
+		return { ...scene, title: { [chapter.language]: scene.title } };
+	});
+	return JSON.stringify({ number: chapter.number, scenes, nextChapter: chapter.nextChapter });
 }
 
 /** One chapter's sequence on the core. */
 export class ReaderSequence {
-	constructor(private readonly core: CoreChapter) {}
+	private readonly core: CoreChapter;
+	private readonly steps: { id: string }[];
+
+	constructor(core: CoreChapter) {
+		this.core = core;
+		this.steps = (JSON.parse(core.sequence()) as { steps: { id: string }[] }).steps;
+	}
+
+	label(at: number): string | undefined {
+		return this.steps[at]?.id;
+	}
 
 	/** the step a webtoon scene is, by its id */
 	step(id: string): number | null {
@@ -91,16 +113,20 @@ export interface SequenceTiming {
 	/** runs `fn` when the page is idle */
 	idle: (fn: () => void) => void;
 	load: () => Promise<SequenceModule>;
+	signal?: AbortSignal;
 }
 
 /** The chapter's sequence, built on the core once the first screen is there; null when the core could not load or
  *  the chapter does not read (the reader goes on without it). */
 export async function chapterSequence(chapter: ServedChapter, timing: SequenceTiming): Promise<ReaderSequence | null> {
 	await timing.firstScreen();
+	if (timing.signal?.aborted) return null;
 	await new Promise<void>((resolve) => timing.idle(resolve));
+	if (timing.signal?.aborted) return null;
 	try {
 		const { ChapterSequence } = await timing.load();
-		return new ReaderSequence(new ChapterSequence(JSON.stringify({ number: chapter.number, scenes: chapter.scenes ?? [] })));
+		if (timing.signal?.aborted) return null;
+		return new ReaderSequence(new ChapterSequence(coreChapterJson(chapter)));
 	} catch (e) {
 		console.warn('the sequence core is not there', e);
 		return null;
