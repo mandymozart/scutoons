@@ -1,0 +1,81 @@
+{
+  "roots": [
+    { "key": "rig:character.fixture", "version": 21 },
+    { "key": "instrument:fixture_bell", "version": 22 },
+    { "key": "preset:fixture_bell_soft", "version": 23 },
+    { "key": "rig-preset:character.fixture.warm", "version": 24 }
+  ],
+  "requests": [
+    {
+      "path": "entities?toon=",
+      "answer": {
+        "entities": [
+          { "key": "rig:character.fixture", "latest": 21, "published": 11 },
+          { "key": "instrument:fixture_bell", "latest": 22, "published": null },
+          { "key": "preset:fixture_bell_soft", "latest": 23, "published": null },
+          { "key": "rig-preset:character.fixture.warm", "latest": 24, "published": null },
+          { "key": "rig:character.unrelated", "latest": 51, "published": null }
+        ]
+      }
+    },
+    { "path": "reviews", "answer": { "needs_review": [], "to_review": [] } },
+    {
+      "path": "entities/publish/plan",
+      "body": {
+        "versions": [
+          { "key": "rig:character.fixture", "version": 21 },
+          { "key": "instrument:fixture_bell", "version": 22 },
+          { "key": "preset:fixture_bell_soft", "version": 23 },
+          { "key": "rig-preset:character.fixture.warm", "version": 24 }
+        ]
+      },
+      "answer": {
+        "entities": [
+          { "key": "module:fixture_own", "latest": 20, "published": null, "needed_by": "instrument:fixture_bell" },
+          { "key": "module:factory_fixture", "latest": 18, "published": 17, "read_only": true, "needed_by": "rig:character.fixture" },
+          { "key": "preset:unchanged_fixture", "latest": 33, "published": 31, "same_as_published": true, "needed_by": "rig:character.fixture" }
+        ],
+        "refused": []
+      }
+    },
+    {
+      "path": "modules/compile",
+      "body": { "factory": "fixture_own", "base": 20 },
+      "answer": {
+        "module": "module:fixture_own",
+        "version": { "id": 25 },
+        "descriptor": { "id": "fixture_own" },
+        "wasm": { "hash": "fixture-hash", "bytes": 8, "url": "https://cdn.invalid/module" }
+      }
+    },
+    {
+      "path": "entities/publish",
+      "body": {
+        "partial": true,
+        "versions": [
+          { "key": "module:fixture_own", "version": 25 },
+          { "key": "instrument:fixture_bell", "version": 22 },
+          { "key": "preset:fixture_bell_soft", "version": 23 },
+          { "key": "rig:character.fixture", "version": 21 },
+          { "key": "rig-preset:character.fixture.warm", "version": 24 }
+        ]
+      },
+      "answer": {
+        "published": [
+          { "key": "module:fixture_own", "version": { "id": 25 } },
+          { "key": "instrument:fixture_bell", "version": { "id": 22 } },
+          { "key": "preset:fixture_bell_soft", "version": { "id": 23 } }
+        ],
+        "refused": [
+          { "key": "rig-preset:character.fixture.warm", "code": "dependency", "reason": "Needs rig character.fixture, which waits for a review." }
+        ],
+        "review": ["rig:character.fixture"]
+      }
+    },
+    {
+      "path": "reviews",
+      "body": { "items": [{ "key": "rig:character.fixture", "version": 21 }], "note": "Fixture note" },
+      "answer": { "reviewers": ["reviewer@example.invalid"] }
+    }
+  ]
+}

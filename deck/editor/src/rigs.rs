@@ -1,8 +1,7 @@
 //! Build's rigs on the server (research/NATIVE-EDITOR-GUI.md §5 "How the two sides share data"): the open toon's rigs
 //! from the catalog (`GET /api/catalog/docs/rigs`, and the instruments, presets and modules a rig names), one opened as
 //! the core makes a bundle of it (`rig::assign::catalog_bundle`), saving itself (autosave.rs) as a new draft version on
-//! the version it was opened at (`PUT /api/entities/rig:<subject>`, a 409 said in words). Publishing stays in the
-//! browser (the creator). What the server has not got is the rig's outbox entry (autosave.rs), its difference written at
+//! the version it was opened at. What the server has not got is the rig's outbox entry (autosave.rs), its difference written at
 //! every edit: sent when the rig opens on the version it was made on, offered when the server's differs. Every ask runs
 //! on a thread; the UI polls.
 use crate::autosave::{self, Autosave, Outbox};
@@ -443,6 +442,34 @@ impl Rigs {
         !self.api.is_empty()
     }
 
+    pub fn publish_waiting(&self) -> bool {
+        self.preset_job.is_some() || self.auto.busy() || matches!(self.listing, Listing::Asking(_))
+    }
+
+    pub fn is_opening(&self) -> bool {
+        self.opening.is_some()
+    }
+
+    pub fn preset_publish_version(&self) -> Result<Option<crate::publish_flow::Version>, String> {
+        let Some(preset) = self.preset.as_ref().filter(|p| !p.factory) else { return Ok(None) };
+        let key = format!("rig-preset:{}", preset.id);
+        let version = self.catalog()
+            .filter(|c| c.rig_presets.contains(preset))
+            .and_then(|c| c.versions.get(&key).copied())
+            .ok_or_else(|| format!("Save {} before publishing it.", preset.name))?;
+        Ok(Some(crate::publish_flow::Version { key, version }))
+    }
+
+    pub fn mark_published(&mut self, items: &[crate::publish_flow::Version]) {
+        if let Listing::Ready(c) = &mut self.listing {
+            for entry in &mut c.rigs {
+                if items.iter().any(|item| entry.latest == Some(item.version) && item.key == format!("rig:{}", entry.subject)) {
+                    entry.draft = false;
+                }
+            }
+        }
+    }
+
     fn list(&mut self, signed: bool) {
         let (tx, rx) = channel();
         let api = self.api.clone();
@@ -526,8 +553,7 @@ impl Rigs {
             self.preset_job = None;
             match answer {
                 Ok(v) => {
-                    let link = creator_link(&self.api, &format!("rig-preset:{}", p.id));
-                    out.push(Event::Say(format!("preset {} saved as draft v{v} – publish it in the creator: {link}", p.name), false));
+                    out.push(Event::Say(format!("preset {} saved as draft v{v}", p.name), false));
                     self.put_preset(p, Some(v));
                 }
                 Err(e) => out.push(Event::Say(format!("preset {}: {e}", p.name), true)),
@@ -536,6 +562,12 @@ impl Rigs {
         if let Some(((versions, sent), answer)) = self.auto.poll() {
             if let Listing::Ready(c) = &mut self.listing {
                 c.versions.extend(versions);
+                if let Ok(version) = &answer {
+                    if let Some(entry) = c.rigs.iter_mut().find(|r| r.subject == sent.rig.subject && r.latest < Some(*version)) {
+                        entry.latest = Some(*version);
+                        entry.draft = true;
+                    }
+                }
             }
             match answer {
                 Ok(_) => out.push(Event::Saved(Box::new(sent))),
@@ -765,7 +797,7 @@ mod tests {
             assert!(waiting(), "no answer");
             std::thread::sleep(std::time::Duration::from_millis(10));
         };
-        assert!(said.starts_with("preset soft saved as draft v") && said.contains("/edit/rig-preset:character.catpope.soft"), "{said}");
+        assert!(said.strip_prefix("preset soft saved as draft v").and_then(|v| v.parse::<u64>().ok()).is_some(), "{said}");
         let puts = fake.puts.lock().unwrap();
         assert!(puts[0].0.ends_with("/entities/rig-preset:character.catpope.soft"), "{}", puts[0].0);
         assert_eq!(puts[0].1["base"], 4, "on the catalog's version");

@@ -69,7 +69,10 @@ pub fn replace(dir: &Path, key: &str, version: Option<u64>, files: &Files, manif
 
 /// after a save: what was saved is the new base
 pub fn saved(dir: &Path, key: &str, version: u64) -> std::io::Result<()> {
-    let files = read_sources(dir)?;
+    saved_files(dir, key, version, read_sources(dir)?)
+}
+
+pub fn saved_files(dir: &Path, key: &str, version: u64, files: Files) -> std::io::Result<()> {
     std::fs::write(dir.join(BASE), serde_json::to_string_pretty(&Base { key: key.into(), version: Some(version), files })?)
 }
 

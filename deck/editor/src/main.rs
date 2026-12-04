@@ -9,7 +9,7 @@
 //! The Wire side (#431, wires.rs): the top bar's switch or `w`; the ports around the being's points, a dragged cable is a
 //! route in the rig through the core's edit and validate, the rig replays, the draft is its outbox entry; ctrl+z takes it back.
 //!
-//! deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--rig catpope] [--frames N] [--screenshot FILE] [--tokens FILE] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO]
+//! deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--rig catpope] [--frames N] [--screenshot FILE] [--publish-fixture FILE] [--tokens FILE] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO]
 mod adding;
 mod autosave;
 mod bar;
@@ -46,6 +46,8 @@ mod panels;
 mod play;
 mod posters;
 mod published;
+mod publish_flow;
+mod publish_panel;
 mod resume;
 mod routing;
 mod stage;
@@ -194,6 +196,7 @@ struct Args {
     rigs: Option<PathBuf>,
     /// a check run's catalog: the answers of `/catalog/docs/<kind>` as `<kind>.json` in a folder
     catalog: Option<PathBuf>,
+    publish_fixture: Option<PathBuf>,
     /// a check run's Add typeahead: type this, pick the first row if asked
     add: Option<(String, bool)>,
     /// a check run's scene member (scene.rs `script_scene`): selected, a knob turned, opened as its rig if asked; or its
@@ -266,7 +269,7 @@ struct Args {
 }
 
 fn args() -> Result<Args> {
-    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
+    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, publish_fixture: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut val = || it.next().with_context(|| format!("{k} needs a value"));
@@ -381,6 +384,7 @@ fn args() -> Result<Args> {
             "--module-save-as" => a.module.save_as = Some(val()?),
             "--rigs" => a.rigs = Some(PathBuf::from(val()?)),
             "--catalog" => a.catalog = Some(PathBuf::from(val()?)),
+            "--publish-fixture" => a.publish_fixture = Some(PathBuf::from(val()?)),
             "--demo" => {
                 a.demo = Some(val()?);
                 a.workspace = show::Workspace::Show;
@@ -510,13 +514,14 @@ fn args() -> Result<Args> {
                 a.size = Some((w.trim().parse()?, h.trim().parse()?));
             }
             "--help" | "-h" => {
-                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
+                println!("deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--open ITEM,ITEM|home] [--tab ITEM|N] [--tab-cap N] [--tab-list] [--tabs-file FILE] [--input ADDRESS=V|ADDRESS>NAME[:K=V;…]|midi:B,B,B [--input-at N]] [--play [--stop-at N]] [--home-new scene[=NAME]|show|module] [--rig catpope] [--locale en|de (Spores)] [--fullscreen] [--frames N] [--screenshot FILE] [--publish-fixture FILE] [--tempo-type TEXT] [--click] [--tokens FILE] [--size W,H] [--pointer X,Y] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO] [--view 0-5] [--menu PORT,QUERY[,pick]] [--toon TOON] [--book FILE] [--select NODE --far QUERY[,pick]] [--demo NAME] [--panic] [--colour open|pick|drop:X,Y|take:X,Y] [--save-state saving|offline|conflict] [--settings] [--close ID,ID] [--main-menu] [--views] [--switcher] [--creator-session FILE] [--module ID [--module-build] [--module-save] [--module-save-as ID]] [--scene-file FILE [--dop modules]] [--rig-preset save-as:NAME|dirty:NAME|member:NAME] [--handoff FILE] [--f9 N]");
                 std::process::exit(0);
             }
             v if v.get(..14).is_some_and(|s| s.eq_ignore_ascii_case("scutoons-deck:")) => a.link = Some(v.to_string()),
             other => anyhow::bail!("unknown argument {other}"),
         }
     }
+    anyhow::ensure!(a.publish_fixture.is_none() || a.frames.is_some(), "--publish-fixture requires --frames");
     a.script.character.clone_from(&a.rig);
     if !a.inputs.is_empty() && a.input_at.is_none() {
         a.input_at = Some(40);
@@ -901,6 +906,7 @@ struct App {
     colour: colour::Colour,
     /// Home's New scene: its name and id asked first (scene_prompt.rs)
     scene_prompt: Option<scene_prompt::ScenePrompt>,
+    publish: Option<publish_panel::Publish>,
     /// the workspace the last frame saved in: leaving one saves what it edits
     saved_in: show::Workspace,
     /// a check run saves nothing by itself (it never writes to the server)
@@ -1176,6 +1182,7 @@ fn run() -> Result<i32> {
         grid: grid::GridSnap::load(app_grid_file),
         colour: app_colour,
         scene_prompt: None,
+        publish: None,
         tools: tools::Tools::default(),
         library: app_library,
         library_open: None,
@@ -1281,7 +1288,8 @@ impl App {
             A::Open if self.workspace == show::Workspace::Module => Some(module::draw::PICK),
             A::Audio if self.workspace != show::Workspace::Stage && !self.tabs.list.iter().any(|t| matches!(t.kind, tabs::Kind::Scene | tabs::Kind::Character)) => Some("The Audio panel is a Scene's or a character's: open one."),
             A::Open | A::Audio | A::Settings | A::New => None,
-            A::Publish => Some("The editor opens no browser yet: publish the saved draft in the creator."),
+            A::Publish if self.publish_button().is_none() => Some("Open a rig or a module of your own to publish."),
+            A::Publish => None,
             A::Account => Some("The editor opens no browser yet: the account is on scutoons.com."),
             A::Quit if deck_native::handoff::sibling(deck_native::handoff::App::Deck).is_some() => None,
             A::Quit => Some("No stage next to this editor (deck is not installed here)."),
@@ -1498,7 +1506,7 @@ impl App {
             Hit::Plus | Hit::Chooser => Help::new("Switcher", "The workspaces – the deck's and the creator's – and what was last opened."),
             Hit::Undo => Help::new("Undo", "Takes back the newest change (ctrl+z)."),
             Hit::Redo => Help::new("Redo", "Brings the step taken back again (ctrl+shift+z)."),
-            Hit::Publish => Help::new("Publish", self.menu_why_not(bar::Action::Publish).unwrap_or("Publishes what changed.")),
+            Hit::Publish => Help::new("Publish", self.menu_why_not(bar::Action::Publish).unwrap_or("Review the open item's drafts. Select a rig track to include its instrument and preset.")),
             Hit::Flash => {
                 let n = self.show.flash_dot();
                 Help::new("Flash", format!("Sends the show to the decks of its tree: {} on its version, {} behind, {} offline or not answered yet. Click to choose them.", n.current, n.behind, n.unknown))
@@ -1590,7 +1598,7 @@ impl App {
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
             Hit::PresetLoad(_) => Help::new("Load preset", "Puts every knob where this preset has it: the rig's working state, which saves itself as the rig's draft. A dot says a knob moved since. Ctrl+z takes it back."),
-            Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig as a new preset of yours, under the name you type. A draft – publish it in the creator."),
+            Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig as a new preset draft of yours, under the name you type."),
             Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
             Hit::Keep => Help::new("Keep", "What you changed while playing becomes the working state: Stop keeps it and it saves itself. Values from outside are not kept."),
             Hit::ScenePreset(_) => Help::new("Rig preset", "The member plays its rig on this preset; the scene's values are single knobs over it. None = the rig's own values."),
@@ -1869,11 +1877,7 @@ impl App {
             Hit::Plus | Hit::Chooser => self.open_switcher(),
             Hit::Undo => self.history_key(false),
             Hit::Redo => self.history_key(true),
-            Hit::Publish => {
-                if let Some(why) = self.menu_why_not(bar::Action::Publish) {
-                    self.refuse(why.to_string(), x, y);
-                }
-            }
+            Hit::Publish => self.open_publish(),
             Hit::Flash => self.show.press(show::Hit::Flash),
             Hit::Workspace(w) => self.workspace_click(w),
             Hit::TabFront(i) if self.tabs.front == Some(i) => self.tab_top(),
@@ -3167,12 +3171,15 @@ impl App {
         self.follow_history();
         self.follow_modules();
         self.script_play();
-        self.autosave();
+        if self.publish.is_none() {
+            self.autosave();
+        }
         // Home lists the catalog's modules too (a check run's come from --catalog)
         if self.workspace == show::Workspace::Module || (self.workspace == show::Workspace::Home && self.autosaves) {
             self.module.enter();
         }
         self.module.poll(&mut self.stage);
+        self.follow_publish();
         if let (Some(link), Some(cb)) = (self.module.link.take(), self.clipboard.as_mut()) {
             let _ = cb.set_text(link);
         }
@@ -3180,7 +3187,9 @@ impl App {
         self.follow_scene();
         self.follow_tabs();
         self.follow_session();
-        self.take_links();
+        if self.publish.is_none() {
+            self.take_links();
+        }
         self.take_frame();
         if let Some(f) = self.show.demo_book.take() {
             self.book = book::Loader::new(&self.args.api, &[], Some(&f), None, &cache_dir());
@@ -3237,7 +3246,7 @@ impl App {
         let ws_row = self.session.uses.row();
         let deck_ws = self.deck_ws();
         let can_undo = (self.history_doc().is_some() || !self.undo.is_empty(), self.history_doc().is_some());
-        let publish = self.tabs.list.iter().any(|t| t.dirty) || (self.tabs.front.is_some() && self.live_dirty());
+        let publish = self.publish_button();
         let dash = self.switch_data();
         self.creator.poll();
         let now = Instant::now();
@@ -3253,7 +3262,7 @@ impl App {
         // dialog
         let full_id = self.panels().full.clone();
         let dialog = self.workspace == show::Workspace::Show && self.show.dialog();
-        let overlay = self.switcher || full_id.is_some() || self.scene_prompt.is_some() || dialog;
+        let overlay = self.switcher || full_id.is_some() || self.scene_prompt.is_some() || self.publish.is_some() || dialog;
         let blur = !self.settings.motion.reduce_motion;
         // the still is taken of the workspace as it lies under the overlay: a panel taken full floats in it, that once
         if overlay && blur && self.still == Still::None && self.gpu.as_ref().is_some_and(|g| g.can_capture) && full_id.is_some() {
@@ -3862,7 +3871,7 @@ impl App {
             }
             self.build.close(ui, o, &mut self.panel.hits);
         }
-        // the inspector: the rig open, its version and what the last save came to; the picker and Save (rigs.rs); the tabs
+        // the inspector: the open rig, its version, the picker and the tabs
         if let Some(o) = self.build.open(ui, t, "inspector", self.cursor, self.panel.hits.len()) {
             let a = o.area;
             let mut y = a.y;
@@ -4228,6 +4237,9 @@ impl App {
             if dialog {
                 show::dialog::draw(ui, t, &mut self.show, (wf, hf), self.cursor);
             }
+            if let Some(publish) = self.publish.as_mut() {
+                publish.draw(ui, t, (wf, hf), self.cursor);
+            }
             // the switcher over the workspace, or Home under the bar (the still's first frame keeps the last places)
             self.switch_hits = dash.map(|d| d.draw(ui, t, (wf, hf), self.cursor)).unwrap_or_default();
         }
@@ -4383,8 +4395,9 @@ impl ApplicationHandler for App {
 
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
+            WindowEvent::CloseRequested if self.publish.as_ref().is_some_and(publish_panel::Publish::sending) => {}
             WindowEvent::CloseRequested => el.exit(),
-            WindowEvent::DroppedFile(path) => {
+            WindowEvent::DroppedFile(path) if self.publish.is_none() => {
                 let at = self.drop_point();
                 self.file_dropped(&path, at);
             }
@@ -4402,6 +4415,10 @@ impl ApplicationHandler for App {
                 self.latency.event(self.panels().floats.dragging());
                 let s = self.scale();
                 let cursor = (position.x as f32 / s, position.y as f32 / s);
+                if self.publish.is_some() {
+                    self.cursor = cursor;
+                    return;
+                }
                 if self.main_menu.is_some() {
                     if cursor != self.cursor {
                         self.main_menu_pointer(cursor);
@@ -4420,6 +4437,9 @@ impl ApplicationHandler for App {
                 self.main_menu_pointer(self.cursor);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
+                if self.publish_press() {
+                    return;
+                }
                 if let Some(menu) = &self.main_menu {
                     let hit = menu.hit(&self.menu_hits, self.cursor);
                     self.main_menu_press(hit);
@@ -4437,7 +4457,8 @@ impl ApplicationHandler for App {
                     self.press();
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: button @ (MouseButton::Middle | MouseButton::Right), .. } => self.press_view(button),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: button @ (MouseButton::Middle | MouseButton::Right), .. } if self.publish.is_none() => self.press_view(button),
+            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.publish.is_some() => {}
             WindowEvent::MouseInput { state: ElementState::Released, button, .. } => {
                 if self.rig_spores.take_release(button == MouseButton::Left) {
                     self.finish_spore_drag();
@@ -4458,6 +4479,9 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                 };
+                if self.publish_wheel(steps) {
+                    return;
+                }
                 // the rows band scrolls both ways (shift or a sideways wheel: across), a cell's knob in Show, then a panel
                 // taller than its place scrolls
                 let across = match delta {
@@ -4511,7 +4535,8 @@ impl ApplicationHandler for App {
                     _ => {}
                 }
             }
-            WindowEvent::PinchGesture { delta, .. } if matches!(self.hit(self.cursor.0, self.cursor.1), Hit::Stage | Hit::Port(_) | Hit::Axis(_)) => {
+            WindowEvent::PinchGesture { delta, .. } if self.publish.is_none()
+                && matches!(self.hit(self.cursor.0, self.cursor.1), Hit::Stage | Hit::Port(_) | Hit::Axis(_)) => {
                 let steps = (1.0 + delta as f32).max(0.1).ln() / -deck_space::gesture::ZOOM_STEP.ln();
                 self.stage.space.camera.zoom(steps);
             }
@@ -4521,6 +4546,11 @@ impl ApplicationHandler for App {
             {
                 if !self.show.sub.panicked() {
                     self.panic_pill();
+                }
+            }
+            WindowEvent::KeyboardInput { event, .. } if self.publish.is_some() => {
+                if event.state == ElementState::Pressed {
+                    self.publish_key(&event);
                 }
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.main_menu.is_some()

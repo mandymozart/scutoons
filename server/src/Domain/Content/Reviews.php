@@ -241,12 +241,13 @@ final class Reviews
      * @param array<string, mixed> $user
      * @return array<string, mixed>
      */
-    public function submit(array $user, stdClass $body): array
+    public function submit(array $user, stdClass $body, ?\Closure $scope = null): array
     {
         $userId = (string) $user['id'];
         $versions = [];
         foreach (self::items($body) as $item) {
             $key = EntityKey::parse($item->key ?? null);
+            if ($scope !== null) $scope($key, $item->version ?? null);
             if (!self::applies($key)) throw new ApiError(422, 'review_not_needed', "$key is published directly – no review.", ['key' => (string) $key]);
             $row = isset($item->version) ? $this->store->byId((int) $item->version) : $this->store->latest((string) $key);
             if (!$row || $row['entity_key'] !== (string) $key) throw new ApiError(404, 'not_found', "No such version of $key.", ['key' => (string) $key]);
@@ -321,7 +322,7 @@ final class Reviews
      * @param array<string, mixed> $user
      * @return array{status: string, reviews: list<array<string, mixed>>, keys: list<string>} keys = entities that changed
      */
-    public function decide(array $user, stdClass $body, bool $publish): array
+    public function decide(array $user, stdClass $body, bool $publish, ?\Closure $scope = null): array
     {
         $userId = (string) $user['id'];
         $ids = $body->ids ?? null;
@@ -329,21 +330,23 @@ final class Reviews
         $ids = array_values(array_unique(array_map('intval', $ids)));
         $note = self::note($body->note ?? null);
         $by = (string) ($user['email'] ?? $userId);
-        $keys = $this->db->transaction(function () use ($ids, $userId, $note, $publish, $by) {
+        $keys = $this->db->transaction(function () use ($ids, $userId, $note, $publish, $by, $scope) {
             $now = $this->clock->utc();
             $keys = [];
             foreach ($ids as $id) {
                 $row = $this->db->one('SELECT * FROM content_reviews WHERE id = ? FOR UPDATE', [$id]);
                 if (!$row) throw new ApiError(404, 'not_found', "Unknown review $id.");
                 if ($row['state'] !== 'pending') throw new ApiError(409, 'review_closed', "Review $id is {$row['state']}.", ['id' => $id, 'state' => $row['state']]);
-                if ($row['author'] === $userId || !$this->mayDecide($userId, EntityKey::parse((string) $row['entity_key']), (int) $row['version_id'], (string) $row['toon'])) {
+                $key = EntityKey::parse((string) $row['entity_key']);
+                if ($scope !== null) $scope($key, (int) $row['version_id']);
+                if ($row['author'] === $userId || !$this->mayDecide($userId, $key, (int) $row['version_id'], (string) $row['toon'])) {
                     throw new ApiError(403, 'not_reviewer', $row['author'] === $userId ? 'Not your own request – someone else decides it.'
                         : "You don't decide this request of {$row['toon']} (a physical change needs \"Publishes physical items\", any other \"Reviews publishing requests\").", ['toon' => $row['toon']]);
                 }
                 if ($publish) {
                     $version = $this->store->byId((int) $row['version_id']) ?? throw new ApiError(404, 'not_found', 'The submitted version is gone.');
                     // a catalog document: its data becomes the table's entry too (validated – a 422 rolls the whole decision back)
-                    if (EntityKey::parse((string) $row['entity_key'])->isCatalog()) $this->docs->publishIn($version, $by);
+                    if ($key->isCatalog()) $this->docs->publishIn($version, $by);
                     else $this->store->setPublished($version);
                 }
                 $this->db->run('UPDATE content_reviews SET state = ?, decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ?',

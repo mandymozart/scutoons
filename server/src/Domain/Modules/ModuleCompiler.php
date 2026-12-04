@@ -56,7 +56,7 @@ final class ModuleCompiler
      * @param array<string, mixed>|null $files
      * @return array<string, mixed> { hash, descriptor, wasm: { hash, bytes, toolchain?, url }, warnings, errors?, module? }
      */
-    public function compile(array $user, ?array $files, ?string $factory = null): array
+    public function compile(array $user, ?array $files, ?string $factory = null, ?int $base = null): array
     {
         if (!$this->roles->has($user, Roles::CREATOR)) {
             throw new ApiError(403, 'creator_only', 'Only creators compile modules.');
@@ -71,8 +71,14 @@ final class ModuleCompiler
             $key = EntityKey::parse("module:$factory");
             $this->entities->guardFactoryItem((string) $key);
             $entry = $this->catalog->get('modules', $factory);
-            if (ModuleSource::isFactory(is_array($entry) ? $entry : null)) return $this->buildFactory($user, $factory, (array) $entry, $files, $url, $token);
+            if (ModuleSource::isFactory(is_array($entry) ? $entry : null)) {
+                if ($base !== null) throw ModuleSource::readOnly($factory);
+                return $this->buildFactory($user, $factory, (array) $entry, $files, $url, $token);
+            }
             $latest = $this->entities->latest((string) $key);
+            if ($base !== null && ($latest === null || (int) $latest['id'] !== $base)) {
+                throw new ApiError(409, 'conflict', "A newer version of $key is available. Reload before publishing.");
+            }
             $document = $latest !== null ? json_decode((string) $latest['json'], true) : null;
             if ($files === null && !is_array($document)) throw new ApiError(404, 'not_found', "No module $factory – send its files to start one.");
             $files ??= (array) ($document['files'] ?? []);
@@ -97,6 +103,7 @@ final class ModuleCompiler
             $body = new stdClass();
             $body->content = json_decode((string) json_encode($content, JSON_PRESERVE_ZERO_FRACTION));
             $body->message = 'compiled ' . substr($built['hash'], 0, 12);
+            if ($base !== null) $body->base = $base;
             $saved = $this->entities->save($user, $key, $body);
             $result['module'] = (string) $key;
             $result['version'] = $saved['version'];

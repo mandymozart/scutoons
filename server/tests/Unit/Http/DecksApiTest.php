@@ -257,8 +257,7 @@ final class DecksApiTest extends TestCase
         self::assertSame(403, $this->request('GET', '/api/me/decks', $ai)->getStatusCode());
     }
 
-    /** the native editor: the same handshake as the kind editor – approved by a creator, then reads and draft saves only */
-    public function testAnEditorIsApprovedByACreatorAndSavesDraftsOnly(): void
+    public function testAnEditorIsApprovedByACreatorAndHasRiggingPublishScope(): void
     {
         $reader = $this->session([], 'reader@scutoons.test');
         $creator = $this->session(['creator'], 'creator@scutoons.test');
@@ -283,7 +282,7 @@ final class DecksApiTest extends TestCase
         $editor = ['Authorization' => 'Bearer ' . $token];
         self::assertSame('creator@scutoons.test', self::json($this->request('GET', '/api/me', $editor))['user']['email']);
 
-        // a draft with base: saved; a stale base: 409 conflict; publishing and everything else: refused
+        // a draft with base: saved; a stale base: 409 conflict
         $saved = $this->request('PUT', '/api/entities/moods', $editor, ['content' => ['moods' => [['id' => 'happy', 'label' => ['en' => 'Happy']]]], 'base' => null]);
         self::assertSame(200, $saved->getStatusCode(), (string) $saved->getBody());
         $base = (int) self::json($saved)['version']['id'];
@@ -297,11 +296,28 @@ final class DecksApiTest extends TestCase
         $r = $this->request('PUT', '/api/scenes/duet', $editor, ['content' => $scene, 'base' => null]);
         self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
         self::assertSame(1, self::json($this->request('GET', '/api/scenes/duet?draft=1', $editor))['content']['version']);
-        foreach ([['POST', '/api/entities/moods/publish'], ['POST', '/api/entities/publish'], ['POST', '/api/entities/batch'], ['POST', '/api/shows/x/publish'], ['POST', '/api/scenes/duet/publish'],
+        foreach ([['POST', '/api/entities/moods/publish'], ['POST', '/api/entities/batch'], ['POST', '/api/shows/x/publish'], ['POST', '/api/scenes/duet/publish'], ['POST', '/api/reviews/return'],
             ['PUT', '/api/assets/replace'], ['PUT', '/api/me'], ['GET', '/api/me/decks'], ['GET', '/api/me/tokens'], ['POST', '/api/auth/logout']] as [$method, $path]) {
             $r = $this->request($method, $path, $editor, []);
             self::assertSame([403, 'not_for_editor'], [$r->getStatusCode(), self::json($r)['error'] ?? null], "$method $path");
         }
+        $publish = fn(array $body) => $this->request('POST', '/api/entities/publish', $editor, $body);
+        $moods = ['key' => 'moods', 'version' => $base];
+        foreach ([
+            ['partial' => true, 'versions' => [$moods]],
+            ['partial' => true, 'versions' => [['key' => 'rig:character.fixture']]],
+            ['partial' => true, 'with_dependencies' => true, 'versions' => [['key' => 'rig:character.fixture', 'version' => 1]]],
+            ['versions' => [['key' => 'rig:character.fixture', 'version' => 1]]],
+        ] as $body) {
+            $r = $publish($body);
+            self::assertSame([403, 'not_for_editor'], [$r->getStatusCode(), self::json($r)['error'] ?? null]);
+        }
+        $r = $this->request('POST', '/api/entities/publish/plan', $editor, ['versions' => [['key' => 'rig:character.fixture', 'version' => 1]]]);
+        self::assertSame(200, $r->getStatusCode());
+        $r = $this->request('POST', '/api/reviews', $editor, ['items' => [$moods]]);
+        self::assertSame([403, 'not_for_editor'], [$r->getStatusCode(), self::json($r)['error'] ?? null]);
+        $r = $this->request('POST', '/api/modules/compile', $editor, ['factory' => 'walk']);
+        self::assertSame([403, 'not_for_editor'], [$r->getStatusCode(), self::json($r)['error'] ?? null]);
 
         // the scope follows the row's kind: a deck token never becomes an editor one; asking as a deck starts over
         $this->db->run('UPDATE decks SET token_hash = ? WHERE public_key = ?', [hash('sha256', 'scd_' . substr($token, 4)), $public]);

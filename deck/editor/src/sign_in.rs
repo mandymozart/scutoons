@@ -2,7 +2,7 @@
 //! pair in the deck cache, a short code the member approves on the account page beside their decks, then a short token
 //! renewed by itself (deck-link's `Link`, on a thread). Its token and state line are kept in `<cache>/editor-link`
 //! (deck-link pairing's files), so a restart within the hour has its token at once. `SCUTOONS_TOKEN` overrides it all.
-//! The token only reads and saves drafts; publishing stays in the browser (decisions/deck.md 2026-11-09).
+//! The token uses the signed-in member's permissions, within the server's editor scope.
 use deck_link::link::{DeckInfo, Link, State};
 use deck_link::pairing::{self, Shown};
 use deck_link::{HttpTransport, Identity};
