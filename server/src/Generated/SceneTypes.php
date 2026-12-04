@@ -13,7 +13,7 @@ namespace Scutoons\Generated;
  * @phpstan-type ArrangeKind 'row' | 'cluster'
  * @phpstan-type Attach array{module: string, params?: array<string, float>, slot: string}
  * @phpstan-type Background array{colour?: string | null, image?: string | null, video?: string | null}
- * @phpstan-type BasedOn array{follow?: Follow, on: string, seen?: int | null}
+ * @phpstan-type BasedOn array{follow?: Follow, made_by?: MadeBy | null, on: string, seen?: int | null}
  * @phpstan-type Curve array{key?: list<Key>, next?: int, time?: TimeBase}
  * @phpstan-type Ease 'linear' | 'in' | 'out' | 'in_out' | 'whip'
  * @phpstan-type Enter 'start' | 'join'
@@ -33,6 +33,7 @@ namespace Scutoons\Generated;
  * @phpstan-type Listener array{character?: string | null, do: Act, id?: string | null, on: string}
  * @phpstan-type LocationPlaceholder array{fill: Fill, id: string, label?: array<string, string> | null, preview?: string | null}
  * @phpstan-type LocationSlot string | LocationPlaceholder
+ * @phpstan-type MadeBy array{canvas: string, from: int, run: int, take?: int | null, version: int}
  * @phpstan-type Mode 'step' | 'linear' | 'bezier' | 'ease'
  * @phpstan-type MoveDef array{amount?: float, ease?: Ease, follow?: string | null, height?: float, id: string, kind: MoveKind, length: Length, repeat?: Repeat, rounds?: float, side?: Side, start?: Start, take?: Take2 | null, then?: string | null, to: string, turn?: Turn}
  * @phpstan-type MoveKind 'cut' | 'glide' | 'in' | 'fly' | 'crane_down' | 'crane_up' | 'spiral' | 'push' | 'pull' | 'orbit' | 'truck' | 'tilt' | 'zoom' | 'dolly_zoom' | 'whip' | 'follow' | 'shake' | 'rack' | 'take'

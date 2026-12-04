@@ -58,7 +58,7 @@ An id, a title, the origin, the list of representations, the picks, the shots, a
 
 ### 2.2 Representations, one list
 Each has an `id` and a `kind`:
-- **Pieces**: `script` (a reference into the season's script and a scene number, not a copy), `song`, `sketch`, `still`, `video` (rendered). A piece is a Library address (`image:`, `video:`, `audio:`, `generator:`), stored as a reference. A song and a video carry `at`, their place on the timeline (they are lanes, round 2 line 6).
+- **Pieces** include `script`, `song`, `sketch`, `still` and `video`. A script can refer to its season script and scene number. Other files use Library addresses such as `image:`, `video:` and `audio:`. Any piece can use `generator:<id>` as its stand-in. Every video uses the same kind. A song and a video carry `at`, their place on the timeline.
 - **Scenes of the one format**: `kind: "scene"`, `ref: "scene:<id>"`. A blocking, a deck scene and an experience scene are the same thing here; what tells them apart is what is placed in them and the look (round 2 line 5). An experience scene is a scene holding a target, a surface or a geo marker: a slot only, filled by #1124 after the refactor (owner 2026-12-03: *"you do option 1"*).
 - **Webtoon scenes**: `kind: "webtoon"`, inline, today's group with its fields unchanged (renderer, slices, events, `continues`, `end`, accepted warnings). See 2.7.
 
@@ -68,7 +68,11 @@ Ids are unique per chapter across story scenes and representations, so `chapter:
 One field on the story scene, `origin`, holding the id of one representation. Exactly one by construction: there is no flag on a representation that could be set twice. Moving it is one change on the story scene and nothing else changes: "based on", overwrites and marks stay where they are (owner 2026-12-03). It says what new work starts from and whose changes are reviewed first. *(the field form is my reading)*
 
 ### 2.4 "Based on"
-Any representation can carry `based`: the id of its base (any representation of the same story scene), `seen` (the base's version it last took or reviewed), and `follow`, the setting per kind: pieces, keys, cameras, script, timing, each **take**, **ask** or **never** (#1084's words). A loop of bases is refused (#1082). A scene row is based on another scene row inside the scene format (#1083: `based on` and its overwrites in `SceneDocument`); the story scene's `based` names the same pair, so the editor sees the relation without opening the scene. *(my reading: stored once in the scene row, mirrored in the list; the alternative, only in the list, is open question 4)*
+Any representation can carry `based` with `on` for its base, `seen` for the base's version it last took or reviewed, and `follow` for pieces, keys, cameras, script and timing, each **take**, **ask** or **never**. The core refuses loops of bases. A scene row stores its relation in `SceneDocument`. An inherited scene reads its base and applies its overwrites. A scene made by a canvas stores its own contents and records its source in the row's `based`.
+
+A made result's `based.made_by` records the canvas's `generator:<id>` address, its `version`, the `run`, an optional `take` and `from`, the base version used at the start of the run. Picking the result sets `seen` to `from`. The base change mark appears when the base is past `seen`. **Keep** advances `seen` and preserves `from`. **Run again** plays the canvas's by-hand event. A wired event can start a new run, and a wired canvas with a manual pick marks the new version for review.
+
+Deleting the picked version leaves the slot with its canvas and no result. Deleting the held canvas leaves the picked result as a plain file. When the source slot is emptied, its downstream result keeps its file and provenance and is marked orphaned.
 
 Across story scenes: a later story scene that comes back to a place is based on an earlier one's representation (owner 2026-12-02, answered as recommended). *(my reading: "based on" may then point outside its own story scene; if not wanted, it stays inside)*
 

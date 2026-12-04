@@ -12,7 +12,7 @@ use crate::follow::{id_of, BaseChange, Reading};
 use crate::scene_camera::SceneCamera;
 use crate::scene_document::{id_problem, SceneDocument};
 use crate::scene_keys::{self, KeyState};
-use crate::story::{Follow, FollowKind, Version};
+use crate::story::{is_representation_address, Follow, FollowKind, MadeBy, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -22,14 +22,20 @@ use std::collections::HashSet;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BasedOn {
-    /// the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other
+    /// the base scene's row id, or the source representation's address for a made scene
     pub on: String,
     /// the base's version this scene last took or reviewed
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<Version>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<MadeBy>,
     /// every kind on ask when not given
     #[serde(default, skip_serializing_if = "Follow::is_ask")]
     pub follow: Follow,
+}
+
+pub(crate) fn inherited_base(scene: &SceneDocument) -> Option<&BasedOn> {
+    scene.based.as_ref().filter(|based| based.made_by.is_none())
 }
 
 /// One value of the base changed here.
@@ -124,7 +130,7 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     if !problems.is_empty() {
         return Err(problems.into_iter().map(|p| format!("{}: {p}", scene.id)).collect());
     }
-    let Some(based) = &scene.based else {
+    let Some(based) = inherited_base(scene) else {
         let keys = scene_keys::states(scene, scene, None, &[]);
         return Ok(Resolved { doc: scene.clone(), marks: Vec::new(), review: Vec::new(), keys });
     };
@@ -336,7 +342,13 @@ fn slot<'a>(doc: &'a mut Value, at: &[String]) -> Option<Box<dyn FnOnce(Value) +
 
 /// What the core refuses in a row's "based on" and overwrites without reading its base (`check` says these).
 pub fn shape_problems(scene: &SceneDocument, out: &mut Vec<String>) {
-    let Some(based) = &scene.based else {
+    let Some(based) = inherited_base(scene) else {
+        if let Some(BasedOn { on, made_by: Some(made_by), .. }) = &scene.based {
+            if !is_representation_address(on) {
+                out.push("based on: a made scene's source must be a representation id or chapter:<n>.<id>".into());
+            }
+            made_by.problems("based on", out);
+        }
         if !scene.overwrites.is_empty() {
             out.push("overwrite: a scene based on no other has nothing to overwrite".into());
         }
@@ -435,6 +447,23 @@ mod tests {
 
     fn at(path: &[&str]) -> Vec<String> {
         path.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_made_scene_keeps_its_provenance_and_owns_its_contents() {
+        let mut row = serde_json::to_value(blocking(Some("spot_left"), 6.1, "Nave")).unwrap();
+        row["based"] = json!({
+            "on": "chapter:3.story-25-video", "seen": 6,
+            "made_by": { "canvas": "generator:video-to-scene", "version": 2, "run": 7, "take": 2, "from": 4 }
+        });
+        let made = doc(row.clone());
+        assert!(made.check().is_empty());
+        assert_eq!(serde_json::to_value(&made).unwrap()["based"], row["based"]);
+        let resolved = resolve(&made, &|_| panic!("a made scene reads its own contents")).unwrap();
+        assert_eq!(resolved.doc, made);
+
+        row["based"]["made_by"]["run"] = json!(0);
+        assert_eq!(doc(row).check(), ["based on: made_by.run starts at one"]);
     }
 
     #[test]

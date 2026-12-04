@@ -58,7 +58,8 @@ export type Background = {
 export type BasedOn = {
 	/** every kind on ask when not given */
 	follow?: Follow;
-	/** the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other */
+	made_by?: MadeBy | null;
+	/** the base scene's row id, or the source representation's address for a made scene */
 	on: string;
 	/** the base's version this scene last took or reviewed */
 	seen?: number | null;
@@ -223,6 +224,20 @@ export type LocationPlaceholder = {
 
 /** The scene's location: a reference, or a placeholder. */
 export type LocationSlot = string | LocationPlaceholder;
+
+/** A canvas run's provenance, including the version of the base the run used. */
+export type MadeBy = {
+	/** the canvas's `generator:<id>` address */
+	canvas: string;
+	/** the base's version at the run, fixed when the result is made */
+	from: number;
+	/** the run number, starting at one */
+	run: number;
+	/** the take number when there are several, starting at one */
+	take?: number | null;
+	/** the canvas's version at the run */
+	version: number;
+};
 
 /** how the curve goes from a key to the next one */
 export type Mode = 'step' | 'linear' | 'bezier' | 'ease';
@@ -403,7 +418,7 @@ export type Turn = 'right' | 'left';
 
 /** One `scene:<id>` document as the API stores it. */
 export type SceneDocument = {
-	/** the scene it is based on: what this row does not store is read from there (scene_based.rs) */
+	/** the scene it inherits from, or the source and provenance of a made scene */
 	based?: BasedOn | null;
 	/** its primary camera: shots, track, moves (scene_camera.rs) */
 	camera?: SceneCamera | null;

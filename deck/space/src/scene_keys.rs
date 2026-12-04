@@ -85,7 +85,7 @@ pub fn problems(doc: &SceneDocument, out: &mut Vec<String>) {
     for address in doc.curves.keys() {
         if let Some(p) = address_problem(address) {
             out.push(p);
-        } else if doc.based.is_none() {
+        } else if crate::scene_based::inherited_base(doc).is_none() {
             if let Some(why) = missing(doc, &path(address)) {
                 out.push(format!("curve on '{address}': {why}"));
             }

@@ -38,6 +38,17 @@ test('a webtoon scene keeps its group fields beside the story fields', () => {
 	assert.equal(webtoon.based?.follow?.keys, 'ask');
 });
 
+test('a made video carries separate made-from and reviewed-up-to versions', () => {
+	const c = cases.find((c) => c.name.startsWith('a video with a known run'))!;
+	const video = scenesOf(c)[0].representations.find((r) => r.id === 'render');
+	assert.ok(video?.kind === 'video');
+	assert.equal(video.based?.seen, 6);
+	assert.equal(video.based?.made_by?.from, 4);
+	assert.equal(video.based?.made_by?.canvas, 'generator:scene-to-video');
+	assert.equal(video.based?.made_by?.take, undefined);
+	assert.deepEqual(schema.definitions.MadeBy.required, ['canvas', 'version', 'run', 'from']);
+});
+
 test('every refused vector carries the core\'s words', () => {
 	const refused = cases.filter((c) => c.problems.length > 0);
 	assert.ok(refused.length >= 8);

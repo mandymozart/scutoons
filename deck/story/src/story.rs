@@ -56,7 +56,7 @@ pub enum Representation {
     /// a scene of the season's script, by reference
     Script {
         id: String,
-        /// the season script: `season-script:<toon>:<n>`
+        /// the season script: `season-script:<toon>:<n>`, or `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
         /// the script scene's number
@@ -69,7 +69,7 @@ pub enum Representation {
     /// a song on the timeline
     Song {
         id: String,
-        /// a Library address: `audio:<id>`
+        /// a Library address: `audio:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
         /// its place on the timeline, in seconds
@@ -100,10 +100,10 @@ pub enum Representation {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         timing: Option<Timing>,
     },
-    /// a rendered video on the timeline
+    /// a video on the timeline
     Video {
         id: String,
-        /// a Library address: `video:<id>`
+        /// a Library address: `video:<id>`, `generator:<id>`
         #[serde(rename = "ref")]
         reference: String,
         /// its place on the timeline, in seconds
@@ -144,11 +144,70 @@ pub enum Representation {
 pub struct Based {
     /// a representation's id in this chapter, or its address `chapter:<n>.<id>`
     pub on: String,
+    /// the base's version last taken or reviewed
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<Version>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<MadeBy>,
     /// every kind on ask when not given
     #[serde(default, skip_serializing_if = "Follow::is_ask")]
     pub follow: Follow,
+}
+
+impl Based {
+    /// Picking a run's result starts its review at the version the run used.
+    pub fn pick_made(&mut self, made_by: MadeBy) {
+        self.seen = Some(made_by.from);
+        self.made_by = Some(made_by);
+    }
+
+    /// Keep a made result and advance only the review of its base.
+    pub fn keep_made(&mut self, current: Version) {
+        if self.made_by.as_ref().is_some_and(|made_by| made_by.base_needs_review(self.seen, current)) {
+            self.seen = Some(current);
+        }
+    }
+}
+
+/// A canvas run's provenance, including the version of the base the run used.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MadeBy {
+    /// the canvas's `generator:<id>` address
+    pub canvas: String,
+    /// the canvas's version at the run
+    pub version: Version,
+    /// the run number, starting at one
+    pub run: u32,
+    /// the take number when there are several, starting at one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub take: Option<u32>,
+    /// the base's version at the run, fixed when the result is made
+    pub from: Version,
+}
+
+impl MadeBy {
+    pub fn base_needs_review(&self, seen: Option<Version>, current: Version) -> bool {
+        current > seen.unwrap_or(self.from)
+    }
+
+    pub fn problems(&self, who: &str, out: &mut Vec<String>) {
+        let word = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
+        let canvas_ok = self.canvas.strip_prefix("generator:").is_some_and(|id| {
+            let mut chars = id.chars();
+            chars.next().is_some_and(word) && chars.all(|c| word(c) || matches!(c, '.' | '_' | '-'))
+        });
+        if !canvas_ok {
+            out.push(format!("{who}: made_by.canvas must be a generator:<id> address"));
+        }
+        if self.run == 0 {
+            out.push(format!("{who}: made_by.run starts at one"));
+        }
+        if self.take == Some(0) {
+            out.push(format!("{who}: made_by.take starts at one"));
+        }
+    }
 }
 
 /// A stored version the server stamps (a scene row's, a chapter's): what a base's `seen` names, in a scene row and in the
@@ -398,6 +457,16 @@ fn slug(id: &str) -> bool {
     chars.next().is_some_and(|c| c.is_ascii_alphanumeric()) && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+fn chapter_representation(address: &str) -> Option<(u32, &str)> {
+    let (n, id) = address.split_once('.')?;
+    Some((n.parse().ok()?, slug(id).then_some(id)?))
+}
+
+/// Whether a stored source names a representation, locally or by chapter address.
+pub fn is_representation_address(on: &str) -> bool {
+    slug(on) || on.strip_prefix("chapter:").and_then(chapter_representation).is_some()
+}
+
 /// where a base lives, seen from this chapter
 enum BaseAt<'a> {
     Here(&'a str),
@@ -410,11 +479,8 @@ impl StoryChapter {
         let Some(address) = on.strip_prefix("chapter:") else {
             return BaseAt::Here(on);
         };
-        let Some((n, id)) = address.split_once('.') else { return BaseAt::Bad };
-        let Ok(n) = n.parse::<u32>() else { return BaseAt::Bad };
-        if !slug(id) {
-            BaseAt::Bad
-        } else if self.number == Some(n) {
+        let Some((n, id)) = chapter_representation(address) else { return BaseAt::Bad };
+        if self.number == Some(n) {
             BaseAt::Here(id)
         } else {
             BaseAt::Elsewhere
@@ -541,6 +607,9 @@ impl StoryChapter {
             for r in &s.representations {
                 let Some(b) = r.based() else { continue };
                 let who = format!("{}: \"{}\" is based on \"{}\"", s.id, r.id(), b.on);
+                if let Some(made_by) = &b.made_by {
+                    made_by.problems(&who, &mut out);
+                }
                 match self.base_at(&b.on) {
                     BaseAt::Bad => out.push(format!("{who}, which is neither an id nor chapter:<n>.<id>")),
                     BaseAt::Elsewhere => {}
@@ -548,6 +617,7 @@ impl StoryChapter {
                     BaseAt::Here(id) if scene_ids.contains(id) => {
                         out.push(format!("{who}, a story scene; a base is a representation"))
                     }
+                    BaseAt::Here(id) if b.made_by.is_some() && slug(id) => {}
                     BaseAt::Here(_) => out.push(format!("{who}, which this chapter does not hold")),
                 }
             }
@@ -626,6 +696,26 @@ mod tests {
                 assert_eq!(back["scenes"], c["chapter"]["scenes"], "{}", c["name"]);
             }
         }
+    }
+
+    #[test]
+    fn picking_and_keeping_record_different_base_versions() {
+        let mut based: Based = serde_json::from_value(json!({ "on": "blocking", "seen": 3 })).unwrap();
+        let made_by: MadeBy = serde_json::from_value(json!({
+            "canvas": "generator:render", "version": 2, "run": 7, "from": 4
+        })).unwrap();
+        based.pick_made(made_by.clone());
+        assert_eq!(based.seen, Some(4));
+        assert!(!made_by.base_needs_review(based.seen, 4));
+        assert!(made_by.base_needs_review(based.seen, 6));
+        based.keep_made(6);
+        based.keep_made(5);
+        assert_eq!(based.seen, Some(6));
+        assert_eq!(based.made_by.as_ref(), Some(&made_by));
+        assert!(!made_by.base_needs_review(based.seen, 6));
+        assert!(made_by.base_needs_review(based.seen, 7));
+        based.pick_made(MadeBy { run: 8, take: Some(1), from: 7, ..made_by });
+        assert_eq!(based.seen, Some(7));
     }
 
     fn timed_story() -> StoryChapter {

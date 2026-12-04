@@ -134,8 +134,18 @@
           ],
           "description": "every kind on ask when not given"
         },
+        "made_by": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MadeBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "on": {
-          "description": "the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other",
+          "description": "the base scene's row id, or the source representation's address for a made scene",
           "type": "string"
         },
         "seen": {
@@ -805,6 +815,50 @@
         }
       ],
       "description": "The scene's location: a reference, or a placeholder."
+    },
+    "MadeBy": {
+      "additionalProperties": false,
+      "description": "A canvas run's provenance, including the version of the base the run used.",
+      "properties": {
+        "canvas": {
+          "description": "the canvas's `generator:<id>` address",
+          "type": "string"
+        },
+        "from": {
+          "description": "the base's version at the run, fixed when the result is made",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "run": {
+          "description": "the run number, starting at one",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "take": {
+          "description": "the take number when there are several, starting at one",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "the canvas's version at the run",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "canvas",
+        "version",
+        "run",
+        "from"
+      ],
+      "type": "object"
     },
     "Mode": {
       "description": "how the curve goes from a key to the next one",
@@ -1588,7 +1642,7 @@
           "type": "null"
         }
       ],
-      "description": "the scene it is based on: what this row does not store is read from there (scene_based.rs)"
+      "description": "the scene it inherits from, or the source and provenance of a made scene"
     },
     "camera": {
       "anyOf": [

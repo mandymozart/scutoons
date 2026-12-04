@@ -61,7 +61,7 @@ pub struct SceneDocument {
     /// the toons whose address books list it; empty = a template, listed in every toon's book (#504, `is_template`)
     #[serde(default)]
     pub toons: Vec<String>,
-    /// the scene it is based on: what this row does not store is read from there (scene_based.rs)
+    /// the scene it inherits from, or the source and provenance of a made scene
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub based: Option<BasedOn>,
     /// the base's values changed here, each with the base's value it saw
