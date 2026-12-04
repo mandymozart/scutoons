@@ -57,7 +57,7 @@ export class DocSession {
 	/** this page's last toast: a new save / publish replaces it (an old error must not outlive a good save) */
 	private lastToast: number | null = null;
 	/** the next save overwrites a conflicting version (the conflict bar's Overwrite) */
-	private force = false;
+	private overwrite: ContentDoc | null = null;
 	private readonly saver: Autosaver;
 
 	constructor(
@@ -105,7 +105,7 @@ export class DocSession {
 
 	/** saves what is unsaved now (one save at a time, Autosaver); nothing while a conflict waits for its answer; false on a conflict or an error */
 	flush(): Promise<boolean> {
-		if (this.conflict && !this.force) {
+		if (this.conflict && this.overwrite !== this.conflict.doc) {
 			this.saver.cancel();
 			return Promise.resolve(false);
 		}
@@ -114,8 +114,8 @@ export class DocSession {
 
 	/** saves every dirty file as a new draft version, its note what changed; false on a conflict or an error */
 	private async saveAll(): Promise<boolean> {
-		const force = this.force;
-		this.force = false;
+		const overwrite = this.overwrite;
+		this.overwrite = null;
 		this.options.beforeSave?.();
 		const dirty = this.all.filter((d) => d.dirty);
 		if (!dirty.length) return true;
@@ -131,7 +131,7 @@ export class DocSession {
 		try {
 			for (const doc of dirty) {
 				try {
-					await doc.save(note, force);
+					await doc.save(note, doc === overwrite);
 					if (!this.docs.includes(doc) && !this.savedCompanions.includes(doc)) this.savedCompanions.push(doc);
 				} catch (e) {
 					if (e instanceof SaveConflict) this.conflict = { doc, error: e };
@@ -214,22 +214,21 @@ export class DocSession {
 			});
 			if (!ok) return;
 		}
-		const docs = new Set([...this.newer.map((n) => n.doc), ...(this.conflict ? [this.conflict.doc] : [])]);
 		this.saver.cancel();
 		this.conflict = null;
-		this.newer = [];
-		for (const doc of docs) {
-			await doc.load();
-			doc.clearAutosave();
-		}
+		this.newer = this.newer.filter((n) => n.doc !== notice.doc);
+		await notice.doc.load();
+		if (!notice.doc.error) notice.doc.clearAutosave();
 		// another file of the page with changes of its own still saves them
 		if (this.anyDirty) this.schedule();
 	}
 
 	/** the notice's Keep mine: this page's changes are saved over the newer version (that one stays in the History) */
 	async keepMine(): Promise<void> {
-		this.newer = [];
-		this.force = true;
+		const notice = this.notice;
+		if (!notice) return;
+		this.newer = this.newer.filter((n) => n.doc !== notice.doc);
+		this.overwrite = notice.doc;
 		await this.flush();
 	}
 }

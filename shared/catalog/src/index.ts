@@ -4,6 +4,7 @@
 export { setupCatalog, catalogLocale, catalogLocales, adminHref, type CatalogSetup } from './setup.ts';
 export { m as catalogMessages, catalogMessage, CATALOG_MESSAGES, type CatalogMessageKey } from './messages.ts';
 export * from './kinds.ts';
+export { belongsToItem } from './sold-product.ts';
 export * from './problems.ts';
 export { default as AlbumForm } from './components/album-form.svelte';
 export { default as HomeSceneForm } from './components/home-scene-form.svelte';

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { AVATAR_SLOTS, FX_SOUNDS, READER_EFFECTS } from '@scutoons/content';
 	import { FileSlot, MediaSlot, ModelPreview } from '@scutoons/media';
+	import { Toggle } from '@scutoons/ui/editor';
+	import { belongsToItem } from '../sold-product.ts';
 	import { problemFor, text, type CatalogFormProps, type Data } from '../kinds.ts';
 	import { m } from '../messages.ts';
 	import CatalogField from './catalog-field.svelte';
@@ -19,7 +21,15 @@
 	 * one reappears; the 3D model (a .glb slot + its live preview, FEATURES 10.102 – each variant may have its own); what it holds (a container), how it ages, a score's files (research/SCORES.md). Skills, effects,
 	 * wear, grantable … are the editor's Advanced JSON.
 	 */
-	let { data = $bindable(), id, lists, problems }: CatalogFormProps = $props();
+	let { data = $bindable(), id, lists, problems, sold }: CatalogFormProps = $props();
+	let choosingProduct = $state(false);
+	const products = $derived((lists.products ?? []).filter((entry) => belongsToItem(entry.data, id)));
+
+	function enableSold(on: boolean) {
+		choosingProduct = on;
+		if (!on) sold?.choose(null);
+		else if (!data.product && products.length === 1) sold?.choose(products[0].id);
+	}
 
 	const CATEGORIES = ['tool', 'consumable', 'wearable', 'collectible', 'media', 'substance', 'food', 'score', 'furniture', 'bag'];
 	/** the VR headset: "use" enters the reader's home from anywhere (research/CAVE.md D2) */
@@ -94,7 +104,21 @@
 
 <CatalogField label={m['catalog.slot']()} type="select" value={data.slot} options={AVATAR_SLOTS.map((s) => ({ value: s }))} none={m['catalog.slot_none']()} error={err('slot')} onchange={(v) => (data.slot = v)} />
 <CatalogField label={m['common.edition']()} type="select" value={data.edition_id} options={options('editions')} none={m['catalog.none']()} error={err('edition', 'edition_id')} onchange={(v) => (data.edition_id = v)} />
-<CatalogField label={m['catalog.product']()} type="select" value={data.product} options={options('products')} none={m['catalog.none']()} error={err('product')} onchange={(v) => (data.product = v)} />
+{#if sold}
+	<Toggle on={!!data.product || !!sold.pending} disabled={!!data.product || !lists.products} shown label={m['catalog.sold']()} onchange={enableSold} data-testid="item-sold" />
+	{#if data.product || choosingProduct}
+		<fieldset data-testid="item-sold-fields" aria-label={m['catalog.sold']()}>
+			{#if products.length || data.product}
+				<CatalogField label={m['catalog.product']()} type="select" value={sold.pending ?? data.product} options={products.map((p) => ({ value: p.id, label: text(p.data.name) || p.id }))} error={err('product')} onchange={sold.choose} testid="item-sold-product" />
+			{:else}
+				<p class="sc-empty">{m['catalog.sold_no_product']()}</p>
+			{/if}
+			{#if data.product || sold.pending}{@render sold.fields()}{/if}
+		</fieldset>
+	{/if}
+{:else}
+	<CatalogField label={m['catalog.product']()} type="select" value={data.product} options={options('products')} none={m['catalog.none']()} error={err('product')} onchange={(v) => (data.product = v)} />
+{/if}
 
 <div class="sc-fields" data-cols="fit" style:--fields-fit-min="10rem">
 	<CatalogField
