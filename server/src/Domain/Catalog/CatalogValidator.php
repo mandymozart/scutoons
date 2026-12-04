@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Scutoons\Domain\Catalog;
 
 use Scutoons\Domain\Avatar\AvatarSlots;
+use Scutoons\Domain\ApiError;
+use Scutoons\Domain\Library\PlacementVersions;
 use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Modules\ModuleSource;
 use Scutoons\Domain\Reader\ReaderStats;
@@ -66,7 +68,7 @@ final class CatalogValidator
     /** @var list<string>|null */
     private static ?array $experienceTypes = null;
 
-    public function __construct(private readonly CatalogStore $store, private readonly Database $db, private readonly CoreValidator $core)
+    public function __construct(private readonly CatalogStore $store, private readonly Database $db, private readonly CoreValidator $core, private readonly PlacementVersions $placements)
     {
     }
 
@@ -250,6 +252,17 @@ final class CatalogValidator
             $none = [];
             return $kind === 'rigs' && $data instanceof stdClass ? [...$p, ...array_filter($this->policyModule($id, $data, $none), fn(string $m) => str_contains($m, 'is not in the catalog'))] : $p;
         }
+        $placement = null;
+        if ($data instanceof stdClass) {
+            try {
+                $placement = $this->placements->forValidation(match ($kind) {
+                    'rigs' => 'rig', 'instruments' => 'instrument', default => 'preset',
+                }, $id, $data);
+            } catch (ApiError $e) {
+                if ($e->errorCode !== 'invalid_placement_pin') throw $e;
+                return [...$p, $e->getMessage()];
+            }
+        }
         $instrumentIds = [];
         $presetIds = [];
         if ($data instanceof stdClass && $kind === 'presets') {
@@ -288,7 +301,7 @@ final class CatalogValidator
         foreach ($this->moduleDescriptors(self::moduleKinds($kind === 'instruments' ? [$data, ...$instruments] : $instruments)) as $descriptor) {
             if (!in_array($descriptor->name ?? null, $named, true)) $modules[] = $descriptor;
         }
-        return [...$p, ...$this->core->problems($kind, $id, $data, $instruments, $presets, $modules)];
+        return [...$p, ...$this->core->problems($kind, $id, $data, $instruments, $presets, $modules, $placement)];
     }
 
     /**

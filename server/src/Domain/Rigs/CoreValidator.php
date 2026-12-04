@@ -31,13 +31,14 @@ final class CoreValidator
      *        objects; sent as `modules` only when there is one (a declarative rig's request stays what #313 fixed)
      * @return list<string>
      */
-    public function problems(string $kind, string $id, mixed $document, array $instruments, array $presets, array $modules = []): array
+    public function problems(string $kind, string $id, mixed $document, array $instruments, array $presets, array $modules = [], ?\stdClass $content = null): array
     {
         $url = rtrim($this->settings->get('MODULE_BUILD_URL'), '/');
         $token = $this->settings->get('MODULE_BUILD_TOKEN');
         if ($url === '' || $token === '') throw new ApiError(503, 'no_build_service', 'The build service that checks instruments, presets and rigs is not set up.');
         $request = ['kind' => $kind, 'id' => $id, 'document' => $document, 'instruments' => $instruments, 'presets' => $presets];
         if ($modules !== []) $request['modules'] = $modules;
+        if ($content !== null) $request['content'] = $content;
         return $this->ask($url, $token, $request, "$kind $id");
     }
 

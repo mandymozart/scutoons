@@ -25,6 +25,7 @@ final class EditorTokenScope
         $method = strtoupper($method);
         if ($method === 'OPTIONS') return;
         $path = rtrim(rawurldecode($path), '/');
+        if ($method === 'POST' && $path === '/api/library/scene-content/keep') return; // keep the version confirmed for a draft
         if (preg_match('#^/api/decks/(request|challenge|token)$#', $path) === 1) return;
         if (in_array($method, self::READ, true)) {
             if (preg_match(self::REFUSED, $path) === 1) throw self::refused();

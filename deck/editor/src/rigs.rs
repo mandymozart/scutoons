@@ -38,6 +38,7 @@ pub struct Catalog {
     pub instruments: Vec<Value>,
     pub presets: Vec<Value>,
     pub modules: Vec<Value>,
+    pub placements: deck_space::placement_edit::Entries,
     /// the rig presets that read (deck-space rig_preset.rs)
     pub rig_presets: Vec<RigPreset>,
     /// `instrument:<id>`, `preset:<id>`, `rig-preset:<id>` → its newest version: the base a save of a changed one names
@@ -86,7 +87,9 @@ impl Catalog {
 
     /// the catalog; no rig presets where the server has none yet (before its migration)
     pub fn fetch(api: &Api) -> Result<Catalog, String> {
-        let c = Catalog::parse(&api.catalog("rigs")?, &api.catalog("instruments")?, &api.catalog("presets")?, &api.catalog("modules")?)?;
+        let mut c = Catalog::parse(&api.catalog("rigs")?, &api.catalog("instruments")?, &api.catalog("presets")?, &api.catalog("modules")?)?;
+        let selectors = deck_space::rig::content::catalog_selectors(c.rigs.iter().map(|r| &r.content), &c.instruments);
+        c.placements = api.placements(&selectors)?;
         Ok(match api.catalog("rig-presets") {
             Ok(text) => c.clone().with_rig_presets(&text).unwrap_or(c),
             Err(_) => c,
@@ -116,7 +119,7 @@ impl Catalog {
     /// the rig's document with what it names from the catalog, as the core bundles it
     pub fn bundle(&self, content: Value) -> Result<Bundle, String> {
         let rig: Rig = serde_json::from_value(content).map_err(|e| format!("the rig does not read: {e}"))?;
-        let mut b = assign::catalog_bundle(rig, &self.instruments, &self.presets, &self.modules).map_err(|e| format!("{e:#}"))?;
+        let mut b = assign::catalog_bundle_with_placements(rig, &self.instruments, &self.presets, &self.modules, &self.placements).map_err(|e| format!("{e:#}"))?;
         b.rig_presets = self.presets_of(&b.rig.subject);
         Ok(b)
     }

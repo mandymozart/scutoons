@@ -59,6 +59,10 @@ impl Playing {
         Ok(Playing { doc, with, now, log: VecDeque::new() })
     }
 
+    pub fn document(&self) -> &SceneDocument {
+        &self.doc
+    }
+
     /// what plays now
     pub fn resolved(&self) -> &Resolved {
         &self.now

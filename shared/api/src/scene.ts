@@ -300,9 +300,13 @@ export type Repeat = 'once' | 'loop' | 'ping_pong';
 
 /** A rig by reference and the version it was wired against (SCENE-PACKAGE §2). */
 export type RigPin = {
+	/** Factory release that supplied this version. */
+	bundle_version?: string | null;
+	/** Catalog id, matching the subject in ref. Older documents carry only ref and version. */
+	id?: string | null;
 	/** `rig:<subject>` (`rig:character.catpope`) */
 	ref: string;
-	/** the version it was wired against: the rig's `version` as scene-content serves it (16 hex of its data's SHA-256 – the catalog keeps no version number); none = the current one */
+	/** Placement version served by scene-content. Absent on legacy references that follow the catalog. */
 	version?: string | null;
 };
 

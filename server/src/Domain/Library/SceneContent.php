@@ -58,6 +58,7 @@ final class SceneContent
         private readonly Library $library,
         private readonly CatalogStore $catalog,
         private readonly AssetRegistry $registry,
+        private readonly PlacementVersions $placements,
     ) {
     }
 
@@ -67,9 +68,10 @@ final class SceneContent
      * @param list<string> $items
      * @param list<string> $presets preset ids to add (with their ancestors)
      * @param list<string> $locations place ids whose set to answer (#512)
+     * @param list<string> $placements exact or newest catalog entries
      * @return array<string, mixed> { sets, locations, characters, items, instruments, presets, missing: { sets, locations, characters, items, presets } }
      */
-    public function of(array $sets, array $characters, array $items = [], array $presets = [], array $locations = []): array
+    public function of(array $sets, array $characters, array $items = [], array $presets = [], array $locations = [], array $placements = []): array
     {
         $places = $locations === [] ? [] : $this->library->places($locations);
         $registry = [];
@@ -84,6 +86,12 @@ final class SceneContent
         $answer = self::withRigs($answer, $items, fn(string $kind, string $id) => $this->stored($kind, $id), $presets, fn(string $subject) => $this->rigPresets($subject));
         $answer = self::withItemPictures($answer, $items, fn(string $id) => $this->item($id));
         $sizes = $this->registry->available() ? $this->registry->sizesOf(self::paths($answer)) : [];
+        foreach ($placements as $selector) {
+            [$key, $version] = PlacementVersions::selector($selector) ?? throw new ApiError(400, 'invalid_pin', "Invalid placement: $selector.");
+            $entry = $this->placements->get($key, $version);
+            if ($entry !== null) $answer['placements'][$selector] = $entry;
+            else $answer['missing']['placements'][] = $selector;
+        }
         return self::withSizes($answer, $sizes);
     }
 
@@ -314,6 +322,7 @@ final class SceneContent
             'instruments' => (object) ($content['instruments'] ?? []),
             'presets' => (object) ($content['presets'] ?? []),
             ...(($content['modules'] ?? []) === [] ? [] : ['modules' => (object) $content['modules']]),
+            ...(!empty($content['placements']) ? ['placements' => (object) $content['placements']] : []),
             'missing' => $content['missing'],
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
     }

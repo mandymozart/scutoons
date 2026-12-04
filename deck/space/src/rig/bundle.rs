@@ -35,6 +35,8 @@ pub struct Bundle {
     /// the rig's presets (`rig-preset:<id>` documents): what a scene's holder may play it on
     #[serde(default, rename = "rig_preset", skip_serializing_if = "Vec::is_empty")]
     pub rig_presets: Vec<super::RigPreset>,
+    #[serde(default, skip_serializing_if = "super::content::Scope::is_empty")]
+    pub placements: super::content::Scope,
 }
 
 /// A code rig's `@preset` target (#408): the policy's output (`policy.<out>`, streamed) chooses the track's preset by
@@ -333,7 +335,7 @@ impl Bundle {
     /// track is added
     pub fn empty(subject: &str) -> Bundle {
         let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: Vec::new(), routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new() };
-        Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new(), rig_presets: Vec::new() }
+        Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new(), rig_presets: Vec::new(), placements: Default::default() }
     }
 
     /// How a rig with no track yet shows its character on the stage: its 2D picture (a card) – none is drawn for a
@@ -357,7 +359,9 @@ impl Bundle {
     }
 
     pub fn library(&self) -> Library {
-        Library::new(self.instruments.clone(), self.presets.clone()).with_modules(self.modules.clone())
+        let mut library = Library::new(self.instruments.clone(), self.presets.clone()).with_modules(self.modules.clone());
+        self.placements.bind(&mut library);
+        library
     }
 
     /// the background it plays with: its rig's, else its modules' first
@@ -365,13 +369,13 @@ impl Bundle {
         deck_catalog::background::resolve(None, None, self.rig.background.as_ref(), self.modules.iter().find_map(|d| d.background.as_ref()))
     }
 
-    fn authored_wire_home<'a>(&self, home: &'a super::wiring::Home, link: &LinkDef, next_link: &mut BTreeMap<&'a str, usize>) -> Option<protocol::spore_network::Home> {
+    fn authored_wire_home<'a>(&self, lib: &Library, home: &'a super::wiring::Home, link: &LinkDef, next_link: &mut BTreeMap<&'a str, usize>) -> Option<protocol::spore_network::Home> {
         use super::{flatten::prefixed, wiring::Home};
         let (doc, path) = match home {
             Home::Route { index } => (format!("rig:{}", self.rig.subject), format!("/route/{index}")),
             Home::Instrument { track } => {
-                let instrument = &self.rig.tracks.iter().find(|t| &t.id == track)?.instrument;
-                let instrument = self.instruments.iter().find(|i| &i.id == instrument)?;
+                let t = self.rig.tracks.iter().find(|t| &t.id == track)?;
+                let instrument = lib.instrument_for(t).ok()?;
                 let next = next_link.entry(track.as_str()).or_default();
                 let (index, _) = instrument.links.iter().enumerate().skip(*next).find(|(_, edge)| {
                     prefixed(track, &edge.from) == link.from && prefixed(track, &edge.to) == link.to
@@ -438,7 +442,7 @@ impl Bundle {
         let mut public_events = std::collections::BTreeSet::new();
         let mut knobs = Vec::new();
         for t in self.rig.tracks.iter().filter(|t| !t.mute) {
-            let inst = lib.instrument(&t.instrument)?;
+            let inst = lib.instrument_for(t)?;
             for e in &inst.expose {
                 let (node, port) = split_ref(&e.path);
                 let id = format!("{}_{node}", t.id);
@@ -515,7 +519,7 @@ impl Bundle {
         let text = toml::to_string(&doc).context("writing the flattened scene")?;
         let engine = super::engine::lower(&scene)?;
         let mut next_link = BTreeMap::new();
-        let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(home, link, &mut next_link)).collect();
+        let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(&lib, home, link, &mut next_link)).collect();
         let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
         Ok(played.with_facts())
     }

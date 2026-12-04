@@ -130,8 +130,14 @@ fn id_of(v: &Value) -> Option<&str> {
 /// with their ancestors, and a code rig's policy module with its descriptor (#414: the `module:<id>` document the compile
 /// service wrote it into). Only what it names is read – a broken entry it does not name is not its problem.
 pub fn catalog_bundle(rig: Rig, instruments: &[Value], presets: &[Value], modules: &[Value]) -> Result<Bundle> {
+    catalog_bundle_with_placements(rig, instruments, presets, modules, &BTreeMap::new())
+}
+
+pub fn catalog_bundle_with_placements(
+    rig: Rig, instruments: &[Value], presets: &[Value], modules: &[Value], entries: &BTreeMap<String, Value>,
+) -> Result<Bundle> {
     let mut picked: Vec<Instrument> = Vec::new();
-    for t in &rig.tracks {
+    for t in rig.tracks.iter().filter(|t| t.instrument_pin.is_none()) {
         if picked.iter().any(|i| i.id == t.instrument) {
             continue;
         }
@@ -150,6 +156,7 @@ pub fn catalog_bundle(rig: Rig, instruments: &[Value], presets: &[Value], module
     let named = rig
         .tracks
         .iter()
+        .filter(|t| t.preset_pin.is_none())
         .filter_map(|t| t.preset.as_deref())
         .chain(rig.personas.values().chain(rig.moods.values()).flat_map(|v| v.presets.values().map(String::as_str)))
         .chain(modules.iter().flat_map(policy::preset_choices));
@@ -165,7 +172,28 @@ pub fn catalog_bundle(rig: Rig, instruments: &[Value], presets: &[Value], module
             chosen.entry(p.id.clone()).or_insert_with(|| p.clone());
         }
     }
-    Ok(Bundle { rig, instruments: picked, presets: chosen.into_values().collect(), modules, rig_presets: Vec::new() })
+    let mut placements = super::content::Scope::default();
+    for (i, track) in rig.tracks.iter().enumerate() {
+        for (kind, pin, scope) in [
+            ("instrument", &track.instrument_pin, &mut placements.instruments),
+            ("preset", &track.preset_pin, &mut placements.presets),
+        ] {
+            let Some(pin) = pin else { continue };
+            let selector = pin.selector(kind);
+            let entry = entries.get(&selector).with_context(|| format!("/track/{i}/{kind}: {selector} is missing"))?;
+            scope.insert(pin.key(), serde_json::from_value(entry.clone())?);
+        }
+    }
+    for instrument in &picked {
+        for node in &instrument.nodes {
+            let Some(pin) = node.module_pin()? else { continue };
+            let selector = pin.selector("module");
+            let entry = entries.get(&selector)
+                .with_context(|| format!("instrument {}/node/{}/module_pin: {selector} is missing", instrument.id, node.id))?;
+            placements.modules.insert(pin.key(), serde_json::from_value(entry.clone())?);
+        }
+    }
+    Ok(Bundle { rig, instruments: picked, presets: chosen.into_values().collect(), modules, rig_presets: Vec::new(), placements })
 }
 
 /// A code rig's policy module from the catalog's module documents: the descriptor the compile service stored in it. The
@@ -225,9 +253,9 @@ pub fn module_instrument(module: &str, descriptor: &Descriptor) -> Result<Instru
 /// (`module_instrument`); nothing else of the subject's rig sounds
 pub fn audition(subject: &str, descriptor: &Descriptor) -> Result<Bundle> {
     let instrument = module_instrument(&descriptor.name, descriptor)?;
-    let track = super::Track { id: "module".into(), instrument: instrument.id.clone(), preset: None, gain: 1.0, pan: 0.0, mute: false, takes: None };
+    let track = super::Track { id: "module".into(), instrument: instrument.id.clone(), preset: None, instrument_pin: None, preset_pin: None, gain: 1.0, pan: 0.0, mute: false, takes: None };
     let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: vec![track], routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new() };
-    Ok(Bundle { rig, instruments: vec![instrument], presets: Vec::new(), modules: vec![descriptor.clone()], rig_presets: Vec::new() })
+    Ok(Bundle { rig, instruments: vec![instrument], presets: Vec::new(), modules: vec![descriptor.clone()], rig_presets: Vec::new(), placements: Default::default() })
 }
 
 /// `{ module: { id, descriptor, … } }` (a catalog `module:<id>` document, the descriptor the compile service wrote into

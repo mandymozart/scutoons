@@ -214,9 +214,15 @@ fn rig(r: &mut Rig, op: &Op, lib: &Library) -> Result<(), String> {
             }
             let t = r.tracks.iter_mut().find(|t| &t.id == id).ok_or_else(|| format!("{who}: no track '{id}'"))?;
             if let Some(i) = instrument {
+                if t.instrument != *i {
+                    t.instrument_pin = None;
+                }
                 t.instrument = i.clone();
             }
             if let Some(p) = preset {
+                if t.preset.as_ref() != Some(p) {
+                    t.preset_pin = None;
+                }
                 t.preset = Some(p.clone());
             }
             if let Some(g) = gain {
@@ -243,7 +249,7 @@ fn rig(r: &mut Rig, op: &Op, lib: &Library) -> Result<(), String> {
             if !lib.instruments.contains_key(instrument) {
                 return Err(format!("{who}: unknown instrument \"{instrument}\""));
             }
-            r.tracks.push(Track { id: id.clone(), instrument: instrument.clone(), preset: preset.clone(), gain: 1.0, pan: 0.0, mute: false, takes: None });
+            r.tracks.push(Track { id: id.clone(), instrument: instrument.clone(), preset: preset.clone(), instrument_pin: None, preset_pin: None, gain: 1.0, pan: 0.0, mute: false, takes: None });
             Ok(())
         }
         Op::RemoveTrack { id } => {

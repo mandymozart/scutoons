@@ -42,7 +42,7 @@ namespace Scutoons\Generated;
  * @phpstan-type Phones array{for?: array<string, mixed> | null, release_ms?: int | null}
  * @phpstan-type Projection 'perspective' | 'orthographic'
  * @phpstan-type Repeat 'once' | 'loop' | 'ping_pong'
- * @phpstan-type RigPin array{ref: string, version?: string | null}
+ * @phpstan-type RigPin array{bundle_version?: string | null, id?: string | null, ref: string, version?: string | null}
  * @phpstan-type SceneCamera array{height?: float, lens?: Lens, module?: list<Attach>, move?: list<MoveDef>, phones?: Phones | null, shot?: list<ShotDef>, source?: Source, track?: Track | null}
  * @phpstan-type SceneTransition 'fade' | 'cut' | 'blackout'
  * @phpstan-type SceneUse array{scene: string, with?: array<string, Fillers>}

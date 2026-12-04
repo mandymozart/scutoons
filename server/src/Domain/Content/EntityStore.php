@@ -58,7 +58,7 @@ final class EntityStore
     /** @return array<string, mixed>|null */
     public function latest(string $key): ?array
     {
-        return $this->db->one('SELECT * FROM entity_versions WHERE entity_key = ? ORDER BY id DESC LIMIT 1', [$key]);
+        return $this->withFrozenScene($this->db->one('SELECT * FROM entity_versions WHERE entity_key = ? ORDER BY id DESC LIMIT 1', [$key]));
     }
 
     /** the newest version's id alone (null: nothing stored) – the "is there a newer version" question */
@@ -82,13 +82,25 @@ final class EntityStore
     /** @return array<string, mixed>|null */
     public function published(string $key): ?array
     {
-        return $this->db->one("SELECT * FROM entity_versions WHERE entity_key = ? AND status = 'published' ORDER BY id DESC LIMIT 1", [$key]);
+        return $this->withFrozenScene($this->db->one("SELECT * FROM entity_versions WHERE entity_key = ? AND status = 'published' ORDER BY id DESC LIMIT 1", [$key]));
     }
 
     /** @return array<string, mixed>|null */
     public function byId(int $id): ?array
     {
-        return $this->db->one('SELECT * FROM entity_versions WHERE id = ?', [$id]);
+        return $this->withFrozenScene($this->db->one('SELECT * FROM entity_versions WHERE id = ?', [$id]));
+    }
+
+    /** A publication may pin dependencies without changing the saved document or its stamp.
+     * @param array<string, mixed>|null $row
+     * @return array<string, mixed>|null
+     */
+    private function withFrozenScene(?array $row): ?array
+    {
+        if ($row === null || $row['kind'] !== 'scene') return $row;
+        $json = $this->db->value('SELECT frozen_json FROM scene_placement_publications WHERE source_version = ? AND entity_version = ?', [$row['id'], $row['id']]);
+        if (is_string($json)) $row['json'] = $json;
+        return $row;
     }
 
     /** Stores a new version; returns its id */
@@ -194,7 +206,7 @@ final class EntityStore
 
         [$row, $unchanged] = $this->db->transaction(function () use ($key, $json, $message, $user, $body) {
             $this->guardFactoryItem((string) $key);
-            $latest = $this->db->one('SELECT * FROM entity_versions WHERE entity_key = ? ORDER BY id DESC LIMIT 1 FOR UPDATE', [(string) $key]);
+            $latest = $this->withFrozenScene($this->db->one('SELECT * FROM entity_versions WHERE entity_key = ? ORDER BY id DESC LIMIT 1 FOR UPDATE', [(string) $key]));
             if (property_exists($body, 'base')) {
                 $base = $body->base === null ? null : (int) $body->base;
                 $latestId = $latest ? (int) $latest['id'] : null;
@@ -223,7 +235,7 @@ final class EntityStore
         $content = $body->content ?? null;
         if (!$content instanceof stdClass) throw new ApiError(400, 'missing_content', "content must be a $what document.");
         if (($content->id ?? null) !== $key->id) throw new ApiError(422, 'invalid_content', "The document's id must be $key->id.", ['problems' => ['/id: the id of the key']]);
-        $latest = $this->db->one('SELECT json FROM entity_versions WHERE entity_key = ? ORDER BY id DESC LIMIT 1', [(string) $key]);
+        $latest = $this->latest((string) $key);
         $version = 1;
         if ($latest !== null) {
             $before = json_decode((string) $latest['json']);
@@ -240,7 +252,7 @@ final class EntityStore
     /** The newest stored document of $key whose stamped `version` (saveStamped) is $version, drafts included */
     public function atStamp(string $key, int $version): ?stdClass
     {
-        $row = $this->db->one("SELECT json FROM entity_versions WHERE entity_key = ? AND JSON_VALUE(json, '$.version') = ? ORDER BY id DESC LIMIT 1", [$key, (string) $version]);
+        $row = $this->withFrozenScene($this->db->one("SELECT * FROM entity_versions WHERE entity_key = ? AND JSON_VALUE(json, '$.version') = ? ORDER BY id DESC LIMIT 1", [$key, (string) $version]));
         $doc = $row === null ? null : json_decode((string) $row['json']);
         return $doc instanceof stdClass ? $doc : null;
     }
@@ -350,7 +362,12 @@ final class EntityStore
         $ids = array_values(array_filter(array_map(fn(array $r) => $draft ? (int) $r['latest'] : ($r['published'] !== null ? (int) $r['published'] : null), $rows)));
         $json = [];
         foreach (array_chunk($ids, 500) as $chunk) {
-            foreach ($this->db->all('SELECT id, json FROM entity_versions WHERE id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')', $chunk) as $r) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $select = in_array('scene', $kinds, true)
+                ? 'SELECT e.id, COALESCE(p.frozen_json, e.json) AS json FROM entity_versions e
+                   LEFT JOIN scene_placement_publications p ON p.source_version = e.id AND p.entity_version = e.id'
+                : 'SELECT e.id, e.json FROM entity_versions e';
+            foreach ($this->db->all("$select WHERE e.id IN ($marks)", $chunk) as $r) {
                 $json[(int) $r['id']] = json_decode((string) $r['json']);
             }
         }
@@ -487,6 +504,53 @@ final class EntityStore
             $row = $version !== null ? $this->byId($version) : $this->latest($key);
             if (!$row || $row['entity_key'] !== $key) throw new ApiError(404, 'not_found', $version !== null ? 'Unknown version.' : 'No version stored yet.');
             $this->setPublished($row);
+            return $this->byId((int) $row['id']);
+        });
+        return ['status' => 'success', 'version' => self::meta((array) $row, $this->authorEmail($row['author'] ?? null))];
+    }
+
+    /** The frozen edition recorded the first time this save was published.
+     * @return array<string, mixed>|null
+     */
+    public function frozenScene(int $source): ?array
+    {
+        $id = $this->db->value('SELECT entity_version FROM scene_placement_publications WHERE source_version = ?', [$source]);
+        return $id === null ? null : $this->byId((int) $id);
+    }
+
+    /** A scene stamp readers can play: a published copy or a previous frozen publication. */
+    public function sceneAtPublishedStamp(string $key, int $stamp): ?stdClass
+    {
+        $live = $this->published($key);
+        if ($live === null) return null;
+        $data = json_decode((string) $live['json']);
+        if ($data instanceof stdClass && ($data->version ?? null) === $stamp) return $data;
+        $json = $this->db->value('SELECT COALESCE(p.frozen_json, e.json) FROM scene_placement_publications p JOIN entity_versions e ON e.id = p.entity_version
+            WHERE p.entity_key = ? AND p.stamp = ? ORDER BY p.entity_version DESC LIMIT 1', [$key, $stamp]);
+        $data = is_string($json) ? json_decode($json) : null;
+        return $data instanceof stdClass ? $data : null;
+    }
+
+    /**
+     * Publish the checked save at its authored stamp, keeping any placement pins in a separate immutable edition.
+     * @param array<string, mixed> $checked
+     * @return array<string, mixed>
+     */
+    public function publishStamped(EntityKey $key, array $checked, stdClass $document, bool $changed): array
+    {
+        $stamp = $document->version ?? null;
+        if (!is_int($stamp) || $stamp < 1) {
+            throw new ApiError(422, 'invalid_content', 'The scene has no saved version.', ['problems' => ['/version: the saved scene stamp is missing']]);
+        }
+        $row = $this->db->transaction(function () use ($key, $checked, $document, $changed, $stamp) {
+            $row = $this->withFrozenScene($this->db->one('SELECT * FROM entity_versions WHERE id = ? FOR UPDATE', [(int) $checked['id']]));
+            if ($row === null || $row['entity_key'] !== (string) $key || $row['json'] !== $checked['json']) {
+                throw new ApiError(409, 'conflict', 'The version changed during publish.');
+            }
+            $this->setPublished($row);
+            $this->db->run('INSERT INTO scene_placement_publications (source_version, entity_version, entity_key, stamp, frozen_json)
+                VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE source_version = source_version',
+                [$row['id'], $row['id'], (string) $key, $stamp, $changed ? $this->encode($document) : null]);
             return $this->byId((int) $row['id']);
         });
         return ['status' => 'success', 'version' => self::meta((array) $row, $this->authorEmail($row['author'] ?? null))];

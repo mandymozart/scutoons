@@ -89,6 +89,19 @@ final class FactoryInstallerTest extends TestCase
         $this->expectConflict('factory_item_pinned', fn() => $this->runInstall($manifest));
         self::assertSame(1, (int) $this->db->value('SELECT COUNT(*) FROM factory_releases'));
         $entities->unpublish('scene:factory-test');
+
+        // A new publication freezes its pin without rewriting the saved scene. The guard must read that edition.
+        $key = EntityKey::parse('scene:factory-test');
+        $scene['version'] = 1;
+        $edition = json_decode(CatalogStore::encode($scene));
+        unset($scene['holder'][0]['rig']['version']);
+        $id = $entities->insert($key, CatalogStore::encode($scene), null, 'draft', 'authored scene');
+        $checked = $entities->byId($id);
+        self::assertNotNull($checked);
+        $entities->publishStamped($key, $checked, $edition, true);
+        $this->expectConflict('factory_item_pinned', fn() => $this->runInstall($manifest));
+        $entities->unpublish((string) $key);
+
         $this->runInstall($manifest);
         self::assertNull($this->get(CatalogStore::class)->row('rigs', 'character.default'));
         self::assertSame(1, (int) $this->db->value("SELECT COUNT(*) FROM factory_items WHERE entity_key = 'rig:character.default'"));

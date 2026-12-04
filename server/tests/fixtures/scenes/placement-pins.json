@@ -1,0 +1,2096 @@
+{
+  "document": {
+    "format": 2,
+    "id": "m2-pins",
+    "version": 1,
+    "toons": [],
+    "holder": [
+      {
+        "id": "air",
+        "rig": {
+          "ref": "rig:item.incense_burner",
+          "id": "item.incense_burner",
+          "version": "0000000000000003",
+          "bundle_version": "1.0.0"
+        }
+      }
+    ],
+    "stage": {
+      "name": "M2 pin check"
+    },
+    "node": []
+  },
+  "content": {
+    "placements": {
+      "rig:item.incense_burner": {
+        "id": "item.incense_burner",
+        "version": "0000000000000004",
+        "data": {
+          "subject": "item.incense_burner",
+          "track": [
+            {
+              "id": "air",
+              "instrument": "incense",
+              "preset": "incense.base",
+              "gain": 0.5,
+              "pan": 0.0,
+              "mute": false,
+              "instrument_pin": {
+                "id": "incense",
+                "version": "9311b4ba0b09c7b3",
+                "bundle_version": "1.0.0"
+              },
+              "preset_pin": {
+                "id": "incense.base",
+                "version": "0000000000000044"
+              }
+            }
+          ],
+          "rights": {
+            "lent": [
+              "play",
+              "tweak"
+            ],
+            "owned": [
+              "play",
+              "tweak",
+              "derive",
+              "copy"
+            ],
+            "core": [
+              "play",
+              "tweak",
+              "derive"
+            ]
+          }
+        },
+        "instruments": [
+          "incense"
+        ],
+        "presets": [
+          "incense.base"
+        ],
+        "content": {
+          "instruments": {
+            "incense": {
+              "id": "incense",
+              "version": "9311b4ba0b09c7b3",
+              "data": {
+                "id": "incense",
+                "kind": "texture",
+                "name": {
+                  "de": "Weihrauch",
+                  "en": "Incense"
+                },
+                "node": [
+                  {
+                    "id": "hiss",
+                    "kind": "noise",
+                    "color": "pink",
+                    "cutoff": 1800.0,
+                    "gain": 0.0
+                  }
+                ],
+                "out": "hiss",
+                "expose": [
+                  {
+                    "path": "hiss.cutoff",
+                    "label": {
+                      "de": "Filter",
+                      "en": "cutoff"
+                    },
+                    "range": [
+                      150.0,
+                      8000.0
+                    ]
+                  },
+                  {
+                    "path": "hiss.gain",
+                    "label": {
+                      "de": "Weihrauch",
+                      "en": "incense"
+                    },
+                    "range": [
+                      0.0,
+                      0.15
+                    ]
+                  }
+                ],
+                "rights": {
+                  "lent": [
+                    "play",
+                    "tweak"
+                  ],
+                  "owned": [
+                    "play",
+                    "tweak",
+                    "derive",
+                    "copy"
+                  ],
+                  "core": [
+                    "play",
+                    "tweak",
+                    "derive"
+                  ]
+                }
+              },
+              "bundle_version": "1.0.0"
+            }
+          },
+          "presets": {
+            "incense.base": {
+              "id": "incense.base",
+              "version": "0000000000000044",
+              "data": {
+                "id": "incense.base",
+                "instrument": "incense",
+                "tags": [
+                  "cathedral"
+                ],
+                "rights": {
+                  "lent": [
+                    "play",
+                    "tweak"
+                  ],
+                  "owned": [
+                    "play",
+                    "tweak",
+                    "derive",
+                    "copy"
+                  ],
+                  "core": [
+                    "play",
+                    "tweak",
+                    "derive"
+                  ]
+                },
+                "values": {
+                  "hiss.cutoff": 2200.0
+                }
+              }
+            }
+          }
+        }
+      },
+      "rig:item.incense_burner@0000000000000003": {
+        "id": "item.incense_burner",
+        "version": "0000000000000003",
+        "data": {
+          "subject": "item.incense_burner",
+          "track": [
+            {
+              "id": "air",
+              "instrument": "incense",
+              "preset": "incense.base",
+              "gain": 1.0,
+              "pan": 0.0,
+              "mute": false,
+              "instrument_pin": {
+                "id": "incense",
+                "version": "9311b4ba0b09c7b3",
+                "bundle_version": "1.0.0"
+              },
+              "preset_pin": {
+                "id": "incense.base",
+                "version": "c2f8c67c7a1aa1d2"
+              }
+            }
+          ],
+          "rights": {
+            "lent": [
+              "play",
+              "tweak"
+            ],
+            "owned": [
+              "play",
+              "tweak",
+              "derive",
+              "copy"
+            ],
+            "core": [
+              "play",
+              "tweak",
+              "derive"
+            ]
+          }
+        },
+        "instruments": [
+          "incense"
+        ],
+        "presets": [
+          "incense.base"
+        ],
+        "bundle_version": "1.0.0",
+        "content": {
+          "instruments": {
+            "incense": {
+              "id": "incense",
+              "version": "9311b4ba0b09c7b3",
+              "data": {
+                "id": "incense",
+                "kind": "texture",
+                "name": {
+                  "de": "Weihrauch",
+                  "en": "Incense"
+                },
+                "node": [
+                  {
+                    "id": "hiss",
+                    "kind": "noise",
+                    "color": "pink",
+                    "cutoff": 1800.0,
+                    "gain": 0.0
+                  }
+                ],
+                "out": "hiss",
+                "expose": [
+                  {
+                    "path": "hiss.cutoff",
+                    "label": {
+                      "de": "Filter",
+                      "en": "cutoff"
+                    },
+                    "range": [
+                      150.0,
+                      8000.0
+                    ]
+                  },
+                  {
+                    "path": "hiss.gain",
+                    "label": {
+                      "de": "Weihrauch",
+                      "en": "incense"
+                    },
+                    "range": [
+                      0.0,
+                      0.15
+                    ]
+                  }
+                ],
+                "rights": {
+                  "lent": [
+                    "play",
+                    "tweak"
+                  ],
+                  "owned": [
+                    "play",
+                    "tweak",
+                    "derive",
+                    "copy"
+                  ],
+                  "core": [
+                    "play",
+                    "tweak",
+                    "derive"
+                  ]
+                }
+              },
+              "bundle_version": "1.0.0"
+            }
+          },
+          "presets": {
+            "incense.base": {
+              "id": "incense.base",
+              "version": "c2f8c67c7a1aa1d2",
+              "data": {
+                "id": "incense.base",
+                "instrument": "incense",
+                "tags": [
+                  "cathedral"
+                ],
+                "rights": {
+                  "lent": [
+                    "play",
+                    "tweak"
+                  ],
+                  "owned": [
+                    "play",
+                    "tweak",
+                    "derive",
+                    "copy"
+                  ],
+                  "core": [
+                    "play",
+                    "tweak",
+                    "derive"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "rig:item.incense_burner@0000000000000004": {
+        "id": "item.incense_burner",
+        "version": "0000000000000004",
+        "data": {
+          "subject": "item.incense_burner",
+          "track": [
+            {
+              "id": "air",
+              "instrument": "incense",
+              "preset": "incense.base",
+              "gain": 0.5,
+              "pan": 0.0,
+              "mute": false,
+              "instrument_pin": {
+                "id": "incense",
+                "version": "9311b4ba0b09c7b3",
+                "bundle_version": "1.0.0"
+              },
+              "preset_pin": {
+                "id": "incense.base",
+                "version": "0000000000000044"
+              }
+            }
+          ],
+          "rights": {
+            "lent": [
+              "play",
+              "tweak"
+            ],
+            "owned": [
+              "play",
+              "tweak",
+              "derive",
+              "copy"
+            ],
+            "core": [
+              "play",
+              "tweak",
+              "derive"
+            ]
+          }
+        },
+        "instruments": [
+          "incense"
+        ],
+        "presets": [
+          "incense.base"
+        ],
+        "content": {
+          "instruments": {
+            "incense": {
+              "id": "incense",
+              "version": "9311b4ba0b09c7b3",
+              "data": {
+                "id": "incense",
+                "kind": "texture",
+                "name": {
+                  "de": "Weihrauch",
+                  "en": "Incense"
+                },
+                "node": [
+                  {
+                    "id": "hiss",
+                    "kind": "noise",
+                    "color": "pink",
+                    "cutoff": 1800.0,
+                    "gain": 0.0
+                  }
+                ],
+                "out": "hiss",
+                "expose": [
+                  {
+                    "path": "hiss.cutoff",
+                    "label": {
+                      "de": "Filter",
+                      "en": "cutoff"
+                    },
+                    "range": [
+                      150.0,
+                      8000.0
+                    ]
+                  },
+                  {
+                    "path": "hiss.gain",
+                    "label": {
+                      "de": "Weihrauch",
+                      "en": "incense"
+                    },
+                    "range": [
+                      0.0,
+                      0.15
+                    ]
+                  }
+                ],
+                "rights": {
+                  "lent": [
+                    "play",
+                    "tweak"
+                  ],
+                  "owned": [
+                    "play",
+                    "tweak",
+                    "derive",
+                    "copy"
+                  ],
+                  "core": [
+                    "play",
+                    "tweak",
+                    "derive"
+                  ]
+                }
+              },
+              "bundle_version": "1.0.0"
+            }
+          },
+          "presets": {
+            "incense.base": {
+              "id": "incense.base",
+              "version": "0000000000000044",
+              "data": {
+                "id": "incense.base",
+                "instrument": "incense",
+                "tags": [
+                  "cathedral"
+                ],
+                "rights": {
+                  "lent": [
+                    "play",
+                    "tweak"
+                  ],
+                  "owned": [
+                    "play",
+                    "tweak",
+                    "derive",
+                    "copy"
+                  ],
+                  "core": [
+                    "play",
+                    "tweak",
+                    "derive"
+                  ]
+                },
+                "values": {
+                  "hiss.cutoff": 2200.0
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "simultaneous": {
+    "document": {
+      "format": 2,
+      "id": "m2-pins",
+      "version": 1,
+      "toons": [],
+      "holder": [
+        {
+          "id": "air",
+          "rig": {
+            "ref": "rig:item.incense_burner",
+            "id": "item.incense_burner",
+            "version": "0000000000000003",
+            "bundle_version": "1.0.0"
+          }
+        }
+      ],
+      "stage": {
+        "name": "M2 pin check"
+      },
+      "node": [
+        {
+          "id": "module_3",
+          "kind": "module:walk",
+          "module_pin": {
+            "id": "walk",
+            "version": "0000000000000003"
+          }
+        },
+        {
+          "id": "module_4",
+          "kind": "module:walk",
+          "module_pin": {
+            "id": "walk",
+            "version": "0000000000000004"
+          }
+        }
+      ]
+    },
+    "content": {
+      "placements": {
+        "rig:item.incense_burner@0000000000000003": {
+          "id": "item.incense_burner",
+          "version": "0000000000000003",
+          "data": {
+            "subject": "item.incense_burner",
+            "track": [
+              {
+                "id": "older",
+                "instrument": "incense",
+                "preset": "incense.base",
+                "gain": 1.0,
+                "pan": 0.0,
+                "mute": false,
+                "instrument_pin": {
+                  "id": "incense",
+                  "version": "0000000000000033",
+                  "bundle_version": "1.0.0"
+                },
+                "preset_pin": {
+                  "id": "incense.base",
+                  "version": "c2f8c67c7a1aa1d2"
+                }
+              },
+              {
+                "id": "newer",
+                "instrument": "incense",
+                "preset": "incense.base",
+                "gain": 0.5,
+                "pan": 0.0,
+                "mute": false,
+                "instrument_pin": {
+                  "id": "incense",
+                  "version": "0000000000000044",
+                  "bundle_version": "1.0.0"
+                },
+                "preset_pin": {
+                  "id": "incense.base",
+                  "version": "0000000000000044"
+                }
+              }
+            ],
+            "rights": {
+              "lent": [
+                "play",
+                "tweak"
+              ],
+              "owned": [
+                "play",
+                "tweak",
+                "derive",
+                "copy"
+              ],
+              "core": [
+                "play",
+                "tweak",
+                "derive"
+              ]
+            }
+          },
+          "instruments": [
+            "incense@0000000000000033",
+            "incense@0000000000000044"
+          ],
+          "presets": [
+            "incense.base@c2f8c67c7a1aa1d2",
+            "incense.base@0000000000000044"
+          ],
+          "bundle_version": "1.0.0",
+          "content": {
+            "instruments": {
+              "incense@0000000000000033": {
+                "id": "incense",
+                "version": "0000000000000033",
+                "data": {
+                  "id": "incense",
+                  "kind": "texture",
+                  "name": {
+                    "de": "Weihrauch",
+                    "en": "Incense"
+                  },
+                  "node": [
+                    {
+                      "id": "hiss",
+                      "kind": "noise",
+                      "color": "pink",
+                      "cutoff": 1100.0,
+                      "gain": 0.0
+                    },
+                    {
+                      "id": "module_3",
+                      "kind": "module:walk",
+                      "module_pin": {
+                        "id": "walk",
+                        "version": "0000000000000003"
+                      }
+                    },
+                    {
+                      "id": "module_4",
+                      "kind": "module:walk",
+                      "module_pin": {
+                        "id": "walk",
+                        "version": "0000000000000004"
+                      }
+                    }
+                  ],
+                  "out": "hiss",
+                  "expose": [
+                    {
+                      "path": "hiss.cutoff",
+                      "label": {
+                        "de": "Filter",
+                        "en": "cutoff"
+                      },
+                      "range": [
+                        150.0,
+                        8000.0
+                      ]
+                    },
+                    {
+                      "path": "hiss.gain",
+                      "label": {
+                        "de": "Weihrauch",
+                        "en": "incense"
+                      },
+                      "range": [
+                        0.0,
+                        0.15
+                      ]
+                    }
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  }
+                },
+                "bundle_version": "1.0.0",
+                "modules": {
+                  "walk@0000000000000003": {
+                    "id": "walk",
+                    "version": "0000000000000003",
+                    "data": {
+                      "abi": 2,
+                      "doc": "a seeded random walk on a continuous pitch scale, on the tempo clock",
+                      "domain": "audio",
+                      "name": "walk",
+                      "params": [
+                        {
+                          "default": 0.0,
+                          "doc": "0 = the base held, 1 = ±octaves",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "spread",
+                          "port": true
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "steps a beat",
+                          "max": 16.0,
+                          "min": 0.0,
+                          "name": "rate",
+                          "port": true,
+                          "unit": "steps/beat"
+                        },
+                        {
+                          "default": 0.5,
+                          "doc": "of a note's length: how long the voice glides into it",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "glide",
+                          "port": true
+                        },
+                        {
+                          "default": 147.0,
+                          "doc": "the pitch the walk centres on",
+                          "max": 2000.0,
+                          "min": 20.0,
+                          "name": "base",
+                          "port": true,
+                          "unit": "Hz"
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "how far a full spread reaches either way",
+                          "max": 4.0,
+                          "min": 0.0,
+                          "name": "octaves",
+                          "port": true,
+                          "unit": "oct"
+                        },
+                        {
+                          "default": 1.0,
+                          "doc": "of a step: how long the note holds",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "length",
+                          "port": true
+                        }
+                      ],
+                      "ports": [
+                        {
+                          "dir": "out",
+                          "doc": "pitch in Hz left, the gate right",
+                          "name": "cv",
+                          "type": "cv"
+                        },
+                        {
+                          "capacity": 64,
+                          "dir": "out",
+                          "doc": "every step as a note",
+                          "name": "notes",
+                          "names": [
+                            "music.note"
+                          ],
+                          "props": [
+                            "pitch",
+                            "vel",
+                            "glide"
+                          ],
+                          "type": "event"
+                        }
+                      ],
+                      "version": "0.0.0"
+                    },
+                    "wasm": {
+                      "hash": "3333333333333333333333333333333333333333333333333333333333333333",
+                      "url": "https://fixture.invalid/3.wasm"
+                    }
+                  },
+                  "walk@0000000000000004": {
+                    "id": "walk",
+                    "version": "0000000000000004",
+                    "data": {
+                      "abi": 2,
+                      "doc": "a seeded random walk on a continuous pitch scale, on the tempo clock",
+                      "domain": "audio",
+                      "name": "walk",
+                      "params": [
+                        {
+                          "default": 0.0,
+                          "doc": "0 = the base held, 1 = ±octaves",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "spread",
+                          "port": true
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "steps a beat",
+                          "max": 16.0,
+                          "min": 0.0,
+                          "name": "rate",
+                          "port": true,
+                          "unit": "steps/beat"
+                        },
+                        {
+                          "default": 0.5,
+                          "doc": "of a note's length: how long the voice glides into it",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "glide",
+                          "port": true
+                        },
+                        {
+                          "default": 147.0,
+                          "doc": "the pitch the walk centres on",
+                          "max": 2000.0,
+                          "min": 20.0,
+                          "name": "base",
+                          "port": true,
+                          "unit": "Hz"
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "how far a full spread reaches either way",
+                          "max": 4.0,
+                          "min": 0.0,
+                          "name": "octaves",
+                          "port": true,
+                          "unit": "oct"
+                        },
+                        {
+                          "default": 1.0,
+                          "doc": "of a step: how long the note holds",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "length",
+                          "port": true
+                        }
+                      ],
+                      "ports": [
+                        {
+                          "dir": "out",
+                          "doc": "pitch in Hz left, the gate right",
+                          "name": "cv",
+                          "type": "cv"
+                        },
+                        {
+                          "capacity": 64,
+                          "dir": "out",
+                          "doc": "every step as a note",
+                          "name": "notes",
+                          "names": [
+                            "music.note"
+                          ],
+                          "props": [
+                            "pitch",
+                            "vel",
+                            "glide"
+                          ],
+                          "type": "event"
+                        }
+                      ],
+                      "version": "0.0.0"
+                    },
+                    "wasm": {
+                      "hash": "4444444444444444444444444444444444444444444444444444444444444444",
+                      "url": "https://fixture.invalid/4.wasm"
+                    }
+                  }
+                }
+              },
+              "incense@0000000000000044": {
+                "id": "incense",
+                "version": "0000000000000044",
+                "data": {
+                  "id": "incense",
+                  "kind": "texture",
+                  "name": {
+                    "de": "Weihrauch",
+                    "en": "Incense"
+                  },
+                  "node": [
+                    {
+                      "id": "hiss",
+                      "kind": "noise",
+                      "color": "pink",
+                      "cutoff": 2300.0,
+                      "gain": 0.0
+                    }
+                  ],
+                  "out": "hiss",
+                  "expose": [
+                    {
+                      "path": "hiss.cutoff",
+                      "label": {
+                        "de": "Filter",
+                        "en": "cutoff"
+                      },
+                      "range": [
+                        150.0,
+                        8000.0
+                      ]
+                    },
+                    {
+                      "path": "hiss.gain",
+                      "label": {
+                        "de": "Weihrauch",
+                        "en": "incense"
+                      },
+                      "range": [
+                        0.0,
+                        0.15
+                      ]
+                    }
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  }
+                },
+                "bundle_version": "1.0.0"
+              }
+            },
+            "presets": {
+              "incense.base@c2f8c67c7a1aa1d2": {
+                "id": "incense.base",
+                "version": "c2f8c67c7a1aa1d2",
+                "data": {
+                  "id": "incense.base",
+                  "instrument": "incense",
+                  "tags": [
+                    "cathedral"
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  },
+                  "values": {
+                    "hiss.gain": 0.04
+                  }
+                }
+              },
+              "incense.base@0000000000000044": {
+                "id": "incense.base",
+                "version": "0000000000000044",
+                "data": {
+                  "id": "incense.base",
+                  "instrument": "incense",
+                  "tags": [
+                    "cathedral"
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  },
+                  "values": {
+                    "hiss.gain": 0.08
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rig:item.incense_burner@0000000000000004": {
+          "id": "item.incense_burner",
+          "version": "0000000000000004",
+          "data": {
+            "subject": "item.incense_burner",
+            "track": [
+              {
+                "id": "older",
+                "instrument": "incense",
+                "preset": "incense.base",
+                "gain": 1.0,
+                "pan": 0.0,
+                "mute": false,
+                "instrument_pin": {
+                  "id": "incense",
+                  "version": "0000000000000033",
+                  "bundle_version": "1.0.0"
+                },
+                "preset_pin": {
+                  "id": "incense.base",
+                  "version": "c2f8c67c7a1aa1d2"
+                }
+              },
+              {
+                "id": "newer",
+                "instrument": "incense",
+                "preset": "incense.base",
+                "gain": 0.75,
+                "pan": 0.0,
+                "mute": false,
+                "instrument_pin": {
+                  "id": "incense",
+                  "version": "0000000000000044",
+                  "bundle_version": "1.0.0"
+                },
+                "preset_pin": {
+                  "id": "incense.base",
+                  "version": "0000000000000044"
+                }
+              }
+            ],
+            "rights": {
+              "lent": [
+                "play",
+                "tweak"
+              ],
+              "owned": [
+                "play",
+                "tweak",
+                "derive",
+                "copy"
+              ],
+              "core": [
+                "play",
+                "tweak",
+                "derive"
+              ]
+            }
+          },
+          "instruments": [
+            "incense@0000000000000033",
+            "incense@0000000000000044"
+          ],
+          "presets": [
+            "incense.base@c2f8c67c7a1aa1d2",
+            "incense.base@0000000000000044"
+          ],
+          "bundle_version": "1.0.0",
+          "content": {
+            "instruments": {
+              "incense@0000000000000033": {
+                "id": "incense",
+                "version": "0000000000000033",
+                "data": {
+                  "id": "incense",
+                  "kind": "texture",
+                  "name": {
+                    "de": "Weihrauch",
+                    "en": "Incense"
+                  },
+                  "node": [
+                    {
+                      "id": "hiss",
+                      "kind": "noise",
+                      "color": "pink",
+                      "cutoff": 1100.0,
+                      "gain": 0.0
+                    },
+                    {
+                      "id": "module_3",
+                      "kind": "module:walk",
+                      "module_pin": {
+                        "id": "walk",
+                        "version": "0000000000000003"
+                      }
+                    },
+                    {
+                      "id": "module_4",
+                      "kind": "module:walk",
+                      "module_pin": {
+                        "id": "walk",
+                        "version": "0000000000000004"
+                      }
+                    }
+                  ],
+                  "out": "hiss",
+                  "expose": [
+                    {
+                      "path": "hiss.cutoff",
+                      "label": {
+                        "de": "Filter",
+                        "en": "cutoff"
+                      },
+                      "range": [
+                        150.0,
+                        8000.0
+                      ]
+                    },
+                    {
+                      "path": "hiss.gain",
+                      "label": {
+                        "de": "Weihrauch",
+                        "en": "incense"
+                      },
+                      "range": [
+                        0.0,
+                        0.15
+                      ]
+                    }
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  }
+                },
+                "bundle_version": "1.0.0",
+                "modules": {
+                  "walk@0000000000000003": {
+                    "id": "walk",
+                    "version": "0000000000000003",
+                    "data": {
+                      "abi": 2,
+                      "doc": "a seeded random walk on a continuous pitch scale, on the tempo clock",
+                      "domain": "audio",
+                      "name": "walk",
+                      "params": [
+                        {
+                          "default": 0.0,
+                          "doc": "0 = the base held, 1 = ±octaves",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "spread",
+                          "port": true
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "steps a beat",
+                          "max": 16.0,
+                          "min": 0.0,
+                          "name": "rate",
+                          "port": true,
+                          "unit": "steps/beat"
+                        },
+                        {
+                          "default": 0.5,
+                          "doc": "of a note's length: how long the voice glides into it",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "glide",
+                          "port": true
+                        },
+                        {
+                          "default": 147.0,
+                          "doc": "the pitch the walk centres on",
+                          "max": 2000.0,
+                          "min": 20.0,
+                          "name": "base",
+                          "port": true,
+                          "unit": "Hz"
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "how far a full spread reaches either way",
+                          "max": 4.0,
+                          "min": 0.0,
+                          "name": "octaves",
+                          "port": true,
+                          "unit": "oct"
+                        },
+                        {
+                          "default": 1.0,
+                          "doc": "of a step: how long the note holds",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "length",
+                          "port": true
+                        }
+                      ],
+                      "ports": [
+                        {
+                          "dir": "out",
+                          "doc": "pitch in Hz left, the gate right",
+                          "name": "cv",
+                          "type": "cv"
+                        },
+                        {
+                          "capacity": 64,
+                          "dir": "out",
+                          "doc": "every step as a note",
+                          "name": "notes",
+                          "names": [
+                            "music.note"
+                          ],
+                          "props": [
+                            "pitch",
+                            "vel",
+                            "glide"
+                          ],
+                          "type": "event"
+                        }
+                      ],
+                      "version": "0.0.0"
+                    },
+                    "wasm": {
+                      "hash": "3333333333333333333333333333333333333333333333333333333333333333",
+                      "url": "https://fixture.invalid/3.wasm"
+                    }
+                  },
+                  "walk@0000000000000004": {
+                    "id": "walk",
+                    "version": "0000000000000004",
+                    "data": {
+                      "abi": 2,
+                      "doc": "a seeded random walk on a continuous pitch scale, on the tempo clock",
+                      "domain": "audio",
+                      "name": "walk",
+                      "params": [
+                        {
+                          "default": 0.0,
+                          "doc": "0 = the base held, 1 = ±octaves",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "spread",
+                          "port": true
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "steps a beat",
+                          "max": 16.0,
+                          "min": 0.0,
+                          "name": "rate",
+                          "port": true,
+                          "unit": "steps/beat"
+                        },
+                        {
+                          "default": 0.5,
+                          "doc": "of a note's length: how long the voice glides into it",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "glide",
+                          "port": true
+                        },
+                        {
+                          "default": 147.0,
+                          "doc": "the pitch the walk centres on",
+                          "max": 2000.0,
+                          "min": 20.0,
+                          "name": "base",
+                          "port": true,
+                          "unit": "Hz"
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "how far a full spread reaches either way",
+                          "max": 4.0,
+                          "min": 0.0,
+                          "name": "octaves",
+                          "port": true,
+                          "unit": "oct"
+                        },
+                        {
+                          "default": 1.0,
+                          "doc": "of a step: how long the note holds",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "length",
+                          "port": true
+                        }
+                      ],
+                      "ports": [
+                        {
+                          "dir": "out",
+                          "doc": "pitch in Hz left, the gate right",
+                          "name": "cv",
+                          "type": "cv"
+                        },
+                        {
+                          "capacity": 64,
+                          "dir": "out",
+                          "doc": "every step as a note",
+                          "name": "notes",
+                          "names": [
+                            "music.note"
+                          ],
+                          "props": [
+                            "pitch",
+                            "vel",
+                            "glide"
+                          ],
+                          "type": "event"
+                        }
+                      ],
+                      "version": "0.0.0"
+                    },
+                    "wasm": {
+                      "hash": "4444444444444444444444444444444444444444444444444444444444444444",
+                      "url": "https://fixture.invalid/4.wasm"
+                    }
+                  }
+                }
+              },
+              "incense@0000000000000044": {
+                "id": "incense",
+                "version": "0000000000000044",
+                "data": {
+                  "id": "incense",
+                  "kind": "texture",
+                  "name": {
+                    "de": "Weihrauch",
+                    "en": "Incense"
+                  },
+                  "node": [
+                    {
+                      "id": "hiss",
+                      "kind": "noise",
+                      "color": "pink",
+                      "cutoff": 2300.0,
+                      "gain": 0.0
+                    }
+                  ],
+                  "out": "hiss",
+                  "expose": [
+                    {
+                      "path": "hiss.cutoff",
+                      "label": {
+                        "de": "Filter",
+                        "en": "cutoff"
+                      },
+                      "range": [
+                        150.0,
+                        8000.0
+                      ]
+                    },
+                    {
+                      "path": "hiss.gain",
+                      "label": {
+                        "de": "Weihrauch",
+                        "en": "incense"
+                      },
+                      "range": [
+                        0.0,
+                        0.15
+                      ]
+                    }
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  }
+                },
+                "bundle_version": "1.0.0"
+              }
+            },
+            "presets": {
+              "incense.base@c2f8c67c7a1aa1d2": {
+                "id": "incense.base",
+                "version": "c2f8c67c7a1aa1d2",
+                "data": {
+                  "id": "incense.base",
+                  "instrument": "incense",
+                  "tags": [
+                    "cathedral"
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  },
+                  "values": {
+                    "hiss.gain": 0.04
+                  }
+                }
+              },
+              "incense.base@0000000000000044": {
+                "id": "incense.base",
+                "version": "0000000000000044",
+                "data": {
+                  "id": "incense.base",
+                  "instrument": "incense",
+                  "tags": [
+                    "cathedral"
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  },
+                  "values": {
+                    "hiss.gain": 0.08
+                  }
+                }
+              }
+            }
+          }
+        },
+        "rig:item.incense_burner": {
+          "id": "item.incense_burner",
+          "version": "0000000000000004",
+          "data": {
+            "subject": "item.incense_burner",
+            "track": [
+              {
+                "id": "older",
+                "instrument": "incense",
+                "preset": "incense.base",
+                "gain": 1.0,
+                "pan": 0.0,
+                "mute": false,
+                "instrument_pin": {
+                  "id": "incense",
+                  "version": "0000000000000033",
+                  "bundle_version": "1.0.0"
+                },
+                "preset_pin": {
+                  "id": "incense.base",
+                  "version": "c2f8c67c7a1aa1d2"
+                }
+              },
+              {
+                "id": "newer",
+                "instrument": "incense",
+                "preset": "incense.base",
+                "gain": 0.75,
+                "pan": 0.0,
+                "mute": false,
+                "instrument_pin": {
+                  "id": "incense",
+                  "version": "0000000000000044",
+                  "bundle_version": "1.0.0"
+                },
+                "preset_pin": {
+                  "id": "incense.base",
+                  "version": "0000000000000044"
+                }
+              }
+            ],
+            "rights": {
+              "lent": [
+                "play",
+                "tweak"
+              ],
+              "owned": [
+                "play",
+                "tweak",
+                "derive",
+                "copy"
+              ],
+              "core": [
+                "play",
+                "tweak",
+                "derive"
+              ]
+            }
+          },
+          "instruments": [
+            "incense@0000000000000033",
+            "incense@0000000000000044"
+          ],
+          "presets": [
+            "incense.base@c2f8c67c7a1aa1d2",
+            "incense.base@0000000000000044"
+          ],
+          "bundle_version": "1.0.0",
+          "content": {
+            "instruments": {
+              "incense@0000000000000033": {
+                "id": "incense",
+                "version": "0000000000000033",
+                "data": {
+                  "id": "incense",
+                  "kind": "texture",
+                  "name": {
+                    "de": "Weihrauch",
+                    "en": "Incense"
+                  },
+                  "node": [
+                    {
+                      "id": "hiss",
+                      "kind": "noise",
+                      "color": "pink",
+                      "cutoff": 1100.0,
+                      "gain": 0.0
+                    },
+                    {
+                      "id": "module_3",
+                      "kind": "module:walk",
+                      "module_pin": {
+                        "id": "walk",
+                        "version": "0000000000000003"
+                      }
+                    },
+                    {
+                      "id": "module_4",
+                      "kind": "module:walk",
+                      "module_pin": {
+                        "id": "walk",
+                        "version": "0000000000000004"
+                      }
+                    }
+                  ],
+                  "out": "hiss",
+                  "expose": [
+                    {
+                      "path": "hiss.cutoff",
+                      "label": {
+                        "de": "Filter",
+                        "en": "cutoff"
+                      },
+                      "range": [
+                        150.0,
+                        8000.0
+                      ]
+                    },
+                    {
+                      "path": "hiss.gain",
+                      "label": {
+                        "de": "Weihrauch",
+                        "en": "incense"
+                      },
+                      "range": [
+                        0.0,
+                        0.15
+                      ]
+                    }
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  }
+                },
+                "bundle_version": "1.0.0",
+                "modules": {
+                  "walk@0000000000000003": {
+                    "id": "walk",
+                    "version": "0000000000000003",
+                    "data": {
+                      "abi": 2,
+                      "doc": "a seeded random walk on a continuous pitch scale, on the tempo clock",
+                      "domain": "audio",
+                      "name": "walk",
+                      "params": [
+                        {
+                          "default": 0.0,
+                          "doc": "0 = the base held, 1 = ±octaves",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "spread",
+                          "port": true
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "steps a beat",
+                          "max": 16.0,
+                          "min": 0.0,
+                          "name": "rate",
+                          "port": true,
+                          "unit": "steps/beat"
+                        },
+                        {
+                          "default": 0.5,
+                          "doc": "of a note's length: how long the voice glides into it",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "glide",
+                          "port": true
+                        },
+                        {
+                          "default": 147.0,
+                          "doc": "the pitch the walk centres on",
+                          "max": 2000.0,
+                          "min": 20.0,
+                          "name": "base",
+                          "port": true,
+                          "unit": "Hz"
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "how far a full spread reaches either way",
+                          "max": 4.0,
+                          "min": 0.0,
+                          "name": "octaves",
+                          "port": true,
+                          "unit": "oct"
+                        },
+                        {
+                          "default": 1.0,
+                          "doc": "of a step: how long the note holds",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "length",
+                          "port": true
+                        }
+                      ],
+                      "ports": [
+                        {
+                          "dir": "out",
+                          "doc": "pitch in Hz left, the gate right",
+                          "name": "cv",
+                          "type": "cv"
+                        },
+                        {
+                          "capacity": 64,
+                          "dir": "out",
+                          "doc": "every step as a note",
+                          "name": "notes",
+                          "names": [
+                            "music.note"
+                          ],
+                          "props": [
+                            "pitch",
+                            "vel",
+                            "glide"
+                          ],
+                          "type": "event"
+                        }
+                      ],
+                      "version": "0.0.0"
+                    },
+                    "wasm": {
+                      "hash": "3333333333333333333333333333333333333333333333333333333333333333",
+                      "url": "https://fixture.invalid/3.wasm"
+                    }
+                  },
+                  "walk@0000000000000004": {
+                    "id": "walk",
+                    "version": "0000000000000004",
+                    "data": {
+                      "abi": 2,
+                      "doc": "a seeded random walk on a continuous pitch scale, on the tempo clock",
+                      "domain": "audio",
+                      "name": "walk",
+                      "params": [
+                        {
+                          "default": 0.0,
+                          "doc": "0 = the base held, 1 = ±octaves",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "spread",
+                          "port": true
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "steps a beat",
+                          "max": 16.0,
+                          "min": 0.0,
+                          "name": "rate",
+                          "port": true,
+                          "unit": "steps/beat"
+                        },
+                        {
+                          "default": 0.5,
+                          "doc": "of a note's length: how long the voice glides into it",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "glide",
+                          "port": true
+                        },
+                        {
+                          "default": 147.0,
+                          "doc": "the pitch the walk centres on",
+                          "max": 2000.0,
+                          "min": 20.0,
+                          "name": "base",
+                          "port": true,
+                          "unit": "Hz"
+                        },
+                        {
+                          "default": 2.0,
+                          "doc": "how far a full spread reaches either way",
+                          "max": 4.0,
+                          "min": 0.0,
+                          "name": "octaves",
+                          "port": true,
+                          "unit": "oct"
+                        },
+                        {
+                          "default": 1.0,
+                          "doc": "of a step: how long the note holds",
+                          "max": 1.0,
+                          "min": 0.0,
+                          "name": "length",
+                          "port": true
+                        }
+                      ],
+                      "ports": [
+                        {
+                          "dir": "out",
+                          "doc": "pitch in Hz left, the gate right",
+                          "name": "cv",
+                          "type": "cv"
+                        },
+                        {
+                          "capacity": 64,
+                          "dir": "out",
+                          "doc": "every step as a note",
+                          "name": "notes",
+                          "names": [
+                            "music.note"
+                          ],
+                          "props": [
+                            "pitch",
+                            "vel",
+                            "glide"
+                          ],
+                          "type": "event"
+                        }
+                      ],
+                      "version": "0.0.0"
+                    },
+                    "wasm": {
+                      "hash": "4444444444444444444444444444444444444444444444444444444444444444",
+                      "url": "https://fixture.invalid/4.wasm"
+                    }
+                  }
+                }
+              },
+              "incense@0000000000000044": {
+                "id": "incense",
+                "version": "0000000000000044",
+                "data": {
+                  "id": "incense",
+                  "kind": "texture",
+                  "name": {
+                    "de": "Weihrauch",
+                    "en": "Incense"
+                  },
+                  "node": [
+                    {
+                      "id": "hiss",
+                      "kind": "noise",
+                      "color": "pink",
+                      "cutoff": 2300.0,
+                      "gain": 0.0
+                    }
+                  ],
+                  "out": "hiss",
+                  "expose": [
+                    {
+                      "path": "hiss.cutoff",
+                      "label": {
+                        "de": "Filter",
+                        "en": "cutoff"
+                      },
+                      "range": [
+                        150.0,
+                        8000.0
+                      ]
+                    },
+                    {
+                      "path": "hiss.gain",
+                      "label": {
+                        "de": "Weihrauch",
+                        "en": "incense"
+                      },
+                      "range": [
+                        0.0,
+                        0.15
+                      ]
+                    }
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  }
+                },
+                "bundle_version": "1.0.0"
+              }
+            },
+            "presets": {
+              "incense.base@c2f8c67c7a1aa1d2": {
+                "id": "incense.base",
+                "version": "c2f8c67c7a1aa1d2",
+                "data": {
+                  "id": "incense.base",
+                  "instrument": "incense",
+                  "tags": [
+                    "cathedral"
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  },
+                  "values": {
+                    "hiss.gain": 0.04
+                  }
+                }
+              },
+              "incense.base@0000000000000044": {
+                "id": "incense.base",
+                "version": "0000000000000044",
+                "data": {
+                  "id": "incense.base",
+                  "instrument": "incense",
+                  "tags": [
+                    "cathedral"
+                  ],
+                  "rights": {
+                    "lent": [
+                      "play",
+                      "tweak"
+                    ],
+                    "owned": [
+                      "play",
+                      "tweak",
+                      "derive",
+                      "copy"
+                    ],
+                    "core": [
+                      "play",
+                      "tweak",
+                      "derive"
+                    ]
+                  },
+                  "values": {
+                    "hiss.gain": 0.08
+                  }
+                }
+              }
+            }
+          }
+        },
+        "module:walk@0000000000000003": {
+          "id": "walk",
+          "version": "0000000000000003",
+          "data": {
+            "abi": 2,
+            "doc": "a seeded random walk on a continuous pitch scale, on the tempo clock",
+            "domain": "audio",
+            "name": "walk",
+            "params": [
+              {
+                "default": 0.0,
+                "doc": "0 = the base held, 1 = ±octaves",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "spread",
+                "port": true
+              },
+              {
+                "default": 2.0,
+                "doc": "steps a beat",
+                "max": 16.0,
+                "min": 0.0,
+                "name": "rate",
+                "port": true,
+                "unit": "steps/beat"
+              },
+              {
+                "default": 0.5,
+                "doc": "of a note's length: how long the voice glides into it",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "glide",
+                "port": true
+              },
+              {
+                "default": 147.0,
+                "doc": "the pitch the walk centres on",
+                "max": 2000.0,
+                "min": 20.0,
+                "name": "base",
+                "port": true,
+                "unit": "Hz"
+              },
+              {
+                "default": 2.0,
+                "doc": "how far a full spread reaches either way",
+                "max": 4.0,
+                "min": 0.0,
+                "name": "octaves",
+                "port": true,
+                "unit": "oct"
+              },
+              {
+                "default": 1.0,
+                "doc": "of a step: how long the note holds",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "length",
+                "port": true
+              }
+            ],
+            "ports": [
+              {
+                "dir": "out",
+                "doc": "pitch in Hz left, the gate right",
+                "name": "cv",
+                "type": "cv"
+              },
+              {
+                "capacity": 64,
+                "dir": "out",
+                "doc": "every step as a note",
+                "name": "notes",
+                "names": [
+                  "music.note"
+                ],
+                "props": [
+                  "pitch",
+                  "vel",
+                  "glide"
+                ],
+                "type": "event"
+              }
+            ],
+            "version": "0.0.0"
+          },
+          "wasm": {
+            "hash": "3333333333333333333333333333333333333333333333333333333333333333",
+            "url": "https://fixture.invalid/3.wasm"
+          }
+        },
+        "module:walk@0000000000000004": {
+          "id": "walk",
+          "version": "0000000000000004",
+          "data": {
+            "abi": 2,
+            "doc": "a seeded random walk on a continuous pitch scale, on the tempo clock",
+            "domain": "audio",
+            "name": "walk",
+            "params": [
+              {
+                "default": 0.0,
+                "doc": "0 = the base held, 1 = ±octaves",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "spread",
+                "port": true
+              },
+              {
+                "default": 2.0,
+                "doc": "steps a beat",
+                "max": 16.0,
+                "min": 0.0,
+                "name": "rate",
+                "port": true,
+                "unit": "steps/beat"
+              },
+              {
+                "default": 0.5,
+                "doc": "of a note's length: how long the voice glides into it",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "glide",
+                "port": true
+              },
+              {
+                "default": 147.0,
+                "doc": "the pitch the walk centres on",
+                "max": 2000.0,
+                "min": 20.0,
+                "name": "base",
+                "port": true,
+                "unit": "Hz"
+              },
+              {
+                "default": 2.0,
+                "doc": "how far a full spread reaches either way",
+                "max": 4.0,
+                "min": 0.0,
+                "name": "octaves",
+                "port": true,
+                "unit": "oct"
+              },
+              {
+                "default": 1.0,
+                "doc": "of a step: how long the note holds",
+                "max": 1.0,
+                "min": 0.0,
+                "name": "length",
+                "port": true
+              }
+            ],
+            "ports": [
+              {
+                "dir": "out",
+                "doc": "pitch in Hz left, the gate right",
+                "name": "cv",
+                "type": "cv"
+              },
+              {
+                "capacity": 64,
+                "dir": "out",
+                "doc": "every step as a note",
+                "name": "notes",
+                "names": [
+                  "music.note"
+                ],
+                "props": [
+                  "pitch",
+                  "vel",
+                  "glide"
+                ],
+                "type": "event"
+              }
+            ],
+            "version": "0.0.0"
+          },
+          "wasm": {
+            "hash": "4444444444444444444444444444444444444444444444444444444444444444",
+            "url": "https://fixture.invalid/4.wasm"
+          }
+        }
+      }
+    }
+  }
+}

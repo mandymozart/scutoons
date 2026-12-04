@@ -365,8 +365,13 @@ pub struct RigPin {
     /// `rig:<subject>` (`rig:character.catpope`)
     #[serde(rename = "ref")]
     pub rig: String,
-    /// the version it was wired against: the rig's `version` as scene-content serves it (16 hex of its data's SHA-256 –
-    /// the catalog keeps no version number); none = the current one
+    /// Catalog id, matching the subject in ref. Older documents carry only ref and version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Factory release that supplied this version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundle_version: Option<String>,
+    /// Placement version served by scene-content. Absent on legacy references that follow the catalog.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
 }
@@ -843,7 +848,7 @@ impl SceneDocument {
             }
             deck_catalog::slot::problems(h.entity(), &h.modules, &who, &mut out);
             if let Some(rig) = &h.rig {
-                if rig.subject().is_none() {
+                if rig.subject().is_none() || rig.id.as_deref().is_some_and(|id| rig.subject() != Some(id)) {
                     out.push(format!("{who}: the rig '{}' is no `rig:<subject>` (rig:character.catpope)", rig.rig));
                 }
             }

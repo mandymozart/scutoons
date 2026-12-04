@@ -346,6 +346,16 @@ pub struct NodeDef {
     pub params: toml::Table,
 }
 
+impl NodeDef {
+    pub fn module_pin(&self) -> anyhow::Result<Option<crate::rig::content::Pin>> {
+        self.params.get("module_pin").cloned().map(toml::Value::try_into).transpose().map_err(Into::into)
+    }
+
+    pub fn module_build(&self) -> Option<crate::rig::content::Wasm> {
+        self.params.get("module_build")?.clone().try_into().ok()
+    }
+}
+
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

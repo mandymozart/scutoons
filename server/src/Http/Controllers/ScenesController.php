@@ -70,7 +70,7 @@ final class ScenesController
         $published = $this->scenes->published((string) $key->id);
         if (isset($query['v'])) {
             $v = (int) $query['v'];
-            $doc = $this->editor($request) !== null ? $this->scenes->atVersion((string) $key->id, $v) : ($published !== null && ($published->version ?? null) === $v ? $published : null);
+            $doc = $this->editor($request) !== null ? $this->scenes->atVersion((string) $key->id, $v) : $this->store->sceneAtPublishedStamp((string) $key, $v);
             if ($doc === null) throw new ApiError(404, 'unknown_version', 'No such version of this scene.');
             return Json::response($response, 200, ['status' => 'success', 'scene' => $doc]);
         }

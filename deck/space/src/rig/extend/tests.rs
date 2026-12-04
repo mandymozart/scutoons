@@ -25,7 +25,7 @@ fn popstar() -> Bundle {
     let mut b = Bundle::fallback("character.giantpopstar");
     b.instruments = cat.instruments;
     b.presets = cat.presets;
-    b.rig.tracks.push(Track { id: "sing".into(), instrument: "cathedral_voice".into(), preset: Some("cathedral_voice.base".into()), gain: 1.0, pan: 0.0, mute: false, takes: Some("voice".into()) });
+    b.rig.tracks.push(Track { id: "sing".into(), instrument: "cathedral_voice".into(), preset: Some("cathedral_voice.base".into()), instrument_pin: None, preset_pin: None, gain: 1.0, pan: 0.0, mute: false, takes: Some("voice".into()) });
     b
 }
 

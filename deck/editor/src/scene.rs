@@ -62,6 +62,9 @@ fn with_values(bundle: &Bundle, positions: &[(String, f32)]) -> Bundle {
 
 /// a member's rig: the toon's catalog, else scene-content's answer the cache kept, else the deck's core rig
 fn rig_from(catalog: Option<&Catalog>, kept: Option<&Opened>, subject: &str, version: Option<&str>) -> Option<Bundle> {
+    if let Some(version) = version {
+        return kept.and_then(|k| k.exact_rig(subject, version));
+    }
     catalog
         .and_then(|c| c.rig(subject).and_then(|e| c.bundle(e.content.clone()).ok()))
         .or_else(|| kept.and_then(|k| k.rig(subject)))
@@ -89,7 +92,42 @@ impl SceneView {
         let set = |l: &str| k.and_then(|k| k.set(l));
         let (edit, resolved) = SceneEdit::open(doc, base, &rig, &set).map_err(|p| format!("scene:{id}: {}", p.join("; ")))?;
         let notes = note.into_iter().chain(resolved.notes).collect();
-        Ok((SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }, resolved.scene, notes))
+        let view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
+        let scene = view.scene()?;
+        Ok((view, scene, notes))
+    }
+
+    pub fn placement_updates(&self, api: &crate::show::api::Api) -> Result<Vec<deck_space::placement_edit::Update>, String> {
+        let selectors = deck_space::placement_edit::update_selectors(&self.edit.doc);
+        let entries = api.placements(&selectors)?;
+        Ok(deck_space::placement_edit::updates(&self.edit.doc, &entries))
+    }
+
+    pub fn confirm_placement(&mut self, api: &crate::show::api::Api, update: &deck_space::placement_edit::Update) -> Result<(), String> {
+        api.retain_placement(&update.selector())?;
+        self.apply_placement(update)
+    }
+
+    pub fn merge_placements(&mut self, entries: deck_space::placement_edit::Entries) {
+        if let Some(kept) = &mut self.kept {
+            kept.merge_placements(entries);
+        } else {
+            self.kept = Some(Opened::placements(self.edit.doc.clone(), entries));
+        }
+    }
+
+    pub fn apply_placement(&mut self, update: &deck_space::placement_edit::Update) -> Result<(), String> {
+        let previous = self.edit.doc.clone();
+        let cache = self.kept.clone();
+        let entries = update.apply(&mut self.edit.doc).map_err(|e| format!("{e:#}"))?;
+        self.merge_placements(entries);
+        if let Err(why) = self.refresh().and_then(|_| self.scene().map(|_| ())) {
+            self.edit.doc = previous;
+            self.kept = cache;
+            self.refresh()?;
+            return Err(why);
+        }
+        Ok(())
     }
 
     /// what this editor keeps of the scene (its rigs as scene-content gave them), for opening its newest again
@@ -100,7 +138,7 @@ impl SceneView {
     /// the members again after a slot or a video node changed. Err: the core's reasons it does not play.
     pub fn refresh(&mut self) -> Result<(), String> {
         let (cat, k) = (self.catalog.as_deref(), self.kept.as_ref());
-        let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| with_presets(b, &self.presets));
+        let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| if v.is_some() { b } else { with_presets(b, &self.presets) });
         let set = |l: &str| k.and_then(|k| k.set(l));
         self.edit.refresh(&rig, &set).map(|_| ()).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))
     }
@@ -108,9 +146,16 @@ impl SceneView {
     /// the scene as edited now, for the stage
     pub fn scene(&self) -> Result<Scene, String> {
         let (cat, k) = (self.catalog.as_deref(), self.kept.as_ref());
-        let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| with_presets(b, &self.presets));
+        let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| if v.is_some() { b } else { with_presets(b, &self.presets) });
         let set = |l: &str| k.and_then(|k| k.set(l));
-        self.edit.resolved(&rig, &set).map(|r| r.scene).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))
+        let mut playback = self.edit.doc.clone();
+        if let Some(k) = k {
+            k.bind_modules(&mut playback).map_err(|e| format!("{e:#}"))?;
+        } else {
+            deck_space::rig::content::SceneRigs::default().bind_modules(&mut playback).map_err(|e| format!("{e:#}"))?;
+        }
+        deck_space::scene_resolve::resolve(&playback, &Default::default(), true, &rig, &set)
+            .map(|r| r.scene).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))
     }
 
     /// the line in the rig picker's place: the scene, its draft's version, whether it changed
@@ -165,6 +210,8 @@ impl SceneView {
 /// a field of the scene's inspector
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Field {
+    /// Review the newest published versions of the scene's placements.
+    UpdatePlacements,
     /// a knob of the selected member, by its index among the rig's knobs: dragged, it sets the scene's value
     Knob(usize),
     /// back to the rig's own value
@@ -234,6 +281,12 @@ pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot,
         controls::row(d, t, area, &mut y, "toons", &e.doc.toons.join(" "));
         controls::row(d, t, area, &mut y, "cast", &e.members.len().to_string());
         controls::row(d, t, area, &mut y, "version", &view.line());
+        if edits && !deck_space::placement_edit::update_selectors(&e.doc).is_empty() {
+            if let Some(r) = controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Update to newest"], usize::MAX).into_iter().next() {
+                out.push((r, Field::UpdatePlacements));
+            }
+            y += t.size.row;
+        }
         let row = crate::inspector::background_row(e.doc.stage.background.as_ref(), "its rigs', else black");
         let (swatch, at) = crate::inspector::background(d, t, area, &mut y, &row);
         out.push((swatch, Field::BackgroundColour));
@@ -313,11 +366,33 @@ pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot,
     out
 }
 
+fn fetch_placements(open: &mut SceneOpen, api: &crate::show::api::Api) -> Result<(), String> {
+    let selectors = deck_space::placement_edit::selectors(&open.doc);
+    if selectors.is_empty() {
+        return Ok(());
+    }
+    match api.placements(&selectors) {
+        Ok(entries) => {
+            if let Some(kept) = &mut open.kept {
+                kept.merge_placements(entries);
+            } else {
+                open.kept = Some(Opened::placements(open.doc.clone(), entries));
+            }
+        }
+        Err(why) if open.kept.is_none() => return Err(why),
+        Err(_) => {}
+    }
+    Ok(())
+}
+
 impl crate::App {
     /// a scene opened (from Show, the library, Home) takes the stage in its own tab
-    pub(crate) fn open_scene(&mut self, o: SceneOpen) {
+    pub(crate) fn open_scene(&mut self, mut o: SceneOpen) {
         self.leave_view();
         let (x, y) = self.cursor;
+        if let Err(why) = fetch_placements(&mut o, self.show.api()) {
+            return self.refuse(why, x, y);
+        }
         match SceneView::open(o, self.show.compose.catalog.clone()) {
             Ok((mut view, mut scene, notes)) => {
                 // the presets saved in this session too
@@ -331,6 +406,9 @@ impl crate::App {
                 self.take_member_out();
                 self.drop_scene();
                 self.scene = Some(view);
+                if let Err(err) = self.published.load_scene_builds(&scene) {
+                    return self.refuse(err, x, y);
+                }
                 if let Err(err) = self.stage.play_scene(&id, scene) {
                     return self.refuse(format!("scene:{id}: {err:#}"), x, y);
                 }
@@ -349,7 +427,7 @@ impl crate::App {
         let view = &*view;
         let (x, y) = self.cursor;
         let id = view.edit.doc.id.clone();
-        match view.scene() {
+        match view.scene().and_then(|scene| self.published.load_scene_builds(&scene).map(|_| scene)) {
             Ok(scene) => {
                 if let Err(err) = self.stage.play_scene(&id, scene) {
                     self.refuse(format!("scene:{id}: {err:#}"), x, y);
@@ -529,6 +607,54 @@ mod tests {
         SceneOpen { doc, base: Some(3), kept: None, note: None, save: None }
     }
 
+    #[test]
+    #[ignore = "requires a driver-provided disposable loopback HTTP scene"]
+    fn m2_http_preview_apply_reload() {
+        use crate::show::api::Api;
+
+        let base = std::env::var("SCUTOONS_M2_PROOF_API").expect("the proof script supplies a loopback API");
+        let port = base.strip_prefix("http://127.0.0.1:").and_then(|b| b.strip_suffix("/api")).and_then(|p| p.parse::<u16>().ok());
+        assert!(port.is_some(), "this proof is only for a disposable HTTP API on 127.0.0.1");
+        let id = std::env::var("SCUTOONS_M2_PROOF_SCENE").expect("the proof script supplies a scene");
+        assert!(id.starts_with("m2-proof-") && deck_space::rig::content::safe_id(&id));
+        let api = Api::new(base);
+        let reopen = || {
+            let draft = api.scene_draft(&id).unwrap().unwrap();
+            let doc = SceneDocument::from_value(draft.content).unwrap();
+            let mut open = SceneOpen { doc, base: draft.version, kept: None, note: None, save: None };
+            fetch_placements(&mut open, &api).unwrap();
+            SceneView::open(open, None).unwrap()
+        };
+        let (mut view, scene, _) = reopen();
+        let data = |scene: &Scene, id: &str, name: &str| scene.nodes.iter()
+            .find(|n| n.id == id).unwrap().params[name].as_float().unwrap();
+        assert_eq!((data(&scene, "air_older_hiss", "cutoff"), data(&scene, "air_newer_hiss", "cutoff")), (1100.0, 2300.0));
+        assert_eq!((data(&scene, "air_older_hiss", "gain"), data(&scene, "air_newer_hiss", "gain")), (0.04_f32 as f64, 0.08_f32 as f64));
+        let rig_before = view.edit.members[0].bundle.as_ref().unwrap().rig.clone();
+        let before = view.edit.doc.clone();
+        let update = view.placement_updates(&api).unwrap().pop().expect("the rig update is offered");
+        let repeated = view.placement_updates(&api).unwrap().pop().unwrap();
+        assert_eq!(update.selector(), repeated.selector());
+        assert_eq!(update.differences, repeated.differences);
+        assert!(update.differences.iter().any(|(path, _)| path == "data/track/1/gain"));
+        assert!(!update.differences.iter().any(|(path, _)| path.starts_with("data/track/0/") || path.starts_with("content/")));
+        assert_eq!(view.edit.doc, before);
+        assert_eq!(reopen().0.edit.doc, before);
+
+        view.confirm_placement(&api, &update).unwrap();
+        let applied = view.edit.members[0].bundle.as_ref().unwrap();
+        assert_eq!(applied.rig.tracks[0], rig_before.tracks[0]);
+        assert_eq!(applied.rig.tracks[1].instrument_pin, rig_before.tracks[1].instrument_pin);
+        assert_eq!(applied.rig.tracks[1].preset_pin, rig_before.tracks[1].preset_pin);
+        assert_eq!(applied.rig.tracks[1].gain, 0.75);
+        let document = serde_json::to_value(&view.edit.doc).unwrap();
+        api.save_scene(&id, &document, view.edit.base, "M2 proof: apply the reviewed update").unwrap();
+        let (reloaded, played, _) = reopen();
+        assert_eq!(reloaded.edit.doc.holders, view.edit.doc.holders);
+        assert_eq!(played, view.scene().unwrap());
+        assert!(reloaded.placement_updates(&api).unwrap().is_empty());
+    }
+
     /// the panel model: the default stack shows in the tree far to near, a layer's inspector has its picture, its anchor,
     /// Type path, Clear, Remove and its depth knob, and the stage plays the scene with it
     #[test]
@@ -561,7 +687,7 @@ mod tests {
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 320.0, h: 2000.0 };
         let fields: Vec<Field> = inspect(&mut d, &t, area, &view, (None, true)).into_iter().map(|(_, f)| f).collect();
-        assert_eq!(fields, [Field::BackgroundColour, Field::Background, Field::AddStack, Field::AddLayer], "the scene's background, its swatch first, then the layers' pills");
+        assert_eq!(fields, [Field::UpdatePlacements, Field::BackgroundColour, Field::Background, Field::AddStack, Field::AddLayer], "the scene's update, background, its swatch first, then the layers' pills");
         view.edit.set_background("#336699").unwrap();
         assert_eq!(view.scene().unwrap().stage.background, Some(deck_space::Background::colour("#336699")), "the stage plays it");
         view.edit.set_background("").unwrap();

@@ -5,10 +5,13 @@ namespace Scutoons\Domain\Live;
 
 use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Catalog\CatalogValidator;
+use Scutoons\Domain\Catalog\CatalogStore;
 use Scutoons\Domain\Catalog\PublishOrder;
 use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Content\EntityStore;
 use Scutoons\Domain\Library\SceneContent;
+use Scutoons\Domain\Library\PlacementVersions;
+use Scutoons\Infrastructure\Database\Database;
 use Scutoons\Domain\Rigs\CoreValidator;
 use stdClass;
 
@@ -31,6 +34,8 @@ final class Scenes
         private readonly CoreValidator $core,
         private readonly CatalogValidator $catalog,
         private readonly SceneContent $content,
+        private readonly PlacementVersions $placements,
+        private readonly Database $db,
     ) {
     }
 
@@ -80,7 +85,10 @@ final class Scenes
      */
     public function save(array $user, EntityKey $key, stdClass $body): array
     {
-        return $this->store->saveStamped($user, $key, $body, 'scene');
+        return $this->db->transaction(function () use ($user, $key, $body) {
+            if (($body->content ?? null) instanceof stdClass) $this->placements->scene($body->content, false, true);
+            return $this->store->saveStamped($user, $key, $body, 'scene');
+        });
     }
 
     /**
@@ -119,11 +127,23 @@ final class Scenes
     public function publish(EntityKey $key, ?int $version): array
     {
         $row = $this->store->read((string) $key, true, $version ?? 0);
-        $doc = json_decode((string) $row['json']);
-        if (!$doc instanceof stdClass) throw new ApiError(422, 'invalid_content', 'Not a scene document.', ['problems' => ['/: not an object']]);
-        $rigs = $this->rigs($key, $doc);
-        $problems = $this->core->sceneProblems((string) $key->id, $doc, $this->modules($doc, $rigs), $rigs);
-        if ($problems !== []) throw new ApiError(422, 'invalid_scene', 'This scene has problems a deck would not play.', ['problems' => $problems]);
-        return $this->store->publish((string) $key, $version);
+        return $this->db->transaction(function () use ($key, $row) {
+            // M1 locks the same platform row before testing published references.
+            $this->db->value('SELECT version FROM factory_platform WHERE id = 1 FOR UPDATE');
+            $row = $this->store->frozenScene((int) $row['id']) ?? $row;
+            $doc = json_decode((string) $row['json']);
+            if (!$doc instanceof stdClass) throw new ApiError(422, 'invalid_content', 'Not a scene document.', ['problems' => ['/: not an object']]);
+            $before = json_encode($doc);
+            $rigs = $this->rigs($key, $doc);
+            $entries = $this->placements->scene($doc, true, true, $rigs);
+            if ($entries !== []) {
+                $rigs ??= new stdClass();
+                // Use the same JSON map contract as the scene-content endpoint.
+                $rigs->placements = json_decode(CatalogStore::encode((object) $entries));
+            }
+            $problems = $this->core->sceneProblems((string) $key->id, $doc, $this->modules($doc, $rigs), $rigs);
+            if ($problems !== []) throw new ApiError(422, 'invalid_scene', 'This scene has problems a deck would not play.', ['problems' => $problems]);
+            return $this->store->publishStamped($key, $row, $doc, $before !== json_encode($doc));
+        });
     }
 }

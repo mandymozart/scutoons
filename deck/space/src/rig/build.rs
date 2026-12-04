@@ -21,7 +21,7 @@ pub fn file_name(hash: &str) -> String {
     format!("{hash}.wasm")
 }
 
-fn is_hash(h: &str) -> bool {
+pub fn is_hash(h: &str) -> bool {
     h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 

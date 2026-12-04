@@ -48,6 +48,8 @@ fn drive(mut load: Load, mut step: Step, file: &Path, mut get: impl FnMut(&str) 
                 step = load.answer(status, &body);
             }
             Step::Play(l) => {
+                #[cfg(all(feature = "modules", feature = "sync"))]
+                load_module_builds(&l.scene, &file.parent().and_then(Path::parent).unwrap_or(Path::new(".")).join("modules"))?;
                 if let Some(text) = &l.store {
                     if let Err(e) = write_atomic(file, text.as_bytes()) {
                         tracing::warn!("scene: {}: not kept: {e}", load.reference());
@@ -136,6 +138,23 @@ pub fn loader<'a>(agent: &'a ureq::Agent, api: &'a str, cache: &'a Path, token: 
 #[cfg(not(feature = "sync"))]
 fn get(_: &str, _: &str) -> (u16, String) {
     (0, String::new())
+}
+
+/// Load the hash named by each pinned module node through the existing module cache.
+#[cfg(all(feature = "modules", feature = "sync"))]
+pub fn load_module_builds(scene: &Scene, cache: &Path) -> Result<()> {
+    for node in &scene.nodes {
+        let Some(build) = node.module_build() else { continue };
+        let library = crate::module_host::Library::global();
+        library.published_exact(&build.hash, cache, || {
+            use std::io::Read;
+            let response = ureq::get(&build.url).timeout(std::time::Duration::from_secs(20)).call()?;
+            let mut bytes = Vec::new();
+            response.into_reader().take(5 << 20).read_to_end(&mut bytes)?;
+            Ok(bytes)
+        })?;
+    }
+    Ok(())
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {

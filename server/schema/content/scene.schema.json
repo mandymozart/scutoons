@@ -1155,12 +1155,26 @@
       "additionalProperties": false,
       "description": "A rig by reference and the version it was wired against (SCENE-PACKAGE §2).",
       "properties": {
+        "bundle_version": {
+          "description": "Factory release that supplied this version.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Catalog id, matching the subject in ref. Older documents carry only ref and version.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "ref": {
           "description": "`rig:<subject>` (`rig:character.catpope`)",
           "type": "string"
         },
         "version": {
-          "description": "the version it was wired against: the rig's `version` as scene-content serves it (16 hex of its data's SHA-256 –\nthe catalog keeps no version number); none = the current one",
+          "description": "Placement version served by scene-content. Absent on legacy references that follow the catalog.",
           "type": [
             "string",
             "null"

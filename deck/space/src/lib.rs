@@ -29,6 +29,7 @@ pub mod mood;
 pub mod node_assets;
 pub mod params;
 pub mod piece;
+pub mod placement_edit;
 pub mod published;
 pub mod problem;
 pub mod push;

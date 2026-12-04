@@ -114,7 +114,7 @@ impl Request {
     /// module has no descriptor here is named – the process-wide registry may know it from another request, the answer
     /// must not depend on that
     fn scene_modules(&self, doc: &crate::scene_document::SceneDocument, who: &str) -> Result<(), Problems> {
-        self.node_modules(doc.nodes.iter().map(|n| (n.id.as_str(), n.kind.as_str())), who)
+        self.node_modules(doc.nodes.iter().filter(|n| !n.params.contains_key("module_pin")).map(|n| (n.id.as_str(), n.kind.as_str())), who)
     }
 
     /// #803: the module kinds these nodes (id, kind) name, from the descriptors in `modules` – each one there is registered,
@@ -181,8 +181,17 @@ impl Request {
 
     /// an instrument's problems, or its warnings
     fn instrument(&self, who: &str) -> Result<Vec<String>, Problems> {
-        let i: Instrument = parse(who, &self.document)?;
-        self.node_modules(i.nodes.iter().map(|n| (n.id.as_str(), n.kind.as_str())), who)?;
+        let i: Instrument = match self.content.as_ref().and_then(|c| c.get("placement")) {
+            Some(data) => {
+                let item: super::content::Stored = parse(who, data)?;
+                item.instrument().map_err(said)?
+            }
+            None => {
+                let i: Instrument = parse(who, &self.document)?;
+                self.node_modules(i.nodes.iter().map(|n| (n.id.as_str(), n.kind.as_str())), who)?;
+                i
+            }
+        };
         i.check().map_err(said)?;
         Ok(i.warnings())
     }
@@ -238,7 +247,7 @@ impl Request {
 
     /// a scene document's problems (#243): what a deck refuses to load
     fn scene(&self, who: &str) -> Result<(), Problems> {
-        let doc = crate::scene_document::SceneDocument::from_value(self.document.clone()).map_err(|e| vec![format!("{who}: {e:#}")])?;
+        let mut doc = crate::scene_document::SceneDocument::from_value(self.document.clone()).map_err(|e| vec![format!("{who}: {e:#}")])?;
         if doc.id != self.id {
             return Err(vec![format!("{who}: the document's id is \"{}\", the key's \"{}\"", doc.id, self.id)]);
         }
@@ -247,6 +256,7 @@ impl Request {
             Some(c) => parse(&format!("{who}: its rigs"), c)?,
             None => Default::default(),
         };
+        rigs.check_rigs(&doc).and_then(|_| rigs.bind_modules(&mut doc)).map_err(|e| vec![format!("{who}: {e:#}")])?;
         let rig = |subject: &str, version: Option<&str>| rigs.played(subject, version);
         let resolved = crate::scene_resolve::resolve(&doc, &Default::default(), true, &rig, &crate::scene_resolve::no_sets)
             .map_err(|problems| problems.into_iter().map(|p| format!("{who}: {p}")).collect::<Vec<_>>())?;
@@ -273,6 +283,11 @@ impl Request {
 
     /// a rig's problems, or its warnings
     fn rig(&self, who: &str) -> Result<Vec<String>, Problems> {
+        if let Some(data) = self.content.as_ref().and_then(|c| c.get("placement")) {
+            let entry: super::content::Entry = parse(who, data)?;
+            let bundle = super::content::SceneRigs::default().bundle(&entry).map_err(said)?;
+            return Self::check_bundle(bundle);
+        }
         let rig: Rig = parse(who, &self.document)?;
         let instruments: Vec<Instrument> = lookups("instrument", &self.instruments)?;
         let presets: Vec<Preset> = lookups("preset", &self.presets)?;
@@ -280,12 +295,15 @@ impl Request {
             self.node_modules(i.nodes.iter().map(|n| (n.id.as_str(), n.kind.as_str())), who)?;
         }
         let modules = self.descriptors()?;
-        let lib = Library::new(instruments.clone(), presets.clone()).with_modules(modules.clone());
-        rig.check(&lib).map_err(said)?;
-        let warnings = rig.warnings(&lib).map_err(said)?;
-        let personas: Vec<String> = rig.personas.keys().cloned().collect();
-        let moods: Vec<String> = rig.moods.keys().cloned().collect();
-        let bundle = Bundle { rig, instruments, presets, modules, rig_presets: Vec::new() };
+        Self::check_bundle(Bundle { rig, instruments, presets, modules, rig_presets: Vec::new(), placements: Default::default() })
+    }
+
+    fn check_bundle(bundle: Bundle) -> Result<Vec<String>, Problems> {
+        let lib = bundle.library();
+        bundle.rig.check(&lib).map_err(said)?;
+        let warnings = bundle.rig.warnings(&lib).map_err(said)?;
+        let personas: Vec<_> = bundle.rig.personas.keys().collect();
+        let moods: Vec<_> = bundle.rig.moods.keys().collect();
         let variants = std::iter::once((None, None))
             .chain(personas.iter().map(|p| (Some(p.as_str()), None)))
             .chain(moods.iter().map(|m| (None, Some(m.as_str()))));

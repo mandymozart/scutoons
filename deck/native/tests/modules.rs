@@ -116,6 +116,46 @@ fn a_module_is_read_checked_and_registered_without_running_it() {
 }
 
 #[test]
+fn two_builds_of_the_same_module_resolve_together_after_cache_readback() {
+    let v3 = analog();
+    let mut v4 = v3.clone();
+    // A valid wasm custom section changes the build hash without changing the descriptor or ABI.
+    v4.extend_from_slice(b"\0\x05\x03m2x\x04");
+    let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("m2-module-{}", std::process::id()));
+    let compiled = root.join("compiled");
+    let kept = root.join("modules");
+    let first = Library::with_cache(&compiled);
+    let hash3 = first.load(&v3).unwrap().hash.clone();
+    let hash4 = first.load(&v4).unwrap().hash.clone();
+    assert_ne!(hash3, hash4);
+
+    let writer = Library::with_cache(&root.join("writer"));
+    writer.published_exact(&hash3, &kept, || Ok(v3)).unwrap();
+    writer.published_exact(&hash4, &kept, || Ok(v4)).unwrap();
+    let library = Library::global();
+    library.published_exact(&hash3, &kept, || panic!("the older bytes were kept")).unwrap();
+    library.published_exact(&hash4, &kept, || panic!("the newer bytes were kept")).unwrap();
+    let scene = Scene::parse(&format!(
+        "[[node]]\nid='older'\nkind='module:analog@{hash3}'\n[[node]]\nid='newer'\nkind='module:analog@{hash4}'\n"
+    )).unwrap();
+    let graph = Graph::build(&scene).unwrap();
+    let _ = engine_for(&graph, 2);
+
+    let offline = Library::with_cache(&compiled);
+    for hash in [hash3, hash4] {
+        let fetched = offline.published_exact(&hash, &kept, || panic!("the exact bytes were already kept")).unwrap();
+        let kind = match Kind::parse(&format!("module:analog@{hash}")).unwrap() {
+            Kind::Module(kind) => kind,
+            _ => unreachable!(),
+        };
+        let reloaded = offline.of_kind(kind).unwrap();
+        assert_eq!(fetched.hash, hash);
+        assert!(Arc::ptr_eq(&fetched, &reloaded));
+        assert!(Arc::ptr_eq(&reloaded, &offline.of_kind(kind).unwrap()));
+    }
+}
+
+#[test]
 fn the_compile_is_cached_on_disk_by_the_wasm_hash() {
     let dir = std::env::temp_dir().join(format!("deck-module-cache-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

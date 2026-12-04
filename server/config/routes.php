@@ -399,6 +399,7 @@ return static function (App $app): void {
     $app->get('/api/library/characters', [LibraryController::class, 'characters']);
     $app->get('/api/library/map', [LibraryController::class, 'map']);
     $app->get('/api/library/scene-content', [LibraryController::class, 'sceneContent']);
+    $app->post('/api/library/scene-content/keep', [LibraryController::class, 'retainPlacement']);
     $app->get('/api/library/device-presets', [LibraryController::class, 'devicePresets']);
     $app->get('/api/library/experiences/{id:[a-z][a-z0-9-]{1,63}}', [LibraryController::class, 'experience']);
     $app->get('/api/events', [LibraryController::class, 'events']);

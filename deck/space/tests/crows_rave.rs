@@ -192,7 +192,7 @@ fn crows_rave_s_drum_machine_holder_places_the_rig() {
     register_modules();
     let mut doc = document();
     let h = doc.holders.iter_mut().find(|h| h.id == "drum-machine").unwrap();
-    (h.fill, h.label, h.rig) = (None, None, Some(RigPin { rig: "rig:item.drum-machine".into(), version: None }));
+    (h.fill, h.label, h.rig) = (None, None, Some(RigPin { rig: "rig:item.drum-machine".into(), version: None, id: None, bundle_version: None }));
     assert_eq!(doc.check(), Vec::<String>::new());
     let b = drum_machine();
     let rigs = |s: &str, v: Option<&str>| if s == "item.drum-machine" { Some(b.clone()) } else { core_rigs(s, v) };

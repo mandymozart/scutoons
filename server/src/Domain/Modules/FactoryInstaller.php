@@ -204,9 +204,22 @@ final class FactoryInstaller
     /** @param array<string, bool> $affected */
     private function checkPins(array $affected, string $suffix): void
     {
-        $rows = $this->db->run("SELECT entity_key, json FROM entity_versions WHERE status = 'published' AND json LIKE '%\"version\"%'" . $suffix);
+        $rows = $this->db->run("SELECT e.entity_key, COALESCE(p.frozen_json, e.json) AS json FROM entity_versions e
+            LEFT JOIN scene_placement_publications p ON p.source_version = e.id AND p.entity_version = e.id
+            WHERE e.status = 'published' AND COALESCE(p.frozen_json, e.json) LIKE '%\"version\"%'" . $suffix);
         foreach ($rows as $row) {
-            $key = self::pinned(json_decode((string) $row['json']), $affected);
+            $document = json_decode((string) $row['json']);
+            $key = self::pinned($document, $affected);
+            if ($key === null && str_starts_with((string) $row['entity_key'], 'scene:')) {
+                foreach ($document->holder ?? [] as $holder) {
+                    $ref = $holder->rig->ref ?? null;
+                    $version = $holder->rig->version ?? null;
+                    if (!is_string($ref) || !is_string($version)) continue;
+                    $json = $this->db->value('SELECT content FROM placement_versions WHERE entity_key = ? AND version = ?', [$ref, $version]);
+                    $key = self::pinned(json_decode((string) $json), $affected);
+                    if ($key !== null) break;
+                }
+            }
             if ($key !== null) throw new ApiError(409, 'factory_item_pinned', "{$row['entity_key']} pins $key.", ['document' => $row['entity_key'], 'item' => $key]);
         }
     }
@@ -219,12 +232,19 @@ final class FactoryInstaller
             $ref = $node->ref ?? $node->id ?? null;
             if (is_string($ref)) {
                 if (isset($affected[$ref])) return $ref;
-                if (isset($affected["$field:$ref"])) return "$field:$ref";
+                $kind = match ($field) {
+                    'instruments', 'instrument_pin' => 'instrument',
+                    'presets', 'preset_pin', 'parent' => 'preset',
+                    'modules', 'module_pin' => 'module',
+                    default => $field,
+                };
+                if (isset($affected["$kind:$ref"])) return "$kind:$ref";
             }
         }
         $children = $node instanceof stdClass ? get_object_vars($node) : $node;
         foreach ($children as $name => $child) {
-            if (($key = self::pinned($child, $affected, is_string($name) ? $name : $field)) !== null) return $key;
+            $next = is_string($name) && !in_array($field, ['instruments', 'presets', 'modules'], true) ? $name : $field;
+            if (($key = self::pinned($child, $affected, $next)) !== null) return $key;
         }
         return null;
     }

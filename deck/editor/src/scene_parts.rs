@@ -24,6 +24,8 @@ pub enum Pick {
     Book(usize, Ask, Vec<String>),
     /// where a video node plays: the targets offered
     Plays(usize, Vec<String>),
+    PlacementList(Vec<deck_space::placement_edit::Update>),
+    PlacementDiff(Box<deck_space::placement_edit::Update>),
 }
 
 /// what a slot asks the book for
@@ -232,6 +234,7 @@ impl crate::App {
             return;
         };
         match (f, view.sel) {
+            (Field::UpdatePlacements, Part::Scene) => self.scene_placement_updates(x, y),
             (Field::Slot(_), _) => self.note("drop a module from the library on the slot".into()),
             (Field::Detach(i), _) => {
                 if let Some(on) = crate::scene::member_slots(view) {
@@ -337,12 +340,57 @@ impl crate::App {
         self.scene_menu(ta, Pick::Book(s, ask, refs));
     }
 
+    fn scene_placement_updates(&mut self, x: f32, y: f32) {
+        let Some(view) = self.scene.as_ref() else { return };
+        let updates = match view.placement_updates(self.show.api()) {
+            Ok(updates) => updates,
+            Err(why) => return self.refuse(why, x, y),
+        };
+        if updates.is_empty() {
+            self.note("No placement updates available".into());
+            return;
+        }
+        let items = updates.iter().enumerate().map(|(id, update)| Item {
+            id,
+            label: update.label.clone(),
+            detail: format!("{} differences", update.differences.len()),
+        }).collect();
+        self.scene_menu(Typeahead::new(items, x, y), Pick::PlacementList(updates));
+    }
+
+    fn scene_placement_diff(&mut self, update: deck_space::placement_edit::Update, x: f32, y: f32) {
+        let mut items = Vec::new();
+        for (path, values) in &update.differences {
+            for line in [path, values] {
+                let characters: Vec<_> = line.chars().collect();
+                for chunk in characters.chunks(34) {
+                    items.push(Item { id: items.len(), label: chunk.iter().collect(), detail: String::new() });
+                }
+            }
+        }
+        items.push(Item { id: usize::MAX, label: "Apply update".into(), detail: String::new() });
+        let menu = Typeahead::new(items, x, y).with_note(format!("Changes to {}", update.label));
+        self.scene_menu(menu, Pick::PlacementDiff(Box::new(update)));
+    }
+
     /// a row of the scene's typeahead chosen
     pub(crate) fn scene_pick(&mut self, pick: Pick, id: usize, x: f32, y: f32) {
         let Some(view) = self.scene.as_mut() else {
             return;
         };
         let (done, said) = match pick {
+            Pick::PlacementList(updates) => {
+                if let Some(update) = updates.into_iter().nth(id) { self.scene_placement_diff(update, x, y); }
+                return;
+            }
+            Pick::PlacementDiff(update) => {
+                if id != usize::MAX {
+                    self.scene_placement_diff(*update, x, y);
+                    return;
+                }
+                let done = view.confirm_placement(self.show.api(), &update);
+                (done, format!("{} updated", update.label))
+            }
             Pick::Add(list) => match list.get(id) {
                 Some(Adding::Slot(k)) => match view.edit.add_slot(*k) {
                     Ok(s) => {

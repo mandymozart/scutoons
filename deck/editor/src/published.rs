@@ -54,6 +54,19 @@ impl Published {
                 let _ = tx.send((id, r));
             });
         }
+        for build in bundle.placements.builds() {
+            if self.state.contains_key(&build.hash) {
+                continue;
+            }
+            self.state.insert(build.hash.clone(), State::Fetching);
+            let (dir, get, library, tx) = (self.dir.clone(), self.get.clone(), self.library, self.tx.clone());
+            let build = build.clone();
+            std::thread::spawn(move || {
+                let r = library.published_exact(&build.hash, &dir, || get(&build.url).map_err(anyhow::Error::msg))
+                    .map(|_| ()).map_err(|why| format!("module build {}: {why:#}", build.hash));
+                let _ = tx.send((build.hash, r));
+            });
+        }
         let mut arrived = false;
         while let Ok((id, r)) = self.rx.try_recv() {
             match r {
@@ -70,9 +83,21 @@ impl Published {
         arrived
     }
 
+    pub fn load_scene_builds(&self, scene: &deck_space::scene::Scene) -> Result<(), String> {
+        for node in &scene.nodes {
+            let Some(build) = node.module_build() else { continue };
+            self.library.published_exact(&build.hash, &self.dir, || (self.get)(&build.url).map_err(anyhow::Error::msg))
+                .map_err(|why| format!("{}: {why:#}", node.id))?;
+        }
+        Ok(())
+    }
+
     /// why a track of `bundle` is silent, while its module is fetched or when it has none to play
     pub fn why(&self, bundle: &Bundle, track: &str) -> Option<String> {
         let t = bundle.rig.tracks.iter().find(|t| t.id == track)?;
+        if t.instrument_pin.is_some() {
+            return None; // scene loading checks exact builds by hash before replay
+        }
         let inst = bundle.instruments.iter().find(|i| i.id == t.instrument)?;
         inst.nodes.iter().filter_map(|n| n.kind.strip_prefix(deck_space::modreg::PREFIX)).find_map(|id| match self.state.get(id) {
             Some(State::Fetching) => Some(format!("module:{id}: fetching its build")),

@@ -180,7 +180,11 @@ pub struct Track {
     pub id: String,
     pub instrument: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument_pin: Option<content::Pin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset_pin: Option<content::Pin>,
     #[serde(default = "one")]
     pub gain: f32,
     /// −1 left … 1 right
@@ -228,9 +232,21 @@ pub struct Variant {
 /// of a code rig's policy module by its name (#408).
 #[derive(Debug, Clone, Default)]
 pub struct Library {
+    pub(crate) invalid_instruments: BTreeMap<String, String>,
+    pub(crate) exact_instruments: BTreeMap<String, Exact<Instrument>>,
+    pub(crate) exact_presets: BTreeMap<String, Exact<PresetBook>>,
     pub instruments: BTreeMap<String, Instrument>,
     pub presets: PresetBook,
     pub modules: BTreeMap<String, deck_catalog::Descriptor>,
+}
+
+type Exact<T> = (content::Pin, std::result::Result<T, String>);
+
+fn exact<'a, T>(table: &'a BTreeMap<String, Exact<T>>, pin: &content::Pin, named: &str) -> Result<&'a T> {
+    let key = pin.key();
+    let (_, found) = table.get(&key).filter(|(stored, _)| stored == pin && pin.id == named)
+        .with_context(|| format!("{key} is missing"))?;
+    found.as_ref().map_err(|why| anyhow::anyhow!("{why}"))
 }
 
 impl Library {
@@ -238,7 +254,7 @@ impl Library {
         Library {
             instruments: instruments.into_iter().map(|i| (i.id.clone(), i)).collect(),
             presets: PresetBook::new(presets),
-            modules: BTreeMap::new(),
+            ..Library::default()
         }
     }
 
@@ -257,7 +273,24 @@ impl Library {
         }
     }
 
+    pub fn instrument_for(&self, track: &Track) -> Result<&Instrument> {
+        match &track.instrument_pin {
+            Some(pin) => exact(&self.exact_instruments, pin, &track.instrument),
+            None => self.instrument(&track.instrument),
+        }
+    }
+
+    pub fn presets_for(&self, track: &Track, selected: &str) -> Result<&PresetBook> {
+        match &track.preset_pin {
+            Some(pin) if track.preset.as_deref() == Some(selected) => exact(&self.exact_presets, pin, selected),
+            _ => Ok(&self.presets),
+        }
+    }
+
     pub fn instrument(&self, id: &str) -> Result<&Instrument> {
+        if let Some(why) = self.invalid_instruments.get(id) {
+            bail!("instrument {id}{why}");
+        }
         match self.instruments.get(id) {
             Some(i) => Ok(i),
             None => bail!("no instrument '{id}'"),
@@ -310,8 +343,13 @@ impl Rig {
             if t.id == address::SPOT {
                 out.push(&rig, format!("the track id '{}' is reserved for a model's spots", t.id));
             }
-            if !lib.instruments.contains_key(&t.instrument) {
-                out.push(&rig, format!("unknown instrument \"{}\"", t.instrument));
+            if let Err(why) = lib.instrument_for(t) {
+                let reason = if t.instrument_pin.is_some() || lib.invalid_instruments.contains_key(&t.instrument) {
+                    format!("track '{}'/instrument: {why:#}", t.id)
+                } else {
+                    format!("unknown instrument \"{}\"", t.instrument)
+                };
+                out.push(&rig, reason);
             } else if let Some(p) = &t.preset {
                 if let Err(e) = self.preset_fits(lib, t, p) {
                     out.note(e);
@@ -367,7 +405,7 @@ impl Rig {
         match leaf {
             Leaf::Port { track: Some(track), node, port } => {
                 let t = self.track(&track).map_err(|e| format!("{e:#}"))?;
-                lib.instrument(&t.instrument).and_then(|i| i.control_input(&format!("{node}.{port}"))).map(|_| ()).map_err(|e| format!("{e:#}"))
+                lib.instrument_for(t).and_then(|i| i.control_input(&format!("{node}.{port}"))).map(|_| ()).map_err(|e| format!("{e:#}"))
             }
             Leaf::Policy(name) if self.policy.is_some() => self.policy_param(lib, &name).map_err(|e| format!("{e:#}")),
             Leaf::Policy(_) => Err(format!("'{path}': no track 'policy' and no policy in this rig")),
@@ -401,7 +439,7 @@ impl Rig {
     pub fn far_world_nodes(&self, lib: &Library) -> Vec<(String, String, Address)> {
         let mut out = Vec::new();
         for t in &self.tracks {
-            let Ok(i) = lib.instrument(&t.instrument) else { continue };
+            let Ok(i) = lib.instrument_for(t) else { continue };
             for n in i.nodes.iter().filter(|n| n.kind == crate::graph::Kind::World.name()) {
                 if let Ok(World { source: Source::Far(a), .. }) = World::read(&n.id, &n.params) {
                     out.push((t.id.clone(), n.id.clone(), a));
@@ -429,7 +467,7 @@ impl Rig {
     }
 
     fn preset_fits(&self, lib: &Library, t: &Track, preset: &str) -> Result<()> {
-        let Some(p) = lib.presets.presets.get(preset) else { bail!("rig {}: unknown preset \"{preset}\"", self.subject) };
+        let Some(p) = lib.presets_for(t, preset)?.presets.get(preset) else { bail!("rig {}: unknown preset \"{preset}\"", self.subject) };
         if p.instrument != t.instrument {
             bail!("rig {}: track '{}' plays '{}', preset '{preset}' is for '{}'", self.subject, t.id, t.instrument, p.instrument);
         }
@@ -454,7 +492,7 @@ impl Rig {
             let mut resolved = match preset {
                 Some(p) => {
                     self.preset_fits(lib, t, p)?;
-                    lib.presets.resolve(p)?
+                    lib.presets_for(t, p)?.resolve(p)?
                 }
                 None => Resolved::bare(&t.instrument),
             };
@@ -474,7 +512,7 @@ impl Rig {
                     }
                 }
             }
-            let patch = lib.instrument(&t.instrument)?.patch(&resolved).with_context(|| format!("track '{}'", t.id))?;
+            let patch = lib.instrument_for(t)?.patch(&resolved).with_context(|| format!("track '{}'", t.id))?;
             out.push(TrackPatch { track: t.id.clone(), preset: preset.cloned(), patch });
         }
         Ok(out)

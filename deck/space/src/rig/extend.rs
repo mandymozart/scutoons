@@ -102,7 +102,7 @@ impl Rig {
         for p in ext.presets.iter().filter(|p| used.contains(&p.instrument.as_str())) {
             presets.entry(p.id.clone()).or_insert_with(|| p.clone());
         }
-        let lib = Library::new(instruments.into_values(), presets.into_values()).with_modules(lib.modules.values().cloned());
+        let lib = Library { instruments, presets: super::PresetBook { presets }, ..lib.clone() };
         Ok(Some((rig, lib)))
     }
 }

@@ -166,9 +166,8 @@ fn exposed(prefix: &str, e: &str) -> String {
     }
 }
 
-/// The concrete scene of `doc` with `with`'s fillers (and the previews for the rest when `previews`), the rigs from `rigs`,
-/// a location's set from `sets`. Every reason it cannot be played is in the error.
-pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: bool, rigs: Rigs, sets: Sets) -> Result<Resolved, Vec<String>> {
+/// Resolve the cast and location before fetching the content needed to build the graph.
+pub(crate) fn resolve_cast(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: bool) -> Result<(Option<String>, Vec<Member>), Vec<String>> {
     let mut problems = doc.check();
     if !problems.is_empty() {
         return Err(problems);
@@ -251,7 +250,14 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
     if !problems.is_empty() {
         return Err(problems);
     }
+    Ok((location, cast))
+}
 
+/// The concrete scene of `doc` with `with`'s fillers (and the previews for the rest when `previews`), the rigs from `rigs`,
+/// a location's set from `sets`. Every reason it cannot be played is in the error.
+pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: bool, rigs: Rigs, sets: Sets) -> Result<Resolved, Vec<String>> {
+    let (location, mut cast) = resolve_cast(doc, with, previews)?;
+    let mut problems = Vec::new();
     // the rigs, flattened with each holder's preset choices and values
     let mut notes = Vec::new();
     let mut flat: Vec<(usize, Scene)> = Vec::new();
@@ -593,7 +599,7 @@ mod tests {
         doc.holders = vec![Holder {
             id: "catpope".into(),
             filler: Some("character:catpope".into()),
-            rig: Some(RigPin { rig: "rig:character.catpope".into(), version: None }),
+            rig: Some(RigPin { rig: "rig:character.catpope".into(), version: None, id: None, bundle_version: None }),
             ..Holder::default()
         }];
         doc
