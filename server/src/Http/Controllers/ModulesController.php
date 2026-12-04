@@ -9,6 +9,9 @@ use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Catalog\CatalogStore;
 use Scutoons\Domain\Rigs\KindCatalog;
 use Scutoons\Domain\Modules\ModuleCompiler;
+use Scutoons\Domain\Modules\FactoryBundle;
+use Scutoons\Domain\Modules\FactoryInstaller;
+use Scutoons\Infrastructure\Config\Settings;
 use Scutoons\Domain\Modules\ModuleSource;
 use Scutoons\Http\CurrentSession;
 use Scutoons\Http\Json;
@@ -35,6 +38,8 @@ final class ModulesController
     public function __construct(
         private readonly ModuleCompiler $compiler,
         private readonly CatalogStore $catalog,
+        private readonly Settings $settings,
+        private readonly FactoryInstaller $installer,
     ) {
     }
 
@@ -42,6 +47,22 @@ final class ModulesController
     {
         CurrentSession::of($request)->requireUser();
         return self::json($response, 200, ['status' => 'success'] + KindCatalog::merged($this->catalog->map('modules')));
+    }
+
+    public function factoryPlan(Request $request, Response $response): Response
+    {
+        return $this->factory($response, false);
+    }
+
+    public function factoryInstall(Request $request, Response $response): Response
+    {
+        return $this->factory($response, true);
+    }
+
+    private function factory(Response $response, bool $apply): Response
+    {
+        $bundle = FactoryBundle::read($this->settings->root() . '/factory/manifest.json');
+        return self::json($response, 200, ['status' => 'success'] + $this->installer->install($bundle, $apply));
     }
 
     /** @param array{id: string} $args */

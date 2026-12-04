@@ -69,6 +69,7 @@ final class ModuleCompiler
         if ($factory !== null) {
             if (!preg_match(ModuleSource::ID_PATTERN, $factory)) throw new ApiError(400, 'invalid_target', "\"$factory\" is not a module id.");
             $key = EntityKey::parse("module:$factory");
+            $this->entities->guardFactoryItem((string) $key);
             $entry = $this->catalog->get('modules', $factory);
             if (ModuleSource::isFactory(is_array($entry) ? $entry : null)) return $this->buildFactory($user, $factory, (array) $entry, $files, $url, $token);
             $latest = $this->entities->latest((string) $key);
@@ -130,6 +131,25 @@ final class ModuleCompiler
     public function wasmUrl(string $path): string
     {
         return $this->storages->primary()->publicUrl($path);
+    }
+
+    /** Build the bundled sources. Only an install with a matching release hash stores the binary. */
+    public function bundleBuild(stdClass $document, ?string $expectedHash = null): stdClass
+    {
+        $url = rtrim($this->settings->get('MODULE_BUILD_URL'), '/');
+        $token = $this->settings->get('MODULE_BUILD_TOKEN');
+        if ($url === '' || $token === '') throw new ApiError(503, 'no_build_service', 'The module build service is not set up.');
+        $built = $this->build($url, $token, (array) $document->files);
+        if ($built['descriptor']['name'] !== $document->id) throw new ApiError(422, 'invalid_bundle', "The build did not return module:$document->id.");
+        if ($expectedHash !== null) {
+            if ($expectedHash !== $built['hash']) throw new ApiError(409, 'factory_build_conflict', "Compiled bytes differ from the release for module:$document->id.");
+            $this->storeWasm(ModuleSource::wasmPath($expectedHash), $built['wasm']);
+        }
+        $result = clone $document;
+        $result->descriptor = $built['descriptor'];
+        $result->wasm = ['hash' => $built['hash'], 'bytes' => strlen($built['wasm'])];
+        if ($built['toolchain'] !== null) $result->wasm['toolchain'] = $built['toolchain'];
+        return $result;
     }
 
     /**

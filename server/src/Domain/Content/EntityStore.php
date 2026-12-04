@@ -4,6 +4,8 @@ declare(strict_types=1);
 namespace Scutoons\Domain\Content;
 
 use Scutoons\Domain\ApiError;
+use Scutoons\Domain\Modules\FactoryBundle;
+use Scutoons\Domain\Modules\ModuleSource;
 use Scutoons\Infrastructure\Clock\Clock;
 use Scutoons\Infrastructure\Config\Settings;
 use Scutoons\Infrastructure\Database\Database;
@@ -64,6 +66,17 @@ final class EntityStore
     {
         $id = $this->db->value('SELECT id FROM entity_versions WHERE entity_key = ? ORDER BY id DESC LIMIT 1', [$key]);
         return is_numeric($id) ? (int) $id : null;
+    }
+
+    public function guardFactoryItem(string $key): void
+    {
+        [$type, $id] = array_pad(explode(':', $key, 2), 2, '');
+        if (!in_array(EntityKey::CATALOG_KINDS[$type] ?? null, FactoryBundle::KINDS, true)) return;
+        $this->db->value('SELECT id FROM factory_platform WHERE id = 1 LOCK IN SHARE MODE');
+        if ($this->db->value('SELECT 1 FROM factory_items WHERE entity_key = ? LIMIT 1 LOCK IN SHARE MODE', [$key]) !== null) {
+            if ($type === 'module') throw ModuleSource::readOnly($id);
+            throw new ApiError(403, 'factory_item', "$key belongs to the platform factory. Edit a copy.");
+        }
     }
 
     /** @return array<string, mixed>|null */
@@ -180,6 +193,7 @@ final class EntityStore
         $message = self::message($body->message ?? null);
 
         [$row, $unchanged] = $this->db->transaction(function () use ($key, $json, $message, $user, $body) {
+            $this->guardFactoryItem((string) $key);
             $latest = $this->db->one('SELECT * FROM entity_versions WHERE entity_key = ? ORDER BY id DESC LIMIT 1 FOR UPDATE', [(string) $key]);
             if (property_exists($body, 'base')) {
                 $base = $body->base === null ? null : (int) $body->base;
@@ -484,7 +498,10 @@ final class EntityStore
      */
     public function unpublish(string $key): array
     {
-        $count = $this->db->run("UPDATE entity_versions SET status = 'draft' WHERE entity_key = ? AND status = 'published'", [$key])->rowCount();
+        $count = $this->db->transaction(function () use ($key) {
+            $this->guardFactoryItem($key);
+            return $this->db->run("UPDATE entity_versions SET status = 'draft' WHERE entity_key = ? AND status = 'published'", [$key])->rowCount();
+        });
         return ['status' => 'success', 'unpublished' => $count];
     }
 
@@ -498,7 +515,10 @@ final class EntityStore
         $old = isset($body->id) ? $this->byId((int) $body->id) : null;
         if (!$old || $old['entity_key'] !== $key) throw new ApiError(404, 'not_found', 'Unknown version.');
         $message = self::message($body->message ?? null) ?? ('restore #' . $old['id']);
-        $id = $this->insert(EntityKey::parse($key), (string) $old['json'], (string) $user['id'], 'draft', $message);
+        $id = $this->db->transaction(function () use ($key, $old, $user, $message) {
+            $this->guardFactoryItem($key);
+            return $this->insert(EntityKey::parse($key), (string) $old['json'], (string) $user['id'], 'draft', $message);
+        });
         return ['status' => 'success', 'version' => self::meta((array) $this->byId($id), isset($user['email']) ? (string) $user['email'] : null)];
     }
 

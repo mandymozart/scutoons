@@ -103,6 +103,7 @@ final class CatalogAdmin
     public function putIn(string $kind, string $id, mixed $data, string $by, ?string $note = null, ?int $undoOf = null, ?int $position = null): array
     {
         $kind = CatalogStore::kind($kind);
+        $this->guardBundle($kind, $id);
         $json = CatalogStore::encode($data);
         $problems = $this->validator->problems($kind, $id, json_decode($json, true), json_decode($json));
         if ($problems) throw new ApiError(422, 'invalid_catalog', implode('; ', $problems), ['problems' => $problems, 'kind' => $kind, 'id' => $id]);
@@ -126,7 +127,8 @@ final class CatalogAdmin
     {
         $result = $this->db->transaction(function () use ($kind, $id, $by, $undoOf) {
             $kind = CatalogStore::kind($kind);
-                $row = $this->store->row($kind, $id) ?? throw new ApiError(404, 'not_found', "No $kind entry $id.");
+            $this->guardBundle($kind, $id);
+            $row = $this->store->row($kind, $id) ?? throw new ApiError(404, 'not_found', "No $kind entry $id.");
             if ($kind === 'modules' && ModuleSource::isFactory(json_decode((string) $row['data'], true))) throw ModuleSource::readOnly($id);
             $uses = $this->validator->uses($kind, $id);
             if ($uses) throw new ApiError(409, 'in_use', "$id is still used: " . implode(', ', $uses) . '.', ['uses' => $uses]);
@@ -174,10 +176,12 @@ final class CatalogAdmin
             $ids = [];
             foreach ($entries as $entry) {
                 $id = $this->entryId($kind, $entry);
+                $this->guardBundle($kind, $id);
                 if (isset($ids[$id])) throw new ApiError(422, 'invalid_catalog', "$id is in the list twice.", ['problems' => ["$id is in the list twice"], 'kind' => $kind, 'id' => $id]);
                 $ids[$id] = true;
             }
             foreach ($this->store->rows($kind) as $row) {
+                $this->guardBundle($kind, $row['id']);
                 if (!isset($ids[$row['id']]) && ($uses = $this->validator->uses($kind, $row['id']))) {
                     throw new ApiError(409, 'in_use', "{$row['id']} is still used: " . implode(', ', $uses) . '.', ['uses' => $uses]);
                 }
@@ -321,6 +325,12 @@ final class CatalogAdmin
             return;
         }
         if (self::sources($was) !== self::sources($after)) throw ModuleSource::readOnly($id);
+    }
+
+    private function guardBundle(string $kind, string $id): void
+    {
+        $type = array_search($kind, EntityKey::CATALOG_KINDS, true);
+        if ($type !== false) $this->entities->guardFactoryItem("$type:$id");
     }
 
     /**

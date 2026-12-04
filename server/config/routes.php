@@ -447,6 +447,8 @@ return static function (App $app): void {
 
     // ── Admin API: Session + RequireRole(admin) (docs/API.md "Admin API") ──────────────────────────────
     $app->group('/api/admin', function (RouteCollectorProxy $admin): void {
+        $admin->get('/factory/plan', [ModulesController::class, 'factoryPlan']);
+        $admin->post('/factory/install', [ModulesController::class, 'factoryInstall']);
         $admin->get('/dashboard', [SystemController::class, 'dashboard']);
         $admin->get('/events', [SystemController::class, 'events']);
         // proposals of an admin's own AI (agents/MCP.md "Draft → link"): stored, applied in the admin app

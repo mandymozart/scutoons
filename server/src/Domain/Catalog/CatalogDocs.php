@@ -67,6 +67,7 @@ final class CatalogDocs
     /** 403 factory_module before anything writes a version of a factory module (a restore: #350) */
     public function guardFactory(EntityKey $key): void
     {
+        $this->entities->guardFactoryItem((string) $key);
         if ($key->catalogKind() === 'modules' && ModuleSource::isFactory($this->publishedData($key))) throw ModuleSource::readOnly((string) $key->id);
     }
 
