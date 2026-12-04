@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { Button, Field, Pill, PillTabs, ScrubNumber } from '@scutoons/ui/editor';
-	import type { TimelineWidget } from '$lib/spores/wasm.ts';
+	import type { TimelineWidget } from './kit-timeline-wasm.ts';
 
 	let { widget, picked, mode, onchange }: {
 		widget: TimelineWidget;

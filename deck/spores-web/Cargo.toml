@@ -1,7 +1,7 @@
 # spores-web (#763): the Spores widget (deck-spores) in the browser – the creator's Spores tab draws one weave of the
 # spore network with wgpu into a canvas (WebGPU where the browser has an adapter, else WebGL2) through deck-kit's egui
 # screen and egui-wgpu, the way the editor and the browser deck draw deck-kit. Build: `npm run build:wasm -w
-# shared/live-deck -- --spores`. Natively the crate is empty.
+# shared/live-deck -- --spores`. The /kit demo opts into `timeline-sample`. Natively the crate is empty.
 [package]
 name = "spores-web"
 version.workspace = true
@@ -13,6 +13,9 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+timeline-sample = ["dep:deck-media"]
+
 [dev-dependencies]
 deck-kit = { path = "../kit" }
 
@@ -21,7 +24,7 @@ deck-spores = { path = "../spores" }
 deck-core = { path = "../core", default-features = false }
 deck-kit = { path = "../kit", features = ["editor", "icons"] }
 deck-ui = { path = "../ui", features = ["editor"] }
-deck-media = { path = "../media" }
+deck-media = { path = "../media", optional = true }
 protocol = { workspace = true }
 serde_json.workspace = true
 wgpu = { version = "30", default-features = false, features = ["std", "webgpu", "webgl", "wgsl"] }

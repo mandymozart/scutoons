@@ -6,7 +6,9 @@
 
 mod surface;
 mod story;
+#[cfg(feature = "timeline-sample")]
 mod timeline;
+#[cfg(feature = "timeline-sample")]
 mod timeline_media;
 use deck_kit::base::graph::{Direction, Graph};
 use deck_kit::base::wire::Wire;

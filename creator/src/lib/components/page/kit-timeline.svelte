@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Button, Pill, PillTabs, ScrubNumber } from '@scutoons/ui/editor';
-	import { loadEditorWidgets, type TimelineWidget } from '$lib/spores/wasm.ts';
+	import { loadTimelineSample, type TimelineWidget } from './kit-timeline-wasm.ts';
 	import TimelineCurveControls from '$lib/components/page/timeline-curve-controls.svelte';
 
 	const rulerModes = [
@@ -116,7 +116,7 @@
 		}, { signal, passive: false });
 
 		async function start() {
-			const { TimelineSample } = await loadEditorWidgets('/live/');
+			const { TimelineSample } = await loadTimelineSample();
 			if (signal.aborted) return;
 			let sample: TimelineWidget;
 			try {
