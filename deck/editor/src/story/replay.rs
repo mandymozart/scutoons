@@ -6,6 +6,7 @@ use winit::{
     event::MouseButton,
     keyboard::{Key, NamedKey},
 };
+mod cameras;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const SCENE: &str = "story-25";
@@ -16,13 +17,14 @@ const LAST: u64 = 17;
 
 pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
     let (from, to) = args.gesture.as_ref()?;
-    if from != "story" || to != "navigation" || args.story_fixture.is_none() {
+    if from != "story" || args.story_fixture.is_none() {
         return None;
     }
-    let name = match frame {
-        6 => "native-context-menu.png",
-        7 => "native-shots.png",
-        9 => "native-slices.png",
+    let name = match (to.as_str(), frame) {
+        ("navigation", 6) => "native-context-menu.png",
+        ("navigation", 7) => "native-shots.png",
+        ("navigation", 9) => "native-slices.png",
+        ("cameras", 8) => "native-before-assignment.png",
         _ => return None,
     };
     Some(args.screenshot.as_ref()?.with_file_name(name))

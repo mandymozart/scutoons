@@ -162,17 +162,21 @@ impl Api {
         }
     }
 
-    pub(crate) fn read_story(&self, read: &deck_ui::story_editor::Read) -> Result<serde_json::Value, String> {
+    pub(crate) fn read_story(&self, read: &deck_ui::story_editor::Read) -> Result<Draft, String> {
         use deck_ui::story_editor::Read;
         let path = match read {
             Read::Toons => "library/toons".to_string(),
             Read::Toon(id) => format!("library/toons/{id}"),
             Read::Chapter(key) => {
                 let key = key.address();
-                return self.draft(&key)?.map(|draft| draft.content).ok_or_else(|| format!("{key}: chapter not found"));
+                return self.draft(&key)?.ok_or_else(|| format!("{key}: chapter not found"));
             }
         };
-        let url = format!("{}/{path}?draft=1", self.base);
+        self.read_story_scene(&format!("/{path}?draft=1")).map(|content| Draft { content, version: None })
+    }
+
+    pub(crate) fn read_story_scene(&self, path: &str) -> Result<serde_json::Value, String> {
+        let url = format!("{}{path}", self.base.trim_end_matches('/'));
         match self.auth(Self::agent().get(&url)).call() {
             Ok(r) => r.into_json().map_err(|why| format!("{path}: {why}")),
             Err(ureq::Error::Status(code, r)) => Err(self.refused_words("Story", code, &r.into_json().unwrap_or_default())),

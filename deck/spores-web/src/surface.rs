@@ -3,7 +3,8 @@ use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::fonts::{Faces, Widths};
 use deck_kit::base::screen::{Face, Layer, Pictures, Screen};
 use deck_kit::base::tokens::Rgba;
-use deck_kit::egui::epaint::{ClippedPrimitive, TextureId};
+use deck_kit::egui::epaint::{ClippedPrimitive, Mesh, Primitive, TextureId};
+use deck_kit::egui::{pos2, vec2, Color32};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -46,6 +47,7 @@ pub(super) struct CanvasSurface {
     widths: Arc<Widths>,
     jobs: Vec<ClippedPrimitive>,
     free: Vec<TextureId>,
+    under: Vec<TextureId>,
     scale: f32,
     pub(super) backend: &'static str,
 }
@@ -155,6 +157,7 @@ impl CanvasSurface {
             scale: 1.0,
             jobs: Vec::new(),
             free: Vec::new(),
+            under: Vec::new(),
         })
     }
 
@@ -195,6 +198,14 @@ impl CanvasSurface {
     }
 
     pub(super) fn paint(&mut self, d: DrawList, ground: Rgba) -> Result<bool, JsValue> {
+        self.paint_with(d, ground, &[])
+    }
+
+    pub(super) fn graphics(&self) -> (&wgpu::Device, &wgpu::Queue, f32) {
+        (&self.device, &self.queue, self.scale)
+    }
+
+    pub(super) fn paint_with(&mut self, d: DrawList, ground: Rgba, images: &[(Rect, &wgpu::TextureView, bool)]) -> Result<bool, JsValue> {
         let (w, h) = (self.config.width, self.config.height);
         let clear = if self.transparent {
             wgpu::Color::TRANSPARENT
@@ -228,6 +239,39 @@ impl CanvasSurface {
             self.free = p.free;
             self.jobs = p.primitives;
         }
+        let clip_rect = deck_kit::egui::Rect::from_min_size(pos2(0.0, 0.0), vec2(w as f32, h as f32));
+        let keep = images.len().min(self.under.len());
+        for id in self.under.drain(keep..) {
+            self.renderer.free_texture(&id);
+        }
+        let mut jobs = Vec::new();
+        for (i, (rect, view, fresh)) in images.iter().enumerate() {
+            let id = match self.under.get(i) {
+                Some(&id) => {
+                    if *fresh {
+                        self.renderer.update_egui_texture_from_wgpu_texture(&self.device, view, wgpu::FilterMode::Linear, id);
+                    }
+                    id
+                }
+                None => {
+                    let id = self.renderer.register_native_texture(&self.device, view, wgpu::FilterMode::Linear);
+                    self.under.push(id);
+                    id
+                }
+            };
+            let mut mesh = Mesh::with_texture(id);
+            let r = deck_kit::egui::Rect::from_min_size(
+                pos2(rect.x * self.scale, rect.y * self.scale), vec2(rect.w * self.scale, rect.h * self.scale),
+            );
+            mesh.add_rect_with_uv(r, deck_kit::egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            jobs.push(ClippedPrimitive { clip_rect, primitive: Primitive::Mesh(mesh) });
+        }
+        let jobs = if jobs.is_empty() {
+            &self.jobs
+        } else {
+            jobs.extend(self.jobs.iter().cloned());
+            &jobs
+        };
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -246,7 +290,7 @@ impl CanvasSurface {
         };
         let _ =
             self.renderer
-                .update_buffers(&self.device, &self.queue, &mut enc, &self.jobs, &desc);
+                .update_buffers(&self.device, &self.queue, &mut enc, jobs, &desc);
         {
             let mut rp = enc
                 .begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -264,7 +308,7 @@ impl CanvasSurface {
                     ..Default::default()
                 })
                 .forget_lifetime();
-            self.renderer.render(&mut rp, &self.jobs, &desc);
+            self.renderer.render(&mut rp, jobs, &desc);
         }
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);

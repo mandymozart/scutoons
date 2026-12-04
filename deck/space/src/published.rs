@@ -568,7 +568,7 @@ fn play(r: &SceneRef, doc: &SceneDocument, content: &Value) -> Result<Resolved, 
 }
 
 /// scene-content's path for what `doc` needs (its location, its cast and each holder's pinned rig); None = nothing.
-fn content_path(doc: &SceneDocument, first: &Resolved) -> Option<String> {
+pub(crate) fn content_path(doc: &SceneDocument, first: &Resolved) -> Option<String> {
     let (mut characters, mut items) = (Vec::<String>::new(), Vec::<String>::new());
     let mut add = |kind: &str, id: String| {
         let list = if kind == "character" { &mut characters } else { &mut items };

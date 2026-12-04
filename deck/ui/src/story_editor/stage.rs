@@ -1,0 +1,195 @@
+use super::{StageAction, Story};
+use deck_kit::base::draw::{DrawList, Rect};
+use deck_kit::base::tokens::Tokens;
+use deck_kit::editor::{controls, floats::Floats};
+
+pub type StageHits = Vec<(Rect, StageAction)>;
+
+pub fn stage_hit(hits: &StageHits, x: f32, y: f32) -> Option<StageAction> {
+    hits.iter()
+        .rev()
+        .find(|(r, _)| r.has(x, y))
+        .map(|(_, action)| action.clone())
+}
+
+#[derive(Clone, Copy)]
+pub struct StageLayout {
+    pub scene: Rect,
+    pub camera: Rect,
+    side: Rect,
+}
+
+impl StageLayout {
+    pub fn new(t: &Tokens, area: Rect, panels: &Floats) -> Option<Self> {
+        let gap = t.size.gap;
+        let mut left = area.x + gap;
+        let mut right = area.x + area.w - gap;
+        if let Some(tree) = panels.view(super::STORY_PANEL.id).map(|p| p.whole) {
+            if tree.x < area.x + area.w * 0.3 {
+                left = left.max(tree.x + tree.w + gap);
+            }
+        }
+        if let Some(inspector) = panels.view(super::INSPECTOR_PANEL.id).map(|p| p.whole) {
+            if inspector.x > area.x + area.w * 0.6 && inspector.x - gap - left >= t.size.rem(20.0) {
+                right = right.min(inspector.x - gap);
+            }
+        }
+        let w = right - left;
+        let h = area.h - 2.0 * gap;
+        if w < t.size.rem(20.0) || h < 7.0 * t.size.row {
+            return None;
+        }
+        let side_w = (w * 0.36).clamp(t.size.rem(12.0), t.size.rem(20.0));
+        let y = area.y + gap;
+        let header = 2.0 * t.size.row;
+        let footer = 3.0 * t.size.row;
+        let side = Rect {
+            x: right - side_w,
+            y,
+            w: side_w,
+            h,
+        };
+        Some(Self {
+            scene: Rect {
+                x: left,
+                y,
+                w: w - side_w - gap,
+                h,
+            },
+            camera: Rect {
+                x: side.x + t.size.pad,
+                y: y + header,
+                w: side_w - 2.0 * t.size.pad,
+                h: h - header - footer,
+            },
+            side,
+        })
+    }
+}
+
+pub struct CameraMark {
+    pub id: String,
+    /// Projection in the overview, in fractions of the viewport.
+    pub eye: (f32, f32),
+    pub sight: Option<((f32, f32), (f32, f32))>,
+}
+
+pub struct StagePicture<'a> {
+    pub cameras: &'a [String],
+    pub marks: &'a [CameraMark],
+    pub error: Option<&'a str>,
+}
+
+impl Story {
+    pub fn draw_scene_stage(
+        &self,
+        d: &mut DrawList,
+        t: &Tokens,
+        layout: StageLayout,
+        picture: StagePicture<'_>,
+        pointer: (f32, f32),
+        hits: &mut StageHits,
+    ) {
+        let StagePicture {
+            cameras,
+            marks,
+            error,
+        } = picture;
+        let scene = layout.scene;
+        let side = layout.side;
+        let clip = d.current_clip();
+        d.clip(Some(scene));
+        let point = |(x, y): (f32, f32)| (scene.x + scene.w * x, scene.y + scene.h * y);
+        for mark in marks {
+            let (x, y) = point(mark.eye);
+            if !scene.has(x, y) {
+                continue;
+            }
+            let size = t.size.rem(1.25);
+            let r = Rect {
+                x: x - size * 0.5,
+                y: y - size * 0.5,
+                w: size,
+                h: size,
+            };
+            let ink = if self.camera() == Some(&mark.id) || r.has(pointer.0, pointer.1) {
+                t.color.text
+            } else {
+                t.color.muted
+            };
+            if let Some((a, b)) = mark.sight {
+                d.segment(point(a), point(b), t.size.rem(0.08), ink);
+            }
+            d.disc(x, y, size * 0.65, t.color.panel());
+            d.icon(r.x, r.y, size, "camera", ink);
+            hits.push((r, StageAction::Camera(mark.id.clone())));
+        }
+        d.clip(clip);
+        d.outline(
+            side.x,
+            side.y,
+            side.w,
+            side.h,
+            (t.size.radius, t.size.rem(0.06)),
+            t.color.line,
+        );
+        let x = layout.camera.x;
+        let row = t.size.row;
+        d.sans(
+            x,
+            side.y + t.size.pad,
+            t.size.font,
+            "Through the camera",
+            t.color.text,
+        );
+        let camera = self.camera();
+        let label = camera.unwrap_or(if self.selected_shot().is_some() {
+            "Unassigned"
+        } else {
+            "Scene camera"
+        });
+        let can_step = !cameras.is_empty();
+        let y = layout.camera.y + layout.camera.h + t.size.pad;
+        let mut label_x = x;
+        if can_step {
+            for (text, action) in [("‹", StageAction::Previous), ("›", StageAction::Next)] {
+                let hit = controls::button(d, t, (label_x, y, row), text, "quiet", "rest");
+                label_x = hit.x + hit.w + t.size.pad;
+                hits.push((hit, action));
+            }
+        }
+        let label = controls::fit_sans(
+            d,
+            t.size.font,
+            label,
+            (side.x + side.w - label_x - t.size.pad).max(0.0),
+        );
+        d.sans(label_x, y + t.size.pad, t.size.font, &label, t.color.text);
+        let status = error
+            .or(self.binding.message.as_deref())
+            .or_else(|| {
+                camera
+                    .filter(|id| !cameras.iter().any(|c| c == id))
+                    .map(|_| "Camera shot is unavailable")
+            })
+            .or_else(|| {
+                self.selected_shot()
+                    .filter(|shot| shot.camera.is_none())
+                    .map(|_| "Choose a camera shot")
+            });
+        let action = if self.stale_chapter() {
+            Some(("Reload chapter", StageAction::Reload))
+        } else {
+            self.can_assign(cameras)
+                .then_some(("Assign camera shot", StageAction::Save))
+        };
+        if let Some((label, action)) = action {
+            let hit = controls::button(d, t, (x, y + row, row), label, "primary", "rest");
+            hits.push((hit, action));
+        }
+        if let Some(status) = status {
+            let status = controls::fit_sans(d, t.size.small, status, layout.camera.w);
+            d.sans(x, y + 2.0 * row, t.size.small, &status, t.color.muted);
+        }
+    }
+}

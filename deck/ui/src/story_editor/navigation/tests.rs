@@ -90,6 +90,8 @@ fn chapter_scene_shot_and_back_through_the_context_menu() {
     let shot = at(&controls.items, &Pick::Shot(shot_key()));
     choose_menu(&mut story, &mut controls, shot, false, "Go inside (Enter)");
     assert_eq!(story.level(), &Level::Slices(shot_key()));
+    assert_eq!(story.shot_key(), Some(&shot_key()));
+    assert_eq!(story.camera(), Some(SHOT));
     assert!(controls.items.is_empty()); // The vector's slice has no shot assignment.
 
     let blank = empty(&controls);
@@ -101,6 +103,7 @@ fn chapter_scene_shot_and_back_through_the_context_menu() {
     assert_eq!(story.level(), &Level::Scenes);
     assert_eq!(controls.items.len(), 2);
     assert_eq!(story.focused, Some(scene_pick()));
+    assert!(story.shot_key().is_none());
 }
 
 #[test]
@@ -124,6 +127,8 @@ fn chapter_scene_shot_and_back_with_enter_and_escape() {
 
     let shot = at(&controls.tree, &Pick::Shot(shot_key()));
     assert_eq!(controls.press(&mut story, shot, true), Some(None));
+    assert_eq!(story.shot_key(), Some(&shot_key()));
+    assert_eq!(story.camera(), Some(SHOT));
     assert_eq!(controls.key(&mut story, Key::Enter, false), Some(None));
     assert_eq!(story.level(), &Level::Slices(shot_key()));
     assert_eq!(story.selection().unwrap().1.id(), "scene-25");

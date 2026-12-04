@@ -1,4 +1,4 @@
-use super::{representation_style, scene_title, Controls, Key, Pick, Read, Story};
+use super::{representation_style, scene_title, Controls, Key, stage_hit, Pick, StageHits, StageLayout, StagePicture, StageRequest, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, fit_sans};
@@ -50,7 +50,7 @@ impl Story {
     }
 
     pub fn draw_stage(&self, d: &mut DrawList, t: &Tokens, area: Rect) {
-        let Some((scene, rep)) = self.selection() else { return };
+        let Some((scene, rep)) = self.stage_selection() else { return };
         let (kind, icon) = representation_style(rep);
         let icon_size = t.size.rem(2.5);
         let middle = area.x + area.w * 0.5;
@@ -64,6 +64,11 @@ impl Story {
             let text = fit_sans(d, t.size.font, &text, area.w - t.size.gap);
             let x = middle - d.sans_width(t.size.font, &text) * 0.5;
             d.sans(x, y + icon_size + (i as f32 + 0.4) * t.size.tree_row, t.size.font, &text, ink);
+        }
+        if self.selected_shot().is_some() && self.stage_scene().is_none() {
+            let text = "The canon has no scene camera";
+            let x = middle - d.sans_width(t.size.font, text) * 0.5;
+            d.sans(x, y + icon_size + 3.4 * t.size.tree_row, t.size.font, text, t.color.muted);
         }
     }
 }
@@ -91,21 +96,30 @@ fn description(rep: &Representation) -> String {
 pub struct BrowserView {
     panels: Floats,
     controls: Controls,
+    stage_hits: StageHits,
 }
 
 impl Default for BrowserView {
     fn default() -> Self {
-        Self { panels: Floats::new(&[TREE, INSPECTOR]), controls: Controls::default() }
+        Self { panels: Floats::new(&[TREE, INSPECTOR]), controls: Controls::default(), stage_hits: Vec::new() }
     }
 }
 
 impl BrowserView {
-    pub fn draw(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) {
+    pub fn layout(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) -> (Rect, Option<StageLayout>) {
+        self.stage_hits.clear();
         let metrics = Metrics::of(t, d);
         self.panels.measure_names(|name| d.sans_width(t.size.font, name));
         let stage = self.controls.draw_timeline(story, d, t, area, pointer);
         self.panels.layout(stage, &[], &story.panels(t), metrics);
-        story.draw_stage(d, t, stage);
+        (stage, story.stage_scene().and_then(|_| StageLayout::new(t, stage, &self.panels)))
+    }
+
+    pub fn draw_scene(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, layout: StageLayout, picture: StagePicture<'_>, pointer: (f32, f32)) {
+        story.draw_scene_stage(d, t, layout, picture, pointer, &mut self.stage_hits);
+    }
+
+    pub fn draw_panels(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) {
         for id in self.panels.paint_order() {
             let (Some(spec), Some(view)) = (self.panels.spec(id), self.panels.view(id)) else { continue };
             floats::begin(d, t, spec, &view, pointer);
@@ -123,15 +137,28 @@ impl BrowserView {
         self.controls.draw_menu(d, t, area, pointer);
     }
 
-    pub fn press(&mut self, story: &mut Story, (x, y): (f32, f32)) -> Option<Read> {
+    pub fn press(&mut self, story: &mut Story, (x, y): (f32, f32), cameras: &[String]) -> Option<StageRequest> {
         if let Some(request) = self.controls.menu_press(story, (x, y)) {
-            return request;
+            self.stage_hits.clear();
+            return request.map(StageRequest::Read);
         }
         if self.panels.press(x, y) {
             return None;
         }
         self.panels.raise_at(x, y);
-        self.controls.press(story, (x, y), self.panels.covers(x, y)).flatten()
+        let panel = self.panels.covers(x, y);
+        if let Some(request) = self.controls.press(story, (x, y), panel) {
+            self.stage_hits.clear();
+            return request.map(StageRequest::Read);
+        }
+        if panel {
+            return None;
+        }
+        story.stage_action(stage_hit(&self.stage_hits, x, y)?, cameras)
+    }
+
+    pub fn replay_hits(&self) -> (&Hits, &Hits, &StageHits, Option<(&'static str, Rect)>) {
+        (&self.controls.tree, self.controls.timeline_hits(), &self.stage_hits, self.controls.context_hit())
     }
 
     pub fn context(&mut self, story: &Story, x: f32, y: f32) -> bool {
@@ -139,7 +166,11 @@ impl BrowserView {
     }
 
     pub fn key(&mut self, story: &mut Story, key: Key, repeat: bool) -> bool {
-        self.controls.key(story, key, repeat).is_some()
+        let used = self.controls.key(story, key, repeat).is_some();
+        if used {
+            self.stage_hits.clear();
+        }
+        used
     }
 
     pub fn move_to(&mut self, x: f32, y: f32) {

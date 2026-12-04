@@ -1,0 +1,234 @@
+use super::{ChapterKey, Read, ShotKey, Story};
+use deck_story::story::{Representation, Shot, StoryScene};
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Default)]
+pub(super) struct Bindings {
+    pub(super) drafts: BTreeMap<ChapterKey, (Value, Option<u64>)>,
+    shot: Option<ShotKey>,
+    pub(super) fixture: Option<Value>,
+    fixture_saved: bool,
+    preview: Option<String>,
+    pending: Option<SaveCamera>,
+    stale: BTreeSet<ChapterKey>,
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SaveCamera {
+    pub chapter: ChapterKey,
+    pub base: u64,
+    pub content: Value,
+}
+
+pub const SAVE_CAMERA_MESSAGE: &str = "Assign story shot camera";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StageAction {
+    Camera(String),
+    Previous,
+    Next,
+    Save,
+    Reload,
+}
+
+pub enum StageRequest {
+    Read(Read),
+    Save(SaveCamera),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Through<'a> {
+    Scene,
+    Shot(&'a str),
+    Unassigned,
+}
+
+impl Story {
+    pub(super) fn show_shot(&mut self, key: &ShotKey) {
+        if !self.scene_by_id(&key.scene).is_some_and(|scene| scene.shots.iter().any(|shot| shot.id == key.shot)) {
+            return;
+        }
+        self.binding.shot = Some(key.clone());
+        self.binding.preview = None;
+    }
+
+    pub fn shot_key(&self) -> Option<&ShotKey> {
+        self.binding.shot.as_ref()
+    }
+
+    pub fn selected_shot(&self) -> Option<&Shot> {
+        let key = self.shot_key()?;
+        self.scene_by_id(&key.scene)?.shots.iter().find(|shot| shot.id == key.shot)
+    }
+
+    pub fn stage_selection(&self) -> Option<(&StoryScene, &Representation)> {
+        let Some(key) = self.shot_key() else { return self.selection() };
+        let scene = self.scene_by_id(&key.scene)?;
+        let canon = scene.representations.iter().find(|rep| rep.id() == scene.canon)?;
+        Some((scene, canon))
+    }
+
+    pub fn stage_scene(&self) -> Option<&str> {
+        match self.stage_selection()?.1 {
+            Representation::Scene { reference, .. } => Some(reference),
+            _ => None,
+        }
+    }
+
+    pub fn camera(&self) -> Option<&str> {
+        self.binding
+            .preview
+            .as_deref()
+            .or_else(|| self.selected_shot()?.camera.as_deref())
+    }
+
+    pub fn through(&self) -> Through<'_> {
+        match self.camera() {
+            Some(id) => Through::Shot(id),
+            None if self.selected_shot().is_some() => Through::Unassigned,
+            None => Through::Scene,
+        }
+    }
+
+    pub(super) fn clear_stage_pick(&mut self) {
+        self.binding.shot = None;
+        self.binding.preview = None;
+    }
+
+    pub fn stage_action(
+        &mut self,
+        action: StageAction,
+        cameras: &[String],
+    ) -> Option<StageRequest> {
+        match action {
+            StageAction::Camera(id) if cameras.contains(&id) && self.stage_scene().is_some() => {
+                self.binding.preview = Some(id);
+            }
+            StageAction::Previous | StageAction::Next if !cameras.is_empty() => {
+                let i = self
+                    .camera()
+                    .and_then(|id| cameras.iter().position(|camera| camera == id));
+                let n = cameras.len();
+                let index = match action {
+                    StageAction::Previous => i.map_or(n - 1, |i| (i + n - 1) % n),
+                    _ => i.map_or(0, |i| (i + 1) % n),
+                };
+                self.binding.preview = Some(cameras[index].clone());
+            }
+            StageAction::Save => {
+                let save = self.camera_save(cameras)?;
+                self.binding.pending = Some(save.clone());
+                self.binding.message = Some("Saving camera shot…".into());
+                return Some(StageRequest::Save(save));
+            }
+            StageAction::Reload => {
+                let key = self.chapter.as_ref()?.clone();
+                if self.binding.stale.contains(&key) {
+                    return Some(StageRequest::Read(Read::Chapter(key)));
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+
+    pub fn finish_camera_save(&mut self, result: Result<u64, (String, bool)>) {
+        let Some(save) = self.binding.pending.take() else {
+            return;
+        };
+        self.binding.message = match result {
+            Ok(version) => self
+                .receive_versioned(&Read::Chapter(save.chapter), save.content, Some(version))
+                .err()
+                .or_else(|| Some("Camera shot saved".into())),
+            Err((why, conflict)) => {
+                if conflict {
+                    self.binding.stale.insert(save.chapter);
+                }
+                Some(why)
+            }
+        };
+    }
+
+    pub fn finish_fixture_save(&mut self) {
+        let Some(save) = self.binding.pending.as_ref() else { return };
+        let Some(fixture) = self.binding.fixture.as_mut() else { return };
+        fixture["chapters"][save.chapter.address()] = save.content.clone();
+        let version = save.base + 1;
+        self.finish_camera_save(Ok(version));
+        self.binding.fixture_saved = true;
+        self.binding.message = Some("Camera shot saved in fixture session".into());
+    }
+
+    pub fn saved_fixture(&self) -> Option<String> {
+        if !self.binding.fixture_saved {
+            return None;
+        }
+        Some(self.binding.fixture.as_ref()?.to_string())
+    }
+
+    pub(super) fn received_chapter(&mut self, key: &ChapterKey, data: Value, version: Option<u64>) {
+        self.binding.drafts.insert(key.clone(), (data, version));
+        if self.binding.stale.remove(key) && self.chapter.as_ref() == Some(key) {
+            self.binding.preview = None;
+            self.binding.message = None;
+        }
+    }
+
+    pub(super) fn stale_chapter(&self) -> bool {
+        self.chapter
+            .as_ref()
+            .is_some_and(|key| self.binding.stale.contains(key))
+    }
+
+    pub(super) fn can_assign(&self, cameras: &[String]) -> bool {
+        self.assignment(cameras).is_some()
+    }
+
+    fn assignment(
+        &self,
+        cameras: &[String],
+    ) -> Option<(&ChapterKey, &StoryScene, &Shot, &str, &Value, u64)> {
+        let key = self.chapter.as_ref()?;
+        if self.binding.pending.is_some() || self.stale_chapter() {
+            return None;
+        }
+        let (scene, rep) = self.stage_selection()?;
+        if scene.canon != rep.id() || self.stage_scene().is_none() {
+            return None;
+        }
+        let shot = self.selected_shot()?;
+        let camera = self.camera()?;
+        if shot.camera.as_deref() == Some(camera) || !cameras.iter().any(|id| id == camera) {
+            return None;
+        }
+        let (draft, base) = self.binding.drafts.get(key)?;
+        let base = (*base)?;
+        Some((key, scene, shot, camera, draft, base))
+    }
+
+    fn camera_save(&self, cameras: &[String]) -> Option<SaveCamera> {
+        let (key, scene, shot, camera, draft, base) = self.assignment(cameras)?;
+        let mut content = draft.clone();
+        let entry = shot_entry(&mut content, scene, shot)?;
+        entry["camera"] = camera.into();
+        Some(SaveCamera {
+            chapter: key.clone(),
+            base,
+            content,
+        })
+    }
+}
+
+fn shot_entry<'a>(draft: &'a mut Value, scene: &StoryScene, shot: &Shot) -> Option<&'a mut Value> {
+    let scene = draft["scenes"]
+        .as_array_mut()?
+        .iter_mut()
+        .find(|s| s["id"] == scene.id)?;
+    scene["shots"]
+        .as_array_mut()?
+        .iter_mut()
+        .find(|s| s["id"] == shot.id)
+}

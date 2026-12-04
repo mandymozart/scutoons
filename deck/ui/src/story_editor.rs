@@ -4,13 +4,19 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+mod binding;
+#[cfg(test)]
+mod binding_tests;
 mod draw;
+mod stage;
 mod navigation;
 #[cfg(test)]
 mod tests;
 
 pub use draw::{hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
 pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
+pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
+pub use stage::{stage_hit, CameraMark, StageHits, StageLayout, StagePicture};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub struct ChapterKey {
@@ -95,6 +101,7 @@ pub struct Story {
     shots: bool,
     level: Level,
     focused: Option<Pick>,
+    binding: binding::Bindings,
     pub status: Option<String>,
 }
 
@@ -108,6 +115,10 @@ impl Story {
     }
 
     pub fn receive(&mut self, read: &Read, data: Value) -> Result<(), String> {
+        self.receive_versioned(read, data, None)
+    }
+
+    pub fn receive_versioned(&mut self, read: &Read, data: Value, version: Option<u64>) -> Result<(), String> {
         match read {
             Read::Toons => self.toons = Some(serde_json::from_value(data).map_err(|why| why.to_string())?),
             Read::Toon(toon) => {
@@ -120,13 +131,15 @@ impl Story {
                     return Err(format!("{} returned a different chapter", key.address()));
                 }
                 self.chapters.insert(key.clone(), story);
+                self.received_chapter(key, data, version);
             }
         }
         Ok(())
     }
 
     pub fn load_fixture(&mut self, text: &str) -> Result<(), String> {
-        let Fixture { toons, details, chapters } = serde_json::from_str(text).map_err(|why| why.to_string())?;
+        let document: Value = serde_json::from_str(text).map_err(|why| why.to_string())?;
+        let Fixture { toons, details, chapters } = serde_json::from_value(document.clone()).map_err(|why| why.to_string())?;
         let mut fixture = Self::default();
         fixture.receive(&Read::Toons, toons)?;
         for (toon, data) in details {
@@ -134,8 +147,9 @@ impl Story {
         }
         for (key, data) in chapters {
             let key = ChapterKey::parse(&key).ok_or_else(|| format!("{key}: invalid chapter address"))?;
-            fixture.receive(&Read::Chapter(key), data)?;
+            fixture.receive_versioned(&Read::Chapter(key), data, Some(0))?;
         }
+        fixture.binding.fixture = Some(document);
         *self = fixture;
         Ok(())
     }
@@ -169,6 +183,7 @@ impl Story {
     }
 
     fn select_scene(&mut self, scene: Option<String>) {
+        self.clear_stage_pick();
         self.scene = scene;
         self.representation = None;
         self.shots = false;
@@ -196,9 +211,13 @@ impl Story {
                 return Some(Read::Chapter(key));
             }
             Pick::Scene(scene) => self.select_scene((self.scene.as_ref() != Some(&scene)).then_some(scene)),
-            Pick::Representation(rep) => self.representation = Some(rep),
+            Pick::Representation(rep) => {
+                self.clear_stage_pick();
+                self.representation = Some(rep);
+            }
             Pick::Shots => self.shots = !self.shots,
-            Pick::Shot(_) | Pick::Slice(_) => {}
+            Pick::Shot(key) => self.show_shot(&key),
+            Pick::Slice(key) => self.show_shot(&key.shot),
         }
         None
     }
@@ -248,7 +267,7 @@ impl Story {
                             if self.shots {
                                 for shot in &scene.shots {
                                     let key = ShotKey { scene: scene.id.clone(), shot: shot.id.clone() };
-                                    let inside = matches!(&self.level, Level::Slices(active) if active == &key);
+                                    let inside = self.shot_key() == Some(&key) || matches!(&self.level, Level::Slices(active) if active == &key);
                                     let pick = Pick::Shot(key);
                                     row(5, shot.id.clone(), "camera", None, inside || self.focused.as_ref() == Some(&pick), String::new(), Some(pick));
                                 }

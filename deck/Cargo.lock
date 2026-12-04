@@ -5314,6 +5314,7 @@ dependencies = [
  "deck-core",
  "deck-kit",
  "deck-media",
+ "deck-space",
  "deck-spores",
  "deck-ui",
  "egui-wgpu",

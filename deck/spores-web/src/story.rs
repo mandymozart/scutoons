@@ -1,12 +1,15 @@
 use crate::surface::{err, CanvasSurface};
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
-use deck_ui::story_editor::{BrowserView, Key, Story};
+use deck_space::story_stage::{Stage, Target};
+use deck_ui::story_editor::{BrowserView, Key, StagePicture, StageRequest, Story};
+use std::path::Path;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 pub struct StoryWorkspace {
     surface: CanvasSurface,
     story: Story,
+    stage: Stage,
     view: BrowserView,
     tokens: Tokens,
     pointer: (f32, f32),
@@ -18,6 +21,7 @@ impl StoryWorkspace {
         Ok(Self {
             surface: CanvasSurface::create(canvas, &prefer).await?,
             story: Story::default(),
+            stage: Stage::default(),
             view: BrowserView::default(),
             tokens: Tokens::new(Theme::Night, BASE),
             pointer: (-1.0, -1.0),
@@ -25,10 +29,42 @@ impl StoryWorkspace {
     }
 
     pub fn load_fixture(&mut self, text: &str) -> Result<(), JsValue> {
-        self.story.load_fixture(text).map_err(err)?;
+        let mut story = Story::default();
+        let mut stage = Stage::default();
+        story.load_fixture(text).map_err(err)?;
+        stage.load_fixture(text).map_err(err)?;
+        self.story = story;
+        self.stage = stage;
         self.view = BrowserView::default();
         self.surface.repaint();
         Ok(())
+    }
+
+    pub fn saved_fixture(&self) -> Option<String> {
+        self.story.saved_fixture()
+    }
+
+    pub fn fixture_probe(&self) -> String {
+        use deck_kit::base::draw::Rect;
+        use serde_json::json;
+        let point = |r: Rect| [r.x + r.w * 0.5, r.y + r.h * 0.5];
+        let (tree, timeline, stage, menu) = self.view.replay_hits();
+        let picks = |hits: &deck_ui::story_editor::Hits| {
+            hits.iter().map(|(r, pick)| (format!("{pick:?}"), point(*r))).collect::<std::collections::BTreeMap<_, _>>()
+        };
+        json!({
+            "tree": picks(tree),
+            "timeline": picks(timeline),
+            "stage": stage.iter().map(|(r, action)| (format!("{action:?}"), point(*r))).collect::<std::collections::BTreeMap<_, _>>(),
+            "menu": menu.map(|(label, r)| (label, point(r))),
+            "scene": self.story.stage_scene(),
+            "shot": self.story.shot_key().map(|key| [&key.scene, &key.shot]),
+            "stored": self.story.selected_shot().and_then(|shot| shot.camera.as_deref()),
+            "rendered": self.stage.rendered_shot(),
+            "cameras": self.stage.cameras(),
+            "status": self.stage.status(),
+            "level": format!("{:?}", self.story.level()),
+        }).to_string()
     }
 
     pub fn set_theme(&mut self, day: bool) {
@@ -41,7 +77,9 @@ impl StoryWorkspace {
     }
 
     pub fn pointer_down(&mut self, x: f32, y: f32) {
-        self.view.press(&mut self.story, (x, y));
+        if matches!(self.view.press(&mut self.story, (x, y), self.stage.cameras()), Some(StageRequest::Save(_))) {
+            self.story.finish_fixture_save();
+        }
         self.pointer_move(x, y);
     }
 
@@ -87,8 +125,37 @@ impl StoryWorkspace {
     }
 
     pub fn frame(&mut self) -> Result<bool, JsValue> {
+        self.stage.prepare(self.story.stage_scene());
         let mut d = self.surface.draw_list();
-        self.view.draw(&self.story, &mut d, &self.tokens, self.surface.area(), self.pointer);
-        self.surface.paint(d, self.tokens.color.stage)
+        let area = self.surface.area();
+        let mut images = Vec::new();
+        let (stage_area, layout) = self.view.layout(&self.story, &mut d, &self.tokens, area, self.pointer);
+        if let Some(layout) = layout {
+            let status = self.stage.status().map(str::to_string);
+            let cameras = self.stage.cameras().to_vec();
+            let mut marks = Vec::new();
+            if let Some(frame) = self.stage.frame() {
+                let (device, queue, scale) = self.surface.graphics();
+                let mut encoder = device.create_command_encoder(&Default::default());
+                let [r, g, b, _] = self.tokens.color.stage;
+                let mut target = Target { device, queue, encoder: &mut encoder, scale, ground: [r, g, b], sets: Path::new("") };
+                let picture = frame.draw(&mut target, layout, self.story.through(), || {
+                    use deck_space::space::{figure::Figures, portrait::Portraits};
+                    (Portraits::manual(), Figures::manual())
+                });
+                queue.submit([encoder.finish()]);
+                images.push((layout.scene, picture.overview.0, picture.overview.1));
+                if let Some((view, fresh)) = picture.camera {
+                    images.push((layout.camera, view, fresh));
+                }
+                marks = picture.marks;
+            }
+            let picture = StagePicture { cameras: &cameras, marks: &marks, error: status.as_deref() };
+            self.view.draw_scene(&self.story, &mut d, &self.tokens, layout, picture, self.pointer);
+        } else {
+            self.story.draw_stage(&mut d, &self.tokens, stage_area);
+        }
+        self.view.draw_panels(&self.story, &mut d, &self.tokens, area, self.pointer);
+        self.surface.paint_with(d, self.tokens.color.stage, &images)
     }
 }

@@ -2,18 +2,19 @@ use crate::{panels, show, App};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_ui::story_editor::{self as view, ChapterKey, Controls, Key, Pick, Read, Story};
-use serde_json::Value;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod replay;
+mod stage;
+pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
 const PANELS: [deck_kit::editor::floats::Spec; 4] = [
     view::STORY_PANEL, view::INSPECTOR_PANEL, panels::HOME[0], panels::HOME[1],
 ];
 
-type Reading = (Read, Receiver<Result<Value, String>>);
+type Reading = (Read, Receiver<Result<show::api::Draft, String>>);
 
 pub struct Native {
     story: Story,
@@ -21,21 +22,31 @@ pub struct Native {
     controls: Controls,
     reads: Vec<Reading>,
     fixture: bool,
+    stage: stage::NativeStage,
 }
 
 impl Native {
     pub fn new(fixture: Option<&Path>) -> Self {
         let mut story = Story::default();
+        let mut stage = stage::NativeStage::default();
         if let Some(file) = fixture {
-            if let Err(why) = std::fs::read_to_string(file).map_err(|why| why.to_string()).and_then(|text| story.load_fixture(&text)) {
+            if let Err(why) = std::fs::read_to_string(file).map_err(|why| why.to_string()).and_then(|text| {
+                stage.scene.load_fixture(&text)?;
+                story.load_fixture(&text)
+            }) {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), fixture: fixture.is_some() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), fixture: fixture.is_some(), stage }
     }
 
     fn read(&mut self, what: Read, api: &show::api::Api) {
-        if self.story.has(&what) || self.reads.iter().any(|(pending, _)| pending == &what) || self.fixture {
+        if self.story.has(&what) { return; }
+        self.request(what, api);
+    }
+
+    fn request(&mut self, what: Read, api: &show::api::Api) {
+        if self.reads.iter().any(|(pending, _)| pending == &what) || self.fixture {
             return;
         }
         let api = api.clone();
@@ -55,18 +66,19 @@ impl Native {
                 Err(TryRecvError::Empty) => return true,
                 Err(TryRecvError::Disconnected) => Err("Story read was interrupted".into()),
             };
-            self.story.status = reply.and_then(|data| self.story.receive(read, data)).err();
+            self.story.status = reply.and_then(|draft| self.story.receive_versioned(read, draft.content, draft.version)).err();
             false
         });
     }
 
-    pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, (w, h): (f32, f32), top: f32, pointer: (f32, f32)) {
+    pub fn draw(&mut self, d: &mut crate::ui::Ui, t: &Tokens, (w, h): (f32, f32), top: f32, paint: Paint<'_>) {
         self.poll();
+        let pointer = paint.pointer;
         let area = story_area(t, (w, h), top);
         let stage = self.controls.draw_timeline(&self.story, d, t, area, pointer);
         let shown = self.story.panels(t).map(|p| (p.id, p.content.0, Some(p.content.1)));
         self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
-        self.story.draw_stage(d, t, stage);
+        self.stage.draw(&mut self.story, d, t, stage, &self.panels.floats, paint);
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
             if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {
@@ -113,8 +125,10 @@ impl App {
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
         if self.panels().floats.covered(view::STORY_PANEL.id, x, y) { return false; }
         let story = &mut self.story_editor;
-        let request = story.controls.press(&mut story.story, (x, y), story.panels.floats.covers(x, y));
-        self.story_request(request)
+        let panel = story.panels.floats.covers(x, y);
+        let request = story.controls.press(&mut story.story, (x, y), panel);
+        if self.story_request(request) { return true; }
+        !panel && self.story_stage_press(x, y)
     }
 
     pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {
@@ -148,6 +162,7 @@ impl App {
 
     fn story_request(&mut self, request: Option<Option<Read>>) -> bool {
         let Some(request) = request else { return false };
+        self.story_editor.stage.hits.clear();
         if let Some(request) = request {
             let api = show::api::Api::new(self.args.api.clone());
             self.story_editor.read(request.clone(), &api);
@@ -164,10 +179,11 @@ impl App {
         if !self.story_editor.fixture || from != "story" { return false; }
         let representation = representation.clone();
         if self.exit == 0 {
-            let result = if representation == "navigation" {
-                self.replay_story_navigation(frames)
-            } else {
-                self.replay_story_gesture(frames, &representation)
+            let result = match representation.as_str() {
+                "navigation" => self.replay_story_navigation(frames),
+                "cameras" => self.replay_story_cameras(frames, false),
+                "cameras-reopen" => self.replay_story_cameras(frames, true),
+                _ => self.replay_story_gesture(frames, &representation),
             };
             if let Err(why) = result {
                 eprintln!("Story fixture failed on frame {}. {why}", self.frames);

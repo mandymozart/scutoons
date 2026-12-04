@@ -21,6 +21,7 @@ deck-kit = { path = "../kit" }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 deck-spores = { path = "../spores" }
+deck-space = { path = "../space", default-features = false, features = ["story-stage"] }
 deck-core = { path = "../core", default-features = false }
 deck-kit = { path = "../kit", features = ["editor", "icons"] }
 deck-ui = { path = "../ui", features = ["editor"] }

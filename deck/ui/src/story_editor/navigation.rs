@@ -17,7 +17,7 @@ pub struct ShotKey {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SliceKey {
-    shot: ShotKey,
+    pub(super) shot: ShotKey,
     representation: String,
     index: usize,
 }
@@ -77,6 +77,11 @@ impl Action {
             Self::Outside => {
                 if let Some((parent, pick)) = story.level.parent() {
                     story.level = parent;
+                    match &pick {
+                        Pick::Shot(key) => story.show_shot(key),
+                        Pick::Slice(key) => story.show_shot(&key.shot),
+                        _ => story.clear_stage_pick(),
+                    }
                     story.focused = Some(pick);
                 }
                 None
@@ -138,14 +143,19 @@ impl Story {
             }
             Pick::Scene(scene) => {
                 self.reveal_scene(&scene);
+                self.clear_stage_pick();
                 self.level = Level::Shots(scene);
             }
             Pick::Shot(key) => {
                 self.reveal_scene(&key.scene);
+                self.show_shot(&key);
                 self.shots = true;
                 self.level = Level::Slices(key);
             }
-            Pick::Slice(key) => self.level = Level::Keys(key),
+            Pick::Slice(key) => {
+                self.show_shot(&key.shot);
+                self.level = Level::Keys(key);
+            }
             _ => {}
         }
         None
@@ -339,7 +349,13 @@ impl Controls {
             return Some(story.pick(pick));
         }
         if !panel && self.timeline.is_some_and(|r| r.has(x, y)) {
-            story.focused = hit(&self.items, x, y);
+            let pick = hit(&self.items, x, y);
+            match &pick {
+                Some(Pick::Shot(key)) => story.show_shot(key),
+                Some(Pick::Slice(key)) => story.show_shot(&key.shot),
+                _ => {}
+            }
+            story.focused = pick;
             return Some(None);
         }
         None

@@ -1,0 +1,214 @@
+//! Story's drafted scene and its camera preview, shared by both editor hosts.
+use crate::published::{self, SceneRef};
+use crate::push::Content;
+use crate::rig::content::SceneRigs;
+use crate::scene_document::SceneDocument;
+use crate::{scene_based, scene_resolve};
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+mod render;
+#[cfg(test)]
+mod tests;
+pub use render::{Frame, Picture, Target};
+
+#[derive(Default)]
+pub struct Stage {
+    replies: BTreeMap<String, Result<Value, String>>,
+    asked: BTreeSet<String>,
+    fixture: Option<Fixture>,
+    selected: Option<String>,
+    frame: Option<Result<Frame, String>>,
+}
+
+#[derive(Deserialize)]
+struct Fixture {
+    #[serde(default)]
+    scenes: BTreeMap<String, Value>,
+    #[serde(default, rename = "sceneContent")]
+    content: BTreeMap<String, Value>,
+}
+
+impl Stage {
+    pub fn is_selected(&self, reference: Option<&str>) -> bool {
+        self.selected.as_deref() == reference
+    }
+
+    pub fn load_fixture(&mut self, text: &str) -> Result<(), String> {
+        let fixture = serde_json::from_str(text).map_err(|why| why.to_string())?;
+        *self = Self {
+            fixture: Some(fixture),
+            ..Self::default()
+        };
+        Ok(())
+    }
+
+    pub fn answer(&mut self, path: String, result: Result<Value, String>) {
+        self.asked.remove(&path);
+        self.replies.insert(path, result);
+    }
+
+    pub fn prepare(&mut self, reference: Option<&str>) -> Option<String> {
+        if !self.is_selected(reference) {
+            self.selected = reference.map(str::to_string);
+            self.frame = None;
+        }
+        let reference = reference?;
+        if self.frame.is_some() {
+            return None;
+        }
+        match self.prepare_scene(reference) {
+            Ok(frame) => self.frame = Some(Ok(frame)),
+            Err(Waiting::Error(why)) => self.frame = Some(Err(why)),
+            Err(Waiting::Read(path)) if self.asked.insert(path.clone()) => return Some(path),
+            Err(Waiting::Read(_)) => {}
+        }
+        None
+    }
+
+    pub fn frame(&mut self) -> Option<&mut Frame> {
+        self.frame.as_mut()?.as_mut().ok()
+    }
+
+    pub fn rendered_shot(&self) -> Option<&str> {
+        self.frame.as_ref()?.as_ref().ok()?.rendered_shot.as_deref()
+    }
+
+    pub fn cameras(&self) -> &[String] {
+        self.frame
+            .as_ref()
+            .and_then(|frame| frame.as_ref().ok())
+            .map_or(&[], Frame::cameras)
+    }
+
+    pub fn status(&self) -> Option<&str> {
+        self.selected.as_ref()?;
+        match &self.frame {
+            Some(Ok(_)) => None,
+            Some(Err(why)) => Some(why),
+            None => Some("Loading scene…"),
+        }
+    }
+
+    fn prepare_scene(&self, reference: &str) -> Result<Frame, Waiting> {
+        let root = scene_ref(reference)?;
+        let mut rows = HashMap::new();
+        let mut next = vec![root.clone()];
+        while let Some(r) = next.pop() {
+            if rows.contains_key(&r) {
+                continue;
+            }
+            let doc = match self.document(&r) {
+                Ok(doc) => doc,
+                // Some scenes refer to a base version that the API no longer serves.
+                Err(Waiting::Error(_)) if r.version.is_some() && r != root => {
+                    rows.insert(r, None);
+                    continue;
+                }
+                Err(waiting) => return Err(waiting),
+            };
+            if let Some(based) = &doc.based {
+                let base = scene_ref(&format!("scene:{}", based.on))?;
+                if let Some(version) = based.seen {
+                    next.push(SceneRef {
+                        version: Some(version),
+                        ..base.clone()
+                    });
+                }
+                next.push(base);
+            }
+            rows.insert(r, Some(doc));
+        }
+        let get = |id: &str, version| {
+            rows.get(&SceneRef {
+                id: id.into(),
+                version,
+            })
+            .and_then(Clone::clone)
+        };
+        let doc = get(&root.id, root.version)
+            .ok_or_else(|| Waiting::Error(format!("{reference}: scene not found")))?;
+        let doc = scene_based::resolve_with(&doc, &|id| get(id, None), &|id, version| {
+            get(id, Some(version))
+        })
+        .map_err(|why| Waiting::Error(why.join("\n")))?
+        .doc;
+        let fillers = BTreeMap::new();
+        let first = scene_resolve::resolve(
+            &doc,
+            &fillers,
+            true,
+            &scene_resolve::no_rigs,
+            &scene_resolve::no_sets,
+        )
+        .map_err(|why| Waiting::Error(why.join("\n")))?;
+        let Some(path) = published::content_path(&doc, &first) else {
+            return Frame::new(root.id, first.scene, Content::default()).map_err(Waiting::Error);
+        };
+        let scene_content = if let Some(fixture) = &self.fixture {
+            fixture.content.get(&path).cloned().unwrap_or_default()
+        } else {
+            match self.reply(&path) {
+                Ok(content) => content.clone(),
+                Err(Waiting::Error(_)) => Value::Null,
+                Err(need) => return Err(need),
+            }
+        };
+        let rigs: SceneRigs = serde_json::from_value(scene_content.clone()).unwrap_or_default();
+        let content: Content = serde_json::from_value(scene_content).unwrap_or_default();
+        let resolved = scene_resolve::resolve(
+            &doc,
+            &fillers,
+            true,
+            &|id, version| rigs.played(id, version),
+            &|id| content.set_of(id),
+        )
+        .map_err(|why| Waiting::Error(why.join("\n")))?;
+        Frame::new(root.id, resolved.scene, content).map_err(Waiting::Error)
+    }
+
+    fn document(&self, r: &SceneRef) -> Result<SceneDocument, Waiting> {
+        let value = if let Some(fixture) = &self.fixture {
+            let value = fixture
+                .scenes
+                .get(&r.to_string())
+                .ok_or_else(|| Waiting::Error(format!("{r}: scene is absent from the fixture")))?;
+            value
+        } else if r.version.is_some() {
+            &self.reply(&r.path())?["scene"]
+        } else {
+            &self.reply(&r.draft_path())?["content"]
+        };
+        let doc = SceneDocument::from_value(value.clone())
+            .map_err(|why| Waiting::Error(format!("{r}: {why:#}")))?;
+        if doc.id != r.id
+            || r.version
+                .is_some_and(|version| doc.version != Some(version))
+        {
+            return Err(Waiting::Error(format!(
+                "{r}: the scene response has a different identity"
+            )));
+        }
+        Ok(doc)
+    }
+
+    fn reply(&self, path: &str) -> Result<&Value, Waiting> {
+        self.replies
+            .get(path)
+            .ok_or_else(|| Waiting::Read(path.into()))?
+            .as_ref()
+            .map_err(|why| Waiting::Error(why.clone()))
+    }
+}
+
+enum Waiting {
+    Read(String),
+    Error(String),
+}
+
+fn scene_ref(reference: &str) -> Result<SceneRef, Waiting> {
+    SceneRef::parse(reference)
+        .unwrap_or_else(|| Err(format!("{reference}: expected a scene address")))
+        .map_err(Waiting::Error)
+}

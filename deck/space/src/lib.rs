@@ -53,6 +53,8 @@ pub mod scene_play;
 pub mod scene_resolve;
 pub mod snap;
 pub use deck_story::story;
+#[cfg(feature = "story-stage")]
+pub mod story_stage;
 #[cfg(test)]
 mod story_rows;
 pub mod tempo;
