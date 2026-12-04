@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { initSync, core_rig, rig_spores, rig_spores_edit } from '../wasm/space_web.js';
+import { initSync, core_rig, rig_spores, rig_spores_edit, rig_spores_wire_options } from '../wasm/space_web.js';
 
 initSync({ module: readFileSync(new URL('../wasm/space_web_bg.wasm', import.meta.url)) });
 
@@ -32,6 +32,26 @@ function replace(source, change) {
 const original = project(bundle);
 const from = { spore: 'fifth', port: 'out' };
 const to = { spore: 'mix', port: 'in1' };
+const options = (query) => JSON.parse(rig_spores_wire_options(source, context, JSON.stringify(query), 'en'));
+const wrong = { spore: 'mix', port: 'gain1' };
+assert.deepEqual(options({ kind: 'preview', from, targets: [to, wrong] }), [
+    null, 'This outlet carries audio. The inlet takes control.',
+]);
+assert.deepEqual(options({ kind: 'preview', from: { spore: 'mix', port: 'out' }, targets: [to] }), [
+    'This wire would close a loop on this canvas.',
+]);
+const mixer = options({ kind: 'candidates' }).find((candidate) => candidate.id === 'mixer');
+assert.ok(mixer.items.some((item) => item.id === 'in1' && item.dir === 'in' && item.signal === 'audio'));
+const insertion = { kind: 'add_spore', spore_kind: 'mixer', wire: { from, inlet: 'in1' } };
+const inserted = project(replace(bundle, edit(bundle, insertion)));
+const newSpore = inserted.spores.find((spore) => !original.spores.some((before) => before.id === spore.id));
+assert.ok(newSpore && inserted.threads.some((wire) => wire.from.spore === 'fifth' && wire.to.spore === newSpore.id && wire.to.port === 'in1'));
+assert.throws(() => edit(bundle, { ...insertion, wire: { from, inlet: 'gain1' } }), /takes control/);
+const plain = project(replace(bundle, edit(bundle, { kind: 'add_spore', spore_kind: 'mixer' })));
+assert.equal(plain.spores.length, original.spores.length + 1);
+assert.deepEqual(plain.threads, original.threads);
+console.log('WASM rig Spores previews, registered choices and atomic insertions passed.');
+
 const connected = replace(bundle, edit(bundle, { kind: 'weave', from, to }));
 const added = project(connected).threads.filter((thread) => thread.to.spore === 'mix' && thread.to.port === 'in1');
 assert.equal(added.length, 2);

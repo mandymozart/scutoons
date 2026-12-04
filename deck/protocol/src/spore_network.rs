@@ -262,12 +262,41 @@ impl InterfaceAccepts {
 	}
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CarriedKind {
+	#[serde(rename = "video")]
+	Video,
+	#[serde(rename = "still")]
+	Still,
+	#[serde(rename = "scene")]
+	Scene,
+	#[serde(rename = "text")]
+	Text,
+	#[serde(rename = "reference")]
+	Reference,
+}
+
+impl CarriedKind {
+	pub const fn as_str(self) -> &'static str {
+		match self {
+			CarriedKind::Video => "video",
+			CarriedKind::Still => "still",
+			CarriedKind::Scene => "scene",
+			CarriedKind::Text => "text",
+			CarriedKind::Reference => "reference",
+		}
+	}
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InterfaceItem {
 	pub id: String,
 	pub label: String,
 	pub signal: Signal,
 	pub dir: Direction,
+	/// Concrete kinds carried by this item. An outlet declares one kind. An inlet may list alternatives. Omit for a signal without a more specific kind.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub kinds: Option<Vec<CarriedKind>>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub min: Option<f64>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]

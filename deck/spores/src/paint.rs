@@ -288,6 +288,13 @@ pub fn wire(d: &mut DrawList, t: &Tokens, (l, w): (&Link, &Wire), (cam, activity
     }
 }
 
+pub(crate) fn broken_wire(d: &mut DrawList, t: &Tokens, cam: &Cam, link: &Link, wire: &Wire) {
+    let thick = 1.4 * cam.z() * link.signal.weight();
+    for pair in wire.points().windows(2).step_by(2) {
+        d.segment(pair[0], pair[1], thick, t.color.warn);
+    }
+}
+
 /// note lines: `text` broken into lines of at most `per` characters, at spaces where it can
 fn wrap(text: &str, per: usize) -> Vec<String> {
     let per = per.max(4);

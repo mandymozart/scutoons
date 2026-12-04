@@ -41,11 +41,15 @@ export interface Port {
 
 export type InterfaceAccepts = 'one' | 'many';
 
+export type CarriedKind = 'video' | 'still' | 'scene' | 'text' | 'reference';
+
 export interface InterfaceItem {
 	id: string;
 	label: string;
 	signal: Signal;
 	dir: Direction;
+	/** Concrete kinds carried by this item. An outlet declares one kind. An inlet may list alternatives. Omit for a signal without a more specific kind. */
+	kinds?: CarriedKind[];
 	min?: number;
 	max?: number;
 	default?: number;

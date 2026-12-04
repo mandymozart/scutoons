@@ -8,6 +8,8 @@ use crate::problem::Problems;
 use crate::rig::address::{node_port, Address, Leaf};
 use crate::scene::{LinkDef, Scene};
 use anyhow::{bail, Result};
+use protocol::spore_checks::{check_pair, Socket};
+use protocol::spore_network::{CarriedKind, Direction, InterfaceAccepts, Signal};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +19,36 @@ pub enum PortType {
     Control,
     /// #430: a cable the engine's event host joins – many to many, one block late between modules, so it orders nothing
     Event,
+}
+
+impl PortType {
+    pub(crate) fn from_wiring_name(name: &str) -> Option<Self> {
+        [Self::Video, Self::Audio, Self::Control, Self::Event].into_iter()
+            .find(|ty| ty.wiring_name() == name)
+    }
+
+    pub(crate) fn wiring_name(self) -> &'static str {
+        match self {
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::Control => "control",
+            Self::Event => "event",
+        }
+    }
+
+    pub(crate) fn socket(self, direction: Direction) -> Socket<'static> {
+        let (signal, kinds): (_, &[_]) = match self {
+            Self::Video => (Signal::Picture, &[CarriedKind::Video]),
+            Self::Audio => (Signal::Audio, &[]),
+            Self::Control => (Signal::Control, &[]),
+            Self::Event => (Signal::Event, &[]),
+        };
+        let accepts = match self {
+            Self::Audio | Self::Event => InterfaceAccepts::Many,
+            Self::Video | Self::Control => InterfaceAccepts::One,
+        };
+        Socket { direction, signal, kinds, accepts }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -340,7 +372,7 @@ pub const MAX_CHANNELS: usize = 32;
 
 /// Audio and event inlets accept multiple cables; other inlets accept one.
 pub fn accepts_multiple(ty: PortType) -> bool {
-    matches!(ty, PortType::Audio | PortType::Event)
+    ty.socket(Direction::In).accepts == InterfaceAccepts::Many
 }
 
 /// A checked graph: every link joins an output to an input of the same type, a control input has at most one link, an
@@ -473,7 +505,7 @@ fn link_of(l: &LinkDef, nodes: &[Node], by_id: &HashMap<String, usize>, links: &
     let Some(fp) = nodes[fi].kind.output(fport) else { return Err(format!("{:?} has no output '{fport}'", nodes[fi].kind)) };
     let Some(tp) = nodes[ti].kind.input(tport) else { return Err(format!("{:?} has no input '{tport}'", nodes[ti].kind)) };
     let (fty, tty) = (nodes[fi].kind.outputs()[fp].ty, nodes[ti].kind.inputs()[tp].ty);
-    if fty != tty {
+    if check_pair(fty.socket(Direction::Out), tty.socket(Direction::In)).is_err() {
         if fty == PortType::Event || tty == PortType::Event {
             return Err(format!(
                 "'{fport}' is {} and '{tport}' is {} – an event cable joins two event ports; a level becoming an event (or the reverse) needs a node of its own",

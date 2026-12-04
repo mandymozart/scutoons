@@ -54,7 +54,7 @@ impl SporeGroup {
             }).or_else(|| base.stubs.iter().find(|stub| stub.local.as_ref() == Some(&end)).map(|stub| (stub.side, stub.signal)))
                 .unwrap_or((sp::Direction::In, sp::Signal::Far));
             sp::InterfaceItem { id: entry.id.clone(), label: format!("Missing: {}.{}", entry.member, entry.item),
-                dir, signal, accepts: sp::InterfaceAccepts::One, min: None, max: None, default: None, value: None, unit: None }
+                dir, signal, kinds: None, accepts: sp::InterfaceAccepts::One, min: None, max: None, default: None, value: None, unit: None }
         }).collect();
         let ports = items.iter().map(|item| sp::Port {
             id: item.id.clone(), label: item.label.clone(), signal: item.signal, dir: item.dir,

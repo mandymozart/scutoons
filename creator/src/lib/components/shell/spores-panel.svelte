@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
+	import { Button, Field, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
 	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { dispatchSporeGesture, type SporeMenu } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
-	import { SporesView, type SporeGesture } from '$lib/spores/view.ts';
+	import { SporesView, type SporeAddAction, type SporeGesture } from '$lib/spores/view.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import { toast } from '$lib/toasts.ts';
 
@@ -30,9 +30,27 @@
 	});
 
 	let menu = $state.raw<SporeMenu | null>(null);
+	let query = $state('');
+	const families = $derived.by(() => {
+		const groups = new Map<string, SporeAddAction[]>();
+		if (menu?.kind === 'addMenu') {
+			const words = query.toLowerCase().trim().split(/\s+/);
+			for (const action of menu.actions) {
+				const name = `${action.label} ${action.detail} ${action.family}`.toLowerCase();
+				if (!words.every((word) => name.includes(word))) continue;
+				if (!groups.has(action.family)) groups.set(action.family, []);
+				groups.get(action.family)?.push(action);
+			}
+		}
+		return [...groups];
+	});
 
 	function ongesture(gesture: SporeGesture) {
-		dispatchSporeGesture(sporeScope.offer, gesture, { menu: (request) => (menu = request), unfold, refused: (text) => toast(text, { type: 'warning' }) });
+		dispatchSporeGesture(sporeScope.offer, gesture, {
+			menu: (request) => { query = ''; menu = request; },
+			unfold,
+			refused: (text) => toast(text, { type: 'warning' })
+		});
 	}
 
 	function unfold(spore: string, address: string) {
@@ -42,12 +60,18 @@
 		}).catch((error) => console.warn('Spores unfold:', error));
 	}
 
-	function run(action: string) {
-		if (!menu) return;
-		const { spore } = menu;
+	function closeMenu() {
+		if (menu?.kind === 'addMenu') view?.cancelAdd(menu.menu);
+		menu = null;
+	}
+
+	function run(action: string | number) {
+		const request = menu;
+		if (!request) return;
 		menu = null;
 		canvas?.focus({ preventScroll: true });
-		view?.runAction(spore, action);
+		if (request.kind === 'addMenu' && typeof action === 'number') view?.runAdd(request.menu, action);
+		else if (request.kind === 'menu' && typeof action === 'string') view?.runAction(request.spore, action);
 	}
 
 	onMount(() => {
@@ -66,7 +90,8 @@
 	});
 
 	$effect(() => {
-		view?.show(weave);
+		view?.show(weave, sporeScope.offer?.wireOptions);
+		menu = null;
 	});
 	$effect(() => {
 		view?.canUnfold(!!sporeScope.offer?.inside);
@@ -102,11 +127,24 @@
 			</div>
 		{/if}
 		{#if menu && view && canvas}
-			<Menu open anchor={view.pageAt(menu.at)} origin={canvas} label={m['creator.spores_conn_menu']()} width="13rem" menuTestid="spore-menu" onclose={() => (menu = null)}>
+			<Menu open anchor={view.pageAt(menu.at)} origin={canvas} label={m['creator.spores_conn_menu']()} width={menu.kind === 'addMenu' ? '17rem' : '13rem'} menuTestid="spore-menu" onclose={closeMenu}>
 				{#snippet children()}
-					{#each menu?.actions ?? [] as action (action.id)}
-						<MenuItem label={action.label} disabled={!action.enabled} data-testid="spore-action-{action.id}" onclick={() => run(action.id)} />
-					{/each}
+					{#if menu?.kind === 'addMenu'}
+						<Field bare type="search" bind:value={query} label={m['library.find']()} placeholder={m['library.find']()} data-testid="spore-add-search" onkeydown={(e) => {
+							const first = families[0]?.[1][0];
+							if (e.key === 'Enter' && first) { e.preventDefault(); run(first.id); }
+						}} />
+						{#each families as [family, actions] (family)}
+							<MenuItem label={family} muted />
+							{#each actions as action (action.id)}
+								<MenuItem label={action.label} kbd={action.detail} data-testid="spore-add-{action.id}" onclick={() => run(action.id)} />
+							{/each}
+						{/each}
+					{:else if menu}
+						{#each menu.actions as action (action.id)}
+							<MenuItem label={action.label} disabled={!action.enabled} data-testid="spore-action-{action.id}" onclick={() => run(action.id)} />
+						{/each}
+					{/if}
 				{/snippet}
 			</Menu>
 		{/if}

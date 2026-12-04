@@ -3,7 +3,65 @@
 use crate::input::Gesture;
 use crate::weave::UNFOLDED;
 use crate::State;
-use protocol::spore_network::Weave;
+use protocol::spore_checks::{self, Candidate, Socket, SporeAddition, SporeJoin, WireRefusal};
+use protocol::spore_network::{Direction, End, InterfaceItem, Weave};
+
+pub struct WireChoice<'a> {
+    pub candidate: &'a Candidate,
+    pub inlets: Vec<&'a InterfaceItem>,
+}
+
+/// Empty-drop choices come from the supplied registry, with every matching inlet retained.
+pub fn wire_choices<'a>(weave: &Weave, from: &End, candidates: &'a [Candidate]) -> Result<Vec<WireChoice<'a>>, WireRefusal> {
+    let output = spore_checks::endpoint(weave, from, Direction::Out)?;
+    Ok(candidates.iter().filter_map(|candidate| {
+        let inlets: Vec<_> = candidate.items.iter().filter(|item| {
+            spore_checks::check_pair(output, Socket::from(*item)).is_ok()
+        }).collect();
+        (!inlets.is_empty()).then_some(WireChoice { candidate, inlets })
+    }).collect())
+}
+
+pub struct AddRow {
+    pub label: String,
+    pub detail: String,
+    pub family: &'static str,
+    pub addition: SporeAddition,
+}
+
+pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate]) -> Result<Vec<AddRow>, WireRefusal> {
+    let row = |candidate: &Candidate, inlet: Option<&InterfaceItem>| {
+        let detail = inlet.map_or_else(|| {
+            candidate.items.iter().find(|item| item.dir == Direction::Out)
+                .or_else(|| candidate.items.first())
+                .map_or_else(String::new, kinds)
+        }, |item| format!("{} ({})", item.label, kinds(item)));
+        AddRow {
+            label: candidate.label.clone(), detail, family: crate::weave::family(candidate.family),
+            addition: SporeAddition {
+                spore_kind: candidate.id.clone(),
+                wire: from.zip(inlet).map(|(from, inlet)| SporeJoin { from: from.clone(), inlet: inlet.id.clone() }),
+            },
+        }
+    };
+    match from {
+        Some(from) => Ok(wire_choices(weave, from, candidates)?.into_iter()
+            .flat_map(|choice| {
+                let candidate = choice.candidate;
+                choice.inlets.into_iter().map(move |inlet| row(candidate, Some(inlet)))
+            })
+            .collect()),
+        None => Ok(candidates.iter().map(|candidate| row(candidate, None)).collect()),
+    }
+}
+
+fn kinds(item: &InterfaceItem) -> String {
+    Socket::from(item).wire_kinds().map(|kind| kind.as_str()).collect::<Vec<_>>().join(" / ")
+}
+
+pub fn no_fit(german: bool) -> &'static str {
+    if german { "Kein passender Anschluss." } else { "Nothing fits this outlet." }
+}
 
 /// what a line of a spore's menu does
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

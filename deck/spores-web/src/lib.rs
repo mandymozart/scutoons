@@ -6,22 +6,23 @@
 
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::fonts::{Faces, Widths};
-use deck_kit::base::graph::{Direction, Graph};
-use deck_kit::base::wire::Wire;
+use deck_kit::base::graph::Graph;
 use deck_kit::base::screen::{Face, Layer, Pictures, Screen};
 use deck_kit::base::tokens::{Theme, Tokens};
 use deck_kit::editor::controls::Rect;
 use deck_kit::egui::epaint::{ClippedPrimitive, TextureId};
 use deck_spores::input::{Event, Gesture, Key};
-use deck_spores::{paint::faded, view, Hit, State};
+use deck_spores::{menu, view, Hit, State};
 use egui_wgpu::{Renderer, RendererOptions, ScreenDescriptor};
 use deck_spores::weave::Drawn;
-use protocol::spore_network::{Canvas, Weave};
+use protocol::spore_checks::{Candidate, SporeAddition, WireRefusal};
+use protocol::spore_network::{Canvas, End, Weave};
 use protocol::spore_text::Language;
-use deck_spores::hand::{Hand, WireDrag, WireIntent};
+use deck_spores::hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview};
 use std::collections::HashMap;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
+use web_sys::js_sys::Function;
 
 /// the creator's base: 1rem of an editor page, CSS px (shared/tokens/editor.css)
 const BASE: f32 = 14.0;
@@ -67,6 +68,10 @@ pub struct Spores {
     /// counts every change of what is drawn (a weave set, an inside unfolded or folded): the page re-reads its lists
     revision: u32,
     hand: WireDrag,
+    wire_provider: Option<Function>,
+    wire_preview: Option<WirePreview>,
+    add_menu: Option<(u32, Vec<SporeAddition>)>,
+    add_menu_id: u32,
     control_edit: Option<Gesture>,
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
@@ -146,6 +151,10 @@ impl Spores {
             level: None,
             revision: 0,
             hand: WireDrag::default(),
+            wire_provider: None,
+            wire_preview: None,
+            add_menu: None,
+            add_menu_id: 0,
             control_edit: None,
             hits: Vec::new(),
             cursor: (0.0, 0.0),
@@ -228,10 +237,16 @@ impl Spores {
             self.state.selected.clear();
             self.state.focus = None;
         }
-        self.hand.cancel();
+        self.reset_wiring();
         self.control_edit = None;
         self.weave = Some(drawn);
         Ok(())
+    }
+
+    pub fn set_rig_wire_provider(&mut self, provider: Option<Function>) {
+        self.reset_wiring();
+        self.hits.clear();
+        self.wire_provider = provider;
     }
 
     /// The pointer moved to (x, y), CSS pixels in the canvas.
@@ -250,7 +265,10 @@ impl Spores {
         }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
         // Shift-drag an individual wire to choose among multiple cables feeding one inlet.
-        if self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) { return; }
+        if self.wire_provider.is_some() && self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) {
+            self.wire_preview = self.preview_wire();
+            return;
+        }
         if let Some(hit) = hit {
             let hit = match hit {
                 Hit::Node(i) if shift => Hit::NodeAlso(i),
@@ -268,6 +286,12 @@ impl Spores {
     /// The right click at (x, y): a spore's menu asked for (a `menu` gesture with the core's lines). True = the widget took it.
     pub fn context(&mut self, x: f32, y: f32) -> bool {
         self.cursor = (x, y);
+        if self.wire_provider.is_some() && self.hand.hand().is_none()
+            && DropTarget::at(&self.hits, &self.state.wires, self.cursor, None) == DropTarget::Blank
+        {
+            self.offer_add(None, self.cursor);
+            return true;
+        }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
         hit.is_some_and(|hit| self.handle(Event::Context { hit, at: (x, y) }))
     }
@@ -335,10 +359,97 @@ impl Spores {
 
     /// the drawn weave again from the level's, with what is unfolded now
     fn relay(&mut self) {
-        let Some(level) = &self.level else { return };
+        let Some(level) = self.level.clone() else { return };
         self.revision = self.revision.wrapping_add(1);
+        self.reset_wiring();
+        self.weave = Some(deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&level, &self.state.unfolded), &self.state.opened_ports, self.language));
+    }
+
+    fn reset_wiring(&mut self) {
         self.hand.cancel();
-        self.weave = Some(deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(level, &self.state.unfolded), &self.state.opened_ports, self.language));
+        self.wire_preview = None;
+        self.add_menu = None;
+        if self.wire_provider.is_some() {
+            self.hits.clear();
+            self.gestures.retain(|g| !matches!(g["kind"].as_str(), Some("weave" | "cut" | "reconnect" | "addMenu" | "add_spore")));
+        }
+    }
+
+    fn wire_query(&self, request: serde_json::Value) -> Result<String, String> {
+        let provider = self.wire_provider.as_ref().ok_or("This canvas has no rig editor.")?;
+        provider.call1(&JsValue::UNDEFINED, &JsValue::from_str(&request.to_string()))
+            .map_err(|why| why.as_string().unwrap_or_else(|| "The rig wiring could not be read.".into()))?
+            .as_string().ok_or_else(|| "The rig wiring could not be read.".into())
+    }
+
+    fn preview_wire(&self) -> Option<WirePreview> {
+        let targets = self.hand.hand()?.targets(self.weave.as_ref()?, &self.state.opened_ports)?;
+        let ends: Vec<_> = targets.ends().collect();
+        let request = serde_json::json!({
+            "kind": "preview", "from": targets.from, "targets": ends, "lifted": targets.lifted,
+        });
+        let reply = self.wire_query(request).and_then(|json| serde_json::from_str::<Vec<Option<String>>>(&json).map_err(|why| why.to_string()));
+        let mut reasons = match reply {
+            Ok(reasons) if reasons.len() == ends.len() => reasons,
+            Ok(_) => vec![Some(WireRefusal::MissingPort.sentence(self.language)); ends.len()],
+            Err(why) => vec![Some(why); ends.len()],
+        };
+        let unfolded = |id: &str| self.state.unfolded_around(id).is_some();
+        let inside = unfolded(&targets.from.spore) || targets.lifted.as_deref().is_some_and(unfolded);
+        for (end, reason) in ends.into_iter().zip(&mut reasons) {
+            if inside || unfolded(&end.spore) {
+                *reason = Some(menu::refused_text(matches!(self.language, Language::German)).into());
+            }
+        }
+        targets.preview(reasons)
+    }
+
+    fn offer_add(&mut self, from: Option<&End>, at: (f32, f32)) {
+        self.add_menu = None;
+        let rows = (|| {
+            if from.is_some_and(|from| self.state.unfolded_around(&from.spore).is_some()) {
+                return Err(menu::refused_text(matches!(self.language, Language::German)).into());
+            }
+            let Some(drawn) = &self.weave else { return Ok(Vec::new()) };
+            let candidates: Vec<Candidate> = serde_json::from_str(&self.wire_query(serde_json::json!({ "kind": "candidates" }))?)
+                .map_err(|why| why.to_string())?;
+            menu::add_rows(&drawn.weave, from, &candidates).map_err(|why| why.sentence(self.language))
+        })();
+        let rows = match rows {
+            Err(why) => return self.wire_refused(why),
+            Ok(rows) if rows.is_empty() => {
+                if from.is_some() {
+                    self.wire_refused(menu::no_fit(matches!(self.language, Language::German)).into());
+                }
+                return;
+            }
+            Ok(rows) => rows,
+        };
+        self.add_menu_id = self.add_menu_id.wrapping_add(1);
+        let actions: Vec<_> = rows.iter().enumerate().map(|(id, row)| serde_json::json!({
+            "id": id, "label": row.label, "detail": row.detail, "family": row.family,
+        })).collect();
+        self.add_menu = Some((self.add_menu_id, rows.into_iter().map(|row| row.addition).collect()));
+        self.gestures.push(serde_json::json!({ "kind": "addMenu", "menu": self.add_menu_id, "at": [at.0, at.1], "actions": actions }));
+    }
+
+    fn wire_refused(&mut self, why: String) {
+        self.gestures.push(serde_json::json!({ "kind": "refused", "text": why }));
+    }
+
+    pub fn cancel_add(&mut self, menu: u32) {
+        if self.add_menu.as_ref().is_some_and(|(current, _)| *current == menu) {
+            self.add_menu = None;
+        }
+    }
+
+    pub fn run_add(&mut self, menu: u32, action: usize) -> bool {
+        let Some((current, rows)) = &self.add_menu else { return false };
+        if *current != menu { return false; }
+        let Some(row) = rows.get(action) else { return false };
+        self.gestures.push(serde_json::json!({ "kind": "add_spore", "spore_kind": row.spore_kind, "wire": row.wire }));
+        self.add_menu = None;
+        true
     }
 
     pub fn pointer_up(&mut self, x: f32, y: f32) {
@@ -348,10 +459,19 @@ impl Spores {
             let json = self.json(&edit);
             self.gestures.push(json);
         }
-        let target = self.state.pins.iter().rev().find(|(_, rect)| rect.has(x, y)).map(|(pin, _)| *pin);
-        let Some(drop) = self.hand.finish(&self.state.graph, target, self.cursor) else { return };
         let Some(drawn) = &self.weave else { return };
-        let Some(intent) = drop.intent(drawn, &self.state.opened_ports) else { return };
+        let target = DropTarget::at(&self.hits, &self.state.wires, self.cursor, self.hand.hand().and_then(|hand| hand.lifted));
+        let preview = self.wire_preview.take();
+        let language = self.language;
+        let drop = self.hand.finish_checked(drawn, &self.state.opened_ports, target, self.cursor, language, |from, to, lifted| {
+            preview.as_ref().ok_or_else(|| WireRefusal::MissingPort.sentence(language))?.check(from, to, lifted, language)
+        });
+        let intent = match drop {
+            Some(WireDrop::Edit(intent)) => intent,
+            Some(WireDrop::Add { from, at }) => return self.offer_add(Some(&from), at),
+            Some(WireDrop::Refused(why)) => return self.wire_refused(why),
+            None => return,
+        };
         if let Some(refused) = self.state.refuses(&intent) {
             let json = self.json(&refused);
             self.gestures.push(json);
@@ -367,6 +487,7 @@ impl Spores {
 
     pub fn pointer_cancel(&mut self) {
         self.hand.cancel();
+        self.wire_preview = None;
         self.control_edit = None;
         self.handle(Event::Release);
     }
@@ -398,6 +519,7 @@ impl Spores {
             _ => return false,
         };
         if matches!(key, Key::Escape) && (self.hand.key(Key::Escape) | self.control_edit.take().is_some() | self.state.cancel_control_drag()) {
+            self.wire_preview = None;
             self.handle(Event::Release);
             return true;
         }
@@ -436,7 +558,10 @@ impl Spores {
                 return took;
             }
             if let Gesture::TakePin(pin) = g {
-                self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
+                if self.wire_provider.is_some() {
+                    self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
+                    self.wire_preview = self.preview_wire();
+                }
             }
             let json = self.json(&g);
             self.gestures.push(json);
@@ -467,20 +592,7 @@ impl Spores {
         let lent = view::Lent { weave, german: matches!(self.language, Language::German), flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };
         hits.extend(view::paint(&mut d, t, &mut self.state, (g, &laid, doc), lent, self.cursor));
         if let Some(hand) = self.hand.hand() {
-            let zoom = laid.cam.view.zoom;
-            let ink = t.color.signals.of(hand.signal);
-            let radius = t.size.rem(0.32) * zoom;
-            for (pin, r) in &self.state.pins {
-                let mid = (r.x + r.w * 0.5, r.y + r.h * 0.5);
-                if *pin == hand.from {
-                    let step = laid.cam.unit * zoom;
-                    let wire = if laid.cam.dir == Direction::Lr { Wire::hang(mid, self.cursor, step) } else { Wire::drop(mid, self.cursor, step) };
-                    d.wire(&wire, 1.6 * zoom * hand.signal.weight(), ink, &[]);
-                } else if hand.fits(g, *pin) {
-                    d.disc(mid.0, mid.1, radius * 2.2, faded(ink, 0.25));
-                    d.ring(mid.0, mid.1, radius * 1.7, faded(ink, 0.9));
-                }
-            }
+            view::paint_hand(&mut d, t, &laid.cam, &self.state, hand, self.wire_preview.as_ref(), self.cursor);
         }
         d.clip(None);
         self.hits = hits;

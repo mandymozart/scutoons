@@ -4,7 +4,7 @@ use crate::{App, Hit};
 
 impl App {
     pub(crate) fn script_spore_gesture(&mut self) -> bool {
-        let Some((source, destination)) = self.args.gesture.as_ref() else {
+        let Some((source, destination)) = self.args.gesture.clone() else {
             return false;
         };
         if let Some(spore) = source.strip_prefix("pore:") {
@@ -25,10 +25,10 @@ impl App {
         };
         let (action, to) = destination
             .split_once(':')
-            .unwrap_or(("connect", destination));
+            .unwrap_or(("connect", &destination));
         match self.frames {
             6 => self.rig_spores.navigate(&format!("rig/track:{context}")),
-            12 => self.rig_spores.frame_pins(from, to),
+            12 => self.rig_spores.frame_pins(from, if action == "add" { "mix.in1" } else { to }),
             20 if action != "view" => {
                 let point = if action == "cut" {
                     self.rig_spores.wire_point(from, to)
@@ -40,26 +40,41 @@ impl App {
                 assert!(self.rig_spores.press(at, action == "cut", false, true));
             }
             24 if action != "view" => {
-                let mut at = self
-                    .rig_spores
-                    .pin_point(to, false)
-                    .expect("scripted Spores target is visible");
-                if action == "cut" {
-                    at.1 += 30.;
-                    at.0 -= 35.;
-                }
+                let at = if matches!(action, "add" | "cut") {
+                    self.rig_spores.blank_point(self.cursor).expect("a blank spot on the canvas")
+                } else {
+                    self.rig_spores.pin_point(to, false).expect("scripted Spores target is visible")
+                };
                 self.cursor = at;
                 self.rig_spores.pointer(at);
             }
             28 if action != "view" => {
                 let prior = self.stage.bundle.clone();
+                let undo_len = self.undo.len();
                 assert!(self.rig_spores.take_release(true));
                 self.finish_spore_drag();
+                if action == "refuse" {
+                    assert_eq!(prior, self.stage.bundle, "a refused wire must leave the document intact");
+                    assert_eq!(self.undo.len(), undo_len, "a refusal must leave undo intact");
+                    assert!(self.menu.is_none());
+                    return true;
+                }
+                if action == "add" {
+                    assert_eq!(prior, self.stage.bundle, "an unopened choice must not create anything");
+                    let (kind, inlet) = to.rsplit_once('.').expect("add expects kind.inlet");
+                    let menu = self.menu.as_ref().expect("a wire to blank opens the chooser");
+                    let row = menu.add.iter().position(|choice| matches!(choice,
+                        crate::adding::Choice::Spore { addition, .. } if addition.spore_kind == kind
+                            && addition.wire.as_ref().is_some_and(|wire| wire.inlet == inlet)
+                    )).expect("the exact compatible inlet is offered");
+                    self.pick(row);
+                }
                 assert_ne!(
                     prior, self.stage.bundle,
                     "gesture did not change the host document"
                 );
                 assert_eq!(self.undo.last(), Some(&prior), "one host undo checkpoint");
+                assert_eq!(self.undo.len(), undo_len + 1);
                 if let crate::rigs::Copy::File(path) = &self.draft {
                     assert_eq!(
                         crate::wires::load_draft(path, &self.stage.base),
@@ -67,6 +82,11 @@ impl App {
                         "reload of the written draft"
                     );
                 }
+            }
+            34 if action == "add" => {
+                let prior = self.undo.last().expect("one add-and-wire undo").clone();
+                self.take_back();
+                assert_eq!(self.stage.bundle, prior, "one Undo removes both the new spore and its wire");
             }
             _ => {}
         }

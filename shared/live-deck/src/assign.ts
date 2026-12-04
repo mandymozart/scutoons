@@ -26,6 +26,7 @@ export async function loadRigSpores(base: string) {
 	const spores = mod as unknown as {
 		rig_spores(bundle: string, context: string, locale?: string): string;
 		rig_spores_edit(bundle: string, context: string, edit: string): string;
+		rig_spores_wire_options(bundle: string, context: string, query: string, locale: string): string;
 	};
-	return { project: spores.rig_spores, edit: spores.rig_spores_edit };
+	return { project: spores.rig_spores, edit: spores.rig_spores_edit, wireOptions: spores.rig_spores_wire_options };
 }

@@ -395,6 +395,15 @@ fn inside_track(from: &str, to: &str) -> Result<Option<(String, String, String)>
 }
 
 impl Bundle {
+    pub(super) fn wire_document(&self, from: &str, to: &str) -> Result<String, String> {
+        match inside_track(from, to)? {
+            Some((track, ..)) => self.rig.tracks.iter().find(|t| t.id == track)
+                .map(|t| format!("instrument:{}", t.instrument))
+                .ok_or_else(|| format!("No track '{track}'.")),
+            None => Ok(format!("rig:{}", self.rig.subject)),
+        }
+    }
+
     fn on_instrument(&self, track: &str, op: &Op) -> Result<Bundle, String> {
         let id = &self.rig.tracks.iter().find(|t| t.id == track).ok_or_else(|| format!("rig {}: no track '{track}'", self.rig.subject))?.instrument;
         let at = self.instruments.iter().position(|i| &i.id == id).ok_or_else(|| format!("rig {}: unknown instrument \"{id}\"", self.rig.subject))?;

@@ -99,12 +99,7 @@ pub struct WireLink {
 }
 
 pub(crate) fn port_type(t: PortType) -> &'static str {
-    match t {
-        PortType::Audio => "audio",
-        PortType::Control => "control",
-        PortType::Video => "video",
-        PortType::Event => "event",
-    }
+    t.wiring_name()
 }
 
 fn domain(d: Domain) -> &'static str {

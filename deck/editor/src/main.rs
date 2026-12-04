@@ -2152,6 +2152,12 @@ impl App {
         if self.menu.take().is_some() {
             return;
         }
+        if button == MouseButton::Right
+            && self.rig_spores.context(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none())
+        {
+            self.open_spore_add();
+            return;
+        }
         if self.workspace == show::Workspace::Show && button == MouseButton::Middle && self.show.nodes_grab(x, y) {
             return;
         }
@@ -2871,6 +2877,11 @@ impl App {
         if let Some(change) = change {
             self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
         }
+        self.open_spore_add();
+    }
+
+    fn spore_menu_open(&self) -> bool {
+        self.menu.as_ref().is_some_and(|m| matches!(m.add.first(), Some(adding::Choice::Spore { .. })))
     }
 
     fn change_spores(&mut self, done: Result<deck_space::rig::Bundle, String>, text: String, x: f32, y: f32) {
@@ -4414,6 +4425,10 @@ impl ApplicationHandler for App {
                     self.main_menu_press(hit);
                     return;
                 }
+                if self.spore_menu_open() {
+                    self.press();
+                    return;
+                }
                 if self.rig_spores.press(self.cursor, self.mods.shift_key(), self.mods.alt_key(), !self.play.playing() && self.scene.is_none()) {
                     if self.rig_spores.body_target.is_some() { self.note("Click the model to place the pore. Escape cancels.".into()); }
                     return;
@@ -4513,6 +4528,7 @@ impl ApplicationHandler for App {
                 && self.main_menu_key(&event.logical_key) => {}
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed
                 && event.logical_key == Key::Named(NamedKey::Escape) && self.rig_spores.escape() => {}
+            WindowEvent::KeyboardInput { event, .. } if self.spore_menu_open() => self.menu_key(&event),
             // Esc in a Show's dialog: a field typed stops, the confirm steps back, else it closes
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && self.workspace == show::Workspace::Show && self.show.dialog() => self.show.dialog_escape(),
             // the window's focus: a newer version of the open show is asked for at once (H19)

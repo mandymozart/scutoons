@@ -144,6 +144,7 @@ pub struct Laid<'a> {
     pub hidden_counts: Vec<usize>,
     pub faces: Vec<Vec<FaceRow<'a>>>,
     pub problems: Vec<Vec<&'a protocol::spore_network::Problem>>,
+    broken: Vec<bool>,
 }
 
 /// The canvas in `canvas` laid out: the graph's layout in the view's direction, framed while it was not zoomed or panned
@@ -226,6 +227,18 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
     let cam = Cam { at: (canvas.x, canvas.y), view: s.view, unit, dir };
     let frames: Vec<Frame> = frames.iter().filter_map(|(k, members)| paint::frame_of(doc, *k, members, g, &placed, &cam)).collect();
     let wires = paint::wires(g, &placed, &cam);
+    let broken = weave.map_or_else(Vec::new, |w| {
+        use protocol::spore_checks::{check_pair, socket, WireRefusal};
+        let at = |pin| {
+            let (spore, port) = weave::pin_port(w, g, &s.opened_ports, pin).ok_or(WireRefusal::MissingPort)?;
+            socket(spore, &port.id, port.dir)
+        };
+        g.links.iter().map(|link| {
+            at((link.from.0, true, link.from.1))
+                .and_then(|output| check_pair(output, at((link.to.0, false, link.to.1))?))
+                .is_err()
+        }).collect()
+    });
     s.graph = g.clone();
     s.wires.clone_from(&wires);
     s.pins = pins(g, &placed, &cam, canvas, (t.size.rem(0.64) * cam.view.zoom).max(8.0));
@@ -249,7 +262,7 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
     s.blob = Some(s.blob.map_or(world, |b| (b.0 + (world.0 - b.0) * 0.12, b.1 + (world.1 - b.1) * 0.12)));
     let (on, now) = (s.motion.reveal, s.secs);
     paint::follow(&mut s.reveals, hover.filter(|_| on), now);
-    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems }
+    Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems, broken }
 }
 
 /// what the host lends a frame of `paint`: the flowing beads' clock (none: still), the thread its hand lifted (not
@@ -263,11 +276,31 @@ pub struct Lent<'a> {
     pub editing: &'a dyn Fn(&str) -> Option<String>,
 }
 
+pub fn paint_hand(
+    d: &mut DrawList, t: &Tokens, cam: &Cam, state: &State,
+    hand: crate::hand::Hand, preview: Option<&crate::hand::WirePreview>, cursor: (f32, f32),
+) {
+    let zoom = cam.view.zoom;
+    let ink = t.color.signals.of(hand.signal);
+    let radius = t.size.rem(0.32) * zoom;
+    for (pin, r) in &state.pins {
+        let mid = (r.x + r.w * 0.5, r.y + r.h * 0.5);
+        if *pin == hand.from {
+            let step = cam.unit * zoom;
+            let wire = if cam.dir == Direction::Lr { Wire::hang(mid, cursor, step) } else { Wire::drop(mid, cursor, step) };
+            d.wire(&wire, 1.6 * zoom * hand.signal.weight(), ink, &[]);
+        } else if preview.is_some_and(|preview| preview.allows(*pin)) {
+            d.disc(mid.0, mid.1, radius * 2.2, paint::faded(ink, 0.25));
+            d.ring(mid.0, mid.1, radius * 1.7, paint::faded(ink, 0.9));
+        }
+    }
+}
+
 /// The canvas painted as `lay` left it: the line under the head, the groups' grounds, the reveals, the threads, the
 /// cards, the groups' labels, the notes, the pinned values, a hovered thread's value, the box. The clip stays on the
 /// canvas for the host's overlays (it clears it). What can be pressed, the canvas first.
 pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Graph, &Laid<'_>, &Canvas), lent: Lent<'_>, cursor: (f32, f32)) -> Vec<(Rect, Hit)> {
-    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems } = laid;
+    let Laid { canvas, placed, cam, frames, wires, borders, hidden_counts, faces, problems, broken } = laid;
     let canvas = *canvas;
     let mut hits = vec![(canvas, Hit::Canvas)];
     d.rect(canvas.x, canvas.y, canvas.w, 1.0, t.color.line);
@@ -283,7 +316,11 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
     for (i, w) in wires.iter().filter(|(i, _)| Some(*i) != lent.lifted) {
         let l = &g.links[*i];
         let lit = s.hover.as_deref() == Some(&format!("wire:{i}")) || pinned(*i) || lent.marked.contains(i);
-        paint::wire(d, t, (l, w), (cam, s.motion.activity, lent.flow), lit);
+        if broken.get(*i) == Some(&true) {
+            paint::broken_wire(d, t, cam, l, w);
+        } else {
+            paint::wire(d, t, (l, w), (cam, s.motion.activity, lent.flow), lit);
+        }
     }
     for border in borders {
         let inlet = border.side == Side::In;
@@ -622,7 +659,7 @@ fn a_long_default_face_expands_without_hiding_wired_items() {
     }).collect();
     spore.interface = Some(Interface { items: spore.ports.iter().map(|port| InterfaceItem {
         id: port.id.clone(), label: port.label.clone(), signal: port.signal, dir: port.dir,
-        min: Some(0.0), max: Some(1.0), default: Some(0.0), value: None, unit: None, accepts: InterfaceAccepts::One,
+        min: Some(0.0), max: Some(1.0), default: Some(0.0), value: None, unit: None, kinds: None, accepts: InterfaceAccepts::One,
     }).collect() });
     spore.faces = None;
     let id = spore.id.clone();

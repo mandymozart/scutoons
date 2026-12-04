@@ -22,7 +22,7 @@
 //! there is no in-place recast to make – live-core is not in this path). #538: a deck with an outlet joins the same way,
 //! and a published scene a show's cell launched listens like a `?scene=`: the link's cast is the scene that plays (the
 //! core's piece.rs `Side::playing`), its changed cast switched to beside the outlet (`Side::recast`).
-use crate::outlet::Outlet;
+use crate::outlet::{Outlet, OutletJoin};
 use crate::{err, figure_asks, figure_from_page, open_canvas, portrait_asks, set_from_page, CanvasGpu, SPLASH_AT_MOST};
 use deck_engine::control::Controls;
 use deck_show::face::Face;
@@ -426,7 +426,8 @@ impl SceneView {
             return Ok(false);
         }
         let (tx, rx) = sync_channel(2);
-        let o = Outlet::new(relay, outlet, kept, reader, if locale.is_empty() { "de" } else { locale }, api, (self.config.width, self.config.height), tx).map_err(err)?;
+        let join = OutletJoin { relay, outlet, kept, reader };
+        let o = Outlet::new(join, if locale.is_empty() { "de" } else { locale }, api, (self.config.width, self.config.height), tx).map_err(err)?;
         self.show.stage.set_outlet(rx);
         self.outlet = Some(o);
         self.side = Some(Side::new(&self.deck));

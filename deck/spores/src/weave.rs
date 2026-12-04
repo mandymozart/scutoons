@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use deck_kit::base::graph::{Graph, Link, Node, Pin};
 use deck_kit::base::signal::Signal;
+use protocol::spore_checks;
 use protocol::spore_network::{self as sp, Direction, Weave};
 use protocol::spore_text::Language;
 
@@ -21,6 +22,23 @@ pub fn signal(s: sp::Signal) -> Signal {
         sp::Signal::Far => Signal::Far,
         sp::Signal::Job => Signal::Job,
         sp::Signal::Asset => Signal::Asset,
+    }
+}
+
+pub(crate) fn protocol_signal(signal: Signal) -> sp::Signal {
+    // Both sides are exhaustive, so adding a signal requires updating the bridge.
+    match signal {
+        Signal::Event => sp::Signal::Event,
+        Signal::Control => sp::Signal::Control,
+        Signal::Clock => sp::Signal::Clock,
+        Signal::Audio => sp::Signal::Audio,
+        Signal::Picture => sp::Signal::Picture,
+        Signal::Address => sp::Signal::Address,
+        Signal::Vote => sp::Signal::Vote,
+        Signal::Scene => sp::Signal::Scene,
+        Signal::Far => sp::Signal::Far,
+        Signal::Job => sp::Signal::Job,
+        Signal::Asset => sp::Signal::Asset,
     }
 }
 
@@ -258,6 +276,17 @@ pub fn visible_ports<'a>(w: &'a Weave, spore: &'a sp::Spore, opened: bool) -> im
     spore.ports.iter().filter(move |port| opened || !unused_hidden(w, spore, port))
 }
 
+pub(crate) fn pin_port<'a>(
+    w: &'a Weave, graph: &Graph, opened: &HashSet<String>, (node, out, pin): crate::At,
+) -> Option<(&'a sp::Spore, &'a sp::Port)> {
+    let id = &graph.nodes.get(node)?.id;
+    let spore = w.spores.iter().find(|spore| &spore.id == id)?;
+    let direction = if out { Direction::Out } else { Direction::In };
+    let port = visible_ports(w, spore, opened.contains(id))
+        .filter(|port| port.dir == direction).nth(pin)?;
+    Some((spore, port))
+}
+
 /// The graph of `w`, and its canvas's groups as frames (a group's index, its spores' indices). A thread whose end is not
 /// a port of its spore is left out.
 pub fn graph(w: &Weave) -> Drawn {
@@ -327,6 +356,17 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
     let frames = (0..groups.len()).map(|k| (k, nodes.iter().enumerate().filter(|(_, n)| n.group == Some(k)).map(|(i, _)| i).collect())).collect();
     let mut weave = w.clone();
     for problem in problems_with_language(w, language) {
+        if !weave.problems.contains(&problem) {
+            weave.problems.push(problem);
+        }
+    }
+    for thread in w.threads.iter().filter(|thread| !stub_threads.contains(thread.id.as_str())) {
+        let Err(why) = spore_checks::check_thread(w, thread) else { continue };
+        let at = if nodes.iter().any(|node| node.id == thread.to.spore) { &thread.to.spore } else { &thread.from.spore };
+        let problem = sp::Problem {
+            at: at.clone(), severity: sp::Severity::Warning,
+            text: format!("{} ({})", thread.id, why.sentence(language)),
+        };
         if !weave.problems.contains(&problem) {
             weave.problems.push(problem);
         }

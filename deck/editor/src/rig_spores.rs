@@ -3,12 +3,14 @@ use deck_kit::editor::controls::Rect;
 use deck_space::rig::Bundle;
 use deck_spores::{
     Hit, State,
-    hand::{Hand, WireDrag, WireIntent},
+    hand::{DropTarget, Hand, WireDrag, WireDrop, WireIntent, WirePreview},
     input::{Event, Gesture},
+    menu::{self, AddRow},
     view,
     weave::{self, Drawn},
 };
-use protocol::spore_network::{Control, Direction, FaceEntry, Signal};
+use protocol::spore_checks::{SporeAddition, WireRefusal};
+use protocol::spore_network::{Control, Direction, End, FaceEntry, Signal};
 use protocol::spore_text::Language;
 use deck_space::rig::spore_face::AuthoredFaces;
 
@@ -33,6 +35,9 @@ pub struct RigSpores {
     area: Option<Rect>,
     hits: Vec<(Rect, Hit)>,
     hand: WireDrag,
+    preview: Option<WirePreview>,
+    revision: u64,
+    add: Option<((f32, f32), Vec<AddRow>)>,
     left_pressed: bool,
     last_press: Option<(Hit, std::time::Instant)>,
     pending: Option<Gesture>,
@@ -105,6 +110,15 @@ impl RigSpores {
         points.get(points.len() / 2).copied()
     }
 
+    pub(crate) fn blank_point(&self, away: (f32, f32)) -> Option<(f32, f32)> {
+        let canvas = self.state.canvas;
+        let lifted = self.hand.hand().and_then(|hand| hand.lifted);
+        (1..8).flat_map(|x| (1..8).map(move |y| (canvas.x + canvas.w * x as f32 / 8., canvas.y + canvas.h * y as f32 / 8.)))
+            .find(|at| (at.0 - away.0).hypot(at.1 - away.1) >= deck_spores::pick::DRAG
+                && !self.face_hits.iter().any(|(rect, _)| rect.has(at.0, at.1))
+                && DropTarget::at(&self.hits, &self.state.wires, *at, lifted) == DropTarget::Blank)
+    }
+
     pub(crate) fn frame_pins(&mut self, from: &str, to: &str) {
         if let (Some(a), Some(b)) = (self.pin_point(from, true), self.pin_point(to, false)) {
             let canvas = self.state.canvas;
@@ -142,6 +156,9 @@ impl RigSpores {
         };
         self.state = State::default();
         self.hand.cancel();
+        self.preview = None;
+        self.add = None;
+        self.revision = self.revision.wrapping_add(1);
         self.basis = None;
     }
 
@@ -153,6 +170,9 @@ impl RigSpores {
                 self.face_open = false;
             }
             self.hand.cancel();
+            self.preview = None;
+            self.add = None;
+            self.revision = self.revision.wrapping_add(1);
             self.body_target = None;
             self.pending = None;
             self.face_change = None;
@@ -180,17 +200,7 @@ impl RigSpores {
         };
         self.hits.extend(view::paint(d, t, &mut self.state, (&drawn.graph, &laid, doc), lent, cursor));
         if let Some(hand) = self.hand.hand() {
-            let ink = t.color.signals.of(hand.signal);
-            if let Some((_, pin)) = self.state.pins.iter().find(|(at, _)| *at == hand.from) {
-                let from = (pin.x + pin.w * 0.5, pin.y + pin.h * 0.5);
-                let step = laid.cam.unit * laid.cam.view.zoom;
-                let wire = if laid.cam.dir == deck_kit::base::graph::Direction::Lr {
-                    deck_kit::base::wire::Wire::hang(from, cursor, step)
-                } else {
-                    deck_kit::base::wire::Wire::drop(from, cursor, step)
-                };
-                d.wire(&wire, 1.6 * laid.cam.view.zoom * hand.signal.weight(), ink, &[]);
-            }
+            view::paint_hand(d, t, &laid.cam, &self.state, hand, self.preview.as_ref(), cursor);
         }
         d.clip(None);
         self.draw_face(d, t, area);
@@ -288,7 +298,10 @@ impl RigSpores {
                 return true;
             }
         }
-        if edit && self.hand.press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, cursor) { return true; }
+        if edit && self.hand.press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, cursor) {
+            self.preview = self.wire_preview();
+            return true;
+        }
         let now = std::time::Instant::now();
         let double = self.last_press.take().is_some_and(|(prior, at)| prior == hit && now.duration_since(at).as_millis() <= 350);
         let event = if double && matches!(hit, Hit::Node(_)) {
@@ -301,7 +314,10 @@ impl RigSpores {
         let (_, gesture) = self.state.handle_weave(event, Some(&drawn.weave));
         match gesture {
             Some(Gesture::Enter(address) | Gesture::Level(address)) => self.navigate(&address),
-            Some(Gesture::TakePin(pin)) if edit => self.hand.start(Hand::take(&drawn.graph, pin), cursor),
+            Some(Gesture::TakePin(pin)) if edit => {
+                self.hand.start(Hand::take(&drawn.graph, pin), cursor);
+                self.preview = self.wire_preview();
+            }
             Some(gesture @ (Gesture::Set { .. } | Gesture::Group(_))) if edit => self.pending = Some(gesture),
             _ => {}
         }
@@ -324,6 +340,7 @@ impl RigSpores {
         if self.face_change.take().is_some() { return true; }
         if self.pending.take().is_some() { return true; }
         if !self.hand.key(deck_spores::input::Key::Escape) && !control { return false; }
+        self.preview = None;
         self.state.handle(Event::Release);
         true
     }
@@ -342,11 +359,60 @@ impl RigSpores {
         left && std::mem::take(&mut self.left_pressed)
     }
 
+    fn wire_preview(&self) -> Option<WirePreview> {
+        let drawn = self.drawn.as_ref()?;
+        let targets = self.hand.hand()?.targets(drawn, &self.state.opened_ports)?;
+        let checks = self.basis.as_ref()?.spore_wire_checks(&self.context).ok()?;
+        let reasons = targets.ends().map(|to| {
+            checks.check(&targets.from, to, targets.lifted.as_deref(), self.language).err()
+        }).collect();
+        targets.preview(reasons)
+    }
+
+    fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle) -> Result<(), String> {
+        let Some(drawn) = &self.drawn else { return Ok(()) };
+        let candidates = bundle.spore_wire_checks(&self.context)?.candidates();
+        let rows = menu::add_rows(&drawn.weave, from, &candidates).map_err(|why| why.sentence(self.language))?;
+        if rows.is_empty() {
+            if from.is_some() {
+                return Err(menu::no_fit(matches!(self.language, Language::German)).into());
+            }
+        } else {
+            self.add = Some((at, rows));
+        }
+        Ok(())
+    }
+
+    pub fn context(&mut self, at: (f32, f32), bundle: &Bundle, edit: bool) -> bool {
+        if !self.at(at) { return false; }
+        if edit && self.basis.as_ref() == Some(bundle) && self.hand.hand().is_none()
+            && !self.face_hits.iter().any(|(rect, _)| rect.has(at.0, at.1))
+            && DropTarget::at(&self.hits, &self.state.wires, at, None) == DropTarget::Blank
+        {
+            // Opening an empty menu in a level without an insertion provider has no effect.
+            let _ = self.offer_add(at, None, bundle);
+        }
+        true
+    }
+
+    pub fn take_add_menu(&mut self) -> Option<(u64, (f32, f32), Vec<AddRow>)> {
+        let (at, rows) = self.add.take()?;
+        Some((self.revision, at, rows))
+    }
+
+    pub fn apply_add(&self, bundle: &Bundle, revision: u64, addition: &SporeAddition) -> Result<Bundle, String> {
+        if self.revision != revision || self.area.is_none() || self.basis.as_ref() != Some(bundle) {
+            return Err("The rig changed while the menu was open.".into());
+        }
+        bundle.add_spore(&self.context, addition)
+    }
+
     pub fn release(&mut self, cursor: (f32, f32), bundle: &Bundle, edit: bool) -> (bool, Option<Result<Bundle, String>>) {
         let took = self.at(cursor) || self.hand.hand().is_some();
         let (_, gesture) = self.state.handle_weave(Event::Release, self.drawn.as_ref().map(|drawn| &drawn.weave));
         let gesture = self.pending.take().or(gesture);
         let face = self.face_change.take();
+        let preview = self.preview.take();
         if !edit || !self.at(cursor) {
             self.hand.cancel();
             return (took, None);
@@ -363,12 +429,26 @@ impl RigSpores {
             return (true, Some(next));
         }
         let change = (|| {
-            let drawn = self.drawn.as_ref()?;
-            let target = self.state.pins.iter().rev().find(|(_, rect)| rect.has(cursor.0, cursor.1)).map(|(pin, _)| *pin);
-            let intent = self.hand.finish(&drawn.graph, target, cursor)?.intent(drawn, &self.state.opened_ports)?;
+            let lifted = self.hand.hand()?.lifted;
+            let target = if self.face_hits.iter().any(|(rect, _)| rect.has(cursor.0, cursor.1)) {
+                DropTarget::Elsewhere
+            } else {
+                DropTarget::at(&self.hits, &self.state.wires, cursor, lifted)
+            };
+            let drop = self.hand.finish_checked(self.drawn.as_ref()?, &self.state.opened_ports, target, cursor,
+                self.language, |from, to, lifted| {
+                    preview.as_ref().ok_or_else(|| WireRefusal::MissingPort.sentence(self.language))?
+                        .check(from, to, lifted, self.language)
+                })?;
             if self.basis.as_ref() != Some(bundle) {
                 return Some(Err("The rig changed while the wire was held.".into()));
             }
+            let intent = match drop {
+                WireDrop::Edit(intent) => intent,
+                WireDrop::Add { from, at } => return self.offer_add(at, Some(&from), bundle).err().map(Err),
+                WireDrop::Refused(why) => return Some(Err(why)),
+            };
+            let drawn = self.drawn.as_ref()?;
             let thread = |id: &str| drawn.weave.threads.iter().find(|thread| thread.id == id).ok_or_else(|| "The cable is no longer projected.".to_string());
             Some(match intent {
                 WireIntent::Connect { from, to } => bundle.connect_spore_wire(&self.context, &from, &to),

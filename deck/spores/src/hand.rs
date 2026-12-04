@@ -1,6 +1,14 @@
-use deck_kit::base::{graph::Graph, signal::Signal};
+use std::collections::HashSet;
 
-type Pin = (usize, bool, usize);
+use deck_kit::base::{graph::Graph, signal::Signal};
+use deck_kit::editor::controls::Rect;
+use protocol::spore_checks::{self, Socket, WireRefusal};
+use protocol::spore_network::{Direction, End, InterfaceAccepts};
+use protocol::spore_text::Language;
+
+use crate::{weave::Drawn, Hit};
+
+type Pin = crate::At;
 
 #[derive(Clone, Copy)]
 pub struct Hand {
@@ -19,22 +27,82 @@ pub enum Drop {
 /// A wire edit expressed in the projected weave's IDs, without layout indices.
 #[derive(Debug, PartialEq)]
 pub enum WireIntent {
-    Connect { from: protocol::spore_network::End, to: protocol::spore_network::End },
+    Connect { from: End, to: End },
     Cut { thread: String },
-    Reconnect { thread: String, to: protocol::spore_network::End },
+    Reconnect { thread: String, to: End },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DropTarget {
+    Pin(Pin),
+    Blank,
+    Elsewhere,
+}
+
+impl DropTarget {
+    pub fn at(
+        hits: &[(Rect, Hit)], wires: &[(usize, deck_kit::base::wire::Wire)], at: (f32, f32), lifted: Option<usize>,
+    ) -> Self {
+        match hits.iter().rev().find(|(rect, _)| rect.has(at.0, at.1)).map(|(_, hit)| hit) {
+            Some(Hit::Pin(node, out, pin)) => Self::Pin((*node, *out, *pin)),
+            Some(Hit::Canvas) if closest_wire(wires, at, lifted).is_none() => Self::Blank,
+            _ => Self::Elsewhere,
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+pub enum WireDrop {
+    Edit(WireIntent),
+    Add { from: End, at: (f32, f32) },
+    Refused(String),
+}
+
+pub struct WireTargets {
+    pub from: End,
+    pub lifted: Option<String>,
+    targets: Vec<(Pin, End)>,
+}
+
+impl WireTargets {
+    pub fn ends(&self) -> impl Iterator<Item = &End> {
+        self.targets.iter().map(|(_, end)| end)
+    }
+
+    pub fn preview(self, reasons: Vec<Option<String>>) -> Option<WirePreview> {
+        (reasons.len() == self.targets.len()).then_some(WirePreview { targets: self, reasons })
+    }
+}
+
+pub struct WirePreview {
+    targets: WireTargets,
+    reasons: Vec<Option<String>>,
+}
+
+impl WirePreview {
+    pub fn allows(&self, pin: Pin) -> bool {
+        self.targets.targets.iter().zip(&self.reasons)
+            .any(|((target, _), reason)| *target == pin && reason.is_none())
+    }
+
+    pub fn check(&self, from: &End, to: &End, lifted: Option<&str>, language: Language) -> Result<(), String> {
+        if from == &self.targets.from && lifted == self.targets.lifted.as_deref() {
+            if let Some((_, reason)) = self.targets.targets.iter().zip(&self.reasons).find(|((_, end), _)| end == to) {
+                return reason.clone().map_or(Ok(()), Err);
+            }
+        }
+        Err(WireRefusal::MissingPort.sentence(language))
+    }
+}
+
+fn end(drawn: &Drawn, opened: &HashSet<String>, pin: Pin) -> Option<End> {
+    let (spore, port) = crate::weave::pin_port(&drawn.weave, &drawn.graph, opened, pin)?;
+    Some(End { spore: spore.id.clone(), port: port.id.clone() })
 }
 
 impl Drop {
-    pub fn intent(self, drawn: &crate::weave::Drawn, opened: &std::collections::HashSet<String>) -> Option<WireIntent> {
-        use protocol::spore_network::{Direction, End};
-        let end = |pin: Pin| {
-            let id = &drawn.graph.nodes.get(pin.0)?.id;
-            let spore = drawn.weave.spores.iter().find(|spore| &spore.id == id)?;
-            let side = if pin.1 { Direction::Out } else { Direction::In };
-            let port = crate::weave::visible_ports(&drawn.weave, spore, opened.contains(id))
-                .filter(|port| port.dir == side).nth(pin.2)?;
-            Some(End { spore: id.clone(), port: port.id.clone() })
-        };
+    pub fn intent(self, drawn: &Drawn, opened: &HashSet<String>) -> Option<WireIntent> {
+        let end = |pin| end(drawn, opened, pin);
         let thread_id = |index| drawn.thread_ids.get(index).cloned();
         Some(match self {
             Self::Weave { from, to } => WireIntent::Connect { from: end(from)?, to: end(to)? },
@@ -42,6 +110,13 @@ impl Drop {
             Self::Reconnect { thread, to } => WireIntent::Reconnect { thread: thread_id(thread)?, to: end(to)? },
         })
     }
+}
+
+fn closest_wire(wires: &[(usize, deck_kit::base::wire::Wire)], at: (f32, f32), lifted: Option<usize>) -> Option<usize> {
+    wires.iter().filter(|(index, _)| Some(*index) != lifted)
+        .map(|(index, wire)| (*index, deck_kit::base::canvas::to_line(&wire.points(), at)))
+        .filter(|(_, distance)| *distance < 5.0).min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(index, _)| index)
 }
 
 /// Pointer lifecycle shared by hosts. Releasing a click or cancelling never writes a cable.
@@ -54,9 +129,7 @@ impl WireDrag {
     /// Shift-press the closest drawn cable on the canvas. Pins and cards take priority.
     pub fn press_wire(&mut self, graph: &Graph, wires: &[(usize, deck_kit::base::wire::Wire)], hit: Option<crate::Hit>, shift: bool, at: (f32, f32)) -> bool {
         if !shift || !matches!(hit, None | Some(crate::Hit::Canvas)) { return false; }
-        let closest = wires.iter().map(|(index, wire)| (*index, deck_kit::base::canvas::to_line(&wire.points(), at)))
-            .filter(|(_, distance)| *distance < 5.0).min_by(|a,b| a.1.total_cmp(&b.1));
-        let Some(hand) = closest.and_then(|(index, _)| Hand::lift(graph, index)) else { return false };
+        let Some(hand) = closest_wire(wires, at, None).and_then(|index| Hand::lift(graph, index)) else { return false };
         self.start(Some(hand), at);
         true
     }
@@ -78,15 +151,61 @@ impl WireDrag {
     }
 
     pub fn finish(&mut self, graph: &Graph, pin: Option<Pin>, at: (f32, f32)) -> Option<Drop> {
+        self.finish_drag(at)?.release(graph, pin)
+    }
+
+    fn finish_drag(&mut self, at: (f32, f32)) -> Option<Hand> {
         let (hand, from) = self.held.take()?;
-        if (at.0 - from.0).hypot(at.1 - from.1) < crate::pick::DRAG {
-            return None;
+        ((at.0 - from.0).hypot(at.1 - from.1) >= crate::pick::DRAG).then_some(hand)
+    }
+
+    /// The check is supplied by the owning canvas. Rigs use their canonical projection for group aliases.
+    pub fn finish_checked(
+        &mut self, drawn: &Drawn, opened: &HashSet<String>, target: DropTarget, at: (f32, f32),
+        language: Language, check: impl FnOnce(&End, &End, Option<&str>) -> Result<(), String>,
+    ) -> Option<WireDrop> {
+        let hand = self.finish_drag(at)?;
+        match target {
+            DropTarget::Elsewhere => None,
+            DropTarget::Blank => Some(match hand.lifted {
+                Some(thread) => WireDrop::Edit(Drop::Cut(thread).intent(drawn, opened)?),
+                None => WireDrop::Add { from: end(drawn, opened, hand.from)?, at },
+            }),
+            DropTarget::Pin(pin) => {
+                if hand.lifted.and_then(|index| drawn.graph.links.get(index))
+                    .is_some_and(|link| !pin.1 && link.to == (pin.0, pin.2))
+                {
+                    return None;
+                }
+                if let Err(why) = hand.check_target(drawn, opened, pin, language, check) {
+                    return Some(WireDrop::Refused(why));
+                }
+                let drop = match hand.lifted {
+                    Some(thread) => Drop::Reconnect { thread, to: pin },
+                    None => Drop::Weave { from: hand.from, to: pin },
+                };
+                Some(WireDrop::Edit(drop.intent(drawn, opened)?))
+            }
         }
-        hand.release(graph, pin)
     }
 }
 
 impl Hand {
+    pub fn targets(self, drawn: &Drawn, opened: &HashSet<String>) -> Option<WireTargets> {
+        let from = end(drawn, opened, self.from)?;
+        let lifted = match self.lifted {
+            Some(index) => Some(drawn.thread_ids.get(index)?.clone()),
+            None => None,
+        };
+        let targets = drawn.graph.nodes.iter().enumerate().flat_map(|(node, graph_node)| {
+            (0..graph_node.ins.len()).filter_map(move |index| {
+                let pin = (node, false, index);
+                Some((pin, end(drawn, opened, pin)?))
+            })
+        }).collect();
+        Some(WireTargets { from, lifted, targets })
+    }
+
     pub fn take(graph: &Graph, pin: Pin) -> Option<Self> {
         let (from, lifted) = if pin.1 {
             (pin, None)
@@ -107,8 +226,26 @@ impl Hand {
     }
 
     pub fn fits(self, graph: &Graph, to: Pin) -> bool {
-        !to.1 && graph.nodes.get(to.0).and_then(|node| node.ins.get(to.2))
-            .is_some_and(|pin| self.signal.feeds(pin.signal))
+        let socket = |signal, direction| Socket {
+            direction, signal: crate::weave::protocol_signal(signal), kinds: &[], accepts: InterfaceAccepts::One,
+        };
+        !to.1 && graph.nodes.get(to.0).and_then(|node| node.ins.get(to.2)).is_some_and(|pin| {
+            spore_checks::check_pair(socket(self.signal, Direction::Out), socket(pin.signal, Direction::In)).is_ok()
+        })
+    }
+
+    pub fn check_target(
+        self, drawn: &Drawn, opened: &HashSet<String>, to: Pin, language: Language,
+        check: impl FnOnce(&End, &End, Option<&str>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        if to.1 {
+            return Err(WireRefusal::Direction.sentence(language));
+        }
+        let missing = || WireRefusal::MissingPort.sentence(language);
+        let from = end(drawn, opened, self.from).ok_or_else(missing)?;
+        let to = end(drawn, opened, to).ok_or_else(missing)?;
+        let lifted = self.lifted.map(|index| drawn.thread_ids.get(index).map(String::as_str).ok_or_else(missing)).transpose()?;
+        check(&from, &to, lifted)
     }
 
     pub fn release(self, graph: &Graph, to: Option<Pin>) -> Option<Drop> {
@@ -130,21 +267,23 @@ impl Hand {
 mod tests {
     use super::*;
     use deck_kit::base::graph::{Link, Node, Pin};
+    use serde_json::json;
 
     #[test]
     fn taking_a_pin_marks_only_compatible_inlets_and_release_names_the_edit() {
         let graph = Graph {
             nodes: vec![
-                Node { outs: vec![Pin::new("vote", Signal::Vote)], ..Node::default() },
+                Node { outs: vec![Pin::new("number", Signal::Control), Pin::new("vote", Signal::Vote)], ..Node::default() },
                 Node { ins: vec![Pin::new("number", Signal::Control), Pin::new("go", Signal::Event)], ..Node::default() },
                 Node { ins: vec![Pin::new("number", Signal::Control)], ..Node::default() },
             ],
-            links: vec![Link::new((0, 0), (1, 0), Signal::Vote), Link::new((0, 0), (1, 0), Signal::Vote)],
+            links: vec![Link::new((0, 0), (1, 0), Signal::Control), Link::new((0, 0), (1, 0), Signal::Control)],
         };
         let from = (0, true, 0);
         let to = (2, false, 0);
         let drag = Hand::take(&graph, from).unwrap();
         assert!(drag.fits(&graph, to));
+        assert!(!Hand::take(&graph, (0, true, 1)).unwrap().fits(&graph, to));
         assert!(!drag.fits(&graph, (1, false, 1)));
         assert!(!drag.fits(&graph, from));
         assert_eq!(drag.release(&graph, Some(to)), Some(Drop::Weave { from, to }));
@@ -157,5 +296,65 @@ mod tests {
         let second = Hand::lift(&graph, 1).unwrap();
         assert_eq!(second.release(&graph, None), Some(Drop::Cut(1)));
         assert_eq!(second.release(&graph, Some(to)), Some(Drop::Reconnect { thread: 1, to }));
+    }
+
+    #[test]
+    fn a_typed_drop_refuses_the_wrong_payload_and_filters_blank_canvas_choices() {
+        let maker = |id, kind, dir| json!({
+            "id": id, "label": id, "kind": id, "family": "free", "address": id, "driver": "editor",
+            "ports": [{"id": "pore", "label": "pore", "signal": "picture", "dir": dir}],
+            "interface": {"items": [{"id": "pore", "label": "pore", "signal": "picture", "dir": dir,
+                "kinds": [kind], "accepts": "one"}]}
+        });
+        let weave = serde_json::from_value(json!({
+            "scope": "creator", "context": "test", "levels": [],
+            "spores": [maker("video", "video", "out"), maker("still", "still", "in"), maker("render", "video", "in")],
+            "threads": [], "stubs": [], "problems": []
+        })).unwrap();
+        let drawn = crate::weave::graph(&weave);
+        let opened = HashSet::new();
+        let mut drag = WireDrag::default();
+        let check = |from: &End, to: &End, lifted: Option<&str>| {
+            spore_checks::check_wire(&weave, from, to, |id| Some(id) == lifted)
+                .map_err(|why| why.sentence(Language::English))
+        };
+        let start = |drag: &mut WireDrag| drag.start(Hand::take(&drawn.graph, (0, true, 0)), (0., 0.));
+        start(&mut drag);
+        assert!(drag.hand().unwrap().check_target(&drawn, &opened, (2, false, 0), Language::English, check).is_ok());
+        assert_eq!(
+            drag.finish_checked(&drawn, &opened, DropTarget::Pin((1, false, 0)), (30., 0.), Language::English, check),
+            Some(WireDrop::Refused("This outlet carries video. The inlet takes still.".into())),
+        );
+        start(&mut drag);
+        let blank = Rect { x: 0., y: 0., w: 40., h: 40. };
+        let card = Rect { x: 10., y: 10., w: 10., h: 10. };
+        let hits = [(blank, Hit::Canvas), (card, Hit::Node(1))];
+        assert_eq!(DropTarget::at(&hits, &[], (15., 15.), None), DropTarget::Elsewhere);
+        assert_eq!(DropTarget::at(&hits, &[], (50., 50.), None), DropTarget::Elsewhere);
+        let at = (30., 10.);
+        let wire = deck_kit::base::wire::Wire::hang(at, (38., 10.), 8.);
+        assert_eq!(DropTarget::at(&hits, &[(0, wire)], at, None), DropTarget::Elsewhere);
+        let target = DropTarget::at(&hits, &[(0, wire)], at, Some(0));
+        let Some(WireDrop::Add { from, at: placed }) =
+            drag.finish_checked(&drawn, &opened, target, at, Language::English, check)
+        else { panic!("blank release should offer insertions") };
+        assert_eq!(placed, at);
+        let candidates: Vec<_> = weave.spores.iter().map(|spore| spore_checks::Candidate {
+            id: spore.id.clone(), label: spore.label.clone(), family: spore.family,
+            items: spore.interface.as_ref().unwrap().items.clone(),
+        }).collect();
+        let matches = crate::menu::wire_choices(&weave, &from, &candidates).unwrap();
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].candidate.id, "render");
+        assert_eq!(matches[0].inlets[0].id, "pore");
+
+        let mut loaded = weave.clone();
+        loaded.threads.push(serde_json::from_value(json!({
+            "id": "changed-source", "from": from, "to": {"spore": "still", "port": "pore"}, "signal": "picture"
+        })).unwrap());
+        let drawn = crate::weave::graph(&loaded);
+        assert_eq!(drawn.thread_ids, ["changed-source"]);
+        assert_eq!(drawn.weave.threads, loaded.threads);
+        assert!(drawn.weave.problems.iter().any(|problem| problem.at == "still" && problem.text.contains("takes still")));
     }
 }
