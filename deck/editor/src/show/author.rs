@@ -97,19 +97,26 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
             let picked = host.seat == seats.iter().position(|x| x.id == s.id);
             tree.push(controls::TreeRow { depth: 1, label: s.id.clone(), detail: s.detail.clone(), icon: "folder", open: Some(false), selected: picked });
         }
-        for (i, r) in controls::tree(d, t, a.x, y, a.w, &tree, pointer).into_iter().enumerate() {
+        let flow = Rect { x: a.x, y, w: a.w, h: tree.len() as f32 * t.size.tree_row + t.size.edge + t.size.row };
+        let laid = controls::tree_with_footer(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &tree, flow, pointer, false);
+        for (i, r) in laid.rows.into_iter().enumerate() {
             host.hits.push((r, if i == 0 { Hit::Crumb(depth) } else { Hit::Enter(i - 1) }));
         }
-        y += tree.len() as f32 * t.size.tree_row + pad;
+        y += laid.height + pad;
         d.text(a.x, y + 4.0, small, "ROLES", t.color.muted);
         y += t.size.tree_row;
-        let mut role_rows: Vec<controls::TreeRow> = roles
+        let role_rows: Vec<controls::TreeRow> = roles
             .iter()
             .map(|r| controls::TreeRow { depth: 0, label: r.name.clone(), detail: deck_show::roles::here_text(r.here), icon: "node", open: None, selected: host.role.as_ref() == Some(&r.id) })
             .collect();
-        role_rows.push(controls::TreeRow { depth: 0, label: deck_show::roles::ADD.into(), detail: String::new(), icon: "plus", open: None, selected: false });
-        for (i, r) in controls::tree(d, t, a.x, y, a.w, &role_rows, pointer).into_iter().enumerate() {
-            host.hits.push((r, if i + 1 == role_rows.len() { Hit::RoleAdd } else { Hit::Role(i) }));
+        let can_add = !host.locked;
+        let flow = Rect { x: a.x, y, w: a.w, h: role_rows.len() as f32 * t.size.tree_row + t.size.edge + t.size.row };
+        let laid = controls::tree_with_footer(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &role_rows, flow, pointer, can_add);
+        for (i, r) in laid.rows.into_iter().enumerate() {
+            host.hits.push((r, Hit::Role(i)));
+        }
+        if can_add {
+            host.hits.push((laid.add, Hit::RoleAdd));
         }
         host.show_panels.close(d, o, &mut host.hits);
     }

@@ -547,6 +547,19 @@ pub(super) mod tests {
         assert_eq!(deck_show::document::open(&text).unwrap().tempo, Some(to), "it round-trips");
     }
 
+    /// #1123: a role is added by the tree footer's plus, never by an add row in the tree
+    #[test]
+    fn a_role_is_added_by_the_tree_footers_plus_not_a_row() {
+        let mut host = Host::new(None, None, None, "http://127.0.0.1:9/api".into());
+        let roles = host.shown().outlets.len();
+        assert!(!frame_texts(&mut host).iter().any(|text| text == deck_show::roles::ADD), "no add row in the roles tree");
+        press(&mut host, |h| *h == Hit::RoleAdd);
+        assert_eq!(host.shown().outlets.len(), roles + 1);
+        host.locked = true;
+        frame_texts(&mut host);
+        assert!(!host.hits.iter().any(|(_, h)| *h == Hit::RoleAdd), "locked: the plus is disabled and takes no press");
+    }
+
     /// #553: the one condition control, by the chips the operator presses – a role's admission (any one fact)
     #[test]
     fn the_condition_control_sets_who_may_take_a_role() {

@@ -44,6 +44,8 @@ pub enum Adding {
     Video(&'static str),
     Light,
     Group,
+    Stack,
+    Layer,
 }
 
 /// the rows of Build's Add at the scene
@@ -51,6 +53,8 @@ pub fn adding() -> (Vec<Adding>, Vec<Item>) {
     let mut list: Vec<Adding> = HOLDER_KINDS.iter().map(|k| Adding::Slot(*k)).collect();
     list.extend(video_kinds().into_iter().map(Adding::Video));
     list.extend([Adding::Light, Adding::Group]);
+    list.push(Adding::Stack);
+    list.push(Adding::Layer);
     let items = list
         .iter()
         .enumerate()
@@ -59,6 +63,8 @@ pub fn adding() -> (Vec<Adding>, Vec<Item>) {
             Adding::Group => Item { id, label: "Group".into(), detail: "transform parts together".into() },
             Adding::Slot(k) => Item { id, label: format!("slot · {}", k.as_str()), detail: "a placeholder: filled by a use, previewed here".into() },
             Adding::Video(k) => Item { id, label: format!("video · {k}"), detail: about(k).to_string() },
+            Adding::Stack => Item { id, label: "layers · parallax stack".into(), detail: "the default stack, empty: a far matte, layers and edge strips".into() },
+            Adding::Layer => Item { id, label: "layer · empty".into(), detail: "a parallax layer 4 m behind the 3D".into() },
         })
         .collect();
     (list, items)
@@ -246,8 +252,11 @@ impl crate::App {
         self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(pick) });
     }
 
-    /// Build's Add at the scene: a slot or a video node
+    /// Build's Add at the scene: a slot, a video node or layers
     pub(crate) fn scene_add(&mut self, x: f32, y: f32) {
+        if self.scene.as_ref().is_some_and(|v| v.sel != Part::Scene) {
+            return self.refuse("pick the scene itself to add a slot, video node or layers".into(), x, y);
+        }
         let (list, items) = adding();
         self.scene_menu(Typeahead::new(items, x, y), Pick::Add(list));
     }
@@ -465,6 +474,17 @@ impl crate::App {
                     }
                     Err(e) => (Err(e), String::new()),
                 },
+                Some(Adding::Stack) => match view.edit.add_stack() {
+                    Ok(n) => (Ok(()), format!("the parallax stack: {n} empty layers – drop pictures on their handles")),
+                    Err(e) => (Err(e), String::new()),
+                },
+                Some(Adding::Layer) => match view.edit.add_layer(4.0, Anchor::Full) {
+                    Ok(l) => {
+                        view.sel = Part::Layer(l);
+                        (Ok(()), "an empty layer 4 m behind".into())
+                    }
+                    Err(e) => (Err(e), String::new()),
+                },
                 None => return,
             },
             Pick::Book(s, ask, refs) => {
@@ -573,13 +593,13 @@ mod tests {
         assert!(!target.matches(&view));
     }
 
-    /// the panel model: Add offers the slot kinds and the built video kinds; a slot added shows its filter as chips and its
+    /// the panel model: Add offers the slot kinds, the built video kinds and the layers; a slot added shows its filter as chips and its
     /// preview, filled through the core it plays; a video node shows where it plays and its knobs
     #[test]
     fn a_slot_and_a_video_node_in_the_scenes_panel() {
         let (list, items) = adding();
         assert_eq!(list.len(), items.len());
-        assert!(items.iter().any(|i| i.label == "slot · character") && items.iter().any(|i| i.label == "video · test_pattern"));
+        assert!(items.iter().any(|i| i.label == "slot · character") && items.iter().any(|i| i.label == "video · test_pattern") && items.iter().any(|i| i.label == "layers · parallax stack") && items.iter().any(|i| i.label == "layer · empty"));
         let (mut view, _, _) = SceneView::open(duet(), None).expect("it plays");
         let s = view.edit.add_slot(AddressKind::Item).unwrap();
         view.sel = Part::Slot(s);
