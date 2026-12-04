@@ -269,8 +269,6 @@
    1076,
    1077,
    1078,
-   1079,
-   1080,
    1081,
    1082,
    1083,
@@ -292,21 +290,26 @@
    1101,
    1102,
    1092,
-   1040,
-   1121
+   1121,
+   1079,
+   1080,
+   1135
   ],
   "running": [
+   1094,
+   1040,
+   1155,
+   1154,
+   1093,
    1134,
-   1135
+   1142
   ],
   "todo": [
    1122,
    1123,
    1125,
    1126,
-   1094,
    1087,
-   1142,
    1143,
    1144,
    1145,
@@ -314,14 +317,18 @@
    1151,
    1152,
    1153,
-   1154,
-   1155,
    1114,
    1115
   ],
   "owner": [
    1087,
-   1147
+   1147,
+   1124
+  ],
+  "waiting": [
+   1040,
+   1154,
+   1155
   ]
  },
  "titles": {
@@ -349,6 +356,27 @@
   "1121": "H3 Transformations: paper and prototype"
  },
  "built": [
+  {
+   "n": 1124,
+   "title": "XR scene format paper",
+   "agent": "Codex",
+   "text": "b2f65f1ef. Both examples verified. Ready for owner reading before #1136 and #1139.",
+   "time": "07:12"
+  },
+  {
+   "n": 1135,
+   "title": "Creator XR editor and OSCT import removed",
+   "agent": "Codex, Worker B",
+   "text": "Committed as 400f5b161 after the Creator build, root npm checks, catalog tests, Clippy and Library wasm check. Desktop PHP passed. Published and draft Viewer checks reached Start camera on distinct local fixtures.",
+   "time": "23:25"
+  },
+  {
+   "n": 1080,
+   "title": "Media timeline follows the deck clock",
+   "agent": "Codex, Worker A",
+   "text": "63560135b passes 505 scoped Rust tests and the native 60 and 120 BPM checks.",
+   "time": "23:25"
+  },
   {
    "n": 1081,
    "title": "Stage C deck:ci green",
@@ -457,28 +485,61 @@
  ],
  "running": [
   {
-   "n": 1079,
-   "title": "Stage B tempo fix",
-   "agent": "Codex, line 2",
-   "note": "then line 2 into main (Sunday, by the orchestrator)",
-   "branch": "feature/1069-line2"
-  },
-  {
-   "n": 1135,
-   "title": "XR workspace removed",
-   "agent": "Codex, line 2b",
-   "note": "worker 2 starts now; then X4 #1126 and D1 #1094",
-   "branch": "feature/1069-line2b"
+   "n": 1094,
+   "title": "D1 Story workspace",
+   "agent": "Codex, Worker A",
+   "branch": "feature/1069-line2",
+   "note": "Wasm built, wasm Clippy and the real Cat Pope fixture passed. Editor regression fixes applied. Root and native validation continue."
   },
   {
    "n": 1134,
-   "title": "egui's cost per frame",
+   "title": "Measure editor UI cost",
    "agent": "Devin",
-   "note": "no start line yet; K1 #1122 next",
-   "branch": "research/1134-egui-cost"
+   "branch": "research/1134-egui-cost",
+   "note": "Devin confirmed work at 07:28 and is checking the benchmark harness."
+  },
+  {
+   "n": 1142,
+   "title": "Platform factory bundle",
+   "agent": "Codex, factory worker",
+   "note": "Building versioned factory content, install checks and published pin protection."
+  },
+  {
+   "n": 1093,
+   "title": "Reader chapter replay",
+   "agent": "Codex, reader worker",
+   "note": "Preparing executable Cat Pope visual acceptance after 22 scoped tests. The wasm and Viewer checks are queued."
   }
  ],
  "waiting": [
+  {
+   "title": "Typed Spore canvas checks (#1155)",
+   "holds": "Core and native/wasm adapters implemented. Scoped integration checks and the native and Creator gesture replay are pending."
+  },
+  {
+   "title": "Reader core checks (#1093)",
+   "holds": "22 scoped tests passed. Real wasm bundle, Viewer checks and Cat Pope browser replay are pending."
+  },
+  {
+   "title": "H7 core verification",
+   "holds": "The 17 model, schema and vector changes are integrated on the lane. Isolated Rust checks queued. Inspector follows #1097."
+  },
+  {
+   "title": "Read the XR scene format (#1124)",
+   "holds": "The owner's reading unlocks XR core #1136 and the experience document #1139."
+  },
+  {
+   "title": "Stage B review and merge",
+   "holds": "Use exact 63560135b. The native Media clock check passed at 60 and 120 BPM. Lane 3 owns the merge."
+  },
+  {
+   "title": "Shared heavy lock",
+   "holds": "The stale #1092 lock was verified and released at 07:23 with owner approval. The Viewer, Story and camera checks can now take turns."
+  },
+  {
+   "title": "Devin lane",
+   "holds": "Devin confirmed #1134 harness work at 07:28. K2 #1123 is dispatched next."
+  },
   {
    "title": "Transform questions 23 to 27",
    "holds": "TRANSFORMS.md section 10: instance edits, homes, event scope, Library entries, far loops."
