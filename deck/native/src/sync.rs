@@ -235,9 +235,9 @@ impl crate::space::link::Syncs for DeckSync {
 /// node's set (by id), the being's character with the being's whole palette – `look.moods`, then the moods its
 /// feelings and nudges name (Feel::new's order) – and the pictures around the 3D.
 #[cfg(feature = "space")]
-pub fn needs_of(graph: &crate::graph::Graph, look: &crate::space::being::Look, stage: &deck_space::scene::StageSettings) -> Needs {
+pub fn needs_of(graph: &crate::graph::Graph, look: &crate::space::being::Look, stage: &deck_space::scene::StageSettings, parts: &[deck_space::scene_parts::ScenePart]) -> Needs {
     let sets = (0..graph.nodes.len()).filter(|&i| graph.nodes[i].kind == crate::graph::Kind::Space).filter_map(|i| crate::space::set_need(graph, i)).collect();
-    let media = stage.media();
+    let media = stage.media_with_parts(parts);
     if look.character.is_empty() {
         return Needs { sets, characters: Vec::new(), media };
     }
@@ -619,8 +619,9 @@ mod tests {
         let g = crate::graph::Graph::build(&scene).unwrap();
         let layer = deck_space::Layer { image: Some("layers/hills.webp".into()), ..deck_space::Layer::default() };
         let stage = deck_space::scene::StageSettings { background: Some(deck_space::Background::image("backgrounds/wide.webp")), layers: vec![layer], ..Default::default() };
-        let needs = needs_of(&g, &scene.being, &stage);
-        assert_eq!(needs.media, ["backgrounds/wide.webp", "layers/hills.webp"]);
+        let parts = serde_json::from_str::<Vec<deck_space::scene_parts::ScenePart>>(r#"[{"id":"robe","kind":"model","ref":"model:poster/robe.glb"}]"#).unwrap();
+        let needs = needs_of(&g, &scene.being, &stage, &parts);
+        assert_eq!(needs.media, ["backgrounds/wide.webp", "layers/hills.webp", "poster/robe.glb"]);
         assert_eq!(needs.sets, [("cathedral".to_string(), "low".to_string())]);
         let being = crate::space::being::Being::new(&g, &scene.being);
         assert_eq!(needs.characters, [("plf".to_string(), being.moods.clone())]);

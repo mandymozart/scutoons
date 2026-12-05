@@ -220,7 +220,7 @@ impl Purpose {
             Purpose::Build => &[Kind::Module, Kind::Instrument, Kind::Character, Kind::Image, Kind::Audio, Kind::Video, Kind::Model, Kind::Animation],
             Purpose::Show => &[Kind::Scene, Kind::Character, Kind::Item, Kind::Place],
             Purpose::Module => &[Kind::Module],
-            Purpose::Scene => &[Kind::Character, Kind::Item, Kind::Image, Kind::Module],
+            Purpose::Scene => &[Kind::Character, Kind::Item, Kind::Image, Kind::Video, Kind::Model, Kind::Module],
         }
     }
 
@@ -248,7 +248,7 @@ impl Purpose {
     /// what a toon's file dropped here must be (none: files are only opened here)
     pub fn fit(self) -> Option<shelf::Fit> {
         match self {
-            Purpose::Scene => Some(shelf::Fit { kinds: vec![Kind::Image], square: false }),
+            Purpose::Scene => Some(shelf::Fit { kinds: vec![Kind::Image, Kind::Video, Kind::Model], square: false }),
             Purpose::Build | Purpose::Show | Purpose::Module => None,
         }
     }

@@ -37,6 +37,7 @@ pub struct Knob {
 }
 
 pub struct Stage {
+    pub part_cdn: String,
     pub controls: Controls,
     hardware: deck_space::controls::Controls,
     pub space: Space,
@@ -218,7 +219,7 @@ pub fn bundle_scene(bundle: Bundle) -> Result<Scene> {
 impl Stage {
     /// `plays` on the stage at `volume`, the difference to the rig `base` (rigs.rs `base`)
     pub fn new(base: Bundle, plays: Bundle, volume: f32) -> Result<Stage> {
-        let mut stage = Stage::start(prepare(plays)?, volume, false, deck_engine::cue::MIX, false);
+        let mut stage = Stage::start(prepare(plays)?, volume, false, deck_engine::cue::MIX, false, String::new());
         stage.base = base;
         Ok(stage)
     }
@@ -250,6 +251,14 @@ impl Stage {
         self.scene = Some(id.to_string());
         self.played_scene = Some(played);
         Ok(())
+    }
+
+    /// Dragging already updated Space. Keep the document used by Resume in sync
+    /// without restarting the audio clock or loading each mesh again on release.
+    pub fn settle_parts(&mut self, parts: &[deck_space::scene_parts::ScenePart]) {
+        if let Some(played) = self.played_scene.as_mut() {
+            played.parts = parts.to_vec();
+        }
     }
 
     /// The show's background over what plays: the parent wins.
@@ -305,7 +314,7 @@ impl Stage {
         self._audio = None;
         self.handles = None;
         self.prelisten = None;
-        let mut next = Stage::start(ready, self.volume, self.live, self.cue_mix, self.playing);
+        let mut next = Stage::start(ready, self.volume, self.live, self.cue_mix, self.playing, self.part_cdn.clone());
         next.base = self.base.clone();
         next.opened = std::mem::take(&mut self.opened);
         next.enter(self.path.clone());
@@ -368,7 +377,7 @@ impl Stage {
         Ok(())
     }
 
-    fn start(ready: Ready, volume: f32, live: bool, cue_mix: f32, playing: bool) -> Stage {
+    fn start(ready: Ready, volume: f32, live: bool, cue_mix: f32, playing: bool, part_cdn: String) -> Stage {
         let Ready { bundle, knobs: played_knobs, strips: played_strips, sum, scene, graph, tempo: tempo_cfg, space_node: node, ports, groups, reach } = ready;
         let tempo_cfg = if live { tempo_cfg.preview() } else { tempo_cfg };
         let mut handles = None;
@@ -423,13 +432,19 @@ impl Stage {
         }
         let cache = crate::cache_dir();
         // the rig editor's stage is empty ([rigs] 2026-11-08): no set around the being
-        let (portraits, gate, figures) = deck_native::space::figures::local(&cache.join("portraits"));
+        let (portraits, gate, figures) = if scene.parts.is_empty() {
+            deck_native::space::figures::local(&cache.join("portraits"))
+        } else {
+            let (pictures, figures) = crate::part_files::loaders(&cache, &part_cdn, &scene.parts);
+            (pictures, None, figures)
+        };
         let mut space = Space::with_gate(&graph, node, &scene.being, &cache.join("sets"), portraits, gate);
         space.figures = figures;
         space.set_editor_body(bundle.rig.body.clone());
         let own_background = scene.stage.background.clone();
         space.set_background(own_background.clone());
         space.set_layers(&scene.stage.layers);
+        space.set_parts(&scene.parts);
         // an editor's view: no breath, the camera stays where the hand puts it (owner 2026-11-09)
         space.being.look.breath = 0.0;
         space.camera.free = true;
@@ -503,7 +518,7 @@ impl Stage {
         if let Ok(environment) = StageEnvironment::read(&StageEnvironment::path()) {
             if let Some(venue) = environment.venue() { hardware.load_text(&venue.midi); }
         }
-        Stage { controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
+        Stage { part_cdn, controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
     }
 
     /// A show went live or ended (#630): what plays here becomes a preview on the cue, or plays on its outlets again –

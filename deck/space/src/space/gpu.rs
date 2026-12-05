@@ -604,6 +604,7 @@ impl SpaceGpu {
             #[cfg(not(target_arch = "wasm32"))]
             tracing::info!("room on the GPU in {:.0} ms", t.elapsed().as_secs_f32() * 1000.0);
         }
+        self.planes_gpu.reserve(device, space.layers.list.len() + space.parts.len());
         for slot in space.figures.take_fresh() {
             if let Some(f) = space.figures.get(slot) {
                 self.upload_figure(device, queue, slot, f);
@@ -788,8 +789,13 @@ impl SpaceGpu {
         queue.write_buffer(&self.tube_vb, 0, bytemuck::cast_slice(&self.tubes));
         let cam = &space.camera;
         space.layer_planes(false, &mut self.planes);
-        self.planes_gpu.write(queue, &self.planes);
         let eye: Vec3 = cam.eye();
+        let layers = self.planes.len();
+        space.part_planes(&mut self.planes);
+        if self.planes.len() > layers {
+            self.planes.sort_by(|a, b| b.middle.distance_squared(eye).total_cmp(&a.middle.distance_squared(eye)));
+        }
+        self.planes_gpu.write(queue, &self.planes);
         self.heads(space, eye);
         queue.write_buffer(&self.head_buf, 0, bytemuck::cast_slice(&self.layers));
         self.cards(space, eye);

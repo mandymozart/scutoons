@@ -1,0 +1,46 @@
+{
+  "format": 2,
+  "id": "catpope-poster",
+  "toons": ["catpope"],
+  "stage": {"name": "Cat Pope poster (SCUTOONS test)"},
+  "camera": {
+    "shot": [
+      {
+        "id": "poster",
+        "target": [
+          0,
+          0.21,
+          0.03
+        ],
+        "yaw": 0,
+        "pitch": 0,
+        "distance": 1.1
+      }
+    ]
+  },
+  "item": [
+    {"id": "poster", "kind": "surface", "label": "Cat Pope poster, A3", "width": 0.297, "height": 0.42, "at": [0, 0.21, 0], "turn": [90, 0, 0]},
+    {"id": "catpope", "kind": "target", "parent": "poster", "corner": [0, 0], "width": 0.297, "height": 0.42, "image": "image:assets/content/library/e61d5f08-c176-4994-b3fd-29c44689bf23-v1.webp"},
+    {"id": "catpope-overlay", "kind": "group", "parent": "catpope", "label": "Cat Pope overlay (3D)", "turn": [-90, 0, 0], "scale": [0.297, 0.297, 0.297]},
+    {"id": "key-light", "kind": "light", "label": "key light (front, upper left)", "parent": "catpope-overlay", "colour": [1.0, 0.904661, 0.791298], "intensity": 10, "at": [-0.3, 0.4, 0.9], "turn": [-25, -20, 0]},
+    {"id": "part-00", "kind": "model", "label": "part 00 (centre, middle, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/786722b2-0635-404f-9059-c33922a8590e-v1.glb", "at": [-0.069, -0.1365, 0.2853], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-01", "kind": "model", "label": "part 01 (left, middle, back)", "parent": "catpope-overlay", "ref": "model:assets/content/library/64a9bc2a-1606-4163-b8c0-7cbcc60925d8-v1.glb", "at": [-0.2439, -0.0248, 0.0362], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-02", "kind": "model", "label": "part 02 (centre, high, back)", "parent": "catpope-overlay", "ref": "model:assets/content/library/e0b535d0-1d30-4788-9df8-f0d0b0a08227-v1.glb", "at": [-0.1089, 0.3133, 0.1483], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-03", "kind": "model", "label": "part 03 (right, high, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/de806458-ee9a-455b-8817-bec7c9d635fd-v1.glb", "at": [0.2036, 0.4014, 0.2701], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-04", "kind": "model", "label": "part 04 (right, middle, front)", "parent": "catpope-overlay", "ref": "model:assets/content/library/80eda34d-9e4b-401c-afee-aa38b1ff6052-v1.glb", "at": [0.2666, -0.2167, 0.5605], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-05", "kind": "model", "label": "part 05 (centre, low, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/f25c8d3d-d2e3-49cd-a68d-b133c370fecb-v1.glb", "at": [-0.0307, -0.5575, 0.3337], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-06", "kind": "model", "label": "part 06 (left, middle, back)", "parent": "catpope-overlay", "ref": "model:assets/content/library/fef97dfa-acf0-4db2-9b54-22fe8fc8829c-v1.glb", "at": [-0.3307, -0.1063, 0.2218], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-07", "kind": "model", "label": "part 07 (left, middle, back)", "parent": "catpope-overlay", "ref": "model:assets/content/library/6ceb9b24-1e3c-476e-aab1-d46005f58551-v1.glb", "at": [-0.3346, 0.1824, 0.2119], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-08", "kind": "model", "label": "part 08 (left, low, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/c3a27267-a37e-4f6f-bdae-bf9dc3900136-v1.glb", "at": [-0.3462, -0.3973, 0.2319], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-09", "kind": "model", "label": "part 09 (centre, low, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/d8361082-4e9d-4ad9-a0c4-6c7b959e5185-v1.glb", "at": [0.0837, -0.56, 0.4034], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-10", "kind": "model", "label": "part 10 (centre, middle, back)", "parent": "catpope-overlay", "ref": "model:assets/content/library/0b341eb4-088a-48e1-8cc2-f227d4da7bfc-v1.glb", "at": [0.0337, 0.1697, 0.2127], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-11", "kind": "model", "label": "part 11 (left, high, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/135840fc-7124-4374-a93f-7d8676ec939a-v1.glb", "at": [-0.3814, 0.3517, 0.2581], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-12", "kind": "model", "label": "part 12 (right, middle, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/2e5ee291-0504-40cf-aa71-4ef2f6c63063-v1.glb", "at": [0.4456, 0.1421, 0.2573], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-13", "kind": "model", "label": "part 13 (centre, middle, back)", "parent": "catpope-overlay", "ref": "model:assets/content/library/e82e676d-3249-41ed-bfb7-67c5f8562003-v1.glb", "at": [0.0755, 0.1842, 0.0803], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-14", "kind": "model", "label": "part 14 (right, high, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/094c8a53-4915-436d-ab1a-2bdcd1ab124a-v1.glb", "at": [0.2234, 0.4705, 0.2629], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-15", "kind": "model", "label": "part 15 (right, high, front)", "parent": "catpope-overlay", "ref": "model:assets/content/library/53e058e3-d08e-4ebe-8127-7d6b4f2644d3-v1.glb", "at": [0.2338, 0.2628, 0.4692], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-16", "kind": "model", "label": "part 16 (centre, high, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/d804d9a5-8a2d-4479-bda2-f97b44836d42-v1.glb", "at": [0.0115, 0.2904, 0.2913], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-17", "kind": "model", "label": "part 17 (right, high, mid depth)", "parent": "catpope-overlay", "ref": "model:assets/content/library/e02a48e9-a864-4923-be7e-31689af7a4cf-v1.glb", "at": [0.3746, 0.4743, 0.3405], "scale": [1.4, 1.4, 0.84]},
+    {"id": "part-18", "kind": "model", "label": "part 18 (left, middle, back)", "parent": "catpope-overlay", "ref": "model:assets/content/library/36c87772-f561-4d9e-8b16-5cca2813fd63-v1.glb", "at": [-0.3629, 0.1777, 0.2007], "scale": [1.4, 1.4, 0.84]}
+  ]
+}

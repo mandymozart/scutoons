@@ -10,6 +10,7 @@ use deck_kit::editor::controls::{self, Rect};
 use deck_kit::editor::typeahead::{Item, Typeahead};
 use deck_space::scene_document::{FillerRef, HOLDER_KINDS};
 use deck_space::scene_edit::Part;
+use deck_space::scene_parts::PartContent;
 use deck_catalog::layer::Anchor;
 use deck_space::scene_layers::{depth_words, layer_name};
 use deck_space::scene_slots::{fill_words, FillFact};
@@ -24,6 +25,7 @@ pub enum Pick {
     Book(usize, Ask, Vec<String>),
     /// where a video node plays: the targets offered
     Plays(usize, Vec<String>),
+    Group(usize, Vec<Option<String>>),
     PlacementList(Vec<deck_space::placement_edit::Update>),
     PlacementDiff(Box<deck_space::placement_edit::Update>),
 }
@@ -40,16 +42,21 @@ pub enum Ask {
 pub enum Adding {
     Slot(AddressKind),
     Video(&'static str),
+    Light,
+    Group,
 }
 
 /// the rows of Build's Add at the scene
 pub fn adding() -> (Vec<Adding>, Vec<Item>) {
     let mut list: Vec<Adding> = HOLDER_KINDS.iter().map(|k| Adding::Slot(*k)).collect();
     list.extend(video_kinds().into_iter().map(Adding::Video));
+    list.extend([Adding::Light, Adding::Group]);
     let items = list
         .iter()
         .enumerate()
         .map(|(id, a)| match a {
+            Adding::Light => Item { id, label: "Light".into(), detail: "directional light".into() },
+            Adding::Group => Item { id, label: "Group".into(), detail: "transform parts together".into() },
             Adding::Slot(k) => Item { id, label: format!("slot · {}", k.as_str()), detail: "a placeholder: filled by a use, previewed here".into() },
             Adding::Video(k) => Item { id, label: format!("video · {k}"), detail: about(k).to_string() },
         })
@@ -92,6 +99,38 @@ pub fn inspect_slot(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
     let preview = h.preview.as_ref().map_or_else(|| "empty – its spot stays empty".to_string(), |p| p.list().join(", "));
     controls::row(d, t, area, &mut y, "preview", &preview);
     pills(d, t, area, &mut y, &["Remove", "Empty", "Fill"], &[Field::Remove, Field::Empty, Field::Fill], &mut out);
+    out
+}
+
+pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, index: usize, hot: Option<Field>, edits: bool) -> Vec<(Rect, Field)> {
+    let Some(part) = view.edit.doc.parts.get(index) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut y = area.y;
+    y += controls::section(d, t, area.x, y, area.w, &part.content.name().to_uppercase(), true);
+    controls::row(d, t, area, &mut y, "id", &part.id);
+    if let Some(file) = part.content.file() {
+        controls::row(d, t, area, &mut y, "file", file);
+    }
+    controls::row(d, t, area, &mut y, "parent", part.parent.as_deref().unwrap_or("Scene root"));
+    let edits = edits && part.content.free();
+    if edits {
+        pills(d, t, area, &mut y, &["Set group"], &[Field::Parent], &mut out);
+    }
+    let tr = &part.transform;
+    for (group, (name, values)) in [("Position", tr.position), ("Rotation", tr.rotation), ("Scale", tr.scale)].into_iter().enumerate() {
+        for (axis, v) in values.into_iter().enumerate() {
+            if y + t.size.row > area.y + area.h { return out; }
+            let field = Field::Knob(group * 3 + axis);
+            let label = format!("{name} {}", ["X", "Y", "Z"][axis]);
+            if edits {
+                let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, &label, &crate::number(v), 0.5, hot == Some(field));
+                out.push((rect, field));
+                y += t.size.row;
+            } else {
+                controls::row(d, t, area, &mut y, &label, &crate::number(v));
+            }
+        }
+    }
     out
 }
 
@@ -260,6 +299,12 @@ impl crate::App {
                 let items = targets.iter().enumerate().map(|(id, t)| Item { id, label: t.clone(), detail: if t == SCREEN { "the window".into() } else { "a video input".into() } }).collect();
                 self.scene_menu(Typeahead::new(items, x, y), Pick::Plays(v, targets));
             }
+            (Field::Parent, Part::Free(i)) if !self.play.playing() => {
+                let mut groups = vec![None];
+                groups.extend(view.edit.doc.parts.iter().enumerate().filter(|(j, p)| *j != i && p.content == PartContent::Group).map(|(_, p)| Some(p.id.clone())));
+                let items = groups.iter().enumerate().map(|(id, group)| Item { id, label: group.as_deref().unwrap_or("Scene root").into(), detail: String::new() }).collect();
+                self.scene_menu(Typeahead::new(items, x, y), Pick::Group(i, groups));
+            }
             (Field::Remove, Part::Slot(s)) => {
                 let done = view.edit.remove_slot(s);
                 view.sel = Part::Scene;
@@ -379,6 +424,10 @@ impl crate::App {
             return;
         };
         let (done, said) = match pick {
+            Pick::Group(i, groups) => {
+                let Some(parent) = groups.get(id) else { return };
+                (view.edit.set_part_parent(i, parent.clone()), "group membership updated".into())
+            }
             Pick::PlacementList(updates) => {
                 if let Some(update) = updates.into_iter().nth(id) { self.scene_placement_diff(update, x, y); }
                 return;
@@ -399,6 +448,15 @@ impl crate::App {
                     }
                     Err(e) => (Err(e), String::new()),
                 },
+                Some(kind @ (Adding::Light | Adding::Group)) => {
+                    let content = match kind {
+                        Adding::Light => PartContent::Light { colour: [1.; 3], intensity: 1. },
+                        _ => PartContent::Group,
+                    };
+                    let at = if *kind == Adding::Group { [0.; 3] } else { self.stage.space.camera.target.to_array() };
+                    let done = view.edit.add_part(content, at, None).map(|i| view.sel = Part::Free(i));
+                    (done, "scene part added".into())
+                }
                 Some(Adding::Video(k)) => match view.edit.add_video(k) {
                     Ok(v) => {
                         view.sel = Part::Video(v);
@@ -449,6 +507,9 @@ impl crate::App {
             } else if let Some(fill) = step.strip_prefix("fill:") {
                 let (l, path) = fill.split_once('=').unwrap_or((fill, ""));
                 l.parse::<usize>().map_err(|e| e.to_string()).and_then(|l| view.edit.fill_layer(l, Some(path)).map(|()| view.sel = Part::Layer(l)))
+            } else if let Some(part) = step.strip_prefix("part:") {
+                view.edit.doc.parts.iter().position(|p| p.id == part)
+                    .ok_or_else(|| format!("no scene part '{part}'")).map(|i| view.sel = Part::Free(i))
             } else if let Some(depth) = step.strip_prefix("layer:") {
                 depth.parse::<f32>().map_err(|e| e.to_string()).and_then(|d| view.edit.add_layer(d, Anchor::Full)).map(|l| view.sel = Part::Layer(l))
             } else if let Some(typed) = step.strip_prefix("background:") {

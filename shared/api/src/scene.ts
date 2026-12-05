@@ -327,6 +327,90 @@ export type SceneCamera = {
 	track?: Track | null;
 };
 
+export type ScenePart = {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'model';
+	ref: string;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'image';
+	ref: string;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'video';
+	ref: string;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	colour: [number, number, number];
+	intensity: number;
+	kind: 'light';
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'group';
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	height: number;
+	kind: 'surface';
+	width: number;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	corner?: [number, number] | null;
+	height: number;
+	kind: 'target';
+	width: number;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'geo';
+	[key: string]: unknown;
+};
+
 /** What a switch does to the outputs (the lamps) between two scenes (#264). */
 export type SceneTransition = 'fade' | 'cut' | 'blackout';
 
@@ -434,6 +518,7 @@ export type SceneDocument = {
 	holder?: Holder[];
 	/** the key's id: `nave` for `scene:nave` – platform-wide, no toon in it (a scene can serve several toons and shows) */
 	id: string;
+	item?: ScenePart[];
 	link?: LinkDef[];
 	/** optionally its id and a character → join | leave (scene_play.rs `Playing::story`) */
 	listener?: Listener[];

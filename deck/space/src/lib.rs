@@ -47,6 +47,7 @@ pub mod scene_document;
 pub mod scene_edit;
 pub mod scene_keys;
 pub mod scene_layers;
+pub mod scene_parts;
 pub mod scene_modules;
 pub mod scene_slots;
 pub mod scene_video;

@@ -38,6 +38,7 @@ pub mod motion;
 pub mod pick;
 pub mod place;
 pub mod portrait;
+mod parts;
 pub mod post;
 #[cfg(feature = "gpu")]
 pub mod post_gpu;
@@ -359,6 +360,7 @@ pub struct Space {
     pub sync: sync::Board,
     pub backdrop: backdrop::Backdrop,
     pub layers: layers::Layers,
+    parts: Vec<parts::Placed>,
     /// the scene's primary camera playing: its shots and moves
     pub dop: dop::Dop,
     /// a camera word for a scene not (yet) on this stage: tried once more when the next scene's camera arrives
@@ -542,6 +544,7 @@ impl Space {
             sync: sync::Board::default(),
             backdrop: backdrop::Backdrop::default(),
             layers: layers::Layers::default(),
+            parts: Vec::new(),
             dop: dop::Dop::default(),
             camera_pending: None,
             motions: motion::Motions::default(),
@@ -567,6 +570,7 @@ impl Space {
     /// what the played scene sets beside its graph: its stage (background, layers) and its camera
     pub fn set_scene(&mut self, scene: &crate::scene::Scene) {
         self.set_stage(&scene.stage);
+        self.set_parts(&scene.parts);
         self.set_camera(None, scene.camera.clone());
         self.set_motions(scene);
     }
@@ -820,7 +824,7 @@ impl Space {
 
     /// how many members `write_figures` writes at most
     pub fn figures_drawn(&self) -> usize {
-        self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model).count() + usize::from(self.editor_body.is_some())
+        self.cast.iter().filter(|c| self.drawing(c) == Drawing::Model).count() + usize::from(self.editor_body.is_some()) + self.part_models()
     }
 
     /// The single rig's mesh on the editor stage. The loader is supplied by the native host.
@@ -835,7 +839,7 @@ impl Space {
 
     fn body_draws(&self, model: &str) -> Vec<figure::FigureDraw> {
         let mut draws = Vec::new();
-        self.write_figures(&mut draws);
+        self.body_figures(&mut draws);
         draws.retain(|draw| self.editor_body.as_ref().is_some_and(|(body, slot)| *slot == draw.slot && body.model == model)
             || self.cast.iter().any(|member| member.figure == Some(draw.slot) && member.body.as_deref() == Some(model)));
         draws
@@ -860,6 +864,11 @@ impl Space {
     /// allocation): feet on the spot (a module's place over it), the card's height, facing the scene camera's eye; only
     /// its own look's inputs move it, as they move a card – `bounce` hops it, `pulse`, `glow` and `hue` light it.
     pub fn write_figures(&self, out: &mut Vec<figure::FigureDraw>) {
+        self.body_figures(out);
+        self.part_figures(out);
+    }
+
+    fn body_figures(&self, out: &mut Vec<figure::FigureDraw>) {
         out.clear();
         let shot = self.scene_camera();
         let (sy, cy) = shot.yaw.sin_cos();
@@ -1701,9 +1710,12 @@ impl Space {
     /// a being's light (`glow` + its level pulse, × `glow_light`) over 1 + its squared distance to the eye. Each light
     /// = [x, y, z, range, r, g, b, 0] (colour × intensity, linear). Returns how many; never allocates.
     pub fn write_lights(&self, eye: Vec3, out: &mut [[f32; 8]]) -> usize {
+        let total = out.len().min(MAX_LIGHTS);
+        let authored = self.part_lights(&mut out[..total]);
+        let out = &mut out[authored..total];
         let cap = out.len();
         if cap == 0 || self.glow_light <= 0.0 {
-            return 0;
+            return authored;
         }
         // (score, the light) kept sorted strongest first in `out`'s own slots
         let mut scores = [0f32; MAX_LIGHTS];
@@ -1732,7 +1744,7 @@ impl Space {
             out[at] = [b.center.x, b.center.y, b.center.z, self.glow_range, c[0] * power, c[1] * power, c[2] * power, 0.0];
             n = (n + 1).min(cap);
         }
-        n
+        n + authored
     }
 
     /// the cast members drawn as their beings (not the scene's own graph, not the other decks')
@@ -2660,6 +2672,51 @@ mod tests {
     /// none
     fn stage(set: bool) -> (Graph, Space, Table) {
         stage_chosen(set, ["", ""])
+    }
+
+    #[cfg(feature = "media")]
+    #[test]
+    fn free_parts_supply_meshes_moving_pictures_and_light_to_the_stage() {
+        let (_, mut space, _) = stage(false);
+        let mut parts: Vec<crate::scene_parts::ScenePart> = serde_json::from_value(serde_json::json!([
+            {"id":"group","kind":"group","at":[1,2,3],"turn":[0,90,0],"scale":[2,2,2]},
+            {"id":"model","kind":"model","parent":"group","ref":"model:poster/body.glb","at":[0,0,1]},
+            {"id":"image","kind":"image","parent":"group","ref":"image:poster/cover.png"},
+            {"id":"movie","kind":"video","ref":"video:poster/loop.mov"},
+            {"id":"key","kind":"light","parent":"group","colour":[1,0.5,0.25],"intensity":2}
+        ])).unwrap();
+        space.set_parts(&parts);
+        let models = space.figures.requests();
+        assert_eq!(models.len(), 1);
+        assert_eq!(models[0].1.id(), "poster/body.glb");
+        let model = figure::read(&anatomy::bones::glb(), None, &mut |_, _| anyhow::bail!("no textures")).unwrap();
+        space.figures.deliver(models[0].0, Ok(model));
+        space.figures.poll();
+        let media = space.portraits.requests();
+        let slot = |path| media.iter().find(|(_, pic)| pic.id == path).unwrap().0;
+        space.portraits.deliver(slot("poster/cover.png"), Ok(image::RgbaImage::new(4, 2)));
+        let clip = include_bytes!("../../../media/tests/fixtures/hap.mov");
+        space.portraits.deliver_video(slot("poster/loop.mov"), Ok(clip.to_vec()));
+        space.portraits.poll();
+        space.portraits.play(0.);
+        assert_eq!(space.portraits.take_frames()[0].0, slot("poster/loop.mov"));
+        let mut planes = Vec::new();
+        space.part_planes(&mut planes);
+        assert_eq!(planes.len(), 2);
+        assert!(planes[0].across.abs_diff_eq(-Vec3::Z * 2., 1e-5));
+        let mut figures = Vec::new();
+        space.write_figures(&mut figures);
+        assert_eq!(figures.len(), 1);
+        assert!(figures[0].world.transform_point3(Vec3::ZERO).abs_diff_eq(Vec3::new(3., 2., 3.), 1e-5));
+        let mut lights = [[0.; 8]; MAX_LIGHTS];
+        space.glow_light = 0.;
+        assert_eq!(space.write_lights(Vec3::ZERO, &mut lights), 1);
+        assert!((lights[0][0] - 1.).abs() < 1e-5);
+        assert_eq!(&lights[0][3..7], &[-1., 2., 1., 0.5]);
+        parts[0].transform.rotation = [0.; 3];
+        space.set_parts(&parts);
+        space.write_figures(&mut figures);
+        assert!(figures[0].world.transform_point3(Vec3::ZERO).abs_diff_eq(Vec3::new(1., 2., 5.), 1e-5));
     }
 
     /// the stage with the left and right holders' chosen forms (a `form = "card"` line on each look, or none)

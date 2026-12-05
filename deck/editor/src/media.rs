@@ -295,7 +295,7 @@ pub fn view((a, b): (f64, f64), length: f64) -> (f64, f64) {
 }
 
 /// a medium's bytes: a file here, a URL, else the path on the CDN
-fn fetch(path: &str, cdn: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn fetch(path: &str, cdn: &str) -> Result<Vec<u8>, String> {
     let local = std::path::Path::new(path);
     if local.is_file() {
         return std::fs::read(local).map_err(|e| format!("{path}: {e}"));

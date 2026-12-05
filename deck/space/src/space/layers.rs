@@ -161,11 +161,20 @@ struct V { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
             PlanesGpu { pipe, buf, inst: Vec::with_capacity(MOST) }
         }
 
+        pub fn reserve(&mut self, device: &wgpu::Device, count: usize) {
+            let bytes = (count * 64) as u64;
+            if bytes > self.buf.size() {
+                self.buf = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("scene planes"), size: bytes, usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false,
+                });
+            }
+        }
+
         /// this frame's quads into the buffer, far to near
         pub fn write(&mut self, queue: &wgpu::Queue, planes: &[Plane]) {
             let v = |p: glam::Vec3| [p.x, p.y, p.z, 0.0];
             self.inst.clear();
-            self.inst.extend(planes.iter().take(MOST).map(|p| [v(p.middle), v(p.across), v(p.up), p.uv]));
+            self.inst.extend(planes.iter().take((self.buf.size() / 64) as usize).map(|p| [v(p.middle), v(p.across), v(p.up), p.uv]));
             if !self.inst.is_empty() {
                 queue.write_buffer(&self.buf, 0, bytemuck::cast_slice(&self.inst));
             }

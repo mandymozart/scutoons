@@ -82,9 +82,9 @@ pub struct Resolved {
 }
 
 /// the fields an overwrite may start from
-const ROOTS: [&str; 7] = ["location", "stage", "holder", "node", "camera", "outputs", "curve"];
+const ROOTS: [&str; 8] = ["location", "stage", "holder", "item", "node", "camera", "outputs", "curve"];
 /// lists whose entries are entities, named by their `id`
-const ENTITY_LISTS: [&[&str]; 4] = [&["holder"], &["node"], &["camera", "shot"], &["camera", "move"]];
+const ENTITY_LISTS: [&[&str]; 5] = [&["holder"], &["item"], &["node"], &["camera", "shot"], &["camera", "move"]];
 /// a document's header: never a change of the base
 const HEADER: [&str; 4] = ["format", "id", "version", "toons"];
 
@@ -228,6 +228,11 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     doc.id = scene.id.clone();
     doc.version = scene.version;
     doc.toons = scene.toons.clone();
+    doc.parts.extend(scene.parts.iter().cloned());
+    crate::scene_parts::check(&doc.parts, false, &mut problems);
+    if !problems.is_empty() {
+        return Err(problems);
+    }
     doc.holders.extend(scene.holders.iter().cloned());
     doc.listeners.extend(scene.listeners.iter().cloned());
     doc.nodes.extend(scene.nodes.iter().cloned());
@@ -437,6 +442,19 @@ mod tests {
         move |id| by_id.get(id).cloned()
     }
 
+    #[test]
+    fn inherited_group_accepts_own_parts_and_an_overwritten_transform() {
+        let base = doc(json!({"format":2,"id":"base","version":1,"item":[{"id":"set","kind":"group","at":[1,0,0]}]}));
+        let own = doc(json!({"format":2,"id":"studio","based":{"on":"base","seen":1},
+            "overwrite":[{"at":["item","set","at"],"seen":[1,0,0],"value":[2,0,0]}],
+            "item":[{"id":"cover","kind":"image","ref":"image:poster/cover.png","parent":"set"}]}));
+        assert!(own.check().is_empty());
+        let merged = resolve(&own, &rows(vec![base])).unwrap().doc;
+        assert_eq!(merged.parts[0].transform.position, [2., 0., 0.]);
+        assert_eq!(merged.parts[1].parent.as_deref(), Some("set"));
+        assert!(merged.check().is_empty());
+    }
+
     fn spots(d: &SceneDocument) -> Vec<(&str, &str)> {
         d.holders.iter().map(|h| (h.id.as_str(), h.spot.as_deref().unwrap_or(""))).collect()
     }
@@ -561,7 +579,7 @@ mod tests {
         let over = |path: Value| said(json!({ "overwrite": [{ "at": path, "value": 1 }] }));
         assert_eq!(over(json!(["holder"])), ["overwrite at holder: a list of entities is not overwritten whole – change one by its id, or add your own"]);
         assert_eq!(over(json!(["holder", "pope", "id"])), ["overwrite at holder > pope > id: an id names its entity and is not overwritten"]);
-        assert_eq!(over(json!(["toons"])), ["overwrite at toons: a scene changes its base's location, stage, holder, node, camera, outputs, curve only"]);
+        assert_eq!(over(json!(["toons"])), ["overwrite at toons: a scene changes its base's location, stage, holder, item, node, camera, outputs, curve only"]);
         assert_eq!(over(json!([])), ["overwrite at nothing: `at` names a field from the document's top, none empty"]);
         let twice = json!({ "overwrite": [{ "at": ["stage", "name"], "value": "a" }, { "at": ["stage", "name"], "value": "b" }, { "at": ["stage"], "value": {} }] });
         assert_eq!(said(twice), ["overwrite at stage > name: overwritten twice", "overwrite at stage: lies inside or around the overwrite at stage > name"]);

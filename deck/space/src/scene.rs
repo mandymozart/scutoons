@@ -159,6 +159,8 @@ pub fn sandbox(name: &str) -> Option<&'static str> {
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
+    #[serde(default, rename = "item", skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<crate::scene_parts::ScenePart>,
     #[serde(default)]
     pub stage: StageSettings,
     #[serde(default, rename = "node")]
@@ -330,8 +332,15 @@ impl Default for StageSettings {
 impl StageSettings {
     /// the pictures and videos the stage shows around the 3D, by media path: the background's, then the layers'
     pub fn media(&self) -> Vec<String> {
+        self.media_with_parts(&[])
+    }
+
+    /// Files needed by this stage and its independently placed media and models.
+    pub fn media_with_parts(&self, parts: &[crate::scene_parts::ScenePart]) -> Vec<String> {
         let background = self.background.as_ref().and_then(|b| b.image.clone().or_else(|| b.video.clone()));
-        background.into_iter().chain(self.layers.iter().filter_map(|l| l.image.clone())).collect()
+        background.into_iter()
+            .chain(self.layers.iter().filter_map(|l| l.image.clone()))
+            .chain(parts.iter().filter_map(|p| p.content.file().map(str::to_owned))).collect()
     }
 }
 
@@ -379,7 +388,11 @@ fn one() -> f32 {
 
 impl Scene {
     pub fn parse(text: &str) -> Result<Scene> {
-        toml::from_str(text).context("the scene is not valid TOML for a stage scene")
+        let scene: Scene = toml::from_str(text).context("the scene is not valid TOML for a stage scene")?;
+        let mut problems = Vec::new();
+        crate::scene_parts::check(&scene.parts, false, &mut problems);
+        anyhow::ensure!(problems.is_empty(), "{}", problems.join("; "));
+        Ok(scene)
     }
 
     /// The scene's TOML `text` with its stage's background set to `background` (the rest as written).

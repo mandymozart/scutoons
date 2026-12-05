@@ -10,6 +10,10 @@ use deck_space::scene_edit::Part;
 impl App {
     pub(crate) fn script_layer_gesture(&mut self) -> bool {
         let Some((step, arg)) = self.args.gesture.clone() else { return false };
+        if let Some(case) = step.strip_prefix("part:") {
+            self.part_gesture(case, &arg);
+            return true;
+        }
         if let Some(case) = step.strip_prefix("drop:") {
             self.look_scene();
             self.drop_gesture(case, &arg);
@@ -29,6 +33,108 @@ impl App {
             other => tracing::error!("--gesture layer:{other}: no such step"),
         }
         true
+    }
+
+    // --gesture part:drop,image | part:edit,model | part:reopen,model.
+    // The host supplies an ordinary scene with a group "stand" and its light "key".
+    // --library-drag uses the same painted card and stage release as a hand drop.
+    fn part_gesture(&mut self, step: &str, kind: &str) {
+        use deck_space::scene_parts::PartContent;
+        self.script_slots();
+        self.script_library();
+        self.look_scene();
+        let frame = self.frames;
+        match (step, frame) {
+            ("drop" | "edit", 166) => {
+                let (address, _, _) = self.args.library_drag.as_ref().expect("a Library drag");
+                let v = self.scene.as_ref().expect("open ordinary scene");
+                let Part::Free(i) = v.sel else { panic!("stage drop did not select a free part") };
+                let p = &v.edit.doc.parts[i];
+                assert_eq!(p.content.name(), kind);
+                assert_eq!(address.split_once(':'), Some((kind, p.content.file().expect("file part"))));
+            }
+            ("drop", 172) | ("edit", 229) => {
+                assert!(self.pending(), "the normal save must see the edit");
+                self.save();
+            }
+            ("edit", 171 | 176 | 181) => {
+                let key = match frame { 171 => "w", 176 => "e", _ => "r" };
+                self.part_drag(key);
+            }
+            ("edit", 187) => self.press_at("Set group", self.field_at(Field::Parent)),
+            ("edit", 190) => {
+                let menu = self.menu.as_mut().expect("Set group opened its chooser");
+                menu.ta.insert("stand");
+                let id = menu.ta.chosen().expect("stand group in the picker");
+                self.pick(id);
+                let v = self.scene.as_ref().unwrap();
+                let Part::Free(i) = v.sel else { panic!("model selection lost") };
+                assert_eq!(v.edit.doc.parts[i].parent.as_deref(), Some("stand"));
+            }
+            ("edit", 198) => {
+                let v = self.scene.as_ref().unwrap();
+                let i = v.edit.doc.parts.iter().position(|p| p.id == "stand" && p.content == PartContent::Group).unwrap();
+                self.press_at("group tree row", self.row_at(Part::Free(i)));
+            }
+            ("edit", 202) => {
+                let lights = |app: &App| {
+                    let mut l = [[0.; 8]; 1];
+                    assert_eq!(app.stage.space.write_lights(glam::Vec3::ZERO, &mut l), 1);
+                    assert_eq!(l[0][3], -1., "directional light");
+                    l[0]
+                };
+                let before = lights(self);
+                self.part_drag("e");
+                assert_ne!(before, lights(self), "group rotation changes the authored light direction");
+            }
+            ("edit" | "reopen", 380) => {
+                let v = self.scene.as_ref().unwrap();
+                let i = v.edit.doc.parts.iter().position(|p| p.content.name() == "model").expect("placed model");
+                let p = &v.edit.doc.parts[i];
+                assert_eq!(p.parent.as_deref(), Some("stand"));
+                assert_ne!(p.transform.rotation, [0.; 3]);
+                assert_ne!(p.transform.scale, [1.; 3]);
+                let frame = deck_space::scene_parts::frames(&v.edit.doc.parts).unwrap()[i].0;
+                let mut draws = Vec::new();
+                self.stage.space.write_figures(&mut draws);
+                assert!(draws.iter().any(|d| d.world.abs_diff_eq(frame, 1e-5)), "decoded GLB in its saved world pose");
+                for part in &v.edit.doc.parts {
+                    if matches!(part.content, PartContent::Image { .. } | PartContent::Video { .. }) {
+                        let space = &self.stage.space;
+                        let slot = space.portraits.slots.iter().position(|s| Some(s.picture.id.as_str()) == part.content.file())
+                            .expect("media slot requested");
+                        assert!(space.portraits.ready(slot), "media asset loaded for {}", part.id);
+                    }
+                }
+                eprintln!("part-check frame {frame:?} model {} local {:?}", p.id, p.transform);
+            }
+            ("drop" | "edit" | "reopen", _) => {}
+            _ => panic!("unknown part gesture {step}"),
+        }
+    }
+
+    fn part_drag(&mut self, key: &str) {
+        use crate::tools::Tool;
+        use winit::keyboard::Key;
+        let v = self.scene.as_ref().unwrap();
+        let Part::Free(i) = v.sel else { panic!("select a part for {key}") };
+        let before = v.edit.doc.parts[i].transform;
+        let (r, _) = v.marks.iter().find(|(_, mark)| *mark == crate::scene_stage::Mark::Free(i)).expect("painted part handle");
+        let (x, y) = (r.x + 8., r.y + 10.);
+        let tool = self.tool_shortcut(&Key::Character(key.into())).expect("stage tool shortcut");
+        self.tools.tool = tool;
+        self.pointer(x, y);
+        self.press();
+        assert!(matches!(self.panel.drag, Some(crate::Drag::FreePart(index, active, ..)) if index == i && active == tool));
+        self.pointer(x + 24., y - 12.);
+        self.release();
+        let after = self.scene.as_ref().unwrap().edit.doc.parts[i].transform;
+        match tool {
+            Tool::Move => assert_ne!(before.position, after.position),
+            Tool::Rotate => assert_ne!(before.rotation, after.rotation),
+            Tool::Scale => assert_ne!(before.scale, after.scale),
+            Tool::Pick => unreachable!(),
+        }
     }
 
     fn look_scene(&mut self) {

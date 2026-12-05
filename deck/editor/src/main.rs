@@ -78,6 +78,7 @@ mod tools_gesture;
 mod view_gesture;
 mod layer_gesture;
 mod file_drop;
+mod part_files;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -690,6 +691,7 @@ enum Drag {
     Focus(usize),
     /// a parallax layer's handle: which, the pointer's start, its depth then
     LayerDepth(usize, f32, f32),
+    FreePart(usize, tools::Tool, (f32, f32), glam::Vec3, deck_space::scene_parts::PartTransform),
 }
 
 /// a port on the screen this frame (logical pixels)
@@ -1683,6 +1685,7 @@ impl App {
             return;
         }
         match self.panel.drag {
+            Some(Drag::FreePart(i, tool, start, origin, t)) => self.drag_part(i, tool, start, origin, t, (x, y)),
             Some(Drag::Member) if self.tools.tool == tools::Tool::Move => self.grid_drag(x, y),
             Some(Drag::Member) => {}
             Some(Drag::Knob(i, _, _)) => self.knob_at(i, x),
@@ -2773,7 +2776,7 @@ impl App {
             }
             // the fader let go: the gain goes into the rig, no replay: the engine has it already
             Some(Drag::Fader(target, _)) => return self.store_fader(target),
-            Some(Drag::SceneKnob(..) | Drag::LayerDepth(..)) => return self.scene_settled(),
+            Some(Drag::SceneKnob(..) | Drag::LayerDepth(..) | Drag::FreePart(..)) => return self.scene_settled(),
             Some(Drag::Dop(n, ..)) => return self.dop_settled(n),
             Some(Drag::TrackPoint(..)) => return self.track_settled(),
             Some(Drag::Focus(i)) => return self.focus_settled(i),

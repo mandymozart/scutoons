@@ -79,6 +79,8 @@ pub struct SceneDocument {
     pub listeners: Vec<Listener>,
     #[serde(default)]
     pub stage: StageSettings,
+    #[serde(default, rename = "item", skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<crate::scene_parts::ScenePart>,
     /// the scene's own nodes (the space, mixers); the holders' rigs are flattened in by the resolve step
     #[serde(default, rename = "node")]
     pub nodes: Vec<NodeDef>,
@@ -590,6 +592,7 @@ impl SceneDocument {
             location: None,
             holders: Vec::new(),
             listeners: Vec::new(),
+            parts: scene.parts.clone(),
             stage: scene.stage.clone(),
             nodes: scene.nodes.clone(),
             links: scene.links.clone(),
@@ -614,6 +617,7 @@ impl SceneDocument {
             location: None,
             holders: Vec::new(),
             listeners: Vec::new(),
+            parts: Vec::new(),
             stage: StageSettings { name: name.trim().to_string(), ..StageSettings::default() },
             nodes: vec![NodeDef { id: "space".into(), kind: "space".into(), params: space }],
             links: Vec::new(),
@@ -662,7 +666,7 @@ impl SceneDocument {
         if self.toons.is_empty() {
             out.push("open a toon first: a scene without one is a template, in every toon's book".into());
         }
-        if self.holders.is_empty() {
+        if self.holders.is_empty() && self.parts.is_empty() {
             out.push("the cast is empty: pick who stands on its stage".into());
         }
         out.extend(self.check());
@@ -742,6 +746,7 @@ impl SceneDocument {
     pub fn check(&self) -> Vec<String> {
         let mut out = Vec::new();
         crate::scene_based::shape_problems(self, &mut out);
+        crate::scene_parts::check(&self.parts, crate::scene_based::inherited_base(self).is_some(), &mut out);
         if let Some(e) = self.stage.background.as_ref().and_then(deck_catalog::Background::check) {
             out.push(format!("stage background: {e}"));
         }

@@ -108,9 +108,9 @@ pub fn options(g: Group, shots: &[String]) -> Vec<Opt> {
     match g {
         Group::Tool => vec![
             opt(Press::Tool(Tool::Pick), "pointer", "Pick", "Q", "A click on the stage selects a scene's member; it stays where it is."),
-            opt(Press::Tool(Tool::Move), "move", "Move", "W", "Drag a scene's member over the stage; it snaps as grid & snap says (Shift or Ctrl the other way)."),
-            opt(Press::Tool(Tool::Rotate), "rotate", "Rotate", "E", "The mode only: the stage has no turning handle yet, a member turns by its knobs in the inspector."),
-            opt(Press::Tool(Tool::Scale), "scale", "Scale", "R", "The mode only: the stage has no scaling handle yet, a member's size is its knobs in the inspector."),
+            opt(Press::Tool(Tool::Move), "move", "Move", "W", "Drag a scene part in the current view, or a member over the stage. A member snaps as grid & snap says (Shift or Ctrl the other way)."),
+            opt(Press::Tool(Tool::Rotate), "rotate", "Rotate", "E", "Drag a scene part to turn it."),
+            opt(Press::Tool(Tool::Scale), "scale", "Scale", "R", "Drag a scene part right or up to enlarge it."),
         ],
         Group::View => vec![
             opt(Press::View(false), "model", "3D", "", "The stage alone, as the decks show it."),

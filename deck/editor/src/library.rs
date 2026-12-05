@@ -778,6 +778,12 @@ impl crate::App {
             self.note(word);
         }
         self.follow_file_drop();
+        if self.stage.part_cdn != self.library.cdn() {
+            self.stage.part_cdn = self.library.cdn().to_string();
+            if self.scene.as_ref().is_some_and(|v| v.inside.is_none() && !v.edit.doc.parts.is_empty()) {
+                self.replay_scene();
+            }
+        }
         let purpose = match self.workspace {
             Workspace::Stage if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Purpose::Scene,
             Workspace::Stage => Purpose::Build,
@@ -809,7 +815,10 @@ impl crate::App {
         };
         self.library.set(purpose, entries);
         let context = match purpose {
-            Purpose::Scene => self.scene.as_ref().map(|v| scene_context(&v.edit.doc.id, &v.edit.doc.toons, v.edit.doc.stage.media(), toon.as_deref())),
+            Purpose::Scene => self.scene.as_ref().map(|v| {
+                let media = v.edit.doc.stage.media_with_parts(&v.edit.doc.parts);
+                scene_context(&v.edit.doc.id, &v.edit.doc.toons, media, toon.as_deref())
+            }),
             Purpose::Build => character.as_deref().map(|c| rig_context(c, toon.as_deref())),
             Purpose::Show | Purpose::Module => None,
         };

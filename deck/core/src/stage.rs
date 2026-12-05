@@ -170,6 +170,9 @@ pub fn scene_features(text: &str) -> Result<Vec<&'static str>, String> {
 /// whether a scene's stage plays a video around its graph: the background's, or a layer's picture
 fn stage_video(text: &str) -> bool {
     let Ok(table) = text.parse::<Params>() else { return false };
+    if table.get("item").and_then(|v| v.as_array()).into_iter().flatten().any(|i| i.get("kind").and_then(|k| k.as_str()) == Some("video")) {
+        return true;
+    }
     let Some(stage) = table.get("stage").and_then(|s| s.as_table()) else { return false };
     let background = stage.get("background").and_then(|b| b.get("video")).is_some();
     let layers = stage.get("layers").and_then(|l| l.as_array()).into_iter().flatten().filter_map(|l| l.get("image")?.as_str()).any(deck_catalog::background::is_video);
@@ -218,6 +221,7 @@ mod tests {
 
     #[test]
     fn a_video_anywhere_on_the_stage_needs_the_media_module() {
+        assert_eq!(needs("[[node]]\nid='s'\nkind='space'\n[[item]]\nid='clip'\nkind='video'\nref='video:poster/loop.mov'").unwrap(), ["media", "space"]);
         assert_eq!(needs("[[node]]\nid=\"v\"\nkind=\"video\"\nsrc=\"a.mp4\"\n").unwrap(), ["media"]);
         assert_eq!(needs("[stage.background]\nvideo=\"live/x/loop.mov\"\n").unwrap(), ["media"]);
         assert_eq!(needs("[stage]\n[[stage.layers]]\nimage=\"layers/sea.webm\"\ndepth=4.0\n[[node]]\nid=\"s\"\nkind=\"space\"\n").unwrap(), ["media", "space"]);

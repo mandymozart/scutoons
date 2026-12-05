@@ -200,6 +200,10 @@ impl SceneView {
                     Part::Slot(_) => (None, "target"),
                     Part::Video(_) => (None, "video"),
                     Part::Layer(_) => (None, "layers"),
+                    Part::Free(i) => match self.edit.doc.parts[i].content {
+                        deck_space::scene_parts::PartContent::Group => (Some(true), "folder"),
+                        _ => (None, self.edit.doc.parts[i].content.name()),
+                    },
                 };
                 controls::TreeRow { depth: l.depth, label: l.label, detail: l.detail, icon, open, selected: self.inside.is_none() && self.sel == l.part }
             })
@@ -269,6 +273,7 @@ pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot,
     let mut y = area.y;
     let e = &view.edit;
     match view.sel {
+        Part::Free(i) => return crate::scene_parts::inspect_part(d, t, area, view, i, hot, edits),
         Part::Slot(s) => return crate::scene_parts::inspect_slot(d, t, area, view, s),
         Part::Video(v) => return crate::scene_parts::inspect_video(d, t, area, view, v, hot),
         Part::Layer(l) => return crate::scene_parts::inspect_layer(d, t, area, view, l, hot),
@@ -525,6 +530,19 @@ impl crate::App {
     pub(crate) fn scene_knob_to(&mut self, i: usize, x0: f32, v0: f32, x: f32) {
         let Some(view) = self.scene.as_mut() else { return };
         match view.sel {
+            Part::Free(p) => {
+                let Some(part) = view.edit.doc.parts.get(p) else { return };
+                let mut t = part.transform;
+                let axis = i % 3;
+                match i / 3 {
+                    0 => t.position[axis] = v0 + (x - x0) * 0.01,
+                    1 => t.rotation[axis] = v0 + (x - x0) * 0.5,
+                    2 => t.scale[axis] = v0 * ((x - x0) / 160.).clamp(-8., 8.).exp(),
+                    _ => return,
+                }
+                if view.edit.set_part_transform(p, t).is_ok() { self.stage.space.set_parts(&view.edit.doc.parts); }
+                return;
+            }
             Part::Video(v) => return crate::scene_parts::video_knob_to(view, v, i, x - x0, v0),
             Part::Layer(l) => {
                 crate::scene_parts::layer_knob_to(view, l, i, x - x0, v0);
@@ -541,6 +559,10 @@ impl crate::App {
 
     /// a scene knob let go, or a value cleared: the stage plays the scene as edited
     pub(crate) fn scene_settled(&mut self) {
+        if let Some(view) = self.scene.as_ref().filter(|v| matches!(v.sel, Part::Free(_))) {
+            self.stage.settle_parts(&view.edit.doc.parts);
+            return;
+        }
         self.replay_scene();
     }
 
@@ -588,6 +610,10 @@ impl crate::App {
     pub(crate) fn scene_knob(&self, i: usize) -> Option<f32> {
         let view = self.scene.as_ref()?;
         match view.sel {
+            Part::Free(p) => {
+                let t = view.edit.doc.parts.get(p)?.transform;
+                return [t.position, t.rotation, t.scale].get(i / 3).map(|row| row[i % 3]);
+            }
             Part::Video(v) => return view.edit.video_knobs(v).get(i).map(|k| k.value),
             Part::Layer(l) => return view.edit.layer_knobs(l).get(i).map(|k| k.value),
             _ => {}

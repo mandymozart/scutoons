@@ -324,6 +324,7 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
     }
 
     let mut scene = Scene::parse("").expect("the empty scene parses");
+    scene.parts = doc.parts.clone();
     scene.stage = doc.stage.clone();
     scene.stage.background = deck_catalog::background::resolve(None, doc.stage.background.as_ref(), rig_bg.as_ref(), module_bg.as_ref()).cloned();
     scene.outputs = doc.outputs.clone();
