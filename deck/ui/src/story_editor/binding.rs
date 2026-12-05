@@ -8,7 +8,7 @@ pub(super) struct Bindings {
     pub(super) drafts: BTreeMap<ChapterKey, (Value, Option<u64>)>,
     shot: Option<ShotKey>,
     pub(super) fixture: Option<Value>,
-    fixture_saved: bool,
+    pub(super) fixture_saved: bool,
     preview: Option<String>,
     pending: Option<SaveCamera>,
     stale: BTreeSet<ChapterKey>,
@@ -46,6 +46,11 @@ pub enum Through<'a> {
 }
 
 impl Story {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn camera_draft_available(&self, key: &ChapterKey) -> bool {
+        self.binding.pending.as_ref().is_none_or(|pending| pending.chapter != *key)
+            && !self.binding.stale.contains(key)
+    }
     pub(super) fn show_shot(&mut self, key: &ShotKey) {
         if !self.scene_by_id(&key.scene).is_some_and(|scene| scene.shots.iter().any(|shot| shot.id == key.shot)) {
             return;
@@ -193,6 +198,10 @@ impl Story {
     ) -> Option<(&ChapterKey, &StoryScene, &Shot, &str, &Value, u64)> {
         let key = self.chapter.as_ref()?;
         if self.binding.pending.is_some() || self.stale_chapter() {
+            return None;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.timeline_pending(&super::DraftTarget::Chapter(key.clone())) {
             return None;
         }
         let (scene, rep) = self.stage_selection()?;

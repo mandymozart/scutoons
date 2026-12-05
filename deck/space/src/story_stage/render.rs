@@ -6,6 +6,8 @@ use crate::space::{
 };
 use deck_kit::base::draw::Rect;
 use deck_ui::story_editor::{CameraMark, StageLayout, Through};
+#[cfg(not(target_arch = "wasm32"))]
+use std::collections::BTreeMap;
 use std::path::Path;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -35,6 +37,8 @@ pub struct Frame {
     overview: Option<View>,
     preview: Option<View>,
     pub(super) rendered_shot: Option<String>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) curves: BTreeMap<String, deck_core::curve::Curve>,
 }
 
 impl Frame {
@@ -59,7 +63,15 @@ impl Frame {
             overview: None,
             preview: None,
             rendered_shot: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            curves: BTreeMap::new(),
         })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn with_curves(mut self, curves: BTreeMap<String, deck_core::curve::Curve>) -> Self {
+        self.curves = curves;
+        self
     }
 
     pub fn cameras(&self) -> &[String] {

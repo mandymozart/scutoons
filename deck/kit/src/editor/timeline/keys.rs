@@ -23,6 +23,8 @@ pub struct KeyStyle {
 pub struct KeyRow {
     curve: Curve,
     value_unit: Option<Unit>,
+    empty_value: f64,
+    editable: bool,
     styles: BTreeMap<u32, KeyStyle>,
     picked: Vec<u32>,
 }
@@ -32,6 +34,8 @@ impl KeyRow {
         Self {
             curve,
             value_unit: None,
+            empty_value: 0.0,
+            editable: true,
             styles: BTreeMap::new(),
             picked: Vec::new(),
         }
@@ -40,6 +44,18 @@ impl KeyRow {
     pub fn with_value_unit(mut self, unit: Unit) -> Self {
         self.value_unit = Some(unit);
         self
+    }
+
+    pub fn with_empty_value(mut self, value: f64) -> Self {
+        self.empty_value = value;
+        self
+    }
+
+    pub fn sync_curve(&mut self, curve: Curve) {
+        if self.curve != curve {
+            self.picked.retain(|id| curve.key(*id).is_some());
+            self.curve = curve;
+        }
     }
 
     pub(super) fn value_unit(&self) -> Option<Unit> {
@@ -116,6 +132,21 @@ impl Timeline {
 
     pub fn key_row(&self, lane: usize) -> Option<&KeyRow> {
         self.key_rows.get(&lane)
+    }
+
+    pub fn key_input_rect(&self, t: &Tokens, area: Rect) -> Option<Rect> {
+        self.key_geometry(self.layout(t, area)).map(|(_, geometry)| geometry.visible)
+    }
+
+    pub fn sync_key_row(&mut self, lane: usize, curve: Curve, unit: Option<Unit>, empty: Option<f64>, editable: bool) {
+        if self.trim_only || lane >= self.lanes.len() || self.dragging() {
+            return;
+        }
+        let row = self.key_rows.entry(lane).or_insert_with(|| KeyRow::new(curve.clone()));
+        row.value_unit = unit;
+        row.empty_value = empty.unwrap_or_default();
+        row.editable = editable;
+        row.sync_curve(curve);
     }
 
     pub fn key_value(&self, lane: usize) -> Option<f64> {
@@ -238,6 +269,7 @@ impl Timeline {
             return false;
         };
         let row = self.key_rows.get_mut(&lane).expect("open key row");
+        if !row.editable && !matches!(drag, KeyDrag::Select { .. }) { return false; }
         match drag {
             KeyDrag::Select { start, end, .. } => {
                 *end = (x, y);
@@ -355,7 +387,8 @@ impl Timeline {
         };
         let time = seconds.clamp(0.0, self.duration) * self.key_scale(&self.key_rows[&lane]);
         let row = self.key_rows.get_mut(&lane).expect("open key row");
-        let value = value.unwrap_or_else(|| row.curve.value_at(time).unwrap_or_default());
+        if !row.editable { return false; }
+        let value = value.unwrap_or_else(|| row.curve.value_at(time).unwrap_or(row.empty_value));
         let original = row
             .curve
             .keys()
@@ -382,6 +415,7 @@ impl Timeline {
         let Some(row) = self.open_keys.and_then(|lane| self.key_rows.get_mut(&lane)) else {
             return false;
         };
+        if !row.editable { return false; }
         let handled = !row.picked.is_empty();
         for id in row.picked.drain(..) {
             row.curve.remove(id);

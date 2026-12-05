@@ -7,6 +7,7 @@ use winit::{
     keyboard::{Key, NamedKey},
 };
 mod cameras;
+mod timeline;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const SCENE: &str = "story-25";
@@ -169,6 +170,7 @@ impl App {
             self.press_view(button);
         } else {
             self.press();
+            self.story_timeline_input(deck_kit::editor::timeline::Event::Release);
         }
         self.release();
     }

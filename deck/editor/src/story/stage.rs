@@ -41,6 +41,19 @@ impl NativeStage {
                 Err(TryRecvError::Empty) => return true,
                 Err(TryRecvError::Disconnected) => Err("Scene read was interrupted".into()),
             };
+            if let (Ok(reply), Some(id)) = (&reply, path.strip_prefix("/scenes/").and_then(|path| path.strip_suffix("?draft=1"))) {
+                if let Some(version) = reply.pointer("/version/id").and_then(Value::as_u64) {
+                    match story.receive_scene_draft(id, reply["content"].clone(), version) {
+                        Ok(true) => {}
+                        Ok(false) => return false,
+                        Err(why) => {
+                            story.status = Some(why.clone());
+                            self.scene.answer(path.clone(), Err(why));
+                            return false;
+                        }
+                    }
+                }
+            }
             self.scene.answer(path.clone(), reply);
             false
         });
@@ -55,6 +68,10 @@ impl NativeStage {
             self.save = None;
             story.finish_camera_save(result);
         }
+    }
+
+    pub(super) fn reload_scene(&mut self, id: &str, content: Value, version: u64) {
+        self.scene.refresh_draft(id, serde_json::json!({ "content": content, "version": { "id": version } }));
     }
 
     pub(super) fn draw(
@@ -77,6 +94,7 @@ impl NativeStage {
             });
             self.reads.push((path, receive));
         }
+        story.receive_stage_curves(self.scene.curves());
         let Some(layout) = story
             .stage_scene()
             .and_then(|_| StageLayout::new(t, area, panels))

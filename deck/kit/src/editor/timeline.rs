@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 mod head;
 mod input;
+mod cut;
 mod keys;
 mod media;
 mod ruler;
@@ -13,6 +14,7 @@ mod ruler;
 mod tests;
 
 pub use input::{Event, TrimEdge};
+pub use cut::CutEdit;
 pub use keys::{CurveEdit, KeyRow, KeyStyle};
 pub use media::{waveform_peaks, Media, MediaLane, VideoFrame, NOT_RENDERED};
 pub use ruler::RulerMode;
@@ -43,6 +45,7 @@ pub struct Timeline {
     trim_asset_span: Option<(f64, f64)>,
     ruler: ruler::Ruler,
     head: head::Head,
+    cut: cut::Cut,
 }
 
 impl Timeline {
@@ -79,11 +82,59 @@ impl Timeline {
             trim_asset_span: None,
             ruler: ruler::Ruler::default(),
             head: head::Head::default(),
+            cut: cut::Cut::default(),
         }
     }
 
     pub fn clips(&self) -> &[Clip] {
         &self.clips
+    }
+
+    /// Keep the viewport and curve controls when the host acknowledges an edit.
+    pub fn sync_content(&mut self, duration: f64, lanes: Vec<String>, clips: Vec<Clip>) {
+        if self.dragging() {
+            return;
+        }
+        let next = Self::new(duration, lanes, clips);
+        if self.lanes != next.lanes {
+            self.clear_key_rows();
+        }
+        self.selected = self.selected.and_then(|index| self.clips.get(index))
+            .and_then(|old| next.clips.iter().position(|clip| clip.lane == old.lane && clip.label == old.label));
+        self.lanes = next.lanes;
+        self.clips = next.clips;
+        self.duration = next.duration;
+        self.set_playhead(self.playhead);
+        self.first = self.first.min(self.duration - self.duration / self.zoom);
+    }
+
+    pub fn clear_key_rows(&mut self) {
+        self.key_rows.clear();
+        self.open_keys = None;
+        self.graph_open = false;
+        self.head.clear_curve();
+    }
+
+    pub fn clip_rects(&self, t: &Tokens, area: Rect) -> Vec<Option<Rect>> {
+        let l = self.layout(t, area);
+        let body = clipped(l.body(l.track.x), Some(area));
+        self.clips.iter().map(|clip| body.and_then(|body| clipped(l.clip(clip), Some(body)))).collect()
+    }
+
+    pub fn ruler_rect(&self, t: &Tokens, area: Rect) -> Rect {
+        let l = self.layout(t, area);
+        Rect { h: l.ruler_h, ..l.track }
+    }
+
+    pub fn visible_span(&self) -> (f64, f64) {
+        (self.first, self.duration / self.zoom)
+    }
+
+    pub fn key_header_rect(&self, t: &Tokens, area: Rect, lane: usize) -> Option<Rect> {
+        self.key_rows.get(&lane)?;
+        let l = self.layout(t, area);
+        let header = Rect { x: area.x, y: l.lane_y(lane), w: l.track.x - area.x, h: l.row };
+        clipped(header, Some(l.body(area.x)))
     }
 
     /// A source clip whose edges can be trimmed and whose body scrubs.
@@ -161,6 +212,10 @@ impl Timeline {
 
     pub fn add_media_lane(&mut self, lane: MediaLane) {
         self.media.push(lane);
+    }
+
+    pub fn set_media_lanes(&mut self, lanes: Vec<MediaLane>) {
+        self.media = lanes;
     }
 
     pub fn media_lanes(&self) -> &[MediaLane] {

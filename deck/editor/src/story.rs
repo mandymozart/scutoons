@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod replay;
 mod stage;
+mod timeline;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
@@ -23,6 +24,7 @@ pub struct Native {
     reads: Vec<Reading>,
     fixture: bool,
     stage: stage::NativeStage,
+    timeline: timeline::Host,
 }
 
 impl Native {
@@ -32,12 +34,12 @@ impl Native {
         if let Some(file) = fixture {
             if let Err(why) = std::fs::read_to_string(file).map_err(|why| why.to_string()).and_then(|text| {
                 stage.scene.load_fixture(&text)?;
-                story.load_fixture(&text)
+                story.load_native_fixture(&text)
             }) {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), fixture: fixture.is_some(), stage }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), fixture: fixture.is_some(), stage, timeline: timeline::Host::default() }
     }
 
     fn read(&mut self, what: Read, api: &show::api::Api) {
@@ -55,8 +57,10 @@ impl Native {
         std::thread::spawn(move || {
             let _ = send.send(api.read_story(&request));
         });
+        if !matches!(what, Read::ChapterAt(..)) {
+            self.story.status = Some("Loading…".into());
+        }
         self.reads.push((what, receive));
-        self.story.status = Some("Loading…".into());
     }
 
     fn poll(&mut self) {
@@ -66,16 +70,34 @@ impl Native {
                 Err(TryRecvError::Empty) => return true,
                 Err(TryRecvError::Disconnected) => Err("Story read was interrupted".into()),
             };
-            self.story.status = reply.and_then(|draft| self.story.receive_versioned(read, draft.content, draft.version)).err();
+            let result = reply.and_then(|draft| {
+                if let Read::Scene(id) = read {
+                    let version = draft.version.ok_or("Scene draft has no version ID")?;
+                    if self.story.receive_scene_draft(id, draft.content.clone(), version)? {
+                        self.stage.reload_scene(id, draft.content, version);
+                    }
+                    return Ok(());
+                }
+                self.story.receive_versioned(read, draft.content, draft.version)
+            });
+            if result.is_ok() || !self.story.story_read_failed(read) {
+                self.story.status = result.err();
+            }
             false
         });
     }
 
     pub fn draw(&mut self, d: &mut crate::ui::Ui, t: &Tokens, (w, h): (f32, f32), top: f32, paint: Paint<'_>) {
         self.poll();
+        self.poll_timeline(paint.api);
+        if !self.fixture {
+            for read in self.story.timeline_history_reads() {
+                self.request(read, &show::api::Api::new(paint.api.into()));
+            }
+        }
         let pointer = paint.pointer;
         let area = story_area(t, (w, h), top);
-        let stage = self.controls.draw_timeline(&self.story, d, t, area, pointer);
+        let stage = self.controls.draw_native_timeline(&self.story, d, t, area, pointer);
         let shown = self.story.panels(t).map(|p| (p.id, p.content.0, Some(p.content.1)));
         self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
         self.stage.draw(&mut self.story, d, t, stage, &self.panels.floats, paint);
@@ -96,8 +118,8 @@ impl Native {
         self.controls.draw_menu(d, t, story_area(t, size, top), pointer);
     }
 
-    pub fn wheel(&mut self, at: (f32, f32), steps: f32) -> bool {
-        self.controls.wheel(at, steps, self.panels.floats.covers(at.0, at.1))
+    pub fn wheel(&mut self, at: (f32, f32), delta: (f32, f32), zoom: bool) -> bool {
+        self.controls.native_wheel(&mut self.story, at, delta, zoom, self.panels.floats.covers(at.0, at.1))
     }
 }
 
@@ -116,17 +138,44 @@ impl App {
         if let Some(key) = chapter {
             self.story_editor.story.open_chapter(key.clone());
             self.story_editor.read(Read::Toon(key.toon.clone()), &api);
-            self.story_editor.read(Read::Chapter(key), &api);
+            if self.story_editor.fixture {
+                self.story_editor.read(Read::Chapter(key), &api);
+            } else {
+                self.story_editor.request(Read::Chapter(key), &api);
+            }
         } else {
             self.story_editor.story.close_chapter();
         }
     }
 
+    pub(crate) fn story_timeline_blur(&mut self) {
+        if self.workspace == show::Workspace::Story {
+            let story = &mut self.story_editor;
+            story.timeline.previous_press = None;
+            story.controls.blur_timeline(&mut story.story);
+        }
+    }
+
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
-        if self.panels().floats.covered(view::STORY_PANEL.id, x, y) { return false; }
+        if self.panels().floats.covered(view::STORY_PANEL.id, x, y) {
+            self.story_timeline_blur();
+            return false;
+        }
         let story = &mut self.story_editor;
         let panel = story.panels.floats.covers(x, y);
-        let request = story.controls.press(&mut story.story, (x, y), panel);
+        let now_ns = self.started.elapsed().as_nanos() as u64;
+        if !panel && story.controls.timeline_area().is_some_and(|r| r.has(x, y)) {
+            let double = story.timeline.previous_press.replace((now_ns, (x, y))).is_some_and(|(then, (px, py))| {
+                now_ns.saturating_sub(then) < 400_000_000 && (px - x).hypot(py - y) < 4.0
+            });
+            if double && story.controls.timeline_input(&mut story.story, deck_kit::editor::timeline::Event::AddKeyAt(x, y)) {
+                story.timeline.previous_press = None;
+                return true;
+            }
+        } else {
+            story.timeline.previous_press = None;
+        }
+        let request = story.controls.press_at(&mut story.story, (x, y), panel, now_ns);
         if self.story_request(request) { return true; }
         !panel && self.story_stage_press(x, y)
     }
@@ -165,6 +214,10 @@ impl App {
         self.story_editor.stage.hits.clear();
         if let Some(request) = request {
             let api = show::api::Api::new(self.args.api.clone());
+            if self.story_editor.story.timeline_needs_reload(&request) {
+                self.story_editor.request(request.clone(), &api);
+                return true;
+            }
             self.story_editor.read(request.clone(), &api);
             if let Read::Chapter(key) = request {
                 let address = key.address();
@@ -183,6 +236,8 @@ impl App {
                 "navigation" => self.replay_story_navigation(frames),
                 "cameras" => self.replay_story_cameras(frames, false),
                 "cameras-reopen" => self.replay_story_cameras(frames, true),
+                "timeline" => self.replay_story_timeline(frames, false),
+                "timeline-reopen" => self.replay_story_timeline(frames, true),
                 _ => self.replay_story_gesture(frames, &representation),
             };
             if let Err(why) = result {

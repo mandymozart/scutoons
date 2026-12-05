@@ -88,7 +88,7 @@ impl Pictures {
         let uv = |x: f32, y: f32| pos2(x / w as f32, y / h as f32);
         let rescale = |r: &Rect| Rect::from_min_max(uv(r.min.x * bw as f32, r.min.y * bh as f32), uv(r.max.x * bw as f32, r.max.y * bh as f32));
         let mut result = Self { size: [w, h], rgba: Vec::new(), icons: self.icons.iter().map(|(k, r)| (*k, rescale(r))).collect(),
-            frames: self.frames.iter().map(rescale).collect(), thumbs: HashMap::new() };
+            frames: self.frames.iter().map(rescale).collect(), thumbs: self.thumbs.iter().map(|(k, r)| (*k, rescale(r))).collect() };
         for (i, (key, bytes)) in thumbs.enumerate() {
             if bytes.len() != tw * th * 4 { continue; }
             let (x, y) = (i % cols * tw, bh + i / cols * th);

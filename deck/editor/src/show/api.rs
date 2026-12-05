@@ -171,6 +171,11 @@ impl Api {
                 let key = key.address();
                 return self.draft(&key)?.ok_or_else(|| format!("{key}: chapter not found"));
             }
+            Read::Scene(id) => return self.scene_draft(id)?.ok_or_else(|| format!("scene:{id}: scene not found")),
+            Read::ChapterAt(key, id) => {
+                let content = self.version_doc(&Route::Entity(key.address()), u64::from(*id))?;
+                return Ok(Draft { content, version: Some(u64::from(*id)) });
+            }
         };
         self.read_story_scene(&format!("/{path}?draft=1")).map(|content| Draft { content, version: None })
     }

@@ -1660,6 +1660,7 @@ impl App {
 
     fn pointer(&mut self, x: f32, y: f32) {
         self.cursor = (x, y);
+        self.story_timeline_input(deck_kit::editor::timeline::Event::Move(x, y));
         if self.colour.dragging() {
             let d = self.colour.drag_to(x, y);
             return self.colour_do(d);
@@ -1825,6 +1826,7 @@ impl App {
         }
         // a panel's handle takes it in the hand, its chevron folds it, its close closes it
         if self.panels_mut().floats.press(x, y) {
+            self.story_timeline_blur();
             self.panels_moved = true;
             return;
         }
@@ -4298,8 +4300,8 @@ impl App {
         window.set_cursor(grab);
         // the pass: logical pixels → the surface's, through the screen uniform
         let view = frame.texture.create_view(&Default::default());
-        if std::mem::take(&mut self.library.pictures.changed) {
-            ui.set_thumbs(&self.library.pictures.images);
+        if std::mem::take(&mut self.library.pictures.changed) | self.story_editor.take_media_pictures_changed() {
+            ui.set_thumbs(&self.library.pictures.images, self.story_editor.media_pictures());
         }
         ui.flush(&gpu.device, &gpu.queue, &mut enc, &view, (wf, hf), t.color.stage);
         self.ui_ms.push(t0.elapsed().as_secs_f32() * 1000.0);
@@ -4461,6 +4463,9 @@ impl ApplicationHandler for App {
                 self.cursor = (f32::NAN, f32::NAN);
                 self.main_menu_pointer(self.cursor);
             }
+            WindowEvent::CursorLeft { .. } if self.workspace == show::Workspace::Story => {
+                self.story_timeline_input(deck_kit::editor::timeline::Event::Leave);
+            }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
                 if let Some(menu) = &self.main_menu {
                     let hit = menu.hit(&self.menu_hits, self.cursor);
@@ -4488,6 +4493,9 @@ impl ApplicationHandler for App {
                 }
                 self.show.release();
                 self.module.release();
+                if button == MouseButton::Left {
+                    self.story_timeline_input(deck_kit::editor::timeline::Event::Release);
+                }
                 if button == MouseButton::Left && self.dop_curve_input(deck_kit::editor::timeline::Event::Release) {
                     return;
                 }
@@ -4527,9 +4535,8 @@ impl ApplicationHandler for App {
                 }
                 let hit = self.hit(self.cursor.0, self.cursor.1);
                 let (cx, cy) = self.cursor;
-                let story_steps = if across == 0.0 { steps } else { across };
                 if self.workspace == show::Workspace::Story && !self.switcher && self.panels().full.is_none()
-                    && self.story_editor.wheel((cx, cy), story_steps)
+                    && self.story_editor.wheel((cx, cy), (-band.0 * 40.0, -band.1 * 40.0), self.mods.control_key() || self.mods.super_key())
                 {
                     return;
                 }
@@ -4584,6 +4591,8 @@ impl ApplicationHandler for App {
             WindowEvent::Focused(true) => self.show.newer.focus = true,
             WindowEvent::Focused(false) => {
                 self.media_blur();
+                self.story_timeline_input(deck_kit::editor::timeline::Event::Cancel);
+                self.story_timeline_blur();
                 self.dop_curve_input(deck_kit::editor::timeline::Event::Cancel);
                 self.dop_curve_input(deck_kit::editor::timeline::Event::Blur);
             }
@@ -4610,6 +4619,7 @@ impl ApplicationHandler for App {
                 self.colour.escape();
             }
             // ctrl+s: save now, in every workspace (everything saves itself anyway)
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.story_timeline_key(&event) => {}
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && event.logical_key == Key::Character("s".into()) && self.mods.control_key() && !self.panel.field.focused && self.show.typing.is_none() =>
             {

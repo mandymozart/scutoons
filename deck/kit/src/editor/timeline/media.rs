@@ -23,7 +23,7 @@ pub enum Media {
 
 pub struct MediaLane {
     label: String,
-    start: f64,
+    pub(super) start: f64,
     duration: f64,
     media: Media,
 }
@@ -53,6 +53,14 @@ impl MediaLane {
     pub fn source_time(&self, playhead: f64) -> Option<f64> {
         (playhead >= self.start && playhead < self.start + self.duration)
             .then_some(playhead - self.start)
+    }
+
+    pub fn start(&self) -> f64 {
+        self.start
+    }
+
+    pub fn has_waveform(&self) -> bool {
+        matches!(&self.media, Media::Audio(peaks) if !peaks.is_empty())
     }
 
     pub fn frame_at(&self, playhead: f64) -> Option<VideoFrame> {
@@ -231,6 +239,9 @@ impl Timeline {
                     h: row_h - 2.0 * l.pad,
                 };
                 lane.draw(d, t, l, row, track, self.playhead);
+                if let Some(grip) = self.media_grip(l, i) {
+                    d.rect(grip.x, grip.y, grip.w, grip.h, t.color.pressed);
+                }
             }
         }
     }

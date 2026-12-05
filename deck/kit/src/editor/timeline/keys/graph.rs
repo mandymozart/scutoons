@@ -34,6 +34,9 @@ impl Timeline {
         };
         let end = self.duration * self.key_scale(&self.key_rows[&lane]);
         let row = self.key_rows.get_mut(&lane).expect("open key row");
+        if !row.editable {
+            return Err("This scene's keys are read only".into());
+        }
         if row.picked.is_empty() {
             return Err("Pick keys in the graph".into());
         }

@@ -102,6 +102,25 @@ impl Head {
 }
 
 impl Timeline {
+    /// Bounds of visible controls for a host replay of ordinary input.
+    pub fn control_rects(&self) -> Vec<(String, Rect)> {
+        let mut controls: Vec<_> = self.head.hits.borrow().iter().map(|(r, action)| {
+            let name = match action {
+                Action::Ruler(mode) => format!("{mode:?}"),
+                Action::Tap => "Tap".into(),
+                Action::Mode(mode) => format!("{mode:?}"),
+                Action::Tool(tool) => tool.name().into(),
+                Action::Number(number) => format!("{number:?}"),
+                Action::Apply => "Apply".into(),
+            };
+            (name, *r)
+        }).collect();
+        if let Some(r) = self.head.graph_button.get() {
+            controls.push((if self.graph_open { "Keys" } else { "Curve" }.into(), r));
+        }
+        controls
+    }
+
     pub(super) fn draw_head(&self, d: &mut DrawList, t: &Tokens, area: Rect, outer: Rect) {
         let height = self.head.height(t, self.graph_open);
         let Some(bounds) = clipped(Rect { h: height, ..area }, Some(outer)) else {

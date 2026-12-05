@@ -1,4 +1,5 @@
 use super::{keys::KeyDrag, Clip, Layout, Rect, Timeline, Tokens};
+use super::cut::{CutEdit, OrderedDrag};
 
 pub enum Event<'a> {
     Press(f32, f32),
@@ -42,6 +43,8 @@ pub(super) enum Handle {
 pub(super) enum Drag {
     Scrub(f64),
     Keys(KeyDrag),
+    Ordered(OrderedDrag),
+    Media { index: usize, start: f64, grab: f64 },
     Clip {
         index: usize,
         handle: Handle,
@@ -93,9 +96,31 @@ impl Timeline {
                     self.end_keys(keys, false);
                     true
                 }
+                Some(Drag::Ordered(drag)) => {
+                    if let Some(CutEdit::Move { to, .. }) = drag.edit {
+                        self.selected = Some(to);
+                    }
+                    self.cut.edit = drag.edit;
+                    true
+                }
+                Some(Drag::Media { index, start, .. }) => {
+                    let moved = self.media[index].start;
+                    self.cut.edit = ((moved - start).abs() > 1e-8)
+                        .then_some(CutEdit::Media { lane: index, start: moved });
+                    true
+                }
                 other => other.is_some(),
             },
             Event::Cancel => match self.drag.take() {
+                Some(Drag::Ordered(drag)) => {
+                    self.clips = drag.original;
+                    self.selected = Some(drag.index);
+                    true
+                }
+                Some(Drag::Media { index, start, .. }) => {
+                    self.media[index].start = start;
+                    true
+                }
                 Some(Drag::Scrub(original)) => {
                     self.playhead = original;
                     true
@@ -162,6 +187,12 @@ impl Timeline {
         if !l.track.has(x, y) {
             return committed_number;
         }
+        if let Some(index) = (0..self.media.len())
+            .find(|&i| self.media_grip(l, i).is_some_and(|r| r.has(x, y)))
+        {
+            self.drag = Some(Drag::Media { index, start: self.media[index].start, grab: l.time(x) });
+            return true;
+        }
         if let Some(keys) = self.begin_keys(t, l, x, y) {
             self.drag = Some(Drag::Keys(keys));
         } else {
@@ -204,6 +235,14 @@ impl Timeline {
         let grab_time = l.time(x);
         self.selected = hit.map(|(i, _)| i);
         self.drag = Some(match hit {
+            Some((index, handle)) if self.cut.ordered && self.cut.editable_clips => {
+                Drag::Ordered(OrderedDrag { original: self.clips.clone(), index, handle, grab: grab_time, edit: None })
+            }
+            Some(_) if self.cut.read_only_clips || self.cut.ordered => {
+                let previous = self.playhead;
+                self.set_playhead(grab_time);
+                Drag::Scrub(previous)
+            }
             Some((index, handle)) => Drag::Clip {
                 index,
                 handle,
@@ -225,6 +264,18 @@ impl Timeline {
         } else {
             now
         };
+        if let Some(Drag::Ordered(drag)) = &mut self.drag {
+            let ruler = &self.ruler;
+            drag.preview(now, |time| ruler.snap(t, l, time), &mut self.clips);
+            return true;
+        }
+        if let Some(Drag::Media { index, start, grab }) = self.drag.as_ref() {
+            let delta = now - grab;
+            self.media[*index].start = if delta.abs() < 1e-8 { *start } else {
+                self.ruler.snap(t, l, *start + delta).clamp(0.0, self.duration)
+            };
+            return true;
+        }
         match &self.drag {
             Some(Drag::Scrub(_)) => self.set_playhead(now),
             Some(Drag::Clip {
@@ -282,7 +333,7 @@ impl Timeline {
                     }
                 }
             }
-            Some(Drag::Keys(_)) | None => return false,
+            _ => return false,
         }
         true
     }

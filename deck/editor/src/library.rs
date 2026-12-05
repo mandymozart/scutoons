@@ -178,7 +178,7 @@ struct Assets {
 type Answer = (Shelf, String);
 
 /// the assets' answer's CDN base
-fn cdn_of(text: &str) -> String {
+pub(crate) fn cdn_of(text: &str) -> String {
     serde_json::from_str::<serde_json::Value>(text).ok().and_then(|v| v["cdn"].as_str().map(str::to_string)).unwrap_or_default()
 }
 

@@ -7,15 +7,27 @@ use std::collections::BTreeMap;
 mod binding;
 #[cfg(test)]
 mod binding_tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod d5_tests;
 mod draw;
+#[cfg(not(target_arch = "wasm32"))]
+mod edits;
+#[cfg(not(target_arch = "wasm32"))]
+mod media;
 mod stage;
 mod navigation;
+#[cfg(not(target_arch = "wasm32"))]
+mod timeline;
 #[cfg(test)]
 mod tests;
 
 pub use draw::{hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
 pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
+#[cfg(not(target_arch = "wasm32"))]
+pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
+#[cfg(not(target_arch = "wasm32"))]
+pub use media::{StoryFrame, StoryMedia, STORY_FRAME, STORY_FRAMES_PER_ASSET};
 pub use stage::{stage_hit, CameraMark, StageHits, StageLayout, StagePicture};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -43,6 +55,10 @@ pub enum Read {
     Toons,
     Toon(String),
     Chapter(ChapterKey),
+    #[cfg(not(target_arch = "wasm32"))]
+    ChapterAt(ChapterKey, u32),
+    #[cfg(not(target_arch = "wasm32"))]
+    Scene(String),
 }
 
 #[derive(Deserialize)]
@@ -92,6 +108,8 @@ pub struct Story {
     toons: Option<Vec<Toon>>,
     details: BTreeMap<String, ToonDetail>,
     chapters: BTreeMap<ChapterKey, StoryChapter>,
+    #[cfg(not(target_arch = "wasm32"))]
+    chapter_history: BTreeMap<(ChapterKey, u32), Option<StoryChapter>>,
     toon: Option<String>,
     season: Option<u32>,
     chapter: Option<ChapterKey>,
@@ -102,6 +120,12 @@ pub struct Story {
     level: Level,
     focused: Option<Pick>,
     binding: binding::Bindings,
+    #[cfg(not(target_arch = "wasm32"))]
+    edits: edits::Edits,
+    #[cfg(not(target_arch = "wasm32"))]
+    media: media::MediaBook,
+    #[cfg(not(target_arch = "wasm32"))]
+    stage_curves: Option<(String, BTreeMap<String, deck_core::curve::Curve>)>,
     pub status: Option<String>,
 }
 
@@ -111,6 +135,10 @@ impl Story {
             Read::Toons => self.toons.is_some(),
             Read::Toon(toon) => self.details.contains_key(toon),
             Read::Chapter(key) => self.chapters.contains_key(key),
+            #[cfg(not(target_arch = "wasm32"))]
+            Read::ChapterAt(key, id) => self.chapter_history.contains_key(&(key.clone(), *id)),
+            #[cfg(not(target_arch = "wasm32"))]
+            Read::Scene(id) => self.acknowledged(&DraftTarget::Scene(id.clone())).is_some(),
         }
     }
 
@@ -130,9 +158,23 @@ impl Story {
                 if story.number.is_some_and(|number| number != key.number) {
                     return Err(format!("{} returned a different chapter", key.address()));
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                if !self.accept_timeline_read(&DraftTarget::Chapter(key.clone()), version) {
+                    return Ok(());
+                }
                 self.chapters.insert(key.clone(), story);
                 self.received_chapter(key, data, version);
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            Read::ChapterAt(key, id) => {
+                let chapter = StoryChapter::read(&data).map_err(|why| why.join("\n"))?;
+                if chapter.number.is_some_and(|number| number != key.number) {
+                    return Err(format!("{} returned a different chapter", key.address()));
+                }
+                self.chapter_history.insert((key.clone(), *id), Some(chapter));
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Read::Scene(id) => { self.receive_scene_draft(id, data, version.ok_or("Scene draft has no version ID")?)?; }
         }
         Ok(())
     }
@@ -152,6 +194,61 @@ impl Story {
         fixture.binding.fixture = Some(document);
         *self = fixture;
         Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn load_native_fixture(&mut self, text: &str) -> Result<(), String> {
+        let mut fixture = Self::default();
+        fixture.load_fixture(text)?;
+        let document = fixture.binding.fixture.take().expect("loaded Story fixture");
+        if let Some(scenes) = document["scenes"].as_object() {
+            for (reference, data) in scenes {
+                if let Some(id) = reference.strip_prefix("scene:").filter(|id| !id.contains('@')) {
+                    fixture.receive_scene_draft(id, data.clone(), 0)?;
+                }
+            }
+        }
+        if let Some(assets) = document.get("d5Media") {
+            let assets = serde_json::from_value::<BTreeMap<String, StoryMedia>>(assets.clone())
+                .map_err(|why| why.to_string())?;
+            for (reference, asset) in assets {
+                fixture.receive_media(reference, asset)?;
+            }
+        }
+        fixture.binding.fixture = Some(document);
+        *self = fixture;
+        Ok(())
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn receive_media(&mut self, reference: String, asset: StoryMedia) -> Result<(), String> {
+        self.media.add(reference, asset)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn has_media(&self, reference: &str) -> bool { self.media.contains(reference) }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn retain_media(&mut self, refs: &[String]) { self.media.retain(refs); }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn media_revision(&self) -> u64 { self.media.revision() }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn media_pictures(&self) -> Vec<(u64, &[u8])> { self.media.pictures() }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn receive_stage_curves(&mut self, current: Option<(&str, &BTreeMap<String, deck_core::curve::Curve>)>) {
+        if self.stage_curves.as_ref().map(|(name, curves)| (name.as_str(), curves)) != current {
+            self.stage_curves = current.map(|(name, curves)| (name.into(), curves.clone()));
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn story_read_failed(&mut self, read: &Read) -> bool {
+        let Read::ChapterAt(key, id) = read else { return false };
+        self.chapter_history.insert((key.clone(), *id), None);
+        true
     }
 
     pub fn open_chapter(&mut self, key: ChapterKey) {

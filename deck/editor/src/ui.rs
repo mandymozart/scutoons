@@ -135,8 +135,12 @@ impl Ui {
     }
 
     /// the previews' pictures, from the next frame on
-    pub fn set_thumbs(&mut self, thumbs: &[(u64, image::RgbaImage)]) {
-        self.screen.set_pictures(with_thumbs(&self.base, thumbs));
+    pub fn set_thumbs(&mut self, thumbs: &[(u64, image::RgbaImage)], story: Vec<(u64, &[u8])>) {
+        let pictures = with_thumbs(&self.base, thumbs);
+        let pictures = if story.is_empty() { pictures } else {
+            pictures.with_thumbs(THUMBS_W, deck_ui::story_editor::STORY_FRAME, story.into_iter())
+        };
+        self.screen.set_pictures(pictures);
     }
 
     /// the stage's texture (made again when the stage's texture changes)

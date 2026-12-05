@@ -30,6 +30,18 @@ struct Fixture {
     content: BTreeMap<String, Value>,
 }
 
+fn scene_frame(
+    id: String,
+    scene: crate::scene::Scene,
+    content: Content,
+    _doc: SceneDocument,
+) -> Result<Frame, Waiting> {
+    let frame = Frame::new(id, scene, content).map_err(Waiting::Error)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let frame = frame.with_curves(_doc.curves);
+    Ok(frame)
+}
+
 impl Stage {
     pub fn is_selected(&self, reference: Option<&str>) -> bool {
         self.selected.as_deref() == reference
@@ -47,6 +59,12 @@ impl Stage {
     pub fn answer(&mut self, path: String, result: Result<Value, String>) {
         self.asked.remove(&path);
         self.replies.insert(path, result);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn refresh_draft(&mut self, id: &str, reply: Value) {
+        self.answer(format!("/scenes/{id}?draft=1"), Ok(reply));
+        self.frame = None;
     }
 
     pub fn prepare(&mut self, reference: Option<&str>) -> Option<String> {
@@ -82,12 +100,17 @@ impl Stage {
             .map_or(&[], Frame::cameras)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn curves(&self) -> Option<(&str, &BTreeMap<String, deck_core::curve::Curve>)> {
+        Some((self.selected.as_deref()?, &self.frame.as_ref()?.as_ref().ok()?.curves))
+    }
+
     pub fn status(&self) -> Option<&str> {
         self.selected.as_ref()?;
         match &self.frame {
             Some(Ok(_)) => None,
             Some(Err(why)) => Some(why),
-            None => Some("Loading scene…"),
+            None => Some("Loading sceneâ€¦"),
         }
     }
 
@@ -144,7 +167,7 @@ impl Stage {
         )
         .map_err(|why| Waiting::Error(why.join("\n")))?;
         let Some(path) = published::content_path(&doc, &first) else {
-            return Frame::new(root.id, first.scene, Content::default()).map_err(Waiting::Error);
+            return scene_frame(root.id, first.scene, Content::default(), doc);
         };
         let scene_content = if let Some(fixture) = &self.fixture {
             fixture.content.get(&path).cloned().unwrap_or_default()
@@ -165,7 +188,7 @@ impl Stage {
             &|id| content.set_of(id),
         )
         .map_err(|why| Waiting::Error(why.join("\n")))?;
-        Frame::new(root.id, resolved.scene, content).map_err(Waiting::Error)
+        scene_frame(root.id, resolved.scene, content, doc)
     }
 
     fn document(&self, r: &SceneRef) -> Result<SceneDocument, Waiting> {

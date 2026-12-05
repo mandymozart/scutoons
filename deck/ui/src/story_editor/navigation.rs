@@ -8,6 +8,8 @@ use serde_json::Value;
 
 #[cfg(test)]
 mod tests;
+#[cfg(not(target_arch = "wasm32"))]
+mod native;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShotKey {
@@ -32,7 +34,7 @@ pub enum Level {
 }
 
 impl Level {
-    fn label(&self) -> &'static str {
+    pub(super) fn label(&self) -> &'static str {
         match self {
             Self::Scenes => "Story scenes",
             Self::Shots(_) => "Shots",
@@ -95,7 +97,7 @@ impl Story {
         &self.level
     }
 
-    fn current_chapter(&self) -> Option<&StoryChapter> {
+    pub(super) fn current_chapter(&self) -> Option<&StoryChapter> {
         self.chapters.get(self.chapter.as_ref()?)
     }
 
@@ -247,6 +249,10 @@ pub struct Controls {
     chapter: Option<ChapterKey>,
     first: usize,
     last_start: usize,
+    #[cfg(not(target_arch = "wasm32"))]
+    native: native::NativeTimeline,
+    #[cfg(not(target_arch = "wasm32"))]
+    errors: Vec<(Rect, super::DraftTarget, bool)>,
 }
 
 impl Controls {
@@ -349,16 +355,20 @@ impl Controls {
             return Some(story.pick(pick));
         }
         if !panel && self.timeline.is_some_and(|r| r.has(x, y)) {
-            let pick = hit(&self.items, x, y);
-            match &pick {
-                Some(Pick::Shot(key)) => story.show_shot(key),
-                Some(Pick::Slice(key)) => story.show_shot(&key.shot),
-                _ => {}
-            }
-            story.focused = pick;
+            self.focus_timeline_pick(story, x, y);
             return Some(None);
         }
         None
+    }
+
+    fn focus_timeline_pick(&self, story: &mut Story, x: f32, y: f32) {
+        let pick = hit(&self.items, x, y);
+        match &pick {
+            Some(Pick::Shot(key)) => story.show_shot(key),
+            Some(Pick::Slice(key)) => story.show_shot(&key.shot),
+            _ => {}
+        }
+        story.focused = pick;
     }
 
     pub fn key(&mut self, story: &mut Story, key: Key, repeat: bool) -> Option<Option<Read>> {
@@ -414,6 +424,8 @@ impl Controls {
         let before = story.level.clone();
         let request = action.apply(story);
         if before != story.level {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.native.navigation_changed();
             self.items.clear();
             self.tree.clear();
             self.first = story
@@ -423,5 +435,12 @@ impl Controls {
                 .unwrap_or(0);
         }
         request
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Controls {
+    pub fn timeline_probe(&self) -> Option<Value> {
+        self.native.probe(self.timeline?)
     }
 }
