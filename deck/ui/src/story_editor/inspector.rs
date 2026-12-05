@@ -89,7 +89,7 @@ pub struct InspectorView {
     pub fields: Vec<(String, String)>,
     /// where its piece opens in the deck, if anywhere
     pub open: Option<String>,
-    /// why `open` is none (a season script opens in the Creator; a webtoon scene holds its own slices)
+    /// why `open` is none (script editing awaits #1109; a webtoon scene holds its own slices)
     pub open_note: Option<&'static str>,
 }
 
@@ -145,7 +145,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
 /// Where a representation's piece opens: a deck address for the piece kinds that hold one; the note else.
 fn open_target(rep: &Representation) -> (Option<String>, Option<&'static str>) {
     match rep {
-        Representation::Script { .. } => (None, Some("a season script opens in the Creator")),
+        Representation::Script { .. } => (None, Some("Script opening in Story is not available yet (#1109)")),
         Representation::Webtoon { .. } => (None, Some("a webtoon scene holds its own slices")),
         _ => (rep.reference().map(str::to_string), None),
     }
@@ -183,48 +183,6 @@ fn follow_text(follow: &Follow) -> String {
     )
 }
 
-/// The chapter ids a story scene's representations and the scenes themselves already take.
-fn taken_ids(chapter: &Value) -> Vec<String> {
-    chapter["scenes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|scene| {
-            let reps = scene["representations"].as_array().into_iter().flatten().filter_map(|rep| rep["id"].as_str());
-            scene["id"].as_str().into_iter().chain(reps)
-        })
-        .map(str::to_string)
-        .collect()
-}
-
-/// A free representation id for an attached piece: `<scene>-<kind>`, `-2` on.
-fn attach_id(chapter: &Value, scene: &str, piece: Piece) -> String {
-    let base = format!("{scene}-{}", piece.kind());
-    let taken = taken_ids(chapter);
-    let mut id = base.clone();
-    for n in 2.. {
-        if !taken.contains(&id) {
-            return id;
-        }
-        id = format!("{base}-{n}");
-    }
-    unreachable!()
-}
-
-/// The new representation's stored object for an attached piece.
-fn attached_piece((toon, season): (&str, u32), scene: &StoryScene, piece: Piece, id: &str) -> Value {
-    match piece {
-        Piece::Script => {
-            let number = scene.id.rsplit('-').next().and_then(|tail| tail.parse::<u32>().ok()).unwrap_or(1);
-            json!({ "kind": "script", "id": id, "ref": format!("season-script:{toon}:{season}"), "scene": number })
-        }
-        Piece::Song => json!({ "kind": "song", "id": id, "ref": format!("audio:{id}") }),
-        Piece::Sketch => json!({ "kind": "sketch", "id": id, "ref": format!("image:{id}") }),
-        Piece::Still => json!({ "kind": "still", "id": id, "ref": format!("image:{id}") }),
-        Piece::Video => json!({ "kind": "video", "id": id, "ref": format!("video:{id}") }),
-    }
-}
-
 /// The scene object of a chapter document by its story id.
 fn story_scene<'a>(doc: &'a mut Value, scene: &str) -> Option<&'a mut Value> {
     doc["scenes"].as_array_mut()?.iter_mut().find(|s| s["id"] == scene)
@@ -258,15 +216,10 @@ impl Story {
                 Some(())
             }),
             InspectorPress::Attach(piece) => {
-                let Some((scene, _)) = self.selection() else { return InspectorAnswer::Ignored };
-                let model = scene.clone();
-                let place = (self.chapter_toon().unwrap_or("toon").to_string(), self.chapter_season().unwrap_or(1));
-                self.inspector_edit("Attach a piece", |doc, scene_id, _| {
-                    let id = attach_id(doc, scene_id, piece);
-                    let piece = attached_piece((&place.0, place.1), &model, piece, &id);
-                    story_scene(doc, scene_id)?["representations"].as_array_mut()?.push(piece);
-                    Some(())
-                })
+                // A representation reference is not an asset. Until a host can supply a selected,
+                // existing piece, do not persist an address that opens an empty or missing item.
+                self.status = Some(format!("Attach {}: selecting an existing piece is not available yet", piece.label()));
+                InspectorAnswer::Ignored
             }
             InspectorPress::Focus(rep) => {
                 self.focus_representation(&rep);

@@ -116,6 +116,7 @@ impl BrowserView {
     }
 
     pub fn draw_panels(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) {
+        self.controls.inspector.clear();
         for id in self.panels.paint_order() {
             let (Some(spec), Some(view)) = (self.panels.spec(id), self.panels.view(id)) else { continue };
             floats::begin(d, t, spec, &view, pointer);

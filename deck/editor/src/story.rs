@@ -134,6 +134,7 @@ impl Native {
             self.stage.draw(&mut self.story, d, t, (stage, &self.panels.floats), paint, animatic.as_ref());
         }
         self.animatic_frame = animatic;
+        self.controls.inspector.clear();
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
             if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {

@@ -108,47 +108,33 @@ fn moving_the_origin_back_lands_on_the_blocking() {
 }
 
 #[test]
-fn each_piece_kind_attaches_and_opens() {
+fn attachment_without_an_asset_does_not_create_phantom_references() {
     let mut story = vector_story();
     descend(&mut story);
     story.pick(Pick::Representation("story-25-blocking".into()));
-    for (piece, prefix) in [
-        (Piece::Script, "season-script:catpope:"),
-        (Piece::Song, "audio:"),
-        (Piece::Sketch, "image:"),
-        (Piece::Still, "image:"),
-        (Piece::Video, "video:"),
-    ] {
-        assert_eq!(story.inspector_press(InspectorPress::Attach(piece)), InspectorAnswer::Edited, "{}", piece.kind());
-        story.finish_fixture_timeline_saves();
-        let scene = story.current_scene().unwrap();
-        let (id, reference) = {
-            let new = scene.representations.last().unwrap();
-            assert_eq!(new.kind(), piece.kind());
-            assert!(new.id().starts_with(&format!("story-25-{}", piece.kind())), "{}: {}", piece.kind(), new.id());
-            assert!(new.reference().is_some_and(|r| r.starts_with(prefix)), "{:?}", new.reference());
-            (new.id().to_string(), new.reference().map(str::to_string))
-        };
-        if piece != Piece::Script {
-            story.focus_representation(&id);
-            assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Open(reference.clone().unwrap()));
-            assert_eq!(story.open_request.as_deref(), reference.as_deref());
-            story.open_request = None;
-        }
+    let before = serde_json::to_value(story.current_chapter().unwrap()).unwrap();
+    for piece in Piece::ALL {
+        assert_eq!(story.inspector_press(InspectorPress::Attach(piece)), InspectorAnswer::Ignored);
+        assert!(story.status.as_deref().unwrap().contains("selecting an existing piece"));
+        assert!(story.open_request.is_none());
+        assert_eq!(serde_json::to_value(story.current_chapter().unwrap()).unwrap(), before);
+        assert!(story.take_timeline_saves().is_empty());
     }
-    let doc: Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
-    assert_eq!(StoryChapter::problems_of(&doc["chapters"]["chapter:catpope:3"]), Vec::<String>::new(), "the chapter stays valid");
-    story.pick(Pick::Representation("story-25-script".into()));
-    assert_eq!(story.inspector_press(InspectorPress::Attach(Piece::Song)), InspectorAnswer::Edited);
-    assert_eq!(story.current_scene().unwrap().representations.last().unwrap().id(), "story-25-song-3", "an id already taken is suffixed");
-    story.finish_fixture_timeline_saves();
+}
+
+// This proves address routing only, not host asset loading or content opening.
+#[test]
+fn existing_piece_open_requests_and_script_dependency_are_explicit() {
+    let mut story = vector_story();
+    descend(&mut story);
     story.pick(Pick::Representation("story-25-song".into()));
     story.open_request = None;
     assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Open("audio:winter".into()));
     story.open_request = None;
     story.pick(Pick::Representation("story-25-script".into()));
-    assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Ignored, "a season script opens in the Creator, not the deck");
-    assert!(story.open_request.is_none() && story.status.is_some());
+    assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Ignored);
+    assert!(story.open_request.is_none());
+    assert!(story.status.as_deref().unwrap().contains("#1109"));
     story.pick(Pick::Representation("story-25-blocking".into()));
     assert_eq!(story.inspector_press(InspectorPress::Focus("scene-25".into())), InspectorAnswer::Edited);
     assert_eq!(story.selection().map(|(_, rep)| rep.id()), Some("scene-25"));

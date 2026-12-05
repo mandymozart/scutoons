@@ -116,7 +116,6 @@ impl Story {
         self.edits.pending.contains_key(target)
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn timeline_document(&self, target: &DraftTarget) -> Option<&Value> {
         let (held, _) = self.acknowledged(target)?;
         Some(self.edits.pending.get(target).map_or(held, |p| &p.proposal))
@@ -131,12 +130,9 @@ impl Story {
                 .is_none_or(|p| p.error.is_none())
             && match target {
                 DraftTarget::Chapter(key) => self.camera_draft_available(key),
-                #[cfg(not(target_arch = "wasm32"))]
                 DraftTarget::Scene(_) => self
                     .timeline_document(target)
                     .is_some_and(|doc| doc["based"].is_null()),
-                #[cfg(target_arch = "wasm32")]
-                DraftTarget::Scene(_) => true,
             }
     }
 
