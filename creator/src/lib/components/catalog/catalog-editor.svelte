@@ -15,6 +15,8 @@
 		ProductForm,
 		RecipeForm,
 		belongsToItem,
+		matchesEdition,
+		soldEditionLinks,
 		catalogMessages,
 		catalogProblems,
 		restOf,
@@ -35,6 +37,7 @@
 	import { usePageNav } from '$lib/nav.svelte.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import MetaPage from '$lib/components/page/meta-page.svelte';
+	import SoldEditionForm from '$lib/components/catalog/sold-edition-form.svelte';
 
 	/**
 	 * The catalog in the creator (agents/CATALOG-IN-CREATOR.md): one tab per kind (items, recipes, albums, products,
@@ -114,7 +117,7 @@
 	/** a draft saved or published: the list (states, the other forms' selects) reads again */
 	$effect(() => {
 		if (!doc) return;
-		void [doc.base[N], doc.published[N], product?.base[N], product?.published[N]];
+		void [doc.base[N], doc.published[N], product?.base[N], product?.published[N], edition?.base[N], edition?.published[N]];
 		untrack(() => void reload());
 	});
 
@@ -151,10 +154,38 @@
 		untrack(() => void loadCatalogDoc(next, 'products', id));
 	});
 	const productReady = $derived(!!product && !product.loading && !product.error && belongsToItem(product.data[N], selected ?? ''));
+	const editionLinks = $derived(productReady && !pendingProduct && !data?.removed
+		? soldEditionLinks(data?.edition_id, product?.data[N]?.edition_id) : []);
+	let editionId = $derived<string | null>(editionLinks.length === 1 ? editionLinks[0].id : null);
+	let editionDocs = $state.raw<ContentDoc[]>([]);
+	const editionKey = $derived(editionId ? catalogKey('editions', editionId) : null);
+	const edition = $derived(editionDocs.find((d) => d.entity === editionKey));
+	const editionLive = $derived(!!docs.editions?.some((e) => e.id === editionId && e.live));
+
+	function keepEdition(d: ContentDoc) {
+		return d.dirty || d.saving || (d.lastSavedAt !== null && d.unpublished.length > 0 &&
+			editionLinks.some((link) => catalogKey('editions', link.id) === d.entity));
+	}
+
+	function loadEdition(id: string | null) {
+		// Keep an in-flight edit in the save/conflict scope when either reference changes.
+		const held = editionDocs.filter(keepEdition);
+		if (id && !held.some((d) => d.entity === catalogKey('editions', id))) {
+			const next = neutralDoc(catalogKey('editions', id));
+			held.push(next);
+			void loadCatalogDoc(next, 'editions', id);
+		}
+		editionDocs = held;
+	}
+	$effect(() => {
+		const id = editionId;
+		untrack(() => loadEdition(id));
+	});
 	// A second product can be selected while the first one's draft is saving or needs a retry.
 	const pageDocs = $derived(doc ? [doc, ...productDocs.filter((p) =>
 		belongsToItem(p.data[N], selected ?? '') && (p === product || p.dirty || p.saving)
-	)] : []);
+	), ...editionDocs.filter((d) => keepEdition(d) ||
+		(d === edition && !d.loading && !d.error && editionId && matchesEdition(d.data[N], editionId)))] : []);
 	shareUses(() => (selected ? catalogKey(kind, selected) : null), () => data);
 	/** the form's data: in place edits go straight into the document; a replaced object (Advanced JSON) too */
 	const formData = {
@@ -248,6 +279,8 @@
 	{:else if productReady}
 		{#key product}
 			<ProductForm bind:data={product.data[N]} inItem creating={false} id={productId ?? ''} {lists} problems={[]} />
+			<SoldEditionForm links={editionLinks} bind:id={editionId} doc={edition} live={editionLive} {lists}
+				retry={(id) => edition && loadCatalogDoc(edition, 'editions', id)} />
 		{/key}
 	{:else}
 		<p class="sc-error" role="alert">{product.error ?? catalogMessages['catalog.sold_link_error']({ id: productId ?? '' })}</p>

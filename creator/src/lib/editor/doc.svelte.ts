@@ -157,6 +157,7 @@ export class ContentDoc {
 	loading = $state(true);
 	saving = $state(false);
 	error = $state<string | null>(null);
+	saveProblems = $state<string[]>([]);
 	/** set when a local autosave newer than the loaded state exists */
 	recoverable = $state<AutosaveEntry | null>(null);
 	lastSavedAt = $state<number | null>(null);
@@ -255,6 +256,7 @@ export class ContentDoc {
 	async load() {
 		this.loading = true;
 		this.error = null;
+		this.saveProblems = [];
 		const data: Record<string, any> = {};
 		const base: Record<string, number | null> = {};
 		const published: Record<string, number | null> = {};
@@ -508,6 +510,7 @@ export class ContentDoc {
 		if (!locales.length) return [];
 		this.saving = true;
 		this.error = null;
+		this.saveProblems = [];
 		const done: string[] = [];
 		try {
 			for (const l of locales) {
@@ -521,6 +524,9 @@ export class ContentDoc {
 					done.push(l);
 				} catch (e) {
 					if (e instanceof ApiError && e.status === 409) throw new SaveConflict(l, e.body?.latest ?? null);
+					if (e instanceof ApiError && e.code === 'invalid_catalog' && Array.isArray(e.body?.problems)) {
+						this.saveProblems = e.body.problems.filter((p: unknown): p is string => typeof p === 'string');
+					}
 					throw new SaveError(l, e);
 				}
 			}
