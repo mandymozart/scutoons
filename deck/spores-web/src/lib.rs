@@ -70,7 +70,7 @@ pub struct Spores {
     hand: WireDrag,
     wire_provider: Option<Function>,
     wire_preview: Option<WirePreview>,
-    add_menu: Option<(u32, Vec<SporeAddition>)>,
+    add_menu: Option<(u32, Vec<Option<SporeAddition>>)>,
     add_menu_id: u32,
     control_edit: Option<Gesture>,
     hits: Vec<(Rect, Hit)>,
@@ -238,14 +238,12 @@ impl Spores {
             self.state.focus = None;
         }
         self.reset_wiring();
-        self.control_edit = None;
         self.weave = Some(drawn);
         Ok(())
     }
 
     pub fn set_rig_wire_provider(&mut self, provider: Option<Function>) {
         self.reset_wiring();
-        self.hits.clear();
         self.wire_provider = provider;
     }
 
@@ -258,6 +256,7 @@ impl Spores {
     /// A button pressed: 0 the left, 1 the middle (pans; the left pans while space is held).
     pub fn pointer_down(&mut self, x: f32, y: f32, button: u8, shift: bool) {
         self.cursor = (x, y);
+        if button > 1 { return; } // The host sends right clicks through context().
         self.handle(Event::Shift(shift));
         if button == 1 || self.state.space {
             self.handle(Event::Grab { at: (x, y) });
@@ -265,7 +264,7 @@ impl Spores {
         }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
         // Shift-drag an individual wire to choose among multiple cables feeding one inlet.
-        if self.wire_provider.is_some() && self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) {
+        if self.has_rig_provider() && self.hand.press_wire(&self.state.graph, &self.state.wires, hit, shift, self.cursor) {
             self.wire_preview = self.preview_wire();
             return;
         }
@@ -286,7 +285,7 @@ impl Spores {
     /// The right click at (x, y): a spore's menu asked for (a `menu` gesture with the core's lines). True = the widget took it.
     pub fn context(&mut self, x: f32, y: f32) -> bool {
         self.cursor = (x, y);
-        if self.wire_provider.is_some() && self.hand.hand().is_none()
+        if self.has_rig_provider() && self.hand.hand().is_none()
             && DropTarget::at(&self.hits, &self.state.wires, self.cursor, None) == DropTarget::Blank
         {
             self.offer_add(None, self.cursor);
@@ -367,12 +366,16 @@ impl Spores {
 
     fn reset_wiring(&mut self) {
         self.hand.cancel();
+        self.control_edit = None;
+        self.state.cancel_control_drag();
         self.wire_preview = None;
         self.add_menu = None;
-        if self.wire_provider.is_some() {
-            self.hits.clear();
-            self.gestures.retain(|g| !matches!(g["kind"].as_str(), Some("weave" | "cut" | "reconnect" | "addMenu" | "add_spore")));
-        }
+        self.hits.clear();
+        self.gestures.retain(|g| !matches!(g["kind"].as_str(), Some("weave" | "cut" | "reconnect" | "addMenu" | "add_spore" | "fire" | "set")));
+    }
+
+    fn has_rig_provider(&self) -> bool {
+        self.wire_provider.is_some() && self.weave.as_ref().is_some_and(|drawn| drawn.weave.scope == protocol::spore_network::Scope::Rig)
     }
 
     fn wire_query(&self, request: serde_json::Value) -> Result<String, String> {
@@ -405,15 +408,19 @@ impl Spores {
     }
 
     fn offer_add(&mut self, from: Option<&End>, at: (f32, f32)) {
+        self.offer_page(from, at, menu::AddPage::Palette);
+    }
+
+    fn offer_page(&mut self, from: Option<&End>, at: (f32, f32), page: menu::AddPage) {
         self.add_menu = None;
         let rows = (|| {
             if from.is_some_and(|from| self.state.unfolded_around(&from.spore).is_some()) {
                 return Err(menu::refused_text(matches!(self.language, Language::German)).into());
             }
             let Some(drawn) = &self.weave else { return Ok(Vec::new()) };
-            let candidates: Vec<Candidate> = serde_json::from_str(&self.wire_query(serde_json::json!({ "kind": "candidates" }))?)
+            let candidates: Vec<Candidate> = serde_json::from_str(&self.wire_query(serde_json::json!({ "kind": "candidates", "from": from }))?)
                 .map_err(|why| why.to_string())?;
-            menu::add_rows(&drawn.weave, from, &candidates).map_err(|why| why.sentence(self.language))
+            menu::add_rows(&drawn.weave, from, &candidates, self.language, page).map_err(|why| why.sentence(self.language))
         })();
         let rows = match rows {
             Err(why) => return self.wire_refused(why),
@@ -427,9 +434,9 @@ impl Spores {
         };
         self.add_menu_id = self.add_menu_id.wrapping_add(1);
         let actions: Vec<_> = rows.iter().enumerate().map(|(id, row)| serde_json::json!({
-            "id": id, "label": row.label, "detail": row.detail, "family": row.family,
+            "id": id, "label": row.label, "detail": row.detail, "family": row.family, "reason": row.reason,
         })).collect();
-        self.add_menu = Some((self.add_menu_id, rows.into_iter().map(|row| row.addition).collect()));
+        self.add_menu = Some((self.add_menu_id, rows.into_iter().map(|row| row.reason.is_none().then_some(row.addition)).collect()));
         self.gestures.push(serde_json::json!({ "kind": "addMenu", "menu": self.add_menu_id, "at": [at.0, at.1], "actions": actions }));
     }
 
@@ -446,7 +453,11 @@ impl Spores {
     pub fn run_add(&mut self, menu: u32, action: usize) -> bool {
         let Some((current, rows)) = &self.add_menu else { return false };
         if *current != menu { return false; }
-        let Some(row) = rows.get(action) else { return false };
+        let Some(Some(row)) = rows.get(action) else { return false };
+        if let Some(page) = menu::AddPage::from_action(&row.spore_kind) {
+            self.offer_page(None, self.cursor, page);
+            return true;
+        }
         self.gestures.push(serde_json::json!({ "kind": "add_spore", "spore_kind": row.spore_kind, "wire": row.wire }));
         self.add_menu = None;
         true
@@ -526,6 +537,13 @@ impl Spores {
         self.handle(Event::Key { key, at: self.cursor })
     }
 
+    /// Centre of a visible event button in CSS pixels, in the same frame used by pointer_down.
+    pub fn event_button_point(&self, spore: &str) -> Vec<f32> {
+        let Some(n) = self.state.graph.nodes.iter().position(|node| node.id == spore) else { return Vec::new() };
+        self.hits.iter().find(|(_, hit)| *hit == Hit::Play(n)).map_or_else(Vec::new, |(r, _)|
+            vec![r.x + r.w * 0.5, r.y + r.h * 0.5])
+    }
+
     /// what is selected, the focused spore first when there is one (JSON: ids)
     pub fn selection(&self) -> String {
         let mut ids: Vec<&String> = self.state.focus.iter().collect();
@@ -558,7 +576,7 @@ impl Spores {
                 return took;
             }
             if let Gesture::TakePin(pin) = g {
-                if self.wire_provider.is_some() {
+                if self.has_rig_provider() {
                     self.hand.start(Hand::take(&self.state.graph, pin), self.cursor);
                     self.wire_preview = self.preview_wire();
                 }

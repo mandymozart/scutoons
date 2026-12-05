@@ -88,24 +88,37 @@ pub fn remove_track(bundle: &Bundle, track: &str) -> Result<(Bundle, String), St
 /// Build's Add and Remove on the editor (main.rs): the typeahead, the pick, the selection taken away, a check run's
 impl crate::App {
     pub(crate) fn open_spore_menu(&mut self) {
-        let ((x, y), items, add) = if let Some(menu) = self.rig_spores.take_card_menu() {
-            let (items, actions): (Vec<_>, Vec<_>) = menu.lines.into_iter().filter(|line| line.enabled).enumerate().map(|(id, line)| (
+        if let Some(menu) = self.rig_spores.take_card_menu() {
+            let disabled = menu.lines.iter().enumerate().filter_map(|(id, line)| (!line.enabled).then_some(id)).collect();
+            let (items, actions): (Vec<_>, Vec<_>) = menu.lines.into_iter().enumerate().map(|(id, line)| (
                 Item { id, label: line.label.into(), detail: String::new() },
                 Choice::SporeAction { revision: menu.revision, id: menu.spore.clone(), action: line.action },
             )).unzip();
-            (menu.at, items, actions)
-        } else if let Some((revision, at, rows)) = self.rig_spores.take_add_menu() {
-            let (items, add): (Vec<_>, Vec<_>) = rows.into_iter().enumerate().map(|(id, row)| (
-                Item { id, label: row.label, detail: format!("{} {}", row.family, row.detail) },
-                Choice::Spore { revision, addition: row.addition },
-            )).unzip();
-            (at, items, add)
-        } else {
+            let (x, y) = menu.at;
+            if !items.is_empty() {
+                self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add: actions, far_new: None, scene: None });
+            }
             return;
-        };
-        if !items.is_empty() {
-            self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None });
         }
+        let Some((revision, (x, y), rows)) = self.rig_spores.take_add_menu() else { return };
+        let mut items = Vec::new();
+        let mut add = Vec::new();
+        let mut disabled = Vec::new();
+        let mut family = None;
+        let mut header = rows.len();
+        for row in rows {
+            if family != Some(row.family) {
+                items.push(Item { id: header, label: row.family.into(), detail: String::new() });
+                disabled.push(header);
+                header += 1;
+                family = Some(row.family);
+            }
+            let id = add.len();
+            if row.reason.is_some() { disabled.push(id); }
+            items.push(Item { id, label: row.label, detail: row.reason.unwrap_or(row.detail) });
+            add.push(Choice::Spore { revision, addition: row.addition });
+        }
+        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add, far_new: None, scene: None });
     }
 
     /// the Add typeahead: inside a track (or with one selected) its nodes, at the rig a new track
@@ -131,6 +144,10 @@ impl crate::App {
         }
         if let Choice::Spore { revision, addition } = &c {
             if !self.play.playing() && self.scene.is_none() {
+                if let Some(page) = deck_spores::menu::AddPage::from_action(&addition.spore_kind) {
+                    if let Err(why) = self.rig_spores.open_page(&self.stage.bundle, *revision, (x, y), page) { return self.refuse(why, x, y); }
+                    return self.open_spore_menu();
+                }
                 let done = self.rig_spores.apply_add(&self.stage.bundle, *revision, addition);
                 self.change_spores(done, "Added spore".into(), x, y);
             }

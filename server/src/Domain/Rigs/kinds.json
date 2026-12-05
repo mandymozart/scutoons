@@ -1360,6 +1360,12 @@
           "doc": "1 = the notes' gates open as they come, 0 = every gate stays shut (a trigger: a rig's `<track>:@open`)"
         },
         {
+          "name": "start",
+          "dir": "in",
+          "type": "event",
+          "doc": "local button or MIDI note into the patch input named by start"
+        },
+        {
           "name": "cv",
           "dir": "out",
           "type": "audio",
@@ -2049,7 +2055,8 @@
           "curve": "lin",
           "choices": [
             "midi",
-            "generator"
+            "generator",
+            "hand"
           ],
           "doc": "where the events come from"
         }

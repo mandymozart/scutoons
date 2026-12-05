@@ -30,6 +30,7 @@ pub struct Boxed {
     pub fold: Option<Rect>,
     pub editor: Option<Rect>,
     pub more: Option<Rect>,
+    pub play: Option<Rect>,
     pub controls: Vec<(Rect, usize, Control)>,
 }
 
@@ -37,6 +38,7 @@ pub struct Card<'a> {
     pub node: &'a Node,
     pub placed: &'a Placed,
     pub tint: Option<Rgb>,
+    pub playable: bool,
     pub enterable: bool,
     pub openable: bool,
     pub problem_rows: usize,
@@ -46,7 +48,8 @@ pub struct Card<'a> {
 
 /// One node (`tint`: a folded group's colour instead of its kind's): its outline in its kind's colour, whole under the
 /// pointer; selected the text colour round the whole card on the selected ground; focused a flash and a skeleton shimmer.
-pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enterable, openable, problem_rows, has_footer, face }: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
+pub fn card(d: &mut DrawList, t: &Tokens, spec: Card<'_>, cam: &Cam, v: &dyn Seen) -> Boxed {
+    let Card { node: n, placed: p, tint, playable, problem_rows, has_footer, face, .. } = spec;
     let z = cam.view.zoom;
     let body = cam.rect(p.rect);
     let (o, w, h) = ((body.x, body.y), body.w, body.h);
@@ -75,7 +78,7 @@ pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enter
         faded(kind, if n.far { BORDER_FAR } else { BORDER })
     };
     d.outline(o.0, o.1, w, h, (radius, if selected { 1.5 } else { 1.0 }), edge);
-    let (fold, editor, more) = head_line(d, t, n, (o, w, head), kind, z, (enterable, openable));
+    let (fold, editor, more) = head_line(d, t, &spec, (o, w, head), kind, z);
     let footer = if has_footer { t.size.rem(2.0) * z } else { 0.0 };
     preview(d, t, n, (o, w, h - footer - problem_rows as f32 * t.size.rem(2.0) * z), z, v);
     pins(d, t, n, p, cam, w, face);
@@ -83,7 +86,8 @@ pub fn card(d: &mut DrawList, t: &Tokens, Card { node: n, placed: p, tint, enter
     if let Some(a) = v.flashing(&n.id) {
         flash(d, t, (o, w, h), radius, kind, a);
     }
-    Boxed { body, fold, editor, more, controls }
+    let play = (playable && z >= 0.3).then_some(Rect { x: o.0, y: o.1, w: (2.0 * t.size.pad + t.size.font * 1.1) * z, h: head });
+    Boxed { body, fold, editor, more, play, controls }
 }
 
 /// where two rectangles overlap (none: an empty one)
@@ -94,7 +98,8 @@ fn meet(a: Rect, b: Rect) -> Rect {
 
 /// the head: the kind's icon, the name (cut with an ellipsis), the kind's word small, the fold at its end, the … of a
 /// spore with an inside before it; the places of the fold, the editor and the …
-fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32, (enterable, openable): (bool, bool)) -> (Option<Rect>, Option<Rect>, Option<Rect>) {
+fn head_line(d: &mut DrawList, t: &Tokens, card: &Card<'_>, (o, w, head): ((f32, f32), f32, f32), kind: [f32; 4], z: f32) -> (Option<Rect>, Option<Rect>, Option<Rect>) {
+    let n = card.node;
     let (font, small, pad) = (t.size.font * z, t.size.small * z, t.size.pad * z);
     let fs = (12.0 * z).clamp(9.0, 18.0);
     let fold = (z >= 0.45).then_some(Rect { x: o.0 + w - pad - fs, y: o.1 + (head - fs) * 0.5, w: fs, h: fs });
@@ -105,24 +110,24 @@ fn head_line(d: &mut DrawList, t: &Tokens, n: &Node, (o, w, head): ((f32, f32), 
         return (fold, None, None);
     }
     let is = font * 1.1;
-    d.icon(o.0 + pad, o.1 + (head - is) * 0.5, is, icons::of_kind(n.kind), kind);
+    d.icon(o.0 + pad, o.1 + (head - is) * 0.5, is, if card.playable { "play" } else { icons::of_kind(n.kind) }, kind);
     let x = o.0 + pad + is + pad * 0.7;
     let mut end = fold.map_or(o.0 + w - pad, |f| f.x - pad * 0.6);
-    let more = enterable.then(|| {
+    let more = card.enterable.then(|| {
         end -= fs;
         let r = Rect { x: end, y: o.1 + (head - fs) * 0.5, w: fs, h: fs };
         d.icon(r.x, r.y, fs, "more-horizontal", t.color.muted);
         end -= pad * 0.6;
         r
     });
-    let editor = openable.then(|| {
+    let editor = card.openable.then(|| {
         end -= fs;
         let r = Rect { x: end, y: o.1 + (head - fs) * 0.5, w: fs, h: fs };
         d.icon(r.x, r.y, fs, "window-restore", t.color.text);
         end -= pad * 0.6;
         r
     });
-    let word = if openable && !n.detail.is_empty() { &n.detail } else { n.kind };
+    let word = if (card.openable || card.playable) && !n.detail.is_empty() { &n.detail } else { n.kind };
     let word_w = d.sans_width(small, word);
     let room = (end - x).max(0.0);
     let word_w = if word_w <= room * 0.45 { word_w } else { 0.0 };
@@ -389,7 +394,7 @@ mod tests {
         if selected {
             v.selected.push(n.id.clone());
         }
-        card(&mut d, &t, Card { node: n, placed: &p, tint: None, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
+        card(&mut d, &t, Card { node: n, placed: &p, tint: None, playable: false, enterable: false, openable: false, problem_rows: 0, has_footer: false, face: &[] }, &cam, &v);
         d
     }
 

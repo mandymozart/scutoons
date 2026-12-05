@@ -476,6 +476,13 @@ impl Bundle {
         Ok((self.on_instrument(track, &Op::AddNode { id: id.clone(), kind: kind.to_string(), params: toml::Table::new() })?, id))
     }
 
+    /// A palette entry with authored parameters, committed through the same instrument edit as a plain node.
+    pub(super) fn spore_node_added(&self, track: &str, base: &str, kind: Kind, params: toml::Table) -> Result<(Bundle, String), String> {
+        let id = fresh(base, &self.node_ids(track)?);
+        let op = Op::AddNode { id: id.clone(), kind: kind.name().into(), params };
+        Ok((self.on_instrument(track, &op)?, id))
+    }
+
     /// A far world node added to track `track`, listening to `holder`'s first event output (`held` is the holder's rig):
     /// the bundle, the node's id.
     pub fn far_added(&self, track: &str, holder: &Place, held: &Bundle) -> Result<(Bundle, String), String> {

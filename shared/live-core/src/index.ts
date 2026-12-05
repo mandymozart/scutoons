@@ -144,6 +144,14 @@ export interface Stats {
 const CONTROL_BYTES = 1 << 16;
 const AUDIO_FRAMES = 1 << 13;
 
+type RequestBody = Omit<Extract<ToWorker, { type: 'load' }>, 'id'> | Omit<Extract<ToWorker, { type: 'fireSpore' }>, 'id'>;
+type Waiter = { loaded?: (t: Table) => void; sporeFired?: (count: number) => void; fail: (e: Error) => void };
+
+function subscribe<T>(listeners: Set<T>, cb: T): () => void {
+	listeners.add(cb);
+	return listeners.delete.bind(listeners, cb);
+}
+
 export class LiveCore {
 	readonly context: AudioContext;
 	readonly node: AudioWorkletNode;
@@ -160,7 +168,7 @@ export class LiveCore {
 	private readonly scratch = new Uint8Array(recordSize(4096));
 	private readonly listeners = new Set<(a: Analysis) => void>();
 	private readonly signalListeners = new Set<(s: DeviceSignal) => void>();
-	private readonly pending = new Map<number, { ok: (t: Table) => void; fail: (e: Error) => void }>();
+	private pending: Map<number, Waiter> | null = new Map();
 	private nextId = 1;
 	private raf = 0;
 	private seen = 0;
@@ -218,12 +226,9 @@ export class LiveCore {
 		const node = new AudioWorkletNode(context, 'live-core', { numberOfInputs: 0, outputChannelCount: [channels], processorOptions: options });
 		node.connect(o.output ?? destination);
 		const core = new LiveCore({ context, node, worker: o.worker, transport, shared, channels });
-		let audioPort: MessagePort | null = null;
-		if (!shared) {
-			const ch = new MessageChannel();
-			node.port.postMessage({ feed: ch.port2 }, [ch.port2]);
-			audioPort = ch.port1;
-		}
+		const feed = shared ? null : new MessageChannel();
+		if (feed) node.port.postMessage({ feed: feed.port2 }, [feed.port2]);
+		const audioPort = feed?.port1 ?? null;
 		node.port.onmessage = (ev: MessageEvent<FromWorklet>) => core.underran(ev.data.underruns);
 		// #321: when the context's samples are heard (the clock's time base) – getOutputTimestamp, ten times a second
 		core.stampTimer = setInterval(() => {
@@ -247,20 +252,22 @@ export class LiveCore {
 	}
 
 	private receive(m: FromWorker): void {
+		if ('id' in m) {
+			const waiter = this.pending?.get(m.id);
+			if (!waiter) return;
+			if (m.type === 'failed') waiter.fail(new Error(m.error));
+			else if (m.type === 'loaded' && waiter.loaded) {
+				this.table = m.table;
+				this.at.clear();
+				this.analysis = null;
+				for (const note of m.table.notes) console.info('live-core:', note);
+				waiter.loaded(m.table);
+			} else if (m.type === 'sporeFired' && waiter.sporeFired) waiter.sporeFired(m.count);
+			else return;
+			this.pending?.delete(m.id);
+			return;
+		}
 		switch (m.type) {
-			case 'loaded':
-			case 'failed': {
-				const p = this.pending.get(m.id);
-				this.pending.delete(m.id);
-				if (m.type === 'loaded') {
-					this.table = m.table;
-					this.at.clear();
-					this.analysis = null;
-					for (const note of m.table.notes) console.info('live-core:', note);
-					p?.ok(m.table);
-				} else p?.fail(new Error(m.error));
-				break;
-			}
 			case 'analysis':
 				this.frame = m.frame;
 				this.emit();
@@ -292,14 +299,18 @@ export class LiveCore {
 		}
 	}
 
+	private request(message: RequestBody, waiter: Waiter): void {
+		if (!this.pending) throw new Error('The sound engine stopped.');
+		const id = this.nextId++;
+		// Worker replies run in a later task. A synchronous post failure leaves no waiter.
+		this.post({ ...message, id });
+		this.pending.set(id, waiter);
+	}
+
 	/** A scene in the deck's TOML (the modules the browser carries: deck-core `BROWSER_MODULES`) → its node table. Its `tempo`
 	 * node sets the clock; a scene without one plays on the clock as it is (the show clock's, #321). */
 	load(scene: string): Promise<Table> {
-		const id = this.nextId++;
-		return new Promise((ok, fail) => {
-			this.pending.set(id, { ok, fail });
-			this.post({ type: 'load', id, scene });
-		});
+		return new Promise((loaded, fail) => this.request({ type: 'load', scene }, { loaded, fail }));
 	}
 
 	/** #321: something for the core's tempo clock (a pong, an anchor, a MIDI message, the picker, a key) */
@@ -309,15 +320,13 @@ export class LiveCore {
 
 	/** #321: every clock frame's state (≈ 40 a second). Returns the unsubscribe. */
 	onClock(cb: (c: ClockState) => void): () => void {
-		this.clockListeners.add(cb);
-		return () => this.clockListeners.delete(cb);
+		return subscribe(this.clockListeners, cb);
 	}
 
 	/** #321: the MIDI clock out's messages as the core hands them out ([page ms, status, d1, d2] each, NaN = no such
 	 *  byte) – for Web MIDI, sent with that timestamp. Returns the unsubscribe. */
 	onMidiOut(cb: (msgs: Float64Array) => void): () => void {
-		this.midiOutListeners.add(cb);
-		return () => this.midiOutListeners.delete(cb);
+		return subscribe(this.midiOutListeners, cb);
 	}
 
 	/** The heard block's value of `path` (`node.input`, `node.output`, `node` = its first output; an audio output is its
@@ -381,8 +390,7 @@ export class LiveCore {
 	 * no port), a few a second at most, in engine time order. Returns the unsubscribe.
 	 */
 	onSignal(cb: (s: DeviceSignal) => void): () => void {
-		this.signalListeners.add(cb);
-		return () => this.signalListeners.delete(cb);
+		return subscribe(this.signalListeners, cb);
 	}
 
 	private poll = (): void => {
@@ -414,7 +422,14 @@ export class LiveCore {
 		this.stats_.underruns = n;
 	}
 
+	fireSpore(slot: string): Promise<number> {
+		return new Promise((sporeFired, fail) => this.request({ type: 'fireSpore', slot }, { sporeFired, fail }));
+	}
+
 	async stop(): Promise<void> {
+		if (!this.pending) return;
+		for (const waiter of this.pending.values()) waiter.fail(new Error('The sound engine stopped.'));
+		this.pending = null;
 		if (this.raf) cancelAnimationFrame(this.raf);
 		this.raf = 0;
 		if (this.stampTimer) clearInterval(this.stampTimer);

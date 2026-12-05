@@ -425,3 +425,67 @@ async fn a_departed_id_needs_its_key_too() {
     let (_thief, got) = join_resume(port, "R11", Role::Audience, None, None, Some(guess)).await;
     assert_ne!(got, id);
 }
+
+/// The normal far-event envelope is transient even for a resumed subscriber. Ping is
+/// an ordered processing barrier on the sender socket, independent of desktop timing.
+#[tokio::test]
+async fn sound_event_reaches_only_the_live_subscriber() {
+    let port = start().await;
+    let (mut observer, _) = join(port, "H4", Role::Conductor, None, Some("dev-token")).await;
+    let (mut emitter, _) = join(port, "H4", Role::Musician, Some("decks"), None).await;
+    let (mut recv_deck, welcome) = join_welcome(port, "H4", Role::Musician, Some("decks"), None, None).await;
+    let (mut reader, _) = join(port, "H4", Role::Reader, None, None).await;
+    let to = Some(To::client(welcome.client.clone()));
+    let pulse = |pitch| Message::DeckEvents(protocol::DeckEvents { events: vec![protocol::DeckEvent {
+        address: "/deck:left/character:catpope/lead:voice.notes".into(), name: "music.note".into(),
+        props: [("pitch".into(), pitch)].into_iter().collect(), dur_s: Some(0.25),
+    }] });
+    send(&mut reader, pulse(110.0), to.clone()).await;
+    async fn sound_or_error(ws: &mut Socket) -> Envelope {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            loop {
+                let envelope = recv(ws).await;
+                if matches!(envelope.message, Message::DeckEvents(_) | Message::Error(_)) { return envelope; }
+            }
+        }).await.unwrap()
+    }
+    assert!(matches!(sound_or_error(&mut reader).await.message, Message::Error(e) if e.code == "authority"));
+    send(&mut emitter, pulse(220.0), to.clone()).await;
+    let first = sound_or_error(&mut recv_deck).await;
+    assert_eq!(first.message, pulse(220.0));
+
+    async fn observe_link(observer: &mut Socket, client: &str, connected: bool) {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while let Some(Ok(frame)) = observer.next().await {
+                let Ws::Text(text) = frame else { continue };
+                let envelope: Envelope = serde_json::from_str(&text).unwrap();
+                if let Message::Presence(p) = envelope.message {
+                    if p.links.is_some_and(|links| links.contains_key(client) == connected) {
+                        return;
+                    }
+                }
+            }
+            panic!("conductor disconnected while waiting for presence");
+        }).await.expect("subscriber presence change");
+    }
+    observe_link(&mut observer, &welcome.client, true).await;
+    recv_deck.close(None).await.unwrap();
+    drop(recv_deck);
+    observe_link(&mut observer, &welcome.client, false).await;
+    send(&mut emitter, pulse(330.0), to.clone()).await;
+    send(&mut emitter, Message::Ping(Ping { t0: 1151 }), None).await;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match recv(&mut emitter).await.message {
+                Message::Pong(p) if p.t0 == 1151 => break,
+                Message::Error(e) => panic!("relay refused the deck: {e:?}"),
+                _ => {}
+            }
+        }
+    }).await.expect("sender barrier");
+    let resume = Resume { client: welcome.client.clone(), seq: first.seq as i64, key: welcome.key };
+    let (mut resumed, id) = join_resume(port, "H4", Role::Musician, Some("decks"), None, Some(resume)).await;
+    assert_eq!(id, welcome.client);
+    send(&mut emitter, pulse(440.0), to).await;
+    assert_eq!(sound_or_error(&mut resumed).await.message, pulse(440.0));
+}

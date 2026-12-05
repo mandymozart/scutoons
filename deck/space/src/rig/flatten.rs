@@ -70,7 +70,11 @@ impl Rig {
         scene.stage.name = self.subject.clone();
         for TrackPatch { track, patch, preset } in &played {
             for n in &patch.nodes {
-                scene.nodes.push(NodeDef { id: format!("{track}_{}", n.id), ..n.clone() });
+                let mut node = NodeDef { id: format!("{track}_{}", n.id), ..n.clone() };
+                if n.kind == "world" || (n.kind == "events" && n.params.contains_key("start")) {
+                    node.params.insert(crate::world::CANVAS_TRACK.into(), track.clone().into());
+                }
+                scene.nodes.push(node);
             }
             for l in &patch.links {
                 scene.links.push(LinkDef { map: l.map.clone(), ..link(prefixed(track, &l.from), prefixed(track, &l.to), l.scale, l.offset) });

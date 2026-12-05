@@ -133,6 +133,10 @@ impl RigSpores {
         None
     }
 
+    pub(crate) fn play_point(&self, spore: &str) -> Option<(f32, f32)> {
+        self.hit_point(Hit::Play(self.drawn.as_ref()?.graph.node(spore)?))
+    }
+
     pub(crate) fn control_point(&self, spore: &str, item: &str) -> Option<(f32, f32)> {
         let drawn = self.drawn.as_ref()?;
         let node = drawn.graph.nodes.iter().position(|n| n.id == spore)?;
@@ -431,6 +435,7 @@ impl RigSpores {
                 self.preview = self.wire_preview();
                 self.border_preview = self.border_options();
             }
+            Some(gesture @ Gesture::Fire { .. }) => self.pending = Some(gesture),
             Some(gesture @ (Gesture::Set { .. } | Gesture::Group(_))) if edit => self.pending = Some(gesture),
             _ => {}
         }
@@ -440,6 +445,13 @@ impl RigSpores {
             self.refresh_ports();
         }
         true
+    }
+
+    pub fn take_fire(&mut self, bundle: &Bundle) -> Option<Result<String, String>> {
+        if !matches!(self.pending, Some(Gesture::Fire { .. })) { return None; }
+        let Some(Gesture::Fire { spore, item }) = self.pending.take() else { return None };
+        if self.basis.as_ref() != Some(bundle) { return Some(Err("The rig changed.".into())); }
+        Some(bundle.event_button(&self.context, &End { spore, port: item }))
     }
 
     pub fn pointer(&mut self, cursor: (f32, f32)) -> bool {
@@ -520,9 +532,26 @@ impl RigSpores {
     }
 
     fn offer_add(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle) -> Result<(), String> {
+        self.add_page(at, from, bundle, menu::AddPage::Palette)
+    }
+
+    fn check_menu(&self, bundle: &Bundle, revision: u64) -> Result<(), String> {
+        if self.revision != revision || self.area.is_none() || self.basis.as_ref() != Some(bundle) {
+            return Err("The rig changed while the menu was open.".into());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn open_page(&mut self, bundle: &Bundle, revision: u64, at: (f32, f32), page: menu::AddPage) -> Result<(), String> {
+        self.check_menu(bundle, revision)?;
+        self.add_page(at, None, bundle, page)
+    }
+
+    fn add_page(&mut self, at: (f32, f32), from: Option<&End>, bundle: &Bundle, page: menu::AddPage) -> Result<(), String> {
+        if self.basis.as_ref() != Some(bundle) { return Err("The rig changed.".into()); }
         let Some(drawn) = &self.drawn else { return Ok(()) };
-        let candidates = bundle.spore_wire_checks(&self.context)?.candidates();
-        let rows = menu::add_rows(&drawn.weave, from, &candidates).map_err(|why| why.sentence(self.language))?;
+        let candidates = bundle.spore_wire_checks(&self.context)?.candidates_from(from);
+        let rows = menu::add_rows(&drawn.weave, from, &candidates, self.language, page).map_err(|why| why.sentence(self.language))?;
         if rows.is_empty() {
             if from.is_some() {
                 return Err(menu::no_fit(matches!(self.language, Language::German)).into());
@@ -566,9 +595,7 @@ impl RigSpores {
     }
 
     pub(crate) fn card_action(&mut self, bundle: &Bundle, revision: u64, spore: &str, action: Action) -> Result<(), String> {
-        if self.revision != revision || self.area.is_none() || self.basis.as_ref() != Some(bundle) {
-            return Err("The rig changed while the menu was open.".into());
-        }
+        self.check_menu(bundle, revision)?;
         let Some(drawn) = &self.drawn else { return Ok(()) };
         let before = self.state.unfolded.len();
         match self.state.run(&drawn.weave, spore, action) {
@@ -591,9 +618,7 @@ impl RigSpores {
     }
 
     pub fn apply_add(&self, bundle: &Bundle, revision: u64, addition: &SporeAddition) -> Result<Bundle, String> {
-        if self.revision != revision || self.area.is_none() || self.basis.as_ref() != Some(bundle) {
-            return Err("The rig changed while the menu was open.".into());
-        }
+        self.check_menu(bundle, revision)?;
         bundle.add_spore(&self.context, addition)
     }
 
@@ -609,6 +634,9 @@ impl RigSpores {
         if !edit || !self.at(cursor) {
             self.hand.cancel();
             return (took, None);
+        }
+        if (face.is_some() || matches!(gesture, Some(Gesture::Set { .. } | Gesture::Group(_)))) && self.basis.as_ref() != Some(bundle) {
+            return (true, Some(Err("The rig changed while the edit was held.".into())));
         }
         if let Some(drag) = drag {
             let change = drag.position(cursor).and_then(|point| self.member(&drag.id).map(|(group, member)| {

@@ -69,7 +69,9 @@ pub struct EventGraph {
     /// per edge: delayed events for this run, and the ones collected for the next
     pending: Vec<Vec<Event>>,
     next: Vec<Vec<Event>>,
-    injected: Vec<(usize, usize, Event)>,
+    injected: Vec<(usize, usize, Event, bool)>,
+    // Tagged starts delivered to a generator or refused before it ran, since the last receipt.
+    starts: (usize, usize),
     stats: Stats,
 }
 
@@ -154,10 +156,25 @@ impl EventGraph {
     /// exist) the event is counted and dropped. Never allocates (the queue is reserved); an event with children would free them when dropped – the
     /// dispatcher refuses those (route.rs).
     pub fn inject_at(&mut self, node: usize, port: usize, e: Event) {
+        self.queue(node, port, e, false);
+    }
+
+    /// Tag an authored start so its host can report actual generator input delivery after run().
+    pub fn start_at(&mut self, node: usize, port: usize, e: Event) {
+        self.queue(node, port, e, true);
+    }
+
+    /// (Delivered, refused) since the last sound window. Ordinary injected events never enter this receipt.
+    pub fn take_starts(&mut self) -> (usize, usize) {
+        std::mem::take(&mut self.starts)
+    }
+
+    fn queue(&mut self, node: usize, port: usize, e: Event, start: bool) {
         if self.injected.len() < INJECT_CAP && self.inboxes.get(node).is_some_and(|i| port < i.len()) {
-            self.injected.push((node, port, e));
+            self.injected.push((node, port, e, start));
         } else {
             self.stats.capped += 1;
+            self.starts.1 += usize::from(start);
         }
     }
 
@@ -177,11 +194,13 @@ impl EventGraph {
             self.stats.capped += evs.len().saturating_sub(room) as u64;
             self.inboxes[n][p].extend(evs.drain(..).take(room));
         }
-        for (n, p, e) in self.injected.drain(..) {
+        for (n, p, e, start) in self.injected.drain(..) {
             if self.inboxes[n][p].len() < EDGE_CAP {
                 self.inboxes[n][p].push(e);
+                self.starts.0 += usize::from(start);
             } else {
                 self.stats.capped += 1;
+                self.starts.1 += usize::from(start);
             }
         }
         for k in 0..self.order.len() {

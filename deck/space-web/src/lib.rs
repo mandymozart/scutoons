@@ -237,7 +237,8 @@ pub fn rig_spores_edit(bundle: &str, context: &str, edit: &str) -> Result<String
 #[derive(serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum RigWireQuery {
-    Candidates,
+    Candidates { from: Option<protocol::spore_network::End> },
+    Fire { spore: String, item: String },
     Preview {
         from: protocol::spore_network::End,
         targets: Vec<protocol::spore_network::End>,
@@ -252,7 +253,8 @@ pub fn rig_spores_wire_options(bundle: &str, context: &str, query: &str, locale:
     let checks = bundle.spore_wire_checks(context).map_err(err)?;
     let query = serde_json::from_str(query).map_err(err)?;
     match query {
-        RigWireQuery::Candidates => serde_json::to_string(&checks.candidates()).map_err(err),
+        RigWireQuery::Fire { spore, item } => bundle.event_button(context, &protocol::spore_network::End { spore, port: item }).map_err(err),
+        RigWireQuery::Candidates { from } => serde_json::to_string(&checks.candidates_from(from.as_ref())).map_err(err),
         RigWireQuery::Preview { from, targets, lifted } => {
             let language = protocol::spore_text::Language::from_tag(locale);
             let reasons: Vec<_> = targets.iter().map(|to| checks.check(&from, to, lifted.as_deref(), language).err()).collect();

@@ -706,6 +706,11 @@ impl Stage {
         (self.tempo.source.name(), self.clock_source.name())
     }
 
+    pub fn fire_spore(&mut self, slot: &str) -> Result<usize, String> {
+        self.handles.as_mut().ok_or("The sound engine is stopped.")?.core_mut().events
+            .fire_spore(slot).map_err(str::to_owned)
+    }
+
     /// far events into the far world nodes listening to their address; how many went in
     pub fn take_far(&mut self, events: &[protocol::DeckEvent]) -> usize {
         self.far.as_mut().map_or(0, |f| f.take(events))

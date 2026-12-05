@@ -284,6 +284,11 @@ pub struct Drawn {
 
 const DEFAULT_FACE_ROWS: usize = 6;
 
+pub fn event_outlet(spore: &sp::Spore) -> Option<&sp::Port> {
+    (spore.family == sp::Family::Event && spore.kind == "world" && spore.driver == sp::Driver::Deck).then(|| spore.ports.iter().find(|port|
+        port.dir == sp::Direction::Out && port.signal == sp::Signal::Event)).flatten()
+}
+
 pub fn default_control(item: &sp::InterfaceItem) -> Option<sp::Control> {
     (item.dir == Direction::In && item.signal == sp::Signal::Control).then_some(sp::Control::Knob)
 }
@@ -359,7 +364,7 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
                 detail: s.detail.clone().unwrap_or_else(|| s.kind.clone()),
                 ins: pins(Direction::In),
                 outs: pins(Direction::Out),
-                far: s.family == sp::Family::Far,
+                far: s.family == sp::Family::Far || crate::menu::is_far_event(s),
                 collapsed: folded.and_then(|f| f.get(&s.id)).copied().unwrap_or(false),
                 picture: s.picture.clone(),
                 group: group_of(&s.id),

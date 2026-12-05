@@ -31,6 +31,7 @@ pub enum Hit {
     More(usize),
     Stub(usize),
     HiddenPorts(usize),
+    Play(usize),
     Control(usize, usize, protocol::spore_network::Control),
     /// the empty canvas: the selection goes
     Canvas,

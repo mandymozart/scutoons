@@ -2,7 +2,9 @@
 //! event outputs, cabled like a module's. It holds the name filter (`listen`) – the one place a document names a world
 //! event. Module to module there are only cables; an event input with no cable hears nothing.
 //!
-//! Three sources now, the others (carrier bag, VN state) are later tickets:
+//! Sources now, the others (carrier bag, VN state) are later tickets:
+//! - `canvas` – a loaded sound track’s start/refusal notifications, scoped to this engine
+//! - `hand` – the GUI play control, with no address or subscription
 //! - `midi` – the MIDI adapter's events through the dispatcher, `listen = ["midi.note"]` (a live note's `midi.note_off`
 //!   rides with it); `port` (the input, 1 …) and `channel` (1–16, or `"omni"`) say what it hears, both open when unset
 //! - `generator` – the deck-events patch in its `patch` table run by the node itself (the engine's `Host`), its notes
@@ -27,6 +29,9 @@ pub const FAR_HOLDERS: [protocol::address_book::AddressKind; 2] = {
     [Character, Item]
 };
 
+/// The event emitted by an addressless GUI spore.
+pub const HAND_START: &str = NOTE_NAMES[0];
+
 /// the names a note comes as: the generators' `music.note`, the MIDI adapter's `midi.note` – a note is a note on any cable
 pub const NOTE_NAMES: [&str; 2] = ["music.note", "midi.note"];
 
@@ -44,6 +49,10 @@ pub fn shares_a_name(sends: &[String], takes: &[String]) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
+    /// A local press on this node. It has no transport address or subscription.
+    Hand,
+    /// A sound canvas in this loaded rig. Its notifications never enter a relay table.
+    Canvas(String),
     Midi,
     Generator,
     /// another place's events (#432), carried over the relay by the deck's link (far.rs, #442)
@@ -76,7 +85,26 @@ pub struct World {
     pub filter: Filter,
 }
 
+pub const SOUND_LIFECYCLE: [&str; 2] = ["canvas.started", "canvas.refused"];
+/// Set by the rig compiler from track membership, including tracks with underscores.
+pub const CANVAS_TRACK: &str = "_canvas_track";
+
+/// The transitions this particular sound node can report on its owner's track.
+pub fn sound_events(kind: &str, params: &toml::Table) -> &'static [&'static str] {
+    if kind == "events" && params.get("start").and_then(|v| v.as_str()).is_some() {
+        &SOUND_LIFECYCLE
+    } else if kind == "world" && matches!(params.get("source").and_then(|v| v.as_str()), Some("hand" | "midi" | "canvas")) {
+        &["canvas.refused"]
+    } else {
+        &[]
+    }
+}
+
 impl World {
+    pub fn local_note_start(&self) -> bool {
+        matches!(self.source, Source::Hand | Source::Canvas(_)) || (self.source == Source::Midi && self.listen.iter().any(|name| name == "midi.note"))
+    }
+
     /// `node`'s world params, checked: a known `source`, a `listen` of valid names that this source can send, a
     /// generator's `patch` that builds, a far source's `address` that parses and names a place
     pub fn of(node: &Node) -> Result<World> {
@@ -88,6 +116,13 @@ impl World {
         let at = |what: String| anyhow!("world node '{id}': {what}");
         let str = |key: &str| params.get(key).and_then(|v| v.as_str());
         let source = match str("source") {
+            Some("hand") => Source::Hand,
+            Some("canvas") => {
+                let track = str("address").and_then(|a| a.strip_prefix("track:"))
+                    .ok_or_else(|| at("a canvas listener needs a local track:<id> address".into()))?;
+                crate::rig::address::word(track, "canvas track").map_err(at)?;
+                Source::Canvas(track.into())
+            }
             Some("midi") => Source::Midi,
             Some("generator") => Source::Generator,
             Some("far") => match str("address") {
@@ -100,8 +135,8 @@ impl World {
                 }
                 None => return Err(at("a far source needs an `address` (character:<id>/<track>:<node>.<port>, /deck:<id>/scene:<id>/…)".into())),
             },
-            Some(other) => return Err(at(format!("unknown source '{other}' (midi, generator, far)"))),
-            None => return Err(at("it needs a `source` (midi, generator, far)".into())),
+            Some(other) => return Err(at(format!("unknown source '{other}' (hand, midi, generator, far, canvas)"))),
+            None => return Err(at("it needs a `source` (hand, midi, generator, far, canvas)".into())),
         };
         let listen: Vec<String> = match params.get("listen") {
             Some(toml::Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
@@ -119,6 +154,16 @@ impl World {
             bail!("world node '{id}': `port` and `channel` are a MIDI source's");
         }
         match source {
+            Source::Canvas(_) => {
+                if listen.len() != 1 || !SOUND_LIFECYCLE.contains(&listen[0].as_str()) {
+                    bail!("world node '{id}': this sound canvas publishes canvas.started and canvas.refused");
+                }
+            }
+            Source::Hand => {
+                if listen != [HAND_START] || params.contains_key("address") {
+                    bail!("world node '{id}': By hand has no address and sends {HAND_START}");
+                }
+            }
             Source::Midi => {
                 if let Some(n) = listen.iter().find(|n| !n.starts_with("midi.")) {
                     bail!("world node '{id}': MIDI sends midi.* names, not '{n}'");

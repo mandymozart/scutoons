@@ -1,0 +1,64 @@
+use deck_space::rig::Bundle;
+use live_core::Core;
+
+#[test]
+fn addressed_and_manual_sources_stay_separate() {
+    let end = |spore: &str, port: &str| serde_json::from_value(serde_json::json!({ "spore": spore, "port": port })).unwrap();
+    let mut bundle: Bundle = serde_json::from_str(include_str!("fixtures/event-spores.json")).unwrap();
+    for kind in ["event:hand", "event:hand", "events", "event:midi:7"] {
+        bundle = bundle.add_spore("lead", &serde_json::from_value(serde_json::json!({ "spore_kind": kind })).unwrap()).unwrap();
+    }
+    let from = end("hand", "events");
+    let to = end("events", "start");
+    let midi = end("midi", "events");
+    assert!(bundle.connect_spore_wire("lead", &midi, &to).is_ok());
+    let mut remote = bundle.clone();
+    let node = remote.instruments[0].nodes.iter_mut().find(|node| node.id == "midi").unwrap();
+    node.params.remove("channel");
+    node.params.insert("source".into(), "far".into());
+    node.params.insert("address".into(), "/deck:other/character:test/lead:voice.notes".into());
+    assert!(remote.connect_spore_wire("lead", &midi, &to).is_err());
+
+    let bundle = bundle.connect_spore_wire("lead", &from, &to).unwrap()
+        .connect_spore_wire("lead", &end("events", "cv"), &end("voice", "cv")).unwrap();
+    let scene = bundle.play(None, None).unwrap().engine.scene;
+    let mut core = Core::load(&scene, 48000.0, 2).unwrap();
+    let active = |core: &mut Core| (0..100).any(|_| core.render(128).iter().any(|v| v.abs() > 0.001));
+    assert!(!active(&mut core));
+    assert!(core.fire_spore(&bundle.event_button("lead", &end("hand2", "events")).unwrap()).is_err());
+    assert_eq!(core.fire_spore(&bundle.event_button("lead", &from).unwrap()), Ok(1));
+    assert!(active(&mut core), "the patched FM voice must sound after the local press");
+}
+
+#[test]
+fn sound_lifecycle_is_local_and_tracks_actual_admission() {
+    let source = include_str!("fixtures/canvas-lifecycle.json");
+    for (name, trigger, audible) in [
+        ("canvas.started", "pulse_hand.events", true),
+        ("canvas.started", "pulse_hand2.events", false),
+        ("canvas.refused", "pulse_hand2.events", true),
+        ("canvas.refused", "pulse_hand.events", false),
+        ("canvas.refused", "unknown.events", false),
+    ] {
+        let bundle: Bundle = serde_json::from_str(&source.replace("canvas.started", name)).unwrap();
+        let scene = bundle.play(None, None).unwrap().engine.scene;
+        let mut core = Core::load(&scene, 48000.0, 2).unwrap();
+        let sounds = |core: &mut Core| (0..100).any(|_| core.render(128).iter().any(|v| v.abs() > 0.001));
+        assert!(!sounds(&mut core));
+        let fired = core.fire_spore(trigger);
+        assert_eq!(fired.is_ok(), trigger == "pulse_hand.events");
+        assert_eq!(sounds(&mut core), audible, "{name} from {trigger}");
+        assert!(!sounds(&mut Core::load(&scene, 48000.0, 2).unwrap()), "a new graph starts empty");
+    }
+    for (old, new) in [
+        ("track:pulse", "track:echo"),
+        ("track:pulse", "/deck:other/track:pulse"),
+        ("track:pulse", "track:missing"),
+        ("canvas.started", "canvas.succeeded"),
+        ("canvas.started", "canvas.failed"),
+        ("canvas.started", "canvas.picked"),
+    ] {
+        let bundle: Bundle = serde_json::from_str(&source.replace(old, new)).unwrap();
+        assert!(bundle.play(None, None).is_err(), "{new}");
+    }
+}

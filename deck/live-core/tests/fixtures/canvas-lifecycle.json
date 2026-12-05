@@ -1,0 +1,100 @@
+{
+  "rig": {
+    "subject": "character.test",
+    "track": [
+      {
+        "id": "pulse",
+        "instrument": "pulse"
+      },
+      {
+        "id": "echo",
+        "instrument": "echo"
+      }
+    ]
+  },
+  "instrument": [
+    {
+      "id": "pulse",
+      "kind": "lead",
+      "node": [
+        {
+          "id": "hand",
+          "kind": "world",
+          "source": "hand",
+          "listen": [
+            "music.note"
+          ]
+        },
+        {
+          "id": "hand2",
+          "kind": "world",
+          "source": "hand",
+          "listen": [
+            "music.note"
+          ]
+        },
+        {
+          "id": "events",
+          "kind": "events",
+          "start": "notes.notes",
+          "out": "notes.notes",
+          "generator": [
+            {
+              "id": "notes",
+              "kind": "arp"
+            }
+          ]
+        }
+      ],
+      "link": [
+        {
+          "from": "hand.events",
+          "to": "events.start"
+        }
+      ]
+    },
+    {
+      "id": "echo",
+      "kind": "lead",
+      "out": "voice",
+      "node": [
+        {
+          "id": "voice",
+          "kind": "fm",
+          "gain": 0.2
+        },
+        {
+          "id": "events",
+          "kind": "events",
+          "start": "notes.notes",
+          "out": "notes.notes",
+          "generator": [
+            {
+              "id": "notes",
+              "kind": "arp"
+            }
+          ]
+        },
+        {
+          "id": "canvas",
+          "kind": "world",
+          "source": "canvas",
+          "address": "track:pulse",
+          "listen": [
+            "canvas.started"
+          ]
+        }
+      ],
+      "link": [
+        {
+          "from": "canvas.events",
+          "to": "events.start"
+        },
+        {
+          "from": "events.cv",
+          "to": "voice.cv"
+        }
+      ]
+    }
+  ]
+}

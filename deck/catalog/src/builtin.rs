@@ -443,7 +443,7 @@ fn build() -> Vec<Descriptor> {
         "events",
         "stage",
         "Generators rigged together (deck-events' patch): its params hold the patch (`generator`, `edge`, `out`, `knobs`) – an arp on a walk, a pulse … –, inputs a–d are the patch's knobs (unset = the patch's own values); its notes are written as seq's cv.",
-        &[ci("a", "knob a"), ci("b", "knob b"), ci("c", "knob c"), ci("d", "knob d"), ci("open", "1 = the notes' gates open as they come, 0 = every gate stays shut (a trigger: a rig's `<track>:@open`)"), ao("cv", "pitch (left) and gate (right)")],
+        &[ci("a", "knob a"), ci("b", "knob b"), ci("c", "knob c"), ci("d", "knob d"), ci("open", "1 = the notes' gates open as they come, 0 = every gate stays shut (a trigger: a rig's `<track>:@open`)"), port("start", Dir::In, E, None, true, "local button or MIDI note into the patch input named by start"), ao("cv", "pitch (left) and gate (right)")],
         &[
             driven("a", 0.0, 1.0, "raw value into the patch's knob a; the instrument's `expose.range` gives it a real range"),
             driven("b", 0.0, 1.0, "raw value into the patch's knob b"),
@@ -573,7 +573,7 @@ fn build() -> Vec<Descriptor> {
         "stage",
         "A source from outside as a node (#430): `source` says which, `listen` is its name filter – the one place in a document that names a world event; its `events` output is cabled like a module's. `midi`: the events of the MIDI adapter. `generator`: the deck-events patch in its `patch` table runs here and its notes go down its cables only. An event input with no cable hears nothing.",
         &[eo("events", "what the source sends, the names in `listen`")],
-        &[choice("source", &[Cow::Borrowed("midi"), Cow::Borrowed("generator")], "where the events come from")],
+        &[choice("source", &[Cow::Borrowed("midi"), Cow::Borrowed("generator"), Cow::Borrowed("hand")], "where the events come from")],
     ),
     // helpers only the batch evaluator runs (control strips of the browser's lowering)
     kind(F_BATCH | F_INTERNAL, "smooth", Control, "core", "control", "Smooths its input over `time` (a control helper).", &[ci("in", "the value"), ci("time", "glide time"), co("out", "the smoothed value")], &[lin("in", -1000.0, 1000.0, 0.0, "", "the value"), log("time", 0.001, 10.0, 0.1, "s", "glide time")]),

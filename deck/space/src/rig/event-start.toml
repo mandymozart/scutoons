@@ -1,0 +1,4 @@
+# A new Events patch plays a note when its start cable fires.
+out = "notes.notes"
+generator = [{ id = "notes", kind = "arp" }]
+start = "notes.notes"

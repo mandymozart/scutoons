@@ -265,7 +265,7 @@ const EVENTS: &str = "[[node]]\nid = \"voice\"\nkind = \"fm\"\nratio = 2.0\ninde
 #[test]
 fn an_events_host_plays_its_patch_and_its_knobs_are_inputs() {
     let mut a = Core::load(EVENTS, 48_000.0, 2).unwrap();
-    assert_eq!(table(&a)["nodes"][1]["ports"], serde_json::json!(["a", "b", "c", "d", "open"]));
+    assert_eq!(table(&a)["nodes"][1]["ports"], serde_json::json!(["a", "b", "c", "d", "open", "start"]));
     let one = play(&mut a, 750);
     assert!(one.iter().any(|x| x.abs() > 0.01), "it sounds");
     assert_eq!(one, play(&mut Core::load(EVENTS, 48_000.0, 2).unwrap(), 750), "one seed, the same samples");

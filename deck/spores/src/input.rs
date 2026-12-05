@@ -92,6 +92,19 @@ impl State {
     /// One event on `weave`; a change asked of an unfolded inside comes back refused (`State::screen`).
     pub fn handle_weave(&mut self, e: Event, weave: Option<&Weave>) -> (bool, Option<Gesture>) {
         let (took, g) = self.handle_inner(e, weave);
+        // An unfolded local rig group draws the same event outlet as its own level.
+        // Leave foreign and read-only insides under the normal screen.
+        if let Some(Gesture::Fire { spore, item }) = &g {
+            if let Some((group, member)) = spore.split_once('/') {
+                let local = weave.is_some_and(|w| w.scope == protocol::spore_network::Scope::Rig)
+                    && self.unfolded.get(group).is_some_and(|inside|
+                        inside.scope == protocol::spore_network::Scope::Rig
+                        && inside.context.strip_prefix("rig/group:") == Some(group)
+                        && inside.spores.iter().find(|s| s.id == member)
+                            .and_then(crate::weave::event_outlet).is_some_and(|out| out.id == *item));
+                if local { return (took, g); }
+            }
+        }
         (took, g.and_then(|g| self.screen(g)))
     }
 
@@ -156,7 +169,7 @@ impl State {
             Event::Key { key, at } => self.key(key, at, weave),
             Event::DoublePress { hit: Hit::Node(i) } => enter(weave, self.drawn.get(i).map(|(id, _)| id.as_str())),
             Event::DoublePress { .. } => (false, None),
-            Event::Context { hit: Hit::Node(i) | Hit::NodeAlso(i) | Hit::More(i), at } => self.menu(weave, i, at),
+            Event::Context { hit: Hit::Node(i) | Hit::NodeAlso(i) | Hit::More(i) | Hit::Play(i), at } => self.menu(weave, i, at),
             Event::Context { hit: Hit::GroupName(k) | Hit::GroupFold(k), at } => match unfolded_group(weave, k) {
                 Some(id) => (true, Some(Gesture::Menu { spore: id, at })),
                 None => (false, None),
@@ -238,6 +251,12 @@ impl State {
             Hit::OpenEditor(i) => self.id(i).and_then(|id| {
                 weave?.spores.iter().find(|spore| spore.id == id && spore.can_open_editor == Some(true))
                     .map(|spore| Gesture::OpenEditor(spore.address.clone()))
+            }),
+            Hit::Play(i) => self.id(i).and_then(|id| {
+                let spore = weave?.spores.iter().find(|spore| spore.id == id)?;
+                let item = crate::weave::event_outlet(spore)?.id.clone();
+                self.flash = Some((id.clone(), self.secs));
+                Some(Gesture::Fire { spore: id, item })
             }),
             Hit::Control(node, item, action) => self.press_control(weave, node, item, action, at),
             Hit::HiddenPorts(i) => {

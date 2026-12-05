@@ -9,6 +9,7 @@
 import { FRAME, VALUE_COUNT } from './wire.ts';
 import type { Ring } from './ring.ts';
 import type { ClockOp } from './messages.ts';
+import { callText, checked, outboxText } from './wasm-io.ts';
 
 export interface Exports {
 	memory: WebAssembly.Memory;
@@ -16,6 +17,7 @@ export interface Exports {
 	lc_inbox(len: number): number;
 	lc_outbox(): number;
 	lc_load(len: number): number;
+	lc_fire_spore(len: number): number;
 	/** #356: the inbox's scene played silently by a throwaway twin for `quanta` quanta (0 = the core's default); 0 or −len */
 	lc_warm(len: number, quanta: number): number;
 	lc_apply(len: number): number;
@@ -112,18 +114,15 @@ export class WasmCore {
 		return this.inboxView;
 	}
 
-	private text(n: number): string {
-		return new TextDecoder().decode(new Uint8Array(this.x.memory.buffer, this.x.lc_outbox(), Math.abs(n)));
-	}
-
 	/** The scene (the deck's TOML) → the load table. A broken scene throws and keeps the running one. */
 	load(scene: string): Table {
-		const bytes = new TextEncoder().encode(scene);
-		this.inbox(bytes.length).set(bytes);
-		const n = this.x.lc_load(bytes.length);
-		if (n < 0) throw new Error(this.text(n));
+		const n = callText(this, scene, this.x.lc_load);
 		this.loaded = true;
-		return JSON.parse(this.text(n)) as Table;
+		return JSON.parse(outboxText(this.x, n)) as Table;
+	}
+
+	fireSpore(slot: string): number {
+		return callText(this, slot, this.x.lc_fire_spore);
 	}
 
 	/** #321: one clock frame at the page's `nowMs` → the state block (a view, valid until the next call into the core) */
@@ -139,12 +138,12 @@ export class WasmCore {
 
 	/** #321: the clock's line at the page's `nowMs` – deck-core's words (#370: the tempo line, the source's state), the native HUD's */
 	clockLine(nowMs: number): string {
-		return this.text(this.x.lc_clock_line(nowMs));
+		return outboxText(this.x, this.x.lc_clock_line(nowMs));
 	}
 
 	/** #387: the sound report's clock line at the page's `nowMs` – deck-core's words and its window of the last minute */
 	clockReport(nowMs: number): string {
-		return this.text(this.x.lc_clock_report(nowMs));
+		return outboxText(this.x, this.x.lc_clock_report(nowMs));
 	}
 
 
@@ -179,17 +178,12 @@ export class WasmCore {
 	/** #356: the warm-up – `scene` rendered silently by a throwaway twin (the loaded core plays on untouched), so its
 	 * code is compiled and optimised before it is heard; `quanta` 0 = the core's `WARM_QUANTA`. Throws on a broken scene. */
 	warm(scene: string, quanta = 0): void {
-		const bytes = new TextEncoder().encode(scene);
-		this.inbox(bytes.length).set(bytes);
-		const n = this.x.lc_warm(bytes.length, quanta);
-		if (n < 0) throw new Error(this.text(n));
+		callText(this, scene, this.x.lc_warm, quanta);
 	}
 
 	/** Applies the first `len` bytes of the inbox (records written there in place); throws with the core's reason. */
 	apply(len: number): number {
-		const n = this.x.lc_apply(len);
-		if (n < 0) throw new Error(this.text(n));
-		return n;
+		return checked(this.x, this.x.lc_apply(len));
 	}
 
 	/** Copies `bytes` into the inbox and applies them (the transfer path; the shared path reads its ring in place). */

@@ -89,6 +89,8 @@ export class Deck {
 	/** the scene live-core plays is the deck's current one: false while a load is in flight (a character switch, a mood's
 	 *  new shape) – no `core.set` then, its table is the old scene's and a path it lacks throws (the S22 crash on a switch) */
 	private engineReady = false;
+	private playingBundle: string | null = null;
+	private loading: Promise<void> = Promise.resolve();
 	/** each load's number: a load that another overtook is ignored when it lands */
 	private loadGen = 0;
 	/** every value change, with whose hand (the page's controls follow the being's) */
@@ -175,7 +177,9 @@ export class Deck {
 	play(what: string, persona = '', core = false): RigTurn {
 		const s = this.state;
 		if (!s) throw new Error('the deck has no core yet (space-web was not loaded)');
-		return this.apply(JSON.parse(core ? s.play_core(what, persona) : s.play(what, persona)) as RigTurn);
+		const turn = this.apply(JSON.parse(core ? s.play_core(what, persona) : s.play(what, persona)) as RigTurn);
+		this.playingBundle = core ? null : what;
+		return turn;
 	}
 
 	/** #368: the core's turn – a scene to load whole (sliders, sticks, stream, wire, sound) or the values a mood moved */
@@ -189,7 +193,7 @@ export class Deck {
 			for (const [k, s] of Object.entries(this.params)) this.value[k] = s.value;
 			this.link?.setStream(t.played.streamed);
 			this.link?.setGraph(this.graph());
-			if (this.core) void this.loadEngine(this.core);
+			if (this.core) this.loading = this.loadEngine(this.core);
 		} else for (const [path, v] of t.values) path in this.value ? this.setParam(path, v, 'mood') : this.send(path, v);
 		this.onTurn?.(t);
 		return t;
@@ -237,21 +241,16 @@ export class Deck {
 		this.send(path, v);
 	}
 
-	/** a value into live-core – only once its scene is the deck's, and never throwing out of the deck (a path the
-	 *  scene lacks is nothing) */
-	private engineSet(param: string, values: number[]): void {
-		if (!this.core || !this.engineReady) return;
+	/** Send a knob's value to its core target once the engine has this scene. A node the browser
+	 *  does not carry has no target, and a path the engine lacks leaves the deck running. */
+	private send(path: string, value: number): void {
+		const target = this.state?.target(path);
+		if (!target || !this.core || !this.engineReady) return;
 		try {
-			this.core.set(param, values, { mode: 'base' });
+			this.core.set(target, [value], { mode: 'base' });
 		} catch {
 			/* a param the engine's scene doesn't have */
 		}
-	}
-
-	/** a knob's value to the engine, where the core says it goes (a node the browser does not carry yet takes none) */
-	private send(path: string, v: number): void {
-		const t = this.state?.target(path);
-		if (t) this.engineSet(t, [v]);
 	}
 
 	/** a streamed path's value now: what the engine played in the heard block (an input, a control output, an audio
@@ -303,7 +302,8 @@ export class Deck {
 		if (this.resume && this.resume.mode >= 0) this.clockMode(this.resume.mode);
 		if (this.resume?.midiOut) this.clockOut(true);
 		this.giveAnchor();
-		await this.loadEngine(c);
+		this.loading = this.loadEngine(c);
+		await this.loading;
 	}
 
 	/** Stop the sound (live-core; the AudioContext closes). The deck keeps its values and rig and can `start` again
@@ -337,6 +337,16 @@ export class Deck {
 		this.engineReady = true;
 		if (rig?.engine.note) this.o.onStatus?.(rig.engine.note);
 		for (const p of Object.keys(this.params)) this.setParam(p, this.value[p]);
+	}
+
+	async fireSpore(bundle: string, slot: string, start: () => Promise<boolean>): Promise<number> {
+		if (this.playingBundle !== bundle) this.play(bundle);
+		if (!this.core && !(await start())) throw new Error('The sound engine could not start.');
+		await this.loading;
+		if (!this.engineReady || !this.core || !this.rig || this.playingBundle !== bundle) {
+			throw new Error('The sound engine is not playing this draft.');
+		}
+		return this.core.fireSpore(slot);
 	}
 
 	close() {

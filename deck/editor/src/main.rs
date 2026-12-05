@@ -1767,7 +1767,7 @@ impl App {
             self.commit_edit();
         }
         if let Some(m) = &self.menu {
-            match m.ta.id_at(x, y) {
+            match m.ta.row_id_at(x, y) {
                 Some(id) => self.pick(id),
                 None => self.menu = None,
             }
@@ -2664,6 +2664,7 @@ impl App {
 
     /// a row chosen: connected from the armed port, or the port found is armed
     fn pick(&mut self, id: usize) {
+        if self.menu.as_ref().is_some_and(|menu| !menu.ta.enabled(id)) { return; }
         let Some(menu) = self.menu.take() else { return };
         let (x, y) = (menu.ta.x, menu.ta.y);
         if let Some(p) = menu.scene {
@@ -2876,12 +2877,29 @@ impl App {
         true
     }
 
-    fn finish_spore_drag(&mut self) {
+    fn finish_spore_drag(&mut self) -> Option<usize> {
+        let mut delivered = None;
+        if let Some(slot) = self.rig_spores.take_fire(&self.stage.bundle) {
+            if self.rig_spores.at(self.cursor) {
+                let result = slot.and_then(|slot| {
+                    if self.scene.is_some() { return Err("The stage is playing another scene.".into()); }
+                    self.stage.fire_spore(&slot)
+                });
+                match result {
+                    Ok(count) => {
+                        delivered = Some(count);
+                        log::post(deck_ui::messages::Level::Info, "Spores", format!("Event delivered to {count} inlet(s)"));
+                    }
+                    Err(why) => self.refuse(why, self.cursor.0, self.cursor.1),
+                }
+            }
+        }
         let (_, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
         if let Some(change) = change {
             self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
         }
         self.open_spore_menu();
+        delivered
     }
 
     fn spore_menu_open(&self) -> bool {
@@ -4096,9 +4114,6 @@ impl App {
             draw_edit(ui, t, e, font);
         }
         self.grid.popover(ui, t, (wf, hf), dop::Units::of(&self.settings.units).distance);
-        if let Some(m) = self.menu.as_mut() {
-            m.ta.draw(ui, t, (wf, hf));
-        }
         self.panel.hits.push((Rect { x: stage_x, y: top, w: stage_w, h: stage_h }, Hit::Stage));
         }
         // the library over the workspace's panels
@@ -4228,6 +4243,10 @@ impl App {
             self.show.hits.clear();
         }
         if !taking {
+            // A full panel keeps only its own draw range. Paint its picker after that pass.
+            if let Some(menu) = self.menu.as_mut() {
+                menu.ta.draw(ui, t, (wf, hf));
+            }
             if self.workspace == show::Workspace::Show {
                 self.show.draw_context(ui, t, (wf, hf));
             }

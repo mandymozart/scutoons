@@ -499,6 +499,8 @@ impl Engine {
         // the scene's tempo until the frame thread takes over
         let tempo = tempo_config(graph)?;
         handles.tempo.publish(&tempo.map(rate as f64), tempo.click);
+        #[cfg(feature = "events")]
+        handles.events.wire_patch_starts(graph)?;
         // every module node opened first (audio and control domain), its event ports wired across the graph
         #[cfg(feature = "modules")]
         {

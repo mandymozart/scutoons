@@ -18,6 +18,71 @@ impl App {
             self.script_unfold(track, group, edit);
             return true;
         }
+        if let Some(card) = source.strip_prefix("lifecycle:") {
+            match self.frames {
+                6 => self.rig_spores.navigate("rig/track:pulse"),
+                12 => self.rig_spores.frame_pins(&format!("{card}.events"), "events.start"),
+                20 => {
+                    let echo = self.stage.strips.iter().find(|s| s.track == "echo").expect("fixture listener strip");
+                    assert!(echo.max < 0.001, "listener sounded before the gesture: {}", echo.max);
+                    let at = self.rig_spores.play_point(card).expect("painted event control");
+                    self.cursor = at;
+                    assert!(self.rig_spores.press(at, false, false, true));
+                    assert!(self.rig_spores.take_release(true));
+                    let prior = self.stage.bundle.clone();
+                    assert_eq!(self.finish_spore_drag(), (card == "hand").then_some(1));
+                    if card == "hand2" {
+                        assert_eq!(self.log.all.newest().map(|message| message.text.as_str()),
+                            Some("No playable event inlet is wired to this spore."));
+                    }
+                    assert_eq!(self.stage.bundle, prior);
+                }
+                110 => {
+                    let echo = self.stage.strips.iter().find(|s| s.track == "echo").unwrap();
+                    assert_eq!(echo.max > 0.001, destination == "sounds", "listener peak {}", echo.max);
+                    println!("event-spore listener={destination} peak={}", echo.max);
+                }
+                _ => {}
+            }
+            return true;
+        }
+        if let Some(track) = source.strip_prefix("event:") {
+            match self.frames {
+                6 => self.rig_spores.navigate(&format!("rig/track:{track}")),
+                12 if destination == "play" || destination == "refusal" => self.rig_spores.frame_pins("hand.events", "events.start"),
+                20 if destination == "play" || destination == "refusal" => {
+                    let at = self.rig_spores.play_point("hand").expect("the painted By hand button");
+                    self.cursor = at;
+                    assert!(self.rig_spores.press(at, false, false, true));
+                    assert!(self.rig_spores.take_release(true));
+                    let prior = self.stage.bundle.clone();
+                    if destination == "refusal" {
+                        assert_eq!(self.finish_spore_drag(), None);
+                        assert_eq!(self.log.all.newest().map(|message| message.text.as_str()),
+                            Some("No playable event inlet is wired to this spore."));
+                        println!("event-spore refused=disconnected draft=unchanged");
+                    } else {
+                        assert_eq!(self.finish_spore_drag(), Some(1), "one live receiver");
+                        println!("event-spore delivered=1 draft=unchanged");
+                    }
+                    assert_eq!(self.stage.bundle, prior);
+                }
+                20 => {
+                    let at = self.rig_spores.blank_point(self.cursor).expect("blank canvas");
+                    assert!(self.rig_spores.context(at, &self.stage.bundle, true));
+                    self.open_spore_menu();
+                    assert!(self.menu.is_some(), "right click opened Add");
+                    if destination != "menu" {
+                        let row = self.menu.as_ref().unwrap().add.iter().position(|choice| matches!(choice,
+                            crate::adding::Choice::Spore { addition, .. } if addition.spore_kind == destination
+                        )).expect("offered event choice");
+                        self.pick(row);
+                    }
+                }
+                _ => {}
+            }
+            return true;
+        }
         if let Some(spore) = source.strip_prefix("pore:") {
             let (spore, item) = (spore.to_owned(), destination.to_owned());
             self.script_pore(&spore, &item);

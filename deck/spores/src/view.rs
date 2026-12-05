@@ -381,6 +381,10 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let lit = s.hover.as_deref() == Some(&format!("wire:{i}")) || pinned(*i) || lent.marked.contains(i);
         if broken.get(*i) == Some(&true) {
             paint::broken_wire(d, t, cam, l, w);
+        } else if g.nodes[l.from.0].far && g.nodes[l.from.0].kind == "event" && l.signal == Signal::Event {
+            for pair in w.points().windows(2).step_by(2) {
+                d.segment(pair[0], pair[1], cam.view.zoom * l.signal.weight() * if lit { 2.4 } else { 1.4 }, t.color.signals.of(l.signal));
+            }
         } else {
             paint::wire(d, t, (l, w), (cam, s.motion.activity, lent.flow), lit);
         }
@@ -415,7 +419,8 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
         let enterable = s.menus && spore.is_some_and(|spore| spore.enter.is_some());
         let openable = spore.is_some_and(|spore| spore.can_open_editor == Some(true));
         let has_footer = hidden_counts[i] > 0 && !node.collapsed;
-        let card = crate::card::Card { node, placed: p, tint, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
+        let playable = spore.and_then(weave::event_outlet).is_some();
+        let card = crate::card::Card { node, placed: p, tint, playable, enterable, openable, problem_rows: if node.collapsed { 0 } else { problems[i].len() }, has_footer, face: &faces[i] };
         let r = crate::card::card(d, t, card, cam, &*s);
         if !node.collapsed {
             let z = cam.view.zoom;
@@ -429,6 +434,7 @@ pub fn paint(d: &mut DrawList, t: &Tokens, s: &mut State, (g, laid, doc): (&Grap
             }
         }
         hits.push((r.body, Hit::Node(i)));
+        if let Some(play) = r.play { hits.push((play, Hit::Play(i))); }
         if let Some(editor) = r.editor {
             hits.push((editor, Hit::OpenEditor(i)));
         }
