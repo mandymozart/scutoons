@@ -101,7 +101,7 @@ pub fn files_of(scenario: &str) -> Vec<String> {
     };
     // #246: a published scene's scripted answers (`answers = [{ status, file }]`)
     let answers = |s: &toml::Value| -> Vec<String> { s.get("answers").and_then(|a| a.as_array()).into_iter().flatten().filter_map(|a| named(a, "file")).collect() };
-    let mut out: Vec<String> = steps.iter().flat_map(|s| [named(s, "scene"), named(s, "show"), named(s, "document"), named(s, "content")].into_iter().flatten().chain(pieces(s)).chain(answers(s))).collect();
+    let mut out: Vec<String> = steps.iter().flat_map(|s| [named(s, "scene"), named(s, "show"), named(s, "document"), named(s, "content"), named(s, "story_fixture")].into_iter().flatten().chain(pieces(s)).chain(answers(s))).collect();
     out.sort();
     out.dedup();
     out
@@ -433,9 +433,26 @@ impl Run<'_> {
         }
         // #492: a scene document resolved by the core (scene_resolve.rs) with a use's fillers (`with`) and the rigs – the
         // core's, or bundles written into the scenario (`rigs`: subject → bundle); the stage's cast comes back as facts
-        if let Some(path) = step.get("document").and_then(|v| v.as_str()) {
+        let story_fixture = if let Some(path) = step.get("story_fixture").and_then(toml::Value::as_str) {
+            let fixture: Value = serde_json::from_str(self.file(path)?).map_err(|why| err(format!("{path}: {why}")))?;
+            let chapter = step.get("chapter").and_then(toml::Value::as_str).ok_or_else(|| err("Pick needs a chapter".into()))?;
+            let by = step.get("by").and_then(toml::Value::as_str).ok_or_else(|| err("Pick needs a storyfront".into()))?;
+            let rep = step.get("rep").and_then(toml::Value::as_str).ok_or_else(|| err("Pick needs a representation".into()))?;
+            let picked = deck_space::pick_play::Picked::read(&fixture["chapters"][chapter].to_string(), by, rep).map_err(err)?;
+            let document = fixture["scenes"][picked.reference.to_string()].clone();
+            Some((picked, document))
+        } else { None };
+        if story_fixture.is_some() || step.get("document").and_then(toml::Value::as_str).is_some() {
             use deck_space::scene_document::{Fillers, SceneDocument};
-            let mut doc = SceneDocument::parse_json(self.file(path)?).map_err(|e| err(format!("{path}: {e:#}")))?;
+            let mut doc = if let Some((pick, value)) = story_fixture {
+                let mut doc = SceneDocument::from_value(value).map_err(|why| err(why.to_string()))?;
+                if doc.id != pick.reference.id { return Err(err(format!("Expected {}", pick.reference))); }
+                pick.apply_stage(&mut doc.stage, doc.camera.as_mut());
+                doc
+            } else {
+                let path = step["document"].as_str().unwrap();
+                SceneDocument::parse_json(self.file(path)?).map_err(|e| err(format!("{path}: {e:#}")))?
+            };
             // #517: listeners written into the scenario (`listener`, as a document writes them), checked by the core
             // a camera written into the scenario (`camera`, as the DOP panel stores it, scene_camera.rs)
             if let Some(c) = step.get("camera") {
@@ -572,6 +589,14 @@ impl Run<'_> {
                 self.story(&serde_json::to_value(event).map_err(|e| Fault::Error(format!("event: {e}")))?)?
             }
             // #496: the stage's pick (stage.rs) – on the last scene document loaded
+            "render_plan" => {
+                let quality = self.governor.as_ref().map(|g| *g.rung()).unwrap_or_default();
+                if self.stage.is_none() {
+                    let scene = self.resolved.as_ref().ok_or_else(|| Fault::Error("No scene is playing".into()))?;
+                    self.stage = Some(stage::Stage::new(scene).map_err(Fault::Error)?);
+                }
+                self.stage.as_ref().unwrap().render_plan(quality)
+            }
             "pick" => {
                 if self.stage.is_none() {
                     let scene = self.resolved.as_ref().ok_or_else(|| Fault::Error("pick before a scene document's load".into()))?;
@@ -585,7 +610,7 @@ impl Run<'_> {
                 let table = self.deck.load(&toml).map_err(Fault::Error)?;
                 let ids: Vec<Value> = table["nodes"].as_array().map(|ns| ns.iter().map(|n| n["id"].clone()).collect()).unwrap_or_default();
                 // a scene document's facts are its stage's (#492), a rig's the rig's
-                let key = if step.contains_key("document") || step.contains_key("published") { "stage" } else { "rig" };
+                let key = if step.contains_key("document") || step.contains_key("published") || step.contains_key("story_fixture") { "stage" } else { "rig" };
                 let mut out = json!({ "nodes": ids.len(), "ids": ids, "page": page, "channels": table["channels"] });
                 out[key] = facts;
                 out

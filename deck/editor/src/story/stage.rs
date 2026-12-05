@@ -24,6 +24,7 @@ pub(crate) struct Paint<'a> {
     pub volume: f32,
     pub live: bool,
     pub dark: bool,
+    pub time: f32,
 }
 
 type SceneRead = (String, Receiver<Result<Value, String>>);
@@ -34,6 +35,7 @@ pub(super) struct NativeStage {
     pub(super) scene: Stage,
     pub(super) hits: StageHits,
     animatic: bool,
+    pub(super) look_hits: StageHits,
     reads: Vec<SceneRead>,
     save: Option<Saving>,
 }
@@ -121,6 +123,7 @@ impl NativeStage {
         let through = animatic.map_or_else(|| story.through(), |frame| {
             frame.camera.as_deref().map_or(Through::Unassigned, Through::Shot)
         });
+        let shot = story.stage_shot(animatic);
         if let Some(frame) = self.scene.frame() {
             let cache = crate::cache_dir();
             let [r, g, b, _] = t.color.stage;
@@ -129,13 +132,14 @@ impl NativeStage {
                 queue: paint.queue,
                 encoder: paint.encoder,
                 scale: paint.scale,
+                time: paint.time,
                 ground: [r, g, b],
                 sets: &cache.join("sets"),
             };
             frame.set_playhead(animatic.map(|frame| PlayheadTime {
                 seconds: frame.seconds, bpm: frame.bpm, per_bar: frame.per_bar, playing: frame.playing,
             }));
-            let picture = frame.draw(&mut target, layout, through, || {
+            let picture = frame.draw(&mut target, layout, through, story.stage_look(), shot, || {
                 let (portraits, _, figures) =
                     deck_native::space::figures::local(&cache.join("portraits"));
                 (portraits, figures)
@@ -156,7 +160,7 @@ impl NativeStage {
             error: self.scene.status(),
         };
         if self.animatic {
-            story.draw_animatic_stage(d, t, layout, picture, through);
+            story.draw_animatic_stage(d, t, layout, picture, through, &mut self.hits);
         } else {
             story.draw_scene_stage(d, t, layout, picture, paint.pointer, &mut self.hits);
         }
@@ -165,10 +169,11 @@ impl NativeStage {
 
 impl Native {
     fn stage_press(&mut self, x: f32, y: f32, base: &str) -> bool {
-        if self.stage.animatic || !self.stage.scene.is_selected(self.story.stage_scene()) {
+        let panel = self.panels.floats.covers(x, y);
+        if !panel && !self.stage.animatic && !self.stage.scene.is_selected(self.story.stage_scene()) {
             return false;
         }
-        let Some(action) = view::stage_hit(&self.stage.hits, x, y) else {
+        let Some(action) = view::stage_hit(if panel { &self.stage.look_hits } else { &self.stage.hits }, x, y) else {
             return false;
         };
         match self.story.stage_action(action, self.stage.scene.cameras()) {
@@ -183,7 +188,7 @@ impl Native {
                             &save.chapter.address(),
                             &save.content,
                             Some(save.base),
-                            view::SAVE_CAMERA_MESSAGE,
+                            save.message,
                         )
                         .map_err(|why| match why {
                             api::Refusal::Conflict { .. } => ("A newer chapter was saved".into(), true),

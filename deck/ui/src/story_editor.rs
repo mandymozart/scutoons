@@ -15,6 +15,8 @@ mod edits;
 #[cfg(not(target_arch = "wasm32"))]
 mod media;
 mod stage;
+#[cfg(not(target_arch = "wasm32"))]
+mod look;
 mod navigation;
 #[cfg(not(target_arch = "wasm32"))]
 mod timeline;
@@ -119,6 +121,8 @@ pub struct Story {
     scene: Option<String>,
     representation: Option<String>,
     shots: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    view_look: Option<deck_story::story::SceneLook>,
     level: Level,
     focused: Option<Pick>,
     binding: binding::Bindings,

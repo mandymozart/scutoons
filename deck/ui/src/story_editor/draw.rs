@@ -22,9 +22,13 @@ pub type Hits = Vec<(Rect, Pick)>;
 impl Story {
     pub fn panels(&self, t: &Tokens) -> [Shown; 2] {
         let rows = self.rows().len() + usize::from(self.status.is_some());
+        #[cfg(not(target_arch = "wasm32"))]
+        let inspector = (t.size.rem(16.0), t.size.tree_row * 4.0 + t.size.row * self.look_rows() as f32);
+        #[cfg(target_arch = "wasm32")]
+        let inspector = (t.size.rem(15.0), t.size.tree_row * 4.0);
         [
             Shown { id: TREE.id, content: (t.size.rem(24.0), t.size.tree_row * rows.max(1) as f32) },
-            Shown { id: INSPECTOR.id, content: (t.size.rem(15.0), t.size.tree_row * 4.0) },
+            Shown { id: INSPECTOR.id, content: inspector },
         ]
     }
 

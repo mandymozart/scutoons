@@ -96,9 +96,9 @@ impl Story {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn draw_animatic_stage(
         &self, d: &mut DrawList, t: &Tokens, layout: StageLayout,
-        picture: StagePicture<'_>, through: Through<'_>,
+        picture: StagePicture<'_>, through: Through<'_>, hits: &mut StageHits,
     ) {
-        self.draw_stage_picture(d, t, layout, picture, ((f32::NAN, f32::NAN), Some(through)), &mut Vec::new());
+        self.draw_stage_picture(d, t, layout, picture, ((f32::NAN, f32::NAN), Some(through)), hits);
     }
 
     fn draw_stage_picture(
@@ -147,6 +147,8 @@ impl Story {
                 hits.push((r, StageAction::Camera(mark.id.clone())));
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        super::look::look_pills(d, t, (scene.x + t.size.pad, scene.y + t.size.pad), self.stage_look(), StageAction::ViewLook, hits);
         d.clip(clip);
         d.outline(
             side.x,

@@ -36,6 +36,9 @@ pub struct Step {
     /// the story scene this step stands for: its id in a chapter, `chapter:<n>.<id>` from a show or an experience
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scene: Option<String>,
+    /// The scene selected by this pick, including its rendering on this storyfront.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<ScenePick>,
     /// flows into the next step on the same page: one chain, one loading unit
     #[serde(default, skip_serializing_if = "is_false")]
     pub chained: bool,
@@ -45,6 +48,21 @@ pub struct Step {
     /// the story events that bring a cursor here
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fire: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScenePick {
+    pub reference: String,
+    pub look: deck_story::story::SceneLook,
+}
+
+impl ScenePick {
+    pub fn of(scene: &deck_story::story::StoryScene, pick: &deck_story::story::Pick) -> Option<Self> {
+        let rep = scene.representations.iter().find(|rep| rep.id() == pick.rep)?;
+        let deck_story::story::Representation::Scene { reference, .. } = rep else { return None };
+        Some(Self { reference: reference.clone(), look: pick.look? })
+    }
 }
 
 /// Where an end leads: a step id of this sequence, `<address>.<step>`, or another sequence's address.
@@ -145,7 +163,7 @@ impl Sequence {
             .scenes
             .iter()
             .flat_map(|scene| {
-                scene.picks.iter().filter(|p| p.by == by).map(|p| Step::new(&p.rep).of_scene(&scene.id))
+                scene.picks.iter().filter(|p| p.by == by).map(|p| Step { picture: ScenePick::of(scene, p), ..Step::new(&p.rep).of_scene(&scene.id) })
             })
             .collect();
         Self::new(address, steps)
@@ -302,7 +320,7 @@ impl Sequence {
 
 impl Step {
     pub fn new(id: impl Into<String>) -> Self {
-        Self { id: id.into(), scene: None, chained: false, end: None, fire: Vec::new() }
+        Self { id: id.into(), scene: None, picture: None, chained: false, end: None, fire: Vec::new() }
     }
 
     pub fn of_scene(mut self, scene: impl Into<String>) -> Self {

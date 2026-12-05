@@ -330,6 +330,8 @@ export type ShotDef = {
 	id: string;
 	label?: Record<string, string>;
 	lens?: Lens;
+	/** Shot lighting for the blocking clay material. */
+	light?: unknown;
 	/** a phone in a live session may take this shot as a camera of its own (`scene:<id> > shot:<id>`) */
 	phones?: Phones | null;
 	/** degrees above the aim */

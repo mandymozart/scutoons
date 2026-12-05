@@ -3561,6 +3561,7 @@ impl App {
                     volume: self.stage.volume(),
                     live: self.stage.live,
                     dark: self.stage.dark,
+                    time: self.started.elapsed().as_secs_f32(),
                 }),
                 show::Workspace::Module => module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref()),
                 show::Workspace::Home => {

@@ -128,6 +128,7 @@ impl Native {
         self.play_song(animatic.as_ref(), paint.volume, paint.live);
         let shown = self.story.panels(t).map(|p| (p.id, p.content.0, Some(p.content.1)));
         self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
+        self.stage.look_hits.clear();
         if paint.dark {
             self.stage.hits.clear();
         } else {
@@ -141,6 +142,11 @@ impl Native {
                     self.story.draw_tree(d, t, open.area, pointer, &mut self.controls.tree);
                 } else {
                     self.story.draw_inspector(d, t, open.area);
+                    self.story.draw_pick_looks(d, t, open.area, &mut self.stage.look_hits);
+                    if let Some(view) = self.panels.floats.view(id) {
+                        deck_kit::editor::floats::clip_hits(&view, &mut self.stage.look_hits, 0);
+                        deck_kit::editor::floats::clip_hits_under(&self.panels.floats.above(id), &mut self.stage.look_hits, 0);
+                    }
                 }
                 self.panels.close(d, open, &mut self.controls.tree);
             }
@@ -221,6 +227,10 @@ impl App {
     }
 
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
+        if view::stage_hit(&self.story_editor.stage.look_hits, x, y).is_some() {
+            self.story_timeline_blur();
+            return self.story_stage_press(x, y);
+        }
         if self.panels().floats.covered(view::STORY_PANEL.id, x, y) {
             self.story_timeline_blur();
             return false;
@@ -298,6 +308,7 @@ impl App {
         let representation = representation.clone();
         if self.exit == 0 {
             let result = match representation.as_str() {
+                "looks" => self.replay_story_looks(frames),
                 "navigation" => self.replay_story_navigation(frames),
                 "cameras" => self.replay_story_cameras(frames, false),
                 "cameras-reopen" => self.replay_story_cameras(frames, true),

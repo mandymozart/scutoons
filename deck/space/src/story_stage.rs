@@ -114,6 +114,11 @@ impl Stage {
         self.frame.as_mut()?.as_mut().ok()
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn rendered_look(&self) -> Option<crate::story::SceneLook> {
+        self.frame.as_ref()?.as_ref().ok()?.rendered_look()
+    }
+
     pub fn rendered_shot(&self) -> Option<&str> {
         self.frame.as_ref()?.as_ref().ok()?.rendered_shot.as_deref()
     }
@@ -133,6 +138,9 @@ impl Stage {
     pub fn status(&self) -> Option<&str> {
         self.selected.as_ref()?;
         match &self.frame {
+            #[cfg(not(target_arch = "wasm32"))]
+            Some(Ok(frame)) => frame.error(),
+            #[cfg(target_arch = "wasm32")]
             Some(Ok(_)) => None,
             Some(Err(why)) => Some(why),
             None => Some("Loading sceneâ€¦"),

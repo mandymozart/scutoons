@@ -99,6 +99,7 @@ const HELP: &str = "deck [--scene FILE|NAME|rig:NAME|scene:ID[@V]] [--audio auto
   --f9         a check run presses F9 after N frames (the hand-off to the editor)
   exit codes   0 quit (Ctrl+Q; F9 once the editor runs) · 11 F9 under deck-session (DECK_SWAP) · 75 the display was lost
                (the compositor went away) · 1 failed
+  --story-pick CHAPTER.json STORYFRONT REPRESENTATION plays the published scene in its saved look
   --frames     quit after N frames and print the measured numbers (a check run)
   --screenshot save the last frame of a --frames run as a PNG
   --pointer    put the pointer at window pixel X,Y, or on the being's button NODE.PORT (a check run's hover)
@@ -110,6 +111,7 @@ const HELP: &str = "deck [--scene FILE|NAME|rig:NAME|scene:ID[@V]] [--audio auto
 
 struct Args {
     scene: Option<PathBuf>,
+    story_pick: Option<deck_space::pick_play::Picked>,
     audio: Choice,
     /// #208: cpal's host, the device, the buffer (over deck.toml's, over the scene's)
     audio_host: Option<backend::Host>,
@@ -170,6 +172,7 @@ enum Aim {
 fn args() -> Result<Args> {
     let mut a = Args {
         scene: None,
+        story_pick: None,
         audio: Choice::Auto,
         audio_host: None,
         audio_device: None,
@@ -209,7 +212,13 @@ fn args() -> Result<Args> {
     while let Some(arg) = it.next() {
         let mut val = || it.next().with_context(|| format!("{arg} needs a value"));
         match arg.as_str() {
-            "--scene" => a.scene = Some(val()?.into()),
+            "--scene" => { a.scene = Some(val()?.into()); a.story_pick = None; }
+            "--story-pick" => {
+                let chapter = std::fs::read_to_string(val()?)?;
+                let pick = deck_space::pick_play::Picked::read(&chapter, &val()?, &val()?).map_err(anyhow::Error::msg)?;
+                a.scene = Some(pick.reference.to_string().into());
+                a.story_pick = Some(pick);
+            }
             "--audio" => {
                 let v = val()?;
                 a.audio = Choice::parse(&v).with_context(|| format!("--audio {v}: auto, pipewire, cpal or null"))?
@@ -402,7 +411,14 @@ fn read_scene(args: &Args) -> Result<scene::Scene> {
         Some(p) => switcher::read(p, args.scenes.as_deref()),
         None if deck_native::live::config::configured(outlet_settings(args)) => scene::Scene::parse(scene::OUTLET_SCENE),
         None => scene::Scene::parse(scene::IDLE_SCENE),
-    }).map(|s| deck_native::live::config::with_join(s, &outlet_settings(args)).with_metronome())
+    }).map(|mut scene| {
+        if let Some(pick) = &args.story_pick {
+            if args.scene.as_deref().and_then(std::path::Path::to_str) == Some(pick.reference.to_string().as_str()) {
+                pick.apply(&mut scene);
+            }
+        }
+        deck_native::live::config::with_join(scene, &outlet_settings(args)).with_metronome()
+    })
 }
 
 /// #264: the outputs of the scene before, on their way into the next one (or out): `Show::load` takes them over when the
@@ -1694,6 +1710,8 @@ fn run() -> Result<i32> {
         }))),
         full_forced: None,
         menu: menu::Native::new(&args),
+        #[cfg(feature = "live")]
+        pieces: deck_native::live::piece::Side::at(app_cache).with_pick(args.story_pick.clone()),
         args,
         started,
         show,
@@ -1732,8 +1750,6 @@ fn run() -> Result<i32> {
         modes: Vec::new(),
         #[cfg(feature = "outputs")]
         conductor_midi: Vec::new(),
-        #[cfg(feature = "live")]
-        pieces: deck_native::live::piece::Side::at(app_cache),
     };
     app.watch = app.watch_files();
     // a check run's page at the start, as the menu's (#796)

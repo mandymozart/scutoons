@@ -70,6 +70,11 @@ fn file(cache: &Path, place: &Place) -> Option<Found> {
 }
 
 impl Side {
+    pub fn with_pick(mut self, pick: Option<deck_space::pick_play::Picked>) -> Self {
+        self.cast.set_pick(pick);
+        self
+    }
+
     pub fn new() -> Side {
         Side::at(crate::cache::default_dir())
     }

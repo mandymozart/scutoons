@@ -45,7 +45,7 @@ namespace Scutoons\Generated;
  * @phpstan-type SceneCamera array{height?: float, lens?: Lens, module?: list<Attach>, move?: list<MoveDef>, phones?: Phones | null, shot?: list<ShotDef>, source?: Source, track?: Track | null}
  * @phpstan-type SceneTransition 'fade' | 'cut' | 'blackout'
  * @phpstan-type SceneUse array{scene: string, with?: array<string, Fillers>}
- * @phpstan-type ShotDef array{aim?: string | null, distance: float, focus_on?: string | null, id: string, label?: array<string, string>, lens?: Lens, phones?: Phones | null, pitch: float, target: array{float, float, float}, yaw: float}
+ * @phpstan-type ShotDef array{aim?: string | null, distance: float, focus_on?: string | null, id: string, label?: array<string, string>, lens?: Lens, light?: mixed, phones?: Phones | null, pitch: float, target: array{float, float, float}, yaw: float}
  * @phpstan-type Side 'left' | 'right'
  * @phpstan-type Source 'scene' | 'handheld'
  * @phpstan-type StageSettings array{audio_buffer?: int | null, background?: Background | null, layers?: list<Layer>, name?: string, render_scale?: float, transition?: SceneTransition, transition_secs?: float}

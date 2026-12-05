@@ -1593,6 +1593,7 @@ dependencies = [
  "deck-media-hw",
  "deck-module",
  "deck-outlet",
+ "deck-sequence",
  "deck-story",
  "deck-ui",
  "delay-module",

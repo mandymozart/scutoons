@@ -1273,6 +1273,9 @@
             "size": 4.0
           }
         },
+        "light": {
+          "description": "Shot lighting for the blocking clay material."
+        },
         "phones": {
           "anyOf": [
             {

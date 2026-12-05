@@ -83,6 +83,7 @@ impl View {
         let r = |v: f32| (v * 1000.0).round() / 1000.0;
         let t = self.target;
         ShotDef {
+            light: None,
             id: id.to_string(),
             label: Default::default(),
             target: [r(t.x), r(t.y), r(t.z)],

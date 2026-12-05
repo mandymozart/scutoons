@@ -1,14 +1,25 @@
 use crate::graph::{Graph, Kind};
 use crate::push::Content;
 use crate::scene::Scene;
-use crate::space::{
-    camera::GLIDE_S, figure::Figures, gpu::SpaceGpu, portrait::Portraits, values::Table, Space,
-};
+#[cfg(target_arch = "wasm32")]
+use crate::space::gpu::SpaceGpu;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::space::values::Knobs;
+use crate::space::{camera::GLIDE_S, figure::Figures, portrait::Portraits, values::Table, Space};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::stage::{Over, Stage as Renderer, Tick};
+use crate::story::SceneLook;
 use deck_kit::base::draw::Rect;
 use deck_ui::story_editor::{CameraMark, StageLayout, Through};
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeMap;
 use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
+use std::{
+    future::Future,
+    pin::Pin,
+    task::{Context, Poll, Waker},
+};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -17,6 +28,8 @@ pub struct Target<'a> {
     pub queue: &'a wgpu::Queue,
     pub encoder: &'a mut wgpu::CommandEncoder,
     pub scale: f32,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub time: f32,
     pub ground: [f32; 3],
     pub sets: &'a Path,
 }
@@ -28,9 +41,12 @@ pub struct Picture<'a> {
 }
 
 pub struct Frame {
+    #[cfg(not(target_arch = "wasm32"))]
+    start_time: Option<f32>,
     place: String,
     scene: Scene,
     graph: Graph,
+    tempo: deck_core::tempo::Config,
     node: usize,
     content: Content,
     cameras: Vec<String>,
@@ -63,15 +79,23 @@ impl PlayheadTime {
     #[cfg(not(target_arch = "wasm32"))]
     fn distance(self, curve: &deck_core::curve::Curve) -> Option<f32> {
         use deck_core::units::{convert, Refs, Unit};
-        let refs = Refs { bpm: Some(self.bpm), per_bar: Some(self.per_bar), ..Refs::default() };
+        let refs = Refs {
+            bpm: Some(self.bpm),
+            per_bar: Some(self.per_bar),
+            ..Refs::default()
+        };
         let time = convert(self.seconds, Unit::Seconds, curve.time_base().unit(), &refs)?;
-        curve.value_at(time).map(|d| d as f32).filter(|d| d.is_finite() && *d > 0.0)
+        curve
+            .value_at(time)
+            .map(|d| d as f32)
+            .filter(|d| d.is_finite() && *d > 0.0)
     }
 }
 
 impl Frame {
     pub(super) fn new(id: String, scene: Scene, content: Content) -> Result<Self, String> {
         let graph = Graph::build(&scene).map_err(|why| why.to_string())?;
+        let tempo = crate::tempo::tempo_config(&graph).map_err(|why| why.to_string())?;
         let node = graph
             .first(Kind::Space)
             .ok_or("The scene has no space node")?;
@@ -82,9 +106,12 @@ impl Frame {
             .map(|shot| shot.id.clone())
             .collect();
         Ok(Self {
+            #[cfg(not(target_arch = "wasm32"))]
+            start_time: None,
             place: format!("scene:{id}"),
             scene,
             graph,
+            tempo,
             node,
             content,
             cameras,
@@ -103,6 +130,39 @@ impl Frame {
         self
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn rendered_look(&self) -> Option<SceneLook> {
+        let overview = self.overview.as_ref()?;
+        overview.renderer.as_ref()?;
+        Some(overview.space.scene_look)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn error(&self) -> Option<&str> {
+        self.overview
+            .iter()
+            .chain(&self.preview)
+            .find_map(|v| v.error.as_deref())
+    }
+
+    /// Sample the two painted views for the native animatic replay.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn rendered_views(&self) -> Option<serde_json::Value> {
+        fn sample(view: &View) -> Option<serde_json::Value> {
+            view.renderer.as_ref()?;
+            let space = &view.space;
+            let light = space.clay_light();
+            Some(serde_json::json!({
+                "look": space.scene_look, "eye": space.camera.eye().to_array(),
+                "distance": space.camera.distance, "key": light.key, "rim": light.rim,
+            }))
+        }
+        self.rendered_shot.as_ref()?;
+        Some(serde_json::json!({
+            "overview": sample(self.overview.as_ref()?)?, "camera": sample(self.preview.as_ref()?)?,
+        }))
+    }
+
     pub fn cameras(&self) -> &[String] {
         &self.cameras
     }
@@ -117,16 +177,25 @@ impl Frame {
         target: &mut Target<'_>,
         layout: StageLayout,
         camera: Through<'_>,
+        #[cfg(not(target_arch = "wasm32"))] scene_look: SceneLook,
+        #[cfg(not(target_arch = "wasm32"))] story_shot: Option<(
+            &crate::story::StoryScene,
+            Option<&crate::story::Shot>,
+        )>,
         assets: impl Fn() -> (Portraits, Figures),
     ) -> Picture<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         let distance = match (self.playhead, camera) {
-            (Some(time), Through::Shot(id)) => self.curves.get(&format!("camera.shot.{id}.distance"))
+            (Some(time), Through::Shot(id)) => self
+                .curves
+                .get(&format!("camera.shot.{id}.distance"))
                 .and_then(|curve| time.distance(curve)),
             _ => None,
         };
         #[cfg(target_arch = "wasm32")]
         let distance = None;
+        #[cfg(target_arch = "wasm32")]
+        let (scene_look, shot_light) = (SceneLook::Detail, None);
         let overview_size = size(layout.scene, target.scale);
         let camera_size = size(layout.camera, target.scale);
         let setup = |preview: bool, size: (u32, u32)| {
@@ -144,6 +213,7 @@ impl Frame {
             space.set_stage(&self.scene.stage);
             space.set_looks(&self.content);
             space.set_camera(Some(&self.place), self.scene.camera.clone());
+            space.set_motions(&self.scene);
             space.fit_screen(size.0 as f32, size.1 as f32);
             if !preview {
                 frame_overview(&mut space, size);
@@ -161,17 +231,50 @@ impl Frame {
         if camera.is_some() && self.preview.is_none() {
             self.preview = Some(setup(true, camera_size));
         }
-        let fresh = overview.paint(target, overview_size, None, self.playhead);
+        #[cfg(not(target_arch = "wasm32"))]
+        let shot_light = story_shot.and_then(|(scene, shot)| {
+            shot.and_then(|s| s.rest.get("light")).or_else(|| {
+                let cameras = self.scene.camera.as_ref()?;
+                let camera = match camera {
+                    Some(Through::Shot(id)) => cameras.shot(id),
+                    _ => cameras.opening(),
+                }?;
+                if camera.light.is_some() {
+                    return None;
+                }
+                crate::scene_camera::story_lights(scene)
+                    .find(|(id, _)| *id == camera.id)
+                    .map(|(_, light)| light)
+            })
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        let time = {
+            let start = *self.start_time.get_or_insert(target.time);
+            self.playhead
+                .map_or((target.time - start).max(0.0), |p| p.seconds as f32)
+        };
+        #[cfg(target_arch = "wasm32")]
+        let time = 0.0;
+        let paint = ViewPaint {
+            time,
+            #[cfg(not(target_arch = "wasm32"))]
+            graph: &self.graph,
+            tempo: &self.tempo,
+            playhead: self.playhead,
+            look: scene_look,
+            lighting_camera: camera,
+            shot_light,
+        };
+        let fresh = overview.paint(target, overview_size, None, &paint);
         let fraction =
             |(x, y): (f32, f32)| (x / overview_size.0 as f32, y / overview_size.1 as f32);
-        let marks = overview
-            .space
+        let overview_space = &overview.space;
+        let marks = overview_space
             .camera_frusta()
             .into_iter()
             .filter_map(|(id, f, _)| {
-                let eye = fraction(overview.space.to_pixel(f.eye)?);
-                let sight = overview
-                    .space
+                let eye = fraction(overview_space.to_pixel(f.eye)?);
+                let sight = overview_space
                     .segment_to_pixels(f.eye, f.aim)
                     .map(|(a, b)| (fraction(a), fraction(b)));
                 Some(CameraMark {
@@ -187,7 +290,12 @@ impl Frame {
             .as_mut()
             .filter(|_| camera.is_some())
             .map(|preview| {
-                let fresh = preview.paint(target, camera_size, camera.map(|camera| (camera, distance)), self.playhead);
+                let fresh = preview.paint(
+                    target,
+                    camera_size,
+                    camera.map(|camera| (camera, distance)),
+                    &paint,
+                );
                 if let crate::space::dop::Viewing::Shot(id) = preview.space.viewing() {
                     self.rendered_shot = Some(id.clone());
                 }
@@ -218,10 +326,29 @@ fn frame_overview(space: &mut Space, (width, height): (u32, u32)) {
     }
 }
 
+struct ViewPaint<'a> {
+    time: f32,
+    #[cfg(not(target_arch = "wasm32"))]
+    graph: &'a Graph,
+    tempo: &'a deck_core::tempo::Config,
+    playhead: Option<PlayheadTime>,
+    look: SceneLook,
+    lighting_camera: Option<Through<'a>>,
+    shot_light: Option<&'a serde_json::Value>,
+}
+
 struct View {
     space: Space,
-    knobs: Table,
+    #[cfg(target_arch = "wasm32")]
     gpu: SpaceGpu,
+    knobs: Table,
+    #[cfg(not(target_arch = "wasm32"))]
+    renderer: Option<Renderer>,
+    #[cfg(not(target_arch = "wasm32"))]
+    loading: Option<Pin<Box<dyn Future<Output = anyhow::Result<Renderer>>>>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    error: Option<String>,
+    last_time: Option<f32>,
     texture: wgpu::TextureView,
     size: (u32, u32),
     fresh: bool,
@@ -230,8 +357,26 @@ struct View {
 impl View {
     fn new(target: &Target<'_>, space: Space, graph: &Graph, size: (u32, u32)) -> Self {
         Self {
-            gpu: SpaceGpu::new(target.device, target.queue, &space, FORMAT, size),
+            #[cfg(not(target_arch = "wasm32"))]
+            renderer: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            loading: Some(Box::pin({
+                let device = target.device.clone();
+                let queue = target.queue.clone();
+                let graph = graph.clone();
+                async move {
+                    let mut renderer =
+                        Renderer::new(&device, &queue, FORMAT, size, 1.0, 1.0, false).await?;
+                    renderer.load(&device, FORMAT, &graph, Vec::new()).await?;
+                    Ok(renderer)
+                }
+            })),
+            #[cfg(not(target_arch = "wasm32"))]
+            error: None,
+            last_time: None,
             texture: texture(target.device, size),
+            #[cfg(target_arch = "wasm32")]
+            gpu: SpaceGpu::new(target.device, target.queue, &space, FORMAT, size),
             space,
             knobs: Table::new(graph),
             size,
@@ -244,44 +389,118 @@ impl View {
         target: &mut Target<'_>,
         size: (u32, u32),
         camera: Option<(Through<'_>, Option<f32>)>,
-        playhead: Option<PlayheadTime>,
+        paint: &ViewPaint<'_>,
     ) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(future) = &mut self.loading {
+            if let Poll::Ready(result) = future
+                .as_mut()
+                .poll(&mut Context::from_waker(Waker::noop()))
+            {
+                self.loading = None;
+                match result {
+                    Ok(mut renderer) => {
+                        renderer.resize(target.device, self.size);
+                        self.renderer = Some(renderer);
+                    }
+                    Err(why) => self.error = Some(why.to_string()),
+                }
+            }
+        }
+        let clock = paint.tempo;
+        let time = paint.time;
+        let dt = self
+            .last_time
+            .replace(time)
+            .map_or(0.0, |last| (time - last).clamp(0.0, 0.1));
+        let space = &mut self.space;
+        space.scene_look = paint.look;
+        if space.shot_light.as_ref() != paint.shot_light {
+            space.shot_light = paint.shot_light.cloned();
+        }
+        if let Some(Through::Shot(id)) = paint.lighting_camera {
+            if space.light_camera.as_deref() != Some(id) {
+                space.light_camera = Some(id.into());
+            }
+        } else {
+            space.light_camera = None;
+        }
         let resized = self.size != size;
         if resized {
             self.texture = texture(target.device, size);
+            #[cfg(target_arch = "wasm32")]
             self.gpu.resize(target.device, size);
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some(renderer) = &mut self.renderer {
+                renderer.resize(target.device, size);
+            }
             self.size = size;
             self.fresh = true;
         }
-        self.space.fit_screen(size.0 as f32, size.1 as f32);
-        self.space.set_ground(target.ground);
+        space.fit_screen(size.0 as f32, size.1 as f32);
+        space.set_ground(target.ground);
         if let Some((camera, distance)) = camera {
-            look(&mut self.space, camera, distance);
+            look(space, camera, distance);
         }
-        let centre = self.space.stage_centre();
-        let seconds = playhead.map_or(0.0, |time| time.seconds as f32);
-        self.space.update(
-            0.0,
-            seconds,
-            &mut self.knobs,
-            &playhead.map_or_else(crate::tempo::Now::default, PlayheadTime::clock),
-            &|_, _| 0.0,
+        let centre = space.stage_centre();
+        let tempo = paint.playhead.map_or_else(
+            || crate::tempo::Now {
+                bpm: clock.bpm,
+                per_bar: clock.per_bar,
+                running: true,
+                pos: crate::tempo::position(f64::from(time) * clock.bpm / 60.0, clock.per_bar),
+            },
+            PlayheadTime::clock,
         );
-        self.gpu.sync(target.device, target.queue, &mut self.space);
-        if let Some((camera, distance)) = camera {
-            if centre != self.space.stage_centre() || !self.space.camera.arrived() {
-                look(&mut self.space, camera, distance);
-            }
-        } else if resized || centre != self.space.stage_centre() {
-            frame_overview(&mut self.space, size);
+        space.update(dt, time, &mut self.knobs, &tempo, &|_, _| 0.0);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(renderer) = &mut self.renderer {
+            renderer.sync_space(target.device, target.queue, space);
         }
+        #[cfg(target_arch = "wasm32")]
+        self.gpu.sync(target.device, target.queue, space);
+        if let Some((camera, distance)) = camera {
+            look(space, camera, distance);
+        } else if resized || centre != space.stage_centre() {
+            frame_overview(space, size);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(renderer) = &mut self.renderer {
+            let input = |node, port: &str, default| self.knobs.input(node, port, default);
+            let tick = Tick {
+                graph: paint.graph,
+                input: &input,
+                tempo: &tempo,
+                time,
+                dt,
+            };
+            let frame_target = crate::stage::FrameTarget {
+                device: target.device,
+                queue: target.queue,
+                encoder: target.encoder,
+                view: &self.texture,
+            };
+            renderer.frame_synced(
+                frame_target,
+                &tick,
+                &Over {
+                    hud: None,
+                    splash: (0.0, false),
+                    label_hidden: true,
+                    label_centred: false,
+                    hud_at: None,
+                },
+                Some(space),
+            );
+        }
+        #[cfg(target_arch = "wasm32")]
         self.gpu.draw(
             target.queue,
             target.encoder,
             &self.texture,
             size,
-            &self.space,
-            seconds,
+            space,
+            time,
         );
         std::mem::take(&mut self.fresh)
     }
