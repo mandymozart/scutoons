@@ -133,8 +133,13 @@ final class CatalogStore
     public static function reader(string $json, bool $assoc = true): mixed
     {
         $data = json_decode($json, $assoc);
-        if (is_array($data) && !array_is_list($data)) unset($data[self::ACCEPTED_WARNINGS]);
-        elseif ($data instanceof stdClass) unset($data->{self::ACCEPTED_WARNINGS});
+        if (is_array($data) && !array_is_list($data)) {
+            unset($data[self::ACCEPTED_WARNINGS]);
+            if (isset($data['subject'], $data['track'])) unset($data['spore_results']);
+        } elseif ($data instanceof stdClass) {
+            unset($data->{self::ACCEPTED_WARNINGS});
+            if (isset($data->subject, $data->track)) unset($data->spore_results);
+        }
         return $data;
     }
 

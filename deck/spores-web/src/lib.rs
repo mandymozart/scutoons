@@ -5,6 +5,7 @@
 #![cfg(target_arch = "wasm32")]
 
 use deck_kit::base::draw::DrawList;
+use deck_spores::results::edit as result_edit;
 use deck_kit::base::fonts::{Faces, Widths};
 use deck_kit::base::graph::Graph;
 use deck_kit::base::screen::{Face, Layer, Pictures, Screen};
@@ -45,6 +46,8 @@ fn pictures() -> Pictures {
     Pictures { size: [PICTURES_W as usize, h as usize], rgba, icons, frames: Vec::new(), thumbs: HashMap::new() }
 }
 
+type ResultMenu = (String, Vec<(result_edit::Row, result_edit::Command)>);
+
 #[wasm_bindgen]
 pub struct Spores {
     surface: wgpu::Surface<'static>,
@@ -73,6 +76,10 @@ pub struct Spores {
     add_menu: Option<(u32, Vec<Option<SporeAddition>>)>,
     add_menu_id: u32,
     control_edit: Option<Gesture>,
+    rig_owner: Option<String>,
+    result_menu: Option<ResultMenu>,
+    result_pointer: result_edit::Pointer,
+    result_command: Option<result_edit::Command>,
     hits: Vec<(Rect, Hit)>,
     cursor: (f32, f32),
     gestures: Vec<serde_json::Value>,
@@ -156,6 +163,10 @@ impl Spores {
             add_menu: None,
             add_menu_id: 0,
             control_edit: None,
+            rig_owner: None,
+            result_menu: None,
+            result_pointer: result_edit::Pointer::default(),
+            result_command: None,
             hits: Vec::new(),
             cursor: (0.0, 0.0),
             gestures: Vec::new(),
@@ -214,26 +225,33 @@ impl Spores {
         self.screen.again();
     }
 
-    /// The weave to show (the spore contract's JSON); a new level lets the selection go.
-    pub fn set_weave(&mut self, json: &str) -> Result<(), JsValue> {
+    /// The weave to show. A rig host may supply the owning rig key for result edits.
+    pub fn set_weave(&mut self, json: &str, rig_owner: Option<String>) -> Result<(), JsValue> {
         let w: Weave = serde_json::from_str(json).map_err(err)?;
+        let rig_owner = rig_owner.filter(|owner| w.scope == protocol::spore_network::Scope::Rig
+            && owner.strip_prefix("rig:").is_some_and(|subject| !subject.is_empty()));
+        let owner_changed = self.rig_owner != rig_owner;
+        let level_changed = self.level.as_ref().is_some_and(|old| old.scope != w.scope || old.context != w.context);
         match &self.level {
-            Some(level) if level.scope != w.scope => self.state.rescope(),
+            Some(level) if owner_changed || level.scope != w.scope => self.state.rescope(),
             Some(level) => {
                 let from = level.context.clone();
                 self.state.arrived(&from, &w.context);
             }
             None => {}
         }
-        if self.weave.as_ref().is_some_and(|old| old.weave.context != w.context || old.weave.scope != w.scope) {
+        if owner_changed || level_changed {
             self.state.opened_ports.clear();
             self.state.unfolded.clear();
         }
         self.revision = self.revision.wrapping_add(1);
+        self.rig_owner = rig_owner;
         self.state.motion.previews = w.scope == protocol::spore_network::Scope::Story;
         let drawn = deck_spores::weave::graph_with_language(&deck_spores::weave::with_unfolded(&w, &self.state.unfolded), &self.state.opened_ports, self.language);
         self.level = Some(w);
-        if self.weave.as_ref().is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id))) {
+        if owner_changed || level_changed || self.weave.as_ref()
+            .is_none_or(|old| old.graph.nodes.iter().map(|n| &n.id).ne(drawn.graph.nodes.iter().map(|n| &n.id)))
+        {
             self.state.selected.clear();
             self.state.focus = None;
         }
@@ -257,6 +275,9 @@ impl Spores {
     pub fn pointer_down(&mut self, x: f32, y: f32, button: u8, shift: bool) {
         self.cursor = (x, y);
         if button > 1 { return; } // The host sends right clicks through context().
+        self.result_pointer.cancel();
+        self.result_command = None;
+        self.result_menu = None;
         self.handle(Event::Shift(shift));
         if button == 1 || self.state.space {
             self.handle(Event::Grab { at: (x, y) });
@@ -273,6 +294,13 @@ impl Spores {
                 Hit::Node(i) if shift => Hit::NodeAlso(i),
                 other => other,
             };
+            if self.can_edit_results() {
+                if let Some(drawn) = &self.weave {
+                    let rem = self.tokens.size.rem(1.0) * self.state.view.zoom;
+                    self.result_command = self.result_pointer.press(&self.state, &drawn.weave, hit, self.cursor, rem);
+                    if self.result_command.is_some() { return; }
+                }
+            }
             self.handle(Event::Press { hit, at: (x, y) });
         }
     }
@@ -285,6 +313,7 @@ impl Spores {
     /// The right click at (x, y): a spore's menu asked for (a `menu` gesture with the core's lines). True = the widget took it.
     pub fn context(&mut self, x: f32, y: f32) -> bool {
         self.cursor = (x, y);
+        self.result_menu = None;
         if self.has_rig_provider() && self.hand.hand().is_none()
             && DropTarget::at(&self.hits, &self.state.wires, self.cursor, None) == DropTarget::Blank
         {
@@ -292,11 +321,21 @@ impl Spores {
             return true;
         }
         let hit = self.hits.iter().rev().find(|(r, _)| r.has(x, y)).map(|(_, h)| *h);
+        let result = self.weave.as_ref()
+            .and_then(|drawn| result_edit::target(&self.state, &drawn.weave, hit?));
+        if result.is_some_and(|id| self.offer_result_menu(&id, (x, y))) { return true; }
         hit.is_some_and(|hit| self.handle(Event::Context { hit, at: (x, y) }))
     }
 
     /// A line of a spore's menu chosen (its id, menu.rs): its gesture handed out with the next frame. True = it did something.
     pub fn run_action(&mut self, spore: &str, action: &str) -> bool {
+        if action.starts_with("result_") {
+            let Some((id, choices)) = self.result_menu.take() else { return false };
+            if id != spore { return false; }
+            return choices.into_iter().find(|(row, _)| row.id == action)
+                .is_some_and(|(_, command)| self.result_gesture(command));
+        }
+        self.result_menu = None;
         let (Some(drawn), Some(action)) = (&self.weave, deck_spores::menu::Action::parse(action)) else { return false };
         let weave = drawn.weave.clone();
         let before = self.state.unfolded.len();
@@ -370,8 +409,17 @@ impl Spores {
         self.state.cancel_control_drag();
         self.wire_preview = None;
         self.add_menu = None;
+        self.state.grab = None;
+        self.state.boxing = None;
+        self.result_pointer.cancel();
+        self.result_command = None;
+        self.result_menu = None;
         self.hits.clear();
-        self.gestures.retain(|g| !matches!(g["kind"].as_str(), Some("weave" | "cut" | "reconnect" | "addMenu" | "add_spore" | "fire" | "set")));
+        self.gestures.retain(|gesture| match gesture["kind"].as_str() {
+            Some("result_edit" | "weave" | "cut" | "reconnect" | "addMenu" | "add_spore" | "fire" | "set") => false,
+            Some("menu") => !gesture["actions"][0]["id"].as_str().is_some_and(|id| id.starts_with("result_")),
+            _ => true,
+        });
     }
 
     fn has_rig_provider(&self) -> bool {
@@ -466,6 +514,13 @@ impl Spores {
     pub fn pointer_up(&mut self, x: f32, y: f32) {
         self.cursor = (x, y);
         self.handle(Event::Release);
+        let move_result = self.result_pointer.release(self.cursor);
+        if let Some(command) = self.result_command.take().or(move_result) {
+            if self.can_edit_results() && self.state.over(x, y) {
+                self.result_gesture(command);
+            }
+            return;
+        }
         if let Some(edit) = self.control_edit.take() {
             let json = self.json(&edit);
             self.gestures.push(json);
@@ -497,6 +552,9 @@ impl Spores {
     }
 
     pub fn pointer_cancel(&mut self) {
+        self.result_menu = None;
+        self.result_pointer.cancel();
+        self.result_command = None;
         self.hand.cancel();
         self.wire_preview = None;
         self.control_edit = None;
@@ -529,7 +587,8 @@ impl Spores {
             "F10" if shift => Key::Menu,
             _ => return false,
         };
-        if matches!(key, Key::Escape) && (self.hand.key(Key::Escape) | self.control_edit.take().is_some() | self.state.cancel_control_drag()) {
+        if matches!(key, Key::Escape) { self.result_menu = None; }
+        if matches!(key, Key::Escape) && (self.hand.key(Key::Escape) | self.control_edit.take().is_some() | self.state.cancel_control_drag() | self.result_pointer.cancel() | self.result_command.take().is_some()) {
             self.wire_preview = None;
             self.handle(Event::Release);
             return true;
@@ -549,6 +608,49 @@ impl Spores {
         let mut ids: Vec<&String> = self.state.focus.iter().collect();
         ids.extend(self.state.selected.iter().filter(|s| Some(*s) != self.state.focus.as_ref()));
         serde_json::to_string(&ids).unwrap_or_default()
+    }
+
+    /// Centre of a visibly drawn result or its policy spore, in CSS pixels.
+    pub fn result_point(&self, id: &str) -> Vec<f32> {
+        let Some(drawn) = &self.weave else { return Vec::new() };
+        self.hits.iter().find_map(|(r, hit)| {
+            if !matches!(hit, Hit::Node(_) | Hit::GroupName(_)) { return None; }
+            (result_edit::target(&self.state, &drawn.weave, *hit).as_deref() == Some(id))
+                .then(|| vec![r.x + r.w * 0.5, r.y + r.h * 0.5])
+        }).unwrap_or_default()
+    }
+
+    /// A visible card body in the last painted frame, in CSS pixels.
+    pub fn spore_point(&self, id: &str) -> Vec<f32> {
+        let Some(index) = self.state.graph.node(id) else { return Vec::new() };
+        self.hits.iter().find(|(_, hit)| *hit == Hit::Node(index))
+            .map_or_else(Vec::new, |(rect, _)| vec![rect.x + rect.w * 0.5, rect.y + rect.h * 0.5])
+    }
+
+    pub fn result_pixels_per_rem(&self) -> f32 {
+        self.tokens.size.rem(1.0) * self.state.view.zoom
+    }
+
+    fn can_edit_results(&self) -> bool {
+        self.rig_owner.is_some() && self.has_rig_provider()
+    }
+
+    fn offer_result_menu(&mut self, spore: &str, (x, y): (f32, f32)) -> bool {
+        if !self.can_edit_results() { return false; }
+        let Some(drawn) = &self.weave else { return false };
+        let choices = result_edit::menu(&drawn.weave, spore, &self.state.selected);
+        if choices.is_empty() { return false; }
+        let actions: Vec<_> = choices.iter().map(|(row, _)| row).collect();
+        self.gestures.push(serde_json::json!({ "kind": "menu", "at": [x, y], "spore": spore, "actions": actions }));
+        self.result_menu = Some((spore.to_owned(), choices));
+        true
+    }
+
+    fn result_gesture(&mut self, command: result_edit::Command) -> bool {
+        if self.wire_provider.is_none() { return false; }
+        let (Some(rig), Some(level)) = (&self.rig_owner, &self.level) else { return false };
+        self.gestures.push(serde_json::json!({ "kind": "result_edit", "rig": rig, "level": level.context, "command": command }));
+        true
     }
 
     fn json(&self, g: &Gesture) -> serde_json::Value {
@@ -571,6 +673,18 @@ impl Spores {
             self.relay();
         }
         if let Some(g) = g {
+            if let Gesture::Menu { spore, at } = &g {
+                self.result_menu = None;
+                if self.offer_result_menu(spore, *at) { return took; }
+            }
+            if let Gesture::Group(ids) = &g {
+                if self.can_edit_results() {
+                    if let Some(command) = self.weave.as_ref().and_then(|drawn| result_edit::group_command(&drawn.weave, ids)) {
+                        self.result_gesture(command);
+                        return took;
+                    }
+                }
+            }
             if drag && matches!(g, Gesture::Set { .. }) {
                 self.control_edit = Some(g);
                 return took;
@@ -605,6 +719,8 @@ impl Spores {
         let mut hits = view::head(&mut d, t, &self.state, (g, levels), area, self.cursor);
         let canvas = Rect { x: 0.0, y: t.size.row, w: lw, h: (lh - t.size.row).max(0.0) };
         let weave = self.weave.as_ref().map(|drawn| &drawn.weave);
+        let preview = self.result_pointer.preview(self.cursor).and_then(|edit| result_edit::preview_canvas(weave?, edit));
+        let doc = preview.as_ref().unwrap_or(doc);
         let laid = view::lay(t, &mut self.state, (g, frames, doc, weave), self.cursor, canvas);
         let none = |_: &str| None;
         let lent = view::Lent { weave, german: matches!(self.language, Language::German), flow: Some(secs as f32), lifted: self.hand.hand().and_then(|hand| hand.lifted), marked: &[], editing: &none };

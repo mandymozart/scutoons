@@ -9,6 +9,7 @@ pub mod input;
 pub mod menu;
 pub mod paint;
 pub mod pick;
+pub mod results;
 pub mod state;
 pub mod view;
 pub mod weave;

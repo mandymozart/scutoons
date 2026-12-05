@@ -23,6 +23,7 @@ pub enum Choice {
     Module(Box<(Instrument, Descriptor)>),
     Spore { revision: u64, addition: SporeAddition },
     SporeAction { revision: u64, id: String, action: deck_spores::menu::Action },
+    Result { revision: u64, command: deck_spores::results::edit::Command },
 }
 
 /// what may be added: nodes into `track` when there is one, tracks of `instruments` and `modules` at the rig
@@ -58,7 +59,7 @@ pub fn apply(bundle: &Bundle, c: &Choice) -> Result<(Bundle, String), String> {
         Choice::Track(i) => bundle.track_added(i).map(|(b, id)| (b, format!("track {id} added, playing {}", i.id)))?,
         Choice::Module(m) => bundle.module_track_added(&m.0, &m.1).map(|(b, id)| (b, format!("track {id} added, playing module:{}", m.1.name)))?,
         Choice::Far { track } => return Err(format!("a far node in {track} needs its holder first")),
-        Choice::Spore { .. } | Choice::SporeAction { .. } => return Err("This add action belongs to the Spores canvas.".into()),
+        Choice::Spore { .. } | Choice::SporeAction { .. } | Choice::Result { .. } => return Err("This add action belongs to the Spores canvas.".into()),
     };
     Ok((wires::checked(next)?, words))
 }
@@ -100,6 +101,14 @@ impl crate::App {
             }
             return;
         }
+        if let Some((revision, ((x, y), rows))) = self.rig_spores.take_result_menu() {
+            if rows.is_empty() { return; }
+            let (items, add) = rows.into_iter().enumerate().map(|(id, (row, command))| {
+                (Item { id, label: row.label.into(), detail: String::new() }, Choice::Result { revision, command })
+            }).unzip();
+            self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None });
+            return;
+        }
         let Some((revision, (x, y), rows)) = self.rig_spores.take_add_menu() else { return };
         let mut items = Vec::new();
         let mut add = Vec::new();
@@ -139,6 +148,14 @@ impl crate::App {
         if let Choice::SporeAction { revision, id, action } = &c {
             if let Err(why) = self.rig_spores.card_action(&self.stage.bundle, *revision, id, *action) {
                 self.refuse(why, x, y);
+            }
+            return;
+        }
+        if let Choice::Result { revision, command } = c {
+            if !self.play.playing() && self.scene.is_none() {
+                let changed = self.rig_spores.apply_result(&self.stage.bundle, revision, command);
+                if changed.as_ref().is_ok_and(|next| next == &self.stage.bundle) { return; }
+                self.change_spores(changed, "Edited a canvas result".into(), x, y);
             }
             return;
         }

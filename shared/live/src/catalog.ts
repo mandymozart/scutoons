@@ -351,6 +351,8 @@ export type Rig = {
 	/** Faces chosen on this rig's canvas, keyed by the spore's stable rig-relative identity. */
 	spore_faces?: { [key: string]: AuthoredFaces };
 	spore_groups?: SporeGroup[];
+	/** Authoring snapshots per projected level. Their JSON is the Spores editor's document format. */
+	spore_results?: { [key: string]: string };
 	/** the two corner sticks of the phone deck, `[[x, y], [x, y]]` (left, right) as addresses of its knobs (`<track>:<node>.<port>`, a code rig's `policy:<param>`; "" = none); none = the first four knobs (#191, #432) */
 	sticks?: string[][] | null;
 	/** whose rig: `character.<id>` (`character.<id>.<persona>` for a persona's own) or `item.<id>` – KANON's subjects */

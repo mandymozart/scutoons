@@ -46,6 +46,10 @@ impl App {
             }
             return true;
         }
+        if let Some(track) = source.strip_prefix("result:") {
+            self.script_results(track, &destination);
+            return true;
+        }
         if let Some(track) = source.strip_prefix("event:") {
             match self.frames {
                 6 => self.rig_spores.navigate(&format!("rig/track:{track}")),
@@ -226,6 +230,90 @@ impl App {
             crate::adding::Choice::SporeAction { action: choice, .. } if *choice == action
         )).expect("the native menu offers the action");
         self.pick(row);
+    }
+
+    fn script_results(&mut self, track: &str, action: &str) {
+        use deck_spores::results::edit::{Command, PICKER};
+        use deck_spores::results::pick::Policy;
+        let level = format!("rig/track:{track}");
+        if self.frames == 6 { self.rig_spores.navigate(&level); }
+        if action == "reload" && self.frames == 45 {
+            let state: serde_json::Value = serde_json::from_str(&self.stage.bundle.rig.spore_results[&level]).unwrap();
+            assert_eq!(state["picked"], serde_json::json!({ "run": 2, "take": 2 }));
+            assert_eq!(state["policy"], "manual");
+            assert_eq!(state["layout"]["groups"][0]["spores"], serde_json::json!(["result.1", "result.2.1"]));
+            println!("result-reload {state}");
+            return;
+        }
+        if action != "edit" { return; }
+        if self.frames == 15 {
+            let at = self.rig_spores.result_point("result.1").expect("painted version card");
+            let prior = self.stage.bundle.clone();
+            let undo = self.undo.len();
+            let crate::rigs::Copy::File(path) = &self.draft else { panic!("Pass --draft") };
+            let draft = path.clone();
+            let bytes = std::fs::read(&draft).unwrap();
+            assert!(self.rig_spores.press(at, false, false, true));
+            self.cursor = (at.0 + 48.0, at.1 + 12.0);
+            assert!(self.rig_spores.pointer(self.cursor));
+            assert!(self.rig_spores.escape());
+            assert!(self.rig_spores.take_release(true));
+            self.finish_spore_drag();
+            assert_eq!(self.stage.bundle, prior);
+            assert_eq!(self.undo.len(), undo);
+            assert_eq!(std::fs::read(draft).unwrap(), bytes);
+            println!("result-cancel unchanged");
+        }
+        if self.frames == 25 {
+            let at = self.rig_spores.result_point("result.2.1").expect("painted second result");
+            let prior = self.stage.bundle.clone();
+            self.cursor = at;
+            assert!(self.rig_spores.press(at, true, false, true));
+            assert!(self.rig_spores.take_release(true));
+            self.finish_spore_drag();
+            assert_eq!(self.stage.bundle, prior, "adding to a selection leaves the draft unchanged");
+        }
+        let menu = match self.frames {
+            29 => Some(("result.1", "Group", Command::Group { ids: vec!["result.1".into(), "result.2.1".into()] })),
+            35 => Some((PICKER, "Condition", Command::Policy { policy: Policy::Condition })),
+            41 => Some((PICKER, "By hand", Command::Policy { policy: Policy::Manual })),
+            47 => Some(("result.2.2", "Pick", Command::Pick { id: "result.2.2".into() })),
+            _ => None,
+        };
+        let command = if let Some((id, label, command)) = menu {
+            let at = self.rig_spores.result_point(id).expect("painted Spores result");
+            let prior = self.stage.bundle.clone();
+            self.cursor = at;
+            self.press_view(winit::event::MouseButton::Right);
+            let opened = self.menu.as_ref().expect("right click opened the result menu");
+            let chosen = opened.add.iter().position(|choice| matches!(choice, crate::adding::Choice::Result { command: offered, .. } if offered == &command))
+                .unwrap_or_else(|| panic!("The recommended menu row {label} is missing"));
+            self.pick(chosen);
+            Some((prior, command))
+        } else if self.frames == 20 {
+            let id = "result.1";
+            let prior = self.stage.bundle.clone();
+            let from = self.rig_spores.result_point(id).expect("painted version card");
+            let to = (from.0 + 48.0, from.1 + 12.0);
+            let scale = self.rig_spores.result_pixels_per_rem();
+            self.cursor = from;
+            assert!(self.rig_spores.press(from, false, false, true));
+            self.cursor = to;
+            assert!(self.rig_spores.pointer(to));
+            assert_eq!(prior, self.stage.bundle, "the preview has no draft mutation");
+            assert!(self.rig_spores.take_release(true));
+            self.finish_spore_drag();
+            Some((prior, Command::Move { ids: vec![id.into()], dx: ((to.0 - from.0) / scale).into(), dy: ((to.1 - from.1) / scale).into() }))
+        } else { None };
+        if let Some((prior, command)) = command {
+            let expected = deck_spores::results::rig::edit(&prior, track, command.clone()).unwrap();
+            assert_ne!(expected, prior, "one meaningful persisted edit");
+            assert_eq!(self.stage.bundle, expected, "the native pointer/menu writes the exact Rust command");
+            assert_eq!(self.undo.last(), Some(&prior));
+            let crate::rigs::Copy::File(path) = &self.draft else { panic!("Pass --draft for the native proof") };
+            assert_eq!(crate::wires::load_draft(path, &self.stage.base), expected, "TOML file reload");
+            println!("result-edit {}", serde_json::to_string(&command).unwrap());
+        }
     }
 
     /// `face:CONTEXT/SPORE.ITEM,DY`: the track's weave framed on the voice's wire into the folded group, the face

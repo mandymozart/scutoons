@@ -171,7 +171,7 @@ pub fn rig_spores(bundle: &str, context: &str, locale: Option<String>) -> Result
     let result = (|| -> Result<String, String> {
         let bundle: deck_space::rig::Bundle = serde_json::from_str(bundle).map_err(|why| why.to_string())?;
         let language = protocol::spore_text::Language::from_tag(locale.as_deref().unwrap_or("en"));
-        let weave = bundle.spores_with_language(context, language).map_err(|why| format!("{why:#}"))?;
+        let weave = deck_spores::results::rig::project(&bundle, context, language)?;
         serde_json::to_string(&weave).map_err(|why| why.to_string())
     })();
     result.map_err(|why| JsValue::from_str(&why))
@@ -187,6 +187,7 @@ enum RigCableEdit {
     Group { spores: Vec<String> },
     Reconnect { expected: protocol::spore_network::Thread, to: protocol::spore_network::End },
     AddSpore(protocol::spore_checks::SporeAddition),
+    ResultEdit { rig: String, level: String, command: deck_spores::results::edit::Command },
 }
 
 /// Apply a Spores cable edit using the same Rust methods as the native editor. The caller owns draft persistence.
@@ -211,6 +212,7 @@ pub fn rig_spores_edit(bundle: &str, context: &str, edit: &str) -> Result<String
             }
             RigCableEdit::Reconnect { expected, to } => bundle.reconnect_spore_wire(context, &expected, &to),
             RigCableEdit::AddSpore(addition) => bundle.add_spore(context, &addition),
+            RigCableEdit::ResultEdit { rig, level, command } => deck_spores::results::rig::edit_from_view(&bundle, context, &rig, &level, command),
         }?;
         let mut docs = Vec::new();
         if bundle.rig != next.rig {

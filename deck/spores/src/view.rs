@@ -232,7 +232,7 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
         } else { card_rows };
         footer + (additional as f32 * metrics.line / unit).ceil() * unit
     }).zip(&problems).map(|(footer, problems)| footer + problems.len() as f32 * 2.0 * unit).collect();
-    let mut placed = graph::layout_with_extra(g, dir, &metrics, &footers);
+    let mut placed = crate::results::projection::layout(g, dir, &metrics, &footers, doc);
     if dir == Direction::Lr {
         for ((p, face), node) in placed.iter_mut().zip(&faces).zip(&g.nodes) {
             if node.collapsed || face.is_empty() { continue; }

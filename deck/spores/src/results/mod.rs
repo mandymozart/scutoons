@@ -1,0 +1,261 @@
+use deck_space::story::{MadeBy, Version};
+use protocol::spore_network::{Canvas, Point};
+use serde::{Deserialize, Serialize};
+
+pub mod canvas;
+pub mod edit;
+pub mod gesture;
+pub mod pick;
+pub mod projection;
+pub mod rig;
+#[cfg(test)]
+mod tests;
+
+use pick::{PickChange, PickSpore, Trigger};
+
+/// Identity within a canvas use. The run is a version, and a multi-output run adds take numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ItemId {
+    pub run: u32,
+    pub take: Option<u32>,
+}
+
+/// Reference to a durable, private work result supplied by the executing spore.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Artifact {
+    pub work: String,
+    pub preview: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Take {
+    Passed(Artifact),
+    Rejected(Artifact),
+    Failed(String),
+}
+
+impl Take {
+    pub fn artifact(&self) -> Option<&Artifact> {
+        match self {
+            Self::Passed(artifact) | Self::Rejected(artifact) => Some(artifact),
+            Self::Failed(_) => None,
+        }
+    }
+
+    pub fn passed(&self) -> bool {
+        matches!(self, Self::Passed(_))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Item {
+    pub id: ItemId,
+    pub made_by: MadeBy,
+    pub producer: String,
+    pub take: Take,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunSpec {
+    pub canvas: String,
+    pub version: Version,
+    pub from: Version,
+    pub producer: String,
+    /// The producer's bottom-left in canvas rems, as measured when the run starts.
+    pub near: Point,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunTicket {
+    owner: String,
+    number: u32,
+}
+
+impl RunTicket {
+    pub fn owner(&self) -> &str {
+        &self.owner
+    }
+
+    pub fn number(&self) -> u32 {
+        self.number
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restart {
+    pub started: Option<RunTicket>,
+    pub cancelled: Option<RunTicket>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Running {
+    ticket: RunTicket,
+    spec: RunSpec,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Finish {
+    Stale,
+    Failed,
+    Finished {
+        run: u32,
+        picked: Option<PickChange>,
+    },
+}
+
+/// One stable use owns this document. The shared weave has its own lifecycle.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct Results {
+    owner: String,
+    issued: u32,
+    items: Vec<Item>,
+    layout: Canvas,
+    next_group: u32,
+    picked: Option<ItemId>,
+    pick_revision: u64,
+    #[serde(default, skip_serializing_if = "pick::Policy::is_latest")]
+    policy: pick::Policy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    running: Option<Running>,
+}
+
+impl Results {
+    /// The owner is the persisted identity of this use, independent of the shared weave.
+    pub fn new(owner: impl Into<String>) -> Self {
+        Self {
+            owner: owner.into(),
+            issued: 0,
+            items: Vec::new(),
+            layout: Canvas::default(),
+            next_group: 0,
+            picked: None,
+            pick_revision: 0,
+            policy: pick::Policy::Latest,
+            running: None,
+        }
+    }
+
+    pub fn owner(&self) -> &str {
+        &self.owner
+    }
+
+    pub fn items(&self) -> &[Item] {
+        &self.items
+    }
+
+    pub fn item(&self, id: ItemId) -> Option<&Item> {
+        self.items.iter().find(|item| item.id == id)
+    }
+
+    pub fn running(&self) -> Option<&RunTicket> {
+        self.running.as_ref().map(|run| &run.ticket)
+    }
+
+    /// A refused start passes None and still supersedes the earlier run. The adapter cancels the returned ticket.
+    pub fn restart(&mut self, spec: Option<RunSpec>) -> Restart {
+        let cancelled = self.running.take().map(|run| run.ticket);
+        let started = spec.and_then(|spec| {
+            let number = self.issued.checked_add(1)?;
+            let provenance = MadeBy {
+                canvas: spec.canvas.clone(),
+                version: spec.version,
+                run: number,
+                from: spec.from,
+                take: None,
+            };
+            let mut problems = Vec::new();
+            provenance.problems(&spec.producer, &mut problems);
+            if self.owner.is_empty()
+                || spec.producer.is_empty()
+                || !canvas::valid(&spec.near)
+                || !problems.is_empty()
+            {
+                return None;
+            }
+            self.issued = number;
+            let ticket = RunTicket {
+                owner: self.owner.clone(),
+                number,
+            };
+            self.running = Some(Running {
+                ticket: ticket.clone(),
+                spec,
+            });
+            Some(ticket)
+        });
+        Restart { started, cancelled }
+    }
+
+    pub fn fail(&mut self, ticket: &RunTicket) -> Finish {
+        if self.running() != Some(ticket) {
+            return Finish::Stale;
+        }
+        self.running = None;
+        Finish::Failed
+    }
+
+    /// Append real producer outputs atomically, then run an automatic pick on this batch.
+    pub fn finish(
+        &mut self,
+        ticket: &RunTicket,
+        takes: Vec<Take>,
+        picker: &PickSpore<'_>,
+    ) -> Finish {
+        if self.running() != Some(ticket) {
+            return Finish::Stale;
+        }
+        let Some(Running { spec, .. }) = self.running.take() else {
+            return Finish::Stale;
+        };
+        let Ok(count) = u32::try_from(takes.len()) else {
+            return Finish::Failed;
+        };
+        if count == 0
+            || takes
+                .iter()
+                .filter_map(Take::artifact)
+                .any(|a| a.work.trim().is_empty())
+        {
+            return Finish::Failed;
+        }
+        let start = self.items.len();
+        for (index, take) in (1..=count).zip(takes) {
+            let id = ItemId {
+                run: ticket.number,
+                take: (count > 1).then_some(index),
+            };
+            self.place_new(id, &spec.near);
+            self.items.push(Item {
+                id,
+                made_by: MadeBy {
+                    canvas: spec.canvas.clone(),
+                    version: spec.version,
+                    run: id.run,
+                    take: id.take,
+                    from: spec.from,
+                },
+                producer: spec.producer.clone(),
+                take,
+            });
+        }
+        let picked = if picker.trigger == Trigger::Completion {
+            picker
+                .select(&self.items[start..])
+                .and_then(|id| self.set_pick(id))
+        } else {
+            None
+        };
+        if self.items[start..]
+            .iter()
+            .all(|item| item.take.artifact().is_none())
+        {
+            Finish::Failed
+        } else {
+            Finish::Finished {
+                run: ticket.number,
+                picked,
+            }
+        }
+    }
+}

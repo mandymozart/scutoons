@@ -2903,7 +2903,7 @@ impl App {
     }
 
     fn spore_menu_open(&self) -> bool {
-        self.menu.as_ref().is_some_and(|m| matches!(m.add.first(), Some(adding::Choice::Spore { .. } | adding::Choice::SporeAction { .. })))
+        self.menu.as_ref().is_some_and(|m| matches!(m.add.first(), Some(adding::Choice::Spore { .. } | adding::Choice::SporeAction { .. } | adding::Choice::Result { .. })))
     }
 
     fn change_spores(&mut self, done: Result<deck_space::rig::Bundle, String>, text: String, x: f32, y: f32) {

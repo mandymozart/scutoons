@@ -170,6 +170,9 @@ pub struct Rig {
     pub spore_faces: BTreeMap<String, spore_face::AuthoredFaces>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spore_groups: Vec<spore_group::SporeGroup>,
+    /// Authoring snapshots per projected level. Their JSON is the Spores editor's document format.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spore_results: BTreeMap<String, String>,
 }
 
 /// One track: an instrument, its default preset, its mixer strip.
