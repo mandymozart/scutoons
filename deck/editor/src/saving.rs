@@ -38,6 +38,9 @@ impl crate::App {
         if self.playing() {
             return self.note("Play: nothing to save – what you change now is dropped on Stop".to_string());
         }
+        if self.module_tab() {
+            return self.module.save_now(now);
+        }
         match self.workspace {
             show::Workspace::Stage if self.scene.is_some() => {
                 if self.scene.as_ref().is_some_and(|v| v.auto.now()) {
@@ -49,7 +52,6 @@ impl crate::App {
                     self.rigs.save(&self.stage.base, &self.stage.bundle, now);
                 }
             }
-            show::Workspace::Module => self.module.save_now(now),
             // a medium saves nothing: its trim is its use's, saved with that scene
             show::Workspace::Media => {}
             _ => self.show.save_now(now),
@@ -96,12 +98,14 @@ impl crate::App {
 
     /// the toolbar pill's words for what the workspace edits; none where nothing saves itself
     pub(crate) fn save_pill(&self) -> Option<String> {
+        if self.module_tab() {
+            return self.module.open.as_ref().map(|_| self.module.auto.pill());
+        }
         match self.workspace {
             show::Workspace::Stage => match &self.scene {
                 Some(v) => Some(v.auto.pill()),
                 None => self.rigs.saves().then(|| self.rigs.auto.pill()),
             },
-            show::Workspace::Module => self.module.open.as_ref().map(|_| self.module.auto.pill()),
             show::Workspace::Show => Some(self.show.save_pill()),
             show::Workspace::Home | show::Workspace::Media => None,
         }

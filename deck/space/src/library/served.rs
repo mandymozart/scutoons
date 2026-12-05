@@ -111,7 +111,8 @@ mod tests {
         for k in FileKind::ALL {
             assert_eq!(kind_of_file(k).id(), k.as_str());
         }
-        assert_eq!(Kind::ALL.len(), ThingType::ALL.len() + FileKind::ALL.len());
+        // Kind::Preset is ours alone (#1144): presets come from the catalog's docs, not the server's types or file kinds
+        assert_eq!(Kind::ALL.iter().filter(|k| **k != Kind::Preset).count(), ThingType::ALL.len() + FileKind::ALL.len());
     }
 
     #[test]

@@ -44,29 +44,48 @@ pub enum Field {
     PresetSave,
 }
 
-/// The rig's preset line: its presets' names, the one loaded, whether the knobs left it.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// The one preset line (#1144): a rig's, a track's instrument's or a scene member's presets – the names, the one loaded,
+/// whether the knobs left it, whether it is the platform's or pinned to an old version.
+#[derive(Debug, Clone, PartialEq)]
 pub struct PresetLine {
-    /// a rig on its own is open (not a scene, not a member inside one)
+    /// the selection may play on a preset (a rig on its own, a track, a scene member)
     pub shown: bool,
     pub names: Vec<String>,
     pub loaded: Option<usize>,
+    /// the working state left the loaded preset (a rig's own line only)
     pub dirty: bool,
     /// the loaded one is a factory preset: Save derives
     pub factory: bool,
+    /// the loaded one is pinned to an older version (a placement holds it back)
+    pub pinned: bool,
+    /// a "none" choice first (the instrument's or the rig's own values); else none is the working state
+    pub none: bool,
+    /// the working state may be saved (the rig's own line; a member's or a track's picks only)
+    pub saving: bool,
+    /// what the "none" of `none` stands for in the value row
+    pub none_text: &'static str,
+}
+
+impl Default for PresetLine {
+    fn default() -> PresetLine {
+        PresetLine { shown: false, names: Vec::new(), loaded: None, dirty: false, factory: false, pinned: false, none: false, saving: true, none_text: "the working state" }
+    }
 }
 
 impl PresetLine {
-    /// the row's value: the loaded preset with a dot once a knob moved, or the working state
+    /// the row's value: the loaded preset with a dot once a knob moved, marked factory or pinned; or what "none" is
     pub fn value(&self) -> String {
         match self.loaded.and_then(|i| self.names.get(i)) {
-            Some(n) => format!("{n}{}", if self.dirty { " •" } else { "" }),
-            None => "none · the working state".into(),
+            Some(n) => format!("{n}{}{}{}", if self.dirty { " •" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" }),
+            None => format!("none · {}", self.none_text),
         }
     }
 
-    /// the buttons: Save as preset always, Save once a loaded one is dirty
+    /// the buttons: Save as preset always, Save once a loaded one is dirty; none where a choice is only picked
     pub fn buttons(&self) -> Vec<(&'static str, Field)> {
+        if !self.saving {
+            return Vec::new();
+        }
         let mut out = vec![("Save as preset", Field::PresetSaveAs)];
         if self.loaded.is_some() && self.dirty {
             out.push((if self.factory { "Save (derives)" } else { "Save" }, Field::PresetSave));
@@ -75,26 +94,33 @@ impl PresetLine {
     }
 }
 
-/// the PRESET section: the loaded one, the presets to load (as many as fit a row), the buttons
-fn presets(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, line: &PresetLine, out: &mut Vec<(Rect, Field)>) {
+/// the PRESET section: the loaded one, the presets to load ("none" first when `line.none`), the buttons. The fields it
+/// gives: `PresetLoad(i)` a preset, `PresetLoad(usize::MAX)` none; the caller maps them to its own hits.
+pub fn presets(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, line: &PresetLine) -> Vec<(Rect, Field)> {
+    let mut out = Vec::new();
     *y += controls::section(d, t, area.x, *y, area.w, "PRESET", false);
     controls::row(d, t, area, y, "preset", &line.value());
     let h = t.size.row - 4.0;
-    if !line.names.is_empty() {
-        let fit: Vec<&str> = line.names.iter().map(String::as_str).take(6).collect();
-        for (i, r) in controls::pills(d, t, area.x, *y + 2.0, h, &fit, line.loaded.unwrap_or(usize::MAX)).into_iter().enumerate() {
+    if line.none || !line.names.is_empty() {
+        let fit: Vec<String> = line.none.then(|| "none".to_string()).into_iter().chain(line.names.iter().take(6).cloned()).collect();
+        let fit: Vec<&str> = fit.iter().map(String::as_str).collect();
+        let on = if line.none { line.loaded.map_or(0, |i| i + 1) } else { line.loaded.unwrap_or(usize::MAX) };
+        for (i, r) in controls::pills(d, t, area.x, *y + 2.0, h, &fit, on).into_iter().enumerate() {
             if r.x + r.w <= area.x + area.w {
-                out.push((r, Field::PresetLoad(i)));
+                out.push((r, Field::PresetLoad(if line.none { i.checked_sub(1).unwrap_or(usize::MAX) } else { i })));
             }
         }
         *y += t.size.row;
     }
     let buttons = line.buttons();
-    let names: Vec<&str> = buttons.iter().map(|b| b.0).collect();
-    for (r, (_, f)) in controls::pills(d, t, area.x, *y + 2.0, h, &names, usize::MAX).into_iter().zip(buttons) {
-        out.push((r, f));
+    if !buttons.is_empty() {
+        let names: Vec<&str> = buttons.iter().map(|b| b.0).collect();
+        for (r, (_, f)) in controls::pills(d, t, area.x, *y + 2.0, h, &names, usize::MAX).into_iter().zip(buttons) {
+            out.push((r, f));
+        }
+        *y += t.size.row;
     }
-    *y += t.size.row;
+    out
 }
 
 /// Which page of a node's sections the inspector shows: an area (its tab) and a page of it. One button per area, the
@@ -302,7 +328,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &P
             out.push((swatch, Field::BackgroundColour));
             out.push((at, Field::Background));
             if edits && line.shown && !stage.knobs.is_empty() {
-                presets(d, t, area, &mut y, line, &mut out);
+                out.extend(presets(d, t, area, &mut y, line));
             }
             knobs(d, t, stage, (area, &mut y), None, hot, &mut out);
         }
@@ -311,7 +337,11 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &P
             if let Some(track) = stage.bundle.rig.tracks.iter().find(|x| &x.id == id) {
                 controls::row(d, t, area, &mut y, "name", &track.id);
                 controls::row(d, t, area, &mut y, "instrument", &track.instrument);
-                controls::row(d, t, area, &mut y, "preset", track.preset.as_deref().unwrap_or("–"));
+                if edits && line.shown {
+                    out.extend(presets(d, t, area, &mut y, line));
+                } else {
+                    controls::row(d, t, area, &mut y, "preset", track.preset.as_deref().unwrap_or("–"));
+                }
                 controls::row(d, t, area, &mut y, "gain", &crate::number(track.gain));
                 controls::row(d, t, area, &mut y, "pan", &crate::number(track.pan));
                 controls::row(d, t, area, &mut y, "mute", if track.mute { "on" } else { "off" });
@@ -426,5 +456,15 @@ mod tests {
         assert_eq!(l.buttons()[1], ("Save", Field::PresetSave));
         l.factory = true;
         assert_eq!(l.buttons()[1].0, "Save (derives)");
+    }
+
+    /// a track's or a member's PRESET line picks (none first, no Save) and marks the factory's and the pinned one
+    #[test]
+    fn the_one_preset_line_picks_none_and_marks_factory_and_pinned() {
+        let mut l = PresetLine { names: vec!["soft".into()], none: true, saving: false, none_text: "the rig's own values", ..Default::default() };
+        assert_eq!(l.value(), "none · the rig's own values");
+        assert!(l.buttons().is_empty(), "a line that only picks has no Save");
+        (l.loaded, l.factory, l.pinned) = (Some(0), true, true);
+        assert_eq!(l.value(), "soft · factory · pinned");
     }
 }

@@ -618,7 +618,7 @@ impl Library {
 /// Module: the catalog's modules as the Module workspace listed them
 pub fn of_modules(list: &[crate::module::Entry]) -> Vec<Entry> {
     list.iter()
-        .filter_map(|m| library::module(&serde_json::json!({ "id": m.id, "factory": m.factory, "draft": m.draft, "content": m.content })))
+        .filter_map(|m| library::module(&serde_json::json!({ "id": m.id, "factory": m.factory, "bundle_version": m.bundle_version, "draft": m.draft, "content": m.content })))
         .collect()
 }
 
@@ -677,10 +677,40 @@ pub fn playing_key(build: Option<&str>, module: Option<&str>) -> Option<String> 
     }
 }
 
-/// Build: the catalog's module documents and instruments to drop on the rig, the book's characters to open
-pub fn of_build(modules: &[serde_json::Value], instruments: &[deck_space::rig::Instrument], book: Option<&deck_space::rig::book::Book>) -> Vec<Entry> {
-    let mut out: Vec<Entry> = modules.iter().filter_map(|c| library::module(&serde_json::json!({ "id": c["id"], "content": c }))).collect();
+/// The "factory v" a platform entry's card says (the bundle that installed it, #1142); own entries say nothing
+fn factory_mark(cat: &crate::rigs::Catalog, address: &str) -> Option<String> {
+    cat.factory.get(address).map(|v| format!("factory{}", v.as_deref().map(|v| format!(" {v}")).unwrap_or_default()))
+}
+
+/// Build: the catalog's modules, instruments, presets and rigs – factory ones and a member's own in one list (#1144) –
+/// the book's characters to open
+pub fn of_build(cat: &crate::rigs::Catalog, instruments: &[deck_space::rig::Instrument], book: Option<&deck_space::rig::book::Book>) -> Vec<Entry> {
+    let mut out: Vec<Entry> = cat
+        .modules
+        .iter()
+        .filter_map(|c| {
+            let id = c["id"].as_str()?;
+            library::module(&serde_json::json!({ "id": id, "factory": cat.factory.contains_key(&format!("module:{id}")), "bundle_version": cat.factory.get(&format!("module:{id}")).cloned().flatten(), "content": c }))
+        })
+        .collect();
     out.extend(deck_space::library::from_instruments(instruments));
+    // the instrument presets (preset:<id>): factory ones and the member's own
+    out.extend(cat.presets.iter().filter_map(|p| {
+        let id = p["id"].as_str()?;
+        Some(Entry { address: format!("preset:{id}"), label: p["name"]["en"].as_str().or(p["name"].as_str()).unwrap_or(id).to_string(), detail: format!("of {}", p["instrument"].as_str().unwrap_or("?")), kind: Kind::Preset, preview: Preview::Kind, made_for: Vec::new() })
+    }));
+    // the catalog's rigs open as their asset tab (`character:<id>`): factory ones read-only on the server
+    out.extend(cat.rigs.iter().map(|r| {
+        let (address, name) = crate::tab_view::rig_key(&r.subject);
+        let detail = [factory_mark(cat, &format!("rig:{}", r.subject)), r.draft.then(|| "draft".to_string())].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        Entry { preview: Preview::Still { key: address.clone() }, address, label: name, detail, kind: Kind::Rig, made_for: Vec::new() }
+    }));
+    // the factory badge: detail "factory vX.Y.Z" first, the version of the bundle that installed it
+    for e in out.iter_mut().filter(|e| e.kind != Kind::Rig) {
+        if let Some(mark) = factory_mark(cat, &e.address) {
+            e.detail = if e.detail.is_empty() { mark } else { format!("{mark} · {}", e.detail) };
+        }
+    }
     if let Some(b) = book {
         out.extend(deck_space::library::from_book(b, crate::LOCALE).into_iter().filter(|e| e.kind == Kind::Character));
     }
@@ -785,9 +815,9 @@ impl crate::App {
             }
         }
         let purpose = match self.workspace {
+            _ if self.module_tab() => Purpose::Module,
             Workspace::Stage if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Purpose::Scene,
             Workspace::Stage => Purpose::Build,
-            Workspace::Module => Purpose::Module,
             Workspace::Show => Purpose::Show,
             Workspace::Home | Workspace::Media => {
                 self.show.carried = None;
@@ -808,7 +838,10 @@ impl crate::App {
         };
         self.library.ask_served(&self.args.api, self.auth.token(), toon.clone(), open);
         let entries = match purpose {
-            Purpose::Build => of_build(self.rigs.module_docs(), &crate::adding::instruments(&self.stage.bundle, self.rigs.instruments()), self.book.book.as_deref()),
+            Purpose::Build => {
+                let empty = crate::rigs::Catalog::default();
+                of_build(self.rigs.catalog().unwrap_or(&empty), &crate::adding::instruments(&self.stage.bundle, self.rigs.instruments()), self.book.book.as_deref())
+            }
             Purpose::Scene => of_scene(self.rigs.module_docs(), self.book.book.as_deref()),
             Purpose::Show => self.show.library_entries(),
             Purpose::Module => of_modules(&self.module.list),
@@ -828,7 +861,7 @@ impl crate::App {
             self.library.follow_rig(subject, character.as_deref(), crate::empty::is_empty(&self.stage.bundle));
         }
         self.show.carried = self.library.carried().filter(|_| purpose == Purpose::Show).map(|(e, takes)| takes.map(|()| e.address.clone()));
-        if self.workspace == Workspace::Module {
+        if self.module_tab() {
             if let Some(j) = self.library_open.as_ref().and_then(|id| self.module.list.iter().position(|m| m.id == *id)) {
                 self.library_open = None;
                 let x = self.cursor.0;
@@ -836,8 +869,8 @@ impl crate::App {
             }
         }
         let key = match self.workspace {
+            _ if self.module_tab() => playing_key(None, self.module.open.as_ref().filter(|_| self.module.heard).map(|o| o.id.as_str())),
             Workspace::Stage => playing_key(rig.as_deref(), None),
-            Workspace::Module => playing_key(None, self.module.open.as_ref().filter(|_| self.module.heard).map(|o| o.id.as_str())),
             // a Show scene on the stage: its still is the node's preview
             Workspace::Show => self.stage.scene.as_ref().map(|id| format!("scene:{id}")),
             Workspace::Home | Workspace::Media => None,
@@ -868,7 +901,7 @@ impl crate::App {
         match did {
             // no Library of the editor carries a button of its owner's
             Did::Taken | Did::Action => {}
-            Did::Click(i) if self.workspace == crate::show::Workspace::Module => self.library_open_entry(i),
+            Did::Click(i) if self.module_tab() => self.library_open_entry(i),
             // a thing of the server's Library is stepped into
             Did::Click(i) => {
                 if let Some(e) = self.library.entries.get(i).filter(|e| !e.kind.is_file() && self.library.served_listed()) {
@@ -1103,7 +1136,7 @@ mod tests {
     use super::*;
 
     fn module(id: &str) -> crate::module::Entry {
-        crate::module::Entry { id: id.into(), factory: true, draft: false, latest: None, content: serde_json::json!({ "descriptor": { "name": id, "ports": [{ "name": "out", "dir": "out", "type": "audio" }] } }) }
+        crate::module::Entry { id: id.into(), factory: true, bundle_version: None, draft: false, latest: None, content: serde_json::json!({ "descriptor": { "name": id, "ports": [{ "name": "out", "dir": "out", "type": "audio" }] } }) }
     }
 
     #[test]
@@ -1156,7 +1189,7 @@ mod tests {
     /// rig, by the descriptor's rule (a persona of a character it names counts)
     #[test]
     fn an_empty_character_rig_shows_the_modules_made_for_it() {
-        let made = |id: &str, characters: &[&str]| crate::module::Entry { id: id.into(), factory: false, draft: false, latest: None, content: serde_json::json!({ "descriptor": { "name": id, "characters": characters, "ports": [{ "name": "out", "dir": "out", "type": "audio" }] } }) };
+        let made = |id: &str, characters: &[&str]| crate::module::Entry { id: id.into(), factory: false, bundle_version: None, draft: false, latest: None, content: serde_json::json!({ "descriptor": { "name": id, "characters": characters, "ports": [{ "name": "out", "dir": "out", "type": "audio" }] } }) };
         let mut lib = Library::new(std::env::temp_dir().join(format!("deck-editor-related-{}", std::process::id())));
         lib.set(Purpose::Build, of_modules(&[made("wing", &["yellowmouse"]), made("torso", &["catpope"]), made("drone", &[])]));
         lib.browser.character = Some("yellowmouse.kid".into());

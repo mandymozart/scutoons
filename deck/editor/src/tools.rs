@@ -2,7 +2,6 @@
 //! icon buttons, each showing its active option, after OSCT's stage toolbar. While the panel has the room every option
 //! shows; without it a group is its active option, and a press opens the group as a menu (arrows, Home / End, Enter or
 //! Space, Esc). Which groups a workspace shows: `groups`.
-use crate::show::Workspace;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect};
@@ -136,13 +135,25 @@ pub fn options(g: Group, shots: &[String]) -> Vec<Opt> {
     }
 }
 
-/// the groups a workspace's pill holds
-pub fn groups(ws: Workspace) -> &'static [Group] {
-    match ws {
-        Workspace::Stage => &[Group::Tool, Group::Look, Group::Grid, Group::Frame],
-        Workspace::Show => &[Group::View, Group::Look, Group::Frame],
-        Workspace::Module => &[Group::Frame],
-        Workspace::Home | Workspace::Media => &[],
+/// which groups a panel set's pill holds: the workspace's, or the module tab's own (the Rigging workspace's kinds)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Set {
+    /// a Scene or Asset tab's: the tool in hand, the view, grid and framing
+    Stage,
+    /// a module tab's: framing only
+    Module,
+    Show,
+    /// Home and a medium: none
+    Quiet,
+}
+
+/// the groups a panel set's pill holds
+pub fn groups(set: Set) -> &'static [Group] {
+    match set {
+        Set::Stage => &[Group::Tool, Group::Look, Group::Grid, Group::Frame],
+        Set::Show => &[Group::View, Group::Look, Group::Frame],
+        Set::Module => &[Group::Frame],
+        Set::Quiet => &[],
     }
 }
 
@@ -192,8 +203,8 @@ fn folded_w(t: &Tokens) -> f32 {
 }
 
 /// the content's size with every option showing (`shots`: the scene camera's shots' names)
-pub fn size(t: &Tokens, ws: Workspace, shots: &[String]) -> (f32, f32) {
-    let gs = groups(ws);
+pub fn size(t: &Tokens, set: Set, shots: &[String]) -> (f32, f32) {
+    let gs = groups(set);
     let n: usize = gs.iter().map(|g| options(*g, shots).len()).sum();
     (n as f32 * button(t) + gs.len().saturating_sub(1) as f32 * between(t), button(t))
 }
@@ -229,15 +240,15 @@ impl Default for Tools {
 impl Tools {
     /// The groups into the panel's content `area`: every option while it fits, else each group folded. The places
     /// pressed are kept (and handed out for the panel to cut to what shows).
-    pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, area: Rect, ws: Workspace, s: &State, pointer: (f32, f32)) -> Vec<(Rect, Press)> {
+    pub fn draw(&mut self, d: &mut DrawList, t: &Tokens, area: Rect, set: Set, s: &State, pointer: (f32, f32)) -> Vec<(Rect, Press)> {
         self.hits.clear();
         self.grid_at = None;
         self.last = Some(*s);
         let b = button(t);
-        let full = size(t, ws, &self.shots).0;
+        let full = size(t, set, &self.shots).0;
         let folded = area.w + 0.5 < full;
         let mut x = area.x;
-        for (i, &g) in groups(ws).iter().enumerate() {
+        for (i, &g) in groups(set).iter().enumerate() {
             if i > 0 {
                 let sx = x + between(t) * 0.5;
                 d.rect(sx, area.y + b * 0.2, 1.0, b * 0.6, t.color.line);
@@ -415,16 +426,16 @@ mod tests {
         State { tool: Tool::Move, two_d: false, grid: true, look: Look::Free }
     }
 
-    fn drawn(tools: &mut Tools, ws: Workspace, w: f32) -> Vec<(Rect, Press)> {
+    fn drawn(tools: &mut Tools, set: Set, w: f32) -> Vec<(Rect, Press)> {
         let t = Tokens::default();
         let mut d = DrawList::new(0.6);
-        tools.draw(&mut d, &t, Rect { x: 100.0, y: 50.0, w, h: 40.0 }, ws, &state(), (0.0, 0.0))
+        tools.draw(&mut d, &t, Rect { x: 100.0, y: 50.0, w, h: 40.0 }, set, &state(), (0.0, 0.0))
     }
 
     #[test]
     fn each_workspace_holds_its_groups_and_every_option_has_an_icon_of_the_kit() {
-        assert_eq!(groups(Workspace::Stage), &[Group::Tool, Group::Look, Group::Grid, Group::Frame]);
-        assert!(groups(Workspace::Show).contains(&Group::View) && !groups(Workspace::Show).contains(&Group::Tool));
+        assert_eq!(groups(Set::Stage), &[Group::Tool, Group::Look, Group::Grid, Group::Frame]);
+        assert!(groups(Set::Show).contains(&Group::View) && !groups(Set::Show).contains(&Group::Tool));
         for o in all(&[]) {
             assert!(deck_kit::editor::icons::has(o.icon), "{}: {}", o.name, o.icon);
         }
@@ -441,12 +452,12 @@ mod tests {
     #[test]
     fn with_room_every_option_shows_without_it_a_group_folds_into_a_menu() {
         let t = Tokens::default();
-        let full = size(&t, Workspace::Stage, &[]).0;
+        let full = size(&t, Set::Stage, &[]).0;
         let mut tools = Tools::default();
-        let wide = drawn(&mut tools, Workspace::Stage, full);
+        let wide = drawn(&mut tools, Set::Stage, full);
         assert_eq!(wide.len(), 4 + 2 + 1 + 1);
         assert!(tools.grid_at.is_some(), "the grid's popover has its button");
-        let narrow = drawn(&mut tools, Workspace::Stage, full * 0.5);
+        let narrow = drawn(&mut tools, Set::Stage, full * 0.5);
         assert_eq!(narrow.iter().filter(|(_, p)| matches!(p, Press::Menu(_))).count(), 2, "the tools and the view fold");
         // the folded tools: a press opens the menu on the tool in hand, the keys move and pick
         let (r, _) = narrow[0];
@@ -467,7 +478,7 @@ mod tests {
     fn the_scene_camera_is_picked_from_a_folded_menu() {
         let t = Tokens::default();
         let mut tools = Tools::default();
-        let narrow = drawn(&mut tools, Workspace::Show, size(&t, Workspace::Show, &[]).0 * 0.4);
+        let narrow = drawn(&mut tools, Set::Show, size(&t, Set::Show, &[]).0 * 0.4);
         let (r, _) = *narrow.iter().find(|(_, p)| *p == Press::Menu(Group::Look)).unwrap();
         tools.press(r.x + 1.0, r.y + 1.0);
         let mut chosen = None;
@@ -480,7 +491,7 @@ mod tests {
     #[test]
     fn a_press_beside_the_pill_is_not_its() {
         let mut tools = Tools::default();
-        drawn(&mut tools, Workspace::Module, 200.0);
+        drawn(&mut tools, Set::Module, 200.0);
         assert_eq!(tools.press(5.0, 5.0), None);
         assert_eq!(tools.press(101.0, 51.0), Some(Press::Frame));
         assert!(tools.help_at(101.0, 51.0).is_some_and(|(n, _)| n.starts_with("Frame")));
@@ -490,8 +501,8 @@ mod tests {
     /// with a stage; it folds into a menu like the other groups
     #[test]
     fn the_camera_switcher_holds_free_primary_and_the_shots() {
-        for ws in [Workspace::Stage, Workspace::Show] {
-            assert!(groups(ws).contains(&Group::Look), "{ws:?}");
+        for set in [Set::Stage, Set::Show] {
+            assert!(groups(set).contains(&Group::Look), "{set:?}");
         }
         let shots: Vec<String> = ["wide", "close", "iso"].map(String::from).to_vec();
         let opts = options(Group::Look, &shots);
@@ -515,11 +526,11 @@ mod tests {
         let mut tools = Tools { shots, ..Tools::default() };
         let mut d = DrawList::new(0.6);
         let s = State { look: Look::Shot(1), ..state() };
-        let full = size(&t, Workspace::Show, &tools.shots).0;
-        let wide = tools.draw(&mut d, &t, Rect { x: 0.0, y: 0.0, w: full, h: 40.0 }, Workspace::Show, &s, (-1.0, -1.0));
+        let full = size(&t, Set::Show, &tools.shots).0;
+        let wide = tools.draw(&mut d, &t, Rect { x: 0.0, y: 0.0, w: full, h: 40.0 }, Set::Show, &s, (-1.0, -1.0));
         assert!(wide.iter().any(|(_, p)| *p == Press::Look(Look::Shot(2))) && wide.iter().any(|(_, p)| *p == Press::Look(Look::Next)));
         assert!(d.texts().contains(&"2"), "a shot shows its number");
-        let narrow = tools.draw(&mut d, &t, Rect { x: 0.0, y: 0.0, w: full * 0.3, h: 40.0 }, Workspace::Show, &s, (-1.0, -1.0));
+        let narrow = tools.draw(&mut d, &t, Rect { x: 0.0, y: 0.0, w: full * 0.3, h: 40.0 }, Set::Show, &s, (-1.0, -1.0));
         let (r, _) = *narrow.iter().find(|(_, p)| *p == Press::Menu(Group::Look)).unwrap();
         tools.press(r.x + 1.0, r.y + 1.0);
         let mut chosen = None;

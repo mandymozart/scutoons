@@ -299,15 +299,17 @@ final class CatalogDocs
                 $latest[(int) $v['id']] = $v;
             }
         }
+        // the platform factory's items (factory_items): read-only, with the bundle version they were installed by
+        $factory = array_column($this->db->all('SELECT entity_key, bundle_version, revision FROM factory_items'), null, 'entity_key');
         $entries = [];
         $seen = [];
         foreach ($this->store->rows($kind) as $row) {
             $k = "$docKind:{$row['id']}";
             $seen[$k] = true;
-            $entries[] = $this->entry(EntityKey::parse($k), $docs[$k] ?? null, isset($docs[$k]) ? ($latest[(int) $docs[$k]['latest']] ?? null) : null, $row['data']);
+            $entries[] = $this->entry(EntityKey::parse($k), $docs[$k] ?? null, isset($docs[$k]) ? ($latest[(int) $docs[$k]['latest']] ?? null) : null, $row['data'], $factory[$k] ?? null);
         }
         foreach ($docs as $k => $doc) {
-            if (!isset($seen[$k]) && EntityKey::isValid($k)) $entries[] = $this->entry(EntityKey::parse($k), $doc, $latest[(int) $doc['latest']] ?? null, null);
+            if (!isset($seen[$k]) && EntityKey::isValid($k)) $entries[] = $this->entry(EntityKey::parse($k), $doc, $latest[(int) $doc['latest']] ?? null, null, $factory[$k] ?? null);
         }
         return ['status' => 'success', 'kind' => $kind, 'entries' => $entries];
     }
@@ -315,15 +317,18 @@ final class CatalogDocs
     /**
      * @param array<string, mixed>|null $doc
      * @param array<string, mixed>|null $latest
+     * @param array<string, mixed>|null $factory the factory_items row of a platform item (else null)
      * @return array<string, mixed>
      */
-    private function entry(EntityKey $key, ?array $doc, ?array $latest, ?string $tableJson): array
+    private function entry(EntityKey $key, ?array $doc, ?array $latest, ?string $tableJson, ?array $factory = null): array
     {
         $json = $latest !== null ? (string) $latest['json'] : (string) $tableJson;
         $data = json_decode($json, true);
         $published = $doc !== null && $doc['published'] !== null ? (int) $doc['published'] : null;
         $newest = $doc !== null ? (int) $doc['latest'] : null;
         return [
+            'factory' => $factory !== null || (is_array($data) && ($data['factory'] ?? null) === true),
+            'bundle_version' => $factory['bundle_version'] ?? null,
             'id' => $key->id,
             'key' => (string) $key,
             'latest' => $newest,

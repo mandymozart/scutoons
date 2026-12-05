@@ -80,7 +80,9 @@ fn open_module(d: &mut DrawList, t: &Tokens, m: &mut Module, (stage, prefs): (&S
     d.text(x0, y, small, &fit(d, &open.dir.display().to_string(), small, pw), t.color.muted);
     y += row * 0.8;
     if open.factory {
-        d.text(x0, y, small, &fit(d, &format!("factory, read-only: saves as module:{}", open.save_as), small, pw), t.color.muted);
+        // the platform's module is read-only (#350); a save edits a copy of your own that names it in `origin`
+        let bundle = m.list.iter().find(|e| e.id == open.id).and_then(|e| e.bundle_version.as_deref()).map(|v| format!(" {v}")).unwrap_or_default();
+        d.text(x0, y, small, &fit(d, &format!("factory{bundle}, read-only: saves as module:{} (origin: {})", open.save_as, open.id), small, pw), t.color.muted);
         y += row * 0.8;
     }
     let names = ["Open in editor", "Build"];

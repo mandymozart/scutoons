@@ -332,7 +332,7 @@ impl crate::App {
                 let draft = self.rigs.catalog().and_then(|c| c.rig(&self.rigs.subject)).is_some_and(|r| r.draft || r.latest < self.rigs.auto.version);
                 Some(!self.rigs.auto.settled() || draft)
             }
-            Workspace::Module => self.module.open.as_ref().filter(|o| !o.factory).map(|o| {
+            _ if self.module_tab() => self.module.open.as_ref().filter(|o| !o.factory).map(|o| {
                 !self.module.auto.settled() || self.module.list.iter().find(|e| e.id == o.id).is_some_and(|e| e.draft)
             }),
             _ => None,
@@ -347,7 +347,7 @@ impl crate::App {
             let words = self.auth.line(&deck_link::pairing::app_url());
             return self.refuse(words, self.cursor.0, self.cursor.1);
         }
-        if self.workspace == Workspace::Module {
+        if self.module_tab() {
             if let Err(why) = self.module.publish_check(std::time::Instant::now()) {
                 return self.refuse(why, self.cursor.0, self.cursor.1);
             }
@@ -365,7 +365,7 @@ impl crate::App {
                 roots.push(Version { key, version });
             }
         };
-        if self.workspace == Workspace::Module {
+        if self.module_tab() {
             if let Some(open) = self.module.open.as_ref().filter(|o| !o.factory) {
                 add(open.key(), open.version);
             }
@@ -414,7 +414,7 @@ impl crate::App {
         }
         let Some(dialog) = self.publish.as_ref() else { return };
         if dialog.step == Step::Saving {
-            let module = self.workspace == Workspace::Module;
+            let module = self.module_tab();
             let (busy, settled, pill) = if module {
                 (self.module.auto.busy(), self.module.auto.settled(), self.module.auto.pill())
             } else {

@@ -29,6 +29,75 @@ impl crate::App {
             loaded: loaded.and_then(|l| presets.iter().position(|p| p.id == l.id)),
             dirty: loaded.is_some_and(|l| l.dirty(&self.preset_hand())),
             factory: loaded.is_some_and(|l| l.factory),
+            ..Default::default()
+        }
+    }
+
+    /// the PRESET line of a rig track's inspector: the presets of its instrument (none = the instrument's own), the one
+    /// on it, pinned when a placement holds an old version of it
+    fn track_preset_line(&self, track: &deck_space::rig::Track) -> PresetLine {
+        let presets: Vec<&deck_space::rig::Preset> = self.stage.bundle.presets.iter().filter(|p| p.instrument == track.instrument).collect();
+        PresetLine {
+            shown: true,
+            names: presets.iter().map(|p| p.id.clone()).collect(),
+            loaded: track.preset.as_ref().and_then(|id| presets.iter().position(|p| &p.id == id)),
+            pinned: track.preset_pin.is_some(),
+            none: true,
+            saving: false,
+            none_text: "the instrument's own",
+            ..Default::default()
+        }
+    }
+
+    /// the PRESET line a scene member's inspector picks its rig's presets on (none = the rig's own values)
+    pub(crate) fn member_preset_line(&self, m: usize) -> PresetLine {
+        let Some(view) = self.scene.as_ref() else { return PresetLine::default() };
+        let Some(member) = view.edit.members.get(m) else { return PresetLine::default() };
+        let presets = view.edit.presets(m);
+        let on = view.edit.preset(m);
+        PresetLine {
+            shown: true,
+            names: presets.iter().map(|p| p.name.clone()).collect(),
+            loaded: on.and_then(|id| presets.iter().position(|p| p.id == id)),
+            factory: on.and_then(|id| presets.iter().find(|p| p.id == id)).is_some_and(|p| p.factory),
+            pinned: on.is_some_and(|id| member.bundle.as_ref().is_some_and(|b| b.placements.presets.keys().any(|k| k.starts_with(&format!("{id}@"))))),
+            none: true,
+            saving: false,
+            none_text: "the rig's own values",
+            ..Default::default()
+        }
+    }
+
+    /// the inspector's one PRESET line of the current selection (#1144): the rig's, a track's instrument's, else none
+    pub(crate) fn inspector_preset_line(&self) -> PresetLine {
+        match &self.sel {
+            crate::inspector::Sel::Track(id) => self.stage.bundle.rig.tracks.iter().find(|t| &t.id == id).map(|t| self.track_preset_line(t)).unwrap_or_default(),
+            _ => self.preset_line(),
+        }
+    }
+
+    /// A rig track's preset picked on its PRESET line (`usize::MAX`: none, the instrument's own values). An undo step;
+    /// the preset's values are the instrument's where they sit, out-of-range ones clamped by the replay.
+    pub(crate) fn track_preset(&mut self, i: usize) {
+        let (x, y) = self.cursor;
+        let crate::inspector::Sel::Track(id) = self.sel.clone() else { return };
+        let Some(track) = self.stage.bundle.rig.tracks.iter().find(|t| t.id == id) else { return };
+        let instrument = track.instrument.clone();
+        let preset = match i {
+            usize::MAX => Some(String::new()),
+            i => self.stage.bundle.presets.iter().filter(|p| p.instrument == instrument).nth(i).map(|p| p.id.clone()),
+        };
+        let Some(preset) = preset else { return };
+        let said = if preset.is_empty() { format!("track {id}: the instrument's own values") } else { format!("track {id} on the preset {preset}") };
+        match self.stage.bundle.track_set(&deck_space::rig::edit::Op::SetTrack { id: id.clone(), instrument: None, preset: Some(preset), gain: None, pan: None, mute: None }).and_then(crate::wires::checked) {
+            Ok(next) => {
+                let before = self.stage.bundle.clone();
+                if self.take(next, x, y) {
+                    self.undo.push(before);
+                    self.note(said);
+                }
+            }
+            Err(why) => self.refuse(why, x, y),
         }
     }
 

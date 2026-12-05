@@ -42,6 +42,8 @@ pub struct Catalog {
     pub rig_presets: Vec<RigPreset>,
     /// `instrument:<id>`, `preset:<id>`, `rig-preset:<id>` → its newest version: the base a save of a changed one names
     pub versions: BTreeMap<String, u64>,
+    /// the platform factory's entries (`<kind>:<id>` → the bundle that installed it, #1142): the Library badges them
+    pub factory: BTreeMap<String, Option<String>>,
 }
 
 fn entries(text: &str) -> Result<Vec<Value>, String> {
@@ -54,15 +56,24 @@ impl Catalog {
     /// the four answers of `/catalog/docs/<kind>` (rigs, instruments, presets, modules)
     pub fn parse(rigs: &str, instruments: &str, presets: &str, modules: &str) -> Result<Catalog, String> {
         let mut c = Catalog::default();
+        let factory = |e: &Value, key: &str| (e["factory"] == Value::Bool(true)).then(|| (key.to_string(), e["bundle_version"].as_str().map(String::from)));
         for e in entries(rigs)? {
             let Some(subject) = e["id"].as_str() else { continue };
             let toons = e["toons"].as_array().map(|t| t.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default();
+            if let Some(f) = factory(&e, &format!("rig:{subject}")) {
+                c.factory.insert(f.0, f.1);
+            }
             c.rigs.push(Entry { subject: subject.to_string(), latest: e["latest"].as_u64(), draft: e["draft"] == Value::Bool(true), toons, content: e["content"].clone() });
         }
         for (kind, text, into) in [("instrument", instruments, &mut c.instruments), ("preset", presets, &mut c.presets), ("module", modules, &mut c.modules)] {
             for e in entries(text)? {
                 if let (Some(id), Some(v)) = (e["id"].as_str(), e["latest"].as_u64()) {
                     c.versions.insert(format!("{kind}:{id}"), v);
+                }
+                if let Some(id) = e["id"].as_str() {
+                    if let Some(f) = factory(&e, &format!("{kind}:{id}")) {
+                        c.factory.insert(f.0, f.1);
+                    }
                 }
                 into.push(e["content"].clone());
             }

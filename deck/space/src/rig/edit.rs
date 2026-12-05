@@ -55,7 +55,8 @@ pub enum Op {
         path: String,
         value: f32,
     },
-    /// a track's fields, those given (#456: the mixer and the assignment move into the editor)
+    /// a track's fields, those given (#456: the mixer and the assignment move into the editor); `preset` Some("") takes
+    /// the preset off – the track plays its instrument's own values
     SetTrack {
         id: String,
         #[serde(default)]
@@ -220,10 +221,15 @@ fn rig(r: &mut Rig, op: &Op, lib: &Library) -> Result<(), String> {
                 t.instrument = i.clone();
             }
             if let Some(p) = preset {
-                if t.preset.as_ref() != Some(p) {
+                if p.is_empty() {
+                    t.preset = None;
                     t.preset_pin = None;
+                } else {
+                    if t.preset.as_ref() != Some(p) {
+                        t.preset_pin = None;
+                    }
+                    t.preset = Some(p.clone());
                 }
-                t.preset = Some(p.clone());
             }
             if let Some(g) = gain {
                 t.gain = *g;
@@ -725,6 +731,16 @@ mod gesture_tests {
         let t = next.rig.tracks.iter().find(|t| t.id == "voice").expect("the track");
         assert_eq!((t.gain, t.mute), (0.5, true));
         assert!(b.track_set(&Op::SetTrack { id: "nope".into(), instrument: None, preset: None, gain: None, pan: None, mute: None }).is_err());
+    }
+
+    #[test]
+    fn an_empty_preset_takes_the_track_off_its_preset() {
+        let b = catpope();
+        let on = b.track_set(&Op::SetTrack { id: "voice".into(), instrument: None, preset: Some("soft".into()), gain: None, pan: None, mute: None }).expect("set");
+        assert_eq!(on.rig.tracks.iter().find(|t| t.id == "voice").and_then(|t| t.preset.as_deref()), Some("soft"));
+        let off = on.track_set(&Op::SetTrack { id: "voice".into(), instrument: None, preset: Some(String::new()), gain: None, pan: None, mute: None }).expect("clear");
+        let t = off.rig.tracks.iter().find(|t| t.id == "voice").expect("the track");
+        assert_eq!((&t.preset, &t.preset_pin), (&None, &None));
     }
 
     #[test]

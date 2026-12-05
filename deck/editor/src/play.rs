@@ -170,9 +170,11 @@ pub fn restore_scene(view: &mut SceneView, doc: SceneDocument) -> Result<bool, S
 impl crate::App {
     /// whether the front tab plays
     pub(crate) fn playing(&self) -> bool {
+        if self.module_tab() {
+            return self.module.heard;
+        }
         match self.workspace {
             crate::show::Workspace::Media => self.media.open.as_ref().is_some_and(|o| o.playing),
-            crate::show::Workspace::Module => self.module.heard,
             _ => self.play.playing(),
         }
     }
@@ -184,7 +186,7 @@ impl crate::App {
             return self.media_play(on);
         }
         // a module plays alone on the stage: Play builds it (heard once built), Stop takes it off
-        if self.workspace == crate::show::Workspace::Module {
+        if self.module_tab() {
             match (on, self.module.heard) {
                 (true, false) => self.module.build(),
                 (false, true) => {
@@ -262,13 +264,16 @@ impl crate::App {
     /// The front workspace's panels as its mode wants them: Play's preset of the tab kind (scene, asset, module) while
     /// it plays, Edit's otherwise; a change is remembered.
     pub(crate) fn play_panels(&mut self) {
-        let changed = match self.workspace {
-            crate::show::Workspace::Stage => {
-                let kind = if self.scene.is_some() { "scene" } else { "asset" };
-                self.build.show_mode(self.play.playing().then_some(kind))
+        let changed = if self.module_tab() {
+            self.module.panels.show_mode(self.module.heard.then_some("module"))
+        } else {
+            match self.workspace {
+                crate::show::Workspace::Stage => {
+                    let kind = if self.scene.is_some() { "scene" } else { "asset" };
+                    self.build.show_mode(self.play.playing().then_some(kind))
+                }
+                _ => false,
             }
-            crate::show::Workspace::Module => self.module.panels.show_mode(self.module.heard.then_some("module")),
-            _ => false,
         };
         self.panels_moved |= changed;
     }

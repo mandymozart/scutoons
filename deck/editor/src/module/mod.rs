@@ -48,6 +48,8 @@ pub enum Hit {
 pub struct Entry {
     pub id: String,
     pub factory: bool,
+    /// the platform bundle that installed a factory module (#1142)
+    pub bundle_version: Option<String>,
     pub draft: bool,
     pub latest: Option<u64>,
     pub content: Value,
@@ -81,7 +83,7 @@ pub fn entries(text: &str) -> Result<Vec<Entry>, String> {
         .filter_map(|e| {
             let id = e["id"].as_str()?.to_string();
             let factory = e["factory"] == Value::Bool(true) || e["content"]["factory"] == Value::Bool(true);
-            Some(Entry { id, factory, draft: e["draft"] == Value::Bool(true), latest: e["latest"].as_u64(), content: e["content"].clone() })
+            Some(Entry { id, factory, bundle_version: e["bundle_version"].as_str().map(String::from), draft: e["draft"] == Value::Bool(true), latest: e["latest"].as_u64(), content: e["content"].clone() })
         })
         .collect();
     out.sort_by(|a, b| (!a.factory, &a.id).cmp(&(!b.factory, &b.id)));

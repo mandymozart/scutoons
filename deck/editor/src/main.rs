@@ -359,7 +359,13 @@ fn args() -> Result<Args> {
                     None => a.front = Some(v),
                 },
             },
-            "--workspace" => a.workspace = show::Workspace::parse(&val()?).context("--workspace scene | asset | module | show | home")?,
+            "--workspace" => {
+                let v = val()?;
+                if v.eq_ignore_ascii_case("module") {
+                    a.module.open = Some(String::new());
+                }
+                a.workspace = show::Workspace::parse(&v).context("--workspace scene | asset | module | show | home")?;
+            }
             "--show" => match val()? {
                 v if v.ends_with(".json") => a.show_file = Some(PathBuf::from(v)),
                 v => a.show_id = Some(v),
@@ -384,7 +390,6 @@ fn args() -> Result<Args> {
             "--story-events" => a.story = Some(PathBuf::from(val()?)),
             "--module" => {
                 a.module.open = Some(val()?);
-                a.workspace = show::Workspace::Module;
             }
             "--module-build" => a.module.build = true,
             "--module-save" => a.module.save = true,
@@ -599,6 +604,7 @@ fn scene_tree_kind(part: deck_space::scene_edit::Part) -> TreeKind {
         Part::Slot(_) => TreeKind::Slot,
         Part::Video(_) => TreeKind::Video,
         Part::Layer(_) => TreeKind::Layer,
+        Part::Free(_) => TreeKind::Slot,
     }
 }
 
@@ -1343,18 +1349,22 @@ impl App {
 
     /// the panels of the workspace shown
     fn panels(&self) -> &panels::Panels {
+        if self.module_tab() {
+            return &self.module.panels;
+        }
         match self.workspace {
             show::Workspace::Stage => &self.build,
-            show::Workspace::Module => &self.module.panels,
             show::Workspace::Show => &self.show.show_panels,
             show::Workspace::Home | show::Workspace::Media => &self.home_panels,
         }
     }
 
     fn panels_mut(&mut self) -> &mut panels::Panels {
+        if self.module_tab() {
+            return &mut self.module.panels;
+        }
         match self.workspace {
             show::Workspace::Stage => &mut self.build,
-            show::Workspace::Module => &mut self.module.panels,
             show::Workspace::Show => &mut self.show.show_panels,
             show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
         }
@@ -1375,7 +1385,7 @@ impl App {
     fn menu_why_not(&self, a: bar::Action) -> Option<&'static str> {
         use bar::Action as A;
         match a {
-            A::Open if self.workspace == show::Workspace::Module => Some(module::draw::PICK),
+            A::Open if self.module_tab() => Some(module::draw::PICK),
             A::Audio if self.workspace != show::Workspace::Stage && !self.tabs.list.iter().any(|t| matches!(t.kind, tabs::Kind::Scene | tabs::Kind::Character)) => Some("The Audio panel is a Scene's or a character's: open one."),
             A::Open | A::Audio | A::Settings | A::New => None,
             A::Publish if self.publish_button().is_none() => Some("Open a rig or a module of your own to publish."),
@@ -1396,7 +1406,7 @@ impl App {
     /// a tool's key in Build: Q W E R without Ctrl
     fn tool_shortcut(&self, key: &Key) -> Option<tools::Tool> {
         let Key::Character(c) = key else { return None };
-        (self.workspace == show::Workspace::Stage && !self.mods.control_key()).then(|| tools::tool_key(c)).flatten()
+        (self.workspace == show::Workspace::Stage && !self.module_tab() && !self.mods.control_key()).then(|| tools::tool_key(c)).flatten()
     }
 
     /// Blender's numpad on Build's stage: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 the opposite of the axis
@@ -1940,7 +1950,7 @@ impl App {
             if self.media_press(x, y) {
                 return;
             }
-        } else if self.workspace == show::Workspace::Module {
+        } else if self.module_tab() {
             if let Some(module::Hit::Unit(kind, unit)) = self.module.hit(x, y) {
                 return self.change_settings(|s| s.units.set(kind, unit));
             }
@@ -2214,7 +2224,10 @@ impl App {
                 self.begin_edit(Editing::Background, Hit::Background, now);
             }
             Hit::BackgroundColour => self.colour_open(colour::Target::Rig),
-            Hit::PresetLoad(i) => self.preset_load(i),
+            Hit::PresetLoad(i) => match &self.sel {
+                inspector::Sel::Track(_) => self.track_preset(i),
+                _ => self.preset_load(i),
+            },
             Hit::PresetSaveAs => {
                 let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
                 self.begin_edit(Editing::PresetName, Hit::PresetSaveAs, name);
@@ -3297,7 +3310,7 @@ impl App {
             self.autosave();
         }
         // Home lists the catalog's modules too (a check run's come from --catalog)
-        if self.workspace == show::Workspace::Module || (self.workspace == show::Workspace::Home && self.autosaves) {
+        if self.module_tab() || (self.workspace == show::Workspace::Home && self.autosaves) {
             self.module.enter();
         }
         self.module.poll(&mut self.stage);
@@ -3355,7 +3368,9 @@ impl App {
         self.take_show_tempo();
         self.play_panels();
         let help = self.help_now();
-        let preset_line = self.preset_line();
+        let preset_line = self.inspector_preset_line();
+        let module_tab = self.module_tab();
+        let member_line = self.scene.as_ref().and_then(|v| v.member()).map(|m| self.member_preset_line(m)).unwrap_or_default();
         self.show.help.clone_from(&help);
         let band = (self.workspace == show::Workspace::Show).then(|| self.show.band_cursor(self.cursor.0, self.cursor.1)).flatten();
         let grab = frame::cursor(&self.frame.frame, self.cursor).or(band).unwrap_or_else(|| panels::cursor(&self.panels().floats, self.cursor));
@@ -3483,9 +3498,9 @@ impl App {
         let open = Some((t.size.rem(22.0), settings::height(t)));
         self.tools.shots = self.stage.space.dop.camera.shots.iter().map(|s| s.id.clone()).collect();
         let shots = &self.tools.shots;
-        for (p, ws) in [(&mut self.build, show::Workspace::Stage), (&mut self.module.panels, show::Workspace::Module), (&mut self.show.show_panels, show::Workspace::Show), (&mut self.home_panels, show::Workspace::Home)] {
+        for (p, set) in [(&mut self.build, tools::Set::Stage), (&mut self.module.panels, tools::Set::Module), (&mut self.show.show_panels, tools::Set::Show), (&mut self.home_panels, tools::Set::Quiet)] {
             p.settings = open;
-            p.tools = Some(tools::size(t, ws, shots));
+            p.tools = Some(tools::size(t, set, shots));
         }
         let mut enc = gpu.device.create_command_encoder(&Default::default());
         if let Some(g) = self.gpu_time.as_mut() {
@@ -3542,13 +3557,16 @@ impl App {
         self.clusters.clear();
         let (pad, font, row) = (t.size.pad, t.size.font, t.size.row);
         // the toolbar: the tabs, the front one's path inside it (the state words are the status bar's)
-        let build = self.workspace == show::Workspace::Stage;
+        let build = self.workspace == show::Workspace::Stage && !module_tab;
         // a Scene or Asset tab's Edit · Play: the stage's, or a medium's
-        let edits = build || (self.workspace == show::Workspace::Media && self.media.open.as_ref().is_some_and(|o| o.length().is_some())) || (self.workspace == show::Workspace::Module && self.module.open.is_some());
-        let playing = match self.workspace {
-            show::Workspace::Media => self.media.open.as_ref().is_some_and(|o| o.playing),
-            show::Workspace::Module => self.module.heard,
-            _ => self.play.playing(),
+        let edits = build || (self.workspace == show::Workspace::Media && self.media.open.as_ref().is_some_and(|o| o.length().is_some())) || (module_tab && self.module.open.is_some());
+        let playing = if module_tab {
+            self.module.heard
+        } else {
+            match self.workspace {
+                show::Workspace::Media => self.media.open.as_ref().is_some_and(|o| o.playing),
+                _ => self.play.playing(),
+            }
         };
         let tab_pills: Vec<bar::TabPill> = pills.iter().map(|(name, icon, dirty, mark)| bar::TabPill { icon, name, dirty: *dirty, mark: *mark }).collect();
         let shows = matches!(self.workspace, show::Workspace::Show);
@@ -3651,9 +3669,11 @@ impl App {
         if !build {
             self.show.hits.clear();
             self.show.flow = self.settings.motion.allows(self.settings.motion.signal_flow).then(|| self.started.elapsed().as_secs_f32());
+            if module_tab {
+                module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref());
+            } else {
             match self.workspace {
                 show::Workspace::Show => show::author::draw(ui, t, &mut self.show, wf, hf, self.cursor),
-                show::Workspace::Module => module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref()),
                 show::Workspace::Home => {
                     self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[]);
                     // a workspace opened empty says so on its stage
@@ -3684,6 +3704,7 @@ impl App {
                     }
                 }
                 show::Workspace::Stage => {}
+            }
             }
             break 'build;
         }
@@ -4095,7 +4116,7 @@ impl App {
                             Some(Drag::SceneKnob(i, ..)) => Some(scene::Field::Knob(i)),
                             _ => None,
                         };
-                        for (r, field) in scene::inspect(ui, t, area, view, (hot, !self.play.playing())) {
+                        for (r, field) in scene::inspect(ui, t, area, view, (hot, !self.play.playing()), &member_line) {
                             let hit = match field {
                                 scene::Field::Knob(i) => Hit::SceneKnob(i),
                                 scene::Field::Clear(i) => Hit::SceneClear(i),
@@ -4273,7 +4294,7 @@ impl App {
             let cursor = self.cursor;
             match self.workspace {
                 show::Workspace::Show => show::scenes::panel(ui, t, &mut self.show, &mut self.library, cursor),
-                show::Workspace::Stage | show::Workspace::Module => {
+                show::Workspace::Stage => {
                     let panels = if build { &mut self.build } else { &mut self.module.panels };
                     match panels.open(ui, t, library::PANEL, cursor, 0) {
                         Some(o) => {
@@ -4293,17 +4314,25 @@ impl App {
         // the tools pill, over the workspace's panels
         {
             let cursor = self.cursor;
-            let ws = self.workspace;
+            let set = if module_tab {
+                tools::Set::Module
+            } else {
+                match self.workspace {
+                    show::Workspace::Stage => tools::Set::Stage,
+                    show::Workspace::Show => tools::Set::Show,
+                    show::Workspace::Home | show::Workspace::Media => tools::Set::Quiet,
+                }
+            };
             let state = tools::State { tool: self.tools.tool, two_d: self.show.two_d, grid: self.grid.settings().grid, look };
-            let panels = match ws {
+            let panels = match self.workspace {
+                _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,
-                show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
             let mut places = Vec::new();
             if let Some(o) = panels.open(ui, t, "tools", cursor, 0) {
-                places = self.tools.draw(ui, t, o.area, ws, &state, cursor);
+                places = self.tools.draw(ui, t, o.area, set, &state, cursor);
                 panels.close(ui, o, &mut places);
             }
             self.tools.shown(places);
@@ -4315,8 +4344,8 @@ impl App {
             let cursor = self.cursor;
             let s = self.settings.clone();
             let ws = match self.workspace {
+                _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,
-                show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
@@ -4330,8 +4359,8 @@ impl App {
         {
             let typing = self.edit.as_ref().filter(|e| e.what == Editing::LogFind).map(|e| e.field.text.clone());
             let ws = match self.workspace {
+                _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,
-                show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
@@ -4343,8 +4372,8 @@ impl App {
         self.log.draw_ring(ui, t);
         {
             let ws = match self.workspace {
+                _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,
-                show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
@@ -4352,8 +4381,8 @@ impl App {
         }
         // the panels painted in their order, the last touched on top
         let painted = match self.workspace {
+            _ if module_tab => &self.module.panels,
             show::Workspace::Stage => &self.build,
-            show::Workspace::Module => &self.module.panels,
             show::Workspace::Show => &self.show.show_panels,
             show::Workspace::Home | show::Workspace::Media => &self.home_panels,
         };
@@ -4674,7 +4703,7 @@ impl ApplicationHandler for App {
                 if self.workspace != show::Workspace::Stage && self.show.wheel(self.cursor.0, self.cursor.1, steps) {
                     return;
                 }
-                if let (show::Workspace::Module, Some(module::Hit::Param(i))) = (self.workspace, self.module.hit(self.cursor.0, self.cursor.1)) {
+                if let Some(module::Hit::Param(i)) = self.module_tab().then(|| self.module.hit(self.cursor.0, self.cursor.1)).flatten() {
                     return self.module.wheel(i, steps, &mut self.stage);
                 }
                 let hit = self.hit(self.cursor.0, self.cursor.1);
