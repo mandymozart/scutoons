@@ -139,10 +139,11 @@ impl Native {
             if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {
                 if id == view::STORY_PANEL.id {
                     self.story.draw_tree(d, t, open.area, pointer, &mut self.controls.tree);
+                    self.panels.close(d, open, &mut self.controls.tree);
                 } else {
-                    self.story.draw_inspector(d, t, open.area);
+                    self.story.draw_inspector(d, t, open.area, &mut self.controls.inspector);
+                    self.panels.close(d, open, &mut self.controls.inspector);
                 }
-                self.panels.close(d, open, &mut self.controls.tree);
             }
         }
     }
@@ -240,6 +241,10 @@ impl App {
             story.timeline.previous_press = None;
         }
         let request = story.controls.press_at(&mut story.story, (x, y), panel, now_ns);
+        if let Some(address) = story.story.open_request.take() {
+            self.open_item(&address, &crate::tabs::name_of(&address));
+            return true;
+        }
         if self.story_request(request) { return true; }
         !panel && self.story_stage_press(x, y)
     }
@@ -304,6 +309,7 @@ impl App {
                 "timeline" => self.replay_story_timeline(frames, false),
                 "timeline-reopen" => self.replay_story_timeline(frames, true),
                 "animatic" => self.replay_story_animatic(frames),
+                "inspector" => self.replay_story_inspector(frames),
                 _ => self.replay_story_gesture(frames, &representation),
             };
             if let Err(why) = result {

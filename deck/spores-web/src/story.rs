@@ -58,6 +58,7 @@ impl StoryWorkspace {
             "stage": stage.iter().map(|(r, action)| (format!("{action:?}"), point(*r))).collect::<std::collections::BTreeMap<_, _>>(),
             "menu": menu.map(|(label, r)| (label, point(r))),
             "scene": self.story.stage_scene(),
+            "open": self.story.open_request,
             "shot": self.story.shot_key().map(|key| [&key.scene, &key.shot]),
             "stored": self.story.selected_shot().and_then(|shot| shot.camera.as_deref()),
             "rendered": self.stage.rendered_shot(),
@@ -80,6 +81,7 @@ impl StoryWorkspace {
         if matches!(self.view.press(&mut self.story, (x, y), self.stage.cameras()), Some(StageRequest::Save(_))) {
             self.story.finish_fixture_save();
         }
+        self.story.finish_fixture_timeline_saves();
         self.pointer_move(x, y);
     }
 

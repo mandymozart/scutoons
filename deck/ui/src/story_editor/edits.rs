@@ -1,4 +1,6 @@
-use super::{ChapterKey, Read, Story};
+use super::{ChapterKey, Story};
+#[cfg(not(target_arch = "wasm32"))]
+use super::Read;
 use deck_story::story::StoryChapter;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -10,6 +12,8 @@ pub enum DraftTarget {
 }
 
 impl DraftTarget {
+    /// the read that reloads this draft; scene drafts are read by the native host only
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn read(&self) -> Read {
         match self {
             Self::Chapter(key) => Read::Chapter(key.clone()),
@@ -44,6 +48,7 @@ struct Pending {
 }
 
 impl Story {
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn timeline_needs_reload(&self, read: &Read) -> bool {
         let target = match read {
             Read::Chapter(key) => DraftTarget::Chapter(key.clone()),
@@ -106,10 +111,12 @@ impl Story {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn timeline_pending(&self, target: &DraftTarget) -> bool {
         self.edits.pending.contains_key(target)
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn timeline_document(&self, target: &DraftTarget) -> Option<&Value> {
         let (held, _) = self.acknowledged(target)?;
         Some(self.edits.pending.get(target).map_or(held, |p| &p.proposal))
@@ -124,9 +131,12 @@ impl Story {
                 .is_none_or(|p| p.error.is_none())
             && match target {
                 DraftTarget::Chapter(key) => self.camera_draft_available(key),
+                #[cfg(not(target_arch = "wasm32"))]
                 DraftTarget::Scene(_) => self
                     .timeline_document(target)
                     .is_some_and(|doc| doc["based"].is_null()),
+                #[cfg(target_arch = "wasm32")]
+                DraftTarget::Scene(_) => true,
             }
     }
 
@@ -248,6 +258,7 @@ impl Story {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn timeline_error(&self, target: &DraftTarget) -> Option<(&str, bool)> {
         match self.edits.pending.get(target)?.error.as_ref()? {
             TimelineSaveError::Conflict { .. } => Some(("A newer draft was saved", true)),
@@ -255,6 +266,7 @@ impl Story {
         }
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn retry_timeline_save(&mut self, target: &DraftTarget) {
         if let Some(pending) = self.edits.pending.get_mut(target) {
             if matches!(pending.error, Some(TimelineSaveError::Failed(_))) {

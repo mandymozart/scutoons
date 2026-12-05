@@ -217,6 +217,17 @@ pub enum SceneLook {
     Detail,
 }
 
+impl SceneLook {
+    /// the stored word
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Blocking => "blocking",
+            Self::Previs => "previs",
+            Self::Detail => "detail",
+        }
+    }
+}
+
 /// A shot of the story: its fields as the storyboard wrote them, pointing at a camera shot of a scene.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -424,6 +435,17 @@ impl StoryChapter {
     /// a representation of this chapter by its id
     pub fn representation(&self, id: &str) -> Option<&Representation> {
         self.scenes.iter().flat_map(|s| &s.representations).find(|r| r.id() == id)
+    }
+
+    /// the ids of this chapter's representations based on `id`, in reading order; bases in other
+    /// chapters are not read here
+    pub fn downstream(&self, id: &str) -> Vec<String> {
+        self.scenes
+            .iter()
+            .flat_map(|s| &s.representations)
+            .filter(|r| matches!(r.based().map(|b| self.base_at(&b.on)), Some(BaseAt::Here(base)) if base == id))
+            .map(|r| r.id().to_string())
+            .collect()
     }
 
     /// The timing story scene `scene`'s shot `shot` plays with in representation `rep` (none: the story scene's own

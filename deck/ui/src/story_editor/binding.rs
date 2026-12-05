@@ -46,7 +46,6 @@ pub enum Through<'a> {
 }
 
 impl Story {
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn camera_draft_available(&self, key: &ChapterKey) -> bool {
         self.binding.pending.as_ref().is_none_or(|pending| pending.chapter != *key)
             && !self.binding.stale.contains(key)

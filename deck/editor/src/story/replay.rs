@@ -1,6 +1,6 @@
 use crate::{show, App, Args};
 use deck_kit::base::draw::Rect;
-use deck_ui::story_editor::{ChapterKey, Level, Pick, ShotKey};
+use deck_ui::story_editor::{ChapterKey, InspectorPress, Level, Pick, Piece, ShotKey};
 use std::path::PathBuf;
 use winit::{
     event::MouseButton,
@@ -190,4 +190,82 @@ impl App {
 
 fn mid(rect: Rect) -> (f32, f32) {
     (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5)
+}
+
+/// The Inspector replay (#1097): the origin mark moves from the canon to another representation and back, every
+/// piece kind attaches, the attached pieces open their tabs, and the fixture keeps every other field. Driven
+/// against the shared `fixtures/cameras.json` (`--story-fixture`): toon catpope, chapter 3, scene story-fixture,
+/// canon `blocking`.
+const I_LAST: u64 = 21;
+
+impl App {
+    pub(super) fn replay_story_inspector(&mut self, frames: u64) -> Result<(), String> {
+        if frames != I_LAST + 1 {
+            return Err(format!("--gesture story,inspector requires --frames {}", I_LAST + 1));
+        }
+        if self.frames < 2 {
+            return Ok(());
+        }
+        if self.workspace != show::Workspace::Story {
+            return Err(format!("Expected Story, found {:?}", self.workspace));
+        }
+        const SCENE: &str = "story-fixture";
+        let pick = |rep: &str| Pick::Representation(rep.into());
+        match self.frames {
+            2 => self.story_click(&Pick::Toon("catpope".into()), true, MouseButton::Left)?,
+            3 => self.story_click(&Pick::Season(1), true, MouseButton::Left)?,
+            4 => self.story_click(&Pick::Chapter(ChapterKey::parse(CHAPTER).unwrap()), true, MouseButton::Left)?,
+            5 => self.story_click(&Pick::Scene(SCENE.into()), true, MouseButton::Left)?,
+            6 => self.story_click(&pick("blocking"), true, MouseButton::Left)?,
+            7..=11 => {
+                let piece = [Piece::Script, Piece::Song, Piece::Sketch, Piece::Still, Piece::Video][(self.frames - 7) as usize];
+                self.inspector_click(&InspectorPress::Attach(piece))?;
+            }
+            12 => self.story_click(&pick("alternate"), true, MouseButton::Left)?,
+            13 => self.inspector_click(&InspectorPress::MakeOrigin)?,
+            14 => self.story_click(&pick("blocking"), true, MouseButton::Left)?,
+            15 => self.inspector_click(&InspectorPress::MakeOrigin)?,
+            16 => self.story_click(&pick("story-fixture-song"), true, MouseButton::Left)?,
+            17 => self.inspector_click(&InspectorPress::Open)?,
+            18 => {
+                if self.tabs.front().map(|tab| tab.key.as_str()) != Some("audio:story-fixture-song") {
+                    return Err(format!("the song's piece did not open: {:?}", self.tabs.front().map(|t| &t.key)));
+                }
+                self.open_item(CHAPTER, "Chapter 3");
+            }
+            19 => self.story_click(&pick("blocking"), true, MouseButton::Left)?,
+            20 => self.inspector_click(&InspectorPress::Open)?,
+            I_LAST => {
+                if self.tabs.front().map(|tab| tab.key.as_str()) != Some("scene:fixture-main") {
+                    return Err(format!("the scene's piece did not open: {:?}", self.tabs.front().map(|t| &t.key)));
+                }
+                let saved = self.story_editor.story.saved_fixture().ok_or("no saved fixture")?;
+                let doc: serde_json::Value = serde_json::from_str(&saved).map_err(|e| e.to_string())?;
+                let scene = &doc["chapters"][CHAPTER]["scenes"][0];
+                if scene["canon"] != "blocking" {
+                    return Err(format!("the origin did not move back: {}", scene["canon"]));
+                }
+                let reps = scene["representations"].as_array().map(Vec::len).unwrap_or(0);
+                if reps != 7 {
+                    return Err(format!("expected 7 representations after the attaches, found {reps}"));
+                }
+                println!("Story inspector accepted {CHAPTER} {SCENE}: origin to alternate and back, five pieces attached, song and scene opened");
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn inspector_click(&mut self, press: &InspectorPress) -> Result<(), String> {
+        let rect = self
+            .story_editor
+            .controls
+            .inspector
+            .iter()
+            .find(|(_, p)| p == press)
+            .map(|(r, _)| *r)
+            .ok_or_else(|| format!("No drawn Inspector control for {press:?}"))?;
+        self.replay_story_click(mid(rect), MouseButton::Left);
+        Ok(())
+    }
 }

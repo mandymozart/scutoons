@@ -262,6 +262,8 @@ struct Menu {
 #[derive(Default)]
 pub struct Controls {
     pub tree: Hits,
+    /// the Inspector's pressable controls (inspector.rs)
+    pub inspector: Vec<(Rect, super::InspectorPress)>,
     items: Hits,
     timeline: Option<Rect>,
     menu: Option<Menu>,

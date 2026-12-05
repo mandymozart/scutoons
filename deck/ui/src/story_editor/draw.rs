@@ -1,4 +1,4 @@
-use super::{representation_style, scene_title, Controls, Key, stage_hit, Pick, StageHits, StageLayout, StagePicture, StageRequest, Story};
+use super::{representation_style, scene_title, Controls, InspectorPress, Key, stage_hit, Pick, StageHits, StageLayout, StagePicture, StageRequest, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, fit_sans};
@@ -24,7 +24,7 @@ impl Story {
         let rows = self.rows().len() + usize::from(self.status.is_some());
         [
             Shown { id: TREE.id, content: (t.size.rem(24.0), t.size.tree_row * rows.max(1) as f32) },
-            Shown { id: INSPECTOR.id, content: (t.size.rem(15.0), t.size.tree_row * 4.0) },
+            Shown { id: INSPECTOR.id, content: (t.size.rem(15.0), t.size.tree_row * self.inspector_rows().max(4) as f32) },
         ]
     }
 
@@ -38,15 +38,11 @@ impl Story {
         }
     }
 
-    pub fn draw_inspector(&self, d: &mut DrawList, t: &Tokens, mut area: Rect) {
-        let Some((scene, rep)) = self.selection() else { return };
-        let (kind, _) = representation_style(rep);
-        let mark = if rep.id() == scene.canon { format!("{kind} (Canon)") } else { kind.into() };
-        line(d, t, area, &mark, t.color.text);
-        area.y += t.size.tree_row;
-        line(d, t, area, rep.id(), t.color.muted);
-        area.y += t.size.tree_row;
-        line(d, t, area, &description(rep), t.color.muted);
+    pub fn draw_inspector(&self, d: &mut DrawList, t: &Tokens, area: Rect, hits: &mut Vec<(Rect, InspectorPress)>) {
+        hits.clear();
+        if let Some(view) = self.inspector() {
+            view.draw(d, t, area, hits);
+        }
     }
 
     pub fn draw_stage(&self, d: &mut DrawList, t: &Tokens, area: Rect) {
@@ -129,7 +125,9 @@ impl BrowserView {
                     floats::clip_hits(&view, &mut self.controls.tree, 0);
                     floats::clip_hits_under(&self.panels.above(id), &mut self.controls.tree, 0);
                 } else {
-                    story.draw_inspector(d, t, area);
+                    story.draw_inspector(d, t, area, &mut self.controls.inspector);
+                    floats::clip_hits(&view, &mut self.controls.inspector, 0);
+                    floats::clip_hits_under(&self.panels.above(id), &mut self.controls.inspector, 0);
                 }
             }
             floats::end(d, &view);
@@ -150,6 +148,11 @@ impl BrowserView {
         if let Some(request) = self.controls.press(story, (x, y), panel) {
             self.stage_hits.clear();
             return request.map(StageRequest::Read);
+        }
+        if let Some(press) = super::inspector_hit(&self.controls.inspector, x, y) {
+            story.inspector_press(press);
+            self.stage_hits.clear();
+            return None;
         }
         if panel {
             return None;

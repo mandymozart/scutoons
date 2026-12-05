@@ -10,8 +10,8 @@ mod binding_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod d5_tests;
 mod draw;
-#[cfg(not(target_arch = "wasm32"))]
 mod edits;
+mod inspector;
 #[cfg(not(target_arch = "wasm32"))]
 mod media;
 mod stage;
@@ -26,8 +26,8 @@ pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub use navigation::AnimaticFrame;
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
-#[cfg(not(target_arch = "wasm32"))]
 pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
+pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
 #[cfg(not(target_arch = "wasm32"))]
 pub use media::{StoryFrame, StoryMedia, STORY_FRAME, STORY_FRAMES_PER_ASSET};
 pub use stage::{stage_hit, CameraMark, StageHits, StageLayout, StagePicture};
@@ -122,12 +122,13 @@ pub struct Story {
     level: Level,
     focused: Option<Pick>,
     binding: binding::Bindings,
-    #[cfg(not(target_arch = "wasm32"))]
     edits: edits::Edits,
     #[cfg(not(target_arch = "wasm32"))]
     media: media::MediaBook,
     #[cfg(not(target_arch = "wasm32"))]
     stage_curves: Option<(String, BTreeMap<String, deck_core::curve::Curve>)>,
+    /// the deck address an Inspector "Open" press asked for; the host follows it (a tab natively) or says it
+    pub open_request: Option<String>,
     pub status: Option<String>,
 }
 
@@ -329,6 +330,29 @@ impl Story {
         let scene = self.current_scene()?;
         let id = self.representation.as_deref()?;
         Some((scene, scene.representations.iter().find(|rep| rep.id() == id)?))
+    }
+
+    /// the open chapter's key, for its drafts
+    pub fn chapter_key(&self) -> Option<ChapterKey> {
+        self.chapter.clone()
+    }
+
+    /// the open chapter's toon, for the address an attached script takes
+    pub fn chapter_toon(&self) -> Option<&str> {
+        self.chapter.as_ref().map(|key| key.toon.as_str())
+    }
+
+    /// the season the open chapter is shown under, else none
+    pub fn chapter_season(&self) -> Option<u32> {
+        self.season
+    }
+
+    /// show the representation `rep` of the current story scene (the Inspector's downstream rows name them)
+    pub fn focus_representation(&mut self, rep: &str) {
+        if self.current_scene().is_some_and(|scene| scene.representations.iter().any(|r| r.id() == rep)) {
+            self.clear_stage_pick();
+            self.representation = Some(rep.into());
+        }
     }
 
     fn rows(&self) -> Vec<(TreeRow, Option<Pick>)> {
