@@ -1,12 +1,17 @@
 //! Prepared scene parts. Meshes and pictures use the same asset slots as rig
 //! bodies and stage media, including decoded video frames.
-use super::{figure::FigureDraw, layers::Plane, Space};
+use super::{figure::FigureDraw, Space};
+#[cfg(any(feature = "gpu", test))]
+use super::layers::Plane;
+#[cfg(any(feature = "gpu", test))]
 use crate::cast::Picture;
 use crate::scene_parts::{frames, PartContent, ScenePart};
 use glam::{Mat4, Vec3};
 
 pub(super) enum Draw {
     Figure(usize),
+    // the picture's slot is read only by the plane pass (`part_planes`) – a build without `gpu` asks for no slot
+    #[cfg(any(feature = "gpu", test))]
     Plane(usize),
     Light([f32; 3]),
     Group,
@@ -34,7 +39,10 @@ impl Space {
         for (part, (world, parent)) in parts.iter().zip(transforms) {
             let draw = match &part.content {
                 PartContent::Model { .. } => part.content.file().map(|file| Draw::Figure(self.figures.request_body(file))).unwrap_or(Draw::Group),
+                #[cfg(any(feature = "gpu", test))]
                 PartContent::Image { .. } | PartContent::Video { .. } => part.content.file().map(|file| Draw::Plane(self.portraits.picture(Picture::media(file)))).unwrap_or(Draw::Group),
+                #[cfg(not(any(feature = "gpu", test)))]
+                PartContent::Image { .. } | PartContent::Video { .. } => Draw::Group,
                 PartContent::Group | PartContent::Surface { .. } | PartContent::Target { .. } | PartContent::Geo { .. } => Draw::Group,
                 PartContent::Light { colour, intensity } => Draw::Light(colour.map(|c| c * intensity)),
             };
@@ -81,6 +89,7 @@ impl Space {
         }
     }
 
+    #[cfg(any(feature = "gpu", test))]
     pub(super) fn part_planes(&self, out: &mut Vec<Plane>) {
         for p in &self.parts {
             if let Draw::Plane(slot) = p.draw {

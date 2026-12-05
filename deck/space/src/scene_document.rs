@@ -829,7 +829,7 @@ impl SceneDocument {
                 out.push(format!("{who}: {e}"));
             }
             if h.at.is_some_and(|a| a.iter().any(|v| !v.is_finite())) {
-                out.push(format!("{who}: `at` is three finite numbers (metres from its spot or parent)"));
+                out.push(format!("{who}: `at` is three numbers, each finite (metres from its spot or parent)"));
             }
             match (&h.filler, &h.fill) {
                 (Some(_), Some(_)) => out.push(format!("{who}: an authored filler (`ref`) or a placeholder (`fill`), not both")),
