@@ -79,6 +79,9 @@ pub struct Request {
     /// scene-content answered nothing, the deck's core rigs play
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<Value>,
+    /// Library file kinds by exact path. None means a caller did not resolve the Library.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<std::collections::BTreeMap<String, String>>,
 }
 
 /// The answer: the problems, none = valid; the warnings (RULES H7: they can be accepted).
@@ -260,6 +263,13 @@ impl Request {
         let rig = |subject: &str, version: Option<&str>| rigs.played(subject, version);
         let resolved = crate::scene_resolve::resolve(&doc, &Default::default(), true, &rig, &crate::scene_resolve::no_sets)
             .map_err(|problems| problems.into_iter().map(|p| format!("{who}: {p}")).collect::<Vec<_>>())?;
+        if let Some(files) = &self.files {
+            use deck_catalog::library::Kind;
+            let problems = doc.check_target_images(|path| files.get(path).map(|kind| Kind::of_id(kind).unwrap_or(Kind::File)));
+            if !problems.is_empty() {
+                return Err(problems.into_iter().map(|p| format!("{who}: {p}")).collect());
+            }
+        }
         super::engine::lower(&resolved.scene).map_err(said)?;
         Ok(())
     }

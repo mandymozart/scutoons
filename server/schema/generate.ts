@@ -312,12 +312,12 @@ type Lang = {
 	lit: (v: string | number | boolean) => string;
 	scalar: Record<string, string>;
 	list: (item: string, tuple: number | null) => string;
-	object: (fields: Field[], open: boolean) => string;
+	object: (fields: Field[], open: boolean, flattenedVariant: boolean) => string;
 	map: (value: string) => string;
 	unknown: string;
 };
 
-function typeOf(s: Draft07 | boolean, lang: Lang, where: string): string {
+function typeOf(s: Draft07 | boolean, lang: Lang, where: string, flattenedVariant = false): string {
 	if (s === false) throw new Error(`${where}: schema false`);
 	if (s === true) return lang.unknown;
 	const keys = Object.keys(s).filter((k) => !ANNOTATIONS.has(k));
@@ -333,7 +333,7 @@ function typeOf(s: Draft07 | boolean, lang: Lang, where: string): string {
 			const shape = s.properties
 				? { ...variant, properties: { ...s.properties, ...variant.properties }, required: [...(s.required ?? []), ...(variant.required ?? [])] }
 				: variant;
-			return typeOf(shape, lang, `${where}[${i}]`);
+			return typeOf(shape, lang, `${where}[${i}]`, Boolean(s.properties && variant.properties));
 		});
 		return [...new Set(members)].join(' | ');
 	}
@@ -355,7 +355,7 @@ function typeOf(s: Draft07 | boolean, lang: Lang, where: string): string {
 				const open = s.additionalProperties === undefined || s.additionalProperties === true;
 				if (!s.properties) return lang.map(typeof s.additionalProperties === 'object' ? typeOf(s.additionalProperties, lang, `${where}{}`) : lang.unknown);
 				const fields = Object.entries(s.properties).map(([name, p]) => ({ name, type: typeOf(p, lang, `${where}.${name}`), required: s.required?.includes(name) ?? false, doc: p.description }));
-				return lang.object(fields, open);
+				return lang.object(fields, open, flattenedVariant);
 			}
 			throw new Error(`${where}: unsupported type ${t}`);
 		})
@@ -379,8 +379,11 @@ const PHP: Lang = {
 	lit: (v) => (typeof v === 'string' ? `'${v}'` : String(v)),
 	scalar: { string: 'string', integer: 'int', number: 'float', boolean: 'bool', null: 'null' },
 	list: (item, tuple) => (tuple !== null ? `array{${Array(tuple).fill(item).join(', ')}}` : `list<${item}>`),
-	// a shape with more keys than it names (a node: id, kind + its params) is a map in PHPStan's words
-	object: (fields, open) => (open ? 'array<string, mixed>' : `array{${fields.map((f) => `${f.name}${f.required ? '' : '?'}: ${f.type}`).join(', ')}}`),
+	// Keep the known fields of each tagged variant, even when it allows more keys.
+	object: (fields, open, flattenedVariant) =>
+		open && !flattenedVariant
+			? 'array<string, mixed>'
+			: `array{${fields.map((f) => `${f.name}${f.required ? '' : '?'}: ${f.type}`).join(', ')}${open ? ', ...' : ''}}`,
 	map: (value) => `array<string, ${value === 'unknown' ? 'mixed' : value}>`,
 	unknown: 'mixed'
 };

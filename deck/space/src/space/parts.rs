@@ -13,9 +13,14 @@ pub(super) enum Draw {
 }
 
 pub(super) struct Placed {
+    id: String,
     world: Mat4,
     parent: Mat4,
     draw: Draw,
+}
+
+pub(super) fn item_frame(parts: &[Placed], id: &str) -> Option<Mat4> {
+    parts.iter().find(|part| part.id == id).map(|part| part.world)
 }
 
 impl Space {
@@ -33,7 +38,10 @@ impl Space {
                 PartContent::Group | PartContent::Surface { .. } | PartContent::Target { .. } | PartContent::Geo { .. } => Draw::Group,
                 PartContent::Light { colour, intensity } => Draw::Light(colour.map(|c| c * intensity)),
             };
-            self.parts.push(Placed { world, parent, draw });
+            self.parts.push(Placed { id: part.id.clone(), world, parent, draw });
+        }
+        if self.cast.iter().any(|member| member.parent.is_some()) {
+            self.place_cast();
         }
         if models != self.part_models() {
             self.generation += 1;

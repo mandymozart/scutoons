@@ -23,6 +23,7 @@ use crate::piece::LOG_CAP;
 use crate::rig::address::{CastWord, Target};
 use crate::scene_document::{FillerRef, Fillers, Listener, SceneDocument};
 use crate::scene_resolve::{resolve, Casting, Resolved, Rigs, Sets};
+use crate::scene_targets::{TargetEvent, TargetInput, TargetListener, Tracking};
 use deck_events::adapters::story::from_story;
 use deck_events::Names;
 use serde_json::Value;
@@ -50,13 +51,14 @@ pub struct Playing {
     with: BTreeMap<String, Fillers>,
     now: Resolved,
     log: VecDeque<String>,
+    tracking: Tracking,
 }
 
 impl Playing {
     /// `doc` with its fillers (a use's, by context), resolved with the caller's rigs and sets – the scene that starts
     pub fn start(doc: SceneDocument, with: BTreeMap<String, Fillers>, rigs: Rigs, sets: Sets) -> Result<Playing, Vec<String>> {
         let now = resolve(&doc, &with, false, rigs, sets)?;
-        Ok(Playing { doc, with, now, log: VecDeque::new() })
+        Ok(Playing { doc, with, now, log: VecDeque::new(), tracking: Tracking::default() })
     }
 
     pub fn document(&self) -> &SceneDocument {
@@ -71,6 +73,33 @@ impl Playing {
     /// the scene's place, as an address picks it up (`scene:stage`)
     pub fn place(&self) -> String {
         format!("scene:{}", self.doc.id)
+    }
+
+    /// Feed a tracker or manual observation, and deliver any scene event to
+    /// subscribers in the order they were registered.
+    pub fn target(
+        &mut self,
+        input: TargetInput,
+        listeners: &[TargetListener],
+        mut receive: impl FnMut(usize, &TargetEvent),
+    ) {
+        if let Some(event) = self.tracking.apply(&self.doc, input) {
+            for (index, listener) in listeners.iter().enumerate() {
+                if listener.hears(&event) {
+                    receive(index, &event);
+                }
+            }
+        }
+    }
+
+    pub fn target_pose(&self, target: &str) -> Option<crate::scene_parts::PartTransform> {
+        self.tracking.pose(target)
+    }
+
+    /// The frames for this running scene, including the latest camera sightings.
+    #[cfg(feature = "being")]
+    pub fn item_frames(&self) -> Result<Vec<(glam::Mat4, glam::Mat4)>, String> {
+        crate::scene_parts::frames_with_tracking(&self.doc.parts, |id| self.target_pose(id).map(|p| p.matrix()))
     }
 
     /// the log, oldest first

@@ -222,7 +222,10 @@ pub struct Holder {
     /// the spot of the set where it stands and enters (`spot_left`); none = the scene's spot
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spot: Option<String>,
-    /// where it stands from its spot, metres (x across, y up, z deep): a member moved on the stage
+    /// the item whose frame it stands in, instead of a set spot
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    /// where it stands from its spot or parent, in metres (x across, y up, z deep)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<[f32; 3]>,
     /// an authored filler (`character:catpope`, `item:incense`) – or `fill`, never both
@@ -703,6 +706,32 @@ impl SceneDocument {
         self.nodes.iter().find(|n| n.kind == "space")
     }
 
+    /// Whether the authored (base-resolved) scene has any experience anchor.
+    pub fn is_experience(&self) -> bool {
+        self.parts.iter().any(|part| part.content.is_experience_anchor())
+    }
+
+    /// Check the printed and prepared images once their Library files are at hand.
+    pub fn check_target_images(&self, kind_of: impl Fn(&str) -> Option<deck_catalog::library::Kind>) -> Vec<String> {
+        crate::scene_parts::check_images(&self.parts, kind_of)
+    }
+
+    pub(crate) fn check_item_placements(&self, inherited: bool, out: &mut Vec<String>) {
+        crate::scene_parts::check(&self.parts, inherited, out);
+        for h in &self.holders {
+            if let Some(parent) = &h.parent {
+                if h.spot.is_some() {
+                    out.push(format!("holder {}: parent cannot be combined with spot", h.id));
+                }
+                match self.parts.iter().find(|p| &p.id == parent) {
+                    Some(part) if part.can_parent() => {}
+                    None if inherited => {}
+                    _ => out.push(format!("holder {}: parent '{parent}' must name an item with a placement frame", h.id)),
+                }
+            }
+        }
+    }
+
     /// A template (SCENES.md §9.5, owner 2026-11-12 [scenes] §9.7 Q2): a scene with no toon – every toon's book lists it
     /// (#504). The one definition (#509): the address book reads it from the stored `toons`, the shared vectors
     /// (server/tests/fixtures/scenes/book-entries.json) hold both to it.
@@ -746,7 +775,7 @@ impl SceneDocument {
     pub fn check(&self) -> Vec<String> {
         let mut out = Vec::new();
         crate::scene_based::shape_problems(self, &mut out);
-        crate::scene_parts::check(&self.parts, crate::scene_based::inherited_base(self).is_some(), &mut out);
+        self.check_item_placements(crate::scene_based::inherited_base(self).is_some(), &mut out);
         if let Some(e) = self.stage.background.as_ref().and_then(deck_catalog::Background::check) {
             out.push(format!("stage background: {e}"));
         }
@@ -800,7 +829,7 @@ impl SceneDocument {
                 out.push(format!("{who}: {e}"));
             }
             if h.at.is_some_and(|a| a.iter().any(|v| !v.is_finite())) {
-                out.push(format!("{who}: `at` is three numbers (metres from its spot)"));
+                out.push(format!("{who}: `at` is three finite numbers (metres from its spot or parent)"));
             }
             match (&h.filler, &h.fill) {
                 (Some(_), Some(_)) => out.push(format!("{who}: an authored filler (`ref`) or a placeholder (`fill`), not both")),

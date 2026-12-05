@@ -63,7 +63,9 @@ pub struct Member {
     pub place: String,
     /// the spot it stands at; none = the scene's spot
     pub spot: Option<String>,
-    /// where it stands from the spot, in metres (x across, y up, z deep): a spawn zone's arrangement, else 0
+    /// the item whose frame it stands in, instead of a set spot
+    pub parent: Option<String>,
+    /// where it stands from the spot or parent, in metres (x across, y up, z deep)
     pub at: [f32; 3],
     pub enter: Enter,
     /// the prefix of its rig's compiled slots in the scene (`""` when its rig is the scene's only one); none = no rig
@@ -244,7 +246,7 @@ pub(crate) fn resolve_cast(doc: &SceneDocument, with: &BTreeMap<String, Fillers>
                 problems.push(format!("holder {}: '{filler}' stands on this stage already (a second copy is reserved)", h.id));
                 continue;
             }
-            cast.push(Member { holder: h.id.clone(), filler, place, spot: h.spot.clone(), at, enter: h.enter, slots: None });
+            cast.push(Member { holder: h.id.clone(), filler, place, spot: h.spot.clone(), parent: h.parent.clone(), at, enter: h.enter, slots: None });
         }
     }
     if !problems.is_empty() {
@@ -338,7 +340,7 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
     let clip = |m: &Member| doc.holders.iter().find(|h| h.id == m.holder).and_then(|h| h.clip.as_deref());
     // a chosen form or clip, a placed rig or a body needs a look of its own to stand in
     let drawn = |i: usize| bodies.get(&i).is_some_and(|(placed, body)| placed.is_some() || body.is_some());
-    let alone = cast.len() == 1 && flat.len() == 1 && cast[0].spot.is_none() && cast[0].at == [0.0; 3] && chosen(&cast[0]).is_none() && clip(&cast[0]).is_none() && !drawn(0);
+    let alone = cast.len() == 1 && flat.len() == 1 && cast[0].spot.is_none() && cast[0].parent.is_none() && cast[0].at == [0.0; 3] && chosen(&cast[0]).is_none() && clip(&cast[0]).is_none() && !drawn(0);
     let prefixes: Vec<String> = (0..cast.len())
         .map(|i| {
             let m = &cast[i];
@@ -410,6 +412,9 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         for (i, m) in cast.iter().enumerate() {
             let Some(w) = who(m) else { continue };
             let mut look = crate::scene::look_node(&prefixes[i], &m.holder, &w, crate::scene::Chosen { form: chosen(m), clip: clip(m) }, m.spot.as_deref(), m.at, looks.remove(&i).unwrap_or_default());
+            if let Some(parent) = &m.parent {
+                look.params.insert("parent".into(), toml::Value::String(parent.clone()));
+            }
             if let Some((placed, body)) = bodies.get(&i) {
                 crate::scene::body_params(&mut look, placed.as_deref(), body.as_ref());
             }

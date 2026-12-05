@@ -157,7 +157,8 @@ pub struct Cast {
     pub holder: String,
     /// the set's spot it stands at; none = the scene's spot
     pub spot: Option<String>,
-    /// where it stands from that spot (a spawn zone's arrangement), metres
+    pub parent: Option<String>,
+    /// where it stands from its spot or parent, in metres
     pub at: Vec3,
     /// #495: who stands there, and as what (cast.rs `form`: the stage's 3D and who it is)
     pub who: Who,
@@ -259,10 +260,11 @@ impl Cast {
                     Who::Item(id) => vec![portraits.picture(cast::Picture::item(id))],
                 };
                 let (holder, spot) = (n.str("holder").unwrap_or_default().to_string(), n.str("spot").map(String::from));
+                let parent = n.str("parent").map(String::from);
                 let chosen = n.str("form").and_then(Form::parse);
                 let held_clip = n.str("clip").map(String::from);
                 let (body, height) = (n.str("body").map(String::from), n.params.get("height").and_then(|v| v.as_float()).map(|h| h as f32));
-                Cast { being, holder, spot, at, who, form: Form::Card, chosen, look: None, feet: Vec3::ZERO, pictures, moved: None, model: None, placed, body, height, figure: None, clip: held_clip.clone(), held_clip, played: None }
+                Cast { being, holder, spot, parent, at, who, form: Form::Card, chosen, look: None, feet: Vec3::ZERO, pictures, moved: None, model: None, placed, body, height, figure: None, clip: held_clip.clone(), held_clip, played: None }
             })
             .collect()
     }
@@ -768,7 +770,10 @@ impl Space {
         for (k, c) in self.cast.iter_mut().enumerate() {
             let spot = c.spot.as_ref().and_then(|s| self.spots.iter().find(|(name, _)| name == s)).map(|(_, p)| *p);
             let row = cast_row_offset(k, n);
-            c.feet = spot.unwrap_or(self.being.anchor - Vec3::Y * self.lift + row) + c.at;
+            c.feet = match c.parent.as_deref().and_then(|id| parts::item_frame(&self.parts, id)) {
+                Some(frame) => frame.transform_point3(c.at),
+                None => spot.unwrap_or(self.being.anchor - Vec3::Y * self.lift + row) + c.at,
+            };
             c.being.anchor = c.feet + Vec3::Y * self.lift;
             let form = cast::form_rigged(&c.who, stage_3d, c.chosen, c.look, cast::Rigged { placed: c.placed, body: c.body.is_some() });
             changed |= form != c.form;

@@ -414,6 +414,24 @@ impl Run<'_> {
         Ok(json!({ "did": words, "said": said, "ids": ids, "stage": stage_facts(&r, &self.content) }))
     }
 
+    fn target(&mut self, step: &toml::Table) -> Result<Value, Fault> {
+        use deck_space::scene_targets::{TargetEvent, TargetInput, TargetListener};
+        let playing = self.playing.as_mut().ok_or_else(|| Fault::Error("target before a scene document's load".into()))?;
+        let inputs: Vec<TargetInput> = step.get("inputs").ok_or_else(|| Fault::Error("target needs inputs".into()))?.clone().try_into()
+            .map_err(|e| Fault::Error(format!("target inputs: {e}")))?;
+        let groups: BTreeMap<String, Vec<TargetListener>> = step.get("listen").ok_or_else(|| Fault::Error("target needs listeners".into()))?.clone().try_into()
+            .map_err(|e| Fault::Error(format!("target listeners: {e}")))?;
+        let mut heard: BTreeMap<_, Vec<TargetEvent>> = groups.keys().map(|name| (name.clone(), Vec::new())).collect();
+        let (names, listeners): (Vec<_>, Vec<_>) = groups.into_iter()
+            .flat_map(|(name, group)| group.into_iter().map(move |listener| (name.clone(), listener))).unzip();
+        for input in inputs {
+            playing.target(input, &listeners, |index, event| {
+                heard.get_mut(&names[index]).expect("the listener's group").push(event.clone());
+            });
+        }
+        Ok(json!({ "heard": heard }))
+    }
+
     /// the show's time: the deck's ms since its start
     fn show_now(&self) -> Now {
         Now::at((self.deck.now - T0).max(0.0) as u64)
@@ -571,6 +589,7 @@ impl Run<'_> {
                 let event = step.get("event").ok_or_else(|| Fault::Error("a story step without `event`".into()))?;
                 self.story(&serde_json::to_value(event).map_err(|e| Fault::Error(format!("event: {e}")))?)?
             }
+            "target" => self.target(step)?,
             // #496: the stage's pick (stage.rs) – on the last scene document loaded
             "pick" => {
                 if self.stage.is_none() {
