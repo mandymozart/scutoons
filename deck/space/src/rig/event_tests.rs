@@ -315,3 +315,47 @@ fn track_boundary_hides_internal_event_cables() {
     assert!(track.outputs.iter().any(|p|p.name=="seq.notes"));
     assert!(!track.inputs.iter().any(|p|p.name=="synth.notes"));
 }
+
+#[test]
+fn unfolded_group_outlet_and_move_round_trip_in_the_rig_home() {
+    use protocol::spore_network::{Direction, End, Point};
+    use protocol::spore_text::Language;
+    let mut bundle = bundle(TWO_PAIRS, "");
+    let instrument = bundle.instruments.iter_mut().find(|doc| doc.id == "seq").unwrap();
+    let mut second = instrument.nodes[0].clone();
+    second.id = "second".into();
+    instrument.nodes.push(second);
+    let mut exposure = instrument.expose[0].clone();
+    exposure.path = "second.notes".into();
+    instrument.expose.push(exposure);
+    let bundle = bundle.group_spores("a_seq", &["seq".into(), "second".into()]).unwrap();
+    let parent = bundle.spores("a_seq").unwrap();
+    let original = parent.stubs.iter().find(|stub| stub.side == Direction::Out && stub.far.as_deref() == Some("a_synth:synth.notes")).unwrap();
+    let from = End { spore: "second".into(), port: "notes".into() };
+    let connect = |bundle: &Bundle, group, end, thread| {
+        bundle.connect_group_outlet("a_seq", group, end, thread, Language::English)
+    };
+    assert!(connect(&bundle, "group-1", &from, "unresolved").is_err());
+    assert!(connect(&bundle, "other-group", &from, &original.thread).is_err());
+    let duplicate = End { spore: "seq".into(), port: "notes".into() };
+    assert!(connect(&bundle, "group-1", &duplicate, &original.thread).is_err());
+    assert!(bundle.move_spore_in_group("b_seq", "group-1", "second", Point { x: 1.0, y: 1.0 }).is_err());
+
+    let next = connect(&bundle, "group-1", &from, &original.thread).unwrap();
+    assert_eq!(next.instruments, bundle.instruments);
+    assert_eq!(&next.rig.routes[..bundle.rig.routes.len()], bundle.rig.routes.as_slice());
+    let added = next.rig.routes.last().unwrap();
+    assert_eq!((&*added.from, &*added.to), ("a_seq:second.notes", "a_synth:synth.notes"));
+    assert_eq!(next.play(None, None).unwrap().wiring().unwrap().links.iter().filter(|link| link.ty == "event").count(), 3);
+
+    let point = Point { x: 18.0, y: 4.0 };
+    let next = next.move_spore_in_group("a_seq", "group-1", "second", point.clone()).unwrap();
+    let reload: Bundle = serde_json::from_str(&serde_json::to_string(&next).unwrap()).unwrap();
+    let inside = reload.spores("group:group-1").unwrap();
+    assert_eq!(inside.canvas.unwrap().placed.unwrap()["second"], point);
+    let folded = reload.spores("a_seq").unwrap();
+    let made = folded.threads.iter().find(|edge| edge.home.as_ref().is_some_and(|home|
+        home.doc == "rig:character.two" && home.path == "/route/2")).unwrap();
+    assert_eq!(made.from.spore, "group-1");
+    assert_ne!(made.from.port, parent.threads.iter().find(|edge| edge.id == original.thread).unwrap().from.port);
+}

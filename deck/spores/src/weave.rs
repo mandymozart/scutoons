@@ -171,16 +171,45 @@ pub fn with_unfolded(w: &Weave, unfolded: &std::collections::BTreeMap<String, We
         let spore = out.spores.remove(at);
         let inside = |x: &str| format!("{id}/{x}");
         let end = |e: &sp::End| sp::End { spore: inside(&e.spore), port: e.port.clone() };
-        let meets = |e: &sp::End| &e.spore == id;
-        let gone: HashSet<String> = out.threads.iter().filter(|t| meets(&t.from) || meets(&t.to)).map(|t| t.id.clone()).collect();
-        out.threads.retain(|t| !gone.contains(&t.id));
-        out.stubs.retain(|stub| !gone.contains(&stub.thread) && !stub.local.as_ref().is_some_and(meets));
+        let rig_group = w.scope == sp::Scope::Rig && inner.scope == sp::Scope::Rig
+            && spore.kind == "group" && spore.enter.as_deref() == Some(inner.context.as_str());
+        let project = |e: &mut sp::End, side| {
+            if &e.spore != id {
+                return true;
+            }
+            if rig_group {
+                let key = format!("group-interface:{}", e.port);
+                if let Some(local) = inner.stubs.iter().find(|stub| stub.thread == key && stub.side == side)
+                    .and_then(|stub| stub.local.as_ref())
+                {
+                    *e = end(local);
+                    return true;
+                }
+            }
+            false
+        };
+        let mut gone = HashSet::new();
+        out.threads.retain_mut(|thread| {
+            let keep = project(&mut thread.from, Direction::Out) && project(&mut thread.to, Direction::In);
+            if !keep { gone.insert(thread.id.clone()); }
+            keep
+        });
+        out.stubs.retain_mut(|stub| !gone.contains(&stub.thread) &&
+            stub.local.as_mut().is_none_or(|local| project(local, stub.side)));
         out.spores.extend(inner.spores.iter().map(|s| sp::Spore { id: inside(&s.id), ..s.clone() }));
-        out.threads.extend(inner.threads.iter().map(|t| sp::Thread { id: inside(&t.id), from: end(&t.from), to: end(&t.to), ..t.clone() }));
-        out.stubs.extend(inner.stubs.iter().map(|s| sp::Stub { thread: inside(&s.thread), local: s.local.as_ref().map(end), ..s.clone() }));
+        out.threads.extend(inner.threads.iter().filter(|thread| !rig_group ||
+            !inner.stubs.iter().any(|stub| stub.thread == thread.id)).map(|t|
+                sp::Thread { id: inside(&t.id), from: end(&t.from), to: end(&t.to), ..t.clone() }));
+        if !rig_group {
+            out.stubs.extend(inner.stubs.iter().map(|s| sp::Stub { thread: inside(&s.thread), local: s.local.as_ref().map(end), ..s.clone() }));
+        }
         out.problems.extend(inner.problems.iter().map(|p| sp::Problem { at: inside(&p.at), ..p.clone() }));
         let members = inner.spores.iter().filter(|s| s.family != sp::Family::Far).map(|s| inside(&s.id)).collect();
         let canvas = out.canvas.get_or_insert_with(sp::Canvas::default);
+        if let Some(placed) = inner.canvas.as_ref().and_then(|canvas| canvas.placed.as_ref()) {
+            canvas.placed.get_or_insert_with(Default::default)
+                .extend(placed.iter().map(|(id, point)| (inside(id), point.clone())));
+        }
         if let Some(groups) = canvas.groups.as_mut() {
             for group in groups.iter_mut() {
                 group.spores.retain(|s| s != id);
@@ -498,4 +527,34 @@ mod tests {
         assert_eq!((l.from, l.to), ((0, 0), (1, 0)), "midi's note into osc's note");
         assert_eq!(l.signal, Signal::Event);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn unfolding_a_rig_group_retargets_its_saved_border_wire() {
+    let bundle: deck_space::rig::Bundle = serde_json::from_str(
+        include_str!("../../../server/tests/fixtures/rigs/unfolded-outlet.json"),
+    ).unwrap();
+    let bundle = bundle.group_spores("voices", &["first".into(), "second".into()]).unwrap();
+    let before = bundle.spores("voices").unwrap();
+    let original = before.threads.iter().find(|thread| thread.home.as_ref().is_some_and(|home| home.path == "/route/0")).unwrap();
+    let member = sp::End { spore: "second".into(), port: "out".into() };
+    let edited = bundle.connect_group_outlet("voices", "group-1", &member, &original.id, Language::English).unwrap();
+    let point = sp::Point { x: 10.0, y: 8.0 };
+    let edited = edited.move_spore_in_group("voices", "group-1", "second", point.clone()).unwrap();
+    let reload = serde_json::from_str::<deck_space::rig::Bundle>(&serde_json::to_string(&edited).unwrap()).unwrap();
+    let parent = reload.spores("voices").unwrap();
+    let inside = reload.spores("group:group-1").unwrap();
+    let view = with_unfolded(&parent, &[(String::from("group-1"), inside)].into());
+    let saved = parent.threads.iter().find(|thread| thread.home.as_ref().is_some_and(|home| home.path == "/route/2")).unwrap();
+    assert_eq!(saved.from.spore, "group-1");
+    let unfolded = view.threads.iter().find(|thread| thread.id == saved.id).unwrap();
+    let stub = view.stubs.iter().find(|stub| stub.thread == saved.id).unwrap();
+    assert_eq!(unfolded.from.spore, "group-1/second");
+    assert_eq!(unfolded.from.port, "out");
+    assert_eq!(unfolded.home, saved.home);
+    assert_eq!(stub.local.as_ref(), Some(&unfolded.from));
+    assert_eq!(parent.stubs.len(), view.stubs.len());
+    assert_eq!(view.canvas.unwrap().placed.unwrap()["group-1/second"], point);
+    assert_eq!(with_unfolded(&parent, &Default::default()), parent);
 }

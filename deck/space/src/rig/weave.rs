@@ -272,6 +272,55 @@ impl SporeWireChecks<'_> {
     }
 }
 
+pub struct GroupOutlets<'a> {
+    group: &'a super::spore_group::SporeGroup,
+    track: String,
+    view: View,
+    local: sp::Weave,
+    root: SporeWireChecks<'a>,
+}
+
+impl GroupOutlets<'_> {
+    pub fn connect(&self, from: &sp::End, stub_thread: &str, language: Language) -> Result<super::Bundle, String> {
+        let unavailable = "This border port has no editable receiver in this rig.";
+        let bundle = self.root.bundle;
+        let speaks = |why: WireRefusal| why.sentence(language);
+        let source = spore_checks::endpoint(&self.local, from, sp::Direction::Out).map_err(speaks)?;
+        let binding = self.group.port(from).filter(|_| self.group.contains(&from.spore))
+            .ok_or("Expose this outlet on the group's Interface first.")?;
+        let (card, _) = self.group.card(&self.local);
+        spore_checks::socket(&card, &binding.port, sp::Direction::Out).map_err(speaks)?;
+        let id: usize = stub_thread.parse().map_err(|_| unavailable)?;
+        if !self.view.stubs.iter().any(|stub| stub.id == id && !stub.input) {
+            return Err(unavailable.into());
+        }
+        let home = self.view.authored_homes.get(id).and_then(Option::as_ref)
+            .filter(|home| home.doc == format!("rig:{}", bundle.rig.subject)).ok_or(unavailable)?;
+        check_editable_home(&self.view, id, home)?;
+        let route = &bundle.rig.routes[authored_edge_index(&home.path, "/route/", bundle.rig.routes.len())?];
+        let edge = self.root.weave.threads.iter().find(|thread|
+            thread.id == stub_thread && thread.home.as_ref() == Some(home)).ok_or(unavailable)?;
+        let remote = &edge.to;
+        let authored = Address::parse(&route.to)?;
+        if !authored.is_relative() || remote.spore == self.track
+            || Address::leaf(&wire_endpoint(&self.root.view, remote, true)?)? != Address::leaf(&route.to)?
+        {
+            return Err(unavailable.into());
+        }
+        let local = sp::End { spore: self.track.clone(), port: format!("{}.{}", from.spore, from.port) };
+        let input = spore_checks::endpoint(&self.root.weave, remote, sp::Direction::In).map_err(speaks)?;
+        spore_checks::check_pair(source, input).map_err(speaks)?;
+        if self.root.weave.threads.iter().any(|thread| thread.from == local && &thread.to == remote) {
+            return Err("This cable already exists.".into());
+        }
+        let (source, target) = self.root.addresses(&local, remote, None, language)?;
+        if bundle.wire_document(&source, &target)? != home.doc {
+            return Err(unavailable.into());
+        }
+        bundle.connected(&source, &target)?.validate_spore_edit()
+    }
+}
+
 impl super::Bundle {
     pub fn spore_wire_checks<'a>(&'a self, context: &'a str) -> Result<SporeWireChecks<'a>, String> {
         let view = self.spore_wire_view(context)?;
@@ -307,6 +356,26 @@ impl super::Bundle {
         let checks = self.spore_wire_checks(context)?;
         let (source, target) = checks.addresses(from, to, None, Language::English)?;
         self.connected(&source, &target)?.validate_spore_edit()
+    }
+
+    pub fn group_outlets(&self, context: &str, group: &str) -> Result<GroupOutlets<'_>, String> {
+        let group = self.rig.spore_groups.iter().find(|entry| entry.id == group && entry.context == context)
+            .ok_or("This inside is not an authored group on this canvas.")?;
+        let played = self.play(None, None).map_err(|why| format!("{why:#}"))?;
+        let view = played.wire_view(context).map_err(|why| format!("{why:#}"))?;
+        let track = view.levels.last().and_then(|level| level.strip_prefix("track:"))
+            .ok_or("This group has no editable track-level border.")?.to_string();
+        let local = rig_weave(&view);
+        let root_view = played.wire_view("").map_err(|why| format!("{why:#}"))?;
+        let root = SporeWireChecks { bundle: self, context: "", weave: rig_weave(&root_view), view: root_view };
+        Ok(GroupOutlets { group, track, view, local, root })
+    }
+
+    /// Join an exposed group member to the real receiver of a same-rig outlet stub.
+    pub fn connect_group_outlet(
+        &self, context: &str, group: &str, from: &sp::End, stub_thread: &str, language: Language,
+    ) -> Result<Self, String> {
+        self.group_outlets(context, group)?.connect(from, stub_thread, language)
     }
 
     /// Cut the exact authored edge from the viewed snapshot, even when other cables have the same receiver.

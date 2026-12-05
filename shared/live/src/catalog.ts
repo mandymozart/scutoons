@@ -62,6 +62,7 @@ export type Bundle = {
 	instrument?: Instrument[];
 	/** the modules it plays: a code rig's policy (#408), a track's module (#430) – the `module:<id>` documents' descriptors */
 	module?: Descriptor[];
+	placements?: PlacementScope;
 	preset?: Preset[];
 	rig: Rig;
 	/** the rig's presets (`rig-preset:<id>` documents): what a scene's holder may play it on */
@@ -255,6 +256,19 @@ export type ParamDesc = {
 	unit?: string;
 };
 
+export type Pin = {
+	bundle_version?: string | null;
+	id: string;
+	version: string;
+};
+
+/** The exact definitions a bundle carries alongside its ordinary catalog lookups. Keys are catalog id and version. Track and preset documents keep their authored ids. */
+export type PlacementScope = {
+	instruments?: { [key: string]: Stored };
+	modules?: { [key: string]: Stored };
+	presets?: { [key: string]: Stored };
+};
+
 /** A rig's policy: the module that drives its tracks, the node's seed and its parameters' values. */
 export type Policy = {
 	/** the `module:<id>` document's id – its descriptor's name */
@@ -393,6 +407,23 @@ export type SporeGroup = {
 	interface: GroupItem[];
 	label: string;
 	members: string[];
+	placed?: { [key: string]: SporePosition };
+};
+
+export type SporePosition = {
+	x: number;
+	y: number;
+};
+
+/** One stored definition as served: its id, its version, its data (an `Instrument` / `Preset`). */
+export type Stored = {
+	bundle_version?: string | null;
+	data: unknown;
+	id: string;
+	modules?: { [key: string]: Stored };
+	parent?: Stored | null;
+	version: string;
+	wasm?: Wasm | null;
 };
 
 /** One track: an instrument, its default preset, its mixer strip. */
@@ -400,10 +431,12 @@ export type Track = {
 	gain?: number;
 	id: string;
 	instrument: string;
+	instrument_pin?: Pin | null;
 	mute?: boolean;
 	/** −1 left … 1 right */
 	pan?: number;
 	preset?: string | null;
+	preset_pin?: Pin | null;
 	/** the extended rig's track this one takes over: that one is off, this one plays in its place */
 	takes?: string | null;
 };
@@ -418,5 +451,11 @@ export type Usb = {
 export type Variant = {
 	presets?: { [key: string]: string };
 	values?: { [key: string]: number };
+};
+
+/** A module's immutable build identity and its download URL. */
+export type Wasm = {
+	hash: string;
+	url: string;
 };
 

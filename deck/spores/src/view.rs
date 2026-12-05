@@ -17,7 +17,7 @@ use deck_kit::base::tokens::Tokens;
 use deck_kit::base::wire::Wire;
 use deck_kit::editor::colour;
 use deck_kit::editor::controls::{self, Rect};
-use protocol::spore_network::{Canvas, Direction as Side, Level, Weave};
+use protocol::spore_network::{Canvas, Direction as Side, Level, Point, Weave};
 
 /// The head in `a` (its height is the row's): the direction, Fit, Group (with a selection) and Note, the zoom and the
 /// signals the graph shows. What can be pressed.
@@ -134,6 +134,51 @@ pub fn border_pin(border: &Border, i: usize) -> (f32, f32) {
     (x, r.y + border.head_height + (i as f32 + 0.5) * border.row_height)
 }
 
+fn move_card(card: &mut Placed, x: f32, y: f32) {
+    let (dx, dy) = (x - card.rect.x, y - card.rect.y);
+    card.rect.x = x;
+    card.rect.y = y;
+    for pin in card.ins.iter_mut().chain(&mut card.outs) {
+        pin.0 += dx;
+        pin.1 += dy;
+    }
+}
+
+fn layout_positions(frames: &Frames, doc: &Canvas, g: &Graph, placed: &mut [Placed], state: &mut State, unit: f32) {
+    let groups = doc.groups.as_deref().unwrap_or_default();
+    let inside: Vec<_> = frames.iter().filter(|(k, members)| !members.is_empty() &&
+        groups.get(*k).is_some_and(|group| group.id.starts_with(weave::UNFOLDED))).collect();
+    let members: std::collections::HashSet<_> = inside.iter().flat_map(|(_, members)| members.iter().copied()).collect();
+    let stored = |id: &str| doc.placed.as_ref().and_then(|points| points.get(id))
+        .filter(|point| [point.x, point.y].into_iter().all(|value| (value as f32 * unit).is_finite()));
+    state.inside_positions.clear();
+    for (i, card) in placed.iter_mut().enumerate().filter(|(i, _)| !members.contains(i)) {
+        if let Some(point) = stored(&g.nodes[i].id) {
+            move_card(card, point.x as f32 * unit, point.y as f32 * unit);
+        }
+    }
+    let outer = graph::bounds_of(placed.iter().enumerate().filter(|(i, _)| !members.contains(i)).map(|(_, p)| p.rect));
+    let mut below = outer.y + outer.h + 4.0 * unit;
+    for (_, members) in inside {
+        let mut x = 0.0;
+        for &i in members {
+            let id = &g.nodes[i].id;
+            let preview = state.moving_inside.as_ref().filter(|(moving, _)| moving == id).map(|(_, point)| point);
+            let point = preview.or_else(|| stored(id)).cloned().unwrap_or(Point { x: f64::from(x / unit), y: 0.0 });
+            move_card(&mut placed[i], point.x as f32 * unit, point.y as f32 * unit);
+            state.inside_positions.insert(id.clone(), point);
+            x += placed[i].rect.w + 2.0 * unit;
+        }
+        let frame = paint::frame_rect(members, placed, unit);
+        let dy = below - frame.y.min(0.0);
+        for &i in members {
+            let rect = placed[i].rect;
+            move_card(&mut placed[i], rect.x + outer.x, rect.y + dy);
+        }
+        below = frame.y + frame.h + dy + 2.0 * unit;
+    }
+}
+
 pub struct Laid<'a> {
     pub canvas: Rect,
     pub placed: Vec<Placed>,
@@ -204,11 +249,16 @@ pub fn lay<'a>(t: &Tokens, s: &mut State, (g, frames, doc, weave): (&Graph, &Fra
             }
         }
     }
+    layout_positions(frames, doc, g, &mut placed, s, unit);
     s.shown = true;
     s.canvas = canvas;
     let bounds = graph::bounds(&placed);
     let borders = borders(weave, bounds, &metrics);
-    s.bounds = graph::bounds_of(std::iter::once(bounds).chain(borders.iter().map(|border| border.rect)));
+    let frame_bounds = frames.iter().filter_map(|(k, members)| {
+        let group = doc.groups.as_ref()?.get(*k)?;
+        group.id.starts_with(weave::UNFOLDED).then(|| paint::frame_rect(members, &placed, unit))
+    });
+    s.bounds = graph::bounds_of(std::iter::once(bounds).chain(frame_bounds).chain(borders.iter().map(|border| border.rect)));
     s.drawn = g.nodes.iter().zip(&placed).map(|(x, p)| (x.id.clone(), p.rect)).collect();
     s.order = graph::order(&placed, dir);
     s.tones = g.nodes.iter().map(focus::tone).collect();
@@ -292,6 +342,19 @@ pub fn paint_hand(
         } else if preview.is_some_and(|preview| preview.allows(*pin)) {
             d.disc(mid.0, mid.1, radius * 2.2, paint::faded(ink, 0.25));
             d.ring(mid.0, mid.1, radius * 1.7, paint::faded(ink, 0.9));
+        }
+    }
+}
+
+pub fn paint_border_targets(
+    d: &mut DrawList, t: &Tokens, laid: &Laid<'_>, allows: impl Fn(usize) -> bool,
+) {
+    for border in &laid.borders {
+        for (i, row) in border.rows.iter().enumerate().filter(|(_, row)| allows(row.stub)) {
+            let at = laid.cam.s(border_pin(border, i));
+            let ink = t.color.signals.of(row.signal);
+            let radius = t.size.rem(0.64) * laid.cam.view.zoom;
+            d.ring(at.0, at.1, radius, paint::faded(ink, 0.9));
         }
     }
 }
@@ -610,7 +673,13 @@ mod tests {
         let doc = merged.canvas.clone().unwrap();
         let laid = lay(&t, &mut state, (&drawn.graph, &drawn.frames, &doc, Some(&merged)), (-1.0, -1.0), area);
         let k = doc.groups.as_ref().unwrap().iter().position(|g| g.id == format!("unfold:{}", spore.id)).unwrap();
-        assert!(laid.frames.iter().any(|f| f.k == k && f.label == spore.label), "framed by the spore's name");
+        let frame = laid.frames.iter().find(|f| f.k == k && f.label == spore.label).unwrap();
+        let outside = |node: &deck_kit::base::graph::Node| !node.id.starts_with(&format!("{}/", spore.id));
+        for (_, placed) in drawn.graph.nodes.iter().zip(&laid.placed).filter(|(node, _)| outside(node)) {
+            let outer = laid.cam.rect(placed.rect);
+            assert!(outer.x + outer.w <= frame.rect.x || outer.x >= frame.rect.x + frame.rect.w ||
+                outer.y + outer.h <= frame.rect.y || outer.y >= frame.rect.y + frame.rect.h, "{outer:?} meets the inside frame");
+        }
         let mut d = DrawList::new(0.6);
         let lent = Lent { weave: Some(&merged), german: false, flow: None, lifted: None, marked: &[], editing: &|_| None };
         let hits = paint(&mut d, &t, &mut state, (&drawn.graph, &laid, &doc), lent, (-1.0, -1.0));

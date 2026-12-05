@@ -2159,7 +2159,7 @@ impl App {
         if button == MouseButton::Right
             && self.rig_spores.context(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none())
         {
-            self.open_spore_add();
+            self.open_spore_menu();
             return;
         }
         if self.workspace == show::Workspace::Show && button == MouseButton::Middle && self.show.nodes_grab(x, y) {
@@ -2881,11 +2881,11 @@ impl App {
         if let Some(change) = change {
             self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
         }
-        self.open_spore_add();
+        self.open_spore_menu();
     }
 
     fn spore_menu_open(&self) -> bool {
-        self.menu.as_ref().is_some_and(|m| matches!(m.add.first(), Some(adding::Choice::Spore { .. })))
+        self.menu.as_ref().is_some_and(|m| matches!(m.add.first(), Some(adding::Choice::Spore { .. } | adding::Choice::SporeAction { .. })))
     }
 
     fn change_spores(&mut self, done: Result<deck_space::rig::Bundle, String>, text: String, x: f32, y: f32) {
@@ -4451,6 +4451,7 @@ impl ApplicationHandler for App {
                 }
                 if self.rig_spores.press(self.cursor, self.mods.shift_key(), self.mods.alt_key(), !self.play.playing() && self.scene.is_none()) {
                     if self.rig_spores.body_target.is_some() { self.note("Click the model to place the pore. Escape cancels.".into()); }
+                    self.open_spore_menu();
                     return;
                 }
                 if !self.frame_press() && !self.body_pore_press() {

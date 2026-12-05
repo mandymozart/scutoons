@@ -1,6 +1,6 @@
 use protocol::spore_network as sp;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -23,14 +23,25 @@ pub struct SporeGroup {
     pub interface: Vec<GroupItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub faces: Option<super::spore_face::AuthoredFaces>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<String, SporePosition>"))]
+    pub placed: BTreeMap<String, sp::Point>,
+}
+
+#[cfg(feature = "schema")]
+#[allow(dead_code)]
+#[derive(schemars::JsonSchema)]
+struct SporePosition {
+    x: f64,
+    y: f64,
 }
 
 impl SporeGroup {
-    fn contains(&self, id: &str) -> bool {
+    pub(super) fn contains(&self, id: &str) -> bool {
         self.members.iter().any(|member| member == id)
     }
 
-    fn port(&self, end: &sp::End) -> Option<sp::End> {
+    pub(super) fn port(&self, end: &sp::End) -> Option<sp::End> {
         self.interface.iter().find(|entry| entry.member == end.spore && entry.item == end.port)
             .map(|entry| sp::End { spore: self.id.clone(), port: entry.id.clone() })
     }
@@ -153,6 +164,12 @@ impl SporeGroup {
         weave.threads.retain(|thread| self.contains(&thread.from.spore) && self.contains(&thread.to.spore));
         weave.stubs.retain(|stub| stub.local.as_ref().is_some_and(|local| self.contains(&local.spore)));
         weave.problems.extend(issues);
+        if !self.placed.is_empty() {
+            weave.canvas.get_or_insert_with(sp::Canvas::default).placed = Some(
+                self.placed.iter().filter(|(id, _)| self.contains(id))
+                    .map(|(id, point)| (id.clone(), point.clone())).collect(),
+            );
+        }
         weave.context = context.clone();
         weave.levels.push(sp::Level { address: context, label: self.label.clone() });
         weave
@@ -196,6 +213,21 @@ impl super::Bundle {
         Ok(weave)
     }
 
+    pub fn move_spore_in_group(&self, context: &str, group: &str, member: &str, point: sp::Point) -> Result<Self, String> {
+        if [point.x, point.y].into_iter().any(|value| !value.is_finite() || !(value as f32 * 64.0).is_finite()) {
+            return Err("Invalid canvas position.".into());
+        }
+        let mut next = self.clone();
+        let group = next.rig.spore_groups.iter_mut().find(|entry| entry.context == context && entry.id == group)
+            .filter(|entry| entry.contains(member)).ok_or("This spore is not in an authored group on this canvas.")?;
+        let view = self.spores(&format!("group:{}", group.id)).map_err(|why| format!("{why:#}"))?;
+        if !view.spores.iter().any(|spore| spore.id == member) {
+            return Err("This spore is no longer projected.".into());
+        }
+        group.placed.insert(member.into(), point);
+        Ok(next)
+    }
+
     /// Create one canvas-local group from selected spores and their current public items.
     pub fn group_spores(&self, context: &str, members: &[String]) -> Result<Self, String> {
         if context.starts_with("group:") { return Err("Create a group at its owning canvas level.".into()); }
@@ -215,7 +247,7 @@ impl super::Bundle {
             id: format!("item-{}", index + 1), member: node.id.clone(), item: item.id.clone(),
         }).collect();
         let group = SporeGroup { label: id.clone(), id, context: context.into(),
-            members: nodes.iter().map(|node| node.id.clone()).collect(), interface, faces: None };
+            members: nodes.iter().map(|node| node.id.clone()).collect(), interface, faces: None, placed: BTreeMap::new() };
         for thread in &weave.threads {
             if group.contains(&thread.from.spore) != group.contains(&thread.to.spore) {
                 let selected_end = if group.contains(&thread.from.spore) { &thread.from } else { &thread.to };

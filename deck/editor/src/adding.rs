@@ -22,6 +22,7 @@ pub enum Choice {
     /// a module of the catalog as a track: the instrument that wraps it, its descriptor
     Module(Box<(Instrument, Descriptor)>),
     Spore { revision: u64, addition: SporeAddition },
+    SporeAction { revision: u64, id: String, action: deck_spores::menu::Action },
 }
 
 /// what may be added: nodes into `track` when there is one, tracks of `instruments` and `modules` at the rig
@@ -57,7 +58,7 @@ pub fn apply(bundle: &Bundle, c: &Choice) -> Result<(Bundle, String), String> {
         Choice::Track(i) => bundle.track_added(i).map(|(b, id)| (b, format!("track {id} added, playing {}", i.id)))?,
         Choice::Module(m) => bundle.module_track_added(&m.0, &m.1).map(|(b, id)| (b, format!("track {id} added, playing module:{}", m.1.name)))?,
         Choice::Far { track } => return Err(format!("a far node in {track} needs its holder first")),
-        Choice::Spore { .. } => return Err("This add action belongs to the Spores canvas.".into()),
+        Choice::Spore { .. } | Choice::SporeAction { .. } => return Err("This add action belongs to the Spores canvas.".into()),
     };
     Ok((wires::checked(next)?, words))
 }
@@ -86,13 +87,25 @@ pub fn remove_track(bundle: &Bundle, track: &str) -> Result<(Bundle, String), St
 
 /// Build's Add and Remove on the editor (main.rs): the typeahead, the pick, the selection taken away, a check run's
 impl crate::App {
-    pub(crate) fn open_spore_add(&mut self) {
-        let Some((revision, (x, y), rows)) = self.rig_spores.take_add_menu() else { return };
-        let (items, add) = rows.into_iter().enumerate().map(|(id, row)| (
-            Item { id, label: row.label, detail: format!("{} {}", row.family, row.detail) },
-            Choice::Spore { revision, addition: row.addition },
-        )).unzip();
-        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None });
+    pub(crate) fn open_spore_menu(&mut self) {
+        let ((x, y), items, add) = if let Some(menu) = self.rig_spores.take_card_menu() {
+            let (items, actions): (Vec<_>, Vec<_>) = menu.lines.into_iter().filter(|line| line.enabled).enumerate().map(|(id, line)| (
+                Item { id, label: line.label.into(), detail: String::new() },
+                Choice::SporeAction { revision: menu.revision, id: menu.spore.clone(), action: line.action },
+            )).unzip();
+            (menu.at, items, actions)
+        } else if let Some((revision, at, rows)) = self.rig_spores.take_add_menu() {
+            let (items, add): (Vec<_>, Vec<_>) = rows.into_iter().enumerate().map(|(id, row)| (
+                Item { id, label: row.label, detail: format!("{} {}", row.family, row.detail) },
+                Choice::Spore { revision, addition: row.addition },
+            )).unzip();
+            (at, items, add)
+        } else {
+            return;
+        };
+        if !items.is_empty() {
+            self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None });
+        }
     }
 
     /// the Add typeahead: inside a track (or with one selected) its nodes, at the rig a new track
@@ -110,6 +123,12 @@ impl crate::App {
 
     /// a row of Add chosen: a far node asks for its holder next, the rest lands at once
     pub(crate) fn added(&mut self, c: Choice, x: f32, y: f32) {
+        if let Choice::SporeAction { revision, id, action } = &c {
+            if let Err(why) = self.rig_spores.card_action(&self.stage.bundle, *revision, id, *action) {
+                self.refuse(why, x, y);
+            }
+            return;
+        }
         if let Choice::Spore { revision, addition } = &c {
             if !self.play.playing() && self.scene.is_none() {
                 let done = self.rig_spores.apply_add(&self.stage.bundle, *revision, addition);

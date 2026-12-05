@@ -159,6 +159,10 @@ impl WireDrag {
         ((at.0 - from.0).hypot(at.1 - from.1) >= crate::pick::DRAG).then_some(hand)
     }
 
+    pub fn finish_outlet(&mut self, drawn: &Drawn, opened: &HashSet<String>, at: (f32, f32)) -> Option<End> {
+        self.finish_drag(at)?.outlet(drawn, opened)
+    }
+
     /// The check is supplied by the owning canvas. Rigs use their canonical projection for group aliases.
     pub fn finish_checked(
         &mut self, drawn: &Drawn, opened: &HashSet<String>, target: DropTarget, at: (f32, f32),
@@ -191,6 +195,10 @@ impl WireDrag {
 }
 
 impl Hand {
+    pub fn outlet(self, drawn: &Drawn, opened: &HashSet<String>) -> Option<End> {
+        self.lifted.is_none().then(|| end(drawn, opened, self.from)).flatten()
+    }
+
     pub fn targets(self, drawn: &Drawn, opened: &HashSet<String>) -> Option<WireTargets> {
         let from = end(drawn, opened, self.from)?;
         let lifted = match self.lifted {

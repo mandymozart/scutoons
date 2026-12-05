@@ -118,7 +118,7 @@ pub fn lines(s: &State, w: &Weave, id: &str, german: bool) -> Vec<Line> {
         return vec![line(Action::Fold, true)];
     }
     let enterable = w.spores.iter().any(|spore| spore.id == id && spore.enter.is_some());
-    let mut out = vec![line(Action::StepIn, enterable), line(Action::Unfold, enterable && s.can_unfold)];
+    let mut out = vec![line(Action::StepIn, enterable), line(Action::Unfold, enterable && s.allows_unfold(id))];
     if s.unfolded_around(id).is_some() {
         out.push(line(Action::Fold, true));
     }
@@ -131,6 +131,10 @@ pub fn refused_text(german: bool) -> &'static str {
 }
 
 impl State {
+    fn allows_unfold(&self, id: &str) -> bool {
+        self.unfoldable.as_ref().map_or(self.can_unfold, |ids| ids.contains(id))
+    }
+
     /// What a chosen line does: Fold back here; the gesture the host carries out (Step in: enter; Unfold: fetch the
     /// inside and hand it to [`State::unfold`]); none for a line that cannot be done.
     pub fn run(&mut self, w: &Weave, id: &str, action: Action) -> Option<Gesture> {
@@ -143,7 +147,7 @@ impl State {
         let enter = spore.enter.clone()?;
         match action {
             Action::StepIn => Some(Gesture::Enter(enter)),
-            _ if self.can_unfold => Some(Gesture::Unfold { spore: id.to_string(), address: enter }),
+            _ if self.allows_unfold(id) => Some(Gesture::Unfold { spore: id.to_string(), address: enter }),
             _ => None,
         }
     }

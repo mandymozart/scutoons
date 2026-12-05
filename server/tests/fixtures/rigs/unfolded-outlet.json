@@ -1,0 +1,57 @@
+{
+  "rig": {
+    "subject": "character.unfolded-test",
+    "track": [
+      {
+        "id": "voices",
+        "instrument": "unfolded-voices"
+      },
+      {
+        "id": "mix",
+        "instrument": "unfolded-mix"
+      }
+    ],
+    "route": [
+      {
+        "from": "voices:first.out",
+        "to": "mix:mix.in1"
+      },
+      {
+        "from": "voices:second.out",
+        "to": "mix:mix.in2"
+      }
+    ]
+  },
+  "instrument": [
+    {
+      "id": "unfolded-voices",
+      "kind": "pad",
+      "out": "first.out",
+      "node": [
+        {
+          "id": "first",
+          "kind": "osc"
+        },
+        {
+          "id": "second",
+          "kind": "osc"
+        },
+        {
+          "id": "outside",
+          "kind": "osc"
+        }
+      ]
+    },
+    {
+      "id": "unfolded-mix",
+      "kind": "fx",
+      "out": "mix.out",
+      "node": [
+        {
+          "id": "mix",
+          "kind": "mixer"
+        }
+      ]
+    }
+  ]
+}

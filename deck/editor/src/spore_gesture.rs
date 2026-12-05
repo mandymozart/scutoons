@@ -1,12 +1,23 @@
 //! The existing --gesture check driver, using the actual painted pins and the
 //! same press, move, release and document transactions as window input.
 use crate::{App, Hit};
+use deck_spores::menu::Action;
 
 impl App {
     pub(crate) fn script_spore_gesture(&mut self) -> bool {
         let Some((source, destination)) = self.args.gesture.clone() else {
             return false;
         };
+        if let Some(path) = source.strip_prefix("unfold:") {
+            let (track, group) = path.split_once('/').expect("unfold expects TRACK/GROUP");
+            let edit = match destination.as_str() {
+                "edit" => true,
+                "view" => false,
+                _ => panic!("unfold expects edit or view"),
+            };
+            self.script_unfold(track, group, edit);
+            return true;
+        }
         if let Some(spore) = source.strip_prefix("pore:") {
             let (spore, item) = (spore.to_owned(), destination.to_owned());
             self.script_pore(&spore, &item);
@@ -92,6 +103,66 @@ impl App {
         }
         true
     }
+    fn script_unfold(&mut self, track: &str, group: &str, edit: bool) {
+        let member = format!("{group}/second");
+        match self.frames {
+            6 => self.rig_spores.navigate(&format!("rig/track:{track}")),
+            12 => self.script_group_action(group, Action::Unfold),
+            20 if edit => {
+                let at = self.rig_spores.pin_point(&format!("{member}.out"), true).expect("painted inside outlet");
+                self.cursor = at;
+                assert!(self.rig_spores.press(at, false, false, true));
+            }
+            24 if edit => {
+                self.cursor = self.rig_spores.border_point("/route/0").expect("painted authored border row");
+                self.rig_spores.pointer(self.cursor);
+            }
+            28 if edit => {
+                assert!(self.rig_spores.take_release(true));
+                self.finish_spore_drag();
+                assert!(self.stage.bundle.rig.routes.iter().any(|edge| edge.from == "voices:second.out" && edge.to == "mix:mix.in1"));
+            }
+            34 if edit => {
+                self.cursor = self.rig_spores.card_point(&member).expect("painted inside card");
+                assert!(self.rig_spores.press(self.cursor, false, false, true));
+                self.cursor.1 += 22.0;
+                self.rig_spores.pointer(self.cursor);
+            }
+            38 if edit => {
+                assert!(self.rig_spores.take_release(true));
+                self.finish_spore_drag();
+                assert_eq!(self.undo.len(), 2, "one undo entry per gesture");
+            }
+            44 => self.script_group_action(&member, Action::Fold),
+            48 => {
+                assert!(self.rig_spores.card_point(group).is_some());
+                assert!(self.rig_spores.border_point("/route/2").is_some());
+                self.script_group_action(group, Action::Unfold);
+            }
+            54 => {
+                assert!(self.rig_spores.card_point(&member).is_some());
+                assert!(self.rig_spores.border_point("/route/2").is_some());
+                let saved = self.stage.bundle.rig.spore_groups.iter().find(|entry| entry.id == group).unwrap();
+                assert!(saved.placed["second"].y > 0.0);
+                if let crate::rigs::Copy::File(path) = &self.draft {
+                    assert_eq!(crate::wires::load_draft(path, &self.stage.base), self.stage.bundle);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn script_group_action(&mut self, spore: &str, action: Action) {
+        self.cursor = self.rig_spores.card_point(spore).expect("painted group or member card");
+        assert!(self.rig_spores.context(self.cursor, &self.stage.bundle, true));
+        self.open_spore_menu();
+        let menu = self.menu.as_ref().expect("the native Spore menu");
+        let row = menu.add.iter().position(|choice| matches!(choice,
+            crate::adding::Choice::SporeAction { action: choice, .. } if *choice == action
+        )).expect("the native menu offers the action");
+        self.pick(row);
+    }
+
     /// `face:CONTEXT/SPORE.ITEM,DY`: the track's weave framed on the voice's wire into the folded group, the face
     /// control pressed and dragged DY pixels up (0: a press that only selects), released, then the wire hovered
     fn script_face(&mut self, path: &str, dy: f32) {

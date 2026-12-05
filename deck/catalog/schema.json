@@ -1536,6 +1536,12 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "placed": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SporePosition"
+          },
+          "type": "object"
         }
       },
       "required": [
@@ -1544,6 +1550,23 @@
         "context",
         "members",
         "interface"
+      ],
+      "type": "object"
+    },
+    "SporePosition": {
+      "properties": {
+        "x": {
+          "format": "double",
+          "type": "number"
+        },
+        "y": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ],
       "type": "object"
     },
