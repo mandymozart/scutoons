@@ -1,4 +1,4 @@
-use super::{StageAction, Story};
+use super::{StageAction, Story, Through};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::{controls, floats::Floats};
@@ -90,11 +90,32 @@ impl Story {
         pointer: (f32, f32),
         hits: &mut StageHits,
     ) {
+        self.draw_stage_picture(d, t, layout, picture, (pointer, None), hits);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn draw_animatic_stage(
+        &self, d: &mut DrawList, t: &Tokens, layout: StageLayout,
+        picture: StagePicture<'_>, through: Through<'_>,
+    ) {
+        self.draw_stage_picture(d, t, layout, picture, ((f32::NAN, f32::NAN), Some(through)), &mut Vec::new());
+    }
+
+    fn draw_stage_picture(
+        &self, d: &mut DrawList, t: &Tokens, layout: StageLayout,
+        picture: StagePicture<'_>, (pointer, playback): ((f32, f32), Option<Through<'_>>),
+        hits: &mut StageHits,
+    ) {
         let StagePicture {
             cameras,
             marks,
             error,
         } = picture;
+        let camera = match playback.unwrap_or_else(|| self.through()) {
+            Through::Shot(id) => Some(id),
+            _ => None,
+        };
+        let editing = playback.is_none();
         let scene = layout.scene;
         let side = layout.side;
         let clip = d.current_clip();
@@ -112,7 +133,7 @@ impl Story {
                 w: size,
                 h: size,
             };
-            let ink = if self.camera() == Some(&mark.id) || r.has(pointer.0, pointer.1) {
+            let ink = if camera == Some(&mark.id) || r.has(pointer.0, pointer.1) {
                 t.color.text
             } else {
                 t.color.muted
@@ -122,7 +143,9 @@ impl Story {
             }
             d.disc(x, y, size * 0.65, t.color.panel());
             d.icon(r.x, r.y, size, "camera", ink);
-            hits.push((r, StageAction::Camera(mark.id.clone())));
+            if editing {
+                hits.push((r, StageAction::Camera(mark.id.clone())));
+            }
         }
         d.clip(clip);
         d.outline(
@@ -142,13 +165,12 @@ impl Story {
             "Through the camera",
             t.color.text,
         );
-        let camera = self.camera();
-        let label = camera.unwrap_or(if self.selected_shot().is_some() {
+        let label = camera.unwrap_or(if playback == Some(Through::Unassigned) || self.selected_shot().is_some() {
             "Unassigned"
         } else {
             "Scene camera"
         });
-        let can_step = !cameras.is_empty();
+        let can_step = editing && !cameras.is_empty();
         let y = layout.camera.y + layout.camera.h + t.size.pad;
         let mut label_x = x;
         if can_step {
@@ -166,7 +188,7 @@ impl Story {
         );
         d.sans(label_x, y + t.size.pad, t.size.font, &label, t.color.text);
         let status = error
-            .or(self.binding.message.as_deref())
+            .or(self.binding.message.as_deref().filter(|_| editing))
             .or_else(|| {
                 camera
                     .filter(|id| !cameras.iter().any(|c| c == id))
@@ -174,10 +196,12 @@ impl Story {
             })
             .or_else(|| {
                 self.selected_shot()
-                    .filter(|shot| shot.camera.is_none())
+                    .filter(|shot| editing && shot.camera.is_none())
                     .map(|_| "Choose a camera shot")
             });
-        let action = if self.stale_chapter() {
+        let action = if !editing {
+            None
+        } else if self.stale_chapter() {
             Some(("Reload chapter", StageAction::Reload))
         } else {
             self.can_assign(cameras)

@@ -3,9 +3,9 @@ use crate::{show::api, ui::Ui, App};
 use deck_kit::base::draw::Rect;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::floats::Floats;
-use deck_space::story_stage::{Stage, Target};
+use deck_space::story_stage::{PlayheadTime, Stage, Target};
 use deck_ui::story_editor::{
-    self as view, StageHits, StageLayout, StagePicture, StageRequest, Story,
+    self as view, AnimaticFrame, StageHits, StageLayout, StagePicture, StageRequest, Story, Through,
 };
 use serde_json::Value;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -20,6 +20,10 @@ pub(crate) struct Paint<'a> {
     pub queue: &'a wgpu::Queue,
     pub encoder: &'a mut wgpu::CommandEncoder,
     pub scale: f32,
+    pub clock_seconds: f64,
+    pub volume: f32,
+    pub live: bool,
+    pub dark: bool,
 }
 
 type SceneRead = (String, Receiver<Result<Value, String>>);
@@ -29,6 +33,7 @@ type Saving = Receiver<Result<u64, (String, bool)>>;
 pub(super) struct NativeStage {
     pub(super) scene: Stage,
     pub(super) hits: StageHits,
+    animatic: bool,
     reads: Vec<SceneRead>,
     save: Option<Saving>,
 }
@@ -74,35 +79,48 @@ impl NativeStage {
         self.scene.refresh_draft(id, serde_json::json!({ "content": content, "version": { "id": version } }));
     }
 
+    fn request(&mut self, path: String, base: &str) {
+        let api = api::Api::new(base.into());
+        let request = path.clone();
+        let (send, receive) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = send.send(api.read_story_scene(&request));
+        });
+        self.reads.push((path, receive));
+    }
+
     pub(super) fn draw(
         &mut self,
         story: &mut Story,
         d: &mut Ui,
         t: &Tokens,
-        area: Rect,
-        panels: &Floats,
+        (area, panels): (Rect, &Floats),
         paint: Paint<'_>,
+        animatic: Option<&AnimaticFrame>,
     ) {
         self.poll(story);
         self.hits.clear();
-        if let Some(path) = self.scene.prepare(story.stage_scene()) {
-            let api = api::Api::new(paint.api.into());
-            let request = path.clone();
-            let (send, receive) = mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = send.send(api.read_story_scene(&request));
-            });
-            self.reads.push((path, receive));
+        self.animatic = animatic.is_some();
+        let reference = animatic.map_or_else(|| story.stage_scene(), |frame| frame.reference.as_deref());
+        if let Some(path) = self.scene.prepare(reference) {
+            self.request(path, paint.api);
         }
+        if let Some(path) = animatic.and_then(|frame| frame.next_reference.as_deref())
+            .and_then(|next| self.scene.prefetch(next))
+        {
+            self.request(path, paint.api);
+        }
+        let has_scene = reference.is_some();
         story.receive_stage_curves(self.scene.curves());
-        let Some(layout) = story
-            .stage_scene()
-            .and_then(|_| StageLayout::new(t, area, panels))
+        let Some(layout) = has_scene.then(|| StageLayout::new(t, area, panels)).flatten()
         else {
             story.draw_stage(d, t, area);
             return;
         };
         let mut marks = Vec::new();
+        let through = animatic.map_or_else(|| story.through(), |frame| {
+            frame.camera.as_deref().map_or(Through::Unassigned, Through::Shot)
+        });
         if let Some(frame) = self.scene.frame() {
             let cache = crate::cache_dir();
             let [r, g, b, _] = t.color.stage;
@@ -114,7 +132,10 @@ impl NativeStage {
                 ground: [r, g, b],
                 sets: &cache.join("sets"),
             };
-            let picture = frame.draw(&mut target, layout, story.through(), || {
+            frame.set_playhead(animatic.map(|frame| PlayheadTime {
+                seconds: frame.seconds, bpm: frame.bpm, per_bar: frame.per_bar, playing: frame.playing,
+            }));
+            let picture = frame.draw(&mut target, layout, through, || {
                 let (portraits, _, figures) =
                     deck_native::space::figures::local(&cache.join("portraits"));
                 (portraits, figures)
@@ -134,13 +155,17 @@ impl NativeStage {
             marks: &marks,
             error: self.scene.status(),
         };
-        story.draw_scene_stage(d, t, layout, picture, paint.pointer, &mut self.hits);
+        if self.animatic {
+            story.draw_animatic_stage(d, t, layout, picture, through);
+        } else {
+            story.draw_scene_stage(d, t, layout, picture, paint.pointer, &mut self.hits);
+        }
     }
 }
 
 impl Native {
     fn stage_press(&mut self, x: f32, y: f32, base: &str) -> bool {
-        if !self.stage.scene.is_selected(self.story.stage_scene()) {
+        if self.stage.animatic || !self.stage.scene.is_selected(self.story.stage_scene()) {
             return false;
         }
         let Some(action) = view::stage_hit(&self.stage.hits, x, y) else {

@@ -20,6 +20,24 @@ pub(super) struct CurveLane {
 }
 
 impl Story {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn animatic_songs(&self, scene: &str) -> impl Iterator<Item = (&str, &str, f64)> + '_ {
+        self.scene_by_id(scene).into_iter().flat_map(|scene| &scene.representations)
+            .filter_map(|rep| match rep {
+                Representation::Song { id, reference, at, .. } => Some((id.as_str(), reference.as_str(), at.unwrap_or(0.0))),
+                _ => None,
+            })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn animatic_song(&self, scene: &str, seconds: f64) -> Option<(&str, &str, f64)> {
+        let mut playing = self.animatic_songs(scene).filter_map(|(id, reference, start)| {
+            Some((id, reference, self.media.lane(reference, start)?.source_time(seconds)?))
+        });
+        let song = playing.next()?;
+        playing.next().is_none().then_some(song)
+    }
+
     pub(super) fn cut_context(&self) -> Option<(&StoryScene, Option<&Representation>)> {
         let id = match &self.level {
             Level::Scenes => return None,
@@ -71,16 +89,27 @@ impl Story {
     }
 
     pub fn timeline_history_reads(&self) -> Vec<Read> {
-        let (Some(key), Some(chapter), Some((scene, Some(rep)))) =
-            (&self.chapter, self.current_chapter(), self.cut_context())
-        else {
+        let (Some(key), Some(chapter)) = (&self.chapter, self.current_chapter()) else {
             return Vec::new();
         };
         let versions = std::cell::RefCell::new(std::collections::BTreeSet::new());
-        chapter.timing(&scene.id, None, Some(rep.id()), &|_, version| {
-            versions.borrow_mut().insert(version);
-            None
-        });
+        let read = |scene: &StoryScene, rep: &Representation| {
+            chapter.timing(&scene.id, None, Some(rep.id()), &|_, version| {
+                versions.borrow_mut().insert(version);
+                None
+            });
+        };
+        match self.cut_context() {
+            Some((scene, Some(rep))) => read(scene, rep),
+            None if matches!(self.level, Level::Scenes) => {
+                for scene in &chapter.scenes {
+                    if let Some(rep) = origin(scene) {
+                        read(scene, rep);
+                    }
+                }
+            }
+            _ => {}
+        }
         versions
             .into_inner()
             .into_iter()
@@ -89,7 +118,7 @@ impl Story {
             .collect()
     }
 
-    pub(super) fn historical_representation(
+    pub(in crate::story_editor) fn historical_representation(
         &self,
         id: &str,
         version: u32,
@@ -200,6 +229,34 @@ fn shot_length(
         .unwrap_or(STILL_SECONDS)
 }
 
+fn origin(scene: &StoryScene) -> Option<&Representation> {
+    scene.representations.iter().find(|rep| rep.id() == scene.canon)
+}
+
+fn shot_lengths<'a>(
+    story: &'a Story,
+    chapter: &'a StoryChapter,
+    scene: &'a StoryScene,
+    rep: Option<&'a Representation>,
+) -> impl Iterator<Item = f64> + 'a {
+    scene.shots.iter().map(move |shot| shot_length(story, chapter, &scene.id, &shot.id, rep))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub(in crate::story_editor) fn origin_shot<'a>(
+    story: &'a Story, scene: &'a StoryScene, seconds: f64,
+) -> Option<&'a deck_story::story::Shot> {
+    let mut end = 0.0;
+    let lengths = shot_lengths(story, story.current_chapter()?, scene, origin(scene));
+    for (shot, length) in scene.shots.iter().zip(lengths) {
+        end += length;
+        if seconds < end {
+            return Some(shot);
+        }
+    }
+    scene.shots.last()
+}
+
 pub(super) fn ranges(story: &Story, items: &[(String, Pick)]) -> Vec<(f64, f64)> {
     let Some(chapter) = story.current_chapter() else {
         return Vec::new();
@@ -212,10 +269,7 @@ pub(super) fn ranges(story: &Story, items: &[(String, Pick)]) -> Vec<(f64, f64)>
             let length = match pick {
                 Pick::Scene(id) => story
                     .scene_by_id(id)
-                    .into_iter()
-                    .flat_map(|s| &s.shots)
-                    .map(|shot| shot_length(story, chapter, id, &shot.id, None))
-                    .sum::<f64>(),
+                    .map_or(0.0, |scene| shot_lengths(story, chapter, scene, origin(scene)).sum()),
                 Pick::Shot(key) => shot_length(story, chapter, &key.scene, &key.shot, rep),
                 _ => STILL_SECONDS,
             };

@@ -10,13 +10,15 @@ use serde_json::{json, Value};
 
 mod probe;
 mod projection;
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) use projection::origin_shot;
 
 pub(super) struct StoryLine {
     pub line: Timeline,
     chapter: DraftTarget,
     pub level: Level,
     clip_labels: Vec<String>,
-    ranges: Vec<(f64, f64)>,
+    pub(super) ranges: Vec<(f64, f64)>,
     media: Vec<MediaSlot>,
     media_revision: Option<u64>,
     curve_target: Option<DraftTarget>,

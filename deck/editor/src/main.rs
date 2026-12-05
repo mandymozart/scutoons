@@ -578,6 +578,7 @@ enum Hit {
     TempoSource,
     /// the metronome's button in the tempo pill
     TempoClick,
+    StoryPlay,
     Account,
     Tab(Tab),
     Knob(usize),
@@ -1538,6 +1539,8 @@ impl App {
             }
             Hit::Panic if self.show.sub.panicked() => Help::new("Resume", "The panic holds. Press to bring every deck back to the cells the show holds now."),
             Hit::Panic => Help::new("Panic", "Black and silence on every deck below this conductor and on this stage, until you resume here. Shift+Esc too."),
+            Hit::StoryPlay if self.story_editor.animatic_stopped() == Some(false) => Help::new("Pause", "Hold the animatic at the playhead."),
+            Hit::StoryPlay => Help::new("Play", "Play the chapter from the playhead."),
             Hit::Ground => return None,
             Hit::Live(live_tabs::Press::Go) => Help::new("Go live", "This show joins the relay: its decks, the readers and the vote. Only one show is live; another live show is asked to end first."),
             Hit::Live(live_tabs::Press::End) => Help::new("End", "The show leaves the relay, its decks and readers with it. The tab stays open; the lock comes off."),
@@ -1924,6 +1927,7 @@ impl App {
             Hit::TempoBpm => self.tempo_edit(x, y),
             Hit::TempoSource => self.tempo_pick(x, y),
             Hit::TempoClick => self.tempo_click(),
+            Hit::StoryPlay => self.story_play(),
             Hit::Ground => {}
             Hit::Crumb(i) if self.workspace != show::Workspace::Stage => self.show.press(show::Hit::Crumb(i)),
             Hit::Routing(f) => routing::act(&mut self.routing, &mut self.stage, &self.args.api, f),
@@ -3102,6 +3106,9 @@ impl App {
         if self.show.sub.panicked() {
             self.stage.panic();
             self.media.panic();
+            self.story_editor.leave_animatic();
+        } else if self.workspace == show::Workspace::Story {
+            self.stage.dark = false;
         } else if let Err(err) = self.stage.resume() {
             let (x, y) = self.cursor;
             self.refuse(format!("{err:#}"), x, y);
@@ -3283,6 +3290,7 @@ impl App {
         let zone = self.zone_now();
         let look = self.looking();
         self.follow_nodes();
+        let story_fixture_seconds = self.story_fixture_seconds();
         let (Some(window), Some(gpu), Some(ui)) = (self.window.clone(), self.gpu.as_mut(), self.ui.as_mut()) else { return };
         self.stage.space.being.hold(self.wire, false);
         // Wire shows a level of the tree, Play every node
@@ -3437,6 +3445,7 @@ impl App {
         let playing = match self.workspace {
             show::Workspace::Media => self.media.open.as_ref().is_some_and(|o| o.playing),
             show::Workspace::Module => self.module.heard,
+            show::Workspace::Story => self.story_editor.animatic_stopped() == Some(false),
             _ => self.play.playing(),
         };
         let tab_pills: Vec<bar::TabPill> = pills.iter().map(|(name, icon, dirty, mark)| bar::TabPill { icon, name, dirty: *dirty, mark: *mark }).collect();
@@ -3456,7 +3465,7 @@ impl App {
             workspaces: &ws_row,
             workspace: deck_ws,
             modes: if edits { Some(bar::Modes::Switch { playing, keep: keeps }) } else { shows.then_some(bar::Modes::Pills(live_words, live_on)) },
-            play: None,
+            play: (self.workspace == show::Workspace::Story).then(|| self.story_editor.animatic_stopped()).flatten(),
             beat: self.stage.beat,
             meter: self.stage.pill.map(|p| (p.beat, p.click)),
             clock: match self.stage.pill {
@@ -3495,6 +3504,9 @@ impl App {
         }
         if let Some(r) = placed.flash {
             self.panel.hits.push((r, Hit::Flash));
+        }
+        if let Some(r) = placed.play {
+            self.panel.hits.push((r, Hit::StoryPlay));
         }
         if let Some(r) = placed.plus {
             self.panel.hits.push((r, Hit::Plus));
@@ -3536,6 +3548,7 @@ impl App {
         if overlay {
             self.panel.hits.truncate(bar_hits);
         }
+        let story_seconds = story_fixture_seconds.unwrap_or(self.stage.story_seconds);
         'build: {
         if !build {
             self.show.hits.clear();
@@ -3544,6 +3557,10 @@ impl App {
                 show::Workspace::Show => show::author::draw(ui, t, &mut self.show, wf, hf, self.cursor),
                 show::Workspace::Story => self.story_editor.draw(ui, t, (wf, hf), bar_bottom, story::Paint {
                     pointer: self.cursor, api: &self.args.api, device: &gpu.device, queue: &gpu.queue, encoder: &mut enc, scale,
+                    clock_seconds: story_seconds,
+                    volume: self.stage.volume(),
+                    live: self.stage.live,
+                    dark: self.stage.dark,
                 }),
                 show::Workspace::Module => module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref()),
                 show::Workspace::Home => {

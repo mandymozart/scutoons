@@ -1,7 +1,7 @@
 use crate::{panels, show, App};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
-use deck_ui::story_editor::{self as view, ChapterKey, Controls, Key, Pick, Read, Story};
+use deck_ui::story_editor::{self as view, AnimaticFrame, ChapterKey, Controls, Key, Pick, Read, Story};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
@@ -25,6 +25,8 @@ pub struct Native {
     fixture: bool,
     stage: stage::NativeStage,
     timeline: timeline::Host,
+    animatic_frame: Option<AnimaticFrame>,
+    animatic_trace: Vec<serde_json::Value>,
 }
 
 impl Native {
@@ -39,7 +41,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), fixture: fixture.is_some(), stage, timeline: timeline::Host::default() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     fn read(&mut self, what: Read, api: &show::api::Api) {
@@ -97,10 +99,18 @@ impl Native {
         }
         let pointer = paint.pointer;
         let area = story_area(t, (w, h), top);
-        let stage = self.controls.draw_native_timeline(&self.story, d, t, area, pointer);
+        let stage = self.controls.draw_native_timeline(&self.story, d, t, area, pointer, paint.clock_seconds);
+        let animatic = self.controls.animatic(&self.story);
+        self.poll_media(paint.api, animatic.as_ref());
+        self.play_song(animatic.as_ref(), paint.volume, paint.live);
         let shown = self.story.panels(t).map(|p| (p.id, p.content.0, Some(p.content.1)));
         self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
-        self.stage.draw(&mut self.story, d, t, stage, &self.panels.floats, paint);
+        if paint.dark {
+            self.stage.hits.clear();
+        } else {
+            self.stage.draw(&mut self.story, d, t, (stage, &self.panels.floats), paint, animatic.as_ref());
+        }
+        self.animatic_frame = animatic;
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
             if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {
@@ -121,6 +131,11 @@ impl Native {
     pub fn wheel(&mut self, at: (f32, f32), delta: (f32, f32), zoom: bool) -> bool {
         self.controls.native_wheel(&mut self.story, at, delta, zoom, self.panels.floats.covers(at.0, at.1))
     }
+
+    pub(crate) fn animatic_stopped(&self) -> Option<bool> {
+        (self.story.level() == &view::Level::Scenes && self.controls.animatic_ready())
+            .then(|| !self.controls.animatic_playing())
+    }
 }
 
 fn story_area(t: &Tokens, (w, h): (f32, f32), top: f32) -> Rect {
@@ -128,8 +143,15 @@ fn story_area(t: &Tokens, (w, h): (f32, f32), top: f32) -> Rect {
 }
 
 impl App {
+    pub(crate) fn story_play(&mut self) {
+        if !self.stage.dark && self.story_editor.animatic_stopped().is_some() {
+            self.story_editor.controls.toggle_animatic();
+        }
+    }
+
     pub(crate) fn enter_story(&mut self, chapter: Option<ChapterKey>) {
         self.workspace = show::Workspace::Story;
+        self.story_editor.leave_animatic();
         self.story_editor.controls = Controls::default();
         self.stage.rest();
         self.scene = None;
@@ -238,6 +260,7 @@ impl App {
                 "cameras-reopen" => self.replay_story_cameras(frames, true),
                 "timeline" => self.replay_story_timeline(frames, false),
                 "timeline-reopen" => self.replay_story_timeline(frames, true),
+                "animatic" => self.replay_story_animatic(frames),
                 _ => self.replay_story_gesture(frames, &representation),
             };
             if let Err(why) = result {

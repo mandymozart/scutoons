@@ -1,16 +1,30 @@
 use super::Native;
 use crate::{show::api, App};
 use deck_kit::editor::timeline::{waveform_peaks, Event};
+use deck_core::sound_preview::Clip as SoundClip;
 use deck_media::{Clip, Frames, Player, Software};
 use deck_ui::story_editor::{
-    DraftTarget, StoryFrame, StoryMedia, TimelineSave, TimelineSaveError, STORY_FRAME,
+    AnimaticFrame, DraftTarget, StoryFrame, StoryMedia, TimelineSave, TimelineSaveError, STORY_FRAME,
     STORY_FRAMES_PER_ASSET,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 type SaveReply = (TimelineSave, Receiver<Result<u64, TimelineSaveError>>);
-type MediaReply = (String, Receiver<Result<(String, StoryMedia), String>>);
+type MediaReply = (String, Receiver<Result<(String, Preview), String>>);
+
+struct Preview {
+    media: StoryMedia,
+    sound: Option<Arc<SoundClip>>,
+}
+
+#[derive(Default)]
+struct SongVoice {
+    out: Option<crate::media::Out>,
+    playing: Option<(String, bool)>,
+    refused: bool,
+}
 
 #[derive(Default)]
 pub(super) struct Host {
@@ -18,6 +32,8 @@ pub(super) struct Host {
     media: Option<MediaReply>,
     refused_media: BTreeSet<String>,
     cdn: Option<String>,
+    sounds: BTreeMap<String, Arc<SoundClip>>,
+    song: SongVoice,
     pub(super) previous_press: Option<(u64, (f32, f32))>,
     pub(super) painted: u64,
 }
@@ -70,12 +86,20 @@ impl Native {
             });
             self.timeline.saves.push((save, receive));
         }
-        self.poll_media(base);
     }
 
-    fn poll_media(&mut self, base: &str) {
-        let refs = self.story.timeline_media_refs();
+    pub(super) fn poll_media(&mut self, base: &str, animatic: Option<&AnimaticFrame>) {
+        if self.fixture {
+            return;
+        }
+        let mut refs = self.story.timeline_media_refs();
+        if let Some(frame) = animatic {
+            for scene in [Some(frame.scene.as_str()), frame.next_scene.as_deref()].into_iter().flatten() {
+                refs.extend(self.story.animatic_songs(scene).map(|(_, reference, _)| reference.to_owned()));
+            }
+        }
         self.story.retain_media(&refs);
+        self.timeline.sounds.retain(|id, _| refs.contains(id));
         self.timeline.refused_media.retain(|id| refs.contains(id));
         if let Some((id, receive)) = &self.timeline.media {
             let result = match receive.try_recv() {
@@ -86,7 +110,11 @@ impl Native {
             if refs.contains(id) {
                 let ready = result.and_then(|(cdn, asset)| {
                     self.timeline.cdn = Some(cdn);
-                    self.story.receive_media(id.clone(), asset)
+                    self.story.receive_media(id.clone(), asset.media)?;
+                    if let Some(sound) = asset.sound {
+                        self.timeline.sounds.insert(id.clone(), sound);
+                    }
+                    Ok(())
                 });
                 if let Err(why) = ready {
                     self.timeline.refused_media.insert(id.clone());
@@ -129,6 +157,52 @@ impl Native {
         self.timeline.media = Some((reference, receive));
     }
 
+    pub(super) fn play_song(&mut self, frame: Option<&AnimaticFrame>, volume: f32, live: bool) {
+        let song = &mut self.timeline.song;
+        if frame.is_some_and(|frame| frame.seeked) {
+            song.refused = false;
+        }
+        let placement = frame.filter(|frame| frame.playing).and_then(|frame| {
+            self.story.animatic_song(&frame.scene, frame.seconds)
+        });
+        let Some((id, reference, from, clip)) = placement.and_then(|(id, reference, from)| {
+            Some((id, reference, from, self.timeline.sounds.get(reference)?))
+        }) else {
+            if let Some(out) = &mut song.out {
+                if song.playing.is_some() && out.stop_story_song() {
+                    song.playing = None;
+                }
+            }
+            return;
+        };
+        if song.refused || song.playing.as_ref().is_some_and(|(key, cue)| {
+            key == id && *cue == live && !frame.is_some_and(|frame| frame.seeked)
+        }) {
+            return;
+        }
+        let result = (|| {
+            if song.out.is_none() {
+                song.out = Some(crate::media::start_out(reference, volume, live)?);
+            }
+            let out = song.out.as_mut().expect("started");
+            let accepted = out.play_story_song(clip.clone(), from, clip.seconds(), live);
+            Ok::<_, String>(accepted)
+        })();
+        match result {
+            Ok(true) => song.playing = Some((id.into(), live)),
+            Ok(false) => song.playing = None, // retry under a congested voice queue
+            Err(why) => {
+                self.story.status = Some(why);
+                song.refused = true;
+            }
+        }
+    }
+
+    pub(crate) fn leave_animatic(&mut self) {
+        self.controls.pause_animatic();
+        self.timeline.song = SongVoice::default();
+    }
+
     pub(crate) fn media_pictures(&self) -> Vec<(u64, &[u8])> {
         self.story.media_pictures()
     }
@@ -141,15 +215,17 @@ impl Native {
     }
 }
 
-fn preview(kind: &str, bytes: Vec<u8>) -> Result<StoryMedia, String> {
+fn preview(kind: &str, bytes: Vec<u8>) -> Result<Preview, String> {
     if kind == "audio" {
         let pcm = deck_media::audio::decode(bytes)
             .map_err(|e| e.0)?
             .ok_or("The Story song has no sound")?;
-        return Ok(StoryMedia::Audio {
+        let media = StoryMedia::Audio {
             duration: pcm.seconds(),
             peaks: waveform_peaks(&pcm.samples, usize::from(pcm.channels), 512),
-        });
+        };
+        let sound = Arc::new(SoundClip::from_interleaved(pcm.rate, pcm.channels, &pcm.samples));
+        return Ok(Preview { media, sound: Some(sound) });
     }
     let clip = Clip::open(bytes.into()).map_err(|e| e.0)?;
     let mut player = Player::new(&clip, Box::<Software>::default()).map_err(|e| e.0)?;
@@ -185,11 +261,12 @@ fn preview(kind: &str, bytes: Vec<u8>) -> Result<StoryMedia, String> {
             rgba,
         });
     }
-    Ok(StoryMedia::Video {
+    let media = StoryMedia::Video {
         duration,
         aspect,
         frames,
-    })
+    };
+    Ok(Preview { media, sound: None })
 }
 
 impl App {

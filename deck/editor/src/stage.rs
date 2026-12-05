@@ -53,6 +53,7 @@ pub struct Stage {
     _audio: Option<backend::Running>,
     _events: Option<audio::dispatch::Running>,
     origin_ns: u64,
+    pub(crate) story_seconds: f64,
     rate: f64,
     started: Instant,
     pub knobs: Vec<Knob>,
@@ -503,7 +504,7 @@ impl Stage {
         if let Ok(environment) = StageEnvironment::read(&StageEnvironment::path()) {
             if let Some(venue) = environment.venue() { hardware.load_text(&venue.midi); }
         }
-        Stage { controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
+        Stage { controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), story_seconds: 0.0, rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
     }
 
     /// A show went live or ended (#630): what plays here becomes a preview on the cue, or plays on its outlets again –
@@ -918,6 +919,7 @@ impl Stage {
             fresh = true;
         }
         let moment = Moment::wall(clock::now_ns(), self.origin_ns, self.rate);
+        self.story_seconds = moment.seconds();
         let now = self.tempo.frame(&moment);
         self.beat = Some((now.bpm, now.running));
         self.pill = Some(self.tempo.pill(moment.now_ns));

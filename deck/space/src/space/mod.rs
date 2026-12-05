@@ -1271,7 +1271,14 @@ impl Space {
 
     /// the view glides to the shot `id` and looks through it until a hand moves it
     pub fn look_through_shot(&mut self, id: &str) {
-        let Some(v) = self.shot_view(id) else { return };
+        self.look_through_shot_at_distance(id, None);
+    }
+
+    pub(crate) fn look_through_shot_at_distance(&mut self, id: &str, distance: Option<f32>) {
+        let Some(mut v) = self.shot_view(id) else { return };
+        if let Some(distance) = distance {
+            v.distance = distance;
+        }
         self.dop.director.interrupt();
         self.dop.current = Some(id.to_string());
         self.camera.look_through(shot_of(&v));

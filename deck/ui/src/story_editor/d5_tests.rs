@@ -122,6 +122,7 @@ impl Replay {
             &Tokens::new(Theme::Night, BASE),
             self.size,
             (-1.0, -1.0),
+            0.0,
         );
         self.controls.timeline_probe().unwrap()
     }

@@ -139,7 +139,7 @@ impl App {
         Ok(())
     }
 
-    fn timeline_probe(&self) -> Result<Value, String> {
+    pub(super) fn timeline_probe(&self) -> Result<Value, String> {
         self.story_editor
             .controls
             .timeline_probe()
@@ -156,7 +156,7 @@ impl App {
         self.story_timeline_input(Event::Release);
     }
 
-    fn timeline_control(&mut self, name: &str, ns: u64) -> Result<(), String> {
+    pub(super) fn timeline_control(&mut self, name: &str, ns: u64) -> Result<(), String> {
         let p = self.timeline_probe()?;
         self.timeline_click(
             mid(rect(&p["controls"][name]).map_err(|_| format!("No kit {name} control"))?),
@@ -254,13 +254,13 @@ fn near(value: &Value, expected: f64) -> bool {
     value.as_f64().is_some_and(|number| (number - expected).abs() < 0.0001)
 }
 
-fn rect(value: &Value) -> Result<Rect, String> {
+pub(super) fn rect(value: &Value) -> Result<Rect, String> {
     let [x, y, w, h]: [f32; 4] =
         serde_json::from_value(value.clone()).map_err(|why| why.to_string())?;
     Ok(Rect { x, y, w, h })
 }
 
-fn axis(probe: &Value, time: f64) -> Result<f32, String> {
+pub(super) fn axis(probe: &Value, time: f64) -> Result<f32, String> {
     let r = rect(&probe["ruler"])?;
     let [first, span]: [f64; 2] =
         serde_json::from_value(probe["view"].clone()).map_err(|why| why.to_string())?;

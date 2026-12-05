@@ -23,6 +23,8 @@ mod tests;
 
 pub use draw::{hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
 pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
+#[cfg(not(target_arch = "wasm32"))]
+pub use navigation::AnimaticFrame;
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
 #[cfg(not(target_arch = "wasm32"))]
 pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};

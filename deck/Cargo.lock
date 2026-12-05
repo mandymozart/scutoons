@@ -1642,6 +1642,7 @@ version = "0.1.0"
 dependencies = [
  "deck-core",
  "deck-kit",
+ "deck-sequence",
  "deck-story",
  "protocol",
  "serde",

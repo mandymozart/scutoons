@@ -10,6 +10,8 @@ use serde_json::Value;
 mod tests;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+#[cfg(not(target_arch = "wasm32"))]
+pub use native::AnimaticFrame;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShotKey {

@@ -12,6 +12,8 @@ mod render;
 #[cfg(test)]
 mod tests;
 pub use render::{Frame, Picture, Target};
+#[cfg(not(target_arch = "wasm32"))]
+pub use render::PlayheadTime;
 
 #[derive(Default)]
 pub struct Stage {
@@ -20,6 +22,8 @@ pub struct Stage {
     fixture: Option<Fixture>,
     selected: Option<String>,
     frame: Option<Result<Frame, String>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    prepared: Option<(String, Result<Frame, String>)>,
 }
 
 #[derive(Deserialize)]
@@ -65,12 +69,17 @@ impl Stage {
     pub fn refresh_draft(&mut self, id: &str, reply: Value) {
         self.answer(format!("/scenes/{id}?draft=1"), Ok(reply));
         self.frame = None;
+        self.prepared = None;
     }
 
     pub fn prepare(&mut self, reference: Option<&str>) -> Option<String> {
         if !self.is_selected(reference) {
             self.selected = reference.map(str::to_string);
             self.frame = None;
+            #[cfg(not(target_arch = "wasm32"))]
+            if self.prepared.as_ref().is_some_and(|(id, _)| Some(id.as_str()) == reference) {
+                self.frame = self.prepared.take().map(|(_, frame)| frame);
+            }
         }
         let reference = reference?;
         if self.frame.is_some() {
@@ -82,6 +91,22 @@ impl Stage {
             Err(Waiting::Read(path)) if self.asked.insert(path.clone()) => return Some(path),
             Err(Waiting::Read(_)) => {}
         }
+        None
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn prefetch(&mut self, reference: &str) -> Option<String> {
+        if self.is_selected(Some(reference))
+            || self.prepared.as_ref().is_some_and(|(id, _)| id == reference)
+        {
+            return None;
+        }
+        let frame = match self.prepare_scene(reference) {
+            Ok(frame) => Ok(frame),
+            Err(Waiting::Error(why)) => Err(why),
+            Err(Waiting::Read(path)) => return self.asked.insert(path.clone()).then_some(path),
+        };
+        self.prepared = Some((reference.into(), frame));
         None
     }
 

@@ -7,7 +7,7 @@ use deck_core::sound_preview::{self, Clip, Voice};
 use std::sync::Arc;
 
 enum Ask {
-    Play { clip: Arc<Clip>, from: f64, edit: Playback, live: bool },
+    Play { clip: Arc<Clip>, from: f64, edit: Playback, live: bool, looping: bool },
     Stop,
     Panic,
 }
@@ -27,7 +27,11 @@ impl Sounds {
     /// `clip` from `from` s on, looped inside the playback's span at its speed, gain and fades; `live`: a show is live, it
     /// goes to the cue. False: the ring is full (the audio thread is not running).
     pub fn play(&mut self, clip: Arc<Clip>, from: f64, edit: Playback, live: bool) -> bool {
-        self.ask(Ask::Play { clip, from, edit, live })
+        self.ask(Ask::Play { clip, from, edit, live, looping: true })
+    }
+
+    pub fn play_once(&mut self, clip: Arc<Clip>, from: f64, edit: Playback, live: bool) -> bool {
+        self.ask(Ask::Play { clip, from, edit, live, looping: false })
     }
 
     /// it fades out and ends
@@ -70,9 +74,9 @@ impl Side {
     pub(crate) fn quantum(&mut self, dev: &mut super::Buf, n: usize, master: f32, mix: f32) {
         while let Ok(a) = self.asks.pop() {
             let old = match a {
-                Ask::Play { clip, from, edit, live } => {
+                Ask::Play { clip, from, edit, live, looping } => {
                     self.live = live;
-                    self.voice.play(clip, from, edit)
+                    if looping { self.voice.play(clip, from, edit) } else { self.voice.play_once(clip, from, edit) }
                 }
                 Ask::Stop => {
                     self.voice.stop();

@@ -381,6 +381,11 @@ pub fn draw(d: &mut DrawList, t: &Tokens, width: f32, b: &Bar) -> Placed {
         out.bpm = Rect { x: bx - pad * 0.5, y, w: vw + pad, h };
         out.source = Rect { x: wx - pad * 0.5, y, w: ww + pad, h };
         x = tempo.x - gap;
+    } else if let Some(stopped) = b.play {
+        let at = Rect { x: x - h, y, w: h, h };
+        let icon = if stopped { "play-fill" } else { "pause" };
+        out.play = Some(inner_button(d, t, at, icon, t.color.text, b.pointer));
+        x = at.x - gap;
     }
     let right_start = x;
     // the workspace row and its ⌄: in the window's middle when they fit there, else just before the right end

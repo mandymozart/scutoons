@@ -71,7 +71,7 @@ pub struct Wave {
 
 /// The sound's way out while a medium is open: an engine with no graph of its own holding the device (the stage rests in
 /// an Asset tab), its preview voice playing the sound.
-struct Out {
+pub(crate) struct Out {
     key: String,
     sounds: deck_engine::sound::Sounds,
     live: bool,
@@ -451,7 +451,7 @@ impl Open {
 }
 
 /// an engine with an empty graph on the device as deck.toml has it, and its preview voice
-fn start_out(key: &str, volume: f32, live: bool) -> Result<Out, String> {
+pub(crate) fn start_out(key: &str, volume: f32, live: bool) -> Result<Out, String> {
     use deck_native::audio::{self, backend};
     let scene = deck_space::scene::Scene::parse("").map_err(|e| format!("{e:#}"))?;
     let empty = deck_space::graph::Graph::build(&scene).map_err(|e| format!("{e:#}"))?;
@@ -466,6 +466,17 @@ fn start_out(key: &str, volume: f32, live: bool) -> Result<Out, String> {
     let run = backend::start(&backend::Options::from_deck(&backend::DeckAudio::read()), &mut factory).map_err(|e| format!("no sound device: {e:#}"))?;
     let (sounds, cue, h) = got.ok_or("no sound device")?;
     Ok(Out { key: key.to_string(), sounds, live, cue, _handles: h, _run: run })
+}
+
+impl Out {
+    pub(crate) fn play_story_song(&mut self, clip: Arc<Clip>, from: f64, length: f64, live: bool) -> bool {
+        self.live = live;
+        self.sounds.play_once(clip, from, Playback::whole(length), live)
+    }
+
+    pub(crate) fn stop_story_song(&mut self) -> bool {
+        self.sounds.stop()
+    }
 }
 
 impl Media {

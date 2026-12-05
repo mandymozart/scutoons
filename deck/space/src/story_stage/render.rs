@@ -39,6 +39,34 @@ pub struct Frame {
     pub(super) rendered_shot: Option<String>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) curves: BTreeMap<String, deck_core::curve::Curve>,
+    playhead: Option<PlayheadTime>,
+}
+
+#[derive(Clone, Copy)]
+pub struct PlayheadTime {
+    pub seconds: f64,
+    pub bpm: f64,
+    pub per_bar: u32,
+    pub playing: bool,
+}
+
+impl PlayheadTime {
+    fn clock(self) -> crate::tempo::Now {
+        crate::tempo::Now {
+            bpm: self.bpm,
+            per_bar: self.per_bar,
+            pos: crate::tempo::position(self.seconds * (self.bpm / 60.0), self.per_bar),
+            running: self.playing,
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn distance(self, curve: &deck_core::curve::Curve) -> Option<f32> {
+        use deck_core::units::{convert, Refs, Unit};
+        let refs = Refs { bpm: Some(self.bpm), per_bar: Some(self.per_bar), ..Refs::default() };
+        let time = convert(self.seconds, Unit::Seconds, curve.time_base().unit(), &refs)?;
+        curve.value_at(time).map(|d| d as f32).filter(|d| d.is_finite() && *d > 0.0)
+    }
 }
 
 impl Frame {
@@ -65,6 +93,7 @@ impl Frame {
             rendered_shot: None,
             #[cfg(not(target_arch = "wasm32"))]
             curves: BTreeMap::new(),
+            playhead: None,
         })
     }
 
@@ -78,6 +107,11 @@ impl Frame {
         &self.cameras
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn set_playhead(&mut self, playhead: Option<PlayheadTime>) {
+        self.playhead = playhead;
+    }
+
     pub fn draw(
         &mut self,
         target: &mut Target<'_>,
@@ -85,6 +119,14 @@ impl Frame {
         camera: Through<'_>,
         assets: impl Fn() -> (Portraits, Figures),
     ) -> Picture<'_> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let distance = match (self.playhead, camera) {
+            (Some(time), Through::Shot(id)) => self.curves.get(&format!("camera.shot.{id}.distance"))
+                .and_then(|curve| time.distance(curve)),
+            _ => None,
+        };
+        #[cfg(target_arch = "wasm32")]
+        let distance = None;
         let overview_size = size(layout.scene, target.scale);
         let camera_size = size(layout.camera, target.scale);
         let setup = |preview: bool, size: (u32, u32)| {
@@ -119,7 +161,7 @@ impl Frame {
         if camera.is_some() && self.preview.is_none() {
             self.preview = Some(setup(true, camera_size));
         }
-        let fresh = overview.paint(target, overview_size, None);
+        let fresh = overview.paint(target, overview_size, None, self.playhead);
         let fraction =
             |(x, y): (f32, f32)| (x / overview_size.0 as f32, y / overview_size.1 as f32);
         let marks = overview
@@ -145,7 +187,7 @@ impl Frame {
             .as_mut()
             .filter(|_| camera.is_some())
             .map(|preview| {
-                let fresh = preview.paint(target, camera_size, camera);
+                let fresh = preview.paint(target, camera_size, camera.map(|camera| (camera, distance)), self.playhead);
                 if let crate::space::dop::Viewing::Shot(id) = preview.space.viewing() {
                     self.rendered_shot = Some(id.clone());
                 }
@@ -201,7 +243,8 @@ impl View {
         &mut self,
         target: &mut Target<'_>,
         size: (u32, u32),
-        camera: Option<Through<'_>>,
+        camera: Option<(Through<'_>, Option<f32>)>,
+        playhead: Option<PlayheadTime>,
     ) -> bool {
         let resized = self.size != size;
         if resized {
@@ -212,21 +255,22 @@ impl View {
         }
         self.space.fit_screen(size.0 as f32, size.1 as f32);
         self.space.set_ground(target.ground);
-        if let Some(camera) = camera {
-            look(&mut self.space, camera);
+        if let Some((camera, distance)) = camera {
+            look(&mut self.space, camera, distance);
         }
         let centre = self.space.stage_centre();
+        let seconds = playhead.map_or(0.0, |time| time.seconds as f32);
         self.space.update(
             0.0,
-            0.0,
+            seconds,
             &mut self.knobs,
-            &crate::tempo::Now::default(),
+            &playhead.map_or_else(crate::tempo::Now::default, PlayheadTime::clock),
             &|_, _| 0.0,
         );
         self.gpu.sync(target.device, target.queue, &mut self.space);
-        if let Some(camera) = camera {
+        if let Some((camera, distance)) = camera {
             if centre != self.space.stage_centre() || !self.space.camera.arrived() {
-                look(&mut self.space, camera);
+                look(&mut self.space, camera, distance);
             }
         } else if resized || centre != self.space.stage_centre() {
             frame_overview(&mut self.space, size);
@@ -237,16 +281,16 @@ impl View {
             &self.texture,
             size,
             &self.space,
-            0.0,
+            seconds,
         );
         std::mem::take(&mut self.fresh)
     }
 }
 
-fn look(space: &mut Space, camera: Through<'_>) {
+fn look(space: &mut Space, camera: Through<'_>, distance: Option<f32>) {
     match camera {
         Through::Scene => space.look_through_scene(),
-        Through::Shot(id) => space.look_through_shot(id),
+        Through::Shot(id) => space.look_through_shot_at_distance(id, distance),
         Through::Unassigned => return,
     }
     space.camera.step(GLIDE_S);
@@ -302,7 +346,7 @@ fn selected_shot_projects_from_the_stored_dop_eye() {
     for (id, yaw) in [("wide", 20.0_f32), ("side", 70.0)] {
         let shot = frame.scene.camera.as_ref().unwrap().shot(id).unwrap();
         assert_eq!(shot.yaw, yaw);
-        look(&mut space, Through::Shot(id));
+        look(&mut space, Through::Shot(id), None);
         assert_eq!(
             space.viewing(),
             &crate::space::dop::Viewing::Shot(id.into())
@@ -314,5 +358,11 @@ fn selected_shot_projects_from_the_stored_dop_eye() {
                 .distance(glam::Vec3::from_array(shot.eye()))
                 < 1e-4
         );
+    }
+    for distance in [6.0, 11.0] {
+        look(&mut space, Through::Shot("side"), Some(distance));
+        assert!(space.camera.arrived());
+        assert_eq!(space.camera.distance, distance);
+        assert!((space.camera.eye().distance(space.camera.target) - distance).abs() < 1e-4);
     }
 }

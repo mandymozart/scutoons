@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 pub mod containers;
+pub mod playhead;
 #[cfg(feature = "vectors")]
 pub mod vectors;
 

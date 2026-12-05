@@ -113,7 +113,11 @@ impl crate::App {
         }
         let camera = self.stage.space.camera;
         match self.workspace {
-            Workspace::Home | Workspace::Show | Workspace::Story => None,
+            Workspace::Story => {
+                self.story_editor.leave_animatic();
+                None
+            }
+            Workspace::Home | Workspace::Show => None,
             Workspace::Media => {
                 self.media.reset_input();
                 self.media.silence();
@@ -371,7 +375,8 @@ impl crate::App {
                 self.media.silence();
                 self.media.open = None;
             }
-            Workspace::Home | Workspace::Story => {}
+            Workspace::Story => self.story_editor.leave_animatic(),
+            Workspace::Home => {}
         }
     }
 
