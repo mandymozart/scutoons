@@ -2,6 +2,7 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"creator": {
 		"story_scene": "Story scene",
+		"open_story_in_deck": "Open Story in Deck",
 		"webtoon_scene": "webtoon scene",
 		"sold_out": "Sold out",
 		"cast_leave": "Take out of this season",

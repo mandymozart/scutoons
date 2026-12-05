@@ -17,6 +17,26 @@ fn chapter() -> Story {
     story
 }
 
+#[test]
+#[cfg(not(target_arch = "wasm32"))]
+fn native_link_opens_the_authored_scene_and_canon_in_the_chapter_tab() {
+    let mut story = chapter();
+    let key = ChapterKey::parse("chapter:catpope:3").unwrap();
+    for _ in 0..2 {
+        story.open_linked_scene(&key, SCENE).unwrap();
+        assert_eq!(story.level(), &Level::Shots(SCENE.into()));
+        assert_eq!(story.stage_scene(), Some("scene:catpope-3-25-blocking"));
+    }
+    let other = ChapterKey::parse("chapter:catpope:2").unwrap();
+    story.open_chapter(other);
+    story.open_linked_scene(&key, SCENE).unwrap();
+    assert_eq!(story.level(), &Level::Scenes, "a late reply cannot select a scene in another chapter");
+    story.open_chapter(key.clone());
+    assert!(story.open_linked_scene(&key, "scene-25").is_err(), "a webtoon representation is not the story scene");
+    assert_eq!(story.level(), &Level::Scenes);
+    assert!(story.stage_scene().is_none());
+}
+
 fn draw(story: &Story, controls: &mut Controls) {
     let mut d = DrawList::new(0.6);
     let t = Tokens::new(Theme::Night, BASE);

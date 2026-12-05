@@ -22,6 +22,8 @@ pub struct Native {
     pub panels: panels::Panels,
     controls: Controls,
     reads: Vec<Reading>,
+    linked_scene: Option<(ChapterKey, String)>,
+    awaiting_login: Option<ChapterKey>,
     fixture: bool,
     stage: stage::NativeStage,
     timeline: timeline::Host,
@@ -41,7 +43,17 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), animatic_frame: None, animatic_trace: Vec::new() }
+    }
+
+    pub(crate) fn cancel_scene_link(&mut self) {
+        self.linked_scene = None;
+    }
+
+    fn read_chapter(&mut self, key: ChapterKey, api: &show::api::Api) {
+        self.read(Read::Toons, api);
+        self.read(Read::Toon(key.toon.clone()), api);
+        self.request(Read::Chapter(key), api);
     }
 
     fn read(&mut self, what: Read, api: &show::api::Api) {
@@ -80,7 +92,13 @@ impl Native {
                     }
                     return Ok(());
                 }
-                self.story.receive_versioned(read, draft.content, draft.version)
+                self.story.receive_versioned(read, draft.content, draft.version)?;
+                if let Read::Chapter(key) = read {
+                    if let Some((_, scene)) = self.linked_scene.take_if(|(target, _)| target == key) {
+                        self.story.open_linked_scene(key, &scene)?;
+                    }
+                }
+                Ok(())
             });
             if result.is_ok() || !self.story.story_read_failed(read) {
                 self.story.status = result.err();
@@ -90,6 +108,11 @@ impl Native {
     }
 
     pub fn draw(&mut self, d: &mut crate::ui::Ui, t: &Tokens, (w, h): (f32, f32), top: f32, paint: Paint<'_>) {
+        if self.awaiting_login.is_some() && crate::sign_in::current().token().is_some() {
+            if let Some(key) = self.awaiting_login.take() {
+                self.read_chapter(key, &show::api::Api::new(paint.api.into()));
+            }
+        }
         self.poll();
         self.poll_timeline(paint.api);
         if !self.fixture {
@@ -156,17 +179,36 @@ impl App {
         self.stage.rest();
         self.scene = None;
         let api = show::api::Api::new(self.args.api.clone());
-        self.story_editor.read(Read::Toons, &api);
+        self.story_editor.cancel_scene_link();
+        self.story_editor.awaiting_login = None;
         if let Some(key) = chapter {
             self.story_editor.story.open_chapter(key.clone());
-            self.story_editor.read(Read::Toon(key.toon.clone()), &api);
-            if self.story_editor.fixture {
-                self.story_editor.read(Read::Chapter(key), &api);
+            if self.autosaves && self.auth.token().is_none() {
+                self.story_editor.awaiting_login = Some(key);
             } else {
-                self.story_editor.request(Read::Chapter(key), &api);
+                self.story_editor.read_chapter(key, &api);
             }
         } else {
+            self.story_editor.read(Read::Toons, &api);
             self.story_editor.story.close_chapter();
+        }
+    }
+
+    pub(crate) fn open_story_link(&mut self, chapter: ChapterKey, scene: Option<String>) {
+        let address = chapter.address();
+        // An explicit launch starts at the chapter overview, even if this tab already shows a shot.
+        self.story_editor.story.close_chapter();
+        if self.tabs.front().is_some_and(|tab| tab.key == address) {
+            // open_item normally leaves the front tab alone. A launch needs a fresh chapter.
+            self.enter_story(Some(chapter.clone()));
+        } else {
+            self.open_item(&address, &crate::tabs::name_of(&address));
+        }
+        let Some(scene) = scene else { return };
+        if self.story_editor.fixture {
+            self.story_editor.story.status = self.story_editor.story.open_linked_scene(&chapter, &scene).err();
+        } else {
+            self.story_editor.linked_scene = Some((chapter, scene));
         }
     }
 
@@ -233,6 +275,7 @@ impl App {
 
     fn story_request(&mut self, request: Option<Option<Read>>) -> bool {
         let Some(request) = request else { return false };
+        self.story_editor.cancel_scene_link();
         self.story_editor.stage.hits.clear();
         if let Some(request) = request {
             let api = show::api::Api::new(self.args.api.clone());

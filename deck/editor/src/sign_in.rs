@@ -128,14 +128,23 @@ impl Auth {
 
     /// what the top bar says while the editor is not signed in ("" when it is)
     pub fn line(&self, app_url: &str) -> String {
+        self.account_line(app_url, true)
+    }
+
+    fn account_line(&self, app_url: &str, show_code: bool) -> String {
         if self.token().is_some() {
             return String::new();
         }
         match &self.0.lock().unwrap().shown {
-            Some(Shown::Pending { code }) => format!("sign in: approve code {} at {}", pairing::format_code(code), pairing_page(app_url)),
+            Some(Shown::Pending { code }) if show_code => format!("sign in: approve code {} at {}", pairing::format_code(code), pairing_page(app_url)),
+            Some(Shown::Pending { .. }) => format!("Approve the code shown on Account at {}", pairing_page(app_url)),
             Some(Shown::Offline { reason }) => format!("signed out – {reason}"),
             _ => "signing in …".into(),
         }
+    }
+
+    pub fn log_line(&self, app_url: &str) -> String {
+        self.account_line(app_url, false)
     }
 
     fn set(&self, shown: Shown, token: Option<String>) {
@@ -151,7 +160,7 @@ impl Auth {
         }
         if i.shown.as_ref() != Some(&shown) {
             match &shown {
-                Shown::Pending { code } => tracing::info!("sign in: approve the editor's code {} at {}", pairing::format_code(code), pairing_page(&pairing::app_url())),
+                Shown::Pending { .. } => tracing::info!("sign in: awaiting account approval for this editor"),
                 Shown::Ready { name } => tracing::info!("signed in as the editor {name:?}"),
                 Shown::Offline { reason } => tracing::warn!("sign-in: {reason}"),
             }
@@ -215,6 +224,7 @@ mod tests {
         auth.set(Shown::Pending { code: "K7Q42M".into() }, None);
         assert_eq!((auth.token(), auth.code().as_deref()), (None, Some("K7Q42M")));
         assert_eq!(auth.line("https://scutoons.com/"), "sign in: approve code K7Q-42M at https://scutoons.com/account/decks");
+        assert_eq!(auth.log_line("https://scutoons.com/"), "Approve the code shown on Account at https://scutoons.com/account/decks");
         auth.set(Shown::Ready { name: "studio".into() }, Some("sce_a".into()));
         assert_eq!((auth.token().as_deref(), auth.code(), auth.line("x").as_str()), (Some("sce_a"), None, ""));
         auth.set(Shown::Offline { reason: "timed out".into() }, None);

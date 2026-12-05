@@ -1016,7 +1016,7 @@
 {/snippet}
 
 {#snippet tree()}
-	<ChapterTree {view} {chapter} {groups} {groupName} {activeDoc} {groupPath} {chapterNumber} {markAt} {stories} />
+	<ChapterTree {view} {chapter} {groups} {groupName} {activeDoc} {groupPath} {chapterNumber} {markAt} {stories} sceneLanguages={[displayLocale, languages.source]} />
 {/snippet}
 
 <div class="editor">

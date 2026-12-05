@@ -1911,7 +1911,7 @@ impl App {
             Hit::Menu => self.open_main_menu(None),
             Hit::Panic => self.panic_pill(),
             Hit::Account => {
-                let line = self.auth.line(&deck_link::pairing::app_url());
+                let line = self.auth.log_line(&deck_link::pairing::app_url());
                 let said = match self.auth.name() {
                     Some(name) => format!("signed in as the editor {name:?}"),
                     None if line.is_empty() => "signed in".to_string(),

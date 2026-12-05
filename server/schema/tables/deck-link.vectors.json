@@ -27,6 +27,8 @@
 		{ "link": "scutoons-creator://scene/scene:%E0%A4%A", "read": null }
 	],
 	"links": [
+		{ "workspace": "story", "address": "chapter:catpope:3", "link": "scutoons-deck://story/chapter:catpope:3" },
+		{ "workspace": "story", "address": "chapter:catpope:3.story-25", "link": "scutoons-deck://story/chapter:catpope:3.story-25" },
 		{ "workspace": "stage", "address": "scene:avatar-home", "link": "scutoons-deck://stage/scene:avatar-home" },
 		{ "workspace": "show", "address": null, "link": "scutoons-deck://show" },
 		{ "workspace": "stage", "address": "character:catpope", "link": "scutoons-deck://stage/character:catpope" },

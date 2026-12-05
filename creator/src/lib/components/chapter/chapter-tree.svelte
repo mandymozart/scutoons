@@ -3,7 +3,9 @@
 	import { Icon, SortGrip, region, sortable } from '@scutoons/ui';
 	import { Button, IconButton, Menu, MenuItem, TreeFooter, TreeRow, treeActionHints } from '@scutoons/ui/editor';
 	import { untrack } from 'svelte';
-	import { linksToNext, type Path } from '@scutoons/content';
+	import { isGroupId, linksToNext, previewText, type Path } from '@scutoons/content';
+	import { deckLink } from '@scutoons/api';
+	import { onDeckLink } from '$lib/shell/deck.ts';
 	import { m } from '$lib/paraglide/messages.js';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 	import type { ChapterView } from '$lib/editor/chapter-state.svelte.ts';
@@ -26,6 +28,7 @@
 		activeDoc,
 		groupPath,
 		chapterNumber,
+		sceneLanguages,
 		stories = [],
 		markAt = () => null
 	}: {
@@ -37,6 +40,7 @@
 		activeDoc: ContentDoc | null;
 		groupPath: Path;
 		chapterNumber: number;
+		sceneLanguages: string[];
 		/** per webtoon scene: its story scene's id and name, and whether it is the story scene's first */
 		stories?: { id: string; name: string; first: boolean }[];
 		/** the reachability mark at a chapter path (groups.g, groups.g.slices.s – @scutoons/content reach.ts) */
@@ -122,6 +126,20 @@
 </script>
 
 <div class="tree" data-testid="chapter-tree" use:region={'tree'}>
+	<Menu label={m['creator.open_story_in_deck']()} align="start" menuTestid="story-launch-menu">
+		{#snippet trigger(open, toggle)}
+			<Button variant="quiet" icon="external-link" aria-haspopup="menu" aria-expanded={open} onclick={toggle} data-testid="story-launch">{m['creator.open_story_in_deck']()}</Button>
+		{/snippet}
+		{#snippet children(close)}
+			{@const launch = (event: MouseEvent) => { onDeckLink(event); close(); }}
+			<MenuItem label={m['creator.entity_chapter']({ number: chapterNumber })} href={deckLink('story', chapter.entity) ?? undefined} onclick={launch} data-testid="story-launch-chapter" />
+			{#each chapter.data[chapter.primary]?.scenes ?? [] as scene}
+				{#if isGroupId(scene.id)}
+					<MenuItem label={previewText(scene.title, sceneLanguages) || scene.id} href={deckLink('story', `${chapter.entity}.${scene.id}`) ?? undefined} onclick={launch} data-testid="story-launch-{scene.id}" />
+				{/if}
+			{/each}
+		{/snippet}
+	</Menu>
 	<button class="node sc-nav-item" class:is-current={view.section === 'meta'} onclick={() => (view.section = 'meta')} data-drawer-pick data-testid="tree-meta">{m['creator.meta']()}</button>
 	<button class="node sc-nav-item" class:is-current={view.section === 'audio'} onclick={() => (view.section = 'audio')} data-drawer-pick data-testid="tree-audio">{m['creator.audio']()}</button>
 	<!-- the chapter's storyboard (#123): its own page, the shots as that page's list -->

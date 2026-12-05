@@ -95,6 +95,23 @@ impl Action {
 }
 
 impl Story {
+    /// Resolve a native launch against the loaded chapter, using the same view as Go inside.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_linked_scene(&mut self, chapter: &ChapterKey, id: &str) -> Result<(), String> {
+        if self.chapter.as_ref() != Some(chapter) {
+            return Ok(());
+        }
+        let Some(canon) = self.scene_by_id(id).map(|scene| scene.canon.clone()) else {
+            self.select_scene(None);
+            self.focused = None;
+            self.level = Level::Scenes;
+            return Err(format!("{} has no story scene {id}", chapter.address()));
+        };
+        self.go_inside(Pick::Scene(id.into()));
+        self.representation = Some(canon);
+        Ok(())
+    }
+
     pub fn level(&self) -> &Level {
         &self.level
     }
