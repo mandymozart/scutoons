@@ -1,4 +1,5 @@
 use super::super::{Clip, Event, Media, MediaLane, RulerMode};
+use super::graph::HandleSide;
 use super::*;
 use crate::base::draw::{DrawList, Prim};
 use crate::base::tokens::{Theme, BASE};
@@ -77,10 +78,10 @@ fn box_move_add_delete_edit_the_core_curve_and_keep_ids() {
 
     send(&mut line, Event::Press(l.x(1.5), y));
     send(&mut line, Event::Move(l.x(2.6), y));
-    assert_eq!(
-        line.key_row(0).unwrap().curve().key(ids[1]).unwrap().time,
-        1.5
-    );
+    let stopped = line.key_row(0).unwrap().curve().keys();
+    assert!(stopped[2].time < stopped[3].time);
+    close_to(stopped[1].time, 2.5);
+    close_to(stopped[2].time, 3.5);
     send(&mut line, Event::Move(l.x(2.0), y));
     send(&mut line, Event::Release);
     let row = line.key_row(0).unwrap();
@@ -237,15 +238,37 @@ fn graph_moves_keys_and_each_bezier_handle_on_the_shared_curve() {
         );
     }
     line.edit_curve(CurveEdit::Mode(Mode::Bezier)).unwrap();
-    for (id, time, grip_time) in [(ids[0], 1.0, 1.125), (ids[1], 1.5, 1.375)] {
+    for (id, time, side) in [
+        (ids[0], 1.0, HandleSide::Out),
+        (ids[1], 1.5, HandleSide::In),
+    ] {
         let (_, graph) = line.key_geometry(l).unwrap();
         let key = line.key_row(0).unwrap().curve().key(id).unwrap();
         let (_, y) = graph.point(key);
         send(&mut line, Event::Press(l.x(time), y));
         send(&mut line, Event::Release);
         let before = line.key_row(0).unwrap().curve().clone();
-        send(&mut line, Event::Press(l.x(grip_time), y));
-        send(&mut line, Event::Move(l.x(grip_time), y - 16.0));
+        let (_, graph) = line.key_geometry(l).unwrap();
+        let (x, y) = graph.handle_grip(
+            &t,
+            graph.graph.unwrap(),
+            before.key(id).unwrap(),
+            side,
+            Handle::FLAT,
+        );
+        let handle_at = |line: &Timeline| {
+            let key = line.key_row(0).unwrap().curve().key(id).unwrap();
+            match side {
+                HandleSide::In => key.in_handle,
+                HandleSide::Out => key.out_handle,
+            }
+        };
+        assert_eq!(handle_at(&line), Handle::FLAT);
+        send(&mut line, Event::Press(x, y));
+        send(&mut line, Event::Move(x, y - 1.0));
+        assert_eq!(handle_at(&line).time, 0.0);
+        assert!(handle_at(&line).value > 0.0);
+        send(&mut line, Event::Move(x, y - 16.0));
         assert_ne!(
             line.key_row(0).unwrap().curve().value_at(1.25),
             before.value_at(1.25)
@@ -253,8 +276,13 @@ fn graph_moves_keys_and_each_bezier_handle_on_the_shared_curve() {
         send(&mut line, Event::Cancel);
         assert_eq!(line.key_row(0).unwrap().curve(), &before);
 
-        send(&mut line, Event::Press(l.x(grip_time), y));
-        send(&mut line, Event::Move(l.x(grip_time), y - 16.0));
+        send(&mut line, Event::Press(x, y));
+        let next = match side {
+            HandleSide::In => x - 1.0,
+            HandleSide::Out => x + 1.0,
+        };
+        send(&mut line, Event::Move(next, y - 16.0));
+        close_to(handle_at(&line).time, l.time(next) - l.time(x));
         send(&mut line, Event::Release);
         let row = line.key_row(0).unwrap();
         let key = row.curve().key(id).unwrap();
@@ -271,6 +299,54 @@ fn graph_moves_keys_and_each_bezier_handle_on_the_shared_curve() {
     send(&mut line, Event::Press(l.x(1.25), l.track.y + 1.0));
     send(&mut line, Event::Release);
     close_to(line.playhead(), 1.25);
+}
+
+#[test]
+fn a_key_stops_at_its_neighbour_and_keeps_following_the_pointer_vertically() {
+    let (t, mut line, ids) = sample(TimeBase::Seconds);
+    open_graph(&t, &mut line);
+    let l = line.layout(&t, AREA);
+    let (_, graph) = line.key_geometry(l).unwrap();
+    let (x, y) = graph.point(line.key_row(0).unwrap().curve().key(ids[1]).unwrap());
+    let send = |line: &mut Timeline, event| assert!(line.input(&t, AREA, event));
+    let key = |line: &Timeline, id| *line.key_row(0).unwrap().curve().key(id).unwrap();
+
+    send(&mut line, Event::Press(x, y));
+    send(&mut line, Event::Move(l.x(3.0), y));
+    let stopped = key(&line, ids[1]);
+    close_to(stopped.time, 2.5);
+    assert!(stopped.time < key(&line, ids[2]).time);
+    send(&mut line, Event::Move(l.x(3.5), y - 15.0));
+    assert_eq!(key(&line, ids[1]).time, stopped.time);
+    assert!(key(&line, ids[1]).value > stopped.value);
+    close_to(key(&line, ids[2]).value, 0.4);
+
+    send(&mut line, Event::Move(l.x(2.0), y));
+    close_to(key(&line, ids[1]).time, 2.0);
+    send(&mut line, Event::Move(l.x(0.0), y));
+    assert!(key(&line, ids[1]).time > key(&line, ids[0]).time);
+    close_to(key(&line, ids[1]).time, 0.5);
+    send(&mut line, Event::Release);
+}
+
+#[test]
+fn a_picked_group_stops_at_an_unpicked_key_inside_the_selection() {
+    let (t, mut line, ids) = sample(TimeBase::Seconds);
+    line.key_rows.get_mut(&0).unwrap().picked = vec![ids[0], ids[2]];
+    let l = line.layout(&t, AREA);
+    let (_, geometry) = line.key_geometry(l).unwrap();
+    let (_, y) = geometry.point(line.key_row(0).unwrap().curve().key(ids[0]).unwrap());
+    assert!(line.input(&t, AREA, Event::Press(l.x(0.5), y)));
+    assert!(line.input(&t, AREA, Event::Move(l.x(2.0), y)));
+    assert!(line.input(&t, AREA, Event::Release));
+    let row = line.key_row(0).unwrap();
+    let keys = row.curve().keys();
+    assert_eq!(row.picked(), &[ids[0], ids[2]]);
+    assert!(keys.iter().map(|key| key.id).eq(ids));
+    assert!(keys[0].time < keys[1].time && keys[2].time < keys[3].time);
+    close_to(keys[0].time, 1.5);
+    close_to(keys[2].time - keys[0].time, 2.0);
+    assert_eq!((keys[1].time, keys[3].time), (1.5, 3.5));
 }
 
 #[test]

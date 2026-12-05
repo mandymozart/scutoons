@@ -122,6 +122,7 @@ impl Timeline {
                 delta: (dx, dy),
                 zoom,
             } if y >= l.track.y
+                && y < l.track.y + l.track.h
                 && area.has(x, y)
                 && l.track.w > 0.0
                 && self.drag.is_none()
@@ -311,7 +312,10 @@ impl Timeline {
         if zoom && l.span > 0.0 {
             let at = x.clamp(l.track.x, l.track.x + l.track.w);
             let fraction = f64::from((at - l.track.x) / l.track.w);
-            self.zoom = (self.zoom * (-f64::from(dy) / 300.0).exp()).clamp(1.0, 16.0);
+            // At maximum zoom the view shows about ten frames at 60 fps.
+            let min_span = self.duration.min(10.0 / 60.0);
+            let max_zoom = self.duration / min_span;
+            self.zoom = (self.zoom * (-f64::from(dy) / 300.0).exp()).clamp(1.0, max_zoom);
             first = l.time(at) - fraction * self.duration / self.zoom;
             delta = 0.0;
         } else if max_y > 0.0 {

@@ -40,6 +40,7 @@ pub struct Timeline {
     scroll_y: f32,
     drag: Option<input::Drag>,
     trim_only: bool,
+    trim_asset_span: Option<(f64, f64)>,
     ruler: ruler::Ruler,
     head: head::Head,
 }
@@ -75,6 +76,7 @@ impl Timeline {
             scroll_y: 0.0,
             drag: None,
             trim_only: false,
+            trim_asset_span: None,
             ruler: ruler::Ruler::default(),
             head: head::Head::default(),
         }
@@ -123,6 +125,13 @@ impl Timeline {
             self.first = first;
             self.zoom = self.duration / (last - first);
         }
+    }
+
+    /// Show the source asset's kept span beneath the trim of a use.
+    pub fn set_trim_asset_span(&mut self, span: Option<(f64, f64)>) {
+        self.trim_asset_span = span.filter(|&(start, end)| {
+            self.trim_only && start >= 0.0 && start < end && end <= self.duration
+        });
     }
 
     /// Reflect the host's effective source bounds and playback position.
@@ -214,19 +223,20 @@ impl Timeline {
         let header = t.size.rem(gutter_rem).min(area.w * 0.35);
         let ruler_h = self.ruler.height(t);
         let content_h = self.content_height(t);
+        let track_h = (area.h - self.trim_overview_height(t)).max(0.0);
         Layout {
             track: Rect {
                 x: area.x + header,
                 y: area.y,
                 w: (area.w - header).max(0.0),
-                h: area.h,
+                h: track_h,
             },
             row: t.size.row,
             ruler_h,
             content_h,
             scroll_y: self
                 .scroll_y
-                .min((content_h - (area.h - ruler_h).max(0.0)).max(0.0)),
+                .min((content_h - (track_h - ruler_h).max(0.0)).max(0.0)),
             first: self.first,
             span: self.duration / self.zoom,
             grip: t.size.rem(0.45),
@@ -237,7 +247,18 @@ impl Timeline {
     }
 
     pub fn height(&self, t: &Tokens) -> f32 {
-        self.head.height(t, self.graph_open) + self.ruler.height(t) + self.content_height(t)
+        self.head.height(t, self.graph_open)
+            + self.ruler.height(t)
+            + self.content_height(t)
+            + self.trim_overview_height(t)
+    }
+
+    fn trim_overview_height(&self, t: &Tokens) -> f32 {
+        if self.trim_only {
+            t.size.rem(0.6)
+        } else {
+            0.0
+        }
     }
 
     fn content_height(&self, t: &Tokens) -> f32 {
@@ -268,6 +289,9 @@ impl Timeline {
         d.rect(area.x, l.track.y, area.w, l.ruler_h, t.color.surface_head);
         d.rect(l.track.x, l.track.y, t.size.edge, l.track.h, t.color.line);
         self.ruler.draw(d, t, l, area.x, self.playhead, outer);
+        if self.trim_only && l.span > 0.0 && l.track.w > 0.0 {
+            self.draw_trim_overview(d, t, l);
+        }
 
         if let Some(body) = clipped(l.body(area.x), Some(outer)) {
             d.clip(Some(body));
@@ -299,6 +323,14 @@ impl Timeline {
             }
             if let Some(tracks) = clipped(l.body(l.track.x), Some(body)) {
                 d.clip(Some(tracks));
+                if let Some((start, end)) = self.trim_asset_span {
+                    let x = l.x(start.max(l.first)).max(tracks.x);
+                    let right = l.x(end.min(l.first + l.span)).min(tracks.x + tracks.w);
+                    if right > x {
+                        let h = l.pad.min(t.size.rem(0.18));
+                        d.rect(x, l.lane_y(0) + l.row - l.pad, right - x, h, t.color.muted);
+                    }
+                }
                 for (i, clip) in self
                     .clips
                     .iter()
@@ -332,6 +364,16 @@ impl Timeline {
             }
         }
         d.clip(previous);
+    }
+
+    fn draw_trim_overview(&self, d: &mut DrawList, t: &Tokens, l: Layout) {
+        let h = t.size.rem(0.18);
+        let y = l.track.y + l.track.h + (self.trim_overview_height(t) - h) * 0.5;
+        let w = l.track.w;
+        let width = (w * (l.span / self.duration) as f32).clamp(t.size.edge.min(w), w);
+        let start = (w * (l.first / self.duration) as f32).clamp(0.0, w - width);
+        d.rect(l.track.x, y, w, h, t.color.line);
+        d.rect(l.track.x + start, y, width, h, t.color.muted);
     }
 
     fn draw_clip(

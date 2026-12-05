@@ -42,6 +42,65 @@ fn a_source_clip_scrubs_in_its_body_and_trims_continuously_at_its_edges() {
     assert!(line.input(&t, AREA, Event::Release));
 }
 
+#[test]
+fn trim_draws_the_asset_extent_in_the_lane_and_the_view_in_the_whole_file() {
+    use crate::base::draw::Prim;
+
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut line = Timeline::for_trim(
+        60.0,
+        "Use".into(),
+        Clip {
+            lane: 0,
+            label: "Video".into(),
+            start: 17.0,
+            end: 23.0,
+        },
+        (8.0, 32.0),
+    );
+    let area = Rect {
+        h: line.height(&t),
+        ..AREA
+    };
+    let l = line.layout(&t, area);
+    line.set_trim_asset_span(Some((4.0, 27.0)));
+    let mut d = DrawList::new(0.5);
+    line.draw(&mut d, &t, area);
+    let strip_y = l.track.y + l.track.h;
+    let has_rect = |d: &DrawList, x0: f32, width: f32, color0, in_overview| {
+        d.prims().iter().any(|prim| match *prim {
+            Prim::Rect { x, y, w, color, .. } => {
+                let on_row = if in_overview {
+                    y > strip_y
+                } else {
+                    y >= l.lane_y(0) + l.row - l.pad && y < strip_y
+                };
+                on_row && color == color0 && (x - x0).abs() < 0.001 && (w - width).abs() < 0.001
+            }
+            _ => false,
+        })
+    };
+    let asset_width = l.x(27.0) - l.track.x;
+    assert!(has_rect(&d, l.track.x, asset_width, t.color.muted, false));
+    assert!(has_rect(&d, l.track.x, l.track.w, t.color.line, true));
+    let mark_x = l.track.x + l.track.w * (8.0 / 60.0);
+    let mark_width = l.track.w * (24.0 / 60.0);
+    assert!(has_rect(&d, mark_x, mark_width, t.color.muted, true));
+    assert!(!line.input(
+        &t,
+        area,
+        Event::Press(mark_x, (strip_y + area.y + area.h) * 0.5)
+    ));
+    assert_eq!(line.clips()[0].start, 17.0);
+    assert_eq!(line.clips()[0].end, 23.0);
+
+    line.set_trim_asset_span(None);
+    let mut d = DrawList::new(0.5);
+    line.draw(&mut d, &t, area);
+    assert!(!has_rect(&d, l.track.x, asset_width, t.color.muted, false));
+    assert!(has_rect(&d, mark_x, mark_width, t.color.muted, true));
+}
+
 fn sample() -> Timeline {
     Timeline::new(
         30.0,
@@ -228,6 +287,36 @@ fn zoom_keeps_the_time_at_the_pointer_and_scroll_moves_the_view() {
         },
     );
     assert!(timeline.layout(&t, AREA).first > zoomed.first);
+}
+
+#[test]
+fn zoom_reaches_frame_scale_on_a_three_minute_timeline_and_fits_short_clips() {
+    let t = Tokens::new(Theme::Night, BASE);
+    for duration in [180.0_f64, 0.05] {
+        let mut line = Timeline::new(duration, vec!["Sound".into()], vec![]);
+        let l = line.layout(&t, AREA);
+        let at = (l.x(duration * 0.5), l.track.y + 2.0);
+        let wheel = |line: &mut Timeline, dy| {
+            assert!(line.input(
+                &t,
+                AREA,
+                Event::Wheel {
+                    at,
+                    delta: (0.0, dy),
+                    zoom: true
+                }
+            ));
+        };
+        for _ in 0..15 {
+            wheel(&mut line, -180.0);
+        }
+        let zoomed = line.layout(&t, AREA);
+        assert!((zoomed.span - duration.min(10.0 / 60.0)).abs() < 1e-9);
+        assert!((zoomed.time(at.0) - duration * 0.5).abs() < 1e-5);
+        wheel(&mut line, 3000.0);
+        let fit = line.layout(&t, AREA);
+        assert_eq!((fit.first, fit.span), (0.0, duration));
+    }
 }
 
 #[test]

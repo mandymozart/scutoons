@@ -151,17 +151,9 @@ fn handles(curve: &Curve) -> impl Iterator<Item = (&Key, HandleSide, Handle)> {
         .filter(|pair| pair[0].mode == Mode::Bezier)
         .flat_map(|pair| {
             let (a, b) = (&pair[0], &pair[1]);
-            let grip = (b.time - a.time) * 0.25;
-            let shown = |h, time| {
-                if h == Handle::FLAT {
-                    Handle::new(time, 0.0)
-                } else {
-                    h
-                }
-            };
             [
-                (a, HandleSide::Out, shown(a.out_handle, grip)),
-                (b, HandleSide::In, shown(b.in_handle, -grip)),
+                (a, HandleSide::Out, a.out_handle),
+                (b, HandleSide::In, b.in_handle),
             ]
         })
 }
@@ -183,6 +175,26 @@ impl KeyGeometry {
         )
     }
 
+    pub(super) fn handle_grip(
+        &self,
+        t: &Tokens,
+        graph: GraphScale,
+        key: &Key,
+        side: HandleSide,
+        handle: Handle,
+    ) -> (f32, f32) {
+        let (x, y) = self.handle_point(graph, key, handle);
+        let (key_x, _) = self.point(key);
+        // Short handles get separate targets beside the key's own hit area.
+        let spacing = t.size.rem(0.72);
+        let direction = match side {
+            HandleSide::In => -1.0,
+            HandleSide::Out => 1.0,
+        };
+        let inset = (spacing - (x - key_x).abs() * 0.5).max(0.0);
+        (x + direction * inset, y)
+    }
+
     pub(super) fn hit_handle(
         &self,
         t: &Tokens,
@@ -195,7 +207,7 @@ impl KeyGeometry {
         handles(&row.curve)
             .filter(|(key, _, _)| row.picked.contains(&key.id))
             .filter_map(|(key, side, handle)| {
-                let (hx, hy) = self.handle_point(graph, key, handle);
+                let (hx, hy) = self.handle_grip(t, graph, key, side, handle);
                 let distance = (x - hx).hypot(y - hy);
                 (contains_key(self.visible, hx, hy) && distance <= radius)
                     .then_some((distance, key.id, side, handle))
@@ -262,10 +274,10 @@ impl KeyGeometry {
                 stroke(d, previous, point(b.time, b.value));
             }
         }
-        for (key, _, handle) in
+        for (key, side, handle) in
             handles(&row.curve).filter(|(key, _, _)| row.picked.contains(&key.id))
         {
-            let at = self.handle_point(graph, key, handle);
+            let at = self.handle_grip(t, graph, key, side, handle);
             if at.0.is_finite() && at.1.is_finite() {
                 d.segment(self.point(key), at, t.size.edge, t.color.muted);
                 d.disc(at.0, at.1, t.size.rem(0.22), t.color.text);

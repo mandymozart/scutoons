@@ -266,28 +266,13 @@ impl Timeline {
                     let target = *anchor / g.scale + l.time(x) - l.time(*start_x);
                     self.ruler.snap(t, l, target) * g.scale - *anchor
                 };
-                let mut keys = original
-                    .keys()
-                    .iter()
-                    .filter(|key| row.picked.contains(&key.id));
-                let first = keys.next().expect("dragged key is picked");
-                let last = keys.next_back().unwrap_or(first);
-                let low = -first.time;
-                let high = self.duration * g.scale - last.time;
+                let offset =
+                    clamp_key_offset(original, &row.picked, offset, self.duration * g.scale);
                 let mut curve = if offset == 0.0 {
                     original.clone()
-                } else if low <= high {
-                    let Ok(curve) = retime(
-                        original,
-                        Selection::Ids(&row.picked),
-                        1.0,
-                        offset.clamp(low, high),
-                    ) else {
-                        return true;
-                    };
-                    curve
                 } else {
-                    return true;
+                    retime(original, Selection::Ids(&row.picked), 1.0, offset)
+                        .unwrap_or_else(|_| original.clone())
                 };
                 if let Some(graph) = g.graph {
                     let delta = graph.value_delta(g.plot(), *start_y, y);
@@ -403,6 +388,41 @@ impl Timeline {
             row.styles.remove(&id);
         }
         handled
+    }
+}
+
+// All the picked keys move by the same amount, even across several selected runs.
+fn clamp_key_offset(curve: &Curve, picked: &[u32], offset: f64, duration: f64) -> f64 {
+    if offset == 0.0 {
+        return 0.0;
+    }
+    let keys = curve.keys();
+    let mut low = f64::NEG_INFINITY;
+    let mut high = f64::INFINITY;
+    for (i, key) in keys
+        .iter()
+        .enumerate()
+        .filter(|(_, key)| picked.contains(&key.id))
+    {
+        low = low.max(-key.time);
+        high = high.min(duration - key.time);
+        // Keep the times strictly ordered, with room for rounding when retime adds the offset.
+        let clearance = |other: &Key| 4.0 * f64::EPSILON * key.time.abs().max(other.time.abs());
+        if let Some(left) = i
+            .checked_sub(1)
+            .map(|i| &keys[i])
+            .filter(|k| !picked.contains(&k.id))
+        {
+            low = low.max((left.time - key.time + clearance(left)).min(0.0));
+        }
+        if let Some(right) = keys.get(i + 1).filter(|k| !picked.contains(&k.id)) {
+            high = high.min((right.time - key.time - clearance(right)).max(0.0));
+        }
+    }
+    if low <= high {
+        offset.clamp(low, high)
+    } else {
+        0.0
     }
 }
 

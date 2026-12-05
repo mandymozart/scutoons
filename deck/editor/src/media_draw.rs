@@ -65,6 +65,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Media, (w, h): (f32, f32), top
             }
             line.set_clock_tempo(reading.tempo);
             line.set_tempo_editable(reading.tempo_editable);
+            line.set_trim_asset_span(o.used.as_ref().map(|_| o.edits.trim.span(length)));
             line.sync_trim(span, o.at());
         }
     } else {
