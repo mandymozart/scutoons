@@ -67,7 +67,7 @@ const AREA: Rect = Rect {
     x: 16.0,
     y: 8.0,
     w: 600.0,
-    h: 140.0,
+    h: 170.0,
 };
 
 #[test]
@@ -173,7 +173,7 @@ fn scrubs_and_cancels_with_the_pointer_outside_the_track() {
     let t = Tokens::new(Theme::Night, BASE);
     let mut timeline = sample();
     let l = timeline.layout(&t, AREA);
-    timeline.input(&t, AREA, Event::Press(l.x(7.0), AREA.y + 2.0));
+    timeline.input(&t, AREA, Event::Press(l.x(7.0), l.track.y + 2.0));
     assert!((timeline.playhead() - 7.0).abs() < 1e-5);
     timeline.input(&t, AREA, Event::Move(l.x(50.0), AREA.y - 40.0));
     assert_eq!(timeline.playhead(), 30.0);
@@ -205,7 +205,7 @@ fn zoom_keeps_the_time_at_the_pointer_and_scroll_moves_the_view() {
     let t = Tokens::new(Theme::Night, BASE);
     let mut timeline = sample();
     let l = timeline.layout(&t, AREA);
-    let at = (l.x(10.0), AREA.y + 2.0);
+    let at = (l.x(10.0), l.track.y + 2.0);
     timeline.input(
         &t,
         AREA,

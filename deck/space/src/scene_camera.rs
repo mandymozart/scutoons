@@ -717,6 +717,36 @@ pub struct TakeKey {
 pub struct Take {
     #[serde(rename = "key")]
     pub keys: Vec<TakeKey>,
+    /// Edited eye channels in metres on the take's own time base.
+    #[serde(default, rename = "curve", skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub eye_curves: std::collections::BTreeMap<String, Curve>,
+}
+
+#[derive(Clone, Copy)]
+pub enum EyeAxis {
+    X,
+    Y,
+    Z,
+}
+
+impl EyeAxis {
+    pub const ALL: [Self; 3] = [Self::X, Self::Y, Self::Z];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::X => "x",
+            Self::Y => "y",
+            Self::Z => "z",
+        }
+    }
+
+    fn index(self) -> usize {
+        match self {
+            Self::X => 0,
+            Self::Y => 1,
+            Self::Z => 2,
+        }
+    }
 }
 
 /// the most keys a take keeps
@@ -791,19 +821,9 @@ impl TakeCurves {
         }
         let times: Vec<f64> = k.iter().map(|x| f64::from(x.time.value())).collect();
         let turns = take.turns();
-        let curve = || Curve::new(TimeBase::Seconds);
-        let mut c = TakeCurves { eye: [curve(), curve(), curve()], yaw: curve(), pitch: curve(), total };
-        for (a, eye) in c.eye.iter_mut().enumerate() {
-            let p: Vec<f32> = k.iter().map(|x| x.at[a]).collect();
-            for i in 0..k.len() {
-                let slope = f64::from(smooth_slope(&p, &times, i));
-                let back = i.checked_sub(1).map_or(0.0, |j| (times[i] - times[j]) / 3.0);
-                let ahead = times.get(i + 1).map_or(0.0, |t| (t - times[i]) / 3.0);
-                if let Some(id) = eye.insert(times[i], f64::from(p[i])) {
-                    eye.set_handles(id, Handle::new(-back, -slope * back), Handle::new(ahead, slope * ahead));
-                }
-            }
-        }
+        let base = take.time_base()?;
+        let eye = EyeAxis::ALL.map(|axis| take.read_eye_curve(axis, base, &times));
+        let mut c = TakeCurves { eye, yaw: Curve::new(base), pitch: Curve::new(base), total };
         for (i, x) in k.iter().enumerate() {
             for (curve, v) in [(&mut c.yaw, turns[i]), (&mut c.pitch, x.pitch)] {
                 if let Some(id) = curve.insert(times[i], f64::from(v.to_radians())) {
@@ -826,6 +846,37 @@ impl Take {
     /// how long it plays: its last key's time
     pub fn length(&self) -> Option<Length> {
         self.keys.last().map(|k| k.time)
+    }
+
+    fn time_base(&self) -> Option<TimeBase> {
+        Some(match self.length()? {
+            Length::Seconds(_) => TimeBase::Seconds,
+            Length::Beats(_) => TimeBase::Beats,
+            Length::Bars(_) => TimeBase::Bars,
+        })
+    }
+
+    pub fn eye_curve(&self, axis: EyeAxis) -> Option<Curve> {
+        let base = self.time_base()?;
+        let times: Vec<_> = self.keys.iter().map(|k| f64::from(k.time.value())).collect();
+        Some(self.read_eye_curve(axis, base, &times))
+    }
+
+    fn read_eye_curve(&self, axis: EyeAxis, base: TimeBase, times: &[f64]) -> Curve {
+        if let Some(curve) = self.eye_curves.get(axis.id()) {
+            return curve.clone();
+        }
+        let points: Vec<_> = self.keys.iter().map(|key| key.at[axis.index()]).collect();
+        let mut curve = Curve::new(base);
+        for (i, &time) in times.iter().enumerate() {
+            let slope = f64::from(smooth_slope(&points, times, i));
+            let back = i.checked_sub(1).map_or(0.0, |j| (time - times[j]) / 3.0);
+            let ahead = times.get(i + 1).map_or(0.0, |t| (t - time) / 3.0);
+            if let Some(id) = curve.insert(time, f64::from(points[i])) {
+                curve.set_handles(id, Handle::new(-back, -slope * back), Handle::new(ahead, slope * ahead));
+            }
+        }
+        curve
     }
 
     /// The take with fewer keys (the DOP panel's Reduce): as it plays, the eye strays at most `tolerance` metres from the
@@ -853,7 +904,10 @@ impl Take {
             keep[i] = true;
         }
         loop {
-            let fewer = Take { keys: (0..k.len()).filter(|&i| keep[i]).map(|i| k[i]).collect() };
+            let fewer = Take {
+                keys: (0..k.len()).filter(|&i| keep[i]).map(|i| k[i]).collect(),
+                eye_curves: self.eye_curves.clone(),
+            };
             let Some(now) = TakeCurves::of(&fewer) else { return Ok(self.clone()) };
             // how far past its tolerance it strays (above 1: too far)
             let strays = |lin: f32| {
@@ -930,6 +984,26 @@ impl Take {
         }
         if self.keys.windows(2).any(|w| w[1].time.value().partial_cmp(&w[0].time.value()) != Some(std::cmp::Ordering::Greater)) {
             out.push(format!("{who}: its keys follow each other in time"));
+        }
+        for (name, curve) in &self.eye_curves {
+            let who = format!("{who}: eye {name}");
+            let length = self.length().map_or(0.0, |len| f64::from(len.value()));
+            if !EyeAxis::ALL.into_iter().any(|axis| axis.id() == name) {
+                out.push(format!("{who}: use x, y or z"));
+            }
+            if Some(curve.time_base()) != self.time_base() {
+                out.push(format!("{who}: use the take's time unit"));
+            }
+            if curve.is_empty() || curve.keys().len() > TAKE_MAX_KEYS {
+                out.push(format!("{who}: keep between 1 and {TAKE_MAX_KEYS} keys"));
+            }
+            if curve.keys().iter().any(|key| {
+                let values = [key.value, key.value + key.in_handle.value, key.value + key.out_handle.value];
+                !(0.0..=length).contains(&key.time) || values.iter().any(|&v| !(v as f32).is_finite())
+            }) {
+                out.push(format!("{who}: keys stay inside the take and values are finite metres"));
+            }
+            out.extend(curve.problems().into_iter().map(|problem| format!("{who}: {problem}")));
         }
     }
 }

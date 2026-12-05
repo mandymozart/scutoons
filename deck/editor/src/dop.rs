@@ -14,6 +14,8 @@ use deck_space::scene_camera::{fov_of, height_preset, Ease, EYE_HEIGHTS, Length,
 use deck_space::space::dop::View;
 use deck_ui::filter::Condition;
 
+pub(crate) mod curves;
+
 pub const WIDTH: f32 = 384.0;
 /// how near (logical px) the focus marker is let go to a subject to focus on it
 const SUBJECT_REACH: f32 = 40.0;
@@ -111,6 +113,9 @@ pub enum Field {
     Kept(usize),
     PlayKept,
     ReduceKept,
+    EditTake,
+    CloseTakeEditor,
+    TakeTimeline,
     RemoveKept,
     AddTrack,
     AddPoint,
@@ -642,7 +647,7 @@ fn move_body(d: &mut DrawList, t: &Tokens, a: Rect, y: &mut f32, view: &SceneVie
     if let Some(kept) = sel.kept.and_then(|i| cam.moves.get(i)) {
         if let Some(take) = &kept.spec.take {
             caption(d, t, a, y, &format!("{} keys / {} m tolerance", take.keys.len(), TAKE_EYE_TOL));
-            pills_row(d, t, a, y, &["Play", "Reduce", "Remove"], usize::MAX, &[Field::PlayKept, Field::ReduceKept, Field::RemoveKept], out);
+            pills_row(d, t, a, y, &["Play", "Reduce", "Curves", "Remove"], usize::MAX, &[Field::PlayKept, Field::ReduceKept, Field::EditTake, Field::RemoveKept], out);
         } else {
             pills_row(d, t, a, y, &["Play", "Remove"], usize::MAX, &[Field::PlayKept, Field::RemoveKept], out);
         }
@@ -970,6 +975,9 @@ impl crate::App {
             }
             Field::Slot(_) => self.note("drop a module from the library on the slot".into()),
             Field::Detach(i) => self.slot_detach(deck_space::scene_modules::On::Camera, i, x, y),
+            Field::EditTake => self.open_take_editor(x, y),
+            Field::CloseTakeEditor => self.close_take_editor(),
+            Field::TakeTimeline => self.take_timeline_press(x, y),
             Field::ReduceKept => {
                 let Some(i) = sel.kept else { return };
                 let done = view.edit.reduce_take(i, TAKE_EYE_TOL);
@@ -1298,7 +1306,7 @@ mod tests {
         view.dop.open = Part::Move.bit();
         let end = View { target: glam::Vec3::Y, yaw: 0.0, pitch: 0.0, distance: 3.0, lens: Lens::focal(30.0) };
         let keys = (0..3).map(|i| TakeKey { at: [i as f32, 1.0, 3.0], yaw: 0.0, pitch: 0.0, time: Length::Seconds(i as f32) }).collect();
-        let take = view.edit.add_take(Take { keys }, end.shot("")).unwrap();
+        let take = view.edit.add_take(Take { keys, ..Take::default() }, end.shot("")).unwrap();
         let to = view.edit.camera().moves[take].to.clone();
         let glide = view.edit.add_move(MoveSpec::of(MoveKind::Glide), &to).unwrap();
         let area = Rect { x: 0.0, y: 0.0, w: WIDTH, h: 4000.0 };
@@ -1307,6 +1315,7 @@ mod tests {
             let mut list = DrawList::new(0.6);
             let fields = draw(&mut list, &Tokens::default(), area, &view, None, Units::default(), None);
             assert_eq!(fields.iter().any(|(_, f)| *f == Field::ReduceKept), selected == Some(take));
+            assert_eq!(fields.iter().any(|(_, f)| *f == Field::EditTake), selected == Some(take));
         }
     }
 

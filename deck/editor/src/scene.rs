@@ -34,6 +34,7 @@ pub struct SceneView {
     pub marks: Vec<(Rect, crate::scene_stage::Mark)>,
     /// the DOP panel's selection and the move it is making
     pub dop: crate::dop::Sel,
+    pub(crate) take_editor: Option<crate::dop::curves::Editor>,
     /// where a card from the library is carried (a Modules slot under it lights up)
     pub carry: Option<(f32, f32)>,
     /// the video nodes' cards this frame: a live frame (posters.rs), or why there is none; and where a frame goes
@@ -89,7 +90,7 @@ impl SceneView {
         let set = |l: &str| k.and_then(|k| k.set(l));
         let (edit, resolved) = SceneEdit::open(doc, base, &rig, &set).map_err(|p| format!("scene:{id}: {}", p.join("; ")))?;
         let notes = note.into_iter().chain(resolved.notes).collect();
-        Ok((SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }, resolved.scene, notes))
+        Ok((SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }, resolved.scene, notes))
     }
 
     /// what this editor keeps of the scene (its rigs as scene-content gave them), for opening its newest again

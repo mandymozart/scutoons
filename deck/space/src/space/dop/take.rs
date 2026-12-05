@@ -211,7 +211,7 @@ impl Recorder {
         if keys.len() < 2 {
             return None;
         }
-        let take = Take { keys };
+        let take = Take { keys, ..Take::default() };
         let end = key_view(take.keys.last()?, self.anchor.distance, self.anchor);
         Some((take, end))
     }
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn the_channels_meet_every_key_and_run_smoothly_between() {
         let key = |x: f32, yaw: f32, t: f32| TakeKey { at: [x, 1.0, 0.0], yaw, pitch: 10.0, time: Length::Beats(t) };
-        let take = Take { keys: vec![key(0.0, 170.0, 0.0), key(1.0, -170.0, 1.0), key(3.0, -150.0, 2.0), key(4.0, -150.0, 4.0)] };
+        let take = Take { keys: vec![key(0.0, 170.0, 0.0), key(1.0, -170.0, 1.0), key(3.0, -150.0, 2.0), key(4.0, -150.0, 4.0)], ..Take::default() };
         let c = TakeCurves::of(&take).unwrap();
         for (k, lin) in take.keys.iter().zip([0.0, 0.25, 0.5, 1.0]) {
             let (eye, yaw, pitch) = c.at(lin);
@@ -314,7 +314,7 @@ mod tests {
         let u = 0.4f32;
         let want = (2.0 * u.powi(3) - 3.0 * u * u + 1.0) * p1 + (u.powi(3) - 2.0 * u * u + u) * m1 + (3.0 * u * u - 2.0 * u.powi(3)) * p2 + (u.powi(3) - u * u) * m2;
         assert!((c.at(0.25 + 0.25 * u).0[0] - want).abs() < 1e-4, "{} {want}", c.at(0.25 + 0.25 * u).0[0]);
-        assert!(TakeCurves::of(&Take { keys: vec![key(0.0, 0.0, 0.0)] }).is_none());
+        assert!(TakeCurves::of(&Take { keys: vec![key(0.0, 0.0, 0.0)], ..Take::default() }).is_none());
     }
 
     #[test]

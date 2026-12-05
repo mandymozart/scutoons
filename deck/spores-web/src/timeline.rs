@@ -3,24 +3,8 @@ use super::timeline_media;
 use deck_core::curve::{Curve, Mode};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
-use deck_kit::editor::timeline::{
-    Clip, CurveEdit, Event, KeyRow, KeyStyle, RulerMode, Timeline, NOT_RENDERED,
-};
+use deck_kit::editor::timeline::{Clip, Event, KeyRow, KeyStyle, Timeline, NOT_RENDERED};
 use wasm_bindgen::prelude::*;
-
-const RULER_MODES: [(&str, RulerMode); 3] = [
-    ("time", RulerMode::Time),
-    ("beats", RulerMode::Beats),
-    ("both", RulerMode::Both),
-];
-fn mode_name(mode: Mode) -> &'static str {
-    match mode {
-        Mode::Step => "Step",
-        Mode::Linear => "Linear",
-        Mode::Bezier => "Bezier",
-        Mode::Ease => "Ease",
-    }
-}
 
 #[wasm_bindgen]
 pub struct TimelineSample {
@@ -79,87 +63,15 @@ impl TimelineSample {
         self.surface.resize(w, h, scale);
     }
 
-    pub fn ruler_mode(&self) -> String {
-        RULER_MODES
-            .iter()
-            .find(|(_, mode)| *mode == self.timeline.ruler_mode())
-            .map_or_else(String::new, |(name, _)| (*name).into())
+    pub fn height_rem(&self) -> f32 {
+        self.timeline.height(&self.tokens) / self.tokens.size.base
     }
 
-    pub fn set_ruler_mode(&mut self, name: &str) {
-        if let Some((_, mode)) = RULER_MODES.iter().find(|(id, _)| *id == name) {
-            self.timeline.set_ruler_mode(*mode);
-        }
-    }
-
-    pub fn bpm(&self) -> f64 {
-        (self.timeline.bpm() * 100.0).round() / 100.0
-    }
-
-    pub fn set_bpm(&mut self, bpm: f64) {
-        self.timeline.set_bpm(bpm);
-    }
-
-    pub fn tap_tempo(&mut self, now_ms: f64) {
-        self.timeline.tap_tempo((now_ms * 1_000_000.0) as u64);
-    }
-
-    pub fn curve_open(&self) -> bool {
-        self.timeline.curve_open()
-    }
-
-    pub fn picked_keys(&self) -> usize {
-        self.timeline
-            .curve_selection()
-            .map_or(0, |row| row.picked().len())
-    }
-
-    pub fn curve_modes(&self) -> Vec<String> {
-        Mode::ALL
-            .into_iter()
-            .map(|mode| mode_name(mode).into())
-            .collect()
-    }
-
-    pub fn curve_mode(&self) -> Option<String> {
-        let row = self.timeline.curve_selection()?;
-        let first = row.curve().key(*row.picked().first()?)?.mode;
-        if row
-            .picked()
-            .iter()
-            .any(|&id| row.curve().key(id).is_some_and(|key| key.mode != first))
-        {
-            return None;
-        }
-        Some(mode_name(first).into())
-    }
-
-    pub fn set_curve_mode(&mut self, name: &str) -> Result<(), JsValue> {
-        let mode = Mode::ALL
-            .into_iter()
-            .find(|&mode| mode_name(mode) == name)
-            .ok_or("Unknown curve mode")?;
-        self.edit_curve(CurveEdit::Mode(mode))
-    }
-
-    pub fn normalise_keys(&mut self, low: f64, high: f64) -> Result<(), JsValue> {
-        self.edit_curve(CurveEdit::Normalise { low, high })
-    }
-
-    pub fn reduce_keys(&mut self, tolerance: f64) -> Result<(), JsValue> {
-        self.edit_curve(CurveEdit::Reduce { tolerance })
-    }
-
-    pub fn smooth_keys(&mut self, width: f64) -> Result<(), JsValue> {
-        self.edit_curve(CurveEdit::Smooth { width })
-    }
-
-    pub fn retime_keys(&mut self, scale: f64, offset: f64) -> Result<(), JsValue> {
-        self.edit_curve(CurveEdit::Retime { scale, offset })
-    }
-
-    pub fn pointer_down(&mut self, x: f32, y: f32) -> bool {
-        self.send(Event::Press(x, y))
+    pub fn pointer_down(&mut self, x: f32, y: f32, now_ms: f64) -> bool {
+        self.send(Event::PressAt {
+            at: (x, y),
+            now_ns: (now_ms * 1_000_000.0) as u64,
+        })
     }
 
     pub fn pointer_move(&mut self, x: f32, y: f32) -> bool {
@@ -178,12 +90,20 @@ impl TimelineSample {
         self.send(Event::AddKeyAt(x, y))
     }
 
-    pub fn key(&mut self, key: &str) -> bool {
-        match key {
-            "Insert" => self.send(Event::AddKey),
-            "Delete" => self.send(Event::DeleteKeys),
-            _ => false,
-        }
+    pub fn key(&mut self, key: &str, shift: bool, command: bool) -> bool {
+        self.send(Event::Key {
+            key,
+            shift,
+            command,
+        })
+    }
+
+    pub fn blur(&mut self) -> bool {
+        self.send(Event::Blur)
+    }
+
+    pub fn pointer_leave(&mut self) -> bool {
+        self.send(Event::Leave)
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32, zoom: bool) -> bool {
@@ -231,13 +151,7 @@ fn opacity_keys() -> KeyRow {
 }
 
 impl TimelineSample {
-    fn edit_curve(&mut self, edit: CurveEdit) -> Result<(), JsValue> {
-        self.timeline
-            .edit_curve(edit)
-            .map_err(|why| JsValue::from_str(&why))
-    }
-
-    fn send(&mut self, event: Event) -> bool {
+    fn send(&mut self, event: Event<'_>) -> bool {
         self.timeline.input(&self.tokens, self.areas().0, event)
     }
 

@@ -1429,6 +1429,13 @@
       "additionalProperties": false,
       "description": "A recorded take: its keys in time, the first at 0, all in one unit; the last one's time is the move's length.",
       "properties": {
+        "curve": {
+          "additionalProperties": {
+            "$ref": "#/definitions/Curve"
+          },
+          "description": "Edited eye channels in metres on the take's own time base.",
+          "type": "object"
+        },
         "key": {
           "items": {
             "$ref": "#/definitions/TakeKey"

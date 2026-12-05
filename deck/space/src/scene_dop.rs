@@ -1,9 +1,9 @@
 //! A scene's camera in an editor (the DOP panel): shots set from the view, the lens, the trolley track and its points,
 //! the named moves, a phone's take kept as a move (with its end as a shot), how long a phone may go without a pose. Every change goes through `SceneEdit::change`: the core's checks refuse it in their words.
-use crate::scene_camera::{Ease, Length, Lens, MoveDef, MoveKind, MoveSpec, Phones, SceneCamera, ShotDef, Source, Take, Track, TrackPoint};
+use crate::scene_camera::{Ease, EyeAxis, Length, Lens, MoveDef, MoveKind, MoveSpec, Phones, SceneCamera, ShotDef, Source, Take, Track, TrackPoint};
 use deck_ui::filter::{open_admits, Fact};
 use crate::scene_edit::SceneEdit;
-use deck_core::units::Unit;
+use deck_core::{curve::Curve, units::Unit};
 
 impl SceneEdit {
     /// the scene's camera as edited (none yet: the default)
@@ -262,6 +262,15 @@ impl SceneEdit {
         })
     }
 
+    pub fn set_take_eye_curve(&mut self, id: &str, axis: EyeAxis, curve: Curve) -> Result<(), String> {
+        self.camera_change(|camera| {
+            let take = camera.moves.iter_mut().find(|m| m.id == id && m.spec.kind == MoveKind::Take)
+                .and_then(|m| m.spec.take.as_mut()).ok_or("no such take")?;
+            take.eye_curves.insert(axis.id().into(), curve);
+            Ok(())
+        })
+    }
+
     pub fn set_move(&mut self, i: usize, m: MoveDef) -> Result<(), String> {
         self.camera_change(|c| {
             *c.moves.get_mut(i).ok_or("no such move")? = m;
@@ -420,7 +429,7 @@ mod tests {
                 TakeKey { at: [x, 1.6, 4.0], yaw, pitch: 0.0, time: Length::Seconds(t) }
             })
             .collect();
-        let i = e.add_take(Take { keys }, view(0.0)).unwrap();
+        let i = e.add_take(Take { keys, ..Take::default() }, view(0.0)).unwrap();
         e.reduce_take(i, 0.01).unwrap();
         let take = e.camera().moves[i].spec.take.clone().unwrap();
         let times: Vec<f32> = take.keys.iter().map(|k| k.time.value()).collect();
@@ -429,6 +438,37 @@ mod tests {
         assert_eq!(e.camera().moves[i].spec.length, Length::Seconds(3.0));
         assert!(e.reduce_take(i, -1.0).is_err());
         assert!(e.reduce_take(9, 0.01).unwrap_err().contains("no such move"));
+    }
+
+    #[test]
+    fn an_edited_take_channel_saves_and_plays_on_its_recorded_time_base() {
+        use deck_core::curve::{Mode, TimeBase};
+        use crate::scene_camera::TakeCurves;
+
+        let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
+        doc.recast(&["character:catpope".into()]);
+        let (mut edit, _) = SceneEdit::open(doc, None, &core_rigs, &no_sets).unwrap();
+        let key = |x, beats| TakeKey { at: [x, 1.6, 4.0], yaw: 0.0, pitch: 0.0, time: Length::Beats(beats) };
+        let raw = Take { keys: vec![key(0.0, 0.0), key(1.0, 2.0), key(2.0, 4.0)], ..Take::default() };
+        edit.add_take(raw.clone(), view(0.0)).unwrap();
+        let mut x = raw.eye_curve(EyeAxis::X).unwrap();
+        assert_eq!(x.time_base(), TimeBase::Beats);
+        let id = x.keys()[0].id;
+        assert!(x.set_mode(id, Mode::Step));
+        edit.set_take_eye_curve("take1", EyeAxis::X, x.clone()).unwrap();
+        let json = serde_json::to_string(&edit.doc).unwrap();
+        let reloaded = SceneDocument::parse_json(&json).unwrap();
+        let camera = reloaded.camera.unwrap();
+        let take = camera.find_move("take1").unwrap().spec.take.as_ref().unwrap();
+        assert_eq!(take.eye_curve(EyeAxis::X).unwrap(), x);
+        assert_eq!(take.keys, raw.keys);
+        assert_eq!(TakeCurves::of(take).unwrap().at(0.25).0, [0.0, 1.6, 4.0]);
+        assert_eq!(take.reduced(0.01).unwrap().eye_curve(EyeAxis::X).unwrap(), x);
+
+        let mut invalid = x.clone();
+        invalid.insert(5.0, 5.0).unwrap();
+        assert!(edit.set_take_eye_curve("take1", EyeAxis::X, invalid).is_err());
+        assert_eq!(serde_json::to_string(&edit.doc).unwrap(), json);
     }
 
     /// a phone's release time in the access row; a take kept as a move ending on its own shot, refused when malformed
@@ -444,7 +484,7 @@ mod tests {
         e.set_release(None, None).unwrap();
         assert_eq!(e.camera().phones, Some(Phones::default()));
         let key = |x: f32, t: f32| TakeKey { at: [x, 1.6, 4.0], yaw: 0.0, pitch: 0.0, time: Length::Beats(t) };
-        let take = Take { keys: vec![key(0.0, 0.0), key(1.0, 2.0), key(2.0, 4.0)] };
+        let take = Take { keys: vec![key(0.0, 0.0), key(1.0, 2.0), key(2.0, 4.0)], ..Take::default() };
         e.add_shot(view(0.0)).unwrap();
         let i = e.add_take(take.clone(), view(0.0)).unwrap();
         let cam = e.camera();
@@ -452,7 +492,7 @@ mod tests {
         assert_eq!((m.id.as_str(), m.to.as_str(), m.spec.kind, m.spec.length), ("take1", "take1_end", MoveKind::Take, Length::Beats(4.0)));
         assert!(cam.shot("take1_end").is_some(), "it ends on its own shot");
         assert_eq!(e.add_take(take.clone(), view(0.0)).map(|i| e.camera().moves[i].id.clone()), Ok("take2".into()));
-        let bad = Take { keys: vec![key(0.0, 0.0), key(1.0, 0.0)] };
+        let bad = Take { keys: vec![key(0.0, 0.0), key(1.0, 0.0)], ..Take::default() };
         assert!(e.add_take(bad, view(0.0)).unwrap_err().contains("follow each other in time"));
         let played = e.resolved(&core_rigs, &no_sets).unwrap().scene;
         assert_eq!(played.camera, e.doc.camera, "the stage plays it");

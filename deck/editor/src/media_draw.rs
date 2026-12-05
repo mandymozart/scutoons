@@ -13,6 +13,7 @@ use deck_kit::editor::units::{self as unit_field, Prefs};
 pub struct Reading<'a> {
     pub prefs: &'a Prefs,
     pub tempo: Option<(f64, u32)>,
+    pub tempo_editable: bool,
 }
 
 fn alpha(c: [f32; 4], a: f32) -> [f32; 4] {
@@ -63,6 +64,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, m: &mut Media, (w, h): (f32, f32), top
                 line.set_view(view);
             }
             line.set_clock_tempo(reading.tempo);
+            line.set_tempo_editable(reading.tempo_editable);
             line.sync_trim(span, o.at());
         }
     } else {

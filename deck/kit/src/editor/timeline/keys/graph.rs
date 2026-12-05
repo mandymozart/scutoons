@@ -69,18 +69,14 @@ impl Timeline {
         Ok(())
     }
 
-    pub(in crate::editor::timeline) fn toggle_graph(
-        &mut self,
-        l: Layout,
-        area: Rect,
-        x: f32,
-        y: f32,
-    ) -> bool {
-        let Some(lane) = self.open_keys else {
-            return false;
-        };
-        let top = l.lane_y(lane) + l.row;
-        if x >= l.track.x || !l.body(area.x).has(x, y) || y < top || y >= top + l.row {
+    pub(in crate::editor::timeline) fn toggle_graph(&mut self, l: Layout, x: f32, y: f32) -> bool {
+        if y < l.track.y + l.ruler_h
+            || !self
+                .head
+                .graph_button
+                .get()
+                .is_some_and(|rect| rect.has(x, y))
+        {
             return false;
         }
         self.graph_open = !self.graph_open;

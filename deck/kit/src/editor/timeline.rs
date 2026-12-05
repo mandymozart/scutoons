@@ -4,6 +4,7 @@ use crate::base::tokens::Tokens;
 use crate::editor::controls::fit_sans;
 use std::collections::BTreeMap;
 
+mod head;
 mod input;
 mod keys;
 mod media;
@@ -40,6 +41,7 @@ pub struct Timeline {
     drag: Option<input::Drag>,
     trim_only: bool,
     ruler: ruler::Ruler,
+    head: head::Head,
 }
 
 impl Timeline {
@@ -74,6 +76,7 @@ impl Timeline {
             drag: None,
             trim_only: false,
             ruler: ruler::Ruler::default(),
+            head: head::Head::default(),
         }
     }
 
@@ -91,6 +94,27 @@ impl Timeline {
 
     pub fn duration(&self) -> f64 {
         self.duration
+    }
+
+    /// Update the span of a curve-only timeline when beat or bar length is read at a new tempo.
+    pub fn set_curve_duration(&mut self, duration: f64) {
+        if self.dragging()
+            || !self.clips.is_empty()
+            || !self.media.is_empty()
+            || !duration.is_finite()
+            || duration <= 0.0
+            || duration == self.duration
+        {
+            return;
+        }
+        let ratio = if self.duration > 0.0 {
+            duration / self.duration
+        } else {
+            1.0
+        };
+        self.duration = duration;
+        self.first *= ratio;
+        self.set_playhead(self.playhead * ratio);
     }
 
     pub fn set_view(&mut self, view: (f64, f64)) {
@@ -145,11 +169,11 @@ impl Timeline {
     }
 
     pub fn ruler_mode(&self) -> RulerMode {
-        self.ruler.mode
+        self.ruler.mode()
     }
 
     pub fn set_ruler_mode(&mut self, mode: RulerMode) {
-        self.ruler.mode = mode;
+        self.ruler.set_mode(mode);
     }
 
     pub fn bpm(&self) -> f64 {
@@ -165,12 +189,29 @@ impl Timeline {
         self.ruler.set_clock_tempo(tempo);
     }
 
+    /// The host may lock tempo editing while its clock is controlled elsewhere.
+    pub fn set_tempo_editable(&mut self, editable: bool) {
+        self.ruler.set_editable(editable);
+    }
+
+    /// A BPM entered or tapped on a host-clock timeline. The host applies it to its clock.
+    pub fn take_tempo_change(&mut self) -> Option<f64> {
+        self.ruler.take_change()
+    }
+
     pub fn tap_tempo(&mut self, now_ns: u64) {
         self.ruler.tap_tempo(now_ns);
     }
 
     fn layout(&self, t: &Tokens, area: Rect) -> Layout {
-        let header = t.size.rem(8.0).min(area.w * 0.35);
+        let head_h = self.head.height(t, self.graph_open);
+        let area = Rect {
+            y: area.y + head_h,
+            h: (area.h - head_h).max(0.0),
+            ..area
+        };
+        let gutter_rem = if self.key_rows.is_empty() { 8.0 } else { 10.5 };
+        let header = t.size.rem(gutter_rem).min(area.w * 0.35);
         let ruler_h = self.ruler.height(t);
         let content_h = self.content_height(t);
         Layout {
@@ -196,7 +237,7 @@ impl Timeline {
     }
 
     pub fn height(&self, t: &Tokens) -> f32 {
-        self.ruler.height(t) + self.content_height(t)
+        self.head.height(t, self.graph_open) + self.ruler.height(t) + self.content_height(t)
     }
 
     fn content_height(&self, t: &Tokens) -> f32 {
@@ -215,6 +256,7 @@ impl Timeline {
     }
 
     pub fn draw(&self, d: &mut DrawList, t: &Tokens, area: Rect) {
+        self.head.clear_hits();
         let l = self.layout(t, area);
         let previous = d.current_clip();
         let Some(outer) = clipped(area, previous) else {
@@ -222,8 +264,9 @@ impl Timeline {
         };
         d.clip(Some(outer));
         d.rect(area.x, area.y, area.w, area.h, t.color.panel());
-        d.rect(area.x, area.y, area.w, l.ruler_h, t.color.surface_head);
-        d.rect(l.track.x, area.y, t.size.edge, area.h, t.color.line);
+        self.draw_head(d, t, area, outer);
+        d.rect(area.x, l.track.y, area.w, l.ruler_h, t.color.surface_head);
+        d.rect(l.track.x, l.track.y, t.size.edge, l.track.h, t.color.line);
         self.ruler.draw(d, t, l, area.x, self.playhead, outer);
 
         if let Some(body) = clipped(l.body(area.x), Some(outer)) {
@@ -276,11 +319,11 @@ impl Timeline {
             d.clip(Some(track));
             let x = l.x(self.playhead).min(l.track.x + l.track.w - t.size.edge);
             if self.playhead >= l.first && self.playhead <= l.first + l.span {
-                d.rect(x, area.y, t.size.edge, area.h, t.color.text);
+                d.rect(x, l.track.y, t.size.edge, l.track.h, t.color.text);
                 let r = t.size.rem(0.28);
                 d.round_rect(
                     x - r,
-                    area.y,
+                    l.track.y,
                     r * 2.0 + t.size.edge,
                     r * 2.0,
                     r * 0.35,

@@ -51,7 +51,7 @@ namespace Scutoons\Generated;
  * @phpstan-type StageSettings array{audio_buffer?: int | null, background?: Background | null, layers?: list<Layer>, name?: string, render_scale?: float, transition?: SceneTransition, transition_secs?: float}
  * @phpstan-type Start 'now' | 'bar'
  * @phpstan-type Take 'one' | 'many'
- * @phpstan-type Take2 array{key: list<TakeKey>}
+ * @phpstan-type Take2 array{curve?: array<string, Curve>, key: list<TakeKey>}
  * @phpstan-type TakeKey array{at: array{float, float, float}, pitch: float, time: Length, yaw: float}
  * @phpstan-type TimeBase 'seconds' | 'bars' | 'beats'
  * @phpstan-type Track array{point: list<TrackPoint>}

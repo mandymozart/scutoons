@@ -113,13 +113,34 @@ pub fn pills_rounded(d: &mut DrawList, t: &Tokens, (x, y, h): (f32, f32, f32), n
     tabs(d, t, (x, y, h), names, on, (radius, AWAY))
 }
 
+fn tab_width(d: &DrawList, t: &Tokens, name: &str) -> f32 {
+    d.sans_width(t.size.small, name) + 2.0 * t.size.pad
+}
+
+/// A bordered pill with a row of concentric tabs.
+pub fn pill_tabs(d: &mut DrawList, t: &Tokens, at: (f32, f32, f32), names: &[&str], on: usize, pointer: (f32, f32)) -> Vec<Rect> {
+    let (x, y, h) = at;
+    let inset = 2.0 * t.size.edge;
+    let radius = h * 0.5;
+    let w = 2.0 * inset + names.iter().map(|name| tab_width(d, t, name)).sum::<f32>()
+        + 2.0 * t.size.edge * names.len().saturating_sub(1) as f32;
+    let s = t.kit("pill", "rest");
+    if let Some(ground) = s.ground {
+        d.round_rect(x, y, w, h, radius, ground);
+    }
+    if let Some(border) = s.border {
+        d.outline(x, y, w, h, (radius, t.size.edge), border);
+    }
+    tabs(d, t, (x + inset, y + inset, h - 2.0 * inset), names, on, (radius - inset, pointer))
+}
+
 /// the same with the pointer: the tab under it shows the kit's rounded hover border
 pub fn tabs(d: &mut DrawList, t: &Tokens, (x, y, h): (f32, f32, f32), names: &[&str], on: usize, (radius, pointer): (f32, (f32, f32))) -> Vec<Rect> {
     let px = t.size.small;
     let mut cx = x;
     let mut out = Vec::with_capacity(names.len());
     for (i, name) in names.iter().enumerate() {
-        let r = Rect { x: cx, y, w: d.sans_width(px, name) + 2.0 * t.size.pad, h };
+        let r = Rect { x: cx, y, w: tab_width(d, t, name), h };
         let state = if r.has(pointer.0, pointer.1) {
             "hover"
         } else if i == on {
@@ -130,7 +151,7 @@ pub fn tabs(d: &mut DrawList, t: &Tokens, (x, y, h): (f32, f32, f32), names: &[&
         let ink = tab_frame(d, t, r, radius, state);
         d.sans(cx + t.size.pad, y + (h - px * 1.25) * 0.5, px, name, ink);
         out.push(r);
-        cx += r.w + 2.0;
+        cx += r.w + 2.0 * t.size.edge;
     }
     out
 }
@@ -507,11 +528,15 @@ pub fn pill_tab(d: &mut DrawList, t: &Tokens, (x, y, h): (f32, f32, f32), icon: 
     r
 }
 
+pub(super) fn button_width(d: &DrawList, t: &Tokens, text: &str) -> f32 {
+    d.sans_width(t.size.font, text) + t.size.pad * 3.0
+}
+
 /// a button with words in a state: `kind` the kit's `button_plain` (framed) or `button_quiet` (words only), a state of
 /// it (rest · hover · on · disabled · destroy); its place
 pub fn button(d: &mut DrawList, t: &Tokens, (x, y, h): (f32, f32, f32), text: &str, kind: &str, state: &str) -> Rect {
     let px = t.size.font;
-    let r = Rect { x, y, w: d.sans_width(px, text) + t.size.pad * 3.0, h };
+    let r = Rect { x, y, w: button_width(d, t, text), h };
     let s = t.kit(kind, state);
     if let Some(g) = s.ground {
         d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, s.faded(g));

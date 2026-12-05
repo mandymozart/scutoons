@@ -1,7 +1,18 @@
 use super::{keys::KeyDrag, Clip, Layout, Rect, Timeline, Tokens};
 
-pub enum Event {
+pub enum Event<'a> {
     Press(f32, f32),
+    PressAt {
+        at: (f32, f32),
+        now_ns: u64,
+    },
+    Key {
+        key: &'a str,
+        shift: bool,
+        command: bool,
+    },
+    Blur,
+    Leave,
     Move(f32, f32),
     Release,
     Cancel,
@@ -41,24 +52,35 @@ pub(super) enum Drag {
 
 impl Timeline {
     /// Returns whether the widget took the input. Wheel deltas are in logical pixels.
-    pub fn input(&mut self, t: &Tokens, area: Rect, event: Event) -> bool {
+    pub fn input(&mut self, t: &Tokens, area: Rect, event: Event<'_>) -> bool {
         let l = self.layout(t, area);
         match event {
-            Event::Press(x, y) if l.span > 0.0 && l.track.w > 0.0 && self.drag.is_none() => {
-                if self.toggle_graph(l, area, x, y) || self.toggle_keys(l, area, x, y) {
-                    self.scroll_y = self.layout(t, area).scroll_y;
-                    return true;
-                }
-                if !l.track.has(x, y) {
-                    return false;
-                }
-                if let Some(keys) = self.begin_keys(t, l, x, y) {
-                    self.drag = Some(Drag::Keys(keys));
+            Event::Press(x, y) => self.press(t, area, l, (x, y), 0),
+            Event::PressAt { at, now_ns } => self.press(t, area, l, at, now_ns),
+            Event::Key {
+                key,
+                shift,
+                command,
+            } => {
+                if self.typing() {
+                    self.number_key(key, shift, command)
+                } else if !command && self.drag.is_none() {
+                    match key {
+                        "Insert" => self.add_key(self.playhead),
+                        "Delete" => self.delete_keys(),
+                        _ => false,
+                    }
                 } else {
-                    self.begin(l, x, y);
+                    false
                 }
-                true
             }
+            Event::Blur => {
+                let typing = self.typing();
+                self.finish_number();
+                typing
+            }
+            Event::Leave => self.head.hover(area, None),
+            Event::Move(x, y) if self.drag.is_none() => self.head.hover(area, Some((x, y))),
             Event::Move(x, y) if l.track.w > 0.0 && x.is_finite() && y.is_finite() => {
                 if matches!(self.drag, Some(Drag::Keys(_))) {
                     self.drag_keys(t, l, x, y)
@@ -99,7 +121,8 @@ impl Timeline {
                 at: (x, y),
                 delta: (dx, dy),
                 zoom,
-            } if area.has(x, y)
+            } if y >= l.track.y
+                && area.has(x, y)
                 && l.track.w > 0.0
                 && self.drag.is_none()
                 && dx.is_finite()
@@ -109,6 +132,41 @@ impl Timeline {
             }
             _ => false,
         }
+    }
+
+    fn press(
+        &mut self,
+        t: &Tokens,
+        area: Rect,
+        l: Layout,
+        (x, y): (f32, f32),
+        now_ns: u64,
+    ) -> bool {
+        if self.dragging() {
+            return false;
+        }
+        self.head.hover(area, Some((x, y)));
+        let committed_number = self.typing() && area.has(x, y);
+        if self.head_press((x, y), now_ns) {
+            return true;
+        }
+        if l.span <= 0.0 || l.track.w <= 0.0 {
+            return committed_number;
+        }
+        if self.toggle_graph(l, x, y) || self.toggle_keys(l, area, x, y) {
+            self.head.clear_curve();
+            self.scroll_y = self.layout(t, area).scroll_y;
+            return true;
+        }
+        if !l.track.has(x, y) {
+            return committed_number;
+        }
+        if let Some(keys) = self.begin_keys(t, l, x, y) {
+            self.drag = Some(Drag::Keys(keys));
+        } else {
+            self.begin(l, x, y);
+        }
+        true
     }
 
     fn clip_at(&self, l: Layout, x: f32, y: f32) -> Option<(usize, Handle)> {

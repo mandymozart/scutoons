@@ -1678,6 +1678,9 @@ impl App {
         if self.module.dragging() {
             return self.module.drag_to(x, &mut self.stage);
         }
+        if self.dop_curve_move(x, y) {
+            return;
+        }
         if self.media_drag_to(x, y) {
             return;
         }
@@ -1803,6 +1806,9 @@ impl App {
         }
         // The Show typeahead is drawn over the panels and owns the next press, including dismissal.
         if self.workspace == show::Workspace::Show && self.history.asking.is_none() && self.show.context_press(x, y) {
+            return;
+        }
+        if self.dop_curve_press(x, y) {
             return;
         }
         // a panel taken full: a press outside its box puts it back as a panel
@@ -3563,7 +3569,7 @@ impl App {
                     let shown = self.media.frame(&gpu.device, &gpu.queue, dt).map(|(view, fresh)| {
                         ui.set_card(&gpu.device, media::CARD, view, fresh);
                     });
-                    if let (Some(r), Some(())) = (media_draw::draw(ui, t, &mut self.media, (wf, hf), bar_bottom, &media_draw::Reading { prefs: &self.settings.units, tempo: self.stage.beat.map(|(b, _)| (b, self.stage.per_bar)) }), shown) {
+                    if let (Some(r), Some(())) = (media_draw::draw(ui, t, &mut self.media, (wf, hf), bar_bottom, &media_draw::Reading { prefs: &self.settings.units, tempo: self.stage.beat.map(|(b, _)| (b, self.stage.per_bar)), tempo_editable: !self.stage.held() && !self.stage.live }), shown) {
                         ui.card(media::CARD, r.x, r.y, r.w, r.h);
                     }
                 }
@@ -4055,7 +4061,15 @@ impl App {
             v.dop.aims = self.stage.space.aim_choices();
         }
         if let Some(o) = self.build.open(ui, t, "dop", self.cursor, self.panel.hits.len()) {
-            match self.scene.as_ref().filter(|v| v.inside.is_none()) {
+            let tempo = self.stage.beat.map(|(bpm, _)| (bpm, self.stage.per_bar));
+            match self.scene.as_mut().filter(|v| v.inside.is_none()) {
+                Some(view) if self.build.full.as_deref() == Some("dop") && view.take_editor.is_some() => {
+                    let editable = !self.stage.held() && !self.stage.live;
+                    if let Some(editor) = view.take_editor.as_mut() {
+                        self.panel.hits.extend(dop::curves::draw(ui, t, o.visible_area(), editor, tempo, editable)
+                            .into_iter().map(|(r, f)| (r, Hit::Dop(f))));
+                    }
+                }
                 Some(view) => {
                     let dop = &self.stage.space.dop;
                     let playing = dop.clock.and_then(|c| dop.director.playing(&c)).map(|(c, p)| (c.spec.kind.word().to_string(), c.shot.clone(), p));
@@ -4474,10 +4488,16 @@ impl ApplicationHandler for App {
                 }
                 self.show.release();
                 self.module.release();
+                if button == MouseButton::Left && self.dop_curve_input(deck_kit::editor::timeline::Event::Release) {
+                    return;
+                }
                 self.media_release();
                 self.release()
             }
             WindowEvent::MouseWheel { delta, .. } => {
+                if self.dop_curve_wheel(delta) {
+                    return;
+                }
                 let steps = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
@@ -4562,6 +4582,13 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && self.workspace == show::Workspace::Show && self.show.dialog() => self.show.dialog_escape(),
             // the window's focus: a newer version of the open show is asked for at once (H19)
             WindowEvent::Focused(true) => self.show.newer.focus = true,
+            WindowEvent::Focused(false) => {
+                self.media_blur();
+                self.dop_curve_input(deck_kit::editor::timeline::Event::Cancel);
+                self.dop_curve_input(deck_kit::editor::timeline::Event::Blur);
+            }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed
+                && !self.switcher && self.scene_prompt.is_none() && self.dop_curve_key(&event) => {}
             // Esc closes the ☰ menu, the switcher open over a workspace, a panel taken full
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape)
                 && (self.switcher || (self.panels().full.is_some() && !(self.workspace == show::Workspace::Show && self.show.context.is_some()))) => {
@@ -4576,6 +4603,7 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. } if self.edit.is_some() => self.edit_key(&event),
             WindowEvent::KeyboardInput { event, .. } if self.menu.is_some() => self.menu_key(&event),
             WindowEvent::KeyboardInput { event, .. } if self.library.browser.typing.is_some() => self.library_key(&event),
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.media_key(&event) => {}
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && self.colour.taking() => {
                 let d = self.colour.release();
                 self.colour_do(d);

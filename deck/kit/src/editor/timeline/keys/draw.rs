@@ -1,7 +1,6 @@
-use super::super::{fit_sans, DrawList};
+use super::super::{fit_sans, head::head_button, DrawList};
 use super::{clipped, marquee, KeyDrag, KeyStyle, Layout, Rect, Timeline, Tokens};
 use crate::base::signal::Shape;
-use crate::editor::controls::pills;
 
 impl Timeline {
     pub(in crate::editor::timeline) fn draw_keys(
@@ -21,33 +20,35 @@ impl Timeline {
             w: l.track.x - body.x,
             ..body
         };
-        d.clip(clipped(gutter, Some(body)));
-        let toggle = pills(
-            d,
-            t,
-            area.x,
-            g.rect.y,
-            l.row,
-            &[if self.graph_open { "Keys" } else { "Curve" }],
-            0,
-        )[0];
-        let label = self
-            .key_value(lane)
-            .map_or_else(String::new, |v| format!("Value {v:.2}"));
-        let label = fit_sans(
-            d,
-            t.size.label,
-            &label,
-            l.track.x - toggle.x - toggle.w - t.size.pad,
-        );
-        d.sans(
-            toggle.x + toggle.w,
-            g.rect.y + (l.row - t.size.label) * 0.5,
-            t.size.label,
-            &label,
-            t.color.muted,
-        );
-        g.draw_scale(d, t);
+        if let Some(gutter) = clipped(gutter, Some(body)) {
+            d.clip(Some(gutter));
+            let title = if self.graph_open { "Keys" } else { "Curve" };
+            let at = (area.x + t.size.pad * 0.5, g.rect.y, l.row);
+            let toggle = head_button(d, t, at, title, true, self.head.pointer());
+            self.head.graph_button.set(clipped(toggle, Some(gutter)));
+            if let Some(value) = self.key_value(lane) {
+                let value = row.value_unit().map_or_else(
+                    || format!("{value:.2}"),
+                    |unit| deck_core::units::show(value, unit),
+                );
+                let x = toggle.x + toggle.w + t.size.pad * 0.5;
+                let room = gutter.x + gutter.w - x - t.size.pad;
+                let label = format!("Value {value}");
+                let label = if d.sans_width(t.size.label, &label) <= room {
+                    label
+                } else {
+                    fit_sans(d, t.size.label, &value, room)
+                };
+                d.sans(
+                    x,
+                    g.rect.y + (l.row - t.size.label) * 0.5,
+                    t.size.label,
+                    &label,
+                    t.color.muted,
+                );
+            }
+            g.draw_scale(d, t);
+        }
         d.clip(Some(body));
         d.rect(
             area.x,

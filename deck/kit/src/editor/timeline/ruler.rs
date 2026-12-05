@@ -10,10 +10,20 @@ pub enum RulerMode {
     Both,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tempo {
+    Local,
+    Clock,
+    Unavailable,
+}
+
 pub(super) struct Ruler {
-    pub(super) mode: RulerMode,
+    mode: RulerMode,
     map: TempoMap,
     taps: Tap,
+    tempo: Tempo,
+    editable: bool,
+    requested_bpm: Option<f64>,
 }
 
 impl Default for Ruler {
@@ -24,6 +34,9 @@ impl Default for Ruler {
             // The editing axis is in seconds, with beat zero at the start.
             map: TempoMap::new(config.bpm, config.per_bar, 1.0),
             taps: Tap::default(),
+            tempo: Tempo::Local,
+            editable: true,
+            requested_bpm: None,
         }
     }
 }
@@ -41,30 +54,74 @@ impl Ruler {
         self.map.bpm
     }
 
+    pub(super) fn mode(&self) -> RulerMode {
+        if self.tempo_known() {
+            self.mode
+        } else {
+            RulerMode::Time
+        }
+    }
+
+    pub(super) fn set_mode(&mut self, mode: RulerMode) {
+        self.mode = mode;
+    }
+
+    pub(super) fn tempo_known(&self) -> bool {
+        self.tempo != Tempo::Unavailable
+    }
+
+    pub(super) fn editable(&self) -> bool {
+        self.editable && self.tempo_known()
+    }
+
+    pub(super) fn set_editable(&mut self, editable: bool) {
+        if !editable && self.editable {
+            self.taps = Tap::default();
+            self.requested_bpm = None;
+        }
+        self.editable = editable;
+    }
+
     pub(super) fn set_bpm(&mut self, bpm: f64) {
-        if bpm.is_finite() {
-            self.map = self.map.with_bpm(0.0, bpm);
+        if self.editable() && bpm.is_finite() {
+            self.change_bpm(bpm);
             self.taps = Tap::default();
         }
     }
 
-    pub(super) fn set_clock_tempo(&mut self, tempo: Option<(f64, u32)>) {
-        self.mode = if let Some((bpm, per_bar)) = tempo {
-            self.map = TempoMap::new(bpm, per_bar, 1.0);
-            RulerMode::Both
+    fn change_bpm(&mut self, bpm: f64) {
+        if self.tempo == Tempo::Clock {
+            self.requested_bpm = Some(deck_core::tempo::clamp_bpm(bpm));
         } else {
-            RulerMode::Time
-        };
-    }
-
-    pub(super) fn tap_tempo(&mut self, now_ns: u64) {
-        if let Some(bpm) = self.taps.tap(now_ns) {
             self.map = self.map.with_bpm(0.0, bpm);
         }
     }
 
+    pub(super) fn take_change(&mut self) -> Option<f64> {
+        self.requested_bpm.take()
+    }
+
+    pub(super) fn set_clock_tempo(&mut self, tempo: Option<(f64, u32)>) {
+        if let Some((bpm, per_bar)) = tempo {
+            self.tempo = Tempo::Clock;
+            self.map = TempoMap::new(bpm, per_bar, 1.0);
+        } else {
+            self.tempo = Tempo::Unavailable;
+            self.taps = Tap::default();
+            self.requested_bpm = None;
+        }
+    }
+
+    pub(super) fn tap_tempo(&mut self, now_ns: u64) {
+        if self.editable() {
+            if let Some(bpm) = self.taps.tap(now_ns) {
+                self.change_bpm(bpm);
+            }
+        }
+    }
+
     pub(super) fn height(&self, t: &Tokens) -> f32 {
-        let rows = if self.mode == RulerMode::Both {
+        let rows = if self.mode() == RulerMode::Both {
             2.0
         } else {
             1.0
@@ -74,11 +131,11 @@ impl Ruler {
 
     fn grids(&self, t: &Tokens, l: Layout) -> [Option<Grid>; 2] {
         let seconds_per_point = l.span / f64::from(l.track.w);
-        let time = (self.mode != RulerMode::Beats).then(|| Grid {
+        let time = (self.mode() != RulerMode::Beats).then(|| Grid {
             step: time_step(seconds_per_point * f64::from(t.size.rem(2.25))),
             map: None,
         });
-        let beats = (self.mode != RulerMode::Time).then(|| {
+        let beats = (self.mode() != RulerMode::Time).then(|| {
             let beat = Quantize::Beat.unit(self.map.per_bar).unwrap_or(1.0);
             let bar = Quantize::Bar.unit(self.map.per_bar).unwrap_or(beat);
             let minimum = self
@@ -266,12 +323,12 @@ mod tests {
 
         line.set_clock_tempo(None);
         assert_eq!(line.ruler_mode(), RulerMode::Time);
-        assert_eq!(line.height(&t), t.size.row);
+        assert_eq!(line.ruler.height(&t), t.size.row);
         assert!(bars(&line).is_none());
 
         line.set_clock_tempo(Some((60.0, 5)));
         assert_eq!(line.ruler_mode(), RulerMode::Both);
-        assert_eq!(line.height(&t), 2.0 * t.size.row);
+        assert_eq!(line.ruler.height(&t), 2.0 * t.size.row);
         assert_eq!(bars(&line).unwrap(), [0.0, 5.0]);
     }
 

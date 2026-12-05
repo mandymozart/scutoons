@@ -812,6 +812,26 @@ pub mod tests {
     }
 
     #[test]
+    fn redoing_a_saved_scene_curve_preserves_the_recorded_precision() {
+        let route = Route::Scene("takecheck".into());
+        let store = Store::starting(514_800);
+        let empty = json!({"curve": {}});
+        store.save("other@test", 0, empty.clone(), false);
+        let coordinate = f64::from(1.95_f32);
+        let saved = json!({"curve": {"x": {"key": [{"id": 39, "time": coordinate, "value": coordinate}]}}});
+        // Read a saved version through the same HTTP JSON decoder as Api::version_doc.
+        let response = ureq::Response::new(200, "OK", &saved.to_string()).unwrap();
+        let base = store.save("me@test", 60_000, response.into_json().unwrap(), true);
+        let mut history = History::new(store.clone());
+        history.undo(&route, base);
+        let Some(Done::Stored(_, undo, _)) = history.settle().first().cloned() else { panic!("expected undo") };
+        assert_eq!(store.newest().0, empty);
+        history.redo(&route, undo);
+        assert!(matches!(history.settle().first(), Some(Done::Stored(..))));
+        assert_eq!(store.newest().0, saved);
+    }
+
+    #[test]
     fn undo_takes_back_my_newest_step_and_redo_brings_it_again() {
         let (s, mut h, [_, _, c]) = three(40_000);
         h.undo(&rig(), c);

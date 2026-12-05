@@ -1,29 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button, Pill, PillTabs, ScrubNumber } from '@scutoons/ui/editor';
 	import { loadTimelineSample, type TimelineWidget } from './kit-timeline-wasm.ts';
-	import TimelineCurveControls from '$lib/components/page/timeline-curve-controls.svelte';
-
-	const rulerModes = [
-		{ id: 'time', label: 'Time', title: 'Show and snap to time' },
-		{ id: 'beats', label: 'Beats', title: 'Show and snap to beats' },
-		{ id: 'both', label: 'Both', title: 'Show both rulers and snap to the nearest grid line' }
-	];
 	let { day }: { day: boolean } = $props();
 	let canvas: HTMLCanvasElement;
 	let widget = $state.raw<TimelineWidget>();
-	let rulerMode = $state<string>();
-	let bpm = $state<number>();
-	let curveOpen = $state(false);
-	let picked = $state(0);
-	let mode = $state<string>();
+	let height = $state<number>();
 	let failed = $state(false);
 	let frame = 0;
 
 	function paint(retry = true) {
-		curveOpen = widget?.curve_open() ?? false;
-		picked = widget?.picked_keys() ?? 0;
-		mode = widget?.curve_mode();
+		height = widget?.height_rem();
 		cancelAnimationFrame(frame);
 		frame = requestAnimationFrame(() => {
 			try {
@@ -32,27 +18,6 @@
 				failed = true;
 			}
 		});
-	}
-
-	function selectRuler(mode: string) {
-		if (!widget) return;
-		widget.set_ruler_mode(mode);
-		rulerMode = widget.ruler_mode();
-		paint();
-	}
-
-	function setTempo(value: number | undefined) {
-		if (!widget || value === undefined) return;
-		widget.set_bpm(value);
-		bpm = widget.bpm();
-		paint();
-	}
-
-	function tapTempo() {
-		if (!widget) return;
-		widget.tap_tempo(performance.now());
-		bpm = widget.bpm();
-		paint();
 	}
 
 	$effect(() => {
@@ -85,14 +50,20 @@
 		};
 		const { signal } = events;
 		canvas.addEventListener('pointerdown', (e) => {
-			if (e.button !== 0 || pointer !== undefined || !widget?.pointer_down(...at(e))) return;
+			if (e.button !== 0 || pointer !== undefined || !widget?.pointer_down(...at(e), performance.now())) return;
 			canvas.focus({ preventScroll: true });
 			canvas.setPointerCapture(e.pointerId);
 			pointer = e.pointerId;
 			paint();
 		}, { signal });
 		canvas.addEventListener('pointermove', (e) => {
-			if (pointer === e.pointerId && widget?.pointer_move(...at(e))) paint();
+			if ((pointer === undefined || pointer === e.pointerId) && widget?.pointer_move(...at(e))) paint();
+		}, { signal });
+		canvas.addEventListener('pointerleave', () => {
+			if (widget?.pointer_leave()) paint();
+		}, { signal });
+		canvas.addEventListener('blur', () => {
+			if (widget?.blur()) paint();
 		}, { signal });
 		canvas.addEventListener('pointerup', (e) => finish(e, false), { signal });
 		canvas.addEventListener('pointercancel', (e) => finish(e, true), { signal });
@@ -101,7 +72,7 @@
 			if (widget?.add_key_at(...at(e))) paint();
 		}, { signal });
 		canvas.addEventListener('keydown', (e) => {
-			if (e.repeat || e.altKey || e.ctrlKey || e.metaKey || !widget?.key(e.key)) return;
+			if (e.altKey || !widget?.key(e.key, e.shiftKey, e.ctrlKey || e.metaKey)) return;
 			e.preventDefault();
 			paint();
 		}, { signal });
@@ -130,8 +101,6 @@
 				return;
 			}
 			widget = sample;
-			rulerMode = sample.ruler_mode();
-			bpm = sample.bpm();
 			observer = new ResizeObserver(fit);
 			observer.observe(canvas);
 			fit();
@@ -148,21 +117,9 @@
 	});
 </script>
 
-{#if widget && !failed}
-	<div class="timeline-controls">
-		<Pill><PillTabs items={rulerModes} on={rulerMode} onselect={selectRuler} label="Timeline ruler" /></Pill>
-		<div class="tempo-field">
-			<ScrubNumber label="Tempo (BPM)" unit="BPM" value={bpm} step={0.1} required onchange={setTempo} />
-		</div>
-		<Button title="Tap in time to set the tempo" onclick={tapTempo}>Tap tempo</Button>
-	</div>
-	{#if curveOpen}
-		<TimelineCurveControls {widget} {picked} {mode} onchange={paint} />
-	{/if}
-{/if}
 <canvas
 	bind:this={canvas}
-	class:curve-open={curveOpen}
+	style:height={height === undefined ? undefined : height + 'rem'}
 	data-testid="kit-timeline-canvas"
 	tabindex="0"
 	aria-label="Timeline with clips, curve keys and media"
@@ -173,22 +130,10 @@
 {/if}
 
 <style>
-	.timeline-controls {
-		display: flex;
-		align-items: center;
-		gap: var(--editor-gap);
-		margin-block-end: var(--editor-gap);
-	}
-	.tempo-field {
-		width: 7rem;
-	}
 	canvas {
 		display: block;
 		width: 100%;
-		height: 22rem;
+		min-height: 22rem;
 		touch-action: none;
-	}
-	canvas.curve-open {
-		height: 33rem;
 	}
 </style>

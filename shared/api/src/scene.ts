@@ -369,6 +369,8 @@ export type Take = 'one' | 'many';
 
 /** A recorded take: its keys in time, the first at 0, all in one unit; the last one's time is the move's length. */
 export type Take2 = {
+	/** Edited eye channels in metres on the take's own time base. */
+	curve?: Record<string, Curve>;
 	key: TakeKey[];
 };
 

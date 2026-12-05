@@ -8,7 +8,7 @@ const AREA: Rect = Rect {
     x: 16.0,
     y: 8.0,
     w: 600.0,
-    h: 300.0,
+    h: 440.0,
 };
 
 fn sample(base: TimeBase) -> (Tokens, Timeline, [u32; 4]) {
@@ -161,20 +161,39 @@ fn key_row_uses_the_shared_layout_without_becoming_a_clip_destination() {
     send(&mut line, Event::Release);
     assert_eq!(line.key_row(0).unwrap().picked(), &[ids[1]]);
 
-    let mut d = DrawList::new(0.5);
-    line.draw(&mut d, &t, AREA);
-    assert!(d
-        .prims()
-        .iter()
-        .any(|p| matches!(p, Prim::Text { start, end, .. }
-        if d.text_of(*start, *end) == "Value 0.65")));
-    assert_eq!(
-        d.prims()
-            .iter()
-            .filter(|p| matches!(p, Prim::Poly { n: 4, .. }))
-            .count(),
-        4
-    );
+    let mono = include_bytes!("../../../../../outlet/assets/IBMPlexMono-Bold-latin.ttf");
+    let faces = crate::base::fonts::Faces::shipped(mono);
+    let shipped = DrawList::with_widths(std::sync::Arc::new(faces.widths()));
+    for mut d in [DrawList::new(0.5), shipped] {
+        for (area, unit, expected) in [
+            (AREA, None, "Value 0.65"),
+            (AREA, Some(Unit::Metres), "Value 0.65 m"),
+            (Rect { w: 340.0, ..AREA }, Some(Unit::Metres), "0.65 m"),
+        ] {
+            line.key_rows.get_mut(&0).unwrap().value_unit = unit;
+            d.clear();
+            line.draw(&mut d, &t, area);
+            let track_left = line.layout(&t, area).track.x;
+            let position = d.prims().iter().find_map(|p| match *p {
+                Prim::Text {
+                    x, px, start, end, ..
+                } if d.text_of(start, end) == expected => Some(x + d.sans_width(px, expected)),
+                _ => None,
+            });
+            assert!(
+                position.is_some_and(|right| right <= track_left),
+                "{expected}: {:?}",
+                d.texts()
+            );
+            assert_eq!(
+                d.prims()
+                    .iter()
+                    .filter(|p| matches!(p, Prim::Poly { n: 4, .. }))
+                    .count(),
+                4
+            );
+        }
+    }
 
     send(&mut line, Event::Press(AREA.x + 5.0, y(0.5)));
     assert_eq!(line.layout(&t, AREA).lane_y(1), y(1.0));
@@ -183,11 +202,12 @@ fn key_row_uses_the_shared_layout_without_becoming_a_clip_destination() {
 }
 
 fn open_graph(t: &Tokens, line: &mut Timeline) {
-    let l = line.layout(t, AREA);
+    line.draw(&mut DrawList::new(0.5), t, AREA);
+    let button = line.head.graph_button.get().unwrap();
     assert!(line.input(
         t,
         AREA,
-        Event::Press(AREA.x + 5.0, l.lane_y(0) + 1.5 * l.row)
+        Event::Press(button.x + button.w * 0.5, button.y + button.h * 0.5)
     ));
     assert!(line.curve_open());
 }
@@ -248,7 +268,7 @@ fn graph_moves_keys_and_each_bezier_handle_on_the_shared_curve() {
     }
     assert_eq!(l.lane_at(l.lane_y(0) + 2.0 * l.row, 2), None);
     assert_eq!(l.lane_at(l.lane_y(1) + 0.25 * l.row, 2), Some(1));
-    send(&mut line, Event::Press(l.x(1.25), AREA.y + 1.0));
+    send(&mut line, Event::Press(l.x(1.25), l.track.y + 1.0));
     send(&mut line, Event::Release);
     close_to(line.playhead(), 1.25);
 }

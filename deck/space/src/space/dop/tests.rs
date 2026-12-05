@@ -795,7 +795,7 @@ fn a_held_camera_steers_the_deck_and_a_move_plays_over_it() {
 fn a_recorded_take_plays_its_keys_on_their_times_and_ends_on_its_shot() {
     use crate::scene_camera::{Take, TakeKey};
     let key = |x: f32, yaw: f32, t: f32| TakeKey { at: [x, 1.6, 4.0], yaw, pitch: 0.0, time: Length::Beats(t) };
-    let take = Take { keys: vec![key(-2.0, 0.0, 0.0), key(0.0, 10.0, 4.0), key(2.0, 30.0, 8.0)] };
+    let take = Take { keys: vec![key(-2.0, 0.0, 0.0), key(0.0, 10.0, 4.0), key(2.0, 30.0, 8.0)], ..Take::default() };
     let mut cam = camera();
     let (s30, c30) = 30f32.to_radians().sin_cos();
     cam.shots.push(shot("take1_end", [2.0 - 4.0 * s30, 1.6, 4.0 - 4.0 * c30], 30.0, 0.0, 4.0, Lens::focal(50.0)));

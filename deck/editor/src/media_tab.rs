@@ -6,6 +6,8 @@ use crate::media::{self, Hit, Use};
 use crate::show::Workspace;
 use deck_core::trim::Trim;
 use deck_kit::editor::timeline::Event;
+use winit::event::KeyEvent;
+use winit::keyboard::{Key, NamedKey};
 
 impl crate::App {
     /// the medium `key` takes the front tab's stage (silent: a medium is no rig)
@@ -82,8 +84,12 @@ impl crate::App {
 
     pub(crate) fn media_press(&mut self, x: f32, y: f32) -> bool {
         let Some(&(r, h)) = self.media.hits.iter().rev().find(|(r, _)| r.has(x, y)) else {
-            return self.media_timeline_input(Event::Press(x, y));
+            return self.media_timeline_input(Event::PressAt {
+                at: (x, y),
+                now_ns: self.started.elapsed().as_nanos() as u64,
+            });
         };
+        self.media_timeline_input(Event::Blur);
         if let Hit::Unit(kind, unit) = h {
             self.change_settings(|s| s.units.set(kind, unit));
             return true;
@@ -112,15 +118,45 @@ impl crate::App {
             self.media_sound();
             return true;
         }
-        self.media.timeline.as_ref().is_some_and(|(_, line)| line.dragging())
-            && self.media_timeline_input(Event::Move(x, y))
+        if self.workspace == Workspace::Media {
+            if let Some((area, line)) = self.media.timeline.as_mut() {
+                if line.dragging() {
+                    return self.media_timeline_input(Event::Move(x, y));
+                }
+                line.input(&self.tokens.tokens, *area, Event::Move(x, y));
+            }
+        }
+        false
     }
 
-    fn media_timeline_input(&mut self, event: Event) -> bool {
+    pub(crate) fn media_key(&mut self, event: &KeyEvent) -> bool {
+        if self.workspace != Workspace::Media
+            || self.mods.alt_key()
+            || !self.media.timeline.as_ref().is_some_and(|(_, line)| line.typing())
+        {
+            return false;
+        }
+        timeline_key(event, self.mods).is_some_and(|key| self.media_timeline_input(key))
+    }
+
+    pub(crate) fn media_blur(&mut self) {
+        if self.workspace == Workspace::Media {
+            self.media_timeline_input(Event::Blur);
+        }
+    }
+
+    fn media_timeline_input(&mut self, event: Event<'_>) -> bool {
+        let editable = !self.stage.held() && !self.stage.live;
         let Some((area, line)) = self.media.timeline.as_mut() else { return false };
         let Some(o) = self.media.open.as_mut() else { return false };
         let previous = line.trim_drag();
-        if !line.input(&self.tokens.tokens, *area, event) {
+        line.set_tempo_editable(editable);
+        let taken = line.input(&self.tokens.tokens, *area, event);
+        if let Some(bpm) = line.take_tempo_change() {
+            self.tempo_typed(&bpm.to_string());
+            return taken;
+        }
+        if !taken {
             return false;
         }
         if let Some((edge, seconds)) = line.trim_drag() {
@@ -136,8 +172,10 @@ impl crate::App {
             if let Some(span) = o.span() {
                 line.sync_trim(span, o.at());
             }
-        } else {
+        } else if line.dragging() {
             o.seek(line.playhead());
+        } else {
+            return true;
         }
         self.media_sound();
         true
@@ -219,4 +257,24 @@ impl crate::App {
             Err(why) => self.refuse(why, x, y),
         }
     }
+}
+
+pub(crate) fn timeline_key(event: &KeyEvent, mods: winit::keyboard::ModifiersState) -> Option<Event<'_>> {
+    if mods.alt_key() {
+        return None;
+    }
+    let key = match &event.logical_key {
+        Key::Named(NamedKey::Enter) => "Enter",
+        Key::Named(NamedKey::Escape) => "Escape",
+        Key::Named(NamedKey::Backspace) => "Backspace",
+        Key::Named(NamedKey::Delete) => "Delete",
+        Key::Named(NamedKey::Insert) => "Insert",
+        Key::Named(NamedKey::ArrowLeft) => "ArrowLeft",
+        Key::Named(NamedKey::ArrowRight) => "ArrowRight",
+        Key::Named(NamedKey::Home) => "Home",
+        Key::Named(NamedKey::End) => "End",
+        Key::Character(key) => key.as_str(),
+        _ => return None,
+    };
+    Some(Event::Key { key, shift: mods.shift_key(), command: mods.control_key() || mods.super_key() })
 }

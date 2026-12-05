@@ -22,6 +22,7 @@ pub struct KeyStyle {
 
 pub struct KeyRow {
     curve: Curve,
+    value_unit: Option<Unit>,
     styles: BTreeMap<u32, KeyStyle>,
     picked: Vec<u32>,
 }
@@ -30,9 +31,19 @@ impl KeyRow {
     pub fn new(curve: Curve) -> Self {
         Self {
             curve,
+            value_unit: None,
             styles: BTreeMap::new(),
             picked: Vec::new(),
         }
+    }
+
+    pub fn with_value_unit(mut self, unit: Unit) -> Self {
+        self.value_unit = Some(unit);
+        self
+    }
+
+    pub(super) fn value_unit(&self) -> Option<Unit> {
+        self.value_unit
     }
 
     pub fn curve(&self) -> &Curve {
