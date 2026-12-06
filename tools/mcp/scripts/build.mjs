@@ -7,12 +7,12 @@
 //                                                     2026-10-20 "den MCP vom Server aus mitgeben"): the api deploy
 //                                                     runs it into its staging copy; GET /api/mcp/download serves it
 // Writes <outDir>/scutoons-mcp.mjs (Claude Code: `node scutoons-mcp.mjs`), <outDir>/scutoons.mcpb (Claude Desktop:
-// a zip – manifest.json + server/index.mjs; double-click, paste the token, pick the workspace folder),
+// a zip – manifest.json + server/index.mjs + server/core/ (the content core's wasm, #1168); double-click, paste the token, pick the workspace folder),
 // <outDir>/scutoons-figma-plugin.zip (the SCUTOONS Bridge plugin for Figma desktop, #127 – its manifest, code.js, ui.html;
 // the command modules travel inside the MCP, whose relay sends them) and <outDir>/scutoons-mcp.json
 // { version, git_sha, sha256, sha256_mcpb, sha256_figma_plugin, figma_plugin_version, built_at } (GET /api/mcp/version;
 // the bundle compares itself with it).
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
@@ -76,7 +76,7 @@ const { output } = await bundle.generate({
 await bundle.close();
 const code = output[0].code;
 
-// 3. the extension: a zip with manifest.json + server/index.mjs (MCPB manifest 0.3)
+// 3. the extension: a zip with manifest.json + server/index.mjs + server/core/ (MCPB manifest 0.3)
 const manifest = {
 	manifest_version: '0.3',
 	name: 'scutoons',
@@ -174,7 +174,19 @@ try {
 }
 const codeBuf = Buffer.from(code);
 const json = (value) => JSON.stringify(value, null, '\t') + '\n';
-const mcpb = zip({ 'manifest.json': Buffer.from(json(manifest)), 'server/index.mjs': codeBuf });
+
+// the content core (#1168, mandatory at start): the space-web wasm travels inside the extension as server/core/, next to
+// server/index.mjs – core-history.ts coreDir() finds it there when SCUTOONS_CORE_DIR is not set. Git-ignored build
+// output (npm run build:wasm -w shared/live-deck); without it no extension is built, never one that cannot start.
+const CORE = resolve(ROOT, 'shared/live-deck/wasm');
+const CORE_FILES = ['space_web.js', 'space_web_bg.wasm'];
+const missingCore = CORE_FILES.filter((f) => !existsSync(resolve(CORE, f)));
+if (missingCore.length) {
+	console.error(`build.mjs: the content core is missing (${missingCore.join(', ')} in ${CORE}) – run npm run build:wasm -w shared/live-deck first`);
+	process.exit(1);
+}
+const coreFiles = Object.fromEntries(CORE_FILES.map((f) => [`server/core/${f}`, readFileSync(resolve(CORE, f))]));
+const mcpb = zip({ 'manifest.json': Buffer.from(json(manifest)), 'server/index.mjs': codeBuf, ...coreFiles });
 
 // 4. the Figma plugin (#127): the files Figma's "Import plugin from manifest…" reads, as they are in the checkout – only
 // the UI's hint names the MCP instead of the checkout's supervisor (the plugin's code and protocol are unchanged)

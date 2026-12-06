@@ -36,7 +36,7 @@
 			"$watchPackages_comment": "the member's MCP bundle is built with the api (issue 76: tools/mcp/scripts/build.mjs → mcp/, GET /api/mcp/download) – it ships tools/mcp + what it imports",
 			"watchPackages": ["tools/mcp"],
 			"source": "server",
-			"setup": ["php", "npm"],
+			"setup": ["php", "npm", "wasm"],
 			"protocol": "ftp",
 			"remote": "api/",
 			"stageFirst": true,

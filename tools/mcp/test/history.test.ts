@@ -1,6 +1,9 @@
 // revert_change / revert_to (#687) against a mocked API: both only make a NEW DRAFT through the History routes, and every
 // rule is the core's – the real deck-core wasm when it is built (build:wasm), else only the wiring is checked.
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import type { HistoryView } from '@scutoons/content';
 import { CoreMissing, coreDir, coreHistory } from '../src/core-history.ts';
@@ -109,7 +112,44 @@ test('a stale base is a 409 conflict the agent can act on', { skip: !wasm && 'co
 });
 
 test('the core files: SCUTOONS_CORE_DIR wins, a bundled copy without it has none', () => {
-	assert.equal(coreDir({ SCUTOONS_CORE_DIR: '/nowhere' } as never, true), null);
+	assert.equal(coreDir({ SCUTOONS_CORE_DIR: '/nowhere' } as never, true, '/nowhere-either'), null);
+});
+
+/** a temp folder laid out like the unpacked extension: server/index.mjs + server/core/space_web.js + space_web_bg.wasm */
+function bundleLayout(): { server: string; core: string; other: string } {
+	const root = mkdtempSync(join(tmpdir(), 'scutoons-mcpb-'));
+	const server = join(root, 'server');
+	const core = join(server, 'core');
+	const other = join(root, 'override');
+	for (const d of [core, other]) mkdirSync(d, { recursive: true });
+	writeFileSync(join(server, 'index.mjs'), '');
+	for (const d of [core, other]) for (const f of ['space_web.js', 'space_web_bg.wasm']) writeFileSync(join(d, f), '');
+	return { server, core, other };
+}
+
+test('#1168 bundled: without SCUTOONS_CORE_DIR the extension’s own server/core/ is the core', () => {
+	const b = bundleLayout();
+	try {
+		assert.equal(coreDir({} as never, true, b.server), resolve(b.core));
+	} finally {
+		rmSync(dirname(b.server), { recursive: true, force: true });
+	}
+});
+
+test('#1168 bundled: a complete SCUTOONS_CORE_DIR overrides the bundled copy; an incomplete one falls back and says so', (t) => {
+	const b = bundleLayout();
+	const errors: string[] = [];
+	t.mock.method(console, 'error', (m: string) => void errors.push(m));
+	try {
+		assert.equal(coreDir({ SCUTOONS_CORE_DIR: b.other } as never, true, b.server), b.other);
+		assert.equal(errors.length, 0);
+		rmSync(join(b.other, 'space_web_bg.wasm'));
+		assert.equal(coreDir({ SCUTOONS_CORE_DIR: b.other } as never, true, b.server), resolve(b.core));
+		assert.equal(errors.length, 1);
+		assert.match(errors[0], /SCUTOONS_CORE_DIR=.* lacks .* using /);
+	} finally {
+		rmSync(dirname(b.server), { recursive: true, force: true });
+	}
 });
 
 test('without the core on the machine revert_change points to the creator History, never fetches code', async () => {

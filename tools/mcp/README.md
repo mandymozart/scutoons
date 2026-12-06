@@ -10,9 +10,12 @@ Readers (no member role) can't connect. ChatGPT / Cursor: not offered for now.
 
 **The content core is mandatory (#1168).** At startup the server loads the space-web wasm (the same content core the
 apps use) and installs its getters; if the files are missing or the init fails the process exits with a clear error —
-no silent TypeScript fallback. Provide the core via `SCUTOONS_CORE_DIR` (a folder with `space_web.js` +
-`space_web_bg.wasm`); in a checkout it falls back to `shared/live-deck/wasm` (`npm run build:wasm -w shared/live-deck`).
-A member's downloaded copy therefore needs `SCUTOONS_CORE_DIR` to start.
+no silent TypeScript fallback. Where it looks, in order: `SCUTOONS_CORE_DIR` (a folder with `space_web.js` +
+`space_web_bg.wasm` – the override for custom or broken setups; set but incomplete, it logs one line on stderr and the
+search goes on), then the extension's own copy (`server/core/` next to `server/index.mjs` – `scripts/build.mjs` packs it
+into `scutoons.mcpb`, so a Claude Desktop install needs no setting), or in a checkout `shared/live-deck/wasm`
+(`npm run build:wasm -w shared/live-deck`). `scripts/build.mjs` refuses to build without that wasm. The single-file
+`scutoons-mcp.mjs` (Claude Code) carries no wasm: it uses a `core/` folder beside it or `SCUTOONS_CORE_DIR`.
 
 ## Services by role
 
