@@ -2,6 +2,8 @@
 //! inspector's PRESET line, a preset loaded into the working state (which saves itself as the rig's draft), the working
 //! state saved as a new preset or over the loaded one (a factory one derives), Play's Keep, and a scene member's preset.
 use crate::inspector::PresetLine;
+use crate::rigs::{SavedPreset, Target};
+use crate::{PresetList, PresetOf};
 use deck_space::rig::rig_preset::{self, RigPreset, Saved, Values};
 use deck_space::rig::{Bundle, PresetBook};
 use std::cell::RefCell;
@@ -42,6 +44,15 @@ impl crate::App {
     /// the rig's knobs as its documents have them, by their addresses
     fn preset_values(&self) -> Result<Values, String> {
         self.preset_state(|s| s.values.clone())
+    }
+
+    /// what a press on the PRESET line is for: the selected track's preset, else the rig's
+    pub(crate) fn preset_target(&self) -> Option<Target> {
+        let track = match &self.sel {
+            crate::inspector::Sel::Track(id) => Some(id.as_str()),
+            _ => None,
+        };
+        self.rigs.target(&self.stage.bundle, track)
     }
 
     fn preset_taken(&self) -> Vec<String> {
@@ -128,13 +139,20 @@ impl crate::App {
     }
 
     /// The PRESET select's list (the kit's typeahead menu, #455): every preset of the line – the seventh and the rest
-    /// too, at any width – "none · …" first where the line has it; a pick takes the line's own route (`pick`).
+    /// too, at any width – "none · …" first where the line has it; a pick takes the line's own route (`preset_pick`).
     pub(crate) fn open_presets(&mut self, x: f32, y: f32) {
-        let member = self.scene.as_ref().filter(|v| v.inside.is_none()).and_then(|v| v.member());
-        let (line, list) = match member {
-            Some(m) => (self.member_preset_line(m), crate::PresetList::Member),
-            None if matches!(self.sel, crate::inspector::Sel::Track(_)) => (self.inspector_preset_line(), crate::PresetList::Track),
-            None => (self.preset_line(), crate::PresetList::Rig),
+        let member = self.scene.as_ref().filter(|v| v.inside.is_none()).and_then(|v| Some((v, v.member()?)));
+        let (line, list) = match member.and_then(|(v, m)| Some((v, m, v.edit.members.get(m)?))) {
+            Some((v, m, member)) => (self.member_preset_line(m), PresetList { of: PresetOf::Member(v.edit.doc.id.clone(), member.holder.clone()), ids: v.edit.presets(m).iter().map(|p| p.id.clone()).collect() }),
+            None => {
+                let Some(target) = self.preset_target() else { return };
+                let ids = match target.track.as_ref().and_then(|id| self.stage.bundle.rig.tracks.iter().find(|t| &t.id == id)) {
+                    Some(t) => self.rigs.preset_choices(&self.stage.bundle, &t.instrument),
+                    None => self.rigs.presets(&target.rig).into_iter().map(|p| p.id).collect(),
+                };
+                let line = if target.track.is_some() { self.inspector_preset_line() } else { self.preset_line() };
+                (line, PresetList { of: PresetOf::Rig(target), ids })
+            }
         };
         if !line.shown {
             return;
@@ -147,30 +165,48 @@ impl crate::App {
         self.menu = Some(crate::Menu { ta: deck_kit::editor::typeahead::Typeahead::new(items, x, y), from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: None, preset: Some(list) });
     }
 
-    /// A rig track's preset picked on its PRESET line (`usize::MAX`: none, the instrument's own values), as the catalog has
-    /// it: the one already on loses its turns. An undo step.
-    pub(crate) fn track_preset(&mut self, i: usize) {
-        let (x, y) = self.cursor;
-        let crate::inspector::Sel::Track(id) = self.sel.clone() else { return };
-        let Some(track) = self.stage.bundle.rig.tracks.iter().find(|t| t.id == id) else { return };
-        let preset = match i {
-            usize::MAX => None,
-            i => match self.rigs.preset_choices(&self.stage.bundle, &track.instrument).into_iter().nth(i) {
-                Some(p) => Some(p),
-                None => return,
+    /// Row `row` of an open PRESET list: its preset goes where the list was opened for, or nowhere when that is gone.
+    pub(crate) fn preset_pick(&mut self, list: PresetList, row: usize) {
+        let preset = list.ids.get(row).cloned();
+        if preset.is_none() && row != usize::MAX {
+            return;
+        }
+        match list.of {
+            PresetOf::Member(scene, holder) => {
+                let Some(v) = self.scene.as_ref().filter(|v| v.edit.doc.id == scene) else { return };
+                let Some(m) = v.member().filter(|m| v.edit.members.get(*m).is_some_and(|x| x.holder == holder)) else { return };
+                let at = match &preset {
+                    Some(id) => v.edit.presets(m).iter().position(|p| &p.id == id),
+                    None => Some(usize::MAX),
+                };
+                if let Some(i) = at {
+                    self.scene_preset(i);
+                }
+            }
+            PresetOf::Rig(target) if target.stands(&self.stage.bundle) => match (target.track, preset) {
+                (Some(track), preset) => self.track_preset(&track, preset.as_deref()),
+                (None, Some(id)) => self.preset_load(&id),
+                (None, None) => {}
             },
-        };
+            PresetOf::Rig(_) => {}
+        }
+    }
+
+    /// Track `id` on a preset (none: the instrument's own values) as the catalog has it: the one already on loses its
+    /// turns. An undo step.
+    fn track_preset(&mut self, id: &str, preset: Option<&str>) {
+        let (x, y) = self.cursor;
         self.stage.apply.clear_missing();
-        let said = preset.as_ref().map_or_else(|| format!("track {id}: the instrument's own values"), |p| format!("track {id} on the preset {p}"));
-        let next = self.rigs.pick_preset(&self.stage.bundle, &id, preset.as_deref());
+        let said = preset.map_or_else(|| format!("track {id}: the instrument's own values"), |p| format!("track {id} on the preset {p}"));
+        let next = self.rigs.pick_preset(&self.stage.bundle, id, preset);
         self.change(next, said, x, y);
     }
 
-    /// The rig's preset `i` into its working state: its knobs where the preset puts them (an undo step; in Edit it saves
+    /// The rig's preset `id` into its working state: its knobs where the preset puts them (an undo step; in Edit it saves
     /// itself as the rig's draft, in Play it is dropped on Stop).
-    pub(crate) fn preset_load(&mut self, i: usize) {
+    fn preset_load(&mut self, id: &str) {
         let (x, y) = self.cursor;
-        let Some(p) = self.rigs.presets(&self.stage.bundle.rig.subject).into_iter().nth(i) else { return };
+        let Some(p) = self.rigs.presets(&self.stage.bundle.rig.subject).into_iter().find(|p| p.id == id) else { return };
         self.stage.apply.clear_missing();
         let (next, missing) = p.load_report(&self.stage.bundle);
         let before = self.stage.bundle.clone();
@@ -182,17 +218,30 @@ impl crate::App {
         }
     }
 
-    /// the working state saved as a new preset named `name`
-    pub(crate) fn preset_save_as(&mut self, name: &str) {
+    /// an own instrument preset the server has: on the track it was saved from, when that is as it was
+    pub(crate) fn instrument_preset_saved(&mut self, saved: &SavedPreset) {
         let (x, y) = self.cursor;
+        let open = self.rig_in_front() && !self.playing();
+        match self.rigs.adopt(&self.stage.bundle, saved).filter(|_| open) {
+            Some(next) => self.change(next, "own instrument preset saved as a draft; the track plays it now".into(), x, y),
+            None => self.note(format!("own instrument preset {} saved as a draft; its track changed or is not in front, and stays as it is – pick the preset from its list", saved.preset.id)),
+        }
+    }
+
+    /// the working state of what the name was asked for saved as a new preset named `name`
+    pub(crate) fn preset_save_as(&mut self, name: &str, target: Option<Target>) {
+        let (x, y) = self.cursor;
+        let Some(target) = target.filter(|t| t.stands(&self.stage.bundle)) else {
+            return self.refuse("the rig or the track the preset was for is not open any more – nothing was saved".into(), x, y);
+        };
         if name.trim().is_empty() {
             return self.refuse("a preset has a name".into(), x, y);
         }
-        if let crate::inspector::Sel::Track(track) = &self.sel {
+        if target.track.is_some() {
             if self.scene.is_some() || self.playing() {
                 return self.refuse("save an instrument preset from the rig's Edit working state".into(), x, y);
             }
-            match self.rigs.save_instrument_preset(&self.stage.bundle, track, name) {
+            match self.rigs.save_instrument_preset(&self.stage.bundle, &target, name) {
                 Ok(()) => self.note("saving own instrument preset … the working copy stays until the server accepts it".into()),
                 Err(why) => self.refuse(why, x, y),
             }
@@ -223,7 +272,8 @@ impl crate::App {
 
     fn preset_send(&mut self, p: RigPreset, why: String) {
         let name = p.name.clone();
-        let said = self.rigs.save_preset(p).unwrap_or_else(|| format!("preset {name} saving …"));
+        let Some(target) = self.rigs.target(&self.stage.bundle, None) else { return };
+        let said = self.rigs.save_preset(p, target).unwrap_or_else(|| format!("preset {name} saving …"));
         self.note(format!("{said}{why}"));
     }
 
@@ -272,7 +322,7 @@ impl crate::App {
         let Some(spec) = self.args.rig_preset.clone() else { return };
         let (what, name) = spec.split_once(':').unwrap_or((spec.as_str(), "soft"));
         match (what, self.frames) {
-            ("save-as" | "dirty", 60) => self.preset_save_as(name),
+            ("save-as" | "dirty", 60) => self.preset_save_as(name, self.preset_target()),
             ("dirty", 66) => {
                 let Some(k) = self.stage.knobs.first() else { return };
                 let (node, port, name, min, max) = (k.node, k.port_index, k.port.clone(), k.min, k.max);
@@ -284,7 +334,8 @@ impl crate::App {
                 let Some(b) = view.member().and_then(|m| view.edit.members.get(m)?.bundle.clone()) else { return };
                 let Ok(mut p) = RigPreset::capture(&b, name, &[]) else { return };
                 p.values.values_mut().for_each(|v| *v *= 0.5);
-                self.rigs.save_preset(p);
+                let target = Target { rig: p.rig.clone(), track: None, preset: None, pin: None, version: None };
+                self.rigs.save_preset(p, target);
                 let all = self.rigs.all_presets();
                 if let Some(v) = self.scene.as_mut() {
                     v.presets = all;

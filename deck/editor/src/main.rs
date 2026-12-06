@@ -818,6 +818,8 @@ struct ValueEdit {
     what: Editing,
     at: Rect,
     field: text::Field,
+    /// a preset's name: what it was asked for, whatever is selected by the time it is typed
+    preset: Option<rigs::Target>,
 }
 
 /// the typeahead open on the stage
@@ -839,12 +841,17 @@ struct Menu {
     preset: Option<PresetList>,
 }
 
-/// whose PRESET line the open list serves: the rig's, a track's instrument's, a scene member's (`usize::MAX` = none)
-#[derive(Clone, Copy)]
-enum PresetList {
-    Rig,
-    Track,
-    Member,
+/// the open PRESET list: whose line it serves, and each row's preset by its id (`usize::MAX` = none)
+struct PresetList {
+    of: PresetOf,
+    ids: Vec<String>,
+}
+
+enum PresetOf {
+    /// the rig's line, or its track's
+    Rig(rigs::Target),
+    /// a scene's member, by its scene and holder
+    Member(String, String),
 }
 
 /// a sentence at the place of a gesture, for a few seconds
@@ -2236,6 +2243,10 @@ impl App {
             Hit::PresetSaveAs => {
                 let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
                 self.begin_edit(Editing::PresetName, Hit::PresetSaveAs, name);
+                let target = self.preset_target();
+                if let Some(e) = self.edit.as_mut() {
+                    e.preset = target;
+                }
             }
             Hit::PresetSave => self.preset_save(),
             Hit::Keep => self.keep_play(),
@@ -2328,7 +2339,7 @@ impl App {
         field.select_all();
         field.focused = true;
         self.panel.drag = None;
-        self.edit = Some(ValueEdit { what, at, field });
+        self.edit = Some(ValueEdit { what, at, field, preset: None });
     }
 
     /// what was typed goes into the engine and the draft; what does not read as a number leaves everything as it was
@@ -2366,7 +2377,7 @@ impl App {
             }
             Editing::Background => self.rig_background(&text),
             Editing::SceneBackground => self.scene_background(&text),
-            Editing::PresetName => self.preset_save_as(&text),
+            Editing::PresetName => self.preset_save_as(&text, e.preset),
             Editing::Focal => self.dop_focal(&text),
             Editing::Height => self.dop_height(&text),
             Editing::SceneLayer(l) => self.scene_layer(l, &text),
@@ -2663,12 +2674,14 @@ impl App {
     /// Build's rig on the server (rigs.rs): what its threads answered goes onto the stage and into the messages
     fn follow_rigs(&mut self) {
         let (x, y) = self.cursor;
+        self.follow_behind();
         for e in self.rigs.poll(self.auth.token().is_some()) {
             match e {
-                rigs::Event::Opened(subject, opened) => {
-                    let (base, plays) = *opened;
-                    let (key, name) = tab_view::rig_key(&subject);
+                rigs::Event::Opened(opened) => {
+                    let (key, name) = tab_view::rig_key(&opened.subject);
                     self.adopt(&key, &name);
+                    self.rigs.front(&opened);
+                    let rigs::Opened { subject, server: base, plays, .. } = *opened;
                     self.workspace = show::Workspace::Stage;
                     self.drop_scene();
                     self.stage.path.clear();
@@ -2683,17 +2696,8 @@ impl App {
                         self.rig_toon = toon::RigToon::new(&self.args.api, &subject, &cache_dir());
                     }
                 }
-                rigs::Event::InstrumentPreset(saved) => {
-                    let (before, next) = *saved;
-                    if self.scene.is_none() && !self.playing() && self.stage.bundle == before {
-                        if self.take(next, x, y) {
-                            self.undo.push(before);
-                            self.note("own instrument preset saved as a draft; the rig now selects it".into());
-                        }
-                    } else {
-                        self.note("own instrument preset saved as a draft; the working copy changed meanwhile – reopen the rig to pick the saved preset".into());
-                    }
-                }
+                rigs::Event::InstrumentPreset(saved) => self.instrument_preset_saved(&saved),
+                rigs::Event::RigPreset(saved) => self.rig_preset_saved(saved.0, saved.1),
                 rigs::Event::Saved(sent) => {
                     self.stage.base = *sent;
                     match &self.draft {
@@ -2802,11 +2806,7 @@ impl App {
         let Some(menu) = self.menu.take() else { return };
         let (x, y) = (menu.ta.x, menu.ta.y);
         if let Some(list) = menu.preset {
-            return match list {
-                PresetList::Rig => self.preset_load(id),
-                PresetList::Track => self.track_preset(id),
-                PresetList::Member => self.scene_preset(id),
-            };
+            return self.preset_pick(list, id);
         }
         if let Some(p) = menu.scene {
             return self.scene_pick(p, id, x, y);

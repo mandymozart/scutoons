@@ -56,6 +56,56 @@ pub struct Loaded {
     pub version: Option<u64>,
 }
 
+/// What a preset act is for, held from the press to the server's answer: never a row's index or what is selected by then.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Target {
+    pub rig: String,
+    /// none: the rig's own PRESET line
+    pub track: Option<String>,
+    /// the preset on it, and the version a save over it names
+    pub preset: Option<String>,
+    pub pin: Option<deck_space::rig::content::Pin>,
+    pub version: Option<u64>,
+}
+
+impl Target {
+    /// the rig is the one open, and its track still there
+    pub fn stands(&self, now: &Bundle) -> bool {
+        now.rig.subject == self.rig && self.track.as_ref().is_none_or(|id| now.rig.tracks.iter().any(|t| &t.id == id))
+    }
+
+    /// the same place on the same preset (its version may have moved on)
+    pub fn unchanged(&self, now: &Target) -> bool {
+        (&self.rig, &self.track, &self.preset, &self.pin) == (&now.rig, &now.track, &now.preset, &now.pin)
+    }
+
+    /// a stored rig preset is the loaded one of the rig it was saved on, unless another was loaded there since
+    pub fn settle(&self, loaded: &mut Option<Loaded>, saved: Loaded) {
+        if loaded.as_ref().map(|l| &l.preset.id) == self.preset.as_ref() {
+            *loaded = Some(saved);
+        }
+    }
+}
+
+/// an own instrument preset the server has: what it was saved from, and the track's working state it holds
+pub struct SavedPreset {
+    pub target: Target,
+    snapshot: deck_space::rig::Resolved,
+    pub preset: deck_space::rig::Preset,
+}
+
+/// a rig read from the server, before it takes the stage
+pub struct Opened {
+    pub subject: String,
+    /// what it is the difference to, and what plays
+    pub server: Bundle,
+    pub plays: Bundle,
+    at: Option<u64>,
+    local: Option<Local>,
+    /// unsaved changes are back with it
+    back: bool,
+}
+
 fn entries(text: &str) -> Result<Vec<Value>, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("the catalog's answer: {e}"))?;
     let list = v["entries"].as_array().ok_or("the catalog's answer has no entries")?;
@@ -386,14 +436,19 @@ enum Listing {
 /// a rig read from the server: its subject, its bundle, its version
 type Read = Result<(String, Bundle, Option<u64>), String>;
 
+/// a preset on its way: what it is, and the server's answer
+type Job<T> = Receiver<(T, Result<u64, Refusal>)>;
+
 /// what happened since the last poll, for the stage and the notice
 pub enum Event {
-    /// a rig opened: its subject, the bundle it is the difference to, what plays
-    Opened(String, Box<(Bundle, Bundle)>),
+    /// a rig came: the one in front goes behind with its own state first, then `Rigs::front`
+    Opened(Box<Opened>),
     /// saved: the bundle sent is the server's now
     Saved(Box<Bundle>),
     /// The own instrument preset is stored; only now may the host persist its rig reference.
-    InstrumentPreset(Box<(Bundle, Bundle)>),
+    InstrumentPreset(Box<SavedPreset>),
+    /// a rig preset is stored: the loaded one of its target's rig, in front or in a tab behind
+    RigPreset(Box<(Target, Loaded)>),
     Say(String, bool),
 }
 
@@ -419,8 +474,10 @@ pub struct Rigs {
     pub preset: Option<Loaded>,
     /// presets saved without a catalog (none came): this session's
     kept: Vec<RigPreset>,
-    preset_job: Option<Receiver<(RigPreset, Result<u64, Refusal>)>>,
-    instrument_preset_job: Option<Receiver<(Bundle, Bundle, deck_space::rig::Preset, Result<u64, Refusal>)>>,
+    /// accepted while the list was asked: it may be older than they are
+    late: Vec<Accepted>,
+    preset_job: Option<Job<(Target, RigPreset)>>,
+    instrument_preset_job: Option<Job<Box<SavedPreset>>>,
     /// notices a save could not issue (the catalog is missing); poll turns them into `Event::Say` once
     pending_events: Vec<Event>,
     /// the failure last said, so it is not repeated every autosave tick; cleared when the catalog arrives
@@ -442,7 +499,7 @@ impl Rigs {
 
     /// no asking at all (a check run): nothing saves itself
     pub fn offline(cache: &Path, subject: &str, version: Option<u64>, why: &str) -> Rigs {
-        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), preset_job: None, instrument_preset_job: None, pending_events: Vec::new(), noted: None, seen: Default::default(), listed: 0, listed_at: None }
+        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), late: Vec::new(), preset_job: None, instrument_preset_job: None, pending_events: Vec::new(), noted: None, seen: Default::default(), listed: 0, listed_at: None }
     }
 
     /// a rig's presets: the catalog's (factory first, then by name), else this session's
@@ -485,10 +542,40 @@ impl Rigs {
         Loaded { preset, version }
     }
 
-    /// `p` saved as a draft of `rig-preset:<id>` – over the loaded one on the version it was loaded at –, on a thread. It is
-    /// the loaded one once the server has it (`poll`); refused, offline or not sent leaves the loaded one as it was. A check
-    /// run keeps it for the session.
-    pub fn save_preset(&mut self, p: RigPreset) -> Option<String> {
+    /// what a preset act on the open rig `now`, or on its track `track`, is for; none: no such track
+    pub fn target(&self, now: &Bundle, track: Option<&str>) -> Option<Target> {
+        let rig = now.rig.subject.clone();
+        let Some(id) = track else {
+            let on = self.preset.as_ref().filter(|l| l.preset.rig == rig);
+            return Some(Target { track: None, preset: on.map(|l| l.preset.id.clone()), pin: None, version: on.and_then(|l| l.version), rig });
+        };
+        let t = now.rig.tracks.iter().find(|t| t.id == id)?;
+        let version = t.preset.as_ref().and_then(|p| self.catalog()?.versions.get(&format!("preset:{p}")).copied());
+        Some(Target { rig, track: Some(t.id.clone()), preset: t.preset.clone(), pin: t.preset_pin.clone(), version })
+    }
+
+    /// a document the server took, into the catalog; while the list is asked, into it when it comes
+    pub fn accept(&mut self, a: Accepted) {
+        self.listed += 1;
+        match &mut self.listing {
+            Listing::Ready(c) => c.accept(a),
+            _ => self.late.push(a),
+        }
+    }
+
+    /// the rig that came is the open one from now on
+    pub fn front(&mut self, o: &Opened) {
+        (self.subject, self.local, self.preset) = (o.subject.clone(), o.local.clone(), None);
+        self.auto.open(o.at);
+        if o.back {
+            self.auto.edit(std::time::Instant::now());
+        }
+    }
+
+    /// `p` saved as a draft of `rig-preset:<id>` for `target` – over its preset on the version that was loaded –, on a
+    /// thread. It is the loaded one once the server has it (`Event::RigPreset`); refused, offline or not sent leaves the
+    /// loaded one as it was. A check run keeps it for the session.
+    pub fn save_preset(&mut self, p: RigPreset, target: Target) -> Option<String> {
         if !self.saves() {
             self.preset = Some(Loaded { preset: p.clone(), version: None });
             self.put_preset(p.clone(), None);
@@ -498,14 +585,12 @@ impl Rigs {
             return Some("a preset is on its way – try again in a moment".into());
         }
         let key = format!("rig-preset:{}", p.id);
-        let base = match &self.preset {
-            Some(l) if l.preset.id == p.id => l.version,
-            _ => self.loaded(p.clone()).version,
-        };
+        let base = if target.preset.as_ref() == Some(&p.id) { target.version } else { self.loaded(p.clone()).version };
         let (api, content) = (self.api.clone(), serde_json::to_value(&p).unwrap_or_default());
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let _ = tx.send((p, Api::new(api).save_draft(&key, &content, base, MESSAGE)));
+            let answer = Api::new(api).save_draft(&key, &content, base, MESSAGE);
+            let _ = tx.send(((target, p), answer));
         });
         self.preset_job = Some(rx);
         None
@@ -513,13 +598,17 @@ impl Rigs {
 
     /// First instrument-preset save unit: a factory selection becomes a deliberate own derivative.
     /// Catalog bytes, never the edited working document, supply the immutable parent and its rights.
-    pub fn save_instrument_preset(&mut self, now: &Bundle, track_id: &str, name: &str) -> Result<(), String> {
+    pub fn save_instrument_preset(&mut self, now: &Bundle, target: &Target, name: &str) -> Result<(), String> {
         use deck_space::rig::{Hold, PresetBook};
         if name.trim().is_empty() {
             return Err("a preset has a name".into());
         }
         if self.instrument_preset_job.is_some() || self.auto.busy() {
             return Err("a save is on its way – try again in a moment".into());
+        }
+        let track_id = target.track.as_deref().ok_or("no track is selected")?;
+        if !self.target(now, Some(track_id)).is_some_and(|t| target.unchanged(&t)) {
+            return Err("the track or its preset changed since – nothing was saved".into());
         }
         let catalog = self.catalog().ok_or("the immutable preset source has not loaded")?;
         let track = now.rig.tracks.iter().find(|t| t.id == track_id).ok_or("the selected track is gone")?;
@@ -542,24 +631,36 @@ impl Rigs {
             return Err("the selected preset has no matching immutable catalog source".into());
         }
         let working = PresetBook::new(now.presets.clone());
-        let values = working.resolve(parent).map_err(|e| e.to_string())?.values;
+        let snapshot = now.track_snapshot(track_id).map_err(|e| e.to_string())?;
         let taken: Vec<&str> = source.presets.keys().chain(working.presets.keys()).map(String::as_str).collect();
         let id = rig_preset::new_id(&track.instrument, name, &taken);
-        let mut preset = source.derive(parent, &id, Hold::Core, &values).map_err(|e| e.to_string())?;
+        let mut preset = source.derive(parent, &id, Hold::Core, &snapshot.values).map_err(|e| e.to_string())?;
         preset.name.insert("en".into(), name.trim().into());
-        let mut next = now.clone();
-        next.presets.push(preset.clone());
-        next = wires::checked(next.track_set(&deck_space::rig::edit::Op::SetTrack {
-            id: track_id.into(), instrument: None, preset: Some(id.clone()), gain: None, pan: None, mute: None,
-        })?)?;
-        let (before, api, content) = (now.clone(), self.api.clone(), serde_json::to_value(&preset).map_err(|e| e.to_string())?);
+        let saved = Box::new(SavedPreset { target: target.clone(), snapshot, preset });
+        self.adopt(now, &saved).ok_or("the track changed since – nothing was saved")??;
+        let (api, content) = (self.api.clone(), serde_json::to_value(&saved.preset).map_err(|e| e.to_string())?);
         let (tx, rx) = channel();
         std::thread::spawn(move || {
             let answer = Api::new(api).save_draft(&format!("preset:{id}"), &content, None, MESSAGE);
-            let _ = tx.send((before, next, preset, answer));
+            let _ = tx.send((saved, answer));
         });
         self.instrument_preset_job = Some(rx);
         Ok(())
+    }
+
+    /// `now` with the stored preset on the track it was saved from. None: that track is not here, plays another preset or was
+    /// turned since – it stays as it is, the stored one is in the list.
+    pub fn adopt(&self, now: &Bundle, saved: &SavedPreset) -> Option<Result<Bundle, String>> {
+        let track = saved.target.track.as_deref()?;
+        let same = self.target(now, Some(track)).is_some_and(|t| saved.target.unchanged(&t)) && now.track_snapshot(track).is_ok_and(|s| s == saved.snapshot);
+        same.then(|| {
+            let mut book = self.book();
+            for p in &now.presets {
+                book.presets.entry(p.id.clone()).or_insert_with(|| p.clone());
+            }
+            book.presets.entry(saved.preset.id.clone()).or_insert_with(|| saved.preset.clone());
+            wires::checked(now.preset_picked(track, &saved.preset.id, &book)?)
+        })
     }
 
     /// A check run's catalog from `dir`: `rigs.json`, `instruments.json`, `presets.json`, `modules.json`, each the API's
@@ -609,6 +710,8 @@ impl Rigs {
         std::thread::spawn(move || {
             let _ = tx.send(Catalog::fetch(&Api::new(api)));
         });
+        // what was accepted before this ask is in its answer
+        self.late.clear();
         (self.listing, self.asked_signed, self.listed_at) = (Listing::Asking(rx), signed, Some(std::time::Instant::now()));
     }
 
@@ -628,11 +731,16 @@ impl Rigs {
     /// `sent` is the server's at the version open now: kept as the base of what opens next; the entry goes unless
     /// something changed since
     pub fn saved(&self, sent: &Bundle, now: &Bundle) {
-        keep_base(&self.cache, &self.subject, sent, self.auto.version);
+        self.saved_of(&self.subject, self.auto.version, sent, now);
+    }
+
+    /// `saved` for the rig `subject` at its own version (a tab behind)
+    pub fn saved_of(&self, subject: &str, version: Option<u64>, sent: &Bundle, now: &Bundle) {
+        keep_base(&self.cache, subject, sent, version);
         if now == sent {
-            self.outbox.remove(KIND, &self.subject);
+            self.outbox.remove(KIND, subject);
         } else {
-            self.keep(sent, now);
+            self.outbox.put(&autosave::Entry::new(KIND, subject, version, wires::difference(sent, now)));
         }
     }
 
@@ -659,6 +767,9 @@ impl Rigs {
                 self.listed += 1;
                 if matches!(self.listing, Listing::Ready(_)) {
                     self.noted = None;
+                    for a in std::mem::take(&mut self.late) {
+                        self.accept(a);
+                    }
                 }
             }
         }
@@ -669,6 +780,8 @@ impl Rigs {
                 out.push(Event::Say(format!("{} – the rig picker opens the server's", local.words()), false));
             }
         }
+        // last: every other answer is for the rig still in front
+        let mut came = Vec::new();
         if let Some(Ok(answer)) = self.opening.as_ref().map(Receiver::try_recv) {
             self.opening = None;
             match answer {
@@ -677,55 +790,44 @@ impl Rigs {
                     let (plays, local) = with_copy(&self.outbox, &subject, &server, at);
                     let back = local.is_none() && plays != server;
                     let empty = at.is_none() && plays.rig.tracks.is_empty();
-                    (self.subject, self.local, self.preset) = (subject.clone(), local.clone(), None);
-                    self.auto.open(at);
-                    if local.is_none() && back {
-                        self.auto.edit(std::time::Instant::now());
-                    }
-                    out.push(Event::Opened(subject.clone(), Box::new((server, plays))));
+                    came.push(Event::Opened(Box::new(Opened { subject: subject.clone(), server, plays, at, local: local.clone(), back })));
                     let words = match (local, back) {
                         (None, false) if empty =>format!("{subject} has no rig yet – start from modules or write a new module"),
                         (Some(l), _) => format!("{} – the rig picker offers it", l.words()),
                         (None, true) => format!("{subject} {}: the local copy's unsaved changes are back", version(at)),
                         (None, false) => format!("{subject} {} from the server", version(at)),
                     };
-                    out.push(Event::Say(words, false));
+                    came.push(Event::Say(words, false));
                 }
                 Err(why) => out.push(Event::Say(why, true)),
             }
         }
-        if let Some(Ok((p, answer))) = self.preset_job.as_ref().map(Receiver::try_recv) {
+        if let Some(Ok(((target, p), answer))) = self.preset_job.as_ref().map(Receiver::try_recv) {
             self.preset_job = None;
             match answer {
                 Ok(v) => {
                     out.push(Event::Say(format!("preset {} saved as draft v{v}", p.name), false));
-                    self.preset = Some(Loaded { preset: p.clone(), version: Some(v) });
-                    self.put_preset(p, Some(v));
-                    self.listed += 1;
+                    if self.catalog().is_none() {
+                        self.put_preset(p.clone(), None);
+                    }
+                    self.accept((format!("rig-preset:{}", p.id), v, serde_json::to_value(&p).unwrap_or_default()));
+                    out.push(Event::RigPreset(Box::new((target, Loaded { preset: p, version: Some(v) }))));
                 }
                 Err(e) => out.push(Event::Say(format!("preset {}: {e}", p.name), true)),
             }
         }
-        if let Some(Ok((before, next, preset, answer))) = self.instrument_preset_job.as_ref().map(Receiver::try_recv) {
+        if let Some(Ok((saved, answer))) = self.instrument_preset_job.as_ref().map(Receiver::try_recv) {
             self.instrument_preset_job = None;
             match answer {
                 Ok(version) => {
-                    self.listed += 1;
-                    if let Listing::Ready(c) = &mut self.listing {
-                        c.accept((format!("preset:{}", preset.id), version, serde_json::to_value(preset).unwrap_or_default()));
-                        out.push(Event::InstrumentPreset(Box::new((before, next))));
-                    } else {
-                        out.push(Event::Say("own instrument preset saved; reload the catalog before selecting it".into(), false));
-                    }
+                    self.accept((format!("preset:{}", saved.preset.id), version, serde_json::to_value(&saved.preset).unwrap_or_default()));
+                    out.push(Event::InstrumentPreset(saved));
                 }
                 Err(e) => out.push(Event::Say(format!("instrument preset not saved: {e}; the working copy stays"), true)),
             }
         }
         if let Some(((got, sent), answer)) = self.auto.poll() {
-            self.listed += 1;
-            if let Listing::Ready(c) = &mut self.listing {
-                got.into_iter().for_each(|a| c.accept(a));
-            }
+            got.into_iter().for_each(|a| self.accept(a));
             match answer {
                 Ok(_) => out.push(Event::Saved(Box::new(sent))),
                 // the pill says it goes again; a refusal or a conflict is said once
@@ -733,6 +835,7 @@ impl Rigs {
                 Err(e) => out.push(Event::Say(e.to_string(), true)),
             }
         }
+        out.extend(came);
         out
     }
 
@@ -983,6 +1086,16 @@ mod tests {
         (rigs, base, now, source)
     }
 
+    fn drone(rigs: &Rigs, now: &Bundle) -> Target {
+        rigs.target(now, Some("drone")).expect("the drone track")
+    }
+
+    /// the stored child on `now`, as the host takes it
+    fn adopted(rigs: &Rigs, now: &Bundle, events: Vec<Event>) -> Option<Bundle> {
+        let saved = events.into_iter().find_map(|e| match e { Event::InstrumentPreset(s) => Some(s), _ => None }).expect("the child is stored");
+        rigs.adopt(now, &saved).map(|b| b.expect("it plays"))
+    }
+
     fn wait_instrument(rigs: &mut Rigs) -> Vec<Event> {
         let mut waiting = crate::autosave::tests::waiting();
         loop {
@@ -998,10 +1111,10 @@ mod tests {
         let fake = crate::autosave::tests::Fake::start(&[200, 200]);
         let (mut rigs, base, now, source) = factory_preset_fixture(&fake.base);
         assert!(!base.presets.iter().any(|p| p.id == source.id), "the picked source was absent from stage.base");
-        rigs.save_instrument_preset(&now, "drone", "My drone").unwrap();
+        rigs.save_instrument_preset(&now, &drone(&rigs, &now), "My drone").unwrap();
         assert!(rigs.auto.version == Some(12));
         let events = wait_instrument(&mut rigs);
-        let next = events.into_iter().find_map(|e| match e { Event::InstrumentPreset(b) => Some(b.1), _ => None }).expect("stored child before selecting it");
+        let next = adopted(&rigs, &now, events).expect("the track still plays its source");
         let child_id = next.rig.tracks.iter().find(|t| t.id == "drone").unwrap().preset.as_ref().unwrap();
         let puts = fake.puts.lock().unwrap().clone();
         assert_eq!(puts.len(), 1, "only deliberate child save, not a rig reference yet");
@@ -1048,8 +1161,9 @@ mod tests {
     fn a_preset_turned_back_after_its_autosave_is_sent_again() {
         let fake = crate::autosave::tests::Fake::start(&[]);
         let (mut rigs, base, now, source) = factory_preset_fixture(&fake.base);
-        rigs.save_instrument_preset(&now, "drone", "My drone").unwrap();
-        let first = wait_instrument(&mut rigs).into_iter().find_map(|e| match e { Event::InstrumentPreset(b) => Some(b.1), _ => None }).expect("the child is stored");
+        rigs.save_instrument_preset(&now, &drone(&rigs, &now), "My drone").unwrap();
+        let events = wait_instrument(&mut rigs);
+        let first = adopted(&rigs, &now, events).expect("the track still plays its source");
         let mut on = base.clone();
         let mut send = |rigs: &mut Rigs, now: &Bundle| {
             rigs.save(&on, now, std::time::Instant::now());
@@ -1076,6 +1190,55 @@ mod tests {
         assert_eq!(rig_preset::values_of(&cold).unwrap(), rig_preset::values_of(&back).unwrap());
         send(&mut rigs, &back);
         assert_eq!(fake.count(), puts.len(), "nothing changed: nothing sent");
+    }
+
+    /// T5: the answer comes when another tab is in front, the track plays another preset or was turned, or the list is being
+    /// asked: only the target it was for may change, and the child is in the list
+    #[test]
+    fn a_late_answer_touches_only_its_own_target() {
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let (mut rigs, base, now, source) = factory_preset_fixture(&fake.base);
+        let old = rigs.catalog().unwrap().clone();
+        rigs.save_instrument_preset(&now, &drone(&rigs, &now), "Late").unwrap();
+        // the list is asked meanwhile, and its answer was read before the child was stored
+        let (tx, rx) = channel();
+        rigs.listing = Listing::Asking(rx);
+        let saved = wait_instrument(&mut rigs).into_iter().find_map(|e| match e { Event::InstrumentPreset(s) => Some(s), _ => None }).expect("stored");
+        assert!(rigs.catalog().is_none());
+        tx.send(Ok(old)).unwrap();
+        rigs.poll(false);
+        let id = saved.preset.id.clone();
+        assert_eq!(rigs.catalog().unwrap().versions.get(&format!("preset:{id}")), Some(&101), "the older list takes it in");
+        assert!(rigs.preset_choices(&base, "drone").contains(&id));
+
+        let mut other = now.clone();
+        other.rig.subject = "character.nun".into();
+        assert!(rigs.adopt(&other, &saved).is_none(), "another rig in front, with a track of the same name");
+        assert!(rigs.adopt(&base, &saved).is_none(), "the track plays another preset");
+        assert!(rigs.adopt(&wires::set_value(&now, "drone", "drone.gain", 0.11).unwrap(), &saved).is_none(), "turned since: the turn stays");
+        let mut gone = now.clone();
+        gone.rig.tracks.retain(|t| t.id != "drone");
+        assert!(rigs.adopt(&gone, &saved).is_none());
+        let louder = wires::set_gain(&now, "voice", 0.3).unwrap();
+        let next = rigs.adopt(&louder, &saved).expect("its own track is as it was").unwrap();
+        assert_eq!(next.rig.tracks.iter().map(|t| (t.gain, t.preset.as_deref())).collect::<Vec<_>>(), [(0.3, Some("cathedral_voice.base")), (1.0, Some(id.as_str()))]);
+        let picked = rigs.pick_preset(&base, "drone", Some(&id)).unwrap();
+        assert_eq!(picked.track_snapshot("drone").unwrap().values["drone.gain"], 0.37);
+        assert!(rigs.save_instrument_preset(&base, &saved.target, "Moved").unwrap_err().contains("changed since"), "a name typed for another preset");
+        assert_eq!(picked.presets.iter().find(|p| p.id == source.id), Some(&source));
+
+        // a rig preset's answer: the rig it was saved on, unless another one was loaded there
+        let soft = RigPreset::of_values("character.catpope", "soft", Default::default(), &[]);
+        let warm = RigPreset::of_values("character.catpope", "warm", Default::default(), &[]);
+        let of = |p: &RigPreset, version| Loaded { preset: p.clone(), version: Some(version) };
+        rigs.preset = Some(of(&soft, 4));
+        let target = rigs.target(&now, None).unwrap();
+        assert_eq!((target.preset.as_ref(), target.version), (Some(&soft.id), Some(4)));
+        assert_eq!(rigs.target(&other, None).unwrap().preset, None, "another rig's line has its own");
+        let (mut same, mut moved) = (rigs.preset.clone(), Some(of(&warm, 2)));
+        target.settle(&mut same, of(&soft, 9));
+        target.settle(&mut moved, of(&soft, 9));
+        assert_eq!((same, moved), (Some(of(&soft, 9)), Some(of(&warm, 2))));
     }
 
     /// T4: a picked preset is the catalog's; picked again after a turn it takes the turn back, and the bundle before the
@@ -1120,12 +1283,13 @@ mod tests {
             let loaded = r.loaded(soft.clone());
             assert_eq!(loaded.version, Some(4));
             r.preset = Some(loaded.clone());
+            let target = r.target(&Bundle::empty("character.catpope"), None).unwrap();
             let (_tx, rx) = channel();
             if api == "busy" {
                 r.preset_job = Some(rx);
-                assert!(r.save_preset(turned.clone()).is_some_and(|w| w.contains("on its way")));
+                assert!(r.save_preset(turned.clone(), target).is_some_and(|w| w.contains("on its way")));
             } else {
-                assert_eq!(r.save_preset(turned.clone()), None);
+                assert_eq!(r.save_preset(turned.clone(), target), None);
                 assert_eq!(r.preset.as_ref(), Some(&loaded), "{api}: not the loaded one before the answer");
                 let mut waiting = crate::autosave::tests::waiting();
                 while r.preset_job.is_some() {
@@ -1184,7 +1348,7 @@ mod tests {
             let fake = crate::autosave::tests::Fake::start(&[status]);
             let (mut rigs, base, now, _) = factory_preset_fixture(&fake.base);
             let kept = wires::difference(&base, &now);
-            rigs.save_instrument_preset(&now, "drone", "Mine").unwrap();
+            rigs.save_instrument_preset(&now, &drone(&rigs, &now), "Mine").unwrap();
             let events = wait_instrument(&mut rigs);
             assert!(events.iter().any(|e| matches!(e, Event::Say(_, true))));
             assert!(!events.iter().any(|e| matches!(e, Event::InstrumentPreset(_))));
@@ -1195,13 +1359,13 @@ mod tests {
         let (mut rigs, _, now, source) = factory_preset_fixture(&fake.base);
         let mut pinned = now.clone();
         pinned.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset_pin = Some(deck_space::rig::content::Pin { id: source.id.clone(), version: "0123456789abcdef".into(), bundle_version: Some("1.0.0".into()) });
-        assert!(rigs.save_instrument_preset(&pinned, "drone", "Pinned").unwrap_err().contains("exact immutable lineage"));
+        assert!(rigs.save_instrument_preset(&pinned, &drone(&rigs, &pinned), "Pinned").unwrap_err().contains("exact immutable lineage"));
         if let Listing::Ready(c) = &mut rigs.listing {
             c.presets.iter_mut().find(|p| p["id"] == source.id).unwrap()["rights"]["core"] = serde_json::json!(["play", "tweak"]);
         }
-        assert!(rigs.save_instrument_preset(&now, "drone", "No right").unwrap_err().contains("may not be derived"));
+        assert!(rigs.save_instrument_preset(&now, &drone(&rigs, &now), "No right").unwrap_err().contains("may not be derived"));
         if let Listing::Ready(c) = &mut rigs.listing { c.presets.retain(|p| p["id"] != source.id); }
-        assert!(rigs.save_instrument_preset(&now, "drone", "No source").is_err());
+        assert!(rigs.save_instrument_preset(&now, &drone(&rigs, &now), "No source").is_err());
         assert!(fake.puts.lock().unwrap().is_empty());
     }
 
@@ -1321,8 +1485,9 @@ mod tests {
         assert_eq!(c.bundle(serde_json::json!({ "subject": "character.catpope", "track": [] })).unwrap().rig_presets.len(), 2, "the rig's bundle carries them");
 
         let mut r = offline();
+        let open = r.target(&Bundle::empty("character.catpope"), None).unwrap();
         let p = RigPreset::of_values("character.catpope", "Dark", [("v:osc.freq".to_string(), 110.0)].into(), &[]);
-        assert!(r.save_preset(p.clone()).unwrap().contains("kept for this session"));
+        assert!(r.save_preset(p.clone(), open.clone()).unwrap().contains("kept for this session"));
         assert_eq!((r.presets("character.catpope"), r.preset.as_ref().map(|l| &l.preset)), (vec![p.clone()], Some(&p)));
 
         let fake = crate::autosave::tests::Fake::start(&[200]);
@@ -1333,7 +1498,7 @@ mod tests {
         }
         let mut soft = r.presets("character.catpope")[1].clone();
         soft.values.insert("v:osc.freq".into(), 220.0);
-        assert_eq!(r.save_preset(soft.clone()), None, "on its way");
+        assert_eq!(r.save_preset(soft.clone(), open), None, "on its way");
         let mut waiting = crate::autosave::tests::waiting();
         let said = loop {
             let events = r.poll(false);
@@ -1480,9 +1645,14 @@ mod tests {
         let (items, note) = r.items(None, "", "");
         assert_eq!(note, None, "{:?}", r.items(None, "", "").1);
         assert!(items.iter().any(|i| i.label == "character.catpope"), "{items:?}");
-        let opened = |seen: Vec<Event>| seen.into_iter().find_map(|e| if let Event::Opened(_, b) = e { Some(*b) } else { None }).expect("opened");
+        let opened = |r: &mut Rigs, seen: Vec<Event>| {
+            let o = seen.into_iter().find_map(|e| if let Event::Opened(o) = e { Some(o) } else { None }).expect("opened");
+            r.front(&o);
+            (o.server, o.plays)
+        };
         r.open("character.catpope").expect("listed");
-        let (base, plays) = opened(wait(&mut r, &|r| r.opening.is_none()));
+        let seen = wait(&mut r, &|r| r.opening.is_none());
+        let (base, plays) = opened(&mut r, seen);
         let first = r.auto.version;
         // another gain each run: an unchanged save keeps its version
         let next = wires::set_gain(&plays, "drone", 0.2 + (std::process::id() % 60) as f32 / 100.0).expect("set");
@@ -1495,7 +1665,8 @@ mod tests {
         assert_ne!(Some(saved), first);
         r.outbox.remove(KIND, "character.catpope");
         r.open("character.catpope").expect("listed");
-        let (_, again) = opened(wait(&mut r, &|r| r.opening.is_none()));
+        let seen = wait(&mut r, &|r| r.opening.is_none());
+        let (_, again) = opened(&mut r, seen);
         assert_eq!((r.auto.version, &again.rig), (Some(saved), &next.rig), "the saved draft comes back");
         r.auto.version = first;
         r.save(&base, &next, std::time::Instant::now());
@@ -1528,7 +1699,9 @@ mod tests {
         r.open(&subject).expect("listed");
         let seen = wait(&mut r, &|r| r.opening.is_none());
         assert!(seen.iter().any(|e| matches!(e, Event::Say(w, false) if w.ends_with("has no rig yet – start from modules or write a new module"))));
-        let (base, plays) = seen.into_iter().find_map(|e| if let Event::Opened(_, b) = e { Some(*b) } else { None }).expect("opened");
+        let o = seen.into_iter().find_map(|e| if let Event::Opened(o) = e { Some(o) } else { None }).expect("opened");
+        r.front(&o);
+        let (base, plays) = (o.server, o.plays);
         assert!(plays.rig.tracks.is_empty() && r.auto.version.is_none());
         let instruments = crate::adding::instruments(&plays, r.instruments());
         let first = instruments.first().cloned().expect("the catalog has instruments");
@@ -1539,7 +1712,9 @@ mod tests {
         let saved = r.auto.version.expect("its first draft");
         r.open(&subject).expect("listed");
         let seen = wait(&mut r, &|r| r.opening.is_none());
-        let (_, again) = seen.into_iter().find_map(|e| if let Event::Opened(_, b) = e { Some(*b) } else { None }).expect("opened");
+        let o = seen.into_iter().find_map(|e| if let Event::Opened(o) = e { Some(o) } else { None }).expect("opened");
+        r.front(&o);
+        let (_, again) = (o.server, o.plays);
         assert_eq!((r.auto.version, again.rig.tracks.iter().map(|t| t.instrument.as_str()).collect::<Vec<_>>()), (Some(saved), vec![first.id.as_str()]));
         let (key, doc) = crate::empty::new_module(&character);
         Api::new(api.clone()).save_draft(&key, &doc, None, MESSAGE).expect("the server takes the new module's first draft");
