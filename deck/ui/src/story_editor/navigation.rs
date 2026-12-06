@@ -264,6 +264,8 @@ pub struct Controls {
     pub tree: Hits,
     /// the Inspector's pressable controls (inspector.rs)
     pub inspector: Vec<(Rect, super::InspectorPress)>,
+    /// the Script float's pressable rows (draw.rs `draw_script`)
+    pub script: Vec<(Rect, super::ScriptPress)>,
     items: Hits,
     timeline: Option<Rect>,
     menu: Option<Menu>,

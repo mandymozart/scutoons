@@ -60,6 +60,15 @@ impl StoryWorkspace {
             "scene": self.story.stage_scene(),
             "open": self.story.open_request,
             "attach": self.story.attach_request.map(|piece| piece.kind()),
+            "script": self.story.script_request.as_ref().map(|request| json!({
+                "reference": request.reference,
+                "scene": request.scene,
+                "attach": request.attach,
+            })),
+            "scriptPanel": self.story.script_panel().map(|panel| match panel {
+                deck_ui::story_editor::ScriptPanel::View(view) => json!({"view": {"reference": view.reference, "scene": view.scene, "heading": view.heading, "text": view.text}}),
+                deck_ui::story_editor::ScriptPanel::Pick(pick) => json!({"pick": pick.candidates.iter().map(|c| json!({"reference": c.reference, "scenes": c.scenes.iter().map(|(n, _)| *n).collect::<Vec<_>>()})).collect::<Vec<_>>()}),
+            }),
             "shot": self.story.shot_key().map(|key| [&key.scene, &key.shot]),
             "stored": self.story.selected_shot().and_then(|shot| shot.camera.as_deref()),
             "rendered": self.stage.rendered_shot(),

@@ -11,8 +11,8 @@ mod timeline;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
-const PANELS: [deck_kit::editor::floats::Spec; 5] = [
-    view::STORY_PANEL, view::INSPECTOR_PANEL, panels::HOME[0], panels::HOME[1],
+const PANELS: [deck_kit::editor::floats::Spec; 6] = [
+    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, panels::HOME[0], panels::HOME[1],
     // the Inspector's Attach opens it as the full-screen pick of an existing file (closed else)
     deck_kit::editor::floats::Spec {
         id: crate::library::PANEL,
@@ -26,12 +26,16 @@ const PANELS: [deck_kit::editor::floats::Spec; 5] = [
 ];
 
 type Reading = (Read, Receiver<Result<show::api::Draft, String>>);
+/// a script probe's reply: each proven `season-script:<toon>:<n>` with the locale that held it and the draft
+type ScriptReading = (view::ScriptRequest, Receiver<Result<Vec<(String, Option<String>, serde_json::Value)>, String>>);
 
 pub struct Native {
     pub(crate) story: Story,
     pub panels: panels::Panels,
     controls: Controls,
     reads: Vec<Reading>,
+    script_reads: Vec<ScriptReading>,
+    script_seen: u64,
     linked_scene: Option<(ChapterKey, String)>,
     awaiting_login: Option<ChapterKey>,
     pub(crate) fixture: bool,
@@ -53,7 +57,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {
@@ -85,6 +89,73 @@ impl Native {
             self.story.status = Some("Loading…".into());
         }
         self.reads.push((what, receive));
+    }
+
+    /// The Inspector's script request (attach pick or read-only open): the same probe for both – `Api::draft`
+    /// of `season-script:<toon>:<n>:<locale>` along the toon's locale chain; an existing draft is fed back
+    /// through `receive_script`, a missing one keeps its next locale, none anywhere is a status, never a fake.
+    fn read_script(&mut self, request: view::ScriptRequest, api: &show::api::Api) {
+        if self.fixture {
+            return;
+        }
+        let locales = self.story.script_locales();
+        let references = if request.attach { self.story.script_candidates() } else { vec![request.reference.clone()] };
+        let api = api.clone();
+        let (send, receive) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut found = Vec::new();
+            for reference in references {
+                for key in view::script::script_keys(&reference, &locales) {
+                    match api.draft(&key) {
+                        Ok(Some(draft)) => {
+                            let locale = key.rsplit(':').next().map(str::to_string);
+                            found.push((reference.clone(), locale, draft.content));
+                            break;
+                        }
+                        Ok(None) => continue,
+                        Err(why) => {
+                            let _ = send.send(Err(why));
+                            return;
+                        }
+                    }
+                }
+            }
+            let _ = send.send(Ok(found));
+        });
+        self.script_reads.push((request, receive));
+    }
+
+    fn poll_scripts(&mut self) {
+        self.script_reads.retain(|(request, receive)| {
+            let reply = match receive.try_recv() {
+                Ok(reply) => reply,
+                Err(TryRecvError::Empty) => return true,
+                Err(TryRecvError::Disconnected) => Err("Story script read was interrupted".into()),
+            };
+            match reply {
+                Ok(found) if found.is_empty() => {
+                    self.story.status = Some(if request.attach {
+                        "No season script of this toon has a draft to attach".into()
+                    } else {
+                        format!("{}: no script draft exists", request.reference)
+                    });
+                }
+                Ok(found) => {
+                    for (reference, locale, content) in found {
+                        if let Err(why) = self.story.receive_script(reference, locale, content) {
+                            self.story.status = Some(why);
+                        }
+                    }
+                    if request.attach {
+                        self.story.begin_script_pick();
+                    } else if let Some(scene) = request.scene {
+                        self.story.show_script_scene(&request.reference, scene);
+                    }
+                }
+                Err(why) => self.story.status = Some(why),
+            }
+            false
+        });
     }
 
     fn poll(&mut self) {
@@ -124,6 +195,7 @@ impl Native {
             }
         }
         self.poll();
+        self.poll_scripts();
         self.poll_timeline(paint.api);
         if !self.fixture {
             for read in self.story.timeline_history_reads() {
@@ -136,7 +208,7 @@ impl Native {
         let animatic = self.controls.animatic(&self.story);
         self.poll_media(paint.api, animatic.as_ref());
         self.play_song(animatic.as_ref(), paint.volume, paint.live);
-        let mut shown: Vec<(&'static str, f32, Option<f32>)> = self.story.panels(t).map(|p| (p.id, p.content.0, Some(p.content.1))).into();
+        let mut shown: Vec<(&'static str, f32, Option<f32>)> = self.story.panels(t).into_iter().map(|p| (p.id, p.content.0, Some(p.content.1))).collect();
         if paint.picking {
             shown.push((crate::library::PANEL, crate::library::WIDTH, None));
         }
@@ -147,7 +219,15 @@ impl Native {
             self.stage.draw(&mut self.story, d, t, (stage, &self.panels.floats), paint, animatic.as_ref());
         }
         self.animatic_frame = animatic;
+        // a fresh script view / pick reopens its float once (a closed one stays closed until then)
+        if self.script_seen != self.story.script_serial() {
+            self.script_seen = self.story.script_serial();
+            if self.story.script_panel().is_some() {
+                self.panels.floats.reopen(view::SCRIPT_PANEL.id);
+            }
+        }
         self.controls.inspector.clear();
+        self.controls.script.clear();
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
             // the host's Library fills its own float (the pick's cards are the editor's, not the model's)
@@ -156,6 +236,9 @@ impl Native {
                 if id == view::STORY_PANEL.id {
                     self.story.draw_tree(d, t, open.area, pointer, &mut self.controls.tree);
                     self.panels.close(d, open, &mut self.controls.tree);
+                } else if id == view::SCRIPT_PANEL.id {
+                    self.story.draw_script(d, t, open.area, &mut self.controls.script);
+                    self.panels.close(d, open, &mut self.controls.script);
                 } else {
                     self.story.draw_inspector(d, t, open.area, &mut self.controls.inspector);
                     self.panels.close(d, open, &mut self.controls.inspector);
@@ -263,6 +346,11 @@ impl App {
         }
         if let Some(piece) = story.story.attach_request.take() {
             self.pick_story_piece(piece);
+            return true;
+        }
+        if let Some(request) = story.story.script_request.take() {
+            let api = show::api::Api::new(self.args.api.clone());
+            story.read_script(request, &api);
             return true;
         }
         if self.story_request(request) { return true; }
