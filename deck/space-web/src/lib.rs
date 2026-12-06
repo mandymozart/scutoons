@@ -340,7 +340,8 @@ pub fn script_chapter_entities(toon: &str, chapter: u32, season: Option<u32>) ->
 }
 
 /// deck-story `script::with_toon_languages`: `source` first, then the rest of `languages` as written (codes kept, no
-/// repeats) – the `languages` list an index entry stores (`sourceLanguage` = `source`).
+/// repeats) – the stored `languages` list's calculation only; the write onto the index entry (the `sourceLanguage`
+/// field) is the C1b bootstrap's, not this getter's.
 #[wasm_bindgen]
 pub fn script_with_toon_languages(source: &str, languages: Vec<String>) -> Vec<String> {
     deck_space::script::with_toon_languages(source, &languages)

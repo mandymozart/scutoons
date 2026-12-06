@@ -60,7 +60,11 @@ pub fn toon_languages(
         _ => available.first().map_or(DEFAULT_SOURCE_LANGUAGE, |l| *l).to_string(),
     };
     let mut out = vec![source.clone()];
-    out.extend(available.iter().filter(|l| **l != source).map(|l| l.to_string()));
+    for language in available.iter().filter(|l| **l != source) {
+        if !out.iter().any(|seen| seen == language) {
+            out.push(language.to_string());
+        }
+    }
     (source, out)
 }
 
@@ -200,9 +204,10 @@ pub fn chapter_script_entities(toon: &str, chapter: u32, season: Option<u32>) ->
     out
 }
 
-/// The languages an index entry stores for `source` (`sourceLanguage` = `source`, `languages` = this list): the source
-/// first, then the rest without repeats or the source itself. Codes are kept as written – stored locales are not the
-/// content-language list, nothing is validated or sorted.
+/// The stored `languages` list for `source`: the source first, then the rest without repeats or the source itself.
+/// Codes are kept as written – stored locales are not the content-language list, nothing is validated or sorted.
+/// Only the list calculation: the write onto the index entry (@scutoons/content `withToonLanguages`' entry copy with
+/// `sourceLanguage`) is the C1b bootstrap's, not this getter's.
 pub fn with_toon_languages(source: &str, languages: &[String]) -> Vec<String> {
     let mut out = vec![source.to_string()];
     for language in languages {

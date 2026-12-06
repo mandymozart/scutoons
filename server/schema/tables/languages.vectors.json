@@ -18,6 +18,8 @@
 		{ "entry": {}, "expect": { "source": "de", "languages": ["de"] } },
 		{ "entry": { "sourceLanguage": "en", "languages": ["de", "en"], "titleLocales": [], "i18nLocales": [] }, "expect": { "source": "en", "languages": ["en", "de"] } },
 		{ "entry": { "languages": ["xx", "de", "de", "en"], "titleLocales": [], "i18nLocales": [] }, "expect": { "source": "de", "languages": ["de", "en"] } },
+		{ "entry": { "sourceLanguage": "de", "languages": ["en", "en", "de"], "titleLocales": [], "i18nLocales": [] }, "expect": { "source": "de", "languages": ["de", "en"] } },
+		{ "entry": { "sourceLanguage": "en", "languages": [], "titleLocales": [], "i18nLocales": ["en", "en", "jp"] }, "expect": { "source": "en", "languages": ["en", "jp"] } },
 		{ "entry": { "sourceLanguage": "en-US", "languages": ["de"], "titleLocales": [], "i18nLocales": [] }, "expect": { "source": "de", "languages": ["de"] } },
 		{ "entry": { "languages": [], "titleLocales": ["ko", "de"], "i18nLocales": [] }, "expect": { "source": "ko", "languages": ["ko", "de"] } },
 		{ "entry": { "languages": ["fr"], "titleLocales": [], "i18nLocales": ["en", "jp"] }, "expect": { "source": "en", "languages": ["en", "jp"] } },

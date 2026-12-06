@@ -47,4 +47,4 @@ for (const c of script.seasonReference) assert.deepEqual(JSON.parse(script_seaso
 for (const c of script.scriptKeys) assert.deepEqual(script_keys(c.reference, c.locales), c.expect, JSON.stringify(c));
 for (const c of script.outlines) assert.deepEqual(JSON.parse(script_outline(c.text, c.chapter)), c.expect, JSON.stringify(c));
 for (const c of script.sceneTexts) assert.equal(script_scene_text(c.text, c.chapter, c.number) ?? null, c.expect, JSON.stringify(c));
-console.log('WASM script kinds, chapter entities, languages write, references, keys, outlines and scene texts passed.');
+console.log('WASM script kinds, chapter entities, the stored languages list, references, keys, outlines and scene texts passed.');

@@ -1,5 +1,5 @@
 {
-	"description": "The screenplay helpers' cases: the script entity kinds, a chapter's script entities, the stored-languages write (any code kept as written – stored locales are not the content-language list), a season script's reference and per-locale keys, outlines and scene texts. Run by deck-story's tests, shared/content's script-vectors test and the space-web wasm check (shared/live-deck/scripts/check-script.mjs).",
+	"description": "The screenplay helpers' cases: the script entity kinds, a chapter's script entities, the stored languages list's calculation (any code kept as written – stored locales are not the content-language list), a season script's reference and per-locale keys, outlines and scene texts. Run by deck-story's tests, shared/content's script-vectors test and the space-web wasm check (shared/live-deck/scripts/check-script.mjs).",
 	"scriptKinds": [
 		{ "kind": "season-script", "expect": true },
 		{ "kind": "chapter-script", "expect": true },
