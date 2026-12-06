@@ -652,17 +652,14 @@ impl Rigs {
         Ok((catalog, track))
     }
 
-    /// The track's working state as a new preset of your own: a factory preset's child, or – without a preset – its
-    /// instrument's own values as a root. Catalog bytes, never the edited working document, supply the immutable parent and
-    /// its rights.
+    /// The track's working state as a new preset of your own: a factory preset's child, a pinned one's exact copy standing
+    /// alone, or – without a preset – its instrument's own values as a root. Catalog bytes, never the edited working
+    /// document, supply the immutable parent and its rights. The track keeps its pin until the server has the new one.
     pub fn save_instrument_preset(&mut self, now: &Bundle, target: &Target, name: &str) -> Result<(), String> {
         if name.trim().is_empty() {
             return Err("a preset has a name".into());
         }
         let (catalog, track) = self.preset_source(now, target)?;
-        if track.preset_pin.is_some() {
-            return Err("saving a pinned instrument preset needs its exact immutable lineage; this save does not update pins".into());
-        }
         if catalog.factory.contains_key(&format!("rig:{}", now.rig.subject)) {
             return Err("the rig is factory content – edit a copy before saving its preset reference".into());
         }
@@ -670,7 +667,7 @@ impl Rigs {
             return Err("sign in before saving an own instrument preset".into());
         }
         let source = self.book();
-        let taken: Vec<&str> = source.presets.keys().map(String::as_str).chain(now.presets.iter().map(|p| p.id.as_str())).collect();
+        let taken: Vec<&str> = source.presets.keys().map(String::as_str).chain(now.presets.iter().map(|p| p.id.as_str())).chain(track.preset.as_deref()).collect();
         let id = rig_preset::new_id(&track.instrument, name, &taken);
         let snapshot = now.track_snapshot(&track.id).map_err(|e| e.to_string())?;
         let made = match track.preset.as_deref() {
@@ -679,6 +676,7 @@ impl Rigs {
                 let saved = catalog.instrument(&track.instrument).ok_or("the track's instrument is not in the catalog")?;
                 now.own_preset(&track.id, &id, held, &saved)
             }
+            Some(_) if track.preset_pin.is_some() => now.pinned_copy(&track.id, &id),
             Some(parent) if catalog.factory.contains_key(&format!("preset:{parent}")) => {
                 let original = source.get(parent).map_err(|e| e.to_string())?;
                 if original.instrument != track.instrument || !catalog.versions.contains_key(&format!("preset:{parent}")) {
@@ -1316,6 +1314,49 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// T8: a preset saved from a pinned one stands alone – it plays what the pin played after the newest parent changed its
+    /// values and cables –, and the pin stays until the server has it. A factory one needs its copy right.
+    #[test]
+    fn a_pinned_preset_is_saved_as_a_copy_that_stands_alone() {
+        use deck_space::rig::content::{Pin, Stored};
+        use deck_space::scene::LinkDef;
+        let fake = crate::autosave::tests::Fake::start(&[409]);
+        let (mut rigs, base, _, _) = factory_preset_fixture(&fake.base);
+        let newest = base.presets.iter().find(|p| p.id == "drone.base").unwrap().clone();
+        let parent = Preset { values: [("drone.freq".to_string(), 60.0)].into(), unlink: vec!["mix.in2".into()], ..newest.clone() };
+        let link = LinkDef { from: "fifth".into(), to: "mix.in1".into(), scale: 1.0, offset: 0.0, map: Vec::new() };
+        let child = Preset { id: "drone.old".into(), parent: Some(parent.id.clone()), values: [("drone.gain".to_string(), 0.22)].into(), links: vec![link], ..newest.clone() };
+        let stored_as = |p: &Preset, version: &str, parent: Option<Box<Stored>>| Stored { id: p.id.clone(), version: version.into(), data: serde_json::to_value(p).unwrap(), bundle_version: None, wasm: None, modules: Default::default(), parent };
+        let pin = Pin { id: child.id.clone(), version: "0123456789abcdef".into(), bundle_version: None };
+        let mut now = base.clone();
+        let t = now.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap();
+        (t.preset, t.preset_pin) = (Some(child.id.clone()), Some(pin.clone()));
+        now.placements.presets.insert(pin.key(), stored_as(&child, &pin.version, Some(Box::new(stored_as(&parent, "fedcba9876543210", None)))));
+        let pinned = now.play(None, None).unwrap();
+
+        rigs.save_instrument_preset(&now, &drone(&rigs, &now), "Kept").unwrap();
+        assert!(wait_instrument(&mut rigs).iter().all(|e| matches!(e, Event::Say(_, true))), "refused: the pin stays");
+        rigs.save_instrument_preset(&now, &drone(&rigs, &now), "Kept").unwrap();
+        let saved = stored(wait_instrument(&mut rigs));
+        assert_eq!((saved.over(), &saved.preset.parent), (false, &None));
+        let next = rigs.adopt(&now, &saved).unwrap().unwrap();
+        let track = next.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
+        assert_eq!((track.preset.as_ref(), &track.preset_pin), (Some(&saved.preset.id), &None));
+
+        // the newest parent is the catalog's, with other values and the cable back
+        let theirs = Preset { values: [("drone.freq".to_string(), 110.0), ("fifth.gain".to_string(), 0.2)].into(), ..newest };
+        rigs.accept(("preset:drone.base".into(), 9, serde_json::to_value(&theirs).unwrap()));
+        let cold = rigs.catalog().unwrap().bundle(serde_json::to_value(&next.rig).unwrap()).unwrap().play(None, None).unwrap();
+        assert_eq!((&cold.nodes, &cold.links), (&pinned.nodes, &pinned.links));
+
+        let mut factory = now.clone();
+        factory.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset_pin.as_mut().unwrap().bundle_version = Some("1.0.0".into());
+        factory.placements.presets.get_mut(&pin.key()).unwrap().bundle_version = Some("1.0.0".into());
+        let e = rigs.save_instrument_preset(&factory, &drone(&rigs, &factory), "Theirs").unwrap_err();
+        assert!(e.contains("may not be copied"), "{e}");
+        assert_eq!(fake.count(), 2);
+    }
+
     /// a preset saved elsewhere since the working copy was made is not written over, also after a cold start; picked again
     /// it is the saved one, and Save goes on from there
     #[test]
@@ -1553,7 +1594,7 @@ mod tests {
         let (mut rigs, _, now, source) = factory_preset_fixture(&fake.base);
         let mut pinned = now.clone();
         pinned.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset_pin = Some(deck_space::rig::content::Pin { id: source.id.clone(), version: "0123456789abcdef".into(), bundle_version: Some("1.0.0".into()) });
-        assert!(rigs.save_instrument_preset(&pinned, &drone(&rigs, &pinned), "Pinned").unwrap_err().contains("exact immutable lineage"));
+        assert!(rigs.save_instrument_preset(&pinned, &drone(&rigs, &pinned), "Pinned").unwrap_err().contains("is missing"), "its exact copy is not here");
         if let Listing::Ready(c) = &mut rigs.listing {
             c.presets.iter_mut().find(|p| p["id"] == source.id).unwrap()["rights"]["core"] = serde_json::json!(["play", "tweak"]);
         }

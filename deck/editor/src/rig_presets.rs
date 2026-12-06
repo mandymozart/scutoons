@@ -102,7 +102,7 @@ impl crate::App {
             pinned,
             held: held.filter(|h| !h.listed || h.version.is_some()).map(|h| match &h.version { Some(v) => format!("{}@{v}", h.name), None => h.name }),
             none: true,
-            saving: self.rigs.catalog().is_some() && !pinned && track.preset.as_ref().is_none_or(|id| own || is_factory(id)),
+            saving: self.rigs.catalog().is_some() && (pinned || track.preset.as_ref().is_none_or(|id| own || is_factory(id))),
             none_text: "the instrument's own",
             ..Default::default()
         }

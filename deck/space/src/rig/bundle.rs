@@ -432,6 +432,32 @@ impl Bundle {
         Ok(super::Preset { id: id.to_string(), instrument: i.id.clone(), parent: None, name: Text::new(), tags: vec![], values, unlink: vec![], links: vec![], mappings: vec![], rights: i.rights.clone() })
     }
 
+    /// `track`'s pinned preset as a new one `id` that stands alone: all that its exact copy and that copy's parents say, so
+    /// nothing the newest of them change reaches it. Needs the pinned preset's `copy` right for how it is held.
+    pub fn pinned_copy(&self, track: &str, id: &str) -> Result<super::Preset> {
+        use super::Hold;
+        let t = self.rig.track(track)?;
+        let from = t.preset.as_deref().filter(|_| t.preset_pin.is_some()).with_context(|| format!("track '{track}' plays no pinned preset"))?;
+        let lib = self.library();
+        let book = lib.presets_for(t, from)?;
+        let p = book.get(from)?;
+        let held = if self.held_preset(t).is_some_and(|h| h.bundle_version.is_some()) { Hold::Core } else { Hold::Owned };
+        anyhow::ensure!(p.rights.allows(held, super::Right::Copy), "preset '{from}' held {held:?} may not be copied");
+        let now = book.resolve(from)?;
+        Ok(super::Preset {
+            id: id.to_string(),
+            instrument: now.instrument,
+            parent: None,
+            name: Text::new(),
+            tags: p.tags.clone(),
+            values: now.values,
+            unlink: now.unlink.into_iter().collect(),
+            links: now.links.into_values().collect(),
+            mappings: now.mappings.into_values().collect(),
+            rights: p.rights.clone(),
+        })
+    }
+
     /// `track`'s instrument with its own values back as `saved` (the catalog's) has them; `alone`: only when no other track
     /// plays it. A pinned one has nothing to take back.
     pub fn own_values_back(&self, track: &str, saved: &super::Instrument, alone: bool) -> Bundle {
