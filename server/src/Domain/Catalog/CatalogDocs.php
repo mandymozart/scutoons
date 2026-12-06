@@ -299,17 +299,27 @@ final class CatalogDocs
                 $latest[(int) $v['id']] = $v;
             }
         }
-        // the platform factory's items (factory_items): read-only, with the bundle version they were installed by
-        $factory = array_column($this->db->all('SELECT entity_key, bundle_version, revision FROM factory_items'), null, 'entity_key');
+        // the platform factory's receipts (factory_items): the bundle a receipt names is claimed only where its
+        // catalog bytes are what readers get now – the same hash-aware pick PlacementVersions::capture makes, never a
+        // version read off history that no longer matches
+        $receipts = [];
+        foreach ($this->db->all('SELECT i.entity_key, i.bundle_version, i.catalog_sha256 FROM factory_items i
+            JOIN factory_releases r ON r.version = i.bundle_version JOIN factory_platform p ON p.id = 1
+            ORDER BY (i.bundle_version = p.version) DESC, r.installed_at DESC, i.bundle_version DESC') as $r) {
+            $receipts[(string) $r['entity_key']][(string) $r['catalog_sha256']] ??= ['bundle_version' => (string) $r['bundle_version']];
+        }
+        $factory = fn(?string $raw, string $k): ?array => isset($receipts[$k])
+            ? ['bundle_version' => $raw === null ? null : ($receipts[$k][hash('sha256', $raw)]['bundle_version'] ?? null)]
+            : null;
         $entries = [];
         $seen = [];
         foreach ($this->store->rows($kind) as $row) {
             $k = "$docKind:{$row['id']}";
             $seen[$k] = true;
-            $entries[] = $this->entry(EntityKey::parse($k), $docs[$k] ?? null, isset($docs[$k]) ? ($latest[(int) $docs[$k]['latest']] ?? null) : null, $row['data'], $factory[$k] ?? null);
+            $entries[] = $this->entry(EntityKey::parse($k), $docs[$k] ?? null, isset($docs[$k]) ? ($latest[(int) $docs[$k]['latest']] ?? null) : null, $row['data'], $factory($row['data'], $k));
         }
         foreach ($docs as $k => $doc) {
-            if (!isset($seen[$k]) && EntityKey::isValid($k)) $entries[] = $this->entry(EntityKey::parse($k), $doc, $latest[(int) $doc['latest']] ?? null, null, $factory[$k] ?? null);
+            if (!isset($seen[$k]) && EntityKey::isValid($k)) $entries[] = $this->entry(EntityKey::parse($k), $doc, $latest[(int) $doc['latest']] ?? null, null, $factory(null, $k));
         }
         return ['status' => 'success', 'kind' => $kind, 'entries' => $entries];
     }

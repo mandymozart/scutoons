@@ -51,7 +51,7 @@ final class UniverseIndex
     /** catalog kind → the item subtype it lists as (null: a plain item) */
     private const ITEMS = ['items' => null, 'recipes' => 'recipe', 'products' => 'product', 'editions' => 'edition', 'albums' => 'album', 'home-scenes' => 'home-scene'];
     /** the other catalog kinds that are things */
-    private const SOUND = ['modules' => 'module', 'instruments' => 'instrument', 'rigs' => 'rig'];
+    private const SOUND = ['modules' => 'module', 'instruments' => 'instrument', 'rigs' => 'rig', 'presets' => 'preset'];
     /** a thing's address in a document's text (a scene's `ref`, a show's piece): kind, id */
     private const ADDRESS_IN_TEXT = '/"(character|location|place|item|recipe|product|edition|album|home-scene|scene|show|module|instrument|rig|toon):([A-Za-z0-9][A-Za-z0-9_.-]{0,99})"/';
     /** what a catalog entry's picture is: the first of these fields with a path */
@@ -238,6 +238,7 @@ final class UniverseIndex
                     if ($policy instanceof stdClass && is_string($policy->module ?? null)) $edges[] = [$address, "module:$policy->module", 'rig'];
                     if ($thing['labels'] === []) $thing['labels'] = $row['id'];
                 }
+                if ($type === 'preset' && $thing['labels'] === []) $thing['labels'] = $row['id'];
                 $things[$address] = $thing;
             }
         }
