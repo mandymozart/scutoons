@@ -224,6 +224,17 @@ pub fn draw(d: &mut DrawList, t: &Tokens, (w, h): (f32, f32)) {
             disabled(d, t, from, "list_row");
         }
     });
+    row(d, &mut g, "Tree footer", "the plus alone", rh * 1.8, &mut |d, i, x, y| {
+        if i >= 5 {
+            return;
+        }
+        let lw = t.size.rem(8.0);
+        let rows = [TreeRow { depth: 0, label: "crow-lizard".into(), detail: String::new(), icon: "image", open: None, selected: i == 2 }];
+        let whole = t.size.tree_row + t.size.edge + t.size.row;
+        let y = y + (ch - whole) * 0.5;
+        let plus_at = (x + t.size.pad, y + t.size.tree_row + t.size.row * 0.5);
+        controls::tree_with_footer(d, t, Rect { x, y, w: lw, h: whole }, &rows, Rect { x, y, w: lw, h: whole }, if i == 1 { plus_at } else { AWAY }, i != 4);
+    });
     row(d, &mut g, "Tile", "picked: the text colour", rh * 1.5, &mut |d, i, x, y| {
         if i >= 5 {
             return;

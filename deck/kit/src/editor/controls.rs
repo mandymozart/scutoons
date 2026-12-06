@@ -871,6 +871,42 @@ pub fn tree(d: &mut DrawList, t: &Tokens, x: f32, y: f32, w: f32, rows: &[TreeRo
     out
 }
 
+/// where a tree with its actions footer landed: its rows, the footer and its plus
+pub struct TreePlaces {
+    pub rows: Vec<Rect>,
+    pub footer: Rect,
+    pub add: Rect,
+    pub height: f32,
+}
+
+/// an outliner with its actions footer: the plus alone, muted when nothing can be added at the picked level; `visible`
+/// is the panel's viewport, so the footer stays at its foot however far the rows scroll
+pub fn tree_with_footer(d: &mut DrawList, t: &Tokens, area: Rect, rows: &[TreeRow], visible: Rect, pointer: (f32, f32), add: bool) -> TreePlaces {
+    let (x, y, w) = (area.x, area.y, area.w);
+    let places = tree(d, t, x, y, w, rows, pointer);
+    let rows_h = rows.len() as f32 * t.size.tree_row;
+    let foot_h = t.size.edge + t.size.row;
+    let natural = y + rows_h;
+    let bottom = visible.y + visible.h;
+    let line_y = if rows_h + foot_h <= visible.h { natural } else { natural.min(bottom - foot_h) };
+    let stuck = line_y < natural - 0.01;
+    if stuck {
+        let ground = t.kit("panel", "rest").ground.unwrap_or(t.color.panel());
+        d.rect(x, line_y, w, foot_h, ground);
+    }
+    d.rect(x, line_y, w, t.size.edge, t.color.line);
+    let footer = Rect { x, y: line_y + t.size.edge, w, h: t.size.row };
+    let rows = places
+        .into_iter()
+        .map(|r| Rect { h: r.h.min((line_y - r.y).max(0.0)), ..r })
+        .collect();
+    let side = footer.h - t.size.pad;
+    let plus = Rect { x: x + t.size.pad * 0.5, y: footer.y + (footer.h - side) * 0.5, w: side, h: side };
+    let state = if !add { "disabled" } else if plus.has(pointer.0, pointer.1) { "hover" } else { "rest" };
+    icon_button_in(d, t, plus, "plus", state);
+    TreePlaces { rows, footer, add: plus, height: rows_h + foot_h }
+}
+
 /// a region's edge you can drag: a hairline; hovered or held, a stronger line and a grip
 pub fn edge(d: &mut DrawList, t: &Tokens, x: f32, y: f32, h: f32, hot: bool) {
     d.rect(x, y, t.size.edge, h, t.color.line);
@@ -955,6 +991,39 @@ mod tests {
         let row = |depth| TreeRow { depth, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false };
         let cells = tree(&mut list(), &t, 0.0, 10.0, 200.0, &[row(0), row(1), row(9)], (0.0, 0.0));
         assert_eq!(cells[2].y, 10.0 + 2.0 * t.size.tree_row);
+    }
+
+    #[test]
+    fn a_tree_footer_is_under_the_rows_and_its_plus_alone() {
+        let t = Tokens::default();
+        let row = TreeRow { depth: 0, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false };
+        let mut d = list();
+        let whole = t.size.tree_row + t.size.edge + t.size.row;
+        let visible = Rect { x: 0.0, y: 10.0, w: 200.0, h: whole };
+        let laid = tree_with_footer(&mut d, &t, Rect { x: 0.0, y: 10.0, w: 200.0, h: 0.0 }, &[row], visible, (0.0, 0.0), true);
+        assert_eq!(laid.rows.len(), 1);
+        assert_eq!(laid.footer.y, 10.0 + t.size.tree_row + t.size.edge);
+        assert!(laid.footer.has(laid.add.x + 1.0, laid.add.y + 1.0));
+        assert_eq!(laid.height, whole);
+        assert!(!d.texts().iter().any(|text| text.eq_ignore_ascii_case("add")), "the plus has no word");
+    }
+
+    #[test]
+    fn a_tree_footer_stays_at_the_panels_foot_over_scrolled_rows() {
+        let t = Tokens::default();
+        let row = TreeRow { depth: 0, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false };
+        let rows = vec![row; 8];
+        let visible = Rect { x: 0.0, y: 10.0, w: 200.0, h: 4.0 * t.size.tree_row };
+        let foot = t.size.edge + t.size.row;
+        let mut d = list();
+        let laid = tree_with_footer(&mut d, &t, Rect { x: 0.0, y: 10.0, w: 200.0, h: 0.0 }, &rows, visible, (0.0, 0.0), true);
+        assert!((laid.footer.y + laid.footer.h - (visible.y + visible.h)).abs() < 0.01, "pinned at the panel's foot");
+        assert!(laid.footer.y < 10.0 + rows.len() as f32 * t.size.tree_row, "not pushed out with the rows");
+        assert!(laid.rows.iter().all(|r| r.h <= 0.0 || r.y + r.h <= laid.footer.y - t.size.edge + 0.01), "the rows answer nowhere under it");
+        let end_y = visible.y + visible.h - (rows.len() as f32 * t.size.tree_row + foot);
+        let mut d = list();
+        let end = tree_with_footer(&mut d, &t, Rect { x: 0.0, y: end_y, w: 200.0, h: 0.0 }, &rows, visible, (0.0, 0.0), true);
+        assert_eq!(end.footer.y, end_y + rows.len() as f32 * t.size.tree_row + t.size.edge, "at the end it is the rows' own footer");
     }
 
     #[test]

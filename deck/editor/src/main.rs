@@ -1599,7 +1599,8 @@ impl App {
             Hit::Balance(i) => Help::new(format!("Pan {}", self.stage.strips.get(i)?.track), "Left and right on a stereo pair. Drag it; it applies when you let go."),
             Hit::Peak(_) => Help::new("Highest peak", "The loudest moment in dB, red once it went over 0. Click to clear it."),
             Hit::RigPick => Help::new("Rig", "Click: the toon's rigs on the server; a pick opens it on the stage. A local copy that differs from the server's is offered."),
-            Hit::Add => Help::new("Add", "Inside a track: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
+            Hit::Add if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Help::new("Add", "At the scene itself: a slot, a video node or parallax layers. Ctrl+z takes it back."),
+            Hit::Add => Help::new("Add", "Inside a track or with one picked: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
             Hit::PresetLoad(_) => Help::new("Load preset", "Puts every knob where this preset has it: the rig's working state, which saves itself as the rig's draft. A dot says a knob moved since. Ctrl+z takes it back."),
@@ -2119,7 +2120,6 @@ impl App {
                 }
             }
             Hit::RigPick => self.open_rigs(x, y),
-            Hit::Add if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => self.scene_add(x, y),
             Hit::SceneField(f) => self.scene_field(f, x, y),
             Hit::Dop(dop::Field::Scrub(n)) => {
                 if let Some(v) = self.scene.as_ref().map(|v| dop::value(v, n)) {
@@ -2127,7 +2127,7 @@ impl App {
                 }
             }
             Hit::Dop(f) => self.dop_field(f, x, y),
-            Hit::Add => self.open_add(x, y),
+            Hit::Add => self.open_picked_add(x, y),
             Hit::Way(w) => self.start_rig(w, x, y),
             Hit::Remove => self.remove_selected(),
             Hit::Background => {
@@ -3291,6 +3291,7 @@ impl App {
         let look = self.looking();
         self.follow_nodes();
         let story_fixture_seconds = self.story_fixture_seconds();
+        let tree_add = self.tree_add_available();
         let (Some(window), Some(gpu), Some(ui)) = (self.window.clone(), self.gpu.as_mut(), self.ui.as_mut()) else { return };
         self.stage.space.being.hold(self.wire, false);
         // Wire shows a level of the tree, Play every node
@@ -3899,28 +3900,26 @@ impl App {
                     }
                 }
             }
-            for (i, r) in controls::tree(ui, t, o.area.x, o.area.y, o.area.w, &rows, self.cursor).into_iter().enumerate() {
+            let laid = controls::tree_with_footer(ui, t, o.area, &rows, o.visible_area(), self.cursor, tree_add);
+            for (i, r) in laid.rows.into_iter().enumerate() {
                 self.panel.hits.push((r, Hit::Row(i)));
+            }
+            if tree_add {
+                self.panel.hits.push((laid.add, Hit::Add));
             }
             self.build.close(ui, o, &mut self.panel.hits);
         }
-        // the inspector: the rig open, its version and what the last save came to; the picker and Save (rigs.rs); the tabs
+        // the inspector: the rig or scene open, its version and what the last save came to; the picker; the tabs
         if let Some(o) = self.build.open(ui, t, "inspector", self.cursor, self.panel.hits.len()) {
             let a = o.area;
             let mut y = a.y;
-            let save = ui.advance(t.size.small) * 7.0 + 4.0 * pad;
-            let pick = Rect { x: a.x, y, w: a.w - pad - save, h: row - 4.0 };
+            let pick = Rect { x: a.x, y, w: a.w, h: row - 4.0 };
             ui.round_rect(pick.x, pick.y, pick.w, pick.h, t.size.radius, t.color.control);
             let small = font * 0.85;
             let line = self.scene.as_ref().map_or_else(|| self.rigs.line(), |v| v.line());
             let line = controls::fit(&line, ((pick.w - 12.0) / ui.advance(small)) as usize);
             ui.text(pick.x + 6.0, pick.y + (pick.h - small * 1.25) * 0.5, small, &line, t.color.text);
             self.panel.hits.push((pick, Hit::RigPick));
-            if !self.play.playing() {
-                for (r, h) in controls::pills(ui, t, pick.x + pick.w + pad, y, row - 4.0, &["Add"], usize::MAX).into_iter().zip([Hit::Add]) {
-                    self.panel.hits.push((r, h));
-                }
-            }
             y += row + pad / 2.0;
             if self.show.build.is_none() && self.scene.is_some() {
                 let w = ui.advance(small) * show::build::BACK.chars().count() as f32 + 3.0 * pad;
