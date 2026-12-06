@@ -46,6 +46,16 @@ pub struct Catalog {
     pub factory: BTreeMap<String, Option<String>>,
 }
 
+/// a document the server accepted: its key, the version it got and the bytes sent, moved into the catalog together
+pub type Accepted = (String, u64, Value);
+
+/// a rig preset as the server has it: what the working state is compared with, and the version a save over it names
+#[derive(Debug, Clone, PartialEq)]
+pub struct Loaded {
+    pub preset: RigPreset,
+    pub version: Option<u64>,
+}
+
 fn entries(text: &str) -> Result<Vec<Value>, String> {
     let v: Value = serde_json::from_str(text).map_err(|e| format!("the catalog's answer: {e}"))?;
     let list = v["entries"].as_array().ok_or("the catalog's answer has no entries")?;
@@ -119,6 +129,48 @@ impl Catalog {
         match self.rig_presets.iter_mut().find(|q| q.id == p.id) {
             Some(q) => *q = p,
             None => self.rig_presets.push(p),
+        }
+    }
+
+    /// An accepted document takes its place with its version, unless the catalog has a newer one.
+    pub fn accept(&mut self, (key, version, content): Accepted) {
+        if self.versions.get(&key).is_some_and(|v| *v > version) {
+            return;
+        }
+        let Some((kind, id)) = key.split_once(':') else { return };
+        let list = match kind {
+            "instrument" => &mut self.instruments,
+            "preset" => &mut self.presets,
+            "rig" => {
+                if let Some(e) = self.rigs.iter_mut().find(|e| e.subject == id && e.latest < Some(version)) {
+                    (e.latest, e.draft, e.content) = (Some(version), true, content);
+                }
+                return;
+            }
+            _ => {
+                if let Ok(p) = serde_json::from_value(content) {
+                    self.put_preset(p, Some(version));
+                }
+                return;
+            }
+        };
+        match list.iter_mut().find(|v| v["id"] == id) {
+            Some(v) => *v = content,
+            None => list.push(content),
+        }
+        self.versions.insert(key, version);
+    }
+
+    /// whether the catalog holds `content` for `key`, compared as the core reads both (a number's text form differs)
+    fn holds(&self, key: &str, content: &Value) -> bool {
+        fn read<T: serde::de::DeserializeOwned + PartialEq>(list: &[Value], id: &str, content: &Value) -> bool {
+            let Ok(sent) = serde_json::from_value::<T>(content.clone()) else { return false };
+            list.iter().filter(|v| v["id"] == id).any(|v| serde_json::from_value::<T>(v.clone()).is_ok_and(|had| had == sent))
+        }
+        match key.split_once(':') {
+            Some(("instrument", id)) => read::<deck_space::rig::Instrument>(&self.instruments, id, content),
+            Some(("preset", id)) => read::<deck_space::rig::Preset>(&self.presets, id, content),
+            _ => false,
         }
     }
 
@@ -309,18 +361,18 @@ pub fn changed(base: &Bundle, now: &Bundle, versions: &BTreeMap<String, u64>) ->
     out
 }
 
-/// the changed documents first, then the rig on `base`: the first refusal stops it; the versions the documents got
-fn save(api: &Api, key: &str, rig: &Value, base: Option<u64>, others: &[(String, Value, Option<u64>)], rig_changed: bool) -> (Result<u64, Refusal>, Vec<(String, u64)>) {
+/// the changed documents first, then the rig on `base`: the first refusal stops it; what the server accepted
+fn save(api: &Api, key: &str, rig: &Value, base: Option<u64>, others: &[(String, Value, Option<u64>)], rig_changed: bool) -> (Result<u64, Refusal>, Vec<Accepted>) {
     let mut got = Vec::new();
     for (k, content, on) in others {
         match api.save_draft(k, content, *on, MESSAGE) {
-            Ok(v) => got.push((k.clone(), v)),
+            Ok(v) => got.push((k.clone(), v, content.clone())),
             Err(e) => return (Err(e), got),
         }
     }
     let answer = match base.filter(|_| !rig_changed) {
         Some(version) => Ok(version),
-        None => api.save_draft(key, rig, base, MESSAGE),
+        None => api.save_draft(key, rig, base, MESSAGE).inspect(|v| got.push((key.to_string(), *v, rig.clone()))),
     };
     (answer, got)
 }
@@ -351,8 +403,8 @@ pub struct Rigs {
     cache: PathBuf,
     pub subject: String,
     /// when it saves itself; its version is the server's open, the base of the next save (None: never saved there).
-    /// A save carries back the versions the changed documents got and the bundle sent.
-    pub auto: Autosave<(Vec<(String, u64)>, Bundle)>,
+    /// A save carries back what the server accepted and the bundle sent.
+    pub auto: Autosave<(Vec<Accepted>, Bundle)>,
     listing: Listing,
     /// signed in when the list was asked: asked again when that changes
     asked_signed: bool,
@@ -363,8 +415,8 @@ pub struct Rigs {
     /// what the picker shows now, by its ids
     pub choices: Vec<Choice>,
     pub outbox: Outbox,
-    /// the rig preset loaded or saved last on the open rig, as saved: the knobs differ from it = dirty
-    pub preset: Option<RigPreset>,
+    /// the rig preset loaded or saved last on the open rig, as the server has it: the knobs differ from it = dirty
+    pub preset: Option<Loaded>,
     /// presets saved without a catalog (none came): this session's
     kept: Vec<RigPreset>,
     preset_job: Option<Receiver<(RigPreset, Result<u64, Refusal>)>>,
@@ -424,11 +476,18 @@ impl Rigs {
         }
     }
 
-    /// `p` saved as a draft of `rig-preset:<id>` on the version the catalog has, on a thread (its answer comes through
-    /// `poll`); a check run keeps it for the session. It is the loaded one from now on.
+    /// a preset as the list shows it, with the version the catalog has of it
+    pub fn loaded(&self, preset: RigPreset) -> Loaded {
+        let version = self.catalog().and_then(|c| c.versions.get(&format!("rig-preset:{}", preset.id)).copied());
+        Loaded { preset, version }
+    }
+
+    /// `p` saved as a draft of `rig-preset:<id>` – over the loaded one on the version it was loaded at –, on a thread. It is
+    /// the loaded one once the server has it (`poll`); refused, offline or not sent leaves the loaded one as it was. A check
+    /// run keeps it for the session.
     pub fn save_preset(&mut self, p: RigPreset) -> Option<String> {
-        self.preset = Some(p.clone());
         if !self.saves() {
+            self.preset = Some(Loaded { preset: p.clone(), version: None });
             self.put_preset(p.clone(), None);
             return Some(format!("preset {} kept for this session – a check run saves nothing", p.name));
         }
@@ -436,9 +495,9 @@ impl Rigs {
             return Some("a preset is on its way – try again in a moment".into());
         }
         let key = format!("rig-preset:{}", p.id);
-        let base = match &self.listing {
-            Listing::Ready(c) => c.versions.get(&key).copied(),
-            _ => None,
+        let base = match &self.preset {
+            Some(l) if l.preset.id == p.id => l.version,
+            _ => self.loaded(p.clone()).version,
         };
         let (api, content) = (self.api.clone(), serde_json::to_value(&p).unwrap_or_default());
         let (tx, rx) = channel();
@@ -522,7 +581,7 @@ impl Rigs {
     }
 
     pub fn preset_publish_version(&self) -> Result<Option<crate::publish_flow::Version>, String> {
-        let Some(preset) = self.preset.as_ref().filter(|p| !p.factory) else { return Ok(None) };
+        let Some(preset) = self.preset.as_ref().map(|l| &l.preset).filter(|p| !p.factory) else { return Ok(None) };
         let key = format!("rig-preset:{}", preset.id);
         let version = self.catalog()
             .filter(|c| c.rig_presets.contains(preset))
@@ -636,6 +695,7 @@ impl Rigs {
             match answer {
                 Ok(v) => {
                     out.push(Event::Say(format!("preset {} saved as draft v{v}", p.name), false));
+                    self.preset = Some(Loaded { preset: p.clone(), version: Some(v) });
                     self.put_preset(p, Some(v));
                 }
                 Err(e) => out.push(Event::Say(format!("preset {}: {e}", p.name), true)),
@@ -646,8 +706,7 @@ impl Rigs {
             match answer {
                 Ok(version) => {
                     if let Listing::Ready(c) = &mut self.listing {
-                        c.versions.insert(format!("preset:{}", preset.id), version);
-                        c.presets.push(serde_json::to_value(preset).unwrap_or_default());
+                        c.accept((format!("preset:{}", preset.id), version, serde_json::to_value(preset).unwrap_or_default()));
                         out.push(Event::InstrumentPreset(Box::new((before, next))));
                     } else {
                         out.push(Event::Say("own instrument preset saved; reload the catalog before selecting it".into(), false));
@@ -656,15 +715,9 @@ impl Rigs {
                 Err(e) => out.push(Event::Say(format!("instrument preset not saved: {e}; the working copy stays"), true)),
             }
         }
-        if let Some(((versions, sent), answer)) = self.auto.poll() {
+        if let Some(((got, sent), answer)) = self.auto.poll() {
             if let Listing::Ready(c) = &mut self.listing {
-                c.versions.extend(versions);
-                if let Ok(version) = &answer {
-                    if let Some(entry) = c.rigs.iter_mut().find(|r| r.subject == sent.rig.subject && r.latest < Some(*version)) {
-                        entry.latest = Some(*version);
-                        entry.draft = true;
-                    }
-                }
+                got.into_iter().for_each(|a| c.accept(a));
             }
             match answer {
                 Ok(_) => out.push(Event::Saved(Box::new(sent))),
@@ -814,8 +867,7 @@ impl Rigs {
             sent.rig = base.rig.clone();
         }
         let mut others = changed(base, &sent, &versions);
-        others.retain(|(key, v, _)| !catalog.factory.contains_key(key)
-            && !catalog.instruments.iter().chain(&catalog.presets).any(|c| c == v));
+        others.retain(|(key, v, _)| !catalog.factory.contains_key(key) && !catalog.holds(key, v));
         let (api, rig_changed) = (self.api.clone(), base.rig != sent.rig);
         let rig = serde_json::to_value(&sent.rig).unwrap_or_default();
         self.auto.send(at, move |on| {
@@ -948,6 +1000,90 @@ mod tests {
         let parent: deck_space::rig::Preset = serde_json::from_value(cold.presets.iter().find(|p| p["id"] == source.id).unwrap().clone()).unwrap();
         assert_eq!(parent, source, "factory catalog bytes never changed");
         assert!(reloaded.play(None, None).is_ok());
+    }
+
+    /// T2: a child saved, turned, saved by itself and turned back is sent again, and what a cold start reads is what the
+    /// editor has
+    #[test]
+    fn a_preset_turned_back_after_its_autosave_is_sent_again() {
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let (mut rigs, base, now, source) = factory_preset_fixture(&fake.base);
+        rigs.save_instrument_preset(&now, "drone", "My drone").unwrap();
+        let first = wait_instrument(&mut rigs).into_iter().find_map(|e| match e { Event::InstrumentPreset(b) => Some(b.1), _ => None }).expect("the child is stored");
+        let mut on = base.clone();
+        let mut send = |rigs: &mut Rigs, now: &Bundle| {
+            rigs.save(&on, now, std::time::Instant::now());
+            on = answer(rigs).into_iter().find_map(|e| match e { Event::Saved(sent) => Some(*sent), _ => None }).expect("saved");
+        };
+        send(&mut rigs, &first);
+        let turned = wires::set_value(&first, "drone", "drone.gain", 0.21).unwrap();
+        send(&mut rigs, &turned);
+        let back = wires::set_value(&turned, "drone", "drone.gain", 0.37).unwrap();
+        send(&mut rigs, &back);
+        let puts = fake.puts.lock().unwrap().clone();
+        let id = back.rig.tracks.iter().find(|t| t.id == "drone").unwrap().preset.clone().unwrap();
+        let of_child: Vec<&Value> = puts.iter().filter(|(path, _)| path.ends_with(&format!("/entities/preset:{id}"))).map(|(_, body)| body).collect();
+        assert_eq!(of_child.len(), 3, "saved, turned, turned back: {puts:?}");
+        assert_eq!(of_child[2]["base"], 103, "on the version the turn got");
+        let stored: deck_space::rig::Preset = serde_json::from_value(of_child[2]["content"].clone()).unwrap();
+        assert_eq!(Some(&stored), back.presets.iter().find(|p| p.id == id));
+
+        let listed = |entries: Vec<Value>| serde_json::json!({ "entries": entries }).to_string();
+        let instruments = listed(base.instruments.iter().map(|i| serde_json::json!({ "id": i.id, "latest": 7, "content": i })).collect());
+        let presets = listed(base.presets.iter().chain([&source, &stored]).map(|p| serde_json::json!({ "id": p.id, "latest": 8, "content": p })).collect());
+        let rig = puts.iter().rfind(|(path, _)| path.ends_with("/entities/rig:character.catpope")).expect("the rig names it").1["content"].clone();
+        let cold = Catalog::parse(RIGS, &instruments, &presets, r#"{"entries":[]}"#).unwrap().bundle(rig).unwrap();
+        assert_eq!(rig_preset::values_of(&cold).unwrap(), rig_preset::values_of(&back).unwrap());
+        send(&mut rigs, &back);
+        assert_eq!(fake.count(), puts.len(), "nothing changed: nothing sent");
+    }
+
+    /// T3: a conflict, no answer and a save already on its way leave the loaded preset, its version and the catalog's bytes
+    /// as they were, so the working state still reads as changed
+    #[test]
+    fn a_save_the_server_did_not_take_leaves_the_baseline() {
+        let soft = RigPreset::of_values("character.catpope", "soft", [("drone:drone.gain".to_string(), 0.1)].into(), &[]);
+        let turned = RigPreset { values: [("drone:drone.gain".to_string(), 0.2)].into(), ..soft.clone() };
+        let listed = serde_json::json!({ "entries": [{ "id": soft.id, "latest": 4, "content": soft }] }).to_string();
+        let fake = crate::autosave::tests::Fake::start(&[409]);
+        for api in [fake.base.as_str(), "http://127.0.0.1:9/api", "busy"] {
+            let mut r = ready();
+            r.api = api.into();
+            if let Listing::Ready(c) = &mut r.listing {
+                *c = c.clone().with_rig_presets(&listed).unwrap();
+            }
+            let loaded = r.loaded(soft.clone());
+            assert_eq!(loaded.version, Some(4));
+            r.preset = Some(loaded.clone());
+            let (_tx, rx) = channel();
+            if api == "busy" {
+                r.preset_job = Some(rx);
+                assert!(r.save_preset(turned.clone()).is_some_and(|w| w.contains("on its way")));
+            } else {
+                assert_eq!(r.save_preset(turned.clone()), None);
+                assert_eq!(r.preset.as_ref(), Some(&loaded), "{api}: not the loaded one before the answer");
+                let mut waiting = crate::autosave::tests::waiting();
+                while r.preset_job.is_some() {
+                    assert!(waiting(), "no answer");
+                    let said = r.poll(false);
+                    assert!(said.iter().all(|e| matches!(e, Event::Say(_, true))), "{api}: refused, never saved");
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+            assert_eq!(r.preset.as_ref(), Some(&loaded), "{api}");
+            assert!(loaded.preset.dirty(&turned.values), "{api}: still changed");
+            let c = r.catalog().unwrap();
+            assert_eq!((c.rig_presets.as_slice(), c.versions.get(&format!("rig-preset:{}", soft.id))), ([soft.clone()].as_slice(), Some(&4)), "{api}");
+        }
+        assert_eq!(fake.puts.lock().unwrap()[0].1["base"], 4, "on the version it was loaded at");
+
+        let fake = crate::autosave::tests::Fake::start(&[409]);
+        let (mut rigs, base, _, _) = factory_preset_fixture(&fake.base);
+        let before = rigs.catalog().unwrap().clone();
+        rigs.save(&base, &wires::set_value(&base, "drone", "drone.gain", 0.21).unwrap(), std::time::Instant::now());
+        assert!(answer(&mut rigs).iter().all(|e| !matches!(e, Event::Saved(_))));
+        let after = rigs.catalog().unwrap();
+        assert_eq!((&after.presets, &after.versions), (&before.presets, &before.versions), "an instrument preset's too");
     }
 
     #[test]
@@ -1122,7 +1258,7 @@ mod tests {
         let mut r = offline();
         let p = RigPreset::of_values("character.catpope", "Dark", [("v:osc.freq".to_string(), 110.0)].into(), &[]);
         assert!(r.save_preset(p.clone()).unwrap().contains("kept for this session"));
-        assert_eq!((r.presets("character.catpope"), r.preset.as_ref()), (vec![p.clone()], Some(&p)));
+        assert_eq!((r.presets("character.catpope"), r.preset.as_ref().map(|l| &l.preset)), (vec![p.clone()], Some(&p)));
 
         let fake = crate::autosave::tests::Fake::start(&[200]);
         let mut r = ready();

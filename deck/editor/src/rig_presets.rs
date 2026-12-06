@@ -22,7 +22,7 @@ impl crate::App {
             return PresetLine::default();
         }
         let presets = self.rigs.presets(&self.stage.bundle.rig.subject);
-        let loaded = self.rigs.preset.as_ref().filter(|p| p.rig == self.stage.bundle.rig.subject);
+        let loaded = self.rigs.preset.as_ref().map(|l| &l.preset).filter(|p| p.rig == self.stage.bundle.rig.subject);
         PresetLine {
             shown: true,
             names: presets.iter().map(|p| p.name.clone()).collect(),
@@ -87,7 +87,7 @@ impl crate::App {
         };
         if self.scene.is_none() {
             let rig = &self.stage.bundle.rig.subject;
-            let loaded = self.rigs.preset.as_ref().filter(|p| &p.rig == rig).map(|p| p.id.as_str());
+            let loaded = self.rigs.preset.as_ref().map(|l| &l.preset).filter(|p| &p.rig == rig).map(|p| p.id.as_str());
             line.rows = self.stage.apply.rows(&self.sel, rig, loaded);
         }
         line
@@ -151,7 +151,7 @@ impl crate::App {
             self.undo.push(before);
             self.stage.apply.load_missing(&p.rig, &p.id, missing);
             self.note(format!("preset {} loaded into the working state", p.name));
-            self.rigs.preset = Some(p);
+            self.rigs.preset = Some(self.rigs.loaded(p));
         }
     }
 
@@ -179,7 +179,7 @@ impl crate::App {
 
     /// the loaded preset saved with the working state: your own overwritten, a factory one stays and a derived one is yours
     pub(crate) fn preset_save(&mut self) {
-        let Some(loaded) = self.rigs.preset.clone() else { return };
+        let Some(loaded) = self.rigs.preset.clone().map(|l| l.preset) else { return };
         let taken = self.preset_taken();
         let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
         match loaded.save(&self.preset_hand(), &taken) {

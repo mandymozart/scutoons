@@ -25,7 +25,7 @@ pub struct RigKept {
     bundle: Bundle,
     base: Bundle,
     subject: String,
-    auto: Autosave<(Vec<(String, u64)>, Bundle)>,
+    auto: Autosave<(Vec<rigs::Accepted>, Bundle)>,
     draft: rigs::Copy,
     undo: Vec<Bundle>,
     sel: inspector::Sel,
