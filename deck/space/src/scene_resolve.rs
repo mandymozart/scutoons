@@ -70,6 +70,17 @@ pub struct Member {
     pub slots: Option<String>,
 }
 
+/// A member's part of `Resolved::report` (#1166): what the one play of its rig reported (rig/mod.rs `ApplyEntry`),
+/// under the member's identity on this stage – the same `holder`/`filler`/`place` its `Member` in `cast` carries
+/// (`place` is the unique one, resolve_cast refuses a second copy).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberApplyReport {
+    pub holder: String,
+    pub filler: String,
+    pub place: String,
+    pub entries: Vec<crate::rig::ApplyEntry>,
+}
+
 /// The concrete scene and what a deck needs beside it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Resolved {
@@ -80,6 +91,9 @@ pub struct Resolved {
     pub cast: Vec<Member>,
     /// what plays less than written (a rig not at hand) – said, not refused
     pub notes: Vec<String>,
+    /// each member's apply report of the play that flattened its rig (runtime only – not in the scene's bytes); a
+    /// member with nothing to report is left out, an entirely quiet stage reports none
+    pub report: Vec<MemberApplyReport>,
 }
 
 /// where the rigs come from: subject (`character.catpope`) and the pinned version (none = current) → the bundle
@@ -261,6 +275,8 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
     // the rigs, flattened with each holder's preset choices and values
     let mut notes = Vec::new();
     let mut flat: Vec<(usize, Scene)> = Vec::new();
+    // every member's apply report, collected at its own play before its slots merge under the prefix
+    let mut reports: Vec<MemberApplyReport> = Vec::new();
     // each member's placed rig (its subject) and its rig's body: what draws it besides its being
     let mut bodies: BTreeMap<usize, (Option<String>, Option<Body>)> = BTreeMap::new();
     let (mut rig_bg, mut module_bg) = (None, None);
@@ -285,8 +301,13 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         if let Some(b) = bodies.get_mut(&i) {
             b.1.clone_from(&bundle.rig.body);
         }
-        let mut scene = match bundle.rig.flatten_with(&bundle.library(), persona.as_deref(), None, &chosen) {
-            Ok(s) => s,
+        let mut scene = match bundle.rig.flattened(&bundle.library(), persona.as_deref(), None, &chosen) {
+            Ok(f) => {
+                if !f.report.is_empty() {
+                    reports.push(MemberApplyReport { holder: m.holder.clone(), filler: m.filler.clone(), place: m.place.clone(), entries: f.report });
+                }
+                f.scene
+            }
             Err(e) => {
                 problems.extend(sentences(&e).into_iter().map(|s| format!("holder {}: {s}", h.id)));
                 continue;
@@ -451,7 +472,7 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         return Err(problems);
     }
     crate::graph::Graph::build(&scene).map_err(|e| sentences(&e))?;
-    Ok(Resolved { scene, location, cast, notes })
+    Ok(Resolved { scene, location, cast, notes, report: reports })
 }
 
 impl Use {
@@ -666,6 +687,54 @@ mod tests {
         assert_eq!(voice.params["index"].as_float(), Some(4.5));
         d.holders[0].values = [("voice:nothing.index".to_string(), HolderValue::Number(1.0))].into();
         assert!(resolve(&d, &BTreeMap::new(), false, &core_rigs, &no_sets).unwrap_err()[0].contains("names no node"));
+    }
+
+    /// #1166: each member's rig is played once, and what that play reports is handed on under the member's own stage
+    /// identity (`MemberApplyReport` carries the `holder`/`filler`/`place` its `cast` entry does – `place` is the stage's
+    /// unique one). Here two holders share one rig and voice track on different chosen presets; the report is collected
+    /// before the slots merge under the prefixes, and the scene itself is unchanged by it.
+    #[test]
+    fn a_members_apply_report_is_kept_under_its_stage_identity() {
+        use crate::rig::{ApplyReason, Preset};
+        let wild = |id: &str, index: f32| Preset {
+            id: id.into(),
+            instrument: "cathedral_voice".into(),
+            parent: Some("cathedral_voice.base".into()),
+            name: Default::default(),
+            tags: vec![],
+            values: [("voice.index".to_string(), index)].into(),
+            unlink: vec![],
+            links: vec![],
+            mappings: vec![],
+            rights: Default::default(),
+        };
+        let rigs = move |s: &str, v: Option<&str>| {
+            let mut b = core_rigs(s, v)?;
+            b.presets.push(wild("cathedral_voice.wild", 99.0));
+            b.presets.push(wild("cathedral_voice.over", 42.0));
+            Some(b)
+        };
+        let d = doc(
+            r#"{"format":2,"id":"duo","holder":[
+                {"id":"pope","ref":"character:catpope","rig":{"ref":"rig:character.catpope"},"values":{"voice:@preset":"cathedral_voice.wild"}},
+                {"id":"toy","ref":"character:toptoy","rig":{"ref":"rig:character.catpope"},"values":{"voice:@preset":"cathedral_voice.over"}}],
+              "node":[{"id":"space","kind":"space"}]}"#,
+        );
+        let r = resolve(&d, &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        let identity: Vec<(&str, &str, &str)> = r.report.iter().map(|m| (m.holder.as_str(), m.filler.as_str(), m.place.as_str())).collect();
+        assert_eq!(identity, [("pope", "character:catpope", "character:catpope"), ("toy", "character:toptoy", "character:toptoy")]);
+        for (m, requested) in r.report.iter().zip([99.0f32, 42.0]) {
+            assert_eq!(m.entries.len(), 1, "{m:?}");
+            let e = &m.entries[0];
+            assert_eq!((e.track.as_deref(), e.path.as_str(), e.requested, e.reason), (Some("voice"), "voice.index", requested, ApplyReason::OutOfRange));
+            assert_eq!(e.knob_path().as_deref(), Some("voice_voice.index"), "the entry's own knob path, unprefixed as the play wrote it");
+        }
+        // the prefixed scene keeps what the presets wrote: each member's own node, its own value
+        let index = |id: &str| r.scene.nodes.iter().find(|n| n.id == id).unwrap().params["index"].as_float().unwrap();
+        assert_eq!((index("pope_voice_voice"), index("toy_voice_voice")), (99.0, 42.0));
+        // a stage whose plays report nothing hands none on (the field is runtime only, never serialized)
+        let quiet = doc(r#"{"format":2,"id":"calm","holder":[{"id":"pope","ref":"character:catpope"},{"id":"toy","ref":"character:toptoy"}],"node":[{"id":"space","kind":"space"}]}"#);
+        assert!(resolve(&quiet, &BTreeMap::new(), false, &core_rigs, &no_sets).unwrap().report.is_empty());
     }
 
     /// the four templates (SCENES.md §9.5) are well formed: they resolve empty, with their previews and with fillers

@@ -467,18 +467,13 @@ impl Bundle {
                 None => Played::scene(&text),
             };
         }
-        let (mut scene, homes) = self.rig.flatten_homes(&lib, persona, mood, chosen)?;
+        // the rig's one play (#1166): the scene, its homes, the tracks' presets and the apply report together
+        let flat = self.rig.flattened(&lib, persona, mood, chosen)?;
+        let mut scene = flat.scene;
+        let homes = flat.homes;
         scene.stage.background = self.background().cloned();
-        let mut report = Vec::new();
-        let tracks = self
-            .rig
-            .play_with(&lib, persona, mood, chosen)?
-            .into_iter()
-            .map(|t| {
-                report.extend(t.report);
-                TrackPlays { track: t.track, preset: t.preset }
-            })
-            .collect();
+        let report = flat.report;
+        let tracks = flat.tracks.into_iter().map(|t| TrackPlays { track: t.track, preset: t.preset }).collect();
         let mut public_events = std::collections::BTreeSet::new();
         let mut knobs = Vec::new();
         for t in self.rig.tracks.iter().filter(|t| !t.mute) {
@@ -641,5 +636,44 @@ mod held_tests {
         let t = b.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
         let held = b.held_preset(t).expect("still held");
         assert!(!held.listed && held.version.is_none() && held.bundle_version.is_none());
+    }
+
+    /// #1166: `play_with` reads the rig's one play (`flatten`'s `Flattened`) – the same scene and homes the legacy
+    /// `flatten_homes` projection gives, the tracks and report the play itself produced; no second `Rig::play_with`.
+    #[test]
+    fn play_with_reads_the_rigs_one_play() {
+        let b = Bundle::core("character.catpope").expect("the core rig").expect("it reads");
+        let lib = b.library();
+        let chosen = BTreeMap::from([("voice".to_string(), "cathedral_voice.bright".to_string()), ("drone".to_string(), "drone.base".to_string())]);
+        let played = b.play_with(None, None, &chosen).unwrap();
+        let (scene, homes) = b.rig.flatten_homes(&lib, None, None, &chosen).unwrap();
+        assert_eq!((played.nodes.as_slice(), played.links.as_slice()), (scene.nodes.as_slice(), scene.links.as_slice()), "the flattened scene");
+        assert_eq!(played.homes, homes, "the links' homes, one each");
+        // the report and the tracks' chosen presets of that same play – a direct `play_with` agrees
+        let direct = b.rig.play_with(&lib, None, None, &chosen).unwrap();
+        let chosen_tracks: Vec<(String, Option<String>)> = direct.iter().map(|t| (t.track.clone(), t.preset.clone())).collect();
+        assert_eq!(played.tracks.iter().map(|t| (t.track.clone(), t.preset.clone())).collect::<Vec<_>>(), chosen_tracks, "the tracks the one play chose");
+        assert_eq!(played.report, direct.iter().flat_map(|t| t.report.clone()).collect::<Vec<_>>(), "the one play's report");
+        // a play that reports something hands every entry on in the tracks' order
+        let mut hot = b.clone();
+        hot.presets.push(crate::rig::Preset {
+            id: "cathedral_voice.wild".into(),
+            instrument: "cathedral_voice".into(),
+            parent: Some("cathedral_voice.base".into()),
+            name: Default::default(),
+            tags: vec![],
+            values: [("voice.index".to_string(), 99.0)].into(),
+            unlink: vec![],
+            links: vec![],
+            mappings: vec![],
+            rights: Default::default(),
+        });
+        let lib = hot.library();
+        let chosen = BTreeMap::from([("voice".to_string(), "cathedral_voice.wild".to_string())]);
+        let played = hot.play_with(None, None, &chosen).unwrap();
+        let direct = hot.rig.play_with(&lib, None, None, &chosen).unwrap();
+        assert_eq!(played.report, direct.iter().flat_map(|t| t.report.clone()).collect::<Vec<_>>());
+        assert_eq!(played.report.len(), 1);
+        assert_eq!(played.report[0].knob_path().as_deref(), Some("voice_voice.index"));
     }
 }
