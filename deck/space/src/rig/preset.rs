@@ -141,6 +141,18 @@ impl PresetBook {
         Ok(r)
     }
 
+    /// `working` written over its saved self: what the track plays (`now`) on this book's parent. Id, name, parent, tags,
+    /// cables and rights stay; a turn heard from an unsaved parent becomes its own value.
+    pub fn overwritten(&self, working: &Preset, now: &Resolved) -> Result<Preset> {
+        let base = match &working.parent {
+            Some(parent) => self.resolve(parent)?,
+            None => Resolved::bare(&working.instrument),
+        };
+        let own = |k: &String| working.values.keys().any(|w| canonical(w) == *k);
+        let values = now.values.iter().filter(|(k, v)| own(k) || base.values.get(*k) != Some(*v)).map(|(k, v)| (k.clone(), *v)).collect();
+        Ok(Preset { values, ..working.clone() })
+    }
+
     /// A derivative of `parent` holding only the values that differ from the parent's folded ones – "what changed".
     /// Needs the parent's `derive` right for how it is held.
     pub fn derive(&self, parent: &str, id: &str, held: Hold, values: &BTreeMap<String, f32>) -> Result<Preset> {

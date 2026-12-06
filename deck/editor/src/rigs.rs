@@ -8,7 +8,7 @@ use crate::autosave::{self, Autosave, Outbox};
 use crate::show::api::{Api, Refusal};
 use crate::{toon, wires};
 use deck_kit::editor::typeahead::Item;
-use deck_space::rig::{assign, rig_preset, Bundle, Rig, RigPreset};
+use deck_space::rig::{assign, rig_preset, Bundle, Hold, Instrument, Preset, PresetBook, Rig, RigPreset, Track};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -91,7 +91,19 @@ impl Target {
 pub struct SavedPreset {
     pub target: Target,
     snapshot: deck_space::rig::Resolved,
-    pub preset: deck_space::rig::Preset,
+    pub preset: Preset,
+}
+
+impl SavedPreset {
+    /// written over the preset its track plays, not a new one
+    pub fn over(&self) -> bool {
+        self.target.preset.as_ref() == Some(&self.preset.id)
+    }
+
+    /// what the working copy is made from now on: the preset as it was written
+    pub fn rebase(&self, base: &mut Bundle) {
+        base.presets.iter_mut().filter(|p| p.id == self.preset.id).for_each(|p| *p = self.preset.clone());
+    }
 }
 
 /// a rig read from the server, before it takes the stage
@@ -218,9 +230,30 @@ impl Catalog {
             list.iter().filter(|v| v["id"] == id).any(|v| serde_json::from_value::<T>(v.clone()).is_ok_and(|had| had == sent))
         }
         match key.split_once(':') {
-            Some(("instrument", id)) => read::<deck_space::rig::Instrument>(&self.instruments, id, content),
-            Some(("preset", id)) => read::<deck_space::rig::Preset>(&self.presets, id, content),
+            Some(("instrument", id)) => read::<Instrument>(&self.instruments, id, content),
+            Some(("preset", id)) => read::<Preset>(&self.presets, id, content),
             _ => false,
+        }
+    }
+
+    /// the preset `id` as the server has it
+    pub fn preset(&self, id: &str) -> Option<Preset> {
+        self.presets.iter().filter(|v| v["id"] == id).find_map(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// the instrument `id` as the server has it
+    pub fn instrument(&self, id: &str) -> Option<Instrument> {
+        self.instruments.iter().filter(|v| v["id"] == id).find_map(|v| serde_json::from_value(v.clone()).ok())
+    }
+
+    /// `base` says what each working preset was made from: one that stands as the catalog has it was made from that
+    pub fn rebase(&self, base: &mut Bundle, now: &Bundle) {
+        for p in &mut base.presets {
+            if let Some(working) = now.presets.iter().find(|w| w.id == p.id && *w != p) {
+                if self.preset(&p.id).as_ref() == Some(working) {
+                    *p = working.clone();
+                }
+            }
         }
     }
 
@@ -331,6 +364,15 @@ pub fn kept(outbox: &Outbox, subject: &str, base: &Bundle) -> (Bundle, Option<Op
     match outbox.get(KIND, subject) {
         Some(e) => (wires::over(&e.body, base), Some(e.base)),
         None => (base.clone(), None),
+    }
+}
+
+/// `server` with the presets the outbox's copy of `subject` was turned on in place of its own: saving a turned one over a
+/// newer one of the server's is then refused
+pub fn made_from(outbox: &Outbox, subject: &str, server: Bundle) -> Bundle {
+    match outbox.get(KIND, subject) {
+        Some(e) => wires::made_from(&e.body, server),
+        None => server,
     }
 }
 
@@ -596,26 +638,28 @@ impl Rigs {
         None
     }
 
-    /// First instrument-preset save unit: a factory selection becomes a deliberate own derivative.
-    /// Catalog bytes, never the edited working document, supply the immutable parent and its rights.
-    pub fn save_instrument_preset(&mut self, now: &Bundle, target: &Target, name: &str) -> Result<(), String> {
-        use deck_space::rig::{Hold, PresetBook};
-        if name.trim().is_empty() {
-            return Err("a preset has a name".into());
-        }
+    /// the catalog and the track an instrument preset is saved from, when a save may go now
+    fn preset_source<'a>(&'a self, now: &'a Bundle, target: &Target) -> Result<(&'a Catalog, &'a Track), String> {
         if self.instrument_preset_job.is_some() || self.auto.busy() {
             return Err("a save is on its way – try again in a moment".into());
         }
-        let track_id = target.track.as_deref().ok_or("no track is selected")?;
-        if !self.target(now, Some(track_id)).is_some_and(|t| target.unchanged(&t)) {
+        let id = target.track.as_deref().ok_or("no track is selected")?;
+        if !self.target(now, Some(id)).is_some_and(|t| target.unchanged(&t)) {
             return Err("the track or its preset changed since – nothing was saved".into());
         }
         let catalog = self.catalog().ok_or("the immutable preset source has not loaded")?;
-        let track = now.rig.tracks.iter().find(|t| t.id == track_id).ok_or("the selected track is gone")?;
-        let parent = track.preset.as_deref().ok_or("saving Own values as an instrument preset is not built yet")?;
-        if !catalog.factory.contains_key(&format!("preset:{parent}")) {
-            return Err("saving an own instrument preset is not built yet".into());
+        let track = now.rig.tracks.iter().find(|t| t.id == id).ok_or("the selected track is gone")?;
+        Ok((catalog, track))
+    }
+
+    /// The track's working state as a new preset of your own: a factory preset's child, or – without a preset – its
+    /// instrument's own values as a root. Catalog bytes, never the edited working document, supply the immutable parent and
+    /// its rights.
+    pub fn save_instrument_preset(&mut self, now: &Bundle, target: &Target, name: &str) -> Result<(), String> {
+        if name.trim().is_empty() {
+            return Err("a preset has a name".into());
         }
+        let (catalog, track) = self.preset_source(now, target)?;
         if track.preset_pin.is_some() {
             return Err("saving a pinned instrument preset needs its exact immutable lineage; this save does not update pins".into());
         }
@@ -625,24 +669,61 @@ impl Rigs {
         if !self.saves() {
             return Err("sign in before saving an own instrument preset".into());
         }
-        let source = PresetBook::new(catalog.presets.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()));
-        let original = source.get(parent).map_err(|e| e.to_string())?;
-        if original.instrument != track.instrument || !catalog.versions.contains_key(&format!("preset:{parent}")) {
-            return Err("the selected preset has no matching immutable catalog source".into());
-        }
-        let working = PresetBook::new(now.presets.clone());
-        let snapshot = now.track_snapshot(track_id).map_err(|e| e.to_string())?;
-        let taken: Vec<&str> = source.presets.keys().chain(working.presets.keys()).map(String::as_str).collect();
+        let source = self.book();
+        let taken: Vec<&str> = source.presets.keys().map(String::as_str).chain(now.presets.iter().map(|p| p.id.as_str())).collect();
         let id = rig_preset::new_id(&track.instrument, name, &taken);
-        let mut preset = source.derive(parent, &id, Hold::Core, &snapshot.values).map_err(|e| e.to_string())?;
+        let snapshot = now.track_snapshot(&track.id).map_err(|e| e.to_string())?;
+        let made = match track.preset.as_deref() {
+            None => {
+                let held = if catalog.factory.contains_key(&format!("instrument:{}", track.instrument)) { Hold::Core } else { Hold::Owned };
+                let saved = catalog.instrument(&track.instrument).ok_or("the track's instrument is not in the catalog")?;
+                now.own_preset(&track.id, &id, held, &saved)
+            }
+            Some(parent) if catalog.factory.contains_key(&format!("preset:{parent}")) => {
+                let original = source.get(parent).map_err(|e| e.to_string())?;
+                if original.instrument != track.instrument || !catalog.versions.contains_key(&format!("preset:{parent}")) {
+                    return Err("the selected preset has no matching immutable catalog source".into());
+                }
+                source.derive(parent, &id, Hold::Core, &snapshot.values)
+            }
+            Some(own) => return Err(format!("{own} is no factory preset: Save writes over your own")),
+        };
+        let mut preset = made.map_err(|e| e.to_string())?;
         preset.name.insert("en".into(), name.trim().into());
-        let saved = Box::new(SavedPreset { target: target.clone(), snapshot, preset });
+        self.send_instrument_preset(now, SavedPreset { target: target.clone(), snapshot, preset }, None)
+    }
+
+    /// The track's working state over its own preset: the same id, name, parent and rights, on the version it was made from.
+    /// `base` has the preset as the working copy was made from it; one saved elsewhere since is not written over.
+    pub fn overwrite_instrument_preset(&mut self, base: &Bundle, now: &Bundle, target: &Target) -> Result<(), String> {
+        let (catalog, track) = self.preset_source(now, target)?;
+        let id = track.preset.as_deref().filter(|_| track.preset_pin.is_none()).ok_or("the track plays no preset that can be written over")?;
+        let key = format!("preset:{id}");
+        if catalog.factory.contains_key(&key) {
+            return Err(format!("{id} is a factory preset: it is never changed"));
+        }
+        if !self.saves() {
+            return Err("sign in before saving an own instrument preset".into());
+        }
+        let source = self.book();
+        let (stored, version) = source.presets.get(id).zip(catalog.versions.get(&key).copied()).ok_or_else(|| format!("{id} is not in the catalog any more"))?;
+        if target.version != Some(version) || base.presets.iter().any(|p| p.id == id && p != stored) {
+            return Err(format!("{id} was saved elsewhere since – your turns stay here; pick it again to take the saved one"));
+        }
+        let working = now.presets.iter().find(|p| p.id == id).ok_or("the track's preset is not in the rig")?;
+        let snapshot = now.track_snapshot(&track.id).map_err(|e| e.to_string())?;
+        let preset = source.overwritten(working, &snapshot).map_err(|e| e.to_string())?;
+        self.send_instrument_preset(now, SavedPreset { target: target.clone(), snapshot, preset }, Some(version))
+    }
+
+    /// on a thread; it must play on its track before it goes
+    fn send_instrument_preset(&mut self, now: &Bundle, saved: SavedPreset, on: Option<u64>) -> Result<(), String> {
         self.adopt(now, &saved).ok_or("the track changed since – nothing was saved")??;
         let (api, content) = (self.api.clone(), serde_json::to_value(&saved.preset).map_err(|e| e.to_string())?);
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let answer = Api::new(api).save_draft(&format!("preset:{id}"), &content, None, MESSAGE);
-            let _ = tx.send((saved, answer));
+            let answer = Api::new(api).save_draft(&format!("preset:{}", saved.preset.id), &content, on, MESSAGE);
+            let _ = tx.send((Box::new(saved), answer));
         });
         self.instrument_preset_job = Some(rx);
         Ok(())
@@ -658,9 +739,20 @@ impl Rigs {
             for p in &now.presets {
                 book.presets.entry(p.id.clone()).or_insert_with(|| p.clone());
             }
-            book.presets.entry(saved.preset.id.clone()).or_insert_with(|| saved.preset.clone());
-            wires::checked(now.preset_picked(track, &saved.preset.id, &book)?)
+            book.presets.insert(saved.preset.id.clone(), saved.preset.clone());
+            let next = now.preset_picked(track, &saved.preset.id, &book)?;
+            // the own values it was made of are the preset's now
+            wires::checked(if saved.target.preset.is_none() { self.own_back(next, track, true) } else { next })
         })
+    }
+
+    /// `next` with what was turned on `track`'s instrument itself taken back; `alone`: not when another track plays it
+    fn own_back(&self, next: Bundle, track: &str, alone: bool) -> Bundle {
+        let saved = next.rig.tracks.iter().find(|t| t.id == track).and_then(|t| self.catalog()?.instrument(&t.instrument));
+        match saved {
+            Some(saved) => next.own_values_back(track, &saved, alone),
+            None => next,
+        }
     }
 
     /// A check run's catalog from `dir`: `rigs.json`, `instruments.json`, `presets.json`, `modules.json`, each the API's
@@ -789,6 +881,10 @@ impl Rigs {
                     keep_base(&self.cache, &subject, &server, at);
                     let (plays, local) = with_copy(&self.outbox, &subject, &server, at);
                     let back = local.is_none() && plays != server;
+                    let mut server = if back { made_from(&self.outbox, &subject, server) } else { server };
+                    if let Listing::Ready(c) = &self.listing {
+                        c.rebase(&mut server, &plays);
+                    }
                     let empty = at.is_none() && plays.rig.tracks.is_empty();
                     came.push(Event::Opened(Box::new(Opened { subject: subject.clone(), server, plays, at, local: local.clone(), back })));
                     let words = match (local, back) {
@@ -883,8 +979,8 @@ impl Rigs {
     }
 
     /// the catalog's instrument presets that read (none until the list came)
-    pub fn book(&self) -> deck_space::rig::PresetBook {
-        deck_space::rig::PresetBook::new(self.catalog().into_iter().flat_map(|c| &c.presets).filter_map(|v| serde_json::from_value(v.clone()).ok()))
+    pub fn book(&self) -> PresetBook {
+        PresetBook::new(self.catalog().into_iter().flat_map(|c| &c.presets).filter_map(|v| serde_json::from_value(v.clone()).ok()))
     }
 
     /// The ids a track's PRESET line lists for `instrument`: the catalog's presets, then what only the rig holds (one the
@@ -907,16 +1003,16 @@ impl Rigs {
         let next = match id {
             Some(id) => {
                 let listed = self.book();
-                let held = deck_space::rig::PresetBook::new(now.presets.clone());
+                let held = PresetBook::new(now.presets.clone());
                 now.preset_picked(track, id, if listed.presets.contains_key(id) { &listed } else { &held })?
             }
             None => now.track_set(&deck_space::rig::edit::Op::SetTrack { id: track.into(), instrument: None, preset: Some(String::new()), gain: None, pan: None, mute: None })?,
         };
-        wires::checked(next)
+        wires::checked(self.own_back(next, track, id.is_some()))
     }
 
     /// the catalog's instruments that read (none until the list came)
-    pub fn instruments(&self) -> Vec<deck_space::rig::Instrument> {
+    pub fn instruments(&self) -> Vec<Instrument> {
         match &self.listing {
             Listing::Ready(c) => c.instruments.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect(),
             _ => Vec::new(),
@@ -958,7 +1054,8 @@ impl Rigs {
         Some(kept(&self.outbox, &self.subject, server).0)
     }
 
-    /// `now` saved as the rig's next draft on the version open, the documents changed against `base` before it
+    /// `now` saved as the rig's next draft on the version open, the documents changed against `base` before it. What was
+    /// turned is not among them: a preset's values and an instrument's own go only with Save, until then the outbox has them.
     pub fn save(&mut self, base: &Bundle, now: &Bundle, at: std::time::Instant) {
         if self.auto.busy() || self.instrument_preset_job.is_some() {
             return;
@@ -981,23 +1078,29 @@ impl Rigs {
         // its local edit stays a pending difference, it is never written, and the safe docs still save.
         let mut unread = Vec::new();
         let mut sent = now.clone();
+        let mut made = base.clone();
+        catalog.rebase(&mut made, now);
         for instrument in &mut sent.instruments {
             if catalog.factory.contains_key(&format!("instrument:{}", instrument.id)) {
-                match catalog.instruments.iter().find_map(|v| serde_json::from_value::<deck_space::rig::Instrument>(v.clone()).ok().filter(|i| i.id == instrument.id))
+                match catalog.instrument(&instrument.id)
                     .or_else(|| base.instruments.iter().find(|i| i.id == instrument.id).cloned()) {
                     Some(source) => *instrument = source,
                     None => unread.push(format!("instrument:{}", instrument.id)),
                 }
+            } else if let Some(source) = base.instruments.iter().find(|i| i.id == instrument.id).cloned().or_else(|| catalog.instrument(&instrument.id)) {
+                *instrument = instrument.with_values_of(&source);
             }
         }
         sent.instruments.retain(|i| !unread.contains(&format!("instrument:{}", i.id)));
         for preset in &mut sent.presets {
             if catalog.factory.contains_key(&format!("preset:{}", preset.id)) {
-                match catalog.presets.iter().find_map(|v| serde_json::from_value::<deck_space::rig::Preset>(v.clone()).ok().filter(|p| p.id == preset.id))
+                match catalog.preset(&preset.id)
                     .or_else(|| base.presets.iter().find(|p| p.id == preset.id).cloned()) {
                     Some(source) => *preset = source,
                     None => unread.push(format!("preset:{}", preset.id)),
                 }
+            } else if let Some(source) = made.presets.iter().find(|p| p.id == preset.id).cloned().or_else(|| catalog.preset(&preset.id)) {
+                *preset = source;
             }
         }
         sent.presets.retain(|p| !unread.contains(&format!("preset:{}", p.id)));
@@ -1155,41 +1258,131 @@ mod tests {
         assert!(reloaded.play(None, None).is_ok());
     }
 
-    /// T2: a child saved, turned, saved by itself and turned back is sent again, and what a cold start reads is what the
-    /// editor has
+    /// the stored preset of `events`
+    fn stored(events: Vec<Event>) -> SavedPreset {
+        *events.into_iter().find_map(|e| match e { Event::InstrumentPreset(s) => Some(s), _ => None }).expect("the preset is stored")
+    }
+
+    /// `now` saved by itself: what the server has then
+    fn autosaved(rigs: &mut Rigs, base: &Bundle, now: &Bundle) -> Bundle {
+        rigs.save(base, now, std::time::Instant::now());
+        answer(rigs).into_iter().find_map(|e| match e { Event::Saved(sent) => Some(*sent), _ => None }).expect("saved")
+    }
+
+    /// T7 (and T2 since only Save sends a preset): what is turned on an own preset stays here until Save, which is one PUT on
+    /// its id and version; turned back it is sent again, and a cold start reads what the editor has
     #[test]
-    fn a_preset_turned_back_after_its_autosave_is_sent_again() {
+    fn an_own_preset_is_written_over_by_save_alone() {
         let fake = crate::autosave::tests::Fake::start(&[]);
-        let (mut rigs, base, now, source) = factory_preset_fixture(&fake.base);
-        rigs.save_instrument_preset(&now, &drone(&rigs, &now), "My drone").unwrap();
-        let events = wait_instrument(&mut rigs);
-        let first = adopted(&rigs, &now, events).expect("the track still plays its source");
-        let mut on = base.clone();
-        let mut send = |rigs: &mut Rigs, now: &Bundle| {
-            rigs.save(&on, now, std::time::Instant::now());
-            on = answer(rigs).into_iter().find_map(|e| match e { Event::Saved(sent) => Some(*sent), _ => None }).expect("saved");
-        };
-        send(&mut rigs, &first);
-        let turned = wires::set_value(&first, "drone", "drone.gain", 0.21).unwrap();
-        send(&mut rigs, &turned);
-        let back = wires::set_value(&turned, "drone", "drone.gain", 0.37).unwrap();
-        send(&mut rigs, &back);
+        let (mut rigs, base, on_factory, _) = factory_preset_fixture(&fake.base);
+        let (dir, ob) = outbox("own-turns");
+        (rigs.cache, rigs.outbox) = (dir.clone(), ob.clone());
+        let id = drone(&rigs, &base).preset.unwrap();
+        let now = wires::set_gain(&wires::set_value(&base, "drone", "drone.gain", 0.21).unwrap(), "drone", 0.4).unwrap();
+        let mut on = autosaved(&mut rigs, &base, &now);
+        let paths = || fake.puts.lock().unwrap().iter().map(|(path, _)| path.rsplit('/').next().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(paths(), ["rig:character.catpope"], "the rig's own change goes by itself, the turn does not");
+        assert_eq!((&on.rig, &on.presets), (&now.rig, &base.presets));
+        rigs.saved(&on, &now);
+        assert_eq!(with_copy(&ob, "character.catpope", &on, rigs.auto.version).0, now, "the turn comes back on this machine");
+        assert_eq!(now.track_dirty("drone", &rigs.book()), Some(true));
+
+        rigs.overwrite_instrument_preset(&on, &now, &drone(&rigs, &now)).unwrap();
+        let saved = stored(wait_instrument(&mut rigs));
+        assert!(saved.over());
+        saved.rebase(&mut on);
+        assert_eq!((&on, rigs.adopt(&now, &saved)), (&now, Some(Ok(now.clone()))), "nothing is left to send");
+        assert_eq!(now.track_dirty("drone", &rigs.book()), Some(false));
+        let back = wires::set_value(&now, "drone", "drone.gain", 0.15).unwrap();
+        rigs.overwrite_instrument_preset(&on, &back, &drone(&rigs, &back)).unwrap();
+        stored(wait_instrument(&mut rigs)).rebase(&mut on);
+        let key = format!("preset:{id}");
+        assert_eq!(paths(), ["rig:character.catpope", &key, &key], "one PUT a Save");
         let puts = fake.puts.lock().unwrap().clone();
-        let id = back.rig.tracks.iter().find(|t| t.id == "drone").unwrap().preset.clone().unwrap();
-        let of_child: Vec<&Value> = puts.iter().filter(|(path, _)| path.ends_with(&format!("/entities/preset:{id}"))).map(|(_, body)| body).collect();
-        assert_eq!(of_child.len(), 3, "saved, turned, turned back: {puts:?}");
-        assert_eq!(of_child[2]["base"], 103, "on the version the turn got");
-        let stored: deck_space::rig::Preset = serde_json::from_value(of_child[2]["content"].clone()).unwrap();
-        assert_eq!(Some(&stored), back.presets.iter().find(|p| p.id == id));
+        assert_eq!((&puts[1].1["base"], &puts[2].1["base"]), (&serde_json::json!(8), &serde_json::json!(102)), "each on the version before it");
+        let was = base.presets.iter().find(|p| p.id == id).unwrap();
+        let sent: Preset = serde_json::from_value(puts[2].1["content"].clone()).unwrap();
+        assert_eq!((&sent.id, &sent.name, &sent.parent, &sent.rights), (&was.id, &was.name, &was.parent, &was.rights));
 
         let listed = |entries: Vec<Value>| serde_json::json!({ "entries": entries }).to_string();
         let instruments = listed(base.instruments.iter().map(|i| serde_json::json!({ "id": i.id, "latest": 7, "content": i })).collect());
-        let presets = listed(base.presets.iter().chain([&source, &stored]).map(|p| serde_json::json!({ "id": p.id, "latest": 8, "content": p })).collect());
-        let rig = puts.iter().rfind(|(path, _)| path.ends_with("/entities/rig:character.catpope")).expect("the rig names it").1["content"].clone();
-        let cold = Catalog::parse(RIGS, &instruments, &presets, r#"{"entries":[]}"#).unwrap().bundle(rig).unwrap();
+        let presets = listed(base.presets.iter().filter(|p| p.id != id).chain([&sent]).map(|p| serde_json::json!({ "id": p.id, "latest": 8, "content": p })).collect());
+        let cold = Catalog::parse(RIGS, &instruments, &presets, r#"{"entries":[]}"#).unwrap().bundle(puts[0].1["content"].clone()).unwrap();
         assert_eq!(rig_preset::values_of(&cold).unwrap(), rig_preset::values_of(&back).unwrap());
-        send(&mut rigs, &back);
-        assert_eq!(fake.count(), puts.len(), "nothing changed: nothing sent");
+        autosaved(&mut rigs, &on, &back);
+        let e = rigs.overwrite_instrument_preset(&on, &on_factory, &drone(&rigs, &on_factory)).unwrap_err();
+        assert!(e.contains("factory preset"), "{e}");
+        assert_eq!(fake.count(), puts.len(), "nothing more to send, and never a factory key");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// a preset saved elsewhere since the working copy was made is not written over, also after a cold start; picked again
+    /// it is the saved one, and Save goes on from there
+    #[test]
+    fn a_preset_saved_elsewhere_is_not_written_over() {
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let (mut rigs, base, _, _) = factory_preset_fixture(&fake.base);
+        let id = drone(&rigs, &base).preset.unwrap();
+        let (dir, ob) = outbox("elsewhere");
+        rigs.outbox = ob.clone();
+        let now = wires::set_value(&base, "drone", "drone.gain", 0.21).unwrap();
+        rigs.keep(&base, &now);
+        let mut theirs = base.presets.iter().find(|p| p.id == id).unwrap().clone();
+        theirs.values.insert("drone.gain".into(), 0.5);
+        rigs.accept((format!("preset:{id}"), 9, serde_json::to_value(&theirs).unwrap()));
+        let refused = |rigs: &mut Rigs, base: &Bundle| rigs.overwrite_instrument_preset(base, &now, &drone(rigs, &now)).unwrap_err();
+        assert!(refused(&mut rigs, &base).contains("saved elsewhere"));
+        let mut server = base.clone();
+        *server.presets.iter_mut().find(|p| p.id == id).unwrap() = theirs.clone();
+        assert_eq!(with_copy(&ob, "character.catpope", &server, Some(12)).0, now);
+        let mut server = made_from(&ob, "character.catpope", server);
+        assert!(refused(&mut rigs, &server).contains("saved elsewhere"), "a cold start knows it too");
+        assert_eq!(autosaved(&mut rigs, &server, &now).presets, base.presets, "and so after the rig saved itself");
+
+        let picked = rigs.pick_preset(&now, "drone", Some(&id)).unwrap();
+        rigs.catalog().unwrap().rebase(&mut server, &picked);
+        assert_eq!(server.presets.iter().find(|p| p.id == id), Some(&theirs));
+        let turned = wires::set_value(&picked, "drone", "drone.gain", 0.6).unwrap();
+        rigs.overwrite_instrument_preset(&server, &turned, &drone(&rigs, &turned)).unwrap();
+        stored(wait_instrument(&mut rigs));
+        assert_eq!((fake.count(), &fake.puts.lock().unwrap()[0].1["base"]), (1, &serde_json::json!(9)));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Own values: what is turned on an instrument itself stays here while its other edits go by themselves; Save as preset
+    /// makes a root of them, and the instrument is the catalog's again
+    #[test]
+    fn own_values_stay_here_until_they_are_a_preset() {
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let (mut rigs, base, _, _) = factory_preset_fixture(&fake.base);
+        let base = rigs.pick_preset(&base, "drone", None).unwrap();
+        let named = |b: &Bundle, name: &str| {
+            let mut b = b.clone();
+            b.instruments.iter_mut().find(|i| i.id == "drone").unwrap().name.insert("en".into(), name.into());
+            b
+        };
+        let turned = wires::set_value(&base, "drone", "drone.gain", 0.21).unwrap();
+        assert_eq!(autosaved(&mut rigs, &base, &turned), base);
+        assert_eq!(fake.count(), 0, "a turn sends nothing");
+        let now = named(&turned, "Low drone");
+        let on = autosaved(&mut rigs, &base, &now);
+        assert_eq!(on, named(&base, "Low drone"));
+        assert_eq!(serde_json::from_value::<Instrument>(fake.puts.lock().unwrap()[0].1["content"].clone()).unwrap(), on.instruments.iter().find(|i| i.id == "drone").unwrap().clone());
+        // renamed elsewhere since: the kept turn goes onto the newer instrument and does not bring the old one back
+        let newer = named(&on, "Theirs");
+        assert_eq!(wires::over(&wires::difference(&on, &now), &newer), named(&now, "Theirs"));
+
+        rigs.save_instrument_preset(&now, &drone(&rigs, &now), "Mine").unwrap();
+        let saved = stored(wait_instrument(&mut rigs));
+        assert_eq!((saved.over(), &saved.preset.parent, saved.preset.values["drone.gain"]), (false, &None, 0.21));
+        let put = fake.puts.lock().unwrap()[1].clone();
+        assert!(put.0.ends_with(&format!("/entities/preset:{}", saved.preset.id)) && put.1["base"].is_null(), "{put:?}");
+        let further = wires::set_value(&now, "drone", "drone.gain", 0.3).unwrap();
+        assert!(rigs.adopt(&further, &saved).is_none(), "turned since: the turn stays");
+        let next = rigs.adopt(&now, &saved).unwrap().unwrap();
+        assert_eq!(next.instruments, on.instruments, "the turn is the preset's now");
+        assert_eq!(rig_preset::values_of(&next).unwrap(), rig_preset::values_of(&now).unwrap(), "and sounds as it did");
+        assert_eq!(rigs.pick_preset(&now, "drone", None).unwrap(), on, "none picked again takes the turn back");
     }
 
     /// T5: the answer comes when another tab is in front, the track plays another preset or was turned, or the list is being
@@ -1309,8 +1502,9 @@ mod tests {
         let fake = crate::autosave::tests::Fake::start(&[409]);
         let (mut rigs, base, _, _) = factory_preset_fixture(&fake.base);
         let before = rigs.catalog().unwrap().clone();
-        rigs.save(&base, &wires::set_value(&base, "drone", "drone.gain", 0.21).unwrap(), std::time::Instant::now());
-        assert!(answer(&mut rigs).iter().all(|e| !matches!(e, Event::Saved(_))));
+        let now = wires::set_value(&base, "drone", "drone.gain", 0.21).unwrap();
+        rigs.overwrite_instrument_preset(&base, &now, &drone(&rigs, &now)).unwrap();
+        assert!(wait_instrument(&mut rigs).iter().all(|e| matches!(e, Event::Say(_, true))), "refused, never saved");
         let after = rigs.catalog().unwrap();
         assert_eq!((&after.presets, &after.versions), (&before.presets, &before.versions), "an instrument preset's too");
     }

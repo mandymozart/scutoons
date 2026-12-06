@@ -401,13 +401,47 @@ impl Bundle {
     }
 
     /// The working state of `track` as an instrument preset sees it: what its own preset resolves to in these documents (a
-    /// pinned one's exact copy), without a mood's or a persona's variant, a policy or the live layer.
+    /// pinned one's exact copy), without one its instrument's own values; no mood's or persona's variant, policy or live layer.
     pub fn track_snapshot(&self, track: &str) -> Result<super::Resolved> {
         let t = self.rig.track(track)?;
         match &t.preset {
             Some(id) => self.library().presets_for(t, id)?.resolve(id),
-            None => Ok(super::Resolved::bare(&t.instrument)),
+            None => Ok(super::Resolved { values: self.library().instrument_for(t)?.own_values(), ..super::Resolved::bare(&t.instrument) }),
         }
+    }
+
+    /// Whether `track`, on no preset, left its instrument's own values as `saved` (the catalog's) has them. None: it plays a
+    /// preset, or a pinned instrument (never edited).
+    pub fn own_dirty(&self, track: &str, saved: &super::Instrument) -> Option<bool> {
+        let t = self.rig.track(track).ok().filter(|t| t.preset.is_none() && t.instrument_pin.is_none() && t.instrument == saved.id)?;
+        let then = super::Resolved { values: saved.own_values(), ..super::Resolved::bare(&t.instrument) };
+        Some(self.track_snapshot(track).ok()?.dirty(&then))
+    }
+
+    /// `track`'s own values as a new root preset `id`: every exposed knob, and what else differs from `saved` (the catalog's
+    /// instrument). Needs the instrument's `derive` right for how it is held.
+    pub fn own_preset(&self, track: &str, id: &str, held: super::Hold, saved: &super::Instrument) -> Result<super::Preset> {
+        let t = self.rig.track(track)?;
+        anyhow::ensure!(t.preset.is_none(), "track '{track}' plays a preset, not its instrument's own values");
+        let lib = self.library();
+        let i = lib.instrument_for(t)?;
+        anyhow::ensure!(i.rights.allows(held, super::Right::Derive), "instrument '{}' held {held:?} may not be derived from", i.id);
+        let then = if t.instrument_pin.is_some() { i.own_values() } else { saved.own_values() };
+        let shown = |k: &str| i.expose.iter().any(|e| super::instrument::canonical(&e.path) == k);
+        let values = i.own_values().into_iter().filter(|(k, v)| shown(k) || then.get(k) != Some(v)).collect();
+        Ok(super::Preset { id: id.to_string(), instrument: i.id.clone(), parent: None, name: Text::new(), tags: vec![], values, unlink: vec![], links: vec![], mappings: vec![], rights: i.rights.clone() })
+    }
+
+    /// `track`'s instrument with its own values back as `saved` (the catalog's) has them; `alone`: only when no other track
+    /// plays it. A pinned one has nothing to take back.
+    pub fn own_values_back(&self, track: &str, saved: &super::Instrument, alone: bool) -> Bundle {
+        let mut next = self.clone();
+        let plays = |t: &&Track| t.instrument == saved.id && t.instrument_pin.is_none();
+        let mine = self.rig.tracks.iter().filter(plays).any(|t| t.id == track);
+        if mine && !(alone && self.rig.tracks.iter().filter(plays).count() > 1) {
+            next.instruments.iter_mut().filter(|i| i.id == saved.id).for_each(|i| *i = i.with_values_of(saved));
+        }
+        next
     }
 
     /// Whether `track` left its preset as `saved` (the catalog's) has it. None: nothing to compare – no preset on it, a
@@ -695,6 +729,52 @@ mod held_tests {
         let mut bare = b.clone();
         bare.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset = None;
         assert_eq!((bare.track_dirty("drone", &saved), b.track_dirty("drone", &crate::rig::PresetBook::default())), (None, None));
+    }
+
+    #[test]
+    fn own_values_are_turned_saved_as_a_root_preset_and_taken_back() {
+        let mut b = Bundle::core("character.catpope").unwrap().unwrap();
+        b.rig.tracks.iter_mut().for_each(|t| t.preset = None);
+        let i = b.instruments.iter().find(|i| i.id == "drone").unwrap().clone();
+        assert_eq!(b.own_dirty("drone", &i), Some(false));
+        let turned = b.value_set("drone", "drone.gain", 0.14).unwrap();
+        assert_eq!((turned.own_dirty("drone", &i), turned.own_dirty("voice", &i)), (Some(true), None));
+        let p = turned.own_preset("drone", "drone.mine", crate::rig::Hold::Core, &i).unwrap();
+        assert_eq!((p.parent.as_ref(), p.values["drone.gain"]), (None, 0.14));
+        let knob = |e: &crate::rig::Expose| !i.event_item(&e.path) && !i.links.iter().any(|l| l.to == e.path);
+        assert!(i.expose.iter().filter(|e| knob(e)).all(|e| p.values.contains_key(&e.path)), "every exposed knob: {:?}", p.values);
+        assert!(turned.own_preset("drone", "x", crate::rig::Hold::Lent, &i).is_err());
+
+        // the preset plays what was heard on the instrument as the catalog has it
+        let mut on = b.clone();
+        on.presets.push(p);
+        on.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset = Some("drone.mine".into());
+        assert_eq!(on.play(None, None).unwrap().value("drone_drone.gain"), turned.play(None, None).unwrap().value("drone_drone.gain"));
+
+        assert_eq!(turned.own_values_back("drone", &i, true), b);
+        let mut two = turned.clone();
+        two.rig.tracks.push(crate::rig::Track { id: "second".into(), ..two.rig.tracks.iter().find(|t| t.id == "drone").unwrap().clone() });
+        assert_eq!(two.own_values_back("drone", &i, true), two, "another track plays it");
+        assert_eq!(two.own_values_back("drone", &i, false).instruments, b.instruments);
+    }
+
+    #[test]
+    fn written_over_a_preset_keeps_its_identity_and_holds_what_is_heard() {
+        let b = Bundle::core("character.catpope").unwrap().unwrap();
+        let saved = crate::rig::PresetBook::new(b.presets.clone());
+        let mut on = b.clone();
+        on.rig.tracks.iter_mut().find(|t| t.id == "voice").unwrap().preset = Some("cathedral_voice.low".into());
+        // a turn of its own, and one of its unsaved parent
+        let mut turned = on.value_set("voice", "voice.index", 2.5).unwrap();
+        turned.presets.iter_mut().find(|p| p.id == "cathedral_voice.base").unwrap().values.insert("voice.gain".into(), 0.2);
+        let now = turned.track_snapshot("voice").unwrap();
+        let working = turned.presets.iter().find(|p| p.id == "cathedral_voice.low").unwrap();
+        let p = saved.overwritten(working, &now).unwrap();
+        assert_eq!((&p.id, &p.parent, &p.name, &p.rights), (&working.id, &working.parent, &working.name, &working.rights));
+        assert_eq!((p.values["voice.index"], p.values["voice.gain"]), (2.5, 0.2));
+        let mut after = saved.clone();
+        after.presets.insert(p.id.clone(), p);
+        assert!(!now.dirty(&after.resolve("cathedral_voice.low").unwrap()), "on the saved parent it is what was heard");
     }
 
     #[test]

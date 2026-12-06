@@ -5,7 +5,7 @@ use crate::inspector::PresetLine;
 use crate::rigs::{SavedPreset, Target};
 use crate::{PresetList, PresetOf};
 use deck_space::rig::rig_preset::{self, RigPreset, Saved, Values};
-use deck_space::rig::{Bundle, PresetBook};
+use deck_space::rig::{Bundle, Instrument, PresetBook, Track};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -19,17 +19,18 @@ struct State {
     bundle: Bundle,
     listed: u64,
     values: Result<Values, String>,
-    /// each track's preset against the catalog's
+    /// each track's preset, or its instrument's own values, against the catalog's
     dirty: BTreeMap<String, bool>,
 }
 
 impl Seen {
-    /// `listed` counts the catalog's changes, `book` is its presets
-    fn read<T>(&self, bundle: &Bundle, listed: u64, book: impl FnOnce() -> PresetBook, get: impl FnOnce(&State) -> T) -> T {
+    /// `listed` counts the catalog's changes, `saved` is its presets and instruments
+    fn read<T>(&self, bundle: &Bundle, listed: u64, saved: impl FnOnce() -> (PresetBook, Vec<Instrument>), get: impl FnOnce(&State) -> T) -> T {
         let mut seen = self.0.borrow_mut();
         if !seen.as_ref().is_some_and(|s| s.listed == listed && s.bundle == *bundle) {
-            let book = book();
-            let dirty = bundle.rig.tracks.iter().filter_map(|t| Some((t.id.clone(), bundle.track_dirty(&t.id, &book)?))).collect();
+            let (book, instruments) = saved();
+            let own = |t: &Track| bundle.own_dirty(&t.id, instruments.iter().find(|i| i.id == t.instrument)?);
+            let dirty = bundle.rig.tracks.iter().filter_map(|t| Some((t.id.clone(), bundle.track_dirty(&t.id, &book).or_else(|| own(t))?))).collect();
             *seen = Some(State { bundle: bundle.clone(), listed, values: rig_preset::values_of(bundle), dirty });
         }
         get(seen.as_ref().expect("read above"))
@@ -38,7 +39,7 @@ impl Seen {
 
 impl crate::App {
     fn preset_state<T>(&self, get: impl FnOnce(&State) -> T) -> T {
-        self.rigs.seen.read(&self.stage.bundle, self.rigs.listed, || self.rigs.book(), get)
+        self.rigs.seen.read(&self.stage.bundle, self.rigs.listed, || (self.rigs.book(), self.rigs.instruments()), get)
     }
 
     /// the rig's knobs as its documents have them, by their addresses
@@ -86,19 +87,22 @@ impl crate::App {
         // bare id still lists or not – a held label ("name@version") only when the pin or the listing calls for it
         let held = self.stage.bundle.held_preset(track);
         let pinned = track.preset_pin.is_some();
+        let listed = |id: &String| self.rigs.catalog().is_some_and(|c| c.versions.contains_key(&format!("preset:{id}")));
+        let is_factory = |id: &String| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")));
+        let own = !pinned && track.preset.as_ref().is_some_and(|id| listed(id) && !is_factory(id));
         PresetLine {
             shown: true,
             loaded: track.preset.as_ref().and_then(|id| names.iter().position(|n| n == id)),
             names,
             // a pinned one's receipt decides "factory", not the newest catalog entry; an unpinned one asks it
-            factory: if pinned { held.as_ref().is_some_and(|h| h.bundle_version.is_some()) } else { track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) },
+            factory: if pinned { held.as_ref().is_some_and(|h| h.bundle_version.is_some()) } else { track.preset.as_ref().is_some_and(is_factory) },
             dirty: self.preset_state(|s| s.dirty.get(&track.id).copied().unwrap_or_default()),
-            over: false,
+            over: own,
+            as_new: !own,
             pinned,
             held: held.filter(|h| !h.listed || h.version.is_some()).map(|h| match &h.version { Some(v) => format!("{}@{v}", h.name), None => h.name }),
             none: true,
-            // This first save unit derives a catalog factory preset. Own overwrite and Own values remain open.
-            saving: track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) && track.preset_pin.is_none(),
+            saving: self.rigs.catalog().is_some() && !pinned && track.preset.as_ref().is_none_or(|id| own || is_factory(id)),
             none_text: "the instrument's own",
             ..Default::default()
         }
@@ -199,6 +203,9 @@ impl crate::App {
         self.stage.apply.clear_missing();
         let said = preset.map_or_else(|| format!("track {id}: the instrument's own values"), |p| format!("track {id} on the preset {p}"));
         let next = self.rigs.pick_preset(&self.stage.bundle, id, preset);
+        if let (Ok(next), Some(c)) = (&next, self.rigs.catalog()) {
+            c.rebase(&mut self.stage.base, next);
+        }
         self.change(next, said, x, y);
     }
 
@@ -222,9 +229,42 @@ impl crate::App {
     pub(crate) fn instrument_preset_saved(&mut self, saved: &SavedPreset) {
         let (x, y) = self.cursor;
         let open = self.rig_in_front() && !self.playing();
+        if saved.over() {
+            return self.preset_written_over(saved, open);
+        }
         match self.rigs.adopt(&self.stage.bundle, saved).filter(|_| open) {
             Some(next) => self.change(next, "own instrument preset saved as a draft; the track plays it now".into(), x, y),
             None => self.note(format!("own instrument preset {} saved as a draft; its track changed or is not in front, and stays as it is – pick the preset from its list", saved.preset.id)),
+        }
+    }
+
+    /// An own preset written over: the rig it was saved from has it as its base, in front or in a tab behind. A track turned
+    /// since keeps its turns and stays changed.
+    fn preset_written_over(&mut self, saved: &SavedPreset, open: bool) {
+        let (x, y) = self.cursor;
+        let said = format!("preset {} saved as a draft", saved.preset.id);
+        if !self.preset_written_behind(saved) && self.stage.base.rig.subject == saved.target.rig {
+            saved.rebase(&mut self.stage.base);
+            match self.rigs.adopt(&self.stage.bundle, saved).filter(|_| open) {
+                Some(Ok(next)) if next != self.stage.bundle => return self.change(Ok(next), said, x, y),
+                // Play's changes are dropped on Stop: no copy of them
+                _ if self.playing() => {}
+                _ if self.draft == crate::rigs::Copy::Outbox => self.rigs.saved(&self.stage.base, &self.stage.bundle),
+                _ => self.keep_copy(x, y),
+            }
+        }
+        self.note(said);
+    }
+
+    /// the selected track's working state over its own preset
+    fn track_preset_save(&mut self, target: &Target) {
+        let (x, y) = self.cursor;
+        if self.scene.is_some() || self.playing() {
+            return self.refuse("save an instrument preset from the rig's Edit working state".into(), x, y);
+        }
+        match self.rigs.overwrite_instrument_preset(&self.stage.base, &self.stage.bundle, target) {
+            Ok(()) => self.note("saving the preset … your turns stay here until the server accepts it".into()),
+            Err(why) => self.refuse(why, x, y),
         }
     }
 
@@ -255,8 +295,12 @@ impl crate::App {
         }
     }
 
-    /// the loaded preset saved with the working state: your own overwritten, a factory one stays and a derived one is yours
+    /// the loaded preset saved with the working state: your own overwritten, a factory one stays and a derived one is yours;
+    /// on a track, its own instrument preset
     pub(crate) fn preset_save(&mut self) {
+        if let Some(target) = self.preset_target().filter(|t| t.track.is_some()) {
+            return self.track_preset_save(&target);
+        }
         let Some(loaded) = self.rigs.preset.clone().map(|l| l.preset) else { return };
         let taken = self.preset_taken();
         let taken: Vec<&str> = taken.iter().map(String::as_str).collect();

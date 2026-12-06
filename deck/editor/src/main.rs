@@ -1069,12 +1069,13 @@ fn run() -> Result<i32> {
     if args.frames.is_none() {
         rigs::migrate(&cache, &outbox);
     }
-    let (base, at) = rigs::base(&cache, &subject)?;
+    let (mut base, at) = rigs::base(&cache, &subject)?;
     let (draft, plays, made_on) = match &args.draft {
         Some(f) => (rigs::Copy::File(f.clone()), wires::load_draft(f, &base), wires::draft_version(f)),
         None if args.frames.is_some() => (rigs::Copy::Nothing, base.clone(), None),
         None => {
             let (plays, made_on) = rigs::kept(&outbox, &subject, &base);
+            base = rigs::made_from(&outbox, &subject, base);
             (rigs::Copy::Outbox, plays, made_on)
         }
     };
@@ -2821,6 +2822,9 @@ impl App {
                 }
                 Some(rigs::Choice::Local) => {
                     let local = self.rigs.take_local(&self.stage.base).ok_or_else(|| "no local copy".to_string());
+                    if local.is_ok() {
+                        self.stage.base = rigs::made_from(&self.rigs.outbox, &self.rigs.subject, self.stage.base.clone());
+                    }
                     self.change(local, "the local copy, saved on the server's version".into(), x, y);
                 }
                 None => {}

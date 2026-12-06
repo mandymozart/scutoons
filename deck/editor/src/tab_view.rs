@@ -220,6 +220,23 @@ impl crate::App {
         }
     }
 
+    /// an own preset written over from a rig that is in a tab behind by now; false: no tab behind has it
+    pub(crate) fn preset_written_behind(&mut self, saved: &rigs::SavedPreset) -> bool {
+        let behind = self.tabs.list.iter_mut().find_map(|t| match t.kept.as_mut() {
+            Some(Kept::Rig(r)) if r.subject == saved.target.rig => Some(r),
+            _ => None,
+        });
+        let Some(r) = behind else { return false };
+        saved.rebase(&mut r.base);
+        if let Some(Ok(next)) = self.rigs.adopt(&r.bundle, saved) {
+            r.bundle = next;
+        }
+        if r.draft == rigs::Copy::Outbox {
+            self.rigs.saved_of(&r.subject, r.auto.version, &r.base, &r.bundle);
+        }
+        true
+    }
+
     /// what a tab kept is let go: a scene's copy not sent yet stays with Show, as when it was closed before the tabs
     fn let_go(&mut self, gone: Vec<tabs::Tab<Kept>>) {
         for t in gone {

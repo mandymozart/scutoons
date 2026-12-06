@@ -212,6 +212,11 @@ struct Draft {
     /// the descriptors of modules a new track plays
     #[serde(default, rename = "module", skip_serializing_if = "Vec::is_empty")]
     modules: Vec<deck_catalog::Descriptor>,
+    /// its changed instruments and presets as the base had them they were changed on (the outbox only)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    from_instruments: Vec<Instrument>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    from_presets: Vec<Preset>,
     /// the exact copies its pins name, for a base that has newer pins (the outbox only)
     #[serde(default, skip_serializing_if = "Scope::is_empty")]
     placements: Scope,
@@ -221,12 +226,26 @@ fn draft(base: &Bundle, bundle: &Bundle, version: Option<u64>) -> Draft {
     let instruments = bundle.instruments.iter().filter(|i| !base.instruments.contains(i)).cloned().collect();
     let presets = bundle.presets.iter().filter(|p| !base.presets.contains(p)).cloned().collect();
     let modules = bundle.modules.iter().filter(|m| !base.modules.iter().any(|x| x.name == m.name)).cloned().collect();
-    Draft { version, rig: bundle.rig.clone(), instruments, presets, modules, placements: Scope::default() }
+    Draft { version, rig: bundle.rig.clone(), instruments, presets, modules, from_instruments: Vec::new(), from_presets: Vec::new(), placements: Scope::default() }
 }
 
 /// what `bundle` changes of `base`, as the rig's outbox entry carries it
 pub fn difference(base: &Bundle, bundle: &Bundle) -> serde_json::Value {
-    serde_json::to_value(Draft { placements: bundle.placements.clone(), ..draft(base, bundle, None) }).unwrap_or_default()
+    let d = draft(base, bundle, None);
+    let from_instruments = base.instruments.iter().filter(|i| d.instruments.iter().any(|x| x.id == i.id)).cloned().collect();
+    let from_presets = base.presets.iter().filter(|p| d.presets.iter().any(|x| x.id == p.id)).cloned().collect();
+    serde_json::to_value(Draft { from_instruments, from_presets, placements: bundle.placements.clone(), ..d }).unwrap_or_default()
+}
+
+/// `base` with the presets an outbox entry's were changed on in place of its own
+pub fn made_from(difference: &serde_json::Value, mut base: Bundle) -> Bundle {
+    let from = serde_json::from_value::<Draft>(difference.clone()).map(|d| d.from_presets).unwrap_or_default();
+    for p in &mut base.presets {
+        if let Some(was) = from.iter().find(|f| f.id == p.id) {
+            *p = was.clone();
+        }
+    }
+    base
 }
 
 /// an outbox entry's difference over `base`; one that no longer reads leaves `base`
@@ -250,6 +269,8 @@ fn apply(d: Draft, base: &Bundle) -> Result<Bundle, String> {
     let mut b = Bundle { rig: d.rig, ..base.clone() };
     for i in d.instruments {
         match b.instruments.iter().position(|x| x.id == i.id) {
+            // only turned: the turns go onto the base's nodes and cables, which may be newer
+            Some(at) if d.from_instruments.iter().any(|from| from.id == i.id && i.with_values_of(from) == *from) => b.instruments[at] = b.instruments[at].with_values_of(&i),
             Some(at) => b.instruments[at] = i,
             // a new track's instrument
             None => b.instruments.push(i),

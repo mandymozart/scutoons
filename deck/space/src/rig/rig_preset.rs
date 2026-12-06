@@ -137,6 +137,8 @@ impl RigPreset {
             };
             match set {
                 Ok(b) => out = b,
+                // Missing here is "this preset could not set it": a knob the rig lost, and one of a pinned track, whose
+                // exact copy is never turned
                 Err(_) => report.push((key.clone(), super::ApplyEntry {
                     track, path, requested, reason: super::ApplyReason::Missing, used: None, bounds: None,
                 })),

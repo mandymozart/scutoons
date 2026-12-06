@@ -406,7 +406,8 @@ fn inside_track(from: &str, to: &str) -> Result<Option<(String, String, String)>
     })
 }
 
-/// a pinned copy is never edited, and the newest document of its id is not what the track plays
+/// A pinned copy is never edited, and the newest document of its id is not what the track plays. A cable inside a track is
+/// its instrument's, so only `instrument_pin` refuses one: a track with just a `preset_pin` still takes cables.
 fn unpinned(track: &str, pin: &Option<super::content::Pin>) -> Result<(), String> {
     match pin {
         Some(pin) => Err(format!("track '{track}' plays {}, a pinned version: it cannot be changed", pin.key())),
