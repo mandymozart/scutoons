@@ -8,6 +8,8 @@ pub mod languages;
 // the language-neutral documents' resolution + the per-locale → neutral conversion (@scutoons/content neutral.ts / neutralize.ts)
 pub mod neutral;
 pub mod neutralize;
+// a chapter's reachability graph + the toon's variable/label facts (@scutoons/content reach.ts, #1169)
+pub mod reach;
 pub mod script;
 pub mod story;
 // the content validator's pure leaf helpers (@scutoons/content validate.ts + leaves, #1168) – no orchestration yet

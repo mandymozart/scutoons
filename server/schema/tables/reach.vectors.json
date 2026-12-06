@@ -1,0 +1,1928 @@
+{
+	"description": "The chapter reachability port (#1169): reach.ts's toonFacts / factKey / factNames / similarVariable / askVariable / isConditional / triggerKey / runRepeat / neverTrue / chapterReach plus the variables.ts key helpers it reads (variableKey / writtenVariable). Run by deck-story's reach tests and shared/content's reach-vectors test; `undefined` marks inputs that are absent (JS undefined, not JSON).",
+	"variableKey": [
+		{
+			"written": "coins",
+			"toon": "catpope",
+			"expect": "catpope/coins"
+		},
+		{
+			"written": "global.coins",
+			"toon": "catpope",
+			"expect": "coins"
+		},
+		{
+			"written": "toptoy.coins",
+			"toon": "catpope",
+			"expect": "toptoy/coins"
+		},
+		{
+			"written": "catpope.coins",
+			"toon": "catpope",
+			"expect": "catpope/coins"
+		},
+		{
+			"written": "a.b.c",
+			"toon": "t",
+			"expect": "t/a.b.c"
+		},
+		{
+			"written": "bad-name",
+			"toon": "t",
+			"expect": "t/bad-name"
+		},
+		{
+			"written": "9lives",
+			"toon": "t",
+			"expect": "t/9lives"
+		},
+		{
+			"written": "Caps.coins",
+			"toon": "t",
+			"expect": "t/Caps.coins"
+		},
+		{
+			"written": "",
+			"toon": "t",
+			"expect": "t/"
+		},
+		{
+			"written": "x.y",
+			"toon": "global",
+			"expect": "x/y"
+		}
+	],
+	"writtenVariable": [
+		{
+			"key": "catpope/coins",
+			"toon": "catpope",
+			"expect": "coins"
+		},
+		{
+			"key": "catpope/coins",
+			"toon": "toptoy",
+			"expect": "catpope.coins"
+		},
+		{
+			"key": "coins",
+			"toon": "catpope",
+			"expect": "global.coins"
+		},
+		{
+			"key": "a/b/c",
+			"toon": "t",
+			"expect": "a.b/c"
+		},
+		{
+			"key": "/x",
+			"toon": "t",
+			"expect": ".x"
+		}
+	],
+	"toonFacts": [
+		{
+			"docs": [
+				{
+					"events": [
+						{
+							"type": "setVariable",
+							"params": {
+								"variable": "coins"
+							}
+						},
+						{
+							"type": "askText",
+							"params": {
+								"variable": "hero"
+							}
+						},
+						{
+							"type": "askText",
+							"params": {
+								"variable": "who",
+								"scope": "reader"
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"onSelect": {
+									"set": {
+										"variable": "picked"
+									},
+									"add": {
+										"variable": "score"
+									}
+								}
+							}
+						}
+					],
+					"id": "intro"
+				},
+				{
+					"scenes": [
+						{
+							"representations": [
+								{
+									"kind": "webtoon",
+									"id": "w1"
+								}
+							]
+						}
+					],
+					"item": {
+						"set": {
+							"variable": "global.shared"
+						}
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "c2",
+						"label": "second",
+						"toon": "other"
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "c3",
+						"label": "third"
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "x",
+						"anyOf": [
+							"rand1",
+							"rand2",
+							""
+						],
+						"toon": ""
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": null,
+						"label": "novalue"
+					}
+				},
+				{
+					"jump": {
+						"type": 5,
+						"value": "x",
+						"label": "notatype"
+					}
+				}
+			],
+			"toon": "catpope",
+			"expect": {
+				"toon": "catpope",
+				"variables": [
+					"shared",
+					"catpope/picked",
+					"catpope/score",
+					"catpope/hero",
+					"catpope/coins"
+				],
+				"labels": [
+					"novalue",
+					"rand1",
+					"rand2",
+					"third"
+				]
+			}
+		},
+		{
+			"docs": [
+				{
+					"events": [
+						{
+							"type": "setVariable",
+							"params": {
+								"variable": "coins"
+							}
+						},
+						{
+							"type": "askText",
+							"params": {
+								"variable": "hero"
+							}
+						},
+						{
+							"type": "askText",
+							"params": {
+								"variable": "who",
+								"scope": "reader"
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"onSelect": {
+									"set": {
+										"variable": "picked"
+									},
+									"add": {
+										"variable": "score"
+									}
+								}
+							}
+						}
+					],
+					"id": "intro"
+				},
+				{
+					"scenes": [
+						{
+							"representations": [
+								{
+									"kind": "webtoon",
+									"id": "w1"
+								}
+							]
+						}
+					],
+					"item": {
+						"set": {
+							"variable": "global.shared"
+						}
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "c2",
+						"label": "second",
+						"toon": "other"
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "c3",
+						"label": "third"
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "x",
+						"anyOf": [
+							"rand1",
+							"rand2",
+							""
+						],
+						"toon": ""
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": null,
+						"label": "novalue"
+					}
+				},
+				{
+					"jump": {
+						"type": 5,
+						"value": "x",
+						"label": "notatype"
+					}
+				}
+			],
+			"expect": {
+				"variables": [
+					"global.shared",
+					"picked",
+					"score",
+					"hero",
+					"coins"
+				],
+				"labels": [
+					"novalue",
+					"rand1",
+					"rand2",
+					"third"
+				]
+			}
+		},
+		{
+			"docs": [
+				{
+					"events": [
+						{
+							"type": "setVariable",
+							"params": {
+								"variable": "coins"
+							}
+						},
+						{
+							"type": "askText",
+							"params": {
+								"variable": "hero"
+							}
+						},
+						{
+							"type": "askText",
+							"params": {
+								"variable": "who",
+								"scope": "reader"
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"onSelect": {
+									"set": {
+										"variable": "picked"
+									},
+									"add": {
+										"variable": "score"
+									}
+								}
+							}
+						}
+					],
+					"id": "intro"
+				},
+				{
+					"scenes": [
+						{
+							"representations": [
+								{
+									"kind": "webtoon",
+									"id": "w1"
+								}
+							]
+						}
+					],
+					"item": {
+						"set": {
+							"variable": "global.shared"
+						}
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "c2",
+						"label": "second",
+						"toon": "other"
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "c3",
+						"label": "third"
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": "x",
+						"anyOf": [
+							"rand1",
+							"rand2",
+							""
+						],
+						"toon": ""
+					}
+				},
+				{
+					"jump": {
+						"type": "jumpTo",
+						"value": null,
+						"label": "novalue"
+					}
+				},
+				{
+					"jump": {
+						"type": 5,
+						"value": "x",
+						"label": "notatype"
+					}
+				}
+			],
+			"toon": "catpope",
+			"incoming": [
+				"in1",
+				"second",
+				"in1"
+			],
+			"elsewhereSets": [
+				"ext/x",
+				"catpope/seen"
+			],
+			"elsewhereReads": [
+				"r1",
+				"r2"
+			],
+			"expect": {
+				"toon": "catpope",
+				"variables": [
+					"ext/x",
+					"catpope/seen",
+					"shared",
+					"catpope/picked",
+					"catpope/score",
+					"catpope/hero",
+					"catpope/coins"
+				],
+				"reads": [
+					"r1",
+					"r2"
+				],
+				"labels": [
+					"in1",
+					"second",
+					"novalue",
+					"rand1",
+					"rand2",
+					"third"
+				]
+			}
+		},
+		{
+			"docs": [],
+			"expect": {
+				"variables": [],
+				"labels": []
+			}
+		},
+		{
+			"docs": [
+				[
+					{
+						"type": "setVariable",
+						"params": {
+							"variable": "deep"
+						}
+					}
+				],
+				"scalar",
+				5,
+				null,
+				[
+					{
+						"x": 1
+					}
+				]
+			],
+			"expect": {
+				"variables": [
+					"deep"
+				],
+				"labels": []
+			}
+		}
+	],
+	"factKey": [
+		{
+			"toon": "catpope",
+			"written": "coins",
+			"expect": "catpope/coins"
+		},
+		{
+			"toon": "catpope",
+			"written": "global.coins",
+			"expect": "coins"
+		},
+		{
+			"written": "coins",
+			"expect": "coins"
+		},
+		{
+			"written": "global.coins",
+			"expect": "global.coins"
+		}
+	],
+	"factNames": [
+		{
+			"toon": "catpope",
+			"keys": [
+				"catpope/x",
+				"shared",
+				"toptoy/y"
+			],
+			"expect": [
+				"x",
+				"global.shared",
+				"toptoy.y"
+			]
+		},
+		{
+			"keys": [
+				"catpope/x",
+				"shared"
+			],
+			"expect": [
+				"catpope/x",
+				"shared"
+			]
+		}
+	],
+	"similarVariable": [
+		{
+			"name": "visits_harbor",
+			"known": [
+				"visits_harbour",
+				"other"
+			],
+			"expect": "visits_harbour"
+		},
+		{
+			"name": "coins",
+			"known": [
+				"coinz",
+				"Coins",
+				"x"
+			],
+			"expect": "Coins"
+		},
+		{
+			"name": "coins",
+			"known": [
+				"Coins"
+			],
+			"expect": "Coins"
+		},
+		{
+			"name": "abcd",
+			"known": [
+				"abcde"
+			]
+		},
+		{
+			"name": "abcde",
+			"known": [
+				"abcdef",
+				"xbcde"
+			],
+			"expect": "abcdef"
+		},
+		{
+			"name": "abcdefgh",
+			"known": [
+				"abxxefgh",
+				"abcdefgx"
+			],
+			"expect": "abcdefgx"
+		},
+		{
+			"name": "step1_count",
+			"known": [
+				"step2_count",
+				"step1_counx"
+			],
+			"expect": "step1_counx"
+		},
+		{
+			"name": "picked:a#b",
+			"known": [
+				"picked:a#c"
+			]
+		},
+		{
+			"name": "abcde",
+			"known": [
+				"picked:fghij"
+			]
+		},
+		{
+			"name": "coins",
+			"known": []
+		}
+	],
+	"askVariable": [
+		{
+			"value": {
+				"type": "askText",
+				"params": {
+					"variable": "hero"
+				}
+			},
+			"expect": "hero"
+		},
+		{
+			"value": {
+				"type": "askText",
+				"params": {
+					"variable": "hero",
+					"scope": "reader"
+				}
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"type": "askText",
+				"params": {
+					"variable": ""
+				}
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"type": "askText",
+				"params": {}
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"type": "askText"
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"type": "setVariable",
+				"params": {
+					"variable": "x"
+				}
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"type": "askText",
+				"params": {
+					"variable": 5
+				}
+			},
+			"expect": null
+		},
+		{
+			"value": null,
+			"expect": null
+		},
+		{
+			"value": "askText",
+			"expect": null
+		}
+	],
+	"isConditional": [
+		{
+			"value": {
+				"if": {
+					"variable": "x",
+					"op": "set"
+				}
+			},
+			"expect": true
+		},
+		{
+			"value": {
+				"if": {
+					"variable": ""
+				}
+			},
+			"expect": false
+		},
+		{
+			"value": {
+				"if": {
+					"expr": "a > 1"
+				}
+			},
+			"expect": true
+		},
+		{
+			"value": {
+				"if": {
+					"expr": "   "
+				}
+			},
+			"expect": false
+		},
+		{
+			"value": {
+				"if": {}
+			},
+			"expect": false
+		},
+		{
+			"value": {
+				"if": {
+					"variable": 5
+				}
+			},
+			"expect": false
+		},
+		{
+			"value": {},
+			"expect": false
+		},
+		{
+			"value": {
+				"if": "x"
+			},
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		}
+	],
+	"triggerKey": [
+		{
+			"value": {
+				"type": "click"
+			},
+			"expect": "{\"type\":\"click\"}|{\"mode\":\"every\"}"
+		},
+		{
+			"value": {
+				"type": "click",
+				"mode": "mono"
+			},
+			"expect": "{\"type\":\"click\",\"mode\":\"mono\"}|{\"mode\":\"every\"}"
+		},
+		{
+			"value": {
+				"type": "click",
+				"repeat": {
+					"mode": "once"
+				}
+			},
+			"expect": "{\"type\":\"click\"}|{\"mode\":\"once\"}"
+		},
+		{
+			"value": {
+				"type": "click",
+				"repeat": {
+					"mode": "interval",
+					"every": {
+						"minutes": 5
+					}
+				}
+			},
+			"expect": "{\"type\":\"click\"}|{\"mode\":\"interval\",\"every\":{\"minutes\":5}}"
+		},
+		{
+			"value": {
+				"type": "click",
+				"repeat": {
+					"mode": "x"
+				}
+			},
+			"expect": "{\"type\":\"click\"}|{\"mode\":\"every\"}"
+		},
+		{
+			"value": {
+				"type": "click",
+				"repeat": "bogus"
+			},
+			"expect": "{\"type\":\"click\"}|{\"mode\":\"every\"}"
+		},
+		{
+			"value": {
+				"type": "click",
+				"repeat": null
+			},
+			"expect": "{\"type\":\"click\"}|{\"mode\":\"every\"}"
+		},
+		{
+			"value": {
+				"type": "intersect",
+				"margin": 5
+			},
+			"expect": "{\"type\":\"intersect\",\"margin\":5}|{\"mode\":\"every\"}"
+		},
+		{
+			"value": {},
+			"expect": "{}|{\"mode\":\"every\"}"
+		},
+		{
+			"value": null,
+			"expect": ""
+		},
+		{
+			"value": "click",
+			"expect": ""
+		}
+	],
+	"runRepeat": [
+		{
+			"value": {
+				"repeat": {
+					"mode": "once"
+				}
+			},
+			"expect": {
+				"mode": "once"
+			}
+		},
+		{
+			"value": {
+				"repeat": {
+					"mode": "view"
+				}
+			},
+			"expect": {
+				"mode": "view"
+			}
+		},
+		{
+			"value": {
+				"repeat": {
+					"mode": "interval",
+					"every": {
+						"hours": 2
+					}
+				}
+			},
+			"expect": {
+				"mode": "interval",
+				"every": {
+					"hours": 2
+				}
+			}
+		},
+		{
+			"value": {
+				"repeat": {
+					"mode": "x"
+				}
+			},
+			"expect": {
+				"mode": "every"
+			}
+		},
+		{
+			"value": {
+				"repeat": null
+			},
+			"expect": {
+				"mode": "every"
+			}
+		},
+		{
+			"value": {},
+			"expect": {
+				"mode": "every"
+			}
+		},
+		{
+			"value": null,
+			"expect": {
+				"mode": "every"
+			}
+		}
+	],
+	"neverTrue": [
+		{
+			"condition": {
+				"variable": "x",
+				"op": "set"
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": true
+		},
+		{
+			"condition": {
+				"variable": "x",
+				"op": "set"
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [
+					"t/x"
+				],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": {
+				"variable": "global.x",
+				"op": "==",
+				"value": 1
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [
+					"x"
+				],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": {
+				"variable": "x",
+				"op": "==",
+				"value": ""
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": {
+				"variable": "x",
+				"op": "==",
+				"value": null
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": {
+				"variable": "x",
+				"op": "==",
+				"value": 0
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": true
+		},
+		{
+			"condition": {
+				"variable": "x",
+				"op": "!=",
+				"value": 1
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": {
+				"variable": "x"
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": {
+				"variable": "picked:a#b",
+				"op": "set"
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": {
+				"expr": "x > 1"
+			},
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": null,
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": false
+		},
+		{
+			"condition": {
+				"variable": "x",
+				"op": "set"
+			},
+			"facts": null,
+			"expect": false
+		},
+		{
+			"condition": "x",
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": false
+		}
+	],
+	"chapterReach": [
+		{
+			"groups": [
+				{
+					"id": "a"
+				},
+				{
+					"id": "b"
+				}
+			],
+			"facts": null,
+			"expect": {
+				"groups": [
+					"reachable",
+					"reachable"
+				],
+				"slices": [
+					[],
+					[]
+				],
+				"events": [
+					[],
+					[]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a"
+				},
+				{
+					"id": "b",
+					"end": {
+						"target": {
+							"type": "chapter",
+							"value": "c2"
+						}
+					}
+				},
+				{
+					"id": "c"
+				}
+			],
+			"facts": null,
+			"expect": {
+				"groups": [
+					"reachable",
+					"reachable",
+					"reachable"
+				],
+				"slices": [
+					[],
+					[],
+					[]
+				],
+				"events": [
+					[],
+					[],
+					[]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a"
+				},
+				{
+					"id": "b"
+				},
+				{
+					"id": "c"
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": [
+					"b"
+				]
+			},
+			"expect": {
+				"groups": [
+					"reachable",
+					"reachable",
+					"reachable"
+				],
+				"slices": [
+					[],
+					[],
+					[]
+				],
+				"events": [
+					[],
+					[],
+					[]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"continues": true,
+					"end": {
+						"target": {
+							"type": "chapter",
+							"value": "x"
+						}
+					}
+				},
+				{
+					"id": "b"
+				},
+				{
+					"id": "c"
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable",
+					"reachable",
+					"reachable"
+				],
+				"slices": [
+					[],
+					[],
+					[]
+				],
+				"events": [
+					[],
+					[],
+					[]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"events": [
+						{
+							"type": "text"
+						},
+						{
+							"type": "jumpTo",
+							"if": {
+								"variable": "x",
+								"op": "set"
+							}
+						}
+					]
+				},
+				{
+					"id": "b"
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [
+					"t/x"
+				],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable",
+					"conditional"
+				],
+				"slices": [
+					[],
+					[]
+				],
+				"events": [
+					[
+						"reachable",
+						"reachable"
+					],
+					[]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"events": [
+						{
+							"type": "jumpTo",
+							"if": {
+								"variable": "gone",
+								"op": "set"
+							}
+						},
+						{
+							"type": "text"
+						}
+					]
+				},
+				{
+					"id": "b"
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable",
+					"reachable"
+				],
+				"slices": [
+					[],
+					[]
+				],
+				"events": [
+					[
+						"reachable",
+						"reachable"
+					],
+					[]
+				],
+				"neverTrue": [
+					[
+						"webtoon",
+						0,
+						"events",
+						0,
+						"if"
+					]
+				],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"events": [
+						{
+							"type": "label",
+							"params": {
+								"name": "top"
+							}
+						},
+						{
+							"type": "text"
+						},
+						{
+							"type": "divert",
+							"params": {
+								"to": "top"
+							}
+						}
+					]
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[]
+				],
+				"events": [
+					[
+						"reachable",
+						"reachable",
+						"reachable"
+					]
+				],
+				"neverTrue": [],
+				"loops": [
+					[
+						"webtoon",
+						0,
+						"events",
+						2
+					]
+				],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"events": [
+						{
+							"type": "divert",
+							"params": {
+								"to": "later"
+							}
+						},
+						{
+							"type": "text"
+						},
+						{
+							"type": "label",
+							"params": {
+								"name": "later"
+							}
+						},
+						{
+							"type": "text"
+						}
+					]
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[]
+				],
+				"events": [
+					[
+						"reachable",
+						"unreachable",
+						"reachable",
+						"reachable"
+					]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"events": [
+						{
+							"type": "label",
+							"params": {
+								"name": "q"
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"onSelect": {
+									"divert": {
+										"to": "q"
+									}
+								}
+							}
+						},
+						{
+							"type": "showChoices"
+						}
+					]
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[]
+				],
+				"events": [
+					[
+						"reachable",
+						"reachable",
+						"reachable"
+					]
+				],
+				"neverTrue": [],
+				"loops": [
+					[
+						"webtoon",
+						0,
+						"events",
+						2
+					]
+				],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"events": [
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "x",
+								"op": "set"
+							},
+							"params": {
+								"onSelect": {
+									"jumpTo": {
+										"type": "chapter",
+										"value": "c"
+									}
+								}
+							}
+						},
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "y",
+								"op": "set"
+							},
+							"params": {
+								"onSelect": [
+									{
+										"divert": {
+											"to": "nope"
+										}
+									}
+								]
+							}
+						},
+						{
+							"type": "showChoices"
+						},
+						{
+							"type": "text"
+						}
+					]
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [
+					"t/x",
+					"t/y"
+				],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[]
+				],
+				"events": [
+					[
+						"reachable",
+						"reachable",
+						"reachable",
+						"conditional"
+					]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": [
+					[
+						"webtoon",
+						0,
+						"events",
+						2
+					]
+				]
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"events": [
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "x",
+								"op": "set"
+							}
+						},
+						{
+							"type": "addChoice",
+							"if": {
+								"expr": "y > 1"
+							}
+						},
+						{
+							"type": "showChoices"
+						}
+					]
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [
+					"t/x"
+				],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[]
+				],
+				"events": [
+					[
+						"reachable",
+						"reachable",
+						"reachable"
+					]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": [
+					[
+						"webtoon",
+						0,
+						"events",
+						2
+					]
+				]
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"slices": [
+						{
+							"events": [
+								{
+									"type": "text",
+									"trigger": {
+										"type": "intersect"
+									},
+									"repeat": {
+										"mode": "once"
+									}
+								}
+							]
+						},
+						{
+							"items": [
+								{
+									"id": "i1",
+									"events": [
+										{
+											"type": "setVariable",
+											"params": {
+												"variable": "got"
+											}
+										}
+									],
+									"repeat": {
+										"mode": "once"
+									}
+								}
+							]
+						}
+					],
+					"events": [
+						{
+							"type": "label",
+							"params": {
+								"name": "p"
+							}
+						},
+						{
+							"type": "text"
+						}
+					]
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[
+						"reachable",
+						"reachable"
+					]
+				],
+				"events": [
+					[
+						"reachable",
+						"reachable"
+					]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [
+					[
+						"webtoon",
+						0,
+						"slices",
+						1,
+						"items",
+						0,
+						"events",
+						0
+					]
+				],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"slices": [
+						{
+							"events": [
+								{
+									"type": "divert",
+									"params": {
+										"to": "p"
+									},
+									"trigger": {
+										"type": "click"
+									}
+								}
+							]
+						}
+					],
+					"events": [
+						{
+							"type": "text"
+						},
+						{
+							"type": "label",
+							"params": {
+								"name": "p"
+							}
+						},
+						{
+							"type": "jumpTo"
+						}
+					]
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[
+						"reachable"
+					]
+				],
+				"events": [
+					[
+						"reachable",
+						"reachable",
+						"reachable"
+					]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"slices": [
+						{
+							"events": [
+								{
+									"type": "text",
+									"trigger": {
+										"type": "click"
+									}
+								},
+								{
+									"type": "divert",
+									"params": {
+										"to": "zz"
+									},
+									"trigger": {
+										"type": "click"
+									}
+								},
+								{
+									"type": "divert",
+									"params": {
+										"to": "zz"
+									},
+									"if": {
+										"variable": "x",
+										"op": "set"
+									},
+									"trigger": {
+										"type": "hover"
+									}
+								}
+							]
+						}
+					],
+					"events": [
+						{
+							"type": "text"
+						}
+					]
+				}
+			],
+			"facts": {
+				"toon": "t",
+				"variables": [
+					"t/x"
+				],
+				"labels": []
+			},
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[
+						"reachable"
+					]
+				],
+				"events": [
+					[
+						"reachable"
+					]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"events": [
+						{
+							"type": "jumpTo",
+							"if": {
+								"variable": "gone",
+								"op": "set"
+							}
+						}
+					]
+				},
+				{
+					"id": "b"
+				}
+			],
+			"facts": null,
+			"expect": {
+				"groups": [
+					"reachable",
+					"reachable"
+				],
+				"slices": [
+					[],
+					[]
+				],
+				"events": [
+					[
+						"reachable"
+					],
+					[]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [],
+			"facts": null,
+			"expect": {
+				"groups": [],
+				"slices": [],
+				"events": [],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{}
+			],
+			"facts": null,
+			"expect": {
+				"groups": [
+					"reachable"
+				],
+				"slices": [
+					[]
+				],
+				"events": [
+					[]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"slices": "x",
+					"events": "x"
+				},
+				"not a group"
+			],
+			"facts": null,
+			"expect": {
+				"groups": [
+					"reachable",
+					"unreachable"
+				],
+				"slices": [
+					[],
+					[]
+				],
+				"events": [
+					[],
+					[]
+				],
+				"neverTrue": [],
+				"loops": [],
+				"once": [],
+				"stuck": []
+			}
+		}
+	]
+}

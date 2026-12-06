@@ -45,6 +45,8 @@ pub use deck_story::script;
 pub use deck_story::json;
 pub use deck_story::neutral;
 pub use deck_story::neutralize;
+// the chapter reachability graph + toon facts (deck-story `reach`, #1169) – no wasm getter in this cut
+pub use deck_story::reach;
 // the content validator's pure leaf helpers (deck-story `validate`, #1168) – no wasm getter in this cut
 pub use deck_story::validate;
 pub mod scene_based;
