@@ -321,6 +321,12 @@ pub struct ApplyEntry {
     pub bounds: Option<[f32; 2]>,
 }
 
+impl ApplyEntry {
+    pub fn knob_path(&self) -> Option<String> {
+        self.track.as_deref().map(|track| flatten::prefixed(track, &self.path))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ApplyReason {

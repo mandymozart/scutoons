@@ -102,7 +102,12 @@ fn apply_report_builtin_values_stay_raw_and_ignore_expose_narrowing() {
     let scene = Scene::parse(&played.scene).unwrap();
     assert_eq!(param(&scene, "voice_voice.ratio"), Some(f64::from(requested)));
     assert_eq!(node(&Graph::build(&scene).unwrap(), "voice_voice").f32("ratio", 0.0), requested);
-    assert_eq!(played.knobs.iter().find(|k| k.path == "voice_voice.ratio").unwrap().value, requested);
+    let path = played.report[0].knob_path().unwrap();
+    assert_eq!(path, "voice_voice.ratio");
+    assert_eq!(played.knobs.iter().find(|k| k.path == path).unwrap().value, requested);
+    let mut global = played.report[0].clone();
+    global.track = None;
+    assert_eq!(global.knob_path(), None);
     let valid = b.play_with(None, Some("sad"), &BTreeMap::new()).unwrap();
     assert!(valid.report.is_empty(), "the selected mood overrides the base preset");
     b.rig.moods.get_mut("sad").unwrap().values.insert("voice:voice.ratio".into(), requested);

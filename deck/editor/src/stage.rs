@@ -57,6 +57,7 @@ pub struct Stage {
     rate: f64,
     started: Instant,
     pub knobs: Vec<Knob>,
+    pub apply: crate::inspector::ApplyView,
     /// the audio backend's name and rate, for the status line
     pub audio: String,
     /// the rig as it plays (#431: the documents a gesture changes)
@@ -180,6 +181,7 @@ pub struct Param {
 
 /// a rig ready to sound: everything that can refuse it, before the running engine is stopped
 struct Ready {
+    report: Vec<deck_space::rig::ApplyEntry>,
     bundle: Bundle,
     knobs: Vec<deck_space::rig::bundle::Knob>,
     strips: Vec<deck_space::rig::bundle::Strip>,
@@ -208,7 +210,7 @@ fn prepare(bundle: Bundle) -> Result<Ready> {
     let ports = wires::ports(&turn.played)?;
     let groups = deck_engine::outlet_groups(&graph);
     let reach = deck_space::rig::address::Place::of_subject(&bundle.rig.subject).map(|p| deck_space::holders::reach_of(&p, &turn.played)).unwrap_or_default();
-    Ok(Ready { reach, bundle, knobs: turn.played.knobs.clone(), strips: turn.played.strips(), sum: turn.played.sum(), scene, graph, tempo, space_node, ports, groups })
+    Ok(Ready { reach, bundle, knobs: turn.played.knobs.clone(), strips: turn.played.strips(), sum: turn.played.sum(), scene, graph, tempo, space_node, ports, groups, report: turn.played.report })
 }
 
 /// the scene a rig bundle plays as (a pre-listened cell's piece, #630)
@@ -239,7 +241,7 @@ impl Stage {
         let space_node = graph.first(Kind::Space).context("the scene has a space node")?;
         let groups = deck_engine::outlet_groups(&graph);
         let played = scene.clone();
-        let ready = Ready { bundle: self.bundle.clone(), knobs: Vec::new(), strips: Vec::new(), sum: None, scene, graph, tempo, space_node, ports: Vec::new(), groups, reach: Default::default() };
+        let ready = Ready { report: Vec::new(), bundle: self.bundle.clone(), knobs: Vec::new(), strips: Vec::new(), sum: None, scene, graph, tempo, space_node, ports: Vec::new(), groups, reach: Default::default() };
         self.path.clear();
         let same = self.scene.as_deref() == Some(id);
         self.take(ready, same)?;
@@ -337,6 +339,7 @@ impl Stage {
         let dark = self.dark;
         next.layer = std::mem::take(&mut self.layer);
         next.monitor = std::mem::take(&mut self.monitor);
+        next.apply.carry_missing(&mut self.apply);
         *self = next;
         self.follow_clock();
         let tracks: Vec<String> = self.bundle.rig.tracks.iter().map(|t| t.id.clone()).collect();
@@ -378,7 +381,7 @@ impl Stage {
     }
 
     fn start(ready: Ready, volume: f32, live: bool, cue_mix: f32, playing: bool, part_cdn: String) -> Stage {
-        let Ready { bundle, knobs: played_knobs, strips: played_strips, sum, scene, graph, tempo: tempo_cfg, space_node: node, ports, groups, reach } = ready;
+        let Ready { report, bundle, knobs: played_knobs, strips: played_strips, sum, scene, graph, tempo: tempo_cfg, space_node: node, ports, groups, reach } = ready;
         let tempo_cfg = if live { tempo_cfg.preview() } else { tempo_cfg };
         let mut handles = None;
         let mut cue = None;
@@ -518,7 +521,9 @@ impl Stage {
         if let Ok(environment) = StageEnvironment::read(&StageEnvironment::path()) {
             if let Some(venue) = environment.venue() { hardware.load_text(&venue.midi); }
         }
-        Stage { part_cdn, controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
+        let mut apply = crate::inspector::ApplyView::default();
+        apply.replace_replay(report);
+        Stage { apply, part_cdn, controls, hardware, space, gpu: None, texture: None, pixel: None, pixel_buf: None, still: false, still_buf: None, tempo, handles, _audio: audio, _events: events, origin_ns: clock::now_ns(), rate, started: Instant::now(), knobs, audio: audio_name, base: bundle.clone(), bundle, visible: vec![true; ports.len()], ports, node_ids, kinds, strips, inner, sends, master, master_peak: [0.0; 2], master_max: 0.0, volume, path: Vec::new(), opened: Vec::new(), core_node: node, groups, reach, scene: None, played_scene: None, dark: false, silent: Default::default(), beat: None, pill: None, per_bar: deck_core::units::PER_BAR, own_background, over: None, playing, layer: LiveLayer::default(), monitor: Monitor::default(), on_cue, clock_source, far, midi, live, cue, cue_mix, prelisten: None }
     }
 
     /// A show went live or ended (#630): what plays here becomes a preview on the cue, or plays on its outlets again –

@@ -245,6 +245,7 @@ impl crate::App {
         }
         if self.stage.bundle != left.bundle || (touched && self.scene.is_none()) || (touched && inside) {
             dropped = true;
+            self.stage.apply.clear_missing();
             if let Err(e) = self.stage.replay(left.bundle) {
                 self.refuse(format!("{e:#}"), x, y);
             }

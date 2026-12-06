@@ -81,10 +81,16 @@ impl crate::App {
 
     /// the inspector's one PRESET line of the current selection (#1144): the rig's, a track's instrument's, else none
     pub(crate) fn inspector_preset_line(&self) -> PresetLine {
-        match &self.sel {
+        let mut line = match &self.sel {
             crate::inspector::Sel::Track(id) => self.stage.bundle.rig.tracks.iter().find(|t| &t.id == id).map(|t| self.track_preset_line(t)).unwrap_or_default(),
             _ => self.preset_line(),
+        };
+        if self.scene.is_none() {
+            let rig = &self.stage.bundle.rig.subject;
+            let loaded = self.rigs.preset.as_ref().filter(|p| &p.rig == rig).map(|p| p.id.as_str());
+            line.rows = self.stage.apply.rows(&self.sel, rig, loaded);
         }
+        line
     }
 
     /// The PRESET select's list (the kit's typeahead menu, #455): every preset of the line – the seventh and the rest
@@ -119,6 +125,7 @@ impl crate::App {
             i => self.stage.bundle.presets.iter().filter(|p| p.instrument == instrument).nth(i).map(|p| p.id.clone()),
         };
         let Some(preset) = preset else { return };
+        self.stage.apply.clear_missing();
         let said = if preset.is_empty() { format!("track {id}: the instrument's own values") } else { format!("track {id} on the preset {preset}") };
         match self.stage.bundle.track_set(&deck_space::rig::edit::Op::SetTrack { id: id.clone(), instrument: None, preset: Some(preset), gain: None, pan: None, mute: None }).and_then(crate::wires::checked) {
             Ok(next) => {
@@ -137,14 +144,15 @@ impl crate::App {
     pub(crate) fn preset_load(&mut self, i: usize) {
         let (x, y) = self.cursor;
         let Some(p) = self.rigs.presets(&self.stage.bundle.rig.subject).into_iter().nth(i) else { return };
-        let (next, missing) = p.load(&self.stage.bundle);
+        self.stage.apply.clear_missing();
+        let (next, missing) = p.load_report(&self.stage.bundle);
         let before = self.stage.bundle.clone();
         if self.take(next, x, y) {
             self.undo.push(before);
+            self.stage.apply.load_missing(&p.rig, &p.id, missing);
+            self.note(format!("preset {} loaded into the working state", p.name));
+            self.rigs.preset = Some(p);
         }
-        let left_out = if missing.is_empty() { String::new() } else { format!(" – {} knob(s) the rig has not got left out", missing.len()) };
-        self.note(format!("preset {} loaded into the working state{left_out}", p.name));
-        self.rigs.preset = Some(p);
     }
 
     /// the working state saved as a new preset named `name`
@@ -219,6 +227,7 @@ impl crate::App {
             Ok(said) => said,
             Err(why) => return self.refuse(why, x, y),
         };
+        self.stage.apply.clear_missing();
         self.replay_scene();
         self.note(said);
     }

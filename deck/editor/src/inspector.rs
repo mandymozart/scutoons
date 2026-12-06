@@ -44,6 +44,43 @@ pub enum Field {
     PresetSave,
 }
 
+#[derive(Debug, Default)]
+pub struct ApplyView {
+    replay: Vec<deck_space::rig::ApplyEntry>,
+    missing: Vec<deck_space::rig::ApplyEntry>,
+    missing_of: Option<(String, String)>,
+}
+
+impl ApplyView {
+    pub fn replace_replay(&mut self, replay: Vec<deck_space::rig::ApplyEntry>) {
+        self.replay = replay;
+    }
+
+    pub fn carry_missing(&mut self, previous: &mut Self) {
+        self.missing = std::mem::take(&mut previous.missing);
+        self.missing_of = previous.missing_of.take();
+    }
+
+    pub fn load_missing(&mut self, rig: &str, preset: &str, missing: Vec<deck_space::rig::ApplyEntry>) {
+        self.missing = missing;
+        self.missing_of = Some((rig.into(), preset.into()));
+    }
+
+    pub fn clear_missing(&mut self) {
+        self.missing.clear();
+        self.missing_of = None;
+    }
+
+    pub fn rows(&self, sel: &Sel, rig: &str, loaded_id: Option<&str>) -> Vec<deck_space::rig::ApplyEntry> {
+        let scope = self.missing_of.as_ref().is_some_and(|(r, p)| r == rig && Some(p.as_str()) == loaded_id);
+        self.replay.iter().chain(self.missing.iter().filter(|_| scope)).filter(|e| match sel {
+            Sel::Rig => true,
+            Sel::Track(id) => e.track.as_ref() == Some(id),
+            _ => false,
+        }).cloned().collect()
+    }
+}
+
 /// The one preset line (#1144): a rig's, a track's instrument's or a scene member's presets – the names, the one loaded,
 /// whether the knobs left it, whether it is the platform's or pinned to an old version.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,11 +104,12 @@ pub struct PresetLine {
     pub saving: bool,
     /// what the "none" of `none` stands for in the value row
     pub none_text: &'static str,
+    pub rows: Vec<deck_space::rig::ApplyEntry>,
 }
 
 impl Default for PresetLine {
     fn default() -> PresetLine {
-        PresetLine { shown: false, names: Vec::new(), loaded: None, dirty: false, factory: false, pinned: false, held: None, none: false, saving: true, none_text: "the working state" }
+        PresetLine { shown: false, names: Vec::new(), loaded: None, dirty: false, factory: false, pinned: false, held: None, none: false, saving: true, none_text: "the working state", rows: Vec::new() }
     }
 }
 
@@ -136,6 +174,26 @@ pub fn presets(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, line: &Pre
             out.push((r, f));
         }
         *y += t.size.row;
+    }
+    for entry in &line.rows {
+        use deck_space::rig::{AppliedValue, ApplyReason};
+        let path = entry.knob_path().unwrap_or_else(|| entry.path.clone());
+        let reason = match entry.reason {
+            ApplyReason::PolicyOwned => "policy owned",
+            ApplyReason::OutOfRange => "out of range",
+            ApplyReason::Missing => "missing",
+        };
+        let used = match &entry.used {
+            Some(AppliedValue::Scalar { value }) => format!(" — used {}", crate::number(*value)),
+            Some(AppliedValue::PolicyOutput { path }) => format!(" — used {path}"),
+            None => String::new(),
+        };
+        let bounds = entry.bounds.map(|[min, max]| format!(" — bounds {} to {}", crate::number(min), crate::number(max))).unwrap_or_default();
+        let text = format!("{path}: {reason} — requested {}{used}{bounds}", crate::number(entry.requested));
+        for text in deck_kit::editor::info::wrap(&text, (area.w / d.advance(t.size.small)).max(8.0) as usize) {
+            d.text(area.x, *y, t.size.small, &text, t.color.warn);
+            *y += t.size.small * 1.5;
+        }
     }
     out
 }
@@ -294,9 +352,6 @@ fn knobs(d: &mut DrawList, t: &Tokens, stage: &Stage, (area, y): (Rect, &mut f32
     }
     *y += controls::section(d, t, area.x, *y, area.w, "KNOBS", false);
     for i in shown {
-        if *y + t.size.row > area.y + area.h {
-            break;
-        }
         let k = &stage.knobs[i];
         let v = stage.value(k);
         let f = crate::fraction(v, k.min, k.max, k.log);
@@ -344,7 +399,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &P
             // the first rect that has the pointer takes the press: the swatch before its row
             out.push((swatch, Field::BackgroundColour));
             out.push((at, Field::Background));
-            if edits && line.shown && !stage.knobs.is_empty() {
+            if edits && line.shown {
                 out.extend(presets(d, t, area, &mut y, line));
             }
             knobs(d, t, stage, (area, &mut y), None, hot, &mut out);
@@ -515,8 +570,70 @@ mod tests {
         assert!(!hits.iter().any(|(_, f)| *f == Field::PresetSave), "nothing to save over an unlisted one");
     }
 
-    /// #1144: the select's one field opens the whole list – the seventh preset and the rest chooseable at a narrow
-    /// width, "none · …" first where the line has it – and the Save-as pill stays
+    #[test]
+    fn apply_view_load_replay_edit_ack_scope_and_explicit_clear() {
+        use deck_space::rig::{Bundle, rig_preset::RigPreset};
+        let mut bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        bundle.rig.tracks.iter_mut().find(|t| t.id == "voice").unwrap().preset = None;
+        let preset = RigPreset::of_values(&bundle.rig.subject, "lost", std::collections::BTreeMap::from([
+            ("voice:absent.gain".into(), 7.0), ("not-a-knob".into(), 9.0),
+        ]), &[]);
+        let (loaded, missing) = preset.load_report(&bundle);
+        assert_eq!(loaded, bundle, "a valid no-op take is still accepted");
+        let mut view = ApplyView::default();
+        view.replace_replay(loaded.play(None, None).unwrap().report);
+        view.load_missing(&preset.rig, &preset.id, missing.clone());
+        assert_eq!(view.rows(&Sel::Rig, &preset.rig, Some(&preset.id)), missing);
+        assert_eq!(view.rows(&Sel::Track("voice".into()), &preset.rig, Some(&preset.id)).len(), 1);
+        assert!(view.rows(&Sel::Track("drone".into()), &preset.rig, Some(&preset.id)).is_empty());
+        assert!(view.rows(&Sel::Rig, "another-rig", Some(&preset.id)).is_empty());
+        assert!(view.rows(&Sel::Rig, &preset.rig, Some("another-preset")).is_empty());
+        let (key, value) = deck_space::rig::rig_preset::values_of(&loaded).unwrap().into_iter().next().unwrap();
+        let (track, path) = key.split_once(':').unwrap();
+        let edited = loaded.value_set(track, path, value * 0.75).unwrap();
+        for bundle in [&loaded, &edited, &edited] {
+            let mut next = ApplyView::default();
+            next.replace_replay(bundle.play(None, None).unwrap().report);
+            next.carry_missing(&mut view);
+            view = next;
+            assert_eq!(view.rows(&Sel::Rig, &preset.rig, Some(&preset.id)).iter().filter(|e| e.reason == deck_space::rig::ApplyReason::Missing).count(), 2);
+        }
+        assert_eq!(view.rows(&Sel::Track("voice".into()), &preset.rig, Some(&preset.id))[0].knob_path().as_deref(), Some("voice_absent.gain"));
+        for _ in ["pick", "undo", "source"] {
+            view.load_missing(&preset.rig, &preset.id, missing.clone());
+            view.clear_missing();
+            assert!(view.rows(&Sel::Rig, &preset.rig, Some(&preset.id)).iter().all(|e| e.reason != deck_space::rig::ApplyReason::Missing));
+        }
+    }
+
+    #[test]
+    fn apply_rows_draw_core_values_without_control_hits_or_missing_zero() {
+        use deck_space::rig::{ApplyEntry, ApplyReason, AppliedValue};
+        let mut line = PresetLine { names: vec!["one".into()], loaded: Some(0), ..Default::default() };
+        let (t, area) = (Tokens::default(), Rect { x: 0.0, y: 0.0, w: 800.0, h: 100.0 });
+        let mut before = DrawList::new(0.6);
+        let hits = presets(&mut before, &t, area, &mut 0.0, &line);
+        line.rows = vec![
+            ApplyEntry { track: Some("voice".into()), path: "voice.ratio".into(), requested: 99.0, reason: ApplyReason::OutOfRange, used: Some(AppliedValue::Scalar { value: 99.0 }), bounds: Some([1.0, 16.0]) },
+            ApplyEntry { track: Some("voice".into()), path: "voice.index".into(), requested: 7.0, reason: ApplyReason::PolicyOwned, used: Some(AppliedValue::PolicyOutput { path: "policy.brightness".into() }), bounds: None },
+            ApplyEntry { track: None, path: "vanished".into(), requested: 8.0, reason: ApplyReason::Missing, used: None, bounds: None },
+        ];
+        let original = line.clone();
+        let mut draw = DrawList::new(0.6);
+        let mut y = 0.0;
+        assert_eq!(presets(&mut draw, &t, area, &mut y, &line), hits);
+        assert_eq!(line, original, "rendering cannot change the controls or reports");
+        let text = draw.prims().iter().filter_map(|p| match p {
+            deck_kit::base::draw::Prim::Text { start, end, color, .. } if *color == t.color.warn => Some(draw.text_of(*start, *end)),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        assert!(text.contains(&format!("voice_voice.ratio: out of range — requested {} — used {} — bounds {} to {}", crate::number(99.0), crate::number(99.0), crate::number(1.0), crate::number(16.0))), "{text}");
+        assert!(text.contains("used policy.brightness"), "{text}");
+        assert!(text.ends_with(&format!("vanished: missing — requested {}", crate::number(8.0))), "{text}");
+        assert!(!text.contains("used 0"));
+        assert!(y > area.h, "all reports are measured beyond the visible band");
+    }
+
     #[test]
     fn the_preset_select_lists_every_choice_at_any_width() {
         let names: Vec<String> = (1..=9).map(|i| format!("p{i}")).collect();

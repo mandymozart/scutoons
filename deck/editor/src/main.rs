@@ -2672,6 +2672,7 @@ impl App {
                     self.workspace = show::Workspace::Stage;
                     self.drop_scene();
                     self.stage.path.clear();
+                    self.stage.apply.clear_missing();
                     if let Err(err) = self.stage.replay(plays) {
                         self.refuse(format!("{err:#}"), x, y);
                         continue;
@@ -2725,6 +2726,7 @@ impl App {
                 self.workspace = show::Workspace::Stage;
                 self.drop_scene();
                 self.stage.path.clear();
+                self.stage.apply.clear_missing();
                 if let Err(err) = self.stage.replay(o.bundle.clone()) {
                     return self.refuse(format!("{err:#}"), x, y);
                 }
@@ -3096,6 +3098,7 @@ impl App {
 
     fn take_back(&mut self) {
         let Some(next) = self.undo.pop() else { return };
+        self.stage.apply.clear_missing();
         let (x, y) = self.cursor;
         self.take(next, x, y);
     }

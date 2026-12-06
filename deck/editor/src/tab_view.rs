@@ -201,6 +201,7 @@ impl crate::App {
             Some(Kept::Rig(r)) => {
                 self.workspace = Workspace::Stage;
                 self.stage.path.clone_from(&r.path);
+                self.stage.apply.clear_missing();
                 if let Err(err) = self.stage.replay(r.bundle) {
                     self.refuse(format!("{err:#}"), x, y);
                 }
@@ -289,6 +290,7 @@ impl crate::App {
         match rigs::base(&crate::cache_dir(), subject) {
             Ok((base, at)) => {
                 self.stage.path.clear();
+                self.stage.apply.clear_missing();
                 if let Err(err) = self.stage.replay(base.clone()) {
                     return self.refuse(format!("{subject}: {err:#}"), x, y);
                 }

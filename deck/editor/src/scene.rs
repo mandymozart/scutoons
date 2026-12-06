@@ -460,6 +460,7 @@ impl crate::App {
         let bundle = with_values(&own, &view.edit.positions(m));
         (view.inside, view.sel) = (Some(m), Part::Member(m));
         self.stage.path.clear();
+        self.stage.apply.clear_missing();
         if let Err(err) = self.stage.replay(bundle) {
             return self.refuse(format!("{err:#}"), x, y);
         }
