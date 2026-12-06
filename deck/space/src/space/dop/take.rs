@@ -25,9 +25,13 @@ pub struct Recorder {
     /// the held camera's view when the take began: the first pose is it, the lens and the aim's distance are its
     anchor: View,
     follow: Follow,
-    /// the first pose's and the last pose's time (the phone's clock, ms)
-    t0: Option<f64>,
+    /// the holding phone's first kept pose: its time (the phone's clock, ms) and where in the take it stands (s)
+    t0: Option<(f64, f32)>,
+    /// the last pose's time (the phone's clock, ms)
     last: Option<f64>,
+    /// the host's clock (s) now and at the last kept pose: what passes between two phones' poses
+    now: f64,
+    heard: f64,
     samples: Vec<Sample>,
     /// poses are kept as samples (a live follow that is not taking yet only moves the view)
     keeping: bool,
@@ -68,7 +72,7 @@ pub(crate) fn angles(rot: Quat) -> (f32, f32) {
 impl Recorder {
     /// a take of the phone holding `camera`, starting on `anchor` (that camera's view now)
     pub fn new(camera: &str, anchor: View) -> Recorder {
-        Recorder { camera: camera.to_string(), anchor, follow: Follow::default(), t0: None, last: None, samples: Vec::new(), keeping: true, scale: 1.0 }
+        Recorder { camera: camera.to_string(), anchor, follow: Follow::default(), t0: None, last: None, now: 0.0, heard: 0.0, samples: Vec::new(), keeping: true, scale: 1.0 }
     }
 
     /// A phone's follow that takes nothing until `keep(true)`: the view it holds moves with the phone (a page's live view), and
@@ -102,7 +106,8 @@ impl Recorder {
     /// A pose of the phone at `t` (its clock, ms): position (3), rotation (x y z w). False: late, malformed or past the
     /// longest take – dropped.
     pub fn pose(&mut self, t: f64, p: &[f64], q: &[f64]) -> bool {
-        if self.keeping && self.secs_at(t) > MAX_SECS {
+        let secs = self.secs_at(t);
+        if self.keeping && secs > MAX_SECS {
             return false;
         }
         let eye = self.anchor.eye();
@@ -115,14 +120,31 @@ impl Recorder {
         self.last = Some(t);
         let Some((eye, rot)) = self.follow.step(dt) else { return false };
         if self.keeping {
-            self.t0.get_or_insert(t);
-            self.samples.push(Sample { secs: self.secs_at(t), eye, rot });
+            self.t0.get_or_insert((t, secs));
+            self.heard = self.now;
+            self.samples.push(Sample { secs, eye, rot });
         }
         true
     }
 
+    /// where in the take a pose at `t` stands (s): by its phone's clock, a phone's first after what passed since the one before
     fn secs_at(&self, t: f64) -> f32 {
-        self.t0.map_or(0.0, |t0| ((t - t0) / 1000.0) as f32)
+        match self.t0 {
+            Some((t0, from)) => from + ((t - t0) / 1000.0) as f32,
+            None if self.samples.is_empty() => 0.0,
+            None => self.secs() + (self.now - self.heard).max(0.0) as f32,
+        }
+    }
+
+    /// the host's clock (s) as the next poses come
+    pub fn at(&mut self, now: f64) {
+        self.now = now;
+    }
+
+    /// Another phone took the camera: the take goes on from the view held now, on the new phone's own clock
+    pub fn handover(&mut self) {
+        self.follow.handover();
+        (self.t0, self.last) = (None, None);
     }
 
     /// the phone's Recenter: its next pose is the view now
@@ -374,6 +396,31 @@ mod tests {
         r.recenter();
         assert!(r.pose(4200.0, &[0.0, 0.0, 0.0], &[0.0, 0.0, 0.0, 1.0]));
         assert!(r.held().unwrap().0.distance(was) < 0.5, "a deck's recenter keeps the view");
+    }
+
+    #[test]
+    fn another_phone_continues_the_take_where_and_when_it_takes_over() {
+        // the new phone's clock starts below or above the old one's
+        for start in [0.0, 9e6] {
+            let mut r = Recorder::new("scene:duet", anchor());
+            r.at(10.0);
+            walk(&mut r);
+            let eye = r.view().unwrap().eye();
+            r.handover();
+            r.at(10.5);
+            let q = [0.0, 0.0, 0.0, 1.0];
+            assert!(r.pose(start, &[50.0, 3.0, -20.0], &q));
+            assert!((r.secs() - 4.5).abs() < 1e-3, "the half second between them stays: {}", r.secs());
+            assert!(r.view().unwrap().eye().distance(eye) < 1e-3, "nothing jumps");
+            assert!(!r.pose(start, &[50.0, 3.0, -20.0], &q), "late on the new phone's own clock");
+            assert!(r.pose(start + 1000.0, &[50.0, 4.0, -20.0], &q));
+            assert_eq!(r.poses(), 243);
+            assert!((r.secs() - 5.5).abs() < 1e-3 && (r.view().unwrap().eye().y - eye.y - 1.0).abs() < 0.01, "its metre up, a second on");
+            r.handover();
+            r.keep(false);
+            r.keep(true);
+            assert!(r.pose(0.0, &[0.0, 0.0, 0.0], &q) && r.secs() == 0.0, "a new take starts at its first pose");
+        }
     }
 
     #[test]
