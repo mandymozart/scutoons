@@ -85,7 +85,8 @@ pub enum Source {
     /// its shots and moves
     #[default]
     Scene,
-    /// a phone in a hand – no behaviour yet. TODO(#605)
+    /// a phone in a hand: while one holds the camera it steers the editor's view, and its Record keeps a take; the shots and
+    /// moves wait
     Handheld,
 }
 

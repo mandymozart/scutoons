@@ -144,12 +144,13 @@ impl Recorder {
         self.samples.len()
     }
 
-    /// the view the take is on now (the anchor's lens, its aim as far ahead as the anchor's); none before the first pose
+    /// the view the follow is on now (the anchor's lens, its aim as far ahead as the anchor's); a take shows its last kept
+    /// pose, a live follow that keeps nothing yet the phone's. None before the first pose.
     pub fn view(&self) -> Option<View> {
-        let s = self.samples.last()?;
-        let (yaw, pitch) = angles(s.rot);
+        let (eye, rot) = self.samples.last().map(|s| (s.eye, s.rot)).or_else(|| self.follow.view())?;
+        let (yaw, pitch) = angles(rot);
         let d = self.anchor.distance;
-        Some(View { target: s.eye - back(yaw, pitch) * d, yaw, pitch, distance: d, lens: self.anchor.lens })
+        Some(View { target: eye - back(yaw, pitch) * d, yaw, pitch, distance: d, lens: self.anchor.lens })
     }
 
     /// The indices of the samples that stay, at most TAKE_MAX_KEYS (the tolerances doubled until they fit): the eye's
@@ -315,6 +316,23 @@ mod tests {
         let want = (2.0 * u.powi(3) - 3.0 * u * u + 1.0) * p1 + (u.powi(3) - 2.0 * u * u + u) * m1 + (3.0 * u * u - 2.0 * u.powi(3)) * p2 + (u.powi(3) - u * u) * m2;
         assert!((c.at(0.25 + 0.25 * u).0[0] - want).abs() < 1e-4, "{} {want}", c.at(0.25 + 0.25 * u).0[0]);
         assert!(TakeCurves::of(&Take { keys: vec![key(0.0, 0.0, 0.0)] }).is_none());
+    }
+
+    #[test]
+    fn a_live_follow_shows_the_phone_s_view_before_it_keeps_anything() {
+        let mut r = Recorder::live("shot", anchor(), 1.0);
+        assert_eq!(r.view(), None, "nothing before the first pose");
+        let q = [0.0, 0.0, 0.0, 1.0];
+        assert!(r.pose(0.0, &[0.0, 0.0, 0.0], &q));
+        let from = r.view().expect("the first pose anchors on the camera");
+        assert!(from.eye().distance(anchor().eye()) < 1e-3, "it starts where the camera is: {:?}", from.eye());
+        assert!((from.distance - anchor().distance).abs() < 1e-4 && from.lens == anchor().lens, "the anchor's lens and aim");
+        for i in 1..=30 {
+            assert!(r.pose(i as f64 * 50.0, &[i as f64 * 0.05, 0.0, 0.0], &q));
+        }
+        let now = r.view().expect("a view");
+        assert!(now.eye().x > from.eye().x + 0.5, "the stage follows the phone: {:?}", now.eye());
+        assert_eq!((r.poses(), r.take(None).is_none()), (0, true), "a view is not a take");
     }
 
     #[test]

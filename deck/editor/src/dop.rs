@@ -728,9 +728,6 @@ pub fn draw(d: &mut DrawList, t: &Tokens, a: Rect, view: &SceneView, playing: Pl
     let mut y = a.y;
     let on = usize::from(cam.source == Source::Handheld);
     pills_row(d, t, a, &mut y, &["Scene camera", "Handheld"], on, &[Field::Source(Source::Scene), Field::Source(Source::Handheld)], &mut out);
-    if cam.source == Source::Handheld {
-        caption(d, t, a, &mut y, "a phone steers it – later; the shots and moves wait");
-    }
     y += t.size.pad * 0.5;
     d.rect(a.x, y - t.size.edge, a.w, t.size.edge, t.color.line);
     let indent = t.size.pad * 2.0 + fold::HEAD_ICON;
@@ -812,7 +809,7 @@ impl crate::App {
             }
             Field::Source(s) => {
                 let done = view.edit.set_source(s);
-                self.dop_done(done, format!("camera: {}", if s == Source::Handheld { "handheld – nothing steers it yet" } else { "the scene's shots and moves" }), x, y);
+                self.dop_done(done, format!("camera: {}", if s == Source::Handheld { "handheld – the phone holding it steers the view" } else { "the scene's shots and moves" }), x, y);
             }
             Field::Projection(p) => {
                 let done = view.edit.set_lens(shot, Lens { projection: p, ..lens });
