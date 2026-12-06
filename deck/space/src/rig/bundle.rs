@@ -133,6 +133,8 @@ pub struct Played {
     pub(super) public_events: std::collections::BTreeSet<String>,
     pub knobs: Vec<Knob>,
     pub tracks: Vec<TrackPlays>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub report: Vec<super::ApplyEntry>,
     /// the corner sticks' pairs, `[[x, y], [x, y]]` (left, right) as knob paths: the rig's `sticks`, else its first four
     /// knobs in order ("" = no knob for that axis)
     pub sticks: [[String; 2]; 2],
@@ -286,7 +288,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
+        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
         Ok(played.with_facts())
     }
 
@@ -467,11 +469,15 @@ impl Bundle {
         }
         let (mut scene, homes) = self.rig.flatten_homes(&lib, persona, mood, chosen)?;
         scene.stage.background = self.background().cloned();
+        let mut report = Vec::new();
         let tracks = self
             .rig
             .play_with(&lib, persona, mood, chosen)?
             .into_iter()
-            .map(|t| TrackPlays { track: t.track, preset: t.preset })
+            .map(|t| {
+                report.extend(t.report);
+                TrackPlays { track: t.track, preset: t.preset }
+            })
             .collect();
         let mut public_events = std::collections::BTreeSet::new();
         let mut knobs = Vec::new();
@@ -554,7 +560,7 @@ impl Bundle {
         let engine = super::engine::lower(&scene)?;
         let mut next_link = BTreeMap::new();
         let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(&lib, home, link, &mut next_link)).collect();
-        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
+        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
         Ok(played.with_facts())
     }
 

@@ -307,6 +307,33 @@ pub struct TrackPatch {
     pub track: String,
     pub preset: Option<String>,
     pub patch: Patch,
+    pub report: Vec<ApplyEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ApplyEntry {
+    pub track: Option<String>,
+    pub path: String,
+    pub requested: f32,
+    pub reason: ApplyReason,
+    pub used: Option<AppliedValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<[f32; 2]>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplyReason {
+    PolicyOwned,
+    OutOfRange,
+    Missing,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum AppliedValue {
+    Scalar { value: f32 },
+    PolicyOutput { path: String },
 }
 
 impl Rig {
@@ -488,7 +515,7 @@ impl Rig {
     pub fn play_with(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<Vec<TrackPatch>> {
         lib.register_modules();
         let variants = self.variants(persona, mood);
-        let owned = self.owned(lib)?;
+        let targets = self.targets(lib)?;
         let mut out = Vec::new();
         for t in self.tracks.iter().filter(|t| !t.mute) {
             let preset = chosen.get(&t.id).or_else(|| variants.iter().rev().find_map(|v| v.presets.get(&t.id))).or(t.preset.as_ref());
@@ -499,11 +526,16 @@ impl Rig {
                 }
                 None => Resolved::bare(&t.instrument),
             };
-            // decision 2 (#314): a set / mul target is the only writer of its input – the preset's value there is dropped
-            // (Rig::warnings says so)
-            for (track, path) in &owned {
-                if *track == t.id {
-                    resolved.values.remove(path);
+            let mut report = Vec::new();
+            for target in targets.iter().filter(|target| target.track == t.id && target.owns()) {
+                let policy::Member::Input(path) = &target.member else { continue };
+                if let Some(requested) = resolved.values.remove(path) {
+                    report.push(ApplyEntry {
+                        track: Some(t.id.clone()), path: path.clone(), requested,
+                        reason: ApplyReason::PolicyOwned,
+                        used: Some(AppliedValue::PolicyOutput { path: format!("policy.{}", target.output) }),
+                        bounds: None,
+                    });
                 }
             }
             for v in &variants {
@@ -515,8 +547,32 @@ impl Rig {
                     }
                 }
             }
-            let patch = lib.instrument_for(t)?.patch(&resolved).with_context(|| format!("track '{}'", t.id))?;
-            out.push(TrackPatch { track: t.id.clone(), preset: preset.cloned(), patch });
+            let instrument = lib.instrument_for(t)?;
+            for (path, &requested) in &resolved.values {
+                let kind = instrument.control_input(path)?;
+                if !requested.is_finite() { continue; }
+                let (_, port) = address::node_port(path);
+                let spec = crate::params::spec(kind, port);
+                let used = match kind {
+                    crate::graph::Kind::Module(module) => {
+                        if !module.spec().ranges.iter().any(|r| r.0 == port) { continue; }
+                        deck_module::params::accept(&deck_module::params::ParamInfo {
+                            min: spec.min, max: spec.max, default: spec.default,
+                        }, spec.default, requested)
+                    }
+                    _ => requested,
+                };
+                if !(spec.min..=spec.max).contains(&requested) {
+                    report.push(ApplyEntry {
+                        track: Some(t.id.clone()), path: path.clone(), requested,
+                        reason: ApplyReason::OutOfRange,
+                        used: Some(AppliedValue::Scalar { value: used }),
+                        bounds: Some([spec.min, spec.max]),
+                    });
+                }
+            }
+            let patch = instrument.patch(&resolved).with_context(|| format!("track '{}'", t.id))?;
+            out.push(TrackPatch { track: t.id.clone(), preset: preset.cloned(), patch, report });
         }
         Ok(out)
     }

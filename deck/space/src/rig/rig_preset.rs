@@ -109,19 +109,35 @@ impl RigPreset {
     /// `bundle` with its values written into the documents that hold its knobs (a track's preset, else its instrument),
     /// and the knobs it names that the rig has not got (left out)
     pub fn load(&self, bundle: &Bundle) -> (Bundle, Vec<String>) {
+        let (out, report) = self.load_entries(bundle);
+        (out, report.into_iter().map(|(key, _)| key).collect())
+    }
+
+    pub fn load_report(&self, bundle: &Bundle) -> (Bundle, Vec<super::ApplyEntry>) {
+        let (out, report) = self.load_entries(bundle);
+        (out, report.into_iter().map(|(_, entry)| entry).collect())
+    }
+
+    fn load_entries(&self, bundle: &Bundle) -> (Bundle, Vec<(String, super::ApplyEntry)>) {
         let mut out = bundle.clone();
-        let mut missing = Vec::new();
-        for (key, v) in &self.values {
-            let set = match Address::leaf(key) {
-                Ok(Leaf::Port { track: Some(t), node, port }) => out.value_set(&t, &format!("{node}.{port}"), *v),
-                _ => Err(format!("'{key}' is no knob")),
+        let mut report = Vec::new();
+        for (key, &requested) in &self.values {
+            let (track, path) = match Address::leaf(key) {
+                Ok(Leaf::Port { track: Some(t), node, port }) => (Some(t), format!("{node}.{port}")),
+                _ => (None, key.clone()),
+            };
+            let set = match &track {
+                Some(t) => out.value_set(t, &path, requested),
+                None => Err(format!("'{key}' is no knob")),
             };
             match set {
                 Ok(b) => out = b,
-                Err(_) => missing.push(key.clone()),
+                Err(_) => report.push((key.clone(), super::ApplyEntry {
+                    track, path, requested, reason: super::ApplyReason::Missing, used: None, bounds: None,
+                })),
             }
         }
-        (out, missing)
+        (out, report)
     }
 }
 

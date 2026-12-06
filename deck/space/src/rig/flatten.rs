@@ -68,7 +68,7 @@ impl Rig {
         let mut scene = Scene::parse("")?;
         let mut homes = Vec::new();
         scene.stage.name = self.subject.clone();
-        for TrackPatch { track, patch, preset } in &played {
+        for TrackPatch { track, patch, preset, .. } in &played {
             for n in &patch.nodes {
                 let mut node = NodeDef { id: format!("{track}_{}", n.id), ..n.clone() };
                 if n.kind == "world" || (n.kind == "events" && n.params.contains_key("start")) {

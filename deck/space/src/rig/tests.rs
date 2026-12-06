@@ -87,6 +87,122 @@ fn node<'g>(g: &'g Graph, id: &str) -> &'g crate::graph::Node {
 }
 
 #[test]
+fn apply_report_builtin_values_stay_raw_and_ignore_expose_narrowing() {
+    let mut b = bundle();
+    let spec = crate::params::spec(crate::graph::Kind::Fm, "ratio");
+    let requested = spec.max * 2.0;
+    b.presets.iter_mut().find(|p| p.id == "choir.base").unwrap().values.insert("voice.ratio".into(), requested);
+    b.instruments.iter_mut().find(|i| i.id == "choir").unwrap().expose[0].range = Some([1.0, 2.0]);
+    let played = b.play_with(None, None, &BTreeMap::new()).unwrap();
+    assert_eq!(played.report, [ApplyEntry {
+        track: Some("voice".into()), path: "voice.ratio".into(), requested,
+        reason: ApplyReason::OutOfRange, used: Some(AppliedValue::Scalar { value: requested }),
+        bounds: Some([spec.min, spec.max]),
+    }]);
+    let scene = Scene::parse(&played.scene).unwrap();
+    assert_eq!(param(&scene, "voice_voice.ratio"), Some(f64::from(requested)));
+    assert_eq!(node(&Graph::build(&scene).unwrap(), "voice_voice").f32("ratio", 0.0), requested);
+    assert_eq!(played.knobs.iter().find(|k| k.path == "voice_voice.ratio").unwrap().value, requested);
+    let valid = b.play_with(None, Some("sad"), &BTreeMap::new()).unwrap();
+    assert!(valid.report.is_empty(), "the selected mood overrides the base preset");
+    b.rig.moods.get_mut("sad").unwrap().values.insert("voice:voice.ratio".into(), requested);
+    assert_eq!(b.play_with(None, Some("sad"), &BTreeMap::new()).unwrap().report[0].requested, requested);
+}
+
+#[test]
+fn apply_report_module_parameters_use_the_host_acceptance() {
+    let mut b = bundle();
+    b.rig.personas.clear();
+    b.rig.moods.clear();
+    let desc: deck_catalog::Descriptor = serde_json::from_value(serde_json::json!({
+        "name": "apply_report_1164", "abi": 2, "domain": "audio",
+        "ports": [{ "name": "out", "dir": "out", "type": "audio", "channels": 2 }],
+        "params": [
+            { "name": "cutoff", "min": 0.0, "max": 10000.0, "default": 1800.0 },
+            { "name": "gain", "min": 0.0, "max": 1.0, "default": 0.0 }
+        ]
+    })).unwrap();
+    b.instruments.iter_mut().find(|i| i.id == "incense").unwrap().nodes[0].kind = format!("module:{}", desc.name);
+    b.presets.iter_mut().find(|p| p.id == "incense.base").unwrap().values.insert("hiss.gain".into(), 3.0);
+    b.modules.push(desc.clone());
+    let played = b.play_with(None, None, &BTreeMap::new()).unwrap();
+    let p = desc.params.iter().find(|p| p.name == "gain").unwrap();
+    let mut table = [p.default.unwrap()];
+    deck_module::params::write(&mut table, &mut [0], &[deck_module::params::ParamInfo {
+        min: p.min, max: p.max, default: p.default.unwrap(),
+    }], 0, 3.0);
+    assert_eq!(played.report, [ApplyEntry {
+        track: Some("air".into()), path: "hiss.gain".into(), requested: 3.0,
+        reason: ApplyReason::OutOfRange, used: Some(AppliedValue::Scalar { value: table[0] }),
+        bounds: Some([p.min, p.max]),
+    }]);
+    assert_eq!(table[0], 1.0);
+    assert_eq!(param(&Scene::parse(&played.scene).unwrap(), "air_hiss.gain"), Some(3.0));
+}
+
+#[test]
+fn apply_report_policy_owned_values_name_the_real_output() {
+    let b = policy::tests::code_catpope();
+    let chosen = BTreeMap::from([("voice".into(), "cathedral_voice.low".into())]);
+    let played = b.play_with(None, None, &chosen).unwrap();
+    let lib = b.library();
+    let warnings = b.rig.warnings(&lib).unwrap();
+    for entry in &played.report {
+        assert_eq!(entry.reason, ApplyReason::PolicyOwned);
+        let target = b.rig.targets(&lib).unwrap().into_iter().find(|t| {
+            t.owns() && Some(&t.track) == entry.track.as_ref() && t.member == policy::Member::Input(entry.path.clone())
+        }).unwrap();
+        assert_eq!(entry.used, Some(AppliedValue::PolicyOutput { path: format!("policy.{}", target.output) }));
+        assert!(warnings.iter().any(|w| w.contains(&entry.path) && w.contains(&target.path) && w.contains("dropped")));
+        let (_, port) = address::node_port(&entry.path);
+        let track = entry.track.as_ref().unwrap();
+        let (n, _) = address::node_port(&entry.path);
+        let graph = Graph::build(&Scene::parse(&played.scene).unwrap()).unwrap();
+        let to = graph.nodes.iter().position(|n2| n2.id == format!("{track}_{n}")).unwrap();
+        let input = graph.nodes[to].kind.input(port).unwrap();
+        assert!(graph.links.iter().any(|l| l.to == (to, input) && graph.nodes[l.from.0].id == "policy"));
+    }
+    assert!(played.report.iter().any(|e| e.path == "voice.index"));
+}
+
+#[test]
+fn apply_report_rig_load_preserves_missing_keys_and_plays_survivors() {
+    let mut b = bundle();
+    b.rig.tracks.iter_mut().find(|t| t.id == "air").unwrap().preset = None;
+    let p = RigPreset::of_values(&b.rig.subject, "lost", BTreeMap::from([
+        ("gone:hiss.gain".into(), 0.2), ("air:gone.gain".into(), 0.3), ("air:hiss.gain".into(), 0.1),
+    ]), &[]);
+    let (loaded, report) = p.load_report(&b);
+    let (legacy, missing) = p.load(&b);
+    assert_eq!(loaded, legacy);
+    assert_eq!(missing, ["air:gone.gain", "gone:hiss.gain"]);
+    assert_eq!(report.len(), 2);
+    for entry in report {
+        assert_eq!(entry.reason, ApplyReason::Missing);
+        assert!(entry.used.is_none() && entry.bounds.is_none());
+        assert!(missing.contains(&format!("{}:{}", entry.track.unwrap(), entry.path)));
+    }
+    let played = loaded.play_with(None, None, &BTreeMap::new()).unwrap();
+    assert!(played.report.is_empty());
+    assert_eq!(param(&Scene::parse(&played.scene).unwrap(), "air_hiss.gain"), Some(f64::from(0.1f32)));
+}
+
+#[test]
+fn apply_report_valid_presets_have_no_wire_change_and_invalid_values_still_fail() {
+    let b = bundle();
+    let played = b.play_with(None, None, &BTreeMap::new()).unwrap();
+    assert!(played.report.is_empty());
+    let json = serde_json::to_value(&played).unwrap();
+    assert!(json.get("report").is_none());
+    assert_eq!(serde_json::to_string(&played).unwrap(), Bundle::play_json(&serde_json::to_string(&b).unwrap(), "", "").unwrap());
+    for (path, value) in [("unknown.gain", 1.0), ("voice.ratio", f32::NAN), ("voice.index", 1.0)] {
+        let mut bad = b.clone();
+        bad.presets.iter_mut().find(|p| p.id == "choir.base").unwrap().values.insert(path.into(), value);
+        assert!(bad.play_with(None, None, &BTreeMap::new()).is_err(), "{path} remains refused");
+    }
+}
+
+#[test]
 fn instruments_check_as_graphs() {
     let (lib, _) = set();
     for i in lib.instruments.values() {
