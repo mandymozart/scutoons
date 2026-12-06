@@ -202,8 +202,9 @@ pub static EXPR_NAMESPACES: &[ExprNamespace] = &[
 /// `clock` (registry.ts): minutes since midnight as a clock: 330 → "5:30", 1445 → "0:05"
 /// (as vn-script formatClock)
 fn clock(minutes: f64) -> String {
-    let m = ((minutes.round() as i64 % 1440) + 1440) % 1440;
-    format!("{}:{:02}", m / 60, m % 60)
+    // Math.round (half up, via js_round) and the wrap in f64 space – |minutes| ≥ 9.2e18 doesn't saturate
+    let m = ((js_round(minutes) % 1440.0) + 1440.0) % 1440.0;
+    format!("{}:{:02}", (m / 60.0).floor() as i64, (m % 60.0) as i64)
 }
 
 /// `ExprImplContext` (registry.ts): the impl's helpers – the language, the per-call-site seeded `random`, the
@@ -246,7 +247,9 @@ fn nums(args: &[Value]) -> Option<Vec<f64>> {
 
 /// `Intl.NumberFormat(language)` for the text languages: `de` groups `.` / decimal `,`, everything else takes
 /// the `en` style (documented divergence – the TS has a real locale for every BCP 47 tag). Max 3 fraction
-/// digits, trailing zeros trimmed, groups of three.
+/// digits, trailing zeros trimmed, groups of three. Gaps vs `Intl.NumberFormat` (documented): `format!("{:.3}")`
+/// rounds half-to-even where `Intl` uses halfExpand; |v| ≥ 1e21 prints the full digits instead of exponential;
+/// ±Infinity/NaN print Rust's `inf`/`NaN`, not `Intl`'s `∞`/local form.
 fn intl_number(language: &str, value: f64) -> String {
     let (group, decimal) = if language.split('-').next() == Some("de") { ('.', ',') } else { (',', '.') };
     let mut s = format!("{value:.3}");
@@ -339,6 +342,10 @@ fn impl_floor(args: &[Value], _c: &ImplContext) -> Value {
 }
 fn impl_random(args: &[Value], c: &ImplContext) -> Value {
     let Some(all) = nums(args) else { return Value::Missing };
+    // a single arg leaves all[1] undefined in the TS: min/max with it is NaN → can't use these arguments
+    if all.len() < 2 {
+        return Value::Missing;
+    }
     let lo = all[0].min(all[1]).ceil();
     let hi = all[0].max(all[1]).floor();
     if hi < lo {

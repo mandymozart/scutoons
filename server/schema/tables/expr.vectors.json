@@ -1,5 +1,5313 @@
 {
-	"description": "The expr port (#1169, CUT 12a): ast + parse + evaluate + registry – parseExpression / parseText trees and error positions, evaluateText / evaluateExpression results, showValue and the pure EXPR_IMPLS (per call-site seed). `undefined` can't live in JSON: `missing: true` marks it. Run by deck-story's expr tests and shared/content's expr-vectors test. The analyse half lands in the next cut.",
+	"analyseText": [
+		{
+			"text": "Hello.",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "no constructs here",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "a \\{not} b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "stray-close",
+						"severity": "warning",
+						"start": 7,
+						"end": 8,
+						"message": "unmatched `}` – to show it, write `\\}`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "a \\} b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "a \\| b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "a \\\\ b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "a \\x b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "ends \\",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "You have {coins} coins.",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"coins"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{name}!",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 5,
+						"args": [
+							"name"
+						],
+						"message": "unknown variable `name`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"name"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{coins+1}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"coins"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{time:clock}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "old-clock-syntax",
+						"severity": "warning",
+						"start": 0,
+						"end": 12,
+						"args": [
+							"time"
+						],
+						"message": "`{time:clock}` is the old form – write `{clock(time)}`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"time"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{münze}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 6,
+						"args": [
+							"münze"
+						],
+						"message": "unknown variable `münze`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"münze"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "empty-braces",
+						"severity": "error",
+						"start": 0,
+						"end": 2,
+						"message": "empty `{}` – to show a brace, write `\\{`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{ }",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "empty-braces",
+						"severity": "error",
+						"start": 0,
+						"end": 3,
+						"message": "empty `{}` – to show a brace, write `\\{`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{coins: yes|no}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"coins"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{coins:yes}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"coins"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{x: a|b|c}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "conditional-too-many",
+						"severity": "error",
+						"start": 7,
+						"end": 8,
+						"message": "conditional text has one `|` at most: `{condition: then|else}`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a: {b|x}}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						]
+					],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 2
+			}
+		},
+		{
+			"text": "{x: {y: inner|other}|rest}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 5,
+						"end": 6,
+						"args": [
+							"y"
+						],
+						"message": "unknown variable `y`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						],
+						[
+							"y"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 2
+			}
+		},
+		{
+			"text": "{x:}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{x: |else}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{$a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{&a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{~a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{!a}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "not-in-list",
+						"severity": "warning",
+						"start": 0,
+						"end": 4,
+						"args": [],
+						"message": "`{!…}` is a once-only list (as in ink) – for “not”, write `not`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{!a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{~!a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{!~a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{~$a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{$~a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{&a}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{~a}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a|}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{|a}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a|b|c}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{x||y}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "or-in-list",
+						"severity": "warning",
+						"start": 0,
+						"end": 6,
+						"args": [],
+						"message": "`||` here splits a list (as in ink) – for “or”, write `or`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{x | | y}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{^a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{~~~a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unsupported-list",
+						"severity": "error",
+						"start": 0,
+						"end": 4,
+						"args": [
+							"~~~"
+						],
+						"message": "`~~~` isn’t a list type – use `&` (cycle), `~` (shuffle), `!` (once only), `~!` or `~$`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{!~!a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unsupported-list",
+						"severity": "error",
+						"start": 0,
+						"end": 4,
+						"args": [
+							"!~!"
+						],
+						"message": "`!~!` isn’t a list type – use `&` (cycle), `~` (shuffle), `!` (once only), `~!` or `~$`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "stray-close",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"message": "unmatched `}` – to show it, write `\\}`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "a } b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "stray-close",
+						"severity": "warning",
+						"start": 2,
+						"end": 3,
+						"message": "unmatched `}` – to show it, write `\\}`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"text": "{a",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "missing-close",
+						"severity": "error",
+						"start": 0,
+						"end": 2,
+						"message": "missing `}`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a|b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "missing-close",
+						"severity": "error",
+						"start": 0,
+						"end": 4,
+						"message": "missing `}`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a:",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "missing-close",
+						"severity": "error",
+						"start": 0,
+						"end": 3,
+						"message": "missing `}`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a: t|e|x}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "conditional-too-many",
+						"severity": "error",
+						"start": 7,
+						"end": 8,
+						"message": "conditional text has one `|` at most: `{condition: then|else}`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a. b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected-char",
+						"severity": "error",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"."
+						],
+						"message": "unexpected character `.`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{=x}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "single-equals",
+						"severity": "error",
+						"start": 1,
+						"end": 2,
+						"message": "`=` doesn’t compare – write `==`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{?x}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unsupported-operator",
+						"severity": "error",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"?"
+						],
+						"message": "`?` isn’t supported (ink lists aren’t)"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{@x}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected-char",
+						"severity": "error",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"@"
+						],
+						"message": "unexpected character `@`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{x y}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected",
+						"severity": "error",
+						"start": 3,
+						"end": 4,
+						"args": [
+							"y"
+						],
+						"message": "unexpected `y`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "pre {a|b {c: x|y}} post",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 10,
+						"end": 11,
+						"args": [
+							"c"
+						],
+						"message": "unknown variable `c`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"c"
+						]
+					],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 2
+			}
+		},
+		{
+			"text": "💥 before {coins} after",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"coins"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "héllo {münze} wörld",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 7,
+						"end": 12,
+						"args": [
+							"münze"
+						],
+						"message": "unknown variable `münze`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"münze"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{💥: a|b}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{a}{b}{c}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 4,
+						"end": 5,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 7,
+						"end": 8,
+						"args": [
+							"c"
+						],
+						"message": "unknown variable `c`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						],
+						[
+							"c"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 3
+			}
+		},
+		{
+			"text": "{a:{b:{c:{d:{e:{f:{g:{h:{i:{j:{k:{l:{m:{n:{o:{p:{q:{r:{s:{t:{u:{v:{w:{x:{y:{z:{a1:{b1:{c1:{d1:{e1:{f1:{g1:deep|other}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 4,
+						"end": 5,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 7,
+						"end": 8,
+						"args": [
+							"c"
+						],
+						"message": "unknown variable `c`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 10,
+						"end": 11,
+						"args": [
+							"d"
+						],
+						"message": "unknown variable `d`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 13,
+						"end": 14,
+						"args": [
+							"e"
+						],
+						"message": "unknown variable `e`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 16,
+						"end": 17,
+						"args": [
+							"f"
+						],
+						"message": "unknown variable `f`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 19,
+						"end": 20,
+						"args": [
+							"g"
+						],
+						"message": "unknown variable `g`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 22,
+						"end": 23,
+						"args": [
+							"h"
+						],
+						"message": "unknown variable `h`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 25,
+						"end": 26,
+						"args": [
+							"i"
+						],
+						"message": "unknown variable `i`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 28,
+						"end": 29,
+						"args": [
+							"j"
+						],
+						"message": "unknown variable `j`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 31,
+						"end": 32,
+						"args": [
+							"k"
+						],
+						"message": "unknown variable `k`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 34,
+						"end": 35,
+						"args": [
+							"l"
+						],
+						"message": "unknown variable `l`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 37,
+						"end": 38,
+						"args": [
+							"m"
+						],
+						"message": "unknown variable `m`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 40,
+						"end": 41,
+						"args": [
+							"n"
+						],
+						"message": "unknown variable `n`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 43,
+						"end": 44,
+						"args": [
+							"o"
+						],
+						"message": "unknown variable `o`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 46,
+						"end": 47,
+						"args": [
+							"p"
+						],
+						"message": "unknown variable `p`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 49,
+						"end": 50,
+						"args": [
+							"q"
+						],
+						"message": "unknown variable `q`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 52,
+						"end": 53,
+						"args": [
+							"r"
+						],
+						"message": "unknown variable `r`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 55,
+						"end": 56,
+						"args": [
+							"s"
+						],
+						"message": "unknown variable `s`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 58,
+						"end": 59,
+						"args": [
+							"t"
+						],
+						"message": "unknown variable `t`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 61,
+						"end": 62,
+						"args": [
+							"u"
+						],
+						"message": "unknown variable `u`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 64,
+						"end": 65,
+						"args": [
+							"v"
+						],
+						"message": "unknown variable `v`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 67,
+						"end": 68,
+						"args": [
+							"w"
+						],
+						"message": "unknown variable `w`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 70,
+						"end": 71,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 73,
+						"end": 74,
+						"args": [
+							"y"
+						],
+						"message": "unknown variable `y`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 76,
+						"end": 77,
+						"args": [
+							"z"
+						],
+						"message": "unknown variable `z`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 79,
+						"end": 81,
+						"args": [
+							"a1"
+						],
+						"message": "unknown variable `a1`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 83,
+						"end": 85,
+						"args": [
+							"b1"
+						],
+						"message": "unknown variable `b1`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 87,
+						"end": 89,
+						"args": [
+							"c1"
+						],
+						"message": "unknown variable `c1`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 91,
+						"end": 93,
+						"args": [
+							"d1"
+						],
+						"message": "unknown variable `d1`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 95,
+						"end": 97,
+						"args": [
+							"e1"
+						],
+						"message": "unknown variable `e1`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 99,
+						"end": 101,
+						"args": [
+							"f1"
+						],
+						"message": "unknown variable `f1`"
+					},
+					{
+						"code": "too-deep",
+						"severity": "error",
+						"start": 102,
+						"end": 117,
+						"args": [
+							"32"
+						],
+						"message": "nested too deeply (more than 32 levels)"
+					},
+					{
+						"code": "stray-close",
+						"severity": "warning",
+						"start": 149,
+						"end": 150,
+						"message": "unmatched `}` – to show it, write `\\}`"
+					},
+					{
+						"code": "stray-close",
+						"severity": "warning",
+						"start": 150,
+						"end": 151,
+						"message": "unmatched `}` – to show it, write `\\}`"
+					},
+					{
+						"code": "stray-close",
+						"severity": "warning",
+						"start": 151,
+						"end": 152,
+						"message": "unmatched `}` – to show it, write `\\}`"
+					},
+					{
+						"code": "stray-close",
+						"severity": "warning",
+						"start": 152,
+						"end": 153,
+						"message": "unmatched `}` – to show it, write `\\}`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						],
+						[
+							"c"
+						],
+						[
+							"d"
+						],
+						[
+							"e"
+						],
+						[
+							"f"
+						],
+						[
+							"g"
+						],
+						[
+							"h"
+						],
+						[
+							"i"
+						],
+						[
+							"j"
+						],
+						[
+							"k"
+						],
+						[
+							"l"
+						],
+						[
+							"m"
+						],
+						[
+							"n"
+						],
+						[
+							"o"
+						],
+						[
+							"p"
+						],
+						[
+							"q"
+						],
+						[
+							"r"
+						],
+						[
+							"s"
+						],
+						[
+							"t"
+						],
+						[
+							"u"
+						],
+						[
+							"v"
+						],
+						[
+							"w"
+						],
+						[
+							"x"
+						],
+						[
+							"y"
+						],
+						[
+							"z"
+						],
+						[
+							"a1"
+						],
+						[
+							"b1"
+						],
+						[
+							"c1"
+						],
+						[
+							"d1"
+						],
+						[
+							"e1"
+						],
+						[
+							"f1"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 33
+			}
+		},
+		{
+			"text": "{coin}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "item-as-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 5,
+						"args": [
+							"coin"
+						],
+						"suggestion": "inventory.coin",
+						"message": "`coin` is a catalog item, not a story variable (this only counts in the story) – did you mean `inventory.coin`?"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"coin"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{coinz}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 6,
+						"args": [
+							"coinz"
+						],
+						"suggestion": "coins",
+						"message": "unknown variable `coinz` – did you mean `coins`?"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"coinz"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{global.coinz}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 13,
+						"args": [
+							"global.coinz"
+						],
+						"suggestion": "global.coins",
+						"message": "unknown variable `global.coinz` – did you mean `global.coins`?"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"global",
+							"coinz"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{inventory.cucumbr}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-item",
+						"severity": "warning",
+						"start": 1,
+						"end": 18,
+						"args": [
+							"inventory.cucumbr"
+						],
+						"suggestion": "inventory.cucumber",
+						"message": "`inventory.cucumbr` is not in the item catalog – did you mean `inventory.cucumber`?"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"inventory",
+							"cucumbr"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{reader.nam}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-name",
+						"severity": "error",
+						"start": 1,
+						"end": 11,
+						"args": [
+							"reader.nam"
+						],
+						"suggestion": "reader.name",
+						"message": "unknown name `reader.nam` – did you mean `reader.name`?"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{reader}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "namespace-needs-member",
+						"severity": "error",
+						"start": 1,
+						"end": 7,
+						"args": [
+							"reader",
+							"reader.name"
+						],
+						"message": "`reader` needs a name after it, e.g. `reader.name`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{clock}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "function-needs-call",
+						"severity": "error",
+						"start": 1,
+						"end": 6,
+						"args": [
+							"clock"
+						],
+						"message": "`clock` is a function – write `clock(…)`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{map.total()}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "not-a-function",
+						"severity": "error",
+						"start": 1,
+						"end": 12,
+						"args": [
+							"map.total"
+						],
+						"message": "`map.total` isn’t a function – write `map.total` without `(…)`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{clok(1)}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-function",
+						"severity": "error",
+						"start": 1,
+						"end": 8,
+						"args": [
+							"clok"
+						],
+						"suggestion": "clock",
+						"message": "unknown function `clok` – did you mean `clock`?"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{min(1)}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "argument-count",
+						"severity": "error",
+						"start": 1,
+						"end": 7,
+						"args": [
+							"min",
+							"at least 2 arguments"
+						],
+						"message": "`min` expects at least 2 arguments"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{clock(\"bad\")}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "argument-type",
+						"severity": "error",
+						"start": 7,
+						"end": 12,
+						"args": [
+							"clock",
+							"number",
+							"1"
+						],
+						"message": "`clock` expects a number as argument 1"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [
+						{
+							"name": "clock",
+							"literalArgs": [
+								"bad"
+							]
+						}
+					],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{clock(true)}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "argument-type",
+						"severity": "error",
+						"start": 7,
+						"end": 11,
+						"args": [
+							"clock",
+							"number",
+							"1"
+						],
+						"message": "`clock` expects a number as argument 1"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [
+						{
+							"name": "clock",
+							"literalArgs": [
+								true
+							]
+						}
+					],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{clock(coins)} {clock(coins)} {clock(1)}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"coins"
+						]
+					],
+					"functions": [
+						{
+							"name": "clock",
+							"literalArgs": [
+								null
+							]
+						},
+						{
+							"name": "clock",
+							"literalArgs": [
+								1
+							]
+						}
+					],
+					"sequences": 0
+				},
+				"constructs": 3
+			}
+		},
+		{
+			"text": "{x||y}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "or-in-list",
+						"severity": "warning",
+						"start": 0,
+						"end": 6,
+						"args": [],
+						"message": "`||` here splits a list (as in ink) – for “or”, write `or`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "{!x}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "not-in-list",
+						"severity": "warning",
+						"start": 0,
+						"end": 4,
+						"args": [],
+						"message": "`{!…}` is a once-only list (as in ink) – for “not”, write `not`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 1
+				},
+				"constructs": 1
+			}
+		},
+		{
+			"text": "😀 {time:clock}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "old-clock-syntax",
+						"severity": "warning",
+						"start": 3,
+						"end": 15,
+						"args": [
+							"time"
+						],
+						"message": "`{time:clock}` is the old form – write `{clock(time)}`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"time"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 1
+			}
+		}
+	],
+	"analyseExpression": [
+		{
+			"source": "1+2*3",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "2-3-4",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "-1+2",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "10-4+2",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "2*3%4",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "1+2==3",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "(1+2)*3",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "8/2/2",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "9%4",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a or b and c",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 5,
+						"end": 6,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 11,
+						"end": 12,
+						"args": [
+							"c"
+						],
+						"message": "unknown variable `c`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						],
+						[
+							"c"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a && b || c",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 5,
+						"end": 6,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 10,
+						"end": 11,
+						"args": [
+							"c"
+						],
+						"message": "unknown variable `c`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						],
+						[
+							"c"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "not x",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 4,
+						"end": 5,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "!!x",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "not not x",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 8,
+						"end": 9,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a and b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 6,
+						"end": 7,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "x or y",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 5,
+						"end": 6,
+						"args": [
+							"y"
+						],
+						"message": "unknown variable `y`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						],
+						[
+							"y"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a mod b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 6,
+						"end": 7,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "x==y",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 3,
+						"end": 4,
+						"args": [
+							"y"
+						],
+						"message": "unknown variable `y`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						],
+						[
+							"y"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "x!=y",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 3,
+						"end": 4,
+						"args": [
+							"y"
+						],
+						"message": "unknown variable `y`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						],
+						[
+							"y"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a<b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a<=b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 3,
+						"end": 4,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a>b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a>=b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 3,
+						"end": 4,
+						"args": [
+							"b"
+						],
+						"message": "unknown variable `b`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						],
+						[
+							"b"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "1<2==true",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "-x",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "!y",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"y"
+						],
+						"message": "unknown variable `y`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"y"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "(-x)",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "((a))",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"a"
+						],
+						"message": "unknown variable `a`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"a"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "clock(330)",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [
+						{
+							"name": "clock",
+							"literalArgs": [
+								330
+							]
+						}
+					],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "min(1,2,3)",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [
+						{
+							"name": "min",
+							"literalArgs": [
+								1,
+								2,
+								3
+							]
+						}
+					],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "inventory.has(\"x\")",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [
+						{
+							"name": "inventory.has",
+							"literalArgs": [
+								"x"
+							]
+						}
+					],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "f()",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-function",
+						"severity": "error",
+						"start": 0,
+						"end": 3,
+						"args": [
+							"f"
+						],
+						"message": "unknown function `f`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "not has(\"x\")",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [
+						{
+							"name": "has",
+							"literalArgs": [
+								"x"
+							]
+						}
+					],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "coins",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"coins"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "map.total",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"map",
+							"total"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a.b.c",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-name",
+						"severity": "error",
+						"start": 0,
+						"end": 5,
+						"args": [
+							"a.b.c"
+						],
+						"message": "unknown name `a.b.c`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "global.coins",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"global",
+							"coins"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "reader.name",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [
+						[
+							"reader",
+							"name"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "münze",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 0,
+						"end": 5,
+						"args": [
+							"münze"
+						],
+						"message": "unknown variable `münze`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"münze"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "42",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "3.14",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "\"hey\"",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "\"a\\\"b\"",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "\"a\\\\b\"",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "true",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "false",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "expected-value",
+						"severity": "error",
+						"start": 0,
+						"end": 0,
+						"message": "expected a value"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": " ",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "expected-value",
+						"severity": "error",
+						"start": 1,
+						"end": 1,
+						"message": "expected a value"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "1 = 1",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "single-equals",
+						"severity": "error",
+						"start": 2,
+						"end": 3,
+						"message": "`=` doesn’t compare – write `==`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a ? b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unsupported-operator",
+						"severity": "error",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"?"
+						],
+						"message": "`?` isn’t supported (ink lists aren’t)"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a ^ b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unsupported-operator",
+						"severity": "error",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"^"
+						],
+						"message": "`^` isn’t supported (ink lists aren’t)"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "@",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected-char",
+						"severity": "error",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"@"
+						],
+						"message": "unexpected character `@`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "1 +",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "expected-value",
+						"severity": "error",
+						"start": 3,
+						"end": 3,
+						"message": "expected a value"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "(",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "expected-value",
+						"severity": "error",
+						"start": 1,
+						"end": 1,
+						"message": "expected a value"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a(",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "expected-value",
+						"severity": "error",
+						"start": 2,
+						"end": 2,
+						"message": "expected a value"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "\"unclosed",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unterminated-string",
+						"severity": "error",
+						"start": 0,
+						"end": 9,
+						"message": "missing closing `\"`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "{x}",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected",
+						"severity": "error",
+						"start": 0,
+						"end": 1,
+						"args": [
+							"{"
+						],
+						"message": "unexpected `{`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a..b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected-char",
+						"severity": "error",
+						"start": 1,
+						"end": 2,
+						"args": [
+							"."
+						],
+						"message": "unexpected character `.`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "1.2.3",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected-char",
+						"severity": "error",
+						"start": 3,
+						"end": 4,
+						"args": [
+							"."
+						],
+						"message": "unexpected character `.`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "a b",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected",
+						"severity": "error",
+						"start": 2,
+						"end": 3,
+						"args": [
+							"b"
+						],
+						"message": "unexpected `b`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "x ||",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "expected-value",
+						"severity": "error",
+						"start": 4,
+						"end": 4,
+						"message": "expected a value"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "f(1,)",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "expected-value",
+						"severity": "error",
+						"start": 4,
+						"end": 5,
+						"message": "expected a value"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "f(,)",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "expected-value",
+						"severity": "error",
+						"start": 2,
+						"end": 3,
+						"message": "expected a value"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "💥",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unexpected-char",
+						"severity": "error",
+						"start": 0,
+						"end": 2,
+						"args": [
+							"💥"
+						],
+						"message": "unexpected character `💥`"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "((((((((((((((((((((x))))))))))))))))))))",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 20,
+						"end": 21,
+						"args": [
+							"x"
+						],
+						"message": "unknown variable `x`"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"x"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "too-many-nodes",
+						"severity": "error",
+						"start": 0,
+						"end": 65,
+						"message": "expression too complex (more than 64 parts)"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x+x",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "too-many-nodes",
+						"severity": "error",
+						"start": 0,
+						"end": 65,
+						"message": "expression too complex (more than 64 parts)"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "map.totl + coinz",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-name",
+						"severity": "error",
+						"start": 0,
+						"end": 8,
+						"args": [
+							"map.totl"
+						],
+						"suggestion": "map.total",
+						"message": "unknown name `map.totl` – did you mean `map.total`?"
+					},
+					{
+						"code": "unknown-variable",
+						"severity": "warning",
+						"start": 11,
+						"end": 16,
+						"args": [
+							"coinz"
+						],
+						"suggestion": "coins",
+						"message": "unknown variable `coinz` – did you mean `coins`?"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"coinz"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "clok(1)",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-function",
+						"severity": "error",
+						"start": 0,
+						"end": 7,
+						"args": [
+							"clok"
+						],
+						"suggestion": "clock",
+						"message": "unknown function `clok` – did you mean `clock`?"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "clock(\"x\")",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "argument-type",
+						"severity": "error",
+						"start": 6,
+						"end": 9,
+						"args": [
+							"clock",
+							"number",
+							"1"
+						],
+						"message": "`clock` expects a number as argument 1"
+					}
+				],
+				"reads": {
+					"names": [],
+					"functions": [
+						{
+							"name": "clock",
+							"literalArgs": [
+								"x"
+							]
+						}
+					],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		},
+		{
+			"source": "inventory.cucumbr",
+			"options": {
+				"knownNames": [
+					"coins",
+					"global.coins",
+					"time"
+				],
+				"knownItems": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"errors": [
+					{
+						"code": "unknown-item",
+						"severity": "warning",
+						"start": 0,
+						"end": 17,
+						"args": [
+							"inventory.cucumbr"
+						],
+						"suggestion": "inventory.cucumber",
+						"message": "`inventory.cucumbr` is not in the item catalog – did you mean `inventory.cucumber`?"
+					}
+				],
+				"reads": {
+					"names": [
+						[
+							"inventory",
+							"cucumbr"
+						]
+					],
+					"functions": [],
+					"sequences": 0
+				},
+				"constructs": 0
+			}
+		}
+	],
+	"didYouMean": [
+		{
+			"word": "coinz",
+			"candidates": [
+				"coins",
+				"coin"
+			],
+			"expect": "coins"
+		},
+		{
+			"word": "ab",
+			"candidates": [
+				"ac"
+			],
+			"expect": null
+		},
+		{
+			"word": "MAP.TOTL",
+			"candidates": [
+				"map.total"
+			],
+			"expect": "map.total"
+		},
+		{
+			"word": "abc",
+			"candidates": [
+				"abd",
+				"abe"
+			],
+			"expect": "abd"
+		},
+		{
+			"word": "😀a",
+			"candidates": [
+				"😀b"
+			],
+			"expect": "😀b"
+		}
+	],
+	"editDistance": [
+		{
+			"a": "😀a",
+			"b": "😀b",
+			"expect": 1
+		},
+		{
+			"a": "coins",
+			"b": "coin",
+			"expect": 1
+		},
+		{
+			"a": "",
+			"b": "abc",
+			"expect": 3
+		}
+	],
+	"exprMessage": [
+		{
+			"problem": {
+				"code": "unknown-name",
+				"args": [
+					"{0}"
+				],
+				"suggestion": "coins"
+			},
+			"expect": "unknown name `{0}` – did you mean `coins`?"
+		},
+		{
+			"problem": {
+				"code": "unknown-code"
+			},
+			"expect": "unknown-code"
+		},
+		{
+			"problem": {
+				"code": "old-clock-syntax",
+				"args": [
+					"time"
+				]
+			},
+			"expect": "`{time:clock}` is the old form – write `{clock(time)}`"
+		}
+	],
+	"description": "The complete expr port: parse trees and positions, analyser diagnostics and ordered reads, spelling suggestions, evaluation, showValue and registry implementations. `undefined` is marked with `missing: true`. Run by deck-story and shared/content.",
 	"parseExpression": [
 		{
 			"source": "1+2*3",
@@ -5630,6 +10938,90 @@
 			}
 		},
 		{
+			"text": "{clock(-0.5)}",
+			"resolver": {
+				"names": {
+					"coins": 3,
+					"one": 1,
+					"zero": 0,
+					"time": 330,
+					"name": "Pope",
+					"empty": "",
+					"yes": true,
+					"no": false,
+					"half": 2.5,
+					"five": "5",
+					"map.total": 12,
+					"map.here": "lake",
+					"reader.name": "mia",
+					"now.hour": 21,
+					"stats.testo": 7,
+					"münze": 11
+				},
+				"calls": {
+					"has(\"cucumber\")": true,
+					"has(\"onion\")": false,
+					"count_of(\"coin\")": 4,
+					"read_chapter(2)": true,
+					"inventory.has(\"cucumber\")": true,
+					"inventory.count(\"coin\")": 4,
+					"resolved(\"ev-lake\")": true,
+					"count(\"ev-lake\")": 2,
+					"read.chapter(1)": true
+				},
+				"visits": {},
+				"seed": "reader-1:text-9",
+				"language": "en"
+			},
+			"expect": {
+				"text": "0:00",
+				"problems": [],
+				"visited": []
+			}
+		},
+		{
+			"text": "{clock(-30.5)}",
+			"resolver": {
+				"names": {
+					"coins": 3,
+					"one": 1,
+					"zero": 0,
+					"time": 330,
+					"name": "Pope",
+					"empty": "",
+					"yes": true,
+					"no": false,
+					"half": 2.5,
+					"five": "5",
+					"map.total": 12,
+					"map.here": "lake",
+					"reader.name": "mia",
+					"now.hour": 21,
+					"stats.testo": 7,
+					"münze": 11
+				},
+				"calls": {
+					"has(\"cucumber\")": true,
+					"has(\"onion\")": false,
+					"count_of(\"coin\")": 4,
+					"read_chapter(2)": true,
+					"inventory.has(\"cucumber\")": true,
+					"inventory.count(\"coin\")": 4,
+					"resolved(\"ev-lake\")": true,
+					"count(\"ev-lake\")": 2,
+					"read.chapter(1)": true
+				},
+				"visits": {},
+				"seed": "reader-1:text-9",
+				"language": "en"
+			},
+			"expect": {
+				"text": "23:30",
+				"problems": [],
+				"visited": []
+			}
+		},
+		{
 			"text": "{upper(\"hey\")}",
 			"resolver": {
 				"names": {
@@ -6612,6 +12004,58 @@
 			"expect": {
 				"text": "5",
 				"problems": [],
+				"visited": []
+			}
+		},
+		{
+			"text": "{random(5)}",
+			"resolver": {
+				"names": {
+					"coins": 3,
+					"one": 1,
+					"zero": 0,
+					"time": 330,
+					"name": "Pope",
+					"empty": "",
+					"yes": true,
+					"no": false,
+					"half": 2.5,
+					"five": "5",
+					"map.total": 12,
+					"map.here": "lake",
+					"reader.name": "mia",
+					"now.hour": 21,
+					"stats.testo": 7,
+					"münze": 11
+				},
+				"calls": {
+					"has(\"cucumber\")": true,
+					"has(\"onion\")": false,
+					"count_of(\"coin\")": 4,
+					"read_chapter(2)": true,
+					"inventory.has(\"cucumber\")": true,
+					"inventory.count(\"coin\")": 4,
+					"resolved(\"ev-lake\")": true,
+					"count(\"ev-lake\")": 2,
+					"read.chapter(1)": true
+				},
+				"visits": {},
+				"seed": "reader-1:text-9",
+				"language": "en"
+			},
+			"expect": {
+				"text": "",
+				"problems": [
+					{
+						"code": "bad-arguments",
+						"severity": "error",
+						"start": 1,
+						"end": 10,
+						"args": [
+							"random"
+						]
+					}
+				],
 				"visited": []
 			}
 		},
@@ -9205,6 +14649,33 @@
 			}
 		},
 		{
+			"name": "clock",
+			"args": [
+				-0.5
+			],
+			"expect": {
+				"value": "0:00"
+			}
+		},
+		{
+			"name": "clock",
+			"args": [
+				-30.5
+			],
+			"expect": {
+				"value": "23:30"
+			}
+		},
+		{
+			"name": "clock",
+			"args": [
+				100000000000000000000
+			],
+			"expect": {
+				"value": "10:40"
+			}
+		},
+		{
 			"name": "upper",
 			"args": [
 				"straße"
@@ -9555,6 +15026,17 @@
 			"at": 40,
 			"expect": {
 				"value": 6
+			}
+		},
+		{
+			"name": "random",
+			"args": [
+				5
+			],
+			"seed": "s:1",
+			"at": 40,
+			"expect": {
+				"missing": true
 			}
 		}
 	],

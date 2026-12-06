@@ -1,12 +1,13 @@
 // One-off generator for server/schema/tables/expr.vectors.json (#1169): the `expect` of every case is computed
 // by the real TS functions so the deck-story port (deck/story/src/expr/) is checked against them, byte-exact.
-// Re-run after a change to expr/ ast / parse / evaluate / registry (analyse is the next cut):
+// Re-run after a change to expr/ parsing, analysis, evaluation or registry:
 // `node --experimental-transform-types scripts/gen-expr-vectors.ts`.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import type { Content, Expr, ExprProblem, TextNode } from '../shared/content/src/expr/ast.ts';
+import { analyseText, analyseExpression, didYouMean, editDistance, exprMessage } from '../shared/content/src/expr/analyse.ts';
 import { parseExpression, parseText } from '../shared/content/src/expr/parse.ts';
 import { evaluateExpression, evaluateText, showValue, type ExprResolver, type ExprValue } from '../shared/content/src/expr/evaluate.ts';
 import { EXPR_FUNCTIONS, EXPR_IMPLS, EXPR_NAMESPACES, type ExprImplContext } from '../shared/content/src/expr/registry.ts';
@@ -159,6 +160,8 @@ const evaluateTextCases = [
 	{ text: '{clock(1440)}', r: R },
 	{ text: '{clock(1445)}', r: R },
 	{ text: '{clock(720.4)}', r: R },
+	{ text: '{clock(-0.5)}', r: R },
+	{ text: '{clock(-30.5)}', r: R },
 	{ text: '{upper("hey")}', r: R },
 	{ text: '{upper("straße")}', r: R },
 	{ text: '{lower("HEY You")}', r: R },
@@ -182,6 +185,7 @@ const evaluateTextCases = [
 	{ text: '{random(6, 1)}', r: R },
 	{ text: '{random(3, 3)}', r: R },
 	{ text: '{random(1, 6)}', r: { ...R, seed: 'other:seed' } },
+	{ text: '{random(5)}', r: R },
 	{ text: '{has("cucumber"): You smell of cucumber.|No cucumber.}', r: R },
 	{ text: '{has("onion"): onion|no onion}', r: R },
 	{ text: '{inventory.has("cucumber"): inv yes|inv no}', r: R },
@@ -256,6 +260,7 @@ const implCases = [
 	{ name: 'clock', args: [330] }, { name: 'clock', args: [0] }, { name: 'clock', args: [-30] },
 	{ name: 'clock', args: [1440] }, { name: 'clock', args: [1445] }, { name: 'clock', args: [720.4] },
 	{ name: 'clock', args: ['x'] }, { name: 'clock', args: [true] }, { name: 'clock', args: [] },
+	{ name: 'clock', args: [-0.5] }, { name: 'clock', args: [-30.5] }, { name: 'clock', args: [1e20] },
 	{ name: 'upper', args: ['straße'], language: 'de' }, { name: 'upper', args: ['hey'], language: 'en' }, { name: 'upper', args: [12] },
 	{ name: 'lower', args: ['HEY You'] }, { name: 'lower', args: [true] },
 	{ name: 'capitalize', args: ['mia'] }, { name: 'capitalize', args: [' mia'] }, { name: 'capitalize', args: [''] }, { name: 'capitalize', args: [42] }, { name: 'capitalize', args: ['💥pop'] },
@@ -269,13 +274,21 @@ const implCases = [
 	{ name: 'random', args: [1, 6], seed: 's:1', at: 40 }, { name: 'random', args: [6, 1], seed: 's:1', at: 40 },
 	{ name: 'random', args: [3, 3], seed: 's:1', at: 40 }, { name: 'random', args: [1, 6], seed: 's:2', at: 40 },
 	{ name: 'random', args: [1.2, 6.8], seed: 's:1', at: 40 }, { name: 'random', args: [7, 6], seed: 's:1', at: 40 },
+	{ name: 'random', args: [5], seed: 's:1', at: 40 },
 ];
 
 // ── build the file ─────────────────────────────────────────────────────────────────────────────────────────
 
+const analysisOptions = { knownNames: ['coins', 'global.coins', 'time'], knownItems: ['coin', 'cucumber'] };
+const analysisExtras = ['{coin}', '{coinz}', '{global.coinz}', '{inventory.cucumbr}', '{reader.nam}', '{reader}', '{clock}', '{map.total()}', '{clok(1)}', '{min(1)}', '{clock("bad")}', '{clock(true)}', '{clock(coins)} {clock(coins)} {clock(1)}', '{x||y}', '{!x}', '😀 {time:clock}'];
 const file = {
+	analyseText: [...parseTextTexts, ...analysisExtras].map(text => ({ text, options: analysisOptions, expect: analyseText(text, analysisOptions) })),
+	analyseExpression: [...parseExpressionSources, 'map.totl + coinz', 'clok(1)', 'clock("x")', 'inventory.cucumbr'].map(source => ({ source, options: analysisOptions, expect: analyseExpression(source, analysisOptions) })),
+	didYouMean: [['coinz', ['coins', 'coin']], ['ab', ['ac']], ['MAP.TOTL', ['map.total']], ['abc', ['abd', 'abe']], ['😀a', ['😀b']]].map(([word, candidates]) => ({ word, candidates, expect: didYouMean(word as string, candidates as string[]) ?? null })),
+	editDistance: [['😀a', '😀b'], ['coins', 'coin'], ['', 'abc']].map(([a, b]) => ({ a, b, expect: editDistance(a, b) })),
+	exprMessage: [{ code: 'unknown-name', args: ['{0}'], suggestion: 'coins' }, { code: 'unknown-code' }, { code: 'old-clock-syntax', args: ['time'] }].map(problem => ({ problem, expect: exprMessage(problem) })),
 	description:
-		"The expr port (#1169, CUT 12a): ast + parse + evaluate + registry – parseExpression / parseText trees and error positions, evaluateText / evaluateExpression results, showValue and the pure EXPR_IMPLS (per call-site seed). `undefined` can't live in JSON: `missing: true` marks it. Run by deck-story's expr tests and shared/content's expr-vectors test. The analyse half lands in the next cut.",
+		"The complete expr port: parse trees and positions, analyser diagnostics and ordered reads, spelling suggestions, evaluation, showValue and registry implementations. `undefined` is marked with `missing: true`. Run by deck-story and shared/content.",
 	parseExpression: parseExpressionSources.map((source) => {
 		const p = parseExpression(source);
 		return { source, expect: { expr: p.expr ? exprJson(p.expr) : null, problems: p.problems } };
@@ -309,7 +322,8 @@ const file = {
 		const value = EXPR_IMPLS[c.name]?.(c.args as ExprValue[], ctx);
 		return {
 			...c,
-			expect: value === undefined ? { missing: true } : { value },
+			// `undefined` and non-finite numbers are the same "can't use these arguments" after evaluate's clean
+			expect: value === undefined || (typeof value === 'number' && !Number.isFinite(value)) ? { missing: true } : { value },
 		};
 	}),
 	registry: {
