@@ -1,22 +1,27 @@
-pub const LANGUAGES: [&str; 5] = ["de", "en", "jp", "ko", "es"];
+pub use crate::languages::{is_language, DEFAULT_SOURCE_LANGUAGE, LANGUAGES};
 
-pub const DEFAULT_SOURCE_LANGUAGE: &str = "de";
+/// The entity kinds holding a screenplay (`ToonScript`), in the shared list's order
+pub const SCRIPT_KINDS: [&str; 2] = ["season-script", "chapter-script"];
 
-pub fn is_language(code: &str) -> bool {
-    LANGUAGES.contains(&code)
+/// whether `kind` is a script entity (`season-script` / `chapter-script` – a key with more parts is no kind)
+pub fn is_script_kind(kind: &str) -> bool {
+    SCRIPT_KINDS.contains(&kind)
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ScriptOutlineItem {
     pub kind: OutlineKind,
     pub line: usize,
     pub number: u32,
     pub heading: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub subtitle: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum OutlineKind {
     Chapter,
     Scene,
@@ -185,6 +190,29 @@ pub fn script_keys(reference: &str, locales: &[String]) -> Vec<String> {
     locales.iter().map(|locale| format!("{reference}:{locale}")).collect()
 }
 
+/// Where a chapter's screenplay is, in the order to try (research/KANON.md §3): its own chapter script, else the
+/// script of the season it belongs to (scene numbers run through a season's script).
+pub fn chapter_script_entities(toon: &str, chapter: u32, season: Option<u32>) -> Vec<String> {
+    let mut out = vec![format!("chapter-script:{toon}:{chapter}")];
+    if let Some(season) = season.filter(|s| *s != 0) {
+        out.push(format!("season-script:{toon}:{season}"));
+    }
+    out
+}
+
+/// The languages an index entry stores for `source` (`sourceLanguage` = `source`, `languages` = this list): the source
+/// first, then the rest without repeats or the source itself. Codes are kept as written – stored locales are not the
+/// content-language list, nothing is validated or sorted.
+pub fn with_toon_languages(source: &str, languages: &[String]) -> Vec<String> {
+    let mut out = vec![source.to_string()];
+    for language in languages {
+        if *language != source && !out.contains(language) {
+            out.push(language.clone());
+        }
+    }
+    out
+}
+
 pub fn parse_season_script(reference: &str) -> Option<(&str, u32)> {
     let (toon, season) = reference.strip_prefix("season-script:")?.split_once(':')?;
     if toon.is_empty() || toon.contains(':') || season.contains(':') {
@@ -286,5 +314,88 @@ Neue Szene.
         assert_eq!(parse_season_script("chapter-script:catpope:3"), None);
         assert_eq!(script_keys("season-script:catpope:1", &["de".into(), "en".into()]),
             vec!["season-script:catpope:1:de".to_string(), "season-script:catpope:1:en".to_string()]);
+    }
+
+    fn strings(v: &serde_json::Value) -> Vec<String> {
+        v.as_array().map(|a| a.iter().filter_map(|l| l.as_str().map(String::from)).collect()).unwrap_or_default()
+    }
+
+    /// the language cases every language runs (server/schema/tables/languages.vectors.json):
+    /// missing / null / invalid / duplicate / region entries and a stored key order that is kept, never sorted
+    #[test]
+    fn the_language_vectors() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/tables/languages.vectors.json")).unwrap();
+        for case in file["toonLanguages"].as_array().unwrap() {
+            let entry = &case["entry"];
+            let (source, languages) = toon_languages(
+                entry["sourceLanguage"].as_str(),
+                &strings(&entry["languages"]),
+                &strings(&entry["titleLocales"]),
+                &strings(&entry["i18nLocales"]),
+            );
+            assert_eq!(source, case["expect"]["source"].as_str().unwrap(), "{case}");
+            assert_eq!(languages, strings(&case["expect"]["languages"]), "{case}");
+        }
+        for case in file["localeChain"].as_array().unwrap() {
+            assert_eq!(locale_chain(case["served"].as_str(), case["source"].as_str().unwrap(), &strings(&case["languages"])), strings(&case["expect"]), "{case}");
+        }
+    }
+
+    /// the script helpers' cases every language runs (server/schema/tables/script.vectors.json)
+    #[test]
+    fn the_script_vectors() {
+        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/tables/script.vectors.json")).unwrap();
+        for case in file["scriptKinds"].as_array().unwrap() {
+            assert_eq!(is_script_kind(case["kind"].as_str().unwrap()), case["expect"].as_bool().unwrap(), "{case}");
+        }
+        for case in file["chapterEntities"].as_array().unwrap() {
+            assert_eq!(
+                chapter_script_entities(
+                    case["toon"].as_str().unwrap(),
+                    case["chapter"].as_u64().unwrap() as u32,
+                    case["season"].as_u64().map(|n| n as u32),
+                ),
+                strings(&case["expect"]),
+                "{case}"
+            );
+        }
+        for case in file["withToonLanguages"].as_array().unwrap() {
+            assert_eq!(with_toon_languages(case["source"].as_str().unwrap(), &strings(&case["languages"])), strings(&case["expect"]), "{case}");
+        }
+        for case in file["seasonReference"].as_array().unwrap() {
+            let expect = case["expect"].as_array().map(|e| (e[0].as_str().unwrap(), e[1].as_u64().unwrap() as u32));
+            assert_eq!(parse_season_script(case["reference"].as_str().unwrap()), expect, "{case}");
+        }
+        for case in file["scriptKeys"].as_array().unwrap() {
+            assert_eq!(script_keys(case["reference"].as_str().unwrap(), &strings(&case["locales"])), strings(&case["expect"]), "{case}");
+        }
+        let kind = |k: &str| match k {
+            "chapter" => OutlineKind::Chapter,
+            "song" => OutlineKind::Song,
+            _ => OutlineKind::Scene,
+        };
+        for case in file["outlines"].as_array().unwrap() {
+            let text = case["text"].as_str().unwrap();
+            let got = script_outline(text, case["chapter"].as_bool().unwrap());
+            let want: Vec<ScriptOutlineItem> = case["expect"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| ScriptOutlineItem {
+                    kind: kind(e["kind"].as_str().unwrap()),
+                    line: e["line"].as_u64().unwrap() as usize,
+                    number: e["number"].as_u64().unwrap() as u32,
+                    heading: e["heading"].as_str().unwrap().to_string(),
+                    title: e["title"].as_str().map(String::from),
+                    subtitle: e["subtitle"].as_str().map(String::from),
+                })
+                .collect();
+            assert_eq!(got, want, "{case}");
+        }
+        for case in file["sceneTexts"].as_array().unwrap() {
+            let text = case["text"].as_str().unwrap();
+            let outline = script_outline(text, case["chapter"].as_bool().unwrap());
+            assert_eq!(scene_text(text, &outline, case["number"].as_u64().unwrap() as u32), case["expect"].as_str(), "{case}");
+        }
     }
 }

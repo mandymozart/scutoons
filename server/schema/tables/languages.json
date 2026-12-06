@@ -1,0 +1,5 @@
+{
+	"description": "Content languages (a toon's `languages`); ISO 639-1. Korean is `ko` (2026-10-02, was the unused country code `kr`).",
+	"default": "de",
+	"languages": ["de", "en", "jp", "ko", "es"]
+}

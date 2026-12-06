@@ -18,6 +18,10 @@
 //   server/schema/api/library.schema.json      → deck/protocol/src/library.rs        (the extended Library's answer – protocol::library)
 //                                                shared/api/src/library-types.ts       (TS types, @scutoons/api: library())
 //                                                server/src/Generated/LibraryTypes.php (PHPStan shapes + the enums' values)
+//   server/schema/tables/languages.json         → deck/story/src/languages.rs          (the one content-language list + its default,
+//                                                                                        deck-story `script`, #1165)
+//                                                shared/content/src/enums.ts           (the `Language` enum block only – the rest
+//                                                                                        of the file is handwritten, bytes kept)
 //
 // The Rust and TS types come from the relay protocol's emitters (same schema subset, same output style); only their file header
 // differs. The PHP shapes and the tables are written here. A construct outside the subset throws, so a new one is a change here first.
@@ -40,6 +44,7 @@ type Schema = {
 export type ContractRoot = Root & { title: string };
 export type LegacyIds = { description: string; ids: Record<string, { character: string; persona: string }> };
 export type LocaleOrder = { description: string; order: string[] };
+export type Languages = { description: string; default: string; languages: string[] };
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, '..', '..');
@@ -49,6 +54,9 @@ export const paths = {
 	schema: join(here, 'api', 'address-book.schema.json'),
 	legacyIds: join(here, 'tables', 'legacy-character-ids.json'),
 	localeOrder: join(here, 'tables', 'locale-order.json'),
+	languages: join(here, 'tables', 'languages.json'),
+	languagesRs: join(repo, 'deck', 'story', 'src', 'languages.rs'),
+	enumsTs: join(repo, 'shared', 'content', 'src', 'enums.ts'),
 	rs: join(repo, 'deck', 'protocol', 'src', 'address_book.rs'),
 	ts: join(repo, 'shared', 'api', 'src', 'address-book.ts'),
 	php: join(repo, 'server', 'src', 'Generated', 'AddressBookTypes.php'),
@@ -278,6 +286,53 @@ export function tablesRs(order: LocaleOrder): string {
 		'        }\n',
 		'    }\n}\n'
 	].join('');
+}
+
+// ---------------------------------------------------------------------------------------------------------- the content languages
+
+function checkLanguages(data: Languages): void {
+	if (!data.languages.length || !data.languages.every((l) => /^[a-z]{2,3}$/.test(l))) throw new Error('languages.json: 2-3 letter codes');
+	if (!data.languages.includes(data.default)) throw new Error('languages.json: the default must be one of the languages');
+}
+
+/** deck-story's language constants (`deck_story::script` re-exports them): the same list the `Language` enum carries. */
+export function languagesRs(data: Languages): string {
+	checkLanguages(data);
+	const codes = data.languages.map((l) => `"${l}"`).join(', ');
+	return [
+		`// ${header('server/schema/tables/languages.json')}\n`,
+		`//! ${oneLine(data.description)}\n\n`,
+		`/// every content language's ISO 639-1 code, in the enum's order\n`,
+		`pub const LANGUAGES: [&str; ${data.languages.length}] = [${codes}];\n\n`,
+		`/// the source language an entry without any language fields falls back to\n`,
+		`pub const DEFAULT_SOURCE_LANGUAGE: &str = "${data.default}";\n\n`,
+		`/// whether \`code\` is a content language (one of LANGUAGES; any other locale – a region like \`en-US\`, an unknown\n`,
+		`/// code – stays a stored locale, not a toon's language)\n`,
+		'pub fn is_language(code: &str) -> bool {\n    LANGUAGES.contains(&code)\n}\n\n',
+		'#[cfg(test)]\nmod tests {\n',
+		'    /// the cases every language runs (server/schema/tables/languages.vectors.json)\n',
+		'    #[test]\n    fn the_shared_cases() {\n',
+		'        let file: serde_json::Value = serde_json::from_str(include_str!("../../../server/schema/tables/languages.vectors.json")).unwrap();\n',
+		'        assert_eq!(Vec::from(super::LANGUAGES), file["languages"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect::<Vec<_>>(),\n            "LANGUAGES drifts from languages.json\'s list");\n',
+		'        assert_eq!(super::DEFAULT_SOURCE_LANGUAGE, file["default"].as_str().unwrap());\n',
+		'        for case in file["isLanguage"].as_array().unwrap() {\n',
+		'            assert_eq!(super::is_language(case["code"].as_str().unwrap()), case["expect"].as_bool().unwrap(), "{case}");\n',
+		'        }\n    }\n}\n'
+	].join('');
+}
+
+/** The `Language` enum's block (doc comment + `export enum Language { … }`) exactly as enums.ts carries it. */
+export function languageEnumBlock(data: Languages): string {
+	checkLanguages(data);
+	const members = data.languages.map((l) => `  ${l.toUpperCase()} = "${l}",`).join('\n');
+	return `/** ${oneLine(data.description)} */\nexport enum Language {\n${members}\n}\n`;
+}
+
+/** enums.ts with its `Language` block (re)written from the data; every other byte of the handwritten file stays. */
+export function enumsTs(data: Languages, current: string): string {
+	const block = /\/\*\*[^\n]*\*\/\nexport enum Language \{[^}]*\}\n/.exec(current);
+	if (!block) throw new Error('enums.ts: no documented `export enum Language` block to regenerate');
+	return current.slice(0, block.index) + languageEnumBlock(data) + current.slice(block.index + block[0].length);
 }
 
 // ---------------------------------------------------------------------------------------------------------- the scene document
@@ -579,7 +634,10 @@ export function generate(): Record<string, string> {
 	const chapter = read<Draft07>(paths.chapterSchema);
 	const view = read<ContractRoot>(paths.viewSchema);
 	const library = read<Draft07>(paths.librarySchema);
+	const languages = read<Languages>(paths.languages);
 	return {
+		[paths.enumsTs]: enumsTs(languages, readFileSync(paths.enumsTs, 'utf8').replace(/\r\n/g, '\n')),
+		[paths.languagesRs]: languagesRs(languages),
 		[paths.libraryTs]: libraryTs(library),
 		[paths.libraryPhp]: libraryPhp(library),
 		[paths.libraryRs]: libraryRs(library),

@@ -278,6 +278,87 @@ pub fn rig_catalog_bundle(request: &str) -> Result<String, JsValue> {
     deck_space::rig::assign::catalog_bundle_json(request).map_err(|e| JsValue::from_str(&format!("{e:#}")))
 }
 
+/// The one content-language list and its default (deck-story `script`, generated from server/schema/tables/
+/// languages.json) – the same values the TS `Language` enum carries. JSON `{ languages, default }`.
+#[wasm_bindgen]
+pub fn script_languages() -> String {
+    json(&serde_json::json!({ "languages": deck_space::script::LANGUAGES, "default": deck_space::script::DEFAULT_SOURCE_LANGUAGE }))
+}
+
+/// deck-story `script::is_language`: `code` is a content language (of the list) – a region like `en-US` or an unknown
+/// code stays a stored locale, not a toon's language.
+#[wasm_bindgen]
+pub fn script_is_language(code: &str) -> bool {
+    deck_space::script::is_language(code)
+}
+
+/// deck-story `script::toon_languages`: `request` = the index entry's fields as JSON – `{ sourceLanguage?, languages?,
+/// titleLocales?, i18nLocales? }`, the locale maps' keys handed over as ordered lists (a stored order is kept, never
+/// sorted) – the answer `{ source, languages }`. Only codes in the content-language list count.
+#[wasm_bindgen]
+pub fn script_toon_languages(request: &str) -> Result<String, JsValue> {
+    let result = (|| -> Result<String, String> {
+        let entry: serde_json::Value = serde_json::from_str(request).map_err(|why| why.to_string())?;
+        let list = |name: &str| -> Vec<String> {
+            entry.get(name).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|l| l.as_str().map(String::from)).collect()).unwrap_or_default()
+        };
+        let (source, languages) = deck_space::script::toon_languages(entry.get("sourceLanguage").and_then(|v| v.as_str()), &list("languages"), &list("titleLocales"), &list("i18nLocales"));
+        serde_json::to_string(&serde_json::json!({ "source": source, "languages": languages })).map_err(|why| why.to_string())
+    })();
+    result.map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `script::locale_chain`: the locales to try – served, source, the toon's languages, no repeats.
+#[wasm_bindgen]
+pub fn script_locale_chain(served: Option<String>, source: &str, languages: Vec<String>) -> Vec<String> {
+    deck_space::script::locale_chain(served.as_deref(), source, &languages)
+}
+
+/// deck-story `script::script_outline`: the chapters, scenes and songs of a screenplay (the screenplay editor's rules;
+/// `chapter` = a chapter's own script, whose scenes count from the first line) as JSON, actual scene numbers kept.
+#[wasm_bindgen]
+pub fn script_outline(text: &str, chapter: bool) -> String {
+    json(&deck_space::script::script_outline(text, chapter))
+}
+
+/// deck-story `script::scene_text`: scene `number`'s block of the script, null when the outline has no such scene.
+#[wasm_bindgen]
+pub fn script_scene_text(text: &str, chapter: bool, number: u32) -> Option<String> {
+    deck_space::script::scene_text(text, &deck_space::script::script_outline(text, chapter), number).map(String::from)
+}
+
+/// deck-story `script::is_script_kind`: `season-script` / `chapter-script` only.
+#[wasm_bindgen]
+pub fn script_kind(kind: &str) -> bool {
+    deck_space::script::is_script_kind(kind)
+}
+
+/// deck-story `script::chapter_script_entities`: where a chapter's screenplay is, in the order to try.
+#[wasm_bindgen]
+pub fn script_chapter_entities(toon: &str, chapter: u32, season: Option<u32>) -> Vec<String> {
+    deck_space::script::chapter_script_entities(toon, chapter, season)
+}
+
+/// deck-story `script::with_toon_languages`: `source` first, then the rest of `languages` as written (codes kept, no
+/// repeats) – the `languages` list an index entry stores (`sourceLanguage` = `source`).
+#[wasm_bindgen]
+pub fn script_with_toon_languages(source: &str, languages: Vec<String>) -> Vec<String> {
+    deck_space::script::with_toon_languages(source, &languages)
+}
+
+/// deck-story `script::script_keys`: the entity's per-locale keys (`<reference>:<locale>`).
+#[wasm_bindgen]
+pub fn script_keys(reference: &str, locales: Vec<String>) -> Vec<String> {
+    deck_space::script::script_keys(reference, &locales)
+}
+
+/// deck-story `script::parse_season_script`: `season-script:<toon>:<season>` → `[toon, season]`, null otherwise (a
+/// locale-qualified key is no reference).
+#[wasm_bindgen]
+pub fn script_season_reference(reference: &str) -> Option<String> {
+    deck_space::script::parse_season_script(reference).map(|(toon, season)| json(&serde_json::json!([toon, season])))
+}
+
 /// deck-core `units` for the web kit's unit-switch field (@scutoons/ui `UnitField`): `refs` is `Refs::from_wire`'s
 /// `[fps, bpm, per_bar, pixels, metres, web, em]`, NaN = not known. The ids of `dimension`'s units it can be read in.
 #[wasm_bindgen]
