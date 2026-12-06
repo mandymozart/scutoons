@@ -1,13 +1,14 @@
-// check-draft.mjs's seam (#1169, cut 8): the core's validate_neutral problems + the exprChecks replayed through the
-// TS analyser must equal the full TS validateNeutral – same diagnostics, same order – on every shared vector.
+// the exprChecks replay seam (#1169, cuts 8–9): the core's validate_neutral problems + the exprChecks replayed through
+// the TS analyser (shared/content/src/expr-replay.ts) must equal the full TS validateNeutral – same diagnostics, same
+// order – on every shared vector.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateNeutral as tsValidateNeutral } from '../../shared/content/src/validate.ts';
 import { validateNeutral as coreValidateNeutral } from '../../shared/content/src/core-getters.ts';
+import { withExpressionDiagnostics } from '../../shared/content/src/expr-replay.ts';
 import { loadContentCore } from '../../shared/live-deck/src/content-core.ts';
 import { context } from '../gen-validate-vectors.ts';
-import { withExpressionDiagnostics } from './check-draft.mjs';
 
 const vectors = JSON.parse(readFileSync(new URL('../../server/schema/tables/validate.vectors.json', import.meta.url), 'utf8'));
 

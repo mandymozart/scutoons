@@ -30,7 +30,6 @@ import {
 	validateCast,
 	validateFile,
 	validateLocales,
-	validateNeutral,
 	type CharacterRegistry,
 	type CollagePreset,
 	type CollectionSpec,
@@ -42,8 +41,12 @@ import {
 	type ToonIndex
 } from '@scutoons/content';
 // #1168 (owner: mandatory core, no TS fallback): the ported algorithm calls run on the space-web wasm getters that
-// bootContentCore installs at server start – validateNeutral / validateFile stay TypeScript (not ported yet)
-import { hasToonTexts, resolveText, toonLanguages, toonName } from '@scutoons/content/core-getters';
+// bootContentCore installs at server start. #1169 (cut 9): validateNeutral too – its exprChecks are replayed through
+// the still-TS analyser by expr-replay (the seam until expr/ is ported); validateFile stays TypeScript (not ported yet).
+// The ctx the tools build carries no function fields: targets / facts are never set here, so CoreValidateContext's
+// data-ified encoding (chapters / labels as maps) has nothing to enumerate.
+import { hasToonTexts, resolveText, toonLanguages, toonName, validateNeutral, type CoreValidateContext, type NeutralValidation } from '@scutoons/content/core-getters';
+import { withExpressionDiagnostics } from '@scutoons/content/expr-replay';
 import type { Config } from './config.ts';
 import { RULES } from './resources.ts';
 import { creatorHref, type AppLinks } from './services.ts';
@@ -60,6 +63,16 @@ const fail = (message: string): Result => ({ ...text(message), isError: true });
 
 /** chapter / season: ONE language-neutral document per entity, texts as locale maps (agents/NEUTRAL.md) */
 const isNeutralKind = (kind: string | undefined) => !!kind && (NEUTRAL_DOC_KINDS as readonly string[]).includes(kind);
+
+/**
+ * A language-neutral document's problems like the creator's `validateNeutral`: the core's structural and locale-map
+ * problems plus its exprChecks replayed through the still-TS analyser (expr-replay, the #1169 seam) in the order the
+ * TS collectors produced.
+ */
+export function neutralProblems(kind: string, doc: Json, languages: { source: string; languages?: readonly string[] }, ctx: CoreValidateContext): Problem[] {
+	const { problems, exprChecks }: NeutralValidation = validateNeutral(kind, doc, languages, ctx);
+	return withExpressionDiagnostics(kind, doc, languages, ctx, problems, exprChecks);
+}
 
 /** a deck scene has its own route (`/api/entities` refuses `scene:` keys, 400 wrong_route): its own tools (scenes.ts, #490) */
 export const sceneElsewhere = (key: string): string | null =>
@@ -264,7 +277,7 @@ export function registerContentTools(server: McpServer, config: Config, options:
 		// the toon entry: its language-neutral settings + its texts per language (agents/NEUTRAL.md step 4)
 		if (kind === 'index') {
 			const { source, languages } = toonLanguages(doc as ToonIndex);
-			return { problems: validateNeutral('index', doc, { source, languages }, { file }), validated: true };
+			return { problems: neutralProblems('index', doc, { source, languages }, { file }), validated: true };
 		}
 		if (!kind) return { problems: [], validated: false };
 		const ctx: Parameters<typeof validateFile>[3] = { file };
@@ -280,7 +293,7 @@ export function registerContentTools(server: McpServer, config: Config, options:
 		}
 		if (neutral) {
 			const index = await toonIndex(ref.toon!);
-			return { problems: validateNeutral(kind, doc, { source: index.sourceLanguage, languages: index.languages }, ctx), validated: true };
+			return { problems: neutralProblems(kind, doc, { source: index.sourceLanguage, languages: index.languages }, ctx as CoreValidateContext), validated: true };
 		}
 		return { problems: validateFile(kind, doc, locale, ctx), validated: true };
 	}

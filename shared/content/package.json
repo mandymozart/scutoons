@@ -14,6 +14,10 @@
 			"types": "./src/core-getters.ts",
 			"default": "./src/core-getters.ts"
 		},
+		"./expr-replay": {
+			"types": "./src/expr-replay.ts",
+			"default": "./src/expr-replay.ts"
+		},
 		"./storyboard": {
 			"types": "./src/storyboard/index.ts",
 			"default": "./src/storyboard/index.ts"
