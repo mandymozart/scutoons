@@ -263,8 +263,10 @@ fn apply(d: Draft, base: &Bundle) -> Result<Bundle, String> {
         }
     }
     for p in d.presets {
-        if let Some(at) = b.presets.iter().position(|x| x.id == p.id) {
-            b.presets[at] = p;
+        match b.presets.iter().position(|x| x.id == p.id) {
+            Some(at) => b.presets[at] = p,
+            // A deliberately saved derivative need not have been in the rig's original catalog bundle.
+            None => b.presets.push(p),
         }
     }
     for m in d.modules {

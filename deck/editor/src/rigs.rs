@@ -340,6 +340,8 @@ pub enum Event {
     Opened(String, Box<(Bundle, Bundle)>),
     /// saved: the bundle sent is the server's now
     Saved(Box<Bundle>),
+    /// The own instrument preset is stored; only now may the host persist its rig reference.
+    InstrumentPreset(Box<(Bundle, Bundle)>),
     Say(String, bool),
 }
 
@@ -366,6 +368,7 @@ pub struct Rigs {
     /// presets saved without a catalog (none came): this session's
     kept: Vec<RigPreset>,
     preset_job: Option<Receiver<(RigPreset, Result<u64, Refusal>)>>,
+    instrument_preset_job: Option<Receiver<(Bundle, Bundle, deck_space::rig::Preset, Result<u64, Refusal>)>>,
 }
 
 impl Rigs {
@@ -378,7 +381,7 @@ impl Rigs {
 
     /// no asking at all (a check run): nothing saves itself
     pub fn offline(cache: &Path, subject: &str, version: Option<u64>, why: &str) -> Rigs {
-        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), preset_job: None }
+        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), preset_job: None, instrument_preset_job: None }
     }
 
     /// a rig's presets: the catalog's (factory first, then by name), else this session's
@@ -440,6 +443,57 @@ impl Rigs {
         None
     }
 
+    /// First instrument-preset save unit: a factory selection becomes a deliberate own derivative.
+    /// Catalog bytes, never the edited working document, supply the immutable parent and its rights.
+    pub fn save_instrument_preset(&mut self, now: &Bundle, track_id: &str, name: &str) -> Result<(), String> {
+        use deck_space::rig::{Hold, PresetBook};
+        if name.trim().is_empty() {
+            return Err("a preset has a name".into());
+        }
+        if self.instrument_preset_job.is_some() || self.auto.busy() {
+            return Err("a save is on its way – try again in a moment".into());
+        }
+        let catalog = self.catalog().ok_or("the immutable preset source has not loaded")?;
+        let track = now.rig.tracks.iter().find(|t| t.id == track_id).ok_or("the selected track is gone")?;
+        let parent = track.preset.as_deref().ok_or("saving Own values as an instrument preset is not built yet")?;
+        if !catalog.factory.contains_key(&format!("preset:{parent}")) {
+            return Err("saving an own instrument preset is not built yet".into());
+        }
+        if track.preset_pin.is_some() {
+            return Err("saving a pinned instrument preset needs its exact immutable lineage; this save does not update pins".into());
+        }
+        if catalog.factory.contains_key(&format!("rig:{}", now.rig.subject)) {
+            return Err("the rig is factory content – edit a copy before saving its preset reference".into());
+        }
+        if !self.saves() {
+            return Err("sign in before saving an own instrument preset".into());
+        }
+        let source = PresetBook::new(catalog.presets.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()));
+        let original = source.get(parent).map_err(|e| e.to_string())?;
+        if original.instrument != track.instrument || !catalog.versions.contains_key(&format!("preset:{parent}")) {
+            return Err("the selected preset has no matching immutable catalog source".into());
+        }
+        let working = PresetBook::new(now.presets.clone());
+        let values = working.resolve(parent).map_err(|e| e.to_string())?.values;
+        let taken: Vec<&str> = source.presets.keys().chain(working.presets.keys()).map(String::as_str).collect();
+        let id = rig_preset::new_id(&track.instrument, name, &taken);
+        let mut preset = source.derive(parent, &id, Hold::Core, &values).map_err(|e| e.to_string())?;
+        preset.name.insert("en".into(), name.trim().into());
+        let mut next = now.clone();
+        next.presets.push(preset.clone());
+        next = wires::checked(next.track_set(&deck_space::rig::edit::Op::SetTrack {
+            id: track_id.into(), instrument: None, preset: Some(id.clone()), gain: None, pan: None, mute: None,
+        })?)?;
+        let (before, api, content) = (now.clone(), self.api.clone(), serde_json::to_value(&preset).map_err(|e| e.to_string())?);
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let answer = Api::new(api).save_draft(&format!("preset:{id}"), &content, None, MESSAGE);
+            let _ = tx.send((before, next, preset, answer));
+        });
+        self.instrument_preset_job = Some(rx);
+        Ok(())
+    }
+
     /// A check run's catalog from `dir`: `rigs.json`, `instruments.json`, `presets.json`, `modules.json`, each the API's
     /// answer to `/catalog/docs/<kind>` (a missing one = none of that kind).
     pub fn read_catalog(&mut self, dir: &Path) -> Result<(), String> {
@@ -454,7 +508,7 @@ impl Rigs {
     }
 
     pub fn publish_waiting(&self) -> bool {
-        self.preset_job.is_some() || self.auto.busy() || matches!(self.listing, Listing::Asking(_))
+        self.preset_job.is_some() || self.instrument_preset_job.is_some() || self.auto.busy() || matches!(self.listing, Listing::Asking(_))
     }
 
     pub fn is_opening(&self) -> bool {
@@ -570,6 +624,21 @@ impl Rigs {
                 Err(e) => out.push(Event::Say(format!("preset {}: {e}", p.name), true)),
             }
         }
+        if let Some(Ok((before, next, preset, answer))) = self.instrument_preset_job.as_ref().map(Receiver::try_recv) {
+            self.instrument_preset_job = None;
+            match answer {
+                Ok(version) => {
+                    if let Listing::Ready(c) = &mut self.listing {
+                        c.versions.insert(format!("preset:{}", preset.id), version);
+                        c.presets.push(serde_json::to_value(preset).unwrap_or_default());
+                        out.push(Event::InstrumentPreset(Box::new((before, next))));
+                    } else {
+                        out.push(Event::Say("own instrument preset saved; reload the catalog before selecting it".into(), false));
+                    }
+                }
+                Err(e) => out.push(Event::Say(format!("instrument preset not saved: {e}; the working copy stays"), true)),
+            }
+        }
         if let Some(((versions, sent), answer)) = self.auto.poll() {
             if let Listing::Ready(c) = &mut self.listing {
                 c.versions.extend(versions);
@@ -678,20 +747,36 @@ impl Rigs {
 
     /// `now` saved as the rig's next draft on the version open, the documents changed against `base` before it
     pub fn save(&mut self, base: &Bundle, now: &Bundle, at: std::time::Instant) {
-        if self.auto.busy() {
+        if self.auto.busy() || self.instrument_preset_job.is_some() {
             return;
         }
-        let versions = match &self.listing {
-            Listing::Ready(c) => c.versions.clone(),
-            _ => BTreeMap::new(),
-        };
-        // an instrument a new track brought in as the catalog has it is no change of its own
-        let catalog = self.instruments();
-        let mut others = changed(base, now, &versions);
-        others.retain(|(_, v, _)| !catalog.iter().any(|c| serde_json::from_value::<deck_space::rig::Instrument>(v.clone()).is_ok_and(|i| &i == c)));
-        let (api, key, sent) = (self.api.clone(), format!("rig:{}", now.rig.subject), now.clone());
-        let rig_changed = base.rig != now.rig;
-        let rig = serde_json::to_value(&now.rig).unwrap_or_default();
+        let Some(catalog) = self.catalog() else { return };
+        let versions = catalog.versions.clone();
+        // A successful autosave must acknowledge only server bytes. Factory hand edits remain a difference in
+        // the outbox, even after Saved rebases the host; never claim those edits were stored on the server.
+        let mut sent = now.clone();
+        for instrument in &mut sent.instruments {
+            if catalog.factory.contains_key(&format!("instrument:{}", instrument.id)) {
+                let Some(source) = catalog.instruments.iter().find_map(|v| serde_json::from_value::<deck_space::rig::Instrument>(v.clone()).ok().filter(|i| i.id == instrument.id)) else { return };
+                *instrument = source;
+            }
+        }
+        for preset in &mut sent.presets {
+            if catalog.factory.contains_key(&format!("preset:{}", preset.id)) {
+                let Some(source) = catalog.presets.iter().find_map(|v| serde_json::from_value::<deck_space::rig::Preset>(v.clone()).ok().filter(|p| p.id == preset.id)) else { return };
+                *preset = source;
+            }
+        }
+        let key = format!("rig:{}", now.rig.subject);
+        if catalog.factory.contains_key(&key) {
+            if self.auto.version.is_none() { return; }
+            sent.rig = base.rig.clone();
+        }
+        let mut others = changed(base, &sent, &versions);
+        others.retain(|(key, v, _)| !catalog.factory.contains_key(key)
+            && !catalog.instruments.iter().chain(&catalog.presets).any(|c| c == v));
+        let (api, rig_changed) = (self.api.clone(), base.rig != sent.rig);
+        let rig = serde_json::to_value(&sent.rig).unwrap_or_default();
         self.auto.send(at, move |on| {
             let (answer, got) = save(&Api::new(api), &key, &rig, on, &others, rig_changed);
             ((got, sent), answer)
@@ -738,6 +823,144 @@ mod tests {
         let mut r = offline();
         r.listing = Listing::Ready(Catalog::parse(RIGS, DOCS, DOCS, r#"{ "entries": [] }"#).expect("it reads"));
         r
+    }
+
+    fn factory_preset_fixture(api: &str) -> (Rigs, Bundle, Bundle, deck_space::rig::Preset) {
+        let base = Bundle::core("character.catpope").unwrap().unwrap();
+        let selected = base.rig.tracks.iter().find(|t| t.id == "drone").unwrap().preset.as_ref().unwrap();
+        let mut source = base.presets.iter().find(|p| &p.id == selected).unwrap().clone();
+        source.id = "drone.ui1-factory".into();
+        source.parent = None;
+        source.values.insert("drone.gain".into(), 0.15);
+        let mut loaded = base.clone();
+        loaded.presets.push(source.clone());
+        loaded = loaded.track_set(&deck_space::rig::edit::Op::SetTrack {
+            id: "drone".into(), instrument: None, preset: Some(source.id.clone()), gain: None, pan: None, mute: None,
+        }).unwrap();
+        let now = wires::set_value(&loaded, "drone", "drone.gain", 0.37).unwrap();
+        let entries = |docs: Vec<Value>| serde_json::json!({"entries": docs}).to_string();
+        let instruments = entries(base.instruments.iter().map(|i| serde_json::json!({"id": i.id, "latest": 7, "content": i})).collect());
+        let presets = entries(base.presets.iter().chain(std::iter::once(&source)).map(|p| serde_json::json!({
+            "id": p.id, "latest": 8, "content": p, "factory": p.id == source.id, "bundle_version": "1.0.0"
+        })).collect());
+        let catalog = Catalog::parse(RIGS, &instruments, &presets, r#"{"entries":[]}"#).unwrap();
+        let mut rigs = offline();
+        rigs.api = api.into();
+        rigs.listing = Listing::Ready(catalog);
+        (rigs, base, now, source)
+    }
+
+    fn wait_instrument(rigs: &mut Rigs) -> Vec<Event> {
+        let mut waiting = crate::autosave::tests::waiting();
+        loop {
+            let events = rigs.poll(false);
+            if rigs.instrument_preset_job.is_none() { return events; }
+            assert!(waiting(), "instrument preset save did not answer");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn factory_preset_save_as_stores_typed_child_before_rig_and_cold_reload() {
+        let fake = crate::autosave::tests::Fake::start(&[200, 200]);
+        let (mut rigs, base, now, source) = factory_preset_fixture(&fake.base);
+        assert!(!base.presets.iter().any(|p| p.id == source.id), "the picked source was absent from stage.base");
+        rigs.save_instrument_preset(&now, "drone", "My drone").unwrap();
+        assert!(rigs.auto.version == Some(12));
+        let events = wait_instrument(&mut rigs);
+        let next = events.into_iter().find_map(|e| match e { Event::InstrumentPreset(b) => Some(b.1), _ => None }).expect("stored child before selecting it");
+        let child_id = next.rig.tracks.iter().find(|t| t.id == "drone").unwrap().preset.as_ref().unwrap();
+        let puts = fake.puts.lock().unwrap().clone();
+        assert_eq!(puts.len(), 1, "only deliberate child save, not a rig reference yet");
+        assert!(puts[0].0.ends_with(&format!("/entities/preset:{child_id}")));
+        assert!(puts[0].1["base"].is_null());
+        let child: deck_space::rig::Preset = serde_json::from_value(puts[0].1["content"].clone()).unwrap();
+        assert_eq!(child.parent.as_deref(), Some(source.id.as_str()), "typed lineage, not a rig preset/origin field");
+        assert_eq!(child.name.get("en").map(String::as_str), Some("My drone"));
+        assert_eq!(child.rights, source.rights);
+        assert_eq!(child.values.get("drone.gain"), Some(&0.37));
+        assert!(next.rig.tracks.iter().find(|t| t.id == "drone").unwrap().preset_pin.is_none(), "no inherited factory pin on a new identity");
+        // Production draft decoder must retain BOTH a newly picked source and the base-absent own child.
+        let restored = wires::over(&wires::difference(&base, &next), &base);
+        assert_eq!(restored, next);
+        rigs.save(&base, &next, std::time::Instant::now());
+        let (_, answer) = crate::autosave::tests::settle(&mut rigs.auto).unwrap();
+        assert!(answer.is_ok());
+        let puts = fake.puts.lock().unwrap().clone();
+        assert_eq!(puts.len(), 2);
+        assert!(puts[1].0.ends_with("/entities/rig:character.catpope"));
+        assert!(puts.iter().all(|(path, _)| !path.ends_with(&format!("/entities/preset:{}", source.id))));
+        // A fresh loader parses catalog-shaped answers built from immutable sources and captured stored payloads.
+        let listed = |entries: Vec<Value>| serde_json::json!({"entries": entries}).to_string();
+        let cold_rigs = listed(vec![serde_json::json!({"id": now.rig.subject, "latest": rigs.auto.version, "content": puts[1].1["content"]})]);
+        let cold_instruments = listed(base.instruments.iter().map(|i| serde_json::json!({"id": i.id, "latest": 7, "content": i})).collect());
+        let mut cold_presets: Vec<Value> = base.presets.iter().chain(std::iter::once(&source)).map(|p| serde_json::json!({
+            "id": p.id, "latest": 8, "content": p, "factory": p.id == source.id, "bundle_version": "1.0.0"
+        })).collect();
+        cold_presets.push(serde_json::json!({"id": child.id, "latest": rigs.catalog().unwrap().versions[&format!("preset:{}", child.id)], "content": puts[0].1["content"]}));
+        let cold = Catalog::parse(&cold_rigs, &cold_instruments, &listed(cold_presets), r#"{"entries":[]}"#).unwrap();
+        assert!(cold.factory.contains_key(&format!("preset:{}", source.id)));
+        assert!(!cold.factory.contains_key(&format!("preset:{}", child.id)), "own identity never inherits the factory badge/receipt");
+        let reloaded = cold.bundle(puts[1].1["content"].clone()).unwrap();
+        let book = deck_space::rig::PresetBook::new(reloaded.presets.clone());
+        assert_eq!(book.resolve(child_id).unwrap().values["drone.gain"], 0.37);
+        let parent: deck_space::rig::Preset = serde_json::from_value(cold.presets.iter().find(|p| p["id"] == source.id).unwrap().clone()).unwrap();
+        assert_eq!(parent, source, "factory catalog bytes never changed");
+        assert!(reloaded.play(None, None).is_ok());
+    }
+
+    #[test]
+    fn factory_preset_autosave_acknowledges_only_server_bytes_and_keeps_outbox() {
+        let fake = crate::autosave::tests::Fake::start(&[200]);
+        let (mut rigs, base, mut now, source) = factory_preset_fixture(&fake.base);
+        let instrument_id = now.rig.tracks.iter().find(|t| t.id == "drone").unwrap().instrument.clone();
+        if let Listing::Ready(c) = &mut rigs.listing { c.factory.insert(format!("instrument:{instrument_id}"), Some("1.0.0".into())); }
+        now.instruments.iter_mut().find(|i| i.id == instrument_id).unwrap().name.insert("en".into(), "local working instrument".into());
+        let cache = std::env::temp_dir().join(format!("ui1-factory-outbox-{}-{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        rigs.cache = cache.clone();
+        rigs.outbox = Outbox::at(&cache);
+        rigs.keep(&base, &now);
+        rigs.save(&base, &now, std::time::Instant::now());
+        let ((_, sent), answer) = crate::autosave::tests::settle(&mut rigs.auto).unwrap();
+        assert!(answer.is_ok());
+        assert_eq!(sent.presets.iter().find(|p| p.id == source.id), Some(&source), "only immutable factory bytes are acknowledged");
+        assert_ne!(sent, now);
+        rigs.saved(&sent, &now);
+        let reopened = Outbox::at(&cache);
+        let (reloaded, conflict) = with_copy(&reopened, &now.rig.subject, &sent, rigs.auto.version);
+        assert!(conflict.is_none());
+        assert_eq!(reloaded, now, "hand values survive a successful autosave and cold outbox reload");
+        let puts = fake.puts.lock().unwrap();
+        assert_eq!(puts.len(), 1);
+        assert!(puts[0].0.ends_with("/entities/rig:character.catpope"), "no factory entity PUT");
+        // Fixtures intentionally remain on D:; this worker has no cleanup authority.
+    }
+
+    #[test]
+    fn factory_preset_save_failure_preserves_work_and_checks_source_rights() {
+        for status in [403, 409] {
+            let fake = crate::autosave::tests::Fake::start(&[status]);
+            let (mut rigs, base, now, _) = factory_preset_fixture(&fake.base);
+            let kept = wires::difference(&base, &now);
+            rigs.save_instrument_preset(&now, "drone", "Mine").unwrap();
+            let events = wait_instrument(&mut rigs);
+            assert!(events.iter().any(|e| matches!(e, Event::Say(_, true))));
+            assert!(!events.iter().any(|e| matches!(e, Event::InstrumentPreset(_))));
+            assert_eq!(wires::over(&kept, &base), now);
+            assert_eq!(fake.puts.lock().unwrap().len(), 1, "no rig reference after refusal");
+        }
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let (mut rigs, _, now, source) = factory_preset_fixture(&fake.base);
+        let mut pinned = now.clone();
+        pinned.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset_pin = Some(deck_space::rig::content::Pin { id: source.id.clone(), version: "0123456789abcdef".into(), bundle_version: Some("1.0.0".into()) });
+        assert!(rigs.save_instrument_preset(&pinned, "drone", "Pinned").unwrap_err().contains("exact immutable lineage"));
+        if let Listing::Ready(c) = &mut rigs.listing {
+            c.presets.iter_mut().find(|p| p["id"] == source.id).unwrap()["rights"]["core"] = serde_json::json!(["play", "tweak"]);
+        }
+        assert!(rigs.save_instrument_preset(&now, "drone", "No right").unwrap_err().contains("may not be derived"));
+        if let Listing::Ready(c) = &mut rigs.listing { c.presets.retain(|p| p["id"] != source.id); }
+        assert!(rigs.save_instrument_preset(&now, "drone", "No source").is_err());
+        assert!(fake.puts.lock().unwrap().is_empty());
     }
 
     /// the panel model: the toon's rigs with their versions, the open one marked, a removed one gone
@@ -876,7 +1099,8 @@ mod tests {
         use crate::autosave::{tests::Fake, IDLE, RETRY};
         use std::time::{Duration, Instant};
         let fake = Fake::start(&[200, 409]);
-        let mut r = Rigs::offline(&std::env::temp_dir(), "character.catpope", Some(12), "");
+        // Autosave waits for canonical factory metadata before deciding which source keys may be written.
+        let mut r = ready();
         r.api = fake.base.clone();
         let b = Bundle::core("character.catpope").expect("a core rig").expect("it reads");
         let t0 = Instant::now();

@@ -41,9 +41,11 @@ impl crate::App {
             shown: true,
             names: presets.iter().map(|p| p.id.clone()).collect(),
             loaded: track.preset.as_ref().and_then(|id| presets.iter().position(|p| &p.id == id)),
+            factory: track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))),
             pinned: track.preset_pin.is_some(),
             none: true,
-            saving: false,
+            // This first save unit derives a catalog factory preset. Own overwrite and Own values remain open.
+            saving: track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) && track.preset_pin.is_none(),
             none_text: "the instrument's own",
             ..Default::default()
         }
@@ -141,6 +143,16 @@ impl crate::App {
         let (x, y) = self.cursor;
         if name.trim().is_empty() {
             return self.refuse("a preset has a name".into(), x, y);
+        }
+        if let crate::inspector::Sel::Track(track) = &self.sel {
+            if self.scene.is_some() || self.playing() {
+                return self.refuse("save an instrument preset from the rig's Edit working state".into(), x, y);
+            }
+            match self.rigs.save_instrument_preset(&self.stage.bundle, track, name) {
+                Ok(()) => self.note("saving own instrument preset … the working copy stays until the server accepts it".into()),
+                Err(why) => self.refuse(why, x, y),
+            }
+            return;
         }
         let taken = self.preset_taken();
         let taken: Vec<&str> = taken.iter().map(String::as_str).collect();

@@ -2682,6 +2682,17 @@ impl App {
                         self.rig_toon = toon::RigToon::new(&self.args.api, &subject, &cache_dir());
                     }
                 }
+                rigs::Event::InstrumentPreset(saved) => {
+                    let (before, next) = *saved;
+                    if self.scene.is_none() && !self.playing() && self.stage.bundle == before {
+                        if self.take(next, x, y) {
+                            self.undo.push(before);
+                            self.note("own instrument preset saved as a draft; the rig now selects it".into());
+                        }
+                    } else {
+                        self.note("own instrument preset saved as a draft; the working copy changed meanwhile – reopen the rig to pick the saved preset".into());
+                    }
+                }
                 rigs::Event::Saved(sent) => {
                     self.stage.base = *sent;
                     match &self.draft {
