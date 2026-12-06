@@ -3170,7 +3170,7 @@ impl App {
         self.follow_tabs();
         self.follow_session();
         self.take_links();
-        self.take_frame();
+        take::Taking::take_frame(self);
         if let Some(f) = self.show.demo_book.take() {
             self.book = book::Loader::new(&self.args.api, &[], Some(&f), None, &cache_dir());
             self.args.book = Some(f);

@@ -4,6 +4,7 @@
 //! (deck-space scene_camera.rs, scene_dop.rs, space/dop); the icons and the folding sections are the kit's
 //! (editor/icons.rs, editor/fold.rs); here the panel is laid out and its presses go to the core.
 use crate::scene::SceneView;
+use crate::take::Taking;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect};

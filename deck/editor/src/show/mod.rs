@@ -517,6 +517,15 @@ impl Host {
         list.iter().find(|c| c.holder.as_deref() == Some(client)).map(|c| c.id.clone())
     }
 
+    /// live without a socket, for the tests: the cameras as the relay lists them, and what it says
+    #[cfg(test)]
+    pub(crate) fn join_loopback(&mut self) -> (std::sync::Arc<std::sync::Mutex<Vec<protocol::LiveCamera>>>, std::sync::mpsc::Sender<protocol::Envelope>) {
+        let (link, _, relay) = link::Link::loopback();
+        let cameras = link.cameras.clone();
+        self.link = Some(link);
+        (cameras, relay)
+    }
+
     fn send(&mut self, out: Vec<protocol::Envelope>) {
         if let Some(l) = &self.link {
             l.send(out);

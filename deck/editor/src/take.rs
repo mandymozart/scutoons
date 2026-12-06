@@ -3,10 +3,12 @@
 //! (`hand.record` from the camera's holder), keeps its poses and Stop turns them into a move of the scene's draft. The
 //! follow, the recording, its keys and the move are the core's (deck-space space/dop take.rs, scene_dop.rs `add_take`);
 //! here the phones' words are handed in and the stage looks through the view while it runs.
+use crate::scene::SceneView;
 use deck_space::live_cameras::{camera_id, camera_of};
 use deck_space::scene_camera::Source;
 use deck_space::space::dop::take::Recorder;
 use deck_space::space::dop::View;
+use deck_space::space::Space;
 use protocol::Message;
 
 /// what the panel shows of a take being recorded: the camera, how long so far (s), the poses kept
@@ -17,21 +19,37 @@ pub struct Rec {
     pub poses: usize,
 }
 
-impl crate::App {
+/// the editor's parts a take works on
+pub(crate) struct Parts<'a> {
+    pub take: &'a mut Option<Recorder>,
+    pub show: &'a mut crate::show::Host,
+    pub scene: &'a mut Option<SceneView>,
+    pub space: &'a mut Space,
+    pub cursor: (f32, f32),
+}
+
+/// Steering and recording with a phone, on the parts of whoever has them: the editor, or a test without a window and sound.
+pub(crate) trait Taking {
+    fn parts(&mut self) -> Parts<'_>;
+    fn note(&mut self, text: String);
+    fn refuse(&mut self, text: String, x: f32, y: f32);
+    /// the scene's camera changed: the stage takes it, `said` is noted
+    fn dop_done(&mut self, done: Result<(), String>, said: String, x: f32, y: f32);
+
     /// the live camera the DOP panel has selected: the picked shot's, else the scene's primary camera
-    fn take_camera(&self) -> Option<String> {
-        let view = self.scene.as_ref()?;
+    fn take_camera(&mut self) -> Option<String> {
+        let view = self.parts().scene.as_ref()?;
         let shot = view.dop.shot.and_then(|i| view.edit.camera().shots.get(i).map(|s| s.id.clone()));
         Some(camera_id(&view.edit.key(), shot.as_deref()))
     }
 
     /// Record in the DOP panel: the selected camera's phone is recorded; pressed while recording, the take is kept
-    pub(crate) fn take_toggle(&mut self, x: f32, y: f32) {
-        if let Some(rec) = &self.take {
+    fn take_toggle(&mut self, x: f32, y: f32) {
+        if let Some(rec) = self.parts().take {
             return if rec.keeping() { self.take_keep(x, y) } else { self.take_record() };
         }
         let Some(camera) = self.take_camera() else { return };
-        if self.show.holder_of(&camera).is_none() {
+        if self.parts().show.holder_of(&camera).is_none() {
             return self.refuse(format!("no phone holds {camera} – its QR: Perform › Session"), x, y);
         }
         self.take_begin(camera);
@@ -39,40 +57,43 @@ impl crate::App {
 
     /// Record while the phone only steers: its next poses are kept
     fn take_record(&mut self) {
-        let Some(rec) = self.take.as_mut() else { return };
+        let Some(rec) = self.parts().take else { return };
         rec.keep(true);
         let camera = rec.camera().to_string();
         self.note(format!("recording {camera}: the phone's moves become a take"));
     }
 
     /// the open scene's camera takes its view from a phone
-    fn steered_by_phone(&self) -> bool {
-        self.scene.as_ref().is_some_and(|v| v.edit.camera().source == Source::Handheld)
+    fn steered_by_phone(&mut self) -> bool {
+        self.parts().scene.as_ref().is_some_and(|v| v.edit.camera().source == Source::Handheld)
     }
 
     /// the stage's view now: a steered camera begins from where it stands, so nothing jumps
     fn take_follow(&mut self, camera: String) {
-        let anchor = View::of(&self.stage.space.camera);
-        self.take = Some(Recorder::live(&camera, anchor, 1.0));
+        let p = self.parts();
+        let anchor = View::of(&p.space.camera);
+        *p.take = Some(Recorder::live(&camera, anchor, 1.0));
     }
 
     /// the take of `camera`'s phone begins on that camera's view: its shot's, else where the scene opens, else the stage's
-    pub(crate) fn take_begin(&mut self, camera: String) {
-        let dop = &self.stage.space.dop;
+    fn take_begin(&mut self, camera: String) {
+        let p = self.parts();
+        let dop = &p.space.dop;
         let anchor = match camera_of(&camera).1 {
             Some(shot) => dop.view(shot),
             None => dop.camera.opening().map(View::of_shot),
         };
-        let anchor = anchor.unwrap_or_else(|| View::of(&self.stage.space.camera));
+        let anchor = anchor.unwrap_or_else(|| View::of(&p.space.camera));
+        *p.take = Some(Recorder::new(&camera, anchor));
         self.note(format!("recording {camera}: the phone's moves become a take"));
-        self.take = Some(Recorder::new(&camera, anchor));
     }
 
     /// Stop: the take kept as a move of the scene (in beats while the tempo clock runs), or why not
-    pub(crate) fn take_keep(&mut self, x: f32, y: f32) {
-        let Some(rec) = self.take.take() else { return };
-        let bpm = self.stage.space.dop.clock.filter(|c| c.running).map(|c| c.bpm);
-        let Some(view) = self.scene.as_mut() else { return };
+    fn take_keep(&mut self, x: f32, y: f32) {
+        let p = self.parts();
+        let Some(rec) = p.take.take() else { return };
+        let bpm = p.space.dop.clock.filter(|c| c.running).map(|c| c.bpm);
+        let Some(view) = p.scene else { return };
         view.dop.rec = None;
         let Some((take, end)) = rec.take(bpm) else { return self.refuse("the take is too short to be a move: no poses came".into(), x, y) };
         let keys = take.keys.len();
@@ -88,9 +109,10 @@ impl crate::App {
     }
 
     /// Discard: the take is dropped
-    pub(crate) fn take_discard(&mut self) {
-        if self.take.take().is_some() {
-            if let Some(view) = self.scene.as_mut() {
+    fn take_discard(&mut self) {
+        let p = self.parts();
+        if p.take.take().is_some() {
+            if let Some(view) = p.scene {
                 view.dop.rec = None;
             }
             self.note("the take was dropped".into());
@@ -98,40 +120,42 @@ impl crate::App {
     }
 
     /// Each frame: the phones' pose, Record and Recenter heard to the take; the stage looks through it while it runs.
-    pub(crate) fn take_frame(&mut self) {
-        let hands = std::mem::take(&mut self.show.hands);
-        let (x, y) = self.cursor;
+    fn take_frame(&mut self) {
+        let p = self.parts();
+        let hands = std::mem::take(&mut p.show.hands);
+        let (x, y) = p.cursor;
         // a camera that is no longer the phone's to steer lets its follow go; a take being kept goes on
-        if self.take.as_ref().is_some_and(|r| !r.keeping()) && !self.steered_by_phone() {
-            self.take = None;
+        if self.parts().take.as_ref().is_some_and(|r| !r.keeping()) && !self.steered_by_phone() {
+            *self.parts().take = None;
         }
         for e in hands {
-            let scene = self.scene.as_ref().map(|v| v.edit.key());
-            let held = self.show.held_by(&e.from).filter(|c| Some(camera_of(c).0) == scene.as_deref());
+            let p = self.parts();
+            let scene = p.scene.as_ref().map(|v| v.edit.key());
+            let held = p.show.held_by(&e.from).filter(|c| Some(camera_of(c).0) == scene.as_deref());
             match &e.message {
                 // the phone's own Record: a camera of the open scene it holds; its Stop keeps the take
-                Message::HandRecord(r) if r.on => match (self.take.as_ref().map(Recorder::keeping), held) {
+                Message::HandRecord(r) if r.on => match (p.take.as_ref().map(Recorder::keeping), held) {
                     (None, Some(camera)) => self.take_begin(camera),
                     (Some(false), Some(_)) if self.take_holder() == Some(e.from.clone()) => self.take_record(),
                     _ => {}
                 },
                 Message::HandRecord(r) if !r.on && self.take_holder() == Some(e.from.clone()) => self.take_keep(x, y),
                 // a phone holding the selected camera of a Handheld scene camera steers the view before any Record
-                Message::HandPose(p) if self.take.is_none() && self.steered_by_phone() => {
+                Message::HandPose(pose) if self.parts().take.is_none() && self.steered_by_phone() => {
                     if let Some(camera) = held.filter(|c| self.take_camera().as_ref() == Some(c)) {
                         self.take_follow(camera);
-                        if let Some(rec) = self.take.as_mut() {
-                            rec.pose(p.t, &p.p, &p.q);
+                        if let Some(rec) = self.parts().take {
+                            rec.pose(pose.t, &pose.p, &pose.q);
                         }
                     }
                 }
-                Message::HandPose(p) if self.take_holder() == Some(e.from.clone()) => {
-                    if let Some(rec) = self.take.as_mut() {
-                        rec.pose(p.t, &p.p, &p.q);
+                Message::HandPose(pose) if self.take_holder() == Some(e.from.clone()) => {
+                    if let Some(rec) = self.parts().take {
+                        rec.pose(pose.t, &pose.p, &pose.q);
                     }
                 }
                 Message::HandRecenter(_) if self.take_holder() == Some(e.from.clone()) => {
-                    if let Some(rec) = self.take.as_mut() {
+                    if let Some(rec) = self.parts().take {
                         rec.recenter();
                     }
                 }
@@ -139,24 +163,330 @@ impl crate::App {
             }
         }
         // the phone let go: what it did while recording is kept, a view it only steered goes
-        if self.show.relay().is_some() && self.take_holder().is_none() && self.take.is_some() {
-            match self.take.as_ref().is_some_and(Recorder::keeping) {
+        if self.parts().show.relay().is_some() && self.take_holder().is_none() && self.parts().take.is_some() {
+            match self.parts().take.as_ref().is_some_and(Recorder::keeping) {
                 true => self.take_keep(x, y),
-                false => self.take = None,
+                false => *self.parts().take = None,
             }
         }
-        let Some(rec) = self.take.as_ref() else { return };
+        let p = self.parts();
+        let Some(rec) = p.take else { return };
         let shown = rec.keeping().then(|| Rec { camera: rec.camera().to_string(), secs: rec.secs(), poses: rec.poses() });
         if let Some(v) = rec.view() {
-            v.apply(&mut self.stage.space.camera);
+            v.apply(&mut p.space.camera);
         }
-        if let Some(view) = self.scene.as_mut() {
+        if let Some(view) = p.scene {
             view.dop.rec = shown;
         }
     }
 
     /// the client holding the camera being recorded
-    fn take_holder(&self) -> Option<String> {
-        self.take.as_ref().and_then(|r| self.show.holder_of(r.camera()))
+    fn take_holder(&mut self) -> Option<String> {
+        let p = self.parts();
+        p.take.as_ref().and_then(|r| p.show.holder_of(r.camera()))
+    }
+}
+
+impl Taking for crate::App {
+    fn parts(&mut self) -> Parts<'_> {
+        Parts { take: &mut self.take, show: &mut self.show, scene: &mut self.scene, space: &mut self.stage.space, cursor: self.cursor }
+    }
+
+    fn note(&mut self, text: String) {
+        crate::App::note(self, text);
+    }
+
+    fn refuse(&mut self, text: String, x: f32, y: f32) {
+        crate::App::refuse(self, text, x, y);
+    }
+
+    fn dop_done(&mut self, done: Result<(), String>, said: String, x: f32, y: f32) {
+        crate::App::dop_done(self, done, said, x, y);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::show::build::SceneOpen;
+    use crate::show::Host;
+    use deck_space::graph::{Graph, Kind};
+    use deck_space::scene_camera::{Length, Lens};
+    use deck_space::scene_document::SceneDocument;
+    use deck_space::space::portrait::Portraits;
+    use glam::Vec3;
+    use protocol::{Envelope, HandPose, HandRecord, LiveCamera};
+    use std::sync::mpsc::Sender;
+    use std::sync::{Arc, Mutex};
+
+    const WIDE: &str = "scene:duet > shot:shot1";
+    const CLOSE: &str = "scene:duet > shot:shot2";
+
+    /// the editor's parts without its window and sound: the real show host on a loopback link, the scene, its space
+    struct Desk {
+        take: Option<Recorder>,
+        show: Host,
+        scene: Option<SceneView>,
+        space: Space,
+        cameras: Arc<Mutex<Vec<LiveCamera>>>,
+        relay: Sender<Envelope>,
+        noted: Vec<String>,
+        refused: Vec<String>,
+    }
+
+    impl Taking for Desk {
+        fn parts(&mut self) -> Parts<'_> {
+            Parts { take: &mut self.take, show: &mut self.show, scene: &mut self.scene, space: &mut self.space, cursor: (0.0, 0.0) }
+        }
+
+        fn note(&mut self, text: String) {
+            self.noted.push(text);
+        }
+
+        fn refuse(&mut self, text: String, _: f32, _: f32) {
+            self.refused.push(text);
+        }
+
+        fn dop_done(&mut self, done: Result<(), String>, said: String, _: f32, _: f32) {
+            let view = self.scene.as_mut().expect("a scene");
+            done.and_then(|()| view.refresh()).expect("the changed scene plays");
+            self.space.dop.edited(view.edit.camera());
+            self.noted.push(said);
+        }
+    }
+
+    fn open(id: &str) -> SceneView {
+        let mut doc = SceneDocument::new(id, id, vec!["catpope".into()]);
+        doc.recast(&["character:catpope".into()]);
+        SceneView::open(SceneOpen { doc, base: Some(1), kept: None, note: None, save: None }, None).expect("it plays").0
+    }
+
+    impl Desk {
+        /// scene:duet open with its shots shot1 (eye at x 0) and shot2 (x 10), shot1 selected, maya on shot1, ben on shot2
+        fn new(source: Source) -> Desk {
+            let mut view = open("duet");
+            for x in [0.0, 10.0] {
+                let from = View::from_eye(Vec3::new(x, 1.6, 4.0), Vec3::new(x, 1.6, 0.0), Lens::focal(50.0));
+                view.edit.add_shot(from.shot("")).unwrap();
+            }
+            view.edit.set_source(source).unwrap();
+            view.dop.shot = Some(0);
+            let scene = view.scene().expect("it plays");
+            let g = Graph::build(&scene).unwrap();
+            let mut space = Space::new(&g, g.first(Kind::Space).unwrap(), &scene.being, std::path::Path::new("/nowhere"), Portraits::manual());
+            space.dop.edited(view.edit.camera());
+            let mut show = Host::new(None, None, None, "http://127.0.0.1:9/api".into());
+            let (cameras, relay) = show.join_loopback();
+            let mut desk = Desk { take: None, show, scene: Some(view), space, cameras, relay, noted: Vec::new(), refused: Vec::new() };
+            desk.hold(&[(WIDE, Some("maya")), (CLOSE, Some("ben"))]);
+            desk
+        }
+
+        /// the relay's list of the cameras and who holds each
+        fn hold(&mut self, cameras: &[(&str, Option<&str>)]) {
+            let camera = |(id, who): &(&str, Option<&str>)| LiveCamera { id: id.to_string(), label: None, r#for: None, release_ms: None, holder: who.map(String::from), nick: None, away: None };
+            *self.cameras.lock().unwrap() = cameras.iter().map(camera).collect();
+        }
+
+        fn say(&mut self, from: &str, message: Message) {
+            self.relay.send(Envelope::new(from, message)).unwrap();
+        }
+
+        /// a frame of the editor: the relay's envelopes to the show, then the take
+        fn frame(&mut self) {
+            self.show.frame();
+            self.take_frame();
+        }
+
+        fn record(&mut self, from: &str, on: bool) {
+            self.say(from, Message::HandRecord(HandRecord { on }));
+            self.frame();
+        }
+
+        /// `from`'s phone walks 1 m to its right, from second `s` of its clock to `s` + 1, 21 poses
+        fn walk(&mut self, from: &str, s: f64) {
+            for i in 0..=20 {
+                let u = f64::from(i) / 20.0;
+                self.say(from, Message::HandPose(HandPose { t: (s + u) * 1000.0, p: vec![s + u, 0.0, 0.0], q: vec![0.0, 0.0, 0.0, 1.0] }));
+                self.frame();
+            }
+        }
+
+        fn eye(&self) -> Vec3 {
+            View::of(&self.space.camera).eye()
+        }
+
+        /// the camera the phone steers or records, and whether its poses are kept
+        fn now(&self) -> Option<(&str, bool)> {
+            self.take.as_ref().map(|r| (r.camera(), r.keeping()))
+        }
+
+        fn view(&mut self) -> &mut SceneView {
+            self.scene.as_mut().unwrap()
+        }
+
+        /// what the panel's REC line shows: the camera and the poses kept
+        fn rec(&self) -> Option<(String, usize)> {
+            self.scene.as_ref().unwrap().dop.rec.as_ref().map(|r| (r.camera.clone(), r.poses))
+        }
+
+        /// the scene's moves: their ids and the eyes' x they start and end on
+        fn moves(&self) -> Vec<(String, f32, f32)> {
+            let ends = |k: &[deck_space::scene_camera::TakeKey]| (k[0].at[0], k[k.len() - 1].at[0]);
+            self.scene.as_ref().unwrap().edit.camera().moves.iter().map(|m| (m.id.clone(), ends(&m.spec.take.as_ref().unwrap().keys))).map(|(id, (a, b))| (id, a, b)).collect()
+        }
+    }
+
+    fn near(a: f32, b: f32) -> bool {
+        (a - b).abs() < 0.15
+    }
+
+    #[test]
+    fn only_the_selected_cameras_holder_steers_and_only_a_handheld_camera() {
+        let mut d = Desk::new(Source::Scene);
+        let stood = d.eye();
+        d.walk("maya", 0.0);
+        assert_eq!((d.now(), d.eye()), (None, stood), "the scene's own camera is no phone's");
+
+        let mut d = Desk::new(Source::Handheld);
+        let stood = d.eye();
+        d.walk("ben", 0.0);
+        d.walk("eve", 0.0);
+        assert_eq!((d.now(), d.eye()), (None, stood), "ben holds the other shot, eve none");
+        d.say("maya", Message::HandPose(HandPose { t: 0.0, p: vec![7.0, 1.0, 7.0], q: vec![0.0, 0.0, 0.0, 1.0] }));
+        d.frame();
+        assert_eq!(d.now(), Some((WIDE, false)));
+        assert!(d.eye().distance(stood) < 1e-3, "the first pose moves nothing: {:?} from {stood:?}", d.eye());
+        d.walk("maya", 1.0);
+        let steered = d.eye();
+        assert!(steered.distance(stood) > 0.5, "the stage follows the phone: {steered:?}");
+        d.walk("ben", 2.0);
+        d.walk("eve", 2.0);
+        assert_eq!((d.now(), d.eye()), (Some((WIDE, false)), steered), "nobody else's pose moves it");
+        assert_eq!((d.rec(), d.moves().len()), (None, 0), "steering records nothing");
+    }
+
+    #[test]
+    fn a_steer_ends_when_the_phone_lets_go_or_the_source_changes() {
+        let mut d = Desk::new(Source::Handheld);
+        d.walk("maya", 0.0);
+        let steered = d.eye();
+        d.hold(&[(WIDE, None), (CLOSE, Some("ben"))]);
+        d.frame();
+        assert_eq!((d.now(), d.eye()), (None, steered), "the stage stays where the phone left it");
+
+        d.hold(&[(WIDE, Some("maya"))]);
+        d.walk("maya", 2.0);
+        assert_eq!(d.now(), Some((WIDE, false)));
+        d.view().edit.set_source(Source::Scene).unwrap();
+        d.walk("maya", 4.0);
+        assert_eq!(d.now(), None);
+        assert_eq!((d.moves().len(), d.refused.len()), (0, 0));
+    }
+
+    #[test]
+    fn record_in_the_panel_keeps_a_steering_phones_next_poses_and_stop_makes_the_move() {
+        let mut d = Desk::new(Source::Handheld);
+        let stood = d.eye().x;
+        d.walk("maya", 0.0);
+        let from = d.eye().x;
+        d.take_toggle(0.0, 0.0);
+        assert_eq!(d.now(), Some((WIDE, true)));
+        d.walk("maya", 1.1);
+        let to = d.eye().x;
+        assert_eq!(d.rec(), Some((WIDE.into(), 21)), "the poses before Record are not in it");
+        d.take_toggle(0.0, 0.0);
+        assert_eq!((d.now(), d.rec()), (None, None));
+        assert_eq!(d.view().dop.kept, Some(0));
+        let (id, a, b) = d.moves().remove(0);
+        assert_eq!(id, "take1");
+        assert!(near(a, from) && near(b, to) && (a - stood).abs() > 0.5 && (b - a).abs() > 0.5, "from where Record was pressed to where Stop was: {a} to {b}, the stage {stood}, {from}, {to}");
+        let cam = d.view().edit.camera();
+        assert_eq!((cam.moves[0].to.as_str(), cam.moves[0].spec.length), ("take1_end", Length::Seconds(1.0)));
+        assert!(cam.shot("take1_end").is_some() && d.space.dop.camera.shot("take1_end").is_some());
+        assert!(d.noted.last().unwrap().starts_with("kept as scene:duet > move:take1 – 1"), "{:?}", d.noted);
+        d.walk("maya", 3.0);
+        assert_eq!((d.now(), d.moves().len()), (Some((WIDE, false)), 1), "the phone steers on");
+    }
+
+    #[test]
+    fn record_in_the_panel_begins_on_the_selected_shot_or_says_why_not() {
+        let mut d = Desk::new(Source::Scene);
+        d.hold(&[(WIDE, None), (CLOSE, Some("ben"))]);
+        d.take_toggle(0.0, 0.0);
+        assert_eq!((d.now(), d.refused.len()), (None, 1));
+        assert!(d.refused[0].starts_with(&format!("no phone holds {WIDE}")), "{:?}", d.refused);
+
+        d.view().dop.shot = Some(1);
+        d.take_toggle(0.0, 0.0);
+        assert_eq!(d.now(), Some((CLOSE, true)));
+        d.take_toggle(0.0, 0.0);
+        assert_eq!((d.now(), d.moves().len()), (None, 0));
+        assert!(d.refused[1].contains("too short"), "{:?}", d.refused);
+
+        d.take_toggle(0.0, 0.0);
+        d.walk("ben", 0.0);
+        assert!(near(d.eye().x, 11.0), "the stage looks through shot2 as ben moves it: {:?}", d.eye());
+        d.take_discard();
+        assert_eq!((d.now(), d.rec(), d.moves().len()), (None, None, 0));
+
+        d.space.dop.clock = Some(deck_space::space::dop::Clock { secs: 0.0, beat: 0.0, bpm: 120.0, per_bar: 4, running: true });
+        d.take_toggle(0.0, 0.0);
+        d.walk("ben", 2.0);
+        d.take_toggle(0.0, 0.0);
+        let (_, a, b) = d.moves().remove(0);
+        assert!(near(a, 10.0) && near(b, 11.0), "from shot2, the phone's metre: {a} to {b}");
+        assert_eq!(d.view().edit.camera().moves[0].spec.length, Length::Beats(2.0), "a second on the running clock");
+    }
+
+    #[test]
+    fn a_phones_own_record_is_its_holders_alone() {
+        // a phone records the camera it holds, selected or not, whatever the source
+        let mut d = Desk::new(Source::Scene);
+        d.record("eve", true);
+        assert_eq!(d.now(), None, "eve holds no camera");
+        d.hold(&[(WIDE, Some("maya")), (CLOSE, Some("ben")), ("scene:solo", Some("eve"))]);
+        d.record("eve", true);
+        assert_eq!(d.now(), None, "eve's camera is in a scene that is not open");
+        d.record("ben", true);
+        assert_eq!(d.now(), Some((CLOSE, true)));
+        d.walk("ben", 0.0);
+        d.record("maya", true);
+        d.walk("maya", 5.0);
+        d.say("maya", Message::HandRecenter(protocol::Empty {}));
+        d.record("maya", false);
+        assert_eq!((d.now(), d.rec()), (Some((CLOSE, true)), Some((CLOSE.into(), 21))), "maya neither joins nor ends ben's take");
+        d.record("ben", false);
+        let (_, a, b) = d.moves().remove(0);
+        assert!(near(a, 10.0) && near(b, 11.0) && d.now().is_none(), "{a} to {b}");
+
+        // while a phone steers, its Record keeps from there; the other phone's does nothing
+        let mut d = Desk::new(Source::Handheld);
+        d.walk("maya", 0.0);
+        d.record("ben", true);
+        assert_eq!(d.now(), Some((WIDE, false)));
+        d.record("maya", true);
+        assert_eq!(d.now(), Some((WIDE, true)));
+        d.walk("maya", 1.1);
+        assert_eq!(d.rec(), Some((WIDE.into(), 21)));
+        d.record("maya", false);
+        assert_eq!((d.now(), d.moves().len()), (None, 1));
+    }
+
+    #[test]
+    fn a_take_outlives_the_source_and_the_selection_and_is_kept_when_the_phone_lets_go() {
+        let mut d = Desk::new(Source::Handheld);
+        d.record("maya", true);
+        d.walk("maya", 0.0);
+        d.view().edit.set_source(Source::Scene).unwrap();
+        d.view().dop.shot = Some(1);
+        d.walk("ben", 1.1);
+        d.walk("maya", 1.1);
+        assert_eq!(d.rec(), Some((WIDE.into(), 42)), "still maya's poses of shot1, none of ben's");
+        d.hold(&[(WIDE, None), (CLOSE, Some("ben"))]);
+        d.frame();
+        assert_eq!((d.now(), d.rec(), d.refused.len()), (None, None, 0));
+        let (_, a, b) = d.moves().remove(0);
+        assert!(near(a, 0.0) && near(b, 2.1), "{a} to {b}");
     }
 }
