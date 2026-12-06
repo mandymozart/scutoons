@@ -15,6 +15,11 @@ pub type Values = BTreeMap<String, f32>;
 /// how far two values may lie apart and still be the same knob position
 const SAME: f32 = 1e-5;
 
+/// whether a knob at `now` still stands where the saved `then` has it
+pub(super) fn same(then: f32, now: f32) -> bool {
+    (then - now).abs() <= SAME * now.abs().max(1.0)
+}
+
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -93,7 +98,7 @@ impl RigPreset {
 
     /// The knobs `now` differ from it: a knob it has at another value, or one it does not have.
     pub fn dirty(&self, now: &Values) -> bool {
-        now.iter().any(|(k, v)| self.values.get(k).is_none_or(|p| (p - v).abs() > SAME * v.abs().max(1.0)))
+        now.iter().any(|(k, v)| !self.values.get(k).is_some_and(|p| same(*p, *v)))
     }
 
     /// Save with the working state `now`: your own is overwritten; a factory one stays and a derived one of yours names it
@@ -146,12 +151,6 @@ impl RigPreset {
 pub fn values_of(bundle: &Bundle) -> Result<Values, String> {
     let played = bundle.play(None, None).map_err(|e| format!("{e:#}"))?;
     Ok(played.knobs.iter().filter_map(|k| Some((knob_address(bundle, &k.path)?, k.value))).collect())
-}
-
-/// knob positions by their slots (an editor's hand on the played knobs) by their addresses; a slot no track's node names
-/// is left out
-pub fn values_at(rig: &super::Rig, slots: impl IntoIterator<Item = (String, f32)>) -> Values {
-    slots.into_iter().filter_map(|(s, v)| Some((crate::scene_edit::value_key(rig, &s)?, v))).collect()
 }
 
 /// a played knob's slot (`drone_osc.freq`) as its address (`drone:osc.freq`): the track whose id prefixes the node

@@ -69,6 +69,12 @@ impl Resolved {
         Resolved { instrument: instrument.to_string(), ..Default::default() }
     }
 
+    /// It left the saved `then`: another value (as far apart as a rig preset's, rig_preset.rs), cable or mapping.
+    pub fn dirty(&self, then: &Resolved) -> bool {
+        let values = self.values.len() == then.values.len() && self.values.iter().all(|(k, v)| then.values.get(k).is_some_and(|t| super::rig_preset::same(*t, *v)));
+        !values || (&self.instrument, &self.unlink, &self.links, &self.mappings) != (&then.instrument, &then.unlink, &then.links, &then.mappings)
+    }
+
     fn fold(&mut self, p: &Preset) {
         for (k, v) in &p.values {
             self.values.insert(canonical(k), *v);

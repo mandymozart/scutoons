@@ -400,6 +400,24 @@ impl Bundle {
         })
     }
 
+    /// The working state of `track` as an instrument preset sees it: what its own preset resolves to in these documents (a
+    /// pinned one's exact copy), without a mood's or a persona's variant, a policy or the live layer.
+    pub fn track_snapshot(&self, track: &str) -> Result<super::Resolved> {
+        let t = self.rig.track(track)?;
+        match &t.preset {
+            Some(id) => self.library().presets_for(t, id)?.resolve(id),
+            None => Ok(super::Resolved::bare(&t.instrument)),
+        }
+    }
+
+    /// Whether `track` left its preset as `saved` (the catalog's) has it. None: nothing to compare – no preset on it, a
+    /// pinned one (never edited), or one `saved` has not got.
+    pub fn track_dirty(&self, track: &str, saved: &super::PresetBook) -> Option<bool> {
+        let t = self.rig.track(track).ok()?;
+        let id = t.preset.as_ref().filter(|_| t.preset_pin.is_none())?;
+        Some(self.track_snapshot(track).ok()?.dirty(&saved.resolve(id).ok()?))
+    }
+
     /// the background it plays with: its rig's, else its modules' first
     pub fn background(&self) -> Option<&deck_catalog::Background> {
         deck_catalog::background::resolve(None, None, self.rig.background.as_ref(), self.modules.iter().find_map(|d| d.background.as_ref()))
@@ -636,6 +654,28 @@ mod held_tests {
         let t = b.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
         let held = b.held_preset(t).expect("still held");
         assert!(!held.listed && held.version.is_none() && held.bundle_version.is_none());
+    }
+
+    #[test]
+    fn a_tracks_snapshot_is_its_documents_and_dirty_against_the_saved_ones() {
+        let b = Bundle::core("character.catpope").unwrap().unwrap();
+        let saved = crate::rig::PresetBook::new(b.presets.clone());
+        assert_eq!(b.track_dirty("drone", &saved), Some(false));
+        let turned = b.value_set("drone", "drone.gain", 0.14).unwrap();
+        assert_eq!(turned.track_snapshot("drone").unwrap().values["drone.gain"], 0.14);
+        assert_eq!((turned.track_dirty("drone", &saved), turned.track_dirty("voice", &saved)), (Some(true), Some(false)));
+        let near = crate::rig::PresetBook::new(b.value_set("drone", "drone.gain", 0.140_000_01).unwrap().presets);
+        assert_eq!(turned.track_dirty("drone", &near), Some(false), "the same knob position");
+        // a parent's turn is heard on the child
+        let mut child = b.clone();
+        child.rig.tracks.iter_mut().find(|t| t.id == "voice").unwrap().preset = Some("cathedral_voice.low".into());
+        child.presets.iter_mut().find(|p| p.id == "cathedral_voice.base").unwrap().values.insert("voice.gain".into(), 0.2);
+        assert_eq!(child.track_dirty("voice", &saved), Some(true));
+        // a mood's variant is no part of it; no preset and an unknown one have nothing to compare with
+        assert!(!b.track_snapshot("drone").unwrap().values.contains_key("drone.gain"), "sad sets it, the document does not");
+        let mut bare = b.clone();
+        bare.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset = None;
+        assert_eq!((bare.track_dirty("drone", &saved), b.track_dirty("drone", &crate::rig::PresetBook::default())), (None, None));
     }
 
     /// #1166: `play_with` reads the rig's one play (`flatten`'s `Flattened`) – the same scene and homes the legacy

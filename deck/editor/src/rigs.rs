@@ -425,6 +425,9 @@ pub struct Rigs {
     pending_events: Vec<Event>,
     /// the failure last said, so it is not repeated every autosave tick; cleared when the catalog arrives
     noted: Option<String>,
+    /// the PRESET lines' reading of the working state, and the count of the catalog's changes it goes by
+    pub seen: crate::rig_presets::Seen,
+    pub listed: u64,
     /// when the last catalog ask started: a failed one is asked again after the retry pause, never each tick
     listed_at: Option<std::time::Instant>,
 }
@@ -439,7 +442,7 @@ impl Rigs {
 
     /// no asking at all (a check run): nothing saves itself
     pub fn offline(cache: &Path, subject: &str, version: Option<u64>, why: &str) -> Rigs {
-        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), preset_job: None, instrument_preset_job: None, pending_events: Vec::new(), noted: None, listed_at: None }
+        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), preset_job: None, instrument_preset_job: None, pending_events: Vec::new(), noted: None, seen: Default::default(), listed: 0, listed_at: None }
     }
 
     /// a rig's presets: the catalog's (factory first, then by name), else this session's
@@ -653,6 +656,7 @@ impl Rigs {
                     Ok(c) => Listing::Ready(c),
                     Err(why) => Listing::Failed(why),
                 };
+                self.listed += 1;
                 if matches!(self.listing, Listing::Ready(_)) {
                     self.noted = None;
                 }
@@ -697,6 +701,7 @@ impl Rigs {
                     out.push(Event::Say(format!("preset {} saved as draft v{v}", p.name), false));
                     self.preset = Some(Loaded { preset: p.clone(), version: Some(v) });
                     self.put_preset(p, Some(v));
+                    self.listed += 1;
                 }
                 Err(e) => out.push(Event::Say(format!("preset {}: {e}", p.name), true)),
             }
@@ -705,6 +710,7 @@ impl Rigs {
             self.instrument_preset_job = None;
             match answer {
                 Ok(version) => {
+                    self.listed += 1;
                     if let Listing::Ready(c) = &mut self.listing {
                         c.accept((format!("preset:{}", preset.id), version, serde_json::to_value(preset).unwrap_or_default()));
                         out.push(Event::InstrumentPreset(Box::new((before, next))));
@@ -716,6 +722,7 @@ impl Rigs {
             }
         }
         if let Some(((got, sent), answer)) = self.auto.poll() {
+            self.listed += 1;
             if let Listing::Ready(c) = &mut self.listing {
                 got.into_iter().for_each(|a| c.accept(a));
             }
@@ -770,6 +777,11 @@ impl Rigs {
         });
         self.opening = Some(rx);
         Ok(())
+    }
+
+    /// the catalog's instrument presets that read (none until the list came)
+    pub fn book(&self) -> deck_space::rig::PresetBook {
+        deck_space::rig::PresetBook::new(self.catalog().into_iter().flat_map(|c| &c.presets).filter_map(|v| serde_json::from_value(v.clone()).ok()))
     }
 
     /// the catalog's instruments that read (none until the list came)

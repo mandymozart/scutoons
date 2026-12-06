@@ -3,13 +3,45 @@
 //! state saved as a new preset or over the loaded one (a factory one derives), Play's Keep, and a scene member's preset.
 use crate::inspector::PresetLine;
 use deck_space::rig::rig_preset::{self, RigPreset, Saved, Values};
+use deck_space::rig::{Bundle, PresetBook};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::time::Instant;
 
+/// The working state as the core reads it for the PRESET lines, read again only when the documents or the catalog changed:
+/// the lines are drawn every frame.
+#[derive(Default)]
+pub struct Seen(RefCell<Option<State>>);
+
+struct State {
+    bundle: Bundle,
+    listed: u64,
+    values: Result<Values, String>,
+    /// each track's preset against the catalog's
+    dirty: BTreeMap<String, bool>,
+}
+
+impl Seen {
+    /// `listed` counts the catalog's changes, `book` is its presets
+    fn read<T>(&self, bundle: &Bundle, listed: u64, book: impl FnOnce() -> PresetBook, get: impl FnOnce(&State) -> T) -> T {
+        let mut seen = self.0.borrow_mut();
+        if !seen.as_ref().is_some_and(|s| s.listed == listed && s.bundle == *bundle) {
+            let book = book();
+            let dirty = bundle.rig.tracks.iter().filter_map(|t| Some((t.id.clone(), bundle.track_dirty(&t.id, &book)?))).collect();
+            *seen = Some(State { bundle: bundle.clone(), listed, values: rig_preset::values_of(bundle), dirty });
+        }
+        get(seen.as_ref().expect("read above"))
+    }
+}
+
 impl crate::App {
-    /// the rig's knobs as your hand left them, by their addresses (the live layer is not yours)
-    fn preset_hand(&self) -> Values {
-        let slots = self.stage.knobs.iter().map(|k| (k.path.clone(), self.stage.saved(k.node, &k.port)));
-        rig_preset::values_at(&self.stage.bundle.rig, slots)
+    fn preset_state<T>(&self, get: impl FnOnce(&State) -> T) -> T {
+        self.rigs.seen.read(&self.stage.bundle, self.rigs.listed, || self.rigs.book(), get)
+    }
+
+    /// the rig's knobs as its documents have them, by their addresses
+    fn preset_values(&self) -> Result<Values, String> {
+        self.preset_state(|s| s.values.clone())
     }
 
     fn preset_taken(&self) -> Vec<String> {
@@ -27,7 +59,7 @@ impl crate::App {
             shown: true,
             names: presets.iter().map(|p| p.name.clone()).collect(),
             loaded: loaded.and_then(|l| presets.iter().position(|p| p.id == l.id)),
-            dirty: loaded.is_some_and(|l| l.dirty(&self.preset_hand())),
+            dirty: loaded.is_some_and(|l| self.preset_state(|s| s.values.as_ref().is_ok_and(|now| l.dirty(now)))),
             factory: loaded.is_some_and(|l| l.factory),
             // the loaded one the listing no longer knows is still the working state's preset, not "none"
             held: loaded.filter(|l| !presets.iter().any(|p| p.id == l.id)).map(|l| l.name.clone()),
@@ -49,6 +81,8 @@ impl crate::App {
             loaded: track.preset.as_ref().and_then(|id| presets.iter().position(|p| &p.id == id)),
             // a pinned one's receipt decides "factory", not the newest catalog entry; an unpinned one asks it
             factory: if pinned { held.as_ref().is_some_and(|h| h.bundle_version.is_some()) } else { track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) },
+            dirty: self.preset_state(|s| s.dirty.get(&track.id).copied().unwrap_or_default()),
+            over: false,
             pinned,
             held: held.filter(|h| !h.listed || h.version.is_some()).map(|h| match &h.version { Some(v) => format!("{}@{v}", h.name), None => h.name }),
             none: true,
@@ -173,8 +207,10 @@ impl crate::App {
         }
         let taken = self.preset_taken();
         let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-        let p = RigPreset::of_values(&self.stage.bundle.rig.subject, name, self.preset_hand(), &taken);
-        self.preset_send(p, String::new());
+        match self.preset_values() {
+            Ok(now) => self.preset_send(RigPreset::of_values(&self.stage.bundle.rig.subject, name, now, &taken), String::new()),
+            Err(why) => self.refuse(why, x, y),
+        }
     }
 
     /// the loaded preset saved with the working state: your own overwritten, a factory one stays and a derived one is yours
@@ -182,7 +218,11 @@ impl crate::App {
         let Some(loaded) = self.rigs.preset.clone().map(|l| l.preset) else { return };
         let taken = self.preset_taken();
         let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-        match loaded.save(&self.preset_hand(), &taken) {
+        let now = match self.preset_values() {
+            Ok(now) => now,
+            Err(why) => return self.refuse(why, self.cursor.0, self.cursor.1),
+        };
+        match loaded.save(&now, &taken) {
             Saved::Over(p) => self.preset_send(p, String::new()),
             Saved::Derived(p) => self.preset_send(p, format!(" – the factory preset {} stays, this one names it as its origin", loaded.name)),
         }
