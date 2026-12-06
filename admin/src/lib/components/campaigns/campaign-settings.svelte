@@ -7,6 +7,7 @@
 	import { campaignError, fromLocalInput, localInput } from '$lib/campaigns.ts';
 	import { getToaster } from '$lib/toasts.ts';
 	import { m } from '$lib/paraglide/messages.js';
+	import { resolveText } from '@scutoons/content/core-getters';
 
 	/**
 	 * A campaign's settings (agents/research/GIFT-INVITES.md): name, window, the gift (the member's own item or a
@@ -20,7 +21,8 @@
 	let items = $state<Item[]>([]);
 	let busy = $state(false);
 
-	const label = (v: unknown) => (v && typeof v === 'object' ? String((v as Record<string, unknown>).de ?? (v as Record<string, unknown>).en ?? '') : String(v ?? ''));
+	// an item's locale map in the admin's languages: German, else English, else the first value there is (#1168)
+	const label = (v: unknown) => String(resolveText<unknown>(v, ['de', 'en']) ?? '');
 	$effect(() => {
 		loadCatalog()
 			.then((c) => {
