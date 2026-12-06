@@ -97,6 +97,7 @@
 		"viewer/src/lib/reader-session.ts": "adapter: a reader joined to a session (#518) – its fired story events into deck-space's relay client as role reader",
 		"viewer/src/lib/live-vote.ts": "ui: vote helpers",
 		"viewer/src/routes/(account)/account/lab/vote/+page.svelte": "ui: the vote lab (the audience phone)",
+		"viewer/src/routes/+layout.ts": "adapter: awaits the content core wasm before the viewer mounts; initialization failures reach the router's error page (#1168)",
 		"viewer/src/routes/live/deck/[[code]]/+page.svelte": "ui: the deck page – buttons over the core's state, Web MIDI opened when the core's clock needs it (#385 deactivates it, #386 rebuilds the deck's UI)",
 		"viewer/src/routes/live/ballot/[[code]]/+page.svelte": "ui: the element the deck's voting screen is drawn in (#549) – the address' relay, group and language handed to the core, the wake lock held while the core says a vote can come",
 		"viewer/src/routes/live/vote/[[code]]/+page.svelte": "ui: the audience page"

@@ -3,6 +3,7 @@ export const prerender = false;
 export const ssr = false;
 
 import { error } from '@sveltejs/kit';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
 import type { LayoutLoad } from './$types.ts';
 import { isToonListed } from '@scutoons/content';
 import { fetchToons } from '$lib/api.ts';
@@ -16,6 +17,9 @@ import { linkedPreview } from '$lib/draft-preview-link.ts';
  * language: a toon whose language status closes it in that language is not listed (agents/NEUTRAL.md step 4).
  */
 export const load: LayoutLoad = async ({ url }) => {
+	// The content core (#1168): the wasm-backed getters install here, before any consumer evaluates; a failed load
+	// fails the layout (mandatory bootstrap – no TS fallback).
+	await loadContentCore({ base: '/live/' });
 	// `?draft=1` / `?draft=0` switches a creator's draft preview on / off (the creator's docked reader, "Open in the
 	// viewer"): the address the app opened with is read when lib/draft-preview loads; this is for later navigations. The
 	// API still checks the role – without it the preview switches itself off again (lib/api.ts)

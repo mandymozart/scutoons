@@ -1,6 +1,7 @@
 // The live vote's shared bits (#231): what the audience's vote screen talks to, and the words a phone shows in its
 // device's language. The conductor's side is the deck editor's Perform workspace (#533, deck-show vote.rs).
 import type { Envelope, VoteOpen, VoteResult } from '@scutoons/live';
+import { resolveText } from '@scutoons/content/core-getters';
 
 /** What the audience's vote screen listens and talks to – the real relay (live-vote-link.ts) or the lab's fake
  *  (live-vote-sim.ts). */
@@ -16,8 +17,7 @@ export const deviceLocale = (languages: readonly string[] | undefined): string =
 
 /** A locale map's text for the device: its language, else English, else the first one, else `fallback`. */
 export function pickText(map: Record<string, string> | undefined, locale: string, fallback = ''): string {
-	if (!map) return fallback;
-	return map[locale] ?? map.en ?? Object.values(map)[0] ?? fallback;
+	return resolveText<string>(map, [locale, 'en']) ?? fallback;
 }
 
 /** The option labels for the device: the vote's `labels` in its language, else English, else `options`. */

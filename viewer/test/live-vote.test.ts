@@ -1,6 +1,11 @@
 // #231: the audience vote screen's pure bits (src/lib/live-vote.ts, live-vote-words.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
+
+// pickText runs on the wasm core (#1168): install it the way the app's bootstrap does, from the shared glue + bytes.
+await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 import { deviceLocale, groupLook, howKey, percent, pickLabels, pickText } from '../src/lib/live-vote.ts';
 import { WORDS, wordsFor } from '../src/lib/live-vote-words.ts';
 
