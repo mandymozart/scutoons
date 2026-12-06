@@ -551,24 +551,25 @@ mod tests {
     /// control the rig lost reported `Missing` on the replay's report.
     #[test]
     fn a_members_layers_hold_over_every_replay() {
-        let mut b = Bundle::core("character.catpope").unwrap().unwrap();
-        b.member = MemberLayers { preset: BTreeMap::new(), values: BTreeMap::from([("voice:voice.index".to_string(), 4.5), ("voice:voice.lost".to_string(), 1.0)]) };
-        let index = |d: &Deck| d.played().nodes.iter().find(|n| n.id == "voice_voice").unwrap().params["index"].as_float().unwrap();
-        let missing = |d: &Deck| d.played().report.iter().filter(|e| e.reason == crate::rig::ApplyReason::Missing).count();
-        let mut d = Deck::new();
-        d.play(Some(b), "").unwrap();
-        assert_eq!(index(&d), 4.5, "the member's number over the track preset's own 2.0");
-        assert_eq!(missing(&d), 1, "the lost knob reported");
-        // a mood turn replays through the same context: its bright preset's values, the member's over them
-        d.ladder.pin(Some("happy"));
-        let turn = quiet(&mut d).and_then(|s| s.turn).expect("the mood replayed");
-        let fm = turn.played.nodes.iter().find(|n| n.id == "voice_voice").unwrap();
-        assert_eq!(fm.params["index"].as_float().unwrap(), 4.5, "the member's value over the mood's preset");
-        assert_eq!(turn.played.report.iter().filter(|e| e.reason == crate::rig::ApplyReason::Missing).count(), 1);
-        // another rig forgets the member's layers, and no rig holds them either
-        d.play_core("catpope", "");
-        assert_eq!(index(&d), 2.0);
-        assert_eq!(missing(&d), 0);
+        for from_preset in [false, true] {
+            let mut b = Bundle::core("character.catpope").unwrap().unwrap();
+            let layer = BTreeMap::from([("voice:voice.index".to_string(), 4.5), ("voice:voice.lost".to_string(), 1.0)]);
+            b.member = if from_preset { MemberLayers { preset: layer, values: BTreeMap::new() } } else { MemberLayers { preset: BTreeMap::new(), values: layer } };
+            let index = |d: &Deck| d.played().nodes.iter().find(|n| n.id == "voice_voice").unwrap().params["index"].as_float().unwrap();
+            let missing = |d: &Deck| d.played().report.iter().filter(|e| e.reason == crate::rig::ApplyReason::Missing).count();
+            let mut d = Deck::new();
+            d.play(Some(b), "").unwrap();
+            assert_eq!(index(&d), 4.5, "the member's layer over the track preset's own 2.0");
+            assert_eq!(missing(&d), 1, "the lost knob reported");
+            d.ladder.pin(Some("happy"));
+            let turn = quiet(&mut d).and_then(|s| s.turn).expect("the mood replayed");
+            let fm = turn.played.nodes.iter().find(|n| n.id == "voice_voice").unwrap();
+            assert_eq!(fm.params["index"].as_float().unwrap(), 4.5, "the member's value over the mood's preset");
+            assert_eq!(turn.played.report.iter().filter(|e| e.reason == crate::rig::ApplyReason::Missing).count(), 1);
+            d.play_core("catpope", "");
+            assert_eq!(index(&d), 2.0);
+            assert_eq!(missing(&d), 0);
+        }
     }
 
     /// #410: the platforms' one call – a mood that turns and the policy's choice in the same frame are one step

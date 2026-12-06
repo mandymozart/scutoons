@@ -645,7 +645,7 @@ impl Rig {
             }
             let Ok(Leaf::Port { track: Some(track), node, port }) = Address::leaf(key) else { continue };
             if strict {
-                member_problems.push("", format!("value '{key}' names no node of the rig {}", self.subject));
+                member_problems.push("", if self.tracks.iter().any(|t| t.id == track && t.mute) { format!("value '{key}' names a muted track of the rig {}", self.subject) } else { format!("value '{key}' names no node of the rig {}", self.subject) });
             } else {
                 member_report.push(ApplyEntry {
                     track: Some(track), path: format!("{node}.{port}"), requested,

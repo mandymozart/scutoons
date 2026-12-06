@@ -41,6 +41,7 @@ pub struct SceneView {
     pub poster_rects: Vec<(Rect, usize)>,
     /// the rig presets the editor knows (its catalog's and this session's): what the members' rigs may play on
     pub presets: Vec<RigPreset>,
+    pub apply_reports: Vec<deck_space::scene_resolve::MemberApplyReport>,
     /// this opening of the scene: a reopened scene is another view, even of the same document
     pub opened: u64,
 }
@@ -92,7 +93,7 @@ impl SceneView {
         let set = |l: &str| k.and_then(|k| k.set(l));
         let (edit, resolved) = SceneEdit::open(doc, base, &rig, &set).map_err(|p| format!("scene:{id}: {}", p.join("; ")))?;
         let notes = note.into_iter().chain(resolved.notes).collect();
-        let view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
+        let mut view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), apply_reports: resolved.report, opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
         let scene = view.scene()?;
         Ok((view, scene, notes))
     }
@@ -140,11 +141,13 @@ impl SceneView {
         let (cat, k) = (self.catalog.as_deref(), self.kept.as_ref());
         let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| if v.is_some() { b } else { with_presets(b, &self.presets) });
         let set = |l: &str| k.and_then(|k| k.set(l));
-        self.edit.refresh(&rig, &set).map(|_| ()).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))
+        let resolved = self.edit.refresh(&rig, &set).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))?;
+        self.apply_reports = resolved.report;
+        Ok(())
     }
 
     /// the scene as edited now, for the stage
-    pub fn scene(&self) -> Result<Scene, String> {
+    pub fn scene(&mut self) -> Result<Scene, String> {
         let (cat, k) = (self.catalog.as_deref(), self.kept.as_ref());
         let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| if v.is_some() { b } else { with_presets(b, &self.presets) });
         let set = |l: &str| k.and_then(|k| k.set(l));
@@ -154,8 +157,10 @@ impl SceneView {
         } else {
             deck_space::rig::content::SceneRigs::default().bind_modules(&mut playback).map_err(|e| format!("{e:#}"))?;
         }
-        deck_space::scene_resolve::resolve(&playback, &Default::default(), true, &rig, &set)
-            .map(|r| r.scene).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))
+        let resolved = deck_space::scene_resolve::resolve(&playback, &Default::default(), true, &rig, &set)
+            .map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))?;
+        self.apply_reports = resolved.report;
+        Ok(resolved.scene)
     }
 
     /// the line in the rig picker's place: the scene, its draft's version, whether it changed
@@ -420,7 +425,6 @@ impl crate::App {
     pub(crate) fn replay_scene(&mut self) {
         let Some(view) = self.scene.as_mut() else { return };
         view.shown = true;
-        let view = &*view;
         let (x, y) = self.cursor;
         let id = view.edit.doc.id.clone();
         match view.scene().and_then(|scene| self.published.load_scene_builds(&scene).map(|_| scene)) {
@@ -618,6 +622,67 @@ impl crate::App {
 mod tests {
     use super::*;
     use deck_space::scene_document::SceneDocument;
+
+    #[test]
+    fn member_apply_reports_reach_the_existing_preset_inspector_rows() {
+        use deck_space::rig::{ApplyReason, AppliedValue};
+        let doc = SceneDocument::from_value(serde_json::json!({
+            "format": 2, "id": "reports", "holder": [
+                {"id": "pope", "ref": "character:catpope", "values": {"voice:voice.index": 99.0, "voice:voice.lost": 7.0}},
+                {"id": "toy", "ref": "character:toptoy"}
+            ], "node": [{"id": "space", "kind": "space"}]
+        })).unwrap();
+        let (mut view, _, _) = SceneView::open(SceneOpen { doc, base: None, kept: None, note: None, save: None }, None).unwrap();
+        let pope = view.edit.members.iter().position(|m| m.holder == "pope").unwrap();
+        let toy = view.edit.members.iter().position(|m| m.holder == "toy").unwrap();
+        assert!(view.member_preset_line(toy).rows.is_empty());
+        let line = view.member_preset_line(pope);
+        assert!(line.rows.iter().any(|e| e.reason == ApplyReason::Missing));
+        assert!(line.rows.iter().any(|e| e.reason == ApplyReason::OutOfRange));
+        view.sel = Part::Member(pope);
+        let (mut draw, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 800.0, h: 2000.0 };
+        inspect(&mut draw, &t, area, &view, (None, true), &line);
+        let text = draw.prims().iter().filter_map(|p| match p {
+            deck_kit::base::draw::Prim::Text { start, end, .. } => Some(draw.text_of(*start, *end)),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        assert!(text.contains("voice_voice.lost: missing — requested 7"), "{text}");
+        assert!(text.contains("voice_voice.index: out of range — requested 99.0 — used 99.0"), "{text}");
+        assert!(!text.contains("used 0"));
+        // Every part of the identity must match, not just the holder's name.
+        let original = view.apply_reports[0].clone();
+        for part in [0, 1, 2] {
+            view.apply_reports[0] = original.clone();
+            match part {
+                0 => view.apply_reports[0].holder.push_str("-other"),
+                1 => view.apply_reports[0].filler.push_str("-other"),
+                _ => view.apply_reports[0].place.push_str("-other"),
+            }
+            assert!(view.member_preset_line(pope).rows.is_empty());
+        }
+        view.apply_reports[0] = original;
+        let e = &mut view.apply_reports[0].entries[0];
+        e.reason = ApplyReason::PolicyOwned;
+        e.used = Some(AppliedValue::PolicyOutput { path: "policy.voice_index".into() });
+        let mut draw = DrawList::new(0.6);
+        inspect(&mut draw, &t, area, &view, (None, true), &view.member_preset_line(pope));
+        let text = draw.prims().iter().filter_map(|p| match p {
+            deck_kit::base::draw::Prim::Text { start, end, .. } => Some(draw.text_of(*start, *end)),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        assert!(text.contains("policy owned") && text.contains("used policy.voice_index"), "{text}");
+        view.edit.doc.holders[pope].values.clear();
+        view.scene().unwrap();
+        assert!(view.member_preset_line(pope).rows.is_empty(), "a replay replaces stale reports");
+        let preset = RigPreset::of_values("character.catpope", "saved", std::collections::BTreeMap::from([("gone:lost.gain".into(), 0.2)]), &[]);
+        view.edit.doc.holders[pope].preset = Some(preset.id.clone());
+        view.presets.push(preset);
+        view.refresh().unwrap();
+        let line = view.member_preset_line(pope);
+        assert_eq!(line.rows.len(), 1, "a lost rig-preset key is not silent");
+        assert_eq!(line.rows[0].reason, ApplyReason::Missing);
+    }
 
     fn duet() -> SceneOpen {
         let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);

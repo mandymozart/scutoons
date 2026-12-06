@@ -512,7 +512,7 @@ mod tests {
     use deck_space::space::values::Table;
     use protocol::address_book::AddressKind;
 
-    fn stage(view: &SceneView) -> Space {
+    fn stage(view: &mut SceneView) -> Space {
         let scene = view.scene().expect("it plays");
         let g = Graph::build(&scene).unwrap();
         let mut space = Space::new(&g, g.first(Kind::Space).unwrap(), &scene.being, std::path::Path::new("/nowhere"), Portraits::manual());
@@ -536,7 +536,7 @@ mod tests {
         view.edit.fill(filled, "item:incense_burner").unwrap();
         view.refresh().unwrap();
         let v = view.edit.add_video("test_pattern").unwrap();
-        let space = stage(&view);
+        let space = stage(&mut view);
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 1280.0, h: 720.0 };
         draw(&mut d, &t, &mut view, &space, area, 1.0, None);

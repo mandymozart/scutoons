@@ -62,7 +62,14 @@ impl crate::App {
     /// the PRESET line a scene member's inspector picks its rig's presets on (none = the rig's own values)
     pub(crate) fn member_preset_line(&self, m: usize) -> PresetLine {
         let Some(view) = self.scene.as_ref() else { return PresetLine::default() };
-        if view.edit.members.get(m).is_none() { return PresetLine::default() }
+        view.member_preset_line(m)
+    }
+}
+
+impl crate::scene::SceneView {
+    pub(crate) fn member_preset_line(&self, m: usize) -> PresetLine {
+        let view = self;
+        let Some(member) = view.edit.members.get(m) else { return PresetLine::default() };
         let presets = view.edit.presets(m);
         let on = view.edit.preset(m);
         PresetLine {
@@ -75,10 +82,14 @@ impl crate::App {
             none: true,
             saving: false,
             none_text: "the rig's own values",
+            rows: view.apply_reports.iter().filter(|r| r.holder == member.holder && r.filler == member.filler && r.place == member.place).flat_map(|r| r.entries.iter().cloned()).collect(),
             ..Default::default()
         }
     }
 
+}
+
+impl crate::App {
     /// the inspector's one PRESET line of the current selection (#1144): the rig's, a track's instrument's, else none
     pub(crate) fn inspector_preset_line(&self) -> PresetLine {
         let mut line = match &self.sel {

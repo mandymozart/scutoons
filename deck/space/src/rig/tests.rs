@@ -236,6 +236,9 @@ fn member_layers_play_through_the_same_check() {
     assert_eq!(param(&f.scene, "voice_voice.index"), Some(2.0), "the linked input keeps what plays it, never a member zero");
     let e = flat_err(&rig, &member(&[], &[("air:gone.gain", 1.0)]), &lib);
     assert_eq!(e, "value 'air:gone.gain' names no node of the rig character.catpope");
+    let mut muted = rig.clone();
+    muted.tracks.iter_mut().find(|t| t.id == "air").unwrap().mute = true;
+    assert_eq!(flat_err(&muted, &member(&[], &[("air:hiss.gain", 1.0)]), &lib), "value 'air:hiss.gain' names a muted track of the rig character.catpope");
     // a code rig's owned input: the member's value is dropped with `PolicyOwned`, never played
     let b = policy::tests::code_catpope();
     let lib = b.library();
