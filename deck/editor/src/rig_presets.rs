@@ -70,15 +70,15 @@ impl crate::App {
     /// the PRESET line of a rig track's inspector: the presets of its instrument (none = the instrument's own), the one
     /// on it, pinned when a placement holds an old version of it
     fn track_preset_line(&self, track: &deck_space::rig::Track) -> PresetLine {
-        let presets: Vec<&deck_space::rig::Preset> = self.stage.bundle.presets.iter().filter(|p| p.instrument == track.instrument).collect();
+        let names = self.rigs.preset_choices(&self.stage.bundle, &track.instrument);
         // the preset the track holds (Core's one lookup): the pin's exact version and bundle receipt, whether the
         // bare id still lists or not – a held label ("name@version") only when the pin or the listing calls for it
         let held = self.stage.bundle.held_preset(track);
         let pinned = track.preset_pin.is_some();
         PresetLine {
             shown: true,
-            names: presets.iter().map(|p| p.id.clone()).collect(),
-            loaded: track.preset.as_ref().and_then(|id| presets.iter().position(|p| &p.id == id)),
+            loaded: track.preset.as_ref().and_then(|id| names.iter().position(|n| n == id)),
+            names,
             // a pinned one's receipt decides "factory", not the newest catalog entry; an unpinned one asks it
             factory: if pinned { held.as_ref().is_some_and(|h| h.bundle_version.is_some()) } else { track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) },
             dirty: self.preset_state(|s| s.dirty.get(&track.id).copied().unwrap_or_default()),
@@ -147,30 +147,23 @@ impl crate::App {
         self.menu = Some(crate::Menu { ta: deck_kit::editor::typeahead::Typeahead::new(items, x, y), from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: None, preset: Some(list) });
     }
 
-    /// A rig track's preset picked on its PRESET line (`usize::MAX`: none, the instrument's own values). An undo step;
-    /// the preset's values are the instrument's where they sit, out-of-range ones clamped by the replay.
+    /// A rig track's preset picked on its PRESET line (`usize::MAX`: none, the instrument's own values), as the catalog has
+    /// it: the one already on loses its turns. An undo step.
     pub(crate) fn track_preset(&mut self, i: usize) {
         let (x, y) = self.cursor;
         let crate::inspector::Sel::Track(id) = self.sel.clone() else { return };
         let Some(track) = self.stage.bundle.rig.tracks.iter().find(|t| t.id == id) else { return };
-        let instrument = track.instrument.clone();
         let preset = match i {
-            usize::MAX => Some(String::new()),
-            i => self.stage.bundle.presets.iter().filter(|p| p.instrument == instrument).nth(i).map(|p| p.id.clone()),
+            usize::MAX => None,
+            i => match self.rigs.preset_choices(&self.stage.bundle, &track.instrument).into_iter().nth(i) {
+                Some(p) => Some(p),
+                None => return,
+            },
         };
-        let Some(preset) = preset else { return };
         self.stage.apply.clear_missing();
-        let said = if preset.is_empty() { format!("track {id}: the instrument's own values") } else { format!("track {id} on the preset {preset}") };
-        match self.stage.bundle.track_set(&deck_space::rig::edit::Op::SetTrack { id: id.clone(), instrument: None, preset: Some(preset), gain: None, pan: None, mute: None }).and_then(crate::wires::checked) {
-            Ok(next) => {
-                let before = self.stage.bundle.clone();
-                if self.take(next, x, y) {
-                    self.undo.push(before);
-                    self.note(said);
-                }
-            }
-            Err(why) => self.refuse(why, x, y),
-        }
+        let said = preset.as_ref().map_or_else(|| format!("track {id}: the instrument's own values"), |p| format!("track {id} on the preset {p}"));
+        let next = self.rigs.pick_preset(&self.stage.bundle, &id, preset.as_deref());
+        self.change(next, said, x, y);
     }
 
     /// The rig's preset `i` into its working state: its knobs where the preset puts them (an undo step; in Edit it saves

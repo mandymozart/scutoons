@@ -784,6 +784,34 @@ impl Rigs {
         deck_space::rig::PresetBook::new(self.catalog().into_iter().flat_map(|c| &c.presets).filter_map(|v| serde_json::from_value(v.clone()).ok()))
     }
 
+    /// The ids a track's PRESET line lists for `instrument`: the catalog's presets, then what only the rig holds (one the
+    /// catalog lost, or all of them before the list came).
+    pub fn preset_choices(&self, now: &Bundle, instrument: &str) -> Vec<String> {
+        let listed = self.catalog().into_iter().flat_map(|c| &c.presets).filter(|v| v["instrument"] == instrument).filter_map(|v| v["id"].as_str());
+        let held = now.presets.iter().filter(|p| p.instrument == instrument).map(|p| p.id.as_str());
+        let mut out: Vec<String> = Vec::new();
+        for id in listed.chain(held) {
+            if !out.iter().any(|x| x == id) {
+                out.push(id.to_string());
+            }
+        }
+        out
+    }
+
+    /// `track` on the preset `id` (none: the instrument's own values), as the catalog has it; one only the rig holds is
+    /// taken as it stands there. One change of the bundle, so one undo step.
+    pub fn pick_preset(&self, now: &Bundle, track: &str, id: Option<&str>) -> Result<Bundle, String> {
+        let next = match id {
+            Some(id) => {
+                let listed = self.book();
+                let held = deck_space::rig::PresetBook::new(now.presets.clone());
+                now.preset_picked(track, id, if listed.presets.contains_key(id) { &listed } else { &held })?
+            }
+            None => now.track_set(&deck_space::rig::edit::Op::SetTrack { id: track.into(), instrument: None, preset: Some(String::new()), gain: None, pan: None, mute: None })?,
+        };
+        wires::checked(next)
+    }
+
     /// the catalog's instruments that read (none until the list came)
     pub fn instruments(&self) -> Vec<deck_space::rig::Instrument> {
         match &self.listing {
@@ -1048,6 +1076,31 @@ mod tests {
         assert_eq!(rig_preset::values_of(&cold).unwrap(), rig_preset::values_of(&back).unwrap());
         send(&mut rigs, &back);
         assert_eq!(fake.count(), puts.len(), "nothing changed: nothing sent");
+    }
+
+    /// T4: a picked preset is the catalog's; picked again after a turn it takes the turn back, and the bundle before the
+    /// pick (the one undo step) has it
+    #[test]
+    fn picking_a_preset_again_takes_its_turns_back() {
+        let (rigs, base, _, source) = factory_preset_fixture("");
+        assert!(!base.presets.iter().any(|p| p.id == source.id));
+        assert!(rigs.preset_choices(&base, "drone").contains(&source.id), "the catalog's list, not only what the rig names");
+        let of = |b: &Bundle| b.presets.iter().find(|p| p.id == source.id).cloned();
+        let picked = rigs.pick_preset(&base, "drone", Some(&source.id)).unwrap();
+        assert_eq!(of(&picked).as_ref(), Some(&source));
+        let turned = wires::set_value(&picked, "drone", "drone.gain", 0.22).unwrap();
+        assert_eq!(turned.track_dirty("drone", &rigs.book()), Some(true));
+        let mut undo = vec![turned.clone()];
+        let again = rigs.pick_preset(&turned, "drone", Some(&source.id)).unwrap();
+        assert_eq!((of(&again).as_ref(), again.track_dirty("drone", &rigs.book())), (Some(&source), Some(false)), "the catalog's bytes");
+        let back = undo.pop().unwrap();
+        assert_eq!((of(&back).unwrap().values["drone.gain"], undo.len()), (0.22, 0), "one undo step brings the turn back");
+        let none = rigs.pick_preset(&again, "drone", None).unwrap();
+        assert_eq!(none.rig.tracks.iter().find(|t| t.id == "drone").unwrap().preset, None);
+        // offline the rig's own copy is all there is
+        let alone = offline();
+        assert!(alone.preset_choices(&turned, "drone").contains(&source.id));
+        assert_eq!(of(&alone.pick_preset(&turned, "drone", Some(&source.id)).unwrap()), of(&turned));
     }
 
     /// T3: a conflict, no answer and a save already on its way leave the loaded preset, its version and the catalog's bytes

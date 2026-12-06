@@ -418,6 +418,25 @@ impl Bundle {
         Some(self.track_snapshot(track).ok()?.dirty(&saved.resolve(id).ok()?))
     }
 
+    /// `track` on the preset `id` as `saved` (the catalog's) has it: the preset and what it derives from take the saved
+    /// documents' place in the bundle, so picking the one already on takes its turns back. A parent another track plays
+    /// keeps that track's turns. A pin on `id` stays: its exact copy has nothing to take back.
+    pub fn preset_picked(&self, track: &str, id: &str, saved: &super::PresetBook) -> Result<Bundle, String> {
+        let t = self.rig.track(track).map_err(|e| format!("{e:#}"))?;
+        let mut next = self.clone();
+        if t.preset_pin.is_none() || t.preset.as_deref() != Some(id) {
+            for p in saved.lineage(id).map_err(|e| format!("{e:#}"))? {
+                let played = p.id != id && self.rig.tracks.iter().any(|o| o.id != track && o.preset_pin.is_none() && o.preset.as_ref() == Some(&p.id));
+                match next.presets.iter_mut().find(|q| q.id == p.id) {
+                    Some(_) if played => {}
+                    Some(q) => *q = p.clone(),
+                    None => next.presets.push(p.clone()),
+                }
+            }
+        }
+        next.track_set(&super::edit::Op::SetTrack { id: track.to_string(), instrument: None, preset: Some(id.to_string()), gain: None, pan: None, mute: None })
+    }
+
     /// the background it plays with: its rig's, else its modules' first
     pub fn background(&self) -> Option<&deck_catalog::Background> {
         deck_catalog::background::resolve(None, None, self.rig.background.as_ref(), self.modules.iter().find_map(|d| d.background.as_ref()))
@@ -676,6 +695,25 @@ mod held_tests {
         let mut bare = b.clone();
         bare.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset = None;
         assert_eq!((bare.track_dirty("drone", &saved), b.track_dirty("drone", &crate::rig::PresetBook::default())), (None, None));
+    }
+
+    #[test]
+    fn a_picked_preset_is_the_saved_one_and_leaves_another_tracks_parent() {
+        let b = Bundle::core("character.catpope").unwrap().unwrap();
+        let saved = crate::rig::PresetBook::new(b.presets.clone());
+        let of = |b: &Bundle, id: &str| b.presets.iter().find(|p| p.id == id).cloned();
+        let turned = b.value_set("voice", "voice.gain", 0.2).unwrap();
+        let mut rig_only = turned.clone();
+        rig_only.presets.retain(|p| p.id != "cathedral_voice.low");
+        let low = rig_only.preset_picked("voice", "cathedral_voice.low", &saved).unwrap();
+        assert_eq!(of(&low, "cathedral_voice.low").as_ref(), saved.presets.get("cathedral_voice.low"), "one the rig did not name joins it");
+        assert_eq!(low.track_dirty("voice", &saved), Some(false), "its parent's turns went with the pick");
+        let mut two = turned.clone();
+        two.rig.tracks.push(crate::rig::Track { id: "second".into(), ..two.rig.tracks[0].clone() });
+        let low = two.preset_picked("second", "cathedral_voice.low", &saved).unwrap();
+        assert_eq!(of(&low, "cathedral_voice.base"), of(&turned, "cathedral_voice.base"), "the first track keeps its turn");
+        assert_eq!(low.track_dirty("second", &saved), Some(true), "and the second says it is heard there");
+        assert!(b.preset_picked("voice", "gone", &saved).is_err());
     }
 
     /// #1166: `play_with` reads the rig's one play (`flatten`'s `Flattened`) – the same scene and homes the legacy
