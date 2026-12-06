@@ -260,6 +260,30 @@ fn attaching_a_script_scene_writes_ref_and_scene_and_reloads() {
 }
 
 #[test]
+fn script_locales_accept_absent_null_and_object_library_entry() {
+    for (entry, expected) in [
+        (None, vec!["jp", "de"]),
+        (Some(Value::Null), vec!["jp", "de"]),
+        (Some(json!({"sourceLanguage":"en","languages":["en","jp","es"]})), vec!["jp", "en", "es"]),
+    ] {
+        let mut story = vector_story();
+        let read = Read::Toon("catpope".into());
+        let mut reply = json!({"toon":{"language":"jp"},"seasons":[{"number":1,"chapters":[{"number":3}]}]});
+        if let Some(entry) = entry { reply["entry"] = entry; }
+        story.receive(&read, reply.clone()).unwrap();
+        story.open_chapter(chapter());
+        assert!(story.has(&read));
+        assert_eq!(story.script_locales(), expected);
+        assert_eq!(story.script_candidates(), ["season-script:catpope:1"]);
+        reply["toon"] = json!({});
+        if !reply["entry"].is_object() {
+            story.receive(&read, reply).unwrap();
+            assert_eq!(story.script_locales(), ["de"]);
+        }
+    }
+}
+
+#[test]
 #[ignore = "requires the local Cat Pope chapter 3 fixture"]
 fn cat_pope_scene_25_from_the_local_seed() {
     let path = std::env::var_os("SCUTOONS_STORY_FIXTURE").expect("set SCUTOONS_STORY_FIXTURE");

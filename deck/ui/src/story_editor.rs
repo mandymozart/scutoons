@@ -76,7 +76,7 @@ struct Toon {
 struct ToonDetail {
     seasons: Vec<Season>,
     #[serde(default)]
-    entry: ToonLanguages,
+    entry: Option<ToonLanguages>,
     #[serde(default)]
     toon: Value,
 }
@@ -435,11 +435,13 @@ impl Story {
 
     pub fn script_locales(&self) -> Vec<String> {
         let Some(detail) = self.current_detail() else { return vec![deck_story::script::DEFAULT_SOURCE_LANGUAGE.into()] };
+        let defaults = ToonLanguages::default();
+        let entry = detail.entry.as_ref().unwrap_or(&defaults);
         let (source, languages) = deck_story::script::toon_languages(
-            detail.entry.source_language.as_deref(),
-            &detail.entry.languages,
-            &detail.entry.title.keys().cloned().collect::<Vec<_>>(),
-            &detail.entry.i18n.keys().cloned().collect::<Vec<_>>(),
+            entry.source_language.as_deref(),
+            &entry.languages,
+            &entry.title.keys().cloned().collect::<Vec<_>>(),
+            &entry.i18n.keys().cloned().collect::<Vec<_>>(),
         );
         deck_story::script::locale_chain(detail.toon["language"].as_str(), &source, &languages)
     }

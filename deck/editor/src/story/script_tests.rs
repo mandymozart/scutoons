@@ -18,52 +18,56 @@ fn host() -> Native {
 }
 
 #[test]
-fn nested_library_reply_drives_actual_draft_probes() {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let base = format!("http://{}", listener.local_addr().unwrap());
-    let server = std::thread::spawn(move || {
-        let mut paths = Vec::new();
-        for (status, body) in [
-            (200, json!({"entry":{"sourceLanguage":"en","languages":["en","jp","es"]},"toon":{"language":"es"},"seasons":[{"number":1,"chapters":[{"number":3}]}]}).to_string()),
-            (404, "{}".into()),
-            (404, "{}".into()),
-            (200, json!({"text":"# 1. Chapter\n73  INT. ROOM\nActual Japanese draft."}).to_string()),
-        ] {
-            let (mut socket, _) = listener.accept().unwrap();
-            socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            let mut request = Vec::new();
-            let mut byte = [0];
-            while !request.ends_with(b"\r\n\r\n") {
-                assert_eq!(socket.read(&mut byte).unwrap(), 1);
-                request.push(byte[0]);
+fn nested_library_reply_with_absent_null_or_object_entry_drives_actual_draft_probes() {
+    for (entry, locales) in [
+        (None, vec!["es", "de"]),
+        (Some(serde_json::Value::Null), vec!["es", "de"]),
+        (Some(json!({"sourceLanguage":"en","languages":["en","jp","es"]})), vec!["es", "en", "jp"]),
+    ] {
+        let mut reply = json!({"toon":{"language":"es"},"seasons":[{"number":1,"chapters":[{"number":3}]}]});
+        if let Some(entry) = entry { reply["entry"] = entry; }
+        let mut replies = vec![(200, reply.to_string())];
+        for _ in 1..locales.len() { replies.push((404, "{}".into())); }
+        replies.push((200, json!({"text":"# 1. Chapter\n73  INT. ROOM\nActual stored draft."}).to_string()));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let mut paths = Vec::new();
+            for (status, body) in replies {
+                let (mut socket, _) = listener.accept().unwrap();
+                socket.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+                let mut request = Vec::new();
+                let mut byte = [0];
+                while !request.ends_with(b"\r\n\r\n") {
+                    assert_eq!(socket.read(&mut byte).unwrap(), 1);
+                    request.push(byte[0]);
+                }
+                paths.push(String::from_utf8(request).unwrap().lines().next().unwrap().to_string());
+                write!(socket, "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
             }
-            paths.push(String::from_utf8(request).unwrap().lines().next().unwrap().to_string());
-            write!(socket, "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+            paths
+        });
+        let api = show::api::Api::with_cache(base, std::path::PathBuf::from("D:/scutoons-1097-check/script-fake-api"));
+        let mut native = host();
+        let read = Read::Toon("catpope".into());
+        let reply = api.read_story(&read).unwrap();
+        native.story.receive(&read, reply.content).unwrap();
+        native.story.inspector_press(InspectorPress::Attach(Piece::Script));
+        let request = native.story.script_request.take().unwrap();
+        native.read_script(request, &api);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !native.script_reads.is_empty() && Instant::now() < deadline {
+            native.poll_scripts();
+            std::thread::sleep(Duration::from_millis(5));
         }
-        paths
-    });
-    let api = show::api::Api::with_cache(base, std::path::PathBuf::from("D:/scutoons-1097-check/script-fake-api"));
-    let mut native = host();
-    let read = Read::Toon("catpope".into());
-    let reply = api.read_story(&read).unwrap();
-    native.story.receive(&read, reply.content).unwrap();
-    native.story.inspector_press(InspectorPress::Attach(Piece::Script));
-    let request = native.story.script_request.take().unwrap();
-    native.read_script(request, &api);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !native.script_reads.is_empty() && Instant::now() < deadline {
-        native.poll_scripts();
-        std::thread::sleep(Duration::from_millis(5));
+        assert!(native.script_reads.is_empty());
+        assert!(matches!(native.story.script_panel(), Some(ScriptPanel::Pick(_))));
+        let paths = server.join().unwrap();
+        let expected: Vec<_> = std::iter::once("GET /library/toons/catpope?draft=1 HTTP/1.1".to_string())
+            .chain(locales.iter().map(|locale| format!("GET /entities/season-script:catpope:1:{locale}?draft=1 HTTP/1.1")))
+            .collect();
+        assert_eq!(paths, expected);
     }
-    assert!(native.script_reads.is_empty());
-    assert!(matches!(native.story.script_panel(), Some(ScriptPanel::Pick(_))));
-    let paths = server.join().unwrap();
-    assert_eq!(paths, [
-        "GET /library/toons/catpope?draft=1 HTTP/1.1",
-        "GET /entities/season-script:catpope:1:es?draft=1 HTTP/1.1",
-        "GET /entities/season-script:catpope:1:en?draft=1 HTTP/1.1",
-        "GET /entities/season-script:catpope:1:jp?draft=1 HTTP/1.1",
-    ]);
 }
 
 #[test]
