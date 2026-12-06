@@ -128,17 +128,17 @@ final class CatalogStore
 
     /**
      * An entry's data as readers get it: decoded (objects as arrays, or stdClass with $assoc false) without the admin's
-     * accepted warnings
+     * accepted warnings and a rig's editor state (its Spores results, the rig preset loaded last)
      */
     public static function reader(string $json, bool $assoc = true): mixed
     {
         $data = json_decode($json, $assoc);
         if (is_array($data) && !array_is_list($data)) {
             unset($data[self::ACCEPTED_WARNINGS]);
-            if (isset($data['subject'], $data['track'])) unset($data['spore_results']);
+            if (isset($data['subject'], $data['track'])) unset($data['spore_results'], $data['loaded_preset']);
         } elseif ($data instanceof stdClass) {
             unset($data->{self::ACCEPTED_WARNINGS});
-            if (isset($data->subject, $data->track)) unset($data->spore_results);
+            if (isset($data->subject, $data->track)) unset($data->spore_results, $data->loaded_preset);
         }
         return $data;
     }

@@ -1238,6 +1238,13 @@
             "null"
           ]
         },
+        "loaded_preset": {
+          "description": "The rig preset (`rig-preset:<id>`) loaded into it or saved from it last: what the editor's PRESET line names after a\nreload. Nothing plays by it, and readers do not get it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "moods": {
           "additionalProperties": {
             "$ref": "#/$defs/Variant"

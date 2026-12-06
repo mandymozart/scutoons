@@ -624,6 +624,21 @@ impl Rigs {
         Loaded { preset, version }
     }
 
+    /// The loaded rig preset is the one `now`'s document names: after a reload, an undo or Stop it is read from the list. While
+    /// the name stays, so does what it was loaded as.
+    pub fn follow_loaded(&mut self, now: &Rig) {
+        let named = now.loaded_preset.as_deref();
+        if self.preset.as_ref().map(|l| l.preset.id.as_str()) == named {
+            return;
+        }
+        let all = match &self.listing {
+            Listing::Ready(c) => &c.rig_presets,
+            _ => &self.kept,
+        };
+        let found = all.iter().find(|p| Some(p.id.as_str()) == named && p.rig == now.subject).cloned();
+        self.preset = found.map(|p| self.loaded(p));
+    }
+
     /// what a preset act on the open rig `now`, or on its track `track`, is for; none: no such track
     pub fn target(&self, now: &Bundle, track: Option<&str>) -> Option<Target> {
         let rig = now.rig.subject.clone();
@@ -1452,6 +1467,44 @@ mod tests {
         assert_eq!(c.last.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["drone.base"], "only what the list has not got");
         assert_eq!(c.bundle(serde_json::to_value(&base.rig).unwrap()).unwrap().track_snapshot("drone").unwrap().values["drone.gain"], 0.2);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Q5: the rig's document names the rig preset loaded into it, the core takes the field, and a cold start's PRESET line has
+    /// the preset again; an undo of the load goes back to the one before
+    #[test]
+    fn the_loaded_rig_preset_is_named_after_a_reload() {
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let (mut rigs, base, _, _) = factory_preset_fixture(&fake.base);
+        let soft = RigPreset::capture(&base, "soft", &[]).unwrap();
+        let listed = serde_json::json!({ "entries": [{ "id": soft.id, "latest": 4, "content": soft }] }).to_string();
+        let Listing::Ready(c) = &mut rigs.listing else { unreachable!() };
+        *c = c.clone().with_rig_presets(&listed).unwrap();
+        assert!(!serde_json::to_string(&base.rig).unwrap().contains("loaded_preset"), "a rig without one is stored as before");
+        let mut now = base.clone();
+        now.rig.loaded_preset = Some(soft.id.clone());
+        autosaved(&mut rigs, &base, &now);
+        let (path, body) = fake.puts.lock().unwrap()[0].clone();
+        assert!(path.ends_with("/entities/rig:character.catpope"));
+        let docs = |v: Vec<Value>| v;
+        let request = deck_space::rig::validate::Request {
+            kind: "rigs".into(),
+            id: "character.catpope".into(),
+            document: body["content"].clone(),
+            instruments: docs(base.instruments.iter().map(|i| serde_json::to_value(i).unwrap()).collect()),
+            presets: docs(base.presets.iter().map(|p| serde_json::to_value(p).unwrap()).collect()),
+            ..Default::default()
+        };
+        assert_eq!(request.answer().unwrap().problems, Vec::<String>::new());
+
+        let cold = rigs.catalog().unwrap().bundle(body["content"].clone()).unwrap();
+        let mut later = ready();
+        later.follow_loaded(&cold.rig);
+        assert_eq!(later.preset, None, "not in the list");
+        later.listing = Listing::Ready(rigs.catalog().unwrap().clone());
+        later.follow_loaded(&cold.rig);
+        assert_eq!(later.preset, Some(Loaded { preset: soft, version: Some(4) }));
+        later.follow_loaded(&base.rig);
+        assert_eq!(later.preset, None, "the load undone");
     }
 
     /// a preset saved elsewhere since the working copy was made is not written over, also after a cold start; picked again

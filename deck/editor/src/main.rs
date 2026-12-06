@@ -2710,6 +2710,9 @@ impl App {
                 rigs::Event::Say(text, false) => self.note(text),
             }
         }
+        if self.rig_in_front() && self.scene.is_none() {
+            self.rigs.follow_loaded(&self.stage.bundle.rig);
+        }
     }
 
     /// #568: what Show asked Build to play (show/build.rs): a rig at hand takes the stage, the server's is opened

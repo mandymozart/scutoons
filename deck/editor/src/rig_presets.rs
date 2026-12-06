@@ -74,7 +74,10 @@ impl crate::App {
             dirty: loaded.is_some_and(|l| self.preset_state(|s| s.values.as_ref().is_ok_and(|now| l.dirty(now)))),
             factory: loaded.is_some_and(|l| l.factory),
             // the loaded one the listing no longer knows is still the working state's preset, not "none"
-            held: loaded.filter(|l| !presets.iter().any(|p| p.id == l.id)).map(|l| l.name.clone()),
+            held: match loaded {
+                Some(l) => (!presets.iter().any(|p| p.id == l.id)).then(|| l.name.clone()),
+                None => self.stage.bundle.rig.loaded_preset.clone().filter(|_| self.rigs.catalog().is_some()),
+            },
             ..Default::default()
         }
     }
@@ -217,7 +220,8 @@ impl crate::App {
         let (x, y) = self.cursor;
         let Some(p) = self.rigs.presets(&self.stage.bundle.rig.subject).into_iter().find(|p| p.id == id) else { return };
         self.stage.apply.clear_missing();
-        let (next, missing) = p.load_report(&self.stage.bundle);
+        let (mut next, missing) = p.load_report(&self.stage.bundle);
+        next.rig.loaded_preset = Some(p.id.clone());
         let before = self.stage.bundle.clone();
         if self.take(next, x, y) {
             self.undo.push(before);
@@ -316,10 +320,24 @@ impl crate::App {
         }
     }
 
+    /// the open rig's document names the rig preset that was just saved from it
+    pub(crate) fn name_loaded(&mut self) {
+        let rig = &mut self.stage.bundle.rig;
+        let Some(id) = self.rigs.preset.as_ref().filter(|l| l.preset.rig == rig.subject).map(|l| l.preset.id.clone()) else { return };
+        if rig.loaded_preset.as_ref() != Some(&id) {
+            rig.loaded_preset = Some(id.clone());
+            // a save is no undo step: what is undone from here on is turned away from it
+            self.undo.iter_mut().for_each(|b| b.rig.loaded_preset = Some(id.clone()));
+            let (x, y) = self.cursor;
+            self.drafted(x, y);
+        }
+    }
+
     fn preset_send(&mut self, p: RigPreset, why: String) {
         let name = p.name.clone();
         let Some(target) = self.rigs.target(&self.stage.bundle, None) else { return };
         let said = self.rigs.save_preset(p, target).unwrap_or_else(|| format!("preset {name} saving …"));
+        self.name_loaded();
         self.note(format!("{said}{why}"));
     }
 

@@ -215,8 +215,17 @@ impl crate::App {
         });
         if let Some(r) = behind {
             target.settle(&mut r.preset, saved);
+            let id = r.preset.as_ref().map(|l| l.preset.id.clone());
+            if r.bundle.rig.loaded_preset != id {
+                r.bundle.rig.loaded_preset = id;
+                r.auto.edit(std::time::Instant::now());
+                if r.draft == rigs::Copy::Outbox {
+                    self.rigs.saved_of(&r.subject, r.auto.version, &r.base, &r.bundle);
+                }
+            }
         } else if self.rig_in_front() && target.stands(&self.stage.bundle) {
             target.settle(&mut self.rigs.preset, saved);
+            self.name_loaded();
         }
     }
 
