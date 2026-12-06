@@ -369,6 +369,12 @@ pub struct Rigs {
     kept: Vec<RigPreset>,
     preset_job: Option<Receiver<(RigPreset, Result<u64, Refusal>)>>,
     instrument_preset_job: Option<Receiver<(Bundle, Bundle, deck_space::rig::Preset, Result<u64, Refusal>)>>,
+    /// notices a save could not issue (the catalog is missing); poll turns them into `Event::Say` once
+    pending_events: Vec<Event>,
+    /// the failure last said, so it is not repeated every autosave tick; cleared when the catalog arrives
+    noted: Option<String>,
+    /// when the last catalog ask started: a failed one is asked again after the retry pause, never each tick
+    listed_at: Option<std::time::Instant>,
 }
 
 impl Rigs {
@@ -381,7 +387,7 @@ impl Rigs {
 
     /// no asking at all (a check run): nothing saves itself
     pub fn offline(cache: &Path, subject: &str, version: Option<u64>, why: &str) -> Rigs {
-        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), preset_job: None, instrument_preset_job: None }
+        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), preset_job: None, instrument_preset_job: None, pending_events: Vec::new(), noted: None, listed_at: None }
     }
 
     /// a rig's presets: the catalog's (factory first, then by name), else this session's
@@ -541,7 +547,15 @@ impl Rigs {
         std::thread::spawn(move || {
             let _ = tx.send(Catalog::fetch(&Api::new(api)));
         });
-        (self.listing, self.asked_signed) = (Listing::Asking(rx), signed);
+        (self.listing, self.asked_signed, self.listed_at) = (Listing::Asking(rx), signed, Some(std::time::Instant::now()));
+    }
+
+    /// a save can say once that it cannot go (the catalog missing, a factory source unreadable): `poll` says it
+    fn say_once(&mut self, key: &str, text: String) {
+        if self.noted.as_deref() != Some(key) {
+            self.noted = Some(key.to_string());
+            self.pending_events.push(Event::Say(text, true));
+        }
     }
 
     /// the rig as it plays, written as its outbox entry on the version open
@@ -570,7 +584,7 @@ impl Rigs {
 
     /// the threads' answers; the list asked again when the sign-in changed
     pub fn poll(&mut self, signed: bool) -> Vec<Event> {
-        let mut out = Vec::new();
+        let mut out = std::mem::take(&mut self.pending_events);
         if !self.api.is_empty() && signed != self.asked_signed && !matches!(self.listing, Listing::Asking(_)) {
             self.list(signed);
         }
@@ -580,6 +594,9 @@ impl Rigs {
                     Ok(c) => Listing::Ready(c),
                     Err(why) => Listing::Failed(why),
                 };
+                if matches!(self.listing, Listing::Ready(_)) {
+                    self.noted = None;
+                }
             }
         }
         if let (false, Listing::Ready(c)) = (self.told, &self.listing) {
@@ -750,22 +767,46 @@ impl Rigs {
         if self.auto.busy() || self.instrument_preset_job.is_some() {
             return;
         }
-        let Some(catalog) = self.catalog() else { return };
+        let Some(catalog) = self.catalog().cloned() else {
+            // Asking answers through `poll` and the next due saves. Failed is said once and asked again after the
+            // retry pause: the working copy keeps its edits; it must never look saved and never wait for a sign change.
+            if let Listing::Failed(why) = &self.listing {
+                self.say_once(&format!("catalog:{why}"), format!("rig not saved: {why} – your changes stay local, the catalog is asked again"));
+                if !self.api.is_empty() && self.listed_at.is_none_or(|t| at.saturating_duration_since(t) >= crate::autosave::RETRY) {
+                    self.list(self.asked_signed);
+                }
+            }
+            return;
+        };
         let versions = catalog.versions.clone();
         // A successful autosave must acknowledge only server bytes. Factory hand edits remain a difference in
         // the outbox, even after Saved rebases the host; never claim those edits were stored on the server.
+        // A factory doc whose source cannot be read falls back to the server's open copy, else leaves `sent`:
+        // its local edit stays a pending difference, it is never written, and the safe docs still save.
+        let mut unread = Vec::new();
         let mut sent = now.clone();
         for instrument in &mut sent.instruments {
             if catalog.factory.contains_key(&format!("instrument:{}", instrument.id)) {
-                let Some(source) = catalog.instruments.iter().find_map(|v| serde_json::from_value::<deck_space::rig::Instrument>(v.clone()).ok().filter(|i| i.id == instrument.id)) else { return };
-                *instrument = source;
+                match catalog.instruments.iter().find_map(|v| serde_json::from_value::<deck_space::rig::Instrument>(v.clone()).ok().filter(|i| i.id == instrument.id))
+                    .or_else(|| base.instruments.iter().find(|i| i.id == instrument.id).cloned()) {
+                    Some(source) => *instrument = source,
+                    None => unread.push(format!("instrument:{}", instrument.id)),
+                }
             }
         }
+        sent.instruments.retain(|i| !unread.contains(&format!("instrument:{}", i.id)));
         for preset in &mut sent.presets {
             if catalog.factory.contains_key(&format!("preset:{}", preset.id)) {
-                let Some(source) = catalog.presets.iter().find_map(|v| serde_json::from_value::<deck_space::rig::Preset>(v.clone()).ok().filter(|p| p.id == preset.id)) else { return };
-                *preset = source;
+                match catalog.presets.iter().find_map(|v| serde_json::from_value::<deck_space::rig::Preset>(v.clone()).ok().filter(|p| p.id == preset.id))
+                    .or_else(|| base.presets.iter().find(|p| p.id == preset.id).cloned()) {
+                    Some(source) => *preset = source,
+                    None => unread.push(format!("preset:{}", preset.id)),
+                }
             }
+        }
+        sent.presets.retain(|p| !unread.contains(&format!("preset:{}", p.id)));
+        if !unread.is_empty() {
+            self.say_once(&unread.join(","), format!("{} could not be read in the catalog – those local edits stay in the working copy; the rest saves", unread.join(", ")));
         }
         let key = format!("rig:{}", now.rig.subject);
         if catalog.factory.contains_key(&key) {
@@ -961,6 +1002,76 @@ mod tests {
         if let Listing::Ready(c) = &mut rigs.listing { c.presets.retain(|p| p["id"] != source.id); }
         assert!(rigs.save_instrument_preset(&now, "drone", "No source").is_err());
         assert!(fake.puts.lock().unwrap().is_empty());
+    }
+
+    /// Review 6bff62cc finding 1: no catalog = no silent dead end. Asking waits, Failed is said once and asked again
+    /// after the retry pause; the working copy keeps its difference and nothing is sent anywhere.
+    #[test]
+    fn autosave_without_a_catalog_says_it_once_and_retries() {
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let b = Bundle::core("character.catpope").unwrap().unwrap();
+        let now = wires::set_gain(&b, "drone", 0.4).unwrap();
+        let mut r = offline();
+        r.api = fake.base.clone();
+        let t0 = std::time::Instant::now();
+        r.auto.edit(t0);
+        // Asking: nothing sent, nothing said; the answer comes through poll and the next due saves.
+        let (_tx, rx) = channel::<Result<Catalog, String>>();
+        r.listing = Listing::Asking(rx);
+        r.save(&b, &now, t0);
+        assert!(fake.puts.lock().unwrap().is_empty(), "pending, never sent");
+        assert!(r.poll(true).iter().all(|e| !matches!(e, Event::Saved(_))));
+        // Failed: said once, asked again after the pause – never each tick.
+        r.listing = Listing::Failed("catalog: HTTP 500".into());
+        r.listed_at = Some(t0 - crate::autosave::RETRY - std::time::Duration::from_secs(1));
+        r.save(&b, &now, t0);
+        assert!(matches!(r.listing, Listing::Asking(_)), "a save retry asks the catalog again without a sign change");
+        let said: Vec<String> = r.poll(true).into_iter().filter_map(|e| match e { Event::Say(s, true) => Some(s), _ => None }).collect();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("rig not saved") && said[0].contains("changes stay local"), "{}", said[0]);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let _ = r.poll(true);
+        r.listing = Listing::Failed("catalog: HTTP 500".into());
+        r.listed_at = Some(std::time::Instant::now());
+        r.save(&b, &now, std::time::Instant::now());
+        assert!(matches!(r.listing, Listing::Failed(_)), "inside the retry pause it does not ask every tick");
+        assert!(r.poll(true).is_empty(), "the same failure is not said twice");
+        assert_eq!(wires::over(&wires::difference(&b, &now), &b), now, "the working copy is intact");
+        assert!(fake.puts.lock().unwrap().is_empty(), "no PUT without the catalog");
+    }
+
+    /// Review 6bff62cc finding 2: one factory source that does not read no longer aborts the whole save. Its local edit
+    /// stays pending in the outbox, it is never written, the safe documents still save, and it is said once.
+    #[test]
+    fn an_unreadable_factory_source_does_not_abort_the_save() {
+        let fake = crate::autosave::tests::Fake::start(&[200, 200]);
+        let (mut rigs, base, mut now, source) = factory_preset_fixture(&fake.base);
+        // The factory source is marked but its catalog bytes do not parse, and it was picked after open (not in base).
+        if let Listing::Ready(c) = &mut rigs.listing {
+            c.presets.iter_mut().for_each(|p| {
+                if p["id"] == source.id { p["content"] = serde_json::json!({"id": source.id, "broken": true}); }
+            });
+        }
+        // plus an unrelated owned instrument change that must still save
+        let own_id = {
+            let i = now.instruments.iter_mut().find(|i| !rigs.catalog().unwrap().factory.contains_key(&format!("instrument:{}", i.id))).expect("an owned instrument");
+            i.name.insert("en".into(), "owned working instrument".into());
+            i.id.clone()
+        };
+        let t0 = std::time::Instant::now();
+        rigs.save(&base, &now, t0);
+        let ((_, sent), answer) = crate::autosave::tests::settle(&mut rigs.auto).unwrap();
+        assert!(answer.is_ok(), "{answer:?}");
+        assert!(sent.presets.iter().all(|p| p.id != source.id), "the unreadable factory doc is not acknowledged as server bytes");
+        assert!(sent.instruments.iter().find(|i| i.id == own_id).unwrap().name.get("en").is_some_and(|n| n == "owned working instrument"));
+        let puts = fake.puts.lock().unwrap().clone();
+        assert!(puts.iter().all(|(path, _)| !path.ends_with(&format!("/entities/preset:{}", source.id))), "the factory key is never written: {puts:?}");
+        assert!(puts.iter().any(|(path, _)| path.ends_with(&format!("/entities/instrument:{own_id}"))), "the safe doc saved: {puts:?}");
+        assert!(puts.iter().any(|(path, _)| path.ends_with("/entities/rig:character.catpope")));
+        let said: Vec<String> = rigs.poll(true).into_iter().filter_map(|e| match e { Event::Say(s, true) => Some(s), _ => None }).collect();
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains(&format!("preset:{}", source.id)) && said[0].contains("working copy"), "{}", said[0]);
+        assert_eq!(wires::over(&wires::difference(&base, &now), &base), now, "the pending factory delta is not dropped");
     }
 
     /// the panel model: the toon's rigs with their versions, the open one marked, a removed one gone
