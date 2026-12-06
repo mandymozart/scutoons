@@ -121,7 +121,11 @@ impl Request {
     /// one that isn't is named; an instrument's and a preset's instrument's nodes as a scene's (never what another request
     /// registered in this process)
     fn node_modules<'a>(&self, nodes: impl Iterator<Item = (&'a str, &'a str)>, who: &str) -> Result<(), Problems> {
-        let lib = Library::new(Vec::new(), Vec::new()).with_modules(self.descriptors()?);
+        Self::modules_known(self.descriptors()?, nodes, who)
+    }
+
+    fn modules_known<'a>(modules: Vec<Descriptor>, nodes: impl Iterator<Item = (&'a str, &'a str)>, who: &str) -> Result<(), Problems> {
+        let lib = Library::new(Vec::new(), Vec::new()).with_modules(modules);
         let missing: Problems = nodes
             .filter_map(|(id, kind)| {
                 let m = kind.strip_prefix(crate::modreg::PREFIX)?;
@@ -291,11 +295,17 @@ impl Request {
         let rig: Rig = parse(who, &self.document)?;
         let instruments: Vec<Instrument> = lookups("instrument", &self.instruments)?;
         let presets: Vec<Preset> = lookups("preset", &self.presets)?;
-        for i in &instruments {
-            self.node_modules(i.nodes.iter().map(|n| (n.id.as_str(), n.kind.as_str())), who)?;
-        }
         let modules = self.descriptors()?;
-        Self::check_bundle(Bundle { rig, instruments, presets, modules, rig_presets: Vec::new(), placements: Default::default() })
+        Self::working(Bundle { rig, instruments, presets, modules, rig_presets: Vec::new(), placements: Default::default() }, who)
+    }
+
+    /// a rig with what it names at hand; a module node pinned to a build among its placements needs no descriptor
+    fn working(bundle: Bundle, who: &str) -> Result<Vec<String>, Problems> {
+        let pinned = |n: &crate::scene::NodeDef| n.module_pin().ok().flatten().is_some_and(|pin| bundle.placements.modules.contains_key(&pin.key()));
+        for i in &bundle.instruments {
+            Self::modules_known(bundle.modules.clone(), i.nodes.iter().filter(|n| !pinned(n)).map(|n| (n.id.as_str(), n.kind.as_str())), who)?;
+        }
+        Self::check_bundle(bundle)
     }
 
     fn check_bundle(bundle: Bundle) -> Result<Vec<String>, Problems> {
@@ -312,6 +322,12 @@ impl Request {
         }
         Ok(warnings)
     }
+}
+
+/// An editor's working copy judged as a `rigs` request is, with the exact copies its pins name (a request carries none):
+/// its problems, empty = valid.
+pub fn bundle_problems(bundle: &Bundle) -> Vec<String> {
+    Request::working(bundle.clone(), &format!("rig {}", bundle.rig.subject)).err().unwrap_or_default()
 }
 
 /// `Request` as JSON → `Answer` as JSON – the wasm boundary's and the build service's form
