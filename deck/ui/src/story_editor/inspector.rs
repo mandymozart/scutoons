@@ -57,6 +57,30 @@ impl Piece {
             Self::Video => "Video",
         }
     }
+
+    /// the kind word of the Library file it is attached from, for the host's picker; a script is not a file
+    /// (a season script opens in the Creator)
+    pub fn file(self) -> Option<&'static str> {
+        match self {
+            Self::Script => None,
+            Self::Song => Some("audio"),
+            Self::Sketch | Self::Still => Some("image"),
+            Self::Video => Some("video"),
+        }
+    }
+
+    /// whether `reference` is an existing asset key a piece of this kind stores (the `ref` shapes of deck-story's
+    /// model, never a fabricated id)
+    pub fn accepts(self, reference: &str) -> bool {
+        match self {
+            Self::Script => reference.starts_with("season-script:"),
+            Self::Song => reference.starts_with("audio:"),
+            Self::Sketch | Self::Still => {
+                reference.starts_with("image:") || reference.starts_with("generator:")
+            }
+            Self::Video => reference.starts_with("video:"),
+        }
+    }
 }
 
 /// what an Inspector press answered
@@ -67,6 +91,9 @@ pub enum InspectorAnswer {
     /// open this deck address (`scene:<id>`, `audio:<id>` …); the native host opens its tab,
     /// a wasm host reads `story.open_request`
     Open(String),
+    /// choose an existing file of this piece kind: `story.attach_request` carries it to the host's picker,
+    /// whose answer calls `attach_piece` with the chosen asset's key
+    Choose(Piece),
     /// nothing changed: the status says why, or the press did not apply
     Ignored,
 }
@@ -145,7 +172,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
 /// Where a representation's piece opens: a deck address for the piece kinds that hold one; the note else.
 fn open_target(rep: &Representation) -> (Option<String>, Option<&'static str>) {
     match rep {
-        Representation::Script { .. } => (None, Some("Script opening in Story is not available yet (#1109)")),
+        Representation::Script { .. } => (None, Some("a season script opens in the Creator")),
         Representation::Webtoon { .. } => (None, Some("a webtoon scene holds its own slices")),
         _ => (rep.reference().map(str::to_string), None),
     }
@@ -215,17 +242,73 @@ impl Story {
                 scene["canon"] = json!(rep);
                 Some(())
             }),
-            InspectorPress::Attach(piece) => {
-                // A representation reference is not an asset. Until a host can supply a selected,
-                // existing piece, do not persist an address that opens an empty or missing item.
-                self.status = Some(format!("Attach {}: selecting an existing piece is not available yet", piece.label()));
-                InspectorAnswer::Ignored
-            }
+            InspectorPress::Attach(piece) => self.inspector_attach(piece),
             InspectorPress::Focus(rep) => {
                 self.focus_representation(&rep);
                 InspectorAnswer::Edited
             }
         }
+    }
+
+    /// Attaching asks the host's picker for an existing file of the piece's kind (`attach_request`); the answer
+    /// comes back through `attach_piece` with the chosen asset's key. A script is not a file, so it is refused.
+    fn inspector_attach(&mut self, piece: Piece) -> InspectorAnswer {
+        let Some(file) = piece.file() else {
+            self.status = Some("a script piece is not a Library file: a season script opens in the Creator".into());
+            return InspectorAnswer::Ignored;
+        };
+        if self.current_scene().is_none() {
+            self.status = Some("Attach a piece to a story scene: none is selected".into());
+            return InspectorAnswer::Ignored;
+        }
+        self.attach_request = Some(piece);
+        self.status = Some(format!("Choose an existing {file} file for the {}", piece.label().to_lowercase()));
+        InspectorAnswer::Choose(piece)
+    }
+
+    /// The host's picker answered with `reference`, the key of an existing asset: the story scene takes it as a
+    /// `piece` representation through the one draft mechanism (a save and a reload follow as for every chapter
+    /// edit). A key of another kind, or no selected story scene, is refused – no phantom `ref` is ever written.
+    pub fn attach_piece(&mut self, piece: Piece, reference: &str) -> InspectorAnswer {
+        if !piece.accepts(reference) {
+            self.status = Some(format!("{reference} is no {} piece", piece.label().to_lowercase()));
+            return InspectorAnswer::Ignored;
+        }
+        let Some(scene) = self.current_scene() else {
+            self.status = Some("Attach a piece to a story scene: none is selected".into());
+            return InspectorAnswer::Ignored;
+        };
+        let taken: std::collections::BTreeSet<&str> = self
+            .current_chapter()
+            .map(|chapter| {
+                chapter
+                    .scenes
+                    .iter()
+                    .flat_map(|s| std::iter::once(s.id.as_str()).chain(s.representations.iter().map(Representation::id)))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let base = format!("{}-{}", scene.id, piece.kind());
+        let mut id = base.clone();
+        let mut n = 2;
+        while taken.contains(id.as_str()) {
+            id = format!("{base}-{n}");
+            n += 1;
+        }
+        let reference = reference.to_string();
+        let answer = self.inspector_edit("Attach a piece", move |doc, scene, _| {
+            let scene = story_scene(doc, scene)?;
+            scene["representations"].as_array_mut()?.push(json!({
+                "id": id,
+                "kind": piece.kind(),
+                "ref": reference,
+            }));
+            Some(())
+        });
+        if answer == InspectorAnswer::Ignored {
+            self.status = Some(format!("{base}: the chapter draft cannot take it now"));
+        }
+        answer
     }
 
     /// The piece's deck address goes to `open_request` for the host to follow; what the deck cannot open
@@ -237,7 +320,9 @@ impl Story {
             return InspectorAnswer::Open(address);
         }
         if let Some(note) = view.open_note {
-            self.status = Some(format!("{}: {note}", view.id));
+            // a season script's own reading and editing in Story is #1109's approved unit
+            let dependency = if view.kind == "script" { " (#1109)" } else { "" };
+            self.status = Some(format!("{}: {note}{dependency}", view.id));
         }
         InspectorAnswer::Ignored
     }

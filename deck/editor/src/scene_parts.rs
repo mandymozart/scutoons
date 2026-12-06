@@ -218,7 +218,7 @@ impl crate::App {
         };
         match done.and_then(|()| view.refresh()) {
             Ok(()) => {
-                self.end_layer_pick();
+                self.end_pick();
                 self.replay_scene();
                 self.note(said);
             }

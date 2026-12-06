@@ -59,6 +59,7 @@ impl StoryWorkspace {
             "menu": menu.map(|(label, r)| (label, point(r))),
             "scene": self.story.stage_scene(),
             "open": self.story.open_request,
+            "attach": self.story.attach_request.map(|piece| piece.kind()),
             "shot": self.story.shot_key().map(|key| [&key.scene, &key.shot]),
             "stored": self.story.selected_shot().and_then(|shot| shot.camera.as_deref()),
             "rendered": self.stage.rendered_shot(),

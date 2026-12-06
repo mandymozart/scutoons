@@ -13,6 +13,13 @@ pub(crate) struct LayerTarget {
     layers: Vec<deck_space::Layer>,
 }
 
+#[cfg(test)]
+impl LayerTarget {
+    pub(crate) fn for_test(layer: usize) -> Self {
+        Self { scene: "s".into(), layer, layers: Vec::new() }
+    }
+}
+
 impl LayerTarget {
     pub(crate) fn capture(view: &crate::scene::SceneView, layer: usize) -> Option<Self> {
         let doc = &view.edit.doc;

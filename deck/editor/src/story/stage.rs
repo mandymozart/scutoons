@@ -24,6 +24,8 @@ pub(crate) struct Paint<'a> {
     pub volume: f32,
     pub live: bool,
     pub dark: bool,
+    /// the Library pick of a Story piece is open: the panel is shown and takes the room
+    pub picking: bool,
 }
 
 type SceneRead = (String, Receiver<Result<Value, String>>);

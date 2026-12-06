@@ -129,6 +129,9 @@ pub struct Story {
     stage_curves: Option<(String, BTreeMap<String, deck_core::curve::Curve>)>,
     /// the deck address an Inspector "Open" press asked for; the host follows it (a tab natively) or says it
     pub open_request: Option<String>,
+    /// the piece kind an Inspector "Attach" press asked the host's picker to choose an existing file of
+    /// (`attach_piece` takes its answer); a wasm host reads it like `open_request`
+    pub attach_request: Option<Piece>,
     pub status: Option<String>,
 }
 

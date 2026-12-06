@@ -11,20 +11,30 @@ mod timeline;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
-const PANELS: [deck_kit::editor::floats::Spec; 4] = [
+const PANELS: [deck_kit::editor::floats::Spec; 5] = [
     view::STORY_PANEL, view::INSPECTOR_PANEL, panels::HOME[0], panels::HOME[1],
+    // the Inspector's Attach opens it as the full-screen pick of an existing file (closed else)
+    deck_kit::editor::floats::Spec {
+        id: crate::library::PANEL,
+        name: "Library",
+        icon: "grid",
+        about: "The toon's files: an Inspector's Attach picks an existing one for a piece.",
+        place: deck_kit::editor::floats::Place::at(deck_kit::editor::floats::Corner::BottomLeft, 0.0, 0.0).closed(),
+        essential: false,
+        inline: false,
+    },
 ];
 
 type Reading = (Read, Receiver<Result<show::api::Draft, String>>);
 
 pub struct Native {
-    story: Story,
+    pub(crate) story: Story,
     pub panels: panels::Panels,
     controls: Controls,
     reads: Vec<Reading>,
     linked_scene: Option<(ChapterKey, String)>,
     awaiting_login: Option<ChapterKey>,
-    fixture: bool,
+    pub(crate) fixture: bool,
     stage: stage::NativeStage,
     timeline: timeline::Host,
     animatic_frame: Option<AnimaticFrame>,
@@ -126,7 +136,10 @@ impl Native {
         let animatic = self.controls.animatic(&self.story);
         self.poll_media(paint.api, animatic.as_ref());
         self.play_song(animatic.as_ref(), paint.volume, paint.live);
-        let shown = self.story.panels(t).map(|p| (p.id, p.content.0, Some(p.content.1)));
+        let mut shown: Vec<(&'static str, f32, Option<f32>)> = self.story.panels(t).map(|p| (p.id, p.content.0, Some(p.content.1))).into();
+        if paint.picking {
+            shown.push((crate::library::PANEL, crate::library::WIDTH, None));
+        }
         self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
         if paint.dark {
             self.stage.hits.clear();
@@ -137,6 +150,8 @@ impl Native {
         self.controls.inspector.clear();
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
+            // the host's Library fills its own float (the pick's cards are the editor's, not the model's)
+            if id == crate::library::PANEL { continue; }
             if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {
                 if id == view::STORY_PANEL.id {
                     self.story.draw_tree(d, t, open.area, pointer, &mut self.controls.tree);
@@ -244,6 +259,10 @@ impl App {
         let request = story.controls.press_at(&mut story.story, (x, y), panel, now_ns);
         if let Some(address) = story.story.open_request.take() {
             self.open_item(&address, &crate::tabs::name_of(&address));
+            return true;
+        }
+        if let Some(piece) = story.story.attach_request.take() {
+            self.pick_story_piece(piece);
             return true;
         }
         if self.story_request(request) { return true; }

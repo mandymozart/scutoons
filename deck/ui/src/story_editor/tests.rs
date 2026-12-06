@@ -113,13 +113,44 @@ fn attachment_without_an_asset_does_not_create_phantom_references() {
     descend(&mut story);
     story.pick(Pick::Representation("story-25-blocking".into()));
     let before = serde_json::to_value(story.current_chapter().unwrap()).unwrap();
-    for piece in Piece::ALL {
-        assert_eq!(story.inspector_press(InspectorPress::Attach(piece)), InspectorAnswer::Ignored);
-        assert!(story.status.as_deref().unwrap().contains("selecting an existing piece"));
+    // a script is not a Library file: no picker request, no change
+    assert_eq!(story.inspector_press(InspectorPress::Attach(Piece::Script)), InspectorAnswer::Ignored);
+    assert!(story.attach_request.is_none());
+    assert!(story.open_request.is_none());
+    assert_eq!(serde_json::to_value(story.current_chapter().unwrap()).unwrap(), before);
+    for piece in [Piece::Song, Piece::Sketch, Piece::Still, Piece::Video] {
+        // the press hands the piece kind to the host's picker; nothing is written before its answer
+        assert_eq!(story.inspector_press(InspectorPress::Attach(piece)), InspectorAnswer::Choose(piece));
+        assert_eq!(story.attach_request, Some(piece));
         assert!(story.open_request.is_none());
         assert_eq!(serde_json::to_value(story.current_chapter().unwrap()).unwrap(), before);
         assert!(story.take_timeline_saves().is_empty());
+        story.attach_request = None;
+        // a key of another kind is refused without phantom references
+        assert_eq!(story.attach_piece(piece, "scene:catpope-3-25-blocking"), InspectorAnswer::Ignored);
+        assert_eq!(serde_json::to_value(story.current_chapter().unwrap()).unwrap(), before);
+        assert!(story.take_timeline_saves().is_empty());
     }
+}
+
+#[test]
+fn attaching_an_existing_asset_writes_a_piece_and_saves_the_chapter() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-blocking".into()));
+    assert_eq!(story.attach_piece(Piece::Song, "audio:winter"), InspectorAnswer::Edited);
+    story.finish_fixture_timeline_saves();
+    let saved = story.saved_fixture().unwrap();
+    let doc: Value = serde_json::from_str(&saved).unwrap();
+    let reps = doc["chapters"]["chapter:catpope:3"]["scenes"][0]["representations"].as_array().unwrap();
+    let added = reps.iter().find(|r| r["id"] == "story-25-song-2").expect("a fresh id beside the stored story-25-song");
+    assert_eq!((added["kind"].as_str(), added["ref"].as_str()), (Some("song"), Some("audio:winter")));
+    // the re-read chapter holds the piece: the Inspector opens its native medium
+    story.focus_representation("story-25-song-2");
+    let view = story.inspector().unwrap();
+    assert_eq!(view.open.as_deref(), Some("audio:winter"));
+    assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Open("audio:winter".into()));
+    assert_eq!(story.open_request.as_deref(), Some("audio:winter"));
 }
 
 // This proves address routing only, not host asset loading or content opening.

@@ -3562,6 +3562,7 @@ impl App {
                     volume: self.stage.volume(),
                     live: self.stage.live,
                     dark: self.stage.dark,
+                    picking: self.library.story_picking(),
                 }),
                 show::Workspace::Module => module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref()),
                 show::Workspace::Home => {
@@ -4149,6 +4150,16 @@ impl App {
                 show::Workspace::Show => show::scenes::panel(ui, t, &mut self.show, &mut self.library, cursor),
                 show::Workspace::Stage | show::Workspace::Module => {
                     let panels = if build { &mut self.build } else { &mut self.module.panels };
+                    match panels.open(ui, t, library::PANEL, cursor, 0) {
+                        Some(o) => {
+                            self.library.draw(ui, t, o.area, cursor, None);
+                            panels.close(ui, o, &mut self.library.browser.hits);
+                        }
+                        None => self.library.browser.hits.clear(),
+                    }
+                }
+                show::Workspace::Story if self.library.story_picking() => {
+                    let panels = &mut self.story_editor.panels;
                     match panels.open(ui, t, library::PANEL, cursor, 0) {
                         Some(o) => {
                             self.library.draw(ui, t, o.area, cursor, None);
