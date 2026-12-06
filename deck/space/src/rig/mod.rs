@@ -51,7 +51,7 @@ pub mod spore_face;
 pub mod spore_group;
 pub mod wiring;
 
-pub use bundle::{Bundle, Diff, Knob, Played, PresetChoice, Stream};
+pub use bundle::{Bundle, Diff, HeldPreset, Knob, Played, PresetChoice, Stream};
 pub use face::RigFace;
 pub use policy::Policy;
 pub use horizon::Prebuilt;

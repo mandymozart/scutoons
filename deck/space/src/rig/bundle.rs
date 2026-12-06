@@ -4,7 +4,7 @@
 //! character, the knobs (each exposed parameter with its range, curve, label and current value – shared/live-deck's
 //! `Spec`), which preset each track plays, and the scene lowered for the browser's engine (engine.rs). deck/space-web's
 //! `rig_play` is this behind wasm-bindgen; the page calls it again on a mood change and applies what differs.
-use super::{Instrument, Library, Preset, Rig, Text};
+use super::{Instrument, Library, Preset, Rig, Text, Track};
 use crate::graph::{Graph, Kind, PortType};
 use crate::params::{self, Curve};
 use super::address::node_port as split_ref;
@@ -321,6 +321,20 @@ struct BeingDoc<'a> {
     expose: Vec<&'a str>,
 }
 
+/// What a track's preset is for presentation (#1144): listed in the bundle's presets, or held but unlisted (a pin
+/// kept an older version whose bare id is no longer served). The pin's own version and bundle receipt say what it
+/// is; nothing newer or older is claimed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeldPreset {
+    pub id: String,
+    /// in `Bundle.presets` – the caller then finds its place in the list itself
+    pub listed: bool,
+    /// the pin's exact version, when the placement holds one
+    pub version: Option<String>,
+    /// the factory bundle the pinned copy shipped in, when the stored copy or the pin records one
+    pub bundle_version: Option<String>,
+}
+
 /// the holder a rig with no track yet stands at on its own stage
 pub const STAND: &str = "stand";
 
@@ -362,6 +376,25 @@ impl Bundle {
         let mut library = Library::new(self.instruments.clone(), self.presets.clone()).with_modules(self.modules.clone());
         self.placements.bind(&mut library);
         library
+    }
+
+    /// The instrument preset `track` plays on, for the inspector's PRESET line (#1144): the listed document wins; a
+    /// pin whose bare id left the listing still shows its exact copy from the placements – its version and the
+    /// factory bundle it shipped in when the stored copy or the pin records one, never the catalog's newest.
+    pub fn held_preset(&self, track: &Track) -> Option<HeldPreset> {
+        let id = track.preset.as_ref()?;
+        if self.presets.iter().any(|p| &p.id == id) {
+            return Some(HeldPreset { id: id.clone(), listed: true, version: None, bundle_version: None });
+        }
+        let pin = track.preset_pin.as_ref();
+        // the placement holds it under id@version (or, round 1's form, its bare id) – the exact copy or nothing
+        let stored = pin.and_then(|pin| self.placements.presets.get(&pin.key()).or_else(|| self.placements.presets.get(&pin.id))).filter(|s| pin.is_some_and(|p| s.id == p.id && s.version == p.version));
+        Some(HeldPreset {
+            id: stored.map(|s| s.id.clone()).unwrap_or_else(|| id.clone()),
+            listed: false,
+            version: pin.map(|p| p.version.clone()),
+            bundle_version: stored.and_then(|s| s.bundle_version.clone()).or_else(|| pin.and_then(|p| p.bundle_version.clone())),
+        })
     }
 
     /// the background it plays with: its rig's, else its modules' first
@@ -529,5 +562,55 @@ impl Bundle {
         let none = |s: &str| (!s.is_empty()).then(|| s.to_string());
         let played = Bundle::parse_json(bundle_json)?.play(none(persona).as_deref(), none(mood).as_deref())?;
         Ok(serde_json::to_string(&played)?)
+    }
+}
+
+#[cfg(test)]
+mod held_tests {
+    use super::*;
+    use crate::rig::content::{Pin, Stored};
+
+    /// #1144 UI3: a pinned preset whose bare id left the bundle's listing is still held – the line sees its pin's
+    /// version and the bundle the stored copy shipped in, never the catalog's newest; listed and unpinned stay listed.
+    #[test]
+    fn a_pinned_preset_no_longer_listed_shows_its_own_version_and_bundle() {
+        let mut b = Bundle::core("character.catpope").expect("the core rig").expect("it reads");
+        let track = b.rig.tracks.iter().find(|t| t.id == "drone").expect("the drone track").clone();
+        assert_eq!(track.preset.as_deref(), Some("drone.base"));
+
+        // listed: the bundle's own document wins, no pin claims anything
+        let held = b.held_preset(&track).expect("a preset is held");
+        assert!(held.listed && held.version.is_none() && held.bundle_version.is_none());
+
+        // the listing drops the bare id; the pin's exact copy sits in the placements under id@version
+        b.presets.retain(|p| p.id != "drone.base");
+        let mut pinned = b.clone();
+        let pin = Pin { id: "drone.base".into(), version: "0123456789abcdef".into(), bundle_version: Some("1.4.0".into()) };
+        pinned.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset_pin = Some(pin.clone());
+        let t = pinned.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
+        let held = pinned.held_preset(t).expect("still held");
+        assert!(!held.listed, "the bare id is gone from the listing");
+        assert_eq!(held.version.as_deref(), Some("0123456789abcdef"), "the pin's, not a guessed one");
+        assert_eq!(held.bundle_version.as_deref(), Some("1.4.0"), "the pin's receipt when the copy lacks one");
+
+        // the stored copy's own receipt wins over the pin's
+        pinned.placements.presets.insert(
+            pin.key(),
+            Stored { id: "drone.base".into(), version: "0123456789abcdef".into(), data: serde_json::json!({"id": "drone.base", "instrument": "drone"}), bundle_version: Some("1.2.0".into()), wasm: None, modules: Default::default(), parent: None },
+        );
+        let held = pinned.held_preset(t).expect("still held");
+        assert_eq!((held.id.as_str(), held.bundle_version.as_deref()), ("drone.base", Some("1.2.0")));
+
+        // a stored copy of a different version does not speak for the pin
+        pinned.placements.presets.insert(
+            pin.key(),
+            Stored { id: "drone.base".into(), version: "9999".into(), data: serde_json::json!({"id": "drone.base", "instrument": "drone"}), bundle_version: Some("9.9.9".into()), wasm: None, modules: Default::default(), parent: None },
+        );
+        assert_eq!(pinned.held_preset(t).unwrap().bundle_version.as_deref(), Some("1.4.0"), "the pin's receipt, not a mismatched copy's");
+
+        // unlisted without a pin: held by its id alone, no version invented
+        let t = b.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
+        let held = b.held_preset(t).expect("still held");
+        assert!(!held.listed && held.version.is_none() && held.bundle_version.is_none());
     }
 }

@@ -29,6 +29,8 @@ impl crate::App {
             loaded: loaded.and_then(|l| presets.iter().position(|p| p.id == l.id)),
             dirty: loaded.is_some_and(|l| l.dirty(&self.preset_hand())),
             factory: loaded.is_some_and(|l| l.factory),
+            // the loaded one the listing no longer knows is still the working state's preset, not "none"
+            held: loaded.filter(|l| !presets.iter().any(|p| p.id == l.id)).map(|l| l.name.clone()),
             ..Default::default()
         }
     }
@@ -37,12 +39,15 @@ impl crate::App {
     /// on it, pinned when a placement holds an old version of it
     fn track_preset_line(&self, track: &deck_space::rig::Track) -> PresetLine {
         let presets: Vec<&deck_space::rig::Preset> = self.stage.bundle.presets.iter().filter(|p| p.instrument == track.instrument).collect();
+        // the preset the track holds (Core's one lookup): the pin's exact copy when the listing dropped its id
+        let held = self.stage.bundle.held_preset(track).filter(|h| !h.listed);
         PresetLine {
             shown: true,
             names: presets.iter().map(|p| p.id.clone()).collect(),
             loaded: track.preset.as_ref().and_then(|id| presets.iter().position(|p| &p.id == id)),
-            factory: track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))),
+            factory: track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) || held.as_ref().is_some_and(|h| h.bundle_version.is_some()),
             pinned: track.preset_pin.is_some(),
+            held: held.map(|h| match &h.version { Some(v) => format!("{}@{v}", h.id), None => h.id }),
             none: true,
             // This first save unit derives a catalog factory preset. Own overwrite and Own values remain open.
             saving: track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) && track.preset_pin.is_none(),
@@ -54,7 +59,7 @@ impl crate::App {
     /// the PRESET line a scene member's inspector picks its rig's presets on (none = the rig's own values)
     pub(crate) fn member_preset_line(&self, m: usize) -> PresetLine {
         let Some(view) = self.scene.as_ref() else { return PresetLine::default() };
-        let Some(member) = view.edit.members.get(m) else { return PresetLine::default() };
+        if view.edit.members.get(m).is_none() { return PresetLine::default() }
         let presets = view.edit.presets(m);
         let on = view.edit.preset(m);
         PresetLine {
@@ -62,7 +67,8 @@ impl crate::App {
             names: presets.iter().map(|p| p.name.clone()).collect(),
             loaded: on.and_then(|id| presets.iter().position(|p| p.id == id)),
             factory: on.and_then(|id| presets.iter().find(|p| p.id == id)).is_some_and(|p| p.factory),
-            pinned: on.is_some_and(|id| member.bundle.as_ref().is_some_and(|b| b.placements.presets.keys().any(|k| k.starts_with(&format!("{id}@"))))),
+            // a rig preset has no pin (a holder's is a plain id): an unlisted one is "not listed", never "pinned"
+            held: on.filter(|id| !presets.iter().any(|p| p.id == *id)).map(String::from),
             none: true,
             saving: false,
             none_text: "the rig's own values",
@@ -90,7 +96,7 @@ impl crate::App {
         if !line.shown {
             return;
         }
-        let on = |i: usize| if line.loaded == Some(i) || (line.none && i == usize::MAX && line.loaded.is_none()) { "on" } else { "" };
+        let on = |i: usize| if line.on(i) { "on" } else { "" };
         let items = line.choices().into_iter().map(|(i, label)| deck_kit::editor::typeahead::Item { id: i, label, detail: on(i).to_string() }).collect::<Vec<_>>();
         if items.is_empty() {
             return;

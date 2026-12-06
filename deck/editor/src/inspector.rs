@@ -58,6 +58,9 @@ pub struct PresetLine {
     pub factory: bool,
     /// the loaded one is pinned to an older version (a placement holds it back)
     pub pinned: bool,
+    /// a held preset that is not in `names` (a pin on a version the listing dropped, or the listing lost it): its
+    /// label shows as the value instead of "none" – a track's pin keeps its exact identity (#1144)
+    pub held: Option<String>,
     /// a "none" choice first (the instrument's or the rig's own values); else none is the working state
     pub none: bool,
     /// the working state may be saved (the rig's own line; a member's or a track's picks only)
@@ -68,17 +71,26 @@ pub struct PresetLine {
 
 impl Default for PresetLine {
     fn default() -> PresetLine {
-        PresetLine { shown: false, names: Vec::new(), loaded: None, dirty: false, factory: false, pinned: false, none: false, saving: true, none_text: "the working state" }
+        PresetLine { shown: false, names: Vec::new(), loaded: None, dirty: false, factory: false, pinned: false, held: None, none: false, saving: true, none_text: "the working state" }
     }
 }
 
 impl PresetLine {
-    /// the row's value: the loaded preset with a dot once a knob moved, marked factory or pinned; or what "none" is
+    /// the row's value: the loaded preset with a dot once a knob moved, marked factory or pinned; a held one absent
+    /// from the list shows itself marked "not listed", never "none" while a preset still plays; else what "none" is
     pub fn value(&self) -> String {
         match self.loaded.and_then(|i| self.names.get(i)) {
             Some(n) => format!("{n}{}{}{}", if self.dirty { " •" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" }),
-            None => format!("none · {}", self.none_text),
+            None => match &self.held {
+                Some(h) => format!("{h}{}{}{} · not listed", if self.dirty { " •" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" }),
+                None => format!("none · {}", self.none_text),
+            },
         }
+    }
+
+    /// the list row that is on: the loaded one; "none" only while no preset is held at all (#1144)
+    pub fn on(&self, i: usize) -> bool {
+        self.loaded == Some(i) || (self.none && i == usize::MAX && self.loaded.is_none() && self.held.is_none())
     }
 
     /// the select's list: "none · …" first where `none` (`usize::MAX`), then every preset in its order – the whole
@@ -469,6 +481,30 @@ mod tests {
         assert!(l.buttons().is_empty(), "a line that only picks has no Save");
         (l.loaded, l.factory, l.pinned) = (Some(0), true, true);
         assert_eq!(l.value(), "soft · factory · pinned");
+    }
+
+    /// #1144 UI3: a held preset the listing no longer names is still the value – its own identity marked "not
+    /// listed", "none" not on while it plays; the whole list still opens so a pick can clear it
+    #[test]
+    fn a_held_preset_absent_from_the_listing_is_not_none() {
+        let l = PresetLine { names: vec!["soft".into()], none: true, saving: false, none_text: "the instrument's own", held: Some("drone.base@0123456789abcdef".into()), pinned: true, factory: true, ..Default::default() };
+        assert_eq!(l.value(), "drone.base@0123456789abcdef · factory · pinned · not listed");
+        assert!(!l.on(usize::MAX), "the none row is not on while a preset still plays");
+        assert!(!l.on(0), "no listed row is on either – the held one is not in it");
+        assert_eq!(l.choices()[0], (usize::MAX, "none · the instrument's own".to_string()), "the clear route stays");
+
+        // a member's or kept rig preset the listing lost has no pin: its identity, unmarked
+        let l = PresetLine { none: true, saving: false, none_text: "the rig's own values", held: Some("catpope.soft".into()), ..Default::default() };
+        assert_eq!(l.value(), "catpope.soft · not listed");
+        assert!(!l.pinned, "a rig preset knows no pin");
+
+        // the field still draws and the menu opens the whole list to clear it
+        let (mut d, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 140.0, h: 400.0 };
+        let mut y = area.y;
+        let hits = presets(&mut d, &t, area, &mut y, &l);
+        assert!(hits.iter().any(|(_, f)| *f == Field::PresetMenu));
+        assert!(!hits.iter().any(|(_, f)| *f == Field::PresetSave), "nothing to save over an unlisted one");
     }
 
     /// #1144: the select's one field opens the whole list – the seventh preset and the rest chooseable at a narrow
