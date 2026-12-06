@@ -17,12 +17,19 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { validateNeutral, chapterFlow } from '@scutoons/content/core-getters';
+import { core } from '../../shared/content/src/core.ts';
+import { withExpressionDiagnostics } from '@scutoons/content/expr-replay';
+import { loadContentCore } from '../../shared/live-deck/src/content-core.ts';
 import { local } from './ports.mjs';
 import { saveGameRow } from './save-game-row.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const { validateNeutral, chapterFlow, resolveChapter } = await import(pathToFileURL(resolve(ROOT, 'shared/content/src/index.ts')).href);
+await loadContentCore({
+	glue: new URL('../../shared/live-deck/wasm/space_web.js', import.meta.url).href,
+	bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url))
+});
 const VIEWER = (process.env.SCUTOONS_VIEWER ?? local('viewer')).replace(/\/$/, '');
 const API = (process.env.SCUTOONS_API ?? local('api', '/api')).replace(/\/$/, '');
 const DB = process.env.SCUTOONS_DB_NAME ?? 'scutoons';
@@ -77,14 +84,20 @@ for (const [what, events] of Object.entries(broken)) {
 	check(res.status === 422 && /stuck|no point/.test(JSON.stringify(res.json)), `refused on save (422): ${what}`, `${res.status} ${JSON.stringify(res.json).slice(0, 300)}`);
 	const ctx = {
 		file: 'chapter9.json',
-		targets: { toon: 'sandbox', toons: ['sandbox', 'catpope', 'toptoy', 'yellowmouse'], chapters: (toon) => (toon === 'sandbox' ? [8, 9] : toon === 'toptoy' ? [1] : undefined), labels: (toon, n) => (toon === 'sandbox' && n === 9 ? ['safety-a'] : toon === 'toptoy' && n === 1 ? ['mama-hypercity'] : undefined) }
+		targets: {
+			toon: 'sandbox', toons: ['sandbox', 'catpope', 'toptoy', 'yellowmouse'],
+			chapters: { sandbox: [8, 9], toptoy: [1], catpope: null, yellowmouse: null },
+			labels: { 'sandbox/8': null, 'sandbox/9': ['safety-a'], 'sandbox/999': null, 'toptoy/1': ['mama-hypercity'] }
+		}
 	};
-	const errors = validateNeutral('chapter', content, languages, ctx).filter((p) => p.level === 'error' && p.path.includes('events'));
-	check(errors.length > 0, `flagged by the creator's validation (an error): ${what}`, JSON.stringify(validateNeutral('chapter', content, languages, ctx).slice(0, 4)));
+	const { problems, exprChecks } = validateNeutral('chapter', content, languages, ctx);
+	const diagnostics = withExpressionDiagnostics('chapter', content, languages, ctx, problems, exprChecks);
+	const errors = diagnostics.filter((p) => p.level === 'error' && p.path.includes('events'));
+	check(errors.length > 0, `flagged by the creator's validation (an error): ${what}`, JSON.stringify(diagnostics.slice(0, 4)));
 }
 {
-	const resolved = resolveChapter({ ...before.content, groups: [group([msg('evs-m1', 'Hi'), ...hidden])] }, languages.source, languages);
-	check(chapterFlow(resolved.groups).nodes.some((n) => n.kind === 'choices' && n.status === 'stuck'), 'the Flow graph marks the question "may get stuck"');
+	const resolved = JSON.parse(core().neutral_resolve('chapter', JSON.stringify({ ...before.content, groups: [group([msg('evs-m1', 'Hi'), ...hidden])] }), languages.source, JSON.stringify(languages), undefined)).doc;
+	check(chapterFlow(resolved.groups, {}).nodes.some((n) => n.kind === 'choices' && n.status === 'stuck'), 'the Flow graph marks the question "may get stuck"');
 }
 // one unconditional choice: saved
 {

@@ -15,10 +15,10 @@ import type { Path } from './paths.ts';
 import type { ChapterFlow, FlowOptions } from './flow.ts';
 import type { ChapterReach } from './reach.ts';
 
-/** Data-ified targets: missing map keys mean unknown. labels are keyed `${toon}/${chapter}`. */
+/** Data-ified targets: null or missing map keys mean unknown. labels are keyed `${toon}/${chapter}`. */
 export type CoreValidateContext = Omit<ValidateContext, 'targets' | 'facts'> & {
 	facts?: { toon?: string; variables: readonly string[]; labels: readonly string[]; reads?: readonly string[] };
-	targets?: { toon: string; toons?: readonly string[]; chapters?: Record<string, readonly number[]>; labels?: Record<string, readonly string[]> };
+	targets?: { toon: string; toons?: readonly string[]; chapters?: Record<string, readonly number[] | null>; labels?: Record<string, readonly string[] | null> };
 };
 export interface NeutralValidation {
 	problems: Problem[];
