@@ -6,6 +6,7 @@
 import { getContext, setContext } from 'svelte';
 import { contentIndex, getDraft } from '$lib/api.ts';
 import type { JumpTargets } from '@scutoons/content';
+import type { CoreValidateContext } from '@scutoons/content/core-getters';
 import { contextKey } from '$lib/utils/shared.ts';
 import { placesCore } from '$lib/editor/core-places.ts';
 
@@ -38,6 +39,16 @@ export class JumpPlaces {
 	/** what validation checks targets against (`checkTargetPlace`) */
 	targets(): JumpTargets {
 		return { toon: this.toon, toons: this.toons?.map((t) => t.id), chapters: (t) => this.#known(t), labels: (t, n) => this.#knownLabels(t, n) };
+	}
+
+	/** Snapshot the same loaded address book for the JSON-only validator. */
+	coreTargets(): CoreValidateContext['targets'] {
+		return {
+			toon: this.toon,
+			toons: this.toons?.map((t) => t.id),
+			chapters: Object.fromEntries(Object.entries(this.#chapters).map(([toon, chapters]) => [toon, chapters ? Object.keys(chapters).map(Number) : null])),
+			labels: { ...this.#labels, [`${this.toon}/${this.chapter}`]: this.live() }
+		};
 	}
 
 	/** read without starting a load (validation runs in a $derived – loads start from `prefetch`) */

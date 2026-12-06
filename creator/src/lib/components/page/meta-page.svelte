@@ -5,7 +5,8 @@
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 	import { DocSession, useAutosave } from '$lib/editor/doc-session.svelte.ts';
 	import { editorKeys } from '$lib/editor/editor-keys.ts';
-	import { validateFile, validateLocales, validateNeutral, type Problem } from '@scutoons/content';
+	import { validateFile, validateLocales, type Problem } from '@scutoons/content';
+	import { validateNeutral } from '@scutoons/content/core-getters';
 	import DocNotices from '$lib/components/page/doc-notices.svelte';
 	import { isAccepted } from '$lib/editor/accepted.ts';
 	import { useProblems } from '$lib/log/problems.svelte.ts';
@@ -104,7 +105,7 @@
 			if (doc.texts) {
 				// a season: its published positions are frozen (BACKLOG 10.41)
 				const publishedSequence = doc.kind === 'season' ? doc.publishedSequences[doc.primary] : undefined;
-				out.push(...validateNeutral(doc.kind, doc.data[doc.primary], doc.texts, { file: doc.entity, publishedSequence }));
+				out.push(...validateNeutral(doc.kind, doc.data[doc.primary], doc.texts, { file: doc.entity, publishedSequence }).problems);
 				continue;
 			}
 			for (const l of doc.locales) {

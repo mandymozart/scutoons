@@ -28,15 +28,31 @@ export function validateNeutral(kind: string, doc: unknown, languages: NeutralLa
 	return JSON.parse(core().validate_neutral(kind, JSON.stringify(doc ?? null), JSON.stringify(languages), JSON.stringify(ctx))) as NeutralValidation;
 }
 
-/** flow.ts `chapterFlow` on the core (#1169 C10): `options.facts` / `reach` in their plain-data form (Sets as lists).
- *  The `name` / `text` callbacks are not portable – the core getter always uses the defaults (a group's id / "#n",
- *  a locale map's first text). */
+/** Plain-data options for the wasm boundary. Presentation callbacks are applied by the adapter below. */
 export type CoreFlowOptions = Omit<FlowOptions, 'facts' | 'reach' | 'name' | 'text'> & {
 	facts?: { toon?: string; variables: readonly string[]; reads?: readonly string[]; labels: readonly string[] };
 	reach?: ChapterReach;
 };
-export function chapterFlow(groups: readonly unknown[], options: CoreFlowOptions = {}): ChapterFlow {
-	return JSON.parse(core().flow_chapter(JSON.stringify(groups ?? null), JSON.stringify(options))) as ChapterFlow;
+export function chapterFlow(groups: readonly unknown[], options: CoreFlowOptions | FlowOptions = {}): ChapterFlow {
+	const { facts, ...rest } = options;
+	const presentation = options as Pick<FlowOptions, 'name' | 'text'>;
+	// Only event params carry the display texts read by the flow getter. IDs and targets stay untouched.
+	const encoded = JSON.stringify(groups ?? null, presentation.text ? (key, value) => {
+		if (key !== 'params' || !value || typeof value !== 'object') return value;
+		return {
+			...value,
+			...('text' in value ? { text: presentation.text!(value.text) } : {}),
+			...('label' in value ? { label: presentation.text!(value.label) } : {})
+		};
+	} : undefined);
+	const result = JSON.parse(core().flow_chapter(encoded, JSON.stringify({
+		...rest,
+		...(facts ? { facts: { ...facts, variables: [...facts.variables], labels: [...facts.labels], ...(facts.reads ? { reads: [...facts.reads] } : {}) } } : {})
+	}))) as ChapterFlow;
+	if (presentation.name) for (const node of result.nodes) {
+		if (node.kind === 'group' && node.group !== undefined) node.name = presentation.name(groups[node.group], node.group);
+	}
+	return result;
 }
 
 export function resolveText<T = string>(value: unknown, chain: readonly string[]): T | undefined {

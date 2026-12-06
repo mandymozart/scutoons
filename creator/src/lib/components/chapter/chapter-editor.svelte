@@ -35,7 +35,8 @@
 	import type { CharacterChoices } from '$lib/components/characters/character-ref-field.svelte';
 	import { fillSliceSize, knownImages } from '$lib/editor/images.ts';
 	import { seasonStatusOf, syncChapter } from '$lib/editor/visibility.ts';
-	import { validateFile, validateNeutral, chapterReach, toonFacts, factNames, type ChapterReach, type Problem, type ToonFacts } from '@scutoons/content';
+	import { validateFile, toonFacts, factNames, type ChapterReach, type Problem, type ToonFacts } from '@scutoons/content';
+	import { chapterFlow, validateNeutral } from '@scutoons/content/core-getters';
 	import { loadIncoming, loadOtherChapters, loadToonDocs } from '$lib/editor/toon-facts.ts';
 	import { applyGroupRename, groupRenameProblem, planGroupRename } from '$lib/editor/group-rename.ts';
 	import { JumpPlaces, setJumpPlaces } from '$lib/editor/jump-places.svelte.ts';
@@ -278,7 +279,7 @@
 		const snapshot = $state.snapshot(groups);
 		const f = facts;
 		const timer = setTimeout(() => {
-			reach = chapterReach(snapshot, f);
+			reach = chapterFlow(snapshot, { facts: f }).reach;
 			reachGroups = snapshot;
 		}, 250);
 		return () => clearTimeout(timer);
@@ -653,7 +654,11 @@
 				continue;
 			}
 			// chapter, season: one language-neutral document, checked once + its texts per language
-			out.push(...(doc.texts ? validateNeutral(doc.kind, data, doc.texts, ctx) : validateFile(doc.kind, data, doc.primary, ctx)));
+			out.push(...(doc.texts ? validateNeutral(doc.kind, data, doc.texts, {
+				...ctx,
+				facts: facts ? { ...facts, variables: [...facts.variables], labels: [...facts.labels], reads: facts.reads ? [...facts.reads] : undefined } : undefined,
+				targets: jumpPlaces.coreTargets()
+			}).problems : validateFile(doc.kind, data, doc.primary, ctx)));
 		}
 		// item limits (BACKLOG 10.39): an item placed more often than the catalog allows, every toon together
 		for (const [id, c] of placementCounts) {

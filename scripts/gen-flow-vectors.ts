@@ -1,7 +1,5 @@
-// One-off generator for server/schema/tables/flow.vectors.json (#1169 C10): the expected column of every case is
-// computed by the real TS `chapterFlow` (shared/content/src/flow.ts) so the deck-story port (deck/story/src/flow.rs)
-// is checked against it, byte-exact. Re-run after a change to flow.ts's chapter level (or its leaf deps):
-// `node --experimental-transform-types scripts/gen-flow-vectors.ts`.
+// vectors frozen — generated from TS pre-flag-day
+// Historical generator for server/schema/tables/flow.vectors.json; do not regenerate from the core under test.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

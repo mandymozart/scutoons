@@ -1,7 +1,5 @@
-// One-off generator for server/schema/tables/reach.vectors.json (#1169): the expected column of every case is
-// computed by the real TS functions so the deck-story port (deck/story/src/reach.rs) is checked against them,
-// byte-exact. Re-run after a change to reach.ts (or its leaf deps): `node --experimental-transform-types
-// scripts/gen-reach-vectors.ts`.
+// vectors frozen — generated from TS pre-flag-day
+// Historical generator for server/schema/tables/reach.vectors.json; do not regenerate from the core under test.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

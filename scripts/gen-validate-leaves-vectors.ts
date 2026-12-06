@@ -1,6 +1,5 @@
-// One-off generator for server/schema/tables/validate-leaves.vectors.json (#1168): the expected column of every case
-// is computed by the real TS functions so the deck-story port is checked against them, byte-exact. Re-run after a
-// change to the leaf helpers: `node --experimental-transform-types scripts/gen-validate-leaves-vectors.ts`.
+// vectors frozen — generated from TS pre-flag-day
+// Historical generator for server/schema/tables/validate-leaves.vectors.json; do not regenerate from the core under test.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

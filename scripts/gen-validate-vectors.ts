@@ -1,4 +1,5 @@
-// Expected problems come from the complete real TS validator, including expression analysis.
+// vectors frozen — generated from TS pre-flag-day
+// Historical generator: expected problems came from the complete TS validator, including expression analysis.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { validateNeutral, validateFile, validateLocales, sceneCastSuggestions, type ValidateContext } from '../shared/content/src/validate.ts';
