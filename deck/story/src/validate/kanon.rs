@@ -97,6 +97,8 @@ pub fn kanon_sections(role: &str) -> &'static [KanonSectionDef] {
         "persona" => PERSONA,
         "look" => LOOK_S,
         "place" => PLACE,
+        // divergence (accepted): TS `KANON_SECTIONS[role]` is undefined for an unknown role and crashes on `.map`;
+        // the port falls back to the character sections instead of reproducing the crash
         _ => CHARACTER,
     }
 }

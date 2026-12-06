@@ -1803,6 +1803,41 @@
 					"message": "chapter 2 moved from position 2 to 3 of the season ozeanis – a published / coming-soon chapter keeps its position (printed /season/…/chapter/2 addresses); add new chapters at the end"
 				}
 			]
+		},
+		{
+			"published": [
+				{
+					"number": 1
+				},
+				{
+					"number": 2
+				}
+			],
+			"edited": [
+				{
+					"number": 2
+				},
+				{
+					"number": 1
+				}
+			],
+			"season": null,
+			"expect": [
+				{
+					"path": [
+						"sequence",
+						1
+					],
+					"message": "chapter 1 moved from position 1 to 2 of the season null – a published / coming-soon chapter keeps its position (printed /season/…/chapter/1 addresses); add new chapters at the end"
+				},
+				{
+					"path": [
+						"sequence",
+						0
+					],
+					"message": "chapter 2 moved from position 2 to 1 of the season null – a published / coming-soon chapter keeps its position (printed /season/…/chapter/2 addresses); add new chapters at the end"
+				}
+			]
 		}
 	],
 	"webtoonSpots": [
@@ -2672,6 +2707,97 @@
 						"vegetation"
 					],
 					"message": "region \"g\": the vegetation must be a text"
+				}
+			]
+		},
+		{
+			"map": {
+				"layers": [
+					{
+						"id": null,
+						"image": "x.bmp",
+						"minZoom": -1,
+						"tiles": {
+							"path": "t",
+							"levels": 99
+						},
+						"fog": {}
+					}
+				]
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"width"
+					],
+					"message": "width must be a positive number (world units = px of the terrain)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"height"
+					],
+					"message": "height must be a positive number (world units = px of the terrain)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						0,
+						"id"
+					],
+					"message": "layer 1: the id must be a slug (a–z, 0–9, -)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"layers",
+						0,
+						"image"
+					],
+					"message": "layer null: not an image path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						0,
+						"minZoom"
+					],
+					"message": "layer null: minZoom must be a positive number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						0,
+						"tiles"
+					],
+					"message": "layer null: tiles must be { path, levels } (levels 0–8)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						0,
+						"fog"
+					],
+					"message": "layer null: fog must be { radius } (1–1024 world units)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations"
+					],
+					"message": "locations must be a list"
+				},
+				{
+					"level": "error",
+					"path": [
+						"routes"
+					],
+					"message": "routes must be a list"
 				}
 			]
 		},
@@ -3859,6 +3985,91 @@
 		},
 		{
 			"cover": {
+				"square": "",
+				"portrait": false,
+				"lettering": true
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"portrait"
+					],
+					"message": "cover.portrait must be a path on the CDN"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering"
+					],
+					"message": "cover.lettering is on, but there is no cover image"
+				}
+			]
+		},
+		{
+			"cover": {
+				"square": 0,
+				"portrait": null,
+				"lettering": true
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"square"
+					],
+					"message": "cover.square must be a path on the CDN"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering"
+					],
+					"message": "cover.lettering is on, but there is no cover image"
+				}
+			]
+		},
+		{
+			"cover": {
+				"square": "",
+				"lettering": {
+					"square": [
+						{
+							"text": "toon",
+							"x": 1,
+							"y": 2,
+							"size": 3,
+							"maxWidth": 50
+						}
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering"
+					],
+					"message": "cover.lettering is on, but there is no cover image"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering",
+						"square"
+					],
+					"message": "cover.lettering.square has lines, but there is no square image"
+				}
+			]
+		},
+		{
+			"cover": {
 				"square": "a.webp",
 				"lettering": {
 					"square": "x",
@@ -4710,6 +4921,4052 @@
 		{
 			"value": {},
 			"expect": 0
+		}
+	],
+	"checkDialog": [
+		{
+			"d": "x",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0
+					],
+					"message": "dialog entry must be an object"
+				}
+			]
+		},
+		{
+			"d": {},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"rect"
+					],
+					"message": "rect is missing"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"text"
+					],
+					"message": "text must be a string or string[]"
+				}
+			]
+		},
+		{
+			"d": {
+				"rect": {
+					"x": "a",
+					"y": 5,
+					"width": 0,
+					"height": "x"
+				},
+				"anchor": "zz",
+				"fit": "nope",
+				"text": 5,
+				"id": 5,
+				"variant": "x",
+				"frame": "y",
+				"size": -1,
+				"align": "x",
+				"valign": "x",
+				"font": "x",
+				"weight": 100,
+				"uppercase": 1,
+				"color": {
+					"type": "x"
+				},
+				"stroke": "ok",
+				"strokeWidth": -1,
+				"letterSpacing": 5,
+				"lineHeight": 9,
+				"tail": "nope",
+				"shape": "x",
+				"rotation": "r",
+				"scale": 0,
+				"layer": -1,
+				"mask": 5,
+				"maskShape": "x",
+				"pad": "x"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"rect",
+						"x"
+					],
+					"message": "rect.x must be a number (% of the slice)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"rect",
+						"height"
+					],
+					"message": "rect.height must be a number (% of the slice)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"rect",
+						"width"
+					],
+					"message": "rect.width must be > 0"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"anchor"
+					],
+					"message": "anchor must be one of tl, t, tr, l, c, r, bl, b, br"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"fit"
+					],
+					"message": "fit must be one of width, height, fixed"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"text"
+					],
+					"message": "text must be a string or string[]"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"id"
+					],
+					"message": "id must be a string"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"variant"
+					],
+					"message": "variant must be one of bubble, caption, narration, lyrics"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"frame"
+					],
+					"message": "frame must be true/false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"size"
+					],
+					"message": "size must be a positive number (% of slice width)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"align"
+					],
+					"message": "align must be left, center or right"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"valign"
+					],
+					"message": "valign must be top, middle or bottom"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"font"
+					],
+					"message": "font must be lettering or mono"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"weight"
+					],
+					"message": "weight must be 400 or 700"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"uppercase"
+					],
+					"message": "uppercase must be true/false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"color"
+					],
+					"message": "color must be a CSS colour or a gradient { type: 'linear' | 'radial', … }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"strokeWidth"
+					],
+					"message": "strokeWidth must be a number ≥ 0 (em)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"letterSpacing"
+					],
+					"message": "letterSpacing must be a number of em between -0.5 and 2"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"lineHeight"
+					],
+					"message": "lineHeight must be a number between 0.5 and 3 (× the font size)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"tail"
+					],
+					"message": "tail must be one of bottom-left, bottom, bottom-right, top-left, top, top-right, none or { kind, tip, base }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"shape"
+					],
+					"message": "shape must be one of box, wobbly, oval"
+				},
+				{
+					"level": "info",
+					"path": [
+						"dialog",
+						0,
+						"shape"
+					],
+					"message": "shape only shows on a drawn bubble (variant bubble, frame true)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"rotation"
+					],
+					"message": "rotation must be a number (degrees)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"scale"
+					],
+					"message": "scale must be a positive number (1 = original size)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"layer"
+					],
+					"message": "layer must be a whole number ≥ 0 (higher = on top)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"mask"
+					],
+					"message": "mask must be true or a CSS color"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"maskShape"
+					],
+					"message": "maskShape must be rect or ellipse"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"pad"
+					],
+					"message": "pad must be a number"
+				},
+				{
+					"level": "info",
+					"path": [
+						"dialog",
+						0,
+						"tail"
+					],
+					"message": "tail only shows on a drawn bubble (variant bubble, frame true)"
+				}
+			]
+		},
+		{
+			"d": {
+				"rect": {
+					"x": 50,
+					"y": 50,
+					"width": 20,
+					"height": 10
+				},
+				"text": "hi",
+				"tail": {
+					"kind": "speech",
+					"tip": {
+						"x": 2000,
+						"y": 0
+					},
+					"base": {
+						"side": "bottom",
+						"at": 2
+					}
+				},
+				"valign": "top",
+				"scale": 50,
+				"color": {
+					"type": "radial",
+					"center": {
+						"x": "a"
+					},
+					"radius": -1,
+					"stops": [
+						{
+							"at": 150,
+							"color": "#fff"
+						}
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"color",
+						"center"
+					],
+					"message": "a radial gradient needs a center { x, y } in % of the box"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"color",
+						"radius"
+					],
+					"message": "radius must be a number > 0 (% of the box)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"color",
+						"stops"
+					],
+					"message": "a gradient needs at least 2 stops"
+				},
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"tail",
+						"base",
+						"at"
+					],
+					"message": "base.at must be between 0 and 1 (along the side)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"dialog",
+						0,
+						"tail",
+						"tip"
+					],
+					"message": "the tail tip lies very far off the slice (more than 1000 %)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"dialog",
+						0,
+						"scale"
+					],
+					"message": "scale is outside 0.1 … 10"
+				},
+				{
+					"level": "info",
+					"path": [
+						"dialog",
+						0,
+						"tail"
+					],
+					"message": "tail only shows on a drawn bubble (variant bubble, frame true)"
+				}
+			]
+		},
+		{
+			"d": {
+				"fit": "width",
+				"rect": {
+					"x": 5,
+					"y": 5
+				},
+				"shape": "oval",
+				"variant": "caption",
+				"frame": false,
+				"text": [
+					"a",
+					"b"
+				],
+				"tail": {
+					"kind": "speech",
+					"tip": {
+						"x": 0,
+						"y": 0
+					},
+					"base": {
+						"side": "top",
+						"at": 0.5
+					}
+				},
+				"mask": "red",
+				"maskShape": "ellipse",
+				"font": "mono",
+				"weight": 700,
+				"letterSpacing": 0.1
+			},
+			"expect": [
+				{
+					"level": "info",
+					"path": [
+						"dialog",
+						0,
+						"shape"
+					],
+					"message": "oval is drawn as a box now (speech bubbles are rectangles with a tail) – set box or leave it out"
+				},
+				{
+					"level": "info",
+					"path": [
+						"dialog",
+						0,
+						"shape"
+					],
+					"message": "shape only shows on a drawn bubble (variant bubble, frame true)"
+				},
+				{
+					"level": "info",
+					"path": [
+						"dialog",
+						0,
+						"tail"
+					],
+					"message": "tail only shows on a drawn bubble (variant bubble, frame true)"
+				}
+			]
+		},
+		{
+			"d": {
+				"fit": "fixed",
+				"rect": {
+					"x": 1,
+					"y": 2,
+					"width": 3
+				},
+				"text": "x"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"dialog",
+						0,
+						"rect",
+						"height"
+					],
+					"message": "fit fixed needs rect.height"
+				}
+			]
+		},
+		{
+			"d": {
+				"fit": "height",
+				"rect": {
+					"x": 1,
+					"y": 2,
+					"width": 3,
+					"height": 9
+				},
+				"text": "x",
+				"shape": "wobbly",
+				"frame": true,
+				"tail": "none"
+			},
+			"expect": [
+				{
+					"level": "info",
+					"path": [
+						"dialog",
+						0,
+						"rect",
+						"height"
+					],
+					"message": "rect.height is not used with fit height (the box grows with its text)"
+				}
+			]
+		},
+		{
+			"d": {
+				"rect": {
+					"x": -250,
+					"y": 50,
+					"width": 40,
+					"height": 10
+				},
+				"anchor": "br",
+				"text": "x"
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"dialog",
+						0,
+						"rect",
+						"x"
+					],
+					"message": "rect.x is far outside the slice"
+				}
+			]
+		}
+	],
+	"checkEvent": [
+		{
+			"e": "x",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0
+					],
+					"message": "event must be an object"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "nope"
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"type"
+					],
+					"message": "unknown event type \"nope\" – the reader skips it"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": 5
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"type"
+					],
+					"message": "unknown event type \"5\" – the reader skips it"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showMessage"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"text"
+					],
+					"message": "showMessage needs params.text"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "hi",
+					"character": "ghost"
+				}
+			},
+			"ctx": {
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"character"
+					],
+					"message": "unknown character \"ghost\""
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "hi",
+					"character": "catpope",
+					"persona": "ghost",
+					"look": "nope",
+					"mood": "sad"
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"persona"
+					],
+					"message": "catpope has no persona \"ghost\" (regular)"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "hi",
+					"character": "catpope",
+					"look": "robe",
+					"mood": "happy"
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "hi",
+					"character": "plf"
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "info",
+					"path": [
+						"events",
+						0,
+						"params",
+						"character"
+					],
+					"message": "\"plf\" is an old id – now catpope · human"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"persona"
+					],
+					"message": "catpope has no persona \"human\" (regular)"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "setVariable",
+				"params": {
+					"variable": "BAD NAME",
+					"op": "x",
+					"value": 1
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"variable"
+					],
+					"message": "a variable is a name of letters, digits and _ (not starting with a digit) – this toon's; global.name for every toon, <toon>.name for another toon's (never reader. / inventory. / … – that is what the reader has, not a variable)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"op"
+					],
+					"message": "op is set or add"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "setVariable",
+				"params": {
+					"variable": "cucumber",
+					"op": "add",
+					"value": "x"
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"variable"
+					],
+					"message": "\"cucumber\" is a catalog item, not a story variable – give it with giveItem (a choice: give); this only counts in the story"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"value"
+					],
+					"message": "add needs a number"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "setVariable",
+				"params": {
+					"variable": "global.coins",
+					"op": "set"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"value"
+					],
+					"message": "setVariable needs a value"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "addChoice",
+				"params": {
+					"label": "Go",
+					"onSelect": [
+						{
+							"set": {
+								"variable": "cucumber",
+								"value": 1
+							}
+						},
+						{
+							"add": {
+								"variable": "x"
+							}
+						},
+						{
+							"give": {
+								"item": "nope",
+								"qty": 99,
+								"variant": "x"
+							}
+						},
+						{
+							"take": {
+								"item": "coin",
+								"repeat": "x"
+							}
+						},
+						{
+							"divert": {}
+						},
+						{
+							"jumpTo": {}
+						},
+						5
+					]
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"onSelect",
+						0,
+						"set",
+						"variable"
+					],
+					"message": "\"cucumber\" is a catalog item, not a story variable – give it with giveItem (a choice: give); this only counts in the story"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"onSelect",
+						1,
+						"add",
+						"value"
+					],
+					"message": "add needs a number"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"onSelect",
+						2,
+						"give",
+						"item"
+					],
+					"message": "\"nope\" is not in the item catalog"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"onSelect",
+						2,
+						"give",
+						"qty"
+					],
+					"message": "qty is a whole number 1 … 10"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"onSelect",
+						3,
+						"take",
+						"repeat"
+					],
+					"message": "repeat must be { mode: every | view | once | interval, every? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"onSelect",
+						4,
+						"divert",
+						"to"
+					],
+					"message": "divert needs the name of a point in the script"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"onSelect",
+						5,
+						"jumpTo",
+						"target"
+					],
+					"message": "target is missing"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"onSelect",
+						6
+					],
+					"message": "an action must be an object"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "addChoice",
+				"params": {
+					"label": "Go",
+					"onSelect": {
+						"give": {
+							"item": "cucumber",
+							"variant": "dried"
+						}
+					}
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "label",
+				"params": {
+					"name": "BAD NAME!"
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"name"
+					],
+					"message": "a point name uses letters, digits, - and _"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "divert",
+				"params": {}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"to"
+					],
+					"message": "divert needs the name of a point in the script"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
+						"type": "chapter",
+						"value": "9",
+						"toon": "other",
+						"label": "gone"
+					}
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"toons": [
+						"catpope",
+						"other"
+					],
+					"chapters": {
+						"catpope": [
+							1,
+							2
+						],
+						"other": [
+							2
+						]
+					},
+					"labels": {
+						"catpope/2": [
+							"start"
+						],
+						"other/2": [
+							"start"
+						]
+					}
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target",
+						"value"
+					],
+					"message": "other has no chapter 9"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
+						"type": "chapter",
+						"value": "2",
+						"anyOf": [
+							"start",
+							"missing"
+						],
+						"toon": "other"
+					}
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"toons": [
+						"catpope",
+						"other"
+					],
+					"chapters": {
+						"other": [
+							2
+						]
+					},
+					"labels": {}
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target",
+						"anyOf"
+					],
+					"message": "can't check other chapter 2: its groups aren't loaded (no access to other?) – make sure \"start\", \"missing\" exist there"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
+						"type": "toon",
+						"value": "ghost"
+					}
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"toons": [
+						"catpope"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target",
+						"value"
+					],
+					"message": "there is no toon \"ghost\""
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
+						"type": "page",
+						"toon": "x"
+					}
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target",
+						"type"
+					],
+					"message": "target.type must be one of chapter, season, toon, product, xr"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target",
+						"value"
+					],
+					"message": "target.value is missing"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target",
+						"toon"
+					],
+					"message": "toon belongs to a chapter target (a chapter of another toon) – a toon page is type \"toon\""
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "unlockLocation",
+				"params": {
+					"location": "gate",
+					"silent": "x",
+					"map": "x"
+				}
+			},
+			"ctx": {
+				"places": [
+					"well"
+				],
+				"toonPlaces": [
+					"well"
+				]
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"location"
+					],
+					"message": "the place \"gate\" is not on the world map – this event does nothing for the readers"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"silent"
+					],
+					"message": "silent must be true/false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"map"
+					],
+					"message": "map must be \"open\" or \"toast\" (or unset: by the trigger)"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "unlockLocation",
+				"params": {
+					"location": "gate"
+				}
+			},
+			"ctx": {
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				]
+			},
+			"expect": [
+				{
+					"level": "info",
+					"path": [
+						"events",
+						0,
+						"params",
+						"location"
+					],
+					"message": "the place \"gate\" doesn't list this toon – its map shows it as a plain marker (no name, no picture); add the toon to the place's toons"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "migrate",
+				"params": {
+					"region": "nowhere",
+					"who": 5,
+					"silent": "x"
+				}
+			},
+			"ctx": {
+				"regions": [
+					"marsh"
+				]
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"region"
+					],
+					"message": "the region \"nowhere\" is not on the world map – this event does nothing for the readers"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"who"
+					],
+					"message": "who must be a character id (or unset: the reader)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"silent"
+					],
+					"message": "silent must be true/false"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "setAvatarLocation",
+				"params": {
+					"location": "gate"
+				}
+			},
+			"ctx": {
+				"places": [
+					"well"
+				]
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"location"
+					],
+					"message": "the place \"gate\" is not on the world map – this event does nothing for the readers"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "joinScene",
+				"params": {
+					"characters": [
+						{
+							"character": "catpope",
+							"variant": "x"
+						},
+						{
+							"name": "ghost"
+						},
+						5,
+						{
+							"character": "catpope",
+							"position": {
+								"variant": "full"
+							}
+						}
+					]
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"characters",
+						0,
+						"variant"
+					],
+					"message": "the view (variant) must be avatar, full or portrait"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"characters",
+						1,
+						"name"
+					],
+					"message": "unknown character \"ghost\""
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"characters",
+						2,
+						"character"
+					],
+					"message": "character is missing"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "leaveScene",
+				"params": {
+					"characters": [
+						{
+							"name": "catpope"
+						}
+					]
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Name?",
+					"scope": "x",
+					"variable": "cucumber",
+					"maxLength": 999,
+					"placeholder": 5,
+					"default": "a much too long default answer here"
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"scope"
+					],
+					"message": "scope must be toon or reader"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"variable"
+					],
+					"message": "\"cucumber\" is a catalog item, not a story variable – give it with giveItem (a choice: give); this only counts in the story"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"maxLength"
+					],
+					"message": "maxLength is a whole number 1 … 200"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"placeholder"
+					],
+					"message": "placeholder must be a text"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Name?",
+					"scope": "reader",
+					"variable": "x"
+				}
+			},
+			"expect": [
+				{
+					"level": "info",
+					"path": [
+						"events",
+						0,
+						"params",
+						"variable"
+					],
+					"message": "the answer is the reader's name (reader.name) – the variable is not used"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showTextBox",
+				"params": {
+					"effect": "x",
+					"duration": 99999,
+					"delay": -1,
+					"mode": "x",
+					"wait": "x",
+					"stay": "x",
+					"sound": "x",
+					"shake": "screen"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"dialog"
+					],
+					"message": "showTextBox needs params.dialog (the id of the text box it reveals)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"effect"
+					],
+					"message": "effect must be one of none, shiver, pulse, wobble, pop, slam, fade, typeOn"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"duration"
+					],
+					"message": "duration is capped at 5000 ms by the reader"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"mode"
+					],
+					"message": "mode must be mono or poly"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"wait"
+					],
+					"message": "wait must be true/false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"stay"
+					],
+					"message": "stay must be true/false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"sound"
+					],
+					"message": "sound must be none or one of pling, whoosh, thunk, tick, pop, thud, soft, key, zap, boom, hum"
+				},
+				{
+					"level": "info",
+					"path": [
+						"events",
+						0,
+						"params",
+						"shake"
+					],
+					"message": "shake only matters for the slam entrance"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showTextBox",
+				"params": {
+					"dialog": "b1",
+					"shake": "slice",
+					"effect": "slam",
+					"sound": "none"
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "fx",
+				"params": {
+					"effect": "x",
+					"target": "x",
+					"duration": 99999,
+					"sound": "x",
+					"wait": "x"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"effect"
+					],
+					"message": "fx needs params.effect: one of shake, flash, punch, vignette"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target"
+					],
+					"message": "target must be slice or screen"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"duration"
+					],
+					"message": "duration is 1 … 3000 ms (the reader caps it)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"sound"
+					],
+					"message": "sound must be none or one of pling, whoosh, thunk, tick, pop, thud, soft, key, zap, boom, hum"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"wait"
+					],
+					"message": "wait must be true/false"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "fx",
+				"params": {
+					"effect": "shake",
+					"duration": 1000,
+					"target": "screen",
+					"sound": "thud",
+					"wait": true
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "giveItem",
+				"params": {
+					"item": "cucumber",
+					"qty": 2
+				}
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh",
+						"dried"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				},
+				"places": [
+					"well",
+					"gate"
+				],
+				"toonPlaces": [
+					"well"
+				],
+				"regions": [
+					"marsh"
+				],
+				"characters": [
+					"catpope"
+				],
+				"expressions": {
+					"catpope": {
+						"regular": {
+							"defaultLook": "robe",
+							"looks": {
+								"robe": [
+									"neutral",
+									"happy"
+								]
+							}
+						}
+					},
+					"plfless": {}
+				},
+				"moods": [
+					"neutral",
+					"happy"
+				],
+				"cast": {
+					"catpope": [
+						"regular"
+					]
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "takeItem",
+				"params": {}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"item"
+					],
+					"message": "takeItem needs an item from the catalog"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "label",
+				"params": {
+					"name": "p"
+				},
+				"id": "BAD ID!",
+				"if": {
+					"variable": "x",
+					"op": "in"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"id"
+					],
+					"message": "an event id is letters, digits, - and _ (the creator assigns it)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"if",
+						"op"
+					],
+					"message": "the condition's op must be one of == != < <= > >= set unset"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "label",
+				"params": {
+					"name": "p"
+				},
+				"if": {
+					"variable": "picked:slot#1",
+					"op": "set"
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "label",
+				"params": {
+					"name": "p"
+				},
+				"if": {
+					"expr": ""
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"if",
+						"expr"
+					],
+					"message": "the condition needs an expression"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "label",
+				"params": {
+					"name": "p"
+				},
+				"if": {
+					"expr": "x",
+					"variable": "y"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"if",
+						"variable"
+					],
+					"message": "an expression condition has only expr"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "x"
+				},
+				"if": {
+					"variable": "coins",
+					"op": ">=",
+					"value": 5
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "x"
+				},
+				"if": {
+					"variable": "coins",
+					"op": "=="
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"if",
+						"value"
+					],
+					"message": "the condition needs a value to compare with"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "x"
+				},
+				"trigger": {
+					"type": "click",
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 10
+					},
+					"once": true,
+					"mode": "x"
+				},
+				"layer": -2
+			},
+			"sliceEvent": true,
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"trigger",
+						"mode"
+					],
+					"message": "trigger.mode must be mono or poly"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"trigger",
+						"once"
+					],
+					"message": "once is replaced by repeat ({ mode: \"view\" } = once per page view) – stored documents: run the migration 2026-10-06-repeat"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"trigger",
+						"rect",
+						"height"
+					],
+					"message": "rect.height must be a number (% of the slice)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"layer"
+					],
+					"message": "layer must be a whole number ≥ 0 (higher = on top)"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "x"
+				},
+				"trigger": {
+					"type": "intersect",
+					"repeat": {
+						"mode": "once"
+					}
+				}
+			},
+			"sliceEvent": true,
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"trigger",
+						"repeat"
+					],
+					"message": "\"once for good\" needs the event's id (the reader's save game remembers it) – the creator assigns it"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "showMessage",
+				"params": {
+					"text": "x"
+				},
+				"id": "e1",
+				"trigger": {
+					"type": "intersect",
+					"repeat": {
+						"mode": "once"
+					}
+				}
+			},
+			"sliceEvent": true,
+			"expect": []
+		}
+	],
+	"checkSlice": [
+		{
+			"s": "x",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0
+					],
+					"message": "slice must be an object"
+				}
+			]
+		},
+		{
+			"s": {},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"image"
+					],
+					"message": "slice.image is missing"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"width"
+					],
+					"message": "slice.width is missing (px of the image, the standard is 390 × 624)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"height"
+					],
+					"message": "slice.height is missing (px of the image, the standard is 390 × 624)"
+				}
+			]
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 500,
+				"height": 624,
+				"sensitive": "x",
+				"shot": "BAD ID!"
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"width"
+					],
+					"message": "slices are 390 px wide (this one is 500)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"sensitive"
+					],
+					"message": "slice.sensitive must be true or false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"shot"
+					],
+					"message": "slice.shot must be a storyboard shot id like sb-25-4"
+				}
+			]
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 624,
+				"shot": "sb-25-4",
+				"sensitive": true
+			},
+			"expect": []
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 624,
+				"imageVariants": {
+					"low": "a.webp",
+					"ultra": "x",
+					"high": 5
+				},
+				"video": {
+					"src": "a.txt",
+					"sources": {},
+					"variants": {
+						"ultra": "x",
+						"high": "b.png"
+					},
+					"loop": 1,
+					"autoplay": true,
+					"viewport": {
+						"position": "x",
+						"fit": "x"
+					},
+					"frame": {
+						"ratio": "9:1"
+					}
+				},
+				"dialog": [
+					{
+						"rect": {
+							"x": 0,
+							"y": 0,
+							"width": 10,
+							"height": 10
+						},
+						"text": "x"
+					}
+				]
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"imageVariants",
+						"ultra"
+					],
+					"message": "imageVariants levels are low / medium / high (1x / 2x / 3x)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"imageVariants",
+						"high"
+					],
+					"message": "an image variant is a CDN path"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"src"
+					],
+					"message": "video.src is not a video path (.mp4, .webm)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"sources"
+					],
+					"message": "video.sources is replaced by video.variants { low, medium, high } (one file per quality level)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"variants",
+						"ultra"
+					],
+					"message": "unknown quality level \"ultra\" (low, medium, high)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"variants",
+						"high"
+					],
+					"message": "video.variants.high is not a video path (.mp4, .webm)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"loop"
+					],
+					"message": "video.loop must be true or false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"viewport",
+						"position"
+					],
+					"message": "viewport.position must be top, center or bottom"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"viewport",
+						"fit"
+					],
+					"message": "viewport.fit must be contain (show all), width (fit width), height (fit height) or cover (fill, cropped)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"dialog"
+					],
+					"message": "text boxes are placed on the reading column; on a full-viewport video they do not follow the video"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"frame",
+						"ratio"
+					],
+					"message": "frame.ratio must be between 4:1 and 1:4"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"frame"
+					],
+					"message": "a full-viewport video ignores the frame (the box is the viewport)"
+				}
+			]
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 500,
+				"video": {
+					"src": "v.mp4",
+					"frame": {
+						"ratio": "4:1",
+						"fit": "x",
+						"position": "x"
+					},
+					"viewport": {}
+				},
+				"pieces": "x"
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"height"
+					],
+					"message": "the slice height 500 doesn't follow the frame 4:1 (390 × 98)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"frame",
+						"fit"
+					],
+					"message": "frame.fit must be contain, width, height or cover"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"frame",
+						"position"
+					],
+					"message": "frame.position must be top, center or bottom"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"video",
+						"frame"
+					],
+					"message": "a full-viewport video ignores the frame (the box is the viewport)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"pieces"
+					],
+					"message": "pieces must be a list"
+				}
+			]
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 624,
+				"items": [
+					{
+						"item": "cucumber",
+						"rect": {
+							"x": 0,
+							"y": 0,
+							"width": 10
+						},
+						"action": "x",
+						"qty": 0,
+						"once": true
+					},
+					{
+						"id": "p1",
+						"item": "nope",
+						"variant": "x",
+						"respawn": "x",
+						"sound": "x",
+						"events": "x",
+						"action": "pickup"
+					},
+					{
+						"id": "p1",
+						"item": "coin",
+						"action": "events",
+						"repeat": {
+							"mode": "once"
+						},
+						"events": [
+							{
+								"type": "label"
+							}
+						]
+					}
+				]
+			},
+			"ctx": {
+				"items": [
+					"cucumber",
+					"coin"
+				],
+				"itemVariants": {
+					"cucumber": [
+						"fresh"
+					]
+				},
+				"itemRespawn": {
+					"coin": {
+						"minutes": 30
+					},
+					"cucumber": null
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						0,
+						"id"
+					],
+					"message": "id is missing (pickups are remembered by it)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						0,
+						"action"
+					],
+					"message": "action must be one of none, pickup, events"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						0,
+						"qty"
+					],
+					"message": "qty must be a whole number ≥ 1"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						0,
+						"once"
+					],
+					"message": "once is replaced by repeat ({ mode: \"view\" } = once per page view) – stored documents: run the migration 2026-10-06-repeat"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"items",
+						1,
+						"item"
+					],
+					"message": "\"nope\" is not in the item catalog"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						1,
+						"rect"
+					],
+					"message": "rect is missing"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						1,
+						"respawn"
+					],
+					"message": "respawn must be \"never\", \"visit\" or { minutes | hours | days: n }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						1,
+						"sound"
+					],
+					"message": "sound must be none or one of pling, whoosh, thunk, tick, pop, thud, soft, key, zap, boom, hum"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						1,
+						"events"
+					],
+					"message": "events must be an array"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						2,
+						"rect"
+					],
+					"message": "rect is missing"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						2,
+						"repeat"
+					],
+					"message": "\"once for good\" needs the events' ids (the reader's save game remembers them) – the creator assigns them"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						2,
+						"events",
+						0,
+						"params",
+						"name"
+					],
+					"message": "a point needs a name"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items"
+					],
+					"message": "item id \"p1\" is used twice on this slice"
+				}
+			]
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 624,
+				"items": [
+					{
+						"id": "i1",
+						"item": "coin",
+						"action": "events",
+						"repeat": {
+							"mode": "once"
+						},
+						"events": [
+							{
+								"type": "label",
+								"params": {
+									"name": "p"
+								}
+							}
+						]
+					}
+				]
+			},
+			"ctx": {
+				"items": [
+					"coin"
+				]
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						0,
+						"rect"
+					],
+					"message": "rect is missing"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items",
+						0,
+						"repeat"
+					],
+					"message": "\"once for good\" needs the events' ids (the reader's save game remembers them) – the creator assigns them"
+				}
+			]
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 624,
+				"audio": {
+					"music": {
+						"tracks": [
+							{
+								"id": "gone",
+								"volume": 2
+							}
+						]
+					},
+					"audio": {
+						"samples": [
+							{
+								"id": "gone",
+								"volume": 2,
+								"trigger": {
+									"type": "click",
+									"rect": {}
+								}
+							}
+						]
+					},
+					"samples": [
+						{
+							"id": "x"
+						}
+					]
+				}
+			},
+			"ctx": {
+				"audio": {
+					"music": {
+						"tracks": [
+							{
+								"id": "theme"
+							}
+						]
+					},
+					"sampleLibrary": [
+						{
+							"id": "thud"
+						}
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"music",
+						"tracks",
+						0,
+						"id"
+					],
+					"message": "music track \"gone\" is not in the chapter's audio.music.tracks"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"music",
+						"tracks",
+						0,
+						"volume"
+					],
+					"message": "volume must be 0…1"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"audio",
+						"samples",
+						0,
+						"id"
+					],
+					"message": "sample \"gone\" is not in the chapter's sampleLibrary"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"audio",
+						"samples",
+						0,
+						"volume"
+					],
+					"message": "volume must be 0…1"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"audio",
+						"samples",
+						0,
+						"trigger",
+						"rect",
+						"x"
+					],
+					"message": "rect.x must be a number (% of the slice)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"audio",
+						"samples",
+						0,
+						"trigger",
+						"rect",
+						"y"
+					],
+					"message": "rect.y must be a number (% of the slice)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"audio",
+						"samples",
+						0,
+						"trigger",
+						"rect",
+						"width"
+					],
+					"message": "rect.width must be a number (% of the slice)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"audio",
+						"samples",
+						0,
+						"trigger",
+						"rect",
+						"height"
+					],
+					"message": "rect.height must be a number (% of the slice)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"samples"
+					],
+					"message": "samples at audio.samples are never played – the reader reads audio.audio.samples (move them)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio",
+						"samples",
+						0,
+						"id"
+					],
+					"message": "sample \"x\" is not in the chapter's sampleLibrary"
+				}
+			]
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 624,
+				"dialog": "x",
+				"items": "x",
+				"events": "x",
+				"audio": "x"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"dialog"
+					],
+					"message": "dialog must be an array"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"items"
+					],
+					"message": "items must be an array"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"audio"
+					],
+					"message": "audio must be an object"
+				},
+				{
+					"level": "error",
+					"path": [
+						"slices",
+						0,
+						"events"
+					],
+					"message": "events must be an array"
+				}
+			]
+		},
+		{
+			"s": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 624,
+				"events": [
+					{
+						"type": "showMessage",
+						"params": {
+							"text": "hi"
+						},
+						"trigger": {
+							"type": "click",
+							"rect": {
+								"x": 0,
+								"y": 0,
+								"width": 10,
+								"height": 10
+							}
+						}
+					}
+				]
+			},
+			"expect": []
+		}
+	],
+	"checkGroup": [
+		{
+			"g": "x",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1
+					],
+					"message": "group must be an object"
+				}
+			]
+		},
+		{
+			"g": {},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"renderer",
+						"type"
+					],
+					"message": "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"id"
+					],
+					"message": "group needs an id (its address: jumps and ?label= links name it)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1
+					],
+					"message": "group needs slices or events"
+				}
+			]
+		},
+		{
+			"g": {
+				"id": "BAD ID!",
+				"renderer": {
+					"type": "x"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"renderer",
+						"type"
+					],
+					"message": "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"id"
+					],
+					"message": "group id \"BAD ID!\": letters, digits, - and _ only, starting with a letter or digit"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1
+					],
+					"message": "group needs slices or events"
+				}
+			]
+		},
+		{
+			"g": {
+				"id": "g1",
+				"renderer": {
+					"type": "vertical",
+					"params": {
+						"wide": true,
+						"endless": "x"
+					}
+				},
+				"slices": []
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"renderer",
+						"params",
+						"wide"
+					],
+					"message": "renderer.params.wide is gone – a horizontal group is the pinned strip, { endless: true } makes it the endless band (stored documents: run the migration 2026-10-16-endless-strip)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"renderer",
+						"params",
+						"endless"
+					],
+					"message": "endless must be true or false"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"slices"
+					],
+					"message": "group has no slices"
+				}
+			]
+		},
+		{
+			"g": {
+				"id": "band",
+				"renderer": {
+					"type": "horizontal",
+					"params": {
+						"endless": true
+					}
+				},
+				"slices": [
+					{
+						"image": "a.webp",
+						"width": 390,
+						"height": 624
+					}
+				]
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"renderer",
+						"params",
+						"endless"
+					],
+					"message": "too narrow to loop on a portrait phone: the slices side by side, minus the widest, are 0.00 screen heights wide (a phone needs 0.62) – the band shows narrowed or stands still; add slices or leave it the pinned strip"
+				}
+			]
+		},
+		{
+			"g": {
+				"id": "band2",
+				"renderer": {
+					"type": "vertical",
+					"params": {
+						"endless": true
+					}
+				},
+				"events": []
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"renderer",
+						"params",
+						"endless"
+					],
+					"message": "endless is ignored: only a horizontal group runs as the endless band"
+				}
+			]
+		},
+		{
+			"g": {
+				"id": "g1",
+				"renderer": {
+					"type": "vertical"
+				},
+				"slices": [
+					{
+						"image": "a.webp",
+						"width": 390,
+						"height": 624,
+						"dialog": [
+							{
+								"id": "b1",
+								"rect": {
+									"x": -10,
+									"y": 10,
+									"width": 50,
+									"height": 20
+								},
+								"text": "crossing"
+							}
+						],
+						"events": [
+							{
+								"type": "showTextBox",
+								"params": {
+									"dialog": "nope"
+								},
+								"trigger": {
+									"type": "click",
+									"rect": {
+										"x": 0,
+										"y": 0,
+										"width": 200,
+										"height": 50
+									}
+								}
+							}
+						]
+					},
+					{
+						"image": "b.webp",
+						"width": 390,
+						"height": 624,
+						"dialog": [
+							{
+								"id": "b2",
+								"rect": {
+									"x": 0,
+									"y": 95,
+									"width": 50,
+									"height": 20
+								},
+								"text": "cover me"
+							}
+						]
+					}
+				],
+				"events": [
+					{
+						"type": "label",
+						"params": {
+							"name": "p1"
+						}
+					},
+					{
+						"type": "label",
+						"params": {
+							"name": "p1"
+						}
+					},
+					{
+						"type": "showMessage",
+						"params": {
+							"text": "hi",
+							"character": "catpope"
+						}
+					},
+					{
+						"type": "addChoice",
+						"params": {
+							"label": "go",
+							"onSelect": {
+								"divert": {
+									"to": "nowhere"
+								}
+							}
+						}
+					},
+					{
+						"type": "addChoice",
+						"params": {
+							"label": "c",
+							"if": {
+								"variable": "x"
+							}
+						}
+					},
+					{
+						"type": "showChoices"
+					},
+					{
+						"type": "showTextBox",
+						"params": {
+							"dialog": "b2"
+						}
+					},
+					{
+						"type": "showTextBox",
+						"params": {
+							"dialog": "b2"
+						}
+					}
+				],
+				"continues": "x",
+				"end": {
+					"target": {
+						"type": "toon",
+						"value": "ghost"
+					},
+					"auto": "x"
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"toons": [
+						"catpope"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"slices",
+						0,
+						"dialog",
+						0,
+						"rect"
+					],
+					"message": "the text box reaches past the slice's left side – the reader's column cuts it there"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"slices",
+						0,
+						"events",
+						0,
+						"trigger",
+						"rect"
+					],
+					"message": "the area reaches past its slice – only the part on its own slice reacts"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"slices",
+						1,
+						"dialog",
+						0,
+						"rect"
+					],
+					"message": "the text box reaches below the group's last slice – outside the group, the reader cuts it"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"slices",
+						0,
+						"events",
+						0,
+						"params",
+						"dialog"
+					],
+					"message": "text box \"nope\" is not on the group's slices – the event shows nothing"
+				},
+				{
+					"level": "info",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"events",
+						7,
+						"params",
+						"dialog"
+					],
+					"message": "text box \"b2\" is revealed by event 7 already"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"events",
+						1,
+						"params",
+						"name"
+					],
+					"message": "the point \"p1\" is there twice"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"events",
+						3,
+						"params",
+						"onSelect",
+						"divert",
+						"to"
+					],
+					"message": "there is no point \"nowhere\" in this group's script"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"events",
+						2,
+						"params",
+						"character"
+					],
+					"message": "catpope speaks without being in the scene – add a joinScene before"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"continues"
+					],
+					"message": "continues must be true or false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"end",
+						"target",
+						"value"
+					],
+					"message": "there is no toon \"ghost\""
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"end",
+						"auto"
+					],
+					"message": "end.auto must be true or false"
+				}
+			]
+		},
+		{
+			"g": {
+				"id": "g1",
+				"renderer": {
+					"type": "vertical"
+				},
+				"continues": true,
+				"end": {
+					"target": {
+						"type": "toon",
+						"value": "catpope"
+					}
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1
+					],
+					"message": "group needs slices or events"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"end"
+					],
+					"message": "end is ignored: the group continues into the next group (only a chain's last group has an end)"
+				}
+			]
+		},
+		{
+			"g": {
+				"id": "g1",
+				"renderer": {
+					"type": "vertical"
+				},
+				"events": [
+					{
+						"type": "addChoice",
+						"params": {
+							"label": "x"
+						}
+					}
+				]
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						1,
+						"events",
+						0
+					],
+					"message": "addChoice is never shown – add a showChoices after it"
+				}
+			]
+		}
+	],
+	"stageProblems": [
+		{
+			"g": {
+				"events": [
+					{
+						"type": "showMessage",
+						"params": {
+							"text": "x",
+							"character": "catpope"
+						}
+					}
+				]
+			},
+			"expect": [
+				{
+					"kind": "speaks",
+					"id": "catpope",
+					"event": [
+						"events",
+						0
+					],
+					"at": [
+						"events",
+						0,
+						"params",
+						"character"
+					]
+				}
+			]
+		},
+		{
+			"g": {
+				"events": [
+					{
+						"type": "joinScene",
+						"params": {
+							"characters": [
+								{
+									"character": "catpope"
+								}
+							]
+						}
+					},
+					{
+						"type": "showMessage",
+						"params": {
+							"text": "x",
+							"character": "catpope"
+						}
+					},
+					{
+						"type": "leaveScene",
+						"params": {
+							"characters": [
+								{
+									"name": "ghost"
+								}
+							]
+						}
+					}
+				]
+			},
+			"expect": [
+				{
+					"kind": "leaves",
+					"id": "ghost",
+					"event": [
+						"events",
+						2
+					],
+					"at": [
+						"events",
+						2,
+						"params",
+						"characters",
+						0
+					]
+				}
+			]
+		},
+		{
+			"g": {
+				"slices": [
+					{
+						"events": [
+							{
+								"type": "askText",
+								"params": {
+									"text": "?",
+									"character": "catpope"
+								}
+							}
+						]
+					}
+				]
+			},
+			"expect": [
+				{
+					"kind": "speaks",
+					"id": "catpope",
+					"event": [
+						"slices",
+						0,
+						"events",
+						0
+					],
+					"at": [
+						"slices",
+						0,
+						"events",
+						0,
+						"params",
+						"character"
+					]
+				}
+			]
+		},
+		{
+			"g": 5,
+			"expect": []
 		}
 	]
 }

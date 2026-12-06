@@ -15,7 +15,7 @@ import { isMediaQuality } from '../shared/content/src/media-quality.ts';
 import { intervalMinutes, isTimedInterval, repeatOf, repeatProblem } from '../shared/content/src/recurrence.ts';
 import { placementRespawnProblem } from '../shared/content/src/respawn.ts';
 import { resolveCharacterId } from '../shared/content/src/characters.ts';
-import { textOf, checkCover } from '../shared/content/src/validate.ts';
+import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems } from '../shared/content/src/validate.ts';
 import { frozenSequenceProblems } from '../shared/content/src/seasons.ts';
 import { webtoonSpots } from '../shared/content/src/webtoon.ts';
 import { stuckPoints, stuckMessage } from '../shared/content/src/stuck.ts';
@@ -40,6 +40,32 @@ const tuna = { default: { hours: 4 }, min: { hours: 1 }, max: { days: 1 } };
 
 // the `add(level, path, message)` checkers (checkRelatedItems, collageProblems, gradientProblems, colorationProblems)
 // collected into plain rows
+// the vector `ctx` → the ValidateContext the checks take (targets' maps become the TS functions; a missing
+// toon/`{toon}/{n}` key = unknown, never checked – deck-story builds the maps directly)
+const ctxOf = (c: any): any =>
+	c === undefined || c === null
+		? {}
+		: {
+				audio: c.audio,
+				characters: c.characters,
+				cast: c.cast,
+				expressions: c.expressions,
+				moods: c.moods,
+				presets: c.presets,
+				items: c.items,
+				places: c.places,
+				toonPlaces: c.toonPlaces,
+				regions: c.regions,
+				itemVariants: c.itemVariants,
+				itemRespawn: c.itemRespawn,
+				targets: c.targets && {
+					toon: c.targets.toon,
+					toons: c.targets.toons,
+					chapters: c.targets.chapters && ((toon: string) => c.targets.chapters[toon]),
+					labels: c.targets.labels && ((toon: string, n: number) => c.targets.labels[`${toon}/${n}`])
+				}
+			};
+
 const collectProblems = (run: (add: (level: string, path: (string | number)[], message: string) => void) => void) => {
 	const problems: { level: string; path: (string | number)[]; message: string }[] = [];
 	run((level, path, message) => problems.push({ level, path, message }));
@@ -184,7 +210,7 @@ const vectors = {
 	],
 	// ── cut 2 (mandymozart/scutoons#1169): the mid-size leaf batch ─────────────────────────────────────────────
 	frozenSequence: (() => {
-		const run = (published: any, edited: any, season: any) => frozenSequenceProblems(published, edited, season ?? '');
+		const run = (published: any, edited: any, season: any) => frozenSequenceProblems(published, edited, season === undefined ? '' : season);
 		return [
 			{
 				published: [{ number: 1 }, { number: 2 }],
@@ -232,7 +258,9 @@ const vectors = {
 				edited: [{ number: 3 }, { number: 1 }, { number: 2 }],
 				season: 'ozeanis',
 				expect: run([{ number: 1 }, { number: 2 }], [{ number: 3 }, { number: 1 }, { number: 2 }], 'ozeanis')
-			}
+			},
+			// `season ${season}`: a null season interpolates as "season null"
+			{ published: [{ number: 1 }, { number: 2 }], edited: [{ number: 2 }, { number: 1 }], season: null, expect: run([{ number: 1 }, { number: 2 }], [{ number: 2 }, { number: 1 }], null) }
 		];
 	})(),
 	webtoonSpots: [
@@ -316,6 +344,11 @@ const vectors = {
 				},
 				{ toons: ['catpope'], languages: ['de', 'en'] }
 			)
+		},
+		// a null layer id interpolates raw (`layer null: …`), the `??` fallback only where TS uses it
+		{
+			map: { layers: [{ id: null, image: 'x.bmp', minZoom: -1, tiles: { path: 't', levels: 99 }, fog: {} }] },
+			expect: checkWorldMap({ layers: [{ id: null, image: 'x.bmp', minZoom: -1, tiles: { path: 't', levels: 99 }, fog: {} }] })
 		},
 		{
 			map: { width: 2048, height: 1046, layers: [], locations: [{ id: 'a', name: { de: 'A' }, x: 0, y: 0, toons: ['t'], cells: [{ q: 0, r: 0 }, { q: 1, r: 0 }] }], routes: [{ id: 'r', name: { de: 'R' }, toons: ['t'], waypoints: [{ location: 'a' }, { id: 'w', x: 1, y: 1 }, { location: 'b' }] }], regions: [{ id: 'g', name: { de: 'G' }, cells: [] }] },
@@ -460,6 +493,10 @@ const vectors = {
 			{ cover: { square: 'a.webp', portrait: 'b.txt' }, expect: collect({ square: 'a.webp', portrait: 'b.txt' }) },
 			{ cover: { lettering: 5 }, expect: collect({ lettering: 5 }) },
 			{ cover: { lettering: true }, expect: collect({ lettering: true }) },
+			// falsy images count as no image (TS `!cover.square`): the lettering-on warning still fires
+			{ cover: { square: '', portrait: false, lettering: true }, expect: collect({ square: '', portrait: false, lettering: true }) },
+			{ cover: { square: 0, portrait: null, lettering: true }, expect: collect({ square: 0, portrait: null, lettering: true }) },
+			{ cover: { square: '', lettering: { square: [{ text: 'toon', x: 1, y: 2, size: 3, maxWidth: 50 }] } }, expect: collect({ square: '', lettering: { square: [{ text: 'toon', x: 1, y: 2, size: 3, maxWidth: 50 }] } }) },
 			{ cover: { square: 'a.webp', lettering: { square: 'x', weird: [], portrait: [{ text: 'nope' }, { text: 'custom', custom: { de: 'Hallo' } }, { text: 'season', x: 200, size: 0, quotes: 'y', align: 'mid', color: 'neon' }, { text: 'toon', custom: { de: 'x' } }, 'x'] } }, languages: ['de', 'en'], expect: collect({ square: 'a.webp', lettering: { square: 'x', weird: [], portrait: [{ text: 'nope' }, { text: 'custom', custom: { de: 'Hallo' } }, { text: 'season', x: 200, size: 0, quotes: 'y', align: 'mid', color: 'neon' }, { text: 'toon', custom: { de: 'x' } }, 'x'] } }, ['de', 'en']) }
 		];
 	})(),
@@ -537,7 +574,333 @@ const vectors = {
 			{}
 		],
 		estimatedWidth
-	)
+	),
+	// ── cut 4 (mandymozart/scutoons#1169): the slice/dialog/event/group check family ──────────────────────────
+	// `ctx` is the data-ified ValidateContext subset the family reads (targets' functions as maps: a missing
+	// toon/`{toon}/{n}` key = unknown, never checked). The Collector collects {level, path, message}.
+	checkDialog: (() => {
+		const run = (d: any, path: any[] = ['dialog', 0]) => {
+			const problems: { level: string; path: (string | number)[]; message: string }[] = [];
+			checkDialog(
+				{
+					error: (p: any, m: string) => problems.push({ level: 'error', path: p, message: m }),
+					warn: (p: any, m: string) => problems.push({ level: 'warning', path: p, message: m }),
+					info: (p: any, m: string) => problems.push({ level: 'info', path: p, message: m }),
+					add: (l: any, p: any, m: string) => problems.push({ level: l, path: p, message: m })
+				} as any,
+				d,
+				path
+			);
+			return problems;
+		};
+		return [
+			{ d: 'x', expect: run('x') },
+			{ d: {}, expect: run({}) },
+			{
+				d: {
+					rect: { x: 'a', y: 5, width: 0, height: 'x' },
+					anchor: 'zz',
+					fit: 'nope',
+					text: 5,
+					id: 5,
+					variant: 'x',
+					frame: 'y',
+					size: -1,
+					align: 'x',
+					valign: 'x',
+					font: 'x',
+					weight: 100,
+					uppercase: 1,
+					color: { type: 'x' },
+					stroke: 'ok',
+					strokeWidth: -1,
+					letterSpacing: 5,
+					lineHeight: 9,
+					tail: 'nope',
+					shape: 'x',
+					rotation: 'r',
+					scale: 0,
+					layer: -1,
+					mask: 5,
+					maskShape: 'x',
+					pad: 'x'
+				},
+				expect: run({
+					rect: { x: 'a', y: 5, width: 0, height: 'x' },
+					anchor: 'zz',
+					fit: 'nope',
+					text: 5,
+					id: 5,
+					variant: 'x',
+					frame: 'y',
+					size: -1,
+					align: 'x',
+					valign: 'x',
+					font: 'x',
+					weight: 100,
+					uppercase: 1,
+					color: { type: 'x' },
+					stroke: 'ok',
+					strokeWidth: -1,
+					letterSpacing: 5,
+					lineHeight: 9,
+					tail: 'nope',
+					shape: 'x',
+					rotation: 'r',
+					scale: 0,
+					layer: -1,
+					mask: 5,
+					maskShape: 'x',
+					pad: 'x'
+				})
+			},
+			{
+				d: {
+					rect: { x: 50, y: 50, width: 20, height: 10 },
+					text: 'hi',
+					tail: { kind: 'speech', tip: { x: 2000, y: 0 }, base: { side: 'bottom', at: 2 } },
+					valign: 'top',
+					scale: 50,
+					color: { type: 'radial', center: { x: 'a' }, radius: -1, stops: [{ at: 150, color: '#fff' }] }
+				},
+				expect: run({
+					rect: { x: 50, y: 50, width: 20, height: 10 },
+					text: 'hi',
+					tail: { kind: 'speech', tip: { x: 2000, y: 0 }, base: { side: 'bottom', at: 2 } },
+					valign: 'top',
+					scale: 50,
+					color: { type: 'radial', center: { x: 'a' }, radius: -1, stops: [{ at: 150, color: '#fff' }] }
+				})
+			},
+			{
+				d: { fit: 'width', rect: { x: 5, y: 5 }, shape: 'oval', variant: 'caption', frame: false, text: ['a', 'b'], tail: { kind: 'speech', tip: { x: 0, y: 0 }, base: { side: 'top', at: 0.5 } }, mask: 'red', maskShape: 'ellipse', font: 'mono', weight: 700, letterSpacing: 0.1 },
+				expect: run({ fit: 'width', rect: { x: 5, y: 5 }, shape: 'oval', variant: 'caption', frame: false, text: ['a', 'b'], tail: { kind: 'speech', tip: { x: 0, y: 0 }, base: { side: 'top', at: 0.5 } }, mask: 'red', maskShape: 'ellipse', font: 'mono', weight: 700, letterSpacing: 0.1 })
+			},
+			{ d: { fit: 'fixed', rect: { x: 1, y: 2, width: 3 }, text: 'x' }, expect: run({ fit: 'fixed', rect: { x: 1, y: 2, width: 3 }, text: 'x' }) },
+			{ d: { fit: 'height', rect: { x: 1, y: 2, width: 3, height: 9 }, text: 'x', shape: 'wobbly', frame: true, tail: 'none' }, expect: run({ fit: 'height', rect: { x: 1, y: 2, width: 3, height: 9 }, text: 'x', shape: 'wobbly', frame: true, tail: 'none' }) },
+			{ d: { rect: { x: -250, y: 50, width: 40, height: 10 }, anchor: 'br', text: 'x' }, expect: run({ rect: { x: -250, y: 50, width: 40, height: 10 }, anchor: 'br', text: 'x' }) }
+		];
+	})(),
+	checkEvent: (() => {
+		const run = (e: any, ctx?: any, sliceEvent = false, path: any[] = ['events', 0]) => {
+			const problems: { level: string; path: (string | number)[]; message: string }[] = [];
+			checkEvent({ error: (p: any, m: string) => problems.push({ level: 'error', path: p, message: m }), warn: (p: any, m: string) => problems.push({ level: 'warning', path: p, message: m }), info: (p: any, m: string) => problems.push({ level: 'info', path: p, message: m }), add: (l: any, p: any, m: string) => problems.push({ level: l, path: p, message: m }) } as any, e, path, ctxOf(ctx), sliceEvent);
+			return problems;
+		};
+		const ctx = { items: ['cucumber', 'coin'], itemVariants: { cucumber: ['fresh', 'dried'] }, itemRespawn: { coin: { minutes: 30 }, cucumber: null }, places: ['well', 'gate'], toonPlaces: ['well'], regions: ['marsh'], characters: ['catpope'], expressions: { catpope: { regular: { defaultLook: 'robe', looks: { robe: ['neutral', 'happy'] } } }, plfless: {} }, moods: ['neutral', 'happy'], cast: { catpope: ['regular'] } };
+		return [
+			{ e: 'x', expect: run('x') },
+			{ e: { type: 'nope' }, expect: run({ type: 'nope' }) },
+			{ e: { type: 5 }, expect: run({ type: 5 }) },
+			{ e: { type: 'showMessage' }, expect: run({ type: 'showMessage' }) },
+			{ e: { type: 'showMessage', params: { text: 'hi', character: 'ghost' } }, ctx: { characters: ctx.characters, expressions: ctx.expressions }, expect: run({ type: 'showMessage', params: { text: 'hi', character: 'ghost' } }, { characters: ctx.characters, expressions: ctx.expressions }) },
+			{ e: { type: 'showMessage', params: { text: 'hi', character: 'catpope', persona: 'ghost', look: 'nope', mood: 'sad' } }, ctx, expect: run({ type: 'showMessage', params: { text: 'hi', character: 'catpope', persona: 'ghost', look: 'nope', mood: 'sad' } }, ctx) },
+			{ e: { type: 'showMessage', params: { text: 'hi', character: 'catpope', look: 'robe', mood: 'happy' } }, ctx, expect: run({ type: 'showMessage', params: { text: 'hi', character: 'catpope', look: 'robe', mood: 'happy' } }, ctx) },
+			{ e: { type: 'showMessage', params: { text: 'hi', character: 'plf' } }, ctx, expect: run({ type: 'showMessage', params: { text: 'hi', character: 'plf' } }, ctx) },
+			{
+				e: { type: 'setVariable', params: { variable: 'BAD NAME', op: 'x', value: 1 } },
+				expect: run({ type: 'setVariable', params: { variable: 'BAD NAME', op: 'x', value: 1 } })
+			},
+			{ e: { type: 'setVariable', params: { variable: 'cucumber', op: 'add', value: 'x' } }, ctx, expect: run({ type: 'setVariable', params: { variable: 'cucumber', op: 'add', value: 'x' } }, ctx) },
+			{ e: { type: 'setVariable', params: { variable: 'global.coins', op: 'set' } }, expect: run({ type: 'setVariable', params: { variable: 'global.coins', op: 'set' } }) },
+			{
+				e: { type: 'addChoice', params: { label: 'Go', onSelect: [{ set: { variable: 'cucumber', value: 1 } }, { add: { variable: 'x' } }, { give: { item: 'nope', qty: 99, variant: 'x' } }, { take: { item: 'coin', repeat: 'x' } }, { divert: {} }, { jumpTo: {} }, 5] } },
+				ctx,
+				expect: run({ type: 'addChoice', params: { label: 'Go', onSelect: [{ set: { variable: 'cucumber', value: 1 } }, { add: { variable: 'x' } }, { give: { item: 'nope', qty: 99, variant: 'x' } }, { take: { item: 'coin', repeat: 'x' } }, { divert: {} }, { jumpTo: {} }, 5] } }, ctx)
+			},
+			{ e: { type: 'addChoice', params: { label: 'Go', onSelect: { give: { item: 'cucumber', variant: 'dried' } } } }, ctx, expect: run({ type: 'addChoice', params: { label: 'Go', onSelect: { give: { item: 'cucumber', variant: 'dried' } } } }, ctx) },
+			{ e: { type: 'label', params: { name: 'BAD NAME!' } }, expect: run({ type: 'label', params: { name: 'BAD NAME!' } }) },
+			{ e: { type: 'divert', params: {} }, expect: run({ type: 'divert', params: {} }) },
+			{
+				e: { type: 'jumpTo', params: { target: { type: 'chapter', value: '9', toon: 'other', label: 'gone' } } },
+				ctx: { targets: { toon: 'catpope', toons: ['catpope', 'other'], chapters: { catpope: [1, 2], other: [2] }, labels: { 'catpope/2': ['start'], 'other/2': ['start'] } } },
+				expect: run({ type: 'jumpTo', params: { target: { type: 'chapter', value: '9', toon: 'other', label: 'gone' } } }, { targets: { toon: 'catpope', toons: ['catpope', 'other'], chapters: { catpope: [1, 2], other: [2] }, labels: { 'catpope/2': ['start'], 'other/2': ['start'] } } })
+			},
+			{
+				e: { type: 'jumpTo', params: { target: { type: 'chapter', value: '2', anyOf: ['start', 'missing'], toon: 'other' } } },
+				ctx: { targets: { toon: 'catpope', toons: ['catpope', 'other'], chapters: { other: [2] }, labels: {} } },
+				expect: run({ type: 'jumpTo', params: { target: { type: 'chapter', value: '2', anyOf: ['start', 'missing'], toon: 'other' } } }, { targets: { toon: 'catpope', toons: ['catpope', 'other'], chapters: { other: [2] }, labels: {} } })
+			},
+			{ e: { type: 'jumpTo', params: { target: { type: 'toon', value: 'ghost' } } }, ctx: { targets: { toon: 'catpope', toons: ['catpope'] } }, expect: run({ type: 'jumpTo', params: { target: { type: 'toon', value: 'ghost' } } }, { targets: { toon: 'catpope', toons: ['catpope'] } }) },
+			{ e: { type: 'jumpTo', params: { target: { type: 'page', toon: 'x' } } }, expect: run({ type: 'jumpTo', params: { target: { type: 'page', toon: 'x' } } }) },
+			{ e: { type: 'unlockLocation', params: { location: 'gate', silent: 'x', map: 'x' } }, ctx: { places: ['well'], toonPlaces: ['well'] }, expect: run({ type: 'unlockLocation', params: { location: 'gate', silent: 'x', map: 'x' } }, { places: ['well'], toonPlaces: ['well'] }) },
+			{ e: { type: 'unlockLocation', params: { location: 'gate' } }, ctx: { places: ['well', 'gate'], toonPlaces: ['well'] }, expect: run({ type: 'unlockLocation', params: { location: 'gate' } }, { places: ['well', 'gate'], toonPlaces: ['well'] }) },
+			{ e: { type: 'migrate', params: { region: 'nowhere', who: 5, silent: 'x' } }, ctx: { regions: ['marsh'] }, expect: run({ type: 'migrate', params: { region: 'nowhere', who: 5, silent: 'x' } }, { regions: ['marsh'] }) },
+			{ e: { type: 'setAvatarLocation', params: { location: 'gate' } }, ctx: { places: ['well'] }, expect: run({ type: 'setAvatarLocation', params: { location: 'gate' } }, { places: ['well'] }) },
+			{
+				e: { type: 'joinScene', params: { characters: [{ character: 'catpope', variant: 'x' }, { name: 'ghost' }, 5, { character: 'catpope', position: { variant: 'full' } }] } },
+				ctx,
+				expect: run({ type: 'joinScene', params: { characters: [{ character: 'catpope', variant: 'x' }, { name: 'ghost' }, 5, { character: 'catpope', position: { variant: 'full' } }] } }, ctx)
+			},
+			{ e: { type: 'leaveScene', params: { characters: [{ name: 'catpope' }] } }, ctx, expect: run({ type: 'leaveScene', params: { characters: [{ name: 'catpope' }] } }, ctx) },
+			{
+				e: { type: 'askText', params: { text: 'Name?', scope: 'x', variable: 'cucumber', maxLength: 999, placeholder: 5, default: 'a much too long default answer here' } },
+				ctx,
+				expect: run({ type: 'askText', params: { text: 'Name?', scope: 'x', variable: 'cucumber', maxLength: 999, placeholder: 5, default: 'a much too long default answer here' } }, ctx)
+			},
+			{ e: { type: 'askText', params: { text: 'Name?', scope: 'reader', variable: 'x' } }, expect: run({ type: 'askText', params: { text: 'Name?', scope: 'reader', variable: 'x' } }) },
+			{
+				e: { type: 'showTextBox', params: { effect: 'x', duration: 99999, delay: -1, mode: 'x', wait: 'x', stay: 'x', sound: 'x', shake: 'screen' } },
+				expect: run({ type: 'showTextBox', params: { effect: 'x', duration: 99999, delay: -1, mode: 'x', wait: 'x', stay: 'x', sound: 'x', shake: 'screen' } })
+			},
+			{ e: { type: 'showTextBox', params: { dialog: 'b1', shake: 'slice', effect: 'slam', sound: 'none' } }, expect: run({ type: 'showTextBox', params: { dialog: 'b1', shake: 'slice', effect: 'slam', sound: 'none' } }) },
+			{ e: { type: 'fx', params: { effect: 'x', target: 'x', duration: 99999, sound: 'x', wait: 'x' } }, expect: run({ type: 'fx', params: { effect: 'x', target: 'x', duration: 99999, sound: 'x', wait: 'x' } }) },
+			{ e: { type: 'fx', params: { effect: 'shake', duration: 1000, target: 'screen', sound: 'thud', wait: true } }, expect: run({ type: 'fx', params: { effect: 'shake', duration: 1000, target: 'screen', sound: 'thud', wait: true } }) },
+			{ e: { type: 'giveItem', params: { item: 'cucumber', qty: 2 } }, ctx, expect: run({ type: 'giveItem', params: { item: 'cucumber', qty: 2 } }, ctx) },
+			{ e: { type: 'takeItem', params: {} }, expect: run({ type: 'takeItem', params: {} }) },
+			{ e: { type: 'label', params: { name: 'p' }, id: 'BAD ID!', if: { variable: 'x', op: 'in' } }, expect: run({ type: 'label', params: { name: 'p' }, id: 'BAD ID!', if: { variable: 'x', op: 'in' } }) },
+			{ e: { type: 'label', params: { name: 'p' }, if: { variable: 'picked:slot#1', op: 'set' } }, expect: run({ type: 'label', params: { name: 'p' }, if: { variable: 'picked:slot#1', op: 'set' } }) },
+			{ e: { type: 'label', params: { name: 'p' }, if: { expr: '' } }, expect: run({ type: 'label', params: { name: 'p' }, if: { expr: '' } }) },
+			{ e: { type: 'label', params: { name: 'p' }, if: { expr: 'x', variable: 'y' } }, expect: run({ type: 'label', params: { name: 'p' }, if: { expr: 'x', variable: 'y' } }) },
+			{ e: { type: 'showMessage', params: { text: 'x' }, if: { variable: 'coins', op: '>=', value: 5 } }, expect: run({ type: 'showMessage', params: { text: 'x' }, if: { variable: 'coins', op: '>=', value: 5 } }) },
+			{ e: { type: 'showMessage', params: { text: 'x' }, if: { variable: 'coins', op: '==' } }, expect: run({ type: 'showMessage', params: { text: 'x' }, if: { variable: 'coins', op: '==' } }) },
+			{
+				e: { type: 'showMessage', params: { text: 'x' }, trigger: { type: 'click', rect: { x: 0, y: 0, width: 10 }, once: true, mode: 'x' }, layer: -2 },
+				sliceEvent: true,
+				expect: run({ type: 'showMessage', params: { text: 'x' }, trigger: { type: 'click', rect: { x: 0, y: 0, width: 10 }, once: true, mode: 'x' }, layer: -2 }, undefined, true)
+			},
+			{
+				e: { type: 'showMessage', params: { text: 'x' }, trigger: { type: 'intersect', repeat: { mode: 'once' } } },
+				sliceEvent: true,
+				expect: run({ type: 'showMessage', params: { text: 'x' }, trigger: { type: 'intersect', repeat: { mode: 'once' } } }, undefined, true)
+			},
+			{
+				e: { type: 'showMessage', params: { text: 'x' }, id: 'e1', trigger: { type: 'intersect', repeat: { mode: 'once' } } },
+				sliceEvent: true,
+				expect: run({ type: 'showMessage', params: { text: 'x' }, id: 'e1', trigger: { type: 'intersect', repeat: { mode: 'once' } } }, undefined, true)
+			}
+		];
+	})(),
+	checkSlice: (() => {
+		const run = (s: any, ctx?: any, path: any[] = ['slices', 0]) => {
+			const problems: { level: string; path: (string | number)[]; message: string }[] = [];
+			checkSlice({ error: (p: any, m: string) => problems.push({ level: 'error', path: p, message: m }), warn: (p: any, m: string) => problems.push({ level: 'warning', path: p, message: m }), info: (p: any, m: string) => problems.push({ level: 'info', path: p, message: m }), add: (l: any, p: any, m: string) => problems.push({ level: l, path: p, message: m }) } as any, s, path, ctxOf(ctx));
+			return problems;
+		};
+		return [
+			{ s: 'x', expect: run('x') },
+			{ s: {}, expect: run({}) },
+			{ s: { image: 'a.webp', width: 500, height: 624, sensitive: 'x', shot: 'BAD ID!' }, expect: run({ image: 'a.webp', width: 500, height: 624, sensitive: 'x', shot: 'BAD ID!' }) },
+			{ s: { image: 'a.webp', width: 390, height: 624, shot: 'sb-25-4', sensitive: true }, expect: run({ image: 'a.webp', width: 390, height: 624, shot: 'sb-25-4', sensitive: true }) },
+			{
+				s: { image: 'a.webp', width: 390, height: 624, imageVariants: { low: 'a.webp', ultra: 'x', high: 5 }, video: { src: 'a.txt', sources: {}, variants: { ultra: 'x', high: 'b.png' }, loop: 1, autoplay: true, viewport: { position: 'x', fit: 'x' }, frame: { ratio: '9:1' } }, dialog: [{ rect: { x: 0, y: 0, width: 10, height: 10 }, text: 'x' }] },
+				expect: run({ image: 'a.webp', width: 390, height: 624, imageVariants: { low: 'a.webp', ultra: 'x', high: 5 }, video: { src: 'a.txt', sources: {}, variants: { ultra: 'x', high: 'b.png' }, loop: 1, autoplay: true, viewport: { position: 'x', fit: 'x' }, frame: { ratio: '9:1' } }, dialog: [{ rect: { x: 0, y: 0, width: 10, height: 10 }, text: 'x' }] })
+			},
+			{
+				s: { image: 'a.webp', width: 390, height: 500, video: { src: 'v.mp4', frame: { ratio: '4:1', fit: 'x', position: 'x' }, viewport: {} }, pieces: 'x' },
+				expect: run({ image: 'a.webp', width: 390, height: 500, video: { src: 'v.mp4', frame: { ratio: '4:1', fit: 'x', position: 'x' }, viewport: {} }, pieces: 'x' })
+			},
+			{
+				s: { image: 'a.webp', width: 390, height: 624, items: [{ item: 'cucumber', rect: { x: 0, y: 0, width: 10 }, action: 'x', qty: 0, once: true }, { id: 'p1', item: 'nope', variant: 'x', respawn: 'x', sound: 'x', events: 'x', action: 'pickup' }, { id: 'p1', item: 'coin', action: 'events', repeat: { mode: 'once' }, events: [{ type: 'label' }] }] },
+				ctx: { items: ['cucumber', 'coin'], itemVariants: { cucumber: ['fresh'] }, itemRespawn: { coin: { minutes: 30 }, cucumber: null } },
+				expect: run(
+					{ image: 'a.webp', width: 390, height: 624, items: [{ item: 'cucumber', rect: { x: 0, y: 0, width: 10 }, action: 'x', qty: 0, once: true }, { id: 'p1', item: 'nope', variant: 'x', respawn: 'x', sound: 'x', events: 'x', action: 'pickup' }, { id: 'p1', item: 'coin', action: 'events', repeat: { mode: 'once' }, events: [{ type: 'label' }] }] },
+					{ items: ['cucumber', 'coin'], itemVariants: { cucumber: ['fresh'] }, itemRespawn: { coin: { minutes: 30 }, cucumber: null } }
+				)
+			},
+			{
+				s: { image: 'a.webp', width: 390, height: 624, items: [{ id: 'i1', item: 'coin', action: 'events', repeat: { mode: 'once' }, events: [{ type: 'label', params: { name: 'p' } }] }] },
+				ctx: { items: ['coin'] },
+				expect: run({ image: 'a.webp', width: 390, height: 624, items: [{ id: 'i1', item: 'coin', action: 'events', repeat: { mode: 'once' }, events: [{ type: 'label', params: { name: 'p' } }] }] }, { items: ['coin'] })
+			},
+			{
+				s: {
+					image: 'a.webp',
+					width: 390,
+					height: 624,
+					audio: { music: { tracks: [{ id: 'gone', volume: 2 }] }, audio: { samples: [{ id: 'gone', volume: 2, trigger: { type: 'click', rect: {} } }] }, samples: [{ id: 'x' }] }
+				},
+				ctx: { audio: { music: { tracks: [{ id: 'theme' }] }, sampleLibrary: [{ id: 'thud' }] } },
+				expect: run(
+					{ image: 'a.webp', width: 390, height: 624, audio: { music: { tracks: [{ id: 'gone', volume: 2 }] }, audio: { samples: [{ id: 'gone', volume: 2, trigger: { type: 'click', rect: {} } }] }, samples: [{ id: 'x' }] } },
+					{ audio: { music: { tracks: [{ id: 'theme' }] }, sampleLibrary: [{ id: 'thud' }] } }
+				)
+			},
+			{ s: { image: 'a.webp', width: 390, height: 624, dialog: 'x', items: 'x', events: 'x', audio: 'x' }, expect: run({ image: 'a.webp', width: 390, height: 624, dialog: 'x', items: 'x', events: 'x', audio: 'x' }) },
+			{
+				s: { image: 'a.webp', width: 390, height: 624, events: [{ type: 'showMessage', params: { text: 'hi' }, trigger: { type: 'click', rect: { x: 0, y: 0, width: 10, height: 10 } } }] },
+				expect: run({ image: 'a.webp', width: 390, height: 624, events: [{ type: 'showMessage', params: { text: 'hi' }, trigger: { type: 'click', rect: { x: 0, y: 0, width: 10, height: 10 } } }] })
+			}
+		];
+	})(),
+	checkGroup: (() => {
+		const run = (g: any, ctx?: any, path: any[] = ['scenes', 2, 'representations', 1]) => {
+			const problems: { level: string; path: (string | number)[]; message: string }[] = [];
+			checkGroup({ error: (p: any, m: string) => problems.push({ level: 'error', path: p, message: m }), warn: (p: any, m: string) => problems.push({ level: 'warning', path: p, message: m }), info: (p: any, m: string) => problems.push({ level: 'info', path: p, message: m }), add: (l: any, p: any, m: string) => problems.push({ level: l, path: p, message: m }) } as any, g, path, ctxOf(ctx));
+			return problems;
+		};
+		return [
+			{ g: 'x', expect: run('x') },
+			{ g: {}, expect: run({}) },
+			{ g: { id: 'BAD ID!', renderer: { type: 'x' } }, expect: run({ id: 'BAD ID!', renderer: { type: 'x' } }) },
+			{ g: { id: 'g1', renderer: { type: 'vertical', params: { wide: true, endless: 'x' } }, slices: [] }, expect: run({ id: 'g1', renderer: { type: 'vertical', params: { wide: true, endless: 'x' } }, slices: [] }) },
+			{
+				g: { id: 'band', renderer: { type: 'horizontal', params: { endless: true } }, slices: [{ image: 'a.webp', width: 390, height: 624 }] },
+				expect: run({ id: 'band', renderer: { type: 'horizontal', params: { endless: true } }, slices: [{ image: 'a.webp', width: 390, height: 624 }] })
+			},
+			{ g: { id: 'band2', renderer: { type: 'vertical', params: { endless: true } }, events: [] }, expect: run({ id: 'band2', renderer: { type: 'vertical', params: { endless: true } }, events: [] }) },
+			{
+				g: {
+					id: 'g1',
+					renderer: { type: 'vertical' },
+					slices: [
+						{ image: 'a.webp', width: 390, height: 624, dialog: [{ id: 'b1', rect: { x: -10, y: 10, width: 50, height: 20 }, text: 'crossing' }], events: [{ type: 'showTextBox', params: { dialog: 'nope' }, trigger: { type: 'click', rect: { x: 0, y: 0, width: 200, height: 50 } } }] },
+						{ image: 'b.webp', width: 390, height: 624, dialog: [{ id: 'b2', rect: { x: 0, y: 95, width: 50, height: 20 }, text: 'cover me' }] }
+					],
+					events: [
+						{ type: 'label', params: { name: 'p1' } },
+						{ type: 'label', params: { name: 'p1' } },
+						{ type: 'showMessage', params: { text: 'hi', character: 'catpope' } },
+						{ type: 'addChoice', params: { label: 'go', onSelect: { divert: { to: 'nowhere' } } } },
+						{ type: 'addChoice', params: { label: 'c', if: { variable: 'x' } } },
+						{ type: 'showChoices' },
+						{ type: 'showTextBox', params: { dialog: 'b2' } },
+						{ type: 'showTextBox', params: { dialog: 'b2' } }
+					],
+					continues: 'x',
+					end: { target: { type: 'toon', value: 'ghost' }, auto: 'x' }
+				},
+				ctx: { targets: { toon: 'catpope', toons: ['catpope'] } },
+				expect: run(
+					{
+						id: 'g1',
+						renderer: { type: 'vertical' },
+						slices: [
+							{ image: 'a.webp', width: 390, height: 624, dialog: [{ id: 'b1', rect: { x: -10, y: 10, width: 50, height: 20 }, text: 'crossing' }], events: [{ type: 'showTextBox', params: { dialog: 'nope' }, trigger: { type: 'click', rect: { x: 0, y: 0, width: 200, height: 50 } } }] },
+							{ image: 'b.webp', width: 390, height: 624, dialog: [{ id: 'b2', rect: { x: 0, y: 95, width: 50, height: 20 }, text: 'cover me' }] }
+						],
+						events: [
+							{ type: 'label', params: { name: 'p1' } },
+							{ type: 'label', params: { name: 'p1' } },
+							{ type: 'showMessage', params: { text: 'hi', character: 'catpope' } },
+							{ type: 'addChoice', params: { label: 'go', onSelect: { divert: { to: 'nowhere' } } } },
+							{ type: 'addChoice', params: { label: 'c', if: { variable: 'x' } } },
+							{ type: 'showChoices' },
+							{ type: 'showTextBox', params: { dialog: 'b2' } },
+							{ type: 'showTextBox', params: { dialog: 'b2' } }
+						],
+						continues: 'x',
+						end: { target: { type: 'toon', value: 'ghost' }, auto: 'x' }
+					},
+					{ targets: { toon: 'catpope', toons: ['catpope'] } }
+				)
+			},
+			{ g: { id: 'g1', renderer: { type: 'vertical' }, continues: true, end: { target: { type: 'toon', value: 'catpope' } } }, expect: run({ id: 'g1', renderer: { type: 'vertical' }, continues: true, end: { target: { type: 'toon', value: 'catpope' } } }) },
+			{ g: { id: 'g1', renderer: { type: 'vertical' }, events: [{ type: 'addChoice', params: { label: 'x' } }] }, expect: run({ id: 'g1', renderer: { type: 'vertical' }, events: [{ type: 'addChoice', params: { label: 'x' } }] }) }
+		];
+	})(),
+	stageProblems: [
+		{ g: { events: [{ type: 'showMessage', params: { text: 'x', character: 'catpope' } }] }, expect: stageProblems({ events: [{ type: 'showMessage', params: { text: 'x', character: 'catpope' } }] }) },
+		{
+			g: { events: [{ type: 'joinScene', params: { characters: [{ character: 'catpope' }] } }, { type: 'showMessage', params: { text: 'x', character: 'catpope' } }, { type: 'leaveScene', params: { characters: [{ name: 'ghost' }] } }] },
+			expect: stageProblems({ events: [{ type: 'joinScene', params: { characters: [{ character: 'catpope' }] } }, { type: 'showMessage', params: { text: 'x', character: 'catpope' } }, { type: 'leaveScene', params: { characters: [{ name: 'ghost' }] } }] })
+		},
+		{
+			g: { slices: [{ events: [{ type: 'askText', params: { text: '?', character: 'catpope' } }] }] },
+			expect: stageProblems({ slices: [{ events: [{ type: 'askText', params: { text: '?', character: 'catpope' } }] }] })
+		},
+		{ g: 5, expect: stageProblems(5) }
+	]
 };
 
 const file = join(fileURLToPath(new URL('.', import.meta.url)), '../server/schema/tables/validate-leaves.vectors.json');

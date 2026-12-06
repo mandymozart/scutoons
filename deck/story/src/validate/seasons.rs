@@ -3,7 +3,7 @@
 //! leaf is `frozenSequenceProblems`: once published, a listed chapter keeps its position (printed addresses).
 
 use crate::json::{Json, Seg};
-use super::{js_text, to_number};
+use super::{js_display, js_text, to_number};
 
 /// a sequence entry's chapter number (seasons.ts `asNumber`): `Number(item.number)` an integer and its text non-blank
 fn as_number(item: &Json) -> Option<f64> {
@@ -54,7 +54,8 @@ pub fn frozen_sequence_problems(published: Option<&Json>, edited: Option<&Json>,
     let mut out = Vec::new();
     let before = counted_chapters(published);
     let after = counted_chapters(edited);
-    let at = if season.as_str() == Some("") { "season".to_string() } else { format!("season {}", js_text(season)) };
+    // `season === '' ? 'season' : `season ${season}`` – a null season interpolates as "season null"
+    let at = if season.as_str() == Some("") { "season".to_string() } else { format!("season {}", js_display(Some(season))) };
     for item in published {
         let Some(n) = as_number(item).filter(|n| !is_prologue(*n)) else { continue };
         if !listed_somewhere(item.get("status")) {

@@ -3,7 +3,7 @@
 //! per format { square?, portrait? }.
 
 use crate::json::{Json, Seg};
-use super::{num, path_dots, Problem};
+use super::{num, path_dots, truthy, Problem};
 
 /// the formats (cover.ts COVER_FORMATS)
 pub const COVER_FORMATS: [&str; 2] = ["square", "portrait"];
@@ -66,7 +66,8 @@ pub fn check_cover(cover: &Json, languages: Option<&[String]>) -> Vec<Problem> {
         ));
         return out;
     }
-    if lettering.is_some_and(cover_lettering_on) && cover.get("square").is_none() && cover.get("portrait").is_none() {
+    // `!cover.square && !cover.portrait` (TS): a falsy image ("", false, 0, null) counts as no image
+    if lettering.is_some_and(cover_lettering_on) && !cover.get("square").is_some_and(truthy) && !cover.get("portrait").is_some_and(truthy) {
         out.push(Problem::new("warning", vec!["cover".into(), "lettering".into()], "cover.lettering is on, but there is no cover image".to_string()));
     }
     let Some(lettering) = lettering.filter(|l| l.is_object()) else { return out };
@@ -80,7 +81,7 @@ pub fn check_cover(cover: &Json, languages: Option<&[String]>) -> Vec<Problem> {
             out.push(Problem::new("error", path, format!("cover.lettering.{key} must be a list of lines")));
             continue;
         };
-        if !lines.is_empty() && cover.get(key).is_none() {
+        if !lines.is_empty() && !cover.get(key).is_some_and(truthy) {
             out.push(Problem::new("warning", path.clone(), format!("cover.lettering.{key} has lines, but there is no {key} image")));
         }
         for (i, line) in lines.iter().enumerate() {

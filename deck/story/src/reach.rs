@@ -82,6 +82,22 @@ pub fn variable_key(written: &str, toon: &str) -> String {
     }
 }
 
+/// `WRITTEN_VARIABLE.exec(written)?.[2]` (variables.ts): the plain name part of a written variable
+pub(crate) fn written_name(written: &str) -> Option<&str> {
+    parse_written(written).map(|(_, name)| name)
+}
+
+/// `isWrittenVariable` (variables.ts): `x`, `global.x` or `<toon>.x` – never an expression namespace as its domain
+/// (`inventory.cucumber` is the reader's item, not "toon inventory's" variable; expr/registry.ts EXPR_NAMESPACES)
+pub(crate) fn is_written_variable(written: &str) -> bool {
+    const NAMESPACES: [&str; 7] = ["reader", "read", "inventory", "avatar", "stats", "effects", "map"];
+    match parse_written(written) {
+        Some((Some(domain), _)) => !NAMESPACES.contains(&domain),
+        Some((None, _)) => true,
+        None => false,
+    }
+}
+
 /// `writtenVariable` (variables.ts): a storage key as written in `toon`'s content (`catpope/x` → `x` in catpope,
 /// `catpope.x` elsewhere; `x` → `global.x`)
 pub fn written_variable(key: &str, toon: &str) -> String {

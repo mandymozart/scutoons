@@ -4,7 +4,7 @@
 
 use crate::json::{Json, Seg};
 use super::media_quality::MEDIA_QUALITIES;
-use super::{is_int, js_round, js_text, num, Problem};
+use super::{is_int, js_display, js_round, js_text, num, Problem};
 
 /// `[a-z0-9][a-z0-9_-]{0,63}$` (map.ts `ID`)
 fn is_id(s: &str) -> bool {
@@ -202,7 +202,7 @@ pub fn check_world_map(map: &Json, options: MapValidateOptions) -> Vec<Problem> 
         match l.get("image").and_then(Json::as_str).filter(|s| !s.is_empty()) {
             None => add!("error", p, format!("layer {lid}: no image")),
             Some(image) if !ends_with_ci(image, &[".svg", ".webp", ".png", ".jpeg", ".jpg"]) => {
-                add!("warning", p, format!("layer {}: not an image path", l.get("id").and_then(Json::as_str).unwrap_or(lid.as_str())))
+                add!("warning", p, format!("layer {}: not an image path", js_display(l.get("id"))))
             }
             _ => {}
         }
@@ -211,7 +211,7 @@ pub fn check_world_map(map: &Json, options: MapValidateOptions) -> Vec<Problem> 
                 if num(v).is_none_or(|v| v <= 0.0) {
                     let mut p = path.clone();
                     p.push(z.into());
-                    add!("error", p, format!("layer {}: {z} must be a positive number", l.get("id").and_then(Json::as_str).unwrap_or(lid.as_str())));
+                    add!("error", p, format!("layer {}: {z} must be a positive number", js_display(l.get("id"))));
                 }
             }
         }
@@ -222,12 +222,12 @@ pub fn check_world_map(map: &Json, options: MapValidateOptions) -> Vec<Problem> 
             if !tiles.is_object() || !path_ok || !levels_ok {
                 let mut p = path.clone();
                 p.push("tiles".into());
-                add!("error", p, format!("layer {}: tiles must be {{ path, levels }} (levels 0–{TILE_LEVELS_MAX})", l.get("id").and_then(Json::as_str).unwrap_or(lid.as_str())));
+                add!("error", p, format!("layer {}: tiles must be {{ path, levels }} (levels 0–{TILE_LEVELS_MAX})", js_display(l.get("id"))));
             } else if let Some(px) = tiles.get("px") {
                 if !num(px).is_some_and(|v| TILE_PX_OPTIONS.contains(&(v as i64)) && v.fract() == 0.0) {
                     let mut p = path.clone();
                     p.extend(["tiles".into(), "px".into()]);
-                    add!("error", p, format!("layer {}: px must be one of {}", l.get("id").and_then(Json::as_str).unwrap_or(lid.as_str()), TILE_PX_OPTIONS.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")));
+                    add!("error", p, format!("layer {}: px must be one of {}", js_display(l.get("id")), TILE_PX_OPTIONS.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")));
                 }
             } else if let Some(ml) = tiles.get("minLevel") {
                 let bad = !is_int(ml) || num(ml).is_some_and(|v| v < TILE_LEVEL_MIN as f64 || levels.is_some_and(|l| v > l));
@@ -236,7 +236,7 @@ pub fn check_world_map(map: &Json, options: MapValidateOptions) -> Vec<Problem> 
                 if bad {
                     let mut p = path.clone();
                     p.extend(["tiles".into(), "minLevel".into()]);
-                    add!("error", p, format!("layer {}: minLevel must be a whole number {TILE_LEVEL_MIN}…levels", l.get("id").and_then(Json::as_str).unwrap_or(lid.as_str())));
+                    add!("error", p, format!("layer {}: minLevel must be a whole number {TILE_LEVEL_MIN}…levels", js_display(l.get("id"))));
                 }
             }
         }
@@ -245,7 +245,7 @@ pub fn check_world_map(map: &Json, options: MapValidateOptions) -> Vec<Problem> 
             if !ok {
                 let mut p = path.clone();
                 p.push("fog".into());
-                add!("error", p, format!("layer {}: fog must be {{ radius }} ({FOG_RADIUS_MIN}–{FOG_RADIUS_MAX} world units)", l.get("id").and_then(Json::as_str).unwrap_or(lid.as_str())));
+                add!("error", p, format!("layer {}: fog must be {{ radius }} ({FOG_RADIUS_MIN}–{FOG_RADIUS_MAX} world units)", js_display(l.get("id"))));
             }
         }
     }

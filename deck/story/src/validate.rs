@@ -15,6 +15,7 @@ pub mod dialog_fit;
 pub mod dialog_tail;
 pub mod entities;
 pub mod frame;
+pub mod group;
 pub mod kanon;
 pub mod map;
 pub mod media;
@@ -37,6 +38,16 @@ pub(crate) fn js_text(value: &Json) -> String {
         Json::String(s) => s.clone(),
         Json::Array(items) => items.iter().map(js_text).collect::<Vec<_>>().join(","),
         Json::Object(_) => "[object Object]".to_string(),
+    }
+}
+
+/// the `${v}` interpolation of a stored value (JS String()): absent → "undefined", null → "null" – where a TS
+/// message interpolates the value itself (`layer ${l.id}`, `season ${season}`)
+pub(crate) fn js_display(value: Option<&Json>) -> String {
+    match value {
+        None => "undefined".to_string(),
+        Some(Json::Null) => "null".to_string(),
+        Some(v) => js_text(v),
     }
 }
 
@@ -544,6 +555,92 @@ mod tests {
         for case in file.get("estimatedWidth").unwrap().as_array().unwrap() {
             let v = input(case).unwrap_or(Json::Null);
             assert_eq!(dialog_fit::estimated_width(&v), case.get("expect").unwrap().as_f64().unwrap(), "{case:?}");
+        }
+
+        // ── cut 4 (#1169): the slice/dialog/event/group check family ──────────────────────────────────────────
+        /// owned storage the vector `ctx` borrows from (lists / targets; `facts` stays out – the expr seam)
+        #[derive(Default)]
+        struct CtxData {
+            characters: Vec<String>,
+            items: Vec<String>,
+            places: Vec<String>,
+            toon_places: Vec<String>,
+            regions: Vec<String>,
+            moods: Vec<String>,
+            targets: group::JumpTargets,
+        }
+        // an absent ctx key is `undefined` in TS = not known (no check) – the lists are only Some when present
+        fn ctx_of<'a>(case: &'a Json, data: &'a mut CtxData) -> group::CheckCtx<'a> {
+            fn strings(v: Option<&Json>) -> Vec<String> {
+                v.map(|x| x.strings()).unwrap_or_default()
+            }
+            let c = case.get("ctx");
+            data.characters = strings(c.and_then(|x| x.get("characters")));
+            data.items = strings(c.and_then(|x| x.get("items")));
+            data.places = strings(c.and_then(|x| x.get("places")));
+            data.toon_places = strings(c.and_then(|x| x.get("toonPlaces")));
+            data.regions = strings(c.and_then(|x| x.get("regions")));
+            data.moods = strings(c.and_then(|x| x.get("moods")));
+            data.targets = group::JumpTargets::default();
+            if let Some(t) = c.and_then(|x| x.get("targets")) {
+                data.targets.toon = t.get("toon").and_then(Json::as_str).unwrap_or_default().to_string();
+                data.targets.toons = t.get("toons").map(|x| x.strings());
+                for (toon, numbers) in t.get("chapters").and_then(Json::entries).unwrap_or(&[]) {
+                    data.targets.chapters.insert(toon.clone(), numbers.as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect());
+                }
+                for (key, labels) in t.get("labels").and_then(Json::entries).unwrap_or(&[]) {
+                    data.targets.labels.insert(key.clone(), labels.strings());
+                }
+            }
+            group::CheckCtx {
+                audio: c.and_then(|x| x.get("audio")),
+                characters: if c.is_some_and(|x| x.has("characters")) { Some(&data.characters) } else { None },
+                cast: c.and_then(|x| x.get("cast")),
+                expressions: c.and_then(|x| x.get("expressions")),
+                moods: if c.is_some_and(|x| x.has("moods")) { Some(&data.moods) } else { None },
+                presets: c.and_then(|x| x.get("presets")),
+                items: if c.is_some_and(|x| x.has("items")) { Some(&data.items) } else { None },
+                places: if c.is_some_and(|x| x.has("places")) { Some(&data.places) } else { None },
+                toon_places: if c.is_some_and(|x| x.has("toonPlaces")) { Some(&data.toon_places) } else { None },
+                regions: if c.is_some_and(|x| x.has("regions")) { Some(&data.regions) } else { None },
+                item_variants: c.and_then(|x| x.get("itemVariants")),
+                item_respawn: c.and_then(|x| x.get("itemRespawn")),
+                facts: None,
+                targets: c.and_then(|x| x.get("targets")).map(|_| &data.targets),
+            }
+        }
+        for case in file.get("checkDialog").unwrap().as_array().unwrap() {
+            let got = group::check_dialog(case.get("d").unwrap(), &["dialog".into(), Seg::Index(0)]);
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("checkEvent").unwrap().as_array().unwrap() {
+            let mut data = CtxData::default();
+            let ctx = ctx_of(case, &mut data);
+            let got = group::check_event(case.get("e").unwrap(), &["events".into(), Seg::Index(0)], &ctx, case.get("sliceEvent") == Some(&Json::Bool(true)));
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("checkSlice").unwrap().as_array().unwrap() {
+            let mut data = CtxData::default();
+            let ctx = ctx_of(case, &mut data);
+            let got = group::check_slice(case.get("s").unwrap(), &["slices".into(), Seg::Index(0)], &ctx);
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("checkGroup").unwrap().as_array().unwrap() {
+            let mut data = CtxData::default();
+            let ctx = ctx_of(case, &mut data);
+            let got = group::check_group(case.get("g").unwrap(), &["scenes".into(), Seg::Index(2), "representations".into(), Seg::Index(1)], &ctx);
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("stageProblems").unwrap().as_array().unwrap() {
+            let got = group::stage_problems(case.get("g").unwrap());
+            let expect = case.get("expect").unwrap().as_array().unwrap();
+            assert_eq!(got.len(), expect.len(), "count {case:?}");
+            for (g, e) in got.iter().zip(expect.iter()) {
+                assert_eq!(g.kind, e.get("kind").unwrap().as_str().unwrap(), "kind {case:?}");
+                assert_eq!(g.id, e.get("id").unwrap().as_str().unwrap(), "id {case:?}");
+                assert_eq!(g.event, segs(e.get("event").unwrap()), "event {case:?}");
+                assert_eq!(g.at, segs(e.get("at").unwrap()), "at {case:?}");
+            }
         }
     }
 }

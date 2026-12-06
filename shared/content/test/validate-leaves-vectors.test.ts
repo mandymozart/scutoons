@@ -17,7 +17,7 @@ import { isMediaQuality } from '../src/media-quality.ts';
 import { intervalMinutes, isTimedInterval, repeatOf, repeatProblem } from '../src/recurrence.ts';
 import { placementRespawnProblem } from '../src/respawn.ts';
 import { resolveCharacterId } from '../src/characters.ts';
-import { textOf, checkCover } from '../src/validate.ts';
+import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems } from '../src/validate.ts';
 import { frozenSequenceProblems } from '../src/seasons.ts';
 import { webtoonSpots } from '../src/webtoon.ts';
 import { stuckPoints, stuckMessage } from '../src/stuck.ts';
@@ -97,7 +97,7 @@ const collect = (run: (add: (level: string, path: (string | number)[], message: 
 };
 
 test('frozenSequenceProblems', () => {
-	for (const c of v.frozenSequence) assert.deepEqual(frozenSequenceProblems(c.published, c.edited, c.season ?? ''), c.expect, JSON.stringify(c));
+	for (const c of v.frozenSequence) assert.deepEqual(frozenSequenceProblems(c.published, c.edited, c.season === undefined ? '' : c.season), c.expect, JSON.stringify(c));
 });
 test('webtoonSpots', () => {
 	for (const c of v.webtoonSpots) assert.deepEqual(webtoonSpots(c.chapter).map((s) => ({ story: s.story, rep: s.rep, path: s.path, scene: s.scene })), c.expect, JSON.stringify(c));
@@ -144,4 +144,68 @@ test('the sliceEdges family', () => {
 });
 test('estimatedWidth', () => {
 	for (const c of v.estimatedWidth) assert.equal(estimatedWidth(input(c)), c.expect, JSON.stringify(c));
+});
+
+// ── cut 4 (#1169): the slice/dialog/event/group check family ─────────────────────────────────────────────────
+// the vector `ctx` → ValidateContext (targets' maps → the TS functions, like the generator's ctxOf)
+const ctxOf = (c: any): any =>
+	c === undefined || c === null
+		? {}
+		: {
+				audio: c.audio,
+				characters: c.characters,
+				cast: c.cast,
+				expressions: c.expressions,
+				moods: c.moods,
+				presets: c.presets,
+				items: c.items,
+				places: c.places,
+				toonPlaces: c.toonPlaces,
+				regions: c.regions,
+				itemVariants: c.itemVariants,
+				itemRespawn: c.itemRespawn,
+				targets: c.targets && {
+					toon: c.targets.toon,
+					toons: c.targets.toons,
+					chapters: c.targets.chapters && ((toon: string) => c.targets.chapters[toon]),
+					labels: c.targets.labels && ((toon: string, n: number) => c.targets.labels[`${toon}/${n}`])
+				}
+			};
+const checker = (problems: { level: string; path: (string | number)[]; message: string }[]) => ({
+	error: (p: any, m: string) => problems.push({ level: 'error', path: p, message: m }),
+	warn: (p: any, m: string) => problems.push({ level: 'warning', path: p, message: m }),
+	info: (p: any, m: string) => problems.push({ level: 'info', path: p, message: m }),
+	add: (l: any, p: any, m: string) => problems.push({ level: l, path: p, message: m })
+});
+
+test('checkDialog', () => {
+	for (const c of v.checkDialog) {
+		const problems: any[] = [];
+		checkDialog(checker(problems) as any, c.d, ['dialog', 0]);
+		assert.deepEqual(problems, c.expect, JSON.stringify(c));
+	}
+});
+test('checkEvent', () => {
+	for (const c of v.checkEvent) {
+		const problems: any[] = [];
+		checkEvent(checker(problems) as any, c.e, ['events', 0], ctxOf(c.ctx), c.sliceEvent === true);
+		assert.deepEqual(problems, c.expect, JSON.stringify(c));
+	}
+});
+test('checkSlice', () => {
+	for (const c of v.checkSlice) {
+		const problems: any[] = [];
+		checkSlice(checker(problems) as any, c.s, ['slices', 0], ctxOf(c.ctx));
+		assert.deepEqual(problems, c.expect, JSON.stringify(c));
+	}
+});
+test('checkGroup', () => {
+	for (const c of v.checkGroup) {
+		const problems: any[] = [];
+		checkGroup(checker(problems) as any, c.g, ['scenes', 2, 'representations', 1], ctxOf(c.ctx));
+		assert.deepEqual(problems, c.expect, JSON.stringify(c));
+	}
+});
+test('stageProblems', () => {
+	for (const c of v.stageProblems) assert.deepEqual(stageProblems(c.g), c.expect, JSON.stringify(c));
 });

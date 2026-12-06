@@ -210,7 +210,7 @@ function checkAnchor(c: Collector, anchor: unknown, path: Path) {
 	if (anchor !== undefined && !isAnchor(anchor)) c.error(path, `anchor must be one of ${ANCHORS.join(', ')}`);
 }
 
-function checkDialog(c: Collector, d: any, path: Path) {
+export function checkDialog(c: Collector, d: any, path: Path) {
 	if (!isObj(d)) return c.error(path, 'dialog entry must be an object');
 	// auto width (dialog-fit.ts): rect.width is an optional max width
 	const fit = isObj(d.rect) ? dialogFit(d) : 'height';
@@ -682,7 +682,7 @@ function checkScriptPoints(c: Collector, g: any, path: Path) {
 /** a storyboard shot id (`sb-25-4`): what `slice.shot` names (research/TEXT-ACROSS-SLICES.md §10) */
 const SHOT_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
-function checkSlice(c: Collector, s: any, path: Path, ctx: ValidateContext) {
+export function checkSlice(c: Collector, s: any, path: Path, ctx: ValidateContext) {
 	if (!isObj(s)) return c.error(path, 'slice must be an object');
 	if (!isStr(s.image) || !s.image) c.error([...path, 'image'], 'slice.image is missing');
 	// every slice carries its size (lazy loading reserves the space; the audio triggers need real slice heights)
