@@ -328,13 +328,13 @@ impl crate::App {
             return None;
         }
         match self.workspace {
+            _ if self.module_tab() => self.module.open.as_ref().filter(|o| !o.factory).map(|o| {
+                !self.module.auto.settled() || self.module.list.iter().find(|e| e.id == o.id).is_some_and(|e| e.draft)
+            }),
             Workspace::Stage if self.scene.is_none() && self.rigs.saves() && !self.rigs.is_opening() && !self.play.playing() => {
                 let draft = self.rigs.catalog().and_then(|c| c.rig(&self.rigs.subject)).is_some_and(|r| r.draft || r.latest < self.rigs.auto.version);
                 Some(!self.rigs.auto.settled() || draft)
             }
-            _ if self.module_tab() => self.module.open.as_ref().filter(|o| !o.factory).map(|o| {
-                !self.module.auto.settled() || self.module.list.iter().find(|e| e.id == o.id).is_some_and(|e| e.draft)
-            }),
             _ => None,
         }
     }
