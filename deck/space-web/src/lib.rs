@@ -1529,13 +1529,24 @@ pub fn neutral_resolve(kind: &str, doc: &str, locale: &str, languages: &str, sta
     .map_err(|why| JsValue::from_str(&why))
 }
 
-/// deck-story `neutral::resolve_text`: the locale map's value in the chain (or as it is) – `null` when there is none.
+/// deck-story `neutral::resolve_text`: the locale map's value in the chain (or as it is) – `undefined` when there is
+/// none (the TS contract distinguishes it from an explicit `null` value, which resolves to `null`).
 #[wasm_bindgen]
-pub fn neutral_resolve_text(value: &str, chain: Vec<String>) -> Result<String, JsValue> {
-    (|| -> Result<String, String> {
-        Ok(deck_space::neutral::resolve_text(&parse(value)?, &chain).cloned().unwrap_or(J::Null).to_string())
+pub fn neutral_resolve_text(value: &str, chain: Vec<String>) -> Result<JsValue, JsValue> {
+    (|| -> Result<JsValue, String> {
+        match deck_space::neutral::resolve_text(&parse(value)?, &chain) {
+            Some(text) => js_sys::JSON::parse(&text.to_string()).map_err(|_| "resolve_text: unserializable value".to_string()),
+            None => Ok(JsValue::UNDEFINED),
+        }
     })()
     .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutral::is_locale_value`: a locale map's value is a text (a non-blank string, or a list with a
+/// non-blank line).
+#[wasm_bindgen]
+pub fn neutral_is_locale_value(value: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::neutral::is_locale_value(&parse(value)?)) })().map_err(|why| JsValue::from_str(&why))
 }
 
 /// deck-story `neutral::preview_text`: a text leaf as one list / preview line.

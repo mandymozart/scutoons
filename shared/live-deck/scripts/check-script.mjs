@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import {
     initSync,
     neutral_for_each_text,
+    neutral_is_locale_value,
     neutral_locales,
     neutral_preview_text,
     neutral_resolve,
@@ -80,7 +81,13 @@ console.log('WASM withToonLanguages entry write passed the shared cases.');
 const neutral = table('neutral.vectors.json');
 const neutralize = table('neutralize.vectors.json');
 
-for (const c of neutral.resolveText) assert.equal(neutral_resolve_text(JSON.stringify(c.value), c.chain), JSON.stringify(c.expect), JSON.stringify(c));
+for (const c of neutral.isLocaleValue) assert.equal(neutral_is_locale_value(JSON.stringify(c.value)), c.expect, JSON.stringify(c));
+for (const c of neutral.resolveText) {
+    const got = neutral_resolve_text(JSON.stringify(c.value), c.chain);
+    // absent resolves to undefined, never JSON null – the transport keeps the TS contract's distinction
+    if (c.expect === null) assert.equal(got, undefined, JSON.stringify(c));
+    else assert.deepEqual(got, c.expect, JSON.stringify(c));
+}
 for (const c of neutral.previewText) assert.equal(JSON.parse(neutral_preview_text(JSON.stringify(c.value), c.chain)), c.expect, JSON.stringify(c));
 for (const c of neutral.neutralLocales) assert.deepEqual(JSON.parse(neutral_locales(JSON.stringify(c.doc))), c.expect, JSON.stringify(c));
 for (const c of neutral.servedLocale) assert.deepEqual(JSON.parse(neutral_served(JSON.stringify(c.doc), c.locale, JSON.stringify(c.languages))), c.expect, JSON.stringify(c));

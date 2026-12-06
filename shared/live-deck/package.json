@@ -38,6 +38,10 @@
 			"types": "./src/log.ts",
 			"default": "./src/log.ts"
 		},
+		"./content-core": {
+			"types": "./src/content-core.ts",
+			"default": "./src/content-core.ts"
+		},
 		"./vote-stage": {
 			"types": "./src/vote-stage.ts",
 			"default": "./src/vote-stage.ts"
