@@ -1,5 +1,5 @@
 //! The rig's presets in Build (decisions/deck.md [deck-editor], provisional; the rules are deck-space rig_preset.rs): the
-//! inspector's PRESET line, a preset loaded into the working state (which saves itself as the rig's draft), the working
+//! inspector's PRESET line, a preset loaded into the working state (its knobs stay local until a track's Save), the working
 //! state saved as a new preset or over the loaded one (a factory one derives), Play's Keep, and a scene member's preset.
 use crate::inspector::PresetLine;
 use crate::rigs::{SavedPreset, Target};
@@ -214,8 +214,8 @@ impl crate::App {
         self.change(next, said, x, y);
     }
 
-    /// The rig's preset `id` into its working state: its knobs where the preset puts them (an undo step; in Edit it saves
-    /// itself as the rig's draft, in Play it is dropped on Stop).
+    /// The rig's preset `id` into its working state: its knobs where the preset puts them (an undo step; in Edit the rig's
+    /// draft names it and the knobs stay local, in Play it is dropped on Stop).
     fn preset_load(&mut self, id: &str) {
         let (x, y) = self.cursor;
         let Some(p) = self.rigs.presets(&self.stage.bundle.rig.subject).into_iter().find(|p| p.id == id) else { return };
@@ -341,7 +341,7 @@ impl crate::App {
         self.note(format!("{said}{why}"));
     }
 
-    /// Play's Keep: what Play changed is the working state now – Stop keeps it, and it saves itself (the live layer is not
+    /// Play's Keep: what Play changed is the working state now – Stop keeps it, and the rig's draft goes (the live layer is not
     /// kept: only your hand)
     pub(crate) fn keep_play(&mut self) {
         let hand: Vec<(String, f32)> = self.stage.knobs.iter().map(|k| (k.path.clone(), self.stage.saved(k.node, &k.port))).collect();
@@ -354,7 +354,7 @@ impl crate::App {
             self.keep_copy(x, y);
             self.rigs.auto.edit(Instant::now());
         }
-        self.note("Keep: what Play changed is the working state now – Stop keeps it, it saves itself".into());
+        self.note("Keep: what Play changed is the working state now – Stop keeps it".into());
     }
 
     /// The selected scene member plays its rig on its preset `i` (`usize::MAX`: on the rig's own values); the scene's
