@@ -13,8 +13,6 @@ pub const INSPECTOR: Spec = Spec {
     id: "inspector", name: "Inspector", icon: "inspector", about: "The selected representation.",
     place: Place::at(Corner::TopRight, 0.0, 0.0), essential: true, inline: false,
 };
-/// the read-only season script view and the scene pick an Inspector's Attach / Open on a script piece gives
-/// (#1097 D4): the fetched draft's real text and scene numbers, never a note instead of the script
 pub const SCRIPT: Spec = Spec {
     id: "script", name: "Script", icon: "entry", about: "A story scene's script piece: the season script's scene, read-only.",
     place: Place::at(Corner::BottomRight, 0.0, 0.0).closed(), essential: false, inline: false,
@@ -26,9 +24,6 @@ pub use TREE as STORY_PANEL;
 
 pub type Hits = Vec<(Rect, Pick)>;
 
-/// the most script lines the float asks room for
-const SCRIPT_ROWS: usize = 40;
-
 impl Story {
     pub fn panels(&self, t: &Tokens) -> Vec<Shown> {
         let rows = self.rows().len() + usize::from(self.status.is_some());
@@ -37,11 +32,12 @@ impl Story {
             Shown { id: INSPECTOR.id, content: (t.size.rem(15.0), t.size.tree_row * self.inspector_rows().max(4) as f32) },
         ];
         if let Some(panel) = self.script_panel() {
-            let rows = match panel {
-                ScriptPanel::View(view) => 3 + view.text.lines().count(),
-                ScriptPanel::Pick(pick) => pick.candidates.iter().map(|c| 1 + c.scenes.len()).sum::<usize>() + 1,
+            let height = match panel {
+                ScriptPanel::View(view) => t.size.tree_row * (1 + view.text.lines().count()) as f32,
+                ScriptPanel::Pick(pick) => t.size.tree_row * (1 + pick.candidates.iter().map(|c| c.scenes.len()).sum::<usize>()) as f32
+                    + t.size.row * pick.candidates.len() as f32,
             };
-            shown.push(Shown { id: SCRIPT.id, content: (t.size.rem(34.0), t.size.tree_row * rows.min(SCRIPT_ROWS).max(4) as f32) });
+            shown.push(Shown { id: SCRIPT.id, content: (t.size.rem(34.0), height.max(t.size.tree_row * 4.0)) });
         }
         shown
     }
@@ -63,9 +59,6 @@ impl Story {
         }
     }
 
-    /// The Script float's content: the read-only scene text of an open script piece, or the attach pick's
-    /// proven season scripts with a scene row each (`hits` takes the rows a press answers through
-    /// `script_press`).
     pub fn draw_script(&self, d: &mut DrawList, t: &Tokens, area: Rect, hits: &mut Vec<(Rect, ScriptPress)>) {
         hits.clear();
         let Some(panel) = self.script_panel() else { return };
@@ -74,7 +67,7 @@ impl Story {
             ScriptPanel::View(view) => {
                 let where_ = view.locale.as_deref().map_or(view.reference.clone(), |locale| format!("{} · {locale}", view.reference));
                 row(d, t, area, &mut y, &format!("Scene {}", view.scene), &where_);
-                for text in view.text.lines().take(SCRIPT_ROWS) {
+                for text in view.text.lines() {
                     line(d, t, Rect { y, ..area }, text, t.color.text);
                     y += t.size.tree_row;
                 }
@@ -84,7 +77,7 @@ impl Story {
                 y += t.size.tree_row;
                 for candidate in &pick.candidates {
                     y += controls::section(d, t, area.x, y, area.w, &candidate.reference, false);
-                    for (number, heading) in candidate.scenes.iter().take(SCRIPT_ROWS) {
+                    for (number, heading) in candidate.scenes.iter() {
                         let top = y;
                         row(d, t, area, &mut y, &format!("Scene {number}"), heading);
                         hits.push((Rect { x: area.x, y: top, w: area.w, h: y - top },
@@ -208,6 +201,10 @@ impl BrowserView {
             return request.map(StageRequest::Read);
         }
         if self.panels.press(x, y) {
+            if self.panels.closed(SCRIPT.id) {
+                story.cancel_script();
+                self.controls.script.clear();
+            }
             return None;
         }
         self.panels.raise_at(x, y);
@@ -261,11 +258,72 @@ impl BrowserView {
     }
 }
 
-/// the Script float's control under a point
 pub fn script_hit(hits: &[(Rect, ScriptPress)], x: f32, y: f32) -> Option<ScriptPress> {
     hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, press)| press.clone())
 }
 
 pub fn hit(hits: &Hits, x: f32, y: f32) -> Option<Pick> {
     hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, pick)| pick.clone())
+}
+
+#[cfg(test)]
+mod script_tests {
+    use super::*;
+    use crate::story_editor::{tests::vector_story, InspectorPress, Piece};
+    use deck_kit::base::tokens::{Theme, BASE};
+
+    #[test]
+    fn shared_float_scroll_reaches_later_real_scene_and_long_text_and_close_clears_hits() {
+        let mut story = vector_story();
+        story.open_chapter(super::super::ChapterKey::parse("chapter:catpope:3").unwrap());
+        story.pick(Pick::Scene("story-25".into()));
+        story.pick(Pick::Representation("story-25-blocking".into()));
+        let mut text = "# 1. Chapter\n".to_string();
+        for n in 101..=160 {
+            text.push_str(&format!("{n}  INT. ROOM {n}\n"));
+            for line in 0..80 { text.push_str(&format!("scene {n} line {line}\n")); }
+        }
+        story.receive_script("season-script:catpope:1".into(), Some("en".into()), serde_json::json!({"text":text})).unwrap();
+        story.inspector_press(InspectorPress::Attach(Piece::Script));
+        let t = Tokens::new(Theme::Night, BASE);
+        let area = Rect { x:0.0, y:0.0, w:1200.0, h:800.0 };
+        let mut d = DrawList::new(0.6);
+        let mut browser = BrowserView::default();
+        browser.layout(&story, &mut d, &t, area, (-1.0,-1.0));
+        browser.draw_panels(&story, &mut d, &t, area, (-1.0,-1.0));
+        assert!(!browser.controls.script.iter().any(|(_, p)| matches!(p, ScriptPress::Scene {number:160,..})));
+        let v = browser.panels.view(SCRIPT.id).unwrap();
+        assert!(v.over > 0.0);
+        let at = (v.content.x + 10.0, v.content.y + 10.0);
+        for _ in 0..300 { browser.wheel(at.0, at.1, -1.0); }
+        browser.layout(&story, &mut d, &t, area, at);
+        browser.draw_panels(&story, &mut d, &t, area, at);
+        let (r, _) = browser.controls.script.iter().find(|(_, p)| matches!(p, ScriptPress::Scene {number:160,..})).expect("last real scene after 60 choices");
+        let at = (r.x+r.w/2.0, r.y+r.h/2.0);
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut native = Controls::default();
+            native.script = browser.controls.script.clone();
+            assert_eq!(native.press_at(&mut story, at, true, 1), Some(None));
+        }
+        #[cfg(target_arch = "wasm32")]
+        browser.press(&mut story, at, &[]);
+        let saves = story.take_timeline_saves();
+        assert_eq!(saves[0].content["scenes"][0]["representations"].as_array().unwrap().last().unwrap()["scene"], 160);
+        assert!(story.show_script_scene("season-script:catpope:1",160));
+        browser.layout(&story, &mut d, &t, area, at);
+        browser.draw_panels(&story, &mut d, &t, area, at);
+        let v = browser.panels.view(SCRIPT.id).unwrap();
+        assert!(v.over > 0.0);
+        let at = (v.content.x+10.0,v.content.y+10.0);
+        for _ in 0..300 { browser.wheel(at.0, at.1,-1.0); }
+        browser.layout(&story,&mut d,&t,area,at);
+        let v = browser.panels.view(SCRIPT.id).unwrap();
+        assert_eq!(v.scroll, v.over);
+        browser.draw_panels(&story,&mut d,&t,area,at);
+        let close = browser.panels.view(SCRIPT.id).unwrap().close;
+        browser.press(&mut story,(close.x+close.w/2.0,close.y+close.h/2.0),&[]);
+        assert!(story.script_panel().is_none());
+        assert!(browser.controls.script.is_empty());
+    }
 }

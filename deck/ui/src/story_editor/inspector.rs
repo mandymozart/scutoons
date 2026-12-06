@@ -259,8 +259,9 @@ impl Story {
             return InspectorAnswer::Ignored;
         }
         if piece == Piece::Script {
+            if !self.capture_script_target() { return InspectorAnswer::Ignored; }
             if self.binding.fixture.is_none() {
-                self.script_request = Some(ScriptRequest { reference: String::new(), scene: None, attach: true });
+                self.script_request = Some(ScriptRequest { epoch: self.script_epoch, reference: String::new(), scene: None, attach: true });
                 self.status = Some("Proving the toon's season scripts…".into());
                 return InspectorAnswer::Choose(piece);
             }
@@ -309,8 +310,6 @@ impl Story {
         answer
     }
 
-    /// the representation id a new piece of `kind` on `scene` takes: `<scene>-<kind>`, `-2`, `-3`… beside the
-    /// chapter's existing scene and representation ids
     fn fresh_piece_id(&self, scene: &str, kind: &str) -> String {
         let taken: std::collections::BTreeSet<&str> = self
             .current_chapter()
@@ -332,12 +331,11 @@ impl Story {
         id
     }
 
-    /// The Script pick's scene row answered: attach scene `number` of the proven season script `reference`
-    /// (`season-script:<toon>:<n>`) to the selected story scene – a `script` representation with the real script
-    /// scene number, through the one draft mechanism. Without the fetched draft (`receive_script` / fixture
-    /// `scripts`) or the scene in its outline nothing is written; there is no default scene and no phantom ref.
     pub fn attach_script(&mut self, reference: &str, number: u32) -> InspectorAnswer {
-        if deck_story::script::parse_season_script(reference).is_none() {
+        if !self.script_target_live(self.script_epoch)
+            || !self.script_pick.as_ref().is_some_and(|pick| pick.candidates.iter().any(|c| c.reference == reference && c.scenes.iter().any(|(n, _)| *n == number)))
+            || deck_story::script::parse_season_script(reference).is_none_or(|(toon, _)| Some(toon) != self.chapter_toon())
+        {
             self.status = Some(format!("{reference} is no season script"));
             return InspectorAnswer::Ignored;
         }
@@ -392,10 +390,8 @@ impl Story {
         InspectorAnswer::Ignored
     }
 
-    /// Open a script piece: the fetched draft gives the read-only scene view here (fixture `scripts`), else the
-    /// `script_request` asks the host to prove and feed it (`receive_script` + `show_script_scene`). A scene the
-    /// proven draft does not hold opens nothing.
     fn open_script(&mut self, reference: String, scene: u32) -> InspectorAnswer {
+        if !self.capture_script_target() { return InspectorAnswer::Ignored; }
         if self.scripts.contains_key(&reference) {
             return if self.show_script_scene(&reference, scene) {
                 InspectorAnswer::Open(reference)
@@ -407,7 +403,7 @@ impl Story {
             self.status = Some(format!("{reference}: the fixture serves no script draft"));
             return InspectorAnswer::Ignored;
         }
-        self.script_request = Some(ScriptRequest { reference: reference.clone(), scene: Some(scene), attach: false });
+        self.script_request = Some(ScriptRequest { epoch: self.script_epoch, reference: reference.clone(), scene: Some(scene), attach: false });
         self.status = Some(format!("Loading {reference}…"));
         InspectorAnswer::Open(reference)
     }

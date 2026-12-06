@@ -264,7 +264,6 @@ pub struct Controls {
     pub tree: Hits,
     /// the Inspector's pressable controls (inspector.rs)
     pub inspector: Vec<(Rect, super::InspectorPress)>,
-    /// the Script float's pressable rows (draw.rs `draw_script`)
     pub script: Vec<(Rect, super::ScriptPress)>,
     items: Hits,
     timeline: Option<Rect>,
@@ -385,6 +384,7 @@ impl Controls {
     }
 
     fn focus_timeline_pick(&self, story: &mut Story, x: f32, y: f32) {
+        story.cancel_script();
         let pick = hit(&self.items, x, y);
         match &pick {
             Some(Pick::Shot(key)) => story.show_shot(key),
@@ -396,6 +396,11 @@ impl Controls {
 
     pub fn key(&mut self, story: &mut Story, key: Key, repeat: bool) -> Option<Option<Read>> {
         if repeat {
+            return Some(None);
+        }
+        if key == Key::Escape && (story.script_panel().is_some() || story.script_target.is_some()) {
+            story.cancel_script();
+            self.script.clear();
             return Some(None);
         }
         let action = if let Some(menu) = self.menu.take() {
@@ -444,6 +449,8 @@ impl Controls {
     }
 
     fn run(&mut self, story: &mut Story, action: Action) -> Option<Read> {
+        story.cancel_script();
+        self.script.clear();
         let before = story.level.clone();
         let request = action.apply(story);
         if before != story.level {

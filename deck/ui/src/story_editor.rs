@@ -29,7 +29,6 @@ pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_ME
 pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
 pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
 pub use draw::SCRIPT_PANEL;
-// the season script's outline / locale rules are deck-story's (the canonical side), re-read through the model
 pub use deck_story::script;
 #[cfg(not(target_arch = "wasm32"))]
 pub use media::{StoryFrame, StoryMedia, STORY_FRAME, STORY_FRAMES_PER_ASSET};
@@ -76,7 +75,14 @@ struct Toon {
 #[derive(Deserialize)]
 struct ToonDetail {
     seasons: Vec<Season>,
-    /// the toon's languages, source first (`toonLanguages`); older entries name them only in title / i18n keys
+    #[serde(default)]
+    entry: ToonLanguages,
+    #[serde(default)]
+    toon: Value,
+}
+
+#[derive(Default, Deserialize)]
+struct ToonLanguages {
     #[serde(default)]
     languages: Vec<String>,
     #[serde(default, rename = "sourceLanguage")]
@@ -103,7 +109,6 @@ struct Fixture {
     toons: Value,
     details: BTreeMap<String, Value>,
     chapters: BTreeMap<String, Value>,
-    /// the season scripts the fixture serves, `season-script:<toon>:<n>` → the `ToonScript` draft (+ `locale`)
     #[serde(default)]
     scripts: BTreeMap<String, Value>,
 }
@@ -147,77 +152,58 @@ pub struct Story {
     /// the piece kind an Inspector "Attach" press asked the host's picker to choose an existing file of
     /// (`attach_piece` takes its answer); a wasm host reads it like `open_request`
     pub attach_request: Option<Piece>,
-    /// the script an Inspector press asked for: the host proves the draft exists (`Api::draft` along the locale
-    /// chain), feeds it back through `receive_script`, then `show_script_scene` / `begin_script_pick` applies it
     pub script_request: Option<ScriptRequest>,
-    /// the fetched season scripts, `season-script:<toon>:<n>` → the `ToonScript` text and the locale it came from
     scripts: BTreeMap<String, ScriptDoc>,
-    /// the read-only script view the float shows (Open on a script representation)
     script_view: Option<ScriptView>,
-    /// the scene pick an Attach press waits on (one scene of a proven season script)
     script_pick: Option<ScriptPick>,
-    /// bumped each time the script view / pick is replaced, so the host reopens the float once
     script_serial: u64,
+    script_epoch: u64,
+    script_target: Option<(ChapterKey, String, String)>,
     pub status: Option<String>,
 }
 
-/// a season script's fetched draft: the screenplay text and the locale that held it
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptDoc {
     pub text: String,
     pub locale: Option<String>,
 }
 
-/// the script fetch an Inspector press needs from the host (`story.script_request`)
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptRequest {
-    /// `season-script:<toon>:<n>` (empty for an attach pick: the host probes the toon's seasons)
+    pub epoch: u64,
     pub reference: String,
-    /// the script scene to show; None on an attach (the scene pick answers it)
     pub scene: Option<u32>,
-    /// the request is the attach pick (the scenes become the choice), not the read-only open
     pub attach: bool,
 }
 
-/// the read-only script view the Script float shows
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptView {
     pub reference: String,
     pub scene: u32,
     pub heading: String,
-    /// the scene's screenplay text, exactly as stored (heading line first)
     pub text: String,
-    /// the draft's locale, when known
     pub locale: Option<String>,
 }
 
-/// one proven season script and its scenes, a row each in the Attach pick
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptCandidate {
     pub reference: String,
-    /// (script scene number, heading) of the fetched outline
     pub scenes: Vec<(u32, String)>,
 }
 
-/// the scene pick an Attach on a script waits on
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptPick {
     pub candidates: Vec<ScriptCandidate>,
 }
 
-/// a press inside the Script float
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScriptPress {
-    /// attach this script scene to the selected story scene
     Scene { reference: String, number: u32 },
 }
 
-/// what the Script float shows (`story.script_panel()`)
 #[derive(Clone, Debug, PartialEq)]
 pub enum ScriptPanel<'a> {
-    /// the read-only scene text of an open script piece
     View(&'a ScriptView),
-    /// the attach pick: proven season scripts with their scenes
     Pick(&'a ScriptPick),
 }
 
@@ -348,6 +334,7 @@ impl Story {
     }
 
     pub fn open_chapter(&mut self, key: ChapterKey) {
+        self.cancel_script();
         if self.chapter.as_ref() != Some(&key) {
             self.select_scene(None);
             self.level = Level::default();
@@ -376,6 +363,7 @@ impl Story {
     }
 
     fn select_scene(&mut self, scene: Option<String>) {
+        self.cancel_script();
         self.clear_stage_pick();
         self.scene = scene;
         self.representation = None;
@@ -383,6 +371,7 @@ impl Story {
     }
 
     pub fn pick(&mut self, pick: Pick) -> Option<Read> {
+        self.cancel_script();
         self.focused = Some(pick.clone());
         match pick {
             Pick::Toon(toon) => {
@@ -440,26 +429,21 @@ impl Story {
         self.season
     }
 
-    /// The toon index entry the open chapter belongs to (its languages), else none.
     fn current_detail(&self) -> Option<&ToonDetail> {
         self.details.get(self.chapter_toon()?)
     }
 
-    /// The locales a script draft of the open toon may live under, probe order (source, then the other
-    /// languages – `toonLanguages` + `NeutralDoc::chain` with the source as the served locale).
     pub fn script_locales(&self) -> Vec<String> {
         let Some(detail) = self.current_detail() else { return vec![deck_story::script::DEFAULT_SOURCE_LANGUAGE.into()] };
         let (source, languages) = deck_story::script::toon_languages(
-            detail.source_language.as_deref(),
-            &detail.languages,
-            &detail.title.keys().cloned().collect::<Vec<_>>(),
-            &detail.i18n.keys().cloned().collect::<Vec<_>>(),
+            detail.entry.source_language.as_deref(),
+            &detail.entry.languages,
+            &detail.entry.title.keys().cloned().collect::<Vec<_>>(),
+            &detail.entry.i18n.keys().cloned().collect::<Vec<_>>(),
         );
-        deck_story::script::locale_chain(Some(&source), &source, &languages)
+        deck_story::script::locale_chain(detail.toon["language"].as_str(), &source, &languages)
     }
 
-    /// The season-script references the open toon's seasons could hold (`season-script:<toon>:<n>` each), for
-    /// the attach pick's existence probe.
     pub fn script_candidates(&self) -> Vec<String> {
         let Some((toon, detail)) = self.chapter_toon().and_then(|toon| self.details.get(toon).map(|d| (toon, d))) else {
             return Vec::new();
@@ -467,9 +451,6 @@ impl Story {
         detail.seasons.iter().map(|season| format!("season-script:{toon}:{}", season.number)).collect()
     }
 
-    /// A script draft the host fetched (`Api::draft` of `<reference>:<locale>`) or the fixture serves: the
-    /// `ToonScript` document `{ text, meta? }`. Feeding it is what makes its scenes attachable / openable –
-    /// nothing is ever written from an unproven reference.
     pub fn receive_script(&mut self, reference: String, locale: Option<String>, content: Value) -> Result<(), String> {
         let Some(text) = content["text"].as_str() else {
             return Err(format!("{reference}: the draft holds no script text"));
@@ -478,7 +459,6 @@ impl Story {
         Ok(())
     }
 
-    /// The scene pick's candidates: every fetched season script of the open toon with its outline scenes.
     fn script_pick_candidates(&self) -> Vec<ScriptCandidate> {
         self.script_candidates()
             .into_iter()
@@ -494,9 +474,8 @@ impl Story {
             .collect()
     }
 
-    /// The host's answer to an attach `script_request`: the proven drafts are in (`receive_script`), the pick
-    /// shows their scenes. No proven draft = the pick stays empty and the status says so.
     pub fn begin_script_pick(&mut self) {
+        if !self.script_target_live(self.script_epoch) { return; }
         let candidates = self.script_pick_candidates();
         if candidates.is_empty() {
             self.status = Some("No season script of this toon has a draft to attach".into());
@@ -507,10 +486,10 @@ impl Story {
         self.script_serial += 1;
     }
 
-    /// The read-only view of script scene `number` of `reference` (the Inspector's Open on a script piece).
-    /// Needs the fetched draft (`receive_script` / fixture `scripts`); a missing draft or scene fails with a
-    /// status and opens nothing.
     pub fn show_script_scene(&mut self, reference: &str, number: u32) -> bool {
+        if !self.script_target_live(self.script_epoch)
+            || deck_story::script::parse_season_script(reference).is_none_or(|(toon, _)| Some(toon) != self.chapter_toon())
+        { return false; }
         let Some(doc) = self.scripts.get(reference) else {
             self.status = Some(format!("{reference}: no script draft is loaded"));
             return false;
@@ -537,20 +516,42 @@ impl Story {
         true
     }
 
-    /// what the Script float shows right now
     pub fn script_panel(&self) -> Option<ScriptPanel<'_>> {
+        if !self.script_target_live(self.script_epoch) { return None; }
         if let Some(view) = &self.script_view {
             return Some(ScriptPanel::View(view));
         }
         self.script_pick.as_ref().map(ScriptPanel::Pick)
     }
 
-    /// the serial the host compares to reopen the Script float exactly once per new view / pick
     pub fn script_serial(&self) -> u64 {
         self.script_serial
     }
 
-    /// A press inside the Script float: a scene row of the attach pick.
+    pub fn cancel_script(&mut self) {
+        self.script_epoch = self.script_epoch.wrapping_add(1);
+        self.script_target = None;
+        self.script_request = None;
+        self.script_pick = None;
+        self.script_view = None;
+    }
+
+    fn capture_script_target(&mut self) -> bool {
+        self.cancel_script();
+        self.script_target = self.selection().and_then(|(scene, rep)| {
+            Some((self.chapter_key()?, scene.id.clone(), rep.id().to_string()))
+        });
+        self.script_target_live(self.script_epoch)
+    }
+
+    pub fn script_target_live(&self, epoch: u64) -> bool {
+        epoch == self.script_epoch && self.script_target.as_ref().is_some_and(|(key, scene, rep)| {
+            self.chapter_key().as_ref() == Some(key)
+                && self.chapter_toon() == self.toon.as_deref()
+                && self.selection().is_some_and(|(s, r)| &s.id == scene && r.id() == rep)
+        })
+    }
+
     pub fn script_press(&mut self, press: ScriptPress) -> InspectorAnswer {
         match press {
             ScriptPress::Scene { reference, number } => self.attach_script(&reference, number),
@@ -559,6 +560,7 @@ impl Story {
 
     /// show the representation `rep` of the current story scene (the Inspector's downstream rows name them)
     pub fn focus_representation(&mut self, rep: &str) {
+        self.cancel_script();
         if self.current_scene().is_some_and(|scene| scene.representations.iter().any(|r| r.id() == rep)) {
             self.clear_stage_pick();
             self.representation = Some(rep.into());

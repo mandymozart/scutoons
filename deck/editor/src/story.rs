@@ -8,6 +8,8 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 mod replay;
 mod stage;
 mod timeline;
+#[cfg(test)]
+mod script_tests;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
@@ -26,7 +28,6 @@ const PANELS: [deck_kit::editor::floats::Spec; 6] = [
 ];
 
 type Reading = (Read, Receiver<Result<show::api::Draft, String>>);
-/// a script probe's reply: each proven `season-script:<toon>:<n>` with the locale that held it and the draft
 type ScriptReading = (view::ScriptRequest, Receiver<Result<Vec<(String, Option<String>, serde_json::Value)>, String>>);
 
 pub struct Native {
@@ -91,9 +92,6 @@ impl Native {
         self.reads.push((what, receive));
     }
 
-    /// The Inspector's script request (attach pick or read-only open): the same probe for both – `Api::draft`
-    /// of `season-script:<toon>:<n>:<locale>` along the toon's locale chain; an existing draft is fed back
-    /// through `receive_script`, a missing one keeps its next locale, none anywhere is a status, never a fake.
     fn read_script(&mut self, request: view::ScriptRequest, api: &show::api::Api) {
         if self.fixture {
             return;
@@ -127,6 +125,7 @@ impl Native {
 
     fn poll_scripts(&mut self) {
         self.script_reads.retain(|(request, receive)| {
+            if !self.story.script_target_live(request.epoch) { return false; }
             let reply = match receive.try_recv() {
                 Ok(reply) => reply,
                 Err(TryRecvError::Empty) => return true,
@@ -194,6 +193,12 @@ impl Native {
                 self.read_chapter(key, &show::api::Api::new(paint.api.into()));
             }
         }
+        if self.script_seen == self.story.script_serial() && self.story.script_panel().is_some()
+            && self.panels.floats.closed(view::SCRIPT_PANEL.id)
+        {
+            self.story.cancel_script();
+            self.controls.script.clear();
+        }
         self.poll();
         self.poll_scripts();
         self.poll_timeline(paint.api);
@@ -219,7 +224,6 @@ impl Native {
             self.stage.draw(&mut self.story, d, t, (stage, &self.panels.floats), paint, animatic.as_ref());
         }
         self.animatic_frame = animatic;
-        // a fresh script view / pick reopens its float once (a closed one stays closed until then)
         if self.script_seen != self.story.script_serial() {
             self.script_seen = self.story.script_serial();
             if self.story.script_panel().is_some() {

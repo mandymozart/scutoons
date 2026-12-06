@@ -12,7 +12,6 @@ fn descend(story: &mut Story) {
     story.pick(Pick::Scene("story-25".into()));
 }
 
-/// the season script the fixture serves for `season-script:catpope:1` (scene 25 inside chapter 1)
 const FIXTURE_SCRIPT: &str = "# 1. Kapitel\n# Cat Pope\n\n25  INT. VATICAN - NACHT\nThe pope arrives.\n\n26  EXT. PLATZ - TAG\nThe square.\n";
 
 pub(super) fn vector_story() -> Story {
@@ -20,8 +19,8 @@ pub(super) fn vector_story() -> Story {
     let fixture = json!({
         "toons": [{"id": "catpope", "title": {"en": "Cat Pope"}}],
         "details": {"catpope": {
-            "sourceLanguage": "de",
-            "languages": ["de", "en"],
+            "entry": {"sourceLanguage": "en", "languages": ["en", "jp", "es"]},
+            "toon": {"language": "es"},
             "seasons": [{"number": 1, "chapters": [{"number": 3}]}],
         }},
         "chapters": {"chapter:catpope:3": vectors["cases"][0]["chapter"]},
@@ -130,7 +129,6 @@ fn attachment_without_an_asset_does_not_create_phantom_references() {
     assert_eq!(pick.candidates[0].reference, "season-script:catpope:1");
     assert_eq!(pick.candidates[0].scenes, [(25, "INT. VATICAN - NACHT".to_string()), (26, "EXT. PLATZ - TAG".to_string())]);
     assert_eq!(serde_json::to_value(story.current_chapter().unwrap()).unwrap(), before);
-    // a scene the script does not hold, or a file key for it, is refused without phantom references
     assert_eq!(story.attach_script("season-script:catpope:1", 27), InspectorAnswer::Ignored);
     assert_eq!(story.attach_piece(Piece::Script, "season-script:catpope:1"), InspectorAnswer::Ignored);
     assert_eq!(serde_json::to_value(story.current_chapter().unwrap()).unwrap(), before);
@@ -179,7 +177,6 @@ fn existing_piece_open_requests_and_script_open_are_explicit() {
     story.open_request = None;
     assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Open("audio:winter".into()));
     story.open_request = None;
-    // the fixture serves the season script: Open gives the read-only scene view, not a status note
     story.pick(Pick::Representation("story-25-script".into()));
     assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Open("season-script:catpope:1".into()));
     assert!(story.open_request.is_none());
@@ -198,11 +195,11 @@ fn a_script_open_the_fixture_does_not_serve_fails_without_a_note_or_a_write() {
     descend(&mut story);
     story.pick(Pick::Representation("story-25-script".into()));
     let before = serde_json::to_value(story.current_chapter().unwrap()).unwrap();
-    // a script scene the served draft does not hold opens nothing
-    assert!(!story.show_script_scene("season-script:catpope:1", 99));
+    story.receive_script("season-script:catpope:1".into(), Some("en".into()), json!({"text":"# 1. Chapter\n99  INT. OTHER"})).unwrap();
+    assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Ignored);
     assert!(story.script_panel().is_none());
-    // a draft that was never served opens nothing either – the model emits no request inside a fixture
-    assert!(!story.show_script_scene("season-script:catpope:9", 1));
+    story.scripts.clear();
+    assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Ignored);
     assert!(story.status.is_some());
     assert_eq!(serde_json::to_value(story.current_chapter().unwrap()).unwrap(), before);
 }
@@ -212,26 +209,22 @@ fn a_live_host_gets_the_script_request_not_a_status() {
     let mut story = vector_story();
     descend(&mut story);
     story.pick(Pick::Representation("story-25-script".into()));
-    // a live host (no fixture backing, no fetched draft yet): the Inspector's Open names the script fetch the
-    // host must run
     story.binding.fixture = None;
     story.scripts.clear();
     assert_eq!(story.inspector_press(InspectorPress::Open), InspectorAnswer::Open("season-script:catpope:1".into()));
     assert_eq!(
         story.script_request,
-        Some(ScriptRequest { reference: "season-script:catpope:1".into(), scene: Some(25), attach: false })
+        Some(ScriptRequest { epoch: story.script_epoch, reference: "season-script:catpope:1".into(), scene: Some(25), attach: false })
     );
     assert!(story.open_request.is_none());
     assert!(story.status.as_deref().unwrap().starts_with("Loading"));
-    // the attach request asks for the toon's season scripts, no reference yet
     story.script_request = None;
     assert_eq!(story.inspector_press(InspectorPress::Attach(Piece::Script)), InspectorAnswer::Choose(Piece::Script));
     assert_eq!(
         story.script_request,
-        Some(ScriptRequest { reference: String::new(), scene: None, attach: true })
+        Some(ScriptRequest { epoch: story.script_epoch, reference: String::new(), scene: None, attach: true })
     );
-    // the probe's keys run the canonical locale chain of the toon (source first)
-    assert_eq!(story.script_locales(), ["de".to_string(), "en".to_string()]);
+    assert_eq!(story.script_locales(), ["es".to_string(), "en".to_string(), "jp".to_string()]);
     assert_eq!(story.script_candidates(), ["season-script:catpope:1".to_string()]);
 }
 
@@ -253,7 +246,6 @@ fn attaching_a_script_scene_writes_ref_and_scene_and_reloads() {
         (added["kind"].as_str(), added["ref"].as_str(), added["scene"].as_u64()),
         (Some("script"), Some("season-script:catpope:1"), Some(26))
     );
-    // a cold reload of the saved fixture holds the piece and opens its scene again
     let mut cold = Story::default();
     cold.load_fixture(&saved).unwrap();
     descend(&mut cold);
@@ -263,7 +255,6 @@ fn attaching_a_script_scene_writes_ref_and_scene_and_reloads() {
     assert_eq!(cold.inspector_press(InspectorPress::Open), InspectorAnswer::Open("season-script:catpope:1".into()));
     let Some(ScriptPanel::View(view)) = cold.script_panel() else { panic!("the reopened script view") };
     assert_eq!((view.scene, view.heading.as_str()), (26, "EXT. PLATZ - TAG"));
-    // an unproven reference still cannot attach after the reload
     assert_eq!(cold.attach_script("season-script:catpope:9", 1), InspectorAnswer::Ignored);
     assert!(cold.take_timeline_saves().is_empty());
 }

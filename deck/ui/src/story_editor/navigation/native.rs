@@ -211,6 +211,11 @@ impl Controls {
     }
 
     pub fn timeline_key(&mut self, story: &mut Story, key: &str, shift: bool, command: bool) -> bool {
+        if key == "Escape" && !shift && !command && story.script_target.is_some() {
+            story.cancel_script();
+            self.script.clear();
+            return true;
+        }
         if self.menu.is_some() {
             return false;
         }

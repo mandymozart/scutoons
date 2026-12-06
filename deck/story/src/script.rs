@@ -1,32 +1,17 @@
-//! The season script a story scene's `script` representation points at (`season-script:<toon>:<n>`, the document
-//! `season-script:<toon>:<n>:<locale>` stores `ToonScript` = `{ text, meta? }`): which locales the draft may live
-//! under, the screenplay's outline and one scene's text. The deck's canonical copy of the shared/content rules
-//! (`shared/content/src/script.ts` `scriptOutline`, `languages.ts` `toonLanguages`; screenplay editor
-//! `lib/src/parse.js`): a scene counts only inside a chapter, a song's lyrics run until the next marker or a
-//! `---` page break, the `# …` line(s) after a marker are its title. The TypeScript copy in shared/content stays
-//! the creator editor's until #1109's single fetch/parse path replaces it; the same vectors pin both sides.
-
-/// The language codes a toon may name (`shared/content/src/enums.ts` `Language`).
 pub const LANGUAGES: [&str; 5] = ["de", "en", "jp", "ko", "es"];
 
-/// `shared/content/src/languages.ts` `DEFAULT_SOURCE_LANGUAGE`.
 pub const DEFAULT_SOURCE_LANGUAGE: &str = "de";
 
 pub fn is_language(code: &str) -> bool {
     LANGUAGES.contains(&code)
 }
 
-/// One outline row: a chapter / song marker or a numbered scene heading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScriptOutlineItem {
     pub kind: OutlineKind,
-    /// 1-based line of the marker / heading
     pub line: usize,
-    /// the chapter / song number, a scene's number as written
     pub number: u32,
-    /// a scene's heading (`INT. KÜCHE - NACHT`); empty for chapters and songs
     pub heading: String,
-    /// the `# TITLE` line(s) after a chapter or song marker
     pub title: Option<String>,
     pub subtitle: Option<String>,
 }
@@ -38,8 +23,6 @@ pub enum OutlineKind {
     Song,
 }
 
-/// The locales a draft may be stored under, in probe order (`NeutralDoc::chain`: the served locale, the source,
-/// then the toon's other languages – unique, no duplicates).
 pub fn locale_chain(served: Option<&str>, source: &str, languages: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for locale in served.into_iter().chain([source]).chain(languages.iter().map(String::as_str)) {
@@ -50,8 +33,6 @@ pub fn locale_chain(served: Option<&str>, source: &str, languages: &[String]) ->
     out
 }
 
-/// Source + languages of a toon index entry (`toonLanguages`): the stored `sourceLanguage` / `languages` when
-/// valid, else the `title` keys, then the old `i18n` keys, finally `de`; the source always comes first.
 pub fn toon_languages(
     source_language: Option<&str>,
     languages: &[String],
@@ -83,7 +64,6 @@ enum Marker {
     Song(u32),
 }
 
-/// `# <n>. Kapitel|Chapter` / `# <n>. Lied|Song`, the screenplay editor's chapter and song markers.
 fn marker(line: &str) -> Option<Marker> {
     let s = line.trim_start().strip_prefix('#')?.trim_start();
     let digits: usize = s.bytes().take_while(u8::is_ascii_digit).count();
@@ -101,7 +81,6 @@ fn marker(line: &str) -> Option<Marker> {
     }
 }
 
-/// `# …` (a marker's title line): at least one space after the `#`, the rest is the title.
 fn title_line(line: &str) -> Option<&str> {
     let s = line.trim_start().strip_prefix('#')?;
     let first = s.as_bytes().first()?;
@@ -111,14 +90,12 @@ fn title_line(line: &str) -> Option<&str> {
     Some(s.trim())
 }
 
-/// `12  EXT. ALTERLAA KIRCHENVORPLATZ` – a scene heading starts at column 0 with its number.
 fn scene_line(line: &str) -> Option<(u32, &str)> {
     let digits: usize = line.bytes().take_while(u8::is_ascii_digit).count();
     if digits == 0 {
         return None;
     }
     let rest = line[digits..].trim_start();
-    // `(\d+)\s+(\S…)`: at least one whitespace after the number, then a non-empty heading
     if rest.len() == line[digits..].len() || rest.is_empty() {
         return None;
     }
@@ -129,7 +106,6 @@ fn page_break(line: &str) -> bool {
     line.starts_with("---")
 }
 
-/// Up to two `# …` lines after a marker (blank lines in between are skipped, any other line ends the titles).
 fn titles_after(lines: &[&str], at: usize) -> Vec<String> {
     let mut titles = Vec::new();
     let mut j = at + 1;
@@ -148,9 +124,6 @@ fn titles_after(lines: &[&str], at: usize) -> Vec<String> {
     titles
 }
 
-/// Chapters, scenes and songs of a screenplay with their line numbers – the same rules the creator's outline
-/// follows. `chapter`: a chapter's script (`chapter-script:`) has no chapter markers; its scenes count from the
-/// first line.
 pub fn script_outline(text: &str, chapter: bool) -> Vec<ScriptOutlineItem> {
     let lines: Vec<&str> = text.split('\n').collect();
     let mut out = Vec::new();
@@ -198,26 +171,20 @@ pub fn script_outline(text: &str, chapter: bool) -> Vec<ScriptOutlineItem> {
     out
 }
 
-/// A scene's script text: from its heading line up to the next outline row (or the text's end). `outline` is the
-/// same text's `script_outline`; the scene's number is the one written on the heading line.
 pub fn scene_text<'a>(text: &'a str, outline: &[ScriptOutlineItem], number: u32) -> Option<&'a str> {
     let at = outline.iter().position(|item| item.kind == OutlineKind::Scene && item.number == number)?;
     let end = outline.get(at + 1).map_or(text.len(), |next| byte_at_line(text, next.line - 1));
     text.get(byte_at_line(text, outline[at].line - 1)..end)
 }
 
-/// the byte offset where 0-based line `line` starts (line ends are `\n`)
 fn byte_at_line(text: &str, line: usize) -> usize {
     text.match_indices('\n').nth(line.saturating_sub(1)).map_or(text.len(), |(i, _)| i + 1)
 }
 
-/// The draft keys a season script may live under, in probe order: `season-script:<toon>:<n>:<locale>` for each
-/// locale of the toon's chain. `reference` stays locale-less (`season-script:<toon>:<n>`), the keys add it.
 pub fn script_keys(reference: &str, locales: &[String]) -> Vec<String> {
     locales.iter().map(|locale| format!("{reference}:{locale}")).collect()
 }
 
-/// `season-script:<toon>:<n>` → (toon, season); nothing else is a season script reference.
 pub fn parse_season_script(reference: &str) -> Option<(&str, u32)> {
     let (toon, season) = reference.strip_prefix("season-script:")?.split_once(':')?;
     if toon.is_empty() || toon.contains(':') || season.contains(':') {
@@ -273,7 +240,6 @@ Neue Szene.
         assert_eq!((song.line, song.title.as_deref()), (12, Some("Winter")));
         let scene = &outline[2];
         assert_eq!((scene.line, scene.heading.as_str()), (8, "EXT. ALTERLAA KIRCHENVORPLATZ"));
-        // the scene after the page break is chapter 4's own scene 1, not scene 26
         assert!(outline.iter().all(|i| i.number != 26));
     }
 
@@ -296,7 +262,6 @@ Neue Szene.
     fn toon_languages_keep_the_source_first_and_fall_back() {
         let (source, languages) = toon_languages(Some("en"), &["de".into(), "en".into()], &[], &[]);
         assert_eq!((source.as_str(), languages), ("en", vec!["en".to_string(), "de".to_string()]));
-        // an entry without the fields falls back to its title keys, then i18n, then de
         let (source, languages) = toon_languages(None, &[], &["de".into(), "fr".into(), "en".into()], &[]);
         assert_eq!((source.as_str(), languages), ("de", vec!["de".to_string(), "en".to_string()]));
         let (source, languages) = toon_languages(Some("xx"), &[], &[], &["jp".into()]);
