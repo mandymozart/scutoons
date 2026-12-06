@@ -21,16 +21,12 @@ import {
 	entityOf,
 	expressionIndex,
 	getAt,
-	hasToonTexts,
 	isLocalizedEntity,
 	isNeutralDocKey,
 	NEUTRAL_DOC_KINDS,
 	parseEntityKey,
-	resolveText,
 	scriptLabels,
 	webtoonSpots,
-	toonLanguages,
-	toonName,
 	validateCast,
 	validateFile,
 	validateLocales,
@@ -45,6 +41,9 @@ import {
 	type ToonCast,
 	type ToonIndex
 } from '@scutoons/content';
+// #1168 (owner: mandatory core, no TS fallback): the ported algorithm calls run on the space-web wasm getters that
+// bootContentCore installs at server start – validateNeutral / validateFile stay TypeScript (not ported yet)
+import { hasToonTexts, resolveText, toonLanguages, toonName } from '@scutoons/content/core-getters';
 import type { Config } from './config.ts';
 import { RULES } from './resources.ts';
 import { creatorHref, type AppLinks } from './services.ts';

@@ -16,6 +16,7 @@
 		"@modelcontextprotocol/server": "^2.3.0",
 		"@scutoons/api": "*",
 		"@scutoons/content": "*",
+		"@scutoons/live-deck": "*",
 		"zod": "^4.2.0"
 	},
 	"devDependencies": {

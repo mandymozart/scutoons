@@ -30,6 +30,16 @@ export function toonLanguages(entry?: Partial<ToonIndex> | null): ToonLanguages 
 	return JSON.parse(core().script_toon_languages(request)) as ToonLanguages;
 }
 
+/** neutral.ts `toonName` on the core: the entry's title resolved in the locale's chain, the i18n name, else the id */
+export function toonName(entry: Partial<Pick<ToonIndex, 'id' | 'title' | 'i18n' | 'sourceLanguage' | 'languages'>> | null | undefined, locale: string): string {
+	return JSON.parse(core().neutral_toon_name(entry == null ? undefined : JSON.stringify(entry), locale)) as string;
+}
+
+/** content.ts `hasToonTexts` on the core: whether the toon entry holds the toon's texts (its `title` a locale map) */
+export function hasToonTexts(entry: unknown): boolean {
+	return core().neutralize_has_toon_texts(JSON.stringify(entry));
+}
+
 /** neutralize.ts `planConversion` on the core: the neutral versions a chapter / season's per-locale rows become */
 export function planConversion(input: ConversionInput): ConversionStep[] {
 	return JSON.parse(core().neutralize_plan(JSON.stringify(input))) as ConversionStep[];

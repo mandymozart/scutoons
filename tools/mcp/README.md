@@ -8,6 +8,12 @@ picks which tools to list from the member's roles. Nothing runs on a SCUTOONS se
 
 Readers (no member role) can't connect. ChatGPT / Cursor: not offered for now.
 
+**The content core is mandatory (#1168).** At startup the server loads the space-web wasm (the same content core the
+apps use) and installs its getters; if the files are missing or the init fails the process exits with a clear error —
+no silent TypeScript fallback. Provide the core via `SCUTOONS_CORE_DIR` (a folder with `space_web.js` +
+`space_web_bg.wasm`); in a checkout it falls back to `shared/live-deck/wasm` (`npm run build:wasm -w shared/live-deck`).
+A member's downloaded copy therefore needs `SCUTOONS_CORE_DIR` to start.
+
 ## Services by role
 
 | role | service | tools |
@@ -35,7 +41,7 @@ The AI never publishes, sends or applies. It saves a draft and hands back the li
 | tool | saves | the member, in the browser |
 | --- | --- | --- |
 | `save_draft` / `restore_version` | a new draft version (append-only, restorable) | checks it in the creator, **Publish** |
-| `revert_change` / `revert_to` | a new draft: one earlier change taken back (the core plans it, later changes stay) / the document of an earlier version (#687; `revert_change` needs the core's wasm on the machine: `SCUTOONS_CORE_DIR` or a checkout's `shared/live-deck/wasm`, nothing is downloaded – else it points to the creator's History) | checks it in the creator, **Publish** |
+| `revert_change` / `revert_to` | a new draft: one earlier change taken back (the core plans it, later changes stay) / the document of an earlier version (#687; the core's wasm is on the machine already — the boot is mandatory, see above) | checks it in the creator, **Publish** |
 | `draft_mail` | a mail draft on the organisation (`/api/embassy/orgs/{id}/drafts`, checked like a send) | `embassy…/orgs/<id>?draft=<id>`: edits, **Send** (its author only) |
 | `propose_changes` | a proposal (`/api/admin/proposals`) | `admin…/proposals/<id>`: before → after, **Apply** or Dismiss |
 
