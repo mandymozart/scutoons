@@ -5,6 +5,7 @@ use deck_ui::story_editor::{self as view, AnimaticFrame, ChapterKey, Controls, K
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
+mod make;
 mod replay;
 mod stage;
 mod timeline;
@@ -27,6 +28,7 @@ pub struct Native {
     fixture: bool,
     stage: stage::NativeStage,
     timeline: timeline::Host,
+    making: Option<make::Reply>,
     animatic_frame: Option<AnimaticFrame>,
     animatic_trace: Vec<serde_json::Value>,
 }
@@ -43,7 +45,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {
@@ -114,6 +116,7 @@ impl Native {
             }
         }
         self.poll();
+        self.poll_make(paint.api);
         self.poll_timeline(paint.api);
         if !self.fixture {
             for read in self.story.timeline_history_reads() {
@@ -139,7 +142,7 @@ impl Native {
             if !shown.iter().any(|p| p.0 == id) { continue; }
             if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {
                 if id == view::STORY_PANEL.id {
-                    self.story.draw_tree(d, t, open.area, pointer, &mut self.controls.tree);
+                    self.story.draw_tree(d, t, (open.area, open.visible_area()), pointer, &mut self.controls.tree);
                 } else {
                     self.story.draw_inspector(d, t, open.area);
                     self.story.draw_pick_looks(d, t, open.area, &mut self.stage.look_hits);

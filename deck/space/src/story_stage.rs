@@ -67,6 +67,9 @@ impl Stage {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn refresh_draft(&mut self, id: &str, reply: Value) {
+        if let Some(fixture) = &mut self.fixture {
+            fixture.scenes.insert(format!("scene:{id}"), reply["content"].clone());
+        }
         self.answer(format!("/scenes/{id}?draft=1"), Ok(reply));
         self.frame = None;
         self.prepared = None;

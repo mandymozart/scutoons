@@ -3,7 +3,7 @@
 //! scene is a row based on it (scene_based.rs): it holds nothing of the base, only what it changes, so the base stays as it
 //! was; a camera placed in it is an overwrite or a shot of its own.
 use crate::scene_based::BasedOn;
-use crate::scene_document::SceneDocument;
+use crate::scene_document::{suggest_id, SceneDocument};
 use crate::story::{Pick, Representation, SceneLook, StoryChapter};
 use serde_json::{json, Value};
 
@@ -48,6 +48,22 @@ pub fn derive_scene(chapter: &Value, story_scene: &str, from: &str, rep_id: &str
     list.insert(at, json!({ "id": rep_id, "kind": "scene", "ref": format!("scene:{scene_id}") }));
     StoryChapter::read(&next).map_err(|p| p.join("; "))?;
     Ok(Derived { chapter: next, scene: row })
+}
+
+/// The id a new scene representation of `story_scene` takes: `<story scene>-scene-<n>`, the first one the chapter does not
+/// use (a story scene and a representation never share an id).
+pub fn free_representation(chapter: &Value, story_scene: &str) -> String {
+    let used = |id: &str| {
+        chapter["scenes"].as_array().into_iter().flatten().any(|s| s["id"] == id || s["representations"].as_array().into_iter().flatten().any(|r| r["id"] == id))
+    };
+    (1..).map(|n| format!("{story_scene}-scene-{n}")).find(|id| !used(id)).expect("a chapter holds fewer ids than there are numbers")
+}
+
+/// The `n`th id for the row of a scene made in `story_scene` of `toon`'s chapter `number`, as the blocking's are named:
+/// `catpope-3-25-scene-1`. Whether it is free only the server knows.
+pub fn scene_row_id(toon: &str, number: u32, story_scene: &str, n: u32) -> String {
+    let stem: String = suggest_id(&format!("{toon}-{number}-{}", story_scene.strip_prefix("story-").unwrap_or(story_scene))).chars().take(48).collect();
+    format!("{stem}-scene-{n}")
 }
 
 /// A storyfront `by` (`webtoon`, `show:<id>`, `experience:<id>`) picks representation `rep` of `story_scene`, a scene with
@@ -158,6 +174,17 @@ mod tests {
         // set to the base's own value again: no overwrite
         overwrite_camera(&mut row, &base, &["camera", "shot", "wide", "distance"], json!(6.1)).unwrap();
         assert!(row.overwrites.is_empty());
+    }
+
+    #[test]
+    fn a_made_scene_gets_an_id_nothing_else_has() {
+        assert_eq!(free_representation(&chapter(), "story-25"), "story-25-scene-1");
+        let made = derive_scene(&chapter(), "story-25", "blocking", "story-25-scene-1", "a", &blocking()).unwrap().chapter;
+        assert_eq!(free_representation(&made, "story-25"), "story-25-scene-2");
+        assert_eq!(scene_row_id("catpope", 3, "story-25", 2), "catpope-3-25-scene-2");
+        let long = scene_row_id("catpope", 3, &"Überlang ".repeat(20), 12);
+        assert_eq!(crate::scene_document::id_problem(&long), None, "{long}");
+        assert!(long.ends_with("-scene-12"));
     }
 
     #[test]
