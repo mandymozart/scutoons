@@ -76,15 +76,17 @@ impl Default for PresetLine {
 }
 
 impl PresetLine {
-    /// the row's value: the loaded preset with a dot once a knob moved, marked factory or pinned; a held one absent
-    /// from the list shows itself marked "not listed", never "none" while a preset still plays; else what "none" is
+    /// the row's value: the loaded preset with a dot once a knob moved, marked factory or pinned; a held identity
+    /// (`id@version` for a pin, a kept or member's own label) wins over the listed name – "not listed" added only
+    /// when it is absent from the list –, never "none" while a preset still plays; else what "none" is
     pub fn value(&self) -> String {
+        let marks = format!("{}{}{}", if self.dirty { " •" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" });
+        if let Some(h) = &self.held {
+            return format!("{h}{marks}{}", if self.loaded.is_none() { " · not listed" } else { "" });
+        }
         match self.loaded.and_then(|i| self.names.get(i)) {
-            Some(n) => format!("{n}{}{}{}", if self.dirty { " •" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" }),
-            None => match &self.held {
-                Some(h) => format!("{h}{}{}{} · not listed", if self.dirty { " •" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" }),
-                None => format!("none · {}", self.none_text),
-            },
+            Some(n) => format!("{n}{marks}"),
+            None => format!("none · {}", self.none_text),
         }
     }
 
@@ -492,6 +494,12 @@ mod tests {
         assert!(!l.on(usize::MAX), "the none row is not on while a preset still plays");
         assert!(!l.on(0), "no listed row is on either – the held one is not in it");
         assert_eq!(l.choices()[0], (usize::MAX, "none · the instrument's own".to_string()), "the clear route stays");
+
+        // pinned yet still listed (another track may load the newest): the pin's version shows, no "not listed"
+        let l = PresetLine { names: vec!["drone.base".into()], loaded: Some(0), none: true, saving: false, none_text: "the instrument's own", held: Some("drone.base@0123456789abcdef".into()), pinned: true, ..Default::default() };
+        assert_eq!(l.value(), "drone.base@0123456789abcdef · pinned");
+        assert!(l.on(0), "the listed row the pin still sits on is on");
+        assert!(!l.on(usize::MAX));
 
         // a member's or kept rig preset the listing lost has no pin: its identity, unmarked
         let l = PresetLine { none: true, saving: false, none_text: "the rig's own values", held: Some("catpope.soft".into()), ..Default::default() };

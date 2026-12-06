@@ -323,13 +323,15 @@ struct BeingDoc<'a> {
 
 /// What a track's preset is for presentation (#1144): listed in the bundle's presets, or held but unlisted (a pin
 /// kept an older version whose bare id is no longer served). The pin's own version and bundle receipt say what it
-/// is; nothing newer or older is claimed.
+/// is – also when the bare id still lists (another track may load the newest) –; nothing newer or older is claimed.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeldPreset {
     pub id: String,
+    /// the document's own name when the stored or listed copy carries one, else the id
+    pub name: String,
     /// in `Bundle.presets` – the caller then finds its place in the list itself
     pub listed: bool,
-    /// the pin's exact version, when the placement holds one
+    /// the pin's exact version, when the placement holds one (listed or not)
     pub version: Option<String>,
     /// the factory bundle the pinned copy shipped in, when the stored copy or the pin records one
     pub bundle_version: Option<String>,
@@ -378,20 +380,19 @@ impl Bundle {
         library
     }
 
-    /// The instrument preset `track` plays on, for the inspector's PRESET line (#1144): the listed document wins; a
-    /// pin whose bare id left the listing still shows its exact copy from the placements – its version and the
-    /// factory bundle it shipped in when the stored copy or the pin records one, never the catalog's newest.
+    /// The instrument preset `track` plays on, for the inspector's PRESET line (#1144): the listed document names
+    /// it; a pin adds its exact version and the bundle receipt from the placement's stored copy (or the pin's own),
+    /// listed or not – a pinned older one never claims the catalog's newest.
     pub fn held_preset(&self, track: &Track) -> Option<HeldPreset> {
         let id = track.preset.as_ref()?;
-        if self.presets.iter().any(|p| &p.id == id) {
-            return Some(HeldPreset { id: id.clone(), listed: true, version: None, bundle_version: None });
-        }
         let pin = track.preset_pin.as_ref();
         // the placement holds it under id@version (or, round 1's form, its bare id) – the exact copy or nothing
         let stored = pin.and_then(|pin| self.placements.presets.get(&pin.key()).or_else(|| self.placements.presets.get(&pin.id))).filter(|s| pin.is_some_and(|p| s.id == p.id && s.version == p.version));
+        let named = |data: &serde_json::Value| data["name"].get("en").or_else(|| data["name"].as_object()?.values().next()).and_then(|n| n.as_str()).map(String::from);
         Some(HeldPreset {
             id: stored.map(|s| s.id.clone()).unwrap_or_else(|| id.clone()),
-            listed: false,
+            name: stored.and_then(|s| named(&s.data)).or_else(|| self.presets.iter().find(|p| &p.id == id).and_then(|p| p.name.get("en").or_else(|| p.name.values().next()).cloned())).unwrap_or_else(|| id.clone()),
+            listed: self.presets.iter().any(|p| &p.id == id),
             version: pin.map(|p| p.version.clone()),
             bundle_version: stored.and_then(|s| s.bundle_version.clone()).or_else(|| pin.and_then(|p| p.bundle_version.clone())),
         })
@@ -581,6 +582,28 @@ mod held_tests {
         // listed: the bundle's own document wins, no pin claims anything
         let held = b.held_preset(&track).expect("a preset is held");
         assert!(held.listed && held.version.is_none() && held.bundle_version.is_none());
+
+        // pinned yet still listed (another track may load the newest of the same id): the pin's own version and
+        // receipt travel with it, not the catalog's – and the listed flag stays true
+        let mut listed_pin = b.clone();
+        let pin = Pin { id: "drone.base".into(), version: "0123456789abcdef".into(), bundle_version: Some("1.4.0".into()) };
+        listed_pin.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset_pin = Some(pin.clone());
+        listed_pin.placements.presets.insert(
+            pin.key(),
+            Stored { id: "drone.base".into(), version: "0123456789abcdef".into(), data: serde_json::json!({"id": "drone.base", "instrument": "drone", "name": {"en": "low drone"}}), bundle_version: Some("1.2.0".into()), wasm: None, modules: Default::default(), parent: None },
+        );
+        let drone = listed_pin.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
+        let held = listed_pin.held_preset(drone).expect("held");
+        assert!(held.listed, "the bare id still lists");
+        assert_eq!((held.version.as_deref(), held.bundle_version.as_deref()), (Some("0123456789abcdef"), Some("1.2.0")), "the pin's own version and the stored copy's receipt");
+        assert_eq!(held.name, "low drone", "the stored copy's actual name where it has one");
+        // a second track on the same preset without a pin still reads as the listed newest
+        let voice = listed_pin.rig.tracks.iter_mut().find(|t| t.id == "voice").unwrap();
+        voice.instrument = "drone".into();
+        voice.preset = Some("drone.base".into());
+        let voice = listed_pin.rig.tracks.iter().find(|t| t.id == "voice").unwrap().clone();
+        let held = listed_pin.held_preset(&voice).expect("held");
+        assert!(held.listed && held.version.is_none() && held.bundle_version.is_none(), "unpinned: nothing older or newer claimed");
 
         // the listing drops the bare id; the pin's exact copy sits in the placements under id@version
         b.presets.retain(|p| p.id != "drone.base");

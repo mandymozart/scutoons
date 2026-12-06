@@ -39,15 +39,18 @@ impl crate::App {
     /// on it, pinned when a placement holds an old version of it
     fn track_preset_line(&self, track: &deck_space::rig::Track) -> PresetLine {
         let presets: Vec<&deck_space::rig::Preset> = self.stage.bundle.presets.iter().filter(|p| p.instrument == track.instrument).collect();
-        // the preset the track holds (Core's one lookup): the pin's exact copy when the listing dropped its id
-        let held = self.stage.bundle.held_preset(track).filter(|h| !h.listed);
+        // the preset the track holds (Core's one lookup): the pin's exact version and bundle receipt, whether the
+        // bare id still lists or not – a held label ("name@version") only when the pin or the listing calls for it
+        let held = self.stage.bundle.held_preset(track);
+        let pinned = track.preset_pin.is_some();
         PresetLine {
             shown: true,
             names: presets.iter().map(|p| p.id.clone()).collect(),
             loaded: track.preset.as_ref().and_then(|id| presets.iter().position(|p| &p.id == id)),
-            factory: track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) || held.as_ref().is_some_and(|h| h.bundle_version.is_some()),
-            pinned: track.preset_pin.is_some(),
-            held: held.map(|h| match &h.version { Some(v) => format!("{}@{v}", h.id), None => h.id }),
+            // a pinned one's receipt decides "factory", not the newest catalog entry; an unpinned one asks it
+            factory: if pinned { held.as_ref().is_some_and(|h| h.bundle_version.is_some()) } else { track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) },
+            pinned,
+            held: held.filter(|h| !h.listed || h.version.is_some()).map(|h| match &h.version { Some(v) => format!("{}@{v}", h.name), None => h.name }),
             none: true,
             // This first save unit derives a catalog factory preset. Own overwrite and Own values remain open.
             saving: track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")))) && track.preset_pin.is_none(),
