@@ -1,0 +1,916 @@
+{
+	"description": "The neutral documents' cases (neutral.ts): isLocaleValue, resolveText, previewText, neutralLocales, servedLocale, resolveSlice/Group and toonName. resolveChapter/Season/Toon/resolveNeutral are covered by the golden fixtures in shared/content/test/fixtures/neutral/ (run by deck-story's tests, the TS tests and the wasm check). Run by deck-story's tests, shared/content's neutral-vectors test and the space-web wasm check (shared/live-deck/scripts/check-script.mjs). Object key order is stored data – kept, never sorted.",
+	"isLocaleValue": [
+		{
+			"value": "",
+			"expect": false
+		},
+		{
+			"value": " ",
+			"expect": false
+		},
+		{
+			"value": "a",
+			"expect": true
+		},
+		{
+			"value": "  ﻿",
+			"expect": false
+		},
+		{
+			"value": [
+				"",
+				"x"
+			],
+			"expect": true
+		},
+		{
+			"value": [
+				"",
+				" "
+			],
+			"expect": false
+		},
+		{
+			"value": [],
+			"expect": false
+		},
+		{
+			"value": 5,
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		},
+		{
+			"value": {
+				"de": "x"
+			},
+			"expect": false
+		},
+		{
+			"value": true,
+			"expect": false
+		}
+	],
+	"resolveText": [
+		{
+			"value": {
+				"de": "a",
+				"en": "b"
+			},
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": "b"
+		},
+		{
+			"value": {
+				"de": "a",
+				"en": " "
+			},
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": "a"
+		},
+		{
+			"value": {
+				"ko": "k"
+			},
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": "k"
+		},
+		{
+			"value": {},
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": null
+		},
+		{
+			"value": {
+				"en": [
+					"",
+					"x"
+				]
+			},
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": [
+				"",
+				"x"
+			]
+		},
+		{
+			"value": {
+				"de": "a",
+				"en": [
+					""
+				]
+			},
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": "a"
+		},
+		{
+			"value": "legacy",
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": "legacy"
+		},
+		{
+			"value": {
+				"de": "a",
+				"en": "  ﻿"
+			},
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": "a"
+		},
+		{
+			"value": null,
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": null
+		},
+		{
+			"value": 42,
+			"chain": [
+				"en"
+			],
+			"expect": 42
+		},
+		{
+			"value": {
+				"en": "x",
+				"de": "a"
+			},
+			"chain": [
+				"fr"
+			],
+			"expect": "x"
+		}
+	],
+	"previewText": [
+		{
+			"value": {
+				"de": [
+					"a",
+					"b"
+				]
+			},
+			"chain": [
+				"en",
+				"de"
+			],
+			"expect": "a b"
+		},
+		{
+			"value": "plain",
+			"chain": [],
+			"expect": "plain"
+		},
+		{
+			"value": {
+				"en": ""
+			},
+			"chain": [],
+			"expect": ""
+		},
+		{
+			"value": {
+				"de": "x",
+				"en": [
+					"a",
+					5,
+					"b"
+				]
+			},
+			"chain": [
+				"en"
+			],
+			"expect": "a b"
+		},
+		{
+			"value": {},
+			"chain": [],
+			"expect": ""
+		},
+		{
+			"value": null,
+			"chain": [
+				"de"
+			],
+			"expect": ""
+		}
+	],
+	"neutralLocales": [
+		{
+			"doc": {
+				"title": {
+					"de": "x",
+					"en": "",
+					"ko": "y"
+				}
+			},
+			"expect": [
+				"de",
+				"ko"
+			]
+		},
+		{
+			"doc": {},
+			"expect": []
+		},
+		{
+			"doc": {
+				"title": "plain"
+			},
+			"expect": []
+		},
+		{
+			"doc": null,
+			"expect": []
+		},
+		{
+			"doc": {
+				"title": {
+					"en": "a",
+					"de": "b"
+				}
+			},
+			"expect": [
+				"en",
+				"de"
+			]
+		},
+		{
+			"doc": {
+				"title": {}
+			},
+			"expect": []
+		}
+	],
+	"servedLocale": [
+		{
+			"kind": "season",
+			"doc": {
+				"title": {
+					"en": "x"
+				}
+			},
+			"locale": "de",
+			"languages": {
+				"source": "de"
+			},
+			"expect": {
+				"locale": "en",
+				"fallback": true
+			}
+		},
+		{
+			"kind": "chapter",
+			"doc": {},
+			"locale": "de",
+			"languages": {
+				"source": "de"
+			},
+			"expect": {
+				"locale": "de",
+				"fallback": false
+			}
+		},
+		{
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "x",
+					"en": "y"
+				}
+			},
+			"locale": "en",
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"expect": {
+				"locale": "en",
+				"fallback": false
+			}
+		},
+		{
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"ko": "x",
+					"de": "a"
+				}
+			},
+			"locale": "fr",
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"expect": {
+				"locale": "de",
+				"fallback": true
+			}
+		},
+		{
+			"kind": "toon",
+			"doc": {
+				"title": {
+					"en": "T"
+				}
+			},
+			"locale": "de",
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"expect": {
+				"locale": "en",
+				"fallback": true
+			}
+		},
+		{
+			"kind": "chapter",
+			"doc": "not a doc",
+			"locale": "de",
+			"languages": {
+				"source": "de"
+			},
+			"expect": {
+				"locale": "de",
+				"fallback": false
+			}
+		}
+	],
+	"resolveSlice": [
+		{
+			"doc": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 625,
+				"dialog": [
+					{
+						"id": "d1",
+						"rect": {
+							"x": 1,
+							"y": 2,
+							"width": 50
+						},
+						"text": {
+							"de": "Hallo",
+							"en": "Hello"
+						}
+					},
+					{
+						"rect": {
+							"x": 0,
+							"y": 0,
+							"width": 10
+						},
+						"text": {
+							"de": [
+								"z1",
+								"z2"
+							],
+							"en": "one"
+						}
+					}
+				],
+				"events": [
+					{
+						"type": "showMessage",
+						"params": {
+							"text": {
+								"de": "Na?",
+								"en": "Well?"
+							},
+							"character": "catpope"
+						},
+						"trigger": {
+							"type": "intersect"
+						}
+					}
+				],
+				"items": [
+					{
+						"id": "i1",
+						"item": "apple",
+						"events": [
+							{
+								"type": "addChoice",
+								"params": {
+									"label": {
+										"de": "Nimm",
+										"en": "Take"
+									}
+								}
+							}
+						]
+					}
+				]
+			},
+			"locale": "en",
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"expect": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 625,
+				"dialog": [
+					{
+						"id": "d1",
+						"rect": {
+							"x": 1,
+							"y": 2,
+							"width": 50
+						},
+						"text": "Hello"
+					},
+					{
+						"rect": {
+							"x": 0,
+							"y": 0,
+							"width": 10
+						},
+						"text": "one"
+					}
+				],
+				"events": [
+					{
+						"type": "showMessage",
+						"params": {
+							"text": "Well?",
+							"character": "catpope"
+						},
+						"trigger": {
+							"type": "intersect"
+						}
+					}
+				],
+				"items": [
+					{
+						"id": "i1",
+						"item": "apple",
+						"events": [
+							{
+								"type": "addChoice",
+								"params": {
+									"label": "Take"
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"doc": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 625,
+				"dialog": [
+					{
+						"id": "d1",
+						"rect": {
+							"x": 1,
+							"y": 2,
+							"width": 50
+						},
+						"text": {
+							"de": "Hallo",
+							"en": "Hello"
+						}
+					},
+					{
+						"rect": {
+							"x": 0,
+							"y": 0,
+							"width": 10
+						},
+						"text": {
+							"de": [
+								"z1",
+								"z2"
+							],
+							"en": "one"
+						}
+					}
+				],
+				"events": [
+					{
+						"type": "showMessage",
+						"params": {
+							"text": {
+								"de": "Na?",
+								"en": "Well?"
+							},
+							"character": "catpope"
+						},
+						"trigger": {
+							"type": "intersect"
+						}
+					}
+				],
+				"items": [
+					{
+						"id": "i1",
+						"item": "apple",
+						"events": [
+							{
+								"type": "addChoice",
+								"params": {
+									"label": {
+										"de": "Nimm",
+										"en": "Take"
+									}
+								}
+							}
+						]
+					}
+				]
+			},
+			"locale": "fr",
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"expect": {
+				"image": "a.webp",
+				"width": 390,
+				"height": 625,
+				"dialog": [
+					{
+						"id": "d1",
+						"rect": {
+							"x": 1,
+							"y": 2,
+							"width": 50
+						},
+						"text": "Hallo"
+					},
+					{
+						"rect": {
+							"x": 0,
+							"y": 0,
+							"width": 10
+						},
+						"text": [
+							"z1",
+							"z2"
+						]
+					}
+				],
+				"events": [
+					{
+						"type": "showMessage",
+						"params": {
+							"text": "Na?",
+							"character": "catpope"
+						},
+						"trigger": {
+							"type": "intersect"
+						}
+					}
+				],
+				"items": [
+					{
+						"id": "i1",
+						"item": "apple",
+						"events": [
+							{
+								"type": "addChoice",
+								"params": {
+									"label": "Nimm"
+								}
+							}
+						]
+					}
+				]
+			}
+		},
+		{
+			"doc": "not a slice",
+			"locale": "en",
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"expect": "not a slice"
+		}
+	],
+	"resolveGroup": [
+		{
+			"doc": {
+				"slices": [
+					{
+						"image": "a.webp",
+						"width": 390,
+						"height": 625,
+						"dialog": [
+							{
+								"id": "d1",
+								"rect": {
+									"x": 1,
+									"y": 2,
+									"width": 50
+								},
+								"text": {
+									"de": "Hallo",
+									"en": "Hello"
+								}
+							},
+							{
+								"rect": {
+									"x": 0,
+									"y": 0,
+									"width": 10
+								},
+								"text": {
+									"de": [
+										"z1",
+										"z2"
+									],
+									"en": "one"
+								}
+							}
+						],
+						"events": [
+							{
+								"type": "showMessage",
+								"params": {
+									"text": {
+										"de": "Na?",
+										"en": "Well?"
+									},
+									"character": "catpope"
+								},
+								"trigger": {
+									"type": "intersect"
+								}
+							}
+						],
+						"items": [
+							{
+								"id": "i1",
+								"item": "apple",
+								"events": [
+									{
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Nimm",
+												"en": "Take"
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				],
+				"events": [
+					{
+						"type": "addChoice",
+						"params": {
+							"label": {
+								"de": "Weiter",
+								"en": "Go on"
+							}
+						},
+						"if": {
+							"variable": "a",
+							"op": "set"
+						}
+					},
+					{
+						"type": "joinScene",
+						"params": {
+							"characters": [
+								{
+									"character": "catpope"
+								}
+							]
+						}
+					}
+				]
+			},
+			"locale": "en",
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"expect": {
+				"slices": [
+					{
+						"image": "a.webp",
+						"width": 390,
+						"height": 625,
+						"dialog": [
+							{
+								"id": "d1",
+								"rect": {
+									"x": 1,
+									"y": 2,
+									"width": 50
+								},
+								"text": "Hello"
+							},
+							{
+								"rect": {
+									"x": 0,
+									"y": 0,
+									"width": 10
+								},
+								"text": "one"
+							}
+						],
+						"events": [
+							{
+								"type": "showMessage",
+								"params": {
+									"text": "Well?",
+									"character": "catpope"
+								},
+								"trigger": {
+									"type": "intersect"
+								}
+							}
+						],
+						"items": [
+							{
+								"id": "i1",
+								"item": "apple",
+								"events": [
+									{
+										"type": "addChoice",
+										"params": {
+											"label": "Take"
+										}
+									}
+								]
+							}
+						]
+					}
+				],
+				"events": [
+					{
+						"type": "addChoice",
+						"params": {
+							"label": "Go on"
+						},
+						"if": {
+							"variable": "a",
+							"op": "set"
+						}
+					},
+					{
+						"type": "joinScene",
+						"params": {
+							"characters": [
+								{
+									"character": "catpope"
+								}
+							]
+						}
+					}
+				]
+			}
+		},
+		{
+			"doc": {},
+			"locale": "en",
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"expect": {}
+		}
+	],
+	"toonName": [
+		{
+			"entry": {
+				"id": "t",
+				"title": {
+					"de": "Katzenpapst",
+					"en": "Cat Pope"
+				},
+				"sourceLanguage": "de"
+			},
+			"locale": "en",
+			"expect": "Cat Pope"
+		},
+		{
+			"entry": {
+				"id": "t",
+				"title": {
+					"de": "Katzenpapst",
+					"en": " "
+				},
+				"sourceLanguage": "de"
+			},
+			"locale": "en",
+			"expect": "Katzenpapst"
+		},
+		{
+			"entry": {
+				"id": "t",
+				"title": {
+					"en": "Cat Pope"
+				},
+				"sourceLanguage": "de"
+			},
+			"locale": "fr",
+			"expect": "Cat Pope"
+		},
+		{
+			"entry": {
+				"id": "t",
+				"title": {
+					"de": "Katzenpapst"
+				},
+				"i18n": {
+					"en": {
+						"name": "Old"
+					}
+				}
+			},
+			"locale": "en",
+			"expect": "Katzenpapst"
+		},
+		{
+			"entry": {
+				"id": "t",
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst"
+					},
+					"en": {
+						"name": "Cat Pope"
+					}
+				}
+			},
+			"locale": "en",
+			"expect": "Cat Pope"
+		},
+		{
+			"entry": {
+				"id": "t"
+			},
+			"locale": "de",
+			"expect": "t"
+		},
+		{
+			"entry": null,
+			"locale": "de",
+			"expect": ""
+		}
+	]
+}

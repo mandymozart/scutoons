@@ -47,10 +47,12 @@ test('localeChain: served, source, the toon\'s languages, no repeats', () => {
 test('script kinds, chapter entities and the stored languages list', () => {
 	for (const c of script.scriptKinds) assert.equal(isScriptKind(c.kind), c.expect, JSON.stringify(c));
 	for (const c of script.chapterEntities) assert.deepEqual(chapterScriptEntities(c.toon, c.chapter, c.season), c.expect, JSON.stringify(c));
-	// withToonLanguages writes the entry copy in TS (sourceLanguage + languages); the Rust getter computes only the
-	// stored list – the entry write is the C1b bootstrap's, so only `languages` is compared here
 	for (const c of script.withToonLanguages) {
 		assert.deepEqual(withToonLanguages({}, c.source as Language, c.languages as Language[]).languages, c.expect, JSON.stringify(c));
+	}
+	// the full entry write: the entry copy carries `sourceLanguage` + the ordered `languages` list
+	for (const c of script.withToonLanguagesEntry) {
+		assert.deepEqual(withToonLanguages(c.entry ?? {}, c.source as Language, c.languages as Language[]), c.expect, JSON.stringify(c));
 	}
 });
 

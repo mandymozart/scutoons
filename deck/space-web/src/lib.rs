@@ -340,11 +340,25 @@ pub fn script_chapter_entities(toon: &str, chapter: u32, season: Option<u32>) ->
 }
 
 /// deck-story `script::with_toon_languages`: `source` first, then the rest of `languages` as written (codes kept, no
-/// repeats) – the stored `languages` list's calculation only; the write onto the index entry (the `sourceLanguage`
-/// field) is the C1b bootstrap's, not this getter's.
+/// repeats) – the stored `languages` list's calculation.
 #[wasm_bindgen]
 pub fn script_with_toon_languages(source: &str, languages: Vec<String>) -> Vec<String> {
     deck_space::script::with_toon_languages(source, &languages)
+}
+
+/// deck-story `script::with_toon_languages_entry` (@scutoons/content `withToonLanguages`): `request` = `{ entry,
+/// source, languages }` as JSON – the answer is the entry copy carrying `sourceLanguage` and the ordered `languages`
+/// list, every other field kept (object key order is stored data, never sorted).
+#[wasm_bindgen]
+pub fn script_with_toon_languages_entry(request: &str) -> Result<String, JsValue> {
+    let result = (|| -> Result<String, String> {
+        let request = deck_space::json::Json::parse(request).map_err(|why| why)?;
+        let entry = request.get("entry").cloned().unwrap_or(deck_space::json::Json::Null);
+        let source = request.get("source").and_then(|v| v.as_str()).unwrap_or_default();
+        let languages = request.get("languages").map(|v| v.strings()).unwrap_or_default();
+        Ok(deck_space::script::with_toon_languages_entry(&entry, source, &languages).to_string())
+    })();
+    result.map_err(|why| JsValue::from_str(&why))
 }
 
 /// deck-story `script::script_keys`: the entity's per-locale keys (`<reference>:<locale>`).
@@ -1466,4 +1480,180 @@ impl Default for DeckState {
     fn default() -> Self {
         DeckState::new()
     }
+}
+
+// ── The language-neutral documents (deck-story `neutral` / `neutralize`, @scutoons/content's twins; #1167) ─────────
+// Pure JSON getters: documents in and out as JSON text with their stored key order kept (serde maps sort – the
+// locale maps' order is data), `languages` = `{ source, languages? }`.
+
+use deck_space::json::Json as J;
+
+fn parse(text: &str) -> Result<J, String> {
+    J::parse(text)
+}
+
+fn neutral_languages<'a>(json: &'a J, list: &'a mut Vec<String>) -> deck_space::neutral::NeutralLanguages<'a> {
+    *list = json.get("languages").map(J::strings).unwrap_or_default();
+    deck_space::neutral::NeutralLanguages { source: json.get("source").and_then(J::as_str).unwrap_or_default(), languages: list }
+}
+
+/// deck-story `neutral::neutral_locales`: the locales a neutral document's `title` has, in its own order.
+#[wasm_bindgen]
+pub fn neutral_locales(doc: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(json(&deck_space::neutral::neutral_locales(&parse(doc)?))) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutral::served_locale`: `{ locale, fallback }` for an asked locale.
+#[wasm_bindgen]
+pub fn neutral_served(doc: &str, locale: &str, languages: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let mut list = Vec::new();
+        let languages_json = parse(languages)?;
+        let languages = neutral_languages(&languages_json, &mut list);
+        let (served, fallback) = deck_space::neutral::served_locale(&parse(doc)?, locale, &languages);
+        Ok(serde_json::json!({ "locale": served, "fallback": fallback }).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutral::resolve_neutral`: `{ locale, fallback, doc }` for `kind` (`chapter` / `season` / `toon`);
+/// `status` = a chapter's season status when given.
+#[wasm_bindgen]
+pub fn neutral_resolve(kind: &str, doc: &str, locale: &str, languages: &str, status: Option<String>) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let mut list = Vec::new();
+        let languages_json = parse(languages)?;
+        let languages = neutral_languages(&languages_json, &mut list);
+        Ok(deck_space::neutral::resolve_neutral(kind, &parse(doc)?, locale, &languages, status.as_deref()).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutral::resolve_text`: the locale map's value in the chain (or as it is) – `null` when there is none.
+#[wasm_bindgen]
+pub fn neutral_resolve_text(value: &str, chain: Vec<String>) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        Ok(deck_space::neutral::resolve_text(&parse(value)?, &chain).cloned().unwrap_or(J::Null).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutral::preview_text`: a text leaf as one list / preview line.
+#[wasm_bindgen]
+pub fn neutral_preview_text(value: &str, chain: Vec<String>) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(serde_json::to_string(&deck_space::neutral::preview_text(&parse(value)?, &chain)).unwrap_or_default()) })()
+        .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutral::resolve_slice` – the creator's canvas and previews.
+#[wasm_bindgen]
+pub fn neutral_resolve_slice(slice: &str, locale: &str, languages: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let mut list = Vec::new();
+        let languages_json = parse(languages)?;
+        let languages = neutral_languages(&languages_json, &mut list);
+        Ok(deck_space::neutral::resolve_slice(&parse(slice)?, locale, &languages).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutral::resolve_group` – the reader's `Group`.
+#[wasm_bindgen]
+pub fn neutral_resolve_group(doc: &str, locale: &str, languages: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let mut list = Vec::new();
+        let languages_json = parse(languages)?;
+        let languages = neutral_languages(&languages_json, &mut list);
+        Ok(deck_space::neutral::resolve_group(&parse(doc)?, locale, &languages).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutral::toon_name`: the toon's name in a locale (title → i18n name → id).
+#[wasm_bindgen]
+pub fn neutral_toon_name(entry: Option<String>, locale: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let entry = entry.map(|e| parse(&e)).transpose()?;
+        Ok(serde_json::to_string(&deck_space::neutral::toon_name(entry.as_ref(), locale)).unwrap_or_default())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::for_each_text`: every locale-map leaf `[{ path, value, leaf }]`.
+#[wasm_bindgen]
+pub fn neutral_for_each_text(kind: &str, doc: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let leaves = deck_space::neutralize::for_each_text(kind, &parse(doc)?);
+        Ok(J::Array(
+            leaves
+                .into_iter()
+                .map(|l| J::Object(vec![("path".to_string(), J::Array(l.path)), ("value".to_string(), l.value), ("leaf".to_string(), J::String(l.leaf))]))
+                .collect(),
+        )
+        .to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::neutralize_docs`: `docs` = the per-locale documents `{ de: …, en: … }` (null = absent) in
+/// their stored order – the answer `{ doc, report, locales, base }`, or an error when there is no document.
+#[wasm_bindgen]
+pub fn neutralize_docs(kind: &str, docs: &str, source: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let docs = parse(docs)?;
+        let docs: Vec<(String, J)> = docs.entries().map(|e| e.to_vec()).unwrap_or_default();
+        Ok(deck_space::neutralize::neutralize_docs(kind, &docs, source)?.to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::neutralize_toon`: the per-language toon settings folded into the toon entry.
+#[wasm_bindgen]
+pub fn neutralize_toon(entry: &str, docs: &str, source: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let docs = parse(docs)?;
+        let docs: Vec<(String, J)> = docs.entries().map(|e| e.to_vec()).unwrap_or_default();
+        Ok(deck_space::neutralize::neutralize_toon(&parse(entry)?, &docs, source)?.to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::plan_conversion`: what converting one entity stores (`ConversionInput` JSON → steps).
+#[wasm_bindgen]
+pub fn neutralize_plan(input: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::neutralize::plan_conversion(&parse(input)?)?.to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::plan_toon_conversion`: what folding a toon's settings into its entry stores.
+#[wasm_bindgen]
+pub fn neutralize_plan_toon(input: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::neutralize::plan_toon_conversion(&parse(input)?)?.to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::fold_toon_name`: the deprecated `i18n.<l>.name` folded into `title` – `{ doc, report }`.
+#[wasm_bindgen]
+pub fn neutralize_fold_toon_name(entry: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let (doc, report) = deck_space::neutralize::fold_toon_name(&parse(entry)?);
+        Ok(J::Object(vec![("doc".to_string(), doc), ("report".to_string(), J::Array(report))]).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::has_legacy_toon_name`: the entry still stores the deprecated `i18n`.
+#[wasm_bindgen]
+pub fn neutralize_has_legacy_toon_name(entry: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::neutralize::has_legacy_toon_name(&parse(entry)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::has_toon_texts`: the entry already holds the toon's texts.
+#[wasm_bindgen]
+pub fn neutralize_has_toon_texts(entry: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::neutralize::has_toon_texts(&parse(entry)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `neutralize::visible_differences`: `report` = a conversion's report rows – the ones a reader would see.
+#[wasm_bindgen]
+pub fn neutralize_visible_differences(report: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::neutralize::visible_differences(&parse(report)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
 }

@@ -41,6 +41,10 @@ pub mod scene;
 pub use deck_story::follow;
 // the screenplay's language list, outline and helpers (deck-story `script`), for the pure wasm getters
 pub use deck_story::script;
+// the language-neutral documents' resolve + convert (deck-story `neutral` / `neutralize`)
+pub use deck_story::json;
+pub use deck_story::neutral;
+pub use deck_story::neutralize;
 pub mod scene_based;
 pub mod scene_camera;
 pub mod scene_dop;

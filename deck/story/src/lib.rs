@@ -1,7 +1,12 @@
 //! The one model's story types, no screen and no IO: a chapter's story scenes (story.rs) and what follows a
 //! representation's base (follow.rs).
 pub mod follow;
+// a stored JSON value keeping its object key order (serde_json's map sorts) – the locale maps' order is stored data
+pub mod json;
 // the one content-language list + default, generated from server/schema/tables/languages.json
 pub mod languages;
+// the language-neutral documents' resolution + the per-locale → neutral conversion (@scutoons/content neutral.ts / neutralize.ts)
+pub mod neutral;
+pub mod neutralize;
 pub mod script;
 pub mod story;

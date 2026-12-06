@@ -206,8 +206,6 @@ pub fn chapter_script_entities(toon: &str, chapter: u32, season: Option<u32>) ->
 
 /// The stored `languages` list for `source`: the source first, then the rest without repeats or the source itself.
 /// Codes are kept as written – stored locales are not the content-language list, nothing is validated or sorted.
-/// Only the list calculation: the write onto the index entry (@scutoons/content `withToonLanguages`' entry copy with
-/// `sourceLanguage`) is the C1b bootstrap's, not this getter's.
 pub fn with_toon_languages(source: &str, languages: &[String]) -> Vec<String> {
     let mut out = vec![source.to_string()];
     for language in languages {
@@ -216,6 +214,17 @@ pub fn with_toon_languages(source: &str, languages: &[String]) -> Vec<String> {
         }
     }
     out
+}
+
+/// The index-entry write (@scutoons/content `withToonLanguages`): a copy of `entry` carrying `sourceLanguage` plus
+/// the ordered `languages` list (`with_toon_languages`); every other field of the entry is kept. A non-object entry
+/// writes onto an empty one, like the TS spread.
+pub fn with_toon_languages_entry(entry: &crate::json::Json, source: &str, languages: &[String]) -> crate::json::Json {
+    use crate::json::{set, Json};
+    let mut out = entry.entries().map(|e| e.to_vec()).unwrap_or_default();
+    set(&mut out, "sourceLanguage", Json::String(source.to_string()));
+    set(&mut out, "languages", Json::Array(with_toon_languages(source, languages).into_iter().map(Json::String).collect()));
+    Json::Object(out)
 }
 
 pub fn parse_season_script(reference: &str) -> Option<(&str, u32)> {
@@ -366,6 +375,16 @@ Neue Szene.
         }
         for case in file["withToonLanguages"].as_array().unwrap() {
             assert_eq!(with_toon_languages(case["source"].as_str().unwrap(), &strings(&case["languages"])), strings(&case["expect"]), "{case}");
+        }
+        // the full entry write: the entry copy carries `sourceLanguage` + the ordered list (compared in document order
+        // and by value – both sides are the same canonical cases)
+        let ordered = crate::json::Json::parse(include_str!("../../../server/schema/tables/script.vectors.json")).unwrap();
+        for (i, case) in file["withToonLanguagesEntry"].as_array().unwrap().iter().enumerate() {
+            let ordered_case = ordered.get("withToonLanguagesEntry").unwrap().as_array().unwrap()[i].clone();
+            let got = with_toon_languages_entry(ordered_case.get("entry").unwrap(), case["source"].as_str().unwrap(), &strings(&case["languages"]));
+            let expect = ordered_case.get("expect").unwrap();
+            assert!(crate::json::deep_equal(&got, expect), "{case}");
+            assert_eq!(&got.to_string(), &expect.to_string(), "the entry's stored key order, {case}");
         }
         for case in file["seasonReference"].as_array().unwrap() {
             let expect = case["expect"].as_array().map(|e| (e[0].as_str().unwrap(), e[1].as_u64().unwrap() as u32));

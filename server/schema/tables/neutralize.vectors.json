@@ -1,0 +1,4498 @@
+{
+	"description": "The neutral conversion's cases (neutralize.ts): forEachText, neutralizeDocs (chapter/season), neutralizeToon, planConversion, planToonConversion, foldToonName, hasLegacyToonName, hasToonTexts and visibleDifferences. Run by deck-story's tests, shared/content's neutral-vectors test and the space-web wasm check. `docs` maps' key order is the stored order – kept, never sorted; expect: \"throws\" marks the error cases.",
+	"forEachText": [
+		{
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"expect": [
+				{
+					"path": [
+						"title"
+					],
+					"value": {
+						"de": "Eins",
+						"en": "One"
+					},
+					"leaf": "title"
+				},
+				{
+					"path": [
+						"release"
+					],
+					"value": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"leaf": "release"
+				},
+				{
+					"path": [
+						"description"
+					],
+					"value": {
+						"de": "Beschreibung",
+						"en": "Description"
+					},
+					"leaf": "description"
+				},
+				{
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						0,
+						"slices",
+						0,
+						"dialog",
+						0,
+						"text"
+					],
+					"value": {
+						"de": "Hallo",
+						"en": "Hello"
+					},
+					"leaf": "dialog"
+				},
+				{
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						0,
+						"events",
+						0,
+						"params",
+						"text"
+					],
+					"value": {
+						"de": "Na, du?",
+						"en": "Well?"
+					},
+					"leaf": "message"
+				},
+				{
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						0,
+						"events",
+						1,
+						"params",
+						"label"
+					],
+					"value": {
+						"de": "Klar",
+						"en": "Yes"
+					},
+					"leaf": "choice"
+				}
+			]
+		},
+		{
+			"kind": "season",
+			"doc": {
+				"title": {
+					"de": "S"
+				},
+				"sequence": [
+					{
+						"number": 1,
+						"status": {
+							"de": "published"
+						}
+					}
+				]
+			},
+			"expect": [
+				{
+					"path": [
+						"title"
+					],
+					"value": {
+						"de": "S"
+					},
+					"leaf": "title"
+				},
+				{
+					"path": [
+						"sequence",
+						0,
+						"status"
+					],
+					"value": {
+						"de": "published"
+					},
+					"leaf": "status"
+				}
+			]
+		},
+		{
+			"kind": "toon",
+			"doc": {
+				"id": "t",
+				"title": {
+					"de": "T"
+				},
+				"description": {
+					"de": "D"
+				},
+				"release": {
+					"de": "r"
+				},
+				"languageStatus": {
+					"de": "published"
+				},
+				"authors": [
+					"A"
+				]
+			},
+			"expect": [
+				{
+					"path": [
+						"title"
+					],
+					"value": {
+						"de": "T"
+					},
+					"leaf": "title"
+				},
+				{
+					"path": [
+						"description"
+					],
+					"value": {
+						"de": "D"
+					},
+					"leaf": "description"
+				},
+				{
+					"path": [
+						"release"
+					],
+					"value": {
+						"de": "r"
+					},
+					"leaf": "release"
+				},
+				{
+					"path": [
+						"languageStatus"
+					],
+					"value": {
+						"de": "published"
+					},
+					"leaf": "status"
+				}
+			]
+		}
+	],
+	"neutralizeDocs": [
+		{
+			"kind": "chapter",
+			"docs": {
+				"de": {
+					"title": "Eins",
+					"author": "M",
+					"number": 1,
+					"language": "de",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Beschreibung",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hallo",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": [
+														"a",
+														"b"
+													],
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Na?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Ja"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"en": {
+					"title": "One",
+					"author": "M",
+					"number": 1,
+					"language": "en",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Description",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hello",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "ab",
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Well?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Yes"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"title": {
+						"de": "Eins",
+						"en": "One"
+					},
+					"author": "M",
+					"number": 1,
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"description": {
+						"de": "Beschreibung",
+						"en": "Description"
+					},
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": "Hallo",
+														"en": "Hello"
+													},
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": [
+															"a",
+															"b"
+														],
+														"en": "ab"
+													},
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": {
+													"de": "Na?",
+													"en": "Well?"
+												},
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": {
+													"de": "Ja",
+													"en": "Yes"
+												}
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"report": [],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"kind": "chapter",
+			"docs": {
+				"de": {
+					"title": "Eins",
+					"author": "M",
+					"number": 1,
+					"language": "de",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Beschreibung",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hallo",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": [
+														"a",
+														"b"
+													],
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Na?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Ja"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"en": {
+					"title": "One",
+					"author": "M",
+					"number": 1,
+					"language": "en",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Description",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a-en.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hello",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "ab",
+													"size": 3.5
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Well?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Yes"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"title": {
+						"de": "Eins",
+						"en": "One"
+					},
+					"author": "M",
+					"number": 1,
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"description": {
+						"de": "Beschreibung",
+						"en": "Description"
+					},
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": "Hallo",
+														"en": "Hello"
+													},
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": [
+															"a",
+															"b"
+														],
+														"en": "ab"
+													},
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": {
+													"de": "Na?",
+													"en": "Well?"
+												},
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": {
+													"de": "Ja",
+													"en": "Yes"
+												}
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"report": [
+					{
+						"kind": "differs",
+						"path": "scenes.1.representations.0.slices.0.image",
+						"values": {
+							"de": "a.webp",
+							"en": "a-en.webp"
+						}
+					},
+					{
+						"kind": "differs",
+						"path": "scenes.1.representations.0.slices.1.dialog.0.size",
+						"values": {
+							"de": 4,
+							"en": 3.5
+						}
+					}
+				],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"kind": "chapter",
+			"docs": {
+				"de": {
+					"title": "Eins",
+					"author": "M",
+					"number": 1,
+					"language": "de",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Beschreibung",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hallo",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": [
+														"a",
+														"b"
+													],
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Na?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Ja"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"en": {
+					"title": "One",
+					"author": "M",
+					"number": 1,
+					"language": "en",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Description",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hello",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "ab",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Extra",
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Well?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Other"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"title": {
+						"de": "Eins",
+						"en": "One"
+					},
+					"author": "M",
+					"number": 1,
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"description": {
+						"de": "Beschreibung",
+						"en": "Description"
+					},
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": "Hallo"
+													},
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": [
+															"a",
+															"b"
+														]
+													},
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": {
+													"de": "Na?",
+													"en": "Well?"
+												},
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": {
+													"de": "Ja"
+												}
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"report": [
+					{
+						"kind": "text-lost",
+						"path": "scenes.1.representations.0.slices.0.dialog.0.text",
+						"values": {
+							"en": "Hello"
+						}
+					},
+					{
+						"kind": "text-lost",
+						"path": "scenes.1.representations.0.slices.1.dialog.0.text",
+						"values": {
+							"en": "ab"
+						}
+					},
+					{
+						"kind": "text-lost",
+						"path": "scenes.1.representations.0.slices.2.dialog.0.text",
+						"values": {
+							"en": "Extra"
+						}
+					},
+					{
+						"kind": "structure",
+						"path": "scenes.1.representations.0.slices",
+						"values": {
+							"de": 2,
+							"en": 3
+						}
+					},
+					{
+						"kind": "structure",
+						"path": "scenes.1.representations.0.events.1",
+						"values": {
+							"de": "addChoice",
+							"en": "showMessage"
+						}
+					},
+					{
+						"kind": "text-lost",
+						"path": "scenes.1.representations.0.events.1.params.text",
+						"values": {
+							"en": "Other"
+						}
+					}
+				],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"kind": "chapter",
+			"docs": {
+				"de": {
+					"title": "Eins",
+					"author": "M",
+					"number": 1,
+					"language": "de",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Beschreibung",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hallo",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": [
+														"a",
+														"b"
+													],
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Na?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Ja"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"en": {
+					"title": "One",
+					"author": "M",
+					"number": 1,
+					"language": "en",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "ab",
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Well?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Yes"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"title": {
+						"de": "Eins",
+						"en": "One"
+					},
+					"author": "M",
+					"number": 1,
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"description": {
+						"de": "Beschreibung",
+						"en": ""
+					},
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": "Hallo"
+													},
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": [
+															"a",
+															"b"
+														],
+														"en": "ab"
+													},
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": {
+													"de": "Na?",
+													"en": "Well?"
+												},
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": {
+													"de": "Ja",
+													"en": "Yes"
+												}
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"report": [
+					{
+						"kind": "text-missing",
+						"path": "description",
+						"values": {
+							"en": ""
+						}
+					},
+					{
+						"kind": "text-missing",
+						"path": "scenes.1.representations.0.slices.0.dialog.0.text",
+						"values": {
+							"en": null
+						}
+					}
+				],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"kind": "chapter",
+			"docs": {
+				"de": {
+					"title": "Eins",
+					"author": "M",
+					"number": 1,
+					"language": "de",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Beschreibung",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hallo",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": [
+														"a",
+														"b"
+													],
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Na?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Ja"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"title": {
+						"de": "Eins"
+					},
+					"author": "M",
+					"number": 1,
+					"release": {
+						"de": "2025-10-04"
+					},
+					"description": {
+						"de": "Beschreibung"
+					},
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": "Hallo"
+													},
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"de": [
+															"a",
+															"b"
+														]
+													},
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": {
+													"de": "Na?"
+												},
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": {
+													"de": "Ja"
+												}
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"report": [],
+				"locales": [
+					"de"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"kind": "chapter",
+			"docs": {
+				"en": {
+					"title": "One",
+					"author": "M",
+					"number": 1,
+					"language": "en",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "Description",
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "Hello",
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": "ab",
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": "Well?",
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Yes"
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"title": {
+						"en": "One"
+					},
+					"author": "M",
+					"number": 1,
+					"release": {
+						"en": "2025-10-04"
+					},
+					"description": {
+						"en": "Description"
+					},
+					"thumbnail": "t.jpg",
+					"keyvisual": "kv.webp",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "scene-1",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"ref": {
+										"src": "chapter1/scene-1.json"
+									}
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-1"
+								}
+							]
+						},
+						{
+							"id": "story-2",
+							"canon": "scene-2",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"label": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"en": "Hello"
+													},
+													"size": 4
+												}
+											]
+										},
+										{
+											"image": "a.webp",
+											"width": 390,
+											"height": 625,
+											"dialog": [
+												{
+													"id": "d1",
+													"rect": {
+														"x": 1,
+														"y": 2,
+														"width": 50
+													},
+													"text": {
+														"en": "ab"
+													},
+													"size": 4
+												}
+											]
+										}
+									],
+									"events": [
+										{
+											"type": "showMessage",
+											"params": {
+												"text": {
+													"en": "Well?"
+												},
+												"character": "catpope"
+											}
+										},
+										{
+											"type": "addChoice",
+											"params": {
+												"label": {
+													"en": "Yes"
+												}
+											}
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "scene-2"
+								}
+							]
+						}
+					]
+				},
+				"report": [
+					{
+						"kind": "source-missing",
+						"path": "",
+						"values": {
+							"de": null,
+							"en": true
+						}
+					}
+				],
+				"locales": [
+					"en"
+				],
+				"base": "en"
+			}
+		},
+		{
+			"kind": "season",
+			"docs": {
+				"de": {
+					"title": "de",
+					"language": "de",
+					"number": 1,
+					"release": "2025-10-04",
+					"description": "d de",
+					"cover": {
+						"square": "s1/c.jpg"
+					},
+					"sequence": [
+						{
+							"number": 1,
+							"status": "published"
+						},
+						{
+							"number": 2,
+							"status": "published"
+						}
+					]
+				},
+				"en": {
+					"title": "en",
+					"language": "en",
+					"number": 1,
+					"release": "2025-10-04",
+					"description": "d en",
+					"cover": {
+						"square": "s1/c-en.jpg"
+					},
+					"sequence": [
+						{
+							"number": 1,
+							"status": "published"
+						},
+						{
+							"number": 2,
+							"status": "coming-soon"
+						}
+					]
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"title": {
+						"de": "de",
+						"en": "en"
+					},
+					"number": 1,
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"description": {
+						"de": "d de",
+						"en": "d en"
+					},
+					"cover": {
+						"square": "s1/c.jpg"
+					},
+					"sequence": [
+						{
+							"number": 1,
+							"status": {
+								"de": "published",
+								"en": "published"
+							}
+						},
+						{
+							"number": 2,
+							"status": {
+								"de": "published",
+								"en": "coming-soon"
+							}
+						}
+					]
+				},
+				"report": [
+					{
+						"kind": "differs",
+						"path": "cover.square",
+						"values": {
+							"de": "s1/c.jpg",
+							"en": "s1/c-en.jpg"
+						}
+					}
+				],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"kind": "chapter",
+			"docs": {
+				"de": null
+			},
+			"source": "de",
+			"expect": "throws"
+		},
+		{
+			"kind": "chapter",
+			"docs": {
+				"de": {
+					"title": "Eins",
+					"number": 1,
+					"language": "de",
+					"release": "2025-10-04",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "g",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"id": "g",
+									"interaction": "x",
+									"slices": [
+										{
+											"image": "a.webp",
+											"dialog": [
+												{
+													"rect": {
+														"x": 10,
+														"y": 10,
+														"width": 50
+													},
+													"text": "Hallo",
+													"size": 4
+												}
+											]
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "g"
+								}
+							]
+						}
+					]
+				},
+				"en": {
+					"title": "Eins",
+					"number": 1,
+					"language": "en",
+					"release": "2025-10-04",
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "g",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"id": "g",
+									"slices": [
+										{
+											"image": "a.webp",
+											"dialog": [
+												{
+													"rect": {
+														"x": 10,
+														"y": 10,
+														"width": 50
+													},
+													"text": "",
+													"size": 5
+												}
+											]
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "g"
+								}
+							]
+						}
+					]
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"title": {
+						"de": "Eins",
+						"en": "Eins"
+					},
+					"number": 1,
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"scenes": [
+						{
+							"id": "story-1",
+							"canon": "g",
+							"representations": [
+								{
+									"kind": "webtoon",
+									"id": "g",
+									"interaction": "x",
+									"slices": [
+										{
+											"image": "a.webp",
+											"dialog": [
+												{
+													"rect": {
+														"x": 10,
+														"y": 10,
+														"width": 50
+													},
+													"text": {
+														"de": "Hallo",
+														"en": ""
+													},
+													"size": 4
+												}
+											]
+										}
+									]
+								}
+							],
+							"picks": [
+								{
+									"by": "webtoon",
+									"rep": "g"
+								}
+							]
+						}
+					]
+				},
+				"report": [
+					{
+						"kind": "differs",
+						"path": "scenes.0.representations.0.interaction",
+						"values": {
+							"de": "x"
+						},
+						"missing": [
+							"en"
+						]
+					},
+					{
+						"kind": "text-missing",
+						"path": "scenes.0.representations.0.slices.0.dialog.0.text",
+						"values": {
+							"en": ""
+						}
+					},
+					{
+						"kind": "differs",
+						"path": "scenes.0.representations.0.slices.0.dialog.0.size",
+						"values": {
+							"de": 4,
+							"en": 5
+						}
+					}
+				],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		}
+	],
+	"neutralizeToon": [
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst",
+						"description": ""
+					},
+					"en": {
+						"name": "Cat Pope"
+					}
+				},
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				]
+			},
+			"docs": {
+				"de": {
+					"id": "t",
+					"title": "Katzenpapst",
+					"language": "de",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "d de"
+				},
+				"en": {
+					"id": "t",
+					"title": "Cat Pope",
+					"language": "en",
+					"release": "2025-12-01",
+					"status": "draft",
+					"description": "d en"
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"id": "t",
+					"uri": "t",
+					"status": "published",
+					"sourceLanguage": "de",
+					"languages": [
+						"de",
+						"en"
+					],
+					"avatar": "a.webp",
+					"authors": [
+						"A"
+					],
+					"title": {
+						"de": "Katzenpapst",
+						"en": "Cat Pope"
+					},
+					"description": {
+						"de": "d de",
+						"en": "d en"
+					},
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-12-01"
+					},
+					"languageStatus": {
+						"de": "published",
+						"en": "draft"
+					}
+				},
+				"report": [],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst",
+						"description": ""
+					},
+					"en": {
+						"name": "Cat Pope"
+					}
+				},
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				],
+				"accepted_warnings": [
+					"map#2"
+				]
+			},
+			"docs": {
+				"de": {
+					"id": "x",
+					"title": "Katzenpapst",
+					"language": "de",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "d de",
+					"authors": [
+						"old"
+					],
+					"thumbnail": "t.webp",
+					"cover": {
+						"square": "c.webp"
+					},
+					"download": {
+						"music": "m.zip"
+					},
+					"accepted_warnings": [
+						"title#1"
+					]
+				},
+				"en": {
+					"id": "t",
+					"title": "Cat Pope",
+					"language": "en",
+					"release": "2025-12-01",
+					"status": "published",
+					"description": "d en",
+					"thumbnail": "t-en.webp"
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"id": "t",
+					"uri": "t",
+					"status": "published",
+					"sourceLanguage": "de",
+					"languages": [
+						"de",
+						"en"
+					],
+					"avatar": "a.webp",
+					"authors": [
+						"A"
+					],
+					"accepted_warnings": [
+						"map#2",
+						"title#1"
+					],
+					"title": {
+						"de": "Katzenpapst",
+						"en": "Cat Pope"
+					},
+					"description": {
+						"de": "d de",
+						"en": "d en"
+					},
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-12-01"
+					},
+					"languageStatus": {
+						"de": "published",
+						"en": "published"
+					},
+					"thumbnail": "t.webp"
+				},
+				"report": [
+					{
+						"kind": "differs",
+						"path": "id",
+						"values": {
+							"de": "x",
+							"en": "t"
+						}
+					},
+					{
+						"kind": "differs",
+						"path": "authors",
+						"values": {
+							"de": [
+								"old"
+							]
+						},
+						"missing": [
+							"en"
+						],
+						"invisible": true
+					},
+					{
+						"kind": "differs",
+						"path": "thumbnail",
+						"values": {
+							"de": "t.webp",
+							"en": "t-en.webp"
+						}
+					},
+					{
+						"kind": "differs",
+						"path": "cover",
+						"values": {
+							"de": {
+								"square": "c.webp"
+							}
+						},
+						"missing": [
+							"en"
+						]
+					},
+					{
+						"kind": "differs",
+						"path": "download",
+						"values": {
+							"de": {
+								"music": "m.zip"
+							}
+						},
+						"missing": [
+							"en"
+						],
+						"invisible": true
+					},
+					{
+						"kind": "differs",
+						"path": "id",
+						"values": {
+							"entry": "t",
+							"de": "x"
+						}
+					},
+					{
+						"kind": "differs",
+						"path": "authors",
+						"values": {
+							"entry": [
+								"A"
+							],
+							"de": [
+								"old"
+							]
+						},
+						"invisible": true
+					},
+					{
+						"kind": "differs",
+						"path": "thumbnail",
+						"values": {
+							"de": "t.webp"
+						},
+						"missing": [
+							"entry"
+						],
+						"invisible": true
+					},
+					{
+						"kind": "differs",
+						"path": "cover",
+						"values": {
+							"de": {
+								"square": "c.webp"
+							}
+						},
+						"missing": [
+							"entry"
+						]
+					},
+					{
+						"kind": "differs",
+						"path": "download",
+						"values": {
+							"de": {
+								"music": "m.zip"
+							}
+						},
+						"missing": [
+							"entry"
+						],
+						"invisible": true
+					}
+				],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst (alt)",
+						"description": "old"
+					},
+					"en": {
+						"name": "Cat Pope"
+					},
+					"ko": {
+						"name": "고양이"
+					}
+				},
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				]
+			},
+			"docs": {
+				"de": {
+					"id": "t",
+					"title": "Katzenpapst",
+					"language": "de",
+					"release": "2025-10-04",
+					"status": "published",
+					"description": "d de"
+				},
+				"en": {
+					"id": "t",
+					"title": " ",
+					"language": "en",
+					"release": "2025-12-01",
+					"status": "published",
+					"description": "d en"
+				}
+			},
+			"source": "de",
+			"expect": {
+				"doc": {
+					"id": "t",
+					"uri": "t",
+					"status": "published",
+					"sourceLanguage": "de",
+					"languages": [
+						"de",
+						"en"
+					],
+					"avatar": "a.webp",
+					"authors": [
+						"A"
+					],
+					"title": {
+						"de": "Katzenpapst",
+						"en": "Cat Pope",
+						"ko": "고양이"
+					},
+					"description": {
+						"de": "d de",
+						"en": "d en"
+					},
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-12-01"
+					},
+					"languageStatus": {
+						"de": "published",
+						"en": "published"
+					}
+				},
+				"report": [
+					{
+						"kind": "text-missing",
+						"path": "title",
+						"values": {
+							"en": " "
+						}
+					},
+					{
+						"kind": "differs",
+						"path": "i18n.de.name",
+						"values": {
+							"entry": "Katzenpapst (alt)",
+							"de": "Katzenpapst"
+						}
+					},
+					{
+						"kind": "differs",
+						"path": "i18n.de.description",
+						"values": {
+							"entry": "old"
+						},
+						"invisible": true
+					}
+				],
+				"locales": [
+					"de",
+					"en"
+				],
+				"base": "de"
+			}
+		},
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst",
+						"description": ""
+					},
+					"en": {
+						"name": "Cat Pope"
+					}
+				},
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				]
+			},
+			"docs": {
+				"de": null
+			},
+			"source": "de",
+			"expect": "throws"
+		}
+	],
+	"planConversion": [
+		{
+			"input": {
+				"kind": "chapter",
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"published": {
+					"en": {
+						"id": 2,
+						"content": {
+							"title": "One",
+							"number": 1,
+							"language": "en",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					},
+					"de": {
+						"id": 1,
+						"content": {
+							"title": "Eins",
+							"number": 1,
+							"language": "de",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					}
+				},
+				"newest": {
+					"de": {
+						"id": 1,
+						"content": {
+							"title": "Eins",
+							"number": 1,
+							"language": "de",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"title": "One!",
+							"number": 1,
+							"language": "en",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					}
+				}
+			},
+			"expect": [
+				{
+					"status": "published",
+					"doc": {
+						"title": {
+							"de": "Eins",
+							"en": "One"
+						},
+						"number": 1,
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-10-04"
+						},
+						"scenes": []
+					},
+					"report": [],
+					"versions": "de#1 en#2",
+					"unchanged": false
+				},
+				{
+					"status": "draft",
+					"doc": {
+						"title": {
+							"de": "Eins",
+							"en": "One!"
+						},
+						"number": 1,
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-10-04"
+						},
+						"scenes": []
+					},
+					"report": [],
+					"versions": "de#1 en#3",
+					"unchanged": false
+				}
+			]
+		},
+		{
+			"input": {
+				"kind": "chapter",
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"published": {
+					"en": {
+						"id": 2,
+						"content": {
+							"title": "One",
+							"number": 1,
+							"language": "en",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					},
+					"de": {
+						"id": 1,
+						"content": {
+							"title": "Eins",
+							"number": 1,
+							"language": "de",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					}
+				},
+				"newest": {
+					"de": {
+						"id": 1,
+						"content": {
+							"title": "Eins",
+							"number": 1,
+							"language": "de",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"title": "One!",
+							"number": 1,
+							"language": "en",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					}
+				},
+				"neutralPublished": {
+					"title": {
+						"de": "Eins",
+						"en": "One"
+					},
+					"number": 1,
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"scenes": []
+				},
+				"neutralNewest": {
+					"title": {
+						"de": "Eins",
+						"en": "One!"
+					},
+					"number": 1,
+					"release": {
+						"de": "2025-10-04",
+						"en": "2025-10-04"
+					},
+					"scenes": []
+				}
+			},
+			"expect": [
+				{
+					"status": "published",
+					"doc": {
+						"title": {
+							"de": "Eins",
+							"en": "One"
+						},
+						"number": 1,
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-10-04"
+						},
+						"scenes": []
+					},
+					"report": [],
+					"versions": "de#1 en#2",
+					"unchanged": true
+				},
+				{
+					"status": "draft",
+					"doc": {
+						"title": {
+							"de": "Eins",
+							"en": "One!"
+						},
+						"number": 1,
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-10-04"
+						},
+						"scenes": []
+					},
+					"report": [],
+					"versions": "de#1 en#3",
+					"unchanged": true
+				}
+			]
+		},
+		{
+			"input": {
+				"kind": "chapter",
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"published": {},
+				"newest": {
+					"de": {
+						"id": 1,
+						"content": {
+							"title": "Eins",
+							"number": 1,
+							"language": "de",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"title": "One!",
+							"number": 1,
+							"language": "en",
+							"release": "2025-10-04",
+							"scenes": []
+						}
+					}
+				}
+			},
+			"expect": [
+				{
+					"status": "draft",
+					"doc": {
+						"title": {
+							"de": "Eins",
+							"en": "One!"
+						},
+						"number": 1,
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-10-04"
+						},
+						"scenes": []
+					},
+					"report": [],
+					"versions": "de#1 en#3",
+					"unchanged": false
+				}
+			]
+		}
+	],
+	"planToonConversion": [
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"entryPublished": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst"
+						},
+						"languageStatus": {
+							"de": "published"
+						}
+					}
+				},
+				"entryNewest": {
+					"id": 2,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst"
+						},
+						"languageStatus": {
+							"de": "published"
+						},
+						"announce": true
+					}
+				},
+				"published": {},
+				"newest": {}
+			},
+			"expect": [
+				{
+					"status": "published",
+					"doc": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope"
+						},
+						"languageStatus": {
+							"de": "published"
+						}
+					},
+					"report": [],
+					"versions": "toon#1",
+					"nameOnly": true
+				},
+				{
+					"status": "draft",
+					"doc": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope"
+						},
+						"languageStatus": {
+							"de": "published"
+						},
+						"announce": true
+					},
+					"report": [],
+					"versions": "toon#2",
+					"nameOnly": true
+				}
+			]
+		},
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"entryPublished": {
+					"id": 3,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope"
+						},
+						"languageStatus": {
+							"de": "published"
+						}
+					}
+				},
+				"entryNewest": {
+					"id": 4,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope"
+						},
+						"languageStatus": {
+							"de": "published"
+						},
+						"announce": true
+					}
+				},
+				"published": {},
+				"newest": {}
+			},
+			"expect": []
+		},
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"entryPublished": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst"
+						},
+						"languageStatus": {
+							"de": "published"
+						}
+					}
+				},
+				"entryNewest": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst"
+						},
+						"languageStatus": {
+							"de": "published"
+						}
+					}
+				},
+				"published": {},
+				"newest": {}
+			},
+			"expect": [
+				{
+					"status": "published",
+					"doc": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope"
+						},
+						"languageStatus": {
+							"de": "published"
+						}
+					},
+					"report": [],
+					"versions": "toon#1",
+					"nameOnly": true
+				}
+			]
+		},
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"entryPublished": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						]
+					}
+				},
+				"entryNewest": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						]
+					}
+				},
+				"published": {},
+				"newest": {}
+			},
+			"expect": []
+		},
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"entryPublished": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						]
+					}
+				},
+				"entryNewest": {
+					"id": 5,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"announce": true
+					}
+				},
+				"published": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				},
+				"newest": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 4,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope!",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				}
+			},
+			"expect": [
+				{
+					"status": "published",
+					"doc": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope"
+						},
+						"description": {
+							"de": "d de",
+							"en": "d en"
+						},
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-12-01"
+						},
+						"languageStatus": {
+							"de": "published",
+							"en": "published"
+						}
+					},
+					"report": [],
+					"versions": "toon#1 de#2 en#3"
+				},
+				{
+					"status": "draft",
+					"doc": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"announce": true,
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope!"
+						},
+						"description": {
+							"de": "d de",
+							"en": "d en"
+						},
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-12-01"
+						},
+						"languageStatus": {
+							"de": "published",
+							"en": "published"
+						}
+					},
+					"report": [
+						{
+							"kind": "differs",
+							"path": "i18n.en.name",
+							"values": {
+								"entry": "Cat Pope",
+								"en": "Cat Pope!"
+							}
+						}
+					],
+					"versions": "toon#5 de#2 en#4"
+				}
+			]
+		},
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"entryPublished": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						]
+					}
+				},
+				"entryNewest": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						]
+					}
+				},
+				"published": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				},
+				"newest": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				}
+			},
+			"expect": [
+				{
+					"status": "published",
+					"doc": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope"
+						},
+						"description": {
+							"de": "d de",
+							"en": "d en"
+						},
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-12-01"
+						},
+						"languageStatus": {
+							"de": "published",
+							"en": "published"
+						}
+					},
+					"report": [],
+					"versions": "toon#1 de#2 en#3"
+				}
+			]
+		},
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"entryNewest": {
+					"id": 5,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"announce": true
+					}
+				},
+				"published": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				},
+				"newest": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 4,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope!",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				}
+			},
+			"expect": [
+				{
+					"status": "draft",
+					"doc": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"announce": true,
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope!"
+						},
+						"description": {
+							"de": "d de",
+							"en": "d en"
+						},
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-12-01"
+						},
+						"languageStatus": {
+							"de": "published",
+							"en": "published"
+						}
+					},
+					"report": [
+						{
+							"kind": "differs",
+							"path": "i18n.en.name",
+							"values": {
+								"entry": "Cat Pope",
+								"en": "Cat Pope!"
+							}
+						}
+					],
+					"versions": "toon#5 de#2 en#4"
+				}
+			]
+		},
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"published": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				},
+				"newest": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 4,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope!",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				}
+			},
+			"expect": []
+		},
+		{
+			"input": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"entryPublished": {
+					"id": 1,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"i18n": {
+							"de": {
+								"name": "Katzenpapst",
+								"description": ""
+							},
+							"en": {
+								"name": "Cat Pope"
+							}
+						},
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						]
+					}
+				},
+				"entryNewest": {
+					"id": 6,
+					"content": {
+						"id": "t",
+						"uri": "t",
+						"status": "published",
+						"sourceLanguage": "de",
+						"languages": [
+							"de",
+							"en"
+						],
+						"avatar": "a.webp",
+						"authors": [
+							"A"
+						],
+						"announce": true,
+						"title": {
+							"de": "Katzenpapst",
+							"en": "Cat Pope!"
+						},
+						"description": {
+							"de": "d de",
+							"en": "d en"
+						},
+						"release": {
+							"de": "2025-10-04",
+							"en": "2025-12-01"
+						},
+						"languageStatus": {
+							"de": "published",
+							"en": "published"
+						}
+					}
+				},
+				"published": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 3,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				},
+				"newest": {
+					"de": {
+						"id": 2,
+						"content": {
+							"id": "t",
+							"title": "Katzenpapst",
+							"language": "de",
+							"release": "2025-10-04",
+							"status": "published",
+							"description": "d de"
+						}
+					},
+					"en": {
+						"id": 4,
+						"content": {
+							"id": "t",
+							"title": "Cat Pope!",
+							"language": "en",
+							"release": "2025-12-01",
+							"status": "published",
+							"description": "d en"
+						}
+					}
+				}
+			},
+			"expect": []
+		}
+	],
+	"foldToonName": [
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				],
+				"title": {
+					"de": "Katzenpapst",
+					"en": "Cat Pope"
+				}
+			},
+			"expect": {
+				"doc": {
+					"id": "t",
+					"uri": "t",
+					"status": "published",
+					"sourceLanguage": "de",
+					"languages": [
+						"de",
+						"en"
+					],
+					"avatar": "a.webp",
+					"authors": [
+						"A"
+					],
+					"title": {
+						"de": "Katzenpapst",
+						"en": "Cat Pope"
+					}
+				},
+				"report": []
+			}
+		},
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst (alt)",
+						"description": "old"
+					},
+					"en": {
+						"name": "Cat Pope"
+					},
+					"ko": {
+						"name": "고양이"
+					}
+				},
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				],
+				"title": {
+					"de": "Katzenpapst",
+					"en": " "
+				}
+			},
+			"expect": {
+				"doc": {
+					"id": "t",
+					"uri": "t",
+					"status": "published",
+					"sourceLanguage": "de",
+					"languages": [
+						"de",
+						"en"
+					],
+					"avatar": "a.webp",
+					"authors": [
+						"A"
+					],
+					"title": {
+						"de": "Katzenpapst",
+						"en": "Cat Pope",
+						"ko": "고양이"
+					}
+				},
+				"report": [
+					{
+						"kind": "differs",
+						"path": "i18n.de.name",
+						"values": {
+							"entry": "Katzenpapst (alt)",
+							"de": "Katzenpapst"
+						}
+					},
+					{
+						"kind": "differs",
+						"path": "i18n.de.description",
+						"values": {
+							"entry": "old"
+						},
+						"invisible": true
+					}
+				]
+			}
+		},
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst"
+					}
+				},
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				],
+				"title": {
+					"de": "Katzenpapst"
+				}
+			},
+			"expect": {
+				"doc": {
+					"id": "t",
+					"uri": "t",
+					"status": "published",
+					"sourceLanguage": "de",
+					"languages": [
+						"de",
+						"en"
+					],
+					"avatar": "a.webp",
+					"authors": [
+						"A"
+					],
+					"title": {
+						"de": "Katzenpapst"
+					}
+				},
+				"report": []
+			}
+		},
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": "bogus",
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				],
+				"title": {
+					"de": "T"
+				}
+			},
+			"expect": {
+				"doc": {
+					"id": "t",
+					"uri": "t",
+					"status": "published",
+					"sourceLanguage": "de",
+					"languages": [
+						"de",
+						"en"
+					],
+					"avatar": "a.webp",
+					"authors": [
+						"A"
+					],
+					"title": {
+						"de": "T"
+					}
+				},
+				"report": []
+			}
+		}
+	],
+	"hasLegacyToonName": [
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst",
+						"description": ""
+					},
+					"en": {
+						"name": "Cat Pope"
+					}
+				},
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				]
+			},
+			"expect": true
+		},
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				]
+			},
+			"expect": false
+		},
+		{
+			"entry": null,
+			"expect": false
+		},
+		{
+			"entry": "x",
+			"expect": false
+		}
+	],
+	"hasToonTexts": [
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"i18n": {
+					"de": {
+						"name": "Katzenpapst",
+						"description": ""
+					},
+					"en": {
+						"name": "Cat Pope"
+					}
+				},
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				],
+				"title": {
+					"de": "T"
+				}
+			},
+			"expect": true
+		},
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en"
+				],
+				"avatar": "a.webp",
+				"authors": [
+					"A"
+				]
+			},
+			"expect": false
+		},
+		{
+			"entry": {
+				"title": "plain"
+			},
+			"expect": false
+		},
+		{
+			"entry": {},
+			"expect": false
+		}
+	],
+	"visibleDifferences": [
+		{
+			"report": [
+				{
+					"kind": "differs",
+					"path": "scenes.0.representations.0.interaction",
+					"values": {
+						"de": "x"
+					},
+					"missing": [
+						"en"
+					]
+				},
+				{
+					"kind": "text-missing",
+					"path": "scenes.0.representations.0.slices.0.dialog.0.text",
+					"values": {
+						"en": ""
+					}
+				},
+				{
+					"kind": "differs",
+					"path": "scenes.0.representations.0.slices.0.dialog.0.size",
+					"values": {
+						"de": 4,
+						"en": 5
+					}
+				}
+			],
+			"expect": [
+				{
+					"kind": "text-missing",
+					"path": "scenes.0.representations.0.slices.0.dialog.0.text",
+					"values": {
+						"en": ""
+					}
+				},
+				{
+					"kind": "differs",
+					"path": "scenes.0.representations.0.slices.0.dialog.0.size",
+					"values": {
+						"de": 4,
+						"en": 5
+					}
+				}
+			]
+		}
+	]
+}

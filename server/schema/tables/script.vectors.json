@@ -1,54 +1,204 @@
 {
 	"description": "The screenplay helpers' cases: the script entity kinds, a chapter's script entities, the stored languages list's calculation (any code kept as written – stored locales are not the content-language list), a season script's reference and per-locale keys, outlines and scene texts. Run by deck-story's tests, shared/content's script-vectors test and the space-web wasm check (shared/live-deck/scripts/check-script.mjs).",
 	"scriptKinds": [
-		{ "kind": "season-script", "expect": true },
-		{ "kind": "chapter-script", "expect": true },
-		{ "kind": "script", "expect": false },
-		{ "kind": "season-script:catpope:1", "expect": false },
-		{ "kind": "", "expect": false }
+		{
+			"kind": "season-script",
+			"expect": true
+		},
+		{
+			"kind": "chapter-script",
+			"expect": true
+		},
+		{
+			"kind": "script",
+			"expect": false
+		},
+		{
+			"kind": "season-script:catpope:1",
+			"expect": false
+		},
+		{
+			"kind": "",
+			"expect": false
+		}
 	],
 	"chapterEntities": [
-		{ "toon": "toptoy", "chapter": 3, "season": 1, "expect": ["chapter-script:toptoy:3", "season-script:toptoy:1"] },
-		{ "toon": "toptoy", "chapter": 3, "season": null, "expect": ["chapter-script:toptoy:3"] },
-		{ "toon": "toptoy", "chapter": 3, "season": 0, "expect": ["chapter-script:toptoy:3"] }
+		{
+			"toon": "toptoy",
+			"chapter": 3,
+			"season": 1,
+			"expect": [
+				"chapter-script:toptoy:3",
+				"season-script:toptoy:1"
+			]
+		},
+		{
+			"toon": "toptoy",
+			"chapter": 3,
+			"season": null,
+			"expect": [
+				"chapter-script:toptoy:3"
+			]
+		},
+		{
+			"toon": "toptoy",
+			"chapter": 3,
+			"season": 0,
+			"expect": [
+				"chapter-script:toptoy:3"
+			]
+		}
 	],
 	"withToonLanguages": [
-		{ "source": "en", "languages": ["en", "de", "en"], "expect": ["en", "de"] },
-		{ "source": "jp", "languages": ["xx", "jp"], "expect": ["jp", "xx"] },
-		{ "source": "de", "languages": [], "expect": ["de"] },
-		{ "source": "ko", "languages": ["de", "en", "ko", "de"], "expect": ["ko", "de", "en"] }
+		{
+			"source": "en",
+			"languages": [
+				"en",
+				"de",
+				"en"
+			],
+			"expect": [
+				"en",
+				"de"
+			]
+		},
+		{
+			"source": "jp",
+			"languages": [
+				"xx",
+				"jp"
+			],
+			"expect": [
+				"jp",
+				"xx"
+			]
+		},
+		{
+			"source": "de",
+			"languages": [],
+			"expect": [
+				"de"
+			]
+		},
+		{
+			"source": "ko",
+			"languages": [
+				"de",
+				"en",
+				"ko",
+				"de"
+			],
+			"expect": [
+				"ko",
+				"de",
+				"en"
+			]
+		}
 	],
 	"seasonReference": [
-		{ "reference": "season-script:catpope:1", "expect": ["catpope", 1] },
-		{ "reference": "season-script:catpope:1:de", "expect": null },
-		{ "reference": "chapter-script:catpope:3", "expect": null }
+		{
+			"reference": "season-script:catpope:1",
+			"expect": [
+				"catpope",
+				1
+			]
+		},
+		{
+			"reference": "season-script:catpope:1:de",
+			"expect": null
+		},
+		{
+			"reference": "chapter-script:catpope:3",
+			"expect": null
+		}
 	],
 	"scriptKeys": [
-		{ "reference": "season-script:catpope:1", "locales": ["de", "en"], "expect": ["season-script:catpope:1:de", "season-script:catpope:1:en"] },
-		{ "reference": "chapter-script:toptoy:3", "locales": [], "expect": [] }
+		{
+			"reference": "season-script:catpope:1",
+			"locales": [
+				"de",
+				"en"
+			],
+			"expect": [
+				"season-script:catpope:1:de",
+				"season-script:catpope:1:en"
+			]
+		},
+		{
+			"reference": "chapter-script:toptoy:3",
+			"locales": [],
+			"expect": []
+		}
 	],
 	"outlines": [
 		{
 			"text": "# 3. Kapitel\n# Die Stadt\n# der toten Fische\n\n24  INT. KÜCHE - NACHT\nAlma kocht.\n\n25  EXT. ALTERLAA KIRCHENVORPLATZ\nVorplatz.\nLeere.\n\n# 0. Lied\n# Winter\nSingt.\n\n---\n# 4. Kapitel\n1  INT. TITEL - TAG\nNeue Szene.\n",
 			"chapter": false,
 			"expect": [
-				{ "kind": "chapter", "line": 1, "number": 3, "heading": "", "title": "Die Stadt", "subtitle": "der toten Fische" },
-				{ "kind": "scene", "line": 5, "number": 24, "heading": "INT. KÜCHE - NACHT" },
-				{ "kind": "scene", "line": 8, "number": 25, "heading": "EXT. ALTERLAA KIRCHENVORPLATZ" },
-				{ "kind": "song", "line": 12, "number": 0, "heading": "", "title": "Winter" },
-				{ "kind": "chapter", "line": 17, "number": 4, "heading": "" },
-				{ "kind": "scene", "line": 18, "number": 1, "heading": "INT. TITEL - TAG" }
+				{
+					"kind": "chapter",
+					"line": 1,
+					"number": 3,
+					"heading": "",
+					"title": "Die Stadt",
+					"subtitle": "der toten Fische"
+				},
+				{
+					"kind": "scene",
+					"line": 5,
+					"number": 24,
+					"heading": "INT. KÜCHE - NACHT"
+				},
+				{
+					"kind": "scene",
+					"line": 8,
+					"number": 25,
+					"heading": "EXT. ALTERLAA KIRCHENVORPLATZ"
+				},
+				{
+					"kind": "song",
+					"line": 12,
+					"number": 0,
+					"heading": "",
+					"title": "Winter"
+				},
+				{
+					"kind": "chapter",
+					"line": 17,
+					"number": 4,
+					"heading": ""
+				},
+				{
+					"kind": "scene",
+					"line": 18,
+					"number": 1,
+					"heading": "INT. TITEL - TAG"
+				}
 			]
 		},
 		{
 			"text": "1  INT. EINS - TAG\nText.\n2  EXT. ZWEI\n",
 			"chapter": true,
 			"expect": [
-				{ "kind": "scene", "line": 1, "number": 1, "heading": "INT. EINS - TAG" },
-				{ "kind": "scene", "line": 3, "number": 2, "heading": "EXT. ZWEI" }
+				{
+					"kind": "scene",
+					"line": 1,
+					"number": 1,
+					"heading": "INT. EINS - TAG"
+				},
+				{
+					"kind": "scene",
+					"line": 3,
+					"number": 2,
+					"heading": "EXT. ZWEI"
+				}
 			]
 		},
-		{ "text": "1  INT. EINS - TAG\n", "chapter": false, "expect": [] }
+		{
+			"text": "1  INT. EINS - TAG\n",
+			"chapter": false,
+			"expect": []
+		}
 	],
 	"sceneTexts": [
 		{
@@ -62,6 +212,101 @@
 			"chapter": false,
 			"number": 26,
 			"expect": null
+		}
+	],
+	"withToonLanguagesEntry": [
+		{
+			"entry": {
+				"id": "t",
+				"uri": "t",
+				"status": "published"
+			},
+			"source": "en",
+			"languages": [
+				"en",
+				"de",
+				"en"
+			],
+			"expect": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"sourceLanguage": "en",
+				"languages": [
+					"en",
+					"de"
+				]
+			}
+		},
+		{
+			"entry": {
+				"id": "t",
+				"sourceLanguage": "de",
+				"languages": [
+					"de"
+				],
+				"i18n": {
+					"en": {
+						"name": "Old"
+					}
+				}
+			},
+			"source": "jp",
+			"languages": [
+				"xx",
+				"jp"
+			],
+			"expect": {
+				"id": "t",
+				"sourceLanguage": "jp",
+				"languages": [
+					"jp",
+					"xx"
+				],
+				"i18n": {
+					"en": {
+						"name": "Old"
+					}
+				}
+			}
+		},
+		{
+			"entry": null,
+			"source": "de",
+			"languages": [],
+			"expect": {
+				"sourceLanguage": "de",
+				"languages": [
+					"de"
+				]
+			}
+		},
+		{
+			"entry": {
+				"title": {
+					"de": "T"
+				},
+				"languages": "bogus",
+				"sourceLanguage": 42
+			},
+			"source": "ko",
+			"languages": [
+				"de",
+				"en",
+				"ko",
+				"de"
+			],
+			"expect": {
+				"title": {
+					"de": "T"
+				},
+				"languages": [
+					"ko",
+					"de",
+					"en"
+				],
+				"sourceLanguage": "ko"
+			}
 		}
 	]
 }
