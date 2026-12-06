@@ -214,7 +214,7 @@ const SEEN: usize = 60;
 /// of the piece's kind – song `audio:`, sketch and still `image:`, video `video:`)
 enum PickTarget {
     Layer(crate::slots::LayerTarget),
-    StoryPiece(deck_ui::story_editor::Piece),
+    StoryPiece(crate::slots::StoryTarget),
 }
 
 impl PickTarget {
@@ -222,7 +222,7 @@ impl PickTarget {
     fn kinds(&self) -> Vec<Kind> {
         match self {
             Self::Layer(_) => vec![Kind::Image],
-            Self::StoryPiece(piece) => match piece {
+            Self::StoryPiece(target) => match target.piece {
                 deck_ui::story_editor::Piece::Song => vec![Kind::Audio],
                 deck_ui::story_editor::Piece::Sketch | deck_ui::story_editor::Piece::Still => vec![Kind::Image],
                 deck_ui::story_editor::Piece::Video => vec![Kind::Video],
@@ -236,7 +236,7 @@ impl PickTarget {
     fn what(&self) -> String {
         match self {
             Self::Layer(t) => format!("Layer {} · Pictures", t.layer + 1),
-            Self::StoryPiece(piece) => format!("{} · {}", piece.label(), self.kinds().iter().map(|k| k.word()).collect::<Vec<_>>().join("/")),
+            Self::StoryPiece(t) => format!("{} · {}", t.piece.label(), self.kinds().iter().map(|k| k.word()).collect::<Vec<_>>().join("/")),
         }
     }
 }
@@ -624,8 +624,9 @@ impl Library {
         self.assets.shelf.as_ref().filter(|_| e.kind.is_file()).and_then(|s| s.family_in(e.path(), false))
     }
 
-    /// The highlighted file at Use, checked again against the pick's kinds: a card's label or its family's
-    /// leading kind cannot establish that this particular file fits. (kind, address, path)
+    /// The highlighted file at Use, checked again against the pick's kinds: only the shelf's own record of this
+    /// exact file (a concrete version and its kind) can establish that it exists and fits – a card's label or a
+    /// name-derived kind cannot. (kind, address, path)
     fn selected_file(&self) -> Result<(Kind, String, String), String> {
         let Some(pick) = &self.pick else { return Err("no pick is open".into()) };
         let kinds = pick.target.kinds();
@@ -633,8 +634,20 @@ impl Library {
         let [address] = self.browser.chosen.as_slice() else { return Err(format!("Choose one {word}")) };
         let entry = self.entries.iter().find(|e| &e.address == address).ok_or("This file left the Library")?;
         let path = entry.path();
-        let kind = self.assets.shelf.as_ref().and_then(|s| s.family_in(path, true))
-            .map_or_else(|| library::family::version_name(path).kind, |file| file.kind);
+        let Some(shelf) = self.assets.shelf.as_ref() else {
+            return Err(if self.assets.rx.is_some() {
+                "the Library's files are still loading".into()
+            } else {
+                "the Library's files are not known".into()
+            });
+        };
+        let file = [shelf.family_in(path, false), shelf.family_in(path, true)]
+            .into_iter()
+            .flatten()
+            .flat_map(|f| &f.versions)
+            .find(|v| v.path == path);
+        let Some(file) = file else { return Err(format!("{path} is not in the Library")) };
+        let kind = file.kind;
         if !kinds.contains(&entry.kind) || !kinds.contains(&kind) || path.trim().is_empty() {
             return Err(format!("{} {} {path} is {}.", pick.target.what(), match kinds.as_slice() { [Kind::Image] => "needs a picture:", _ => "needs another kind of file:" }, kind.word()));
         }
@@ -778,10 +791,11 @@ impl crate::App {
             self.story_editor.story.status = Some("a fixture holds no Library to choose a piece from".into());
             return;
         }
+        let Some(target) = crate::slots::StoryTarget::capture(&self.story_editor.story, piece) else { return };
         let panels = &mut self.story_editor.panels;
         let Some(place) = panels.floats.places().get(PANEL).copied() else { return };
         self.library.pick = Some(AssetPick {
-            target: PickTarget::StoryPiece(piece),
+            target: PickTarget::StoryPiece(target),
             browse: std::mem::take(&mut self.library.browser),
             full: panels.full.replace(PANEL.into()),
             stage: panels.stage.clone(),
@@ -800,9 +814,10 @@ impl crate::App {
                     && self.build.full.as_deref() == Some(PANEL)
                     && self.scene.as_ref().is_some_and(|v| target.matches(v))
             }
-            PickTarget::StoryPiece(_) => {
+            PickTarget::StoryPiece(target) => {
                 self.workspace == crate::show::Workspace::Story
                     && self.story_editor.panels.full.as_deref() == Some(PANEL)
+                    && target.matches(&self.story_editor.story)
             }
         }
     }
@@ -835,7 +850,7 @@ impl crate::App {
         enum Picked { Layer(usize), StoryPiece(deck_ui::story_editor::Piece) }
         let usage = match &pick.target {
             PickTarget::Layer(t) => Picked::Layer(t.layer),
-            PickTarget::StoryPiece(piece) => Picked::StoryPiece(*piece),
+            PickTarget::StoryPiece(t) => Picked::StoryPiece(t.piece),
         };
         let selected = self.library.selected_file();
         match selected {
@@ -1201,6 +1216,15 @@ mod tests {
         crate::module::Entry { id: id.into(), factory: true, draft: false, latest: None, content: serde_json::json!({ "descriptor": { "name": id, "ports": [{ "name": "out", "dir": "out", "type": "audio" }] } }) }
     }
 
+    /// `items` = `GET /api/assets`' list: the shelf records the pick's Use check trusts
+    fn give_assets(lib: &mut Library, items: serde_json::Value) {
+        lib.assets.take(answer(&serde_json::json!({ "cdn": "", "items": items }).to_string()).unwrap(), &Context::default());
+    }
+
+    fn card(kind: Kind, path: &str) -> Entry {
+        Entry { address: format!("{}:{path}", kind.id()), kind, label: "Card".into(), detail: String::new(), preview: Preview::Kind, made_for: Vec::new() }
+    }
+
     #[test]
     fn a_layer_pick_checks_the_selected_file_even_when_the_card_calls_it_a_picture() {
         let mut lib = Library::new(std::env::temp_dir());
@@ -1211,8 +1235,11 @@ mod tests {
             stage: deck_ui::stage::StageState::default(),
             place: deck_kit::editor::floats::Place::at(deck_kit::editor::floats::Corner::TopLeft, 0.0, 0.0),
         });
-        let card = |path: &str| Entry { address: format!("image:{path}"), kind: Kind::Image, label: "Cover".into(), detail: String::new(), preview: Preview::Kind, made_for: Vec::new() };
-        lib.entries = vec![card("a/cover.png"), card("a/audio.wav")];
+        give_assets(&mut lib, serde_json::json!([
+            { "id": "a1", "kind": "image", "path": "a/cover.png" },
+            { "id": "a2", "kind": "audio", "path": "a/audio.wav" },
+        ]));
+        lib.entries = vec![card(Kind::Image, "a/cover.png"), card(Kind::Image, "a/audio.wav")];
         assert!(lib.selected_picture().is_err());
         lib.browser.chosen.push("image:a/audio.wav".into());
         assert!(lib.selected_picture().is_err());
@@ -1222,6 +1249,118 @@ mod tests {
         assert_eq!(lib.selected_picture().as_deref(), Ok("a/cover.png"));
         lib.entries.clear();
         assert!(lib.selected_picture().is_err());
+    }
+
+    /// #1097: Use trusts the shelf's own record of the file, never the card or the name's extension – an address
+    /// that names no real file (`image:cat/ghost.png`) is refused, as is a loading, failed or missing shelf.
+    #[test]
+    fn a_pick_takes_only_a_file_the_shelf_records_of_the_picks_kind() {
+        let mut lib = Library::new(std::env::temp_dir());
+        lib.pick = Some(AssetPick {
+            target: PickTarget::Layer(crate::slots::LayerTarget::for_test(0)),
+            browse: Browser::default(),
+            full: None,
+            stage: deck_ui::stage::StageState::default(),
+            place: deck_kit::editor::floats::Place::at(deck_kit::editor::floats::Corner::TopLeft, 0.0, 0.0),
+        });
+        lib.entries = vec![card(Kind::Image, "cat/ghost.png")];
+        lib.browser.chosen = vec!["image:cat/ghost.png".into()];
+        assert_eq!(lib.selected_file().unwrap_err(), "the Library's files are not known", "no shelf yet: refused");
+        let (_tx, rx) = channel::<Result<Answer, String>>();
+        lib.assets.rx = Some(rx);
+        assert_eq!(lib.selected_file().unwrap_err(), "the Library's files are still loading", "the answer on its way: wait");
+        lib.assets.rx = None;
+        give_assets(&mut lib, serde_json::json!([
+            { "id": "a1", "kind": "image", "path": "cat/sky.png" },
+            { "id": "a2", "kind": "audio", "path": "cat/tone.wav" },
+        ]));
+        assert_eq!(lib.selected_file().unwrap_err(), "cat/ghost.png is not in the Library", "a served card without a real record: refused");
+        lib.entries = vec![card(Kind::Image, "cat/tone.wav")];
+        lib.browser.chosen = vec!["image:cat/tone.wav".into()];
+        assert!(lib.selected_file().unwrap_err().contains("audio"), "the shelf's kind wins over the card's");
+        lib.entries = vec![card(Kind::Image, "cat/sky.png")];
+        lib.browser.chosen = vec!["image:cat/sky.png".into()];
+        assert_eq!(lib.selected_file().as_ref().map(|(k, a, p)| (*k, a.as_str(), p.as_str())), Ok((Kind::Image, "image:cat/sky.png", "cat/sky.png")));
+    }
+
+    /// #1097: each piece kind takes only its own Library kind of the shelf's record
+    #[test]
+    fn a_story_piece_pick_checks_the_shelf_record_for_its_kind() {
+        use deck_ui::story_editor::Piece;
+        let story = story_fixture();
+        for (piece, kind, path, address) in [
+            (Piece::Song, Kind::Audio, "cat/tone.wav", "audio:cat/tone.wav"),
+            (Piece::Sketch, Kind::Image, "cat/draw.png", "image:cat/draw.png"),
+            (Piece::Still, Kind::Image, "cat/draw.png", "image:cat/draw.png"),
+            (Piece::Video, Kind::Video, "cat/clip.mp4", "video:cat/clip.mp4"),
+        ] {
+            let mut lib = Library::new(std::env::temp_dir());
+            let target = crate::slots::StoryTarget::capture(&story, piece).expect("the story shows a piece target");
+            lib.pick = Some(AssetPick {
+                target: PickTarget::StoryPiece(target),
+                browse: Browser::default(),
+                full: None,
+                stage: deck_ui::stage::StageState::default(),
+                place: deck_kit::editor::floats::Place::at(deck_kit::editor::floats::Corner::TopLeft, 0.0, 0.0),
+            });
+            give_assets(&mut lib, serde_json::json!([
+                { "id": "a1", "kind": "audio", "path": "cat/tone.wav" },
+                { "id": "a2", "kind": "image", "path": "cat/draw.png" },
+                { "id": "a3", "kind": "video", "path": "cat/clip.mp4" },
+            ]));
+            lib.entries = vec![card(kind, path)];
+            lib.browser.chosen = vec![address.to_string()];
+            assert_eq!(lib.selected_file().as_ref().map(|(k, _, p)| (*k, p.as_str())), Ok((kind, path)), "a real file of the piece's kind");
+            lib.entries = vec![card(kind, "cat/ghost.xyz")];
+            lib.browser.chosen = vec![format!("{}:cat/ghost.xyz", kind.id())];
+            assert!(lib.selected_file().unwrap_err().contains("not in the Library"), "no record: refused");
+            let wrong = if kind == Kind::Image { ("audio", Kind::Audio, "cat/tone.wav") } else { ("image", Kind::Image, "cat/draw.png") };
+            lib.entries = vec![card(wrong.1, wrong.2)];
+            lib.browser.chosen = vec![format!("{}:{}", wrong.0, wrong.2)];
+            assert!(lib.selected_file().unwrap_err().contains(wrong.0), "the wrong kind: refused");
+        }
+    }
+
+    /// #1097: the pick's story target is the selected representation of one story scene of one chapter; a scene or
+    /// chapter change (or a close) ends it before Use, so Use cannot attach to a scene the pick never meant.
+    #[test]
+    fn a_story_piece_pick_ends_when_its_scene_or_chapter_leaves() {
+        use deck_ui::story_editor::{Pick, Piece};
+        let mut story = story_fixture();
+        let target = crate::slots::StoryTarget::capture(&story, Piece::Song).expect("scene + representation selected");
+        assert!(target.matches(&story), "the shown story scene answers");
+        // A → B: another story scene is picked while the Library stays open; the pick's target is gone
+        story.pick(Pick::Scene("story-28".into()));
+        assert!(!target.matches(&story), "scene B is not the pick's scene: Use must not run");
+        // back to A's representation: live again; a chapter close ends it for good
+        story.pick(Pick::Scene("story-25".into()));
+        story.pick(Pick::Representation("story-25-blocking".into()));
+        assert!(target.matches(&story));
+        story.close_chapter();
+        assert!(!target.matches(&story), "the chapter left: the pick cannot attach anywhere");
+        let other = deck_ui::story_editor::Story::default();
+        assert!(!target.matches(&other), "no chapter open: no target");
+    }
+
+    /// the Story Inspector fixture: Cat Pope chapter 3 descended to a story scene with its origin representation
+    /// selected (deck/ui story_editor tests' `vector_story`)
+    fn story_fixture() -> deck_ui::story_editor::Story {
+        use deck_ui::story_editor::{ChapterKey, Pick, Read, Story};
+        let vectors: serde_json::Value = serde_json::from_str(include_str!("../../../server/tests/fixtures/story/story.json")).unwrap();
+        let fixture = serde_json::json!({
+            "toons": [{"id": "catpope", "title": {"en": "Cat Pope"}}],
+            "details": {"catpope": {"seasons": [{"number": 1, "chapters": [{"number": 3}]}]}},
+            "chapters": {"chapter:catpope:3": vectors["cases"][0]["chapter"]},
+        });
+        let mut story = Story::default();
+        story.load_fixture(&fixture.to_string()).unwrap();
+        let chapter = ChapterKey { toon: "catpope".into(), number: 3 };
+        assert_eq!(story.pick(Pick::Toon("catpope".into())), Some(Read::Toon("catpope".into())));
+        story.pick(Pick::Season(1));
+        assert_eq!(story.pick(Pick::Chapter(chapter.clone())), Some(Read::Chapter(chapter)));
+        story.pick(Pick::Scene("story-25".into()));
+        story.pick(Pick::Representation("story-25-blocking".into()));
+        story
     }
 
     #[test]

@@ -33,6 +33,28 @@ impl LayerTarget {
     }
 }
 
+/// The story scene the Story Inspector's "Attach" pick answers (#1097): the chapter, its scene and the selected
+/// representation captured when the pick opened. `matches` keeps the pick only while the story shows that exact
+/// target – a chapter or scene change cancels it the same way a layer pick ends when its scene leaves.
+pub(crate) struct StoryTarget {
+    pub piece: deck_ui::story_editor::Piece,
+    chapter: deck_ui::story_editor::ChapterKey,
+    scene: String,
+    representation: String,
+}
+
+impl StoryTarget {
+    pub(crate) fn capture(story: &deck_ui::story_editor::Story, piece: deck_ui::story_editor::Piece) -> Option<Self> {
+        let (scene, representation) = story.selection()?;
+        Some(Self { piece, chapter: story.chapter_key()?, scene: scene.id.clone(), representation: representation.id().to_string() })
+    }
+
+    pub(crate) fn matches(&self, story: &deck_ui::story_editor::Story) -> bool {
+        story.chapter_key().as_ref() == Some(&self.chapter)
+            && story.selection().is_some_and(|(scene, rep)| scene.id == self.scene && rep.id() == self.representation)
+    }
+}
+
 /// what a press or a drop lands on
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Part {
