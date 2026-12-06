@@ -61,6 +61,14 @@ impl Json {
         }
     }
 
+    /// the number as f64 (a stored integer reads as f64 like JS; anything else: none)
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Json::Number(number) => number.as_f64(),
+            _ => None,
+        }
+    }
+
     pub fn as_str(&self) -> Option<&str> {
         match self {
             Json::String(s) => Some(s),
@@ -118,6 +126,55 @@ impl Json {
             }
         }
     }
+}
+
+/// a path segment (@scutoons/content paths.ts `Path = (string | number)[]`): an object key or an array index
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Seg {
+    Key(String),
+    Index(usize),
+}
+
+impl From<&str> for Seg {
+    fn from(key: &str) -> Seg {
+        Seg::Key(key.to_string())
+    }
+}
+
+impl From<String> for Seg {
+    fn from(key: String) -> Seg {
+        Seg::Key(key)
+    }
+}
+
+impl From<usize> for Seg {
+    fn from(index: usize) -> Seg {
+        Seg::Index(index)
+    }
+}
+
+/**
+ * `getAt` (@scutoons/content paths.ts): the value at `path`, `None` where a step hits `null` / a missing key / an
+ * index out of range. A key segment on an array resolves the JS way (`array["0"]` is the element), an index segment
+ * on an object reads the key of its text (`object[0]` → `object["0"]`); anything else is absent.
+ */
+pub fn get_at<'a>(value: &'a Json, path: &[Seg]) -> Option<&'a Json> {
+    let mut node = value;
+    for seg in path {
+        node = match (node, seg) {
+            (Json::Null, _) => return None,
+            (Json::Object(entries), Seg::Key(key)) => entries.iter().find(|(k, _)| k == key).map(|(_, v)| v)?,
+            (Json::Object(entries), Seg::Index(index)) => entries.iter().find(|(k, _)| k == &index.to_string()).map(|(_, v)| v)?,
+            (Json::Array(items), Seg::Index(index)) => items.get(*index)?,
+            (Json::Array(items), Seg::Key(key)) => {
+                // JS array["0"] is the element; anything else ("x", "00", "length") is not an index property here
+                let index = key.parse::<usize>().ok().filter(|i| i.to_string() == *key);
+                items.get(index?)?
+            }
+            _ => return None,
+        };
+    }
+    Some(node)
 }
 
 /// the object's entries as a mutable list (anything else: none)
@@ -270,5 +327,26 @@ mod tests {
     fn deep_equal_is_shape_not_order() {
         assert!(deep_equal(&Json::parse(r#"{"a":1,"b":[true,null]}"#).unwrap(), &Json::parse(r#"{"b":[true,null],"a":1.0}"#).unwrap()));
         assert!(!deep_equal(&Json::parse(r#"{"a":1}"#).unwrap(), &Json::parse(r#"{"a":1,"b":null}"#).unwrap()));
+    }
+
+    /// `getAt` (paths.ts): objects by key, arrays by index, a missing step or a scalar is absent
+    #[test]
+    fn get_at_walks_keys_and_indexes() {
+        let doc = Json::parse(r#"{"groups":[{"slices":[{"rect":{"x":1}}]}],"o":{"0":"zero"}}"#).unwrap();
+        let path = [Seg::from("groups"), Seg::from(0usize), Seg::from("slices"), Seg::from(0usize), Seg::from("rect"), Seg::from("x")];
+        assert_eq!(get_at(&doc, &path), Some(&Json::Number(1.into())));
+        // a key segment that is an index text resolves on arrays, an index segment keys objects ("0")
+        assert_eq!(get_at(&doc, &[Seg::from("groups"), Seg::from("0")]), get_at(&doc, &[Seg::from("groups"), Seg::from(0usize)]));
+        assert_eq!(get_at(&doc, &[Seg::from("o"), Seg::from(0usize)]), Some(&Json::String("zero".into())));
+        // the empty path is the root, an absent step or a scalar mid-path is None (undefined)
+        assert_eq!(get_at(&doc, &[]), Some(&doc));
+        assert!(get_at(&doc, &[Seg::from("groups"), Seg::from(1usize)]).is_none());
+        assert!(get_at(&doc, &[Seg::from("missing"), Seg::from("x")]).is_none());
+        assert!(get_at(&doc, &[Seg::from("groups"), Seg::from(0usize), Seg::from("slices"), Seg::from(0usize), Seg::from("rect"), Seg::from("x"), Seg::from("deep")]).is_none());
+        assert!(get_at(&Json::Null, &[Seg::from("a")]).is_none());
+        // not an index text on an array ("00", "length", "x") stays absent
+        assert!(get_at(&doc, &[Seg::from("groups"), Seg::from("x")]).is_none());
+        assert!(get_at(&doc, &[Seg::from("groups"), Seg::from("00")]).is_none());
+        assert!(get_at(&doc, &[Seg::from("groups"), Seg::from("length")]).is_none());
     }
 }

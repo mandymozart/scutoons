@@ -10,3 +10,5 @@ pub mod neutral;
 pub mod neutralize;
 pub mod script;
 pub mod story;
+// the content validator's pure leaf helpers (@scutoons/content validate.ts + leaves, #1168) – no orchestration yet
+pub mod validate;

@@ -45,6 +45,8 @@ pub use deck_story::script;
 pub use deck_story::json;
 pub use deck_story::neutral;
 pub use deck_story::neutralize;
+// the content validator's pure leaf helpers (deck-story `validate`, #1168) – no wasm getter in this cut
+pub use deck_story::validate;
 pub mod scene_based;
 pub mod scene_camera;
 pub mod scene_dop;

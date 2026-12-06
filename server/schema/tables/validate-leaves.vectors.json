@@ -1,0 +1,1544 @@
+{
+	"description": "The pure leaf helpers of the validator port (#1168): textOf, the DATE / EVENT_ID checks, recurrence (repeatOf / repeatProblem / intervalMinutes / isTimedInterval), parseEntityKey, the anchor / dialog-fit / dialog-tail / frame-ratio checks, the media locale-segment scan, isMediaQuality, placementRespawnProblem and resolveCharacterId. Run by deck-story's tests and shared/content's validate-leaves-vectors test; `undefined` marks inputs that are absent (JS undefined, not JSON).",
+	"textOf": [
+		{
+			"value": "x",
+			"expect": "x"
+		},
+		{
+			"value": [
+				"a",
+				"b"
+			],
+			"expect": "a\nb"
+		},
+		{
+			"value": 5,
+			"expect": ""
+		},
+		{
+			"value": null,
+			"expect": ""
+		},
+		{
+			"undefined": true,
+			"expect": ""
+		},
+		{
+			"value": [
+				1,
+				null,
+				"x"
+			],
+			"expect": "1\n\nx"
+		},
+		{
+			"value": [],
+			"expect": ""
+		},
+		{
+			"value": [
+				"a",
+				[
+					"b",
+					"c"
+				]
+			],
+			"expect": "a\nb,c"
+		},
+		{
+			"value": {
+				"a": 1
+			},
+			"expect": ""
+		}
+	],
+	"eventId": [
+		{
+			"value": "abc-1_X",
+			"expect": true
+		},
+		{
+			"value": "",
+			"expect": false
+		},
+		{
+			"value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"expect": false
+		},
+		{
+			"value": "with space",
+			"expect": false
+		},
+		{
+			"value": "umläut",
+			"expect": false
+		},
+		{
+			"value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"expect": true
+		},
+		{
+			"value": ".dot",
+			"expect": false
+		}
+	],
+	"date": [
+		{
+			"value": "2025-10-04",
+			"expect": true
+		},
+		{
+			"value": "2025-1-4",
+			"expect": false
+		},
+		{
+			"value": "abcd-ef-gh",
+			"expect": false
+		},
+		{
+			"value": "2025-13-45",
+			"expect": true
+		},
+		{
+			"value": "",
+			"expect": false
+		},
+		{
+			"value": "2025-10-04x",
+			"expect": false
+		}
+	],
+	"intervalMinutes": [
+		{
+			"value": "visit",
+			"expect": 0
+		},
+		{
+			"value": {
+				"minutes": 5
+			},
+			"expect": 5
+		},
+		{
+			"value": {
+				"hours": 2
+			},
+			"expect": 120
+		},
+		{
+			"value": {
+				"days": 365
+			},
+			"expect": 525600
+		},
+		{
+			"value": {
+				"days": 366
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"minutes": 0
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"minutes": 1.5
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"minutes": 1,
+				"extra": 2
+			},
+			"expect": null
+		},
+		{
+			"value": "x",
+			"expect": null
+		},
+		{
+			"value": null,
+			"expect": null
+		},
+		{
+			"value": [],
+			"expect": null
+		},
+		{
+			"value": {},
+			"expect": null
+		},
+		{
+			"value": {
+				"minutes": "5"
+			},
+			"expect": null
+		}
+	],
+	"isTimedInterval": [
+		{
+			"value": "visit",
+			"expect": false
+		},
+		{
+			"value": {
+				"minutes": 5
+			},
+			"expect": true
+		},
+		{
+			"value": {
+				"hours": 0
+			},
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		},
+		{
+			"value": [],
+			"expect": false
+		}
+	],
+	"repeat": [
+		{
+			"undefined": true,
+			"expect": {
+				"problem": null,
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": null,
+			"expect": {
+				"problem": "repeat must be { mode: every | view | once | interval, every? }",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": "every",
+			"expect": {
+				"problem": "repeat must be { mode: every | view | once | interval, every? }",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": [],
+			"expect": {
+				"problem": "repeat must be { mode: every | view | once | interval, every? }",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": 5,
+			"expect": {
+				"problem": "repeat must be { mode: every | view | once | interval, every? }",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": {
+				"mode": "every"
+			},
+			"expect": {
+				"problem": null,
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": {
+				"mode": "view"
+			},
+			"expect": {
+				"problem": null,
+				"repeat": {
+					"mode": "view"
+				}
+			}
+		},
+		{
+			"value": {
+				"mode": "once"
+			},
+			"expect": {
+				"problem": null,
+				"repeat": {
+					"mode": "once"
+				}
+			}
+		},
+		{
+			"value": {
+				"mode": "interval",
+				"every": {
+					"minutes": 5
+				}
+			},
+			"expect": {
+				"problem": null,
+				"repeat": {
+					"mode": "interval",
+					"every": {
+						"minutes": 5
+					}
+				}
+			}
+		},
+		{
+			"value": {
+				"mode": "interval"
+			},
+			"expect": {
+				"problem": "repeat every … needs every: { minutes | hours | days: n } (n ≥ 1, at most a year)",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": {
+				"mode": "every",
+				"every": {
+					"hours": 1
+				}
+			},
+			"expect": {
+				"problem": "repeat.every belongs to mode interval",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": {
+				"mode": "x"
+			},
+			"expect": {
+				"problem": "repeat.mode must be one of every, view, once, interval",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": {
+				"mode": "every",
+				"extra": 1
+			},
+			"expect": {
+				"problem": "repeat.extra is unknown",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		},
+		{
+			"value": {
+				"every": {
+					"minutes": 5
+				}
+			},
+			"expect": {
+				"problem": "repeat.mode must be one of every, view, once, interval",
+				"repeat": {
+					"mode": "every"
+				}
+			}
+		}
+	],
+	"parseEntityKey": [
+		{
+			"value": "chapter:catpope:2",
+			"expect": {
+				"kind": "chapter",
+				"toon": "catpope",
+				"number": 2
+			}
+		},
+		{
+			"value": "chapter:catpope:2:de",
+			"expect": {
+				"kind": "chapter",
+				"toon": "catpope",
+				"number": 2,
+				"locale": "de"
+			}
+		},
+		{
+			"value": "chapter:catpope:0:en",
+			"expect": {
+				"kind": "chapter",
+				"toon": "catpope",
+				"number": 0,
+				"locale": "en"
+			}
+		},
+		{
+			"value": "chapter:catpope:01",
+			"expect": null
+		},
+		{
+			"value": "chapter:catpope",
+			"expect": null
+		},
+		{
+			"value": "chapter:catpope:2:de:x",
+			"expect": null
+		},
+		{
+			"value": "season:catpope:1",
+			"expect": {
+				"kind": "season",
+				"toon": "catpope",
+				"number": 1
+			}
+		},
+		{
+			"value": "season:catpope:0",
+			"expect": null
+		},
+		{
+			"value": "toon:catpope",
+			"expect": {
+				"kind": "toon",
+				"toon": "catpope"
+			}
+		},
+		{
+			"value": "toon-settings:catpope:de",
+			"expect": {
+				"kind": "toon-settings",
+				"toon": "catpope",
+				"locale": "de"
+			}
+		},
+		{
+			"value": "cast:x",
+			"expect": {
+				"kind": "cast",
+				"toon": "x"
+			}
+		},
+		{
+			"value": "credits:x",
+			"expect": {
+				"kind": "credits",
+				"toon": "x"
+			}
+		},
+		{
+			"value": "season-script:x:1:en",
+			"expect": {
+				"kind": "season-script",
+				"toon": "x",
+				"number": 1,
+				"locale": "en"
+			}
+		},
+		{
+			"value": "chapter-script:x:0:de",
+			"expect": {
+				"kind": "chapter-script",
+				"toon": "x",
+				"number": 0,
+				"locale": "de"
+			}
+		},
+		{
+			"value": "kanon:toon.catpope",
+			"expect": {
+				"kind": "kanon",
+				"id": "toon.catpope",
+				"toon": "catpope"
+			}
+		},
+		{
+			"value": "kanon:toon.catpope:de",
+			"expect": {
+				"kind": "kanon",
+				"id": "toon.catpope",
+				"toon": "catpope",
+				"locale": "de"
+			}
+		},
+		{
+			"value": "kanon:toon.catpope:DE",
+			"expect": null
+		},
+		{
+			"value": "kanon:character.catpope.human",
+			"expect": {
+				"kind": "kanon",
+				"id": "character.catpope.human"
+			}
+		},
+		{
+			"value": "kanon:character.catpope.human.visor",
+			"expect": {
+				"kind": "kanon",
+				"id": "character.catpope.human.visor"
+			}
+		},
+		{
+			"value": "kanon:place.cathedral:en",
+			"expect": {
+				"kind": "kanon",
+				"id": "place.cathedral",
+				"locale": "en"
+			}
+		},
+		{
+			"value": "kanon:bad",
+			"expect": null
+		},
+		{
+			"value": "kanon:toon.scutoons",
+			"expect": null
+		},
+		{
+			"value": "storyboard:x:2",
+			"expect": {
+				"kind": "storyboard",
+				"toon": "x",
+				"number": 2
+			}
+		},
+		{
+			"value": "storyboard:x:2:de",
+			"expect": null
+		},
+		{
+			"value": "characters",
+			"expect": {
+				"kind": "characters"
+			}
+		},
+		{
+			"value": "characters:x",
+			"expect": null
+		},
+		{
+			"value": "events",
+			"expect": {
+				"kind": "events"
+			}
+		},
+		{
+			"value": "map",
+			"expect": {
+				"kind": "map"
+			}
+		},
+		{
+			"value": "colorations",
+			"expect": {
+				"kind": "colorations"
+			}
+		},
+		{
+			"value": "place:cathedral",
+			"expect": {
+				"kind": "place",
+				"id": "cathedral"
+			}
+		},
+		{
+			"value": "place:Cathedral",
+			"expect": null
+		},
+		{
+			"value": "route:r-1",
+			"expect": {
+				"kind": "route",
+				"id": "r-1"
+			}
+		},
+		{
+			"value": "character:catpope",
+			"expect": {
+				"kind": "character",
+				"id": "catpope"
+			}
+		},
+		{
+			"value": "scene:s1",
+			"expect": {
+				"kind": "scene",
+				"id": "s1"
+			}
+		},
+		{
+			"value": "item:camera",
+			"expect": {
+				"kind": "item",
+				"id": "camera"
+			}
+		},
+		{
+			"value": "item:CAME-RA_1.x",
+			"expect": {
+				"kind": "item",
+				"id": "CAME-RA_1.x"
+			}
+		},
+		{
+			"value": "item:x:y",
+			"expect": null
+		},
+		{
+			"value": "nope:x",
+			"expect": null
+		},
+		{
+			"value": "",
+			"expect": null
+		},
+		{
+			"value": "chapter:x:9999999",
+			"expect": null
+		}
+	],
+	"isAnchor": [
+		{
+			"value": "tl",
+			"expect": true
+		},
+		{
+			"value": "br",
+			"expect": true
+		},
+		{
+			"value": "c",
+			"expect": true
+		},
+		{
+			"value": "xx",
+			"expect": false
+		},
+		{
+			"value": "",
+			"expect": false
+		},
+		{
+			"value": 5,
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		}
+	],
+	"anchorFactors": [
+		{
+			"value": "tl",
+			"expect": {
+				"ax": 0,
+				"ay": 0
+			}
+		},
+		{
+			"value": "t",
+			"expect": {
+				"ax": 0.5,
+				"ay": 0
+			}
+		},
+		{
+			"value": "tr",
+			"expect": {
+				"ax": 1,
+				"ay": 0
+			}
+		},
+		{
+			"value": "l",
+			"expect": {
+				"ax": 0,
+				"ay": 0.5
+			}
+		},
+		{
+			"value": "c",
+			"expect": {
+				"ax": 0.5,
+				"ay": 0.5
+			}
+		},
+		{
+			"value": "r",
+			"expect": {
+				"ax": 1,
+				"ay": 0.5
+			}
+		},
+		{
+			"value": "bl",
+			"expect": {
+				"ax": 0,
+				"ay": 1
+			}
+		},
+		{
+			"value": "b",
+			"expect": {
+				"ax": 0.5,
+				"ay": 1
+			}
+		},
+		{
+			"value": "br",
+			"expect": {
+				"ax": 1,
+				"ay": 1
+			}
+		},
+		{
+			"value": "nope",
+			"expect": {
+				"ax": 0,
+				"ay": 0
+			}
+		},
+		{
+			"value": null,
+			"expect": {
+				"ax": 0,
+				"ay": 0
+			}
+		},
+		{
+			"undefined": true,
+			"expect": {
+				"ax": 0,
+				"ay": 0
+			}
+		}
+	],
+	"anchoredRect": [
+		{
+			"rect": {
+				"x": 90,
+				"y": 50,
+				"width": 40,
+				"height": 20
+			},
+			"anchor": null,
+			"expect": {
+				"left": 90,
+				"top": 50,
+				"width": 40,
+				"height": 20
+			}
+		},
+		{
+			"rect": {
+				"x": 90,
+				"y": 50,
+				"width": 40,
+				"height": 20
+			},
+			"anchor": "tr",
+			"expect": {
+				"left": 50,
+				"top": 50,
+				"width": 40,
+				"height": 20
+			}
+		},
+		{
+			"rect": {
+				"x": 90,
+				"y": 50,
+				"width": 40,
+				"height": 20
+			},
+			"anchor": "c",
+			"expect": {
+				"left": 70,
+				"top": 40,
+				"width": 40,
+				"height": 20
+			}
+		},
+		{
+			"rect": {
+				"x": 90,
+				"y": 50,
+				"width": 40,
+				"height": 20
+			},
+			"anchor": "br",
+			"expect": {
+				"left": 50,
+				"top": 30,
+				"width": 40,
+				"height": 20
+			}
+		},
+		{
+			"rect": {
+				"x": 50,
+				"y": 80,
+				"width": 20
+			},
+			"anchor": "b",
+			"height": 10,
+			"expect": {
+				"left": 40,
+				"top": 70,
+				"width": 20,
+				"height": 10
+			}
+		},
+		{
+			"rect": {
+				"x": 50,
+				"y": 80,
+				"width": 20
+			},
+			"anchor": "b",
+			"expect": {
+				"left": 40,
+				"top": 80,
+				"width": 20,
+				"height": 0
+			}
+		}
+	],
+	"isDialogFit": [
+		{
+			"value": "width",
+			"expect": true
+		},
+		{
+			"value": "height",
+			"expect": true
+		},
+		{
+			"value": "fixed",
+			"expect": true
+		},
+		{
+			"value": "x",
+			"expect": false
+		},
+		{
+			"value": 5,
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		}
+	],
+	"dialogFit": [
+		{
+			"value": {
+				"fit": "width"
+			},
+			"expect": "width"
+		},
+		{
+			"value": {
+				"fit": "x",
+				"rect": {
+					"height": 5
+				}
+			},
+			"expect": "fixed"
+		},
+		{
+			"value": {
+				"rect": {
+					"height": 5
+				}
+			},
+			"expect": "fixed"
+		},
+		{
+			"value": {
+				"rect": {}
+			},
+			"expect": "height"
+		},
+		{
+			"value": {},
+			"expect": "height"
+		},
+		{
+			"value": {
+				"rect": null
+			},
+			"expect": "height"
+		},
+		{
+			"value": {
+				"fit": "fixed"
+			},
+			"expect": "fixed"
+		},
+		{
+			"value": {
+				"fit": 3,
+				"rect": {
+					"height": 2
+				}
+			},
+			"expect": "fixed"
+		}
+	],
+	"isFreeTail": [
+		{
+			"value": {
+				"kind": "speech",
+				"tip": {
+					"x": 1,
+					"y": 2
+				},
+				"base": {
+					"side": "bottom",
+					"at": 0.5
+				}
+			},
+			"expect": true
+		},
+		{
+			"value": {
+				"kind": "thought",
+				"tip": {
+					"x": -10,
+					"y": 120
+				},
+				"base": {
+					"side": "left",
+					"at": 0
+				}
+			},
+			"expect": true
+		},
+		{
+			"value": {
+				"kind": "x",
+				"tip": {
+					"x": 1,
+					"y": 2
+				},
+				"base": {
+					"side": "bottom",
+					"at": 0.5
+				}
+			},
+			"expect": false
+		},
+		{
+			"value": {
+				"kind": "speech",
+				"base": {
+					"side": "bottom",
+					"at": 0.5
+				}
+			},
+			"expect": false
+		},
+		{
+			"value": {
+				"kind": "speech",
+				"tip": {
+					"x": "a",
+					"y": 2
+				},
+				"base": {
+					"side": "bottom",
+					"at": 0.5
+				}
+			},
+			"expect": false
+		},
+		{
+			"value": {
+				"kind": "speech",
+				"tip": {
+					"x": 1,
+					"y": 2
+				},
+				"base": {
+					"side": "down",
+					"at": 0.5
+				}
+			},
+			"expect": false
+		},
+		{
+			"value": {
+				"kind": "speech",
+				"tip": {
+					"x": 1,
+					"y": 2
+				},
+				"base": {
+					"side": "bottom",
+					"at": "0.5"
+				}
+			},
+			"expect": false
+		},
+		{
+			"value": "bottom-left",
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		},
+		{
+			"value": [],
+			"expect": false
+		}
+	],
+	"parseFrameRatio": [
+		{
+			"value": "9:16",
+			"expect": [
+				9,
+				16
+			]
+		},
+		{
+			"value": "4:1",
+			"expect": [
+				4,
+				1
+			]
+		},
+		{
+			"value": "1:4",
+			"expect": [
+				1,
+				4
+			]
+		},
+		{
+			"value": "5:8",
+			"expect": [
+				5,
+				8
+			]
+		},
+		{
+			"value": "9,16",
+			"expect": null
+		},
+		{
+			"value": "4 : 1",
+			"expect": [
+				4,
+				1
+			]
+		},
+		{
+			"value": [
+				9,
+				16
+			],
+			"expect": [
+				9,
+				16
+			]
+		},
+		{
+			"value": [
+				9,
+				"16"
+			],
+			"expect": null
+		},
+		{
+			"value": "abc",
+			"expect": null
+		},
+		{
+			"value": "0:16",
+			"expect": null
+		},
+		{
+			"value": [
+				1,
+				2,
+				3
+			],
+			"expect": null
+		},
+		{
+			"value": "16:9:1",
+			"expect": null
+		},
+		{
+			"value": null,
+			"expect": null
+		},
+		{
+			"value": "0,5:1",
+			"expect": [
+				0.5,
+				1
+			]
+		}
+	],
+	"isFrameRatioAllowed": [
+		{
+			"value": "4:1",
+			"expect": true
+		},
+		{
+			"value": "4.1:1",
+			"expect": false
+		},
+		{
+			"value": "1:4",
+			"expect": true
+		},
+		{
+			"value": "1:4.1",
+			"expect": false
+		},
+		{
+			"value": "1:5",
+			"expect": false
+		},
+		{
+			"value": "9:16",
+			"expect": true
+		},
+		{
+			"value": "x",
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		}
+	],
+	"frameSliceSize": [
+		{
+			"ratio": "9:16",
+			"expect": {
+				"width": 390,
+				"height": 693
+			}
+		},
+		{
+			"ratio": "5:8",
+			"expect": {
+				"width": 390,
+				"height": 624
+			}
+		},
+		{
+			"ratio": "1:1",
+			"expect": {
+				"width": 390,
+				"height": 390
+			}
+		},
+		{
+			"ratio": "4:1",
+			"width": 100,
+			"expect": {
+				"width": 100,
+				"height": 25
+			}
+		},
+		{
+			"ratio": "x",
+			"expect": null
+		}
+	],
+	"mediaLocaleSegment": [
+		{
+			"value": "images/1x/de/x.webp",
+			"expect": "de"
+		},
+		{
+			"value": "x_en.webp",
+			"expect": "en"
+		},
+		{
+			"value": "x-de.mp3",
+			"expect": "de"
+		},
+		{
+			"value": "x.de.png",
+			"expect": "de"
+		},
+		{
+			"value": "en/x.webp",
+			"expect": "en"
+		},
+		{
+			"value": "x.webp",
+			"expect": null
+		},
+		{
+			"value": "deen/x.webp",
+			"expect": null
+		},
+		{
+			"value": "x_eng.webp",
+			"expect": null
+		},
+		{
+			"value": "x-en-US.webp",
+			"expect": "en-us"
+		},
+		{
+			"value": "a/b_en.JPEG",
+			"expect": "en"
+		},
+		{
+			"value": "de.txt",
+			"expect": null
+		},
+		{
+			"value": "x.99.webp",
+			"expect": null
+		},
+		{
+			"value": "x_de",
+			"expect": null
+		},
+		{
+			"value": "a/EN/x.webp",
+			"expect": "en"
+		}
+	],
+	"mediaPathsWithLocale": [
+		{
+			"data": {
+				"image": "a.webp",
+				"s": {
+					"src": "b_en.webp",
+					"list": [
+						"c.webp",
+						"d/de/e.mp3"
+					]
+				},
+				"n": 5,
+				"ok": null
+			},
+			"expect": [
+				[
+					[
+						"s",
+						"src"
+					],
+					"b_en.webp",
+					"en"
+				],
+				[
+					[
+						"s",
+						"list",
+						1
+					],
+					"d/de/e.mp3",
+					"de"
+				]
+			]
+		},
+		{
+			"data": [
+				"x.webp",
+				{
+					"y": "en/f.webp"
+				}
+			],
+			"expect": [
+				[
+					[
+						1,
+						"y"
+					],
+					"en/f.webp",
+					"en"
+				]
+			]
+		},
+		{
+			"data": "de/x.webp",
+			"expect": [
+				[
+					[],
+					"de/x.webp",
+					"de"
+				]
+			]
+		},
+		{
+			"data": {
+				"clean": "x.webp"
+			},
+			"expect": []
+		}
+	],
+	"mediaLocaleMessage": [
+		{
+			"value": "b_en.webp",
+			"locale": "en",
+			"expect": "media path \"b_en.webp\" has a locale segment (en): media are shared by every language – lettering belongs in a text field, not in the file"
+		},
+		{
+			"value": "d/de/e.mp3",
+			"locale": "de",
+			"expect": "media path \"d/de/e.mp3\" has a locale segment (de): media are shared by every language – lettering belongs in a text field, not in the file"
+		}
+	],
+	"isMediaQuality": [
+		{
+			"value": "low",
+			"expect": true
+		},
+		{
+			"value": "medium",
+			"expect": true
+		},
+		{
+			"value": "high",
+			"expect": true
+		},
+		{
+			"value": "auto",
+			"expect": false
+		},
+		{
+			"value": "x",
+			"expect": false
+		},
+		{
+			"value": 5,
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		}
+	],
+	"placementRespawnProblem": [
+		{
+			"choice": {
+				"minutes": 5
+			},
+			"rule": {
+				"default": {
+					"hours": 4
+				},
+				"min": {
+					"hours": 1
+				},
+				"max": {
+					"days": 1
+				}
+			},
+			"expect": "shorter than the item allows (catalog respawn.min)"
+		},
+		{
+			"choice": {
+				"hours": 30
+			},
+			"rule": {
+				"default": {
+					"hours": 4
+				},
+				"min": {
+					"hours": 1
+				},
+				"max": {
+					"days": 1
+				}
+			},
+			"expect": "longer than the item allows (catalog respawn.max)"
+		},
+		{
+			"choice": {
+				"hours": 2
+			},
+			"rule": {
+				"default": {
+					"hours": 4
+				},
+				"min": {
+					"hours": 1
+				},
+				"max": {
+					"days": 1
+				}
+			},
+			"expect": null
+		},
+		{
+			"choice": "never",
+			"rule": {
+				"default": {
+					"hours": 4
+				},
+				"min": {
+					"hours": 1
+				},
+				"max": {
+					"days": 1
+				}
+			},
+			"expect": null
+		},
+		{
+			"choice": "x",
+			"rule": {
+				"default": {
+					"hours": 4
+				},
+				"min": {
+					"hours": 1
+				},
+				"max": {
+					"days": 1
+				}
+			},
+			"expect": "respawn must be \"never\", \"visit\" or { minutes | hours | days: n }"
+		},
+		{
+			"choice": 5,
+			"rule": {
+				"default": {
+					"hours": 4
+				},
+				"min": {
+					"hours": 1
+				},
+				"max": {
+					"days": 1
+				}
+			},
+			"expect": "respawn must be \"never\", \"visit\" or { minutes | hours | days: n }"
+		},
+		{
+			"choice": {
+				"hours": 2
+			},
+			"rule": null,
+			"expect": "this item never reappears (catalog) – use \"never\" or remove respawn"
+		},
+		{
+			"choice": {
+				"hours": 2
+			},
+			"undefined": true,
+			"rule": {
+				"default": {
+					"hours": 4
+				},
+				"min": {
+					"hours": 1
+				},
+				"max": {
+					"days": 1
+				}
+			},
+			"expect": null
+		},
+		{
+			"choice": {
+				"minutes": 5
+			},
+			"ruleUndefined": true,
+			"expect": null
+		}
+	],
+	"resolveCharacterId": [
+		{
+			"id": "plf",
+			"expect": {
+				"character": "catpope",
+				"persona": "human"
+			}
+		},
+		{
+			"id": "plf",
+			"persona": "x",
+			"expect": {
+				"character": "catpope",
+				"persona": "x"
+			}
+		},
+		{
+			"id": "plf",
+			"persona": "regular",
+			"expect": {
+				"character": "catpope",
+				"persona": "human"
+			}
+		},
+		{
+			"id": "cat",
+			"expect": {
+				"character": "catpope",
+				"persona": "cat"
+			}
+		},
+		{
+			"id": "cat",
+			"persona": "human",
+			"expect": {
+				"character": "catpope",
+				"persona": "human"
+			}
+		},
+		{
+			"id": "mountain-tiger",
+			"persona": "dog",
+			"expect": {
+				"character": "catpope",
+				"persona": "dog"
+			}
+		},
+		{
+			"id": "unknown",
+			"expect": {
+				"character": "unknown",
+				"persona": "regular"
+			}
+		},
+		{
+			"id": "unknown",
+			"persona": "ghost",
+			"expect": {
+				"character": "unknown",
+				"persona": "ghost"
+			}
+		},
+		{
+			"id": "unknown",
+			"persona": "",
+			"expect": {
+				"character": "unknown",
+				"persona": "regular"
+			}
+		}
+	]
+}
