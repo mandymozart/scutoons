@@ -1,6 +1,7 @@
 {
 	"$comment": "check:core-only (#363): every bridge file (a file that touches the engine – the import graph – or lies in a bridge root) and its one-line purpose. A new file needs a line here: \"adapter: <what it moves between the core and the platform>\", \"ui: …\" or \"types: …\"; \"logic (#N): …\" marks today's logic with its move ticket and is never written for a new file.",
 	"files": {
+		"creator/src/routes/(app)/+layout.ts": "adapter: awaits the content core wasm before the creator editor mounts; initialization failures reach the router's error page",
 		"creator/src/lib/components/fields/core-units-provider.svelte": "ui: loads the core's units through the deck's wasm once and gives them to every unit field (#679, #697)",
 		"creator/src/lib/components/page/core-model-provider.svelte": "ui: hands deck-space's reading of a model file (bones, clips, spots, what it lacks) through the deck's wasm to the character workspace's 3D place (#773)",
 		"creator/src/lib/components/page/core-places-provider.svelte": "ui: hands deck-core's jump places through the deck's wasm to the creator's jump targets (#534)",

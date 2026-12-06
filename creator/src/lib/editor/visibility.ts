@@ -5,7 +5,8 @@
 // mirror from the season); an older per-locale chapter's `status` / `published` are dropped on save.
 // A chapter always belongs to a season (owner rule): new chapters are created inside it, a new season adopts existing
 // chapter files, and a chapter without a season entry is a validation error.
-import { resolveText, Status, type SequenceItem } from '@scutoons/content';
+import { Status, type SequenceItem } from '@scutoons/content';
+import { resolveText } from '@scutoons/content/core-getters';
 import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 
 export const STATUSES = Object.values(Status) as Status[];

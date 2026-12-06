@@ -3,7 +3,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FlowEdge, FlowNode } from '@scutoons/content';
 import { parseStoryChapter, storyEditorHref, storyWeave } from '../src/lib/spores/story.ts';
-import { seasonChapterNumbers } from '../src/lib/editor/visibility.ts';
+import { seasonChapterNumbers, seasonStatusOf, STATUSES } from '../src/lib/editor/visibility.ts';
+import { load } from '../src/routes/(app)/+layout.ts';
+import { registerHooks } from 'node:module';
+import { readFile } from 'node:fs/promises';
+import type { ContentDoc } from '../src/lib/editor/doc.svelte.ts';
 
 const nodes: FlowNode[] = [
 	{ id: 'g0', kind: 'group', status: 'reachable', name: 'Arrival', count: 3 },
@@ -90,6 +94,46 @@ test('a breadcrumb address opens the existing editor route with the authored gro
 	assert.equal(storyEditorHref('toon:sandbox'), '/sandbox');
 	assert.equal(storyEditorHref('season:sandbox/2'), '/sandbox/season/2');
 	assert.equal(storyEditorHref('chapter:sandbox/2/8'), '/sandbox/chapter/8');
+});
+
+test('creator bootstrap rejects missing wasm, waits for the real core and enables visibility', async (t) => {
+	const season = (status: unknown) => ({
+		primary: 'en', textSource: 'en', textLanguages: ['en', 'de'], loading: false,
+		data: { en: { sequence: [{ number: 2, status }] } }
+	}) as unknown as ContentDoc;
+	assert.ok(STATUSES.includes('published' as typeof STATUSES[number]));
+	assert.throws(() => seasonStatusOf(season({ en: 'draft' }), 'en', 2), /before|initialized|installed|bootstrap/i);
+
+	const glue = new URL('../../shared/live-deck/wasm/space_web.js', import.meta.url).href;
+	const hooks = registerHooks({
+		resolve(specifier, context, nextResolve) {
+			return nextResolve(specifier === '/live/space_web.js' ? glue : specifier, context);
+		}
+	});
+	t.after(() => hooks.deregister());
+	const missing = new Error('wasm unavailable offline');
+	const fetchMock = t.mock.method(globalThis, 'fetch', async () => { throw missing; });
+	await assert.rejects(load(), (error) => error === missing);
+
+	const bytes = await readFile(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url));
+	let release!: (response: Response) => void;
+	fetchMock.mock.mockImplementation(async (input) => {
+		assert.equal(input, '/live/space_web_bg.wasm');
+		return new Promise<Response>((resolve) => { release = resolve; });
+	});
+	let ready = false;
+	const boot = load().then(() => { ready = true; });
+	await new Promise<void>((resolve) => setImmediate(resolve));
+	assert.equal(ready, false);
+	release(new Response(bytes, { headers: { 'Content-Type': 'application/wasm' } }));
+	await boot;
+	assert.equal(ready, true);
+	assert.equal(seasonStatusOf(season({ en: 'draft', de: 'published' }), 'de', 2), 'published');
+	assert.equal(seasonStatusOf(season({ en: 'draft' }), 'fr', 2), 'draft');
+	assert.equal(seasonStatusOf(season({}), 'de', 2), null);
+	assert.equal(seasonStatusOf(season('coming-soon'), 'de', 2), 'coming-soon');
+	assert.equal(seasonStatusOf(season({ en: 'draft' }), 'en', 99), null);
+	assert.equal(seasonStatusOf(undefined, 'en', 2), undefined);
 });
 
 test('the season editor lists chapters in the authored sequence, including a prologue away from the start', () => {

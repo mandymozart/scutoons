@@ -10,6 +10,11 @@ import type { ToonLanguages } from './languages.ts';
 import type { ConversionInput, ConversionStep, ToonConversionInput, ToonConversionStep } from './neutralize.ts';
 import { core } from './core.ts';
 
+export function resolveText<T = string>(value: unknown, chain: readonly string[]): T | undefined {
+	const wasm = core();
+	return value === undefined ? undefined : wasm.neutral_resolve_text(JSON.stringify(value), [...chain]) as T | undefined;
+}
+
 /** a locale map's keys in stored order (anything else has no locales – the core's is_language filters the codes) */
 const keysOf = (value: unknown): string[] =>
 	value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : [];
