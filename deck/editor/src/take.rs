@@ -162,10 +162,11 @@ pub(crate) trait Taking {
                 _ => {}
             }
         }
-        // the phone let go: what it did while recording is kept, a view it only steered goes
-        if self.parts().show.relay().is_some() && self.take_holder().is_none() && self.parts().take.is_some() {
+        // the phone let go: what it did while recording is kept (a session that ended leaves it to Stop), a view it only steered goes
+        if self.take_holder().is_none() && self.parts().take.is_some() {
             match self.parts().take.as_ref().is_some_and(Recorder::keeping) {
-                true => self.take_keep(x, y),
+                true if self.parts().show.relay().is_some() => self.take_keep(x, y),
+                true => {}
                 false => *self.parts().take = None,
             }
         }
@@ -382,6 +383,24 @@ mod tests {
         d.walk("maya", 4.0);
         assert_eq!(d.now(), None);
         assert_eq!((d.moves().len(), d.refused.len()), (0, 0));
+    }
+
+    #[test]
+    fn a_steer_ends_with_the_session_and_a_take_waits_for_stop() {
+        let mut d = Desk::new(Source::Handheld);
+        d.walk("maya", 0.0);
+        d.show.end_live();
+        d.frame();
+        assert_eq!(d.now(), None, "the stage is free again");
+
+        let mut d = Desk::new(Source::Handheld);
+        d.record("maya", true);
+        d.walk("maya", 0.0);
+        d.show.end_live();
+        d.frame();
+        assert_eq!((d.now(), d.rec()), (Some((WIDE, true)), Some((WIDE.into(), 21))));
+        d.take_toggle(0.0, 0.0);
+        assert_eq!((d.now(), d.moves().len()), (None, 1));
     }
 
     #[test]
