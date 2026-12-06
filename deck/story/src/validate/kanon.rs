@@ -1,5 +1,10 @@
 //! The Kanon subject segment (`kanon:<subject>[:<locale>]`, @scutoons/content kanon.ts `KANON_SUBJECT` /
-//! `parseKanonSubject`) – what a Kanon text is about; entities.rs' `parse_entity_key` reads it.
+//! `parseKanonSubject`) – what a Kanon text is about; entities.rs' `parse_entity_key` reads it. The entity check
+//! (`checkKanon`, validate.ts) composes the leaves below.
+
+use super::entities::parse_entity_key;
+use super::Problem;
+use crate::json::Json;
 
 /// the subject of a subject segment (`character.catpope.human` → character + persona), `None` when it is none
 #[derive(Clone, Debug, PartialEq)]
@@ -172,6 +177,29 @@ pub fn kanon_problems(text: &str, role: &str) -> Vec<(usize, String)> {
         }
         last = last.max(i);
         seen.push(id);
+    }
+    out
+}
+
+/// `checkKanon` (validate.ts): a Kanon text entity (`KanonText`, `{ text }`) – the text a string, its headings by the
+/// rules of the role the entity key's subject segment picks (`file` is the entity key, e.g. `kanon:toon.catpope:de`)
+pub fn check_kanon(k: &Json, file: &str) -> Vec<Problem> {
+    let mut out = Vec::new();
+    if !k.is_object() {
+        out.push(Problem::new("error", vec![], "a Kanon text must be { text }".to_string()));
+        return out;
+    }
+    let Some(text) = k.get("text").and_then(Json::as_str) else {
+        out.push(Problem::new("error", vec!["text".into()], "text must be a string (the whole Kanon text)".to_string()));
+        return out;
+    };
+    let subject = parse_entity_key(file)
+        .filter(|r| r.kind == "kanon")
+        .and_then(|r| r.id)
+        .and_then(|id| parse_kanon_subject(&id));
+    let Some(subject) = subject else { return out };
+    for (line, message) in kanon_problems(text, kanon_role(&subject)) {
+        out.push(Problem::new("warning", vec!["text".into()], format!("line {line}: {message}")));
     }
     out
 }

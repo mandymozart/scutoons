@@ -2,6 +2,7 @@
 //! shared by every language; text lives only in text fields. A media path with a locale segment (`images/1x/de/…`,
 //! `…_en.webp`, `…-de.mp3`) is a smell the validation warns on (`mediaLocaleProblems`).
 
+use super::Problem;
 use crate::json::{Json, Seg};
 
 /// file extensions that count as media (media.ts MEDIA_EXTENSION): `.<ext>` at the path's end, any case
@@ -94,4 +95,13 @@ pub fn media_locale_message(value: &str, locale: &str) -> String {
     format!(
         "media path \"{value}\" has a locale segment ({locale}): media are shared by every language – lettering belongs in a text field, not in the file"
     )
+}
+
+/// `checkMediaLocale` (validate.ts): the media-locale sweep validateFile runs on every entity that is not a
+/// screenplay or a Kanon text (those are plain text, no media paths) – every media path with a locale segment warns
+pub fn check_media_locale(data: &Json) -> Vec<Problem> {
+    media_paths_with_locale(data, &[])
+        .into_iter()
+        .map(|(path, value, locale)| Problem::new("warning", path, media_locale_message(&value, &locale)))
+        .collect()
 }

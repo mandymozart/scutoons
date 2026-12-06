@@ -6924,6 +6924,175 @@
 		},
 		{
 			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Q?",
+					"variable": "v",
+					"maxLength": "1",
+					"default": "ab"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"maxLength"
+					],
+					"message": "maxLength is a whole number 1 … 200"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"default"
+					],
+					"message": "the default answer is longer than maxLength"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Q?",
+					"variable": "v",
+					"maxLength": true,
+					"default": "ab"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"maxLength"
+					],
+					"message": "maxLength is a whole number 1 … 200"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"default"
+					],
+					"message": "the default answer is longer than maxLength"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Q?",
+					"variable": "v",
+					"maxLength": false,
+					"default": "x"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"maxLength"
+					],
+					"message": "maxLength is a whole number 1 … 200"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"default"
+					],
+					"message": "the default answer is longer than maxLength"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Q?",
+					"variable": "v",
+					"maxLength": "abc",
+					"default": "ab"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"maxLength"
+					],
+					"message": "maxLength is a whole number 1 … 200"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Q?",
+					"variable": "v",
+					"maxLength": 1,
+					"default": "é"
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Q?",
+					"variable": "v",
+					"maxLength": 1,
+					"default": "😀"
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"default"
+					],
+					"message": "the default answer is longer than maxLength"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "askText",
+				"params": {
+					"text": "Q?",
+					"variable": "v",
+					"maxLength": 1,
+					"default": "﻿x "
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
 				"type": "showTextBox",
 				"params": {
 					"effect": "x",
@@ -12001,6 +12170,262 @@
 		},
 		{
 			"g": 5,
+			"expect": []
+		}
+	],
+	"checkScript": [
+		{
+			"s": null,
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "script must be { text, meta? }"
+				}
+			]
+		},
+		{
+			"s": "x",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "script must be { text, meta? }"
+				}
+			]
+		},
+		{
+			"s": {},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"text"
+					],
+					"message": "text must be a string (the whole screenplay)"
+				}
+			]
+		},
+		{
+			"s": {
+				"text": 5
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"text"
+					],
+					"message": "text must be a string (the whole screenplay)"
+				}
+			]
+		},
+		{
+			"s": {
+				"text": "# 1. Kapitel\n# Titel\n1  INT. KÜCHE - NACHT\n"
+			},
+			"expect": []
+		},
+		{
+			"s": {
+				"text": "ok",
+				"meta": "x"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"meta"
+					],
+					"message": "meta must be { title?, author?, status?, date?, basedOn?, basedOnFrom? }"
+				}
+			]
+		},
+		{
+			"s": {
+				"text": "ok",
+				"meta": {
+					"title": "T",
+					"author": 5,
+					"bogus": "x",
+					"date": null,
+					"basedOnFrom": "a"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"meta",
+						"author"
+					],
+					"message": "meta.author must be text"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"meta",
+						"bogus"
+					],
+					"message": "meta.bogus is not a script field (title, author, status, date, basedOn, basedOnFrom)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"meta",
+						"date"
+					],
+					"message": "meta.date must be text"
+				}
+			]
+		},
+		{
+			"s": {
+				"text": "ok",
+				"meta": {}
+			},
+			"expect": []
+		},
+		{
+			"s": {
+				"text": "ok",
+				"meta": []
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"meta"
+					],
+					"message": "meta must be { title?, author?, status?, date?, basedOn?, basedOnFrom? }"
+				}
+			]
+		}
+	],
+	"checkKanon": [
+		{
+			"k": "x",
+			"file": "kanon:toon.catpope",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "a Kanon text must be { text }"
+				}
+			]
+		},
+		{
+			"k": {},
+			"file": "kanon:toon.catpope",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"text"
+					],
+					"message": "text must be a string (the whole Kanon text)"
+				}
+			]
+		},
+		{
+			"k": {
+				"text": 5
+			},
+			"file": "kanon:toon.catpope",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"text"
+					],
+					"message": "text must be a string (the whole Kanon text)"
+				}
+			]
+		},
+		{
+			"k": {
+				"text": "## Who\n## Backstory"
+			},
+			"file": "kanon:character.catpope",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"text"
+					],
+					"message": "line 2: \"## Backstory\" is out of order (Backstory · Who · Look · Rules)"
+				}
+			]
+		},
+		{
+			"k": {
+				"text": "## Premise\n## Nonsense\n## Ton"
+			},
+			"file": "kanon:toon.catpope:de",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"text"
+					],
+					"message": "line 2: \"## Nonsense\" is not a toon section (Premise · Tone · World rules)"
+				}
+			]
+		},
+		{
+			"k": {
+				"text": "## Nonsense"
+			},
+			"file": "kanon:bad",
+			"expect": []
+		},
+		{
+			"k": {
+				"text": "## Nonsense"
+			},
+			"file": "chapter:catpope:1",
+			"expect": []
+		}
+	],
+	"checkMediaLocale": [
+		{
+			"data": {
+				"image": "a.webp",
+				"nested": {
+					"list": [
+						"x.png",
+						"img_de.webp"
+					]
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"nested",
+						"list",
+						1
+					],
+					"message": "media path \"img_de.webp\" has a locale segment (de): media are shared by every language – lettering belongs in a text field, not in the file"
+				}
+			]
+		},
+		{
+			"data": "de/x.mp3",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [],
+					"message": "media path \"de/x.mp3\" has a locale segment (de): media are shared by every language – lettering belongs in a text field, not in the file"
+				}
+			]
+		},
+		{
+			"data": {
+				"clean": "x.webp",
+				"n": 5,
+				"ok": null
+			},
 			"expect": []
 		}
 	]

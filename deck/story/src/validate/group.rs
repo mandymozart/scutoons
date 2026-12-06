@@ -23,7 +23,7 @@ use super::slice_edges::{
     crossed_edges, dialog_box, dialog_collisions, edge_reason, rect_box, slice_edges,
 };
 use super::stuck::{stuck_message, stuck_points};
-use super::{is_event_id, is_int, js_display, num, truthy, Problem};
+use super::{is_event_id, is_int, js_display, js_trim, num, to_number, truthy, Problem};
 use crate::json::{Json, Seg};
 use crate::reach::{is_written_variable, written_name, ToonFacts};
 use std::collections::{HashMap, HashSet};
@@ -1718,14 +1718,16 @@ pub fn check_event(e: &Json, path: &[Seg], ctx: &CheckCtx, slice_event: bool) ->
                         err(&mut out, sub(&pp, &[key]), format!("{key} must be a text"));
                     }
                 }
-                // `p.maxLength ?? ASK_TEXT_MAX_LENGTH`: a present non-number keeps its (non-numeric → NaN) value in JS
+                // `p.default.trim().length > (p.maxLength ?? ASK_TEXT_MAX_LENGTH)`: nullish falls back; a present
+                // value coerces like the JS `>` (ToNumber: "1" → 1, false → 0, a non-numeric → NaN, and `>` against
+                // NaN is false). `.length` counts UTF-16 units (encode_utf16, not bytes / chars).
                 let max = match p.get("maxLength") {
                     None | Some(Json::Null) => ASK_TEXT_MAX_LENGTH as f64,
-                    Some(v) => num(v).unwrap_or(f64::NAN),
+                    Some(v) => to_number(v),
                 };
                 if p.get("default")
                     .and_then(Json::as_str)
-                    .is_some_and(|d| d.trim().len() as f64 > max)
+                    .is_some_and(|d| js_trim(d).encode_utf16().count() as f64 > max)
                 {
                     warn(
                         &mut out,

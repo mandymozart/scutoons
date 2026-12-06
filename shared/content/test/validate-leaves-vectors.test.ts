@@ -17,7 +17,7 @@ import { isMediaQuality } from '../src/media-quality.ts';
 import { intervalMinutes, isTimedInterval, repeatOf, repeatProblem } from '../src/recurrence.ts';
 import { placementRespawnProblem } from '../src/respawn.ts';
 import { resolveCharacterId } from '../src/characters.ts';
-import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems, checkChapter, checkSeason, checkToon, checkToonIndex } from '../src/validate.ts';
+import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems, checkChapter, checkSeason, checkToon, checkToonIndex, checkScript, checkKanon, checkMediaLocale } from '../src/validate.ts';
 import { frozenSequenceProblems } from '../src/seasons.ts';
 import { webtoonSpots } from '../src/webtoon.ts';
 import { stuckPoints, stuckMessage } from '../src/stuck.ts';
@@ -225,4 +225,27 @@ test('checkPublishedSequence (neutral gate)', () => {
 
 test('stageProblems', () => {
 	for (const c of v.stageProblems) assert.deepEqual(stageProblems(c.g), c.expect, JSON.stringify(c));
+});
+
+// ── cut 6 (#1169): the remaining kinds (script / kanon) + the media-locale sweep ─────────────────────────────
+test('checkScript', () => {
+	for (const c of v.checkScript) {
+		const problems: any[] = [];
+		checkScript(checker(problems) as any, c.s);
+		assert.deepEqual(problems, c.expect, JSON.stringify(c));
+	}
+});
+test('checkKanon', () => {
+	for (const c of v.checkKanon) {
+		const problems: any[] = [];
+		checkKanon(checker(problems) as any, c.k, c.file);
+		assert.deepEqual(problems, c.expect, JSON.stringify(c));
+	}
+});
+test('checkMediaLocale', () => {
+	for (const c of v.checkMediaLocale) {
+		const problems: any[] = [];
+		checkMediaLocale(checker(problems) as any, c.data);
+		assert.deepEqual(problems, c.expect, JSON.stringify(c));
+	}
 });

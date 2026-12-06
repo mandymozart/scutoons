@@ -8,6 +8,9 @@ pub fn is_script_kind(kind: &str) -> bool {
     SCRIPT_KINDS.contains(&kind)
 }
 
+/// the fields a screenplay's `meta` may carry (script.ts SCRIPT_META_FIELDS)
+pub const SCRIPT_META_FIELDS: [&str; 6] = ["title", "author", "status", "date", "basedOn", "basedOnFrom"];
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ScriptOutlineItem {
     pub kind: OutlineKind,

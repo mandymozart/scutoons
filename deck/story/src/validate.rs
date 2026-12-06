@@ -25,6 +25,7 @@ pub mod recurrence;
 pub mod respawn;
 pub mod season;
 pub mod seasons;
+pub mod script;
 pub mod slice_edges;
 pub mod stuck;
 pub mod webtoon;
@@ -193,6 +194,18 @@ fn parse_js_number(text: &str) -> f64 {
 /// `Math.round` (floor(x + 0.5) – half up toward +∞, Rust's `round` halves away from zero)
 pub(crate) fn js_round(value: f64) -> f64 {
     (value + 0.5).floor()
+}
+
+/// a char `String.prototype.trim()` strips: the JS WhiteSpace + LineTerminator set. Rust's `is_whitespace`
+/// (Unicode White_Space) matches it except NEL U+0085 (whitespace in Rust, not in JS) and BOM U+FEFF
+/// (whitespace in JS, not in Rust) – both adjusted here
+fn is_js_trim_char(c: char) -> bool {
+    c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace())
+}
+
+/// `String.prototype.trim()` (JS semantics – `str::trim` differs on NEL and BOM)
+pub(crate) fn js_trim(s: &str) -> &str {
+    s.trim_matches(is_js_trim_char)
 }
 
 #[cfg(test)]
@@ -667,6 +680,20 @@ mod tests {
                 assert_eq!(g.event, segs(e.get("event").unwrap()), "event {case:?}");
                 assert_eq!(g.at, segs(e.get("at").unwrap()), "at {case:?}");
             }
+        }
+
+        // ── cut 6 (#1169): the remaining kinds (script / kanon) + the media-locale sweep ─────────────────────
+        for case in file.get("checkScript").unwrap().as_array().unwrap() {
+            let got = script::check_script(case.get("s").unwrap());
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("checkKanon").unwrap().as_array().unwrap() {
+            let got = kanon::check_kanon(case.get("k").unwrap(), case.get("file").unwrap().as_str().unwrap());
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("checkMediaLocale").unwrap().as_array().unwrap() {
+            let got = media::check_media_locale(case.get("data").unwrap());
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
         }
     }
 }

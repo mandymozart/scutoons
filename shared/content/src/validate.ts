@@ -1418,7 +1418,7 @@ export function checkToonIndex(c: Collector, t: any) {
 }
 
 /** A screenplay (`ToonScript`, `season-script:` / `chapter-script:<toon>:<n>:<l>`): `{ text, meta? }`, the text kept exactly as typed */
-function checkScript(c: Collector, s: any) {
+export function checkScript(c: Collector, s: any) {
 	if (!isObj(s)) return c.error([], 'script must be { text, meta? }');
 	if (!isStr(s.text)) c.error(['text'], 'text must be a string (the whole screenplay)');
 	if (s.meta === undefined) return;
@@ -1430,7 +1430,7 @@ function checkScript(c: Collector, s: any) {
 }
 
 /** A Kanon text (`KanonText`, entity `kanon:<subject>:<l>`, research/KANON.md §4): `{ text }`, the headings by its role's rules */
-function checkKanon(c: Collector, k: any, file: string) {
+export function checkKanon(c: Collector, k: any, file: string) {
 	if (!isObj(k)) return c.error([], 'a Kanon text must be { text }');
 	if (!isStr(k.text)) return c.error(['text'], 'text must be a string (the whole Kanon text)');
 	const ref = parseEntityKey(file);
@@ -1469,7 +1469,7 @@ export function validateFile(kind: string, data: any, locale: string, ctx: Valid
 }
 
 /** Media are language-independent (owner rule 2026-10-01): a media path with a locale segment is a warning, in every entity */
-function checkMediaLocale(c: Collector, data: unknown) {
+export function checkMediaLocale(c: Collector, data: unknown) {
 	for (const [path, value, locale] of mediaPathsWithLocale(data)) c.warn(path, mediaLocaleMessage(value, locale));
 }
 

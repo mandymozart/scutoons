@@ -15,7 +15,7 @@ import { isMediaQuality } from '../shared/content/src/media-quality.ts';
 import { intervalMinutes, isTimedInterval, repeatOf, repeatProblem } from '../shared/content/src/recurrence.ts';
 import { placementRespawnProblem } from '../shared/content/src/respawn.ts';
 import { resolveCharacterId } from '../shared/content/src/characters.ts';
-import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems, checkChapter, checkSeason, checkToon, checkToonIndex } from '../shared/content/src/validate.ts';
+import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems, checkChapter, checkSeason, checkToon, checkToonIndex, checkScript, checkKanon, checkMediaLocale } from '../shared/content/src/validate.ts';
 import { frozenSequenceProblems } from '../shared/content/src/seasons.ts';
 import { webtoonSpots } from '../shared/content/src/webtoon.ts';
 import { stuckPoints, stuckMessage } from '../shared/content/src/stuck.ts';
@@ -71,6 +71,18 @@ const ctxOf = (c: any): any =>
 const collectProblems = (run: (add: (level: string, path: (string | number)[], message: string) => void) => void) => {
 	const problems: { level: string; path: (string | number)[]; message: string }[] = [];
 	run((level, path, message) => problems.push({ level, path, message }));
+	return problems;
+};
+
+// a Collector-shaped object for the `checkX(c, …)` entry points (checkScript / checkKanon / checkMediaLocale)
+const problemsOf = (run: (c: any) => void) => {
+	const problems: { level: string; path: (string | number)[]; message: string }[] = [];
+	run({
+		error: (p: any, m: string) => problems.push({ level: 'error', path: p, message: m }),
+		warn: (p: any, m: string) => problems.push({ level: 'warning', path: p, message: m }),
+		info: (p: any, m: string) => problems.push({ level: 'info', path: p, message: m }),
+		add: (l: any, p: any, m: string) => problems.push({ level: l, path: p, message: m })
+	});
 	return problems;
 };
 
@@ -751,6 +763,15 @@ const vectors = {
 				expect: run({ type: 'askText', params: { text: 'Name?', scope: 'x', variable: 'cucumber', maxLength: 999, placeholder: 5, default: 'a much too long default answer here' } }, ctx)
 			},
 			{ e: { type: 'askText', params: { text: 'Name?', scope: 'reader', variable: 'x' } }, expect: run({ type: 'askText', params: { text: 'Name?', scope: 'reader', variable: 'x' } }) },
+			// cut 6 review fix: a present non-number maxLength is invalid AND still coerces in the `>` (JS ToNumber)
+			{ e: { type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: '1', default: 'ab' } }, expect: run({ type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: '1', default: 'ab' } }) },
+			{ e: { type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: true, default: 'ab' } }, expect: run({ type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: true, default: 'ab' } }) },
+			{ e: { type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: false, default: 'x' } }, expect: run({ type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: false, default: 'x' } }) },
+			{ e: { type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: 'abc', default: 'ab' } }, expect: run({ type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: 'abc', default: 'ab' } }) },
+			// `.length` counts UTF-16 units: 'é' is 1 (BMP), '😀' is 2 (a surrogate pair); FEFF trims like JS
+			{ e: { type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: 1, default: 'é' } }, expect: run({ type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: 1, default: 'é' } }) },
+			{ e: { type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: 1, default: '😀' } }, expect: run({ type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: 1, default: '😀' } }) },
+			{ e: { type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: 1, default: '﻿x ' } }, expect: run({ type: 'askText', params: { text: 'Q?', variable: 'v', maxLength: 1, default: '﻿x ' } }) },
 			{
 				e: { type: 'showTextBox', params: { effect: 'x', duration: 99999, delay: -1, mode: 'x', wait: 'x', stay: 'x', sound: 'x', shake: 'screen' } },
 				expect: run({ type: 'showTextBox', params: { effect: 'x', duration: 99999, delay: -1, mode: 'x', wait: 'x', stay: 'x', sound: 'x', shake: 'screen' } })
@@ -958,6 +979,38 @@ const vectors = {
 			expect: stageProblems({ slices: [{ events: [{ type: 'askText', params: { text: '?', character: 'catpope' } }] }] })
 		},
 		{ g: 5, expect: stageProblems(5) }
+	],
+	// ── cut 6 (mandymozart/scutoons#1169): the remaining kinds (script / kanon) + the media-locale sweep ─────────
+	checkScript: (() => {
+		const run = (s: any) => problemsOf((c) => checkScript(c, s));
+		return [
+			{ s: null, expect: run(null) },
+			{ s: 'x', expect: run('x') },
+			{ s: {}, expect: run({}) },
+			{ s: { text: 5 }, expect: run({ text: 5 }) },
+			{ s: { text: '# 1. Kapitel\n# Titel\n1  INT. KÜCHE - NACHT\n' }, expect: run({ text: '# 1. Kapitel\n# Titel\n1  INT. KÜCHE - NACHT\n' }) },
+			{ s: { text: 'ok', meta: 'x' }, expect: run({ text: 'ok', meta: 'x' }) },
+			{ s: { text: 'ok', meta: { title: 'T', author: 5, bogus: 'x', date: null, basedOnFrom: 'a' } }, expect: run({ text: 'ok', meta: { title: 'T', author: 5, bogus: 'x', date: null, basedOnFrom: 'a' } }) },
+			{ s: { text: 'ok', meta: {} }, expect: run({ text: 'ok', meta: {} }) },
+			{ s: { text: 'ok', meta: [] }, expect: run({ text: 'ok', meta: [] }) }
+		];
+	})(),
+	checkKanon: (() => {
+		const run = (k: any, file: string) => problemsOf((c) => checkKanon(c, k, file));
+		return [
+			{ k: 'x', file: 'kanon:toon.catpope', expect: run('x', 'kanon:toon.catpope') },
+			{ k: {}, file: 'kanon:toon.catpope', expect: run({}, 'kanon:toon.catpope') },
+			{ k: { text: 5 }, file: 'kanon:toon.catpope', expect: run({ text: 5 }, 'kanon:toon.catpope') },
+			{ k: { text: '## Who\n## Backstory' }, file: 'kanon:character.catpope', expect: run({ text: '## Who\n## Backstory' }, 'kanon:character.catpope') },
+			{ k: { text: '## Premise\n## Nonsense\n## Ton' }, file: 'kanon:toon.catpope:de', expect: run({ text: '## Premise\n## Nonsense\n## Ton' }, 'kanon:toon.catpope:de') },
+			{ k: { text: '## Nonsense' }, file: 'kanon:bad', expect: run({ text: '## Nonsense' }, 'kanon:bad') },
+			{ k: { text: '## Nonsense' }, file: 'chapter:catpope:1', expect: run({ text: '## Nonsense' }, 'chapter:catpope:1') }
+		];
+	})(),
+	checkMediaLocale: [
+		{ data: { image: 'a.webp', nested: { list: ['x.png', 'img_de.webp'] } }, expect: problemsOf((c) => checkMediaLocale(c, { image: 'a.webp', nested: { list: ['x.png', 'img_de.webp'] } })) },
+		{ data: 'de/x.mp3', expect: problemsOf((c) => checkMediaLocale(c, 'de/x.mp3')) },
+		{ data: { clean: 'x.webp', n: 5, ok: null }, expect: problemsOf((c) => checkMediaLocale(c, { clean: 'x.webp', n: 5, ok: null })) }
 	]
 };
 
