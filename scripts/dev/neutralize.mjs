@@ -16,9 +16,18 @@
 // the newest). Idempotent: nothing is stored when the newest neutral version already has that content. The per-locale
 // rows are never changed (rollback = delete the neutral rows). Database: scripts/dev/db-env.mjs (SCUTOONS_DB_NAME).
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { localSql, MARIADB, phpDbEnv, phpMysqlArgs } from './db-env.mjs';
-import { parseEntityKey, planConversion, planToonConversion, toonLanguages } from '../../shared/content/src/index.ts';
+import { parseEntityKey } from '../../shared/content/src/index.ts';
+// #1168 C2: the first consumer through the content core – the algorithm calls run on the space-web wasm getters
+// (core-getters.ts), the TS bodies stay for the other consumers. The core is installed before the first call.
+import { planConversion, planToonConversion, toonLanguages } from '../../shared/content/src/core-getters.ts';
+import { loadContentCore } from '../../shared/live-deck/src/content-core.ts';
+
+await loadContentCore({
+	glue: new URL('../../shared/live-deck/wasm/space_web.js', import.meta.url).href,
+	bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url))
+});
 
 const args = process.argv.slice(2);
 const apply = args.includes('--apply');

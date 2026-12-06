@@ -1,0 +1,36 @@
+// core-getters.ts (#1168 C2): the wasm-backed getters the shared content exports become once every consumer is
+// wired through the space-web bootstrap. Same names and signatures as the TS bodies in languages.ts / script.ts /
+// neutral.ts / neutralize.ts / content.ts – per-consumer cuts import from here while index.ts still serves the TS
+// implementations for the rest (no flag day). Every function delegates to the installed module's generated JSON
+// getters: `core()` throws when a caller runs before `loadContentCore` finished – never a silent TS fallback.
+//
+// NOT re-exported by index.ts: the names collide with the TS bodies until the flag day swaps them.
+import type { ToonIndex } from './content.ts';
+import type { ToonLanguages } from './languages.ts';
+import type { ConversionInput, ConversionStep, ToonConversionInput, ToonConversionStep } from './neutralize.ts';
+import { core } from './core.ts';
+
+/** a locale map's keys in stored order (anything else has no locales – the core's is_language filters the codes) */
+const keysOf = (value: unknown): string[] =>
+	value !== null && typeof value === 'object' && !Array.isArray(value) ? Object.keys(value) : [];
+
+/** languages.ts `toonLanguages` on the core: the entry's source and its languages, source first */
+export function toonLanguages(entry?: Partial<ToonIndex> | null): ToonLanguages {
+	const request = JSON.stringify({
+		sourceLanguage: entry?.sourceLanguage ?? null,
+		languages: entry?.languages ?? [],
+		titleLocales: keysOf(entry?.title),
+		i18nLocales: keysOf(entry?.i18n)
+	});
+	return JSON.parse(core().script_toon_languages(request)) as ToonLanguages;
+}
+
+/** neutralize.ts `planConversion` on the core: the neutral versions a chapter / season's per-locale rows become */
+export function planConversion(input: ConversionInput): ConversionStep[] {
+	return JSON.parse(core().neutralize_plan(JSON.stringify(input))) as ConversionStep[];
+}
+
+/** neutralize.ts `planToonConversion` on the core: the toon settings folded into the entry */
+export function planToonConversion(input: ToonConversionInput): ToonConversionStep[] {
+	return JSON.parse(core().neutralize_plan_toon(JSON.stringify(input))) as ToonConversionStep[];
+}
