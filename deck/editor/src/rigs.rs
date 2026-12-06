@@ -38,6 +38,8 @@ pub struct Catalog {
     pub presets: Vec<Value>,
     pub modules: Vec<Value>,
     pub placements: deck_space::placement_edit::Entries,
+    /// the last known copies of deleted instrument presets the rigs still name
+    pub last: Vec<Preset>,
     /// the rig presets that read (deck-space rig_preset.rs)
     pub rig_presets: Vec<RigPreset>,
     /// `instrument:<id>`, `preset:<id>`, `rig-preset:<id>` → its newest version: the base a save of a changed one names
@@ -172,10 +174,43 @@ impl Catalog {
         let mut c = Catalog::parse(&api.catalog("rigs")?, &api.catalog("instruments")?, &api.catalog("presets")?, &api.catalog("modules")?)?;
         let selectors = deck_space::rig::content::catalog_selectors(c.rigs.iter().map(|r| &r.content), &c.instruments);
         c.placements = api.placements(&selectors)?;
+        c.remember(|id| api.last_preset(id));
         Ok(match api.catalog("rig-presets") {
             Ok(text) => c.clone().with_rig_presets(&text).unwrap_or(c),
             Err(_) => c,
         })
+    }
+
+    /// the last stored copies (`stored`) of the presets the rigs name and the list has not got, their parents too
+    fn remember(&mut self, stored: impl Fn(&str) -> Option<Preset>) {
+        let rigs: Vec<Rig> = self.rigs.iter().filter_map(|e| serde_json::from_value(e.content.clone()).ok()).collect();
+        let mut asked = std::collections::BTreeSet::new();
+        loop {
+            let gone: Vec<String> = rigs.iter().flat_map(|r| self.gone(r)).filter(|g| !g.known).map(|g| g.preset).filter(|id| asked.insert(id.clone())).collect();
+            if gone.is_empty() {
+                return;
+            }
+            self.last.extend(gone.iter().filter_map(|id| stored(id)));
+        }
+    }
+
+    /// this machine's copies of presets neither the list nor the server's history has
+    fn know(&mut self, copies: Vec<Preset>) {
+        for p in copies {
+            if !self.lists(&p.id) && !self.last.iter().any(|q| q.id == p.id) {
+                self.last.push(p);
+            }
+        }
+    }
+
+    /// whether the instrument preset `id` is in the list
+    pub fn lists(&self, id: &str) -> bool {
+        self.presets.iter().any(|v| v["id"] == id)
+    }
+
+    /// the deleted presets `rig` still names
+    pub fn gone(&self, rig: &Rig) -> Vec<assign::Gone> {
+        assign::gone_presets(rig, &self.presets, &self.last).1
     }
 
     /// the rig presets of `subject`: the factory ones first, then by name
@@ -261,10 +296,15 @@ impl Catalog {
         self.rigs.iter().find(|e| e.subject == subject)
     }
 
-    /// the rig's document with what it names from the catalog, as the core bundles it
+    /// the rig's document with what it names from the catalog, as the core bundles it; a deleted preset plays as last known
     pub fn bundle(&self, content: Value) -> Result<Bundle, String> {
         let rig: Rig = serde_json::from_value(content).map_err(|e| format!("the rig does not read: {e}"))?;
-        let mut b = assign::catalog_bundle_with_placements(rig, &self.instruments, &self.presets, &self.modules, &self.placements).map_err(|e| format!("{e:#}"))?;
+        let (stand, _) = assign::gone_presets(&rig, &self.presets, &self.last);
+        let mut presets = std::borrow::Cow::Borrowed(&self.presets);
+        if !stand.is_empty() {
+            presets.to_mut().extend(stand.iter().filter_map(|p| serde_json::to_value(p).ok()));
+        }
+        let mut b = assign::catalog_bundle_with_placements(rig, &self.instruments, &presets, &self.modules, &self.placements).map_err(|e| format!("{e:#}"))?;
         b.rig_presets = self.presets_of(&b.rig.subject);
         Ok(b)
     }
@@ -884,6 +924,7 @@ impl Rigs {
                         c.rebase(&mut server, &plays);
                     }
                     let empty = at.is_none() && plays.rig.tracks.is_empty();
+                    let gone = self.catalog().map(|c| c.gone(&plays.rig)).unwrap_or_default();
                     came.push(Event::Opened(Box::new(Opened { subject: subject.clone(), server, plays, at, local: local.clone(), back })));
                     let words = match (local, back) {
                         (None, false) if empty =>format!("{subject} has no rig yet – start from modules or write a new module"),
@@ -892,6 +933,7 @@ impl Rigs {
                         (None, false) => format!("{subject} {} from the server", version(at)),
                     };
                     came.push(Event::Say(words, false));
+                    came.extend(gone.iter().map(|g| Event::Say(g.words(), false)));
                 }
                 Err(why) => out.push(Event::Say(why, true)),
             }
@@ -966,7 +1008,9 @@ impl Rigs {
 
     /// open `subject` from the server, on a thread (its answer comes through `poll`)
     pub fn open(&mut self, subject: &str) -> Result<(), String> {
-        let Listing::Ready(c) = &self.listing else { return Err("no rigs from the server yet".into()) };
+        let copies = base(&self.cache, subject).map(|(b, _)| kept(&self.outbox, subject, &b).0.presets).unwrap_or_default();
+        let Listing::Ready(c) = &mut self.listing else { return Err("no rigs from the server yet".into()) };
+        c.know(copies);
         let (catalog, api, subject) = (c.clone(), self.api.clone(), subject.to_string());
         let (tx, rx) = channel();
         std::thread::spawn(move || {
@@ -1355,6 +1399,59 @@ mod tests {
         let e = rigs.save_instrument_preset(&factory, &drone(&rigs, &factory), "Theirs").unwrap_err();
         assert!(e.contains("may not be copied"), "{e}");
         assert_eq!(fake.count(), 2);
+    }
+
+    /// T9: a rig whose preset was deleted opens with the last known values and says so; its saves never bring the preset
+    /// back. With no copy known the instrument's own values play.
+    #[test]
+    fn a_rig_with_a_deleted_preset_opens_and_says_so() {
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let (mut rigs, base, _, _) = factory_preset_fixture(&fake.base);
+        // the drone's preset has a deleted parent too
+        let parent = Preset { id: "drone.root".into(), values: [("drone.freq".to_string(), 60.0)].into(), ..base.presets.iter().find(|p| p.id == "drone.base").unwrap().clone() };
+        let child = Preset { id: "drone.base".into(), parent: Some(parent.id.clone()), values: [("drone.gain".to_string(), 0.2)].into(), ..parent.clone() };
+        let content = serde_json::to_value(&base.rig).unwrap();
+        let Listing::Ready(c) = &mut rigs.listing else { unreachable!() };
+        c.presets.retain(|p| p["id"] != "drone.base");
+        c.versions.remove("preset:drone.base");
+        c.rigs[0].content = content.clone();
+        let bare = c.bundle(content.clone()).expect("it opens");
+        assert_eq!(bare.track_snapshot("drone").unwrap().values, BTreeMap::new());
+        assert_eq!(bare.play(None, None).unwrap().value("drone_drone.gain"), Some(0.1), "the instrument's own");
+        assert_eq!(c.gone(&bare.rig).iter().map(|g| g.words()).collect::<Vec<_>>(), ["track drone: the preset drone.base was deleted – no copy of it is known, so the instrument's own values play"]);
+
+        c.remember(|id| [&parent, &child].into_iter().find(|p| p.id == id).cloned());
+        let (_, opened, _) = read(c, "character.catpope", None).expect("it opens");
+        let values = opened.track_snapshot("drone").unwrap().values;
+        assert_eq!((values["drone.gain"], values["drone.freq"]), (0.2, 60.0), "the last known, its parent's too");
+        assert_eq!(c.gone(&opened.rig).iter().map(|g| g.words()).collect::<Vec<_>>(), [
+            "track drone: the preset drone.base was deleted – its last known values play",
+            "track drone: the preset drone.root was deleted – its last known values play",
+        ]);
+
+        let now = wires::set_gain(&wires::set_value(&opened, "drone", "drone.gain", 0.25).unwrap(), "drone", 0.4).unwrap();
+        autosaved(&mut rigs, &opened, &now);
+        let puts = fake.puts.lock().unwrap().clone();
+        assert_eq!(puts.iter().map(|(path, _)| path.as_str()).collect::<Vec<_>>(), ["/api/entities/rig:character.catpope"]);
+        assert!(rigs.overwrite_instrument_preset(&opened, &now, &drone(&rigs, &now)).unwrap_err().contains("not in the catalog"));
+    }
+
+    /// a deleted preset the server kept no version of: this machine's copy plays
+    #[test]
+    fn this_machines_copy_of_a_deleted_preset_is_known() {
+        let (mut rigs, base, _, _) = factory_preset_fixture("http://127.0.0.1:9/api");
+        let (dir, ob) = outbox("deleted");
+        (rigs.cache, rigs.outbox) = (dir.clone(), ob);
+        let now = wires::set_value(&base, "drone", "drone.gain", 0.2).unwrap();
+        keep_base(&dir, "character.catpope", &base, Some(12));
+        rigs.keep(&base, &now);
+        let Listing::Ready(c) = &mut rigs.listing else { unreachable!() };
+        c.presets.retain(|p| p["id"] != "drone.base");
+        rigs.open("character.catpope").unwrap();
+        let c = rigs.catalog().unwrap();
+        assert_eq!(c.last.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["drone.base"], "only what the list has not got");
+        assert_eq!(c.bundle(serde_json::to_value(&base.rig).unwrap()).unwrap().track_snapshot("drone").unwrap().values["drone.gain"], 0.2);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     /// a preset saved elsewhere since the working copy was made is not written over, also after a cold start; picked again

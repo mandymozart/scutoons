@@ -89,10 +89,12 @@ impl crate::App {
         let pinned = track.preset_pin.is_some();
         let listed = |id: &String| self.rigs.catalog().is_some_and(|c| c.versions.contains_key(&format!("preset:{id}")));
         let is_factory = |id: &String| self.rigs.catalog().is_some_and(|c| c.factory.contains_key(&format!("preset:{id}")));
+        // deleted: what plays is its last known copy
+        let gone = !pinned && track.preset.as_ref().is_some_and(|id| self.rigs.catalog().is_some_and(|c| !c.lists(id)));
         let own = !pinned && track.preset.as_ref().is_some_and(|id| listed(id) && !is_factory(id));
         PresetLine {
             shown: true,
-            loaded: track.preset.as_ref().and_then(|id| names.iter().position(|n| n == id)),
+            loaded: track.preset.as_ref().filter(|_| !gone).and_then(|id| names.iter().position(|n| n == id)),
             names,
             // a pinned one's receipt decides "factory", not the newest catalog entry; an unpinned one asks it
             factory: if pinned { held.as_ref().is_some_and(|h| h.bundle_version.is_some()) } else { track.preset.as_ref().is_some_and(is_factory) },
@@ -100,7 +102,7 @@ impl crate::App {
             over: own,
             as_new: !own,
             pinned,
-            held: held.filter(|h| !h.listed || h.version.is_some()).map(|h| match &h.version { Some(v) => format!("{}@{v}", h.name), None => h.name }),
+            held: held.filter(|h| gone || !h.listed || h.version.is_some()).map(|h| match &h.version { Some(v) => format!("{}@{v}", h.name), None => h.name }),
             none: true,
             saving: self.rigs.catalog().is_some() && (pinned || track.preset.as_ref().is_none_or(|id| own || is_factory(id))),
             none_text: "the instrument's own",
