@@ -1144,7 +1144,7 @@ function checkPlacementIds(c: Collector, groups: any[], at: (gi: number) => Path
 	);
 }
 
-function checkChapter(c: Collector, ch: any, locale: string, ctx: ValidateContext) {
+export function checkChapter(c: Collector, ch: any, locale: string, ctx: ValidateContext) {
 	if (!isObj(ch)) return c.error([], 'chapter file must be an object');
 	for (const key of ['title', 'author', 'description', 'thumbnail'] as const) {
 		if (!isStr(ch[key])) c.error([key], `${key} must be a string`);
@@ -1273,7 +1273,7 @@ function checkCoverLine(c: Collector, line: unknown, path: Path, languages?: rea
 }
 
 /** season1.json: meta (Season type) + the sequence (the chapters' visibility) */
-function checkSeason(c: Collector, s: any, locale: string, ctx?: ValidateContext) {
+export function checkSeason(c: Collector, s: any, locale: string, ctx?: ValidateContext) {
 	if (!isObj(s)) return c.error([], 'season file must be an object');
 	if (!isStr(s.title) || !s.title.trim()) c.warn(['title'], 'title is empty');
 	if (s.description !== undefined && !isStr(s.description)) c.error(['description'], 'description must be a string');
@@ -1356,7 +1356,7 @@ function checkSeason(c: Collector, s: any, locale: string, ctx?: ValidateContext
  * holds these as locale maps): the per-language settings (title, description, release, status). The language-neutral ones (`TOON_NEUTRAL_FIELDS`: map, tile, announce, cover …) belong to the index entry
  * `toon:<toon>` – a copy here is a warning (the reader takes the entry's), so they don't creep back per language.
  */
-function checkToon(c: Collector, t: any, locale: string) {
+export function checkToon(c: Collector, t: any, locale: string) {
 	if (!isObj(t)) return c.error([], 'toon file must be an object');
 	if (!isStr(t.id) || !t.id) c.error(['id'], 'id must be the toon id');
 	if (!isStr(t.title) || !t.title.trim()) c.warn(['title'], 'title is empty');
@@ -1378,7 +1378,7 @@ const COVER_BELONGS_TO_SEASON = "the cover belongs to the season (season.cover, 
  * The toon's index entry (`ToonIndex`, entity `toon:<toon>`): the language-neutral settings (`TOON_NEUTRAL_FIELDS`), all
  * optional. Its texts per language (`TOON_TEXT_FIELDS`) are checked by `validateNeutral('index', …)`.
  */
-function checkToonIndex(c: Collector, t: any) {
+export function checkToonIndex(c: Collector, t: any) {
 	if (!isObj(t)) return c.error([], 'toon entry must be an object');
 	if (!isStr(t.id) || !t.id) c.error(['id'], 'id must be the toon id');
 	if (t.authors !== undefined) checkStringList(c, t.authors, ['authors']);

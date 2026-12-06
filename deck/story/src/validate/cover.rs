@@ -25,7 +25,7 @@ pub fn cover_lettering_on(lettering: &Json) -> bool {
 
 /// `checkImagePath` (validate.ts): a CDN image path – absent / null / '' is empty (a warning only when `required`),
 /// a non-string an error, a non-image extension a warning. The message names the dotted path.
-fn check_image_path(value: Option<&Json>, path: &[Seg], required: bool, out: &mut Vec<Problem>) {
+pub(super) fn check_image_path(value: Option<&Json>, path: &[Seg], required: bool, out: &mut Vec<Problem>) {
     let dots = path_dots(path);
     match value.and_then(Json::as_str).filter(|s| !s.is_empty()) {
         Some(s) => {

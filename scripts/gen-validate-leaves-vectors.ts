@@ -15,7 +15,7 @@ import { isMediaQuality } from '../shared/content/src/media-quality.ts';
 import { intervalMinutes, isTimedInterval, repeatOf, repeatProblem } from '../shared/content/src/recurrence.ts';
 import { placementRespawnProblem } from '../shared/content/src/respawn.ts';
 import { resolveCharacterId } from '../shared/content/src/characters.ts';
-import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems } from '../shared/content/src/validate.ts';
+import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems, checkChapter, checkSeason, checkToon, checkToonIndex } from '../shared/content/src/validate.ts';
 import { frozenSequenceProblems } from '../shared/content/src/seasons.ts';
 import { webtoonSpots } from '../shared/content/src/webtoon.ts';
 import { stuckPoints, stuckMessage } from '../shared/content/src/stuck.ts';
@@ -47,6 +47,8 @@ const ctxOf = (c: any): any =>
 		? {}
 		: {
 				audio: c.audio,
+				seasonStatus: c.seasonStatus,
+				facts: c.facts && { ...c.facts, labels: new Set(c.facts.labels ?? []), variables: new Set(c.facts.variables ?? []), reads: c.facts.reads && new Set(c.facts.reads) },
 				characters: c.characters,
 				cast: c.cast,
 				expressions: c.expressions,
@@ -69,6 +71,16 @@ const ctxOf = (c: any): any =>
 const collectProblems = (run: (add: (level: string, path: (string | number)[], message: string) => void) => void) => {
 	const problems: { level: string; path: (string | number)[]; message: string }[] = [];
 	run((level, path, message) => problems.push({ level, path, message }));
+	return problems;
+};
+
+const kindProblems = (kind: string, doc: any, locale: string, ctx?: any) => {
+	const problems: { level: string; path: (string | number)[]; message: string }[] = [];
+	const c = { error: (path: any, message: string) => problems.push({ level: 'error', path, message }), warn: (path: any, message: string) => problems.push({ level: 'warning', path, message }), info: (path: any, message: string) => problems.push({ level: 'info', path, message }), add: (level: any, path: any, message: string) => problems.push({ level, path, message }) } as any;
+	if (kind === 'chapter') checkChapter(c, doc, locale, ctxOf(ctx));
+	if (kind === 'season') checkSeason(c, doc, locale, ctxOf(ctx));
+	if (kind === 'toon') checkToon(c, doc, locale);
+	if (kind === 'index') checkToonIndex(c, doc);
 	return problems;
 };
 
@@ -889,6 +901,52 @@ const vectors = {
 			{ g: { id: 'g1', renderer: { type: 'vertical' }, events: [{ type: 'addChoice', params: { label: 'x' } }] }, expect: run({ id: 'g1', renderer: { type: 'vertical' }, events: [{ type: 'addChoice', params: { label: 'x' } }] }) }
 		];
 	})(),
+	checkChapter: (() => {
+		const slice = (extra: any = {}) => ({ image: 'a.webp', width: 390, height: 624, ...extra });
+		const scene = (id: string, extra: any = {}) => ({ kind: 'webtoon', id, renderer: { type: 'vertical' }, slices: [slice()], ...extra });
+		const chapter = (groups: any[], extra: any = {}) => ({ title: 'Chapter', author: 'A', description: 'Plot', thumbnail: 'a.webp', number: 1, language: 'en', release: '2026-01-01', scenes: [{ representations: [{ kind: 'other' }, ...groups] }], ...extra });
+		const jump = { id: 'jump', type: 'jumpTo', params: { type: 'chapter', value: 2 } };
+		const rows: any[] = [
+			{ doc: null }, { doc: [] }, { doc: {} },
+			{ doc: chapter([scene('a')]) },
+			{ doc: chapter([scene('a')], { title: ' ', highlight: null, number: 1.5, language: 'de', release: 'bad', status: 'draft', published: false, keyvisual: 'x' }), ctx: { seasonStatus: 'published' } },
+			{ doc: chapter([scene('a')], { status: null, keyvisual: {} }), ctx: { seasonStatus: null } },
+			{ doc: chapter([], { scenes: [{ representations: [{ kind: 'xr' }] }] }) },
+			{ doc: chapter([scene('a'), scene('a', { continues: true })]) },
+			{ doc: chapter([scene('a')], { audio: { music: { tracks: [{ id: 'x', path: 'a.mp3', variants: { low: '', weird: 'a.mp3', high: 'a.webp', medium: 'A.WAV' } }, { id: 'x' }, null], defaultTrack: 'z' }, sampleLibrary: [{ id: 'a', variants: null }, { id: 'a', variants: { high: 'a.OPUS' } }] } }) },
+			{ doc: chapter([scene('a', { slices: [slice({ audio: { music: 'yes', samples: ['sample'] } })] })], { audio: { music: { tracks: [{ id: 'yes', path: 'a.mp3' }] }, sampleLibrary: [{ id: 'sample', path: 'a.mp3' }] } }) },
+			{ doc: chapter([scene('a', { events: [jump, { type: 'showMessage', params: { text: 'dead' } }] }), scene('b')]), ctx: { facts: { toon: 'cat', variables: [], labels: [] } } },
+			{ doc: chapter([scene('a', { events: [{ id: 'a1', type: 'showMessage', if: { variable: 'never', op: '==' }, params: { text: 'x' } }, { id: 'l', type: 'label', params: { name: 'loop' } }, { id: 'd', type: 'divert', params: { to: 'loop' } }] })]), ctx: { facts: { variables: [], labels: [] } } },
+			{ doc: chapter([scene('a', { events: [{ type: 'setVariable', params: { variable: 'visits_harbor', value: 1 } }, { type: 'showMessage', if: { variable: 'visits_harbour', op: '==' }, params: { text: 'x' } }] })]), ctx: { facts: { toon: 'cat', variables: ['cat/visits_harbour'], labels: [], reads: ['cat/visits_harbor'] } } },
+			{ doc: chapter([scene('a'), scene('b', { continues: true })], { scenes: [{ representations: [] }, { representations: [scene('a', { events: [jump] })] }, { representations: [{ kind: 'xr' }, scene('b')] }] }), ctx: { facts: { variables: [], labels: ['b'] } } },
+			{ doc: chapter([scene('a', { slices: [slice({ events: [{ ...jump, trigger: { type: 'intersect' } }] }), slice()] }), scene('b')]), ctx: { facts: { variables: [], labels: [] } } },
+			{ doc: chapter([scene('a', { events: [{ type: 'setVariable', params: { variable: 'harbor', value: 1 } }, { type: 'askText', params: { variable: 'harbour', text: '?' } }, { type: 'addChoice', params: { label: 'go', onSelect: { set: { variable: 'visits_harbor', value: 1 }, add: { variable: 'visits_harbour', value: 1 } } } }] })]), ctx: { facts: { variables: [], labels: [] } } },
+			{ doc: chapter([scene('a')], { audio: { music: { tracks: [{ id: {} }, { id: {} }, { id: null }, {}], defaultTrack: {} } }, status: {} }), ctx: { seasonStatus: {} } },
+			{ doc: chapter([scene('a', { slices: [slice({ dialog: [{ id: 'box', text: 'x', rect: { x: 10, y: 10, width: 20 } }], items: [{ id: 'pick', item: 'coin', rect: { x: 50, y: 50, width: 10, height: 10 } }], events: [{ id: 'same', type: 'showMessage', params: { text: 'x' } }] }), slice({ dialog: [{ id: 'box', text: 'y', rect: { x: 10, y: 10, width: 20 } }], items: [{ id: 'pick', item: 'coin', rect: { x: 50, y: 50, width: 10, height: 10 }, events: [{ id: 'same', type: 'showMessage', params: { text: 'x' } }, { type: 'showMessage', params: { text: 'missing' } }] }] })], events: [{ id: 'same', type: 'showMessage', params: { text: 'x' } }, { id: '', type: 'showMessage', params: { text: 'missing' } }] })]) }
+		];
+		return rows.map((row) => ({ ...row, locale: 'en', expect: kindProblems('chapter', row.doc, 'en', row.ctx) }));
+	})(),
+	checkPublishedSequence: [
+		{ doc: { number: 2, sequence: [{ number: 0, status: 'published' }, { number: 2, status: 'draft' }, { number: 1, status: 'published' }] }, published: [{ number: 0, status: 'published' }, { number: 1, status: 'published' }, { number: 2, status: 'draft' }] },
+		{ doc: { number: null, sequence: [] }, published: [{ number: 1, status: 'published' }] },
+		{ doc: { sequence: [] }, published: null },
+		{ doc: { sequence: [{ number: 0, status: 'draft' }, { number: 1, status: 'published' }] }, published: [{ number: 1, status: 'published' }] }
+	].map((row) => ({ ...row, expect: frozenSequenceProblems(row.published as any, row.doc.sequence, row.doc.number ?? '').map((p) => ({ level: 'error', ...p })) })),
+	checkSeason: (() => {
+		const rows: any[] = [
+			{ doc: null }, { doc: [] }, { doc: {} },
+			{ doc: { title: 'Season', description: 'Plot', sequence: [{ number: 0, status: 'published' }, { number: 1, status: 'draft' }] } },
+			{ doc: { title: 1, description: null, number: null, release: 'x', language: 'de', authors: [''], cover: { square: 'a.webp', lettering: true }, download: { music: null, complete: false, image: 'x' }, credits: { artist: [1], music: [''], sound: null, writer: [] }, supporters: [null, {}, { name: ' x ', logo: 1, url: 'ftp://a' }] } },
+			{ doc: { description: '', language: null, authors: null, cover: null, download: null, trailer: null, related_items: 'x', supporters: 'x', credits: null, sequence: [null, {}, { type: 'chapter', number: 1, status: 'draft' }, { number: 1, status: 'x' }, { number: '2', status: 'published' }] } },
+			{ doc: { trailer: { loop: 'a.jpg', poster: null, variants: { low: 'A.WEBM', medium: null, weird: 'a.mp4' }, sources: [null, {}, { src: '', media: 1 }, { src: 'a.mp4', media: 'screen' }], chapter: 2 }, related_items: ['a', 'a', 'unknown'], sequence: [] }, ctx: { items: ['a'] } },
+			{ doc: { trailer: { loop: '', poster: '', variants: [], sources: 'x', chapter: -1 }, sequence: [] } },
+			{ doc: { trailer: { loop: 'a.MP4', poster: 'a.webp' }, sequence: [{ number: 0, status: 'published' }], download: { complete: null }, supporters: [{ name: 'A', url: 'https://a', logo: 'a.png' }] } },
+			{ doc: { trailer: { loop: null, poster: 1, chapter: null }, sequence: [] } }
+		];
+		return rows.map((row) => ({ ...row, locale: 'en', expect: kindProblems('season', row.doc, 'en', row.ctx) }));
+	})(),
+	checkToon: [null, [], {}, { id: 'cat', title: 'Cat', description: 'Plot', language: 'de', release: '2026-99-99', status: 'published' }, { id: '', title: ' ', description: null, language: null, release: null, status: null, download: null, authors: [], chapters: 0, thumbnail: '', map: null, announce: false, tile: null, cover: {} }].map((doc) => ({ doc, locale: 'en', expect: kindProblems('toon', doc, 'en') })),
+	checkToonIndex: [null, [], {}, { id: 'cat' }, { id: 'cat', authors: [''], chapters: 1.2, thumbnail: 'x', cover: {}, i18n: {}, title: {}, map: { layers: [], width: 0, height: 0, center: null, zoom: 0 }, announce: null, tile: { color: '#fff' } }, { id: 1, authors: null, i18n: null, map: null, tile: null }, ...['#abc', '#ABCDEF', '#12345678', ' blue ', 'bad color', null, 3, ''].map((color) => ({ id: 'cat', tile: { image: 'a.webp', color } })), { id: 'cat', tile: { image: null, color: null }, map: { center: { x: 1, y: 2 }, zoom: 1 } }].map((doc) => ({ doc, expect: kindProblems('index', doc, 'en') })),
 	stageProblems: [
 		{ g: { events: [{ type: 'showMessage', params: { text: 'x', character: 'catpope' } }] }, expect: stageProblems({ events: [{ type: 'showMessage', params: { text: 'x', character: 'catpope' } }] }) },
 		{

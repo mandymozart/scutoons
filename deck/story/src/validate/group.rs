@@ -206,7 +206,7 @@ pub struct JumpTargets {
  * What the checks know beyond the document (validate.ts ValidateContext, the subset the group family reads; `facts`
  * rides along for the expr-condition seam – the analyser's `knownNames` will read it when expr/ lands).
  */
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 pub struct CheckCtx<'a> {
     /// chapter audio config (for slice music/sample ids)
     pub audio: Option<&'a Json>,

@@ -9,6 +9,7 @@
 pub mod albums;
 pub mod anchor;
 pub mod characters;
+pub mod chapter;
 pub mod collage;
 pub mod cover;
 pub mod dialog_fit;
@@ -22,6 +23,7 @@ pub mod media;
 pub mod media_quality;
 pub mod recurrence;
 pub mod respawn;
+pub mod season;
 pub mod seasons;
 pub mod slice_edges;
 pub mod stuck;
@@ -558,7 +560,7 @@ mod tests {
         }
 
         // ── cut 4 (#1169): the slice/dialog/event/group check family ──────────────────────────────────────────
-        /// owned storage the vector `ctx` borrows from (lists / targets; `facts` stays out – the expr seam)
+        /// owned storage the vector `ctx` borrows from (lists, targets and toon facts)
         #[derive(Default)]
         struct CtxData {
             characters: Vec<String>,
@@ -568,6 +570,7 @@ mod tests {
             regions: Vec<String>,
             moods: Vec<String>,
             targets: group::JumpTargets,
+            facts: crate::reach::ToonFacts,
         }
         // an absent ctx key is `undefined` in TS = not known (no check) – the lists are only Some when present
         fn ctx_of<'a>(case: &'a Json, data: &'a mut CtxData) -> group::CheckCtx<'a> {
@@ -592,6 +595,13 @@ mod tests {
                     data.targets.labels.insert(key.clone(), labels.strings());
                 }
             }
+            data.facts = crate::reach::ToonFacts::default();
+            if let Some(f) = c.and_then(|x| x.get("facts")) {
+                data.facts.toon = f.get("toon").and_then(Json::as_str).map(str::to_string);
+                data.facts.variables = strings(f.get("variables"));
+                data.facts.labels = strings(f.get("labels"));
+                data.facts.reads = f.get("reads").map(|x| x.strings());
+            }
             group::CheckCtx {
                 audio: c.and_then(|x| x.get("audio")),
                 characters: if c.is_some_and(|x| x.has("characters")) { Some(&data.characters) } else { None },
@@ -605,7 +615,7 @@ mod tests {
                 regions: if c.is_some_and(|x| x.has("regions")) { Some(&data.regions) } else { None },
                 item_variants: c.and_then(|x| x.get("itemVariants")),
                 item_respawn: c.and_then(|x| x.get("itemRespawn")),
-                facts: None,
+                facts: c.and_then(|x| x.get("facts")).map(|_| &data.facts),
                 targets: c.and_then(|x| x.get("targets")).map(|_| &data.targets),
             }
         }
@@ -630,6 +640,22 @@ mod tests {
             let ctx = ctx_of(case, &mut data);
             let got = group::check_group(case.get("g").unwrap(), &["scenes".into(), Seg::Index(2), "representations".into(), Seg::Index(1)], &ctx);
             problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for kind in ["checkChapter", "checkSeason", "checkToon", "checkToonIndex", "checkPublishedSequence"] {
+            for case in file.get(kind).unwrap().as_array().unwrap() {
+                let mut data = CtxData::default();
+                let ctx = ctx_of(case, &mut data);
+                let doc = case.get("doc").unwrap();
+                let locale = case.get("locale").and_then(Json::as_str).unwrap_or("en");
+                let got = match kind {
+                    "checkChapter" => chapter::check_chapter(doc, locale, &ctx, case.get("ctx").and_then(|c| c.get("seasonStatus"))),
+                    "checkSeason" => season::check_season(doc, locale, ctx.items),
+                    "checkToon" => season::check_toon(doc, locale),
+                    "checkToonIndex" => season::check_toon_index(doc),
+                    _ => season::check_published_sequence(doc, case.get("published")),
+                };
+                problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+            }
         }
         for case in file.get("stageProblems").unwrap().as_array().unwrap() {
             let got = group::stage_problems(case.get("g").unwrap());

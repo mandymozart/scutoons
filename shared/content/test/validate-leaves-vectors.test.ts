@@ -17,7 +17,7 @@ import { isMediaQuality } from '../src/media-quality.ts';
 import { intervalMinutes, isTimedInterval, repeatOf, repeatProblem } from '../src/recurrence.ts';
 import { placementRespawnProblem } from '../src/respawn.ts';
 import { resolveCharacterId } from '../src/characters.ts';
-import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems } from '../src/validate.ts';
+import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems, checkChapter, checkSeason, checkToon, checkToonIndex } from '../src/validate.ts';
 import { frozenSequenceProblems } from '../src/seasons.ts';
 import { webtoonSpots } from '../src/webtoon.ts';
 import { stuckPoints, stuckMessage } from '../src/stuck.ts';
@@ -153,6 +153,8 @@ const ctxOf = (c: any): any =>
 		? {}
 		: {
 				audio: c.audio,
+				seasonStatus: c.seasonStatus,
+				facts: c.facts && { ...c.facts, labels: new Set(c.facts.labels ?? []), variables: new Set(c.facts.variables ?? []), reads: c.facts.reads && new Set(c.facts.reads) },
 				characters: c.characters,
 				cast: c.cast,
 				expressions: c.expressions,
@@ -206,6 +208,21 @@ test('checkGroup', () => {
 		assert.deepEqual(problems, c.expect, JSON.stringify(c));
 	}
 });
+for (const kind of ['checkChapter', 'checkSeason', 'checkToon', 'checkToonIndex']) test(kind, () => {
+	for (const row of v[kind]) {
+		const problems: any[] = [];
+		const c = checker(problems) as any;
+		if (kind === 'checkChapter') checkChapter(c, row.doc, row.locale, ctxOf(row.ctx));
+		if (kind === 'checkSeason') checkSeason(c, row.doc, row.locale, ctxOf(row.ctx));
+		if (kind === 'checkToon') checkToon(c, row.doc, row.locale);
+		if (kind === 'checkToonIndex') checkToonIndex(c, row.doc);
+		assert.deepEqual(problems, row.expect, JSON.stringify(row));
+	}
+});
+test('checkPublishedSequence (neutral gate)', () => {
+	for (const row of v.checkPublishedSequence) assert.deepEqual(frozenSequenceProblems(row.published, row.doc.sequence, row.doc.number ?? '').map((p) => ({ level: 'error', ...p })), row.expect, JSON.stringify(row));
+});
+
 test('stageProblems', () => {
 	for (const c of v.stageProblems) assert.deepEqual(stageProblems(c.g), c.expect, JSON.stringify(c));
 });

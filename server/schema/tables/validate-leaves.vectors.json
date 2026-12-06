@@ -8847,6 +8847,3041 @@
 			]
 		}
 	],
+	"checkChapter": [
+		{
+			"doc": null,
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "chapter file must be an object"
+				}
+			]
+		},
+		{
+			"doc": [],
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "chapter file must be an object"
+				}
+			]
+		},
+		{
+			"doc": {},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"title"
+					],
+					"message": "title must be a string"
+				},
+				{
+					"level": "error",
+					"path": [
+						"author"
+					],
+					"message": "author must be a string"
+				},
+				{
+					"level": "error",
+					"path": [
+						"description"
+					],
+					"message": "description must be a string"
+				},
+				{
+					"level": "error",
+					"path": [
+						"thumbnail"
+					],
+					"message": "thumbnail must be a string"
+				},
+				{
+					"level": "error",
+					"path": [
+						"number"
+					],
+					"message": "number must be an integer"
+				},
+				{
+					"level": "error",
+					"path": [
+						"language"
+					],
+					"message": "language must be one of de, en, jp, ko, es"
+				},
+				{
+					"level": "error",
+					"path": [
+						"release"
+					],
+					"message": "release must be a date YYYY-MM-DD"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes"
+					],
+					"message": "chapter needs at least one webtoon scene"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"locale": "en",
+			"expect": []
+		},
+		{
+			"doc": {
+				"title": " ",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1.5,
+				"language": "de",
+				"release": "bad",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							}
+						]
+					}
+				],
+				"highlight": null,
+				"status": "draft",
+				"published": false,
+				"keyvisual": "x"
+			},
+			"ctx": {
+				"seasonStatus": "published"
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"highlight"
+					],
+					"message": "highlight must be one of fireflies, alienflies, specks, trails"
+				},
+				{
+					"level": "error",
+					"path": [
+						"number"
+					],
+					"message": "number must be an integer"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"language"
+					],
+					"message": "language is \"de\" in the en file"
+				},
+				{
+					"level": "error",
+					"path": [
+						"release"
+					],
+					"message": "release must be a date YYYY-MM-DD"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"status"
+					],
+					"message": "status \"draft\" differs from the season (\"published\"), which is the source – saving aligns it"
+				},
+				{
+					"level": "info",
+					"path": [
+						"published"
+					],
+					"message": "published is no longer used (the season status is the source) – saving removes it"
+				},
+				{
+					"level": "error",
+					"path": [
+						"keyvisual"
+					],
+					"message": "keyvisual must be an object { image, video? } (string form is outdated)"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							}
+						]
+					}
+				],
+				"status": null,
+				"keyvisual": {}
+			},
+			"ctx": {
+				"seasonStatus": null
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"status"
+					],
+					"message": "status must be one of published, draft, coming-soon"
+				},
+				{
+					"level": "error",
+					"path": [
+						"status"
+					],
+					"message": "the en season has no entry for this chapter – every chapter must belong to a season"
+				},
+				{
+					"level": "error",
+					"path": [
+						"keyvisual",
+						"image"
+					],
+					"message": "keyvisual.image is missing"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "xr"
+							}
+						]
+					}
+				]
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes"
+					],
+					"message": "chapter needs at least one webtoon scene"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								],
+								"continues": true
+							}
+						]
+					}
+				]
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						2,
+						"id"
+					],
+					"message": "webtoon scene id \"a\" is taken by webtoon scene 1 – ids are unique in a chapter"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						2,
+						"continues"
+					],
+					"message": "the chapter's last webtoon scene can't continue (nothing follows it on the page)"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							}
+						]
+					}
+				],
+				"audio": {
+					"music": {
+						"tracks": [
+							{
+								"id": "x",
+								"path": "a.mp3",
+								"variants": {
+									"low": "",
+									"weird": "a.mp3",
+									"high": "a.webp",
+									"medium": "A.WAV"
+								}
+							},
+							{
+								"id": "x"
+							},
+							null
+						],
+						"defaultTrack": "z"
+					},
+					"sampleLibrary": [
+						{
+							"id": "a",
+							"variants": null
+						},
+						{
+							"id": "a",
+							"variants": {
+								"high": "a.OPUS"
+							}
+						}
+					]
+				}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks"
+					],
+					"message": "music track ids must be unique"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						0,
+						"variants",
+						"low"
+					],
+					"message": "variants.low is missing (an .mp3 on the CDN)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						0,
+						"variants",
+						"weird"
+					],
+					"message": "unknown quality level \"weird\" (low, medium, high)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						0,
+						"variants",
+						"high"
+					],
+					"message": "variants.high is not an audio path (.mp3 …)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						1
+					],
+					"message": "track needs id and path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						2
+					],
+					"message": "track needs id and path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"defaultTrack"
+					],
+					"message": "defaultTrack is not one of the tracks"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"sampleLibrary"
+					],
+					"message": "sample ids must be unique"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"sampleLibrary",
+						0,
+						"variants"
+					],
+					"message": "variants must be { low?, medium?, high? } (96k / 128k / 320k files)"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624,
+										"audio": {
+											"music": "yes",
+											"samples": [
+												"sample"
+											]
+										}
+									}
+								]
+							}
+						]
+					}
+				],
+				"audio": {
+					"music": {
+						"tracks": [
+							{
+								"id": "yes",
+								"path": "a.mp3"
+							}
+						]
+					},
+					"sampleLibrary": [
+						{
+							"id": "sample",
+							"path": "a.mp3"
+						}
+					]
+				}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						0,
+						"audio",
+						"samples"
+					],
+					"message": "samples at audio.samples are never played – the reader reads audio.audio.samples (move them)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						0,
+						"audio",
+						"samples",
+						0,
+						"id"
+					],
+					"message": "sample \"undefined\" is not in the chapter's sampleLibrary"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								],
+								"events": [
+									{
+										"id": "jump",
+										"type": "jumpTo",
+										"params": {
+											"type": "chapter",
+											"value": 2
+										}
+									},
+									{
+										"type": "showMessage",
+										"params": {
+											"text": "dead"
+										}
+									}
+								]
+							},
+							{
+								"kind": "webtoon",
+								"id": "b",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"ctx": {
+				"facts": {
+					"toon": "cat",
+					"variables": [],
+					"labels": []
+				}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						0,
+						"params",
+						"target"
+					],
+					"message": "target is missing"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						2
+					],
+					"message": "unreachable: nothing leads to this webtoon scene (no jump to its id, and the content before it always leaves or never finishes)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						1
+					],
+					"message": "unreachable: no run of the script gets here (an unconditional divert or jumpTo before it, and nothing leads here)"
+				},
+				{
+					"level": "warning",
+					"path": [],
+					"message": "1 event has no id yet (the reader's save game needs them) – open it in the creator and save: it assigns them"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								],
+								"events": [
+									{
+										"id": "a1",
+										"type": "showMessage",
+										"if": {
+											"variable": "never",
+											"op": "=="
+										},
+										"params": {
+											"text": "x"
+										}
+									},
+									{
+										"id": "l",
+										"type": "label",
+										"params": {
+											"name": "loop"
+										}
+									},
+									{
+										"id": "d",
+										"type": "divert",
+										"params": {
+											"to": "loop"
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"ctx": {
+				"facts": {
+					"variables": [],
+					"labels": []
+				}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						0,
+						"if",
+						"value"
+					],
+					"message": "the condition needs a value to compare with"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						2
+					],
+					"message": "endless loop: from here the script only goes round (no end, no jump)"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								],
+								"events": [
+									{
+										"type": "setVariable",
+										"params": {
+											"variable": "visits_harbor",
+											"value": 1
+										}
+									},
+									{
+										"type": "showMessage",
+										"if": {
+											"variable": "visits_harbour",
+											"op": "=="
+										},
+										"params": {
+											"text": "x"
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"ctx": {
+				"facts": {
+					"toon": "cat",
+					"variables": [
+						"cat/visits_harbour"
+					],
+					"labels": [],
+					"reads": [
+						"cat/visits_harbor"
+					]
+				}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						1,
+						"if",
+						"value"
+					],
+					"message": "the condition needs a value to compare with"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						0,
+						"params",
+						"variable"
+					],
+					"message": "story variable \"visits_harbor\" looks like \"visits_harbour\" – the same one? (a slip makes a second variable)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						1,
+						"if",
+						"variable"
+					],
+					"message": "story variable \"visits_harbour\" looks like \"visits_harbor\" – the same one? (a slip makes a second variable)"
+				},
+				{
+					"level": "warning",
+					"path": [],
+					"message": "2 events have no id yet (the reader's save game needs them) – open it in the creator and save: it assigns them"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": []
+					},
+					{
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								],
+								"events": [
+									{
+										"id": "jump",
+										"type": "jumpTo",
+										"params": {
+											"type": "chapter",
+											"value": 2
+										}
+									}
+								]
+							}
+						]
+					},
+					{
+						"representations": [
+							{
+								"kind": "xr"
+							},
+							{
+								"kind": "webtoon",
+								"id": "b",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"ctx": {
+				"facts": {
+					"variables": [],
+					"labels": [
+						"b"
+					]
+				}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						1,
+						"representations",
+						0,
+						"events",
+						0,
+						"params",
+						"target"
+					],
+					"message": "target is missing"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624,
+										"events": [
+											{
+												"id": "jump",
+												"type": "jumpTo",
+												"params": {
+													"type": "chapter",
+													"value": 2
+												},
+												"trigger": {
+													"type": "intersect"
+												}
+											}
+										]
+									},
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							},
+							{
+								"kind": "webtoon",
+								"id": "b",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"ctx": {
+				"facts": {
+					"variables": [],
+					"labels": []
+				}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						0,
+						"events",
+						0,
+						"params",
+						"target"
+					],
+					"message": "target is missing"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						2
+					],
+					"message": "unreachable: nothing leads to this webtoon scene (no jump to its id, and the content before it always leaves or never finishes)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						1
+					],
+					"message": "unreachable: a slice before always leaves when it is seen"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								],
+								"events": [
+									{
+										"type": "setVariable",
+										"params": {
+											"variable": "harbor",
+											"value": 1
+										}
+									},
+									{
+										"type": "askText",
+										"params": {
+											"variable": "harbour",
+											"text": "?"
+										}
+									},
+									{
+										"type": "addChoice",
+										"params": {
+											"label": "go",
+											"onSelect": {
+												"set": {
+													"variable": "visits_harbor",
+													"value": 1
+												},
+												"add": {
+													"variable": "visits_harbour",
+													"value": 1
+												}
+											}
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"ctx": {
+				"facts": {
+					"variables": [],
+					"labels": []
+				}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						2
+					],
+					"message": "addChoice is never shown – add a showChoices after it"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						0,
+						"params",
+						"variable"
+					],
+					"message": "story variable \"harbor\" looks like \"harbour\" – the same one? (a slip makes a second variable)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						1,
+						"params",
+						"variable"
+					],
+					"message": "story variable \"harbour\" looks like \"harbor\" – the same one? (a slip makes a second variable)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						2,
+						"params",
+						"onSelect",
+						"set",
+						"variable"
+					],
+					"message": "story variable \"visits_harbor\" looks like \"visits_harbour\" – the same one? (a slip makes a second variable)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						2,
+						"params",
+						"onSelect",
+						"add",
+						"variable"
+					],
+					"message": "story variable \"visits_harbour\" looks like \"visits_harbor\" – the same one? (a slip makes a second variable)"
+				},
+				{
+					"level": "warning",
+					"path": [],
+					"message": "3 events have no id yet (the reader's save game needs them) – open it in the creator and save: it assigns them"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624
+									}
+								]
+							}
+						]
+					}
+				],
+				"audio": {
+					"music": {
+						"tracks": [
+							{
+								"id": {}
+							},
+							{
+								"id": {}
+							},
+							{
+								"id": null
+							},
+							{}
+						],
+						"defaultTrack": {}
+					}
+				},
+				"status": {}
+			},
+			"ctx": {
+				"seasonStatus": {}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"status"
+					],
+					"message": "status must be one of published, draft, coming-soon"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"status"
+					],
+					"message": "status \"[object Object]\" differs from the season (\"[object Object]\"), which is the source – saving aligns it"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						0
+					],
+					"message": "track needs id and path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						1
+					],
+					"message": "track needs id and path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						2
+					],
+					"message": "track needs id and path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"tracks",
+						3
+					],
+					"message": "track needs id and path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"audio",
+						"music",
+						"defaultTrack"
+					],
+					"message": "defaultTrack is not one of the tracks"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Chapter",
+				"author": "A",
+				"description": "Plot",
+				"thumbnail": "a.webp",
+				"number": 1,
+				"language": "en",
+				"release": "2026-01-01",
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "other"
+							},
+							{
+								"kind": "webtoon",
+								"id": "a",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624,
+										"dialog": [
+											{
+												"id": "box",
+												"text": "x",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 20
+												}
+											}
+										],
+										"items": [
+											{
+												"id": "pick",
+												"item": "coin",
+												"rect": {
+													"x": 50,
+													"y": 50,
+													"width": 10,
+													"height": 10
+												}
+											}
+										],
+										"events": [
+											{
+												"id": "same",
+												"type": "showMessage",
+												"params": {
+													"text": "x"
+												}
+											}
+										]
+									},
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 624,
+										"dialog": [
+											{
+												"id": "box",
+												"text": "y",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 20
+												}
+											}
+										],
+										"items": [
+											{
+												"id": "pick",
+												"item": "coin",
+												"rect": {
+													"x": 50,
+													"y": 50,
+													"width": 10,
+													"height": 10
+												},
+												"events": [
+													{
+														"id": "same",
+														"type": "showMessage",
+														"params": {
+															"text": "x"
+														}
+													},
+													{
+														"type": "showMessage",
+														"params": {
+															"text": "missing"
+														}
+													}
+												]
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "same",
+										"type": "showMessage",
+										"params": {
+											"text": "x"
+										}
+									},
+									{
+										"id": "",
+										"type": "showMessage",
+										"params": {
+											"text": "missing"
+										}
+									}
+								]
+							}
+						]
+					}
+				]
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						0,
+						"events",
+						0,
+						"trigger"
+					],
+					"message": "trigger is missing"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"events",
+						1,
+						"id"
+					],
+					"message": "an event id is letters, digits, - and _ (the creator assigns it)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						1,
+						"dialog",
+						0,
+						"id"
+					],
+					"message": "text box id \"box\" is used twice in this chapter (also webtoon scene 1, slice 1)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						1,
+						"items",
+						0,
+						"id"
+					],
+					"message": "placement id \"pick\" is used twice in this chapter (also webtoon scene 1, slice 1) – a reader would take both at once"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						0,
+						"events",
+						0,
+						"id"
+					],
+					"message": "event id \"same\" is used twice in this chapter (also webtoon scene 1)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1,
+						"slices",
+						1,
+						"items",
+						0,
+						"events",
+						0,
+						"id"
+					],
+					"message": "event id \"same\" is used twice in this chapter (also webtoon scene 1)"
+				},
+				{
+					"level": "warning",
+					"path": [],
+					"message": "2 events have no id yet (the reader's save game needs them) – open it in the creator and save: it assigns them"
+				}
+			]
+		}
+	],
+	"checkPublishedSequence": [
+		{
+			"doc": {
+				"number": 2,
+				"sequence": [
+					{
+						"number": 0,
+						"status": "published"
+					},
+					{
+						"number": 2,
+						"status": "draft"
+					},
+					{
+						"number": 1,
+						"status": "published"
+					}
+				]
+			},
+			"published": [
+				{
+					"number": 0,
+					"status": "published"
+				},
+				{
+					"number": 1,
+					"status": "published"
+				},
+				{
+					"number": 2,
+					"status": "draft"
+				}
+			],
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						2
+					],
+					"message": "chapter 1 moved from position 1 to 2 of the season 2 – a published / coming-soon chapter keeps its position (printed /season/…/chapter/1 addresses); add new chapters at the end"
+				}
+			]
+		},
+		{
+			"doc": {
+				"number": null,
+				"sequence": []
+			},
+			"published": [
+				{
+					"number": 1,
+					"status": "published"
+				}
+			],
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"sequence"
+					],
+					"message": "chapter 1 (season, position 1) is published and was removed – a listed chapter keeps its place (printed /season/…/chapter/1 addresses); set it to draft instead"
+				}
+			]
+		},
+		{
+			"doc": {
+				"sequence": []
+			},
+			"published": null,
+			"expect": []
+		},
+		{
+			"doc": {
+				"sequence": [
+					{
+						"number": 0,
+						"status": "draft"
+					},
+					{
+						"number": 1,
+						"status": "published"
+					}
+				]
+			},
+			"published": [
+				{
+					"number": 1,
+					"status": "published"
+				}
+			],
+			"expect": []
+		}
+	],
+	"checkSeason": [
+		{
+			"doc": null,
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "season file must be an object"
+				}
+			]
+		},
+		{
+			"doc": [],
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "season file must be an object"
+				}
+			]
+		},
+		{
+			"doc": {},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"description"
+					],
+					"message": "description (plot) is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence"
+					],
+					"message": "season needs a sequence"
+				}
+			]
+		},
+		{
+			"doc": {
+				"title": "Season",
+				"description": "Plot",
+				"sequence": [
+					{
+						"number": 0,
+						"status": "published"
+					},
+					{
+						"number": 1,
+						"status": "draft"
+					}
+				]
+			},
+			"locale": "en",
+			"expect": []
+		},
+		{
+			"doc": {
+				"title": 1,
+				"description": null,
+				"number": null,
+				"release": "x",
+				"language": "de",
+				"authors": [
+					""
+				],
+				"cover": {
+					"square": "a.webp",
+					"lettering": true
+				},
+				"download": {
+					"music": null,
+					"complete": false,
+					"image": "x"
+				},
+				"credits": {
+					"artist": [
+						1
+					],
+					"music": [
+						""
+					],
+					"sound": null,
+					"writer": []
+				},
+				"supporters": [
+					null,
+					{},
+					{
+						"name": " x ",
+						"logo": 1,
+						"url": "ftp://a"
+					}
+				]
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"description"
+					],
+					"message": "description must be a string"
+				},
+				{
+					"level": "error",
+					"path": [
+						"number"
+					],
+					"message": "number must be an integer"
+				},
+				{
+					"level": "error",
+					"path": [
+						"release"
+					],
+					"message": "release must be a date YYYY-MM-DD"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"language"
+					],
+					"message": "language is \"de\" in the en file"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"authors"
+					],
+					"message": "authors has an empty name"
+				},
+				{
+					"level": "error",
+					"path": [
+						"download",
+						"music"
+					],
+					"message": "download.music must be a path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"download",
+						"complete"
+					],
+					"message": "download.complete must be a path or null"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"download",
+						"image"
+					],
+					"message": "download.image is not an image path (.jpg, .png, .webp, .gif, .svg)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"supporters",
+						0
+					],
+					"message": "a supporter must be { name, logo?, url? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"supporters",
+						1,
+						"name"
+					],
+					"message": "a supporter needs a name"
+				},
+				{
+					"level": "error",
+					"path": [
+						"supporters",
+						2,
+						"logo"
+					],
+					"message": "supporters.2.logo must be a path on the CDN"
+				},
+				{
+					"level": "error",
+					"path": [
+						"supporters",
+						2,
+						"url"
+					],
+					"message": "url must be an http(s) link"
+				},
+				{
+					"level": "error",
+					"path": [
+						"credits",
+						"artist"
+					],
+					"message": "credits.artist must be a list of names"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"credits",
+						"music"
+					],
+					"message": "credits.music has an empty name"
+				},
+				{
+					"level": "error",
+					"path": [
+						"credits",
+						"sound"
+					],
+					"message": "credits.sound must be a list of names"
+				},
+				{
+					"level": "error",
+					"path": [
+						"credits",
+						"writer"
+					],
+					"message": "credits.writer must be a name"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence"
+					],
+					"message": "season needs a sequence"
+				}
+			]
+		},
+		{
+			"doc": {
+				"description": "",
+				"language": null,
+				"authors": null,
+				"cover": null,
+				"download": null,
+				"trailer": null,
+				"related_items": "x",
+				"supporters": "x",
+				"credits": null,
+				"sequence": [
+					null,
+					{},
+					{
+						"type": "chapter",
+						"number": 1,
+						"status": "draft"
+					},
+					{
+						"number": 1,
+						"status": "x"
+					},
+					{
+						"number": "2",
+						"status": "published"
+					}
+				]
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"description"
+					],
+					"message": "description (plot) is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"language"
+					],
+					"message": "language must be one of de, en, jp, ko, es"
+				},
+				{
+					"level": "error",
+					"path": [
+						"authors"
+					],
+					"message": "authors must be a list of names"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover"
+					],
+					"message": "cover must be { square?, portrait?, lettering? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"download"
+					],
+					"message": "download must be { music?, complete?, image? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer"
+					],
+					"message": "trailer must be { loop, poster, variants?, chapter? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"related_items"
+					],
+					"message": "related_items must be a list of item ids"
+				},
+				{
+					"level": "error",
+					"path": [
+						"supporters"
+					],
+					"message": "supporters must be a list of { name, logo?, url? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"credits"
+					],
+					"message": "credits must be { artist?, writer?, music?, sound? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						0
+					],
+					"message": "sequence item needs a chapter number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						0,
+						"status"
+					],
+					"message": "status must be published, draft or coming-soon"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						1
+					],
+					"message": "sequence item needs a chapter number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						1,
+						"status"
+					],
+					"message": "status must be published, draft or coming-soon"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						2,
+						"type"
+					],
+					"message": "sequence items have no type any more (chapters only)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						3
+					],
+					"message": "chapter 1 is in the sequence twice"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						3,
+						"status"
+					],
+					"message": "status must be published, draft or coming-soon"
+				},
+				{
+					"level": "error",
+					"path": [
+						"sequence",
+						4
+					],
+					"message": "sequence item needs a chapter number"
+				}
+			]
+		},
+		{
+			"doc": {
+				"trailer": {
+					"loop": "a.jpg",
+					"poster": null,
+					"variants": {
+						"low": "A.WEBM",
+						"medium": null,
+						"weird": "a.mp4"
+					},
+					"sources": [
+						null,
+						{},
+						{
+							"src": "",
+							"media": 1
+						},
+						{
+							"src": "a.mp4",
+							"media": "screen"
+						}
+					],
+					"chapter": 2
+				},
+				"related_items": [
+					"a",
+					"a",
+					"unknown"
+				],
+				"sequence": []
+			},
+			"ctx": {
+				"items": [
+					"a"
+				]
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"description"
+					],
+					"message": "description (plot) is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"trailer",
+						"loop"
+					],
+					"message": "trailer.loop is not a video path (.mp4, .webm)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"variants",
+						"medium"
+					],
+					"message": "a variant must be a video path (.mp4, .webm)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"variants",
+						"weird"
+					],
+					"message": "unknown quality \"weird\" (low, medium, high)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"sources",
+						0,
+						"src"
+					],
+					"message": "source.src is missing (an .mp4 on the CDN)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"sources",
+						1,
+						"src"
+					],
+					"message": "source.src is missing (an .mp4 on the CDN)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"sources",
+						2,
+						"src"
+					],
+					"message": "source.src is missing (an .mp4 on the CDN)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"sources",
+						2,
+						"media"
+					],
+					"message": "source.media must be a media query string"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"trailer",
+						"chapter"
+					],
+					"message": "the trailer chapter 2 is not in the sequence"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"related_items",
+						1
+					],
+					"message": "\"a\" is listed twice"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"related_items",
+						2
+					],
+					"message": "\"unknown\" is not in the item catalog"
+				}
+			]
+		},
+		{
+			"doc": {
+				"trailer": {
+					"loop": "",
+					"poster": "",
+					"variants": [],
+					"sources": "x",
+					"chapter": -1
+				},
+				"sequence": []
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"description"
+					],
+					"message": "description (plot) is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"loop"
+					],
+					"message": "trailer.loop is missing (an .mp4 on the CDN)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"poster"
+					],
+					"message": "trailer.poster is missing (an image on the CDN)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"variants"
+					],
+					"message": "trailer.variants must be { low?, medium?, high? } video paths"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"sources"
+					],
+					"message": "trailer.sources must be a list of { src, media? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"chapter"
+					],
+					"message": "trailer.chapter must be a chapter number"
+				}
+			]
+		},
+		{
+			"doc": {
+				"trailer": {
+					"loop": "a.MP4",
+					"poster": "a.webp"
+				},
+				"sequence": [
+					{
+						"number": 0,
+						"status": "published"
+					}
+				],
+				"download": {
+					"complete": null
+				},
+				"supporters": [
+					{
+						"name": "A",
+						"url": "https://a",
+						"logo": "a.png"
+					}
+				]
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"description"
+					],
+					"message": "description (plot) is empty"
+				}
+			]
+		},
+		{
+			"doc": {
+				"trailer": {
+					"loop": null,
+					"poster": 1,
+					"chapter": null
+				},
+				"sequence": []
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"description"
+					],
+					"message": "description (plot) is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"loop"
+					],
+					"message": "trailer.loop is missing (an .mp4 on the CDN)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"poster"
+					],
+					"message": "trailer.poster must be a path on the CDN"
+				},
+				{
+					"level": "error",
+					"path": [
+						"trailer",
+						"chapter"
+					],
+					"message": "trailer.chapter must be a chapter number"
+				}
+			]
+		}
+	],
+	"checkToon": [
+		{
+			"doc": null,
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "toon file must be an object"
+				}
+			]
+		},
+		{
+			"doc": [],
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "toon file must be an object"
+				}
+			]
+		},
+		{
+			"doc": {},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"id"
+					],
+					"message": "id must be the toon id"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"description"
+					],
+					"message": "description is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"language"
+					],
+					"message": "language must be one of de, en, jp, ko, es"
+				},
+				{
+					"level": "error",
+					"path": [
+						"release"
+					],
+					"message": "release must be a date YYYY-MM-DD"
+				},
+				{
+					"level": "error",
+					"path": [
+						"status"
+					],
+					"message": "status must be one of published, draft, coming-soon"
+				}
+			]
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"title": "Cat",
+				"description": "Plot",
+				"language": "de",
+				"release": "2026-99-99",
+				"status": "published"
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"language"
+					],
+					"message": "language is \"de\" in the en file"
+				}
+			]
+		},
+		{
+			"doc": {
+				"id": "",
+				"title": " ",
+				"description": null,
+				"language": null,
+				"release": null,
+				"status": null,
+				"download": null,
+				"authors": [],
+				"chapters": 0,
+				"thumbnail": "",
+				"map": null,
+				"announce": false,
+				"tile": null,
+				"cover": {}
+			},
+			"locale": "en",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"id"
+					],
+					"message": "id must be the toon id"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"description"
+					],
+					"message": "description is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"language"
+					],
+					"message": "language must be one of de, en, jp, ko, es"
+				},
+				{
+					"level": "error",
+					"path": [
+						"release"
+					],
+					"message": "release must be a date YYYY-MM-DD"
+				},
+				{
+					"level": "error",
+					"path": [
+						"status"
+					],
+					"message": "status must be one of published, draft, coming-soon"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"download"
+					],
+					"message": "download belongs to a season now (season.download) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"authors"
+					],
+					"message": "authors is the same in every language: it belongs to the toon entry (toon:<toon>) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"chapters"
+					],
+					"message": "chapters is the same in every language: it belongs to the toon entry (toon:<toon>) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"thumbnail"
+					],
+					"message": "thumbnail is the same in every language: it belongs to the toon entry (toon:<toon>) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"map"
+					],
+					"message": "map is the same in every language: it belongs to the toon entry (toon:<toon>) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"announce"
+					],
+					"message": "announce is the same in every language: it belongs to the toon entry (toon:<toon>) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"tile"
+					],
+					"message": "tile is the same in every language: it belongs to the toon entry (toon:<toon>) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover"
+					],
+					"message": "the cover belongs to the season (season.cover, the season's cover editor in the creator) – a toon is shown with its avatar"
+				}
+			]
+		}
+	],
+	"checkToonIndex": [
+		{
+			"doc": null,
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "toon entry must be an object"
+				}
+			]
+		},
+		{
+			"doc": [],
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "toon entry must be an object"
+				}
+			]
+		},
+		{
+			"doc": {},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"id"
+					],
+					"message": "id must be the toon id"
+				}
+			]
+		},
+		{
+			"doc": {
+				"id": "cat"
+			},
+			"expect": []
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"authors": [
+					""
+				],
+				"chapters": 1.2,
+				"thumbnail": "x",
+				"cover": {},
+				"i18n": {},
+				"title": {},
+				"map": {
+					"layers": [],
+					"width": 0,
+					"height": 0,
+					"center": null,
+					"zoom": 0
+				},
+				"announce": null,
+				"tile": {
+					"color": "#fff"
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"authors"
+					],
+					"message": "authors has an empty name"
+				},
+				{
+					"level": "error",
+					"path": [
+						"chapters"
+					],
+					"message": "chapters must be an integer"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"thumbnail"
+					],
+					"message": "thumbnail is not an image path (.jpg, .png, .webp, .gif, .svg)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover"
+					],
+					"message": "the cover belongs to the season (season.cover, the season's cover editor in the creator) – a toon is shown with its avatar"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"i18n"
+					],
+					"message": "i18n is the old per-language name – drop it, the name is \"title\" (a text per language)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"map",
+						"layers"
+					],
+					"message": "map.layers belongs to the world map (Universe → Map) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"map",
+						"width"
+					],
+					"message": "map.width belongs to the world map (Universe → Map) – the reader ignores it here"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"map",
+						"height"
+					],
+					"message": "map.height belongs to the world map (Universe → Map) – the reader ignores it here"
+				},
+				{
+					"level": "error",
+					"path": [
+						"map",
+						"center",
+						"x"
+					],
+					"message": "map.center.x must be a number (world units)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"map",
+						"center",
+						"y"
+					],
+					"message": "map.center.y must be a number (world units)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"map",
+						"zoom"
+					],
+					"message": "map.zoom must be a positive number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"announce"
+					],
+					"message": "announce must be true or false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"tile",
+						"image"
+					],
+					"message": "tile.image is missing (an image on the CDN)"
+				}
+			]
+		},
+		{
+			"doc": {
+				"id": 1,
+				"authors": null,
+				"i18n": null,
+				"map": null,
+				"tile": null
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"id"
+					],
+					"message": "id must be the toon id"
+				},
+				{
+					"level": "error",
+					"path": [
+						"authors"
+					],
+					"message": "authors must be a list of names"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"i18n"
+					],
+					"message": "i18n is the old per-language name – open the toon settings and save: the name moves into \"title\" (a text per language)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"map"
+					],
+					"message": "map must be the start view { center?: { x, y }, zoom? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"tile"
+					],
+					"message": "tile must be { image, color? }"
+				}
+			]
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": "a.webp",
+					"color": "#abc"
+				}
+			},
+			"expect": []
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": "a.webp",
+					"color": "#ABCDEF"
+				}
+			},
+			"expect": []
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": "a.webp",
+					"color": "#12345678"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"tile",
+						"color"
+					],
+					"message": "tile.color must be a CSS colour (a name like \"blue\" or #rgb / #rrggbb)"
+				}
+			]
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": "a.webp",
+					"color": " blue "
+				}
+			},
+			"expect": []
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": "a.webp",
+					"color": "bad color"
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"tile",
+						"color"
+					],
+					"message": "tile.color must be a CSS colour (a name like \"blue\" or #rgb / #rrggbb)"
+				}
+			]
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": "a.webp",
+					"color": null
+				}
+			},
+			"expect": []
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": "a.webp",
+					"color": 3
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"tile",
+						"color"
+					],
+					"message": "tile.color must be a CSS colour (a name like \"blue\" or #rgb / #rrggbb)"
+				}
+			]
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": "a.webp",
+					"color": ""
+				}
+			},
+			"expect": []
+		},
+		{
+			"doc": {
+				"id": "cat",
+				"tile": {
+					"image": null,
+					"color": null
+				},
+				"map": {
+					"center": {
+						"x": 1,
+						"y": 2
+					},
+					"zoom": 1
+				}
+			},
+			"expect": []
+		}
+	],
 	"stageProblems": [
 		{
 			"g": {
