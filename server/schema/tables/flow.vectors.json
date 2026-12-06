@@ -1,0 +1,2541 @@
+{
+	"description": "The chapter story-flow port (#1169 C10): flow.ts's chapterFlow over representative chapters – reading order, script key points, choices, diverts, jumps / exits, slice triggers and item taps, statuses from chapterReach, faces and pictures. The callbacks FlowOptions.name / .text are dropped in the port (the defaults – a group's id, the first text – always apply). Run by deck-story's flow tests and shared/content's flow-vectors test.",
+	"chapterFlow": [
+		{
+			"groups": [
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "a",
+					"continues": true
+				},
+				{
+					"slices": [
+						{},
+						{}
+					]
+				},
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "c",
+					"end": {
+						"target": {
+							"type": "chapter",
+							"value": "5",
+							"label": "x"
+						},
+						"auto": true
+					}
+				},
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "d"
+				}
+			],
+			"options": {
+				"chapter": 2
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "a",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "g1",
+						"kind": "group",
+						"status": "reachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1
+						],
+						"name": "#2",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "g2",
+						"kind": "group",
+						"status": "reachable",
+						"group": 2,
+						"path": [
+							"webtoon",
+							2
+						],
+						"name": "c",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "g3",
+						"kind": "group",
+						"status": "reachable",
+						"group": 3,
+						"path": [
+							"webtoon",
+							3
+						],
+						"name": "d",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "x:chapter:5:x:",
+						"kind": "exit",
+						"status": "reachable",
+						"target": {
+							"type": "chapter",
+							"value": "5",
+							"label": "x"
+						},
+						"image": {
+							"kind": "chapter",
+							"chapter": 5,
+							"label": "x"
+						}
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g1#0",
+						"from": "g0",
+						"to": "g1",
+						"kind": "continues",
+						"status": "reachable"
+					},
+					{
+						"id": "g1>g2#1",
+						"from": "g1",
+						"to": "g2",
+						"kind": "follow",
+						"status": "reachable"
+					},
+					{
+						"id": "g2>x:chapter:5:x:#2",
+						"from": "g2",
+						"to": "x:chapter:5:x:",
+						"kind": "end",
+						"status": "reachable",
+						"branch": "auto"
+					},
+					{
+						"id": "g3>x:next#3",
+						"from": "g3",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable",
+						"reachable",
+						"reachable",
+						"reachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"reachable",
+							"reachable"
+						]
+					],
+					"events": [
+						[],
+						[],
+						[],
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{},
+						{}
+					]
+				},
+				{
+					"slices": [
+						{},
+						{}
+					]
+				}
+			],
+			"options": {
+				"chapter": 2,
+				"facts": {
+					"toon": "t",
+					"variables": [],
+					"labels": []
+				}
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "#1",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "g1",
+						"kind": "group",
+						"status": "unreachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1
+						],
+						"name": "#2",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>x:next#0",
+						"from": "g0",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					},
+					{
+						"id": "g1>x:next#1",
+						"from": "g1",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "unreachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable",
+						"unreachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"unreachable",
+							"unreachable"
+						]
+					],
+					"events": [
+						[],
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "a",
+					"continues": true,
+					"events": [
+						{
+							"type": "showMessage",
+							"params": {
+								"text": "x"
+							}
+						},
+						{
+							"type": "label",
+							"params": {
+								"name": "menu"
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"label": {
+									"de": "Nochmal",
+									"en": "Again"
+								},
+								"onSelect": {
+									"divert": {
+										"to": "menu"
+									}
+								}
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"label": "Leave",
+								"onSelect": [
+									{
+										"set": {
+											"variable": "left",
+											"value": 1
+										}
+									},
+									{
+										"jumpTo": {
+											"target": {
+												"type": "chapter",
+												"value": "3"
+											}
+										}
+									}
+								]
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"label": "Stay"
+							},
+							"if": {
+								"variable": "coins",
+								"op": ">=",
+								"value": 2
+							}
+						},
+						{
+							"type": "showChoices"
+						},
+						{
+							"type": "jumpTo",
+							"params": {
+								"target": {
+									"type": "chapter",
+									"value": "2",
+									"label": "b"
+								}
+							},
+							"if": {
+								"variable": "left",
+								"op": "set"
+							}
+						},
+						{
+							"type": "showMessage",
+							"params": {
+								"text": "x"
+							}
+						}
+					]
+				},
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "b"
+				}
+			],
+			"options": {
+				"chapter": 2
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "a",
+						"count": 2,
+						"script": true,
+						"layout": "vertical"
+					},
+					{
+						"id": "g1",
+						"kind": "group",
+						"status": "reachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1
+						],
+						"name": "b",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "g0e1",
+						"kind": "label",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							1
+						],
+						"name": "menu"
+					},
+					{
+						"id": "g0e5",
+						"kind": "choices",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							5
+						],
+						"count": 3
+					},
+					{
+						"id": "x:chapter:3::",
+						"kind": "exit",
+						"status": "reachable",
+						"target": {
+							"type": "chapter",
+							"value": "3"
+						},
+						"image": {
+							"kind": "chapter",
+							"chapter": 3
+						}
+					},
+					{
+						"id": "g0e6",
+						"kind": "jump",
+						"status": "conditional",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							6
+						],
+						"target": {
+							"type": "chapter",
+							"value": "2",
+							"label": "b"
+						}
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g0e1#0",
+						"from": "g0",
+						"to": "g0e1",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0e1>g0e5#1",
+						"from": "g0e1",
+						"to": "g0e5",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0e5>g0e1#2",
+						"from": "g0e5",
+						"to": "g0e1",
+						"kind": "choice",
+						"status": "reachable",
+						"label": "Nochmal"
+					},
+					{
+						"id": "g0e5>x:chapter:3::#3",
+						"from": "g0e5",
+						"to": "x:chapter:3::",
+						"kind": "jump",
+						"status": "reachable",
+						"label": "Leave"
+					},
+					{
+						"id": "g0e5>g0e6#4",
+						"from": "g0e5",
+						"to": "g0e6",
+						"kind": "choice",
+						"status": "reachable",
+						"label": "Stay",
+						"condition": "coins >= 2"
+					},
+					{
+						"id": "g0e6>g1#5",
+						"from": "g0e6",
+						"to": "g1",
+						"kind": "jump",
+						"status": "conditional",
+						"condition": "left set"
+					},
+					{
+						"id": "g0e6>g1#6",
+						"from": "g0e6",
+						"to": "g1",
+						"kind": "continues",
+						"status": "conditional",
+						"branch": "else"
+					},
+					{
+						"id": "g1>x:next#7",
+						"from": "g1",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable",
+						"reachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"reachable",
+							"reachable"
+						]
+					],
+					"events": [
+						[
+							"reachable",
+							"reachable",
+							"reachable",
+							"reachable",
+							"reachable",
+							"reachable",
+							"conditional",
+							"conditional"
+						],
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"events": [
+						{
+							"type": "divert",
+							"params": {
+								"to": "p"
+							},
+							"if": {
+								"variable": "v",
+								"op": "set"
+							}
+						},
+						{
+							"type": "jumpTo",
+							"params": {
+								"target": {
+									"type": "chapter",
+									"value": "3"
+								}
+							}
+						},
+						{
+							"type": "label",
+							"params": {
+								"name": "p"
+							}
+						},
+						{
+							"type": "showMessage",
+							"params": {
+								"text": "x"
+							}
+						}
+					],
+					"continues": true
+				},
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"events": [
+						{
+							"type": "label",
+							"params": {
+								"name": "a"
+							}
+						},
+						{
+							"type": "showMessage",
+							"params": {
+								"text": "x"
+							}
+						},
+						{
+							"type": "divert",
+							"params": {
+								"to": "a"
+							}
+						}
+					]
+				}
+			],
+			"options": {
+				"chapter": 2,
+				"facts": {
+					"toon": "t",
+					"variables": [],
+					"labels": []
+				},
+				"reach": {
+					"groups": [
+						"reachable",
+						"unreachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"unreachable",
+							"unreachable"
+						]
+					],
+					"events": [
+						[
+							"reachable",
+							"reachable",
+							"unreachable",
+							"unreachable"
+						],
+						[
+							"unreachable",
+							"unreachable",
+							"unreachable"
+						]
+					],
+					"neverTrue": [
+						[
+							"webtoon",
+							0,
+							"events",
+							0,
+							"if"
+						]
+					],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "#1",
+						"count": 2,
+						"script": true,
+						"layout": "vertical"
+					},
+					{
+						"id": "g1",
+						"kind": "group",
+						"status": "unreachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1
+						],
+						"name": "#2",
+						"count": 2,
+						"script": true,
+						"layout": "vertical"
+					},
+					{
+						"id": "g0e2",
+						"kind": "label",
+						"status": "unreachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							2
+						],
+						"name": "p"
+					},
+					{
+						"id": "g0e0",
+						"kind": "divert",
+						"status": "never",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							0
+						],
+						"name": "p"
+					},
+					{
+						"id": "g0e1",
+						"kind": "jump",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							1
+						],
+						"target": {
+							"type": "chapter",
+							"value": "3"
+						},
+						"image": {
+							"kind": "chapter",
+							"chapter": 3
+						}
+					},
+					{
+						"id": "x:chapter:3::",
+						"kind": "exit",
+						"status": "reachable",
+						"target": {
+							"type": "chapter",
+							"value": "3"
+						},
+						"image": {
+							"kind": "chapter",
+							"chapter": 3
+						}
+					},
+					{
+						"id": "g1e0",
+						"kind": "label",
+						"status": "unreachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1,
+							"events",
+							0
+						],
+						"name": "a"
+					},
+					{
+						"id": "g1e2",
+						"kind": "divert",
+						"status": "unreachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1,
+							"events",
+							2
+						],
+						"name": "a"
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g0e0#0",
+						"from": "g0",
+						"to": "g0e0",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0e0>g0e2#1",
+						"from": "g0e0",
+						"to": "g0e2",
+						"kind": "divert",
+						"status": "never",
+						"condition": "v set",
+						"never": true
+					},
+					{
+						"id": "g0e0>g0e1#2",
+						"from": "g0e0",
+						"to": "g0e1",
+						"kind": "then",
+						"status": "never",
+						"branch": "else"
+					},
+					{
+						"id": "g0e1>x:chapter:3::#3",
+						"from": "g0e1",
+						"to": "x:chapter:3::",
+						"kind": "jump",
+						"status": "reachable"
+					},
+					{
+						"id": "g1>g1e0#4",
+						"from": "g1",
+						"to": "g1e0",
+						"kind": "then",
+						"status": "unreachable"
+					},
+					{
+						"id": "g1e0>g1e2#5",
+						"from": "g1e0",
+						"to": "g1e2",
+						"kind": "then",
+						"status": "unreachable"
+					},
+					{
+						"id": "g1e2>g1e0#6",
+						"from": "g1e2",
+						"to": "g1e0",
+						"kind": "divert",
+						"status": "unreachable"
+					},
+					{
+						"id": "g0e2>g1#7",
+						"from": "g0e2",
+						"to": "g1",
+						"kind": "continues",
+						"status": "unreachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable",
+						"unreachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"unreachable",
+							"unreachable"
+						]
+					],
+					"events": [
+						[
+							"reachable",
+							"reachable",
+							"unreachable",
+							"unreachable"
+						],
+						[
+							"unreachable",
+							"unreachable",
+							"unreachable"
+						]
+					],
+					"neverTrue": [
+						[
+							"webtoon",
+							0,
+							"events",
+							0,
+							"if"
+						]
+					],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{},
+						{
+							"events": [
+								{
+									"type": "jumpTo",
+									"params": {
+										"target": {
+											"type": "chapter",
+											"value": "3"
+										}
+									},
+									"trigger": {
+										"type": "intersect"
+									}
+								}
+							]
+						},
+						{}
+					]
+				}
+			],
+			"options": {
+				"chapter": 2
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "#1",
+						"count": 3,
+						"deadSlices": [
+							2
+						],
+						"layout": "vertical"
+					},
+					{
+						"id": "g0s1t0",
+						"kind": "trigger",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							1,
+							"events",
+							0
+						],
+						"slice": 1,
+						"trigger": "intersect"
+					},
+					{
+						"id": "g0s1t0e0",
+						"kind": "jump",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							1,
+							"events",
+							0
+						],
+						"target": {
+							"type": "chapter",
+							"value": "3"
+						},
+						"image": {
+							"kind": "chapter",
+							"chapter": 3
+						}
+					},
+					{
+						"id": "x:chapter:3::",
+						"kind": "exit",
+						"status": "reachable",
+						"target": {
+							"type": "chapter",
+							"value": "3"
+						},
+						"image": {
+							"kind": "chapter",
+							"chapter": 3
+						}
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g0s1t0#0",
+						"from": "g0",
+						"to": "g0s1t0",
+						"kind": "trigger",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s1t0>g0s1t0e0#1",
+						"from": "g0s1t0",
+						"to": "g0s1t0e0",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s1t0e0>x:chapter:3::#2",
+						"from": "g0s1t0e0",
+						"to": "x:chapter:3::",
+						"kind": "jump",
+						"status": "reachable"
+					},
+					{
+						"id": "g0>x:next#3",
+						"from": "g0",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable",
+							"unreachable"
+						]
+					],
+					"events": [
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{
+							"events": [
+								{
+									"type": "divert",
+									"params": {
+										"to": "p"
+									},
+									"trigger": {
+										"type": "click"
+									}
+								}
+							],
+							"items": [
+								{
+									"item": "key",
+									"events": [
+										{
+											"type": "jumpTo",
+											"params": {
+												"target": {
+													"type": "chapter",
+													"value": "2",
+													"anyOf": [
+														"b",
+														"zz"
+													]
+												}
+											}
+										}
+									]
+								}
+							],
+							"image": "s1/c2/panel.png",
+							"imageVariants": {
+								"low": "s1/c2/panel-low.png"
+							}
+						}
+					],
+					"id": "a",
+					"events": [
+						{
+							"type": "showMessage",
+							"params": {
+								"text": "x"
+							}
+						},
+						{
+							"type": "label",
+							"params": {
+								"name": "p"
+							}
+						},
+						{
+							"type": "showMessage",
+							"params": {
+								"text": "x"
+							}
+						}
+					]
+				},
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "b"
+				}
+			],
+			"options": {
+				"chapter": 2
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "a",
+						"count": 1,
+						"script": true,
+						"layout": "vertical",
+						"image": {
+							"kind": "slice",
+							"path": "s1/c2/panel-low.png",
+							"slice": 0,
+							"group": 0
+						}
+					},
+					{
+						"id": "g1",
+						"kind": "group",
+						"status": "reachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1
+						],
+						"name": "b",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "g0e1",
+						"kind": "label",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							1
+						],
+						"name": "p"
+					},
+					{
+						"id": "g0s0t0",
+						"kind": "trigger",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							0,
+							"events",
+							0
+						],
+						"slice": 0,
+						"trigger": "click"
+					},
+					{
+						"id": "g0s0t1",
+						"kind": "trigger",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							0,
+							"items",
+							0,
+							"events",
+							0
+						],
+						"slice": 0,
+						"trigger": "item",
+						"item": "key",
+						"image": {
+							"kind": "item",
+							"item": "key"
+						}
+					},
+					{
+						"id": "g0s0t1e0",
+						"kind": "jump",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							0,
+							"items",
+							0,
+							"events",
+							0
+						],
+						"target": {
+							"type": "chapter",
+							"value": "2",
+							"anyOf": [
+								"b",
+								"zz"
+							]
+						}
+					},
+					{
+						"id": "x:chapter:2:zz",
+						"kind": "exit",
+						"status": "reachable",
+						"target": {
+							"type": "chapter",
+							"value": "2",
+							"label": "zz"
+						}
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g0e1#0",
+						"from": "g0",
+						"to": "g0e1",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0>g0s0t0#1",
+						"from": "g0",
+						"to": "g0s0t0",
+						"kind": "trigger",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s0t0>g0e1#2",
+						"from": "g0s0t0",
+						"to": "g0e1",
+						"kind": "divert",
+						"status": "reachable"
+					},
+					{
+						"id": "g0>g0s0t1#3",
+						"from": "g0",
+						"to": "g0s0t1",
+						"kind": "trigger",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s0t1>g0s0t1e0#4",
+						"from": "g0s0t1",
+						"to": "g0s0t1e0",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s0t1e0>g1#5",
+						"from": "g0s0t1e0",
+						"to": "g1",
+						"kind": "random",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s0t1e0>x:chapter:2:zz#6",
+						"from": "g0s0t1e0",
+						"to": "x:chapter:2:zz",
+						"kind": "random",
+						"status": "reachable"
+					},
+					{
+						"id": "g0e1>g1#7",
+						"from": "g0e1",
+						"to": "g1",
+						"kind": "follow",
+						"status": "reachable"
+					},
+					{
+						"id": "g1>x:next#8",
+						"from": "g1",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable",
+						"reachable"
+					],
+					"slices": [
+						[
+							"reachable"
+						],
+						[
+							"reachable",
+							"reachable"
+						]
+					],
+					"events": [
+						[
+							"reachable",
+							"reachable",
+							"reachable"
+						],
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{
+							"events": [
+								{
+									"type": "text"
+								},
+								{
+									"type": "jumpTo",
+									"params": {
+										"target": {
+											"type": "toon",
+											"value": "catpope"
+										}
+									},
+									"trigger": {
+										"type": "click"
+									},
+									"repeat": {
+										"mode": "once"
+									}
+								}
+							]
+						},
+						{
+							"items": [
+								{
+									"id": "i1",
+									"events": [
+										{
+											"type": "showChoices"
+										}
+									],
+									"repeat": {
+										"mode": "once"
+									}
+								}
+							]
+						}
+					],
+					"id": "a"
+				}
+			],
+			"options": {
+				"chapter": 1,
+				"toon": "t",
+				"nextChapter": 2
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "a",
+						"count": 2,
+						"layout": "vertical"
+					},
+					{
+						"id": "g0s0t0",
+						"kind": "trigger",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							0,
+							"events",
+							1
+						],
+						"slice": 0,
+						"trigger": "click"
+					},
+					{
+						"id": "g0s0t0e0",
+						"kind": "jump",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							0,
+							"events",
+							1
+						],
+						"target": {
+							"type": "toon",
+							"value": "catpope"
+						},
+						"image": {
+							"kind": "toon",
+							"toon": "catpope"
+						}
+					},
+					{
+						"id": "x:toon:catpope::",
+						"kind": "exit",
+						"status": "reachable",
+						"target": {
+							"type": "toon",
+							"value": "catpope"
+						},
+						"image": {
+							"kind": "toon",
+							"toon": "catpope"
+						}
+					},
+					{
+						"id": "g0s1t0",
+						"kind": "trigger",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							1,
+							"items",
+							0,
+							"events",
+							0
+						],
+						"slice": 1,
+						"trigger": "item",
+						"repeat": "once"
+					},
+					{
+						"id": "g0s1t0e0",
+						"kind": "choices",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"slices",
+							1,
+							"items",
+							0,
+							"events",
+							0
+						],
+						"count": 0
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true,
+						"image": {
+							"kind": "chapter",
+							"chapter": 2
+						}
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g0s0t0#0",
+						"from": "g0",
+						"to": "g0s0t0",
+						"kind": "trigger",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s0t0>g0s0t0e0#1",
+						"from": "g0s0t0",
+						"to": "g0s0t0e0",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s0t0e0>x:toon:catpope::#2",
+						"from": "g0s0t0e0",
+						"to": "x:toon:catpope::",
+						"kind": "jump",
+						"status": "reachable"
+					},
+					{
+						"id": "g0>g0s1t0#3",
+						"from": "g0",
+						"to": "g0s1t0",
+						"kind": "trigger",
+						"status": "reachable"
+					},
+					{
+						"id": "g0s1t0>g0s1t0e0#4",
+						"from": "g0s1t0",
+						"to": "g0s1t0e0",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0>x:next#5",
+						"from": "g0",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						]
+					],
+					"events": [
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [
+						[
+							"webtoon",
+							0,
+							"slices",
+							1,
+							"items",
+							0,
+							"events",
+							0
+						]
+					],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "a",
+					"events": [
+						{
+							"type": "jumpTo",
+							"params": {
+								"target": {
+									"type": "chapter",
+									"value": "7",
+									"toon": "catpope",
+									"label": "there"
+								}
+							}
+						},
+						{
+							"type": "jumpTo",
+							"params": {
+								"target": {
+									"type": "season",
+									"value": "2"
+								}
+							}
+						},
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "x",
+								"op": "set"
+							},
+							"params": {
+								"label": "c1"
+							}
+						},
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "y",
+								"op": "set"
+							},
+							"params": {
+								"label": "c2"
+							}
+						},
+						{
+							"type": "showChoices"
+						},
+						{
+							"type": "showMessage",
+							"params": {
+								"text": "x"
+							}
+						}
+					]
+				}
+			],
+			"options": {
+				"chapter": 1,
+				"toon": "t",
+				"facts": {
+					"toon": "t",
+					"variables": [
+						"t/x",
+						"t/y"
+					],
+					"labels": []
+				}
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "a",
+						"count": 2,
+						"script": true,
+						"layout": "vertical"
+					},
+					{
+						"id": "g0e0",
+						"kind": "jump",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							0
+						],
+						"target": {
+							"type": "chapter",
+							"value": "7",
+							"toon": "catpope",
+							"label": "there"
+						},
+						"image": {
+							"kind": "chapter",
+							"chapter": 7,
+							"toon": "catpope",
+							"label": "there"
+						},
+						"badge": {
+							"kind": "toon",
+							"toon": "catpope"
+						}
+					},
+					{
+						"id": "x:chapter:catpope/7:there:",
+						"kind": "exit",
+						"status": "reachable",
+						"target": {
+							"type": "chapter",
+							"value": "7",
+							"toon": "catpope",
+							"label": "there"
+						},
+						"image": {
+							"kind": "chapter",
+							"chapter": 7,
+							"toon": "catpope",
+							"label": "there"
+						},
+						"badge": {
+							"kind": "toon",
+							"toon": "catpope"
+						}
+					},
+					{
+						"id": "g0e1",
+						"kind": "jump",
+						"status": "unreachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							1
+						],
+						"target": {
+							"type": "season",
+							"value": "2"
+						}
+					},
+					{
+						"id": "x:season:2::",
+						"kind": "exit",
+						"status": "unreachable",
+						"target": {
+							"type": "season",
+							"value": "2"
+						}
+					},
+					{
+						"id": "g0e4",
+						"kind": "choices",
+						"status": "stuck",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							4
+						],
+						"count": 2
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "conditional",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g0e0#0",
+						"from": "g0",
+						"to": "g0e0",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0e0>x:chapter:catpope/7:there:#1",
+						"from": "g0e0",
+						"to": "x:chapter:catpope/7:there:",
+						"kind": "jump",
+						"status": "reachable"
+					},
+					{
+						"id": "g0e1>x:season:2::#2",
+						"from": "g0e1",
+						"to": "x:season:2::",
+						"kind": "jump",
+						"status": "unreachable"
+					},
+					{
+						"id": "g0e4>x:next#3",
+						"from": "g0e4",
+						"to": "x:next",
+						"kind": "choice",
+						"status": "stuck",
+						"label": "c1",
+						"condition": "x set"
+					},
+					{
+						"id": "g0e4>x:next#4",
+						"from": "g0e4",
+						"to": "x:next",
+						"kind": "choice",
+						"status": "stuck",
+						"label": "c2",
+						"condition": "y set"
+					},
+					{
+						"id": "g0e4>x:next#5",
+						"from": "g0e4",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "stuck",
+						"branch": "none"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						]
+					],
+					"events": [
+						[
+							"reachable",
+							"unreachable",
+							"unreachable",
+							"unreachable",
+							"unreachable",
+							"unreachable"
+						]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": [
+						[
+							"webtoon",
+							0,
+							"events",
+							4
+						]
+					]
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "a",
+					"events": [
+						{
+							"type": "joinScene",
+							"params": {
+								"characters": [
+									{
+										"character": "catpope"
+									},
+									{
+										"character": "plf"
+									},
+									{
+										"character": "boy",
+										"persona": "kid",
+										"look": "winter",
+										"mood": "sad"
+									}
+								]
+							}
+						},
+						{
+							"type": "showMessage",
+							"params": {
+								"character": "catpope",
+								"text": "Hi"
+							}
+						},
+						{
+							"type": "askText",
+							"params": {
+								"character": "plf",
+								"variable": "name"
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"label": "x"
+							}
+						},
+						{
+							"type": "showChoices"
+						}
+					]
+				}
+			],
+			"options": {
+				"chapter": 1,
+				"toon": "t"
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "a",
+						"count": 2,
+						"script": true,
+						"layout": "vertical",
+						"faces": [
+							{
+								"character": "catpope"
+							},
+							{
+								"character": "catpope",
+								"persona": "human"
+							},
+							{
+								"character": "boy",
+								"persona": "kid",
+								"look": "winter",
+								"mood": "sad"
+							}
+						]
+					},
+					{
+						"id": "g0e4",
+						"kind": "choices",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0,
+							"events",
+							4
+						],
+						"count": 1,
+						"faces": [
+							{
+								"character": "catpope",
+								"persona": "human"
+							}
+						]
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g0e4#0",
+						"from": "g0",
+						"to": "g0e4",
+						"kind": "then",
+						"status": "reachable"
+					},
+					{
+						"id": "g0e4>x:next#1",
+						"from": "g0e4",
+						"to": "x:next",
+						"kind": "choice",
+						"status": "reachable",
+						"label": "x"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						]
+					],
+					"events": [
+						[
+							"reachable",
+							"reachable",
+							"reachable",
+							"reachable",
+							"reachable"
+						]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"renderer": {
+						"type": "horizontal"
+					}
+				},
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "mid",
+					"renderer": {
+						"type": "horizontal",
+						"params": {
+							"endless": true
+						}
+					}
+				},
+				{
+					"slices": [
+						{},
+						{}
+					],
+					"id": "end"
+				}
+			],
+			"options": {
+				"chapter": 1,
+				"toon": "t",
+				"facts": {
+					"toon": "t",
+					"variables": [],
+					"labels": [
+						"mid",
+						"end"
+					]
+				}
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "#1",
+						"count": 2,
+						"layout": "strip"
+					},
+					{
+						"id": "g1",
+						"kind": "group",
+						"status": "reachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1
+						],
+						"name": "mid",
+						"count": 2,
+						"layout": "endless",
+						"entry": true
+					},
+					{
+						"id": "g2",
+						"kind": "group",
+						"status": "reachable",
+						"group": 2,
+						"path": [
+							"webtoon",
+							2
+						],
+						"name": "end",
+						"count": 2,
+						"layout": "vertical",
+						"entry": true
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g1#0",
+						"from": "g0",
+						"to": "g1",
+						"kind": "follow",
+						"status": "reachable"
+					},
+					{
+						"id": "g1>g2#1",
+						"from": "g1",
+						"to": "g2",
+						"kind": "follow",
+						"status": "reachable"
+					},
+					{
+						"id": "g2>x:next#2",
+						"from": "g2",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable",
+						"reachable",
+						"reachable"
+					],
+					"slices": [
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"reachable",
+							"reachable"
+						],
+						[
+							"reachable",
+							"reachable"
+						]
+					],
+					"events": [
+						[],
+						[],
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"name": "fixture chapter.json (resolved, de)",
+			"groups": [
+				{
+					"kind": "webtoon",
+					"ref": {
+						"src": "chapter1/scene-1.json"
+					}
+				},
+				{
+					"kind": "webtoon",
+					"id": "inline",
+					"renderer": {
+						"type": "vertical"
+					},
+					"slices": [
+						{
+							"image": "a.webp",
+							"width": 390,
+							"height": 625,
+							"dialog": [
+								{
+									"id": "d1",
+									"rect": {
+										"x": 1,
+										"y": 2,
+										"width": 50
+									},
+									"text": "EIN NEUER TAG",
+									"variant": "narration"
+								},
+								{
+									"rect": {
+										"x": 1,
+										"y": 20,
+										"width": 50
+									},
+									"text": [
+										"Zeile 1",
+										"Zeile 2"
+									]
+								}
+							],
+							"events": [
+								{
+									"type": "showMessage",
+									"params": {
+										"text": "Hallo",
+										"character": "catpope",
+										"mood": "happy"
+									},
+									"trigger": {
+										"type": "intersect"
+									}
+								}
+							],
+							"items": [
+								{
+									"id": "apple-1",
+									"item": "apple",
+									"rect": {
+										"x": 0,
+										"y": 0,
+										"width": 10
+									},
+									"action": "events",
+									"events": [
+										{
+											"type": "addChoice",
+											"params": {
+												"label": "Nimm",
+												"onSelect": {
+													"set": {
+														"variable": "a",
+														"value": "1"
+													}
+												}
+											}
+										}
+									]
+								}
+							]
+						}
+					],
+					"events": [
+						{
+							"type": "joinScene",
+							"params": {
+								"characters": [
+									{
+										"character": "catpope"
+									}
+								]
+							}
+						},
+						{
+							"type": "addChoice",
+							"params": {
+								"label": "Weiter"
+							},
+							"if": {
+								"variable": "a",
+								"op": "set"
+							}
+						}
+					]
+				}
+			],
+			"options": {
+				"chapter": 1
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "#1",
+						"count": 0,
+						"layout": "vertical"
+					},
+					{
+						"id": "g1",
+						"kind": "group",
+						"status": "reachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1
+						],
+						"name": "inline",
+						"count": 1,
+						"script": true,
+						"layout": "vertical",
+						"image": {
+							"kind": "slice",
+							"path": "a.webp",
+							"slice": 0,
+							"group": 1
+						},
+						"faces": [
+							{
+								"character": "catpope"
+							}
+						]
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>g1#0",
+						"from": "g0",
+						"to": "g1",
+						"kind": "follow",
+						"status": "reachable"
+					},
+					{
+						"id": "g1>x:next#1",
+						"from": "g1",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable",
+						"reachable"
+					],
+					"slices": [
+						[],
+						[
+							"reachable"
+						]
+					],
+					"events": [
+						[],
+						[
+							"reachable",
+							"reachable"
+						]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [],
+			"options": {},
+			"expect": {
+				"nodes": [],
+				"edges": [],
+				"reach": {
+					"groups": [],
+					"slices": [],
+					"events": [],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{}
+			],
+			"options": {},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "#1",
+						"count": 0,
+						"layout": "vertical"
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>x:next#0",
+						"from": "g0",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable"
+					],
+					"slices": [
+						[]
+					],
+					"events": [
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		},
+		{
+			"groups": [
+				{
+					"id": "a",
+					"slices": "x",
+					"events": "x"
+				},
+				"not a group"
+			],
+			"options": {
+				"chapter": 1
+			},
+			"expect": {
+				"nodes": [
+					{
+						"id": "g0",
+						"kind": "group",
+						"status": "reachable",
+						"group": 0,
+						"path": [
+							"webtoon",
+							0
+						],
+						"name": "a",
+						"count": 0,
+						"layout": "vertical"
+					},
+					{
+						"id": "g1",
+						"kind": "group",
+						"status": "unreachable",
+						"group": 1,
+						"path": [
+							"webtoon",
+							1
+						],
+						"name": "#2",
+						"count": 0,
+						"layout": "vertical"
+					},
+					{
+						"id": "x:next",
+						"kind": "exit",
+						"status": "reachable",
+						"next": true
+					}
+				],
+				"edges": [
+					{
+						"id": "g0>x:next#0",
+						"from": "g0",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "reachable"
+					},
+					{
+						"id": "g1>x:next#1",
+						"from": "g1",
+						"to": "x:next",
+						"kind": "follow",
+						"status": "unreachable"
+					}
+				],
+				"reach": {
+					"groups": [
+						"reachable",
+						"unreachable"
+					],
+					"slices": [
+						[],
+						[]
+					],
+					"events": [
+						[],
+						[]
+					],
+					"neverTrue": [],
+					"loops": [],
+					"once": [],
+					"stuck": []
+				}
+			}
+		}
+	]
+}

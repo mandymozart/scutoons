@@ -12,6 +12,8 @@ import { core } from './core.ts';
 import type { NeutralLanguages } from './neutral.ts';
 import type { Problem, ValidateContext } from './validate.ts';
 import type { Path } from './paths.ts';
+import type { ChapterFlow, FlowOptions } from './flow.ts';
+import type { ChapterReach } from './reach.ts';
 
 /** Data-ified targets: missing map keys mean unknown. labels are keyed `${toon}/${chapter}`. */
 export type CoreValidateContext = Omit<ValidateContext, 'targets' | 'facts'> & {
@@ -27,6 +29,17 @@ export interface NeutralValidation {
 /** Core-only path. The TS implementation stays exported for callers not migrated yet; no fallback. */
 export function validateNeutral(kind: string, doc: unknown, languages: NeutralLanguages, ctx: CoreValidateContext): NeutralValidation {
 	return JSON.parse(core().validate_neutral(kind, JSON.stringify(doc ?? null), JSON.stringify(languages), JSON.stringify(ctx))) as NeutralValidation;
+}
+
+/** flow.ts `chapterFlow` on the core (#1169 C10): `options.facts` / `reach` in their plain-data form (Sets as lists).
+ *  The `name` / `text` callbacks are not portable – the core getter always uses the defaults (a group's id / "#n",
+ *  a locale map's first text). */
+export type CoreFlowOptions = Omit<FlowOptions, 'facts' | 'reach' | 'name' | 'text'> & {
+	facts?: { toon?: string; variables: readonly string[]; reads?: readonly string[]; labels: readonly string[] };
+	reach?: ChapterReach;
+};
+export function chapterFlow(groups: readonly unknown[], options: CoreFlowOptions = {}): ChapterFlow {
+	return JSON.parse(core().flow_chapter(JSON.stringify(groups ?? null), JSON.stringify(options))) as ChapterFlow;
 }
 
 export function resolveText<T = string>(value: unknown, chain: readonly string[]): T | undefined {

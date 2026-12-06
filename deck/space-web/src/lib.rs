@@ -1555,6 +1555,20 @@ pub fn neutral_resolve_text(value: &str, chain: Vec<String>) -> Result<JsValue, 
     .map_err(|why| JsValue::from_str(&why))
 }
 
+/// deck-story `flow::chapter_flow` (#1169 C10): the chapter's story-flow graph `{nodes, edges, reach}`. `groups` =
+/// the chapter's groups (each scene in place of its ref), `options` = `{chapter?, toon?, facts?, reach?,
+/// nextChapter?}` – `facts` / `reach` in their plain-data form. The `FlowOptions.name` / `text` callbacks cannot be
+/// passed (the defaults always apply: a group's id / "#n", a locale map's first text).
+#[wasm_bindgen]
+pub fn flow_chapter(groups: &str, options: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let groups = parse(groups)?;
+        let groups = groups.as_array().ok_or("flow_chapter: groups must be a list")?;
+        Ok(deck_space::flow::chapter_flow(groups, &deck_space::flow::FlowOptions::from_json(&parse(options)?)).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
 /// deck-story `neutral::is_locale_value`: a locale map's value is a text (a non-blank string, or a list with a
 /// non-blank line).
 #[wasm_bindgen]

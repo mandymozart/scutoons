@@ -38,6 +38,8 @@ pub mod resolver;
 pub mod rig;
 pub mod scene;
 // the one model's story types live in deck-story (no space, no UI): read here as they always were
+// the chapter story-flow graph (deck-story `flow`, #1169)
+pub use deck_story::flow;
 pub use deck_story::follow;
 // the screenplay's language list, outline and helpers (deck-story `script`), for the pure wasm getters
 pub use deck_story::script;

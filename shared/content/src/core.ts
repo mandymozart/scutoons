@@ -32,6 +32,7 @@
 //   visibleDifferences    → neutralize_visible_differences(report JSON) → rows JSON
 //   hasToonTexts          → neutralize_has_toon_texts(entry JSON) → boolean
 //   validateNeutral       → validate_neutral(kind, doc JSON, languages JSON, ctx JSON) → { problems, exprChecks }
+//   chapterFlow           → flow_chapter(groups JSON, options JSON) → ChapterFlow JSON
 //
 // Constants and types (LANGUAGES, SCRIPT_KINDS, TOON_TEXT_FIELDS, …) stay TS data – they are generated or declared
 // tables, not algorithms. `languages` is handed to the getters as `{ source, languages }` JSON (NeutralLanguages).
@@ -39,6 +40,7 @@
 /** space-web's content getters – generated wasm-bindgen exports, JSON in and out */
 export interface ContentCoreExports {
 	validate_neutral(kind: string, doc: string, languages: string, ctx: string): string;
+	flow_chapter(groups: string, options: string): string;
 	script_is_language(code: string): boolean;
 	script_toon_languages(request: string): string;
 	script_with_toon_languages_entry(request: string): string;
@@ -90,6 +92,7 @@ export function core(): ContentCoreExports {
 /** every getter a content install must carry (the matrix above, checked on install) */
 const CORE_GETTERS: Record<keyof ContentCoreExports, true> = {
 	validate_neutral: true,
+	flow_chapter: true,
 	script_is_language: true,
 	script_toon_languages: true,
 	script_with_toon_languages_entry: true,

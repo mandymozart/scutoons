@@ -1,5 +1,8 @@
 //! The one model's story types, no screen and no IO: a chapter's story scenes (story.rs) and what follows a
 //! representation's base (follow.rs).
+// a chapter's story-flow graph: groups in reading order, script key points, branching triggers, exits
+// (@scutoons/content flow.ts `chapterFlow`, #1169) – the group / slice / toon levels are not ported yet
+pub mod flow;
 pub mod follow;
 // a stored JSON value keeping its object key order (serde_json's map sorts) – the locale maps' order is stored data
 pub mod json;
