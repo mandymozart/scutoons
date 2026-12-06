@@ -29,7 +29,7 @@ use crate::reach::{is_written_variable, written_name, ToonFacts};
 use std::collections::{HashMap, HashSet};
 
 /// the event types (validate.ts EVENT_TYPES)
-const EVENT_TYPES: [&str; 18] = [
+pub(super) const EVENT_TYPES: [&str; 18] = [
     "showMessage",
     "showChoices",
     "addChoice",

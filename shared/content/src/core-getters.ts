@@ -9,6 +9,25 @@ import type { ToonIndex } from './content.ts';
 import type { ToonLanguages } from './languages.ts';
 import type { ConversionInput, ConversionStep, ToonConversionInput, ToonConversionStep } from './neutralize.ts';
 import { core } from './core.ts';
+import type { NeutralLanguages } from './neutral.ts';
+import type { Problem, ValidateContext } from './validate.ts';
+import type { Path } from './paths.ts';
+
+/** Data-ified targets: missing map keys mean unknown. labels are keyed `${toon}/${chapter}`. */
+export type CoreValidateContext = Omit<ValidateContext, 'targets' | 'facts'> & {
+	facts?: { toon?: string; variables: readonly string[]; labels: readonly string[]; reads?: readonly string[] };
+	targets?: { toon: string; toons?: readonly string[]; chapters?: Record<string, readonly number[]>; labels?: Record<string, readonly string[]> };
+};
+export interface NeutralValidation {
+	problems: Problem[];
+	/** Temporary analyser worklist; removed when expr/ is ported. line is zero-based. */
+	exprChecks: { path: Path; text: string; what: string; line?: number }[];
+}
+
+/** Core-only path. The TS implementation stays exported for callers not migrated yet; no fallback. */
+export function validateNeutral(kind: string, doc: unknown, languages: NeutralLanguages, ctx: CoreValidateContext): NeutralValidation {
+	return JSON.parse(core().validate_neutral(kind, JSON.stringify(doc ?? null), JSON.stringify(languages), JSON.stringify(ctx))) as NeutralValidation;
+}
 
 export function resolveText<T = string>(value: unknown, chain: readonly string[]): T | undefined {
 	const wasm = core();

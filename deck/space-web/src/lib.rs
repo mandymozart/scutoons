@@ -1497,6 +1497,19 @@ fn neutral_languages<'a>(json: &'a J, list: &'a mut Vec<String>) -> deck_space::
     deck_space::neutral::NeutralLanguages { source: json.get("source").and_then(J::as_str).unwrap_or_default(), languages: list }
 }
 
+/// Structural and locale validation. `exprChecks` is temporary until the expr/ analyser port.
+/// Context targets are data maps: chapters by toon, labels by `toon/number`.
+#[wasm_bindgen]
+pub fn validate_neutral(kind: &str, doc: &str, languages: &str, ctx: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let mut list = Vec::new();
+        let languages_json = parse(languages)?;
+        let languages = neutral_languages(&languages_json, &mut list);
+        let result = deck_space::validate::document::validate_neutral(kind, &parse(doc)?, &languages, &parse(ctx)?);
+        serde_json::to_string(&result).map_err(|why| why.to_string())
+    })().map_err(|why| JsValue::from_str(&why))
+}
+
 /// deck-story `neutral::neutral_locales`: the locales a neutral document's `title` has, in its own order.
 #[wasm_bindgen]
 pub fn neutral_locales(doc: &str) -> Result<String, JsValue> {

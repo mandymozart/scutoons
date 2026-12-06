@@ -1,0 +1,3847 @@
+{
+	"neutral": [
+		{
+			"name": "fixture chapter-other-locale.json",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"ko": "둘"
+				},
+				"author": "M",
+				"number": 3,
+				"release": {
+					"ko": ""
+				},
+				"description": {
+					"ko": "설명"
+				},
+				"thumbnail": "",
+				"scenes": []
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter-other-locale.json"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "chapter-other-locale.json",
+						"locale": null,
+						"path": [
+							"release"
+						],
+						"message": "release must be a date YYYY-MM-DD"
+					},
+					{
+						"level": "error",
+						"file": "chapter-other-locale.json",
+						"locale": null,
+						"path": [
+							"scenes"
+						],
+						"message": "chapter needs at least one webtoon scene"
+					},
+					{
+						"level": "error",
+						"file": "chapter-other-locale.json",
+						"locale": "ko",
+						"path": [
+							"release"
+						],
+						"message": "release must be a date YYYY-MM-DD (ko)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "fixture chapter-partial.json",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Zwei",
+					"en": "  "
+				},
+				"author": "M",
+				"number": 2,
+				"release": {
+					"de": "2026-01-01"
+				},
+				"description": {
+					"en": "only en"
+				},
+				"thumbnail": "",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "scene-1",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"slices": [
+									{
+										"image": "b.webp",
+										"width": 1,
+										"height": 1,
+										"dialog": [
+											{
+												"rect": {
+													"x": 0,
+													"y": 0,
+													"width": 1
+												},
+												"text": {
+													"de": "Hallo",
+													"en": ""
+												}
+											},
+											{
+												"rect": {
+													"x": 0,
+													"y": 0,
+													"width": 1
+												},
+												"text": {
+													"en": [
+														"only",
+														"en"
+													]
+												}
+											},
+											{
+												"rect": {
+													"x": 0,
+													"y": 0,
+													"width": 1
+												},
+												"text": {}
+											}
+										]
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "scene-1"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter-partial.json"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "chapter-partial.json",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"renderer",
+							"type"
+						],
+						"message": "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")"
+					},
+					{
+						"level": "error",
+						"file": "chapter-partial.json",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"id"
+						],
+						"message": "group needs an id (its address: jumps and ?label= links name it)"
+					},
+					{
+						"level": "warning",
+						"file": "chapter-partial.json",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"width"
+						],
+						"message": "slices are 390 px wide (this one is 1)"
+					},
+					{
+						"level": "warning",
+						"file": "chapter-partial.json",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							2,
+							"text"
+						],
+						"message": "empty text: no text in any language – the reader shows an empty box"
+					},
+					{
+						"level": "warning",
+						"file": "chapter-partial.json",
+						"locale": "en",
+						"path": [
+							"title"
+						],
+						"message": "missing en title"
+					},
+					{
+						"level": "warning",
+						"file": "chapter-partial.json",
+						"locale": "de",
+						"path": [
+							"description"
+						],
+						"message": "missing de description (the source language; readers get the en text)"
+					},
+					{
+						"level": "warning",
+						"file": "chapter-partial.json",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "missing en text for \"Hallo\""
+					},
+					{
+						"level": "warning",
+						"file": "chapter-partial.json",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							1,
+							"text"
+						],
+						"message": "missing de text for \"only\nen\" (the source language; readers get the en text)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "fixture chapter.json",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Leugnen",
+					"en": "Denial"
+				},
+				"author": "Mandy",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-11-01"
+				},
+				"description": {
+					"de": "Die Morgenroutine",
+					"en": "The morning routine"
+				},
+				"thumbnail": "s1/c1/thumb.jpg",
+				"keyvisual": "s1/c1/kv.webp",
+				"audio": {
+					"volume": 1
+				},
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "scene-1",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"ref": {
+									"src": "chapter1/scene-1.json"
+								}
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "scene-1"
+							}
+						]
+					},
+					{
+						"id": "story-2",
+						"title": {
+							"de": "Der Morgen",
+							"en": "The morning"
+						},
+						"canon": "inline",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "inline",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 1,
+													"y": 2,
+													"width": 50
+												},
+												"text": {
+													"de": "EIN NEUER TAG",
+													"en": "A NEW DAY"
+												},
+												"variant": "narration"
+											},
+											{
+												"rect": {
+													"x": 1,
+													"y": 20,
+													"width": 50
+												},
+												"text": {
+													"de": [
+														"Zeile 1",
+														"Zeile 2"
+													],
+													"en": "one line"
+												}
+											}
+										],
+										"events": [
+											{
+												"type": "showMessage",
+												"params": {
+													"text": {
+														"de": "Hallo",
+														"en": "Hello"
+													},
+													"character": "catpope",
+													"mood": "happy"
+												},
+												"trigger": {
+													"type": "intersect"
+												}
+											}
+										],
+										"items": [
+											{
+												"id": "apple-1",
+												"item": "apple",
+												"rect": {
+													"x": 0,
+													"y": 0,
+													"width": 10
+												},
+												"action": "events",
+												"events": [
+													{
+														"type": "addChoice",
+														"params": {
+															"label": {
+																"de": "Nimm",
+																"en": "Take"
+															},
+															"onSelect": {
+																"set": {
+																	"variable": "a",
+																	"value": "1"
+																}
+															}
+														}
+													}
+												]
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"type": "joinScene",
+										"params": {
+											"characters": [
+												{
+													"character": "catpope"
+												}
+											]
+										}
+									},
+									{
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Weiter",
+												"en": "Go on"
+											}
+										},
+										"if": {
+											"variable": "a",
+											"op": "set"
+										}
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "inline"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter.json"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "chapter.json",
+						"locale": null,
+						"path": [
+							"keyvisual"
+						],
+						"message": "keyvisual must be an object { image, video? } (string form is outdated)"
+					},
+					{
+						"level": "error",
+						"file": "chapter.json",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"renderer",
+							"type"
+						],
+						"message": "renderer.type must be vertical or horizontal (the reader shows \"Renderer is missing\")"
+					},
+					{
+						"level": "error",
+						"file": "chapter.json",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"id"
+						],
+						"message": "group needs an id (its address: jumps and ?label= links name it)"
+					},
+					{
+						"level": "error",
+						"file": "chapter.json",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0
+						],
+						"message": "group needs slices or events"
+					},
+					{
+						"level": "warning",
+						"file": "chapter.json",
+						"locale": null,
+						"path": [
+							"scenes",
+							1,
+							"representations",
+							0,
+							"events",
+							1
+						],
+						"message": "addChoice is never shown – add a showChoices after it"
+					},
+					{
+						"level": "warning",
+						"file": "chapter.json",
+						"locale": null,
+						"path": [],
+						"message": "4 events have no id yet (the reader's save game needs them) – open it in the creator and save: it assigns them"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "fixture season.json",
+			"kind": "season",
+			"doc": {
+				"title": {
+					"de": "Das Erwachen",
+					"en": "The Awakening"
+				},
+				"authors": [
+					"M"
+				],
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"cover": {
+					"square": "s1/cover.jpg",
+					"lettering": {
+						"square": [
+							{
+								"text": "custom",
+								"custom": {
+									"de": "Staffel 1",
+									"en": "Season 1"
+								},
+								"x": 1,
+								"y": 1,
+								"size": 1,
+								"maxWidth": 1
+							}
+						]
+					}
+				},
+				"sequence": [
+					{
+						"number": 0,
+						"status": {
+							"de": "published",
+							"en": "published"
+						}
+					},
+					{
+						"number": 1,
+						"status": {
+							"de": "published",
+							"en": "coming-soon"
+						}
+					},
+					{
+						"number": 2,
+						"status": {
+							"de": "draft"
+						}
+					},
+					{
+						"number": 3,
+						"status": {}
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "season.json"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "season.json",
+						"locale": null,
+						"path": [
+							"cover",
+							"lettering",
+							"square",
+							0,
+							"maxWidth"
+						],
+						"message": "maxWidth must be between 5 and 100"
+					},
+					{
+						"level": "error",
+						"file": "season.json",
+						"locale": null,
+						"path": [
+							"sequence",
+							3,
+							"status"
+						],
+						"message": "status must be published, draft or coming-soon"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "fixture toon-partial.json",
+			"kind": "index",
+			"doc": {
+				"id": "p",
+				"uri": "p",
+				"status": "draft",
+				"title": {
+					"de": "Prost",
+					"en": "Cheers"
+				},
+				"languageStatus": {
+					"de": "coming-soon"
+				}
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "toon-partial.json"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "warning",
+						"file": "toon-partial.json",
+						"locale": null,
+						"path": [
+							"description"
+						],
+						"message": "description is empty"
+					},
+					{
+						"level": "warning",
+						"file": "toon-partial.json",
+						"locale": null,
+						"path": [
+							"release"
+						],
+						"message": "no release date yet (a date per language)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "fixture toon.json",
+			"kind": "index",
+			"doc": {
+				"id": "t",
+				"uri": "t",
+				"status": "published",
+				"avatar": "avatar.webp",
+				"sourceLanguage": "de",
+				"languages": [
+					"de",
+					"en",
+					"ko"
+				],
+				"title": {
+					"de": "Katzenpapst",
+					"en": "Cat Pope",
+					"ko": " "
+				},
+				"description": {
+					"de": "Geschichten",
+					"en": ""
+				},
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-12-01"
+				},
+				"languageStatus": {
+					"de": "published",
+					"en": "draft"
+				},
+				"authors": [
+					"A"
+				],
+				"tile": {
+					"image": "tile.webp"
+				}
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en",
+					"ko"
+				]
+			},
+			"ctx": {
+				"file": "toon.json"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "warning",
+						"file": "toon.json",
+						"locale": "ko",
+						"path": [
+							"title"
+						],
+						"message": "missing ko title"
+					},
+					{
+						"level": "warning",
+						"file": "toon.json",
+						"locale": "en",
+						"path": [
+							"description"
+						],
+						"message": "missing en description"
+					},
+					{
+						"level": "warning",
+						"file": "toon.json",
+						"locale": "ko",
+						"path": [
+							"description"
+						],
+						"message": "missing ko description"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "complete",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1",
+				"seasonStatus": "published"
+			},
+			"expect": {
+				"problems": [],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "seasonStatus undefined",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1"
+			},
+			"expect": {
+				"problems": [],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "seasonStatus null",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1",
+				"seasonStatus": null
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "chapter:x:1",
+						"locale": null,
+						"path": [
+							"status"
+						],
+						"message": "the de season has no entry for this chapter – every chapter must belong to a season"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "seasonStatus draft",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1",
+				"seasonStatus": "draft"
+			},
+			"expect": {
+				"problems": [],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "seasonStatus published",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1",
+				"seasonStatus": "published"
+			},
+			"expect": {
+				"problems": [],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "missing untranslated long",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": ""
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello there, this is far too long"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Ja",
+												"en": "Ja"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1",
+				"seasonStatus": "published"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "chapter:x:1",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"image"
+						],
+						"message": "slice.image is missing"
+					},
+					{
+						"level": "warning",
+						"file": "chapter:x:1",
+						"locale": "en",
+						"path": [
+							"title"
+						],
+						"message": "missing en title"
+					},
+					{
+						"level": "warning",
+						"file": "chapter:x:1",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "en text is 660% of de (> 130%) – check the fit"
+					},
+					{
+						"level": "warning",
+						"file": "chapter:x:1",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"params",
+							"text"
+						],
+						"message": "missing en text for \"Na, du?\""
+					},
+					{
+						"level": "info",
+						"file": "chapter:x:1",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							1,
+							"params",
+							"label"
+						],
+						"message": "en label is the same as de (not translated?)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "locale shapes and fallback",
+			"kind": "chapter",
+			"doc": {
+				"title": "Eins",
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "soon"
+				},
+				"description": {
+					"de": "",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c",
+				"seasonStatus": null
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"status"
+						],
+						"message": "the de season has no entry for this chapter – every chapter must belong to a season"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"title"
+						],
+						"message": "title must be a text per language { de: … }"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"release"
+						],
+						"message": "release must be a date YYYY-MM-DD (en)"
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"description"
+						],
+						"message": "missing de description (the source language; readers get the en text)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "empty source invalid texts",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": false,
+													"en": [
+														"x",
+														3
+													]
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"en": "Only English"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "text must be a string or string[]"
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"params",
+							"text"
+						],
+						"message": "empty text: no text in any language – the reader shows an empty box"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "the de text must be a string or string[]"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "the en text must be a string or string[]"
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "missing de text for \"x\n3\" (the source language; readers get the en text)"
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							1,
+							"params",
+							"label"
+						],
+						"message": "missing de label for \"Only English\" (the source language; readers get the en text)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "expression seam including lines and conditions",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": [
+														"Noch {map.total - map.unlocked} Orte",
+														"{map.totl}"
+													],
+													"en": [
+														"{coins == 1: coin|coins}",
+														"ok"
+													]
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Es ist {time:clock} Uhr",
+												"en": "It is {clock(time)}"
+											}
+										},
+										"if": {
+											"expr": "coins > 0"
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Ja {coins",
+												"en": "Yes {coinz}"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1",
+				"seasonStatus": "published",
+				"facts": {
+					"variables": [
+						"coins",
+						"time"
+					],
+					"labels": []
+				}
+			},
+			"expect": {
+				"problems": [],
+				"exprChecks": [
+					{
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"text": "Noch {map.total - map.unlocked} Orte",
+						"what": "the de text (line 1)",
+						"line": 0
+					},
+					{
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"text": "{map.totl}",
+						"what": "the de text (line 2)",
+						"line": 1
+					},
+					{
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"text": "{coins == 1: coin|coins}",
+						"what": "the en text (line 1)",
+						"line": 0
+					},
+					{
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"params",
+							"text"
+						],
+						"text": "Es ist {time:clock} Uhr",
+						"what": "the de text"
+					},
+					{
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"params",
+							"text"
+						],
+						"text": "It is {clock(time)}",
+						"what": "the en text"
+					},
+					{
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							1,
+							"params",
+							"label"
+						],
+						"text": "Ja {coins",
+						"what": "the de label"
+					},
+					{
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							1,
+							"params",
+							"label"
+						],
+						"text": "Yes {coinz}",
+						"what": "the en label"
+					},
+					{
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"if",
+							"expr"
+						],
+						"text": "coins > 0",
+						"what": "the condition"
+					}
+				]
+			}
+		},
+		{
+			"name": "UTF16 ratio",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "é😀",
+													"en": "😀😀"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "en text is 133% of de (> 130%) – check the fit"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "data-ified targets known missing label",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									},
+									{
+										"id": "e4",
+										"type": "jumpTo",
+										"params": {
+											"target": {
+												"type": "chapter",
+												"value": 2,
+												"label": "missing"
+											}
+										}
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1",
+				"targets": {
+					"toon": "x",
+					"toons": [
+						"x"
+					],
+					"chapters": {
+						"x": [
+							1,
+							2
+						]
+					},
+					"labels": {
+						"x/2": [
+							"known"
+						]
+					}
+				}
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "chapter:x:1",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							3,
+							"params",
+							"target",
+							"label"
+						],
+						"message": "chapter 2 has no group \"missing\""
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "data-ified targets unknown maps",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									},
+									{
+										"id": "e4",
+										"type": "jumpTo",
+										"params": {
+											"target": {
+												"type": "chapter",
+												"value": 2,
+												"label": "missing"
+											}
+										}
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "chapter:x:1",
+				"targets": {
+					"toon": "x"
+				}
+			},
+			"expect": {
+				"problems": [],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "season status map",
+			"kind": "season",
+			"doc": {
+				"title": {
+					"de": "S",
+					"en": "S1"
+				},
+				"description": {
+					"de": "P",
+					"en": "Plot"
+				},
+				"number": 1,
+				"sequence": [
+					{
+						"number": 1,
+						"status": {
+							"de": "published",
+							"en": "later"
+						}
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"sequence",
+							0,
+							"status"
+						],
+						"message": "status must be published, draft or coming-soon (en)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "published undefined",
+			"kind": "season",
+			"doc": {
+				"title": {
+					"de": "S",
+					"en": "S1"
+				},
+				"description": {
+					"de": "P",
+					"en": "Plot"
+				},
+				"number": 1,
+				"sequence": [
+					{
+						"number": 1,
+						"status": {
+							"de": "published",
+							"en": "later"
+						}
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "season:x:1"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "season:x:1",
+						"locale": "en",
+						"path": [
+							"sequence",
+							0,
+							"status"
+						],
+						"message": "status must be published, draft or coming-soon (en)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "published null",
+			"kind": "season",
+			"doc": {
+				"title": {
+					"de": "S",
+					"en": "S1"
+				},
+				"description": {
+					"de": "P",
+					"en": "Plot"
+				},
+				"number": 1,
+				"sequence": [
+					{
+						"number": 1,
+						"status": {
+							"de": "published",
+							"en": "later"
+						}
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "season:x:1",
+				"publishedSequence": null
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "season:x:1",
+						"locale": "en",
+						"path": [
+							"sequence",
+							0,
+							"status"
+						],
+						"message": "status must be published, draft or coming-soon (en)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "published []",
+			"kind": "season",
+			"doc": {
+				"title": {
+					"de": "S",
+					"en": "S1"
+				},
+				"description": {
+					"de": "P",
+					"en": "Plot"
+				},
+				"number": 1,
+				"sequence": [
+					{
+						"number": 1,
+						"status": {
+							"de": "published",
+							"en": "later"
+						}
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "season:x:1",
+				"publishedSequence": []
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "season:x:1",
+						"locale": "en",
+						"path": [
+							"sequence",
+							0,
+							"status"
+						],
+						"message": "status must be published, draft or coming-soon (en)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "published [{\"number\":2,\"status\":\"published\"}]",
+			"kind": "season",
+			"doc": {
+				"title": {
+					"de": "S",
+					"en": "S1"
+				},
+				"description": {
+					"de": "P",
+					"en": "Plot"
+				},
+				"number": 1,
+				"sequence": [
+					{
+						"number": 1,
+						"status": {
+							"de": "published",
+							"en": "later"
+						}
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "season:x:1",
+				"publishedSequence": [
+					{
+						"number": 2,
+						"status": "published"
+					}
+				]
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "season:x:1",
+						"locale": null,
+						"path": [
+							"sequence"
+						],
+						"message": "chapter 2 (season 1, position 1) is published and was removed – a listed chapter keeps its place (printed /season/…/chapter/1 addresses); set it to draft instead"
+					},
+					{
+						"level": "error",
+						"file": "season:x:1",
+						"locale": "en",
+						"path": [
+							"sequence",
+							0,
+							"status"
+						],
+						"message": "status must be published, draft or coming-soon (en)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "index texts",
+			"kind": "index",
+			"doc": {
+				"id": "t",
+				"title": {
+					"de": "Katzenpapst",
+					"en": "Cat Pope"
+				},
+				"description": {
+					"de": "Geschichten"
+				},
+				"release": {
+					"de": "2025-10-04",
+					"en": "1.12.2025"
+				},
+				"languageStatus": {
+					"de": "published",
+					"en": "later"
+				}
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"description"
+						],
+						"message": "missing en description"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"release"
+						],
+						"message": "release must be a date YYYY-MM-DD (en)"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"languageStatus"
+						],
+						"message": "status must be published, draft or coming-soon (en)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "index bare texts",
+			"kind": "index",
+			"doc": {
+				"id": "t",
+				"title": {
+					"de": "Katzenpapst",
+					"en": "Cat Pope"
+				}
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"description"
+						],
+						"message": "description is empty"
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"release"
+						],
+						"message": "no release date yet (a date per language)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "index unconverted",
+			"kind": "index",
+			"doc": {
+				"id": "t"
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "index old name",
+			"kind": "index",
+			"doc": {
+				"id": "t",
+				"title": {
+					"de": "Katzenpapst",
+					"en": "Cat Pope"
+				},
+				"description": {
+					"de": "Geschichten"
+				},
+				"release": {
+					"de": "2025-10-04",
+					"en": "1.12.2025"
+				},
+				"languageStatus": {
+					"de": "published",
+					"en": "later"
+				},
+				"i18n": {
+					"de": {
+						"name": "Old"
+					}
+				}
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"i18n"
+						],
+						"message": "i18n is the old per-language name – drop it, the name is \"title\" (a text per language)"
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"description"
+						],
+						"message": "missing en description"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"release"
+						],
+						"message": "release must be a date YYYY-MM-DD (en)"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"languageStatus"
+						],
+						"message": "status must be published, draft or coming-soon (en)"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "index malformed title",
+			"kind": "index",
+			"doc": {
+				"id": "t",
+				"title": "T"
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"title"
+						],
+						"message": "title must be a text per language { de: … }"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "no document",
+			"kind": "chapter",
+			"doc": null,
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [],
+						"message": "no document"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "scalar document",
+			"kind": "chapter",
+			"doc": 3,
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [],
+						"message": "the document must be an object"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "array document",
+			"kind": "chapter",
+			"doc": [],
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [],
+						"message": "the document must be an object"
+					}
+				],
+				"exprChecks": []
+			}
+		},
+		{
+			"name": "group unsupported resolution matches TS",
+			"kind": "group",
+			"doc": {
+				"slices": []
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [],
+						"message": "no de file"
+					}
+				],
+				"exprChecks": []
+			}
+		}
+	],
+	"file": [
+		{
+			"kind": "chapter",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "chapter",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"title"
+					],
+					"message": "title must be a string"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"author"
+					],
+					"message": "author must be a string"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"description"
+					],
+					"message": "description must be a string"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"thumbnail"
+					],
+					"message": "thumbnail must be a string"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"number"
+					],
+					"message": "number must be an integer"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"language"
+					],
+					"message": "language must be one of de, en, jp, ko, es"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"release"
+					],
+					"message": "release must be a date YYYY-MM-DD"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"scenes"
+					],
+					"message": "chapter needs at least one webtoon scene"
+				}
+			]
+		},
+		{
+			"kind": "season",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "season",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"description"
+					],
+					"message": "description (plot) is empty"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"sequence"
+					],
+					"message": "season needs a sequence"
+				}
+			]
+		},
+		{
+			"kind": "toon",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "toon",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"id"
+					],
+					"message": "id must be the toon id"
+				},
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"title"
+					],
+					"message": "title is empty"
+				},
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"description"
+					],
+					"message": "description is empty"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"language"
+					],
+					"message": "language must be one of de, en, jp, ko, es"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"release"
+					],
+					"message": "release must be a date YYYY-MM-DD"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"status"
+					],
+					"message": "status must be one of published, draft, coming-soon"
+				}
+			]
+		},
+		{
+			"kind": "index",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "index",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"id"
+					],
+					"message": "id must be the toon id"
+				}
+			]
+		},
+		{
+			"kind": "season-script",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "season-script",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"text"
+					],
+					"message": "text must be a string (the whole screenplay)"
+				}
+			]
+		},
+		{
+			"kind": "chapter-script",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "chapter-script",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"text"
+					],
+					"message": "text must be a string (the whole screenplay)"
+				}
+			]
+		},
+		{
+			"kind": "kanon",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "kanon",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"text"
+					],
+					"message": "text must be a string (the whole Kanon text)"
+				}
+			]
+		},
+		{
+			"kind": "map",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "map",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"width"
+					],
+					"message": "width must be a positive number (world units = px of the terrain)"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"height"
+					],
+					"message": "height must be a positive number (world units = px of the terrain)"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"layers"
+					],
+					"message": "layers must be a list"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"locations"
+					],
+					"message": "locations must be a list"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [
+						"routes"
+					],
+					"message": "routes must be a list"
+				}
+			]
+		},
+		{
+			"kind": "colorations",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "colorations",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "the presets document is { presets: [...] }"
+				}
+			]
+		},
+		{
+			"kind": "unknown",
+			"doc": null,
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "de",
+					"path": [],
+					"message": "no de file"
+				}
+			]
+		},
+		{
+			"kind": "unknown",
+			"doc": {},
+			"locale": "de",
+			"ctx": {
+				"file": "f"
+			},
+			"expect": []
+		}
+	],
+	"locales": [
+		{
+			"kind": "chapter",
+			"files": {
+				"de": {
+					"groups": [
+						{
+							"slices": []
+						}
+					]
+				},
+				"en": {
+					"groups": []
+				}
+			},
+			"file": "f",
+			"primary": "de",
+			"expect": [
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"groups"
+					],
+					"message": "en has 0 groups, de has 1"
+				}
+			]
+		},
+		{
+			"kind": "group",
+			"files": {
+				"de": {
+					"slices": [
+						{
+							"image": "a.webp",
+							"dialog": [
+								{
+									"id": "a",
+									"text": "Hi"
+								}
+							]
+						}
+					]
+				},
+				"en": {
+					"slices": [
+						{
+							"image": "b.webp",
+							"sensitive": true,
+							"dialog": [
+								{
+									"id": "b",
+									"text": "Hi"
+								}
+							]
+						}
+					]
+				}
+			},
+			"file": "f",
+			"primary": "de",
+			"expect": [
+				{
+					"level": "info",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"slices",
+						0,
+						"image"
+					],
+					"message": "en uses another image (override)"
+				},
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"slices",
+						0,
+						"sensitive"
+					],
+					"message": "\"sensitive\" differs between de and en: it is the same in every language"
+				},
+				{
+					"level": "error",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"slices",
+						0,
+						"dialog",
+						0,
+						"id"
+					],
+					"message": "text box 1: id b ≠ a (order differs)"
+				},
+				{
+					"level": "info",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"slices",
+						0,
+						"dialog",
+						0,
+						"text"
+					],
+					"message": "en text is the same as de (not translated?)"
+				}
+			]
+		},
+		{
+			"kind": "season",
+			"files": {
+				"de": {
+					"title": "S",
+					"description": "D",
+					"sequence": [
+						{
+							"number": 2
+						}
+					],
+					"cover": {
+						"a": 1
+					}
+				},
+				"en": {
+					"title": "S",
+					"description": "",
+					"related_items": [
+						"x"
+					],
+					"sequence": [
+						{
+							"number": 1
+						}
+					]
+				}
+			},
+			"file": "f",
+			"primary": "de",
+			"expect": [
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"related_items"
+					],
+					"message": "related_items differ between de and en: they are the same in every language"
+				},
+				{
+					"level": "info",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"title"
+					],
+					"message": "en title is the same as de (not translated?)"
+				},
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"description"
+					],
+					"message": "missing en description"
+				},
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"cover"
+					],
+					"message": "the cover differs between de and en: covers are the same in every language (the title is rendered by the UI, cover.lettering)"
+				},
+				{
+					"level": "warning",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"sequence"
+					],
+					"message": "en season lists chapters 1, de lists 2"
+				}
+			]
+		},
+		{
+			"kind": "season",
+			"files": {
+				"de": {
+					"related_items": null,
+					"sequence": []
+				},
+				"en": {
+					"related_items": [],
+					"sequence": []
+				}
+			},
+			"file": "f",
+			"primary": "de",
+			"expect": []
+		},
+		{
+			"kind": "chapter-script",
+			"files": {
+				"de": {
+					"text": "Script"
+				},
+				"en": {
+					"text": ""
+				}
+			},
+			"file": "f",
+			"primary": "de",
+			"expect": [
+				{
+					"level": "info",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"text"
+					],
+					"message": "the en script is empty"
+				}
+			]
+		},
+		{
+			"kind": "kanon",
+			"files": {
+				"de": {
+					"text": "Kanon"
+				},
+				"en": {
+					"text": ""
+				}
+			},
+			"file": "f",
+			"primary": "de",
+			"expect": [
+				{
+					"level": "info",
+					"file": "f",
+					"locale": "en",
+					"path": [
+						"text"
+					],
+					"message": "the en text is empty"
+				}
+			]
+		}
+	],
+	"sceneCast": [
+		{
+			"scene": [
+				"a",
+				"b"
+			],
+			"cast": {
+				"a": []
+			},
+			"file": "f",
+			"expect": [
+				{
+					"level": "info",
+					"file": "f",
+					"locale": null,
+					"path": [],
+					"message": "\"b\" appears in the scenes but not in the season's cast – add them to the cast"
+				}
+			]
+		},
+		{
+			"scene": [
+				"a"
+			],
+			"cast": null,
+			"file": "f",
+			"expect": []
+		}
+	]
+}

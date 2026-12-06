@@ -1,6 +1,6 @@
 //! The pure leaf helpers of the content validator (@scutoons/content validate.ts and the leaf modules it reads),
 //! ported for the native `validateNeutral` stack (#1168). Data-only helpers over stored JSON (`json::Json`) or plain
-//! strings; the `validateFile` orchestration itself is a later cut.
+//! strings; `document` composes the kind checks and the neutral/legacy locale orchestration.
 //!
 //! The canonical cases live in server/schema/tables/validate-leaves.vectors.json (expected values produced by the TS
 //! functions, scripts/gen-validate-leaves-vectors.ts); the shared/content validate-leaves-vectors test runs the same
@@ -14,6 +14,7 @@ pub mod collage;
 pub mod cover;
 pub mod dialog_fit;
 pub mod dialog_tail;
+pub mod document;
 pub mod entities;
 pub mod frame;
 pub mod group;
