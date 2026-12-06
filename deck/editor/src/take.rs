@@ -3,6 +3,7 @@
 //! (`hand.record` from the camera's holder), keeps its poses and Stop turns them into a move of the scene's draft. The
 //! follow, the recording, its keys and the move are the core's (deck-space space/dop take.rs, scene_dop.rs `add_take`);
 //! here the phones' words are handed in and the stage looks through the view while it runs.
+use crate::autosave::fingerprint;
 use crate::scene::SceneView;
 use deck_space::live_cameras::{camera_id, camera_of};
 use deck_space::scene_camera::Source;
@@ -10,6 +11,7 @@ use deck_space::space::dop::take::Recorder;
 use deck_space::space::dop::View;
 use deck_space::space::Space;
 use protocol::Message;
+use std::time::Instant;
 
 /// what the panel shows of a take being recorded: the camera, how long so far (s), the poses kept
 #[derive(Debug, Clone, PartialEq)]
@@ -93,8 +95,12 @@ pub(crate) trait Taking {
         let p = self.parts();
         let Some(rec) = p.take.take() else { return };
         let bpm = p.space.dop.clock.filter(|c| c.running).map(|c| c.bpm);
-        let Some(view) = p.scene else { return };
-        view.dop.rec = None;
+        if let Some(view) = p.scene {
+            view.dop.rec = None;
+        }
+        // only ever into the scene it was recorded in (`take_leave` keeps it before that scene goes)
+        let place = camera_of(rec.camera()).0;
+        let Some(view) = p.scene.as_mut().filter(|v| v.edit.key() == place) else { return self.refuse(format!("the take was dropped: its scene {place} is not open"), x, y) };
         let Some((take, end)) = rec.take(bpm) else { return self.refuse("the take is too short to be a move: no poses came".into(), x, y) };
         let keys = take.keys.len();
         match view.edit.add_take(take, end.shot("")) {
@@ -105,6 +111,21 @@ pub(crate) trait Taking {
                 self.dop_done(Ok(()), format!("kept as {place} > move:{id} – {} s, {keys} keys", crate::number(rec.secs())), x, y);
             }
             Err(e) => self.refuse(e, x, y),
+        }
+    }
+
+    /// The open scene is about to go (another tab, its tab closed, quitting): its take is kept in it first, a steer ends.
+    fn take_leave(&mut self) {
+        let p = self.parts();
+        let (x, y) = p.cursor;
+        match p.take.as_ref().map(Recorder::keeping) {
+            Some(true) => self.take_keep(x, y),
+            Some(false) => return *p.take = None,
+            None => return,
+        }
+        // an edit like any other, also while a member is open as its rig: it goes up with the scene
+        if let Some(view) = self.parts().scene {
+            view.auto.look(fingerprint(&view.edit.doc), Instant::now());
         }
     }
 
@@ -276,6 +297,8 @@ mod tests {
             let g = Graph::build(&scene).unwrap();
             let mut space = Space::new(&g, g.first(Kind::Space).unwrap(), &scene.being, std::path::Path::new("/nowhere"), Portraits::manual());
             space.dop.edited(view.edit.camera());
+            // as each frame's autosave does
+            view.auto.look(fingerprint(&view.edit.doc), Instant::now());
             let mut show = Host::new(None, None, None, "http://127.0.0.1:9/api".into());
             let (cameras, relay) = show.join_loopback();
             let mut desk = Desk { take: None, show, scene: Some(view), space, cameras, relay, noted: Vec::new(), refused: Vec::new() };
@@ -336,6 +359,11 @@ mod tests {
             let ends = |k: &[deck_space::scene_camera::TakeKey]| (k[0].at[0], k[k.len() - 1].at[0]);
             self.scene.as_ref().unwrap().edit.camera().moves.iter().map(|m| (m.id.clone(), ends(&m.spec.take.as_ref().unwrap().keys))).map(|(id, (a, b))| (id, a, b)).collect()
         }
+    }
+
+    /// what a scene's draft holds, and whether it has something to send
+    fn draft(v: &SceneView) -> (usize, bool, bool) {
+        (v.edit.camera().moves.len(), v.edit.changed(), v.auto.pending())
     }
 
     fn near(a: f32, b: f32) -> bool {
@@ -507,5 +535,69 @@ mod tests {
         assert_eq!((d.now(), d.rec(), d.refused.len()), (None, None, 0));
         let (_, a, b) = d.moves().remove(0);
         assert!(near(a, 0.0) && near(b, 2.1), "{a} to {b}");
+    }
+    #[test]
+    fn another_scene_opened_mid_take_leaves_the_take_in_its_own() {
+        let mut d = Desk::new(Source::Handheld);
+        d.record("maya", true);
+        d.walk("maya", 0.0);
+        d.take_leave();
+        let duet = d.scene.replace(open("solo")).unwrap();
+        let cam = duet.edit.camera();
+        assert_eq!((cam.moves.len(), duet.dop.rec.is_none(), duet.auto.pending()), (1, true, true), "kept, and goes up with the scene");
+        assert!(d.noted.last().unwrap().starts_with("kept as scene:duet > move:take1"), "{:?}", d.noted);
+        d.walk("maya", 1.1);
+        d.record("maya", false);
+        assert_eq!((d.now(), d.rec(), draft(d.scene.as_ref().unwrap())), (None, None, (0, false, false)), "the phone goes on, the other scene hears nothing");
+    }
+
+    #[test]
+    fn a_scene_closed_mid_take_keeps_it_and_a_steer_ends() {
+        let mut d = Desk::new(Source::Handheld);
+        d.record("maya", true);
+        d.walk("maya", 0.0);
+        d.take_leave();
+        let duet = d.scene.take().unwrap();
+        assert_eq!((duet.edit.camera().moves.len(), duet.auto.pending()), (1, true));
+        d.record("maya", false);
+        assert_eq!((d.now(), d.refused.len()), (None, 0));
+        d.scene = Some(open("solo"));
+        d.frame();
+        assert_eq!(draft(d.scene.as_ref().unwrap()), (0, false, false));
+
+        let mut d = Desk::new(Source::Handheld);
+        d.walk("maya", 0.0);
+        d.take_leave();
+        assert_eq!((d.now(), draft(d.scene.as_ref().unwrap()).0, d.noted.len() + d.refused.len()), (None, 0, 0), "a steer only ends");
+    }
+
+    /// an undo, or the newest opened after a conflict, opens the scene again in its place: nothing leaves
+    #[test]
+    fn the_same_scene_opened_again_mid_take_goes_on_into_the_new_document() {
+        let mut d = Desk::new(Source::Handheld);
+        d.record("maya", true);
+        d.walk("maya", 0.0);
+        let old = d.scene.replace(open("duet")).unwrap();
+        d.walk("maya", 1.1);
+        assert_eq!((d.now(), d.rec()), (Some((WIDE, true)), Some((WIDE.into(), 42))));
+        d.record("maya", false);
+        let (_, a, b) = d.moves().remove(0);
+        assert!(near(a, 0.0) && near(b, 2.1), "the whole take: {a} to {b}");
+        assert_eq!(old.edit.camera().moves.len(), 0);
+    }
+
+    /// whatever put another scene there without the take hearing of it
+    #[test]
+    fn a_take_is_never_written_into_another_scene_and_says_so() {
+        for other in [Some("solo"), None] {
+            let mut d = Desk::new(Source::Handheld);
+            d.record("maya", true);
+            d.walk("maya", 0.0);
+            d.scene = other.map(open);
+            d.record("maya", false);
+            assert_eq!((d.now(), d.refused.len()), (None, 1), "{other:?}");
+            assert!(d.refused[0].contains("scene:duet"), "{:?}", d.refused);
+            assert_eq!(d.scene.as_ref().map(|v| (draft(v), v.dop.rec.is_none())), other.map(|_| ((0, false, false), true)));
+        }
     }
 }
