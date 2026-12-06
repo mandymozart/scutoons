@@ -37,7 +37,7 @@ try {
     if ($extensions -notcontains 'pdo_mysql') { $php += @('-d', 'extension=pdo_mysql') }
     Push-Location (Join-Path $root 'server')
     try {
-        & php ($php + @('vendor/bin/phpunit', '--filter', 'CatalogDocsTest|ExtendedLibraryApiTest'))
+        & php ($php + @('vendor/bin/phpunit', '--filter', 'CatalogDocsTest|ExtendedLibraryApiTest|PresetLibraryApiTest'))
         if ($LASTEXITCODE -ne 0) { throw "phpunit exited with $LASTEXITCODE" }
     } finally { Pop-Location }
 } finally {
