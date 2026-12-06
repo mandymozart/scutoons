@@ -11,7 +11,7 @@ import type { ConversionInput, ConversionStep, ToonConversionInput, ToonConversi
 import { core } from './core.ts';
 import type { NeutralLanguages } from './neutral.ts';
 import type { Problem, ValidateContext } from './validate.ts';
-import type { ChapterFlow, FlowOptions } from './flow.ts';
+import type { ChapterFlow, FlowOptions, ToonFlowInput, ToonChapterReach, FlowIndex, FlowNode, FlowEdge } from './flow.ts';
 import type { ChapterReach } from './reach.ts';
 
 /** Data-ified targets: null or missing map keys mean unknown. labels are keyed `${toon}/${chapter}`. */
@@ -33,7 +33,30 @@ export type CoreFlowOptions = Omit<FlowOptions, 'facts' | 'reach' | 'name' | 'te
 	facts?: { toon?: string; variables: readonly string[]; reads?: readonly string[]; labels: readonly string[] };
 	reach?: ChapterReach;
 };
+export function toonFlow(input: ToonFlowInput, options: { season?: number; reach?: Map<number, ToonChapterReach> } = {}): { nodes: FlowNode[]; edges: FlowEdge[]; reach: Map<number, ToonChapterReach> } {
+    const encoded = JSON.stringify(input, (key, value) => {
+        if (value instanceof Set) return [...value];
+        if (key !== 'params' || !value || typeof value !== 'object' || !input.text) return value;
+        return { ...value, ...('text' in value ? { text: input.text(value.text) } : {}), ...('label' in value ? { label: input.text(value.label) } : {}) };
+    });
+    const result = JSON.parse(core().flow_toon(encoded, JSON.stringify({ ...options, ...(options.reach ? { reach: [...options.reach] } : {}) })));
+    return { ...result, reach: new Map(result.reach) };
+}
+export function universeFlow(index: FlowIndex, options: { text?: (value: unknown) => string } = {}): { nodes: FlowNode[]; edges: FlowEdge[] } {
+    const input = options.text ? { ...index, toons: index.toons.map(t => ({ ...t, title: options.text!(t.title) })) } : index;
+    return JSON.parse(core().flow_universe(JSON.stringify(input)));
+}
+
 export function chapterFlow(groups: readonly unknown[], options: CoreFlowOptions | FlowOptions = {}): ChapterFlow {
+    return detailFlow(groups, options);
+}
+export function groupFlow(groups: readonly unknown[], group: number, options: CoreFlowOptions | FlowOptions = {}): ChapterFlow {
+    return detailFlow(groups, options, group);
+}
+export function sliceFlow(groups: readonly unknown[], group: number, slice: number, options: CoreFlowOptions | FlowOptions = {}): ChapterFlow {
+    return detailFlow(groups, options, group, slice);
+}
+function detailFlow(groups: readonly unknown[], options: CoreFlowOptions | FlowOptions, group?: number, slice?: number): ChapterFlow {
 	const { facts, ...rest } = options;
 	const presentation = options as Pick<FlowOptions, 'name' | 'text'>;
 	// Only event params carry the display texts read by the flow getter. IDs and targets stay untouched.
@@ -45,10 +68,12 @@ export function chapterFlow(groups: readonly unknown[], options: CoreFlowOptions
 			...('label' in value ? { label: presentation.text!(value.label) } : {})
 		};
 	} : undefined);
-	const result = JSON.parse(core().flow_chapter(encoded, JSON.stringify({
+	const encodedOptions = JSON.stringify({
 		...rest,
 		...(facts ? { facts: { ...facts, variables: [...facts.variables], labels: [...facts.labels], ...(facts.reads ? { reads: [...facts.reads] } : {}) } } : {})
-	}))) as ChapterFlow;
+	});
+    const mod = core();
+    const result = JSON.parse(group === undefined ? mod.flow_chapter(encoded, encodedOptions) : slice === undefined ? mod.flow_group(encoded, group, encodedOptions) : mod.flow_slice(encoded, group, slice, encodedOptions)) as ChapterFlow;
 	if (presentation.name) for (const node of result.nodes) {
 		if (node.kind === 'group' && node.group !== undefined) node.name = presentation.name(groups[node.group], node.group);
 	}

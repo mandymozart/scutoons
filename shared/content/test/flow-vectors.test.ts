@@ -7,12 +7,20 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chapterFlow, type FlowOptions } from '../src/flow.ts';
+import { chapterFlow, groupFlow, sliceFlow, toonFlow, universeFlow, type FlowOptions } from '../src/flow.ts';
 import type { ToonFacts } from '../src/reach.ts';
 
 const v = JSON.parse(readFileSync(join(fileURLToPath(new URL('.', import.meta.url)), '../../../server/schema/tables/flow.vectors.json'), 'utf8'));
 const facts = (f: any): ToonFacts | undefined =>
 	f == null ? undefined : { ...(f.toon !== undefined ? { toon: f.toon } : {}), variables: new Set(f.variables), labels: new Set(f.labels), ...(f.reads !== undefined ? { reads: new Set(f.reads) } : {}) };
+
+for (const kind of ['groupFlow', 'sliceFlow', 'toonFlow', 'universeFlow']) test(`${kind} vectors`, () => {
+    for (const c of v[kind]) {
+        const options = { ...c.options, ...(c.options?.facts ? { facts: facts(c.options.facts) } : {}) };
+        const got = kind === 'groupFlow' ? groupFlow(c.groups, c.group, options) : kind === 'sliceFlow' ? sliceFlow(c.groups, c.group, c.slice, options) : kind === 'toonFlow' ? (() => { const result = toonFlow(c.input, options); return { ...result, reach: [...result.reach] }; })() : universeFlow(c.input);
+        assert.deepEqual(JSON.parse(JSON.stringify(got)), c.expect, c.name);
+    }
+});
 
 test('chapterFlow vectors (server/schema/tables/flow.vectors.json)', () => {
 	for (const c of v.chapterFlow) {

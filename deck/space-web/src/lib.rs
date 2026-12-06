@@ -1569,6 +1569,32 @@ pub fn flow_chapter(groups: &str, options: &str) -> Result<String, JsValue> {
     .map_err(|why| JsValue::from_str(&why))
 }
 
+#[wasm_bindgen]
+pub fn flow_group(groups: &str, group: usize, options: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let groups = parse(groups)?;
+        Ok(deck_space::flow::group_flow(groups.as_array().ok_or("flow_group: groups must be a list")?, group, &deck_space::flow::FlowOptions::from_json(&parse(options)?)).to_string())
+    })().map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn flow_slice(groups: &str, group: usize, slice: usize, options: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let groups = parse(groups)?;
+        Ok(deck_space::flow::slice_flow(groups.as_array().ok_or("flow_slice: groups must be a list")?, group, slice, &deck_space::flow::FlowOptions::from_json(&parse(options)?)).to_string())
+    })().map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn flow_toon(input: &str, options: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::flow::toon_flow(&parse(input)?, &parse(options)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn flow_universe(index: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::flow::universe_flow(&parse(index)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
 /// deck-story `neutral::is_locale_value`: a locale map's value is a text (a non-blank string, or a list with a
 /// non-blank line).
 #[wasm_bindgen]

@@ -41,6 +41,10 @@
 export interface ContentCoreExports {
 	validate_neutral(kind: string, doc: string, languages: string, ctx: string): string;
 	flow_chapter(groups: string, options: string): string;
+	flow_group(groups: string, group: number, options: string): string;
+	flow_slice(groups: string, group: number, slice: number, options: string): string;
+	flow_toon(input: string, options: string): string;
+	flow_universe(index: string): string;
 	script_is_language(code: string): boolean;
 	script_toon_languages(request: string): string;
 	script_with_toon_languages_entry(request: string): string;
@@ -93,6 +97,10 @@ export function core(): ContentCoreExports {
 const CORE_GETTERS: Record<keyof ContentCoreExports, true> = {
 	validate_neutral: true,
 	flow_chapter: true,
+	flow_group: true,
+	flow_slice: true,
+	flow_toon: true,
+	flow_universe: true,
 	script_is_language: true,
 	script_toon_languages: true,
 	script_with_toon_languages_entry: true,

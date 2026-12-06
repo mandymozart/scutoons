@@ -4,14 +4,8 @@
 //! triggers / item taps that branch, and the exits outside the chapter. Statuses come from `chapter_reach`
 //! (reach.rs) – the single source of truth, so the graph agrees with the chips. Pure: no layout, no UI texts.
 //!
-//! Only the chapter level is ported (vn-safety-check.mjs reads it; #1169 C10). The other levels of flow.ts stay
-//! deferred: `groupFlow` / `sliceFlow` (their `detail` mode IS implemented in `Builder::script` / `triggers` /
-//! `slice` – the entry points just aren't), `toonFlow` / `toonReach` / `chapterExits`, `universeFlow`,
-//! `incomingJumps`, `deadThings` (needs the expr/ analyser).
-//!
-//! `FlowOptions.name` / `text` (JS callbacks) cannot cross the wasm boundary: the core getter always uses the
-//! defaults – a group's `id` else "#n", and `firstText` (the string, or the locale map's first non-blank text).
-//! A caller that needs another text resolves the labels itself.
+//! Chapter, group, slice, toon/season and universe graphs share these pure getters.
+//! Display callbacks are applied by the browser adapter; facts and reach cross as data.
 
 use crate::json::{set as obj_set, Json, Seg};
 use crate::reach::{ask_variable, chapter_reach, is_conditional, run_repeat, trigger_key, ChapterReach, Reach, ToonFacts};
@@ -29,7 +23,9 @@ pub fn condition_text(c: Option<&Json>) -> String {
     if let Some(expr) = x.get("expr").and_then(Json::as_str) {
         return expr.trim().to_string();
     }
-    let Some(variable) = x.get("variable").and_then(Json::as_str).filter(|v| !v.is_empty()) else { return String::new() };
+    let Some(variable) = x.get("variable").and_then(Json::as_str).filter(|v| !v.is_empty()) else {
+        return String::new();
+    };
     match x.get("op").and_then(Json::as_str) {
         Some(op @ ("set" | "unset")) => format!("{variable} {op}"),
         op => format!("{variable} {} {}", op.unwrap_or("=="), js_display(x.get("value"))).trim().to_string(),
@@ -40,12 +36,7 @@ pub fn condition_text(c: Option<&Json>) -> String {
 fn first_text(v: Option<&Json>) -> String {
     match v {
         Some(Json::String(s)) => s.clone(),
-        Some(Json::Object(entries)) => entries
-            .iter()
-            .filter_map(|(_, t)| t.as_str())
-            .find(|t| !t.trim().is_empty())
-            .unwrap_or_default()
-            .to_string(),
+        Some(Json::Object(entries)) => entries.iter().filter_map(|(_, t)| t.as_str()).find(|t| !t.trim().is_empty()).unwrap_or_default().to_string(),
         _ => String::new(),
     }
 }
@@ -107,9 +98,7 @@ fn asks_into(e: &Json) -> String {
     if let Some(v) = ask_variable(e) {
         return v.to_string();
     }
-    if e.get("type").and_then(Json::as_str) == Some("askText")
-        && e.get("params").and_then(|p| p.get("scope")).and_then(Json::as_str) == Some("reader")
-    {
+    if e.get("type").and_then(Json::as_str) == Some("askText") && e.get("params").and_then(|p| p.get("scope")).and_then(Json::as_str) == Some("reader") {
         return "reader.name".to_string();
     }
     String::new()
@@ -199,16 +188,9 @@ fn group_layout(g: &Json) -> &'static str {
 fn slice_image(slice: &Json, k: usize, toon: Option<&str>, group: Option<usize>) -> Option<Json> {
     let src = slice.get("image").and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty())?;
     // pickQualityVariant(…, 'low'): 'low' is the first level – its variant, else the src
-    let low = slice
-        .get("imageVariants")
-        .and_then(|v| v.get("low"))
-        .and_then(Json::as_str)
-        .filter(|s| !s.is_empty());
-    let mut image: Vec<(String, Json)> = vec![
-        ("kind".into(), Json::String("slice".into())),
-        ("path".into(), Json::String(low.unwrap_or(src).to_string())),
-        ("slice".into(), Json::Number(Number::from(k))),
-    ];
+    let low = slice.get("imageVariants").and_then(|v| v.get("low")).and_then(Json::as_str).filter(|s| !s.is_empty());
+    let mut image: Vec<(String, Json)> =
+        vec![("kind".into(), Json::String("slice".into())), ("path".into(), Json::String(low.unwrap_or(src).to_string())), ("slice".into(), Json::Number(Number::from(k)))];
     if let Some(toon) = toon {
         image.push(("toon".into(), Json::String(toon.to_string())));
     }
@@ -220,8 +202,7 @@ fn slice_image(slice: &Json, k: usize, toon: Option<&str>, group: Option<usize>)
 
 /// `intoOtherToon` (vn-script.ts): a chapter target into another toon than `here` (an unknown `here`: any named toon)
 fn into_other_toon(t: &Json, here: Option<&str>) -> bool {
-    t.get("type").and_then(Json::as_str) == Some("chapter")
-        && t.get("toon").and_then(Json::as_str).is_some_and(|toon| !toon.is_empty() && Some(toon) != here)
+    t.get("type").and_then(Json::as_str) == Some("chapter") && t.get("toon").and_then(Json::as_str).is_some_and(|toon| !toon.is_empty() && Some(toon) != here)
 }
 
 /// `targetPictures` (flow.ts): where a jump / an end outside the chapter lands, as pictures
@@ -255,10 +236,7 @@ fn target_pictures(t: &Json, own: Option<&str>) -> Vec<(&'static str, Json)> {
     }
     let mut out = vec![("image".into(), Json::Object(image))];
     if let Some(other) = other {
-        out.push((
-            "badge".into(),
-            Json::Object(vec![("kind".into(), Json::String("toon".into())), ("toon".into(), Json::String(other.to_string()))]),
-        ));
+        out.push(("badge".into(), Json::Object(vec![("kind".into(), Json::String("toon".into())), ("toon".into(), Json::String(other.to_string()))])));
     }
     out
 }
@@ -298,6 +276,7 @@ fn group_end(group: &Json) -> Option<(&Json, bool)> {
 /// `FlowOptions` (flow.ts) as data: the `name` / `text` callbacks are dropped (see the module note)
 #[derive(Clone, Debug, Default)]
 pub struct FlowOptions {
+    pub slice_cards: bool,
     /// the chapter's number: a jump to this chapter leads to its groups instead of an exit
     pub chapter: Option<f64>,
     /// the chapter's toon: a chapter target naming another toon is an exit; none = any toon-named one is
@@ -337,13 +316,7 @@ fn seg_of(v: &Json) -> Option<Seg> {
 }
 
 fn paths_of(v: Option<&Json>) -> Vec<Vec<Seg>> {
-    v.and_then(Json::as_array)
-        .map(|list| {
-            list.iter()
-                .map(|p| p.as_array().map(|a| a.iter().filter_map(seg_of).collect()).unwrap_or_default())
-                .collect()
-        })
-        .unwrap_or_default()
+    v.and_then(Json::as_array).map(|list| list.iter().map(|p| p.as_array().map(|a| a.iter().filter_map(seg_of).collect()).unwrap_or_default()).collect()).unwrap_or_default()
 }
 
 /// a ChapterReach from its JSON form (`{groups, slices, events, neverTrue, loops, once, stuck}`)
@@ -351,16 +324,8 @@ pub fn reach_from_json(value: &Json) -> ChapterReach {
     let reaches = |v: Option<&Json>| v.and_then(Json::as_array).map(|a| a.iter().map(reach_of).collect()).unwrap_or_default();
     ChapterReach {
         groups: reaches(value.get("groups")),
-        slices: value
-            .get("slices")
-            .and_then(Json::as_array)
-            .map(|a| a.iter().map(|v| reaches(Some(v))).collect())
-            .unwrap_or_default(),
-        events: value
-            .get("events")
-            .and_then(Json::as_array)
-            .map(|a| a.iter().map(|v| reaches(Some(v))).collect())
-            .unwrap_or_default(),
+        slices: value.get("slices").and_then(Json::as_array).map(|a| a.iter().map(|v| reaches(Some(v))).collect()).unwrap_or_default(),
+        events: value.get("events").and_then(Json::as_array).map(|a| a.iter().map(|v| reaches(Some(v))).collect()).unwrap_or_default(),
         never_true: paths_of(value.get("neverTrue")),
         loops: paths_of(value.get("loops")),
         once: paths_of(value.get("once")),
@@ -388,6 +353,7 @@ impl FlowOptions {
     /// the options' JSON form: `{chapter?, toon?, facts?, reach?, nextChapter?}`
     pub fn from_json(value: &Json) -> FlowOptions {
         FlowOptions {
+            slice_cards: value.get("sliceCards") == Some(&Json::Bool(true)),
             chapter: value.get("chapter").and_then(Json::as_f64),
             toon: value.get("toon").and_then(Json::as_str).map(String::from),
             facts: value.get("facts").filter(|f| f.is_object()).map(facts_from_json),
@@ -424,7 +390,9 @@ struct TriggerRun<'a> {
 fn runs_of<'a>(slice: &'a Json, gi: usize, k: usize) -> Vec<TriggerRun<'a>> {
     let mut runs: Vec<(String, TriggerRun<'a>)> = Vec::new();
     for (j, e) in slice.get("events").and_then(Json::as_array).unwrap_or(&[]).iter().enumerate() {
-        let Some(trigger) = e.get("trigger").filter(|t| truthy(t)) else { continue };
+        let Some(trigger) = e.get("trigger").filter(|t| truthy(t)) else {
+            continue;
+        };
         let key = trigger_key(trigger);
         match runs.iter_mut().find(|(k2, _)| *k2 == key) {
             Some((_, run)) => {
@@ -445,7 +413,9 @@ fn runs_of<'a>(slice: &'a Json, gi: usize, k: usize) -> Vec<TriggerRun<'a>> {
         }
     }
     for (x, item) in slice.get("items").and_then(Json::as_array).unwrap_or(&[]).iter().enumerate() {
-        let Some(events) = item.get("events").and_then(Json::as_array).filter(|a| !a.is_empty()) else { continue };
+        let Some(events) = item.get("events").and_then(Json::as_array).filter(|a| !a.is_empty()) else {
+            continue;
+        };
         runs.push((
             format!("item{x}"),
             TriggerRun {
@@ -454,15 +424,7 @@ fn runs_of<'a>(slice: &'a Json, gi: usize, k: usize) -> Vec<TriggerRun<'a>> {
                 repeat: run_repeat(item).mode,
                 events: events.iter().collect(),
                 idx: (0..events.len()).collect(),
-                base: vec![
-                    Seg::from("webtoon"),
-                    Seg::Index(gi),
-                    Seg::from("slices"),
-                    Seg::Index(k),
-                    Seg::from("items"),
-                    Seg::Index(x),
-                    Seg::from("events"),
-                ],
+                base: vec![Seg::from("webtoon"), Seg::Index(gi), Seg::from("slices"), Seg::Index(k), Seg::from("items"), Seg::Index(x), Seg::from("events")],
             },
         ));
     }
@@ -527,7 +489,7 @@ impl<'a> Builder<'a> {
     }
 
     /// `edge` (flow.ts): the status of the node it leaves from travels with it
-    fn edge(&mut self, from: &str, to: &str, kind: &'static str, extra: Vec<(&str, Json)>) {
+    fn edge(&mut self, from: &str, to: &str, kind: &str, extra: Vec<(&str, Json)>) {
         let status = self.by_id(from).and_then(|n| n.get("status")).cloned().unwrap_or(Json::String("reachable".into()));
         let mut e: Vec<(String, Json)> = vec![
             ("id".into(), Json::String(format!("{from}>{to}#{}", self.edges.len()))),
@@ -665,18 +627,12 @@ impl<'a> Builder<'a> {
         if !t.is_object() || t.get("type").and_then(Json::as_str).is_none() {
             return Vec::new();
         }
-        let any_of: Vec<String> = t
-            .get("anyOf")
-            .and_then(Json::as_array)
-            .map(|a| a.iter().filter_map(|l| l.as_str().filter(|s| !s.is_empty()).map(String::from)).collect())
-            .unwrap_or_default();
+        let any_of: Vec<String> =
+            t.get("anyOf").and_then(Json::as_array).map(|a| a.iter().filter_map(|l| l.as_str().filter(|s| !s.is_empty()).map(String::from)).collect()).unwrap_or_default();
         if self.here(t) {
             let random = !any_of.is_empty();
-            let labels: Vec<String> = if !any_of.is_empty() {
-                any_of
-            } else {
-                t.get("label").and_then(Json::as_str).filter(|l| !l.is_empty()).map(String::from).into_iter().collect()
-            };
+            let labels: Vec<String> =
+                if !any_of.is_empty() { any_of } else { t.get("label").and_then(Json::as_str).filter(|l| !l.is_empty()).map(String::from).into_iter().collect() };
             if labels.is_empty() {
                 return if self.groups.is_empty() { Vec::new() } else { vec![(self.group(0, true), false)] };
             }
@@ -686,13 +642,17 @@ impl<'a> Builder<'a> {
                     if let Some(&gi) = self.labelled.get(l) {
                         (self.group(gi, true), random)
                     } else {
-                        let target = node(vec![
-                            ("type", t.get("type").unwrap().clone()),
-                            ("value", Json::String(js_display(t.get("value")))),
-                            ("label", Json::String(l.clone())),
-                        ]);
+                        let target = node(vec![("type", t.get("type").unwrap().clone()), ("value", Json::String(js_display(t.get("value")))), ("label", Json::String(l.clone()))]);
                         let id = format!("x:{}:{}:{l}", js_str(t.get("type")), js_display(t.get("value")));
-                        (self.add(node(vec![("id", Json::String(id)), ("kind", Json::String("exit".into())), ("status", Json::String("unreachable".into())), ("target", target)])), random)
+                        (
+                            self.add(node(vec![
+                                ("id", Json::String(id)),
+                                ("kind", Json::String("exit".into())),
+                                ("status", Json::String("unreachable".into())),
+                                ("target", target),
+                            ])),
+                            random,
+                        )
                     }
                 })
                 .collect();
@@ -717,12 +677,8 @@ impl<'a> Builder<'a> {
             t.get("label").and_then(Json::as_str).unwrap_or(""),
             any_of.join("|")
         );
-        let mut entries: Vec<(&str, Json)> = vec![
-            ("id", Json::String(id.clone())),
-            ("kind", Json::String("exit".into())),
-            ("status", Json::String("unreachable".into())),
-            ("target", target.clone()),
-        ];
+        let mut entries: Vec<(&str, Json)> =
+            vec![("id", Json::String(id.clone())), ("kind", Json::String("exit".into())), ("status", Json::String("unreachable".into())), ("target", target.clone())];
         entries.extend(target_pictures(&target, self.options.toon.as_deref()));
         vec![(self.add(node(entries)), false)]
     }
@@ -765,7 +721,17 @@ impl<'a> Builder<'a> {
     /// (runs / steps, the group and slice level), else only the key points. `pending` = what leads into the start.
     /// `slice_status`: a trigger run's events share their slice's status (a group script's look it up per event).
     #[allow(clippy::too_many_arguments)]
-    fn script(&mut self, events: &[Json], gi: usize, base: &[Seg], idx: Option<&[usize]>, node_id: &str, pending: Vec<Pending>, detail: bool, slice_status: Option<Reach>) -> Vec<Pending> {
+    fn script(
+        &mut self,
+        events: &[Json],
+        gi: usize,
+        base: &[Seg],
+        idx: Option<&[usize]>,
+        node_id: &str,
+        pending: Vec<Pending>,
+        detail: bool,
+        slice_status: Option<Reach>,
+    ) -> Vec<Pending> {
         let at = |j: usize| idx.map_or(j, |i| i[j]);
         let path_of = |j: usize| {
             let mut p = base.to_vec();
@@ -866,14 +832,7 @@ impl<'a> Builder<'a> {
                         }
                         // a divert to a point that isn't there goes on (as the reader does)
                         if to.is_none() || is_conditional(e) {
-                            pending = vec![Pending {
-                                from: at,
-                                kind: "then",
-                                label: None,
-                                branch: if to.is_some() { Some("else") } else { None },
-                                condition: None,
-                                never: false,
-                            }];
+                            pending = vec![Pending { from: at, kind: "then", label: None, branch: if to.is_some() { Some("else") } else { None }, condition: None, never: false }];
                         }
                     } else {
                         self.jump_edges(&at, e.get("params").and_then(|p| p.get("target")).unwrap_or(&Json::Null), extra);
@@ -908,7 +867,11 @@ impl<'a> Builder<'a> {
                         let choice = &events[*c];
                         let label = {
                             let t = first_text(choice.get("params").and_then(|p| p.get("label")));
-                            if t.is_empty() { format!("#{}", n + 1) } else { t }
+                            if t.is_empty() {
+                                format!("#{}", n + 1)
+                            } else {
+                                t
+                            }
                         };
                         let dead_choice = self.never_at(&path_of(*c));
                         if !is_conditional(choice) {
@@ -977,7 +940,7 @@ impl<'a> Builder<'a> {
                     ("status", Json::String(status_of(self, j).into())),
                     ("group", Json::Number(Number::from(gi))),
                     ("path", path_json(&path_of(j))),
-                    ("events", Json::Array(vec![Json::Number(Number::from(at(j))), Json::Number(Number::from(at(j)))])),
+                    ("events", Json::Array(vec![Json::Number(Number::from(j)), Json::Number(Number::from(j))])),
                     ("event", Json::String(ty.into())),
                 ];
                 if !condition.is_empty() {
@@ -1005,7 +968,7 @@ impl<'a> Builder<'a> {
                 if let Some(Json::Array(items)) = n.get("events") {
                     let mut items = items.clone();
                     if items.len() > 1 {
-                        items[1] = Json::Number(Number::from(at(j)));
+                        items[1] = Json::Number(Number::from(j));
                     }
                     n.set("events", Json::Array(items));
                 }
@@ -1022,7 +985,7 @@ impl<'a> Builder<'a> {
                 ("status", Json::String(status_of(self, j).into())),
                 ("group", Json::Number(Number::from(gi))),
                 ("path", path_json(&path_of(j))),
-                ("events", Json::Array(vec![Json::Number(Number::from(at(j))), Json::Number(Number::from(at(j)))])),
+                ("events", Json::Array(vec![Json::Number(Number::from(j)), Json::Number(Number::from(j))])),
             ]));
             run = Some(at_id.clone());
             self.summarize(at_id.clone(), e);
@@ -1120,7 +1083,6 @@ impl<'a> Builder<'a> {
     }
 
     /// `slice` (flow.ts): a slice's box (the group / slice level – the chapter level never draws it)
-    #[allow(dead_code)]
     fn slice(&mut self, gi: usize, k: usize) -> String {
         let image = self
             .groups
@@ -1146,15 +1108,18 @@ impl<'a> Builder<'a> {
 
     /// `triggers` (flow.ts, chapter level: `detail: false`, no `only` / stub points): a node per branching run,
     /// its own little script – what branches in it hangs off the trigger node (its end goes nowhere)
-    fn triggers(&mut self, gi: usize) {
+    fn triggers(&mut self, gi: usize, detail: bool, cards: &[String], only: Option<usize>, points: bool) {
         let g = &self.groups[gi];
         let script: &[Json] = g.get("events").and_then(Json::as_array).unwrap_or(&[]);
         for (k, s) in g.get("slices").and_then(Json::as_array).unwrap_or(&[]).iter().enumerate() {
+            if only.is_some_and(|wanted| wanted != k) {
+                continue;
+            }
             let slice_status = self.reach.slices.get(gi).and_then(|l| l.get(k)).copied().unwrap_or(Reach::Unreachable);
             let mut n = 0usize;
             for run in runs_of(s, gi, k) {
                 let branches = run.events.iter().any(|e| matches!(e.get("type").and_then(Json::as_str), Some("divert" | "jumpTo" | "showChoices")));
-                if !branches {
+                if !branches && !detail {
                     continue;
                 }
                 let id = format!("g{gi}s{k}t{n}");
@@ -1180,19 +1145,28 @@ impl<'a> Builder<'a> {
                     entries.push(("repeat", Json::String(run.repeat.as_str().into())));
                 }
                 self.add(node(entries));
-                self.edge(&format!("g{gi}"), &id, "trigger", Vec::new());
+                self.edge(&cards.get(k).cloned().unwrap_or_else(|| format!("g{gi}")), &id, "trigger", Vec::new());
                 // a lone divert goes into the group's script at its point
-                let lone = if run.events.len() == 1 && run.events[0].get("type").and_then(Json::as_str) == Some("divert") {
-                    Some(run.events[0])
-                } else {
-                    None
-                };
+                let lone = if run.events.len() == 1 && run.events[0].get("type").and_then(Json::as_str) == Some("divert") { Some(run.events[0]) } else { None };
                 if let Some(lone) = lone {
                     let at = script.iter().position(|e| {
-                        e.get("type").and_then(Json::as_str) == Some("label") && e.get("params").and_then(|p| p.get("name")).and_then(Json::as_str) == lone.get("params").and_then(|p| p.get("to")).and_then(Json::as_str)
+                        e.get("type").and_then(Json::as_str) == Some("label")
+                            && e.get("params").and_then(|p| p.get("name")).and_then(Json::as_str) == lone.get("params").and_then(|p| p.get("to")).and_then(Json::as_str)
                     });
                     if let Some(at) = at {
                         let point = format!("g{gi}e{at}");
+                        if !self.by_id.contains_key(&point) && points {
+                            let path = vec![Seg::from("webtoon"), Seg::Index(gi), Seg::from("events"), Seg::Index(at)];
+                            self.add(node(vec![
+                                ("id", Json::String(point.clone())),
+                                ("kind", Json::String("label".into())),
+                                ("status", Json::String(self.status_at(&path, self.reach.events.get(gi).and_then(|v| v.get(at)).copied().unwrap_or(Reach::Unreachable)).into())),
+                                ("group", num_json(gi as f64)),
+                                ("path", path_json(&path)),
+                                ("name", Json::String(js_str(lone.get("params").and_then(|p| p.get("to"))))),
+                                ("stub", Json::Bool(true)),
+                            ]));
+                        }
                         if self.by_id.contains_key(&point) {
                             let mut extra = self.cond(lone);
                             let mut p = run.base.clone();
@@ -1212,7 +1186,7 @@ impl<'a> Builder<'a> {
                     Some(&run.idx),
                     &id,
                     vec![Pending { from: id.clone(), kind: "then", label: None, branch: None, condition: None, never: false }],
-                    false,
+                    detail,
                     Some(slice_status),
                 );
             }
@@ -1240,7 +1214,18 @@ impl<'a> Builder<'a> {
                     if auto {
                         extra.push(("branch", Json::String("auto".into())));
                     }
-                    self.edge(&p.from, &to, if p.kind == "choice" { "choice" } else if random { "random" } else { "end" }, extra);
+                    self.edge(
+                        &p.from,
+                        &to,
+                        if p.kind == "choice" {
+                            "choice"
+                        } else if random {
+                            "random"
+                        } else {
+                            "end"
+                        },
+                        extra,
+                    );
                 }
             }
             return;
@@ -1253,12 +1238,8 @@ impl<'a> Builder<'a> {
             }
             return;
         }
-        let mut entries: Vec<(&str, Json)> = vec![
-            ("id", Json::String("x:next".into())),
-            ("kind", Json::String("exit".into())),
-            ("status", Json::String("unreachable".into())),
-            ("next", Json::Bool(true)),
-        ];
+        let mut entries: Vec<(&str, Json)> =
+            vec![("id", Json::String("x:next".into())), ("kind", Json::String("exit".into())), ("status", Json::String("unreachable".into())), ("next", Json::Bool(true))];
         if let Some(next_chapter) = self.options.next_chapter {
             entries.push(("image", node(vec![("kind", Json::String("chapter".into())), ("chapter", num_json(next_chapter))])));
         }
@@ -1289,17 +1270,25 @@ impl<'a> Builder<'a> {
                 continue;
             }
             let b = n.get("id").and_then(Json::as_str).and_then(|id| best.get(id)).copied().unwrap_or(0);
-            n.set("status", Json::String(if b >= 3 { "reachable" } else if b >= 1 { "conditional" } else { "unreachable" }.into()));
+            n.set(
+                "status",
+                Json::String(
+                    if b >= 3 {
+                        "reachable"
+                    } else if b >= 1 {
+                        "conditional"
+                    } else {
+                        "unreachable"
+                    }
+                    .into(),
+                ),
+            );
         }
     }
 
     fn done(mut self) -> Json {
         self.exits();
-        Json::Object(vec![
-            ("nodes".into(), Json::Array(self.nodes)),
-            ("edges".into(), Json::Array(self.edges)),
-            ("reach".into(), reach_to_json(self.reach)),
-        ])
+        Json::Object(vec![("nodes".into(), Json::Array(self.nodes)), ("edges".into(), Json::Array(self.edges)), ("reach".into(), reach_to_json(self.reach))])
     }
 }
 
@@ -1320,12 +1309,503 @@ pub fn chapter_flow(groups: &[Json], options: &FlowOptions) -> Json {
     }
     let through: Vec<Vec<Pending>> = (0..groups.len()).map(|gi| b.group_script(gi, false)).collect();
     for gi in 0..groups.len() {
-        b.triggers(gi);
+        b.triggers(gi, false, &[], None, false);
     }
     for (gi, out) in through.into_iter().enumerate() {
         b.after(gi, out);
     }
     b.done()
+}
+
+/// Detailed group flow, including incoming group stubs.
+pub fn group_flow(groups: &[Json], gi: usize, options: &FlowOptions) -> Json {
+    let reach = options.reach.clone().unwrap_or_else(|| chapter_reach(groups, options.facts.as_ref()));
+    let mut b = Builder::new(groups, options, &reach);
+    if gi >= groups.len() {
+        return b.done();
+    }
+    let head = b.group(gi, false);
+    let whole = chapter_flow(groups, options);
+    let mut seen = std::collections::HashSet::new();
+    for e in arr(&whole, "edges") {
+        if text(e, "to") != head {
+            continue;
+        }
+        let Some(from) = arr(&whole, "nodes").iter().find(|n| text(n, "id") == text(e, "from")) else {
+            continue;
+        };
+        let Some(other) = from.get("group").and_then(Json::as_f64).map(|n| n as usize) else {
+            continue;
+        };
+        if other == gi {
+            continue;
+        }
+        let key = format!("{}|{}|{}|{}", other, text(e, "kind"), text(e, "label"), text(e, "condition"));
+        if !seen.insert(key) {
+            continue;
+        }
+        let stub = b.group(other, true);
+        let extra = ["label", "branch", "condition", "never", "status"].into_iter().filter_map(|k| e.get(k).filter(|v| truthy(v)).map(|v| (k, v.clone()))).collect();
+        b.edge(&stub, &head, e.get("kind").and_then(Json::as_str).unwrap_or("then"), extra);
+    }
+    let out = b.group_script(gi, true);
+    let cards = if options.slice_cards {
+        (0..arr(&groups[gi], "slices").len())
+            .map(|k| {
+                let card = b.slice(gi, k);
+                b.edge(&head, &card, "then", vec![]);
+                card
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    b.triggers(gi, true, &cards, None, false);
+    b.after(gi, out);
+    b.done()
+}
+
+/// Detailed slice flow, reveal sites and divert-point stubs.
+pub fn slice_flow(groups: &[Json], gi: usize, k: usize, options: &FlowOptions) -> Json {
+    let reach = options.reach.clone().unwrap_or_else(|| chapter_reach(groups, options.facts.as_ref()));
+    let mut b = Builder::new(groups, options, &reach);
+    let Some(g) = groups.get(gi) else {
+        return b.done();
+    };
+    let Some(slice) = arr(g, "slices").get(k) else {
+        return b.done();
+    };
+    let group = b.group(gi, true);
+    let head = b.slice(gi, k);
+    b.edge(&group, &head, "then", vec![]);
+    let boxes: Vec<&str> = arr(slice, "dialog").iter().filter_map(|d| d.get("id").and_then(Json::as_str)).collect();
+    for (j, e) in arr(g, "events").iter().enumerate() {
+        if text(e, "type") != "showTextBox" {
+            continue;
+        }
+        let dialog = e.get("params").and_then(|p| p.get("dialog")).and_then(Json::as_str).unwrap_or("");
+        if !boxes.contains(&dialog) {
+            continue;
+        }
+        let path = vec![Seg::from("webtoon"), Seg::Index(gi), Seg::from("events"), Seg::Index(j)];
+        let mut n = node(vec![
+            ("id", Json::String(format!("g{gi}e{j}"))),
+            ("kind", Json::String(if is_conditional(e) { "step" } else { "run" }.into())),
+            ("status", Json::String(b.status_at(&path, reach.events.get(gi).and_then(|v| v.get(j)).copied().unwrap_or(Reach::Unreachable)).into())),
+            ("group", num_json(gi as f64)),
+            ("path", path_json(&path)),
+            ("events", Json::Array(vec![num_json(j as f64), num_json(j as f64)])),
+            ("boxes", Json::Array(vec![Json::String(dialog.into())])),
+            ("stub", Json::Bool(true)),
+        ]);
+        if is_conditional(e) {
+            n.set("event", Json::String("showTextBox".into()));
+            n.set("condition", Json::String(condition_text(e.get("if"))));
+        }
+        let at = b.add(n);
+        b.edge(&group, &at, "then", vec![]);
+        b.edge(&at, &head, "reveal", b.cond(e));
+    }
+    let cards = vec![head; arr(g, "slices").len()];
+    b.triggers(gi, true, &cards, Some(k), true);
+    b.done()
+}
+
+fn arr<'a>(v: &'a Json, key: &str) -> &'a [Json] {
+    v.get(key).and_then(Json::as_array).unwrap_or(&[])
+}
+fn text(v: &Json, key: &str) -> String {
+    js_str(v.get(key))
+}
+fn status(rank: u8) -> &'static str {
+    if rank >= 3 {
+        "reachable"
+    } else if rank >= 1 {
+        "conditional"
+    } else {
+        "unreachable"
+    }
+}
+
+fn chapter_exits(flow: &Json) -> Vec<Json> {
+    let mut out: Vec<(String, Json)> = Vec::new();
+    for e in arr(flow, "edges") {
+        let Some(to) = arr(flow, "nodes").iter().find(|n| text(n, "id") == text(e, "to") && text(n, "kind") == "exit") else {
+            continue;
+        };
+        let r = if e.get("never") == Some(&Json::Bool(true)) { 0 } else { rank(&text(e, "status")).min(if e.get("condition").is_some_and(truthy) { 2 } else { 3 }) };
+        let next = to.get("next") == Some(&Json::Bool(true));
+        let kind = if text(e, "kind") == "follow" && next { "order".into() } else { text(e, "kind") };
+        let key = format!("{}|{}|{}", text(to, "id"), kind, text(e, "label"));
+        let mut x = node(vec![("kind", Json::String(kind)), ("status", Json::String(status(r).into()))]);
+        if next {
+            x.set("next", Json::Bool(true));
+        } else if let Some(t) = to.get("target") {
+            x.set("target", t.clone());
+        }
+        if e.get("label").is_some_and(truthy) {
+            x.set("label", e.get("label").unwrap().clone());
+        }
+        if let Some((_, had)) = out.iter_mut().find(|(k, _)| *k == key) {
+            if rank(&text(had, "status")) < rank(&text(&x, "status")) {
+                *had = x;
+            }
+        } else {
+            out.push((key, x));
+        }
+    }
+    out.into_iter().map(|(_, v)| v).collect()
+}
+
+fn toon_reach(input: &Json) -> Vec<(f64, Json)> {
+    let mut out = Vec::new();
+    for c in arr(input, "chapters") {
+        let n = c.get("number").and_then(Json::as_f64).unwrap_or(0.0);
+        let options = FlowOptions {
+            chapter: Some(n),
+            toon: input.get("toon").and_then(Json::as_str).map(String::from),
+            facts: input.get("facts").map(facts_from_json),
+            ..Default::default()
+        };
+        let flow = chapter_flow(arr(c, "groups"), &options);
+        let exits = chapter_exits(&flow);
+        let dead = flow.get("reach").map(|r| arr(r, "groups").iter().filter(|v| v.as_str() == Some("unreachable")).count()).unwrap_or(0);
+        out.push((n, node(vec![("reach", Json::String("unreachable".into())), ("dead", num_json(dead as f64)), ("flow", flow), ("exits", Json::Array(exits))])));
+    }
+    let seasons = arr(input, "seasons");
+    let starts: Vec<f64> = seasons.iter().filter_map(|s| arr(s, "chapters").first().and_then(Json::as_f64)).collect();
+    let mut entries = starts.clone();
+    entries.extend(arr(input, "chapters").iter().filter(|c| text(c, "status") == "published").filter_map(|c| c.get("number").and_then(Json::as_f64)));
+    entries.extend(arr(input, "incoming").iter().filter_map(Json::as_f64));
+    let walk = |conditional: bool| {
+        let mut reached: Vec<f64> = entries.iter().copied().filter(|n| out.iter().any(|(k, _)| k == n)).collect();
+        let mut queue = reached.clone();
+        while let Some(n) = queue.pop() {
+            let Some((_, r)) = out.iter().find(|(k, _)| *k == n) else {
+                continue;
+            };
+            for x in arr(r, "exits") {
+                if text(x, "status") == "unreachable" || (!conditional && text(x, "status") == "conditional") {
+                    continue;
+                }
+                let mut leads = Vec::new();
+                if x.get("next") == Some(&Json::Bool(true)) {
+                    for s in seasons {
+                        let ns = arr(s, "chapters");
+                        if let Some(at) = ns.iter().position(|v| v.as_f64() == Some(n)) {
+                            if let Some(next) = ns.get(at + 1).and_then(Json::as_f64) {
+                                leads.push(next);
+                            }
+                            break;
+                        }
+                    }
+                } else if let Some(t) = x.get("target") {
+                    let value = to_number(t.get("value").unwrap_or(&Json::Null));
+                    match text(t, "type").as_str() {
+                        "chapter" if !into_other_toon(t, input.get("toon").and_then(Json::as_str)) => leads.push(value),
+                        "season" => {
+                            if let Some(start) =
+                                seasons.iter().find(|s| s.get("number").and_then(Json::as_f64) == Some(value)).and_then(|s| arr(s, "chapters").first()).and_then(Json::as_f64)
+                            {
+                                leads.push(start);
+                            }
+                        }
+                        "toon" if t.get("value") == input.get("toon") => leads.extend(starts.iter().copied()),
+                        _ => {}
+                    }
+                }
+                for to in leads {
+                    if out.iter().any(|(k, _)| *k == to) && !reached.contains(&to) {
+                        reached.push(to);
+                        queue.push(to);
+                    }
+                }
+            }
+        }
+        reached
+    };
+    let sure = walk(false);
+    let maybe = walk(true);
+    for (n, r) in &mut out {
+        r.set(
+            "reach",
+            Json::String(
+                if sure.contains(n) {
+                    "reachable"
+                } else if maybe.contains(n) {
+                    "conditional"
+                } else {
+                    "unreachable"
+                }
+                .into(),
+            ),
+        );
+    }
+    out
+}
+
+fn add_unique(nodes: &mut Vec<Json>, n: Json) -> String {
+    let id = text(&n, "id");
+    if !nodes.iter().any(|v| text(v, "id") == id) {
+        nodes.push(n);
+    }
+    id
+}
+fn merge_link(edges: &mut Vec<Json>, from: &str, to: &str, kind: &str, state: &str, label: Option<&str>, universe: bool) {
+    if !universe && from == to {
+        return;
+    }
+    if let Some(had) = edges.iter_mut().find(|e| text(e, "from") == from && text(e, "to") == to && text(e, "kind") == kind) {
+        had.set("count", num_json(had.get("count").and_then(Json::as_f64).unwrap_or(1.0) + 1.0));
+        if let Some(label) = label.filter(|s| !s.is_empty()) {
+            let old = text(had, "label");
+            if !old.split(" · ").any(|s| s == label) {
+                had.set("label", Json::String(if old.is_empty() { label.into() } else { format!("{old} · {label}") }));
+            }
+        }
+        if rank(state) > rank(&text(had, "status")) {
+            had.set("status", Json::String(state.into()));
+        }
+        return;
+    }
+    let mut e = node(vec![
+        ("id", Json::String(format!("{from}>{to}#{}", edges.len()))),
+        ("from", Json::String(from.into())),
+        ("to", Json::String(to.into())),
+        ("kind", Json::String(kind.into())),
+        ("status", Json::String(state.into())),
+    ]);
+    if let Some(label) = label.filter(|s| !s.is_empty()) {
+        e.set("label", Json::String(label.into()));
+    }
+    if universe {
+        e.set("count", num_json(1.0));
+    }
+    edges.push(e);
+}
+
+/// Toon/season graph. Reach uses ordered number/value pairs at the JSON boundary (a JS Map).
+pub fn toon_flow(input: &Json, options: &Json) -> Json {
+    let reach: Vec<(f64, Json)> = options
+        .get("reach")
+        .and_then(Json::as_array)
+        .map(|pairs| {
+            pairs
+                .iter()
+                .filter_map(|p| {
+                    let a = p.as_array()?;
+                    Some((a.first()?.as_f64()?, a.get(1)?.clone()))
+                })
+                .collect()
+        })
+        .unwrap_or_else(|| toon_reach(input));
+    let season_of = |n: f64| arr(input, "seasons").iter().find(|s| arr(s, "chapters").iter().any(|v| v.as_f64() == Some(n))).and_then(|s| s.get("number")).and_then(Json::as_f64);
+    let shown = |n: f64| reach.iter().any(|(k, _)| *k == n) && options.get("season").and_then(Json::as_f64).is_none_or(|s| season_of(n) == Some(s));
+    let mut ordered: Vec<&Json> = arr(input, "chapters").iter().collect();
+    ordered.sort_by(|a, b| {
+        let an = a.get("number").and_then(Json::as_f64).unwrap_or(0.0);
+        let bn = b.get("number").and_then(Json::as_f64).unwrap_or(0.0);
+        season_of(an).unwrap_or(1e9).total_cmp(&season_of(bn).unwrap_or(1e9)).then(an.total_cmp(&bn))
+    });
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    for c in &ordered {
+        let n = c.get("number").and_then(Json::as_f64).unwrap_or(0.0);
+        if !shown(n) {
+            continue;
+        }
+        let r = &reach.iter().find(|(k, _)| *k == n).unwrap().1;
+        let mut v = node(vec![
+            ("id", Json::String(format!("c{}", js_text(&num_json(n))))),
+            ("kind", Json::String("chapter".into())),
+            ("status", r.get("reach").unwrap().clone()),
+            ("chapter", num_json(n)),
+            ("count", num_json(arr(c, "groups").len() as f64)),
+            ("dead", r.get("dead").unwrap().clone()),
+        ]);
+        if let Some(s) = season_of(n) {
+            v.set("season", num_json(s));
+        }
+        for (src, dst) in [("status", "state"), ("title", "name")] {
+            if let Some(x) = c.get(src).filter(|v| truthy(v)) {
+                v.set(dst, x.clone());
+            }
+        }
+        if let Some(path) = c.get("thumbnail").filter(|v| truthy(v)) {
+            v.set("image", node(vec![("kind", Json::String("thumbnail".into())), ("path", path.clone()), ("chapter", num_json(n)), ("toon", input.get("toon").unwrap().clone())]));
+        }
+        add_unique(&mut nodes, v);
+    }
+    let exit_node = |nodes: &mut Vec<Json>, t: &Json| {
+        let other = into_other_toon(t, input.get("toon").and_then(Json::as_str));
+        let ty = text(t, "type");
+        let value = text(t, "value");
+        let id = format!("x:{ty}:{}{value}", if other { format!("{}/", text(t, "toon")) } else { String::new() });
+        let mut target = node(vec![("type", Json::String(ty.clone())), ("value", Json::String(value.clone()))]);
+        if other {
+            target.set("toon", t.get("toon").unwrap().clone());
+        }
+        let n = to_number(t.get("value").unwrap_or(&Json::Null));
+        let own = if ty == "chapter" && !other {
+            arr(input, "chapters").iter().find(|c| c.get("number").and_then(Json::as_f64) == Some(n)).and_then(|c| c.get("thumbnail")).filter(|v| truthy(v))
+        } else {
+            None
+        };
+        let mut v = node(vec![("id", Json::String(id.clone())), ("kind", Json::String("exit".into())), ("status", Json::String("unreachable".into())), ("target", target.clone())]);
+        if let Some(path) = own {
+            v.set("image", node(vec![("kind", Json::String("thumbnail".into())), ("path", path.clone()), ("chapter", num_json(n)), ("toon", input.get("toon").unwrap().clone())]));
+        } else {
+            for (k, x) in target_pictures(&target, input.get("toon").and_then(Json::as_str)) {
+                v.set(k, x);
+            }
+        }
+        if ty == "chapter" && !other {
+            if let Some(s) = season_of(n) {
+                v.set("season", num_json(s));
+            }
+        }
+        add_unique(nodes, v)
+    };
+    for c in ordered {
+        let n = c.get("number").and_then(Json::as_f64).unwrap_or(0.0);
+        if !shown(n) {
+            continue;
+        }
+        let r = &reach.iter().find(|(k, _)| *k == n).unwrap().1;
+        let from = format!("c{}", js_text(&num_json(n)));
+        for x in arr(r, "exits") {
+            let xs = text(x, "status");
+            if xs == "unreachable" {
+                continue;
+            }
+            let rs = text(r, "reach");
+            let state = if rs == "unreachable" {
+                "unreachable"
+            } else if rs == "conditional" && xs == "reachable" {
+                "conditional"
+            } else {
+                &xs
+            };
+            if x.get("next") == Some(&Json::Bool(true)) {
+                let next = arr(input, "seasons").iter().find_map(|s| {
+                    let ns = arr(s, "chapters");
+                    let at = ns.iter().position(|v| v.as_f64() == Some(n))?;
+                    ns.get(at + 1).and_then(Json::as_f64)
+                });
+                if let Some(next) = next.filter(|n| reach.iter().any(|(k, _)| k == n)) {
+                    let to = if shown(next) {
+                        format!("c{}", js_text(&num_json(next)))
+                    } else {
+                        exit_node(&mut nodes, &node(vec![("type", Json::String("chapter".into())), ("value", Json::String(js_text(&num_json(next))))]))
+                    };
+                    merge_link(&mut edges, &from, &to, "order", state, None, false);
+                }
+                continue;
+            }
+            let Some(t) = x.get("target") else { continue };
+            let value = to_number(t.get("value").unwrap_or(&Json::Null));
+            let to = if text(t, "type") == "chapter" && !into_other_toon(t, input.get("toon").and_then(Json::as_str)) && shown(value) {
+                format!("c{}", js_text(&num_json(value)))
+            } else if text(t, "type") == "season" && options.get("season").is_none() {
+                let start =
+                    arr(input, "seasons").iter().find(|s| s.get("number").and_then(Json::as_f64) == Some(value)).and_then(|s| arr(s, "chapters").first()).and_then(Json::as_f64);
+                if let Some(start) = start.filter(|n| shown(*n)) {
+                    format!("c{}", js_text(&num_json(start)))
+                } else {
+                    exit_node(&mut nodes, t)
+                }
+            } else {
+                exit_node(&mut nodes, t)
+            };
+            let label = x.get("label").or_else(|| t.get("label")).map(js_text).or_else(|| {
+                let a = arr(t, "anyOf");
+                (!a.is_empty()).then(|| a.iter().map(js_text).collect::<Vec<_>>().join(" / "))
+            });
+            merge_link(&mut edges, &from, &to, &text(x, "kind"), state, label.as_deref(), false);
+        }
+    }
+    for n in &mut nodes {
+        if text(n, "kind") == "exit" {
+            let best = edges.iter().filter(|e| text(e, "to") == text(n, "id")).map(|e| rank(&text(e, "status"))).max().unwrap_or(0);
+            n.set("status", Json::String(status(best).into()));
+        }
+    }
+    node(vec![("nodes", Json::Array(nodes)), ("edges", Json::Array(edges)), ("reach", Json::Array(reach.into_iter().map(|(n, r)| Json::Array(vec![num_json(n), r])).collect()))])
+}
+
+/// Universe graph from the server's flow index.
+pub fn universe_flow(index: &Json) -> Json {
+    let mut nodes = Vec::new();
+    let mut edges = Vec::new();
+    for t in arr(index, "toons") {
+        let toon = text(t, "id");
+        let name = first_text(t.get("title"));
+        let mut n = node(vec![
+            ("id", Json::String(format!("t:{toon}"))),
+            ("kind", Json::String("toon".into())),
+            ("status", Json::String("reachable".into())),
+            ("toon", Json::String(toon.clone())),
+            ("name", Json::String(if name.is_empty() { toon.clone() } else { name })),
+            ("image", node(vec![("kind", Json::String("toon".into())), ("toon", Json::String(toon))])),
+            ("seasons", Json::Array(arr(t, "seasons").iter().filter_map(|s| s.get("number").cloned()).collect())),
+            ("count", num_json(arr(t, "seasons").iter().map(|s| arr(s, "chapters").len()).sum::<usize>() as f64)),
+        ]);
+        if let Some(state) = t.get("status").filter(|v| truthy(v)) {
+            n.set("state", state.clone());
+        }
+        add_unique(&mut nodes, n);
+    }
+    for e in arr(index, "edges") {
+        let source = e.get("source").unwrap_or(&Json::Null);
+        let from = format!("t:{}", text(source, "toon"));
+        if !nodes.iter().any(|n| text(n, "id") == from) {
+            continue;
+        }
+        let Some(t) = e.get("target") else { continue };
+        let ty = text(t, "type");
+        let value = text(t, "value");
+        let into = if ty == "toon" {
+            Some(value.clone())
+        } else if into_other_toon(t, source.get("toon").and_then(Json::as_str)) {
+            Some(text(t, "toon"))
+        } else {
+            None
+        };
+        let to = if let Some(into) = into {
+            if into == text(source, "toon") {
+                continue;
+            }
+            let id = format!("t:{into}");
+            if nodes.iter().any(|n| text(n, "id") == id) {
+                id
+            } else {
+                add_unique(
+                    &mut nodes,
+                    node(vec![
+                        ("id", Json::String(format!("x:toon:{into}"))),
+                        ("kind", Json::String("exit".into())),
+                        ("status", Json::String("reachable".into())),
+                        ("target", node(vec![("type", Json::String("toon".into())), ("value", Json::String(into.clone()))])),
+                        ("image", node(vec![("kind", Json::String("toon".into())), ("toon", Json::String(into))])),
+                    ]),
+                )
+            }
+        } else if ty == "product" || ty == "xr" {
+            add_unique(
+                &mut nodes,
+                node(vec![
+                    ("id", Json::String(format!("x:{ty}:{value}"))),
+                    ("kind", Json::String("exit".into())),
+                    ("status", Json::String("reachable".into())),
+                    ("target", node(vec![("type", Json::String(ty)), ("value", Json::String(value))])),
+                ]),
+            )
+        } else {
+            continue;
+        };
+        merge_link(&mut edges, &from, &to, &text(e, "kind"), "reachable", e.get("label").and_then(Json::as_str), true);
+    }
+    node(vec![("nodes", Json::Array(nodes)), ("edges", Json::Array(edges))])
 }
 
 #[cfg(test)]
@@ -1337,6 +1817,20 @@ mod tests {
     #[test]
     fn the_flow_vectors() {
         let file = Json::parse(include_str!("../../../server/schema/tables/flow.vectors.json")).unwrap();
+        for kind in ["groupFlow", "sliceFlow", "toonFlow", "universeFlow"] {
+            for case in arr(&file, kind) {
+                let options = case.get("options").unwrap_or(&Json::Null);
+                let groups = arr(case, "groups");
+                let gi = case.get("group").and_then(Json::as_f64).unwrap_or(0.0) as usize;
+                let got = match kind {
+                    "groupFlow" => group_flow(groups, gi, &FlowOptions::from_json(options)),
+                    "sliceFlow" => slice_flow(groups, gi, case.get("slice").and_then(Json::as_f64).unwrap_or(0.0) as usize, &FlowOptions::from_json(options)),
+                    "toonFlow" => toon_flow(case.get("input").unwrap(), options),
+                    _ => universe_flow(case.get("input").unwrap()),
+                };
+                assert!(deep_equal(&got, case.get("expect").unwrap()), "{}: {}\ngot {:?}\nexpected {:?}", kind, text(case, "name"), got, case.get("expect").unwrap());
+            }
+        }
         for case in file.get("chapterFlow").unwrap().as_array().unwrap() {
             let groups: &[Json] = case.get("groups").unwrap().as_array().unwrap();
             let options = FlowOptions::from_json(case.get("options").unwrap_or(&Json::Null));

@@ -1,5 +1,5 @@
-import { groupFlow, sliceFlow, toonFlow, universeFlow, type FlowImage, type FlowIndex, type FlowOptions } from '@scutoons/content';
-import { chapterFlow } from '@scutoons/content/core-getters';
+import type { FlowImage, FlowIndex, FlowOptions } from '@scutoons/content';
+import { chapterFlow, groupFlow, sliceFlow, toonFlow, universeFlow } from '@scutoons/content/core-getters';
 import type { Spores } from '@scutoons/api';
 import { goto } from '$app/navigation';
 import { toonUrl } from '$lib/utils/cdn.ts';

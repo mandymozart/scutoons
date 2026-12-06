@@ -1,10 +1,9 @@
-// vectors frozen — generated from TS pre-flag-day
-// Historical generator for server/schema/tables/flow.vectors.json; do not regenerate from the core under test.
+// Historical TS oracle for server/schema/tables/flow.vectors.json; never generate from the core under test.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { chapterFlow } from '../shared/content/src/flow.ts';
+import { chapterFlow, groupFlow, sliceFlow, toonFlow, universeFlow } from '../shared/content/src/flow.ts';
 import { chapterReach, type ToonFacts } from '../shared/content/src/reach.ts';
 import { resolveChapter } from '../shared/content/src/neutral.ts';
 import { webtoonScenes } from '../shared/content/src/webtoon.ts';
@@ -160,10 +159,49 @@ const chapterFlowCases: unknown[] = [
 	run([{ id: 'a', slices: 'x', events: 'x' }, 'not a group'], { chapter: 1 })
 ];
 
+const detailGroups = [g({ id: 'before', continues: true }), g({ id: 'detail', events: [msg, { type: 'label', params: { name: 'point' } }, { type: 'showTextBox', params: { dialog: 'box' } }, { type: 'showTextBox', params: { dialog: 'box' }, if: { variable: 'v', op: 'set' } }], slices: [{ dialog: [{ id: 'box' }], events: [
+    { ...msg, trigger: { type: 'click' } },
+    { ...msg, trigger: { type: 'intersect' } },
+    { type: 'askText', params: { variable: 'answer' }, trigger: { type: 'click' } },
+    { ...msg, trigger: { type: 'intersect' } },
+    { ...msg, trigger: { type: 'click' }, if: { variable: 'v', op: 'set' } },
+    { ...msg, trigger: { type: 'click' } },
+    { ...msg, trigger: { type: 'click' } }
+], items: [{ item: 'key', events: [msg, { type: 'divert', params: { to: 'point' } }] }] }, { events: [{ type: 'divert', params: { to: 'point' }, trigger: { type: 'click' } }] }] }), g({ id: 'after' })];
+const groupCases = chapterFlowCases.map((c: any, i) => ({ name: `group chapter case ${i}`, groups: c.groups, group: 0, options: { ...c.options, sliceCards: true }, expect: groupFlow(c.groups, 0, { ...c.options, facts: c.options.facts ? F(c.options.facts) : undefined, sliceCards: true }) }));
+groupCases.push({ name: 'group detail local run indices interleaved triggers', groups: detailGroups, group: 1, options: { chapter: 1, sliceCards: true }, expect: groupFlow(detailGroups, 1, { chapter: 1, sliceCards: true }) });
+const sliceCases = [
+    { name: 'slice detail local run indices interleaved triggers and reveal', groups: detailGroups, group: 1, slice: 0, options: { chapter: 1 } },
+    { name: 'slice lone divert point stub', groups: detailGroups, group: 1, slice: 1, options: { chapter: 1 } },
+    { name: 'slice invalid group', groups: [], group: 2, slice: 0, options: {} },
+    { name: 'slice invalid slice', groups: detailGroups, group: 1, slice: 9, options: {} }
+].map(c => ({ ...c, expect: sliceFlow(c.groups, c.group, c.slice, c.options) }));
+const toonInput = { toon: 't', chapters: [
+    { number: 1, title: 'Start', groups: [g()] },
+    { number: 2, thumbnail: 'two.png', groups: [g({ events: [{ ...jump('3'), if: { variable: 'v', op: 'set' } }], end: { target: { type: 'season', value: '2' } } })] },
+    { number: 3, groups: [g({ end: { target: { type: 'toon', value: 'other' } } })] },
+    { number: 4, status: 'published', groups: [g({ end: { target: { type: 'chapter', value: '1' } } })] },
+    { number: 5, groups: [g({ events: [{ type: 'addChoice', params: { label: 'a', onSelect: { jumpTo: { target: { type: 'product', value: 'p' } } } } }, { type: 'addChoice', params: { label: 'b', onSelect: { jumpTo: { target: { type: 'product', value: 'p' } } } } }, { type: 'showChoices' }] })] }
+], seasons: [{ number: 1, chapters: [1, 2, 5] }, { number: 2, chapters: [3] }], incoming: [5] };
+const toonCases = [{}, { season: 1 }, { season: 2 }, { season: 99 }].map(options => {
+    const result = toonFlow(toonInput, options);
+    return { name: `toon season ${'season' in options ? options.season : 'all'}`, input: toonInput, options, expect: { ...result, reach: [...result.reach] } };
+});
+const universeInput = { toons: [{ id: 't', title: { de: 'Titel', en: 'Title' }, seasons: [{ number: 1, chapters: [{ number: 1 }] }] }, { id: 'other', seasons: [] }], edges: [
+    { source: { toon: 't', chapter: 1 }, target: { type: 'toon', value: 'other' }, kind: 'jump', label: 'a' },
+    { source: { toon: 't', chapter: 1 }, target: { type: 'chapter', toon: 'other', value: '2' }, kind: 'jump', label: 'b' },
+    ...['toon', 'product', 'xr', 'season'].map(type => ({ source: { toon: 't', chapter: 1 }, target: { type, value: 'outside' }, kind: 'end' })),
+    { source: { toon: 'missing', chapter: 1 }, target: { type: 'toon', value: 't' }, kind: 'jump' },
+    { source: { toon: 't', chapter: 1 }, target: { type: 'toon', value: 't' }, kind: 'jump' }
+] } as Parameters<typeof universeFlow>[0];
 const vectors = {
 	description:
 		"The chapter story-flow port (#1169 C10): flow.ts's chapterFlow over representative chapters – reading order, script key points, choices, diverts, jumps / exits, slice triggers and item taps, statuses from chapterReach, faces and pictures. The callbacks FlowOptions.name / .text are dropped in the port (the defaults – a group's id, the first text – always apply). Run by deck-story's flow tests and shared/content's flow-vectors test.",
-	chapterFlow: chapterFlowCases
+	chapterFlow: chapterFlowCases,
+    groupFlow: groupCases,
+    sliceFlow: sliceCases,
+    toonFlow: toonCases,
+    universeFlow: [{ name: 'universe merged links and exits', input: universeInput, expect: universeFlow(universeInput) }, { name: 'universe empty', input: { toons: [], edges: [] }, expect: universeFlow({ toons: [], edges: [] }) }]
 };
 
 const file = join(here('.'), '../server/schema/tables/flow.vectors.json');
