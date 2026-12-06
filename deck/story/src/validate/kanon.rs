@@ -50,3 +50,126 @@ pub fn parse_kanon_subject(segment: &str) -> Option<KanonSubject> {
         _ => None,
     }
 }
+
+/// the rules a text follows (kanon.ts KanonRole) – a character's subject is a character, a persona or a look
+pub type KanonRole = &'static str;
+
+/// `kanonRole` (kanon.ts): which rules a subject's text follows
+pub fn kanon_role(s: &KanonSubject) -> KanonRole {
+    match s {
+        KanonSubject::Toon { .. } => "toon",
+        KanonSubject::Place { .. } => "place",
+        KanonSubject::Character { persona, look, .. } => {
+            if look.is_some() {
+                "look"
+            } else if persona.is_some() {
+                "persona"
+            } else {
+                "character"
+            }
+        }
+    }
+}
+
+/// one section of a role: its id and its heading per language (kanon.ts KanonSectionDef)
+pub struct KanonSectionDef {
+    pub id: &'static str,
+    pub en: &'static str,
+    pub de: &'static str,
+}
+
+const fn section(id: &'static str, en: &'static str, de: &'static str) -> KanonSectionDef {
+    KanonSectionDef { id, en, de }
+}
+const BACKSTORY: KanonSectionDef = section("backstory", "Backstory", "Vorgeschichte");
+const LOOK: KanonSectionDef = section("look", "Look", "Aussehen");
+const RULES: KanonSectionDef = section("rules", "Rules", "Regeln");
+
+/// the sections of each role, in their order (kanon.ts KANON_SECTIONS, KANON.md §4)
+pub fn kanon_sections(role: &str) -> &'static [KanonSectionDef] {
+    const TOON: &[KanonSectionDef] = &[section("premise", "Premise", "Prämisse"), section("tone", "Tone", "Ton"), section("world", "World rules", "Weltregeln")];
+    const CHARACTER: &[KanonSectionDef] = &[BACKSTORY, section("who", "Who", "Wer"), LOOK, RULES];
+    const PERSONA: &[KanonSectionDef] = &[section("what", "What", "Was"), section("why", "Why different", "Warum anders"), LOOK, RULES];
+    const LOOK_S: &[KanonSectionDef] = &[LOOK, section("when", "When", "Wann")];
+    const PLACE: &[KanonSectionDef] = &[BACKSTORY, section("scenery", "Scenery", "Szenerie"), RULES];
+    match role {
+        "toon" => TOON,
+        "persona" => PERSONA,
+        "look" => LOOK_S,
+        "place" => PLACE,
+        _ => CHARACTER,
+    }
+}
+
+/// a `## ` heading in a text (kanon.ts KanonHeading)
+#[derive(Clone, Debug, PartialEq)]
+pub struct KanonHeading {
+    /// 1-based line
+    pub line: usize,
+    /// the heading as written
+    pub heading: String,
+    /// the section it opens (None: not one of the role's)
+    pub id: Option<&'static str>,
+}
+
+fn norm(s: &str) -> String {
+    s.trim().to_lowercase()
+}
+
+/// `kanonSectionId` (kanon.ts): the section id of a heading in any language, None when the role has no such section
+pub fn kanon_section_id(role: &str, heading: &str) -> Option<&'static str> {
+    let h = norm(heading);
+    kanon_sections(role).iter().find(|s| norm(s.en) == h || norm(s.de) == h).map(|s| s.id)
+}
+
+/// the heading of a `## ` line (HEADING `/^## +(.+?)\s*$/`): `## ` + at least one more character of content
+fn heading_of(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("##")?;
+    if !rest.starts_with(' ') {
+        return None;
+    }
+    let content = rest.trim_start_matches(' ');
+    if content.is_empty() {
+        // "##  " (spaces only): the regex backtracks so `.+?` takes one space
+        return (rest.len() >= 2).then(|| " ".to_string());
+    }
+    Some(content.trim_end().to_string())
+}
+
+/// `kanonHeadings` (kanon.ts): every `## ` heading of a text, in order (the editor's outline)
+pub fn kanon_headings(text: &str, role: &str) -> Vec<KanonHeading> {
+    let mut out = Vec::new();
+    for (i, line) in text.split('\n').enumerate() {
+        if let Some(heading) = heading_of(line) {
+            out.push(KanonHeading { line: i + 1, id: kanon_section_id(role, &heading), heading });
+        }
+    }
+    out
+}
+
+/// `kanonProblems` (kanon.ts): warnings of a text against its role's rules – unknown headings, a section twice,
+/// sections out of order; `(line, message)` rows, the messages verbatim
+pub fn kanon_problems(text: &str, role: &str) -> Vec<(usize, String)> {
+    let mut out = Vec::new();
+    let sections = kanon_sections(role);
+    let order: Vec<&str> = sections.iter().map(|s| s.id).collect();
+    let names = sections.iter().map(|s| s.en).collect::<Vec<_>>().join(" · ");
+    let mut seen: Vec<&str> = Vec::new();
+    let mut last: i64 = -1;
+    for h in kanon_headings(text, role) {
+        let Some(id) = h.id else {
+            out.push((h.line, format!("\"## {}\" is not a {} section ({})", h.heading, role, names)));
+            continue;
+        };
+        if seen.contains(&id) {
+            out.push((h.line, format!("\"## {}\" comes twice", h.heading)));
+        }
+        let i = order.iter().position(|o| *o == id).unwrap() as i64;
+        if i < last {
+            out.push((h.line, format!("\"## {}\" is out of order ({})", h.heading, names)));
+        }
+        last = last.max(i);
+        seen.push(id);
+    }
+    out
+}

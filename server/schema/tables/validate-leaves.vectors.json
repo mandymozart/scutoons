@@ -178,6 +178,18 @@
 				"minutes": "5"
 			},
 			"expect": null
+		},
+		{
+			"value": {
+				"hours": 1000000000000000000
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"days": 1e+30
+			},
+			"expect": null
 		}
 	],
 	"isTimedInterval": [
@@ -1539,6 +1551,3165 @@
 				"character": "unknown",
 				"persona": "regular"
 			}
+		}
+	],
+	"frozenSequence": [
+		{
+			"published": [
+				{
+					"number": 1
+				},
+				{
+					"number": 2
+				}
+			],
+			"edited": [
+				{
+					"number": 1
+				},
+				{
+					"number": 2
+				},
+				{
+					"number": 3
+				}
+			],
+			"season": 2,
+			"expect": []
+		},
+		{
+			"published": [
+				{
+					"number": 1
+				},
+				{
+					"number": 2
+				}
+			],
+			"edited": [
+				{
+					"number": 2
+				},
+				{
+					"number": 1
+				}
+			],
+			"season": 2,
+			"expect": [
+				{
+					"path": [
+						"sequence",
+						1
+					],
+					"message": "chapter 1 moved from position 1 to 2 of the season 2 – a published / coming-soon chapter keeps its position (printed /season/…/chapter/1 addresses); add new chapters at the end"
+				},
+				{
+					"path": [
+						"sequence",
+						0
+					],
+					"message": "chapter 2 moved from position 2 to 1 of the season 2 – a published / coming-soon chapter keeps its position (printed /season/…/chapter/2 addresses); add new chapters at the end"
+				}
+			]
+		},
+		{
+			"published": [
+				{
+					"number": 1
+				},
+				{
+					"number": 2
+				}
+			],
+			"edited": [
+				{
+					"number": 1
+				}
+			],
+			"expect": [
+				{
+					"path": [
+						"sequence"
+					],
+					"message": "chapter 2 (season, position 2) is published and was removed – a listed chapter keeps its place (printed /season/…/chapter/2 addresses); set it to draft instead"
+				}
+			]
+		},
+		{
+			"published": [
+				{
+					"number": 1
+				},
+				{
+					"number": 2,
+					"status": "draft"
+				}
+			],
+			"edited": [
+				{
+					"number": 2
+				},
+				{
+					"number": 1
+				}
+			],
+			"season": "x",
+			"expect": [
+				{
+					"path": [
+						"sequence",
+						1
+					],
+					"message": "chapter 1 moved from position 1 to 2 of the season x – a published / coming-soon chapter keeps its position (printed /season/…/chapter/1 addresses); add new chapters at the end"
+				}
+			]
+		},
+		{
+			"published": [
+				{
+					"number": 0
+				},
+				{
+					"number": 1
+				}
+			],
+			"edited": [
+				{
+					"number": 1
+				},
+				{
+					"number": 0
+				}
+			],
+			"expect": []
+		},
+		{
+			"published": [
+				{
+					"number": 1
+				},
+				{
+					"number": 2,
+					"status": {
+						"de": "draft",
+						"en": "published"
+					}
+				}
+			],
+			"edited": [
+				{
+					"number": 2
+				},
+				{
+					"number": 1
+				}
+			],
+			"season": 3,
+			"expect": [
+				{
+					"path": [
+						"sequence",
+						1
+					],
+					"message": "chapter 1 moved from position 1 to 2 of the season 3 – a published / coming-soon chapter keeps its position (printed /season/…/chapter/1 addresses); add new chapters at the end"
+				},
+				{
+					"path": [
+						"sequence",
+						0
+					],
+					"message": "chapter 2 moved from position 2 to 1 of the season 3 – a published / coming-soon chapter keeps its position (printed /season/…/chapter/2 addresses); add new chapters at the end"
+				}
+			]
+		},
+		{
+			"published": [
+				{
+					"number": "3"
+				},
+				{
+					"number": 4
+				}
+			],
+			"edited": [
+				{
+					"number": 4
+				},
+				{
+					"number": "3"
+				}
+			],
+			"expect": [
+				{
+					"path": [
+						"sequence",
+						1
+					],
+					"message": "chapter 3 moved from position 1 to 2 of the season – a published / coming-soon chapter keeps its position (printed /season/…/chapter/1 addresses); add new chapters at the end"
+				},
+				{
+					"path": [
+						"sequence",
+						0
+					],
+					"message": "chapter 4 moved from position 2 to 1 of the season – a published / coming-soon chapter keeps its position (printed /season/…/chapter/2 addresses); add new chapters at the end"
+				}
+			]
+		},
+		{
+			"published": null,
+			"edited": [],
+			"expect": []
+		},
+		{
+			"published": "x",
+			"edited": "y",
+			"expect": []
+		},
+		{
+			"published": [
+				{
+					"number": 1
+				},
+				{
+					"number": 2
+				}
+			],
+			"edited": [
+				{
+					"number": 3
+				},
+				{
+					"number": 1
+				},
+				{
+					"number": 2
+				}
+			],
+			"season": "ozeanis",
+			"expect": [
+				{
+					"path": [
+						"sequence",
+						1
+					],
+					"message": "chapter 1 moved from position 1 to 2 of the season ozeanis – a published / coming-soon chapter keeps its position (printed /season/…/chapter/1 addresses); add new chapters at the end"
+				},
+				{
+					"path": [
+						"sequence",
+						2
+					],
+					"message": "chapter 2 moved from position 2 to 3 of the season ozeanis – a published / coming-soon chapter keeps its position (printed /season/…/chapter/2 addresses); add new chapters at the end"
+				}
+			]
+		}
+	],
+	"webtoonSpots": [
+		{
+			"chapter": {
+				"scenes": [
+					{
+						"representations": [
+							{
+								"kind": "story"
+							},
+							{
+								"kind": "webtoon",
+								"id": "w1"
+							}
+						]
+					},
+					{
+						"representations": "x"
+					},
+					{
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "w2"
+							}
+						]
+					}
+				]
+			},
+			"expect": [
+				{
+					"story": 0,
+					"rep": 1,
+					"path": [
+						"scenes",
+						0,
+						"representations",
+						1
+					],
+					"scene": {
+						"kind": "webtoon",
+						"id": "w1"
+					}
+				},
+				{
+					"story": 2,
+					"rep": 0,
+					"path": [
+						"scenes",
+						2,
+						"representations",
+						0
+					],
+					"scene": {
+						"kind": "webtoon",
+						"id": "w2"
+					}
+				}
+			]
+		},
+		{
+			"chapter": {
+				"scenes": []
+			},
+			"expect": []
+		},
+		{
+			"chapter": null,
+			"expect": []
+		},
+		{
+			"chapter": {
+				"scenes": [
+					"x",
+					{
+						"representations": [
+							{
+								"kind": "webtoon"
+							}
+						]
+					}
+				]
+			},
+			"expect": [
+				{
+					"story": 1,
+					"rep": 0,
+					"path": [
+						"scenes",
+						1,
+						"representations",
+						0
+					],
+					"scene": {
+						"kind": "webtoon"
+					}
+				}
+			]
+		}
+	],
+	"stuck": [
+		{
+			"groups": [
+				{
+					"events": [
+						{
+							"type": "addChoice"
+						},
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "x"
+							}
+						},
+						{
+							"type": "showChoices"
+						}
+					]
+				},
+				{
+					"slices": [
+						{
+							"events": [
+								{
+									"type": "addChoice",
+									"if": {
+										"expr": "a"
+									}
+								},
+								{
+									"type": "addChoice",
+									"if": {
+										"variable": "b"
+									}
+								},
+								{
+									"type": "showChoices"
+								}
+							],
+							"items": [
+								{
+									"events": [
+										{
+											"type": "addChoice"
+										},
+										{
+											"type": "showChoices"
+										}
+									]
+								}
+							]
+						}
+					]
+				},
+				{
+					"events": [
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "x"
+							}
+						},
+						{
+							"type": "divert"
+						},
+						{
+							"type": "addChoice"
+						},
+						{
+							"type": "showChoices"
+						}
+					]
+				},
+				{
+					"events": [
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "x"
+							}
+						},
+						{
+							"type": "divert",
+							"if": {
+								"variable": "y"
+							}
+						},
+						{
+							"type": "addChoice",
+							"if": {
+								"variable": "z"
+							}
+						},
+						{
+							"type": "showChoices"
+						}
+					]
+				}
+			],
+			"expect": [
+				{
+					"path": [
+						"webtoon",
+						1,
+						"slices",
+						0,
+						"events",
+						2
+					],
+					"code": "all-choices-hidden",
+					"choices": [
+						[
+							"webtoon",
+							1,
+							"slices",
+							0,
+							"events",
+							0
+						],
+						[
+							"webtoon",
+							1,
+							"slices",
+							0,
+							"events",
+							1
+						]
+					],
+					"message": "every choice of this question has a condition – all of them can be hidden at once, so the reader may get no choice: give one choice no condition (e.g. \"Go on\")"
+				},
+				{
+					"path": [
+						"webtoon",
+						3,
+						"events",
+						3
+					],
+					"code": "all-choices-hidden",
+					"choices": [
+						[
+							"webtoon",
+							3,
+							"events",
+							0
+						],
+						[
+							"webtoon",
+							3,
+							"events",
+							2
+						]
+					],
+					"message": "every choice of this question has a condition – all of them can be hidden at once, so the reader may get no choice: give one choice no condition (e.g. \"Go on\")"
+				}
+			]
+		},
+		{
+			"groups": [
+				{
+					"events": []
+				}
+			],
+			"expect": []
+		}
+	],
+	"kanonRole": [
+		{
+			"value": "toon.catpope",
+			"expect": "toon"
+		},
+		{
+			"value": "place.cathedral",
+			"expect": "place"
+		},
+		{
+			"value": "character.catpope",
+			"expect": "character"
+		},
+		{
+			"value": "character.catpope.human",
+			"expect": "persona"
+		},
+		{
+			"value": "character.catpope.human.visor",
+			"expect": "look"
+		},
+		{
+			"value": "bad",
+			"expect": null
+		},
+		{
+			"value": "toon.scutoons",
+			"expect": null
+		}
+	],
+	"kanonProblems": [
+		{
+			"text": "intro\n## Backstory\nx\n## Who\ny",
+			"role": "character",
+			"expect": []
+		},
+		{
+			"text": "## Who\n## Backstory",
+			"role": "character",
+			"expect": [
+				{
+					"line": 2,
+					"message": "\"## Backstory\" is out of order (Backstory · Who · Look · Rules)"
+				}
+			]
+		},
+		{
+			"text": "## Backstory\n## Backstory",
+			"role": "character",
+			"expect": [
+				{
+					"line": 2,
+					"message": "\"## Backstory\" comes twice"
+				}
+			]
+		},
+		{
+			"text": "## Nonsense\n## Wer",
+			"role": "character",
+			"expect": [
+				{
+					"line": 1,
+					"message": "\"## Nonsense\" is not a character section (Backstory · Who · Look · Rules)"
+				}
+			]
+		},
+		{
+			"text": "## Vorgeschichte\n## Regeln",
+			"role": "character",
+			"expect": []
+		},
+		{
+			"text": "## Look\n## When\n## What",
+			"role": "look",
+			"expect": [
+				{
+					"line": 3,
+					"message": "\"## What\" is not a look section (Look · When)"
+				}
+			]
+		},
+		{
+			"text": "no headings at all",
+			"role": "toon",
+			"expect": []
+		},
+		{
+			"text": "##Premise\n##  Tone  \n",
+			"role": "toon",
+			"expect": []
+		}
+	],
+	"checkWorldMap": [
+		{
+			"map": {
+				"width": 2048,
+				"height": 1046,
+				"layers": [
+					{
+						"id": "terrain",
+						"image": "map/t.svg"
+					}
+				],
+				"locations": [
+					{
+						"id": "well",
+						"name": {
+							"de": "Brunnen"
+						},
+						"x": 1,
+						"y": 2,
+						"toons": [
+							"catpope"
+						]
+					}
+				],
+				"routes": []
+			},
+			"expect": []
+		},
+		{
+			"map": 5,
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "the map must be an object { width, height, layers, locations, routes }"
+				}
+			]
+		},
+		{
+			"map": {
+				"layers": "x",
+				"locations": "x",
+				"routes": "x"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"width"
+					],
+					"message": "width must be a positive number (world units = px of the terrain)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"height"
+					],
+					"message": "height must be a positive number (world units = px of the terrain)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers"
+					],
+					"message": "layers must be a list"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations"
+					],
+					"message": "locations must be a list"
+				},
+				{
+					"level": "error",
+					"path": [
+						"routes"
+					],
+					"message": "routes must be a list"
+				}
+			]
+		},
+		{
+			"map": {
+				"width": 100,
+				"height": 50,
+				"layers": [
+					{
+						"id": "a",
+						"image": "x.bmp",
+						"tiles": {
+							"path": "t",
+							"levels": 3,
+							"px": 5
+						},
+						"fog": {
+							"radius": 0
+						}
+					},
+					{
+						"id": "a"
+					},
+					{
+						"id": "UPPER",
+						"image": "i.svg"
+					}
+				],
+				"locations": [
+					{
+						"id": "p1",
+						"name": "x",
+						"x": -1,
+						"y": 2,
+						"toons": [
+							"nope"
+						],
+						"unlock": true,
+						"size": 99,
+						"view": {
+							"zoom": 99,
+							"offset": "x"
+						},
+						"cells": [
+							{
+								"q": 0,
+								"r": 0
+							},
+							{
+								"q": 2,
+								"r": 2
+							}
+						],
+						"gates": {
+							"entry": {
+								"x": "a"
+							},
+							"exit": {
+								"x": 1,
+								"y": 2,
+								"handle": 5
+							}
+						},
+						"image": {
+							"src": "i.png",
+							"anchor": {
+								"x": 200,
+								"y": 0
+							},
+							"variants": {
+								"ultra": "x"
+							}
+						}
+					},
+					{
+						"name": {
+							"de": "y"
+						},
+						"x": 0,
+						"y": 0
+					}
+				],
+				"routes": [
+					{
+						"id": "r",
+						"name": {
+							"en": "R"
+						},
+						"toons": [
+							"catpope"
+						],
+						"style": "magic",
+						"network": "subway",
+						"waypoints": [
+							{
+								"id": "f1",
+								"x": 5,
+								"y": 5
+							},
+							{
+								"location": "nowhere"
+							},
+							{
+								"location": "p1"
+							}
+						]
+					}
+				],
+				"regions": [
+					{
+						"id": "g",
+						"name": {
+							"de": "G"
+						},
+						"cells": [
+							[
+								0,
+								0,
+								2
+							],
+							[
+								1,
+								5,
+								1
+							]
+						],
+						"colour": "#fff",
+						"sign": {},
+						"representative": 5,
+						"vegetation": 3
+					}
+				]
+			},
+			"toons": [
+				"catpope"
+			],
+			"languages": [
+				"de",
+				"en"
+			],
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"layers",
+						0,
+						"image"
+					],
+					"message": "layer a: not an image path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						0,
+						"tiles",
+						"px"
+					],
+					"message": "layer a: px must be one of 256, 512"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						0,
+						"fog"
+					],
+					"message": "layer a: fog must be { radius } (1–1024 world units)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						1,
+						"id"
+					],
+					"message": "duplicate layer id \"a\""
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						1,
+						"image"
+					],
+					"message": "layer a: no image"
+				},
+				{
+					"level": "error",
+					"path": [
+						"layers",
+						2,
+						"id"
+					],
+					"message": "layer 3: the id must be a slug (a–z, 0–9, -)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"name"
+					],
+					"message": "place \"p1\": the name is empty"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"x"
+					],
+					"message": "place \"p1\": the position (-1, 2) is outside the map"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"locations",
+						0,
+						"toons"
+					],
+					"message": "place \"p1\": unknown toon \"nope\""
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"unlock"
+					],
+					"message": "place \"p1\": `unlock` is gone – an unlockLocation event on a slice or in a script unlocks the place (migration 2026-10-11-unlock-location-events)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"size"
+					],
+					"message": "place \"p1\": the size is 0.5–32 world units"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"view",
+						"zoom"
+					],
+					"message": "place \"p1\": the zoom must be a number from 3 % to 400 % (0.25–32)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"view",
+						"offset"
+					],
+					"message": "place \"p1\": the view offset must be { x, y } in world units"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"cells"
+					],
+					"message": "place \"p1\": the ground cells must be one connected patch with the place's own cell (0 / 0) in it"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"gates",
+						"entry"
+					],
+					"message": "place \"p1\": the entry gate needs x / y numbers (or none: computed)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"gates",
+						"exit",
+						"handle"
+					],
+					"message": "place \"p1\": the exit gate's handle needs x / y numbers (or none: computed)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"image",
+						"variants"
+					],
+					"message": "place \"p1\": variants must be { low, medium, high } (1x / 2x / 3x paths)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						0,
+						"image",
+						"anchor"
+					],
+					"message": "place \"p1\": the ground point must be { x, y } in % (0–100)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"locations",
+						1,
+						"id"
+					],
+					"message": "place \"2\": the id must be a slug (a–z, 0–9, -)"
+				},
+				{
+					"level": "info",
+					"path": [
+						"locations",
+						1,
+						"name",
+						"en"
+					],
+					"message": "place \"2\": no en name (the reader shows de)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"locations",
+						1,
+						"toons"
+					],
+					"message": "place \"2\" is used by no toon (the reader shows it to nobody)"
+				},
+				{
+					"level": "info",
+					"path": [
+						"routes",
+						0,
+						"name",
+						"de"
+					],
+					"message": "route \"r\": no de name (the reader shows de)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"routes",
+						0,
+						"style"
+					],
+					"message": "route \"r\": style must be one of road, trail, flight, sea"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"routes",
+						0,
+						"waypoints",
+						0
+					],
+					"message": "route \"r\": a route starts at a place – the first point is a free point"
+				},
+				{
+					"level": "error",
+					"path": [
+						"routes",
+						0,
+						"waypoints",
+						1
+					],
+					"message": "route \"r\": waypoint 2 is an unknown place \"nowhere\""
+				},
+				{
+					"level": "info",
+					"path": [
+						"regions",
+						0,
+						"name",
+						"en"
+					],
+					"message": "region \"g\": no en name (the reader shows de)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"regions",
+						0,
+						"cells"
+					],
+					"message": "region \"g\": the cover must be row runs [r, q0, q1] (whole numbers, q0 ≤ q1)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"regions",
+						0,
+						"sign"
+					],
+					"message": "region \"g\": the sign needs an image path"
+				},
+				{
+					"level": "error",
+					"path": [
+						"regions",
+						0,
+						"colour"
+					],
+					"message": "region \"g\": the colour must be #rrggbb"
+				},
+				{
+					"level": "error",
+					"path": [
+						"regions",
+						0,
+						"representative"
+					],
+					"message": "region \"g\": the representative must be a character id"
+				},
+				{
+					"level": "error",
+					"path": [
+						"regions",
+						0,
+						"vegetation"
+					],
+					"message": "region \"g\": the vegetation must be a text"
+				}
+			]
+		},
+		{
+			"map": {
+				"width": 2048,
+				"height": 1046,
+				"layers": [],
+				"locations": [
+					{
+						"id": "a",
+						"name": {
+							"de": "A"
+						},
+						"x": 0,
+						"y": 0,
+						"toons": [
+							"t"
+						],
+						"cells": [
+							{
+								"q": 0,
+								"r": 0
+							},
+							{
+								"q": 1,
+								"r": 0
+							}
+						]
+					}
+				],
+				"routes": [
+					{
+						"id": "r",
+						"name": {
+							"de": "R"
+						},
+						"toons": [
+							"t"
+						],
+						"waypoints": [
+							{
+								"location": "a"
+							},
+							{
+								"id": "w",
+								"x": 1,
+								"y": 1
+							},
+							{
+								"location": "b"
+							}
+						]
+					}
+				],
+				"regions": [
+					{
+						"id": "g",
+						"name": {
+							"de": "G"
+						},
+						"cells": []
+					}
+				]
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"routes",
+						0,
+						"waypoints",
+						2
+					],
+					"message": "route \"r\": waypoint 3 is an unknown place \"b\""
+				},
+				{
+					"level": "warning",
+					"path": [
+						"regions",
+						0,
+						"cells"
+					],
+					"message": "region \"g\": no cells yet – paint its cover with the brush"
+				}
+			]
+		}
+	],
+	"checkRelatedItems": [
+		{
+			"value": [
+				"a",
+				"b"
+			],
+			"known": [
+				"a",
+				"b",
+				"c"
+			],
+			"expect": []
+		},
+		{
+			"value": [
+				"a",
+				"a",
+				"x"
+			],
+			"known": [
+				"a"
+			],
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"related_items",
+						1
+					],
+					"message": "\"a\" is listed twice"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"related_items",
+						2
+					],
+					"message": "\"x\" is not in the item catalog"
+				}
+			]
+		},
+		{
+			"value": "x",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"related_items"
+					],
+					"message": "related_items must be a list of item ids"
+				}
+			]
+		},
+		{
+			"value": [
+				1
+			],
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"related_items"
+					],
+					"message": "related_items must be a list of item ids"
+				}
+			]
+		},
+		{
+			"value": [
+				"a",
+				"b"
+			],
+			"expect": []
+		},
+		{
+			"undefined": true,
+			"expect": []
+		}
+	],
+	"collageProblems": [
+		{
+			"pieces": "x",
+			"host": "slice",
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "pieces must be a list"
+				}
+			]
+		},
+		{
+			"pieces": [
+				{
+					"id": "p1",
+					"src": "a.webp",
+					"ratio": 2,
+					"rect": {
+						"x": 10,
+						"y": 10,
+						"width": 50
+					}
+				}
+			],
+			"host": "slice",
+			"expect": []
+		},
+		{
+			"pieces": [
+				{
+					"id": "p1",
+					"src": "a.txt",
+					"ratio": -1,
+					"rect": {
+						"x": "x",
+						"width": 0,
+						"height": 5
+					},
+					"anchor": "zz",
+					"rotation": "r",
+					"at": {
+						"bar": 1
+					},
+					"behind": true,
+					"style": "x",
+					"preset": 5
+				},
+				{
+					"id": "p1",
+					"src": "b.svg",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"figure": {
+						"id": 5,
+						"view": "nope"
+					},
+					"preset": "ghost"
+				}
+			],
+			"host": "slice",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						0,
+						"src"
+					],
+					"message": "src must be a picture file (.svg, .webp, .png, .jpg, .gif, .avif)"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"ratio"
+					],
+					"message": "ratio must be the file's width ÷ height (> 0)"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"rect",
+						"x"
+					],
+					"message": "rect.x must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"rect",
+						"y"
+					],
+					"message": "rect.y must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"rect",
+						"width"
+					],
+					"message": "rect.width must be > 0"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"rect",
+						"height"
+					],
+					"message": "a piece has no height – it follows the file's ratio (never distorted)"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"anchor"
+					],
+					"message": "anchor must be one of tl, t, tr, l, c, r, bl, b, br"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"rotation"
+					],
+					"message": "rotation must be a number (degrees)"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"preset"
+					],
+					"message": "preset must be a look id"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"style"
+					],
+					"message": "style must be { blend?, opacity?, fill?, outline?, shadow?, blur? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"at"
+					],
+					"message": "at is for score pieces (a bar) – a slice piece is placed by rect alone"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"behind"
+					],
+					"message": "behind is for score pieces – slice pieces always lie on the picture"
+				},
+				{
+					"level": "error",
+					"path": [
+						1,
+						"id"
+					],
+					"message": "piece id \"p1\" is used twice"
+				},
+				{
+					"level": "error",
+					"path": [
+						1,
+						"figure",
+						"id"
+					],
+					"message": "figure.id must be a character id"
+				},
+				{
+					"level": "error",
+					"path": [
+						1,
+						"figure",
+						"view"
+					],
+					"message": "figure.view must be one of avatar, portrait, full"
+				}
+			]
+		},
+		{
+			"pieces": [
+				{
+					"id": "s1",
+					"src": "a.png",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 2
+					},
+					"preset": "mypreset",
+					"style": {
+						"blur": {
+							"amount": 30,
+							"from": {
+								"x": 0,
+								"y": 0
+							}
+						},
+						"outline": {
+							"color": "red",
+							"width": 9
+						},
+						"shadow": {
+							"color": "#fff",
+							"x": "a",
+							"blur": 30,
+							"opacity": 2
+						}
+					}
+				},
+				{
+					"id": "s2",
+					"src": "b.svg",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 2
+					},
+					"at": {
+						"bar": "6a",
+						"nth": 0,
+						"staff": "2",
+						"page": "yes"
+					},
+					"preset": "gone"
+				}
+			],
+			"host": "score",
+			"presets": [
+				{
+					"id": "mypreset",
+					"name": "My Preset",
+					"blur": {
+						"amount": 5
+					}
+				},
+				{
+					"id": "gone",
+					"name": "Gone",
+					"removed": true
+				},
+				{
+					"id": "ink",
+					"name": "Shadow"
+				}
+			],
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						0,
+						"style",
+						"outline",
+						"color"
+					],
+					"message": "a colour is #rgb or #rrggbb"
+				},
+				{
+					"level": "warning",
+					"path": [
+						0,
+						"style",
+						"outline",
+						"width"
+					],
+					"message": "an outline over 8 % of the piece gets boxy corners"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"style",
+						"shadow",
+						"x"
+					],
+					"message": "shadow.x must be a number (% of the piece)"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"style",
+						"shadow",
+						"y"
+					],
+					"message": "shadow.y must be a number (% of the piece)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						0,
+						"style",
+						"shadow",
+						"blur"
+					],
+					"message": "a shadow blur over 25 % of the piece is slow on phones"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"style",
+						"shadow",
+						"opacity"
+					],
+					"message": "shadow.opacity must be 0…1"
+				},
+				{
+					"level": "warning",
+					"path": [
+						0,
+						"style",
+						"blur",
+						"amount"
+					],
+					"message": "a blur over 20 % of the piece is slow on phones"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"style",
+						"blur"
+					],
+					"message": "a ramp needs both from and to (or neither: an even blur)"
+				},
+				{
+					"level": "error",
+					"path": [
+						0,
+						"at"
+					],
+					"message": "a score piece needs at { bar } (the bar it sticks to)"
+				},
+				{
+					"level": "warning",
+					"path": [
+						1,
+						"preset"
+					],
+					"message": "the preset \"Gone\" was deleted – the piece still draws it; pick another"
+				},
+				{
+					"level": "error",
+					"path": [
+						1,
+						"at",
+						"nth"
+					],
+					"message": "at.nth must be a whole number ≥ 1"
+				},
+				{
+					"level": "error",
+					"path": [
+						1,
+						"at",
+						"staff"
+					],
+					"message": "at.staff must be a whole number ≥ 1 (from the top)"
+				},
+				{
+					"level": "error",
+					"path": [
+						1,
+						"at",
+						"page"
+					],
+					"message": "at.page must be true or false"
+				}
+			]
+		},
+		{
+			"pieces": [
+				{
+					"id": "p0",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p1",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p2",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p3",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p4",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p5",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p6",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p7",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p8",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p9",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p10",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p11",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				},
+				{
+					"id": "p12",
+					"src": "a.webp",
+					"ratio": 1,
+					"rect": {
+						"x": 0,
+						"y": 0,
+						"width": 1
+					},
+					"style": {
+						"shadow": {
+							"color": "#fff",
+							"x": 1,
+							"y": 1,
+							"blur": 1
+						}
+					}
+				}
+			],
+			"host": "slice",
+			"expect": [
+				{
+					"level": "warning",
+					"path": [],
+					"message": "13 pieces – more than 12 may be slow on phones"
+				},
+				{
+					"level": "warning",
+					"path": [],
+					"message": "outlines, shadows and blurs weigh 13 (more than 4) – slow on phones"
+				}
+			]
+		}
+	],
+	"gradientProblems": [
+		{
+			"fill": {
+				"angle": "x",
+				"stops": [
+					{
+						"at": 0,
+						"color": "#fff"
+					}
+				]
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"angle"
+					],
+					"message": "angle must be a number (CSS degrees)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"stops"
+					],
+					"message": "a gradient needs at least 2 stops"
+				}
+			]
+		},
+		{
+			"fill": {
+				"stops": "x"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"stops"
+					],
+					"message": "a gradient needs at least 2 stops"
+				}
+			]
+		},
+		{
+			"fill": {
+				"stops": [
+					{
+						"at": 50,
+						"color": "#fff"
+					},
+					{
+						"at": 20,
+						"color": "red",
+						"opacity": 2
+					},
+					"x",
+					{
+						"at": 200,
+						"color": "#000000"
+					}
+				]
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"stops",
+						1,
+						"at"
+					],
+					"message": "stops must be in ascending order"
+				},
+				{
+					"level": "error",
+					"path": [
+						"stops",
+						1,
+						"color"
+					],
+					"message": "a colour is #rgb or #rrggbb"
+				},
+				{
+					"level": "error",
+					"path": [
+						"stops",
+						1,
+						"opacity"
+					],
+					"message": "stop.opacity must be 0…1"
+				},
+				{
+					"level": "error",
+					"path": [
+						"stops",
+						2
+					],
+					"message": "a stop is { at, color, opacity? }"
+				},
+				{
+					"level": "error",
+					"path": [
+						"stops",
+						3,
+						"at"
+					],
+					"message": "stop.at must be 0…100 (% along the line)"
+				}
+			]
+		}
+	],
+	"colorationProblems": [
+		{
+			"doc": {
+				"presets": "x"
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "the presets document is { presets: [...] }"
+				}
+			]
+		},
+		{
+			"doc": 5,
+			"expect": [
+				{
+					"level": "error",
+					"path": [],
+					"message": "the presets document is { presets: [...] }"
+				}
+			]
+		},
+		{
+			"doc": {
+				"presets": [
+					{
+						"id": "mypreset",
+						"name": "My Preset",
+						"blend": "nope",
+						"fill": "red",
+						"outline": "x",
+						"shadow": 5,
+						"opacity": 2
+					},
+					{
+						"id": "ink",
+						"name": "Ink"
+					},
+					{
+						"id": "BAD ID",
+						"name": "Bad"
+					},
+					{
+						"id": "mypreset",
+						"name": "Dup"
+					},
+					"x",
+					{
+						"id": "other",
+						"name": "my preset",
+						"removed": "yes"
+					},
+					{
+						"id": "third",
+						"name": "My Preset"
+					}
+				]
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						0,
+						"blend"
+					],
+					"message": "blend must be one of normal, multiply, screen, overlay, darken, lighten, color-dodge, color-burn, hard-light, soft-light, difference, exclusion, hue, saturation, color, luminosity"
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						0,
+						"opacity"
+					],
+					"message": "opacity must be 0…1"
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						0,
+						"fill"
+					],
+					"message": "a colour is #rgb or #rrggbb"
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						0,
+						"outline"
+					],
+					"message": "outline must be { color, width } or null"
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						0,
+						"shadow"
+					],
+					"message": "shadow must be { color, x, y, blur, opacity? } or null"
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						1,
+						"id"
+					],
+					"message": "\"ink\" is reserved for a built-in look"
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						2,
+						"id"
+					],
+					"message": "a preset id is a slug: a–z, then up to 39 of a–z, 0–9, -"
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						3,
+						"id"
+					],
+					"message": "preset id \"mypreset\" is used twice"
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						4
+					],
+					"message": "a preset must be an object"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"presets",
+						5,
+						"name"
+					],
+					"message": "two presets are called \"my preset\""
+				},
+				{
+					"level": "error",
+					"path": [
+						"presets",
+						5,
+						"removed"
+					],
+					"message": "removed must be true or false"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"presets",
+						6,
+						"name"
+					],
+					"message": "two presets are called \"My Preset\""
+				}
+			]
+		}
+	],
+	"coverLetteringOn": [
+		{
+			"value": true,
+			"expect": true
+		},
+		{
+			"value": false,
+			"expect": false
+		},
+		{
+			"value": {},
+			"expect": true
+		},
+		{
+			"value": {
+				"square": []
+			},
+			"expect": true
+		},
+		{
+			"value": [],
+			"expect": false
+		},
+		{
+			"value": "x",
+			"expect": false
+		},
+		{
+			"value": null,
+			"expect": false
+		},
+		{
+			"undefined": true,
+			"expect": false
+		},
+		{
+			"value": 5,
+			"expect": false
+		}
+	],
+	"checkCover": [
+		{
+			"cover": "x",
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"cover"
+					],
+					"message": "cover must be { square?, portrait?, lettering? }"
+				}
+			]
+		},
+		{
+			"cover": {
+				"square": "a.webp",
+				"portrait": "b.txt"
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"portrait"
+					],
+					"message": "cover.portrait is not an image path (.jpg, .png, .webp, .gif, .svg)"
+				}
+			]
+		},
+		{
+			"cover": {
+				"lettering": 5
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering"
+					],
+					"message": "cover.lettering must be true, false or a layout { square?: lines, portrait?: lines }"
+				}
+			]
+		},
+		{
+			"cover": {
+				"lettering": true
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering"
+					],
+					"message": "cover.lettering is on, but there is no cover image"
+				}
+			]
+		},
+		{
+			"cover": {
+				"square": "a.webp",
+				"lettering": {
+					"square": "x",
+					"weird": [],
+					"portrait": [
+						{
+							"text": "nope"
+						},
+						{
+							"text": "custom",
+							"custom": {
+								"de": "Hallo"
+							}
+						},
+						{
+							"text": "season",
+							"x": 200,
+							"size": 0,
+							"quotes": "y",
+							"align": "mid",
+							"color": "neon"
+						},
+						{
+							"text": "toon",
+							"custom": {
+								"de": "x"
+							}
+						},
+						"x"
+					]
+				}
+			},
+			"languages": [
+				"de",
+				"en"
+			],
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"square"
+					],
+					"message": "cover.lettering.square must be a list of lines"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering",
+						"weird"
+					],
+					"message": "cover.lettering.weird is unknown – the formats are square and portrait"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait"
+					],
+					"message": "cover.lettering.portrait has lines, but there is no portrait image"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						0,
+						"text"
+					],
+					"message": "text must be one of toon, season, custom (the text comes from a text field, never from the image)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						0,
+						"x"
+					],
+					"message": "x must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						0,
+						"y"
+					],
+					"message": "y must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						0,
+						"size"
+					],
+					"message": "size must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						0,
+						"maxWidth"
+					],
+					"message": "maxWidth must be a number"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						1,
+						"custom"
+					],
+					"message": "the custom text is empty in en"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						1,
+						"x"
+					],
+					"message": "x must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						1,
+						"y"
+					],
+					"message": "y must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						1,
+						"size"
+					],
+					"message": "size must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						1,
+						"maxWidth"
+					],
+					"message": "maxWidth must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						2,
+						"x"
+					],
+					"message": "x must be between 0 and 100"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						2,
+						"y"
+					],
+					"message": "y must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						2,
+						"size"
+					],
+					"message": "size must be between 1 and 40"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						2,
+						"maxWidth"
+					],
+					"message": "maxWidth must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						2,
+						"quotes"
+					],
+					"message": "quotes must be true or false"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						2,
+						"align"
+					],
+					"message": "align must be one of left, center, right"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						2,
+						"color"
+					],
+					"message": "color must be a palette colour: paper, ink, cyan, purple, green, red"
+				},
+				{
+					"level": "warning",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						3,
+						"custom"
+					],
+					"message": "custom is only used with text \"custom\" (this line shows the toon title)"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						3,
+						"x"
+					],
+					"message": "x must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						3,
+						"y"
+					],
+					"message": "y must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						3,
+						"size"
+					],
+					"message": "size must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						3,
+						"maxWidth"
+					],
+					"message": "maxWidth must be a number"
+				},
+				{
+					"level": "error",
+					"path": [
+						"cover",
+						"lettering",
+						"portrait",
+						4
+					],
+					"message": "a cover line must be { text, x, y, size, maxWidth, … }"
+				}
+			]
+		}
+	],
+	"groupAxis": [
+		{
+			"value": {
+				"renderer": {
+					"type": "horizontal"
+				}
+			},
+			"expect": "strip"
+		},
+		{
+			"value": {
+				"renderer": {
+					"type": "horizontal",
+					"params": {
+						"endless": true
+					}
+				}
+			},
+			"expect": "endless"
+		},
+		{
+			"value": {
+				"renderer": {
+					"type": "vertical"
+				}
+			},
+			"expect": "vertical"
+		},
+		{
+			"value": {},
+			"expect": "vertical"
+		},
+		{
+			"value": null,
+			"expect": "vertical"
+		}
+	],
+	"sliceEdges": [
+		{
+			"group": {
+				"slices": [
+					{},
+					{},
+					{}
+				]
+			},
+			"index": 0,
+			"expect": {
+				"top": "group-end",
+				"bottom": "open",
+				"left": "column",
+				"right": "column"
+			}
+		},
+		{
+			"group": {
+				"slices": [
+					{},
+					{},
+					{}
+				]
+			},
+			"index": 1,
+			"expect": {
+				"top": "open",
+				"bottom": "open",
+				"left": "column",
+				"right": "column"
+			}
+		},
+		{
+			"group": {
+				"slices": [
+					{},
+					{},
+					{}
+				]
+			},
+			"index": 2,
+			"expect": {
+				"top": "open",
+				"bottom": "group-end",
+				"left": "column",
+				"right": "column"
+			}
+		},
+		{
+			"group": {
+				"renderer": {
+					"type": "horizontal"
+				},
+				"slices": [
+					{}
+				]
+			},
+			"index": 0,
+			"expect": {
+				"top": "screen",
+				"bottom": "screen",
+				"left": "strip-end",
+				"right": "strip-end"
+			}
+		},
+		{
+			"group": {
+				"renderer": {
+					"type": "horizontal"
+				},
+				"slices": [
+					{},
+					{},
+					{}
+				]
+			},
+			"index": 1,
+			"expect": {
+				"top": "screen",
+				"bottom": "screen",
+				"left": "open",
+				"right": "open"
+			}
+		},
+		{
+			"group": {
+				"renderer": {
+					"type": "horizontal",
+					"params": {
+						"endless": true
+					}
+				},
+				"slices": [
+					{}
+				]
+			},
+			"index": 0,
+			"expect": {
+				"top": "screen",
+				"bottom": "screen",
+				"left": "open",
+				"right": "open"
+			}
+		}
+	],
+	"dialogBox": [
+		{
+			"value": {
+				"rect": {
+					"x": 50,
+					"y": 50,
+					"width": 30,
+					"height": 10
+				}
+			},
+			"expect": {
+				"left": 50,
+				"top": 50,
+				"width": 30,
+				"height": 10
+			}
+		},
+		{
+			"value": {
+				"rect": {
+					"x": 50,
+					"y": 50,
+					"width": 30
+				},
+				"anchor": "c"
+			},
+			"expect": {
+				"left": 35,
+				"top": 50,
+				"width": 30,
+				"height": null
+			}
+		},
+		{
+			"value": {
+				"rect": {
+					"x": 50,
+					"y": 50
+				},
+				"fit": "width",
+				"text": "hello world"
+			},
+			"expect": {
+				"left": 50,
+				"top": 50,
+				"width": 23.32,
+				"height": null
+			}
+		},
+		{
+			"value": {
+				"rect": {
+					"x": "x",
+					"y": 5,
+					"width": 5
+				}
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"rect": null
+			},
+			"expect": null
+		},
+		{
+			"value": {
+				"fit": "width",
+				"text": "a longer text box here",
+				"size": 4,
+				"rect": {}
+			},
+			"expect": null
+		}
+	],
+	"rectBox": [
+		{
+			"rect": {
+				"x": 50,
+				"y": 50,
+				"width": 30,
+				"height": 10
+			},
+			"expect": {
+				"left": 50,
+				"top": 50,
+				"width": 30,
+				"height": 10
+			}
+		},
+		{
+			"rect": {
+				"x": 50,
+				"y": 50,
+				"width": 30
+			},
+			"anchor": "br",
+			"expect": {
+				"left": 20,
+				"top": 50,
+				"width": 30,
+				"height": null
+			}
+		},
+		{
+			"rect": {
+				"x": 50,
+				"y": 50
+			},
+			"expect": null
+		},
+		{
+			"rect": "x",
+			"expect": null
+		}
+	],
+	"crossedEdges": [
+		{
+			"box": {
+				"left": 50,
+				"top": 50,
+				"width": 30,
+				"height": 10
+			},
+			"edges": {
+				"top": "open",
+				"right": "column",
+				"bottom": "group-end",
+				"left": "column"
+			},
+			"expect": []
+		},
+		{
+			"box": {
+				"left": -5,
+				"top": -5,
+				"width": 120,
+				"height": 120
+			},
+			"edges": {
+				"top": "group-end",
+				"right": "column",
+				"bottom": "open",
+				"left": "column"
+			},
+			"expect": [
+				{
+					"side": "left",
+					"edge": "column"
+				},
+				{
+					"side": "right",
+					"edge": "column"
+				},
+				{
+					"side": "top",
+					"edge": "group-end"
+				},
+				{
+					"side": "bottom",
+					"edge": "open"
+				}
+			]
+		},
+		{
+			"box": {
+				"left": 10,
+				"top": 95,
+				"width": 30
+			},
+			"edges": {
+				"top": "open",
+				"right": "open",
+				"bottom": "screen",
+				"left": "open"
+			},
+			"expect": []
+		}
+	],
+	"edgeReason": [
+		{
+			"edge": "column",
+			"side": "left",
+			"expect": "past the slice's left side – the reader's column cuts it there"
+		},
+		{
+			"edge": "screen",
+			"side": "top",
+			"expect": "past the slice's top – a horizontal group is one screen high, the screen cuts it"
+		},
+		{
+			"edge": "strip-end",
+			"side": "left",
+			"expect": "past the strip's start – nothing is there, the reader cuts it"
+		},
+		{
+			"edge": "strip-end",
+			"side": "right",
+			"expect": "past the strip's end – nothing is there, the reader cuts it"
+		},
+		{
+			"edge": "group-end",
+			"side": "top",
+			"expect": "above the group's first slice – outside the group, the reader cuts it"
+		},
+		{
+			"edge": "group-end",
+			"side": "bottom",
+			"expect": "below the group's last slice – outside the group, the reader cuts it"
+		},
+		{
+			"edge": "open",
+			"side": "left",
+			"expect": ""
+		}
+	],
+	"dialogCollisions": [
+		{
+			"group": {
+				"slices": [
+					{
+						"width": 390,
+						"height": 624,
+						"dialog": [
+							{
+								"rect": {
+									"x": 50,
+									"y": 95,
+									"width": 40,
+									"height": 20
+								},
+								"text": "first box"
+							}
+						]
+					},
+					{
+						"width": 390,
+						"height": 624,
+						"dialog": [
+							{
+								"rect": {
+									"x": 50,
+									"y": 0,
+									"width": 40,
+									"height": 20
+								},
+								"text": "second box"
+							}
+						]
+					}
+				]
+			},
+			"expect": [
+				{
+					"slice": 0,
+					"dialog": 0,
+					"bySlice": 1,
+					"byLabel": "second box"
+				}
+			]
+		},
+		{
+			"group": {
+				"renderer": {
+					"type": "horizontal"
+				},
+				"slices": [
+					{
+						"width": 390,
+						"height": 624,
+						"dialog": [
+							{
+								"rect": {
+									"x": 95,
+									"y": 10,
+									"width": 20,
+									"height": 30
+								},
+								"text": "a"
+							}
+						]
+					},
+					{
+						"width": 390,
+						"height": 624,
+						"dialog": [
+							{
+								"rect": {
+									"x": 0,
+									"y": 10,
+									"width": 30,
+									"height": 30
+								},
+								"text": "b"
+							}
+						]
+					}
+				]
+			},
+			"expect": [
+				{
+					"slice": 0,
+					"dialog": 0,
+					"bySlice": 1,
+					"byLabel": "b"
+				}
+			]
+		},
+		{
+			"group": {
+				"slices": [
+					{
+						"dialog": [
+							{
+								"rect": {
+									"x": 1,
+									"y": 1,
+									"width": 5
+								},
+								"text": "auto height"
+							}
+						]
+					}
+				]
+			},
+			"expect": []
+		},
+		{
+			"group": "x",
+			"expect": []
+		}
+	],
+	"estimatedWidth": [
+		{
+			"value": {
+				"text": "hello"
+			},
+			"expect": 10.6
+		},
+		{
+			"value": {
+				"text": "hello",
+				"size": 8
+			},
+			"expect": 21.2
+		},
+		{
+			"value": {
+				"text": "hello",
+				"font": "mono",
+				"letterSpacing": 0.1
+			},
+			"expect": 14
+		},
+		{
+			"value": {
+				"text": [
+					"line one",
+					"line two is longer"
+				],
+				"variant": "caption",
+				"frame": true
+			},
+			"expect": 51.2
+		},
+		{
+			"value": {
+				"text": "a very long text that should be capped",
+				"rect": {
+					"width": 30
+				}
+			},
+			"expect": 30
+		},
+		{
+			"value": {
+				"text": 5
+			},
+			"expect": 2.12
+		},
+		{
+			"value": {
+				"text": null
+			},
+			"expect": 0
+		},
+		{
+			"value": {},
+			"expect": 0
 		}
 	]
 }

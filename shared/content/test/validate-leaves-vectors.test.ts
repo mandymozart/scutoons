@@ -17,7 +17,17 @@ import { isMediaQuality } from '../src/media-quality.ts';
 import { intervalMinutes, isTimedInterval, repeatOf, repeatProblem } from '../src/recurrence.ts';
 import { placementRespawnProblem } from '../src/respawn.ts';
 import { resolveCharacterId } from '../src/characters.ts';
-import { textOf } from '../src/validate.ts';
+import { textOf, checkCover } from '../src/validate.ts';
+import { frozenSequenceProblems } from '../src/seasons.ts';
+import { webtoonSpots } from '../src/webtoon.ts';
+import { stuckPoints, stuckMessage } from '../src/stuck.ts';
+import { parseKanonSubject, kanonRole, kanonProblems } from '../src/kanon.ts';
+import { checkWorldMap } from '../src/map.ts';
+import { checkRelatedItems } from '../src/albums.ts';
+import { collageProblems, gradientProblems, colorationProblems } from '../src/collage.ts';
+import { coverLetteringOn } from '../src/cover.ts';
+import { groupAxis, sliceEdges, dialogBox, rectBox, crossedEdges, edgeReason, dialogCollisions } from '../src/slice-edges.ts';
+import { estimatedWidth } from '../src/dialog-fit.ts';
 
 const table = (name: string) => JSON.parse(readFileSync(join(fileURLToPath(new URL('.', import.meta.url)), '../../../server/schema/tables', name), 'utf8'));
 const v = table('validate-leaves.vectors.json');
@@ -77,4 +87,61 @@ test('placementRespawnProblem', () => {
 });
 test('resolveCharacterId', () => {
 	for (const c of v.resolveCharacterId) assert.deepEqual(resolveCharacterId(c.id, c.persona), c.expect, JSON.stringify(c));
+});
+
+// ── cut 2 (#1169): the mid-size leaf batch ──────────────────────────────────────────────────────────────────────
+const collect = (run: (add: (level: string, path: (string | number)[], message: string) => void) => void) => {
+	const problems: { level: string; path: (string | number)[]; message: string }[] = [];
+	run((level, path, message) => problems.push({ level, path, message }));
+	return problems;
+};
+
+test('frozenSequenceProblems', () => {
+	for (const c of v.frozenSequence) assert.deepEqual(frozenSequenceProblems(c.published, c.edited, c.season ?? ''), c.expect, JSON.stringify(c));
+});
+test('webtoonSpots', () => {
+	for (const c of v.webtoonSpots) assert.deepEqual(webtoonSpots(c.chapter).map((s) => ({ story: s.story, rep: s.rep, path: s.path, scene: s.scene })), c.expect, JSON.stringify(c));
+});
+test('stuckPoints / stuckMessage', () => {
+	for (const c of v.stuck) assert.deepEqual(stuckPoints(c.groups).map((p) => ({ ...p, message: stuckMessage(p) })), c.expect, JSON.stringify(c));
+});
+test('kanonRole', () => {
+	for (const c of v.kanonRole) {
+		const subject = parseKanonSubject(input(c));
+		assert.deepEqual(subject ? kanonRole(subject) : null, c.expect, JSON.stringify(c));
+	}
+});
+test('kanonProblems', () => {
+	for (const c of v.kanonProblems) assert.deepEqual(kanonProblems(c.text, c.role), c.expect, JSON.stringify(c));
+});
+test('checkWorldMap', () => {
+	for (const c of v.checkWorldMap) assert.deepEqual(checkWorldMap(c.map, { toons: c.toons, languages: c.languages }), c.expect, JSON.stringify(c));
+});
+test('checkRelatedItems', () => {
+	for (const c of v.checkRelatedItems) assert.deepEqual(collect((add) => checkRelatedItems(input(c), c.known, add)), c.expect, JSON.stringify(c));
+});
+test('collageProblems / gradientProblems / colorationProblems', () => {
+	for (const c of v.collageProblems) assert.deepEqual(collect((add) => collageProblems(c.pieces, c.host, add, c.presets)), c.expect, JSON.stringify(c));
+	for (const c of v.gradientProblems) assert.deepEqual(collect((add) => gradientProblems(c.fill, [], add)), c.expect, JSON.stringify(c));
+	for (const c of v.colorationProblems) assert.deepEqual(collect((add) => colorationProblems(c.doc, add)), c.expect, JSON.stringify(c));
+});
+test('coverLetteringOn / checkCover', () => {
+	for (const c of v.coverLetteringOn) assert.equal(coverLetteringOn(input(c)), c.expect, JSON.stringify(c));
+	for (const c of v.checkCover) {
+		const problems: { level: string; path: (string | number)[]; message: string }[] = [];
+		checkCover({ error: (p: any, m: string) => problems.push({ level: 'error', path: p, message: m }), warn: (p: any, m: string) => problems.push({ level: 'warning', path: p, message: m }) } as any, c.cover, c.languages);
+		assert.deepEqual(problems, c.expect, JSON.stringify(c));
+	}
+});
+test('the sliceEdges family', () => {
+	for (const c of v.groupAxis) assert.equal(groupAxis(input(c)), c.expect, JSON.stringify(c));
+	for (const c of v.sliceEdges) assert.deepEqual(sliceEdges(c.group, c.index), c.expect, JSON.stringify(c));
+	for (const c of v.dialogBox) assert.deepEqual(dialogBox(input(c)), c.expect, JSON.stringify(c));
+	for (const c of v.rectBox) assert.deepEqual(rectBox(c.rect, c.anchor), c.expect, JSON.stringify(c));
+	for (const c of v.crossedEdges) assert.deepEqual(crossedEdges(c.box, c.edges), c.expect, JSON.stringify(c));
+	for (const c of v.edgeReason) assert.equal(edgeReason(c.edge, c.side), c.expect, JSON.stringify(c));
+	for (const c of v.dialogCollisions) assert.deepEqual(dialogCollisions(c.group), c.expect, JSON.stringify(c));
+});
+test('estimatedWidth', () => {
+	for (const c of v.estimatedWidth) assert.equal(estimatedWidth(input(c)), c.expect, JSON.stringify(c));
 });

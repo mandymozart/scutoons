@@ -1223,7 +1223,7 @@ function checkImagePath(c: Collector, value: unknown, path: Path, required = fal
  * true / false, or a layout per format (`CoverLettering`, cover.ts). `languages` (the toon entry's) → a custom line's
  * missing translations are warnings.
  */
-function checkCover(c: Collector, cover: unknown, languages?: readonly string[]) {
+export function checkCover(c: Collector, cover: unknown, languages?: readonly string[]) {
 	if (!isObj(cover)) return c.error(['cover'], 'cover must be { square?, portrait?, lettering? }');
 	for (const key of ['square', 'portrait']) checkImagePath(c, cover[key], ['cover', key]);
 	const lettering = cover.lettering;

@@ -31,6 +31,11 @@ pub fn interval_minutes(value: &Json) -> Option<i64> {
     if n.fract() != 0.0 || !n.is_finite() || n < 1.0 {
         return None;
     }
+    // n > the cap fails whatever the unit (factor >= 1) – checked before the i64 cast so a huge crafted value
+    // ({ hours: 1e18 }) can't overflow the multiply below; TS just fails the `minutes <= MAX` test → null
+    if n > RECURRENCE_MAX_MINUTES as f64 {
+        return None;
+    }
     let minutes = n as i64 * factor;
     (minutes <= RECURRENCE_MAX_MINUTES).then_some(minutes)
 }

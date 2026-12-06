@@ -28,3 +28,58 @@ pub fn dialog_fit(d: &Json) -> &'static str {
         "height"
     }
 }
+
+/// average advance of a character in em (dialog-fit.ts ADVANCE: IBM Plex Mono 0.6; the lettering font is narrower)
+const ADVANCE_MONO: f64 = 0.6;
+const ADVANCE_LETTERING: f64 = 0.5;
+
+/**
+ * `estimatedWidth` (dialog-fit.ts): an estimate of an auto-width box's drawn width in % of the slice – the longest
+ * line × the font's average advance (+ letter spacing) × the size, plus a drawn frame's side padding (1em each),
+ * capped by the max width. No measuring; the reader lays it out with CSS.
+ */
+pub fn estimated_width(d: &Json) -> f64 {
+    let boxed = d.get("variant").and_then(Json::as_str).is_some_and(|v| matches!(v, "caption" | "narration" | "lyrics"));
+    let font = match d.get("font").and_then(Json::as_str) {
+        Some("mono") => "mono",
+        Some("lettering") => "lettering",
+        _ => {
+            if boxed {
+                "mono"
+            } else {
+                "lettering"
+            }
+        }
+    };
+    // `d.letterSpacing ?? …`: a present non-number adds onto the advance with `+` – a JS string concatenates → NaN
+    let spacing = match d.get("letterSpacing") {
+        None | Some(Json::Null) => {
+            if font == "lettering" {
+                0.03
+            } else {
+                0.0
+            }
+        }
+        Some(v) => v.as_f64().unwrap_or(f64::NAN),
+    };
+    let lines: Vec<String> = match d.get("text") {
+        Some(Json::Array(items)) => items.iter().map(super::js_text).collect(),
+        Some(v) => vec![super::js_text(v)],
+        None => vec![String::new()],
+    };
+    let longest = lines.iter().flat_map(|t| t.split('\n')).map(|l| l.chars().count()).max().unwrap_or(0) as f64;
+    let framed = if boxed { d.get("frame") != Some(&Json::Bool(false)) } else { d.get("frame") == Some(&Json::Bool(true)) };
+    // `d.size ?? 4`: it multiplies into the width – a string coerces numerically (`"8"` → 8, `"x"` → NaN)
+    let size = match d.get("size") {
+        None | Some(Json::Null) => 4.0,
+        Some(v) => super::to_number(v),
+    };
+    let advance = if font == "mono" { ADVANCE_MONO } else { ADVANCE_LETTERING };
+    let width = (longest * (advance + spacing) + if framed { 2.0 } else { 0.0 }) * size;
+    let max = d.get("rect").and_then(|r| r.get("width")).and_then(|w| w.as_f64());
+    let width = match max {
+        Some(max) if max > 0.0 => width.min(max),
+        _ => width,
+    };
+    super::js_round(width * 100.0) / 100.0
+}

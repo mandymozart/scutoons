@@ -6,22 +6,30 @@
 //! functions, scripts/gen-validate-leaves-vectors.ts); the shared/content validate-leaves-vectors test runs the same
 //! file against TS.
 
+pub mod albums;
 pub mod anchor;
 pub mod characters;
+pub mod collage;
+pub mod cover;
 pub mod dialog_fit;
 pub mod dialog_tail;
 pub mod entities;
 pub mod frame;
 pub mod kanon;
+pub mod map;
 pub mod media;
 pub mod media_quality;
 pub mod recurrence;
 pub mod respawn;
+pub mod seasons;
+pub mod slice_edges;
+pub mod stuck;
+pub mod webtoon;
 
-use crate::json::Json;
+use crate::json::{Json, Seg};
 
 /// `String(v)` the way `Array.prototype.join` uses it (null → "", an array joins with ',', an object is literal)
-fn js_text(value: &Json) -> String {
+pub(crate) fn js_text(value: &Json) -> String {
     match value {
         Json::Null => String::new(),
         Json::Bool(b) => b.to_string(),
@@ -52,6 +60,126 @@ pub fn is_event_id(value: &Json) -> bool {
 pub fn is_date(value: &Json) -> bool {
     let Some(s) = value.as_str() else { return false };
     s.len() == 10 && s.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() })
+}
+
+/// a validation finding – the `add(level, path, message)` of the TS checkers (`Problem` in validate.ts /
+/// `MapProblem` in map.ts / `FrozenProblem` in seasons.ts); `level` is "error" | "warning" | "info"
+#[derive(Clone, Debug, PartialEq)]
+pub struct Problem {
+    pub level: &'static str,
+    pub path: Vec<Seg>,
+    pub message: String,
+}
+
+impl Problem {
+    pub(crate) fn new(level: &'static str, path: Vec<Seg>, message: String) -> Problem {
+        Problem { level, path, message }
+    }
+}
+
+/// `path.join('.')` for the messages that name their path (validate.ts checkImagePath: "cover.square is empty")
+pub(crate) fn path_dots(path: &[Seg]) -> String {
+    path.iter()
+        .map(|s| match s {
+            Seg::Key(k) => k.clone(),
+            Seg::Index(i) => i.to_string(),
+        })
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
+/// a finite JS number (the checkers' `isNum`: `typeof v === 'number' && Number.isFinite(v)`)
+pub(crate) fn num(value: &Json) -> Option<f64> {
+    value.as_f64().filter(|f| f.is_finite())
+}
+
+/// an integer (`Number.isInteger`)
+pub(crate) fn is_int(value: &Json) -> bool {
+    num(value).is_some_and(|f| f.fract() == 0.0)
+}
+
+/// JS truthiness: null / false / 0 / NaN / "" are falsy (needed where the TS guards read `v && …`)
+pub(crate) fn truthy(value: &Json) -> bool {
+    match value {
+        Json::Null => false,
+        Json::Bool(b) => *b,
+        Json::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Json::String(s) => !s.is_empty(),
+        Json::Array(_) | Json::Object(_) => true,
+    }
+}
+
+/// `Number(v)` coercion: null → 0, true → 1, a number itself, a string / array is parsed (`String(v)` first)
+pub(crate) fn to_number(value: &Json) -> f64 {
+    match value {
+        Json::Null => 0.0,
+        Json::Bool(b) => f64::from(*b as u8),
+        Json::Number(n) => n.as_f64().unwrap_or(f64::NAN),
+        other => parse_js_number(&js_text(other)),
+    }
+}
+
+/// the decimal grammar of `Number(string)` (a sign only on decimals; 0x / 0o / 0b; Infinity); NaN on no match
+fn parse_js_number(text: &str) -> f64 {
+    let t = text.trim();
+    if t.is_empty() {
+        return 0.0;
+    }
+    match t {
+        "Infinity" | "+Infinity" => return f64::INFINITY,
+        "-Infinity" => return f64::NEG_INFINITY,
+        _ => {}
+    }
+    if let Some(rest) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        return u64::from_str_radix(rest, 16).map(|v| v as f64).unwrap_or(f64::NAN);
+    }
+    if let Some(rest) = t.strip_prefix("0o").or_else(|| t.strip_prefix("0O")) {
+        return u64::from_str_radix(rest, 8).map(|v| v as f64).unwrap_or(f64::NAN);
+    }
+    if let Some(rest) = t.strip_prefix("0b").or_else(|| t.strip_prefix("0B")) {
+        return u64::from_str_radix(rest, 2).map(|v| v as f64).unwrap_or(f64::NAN);
+    }
+    // [+-]? (digits [. digits*] | . digits+) ([eE] [+-]? digits+)?  – then the plain parse (Rust's f64::from_str also
+    // accepts "inf" / "nan", which Number() does not, so the grammar is checked first)
+    let bytes = t.as_bytes();
+    let mut i = 0;
+    if matches!(bytes.get(i), Some(b'+') | Some(b'-')) {
+        i += 1;
+    }
+    let digits = |i: &mut usize| {
+        let start = *i;
+        while matches!(bytes.get(*i), Some(b) if b.is_ascii_digit()) {
+            *i += 1;
+        }
+        *i - start
+    };
+    let before = digits(&mut i);
+    let mut after = 0;
+    if matches!(bytes.get(i), Some(b'.')) {
+        i += 1;
+        after = digits(&mut i);
+    }
+    if before + after == 0 {
+        return f64::NAN;
+    }
+    if matches!(bytes.get(i), Some(b'e') | Some(b'E')) {
+        i += 1;
+        if matches!(bytes.get(i), Some(b'+') | Some(b'-')) {
+            i += 1;
+        }
+        if digits(&mut i) == 0 {
+            return f64::NAN;
+        }
+    }
+    if i != t.len() {
+        return f64::NAN;
+    }
+    t.parse::<f64>().unwrap_or(f64::NAN)
+}
+
+/// `Math.round` (floor(x + 0.5) – half up toward +∞, Rust's `round` halves away from zero)
+pub(crate) fn js_round(value: f64) -> f64 {
+    (value + 0.5).floor()
 }
 
 #[cfg(test)]
@@ -233,6 +361,189 @@ mod tests {
             let got = characters::resolve_character_id(case.get("id").unwrap().as_str().unwrap(), case.get("persona").and_then(|v| v.as_str()));
             let expect = case.get("expect").unwrap();
             assert_eq!((got.character.as_str(), got.persona.as_str()), (expect.get("character").unwrap().as_str().unwrap(), expect.get("persona").unwrap().as_str().unwrap()), "{case:?}");
+        }
+
+        // ── cut 2 (#1169): the mid-size leaf batch ──────────────────────────────────────────────────────────
+        /// a stored path (`['sequence', 1]`) as Segs
+        fn segs(value: &Json) -> Vec<Seg> {
+            value
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| match s {
+                    Json::Number(n) => Seg::Index(n.as_u64().unwrap() as usize),
+                    Json::String(k) => Seg::Key(k.clone()),
+                    _ => panic!("path segment {s:?}"),
+                })
+                .collect()
+        }
+        /// `(level, path, message)` rows (Problem / MapProblem / the collected `add` rows)
+        fn problems_eq(got: &[( &'static str, Vec<Seg>, String)], expect: &Json, case: &Json) {
+            let expect = expect.as_array().unwrap();
+            assert_eq!(got.len(), expect.len(), "count {case:?}");
+            for (g, e) in got.iter().zip(expect.iter()) {
+                assert_eq!(g.0, e.get("level").unwrap().as_str().unwrap(), "level {case:?}");
+                assert_eq!(g.1, segs(e.get("path").unwrap()), "path {case:?}");
+                assert_eq!(g.2, e.get("message").unwrap().as_str().unwrap(), "message {case:?}");
+            }
+        }
+        let rows = |ps: &[Problem]| ps.iter().map(|p| (p.level, p.path.clone(), p.message.clone())).collect::<Vec<_>>();
+
+        for case in file.get("frozenSequence").unwrap().as_array().unwrap() {
+            let season = case.get("season").cloned().unwrap_or(Json::String(String::new()));
+            let got = seasons::frozen_sequence_problems(case.get("published"), case.get("edited"), &season);
+            let expect = case.get("expect").unwrap().as_array().unwrap();
+            assert_eq!(got.len(), expect.len(), "count {case:?}");
+            for (g, e) in got.iter().zip(expect.iter()) {
+                assert_eq!(g.path, segs(e.get("path").unwrap()), "path {case:?}");
+                assert_eq!(g.message, e.get("message").unwrap().as_str().unwrap(), "message {case:?}");
+            }
+        }
+        for case in file.get("webtoonSpots").unwrap().as_array().unwrap() {
+            let got = webtoon::webtoon_spots(case.get("chapter"));
+            let expect = case.get("expect").unwrap().as_array().unwrap();
+            assert_eq!(got.len(), expect.len(), "count {case:?}");
+            for (g, e) in got.iter().zip(expect.iter()) {
+                assert_eq!((g.story, g.rep), (e.get("story").unwrap().as_f64().unwrap() as usize, e.get("rep").unwrap().as_f64().unwrap() as usize), "{case:?}");
+                assert_eq!(g.path, segs(e.get("path").unwrap()), "path {case:?}");
+                assert!(crate::json::deep_equal(g.scene, e.get("scene").unwrap()), "scene {case:?}");
+            }
+        }
+        for case in file.get("stuck").unwrap().as_array().unwrap() {
+            let groups = case.get("groups").unwrap().as_array().unwrap();
+            let got = stuck::stuck_points(groups);
+            let expect = case.get("expect").unwrap().as_array().unwrap();
+            assert_eq!(got.len(), expect.len(), "count {case:?}");
+            for (g, e) in got.iter().zip(expect.iter()) {
+                assert_eq!(g.path, segs(e.get("path").unwrap()), "path {case:?}");
+                assert_eq!(g.code, e.get("code").unwrap().as_str().unwrap(), "code {case:?}");
+                let choices: Vec<Vec<Seg>> = e.get("choices").unwrap().as_array().unwrap().iter().map(segs).collect();
+                assert_eq!(g.choices, choices, "choices {case:?}");
+                assert_eq!(stuck::stuck_message(g), e.get("message").unwrap().as_str().unwrap(), "message {case:?}");
+            }
+        }
+        for case in file.get("kanonRole").unwrap().as_array().unwrap() {
+            let segment = input(case).unwrap_or(Json::Null);
+            let got = segment.as_str().and_then(kanon::parse_kanon_subject).map(|s| kanon::kanon_role(&s));
+            let expect = case.get("expect").unwrap();
+            assert_eq!(got.as_deref(), if expect == &Json::Null { None } else { expect.as_str() }, "{case:?}");
+        }
+        for case in file.get("kanonProblems").unwrap().as_array().unwrap() {
+            let got = kanon::kanon_problems(case.get("text").unwrap().as_str().unwrap(), case.get("role").unwrap().as_str().unwrap());
+            let expect = case.get("expect").unwrap().as_array().unwrap();
+            assert_eq!(got.len(), expect.len(), "count {case:?}");
+            for (g, e) in got.iter().zip(expect.iter()) {
+                assert_eq!(g.0, e.get("line").unwrap().as_f64().unwrap() as usize, "line {case:?}");
+                assert_eq!(g.1, e.get("message").unwrap().as_str().unwrap(), "message {case:?}");
+            }
+        }
+        for case in file.get("checkWorldMap").unwrap().as_array().unwrap() {
+            let toons: Option<Vec<String>> = case.get("toons").map(|t| t.strings());
+            let languages: Option<Vec<String>> = case.get("languages").map(|l| l.strings());
+            let options = map::MapValidateOptions { toons: toons.as_deref(), languages: languages.as_deref() };
+            let got = map::check_world_map(case.get("map").unwrap(), options);
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("checkRelatedItems").unwrap().as_array().unwrap() {
+            let known: Option<Vec<String>> = case.get("known").map(|k| k.strings());
+            let got = albums::check_related_items(input_ref(case), known.as_deref());
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("collageProblems").unwrap().as_array().unwrap() {
+            let host = if case.get("host").unwrap().as_str().unwrap() == "score" { collage::CollageHost::Score } else { collage::CollageHost::Slice };
+            let got = collage::collage_problems(case.get("pieces"), host, case.get("presets"));
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("gradientProblems").unwrap().as_array().unwrap() {
+            let got = collage::gradient_problems(case.get("fill").unwrap(), &[]);
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("colorationProblems").unwrap().as_array().unwrap() {
+            let got = collage::coloration_problems(case.get("doc").unwrap());
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("coverLetteringOn").unwrap().as_array().unwrap() {
+            let v = input(case).unwrap_or(Json::Null);
+            assert_eq!(cover::cover_lettering_on(&v), case.get("expect").unwrap() == &Json::Bool(true), "{case:?}");
+        }
+        for case in file.get("checkCover").unwrap().as_array().unwrap() {
+            let languages: Option<Vec<String>> = case.get("languages").map(|l| l.strings());
+            let got = cover::check_cover(case.get("cover").unwrap(), languages.as_deref());
+            problems_eq(&rows(&got), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("groupAxis").unwrap().as_array().unwrap() {
+            let v = input(case).unwrap_or(Json::Null);
+            assert_eq!(slice_edges::group_axis(&v).as_str(), case.get("expect").unwrap().as_str().unwrap(), "{case:?}");
+        }
+        for case in file.get("sliceEdges").unwrap().as_array().unwrap() {
+            let group = case.get("group").unwrap();
+            let index = case.get("index").unwrap().as_f64().unwrap() as usize;
+            let got = slice_edges::slice_edges(group, index);
+            let expect = case.get("expect").unwrap();
+            for (got, name) in [(got.top, "top"), (got.right, "right"), (got.bottom, "bottom"), (got.left, "left")] {
+                assert_eq!(got, expect.get(name).unwrap().as_str().unwrap(), "{name} {case:?}");
+            }
+        }
+        /// an EdgeBox expectation: `{left, top, width, height}` with `height` possibly null
+        fn edge_box_eq(got: Option<slice_edges::EdgeBox>, expect: &Json, case: &Json) {
+            match (got, expect) {
+                (None, Json::Null) => {}
+                (Some(b), Json::Object(_)) => {
+                    assert_eq!(b.left, expect.get("left").unwrap().as_f64().unwrap(), "left {case:?}");
+                    assert_eq!(b.top, expect.get("top").unwrap().as_f64().unwrap(), "top {case:?}");
+                    assert_eq!(b.width, expect.get("width").unwrap().as_f64().unwrap(), "width {case:?}");
+                    assert_eq!(b.height, expect.get("height").unwrap().as_f64(), "height {case:?}");
+                }
+                _ => panic!("{case:?} → {got:?}"),
+            }
+        }
+        for case in file.get("dialogBox").unwrap().as_array().unwrap() {
+            let v = input(case).unwrap_or(Json::Null);
+            edge_box_eq(slice_edges::dialog_box(&v), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("rectBox").unwrap().as_array().unwrap() {
+            let anchor = case.get("anchor").cloned().unwrap_or(Json::Null);
+            edge_box_eq(slice_edges::rect_box(case.get("rect"), &anchor), case.get("expect").unwrap(), case);
+        }
+        for case in file.get("crossedEdges").unwrap().as_array().unwrap() {
+            let b = case.get("box").unwrap();
+            let f = |name: &str| b.get(name).and_then(|v| v.as_f64()).unwrap();
+            let box_ = slice_edges::EdgeBox { left: f("left"), top: f("top"), width: f("width"), height: b.get("height").and_then(|v| v.as_f64()) };
+            let e = case.get("edges").unwrap();
+            let edge = |name: &str| -> &'static str {
+                match e.get(name).unwrap().as_str().unwrap() {
+                    "open" => "open",
+                    "column" => "column",
+                    "screen" => "screen",
+                    "strip-end" => "strip-end",
+                    "group-end" => "group-end",
+                    s => panic!("edge {s}"),
+                }
+            };
+            let edges = slice_edges::SliceEdges { top: edge("top"), right: edge("right"), bottom: edge("bottom"), left: edge("left") };
+            let got = slice_edges::crossed_edges(&box_, &edges);
+            let expect = case.get("expect").unwrap().as_array().unwrap();
+            assert_eq!(got.len(), expect.len(), "count {case:?}");
+            for (g, e) in got.iter().zip(expect.iter()) {
+                assert_eq!((g.0, g.1), (e.get("side").unwrap().as_str().unwrap(), e.get("edge").unwrap().as_str().unwrap()), "{case:?}");
+            }
+        }
+        for case in file.get("edgeReason").unwrap().as_array().unwrap() {
+            let got = slice_edges::edge_reason(case.get("edge").unwrap().as_str().unwrap(), case.get("side").unwrap().as_str().unwrap());
+            assert_eq!(got, case.get("expect").unwrap().as_str().unwrap(), "{case:?}");
+        }
+        for case in file.get("dialogCollisions").unwrap().as_array().unwrap() {
+            let got = slice_edges::dialog_collisions(case.get("group").unwrap());
+            let expect = case.get("expect").unwrap().as_array().unwrap();
+            assert_eq!(got.len(), expect.len(), "count {case:?}");
+            for (g, e) in got.iter().zip(expect.iter()) {
+                assert_eq!((g.slice, g.dialog, g.by_slice), (e.get("slice").unwrap().as_f64().unwrap() as usize, e.get("dialog").unwrap().as_f64().unwrap() as usize, e.get("bySlice").unwrap().as_f64().unwrap() as usize), "{case:?}");
+                assert_eq!(g.by_label, e.get("byLabel").unwrap().as_str().unwrap(), "byLabel {case:?}");
+            }
+        }
+        for case in file.get("estimatedWidth").unwrap().as_array().unwrap() {
+            let v = input(case).unwrap_or(Json::Null);
+            assert_eq!(dialog_fit::estimated_width(&v), case.get("expect").unwrap().as_f64().unwrap(), "{case:?}");
         }
     }
 }

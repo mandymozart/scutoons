@@ -157,6 +157,11 @@ impl From<usize> for Seg {
  * `getAt` (@scutoons/content paths.ts): the value at `path`, `None` where a step hits `null` / a missing key / an
  * index out of range. A key segment on an array resolves the JS way (`array["0"]` is the element), an index segment
  * on an object reads the key of its text (`object[0]` → `object["0"]`); anything else is absent.
+ *
+ * Known JS-quirk divergences (the TS `node[key]` does live property access, the port does not): scalar indexing –
+ * `"abc"[0]` is `"a"` in JS, `None` here; an array's pseudo-properties – `array["length"]` is a number in JS,
+ * absent here (as is `"abc"["length"]`); a non-index key text on an array that JS still resolves – `array["-1"]` /
+ * `array["01"]` are `undefined` in JS too, so only `"length"` and friends differ.
  */
 pub fn get_at<'a>(value: &'a Json, path: &[Seg]) -> Option<&'a Json> {
     let mut node = value;
