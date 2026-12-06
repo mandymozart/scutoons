@@ -125,13 +125,20 @@ impl Context {
         if let Some(t) = c.get("targets") {
             out.targets.toon = string(t.get("toon")).into();
             out.targets.toons = t.get("toons").map(Json::strings);
+            // a null value = the TS callback returning null/undefined = unknown, not a known-empty list
             for (k, v) in t.get("chapters").and_then(Json::entries).unwrap_or(&[]) {
+                if matches!(v, Json::Null) {
+                    continue;
+                }
                 out.targets.chapters.insert(
                     k.clone(),
                     list(Some(v)).iter().filter_map(Json::as_f64).collect(),
                 );
             }
             for (k, v) in t.get("labels").and_then(Json::entries).unwrap_or(&[]) {
+                if matches!(v, Json::Null) {
+                    continue;
+                }
                 out.targets.labels.insert(k.clone(), v.strings());
             }
         }

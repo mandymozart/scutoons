@@ -6417,6 +6417,145 @@
 				"type": "jumpTo",
 				"params": {
 					"target": {
+						"type": "chapter",
+						"value": "3"
+					}
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"chapters": {
+						"catpope": null
+					}
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
+						"type": "chapter",
+						"value": "3"
+					}
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"chapters": {
+						"catpope": []
+					}
+				}
+			},
+			"expect": [
+				{
+					"level": "error",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target",
+						"value"
+					],
+					"message": "the toon has no chapter 3"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
+						"type": "chapter",
+						"value": "3"
+					}
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"chapters": {}
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
+						"type": "chapter",
+						"value": "2",
+						"label": "x"
+					}
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"chapters": {
+						"catpope": [
+							2
+						]
+					},
+					"labels": {
+						"catpope/2": null
+					}
+				}
+			},
+			"expect": []
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
+						"type": "chapter",
+						"value": "2",
+						"label": "x",
+						"toon": "other"
+					}
+				}
+			},
+			"ctx": {
+				"targets": {
+					"toon": "catpope",
+					"toons": [
+						"catpope",
+						"other"
+					],
+					"chapters": {
+						"other": [
+							2
+						]
+					},
+					"labels": {
+						"other/2": null
+					}
+				}
+			},
+			"expect": [
+				{
+					"level": "warning",
+					"path": [
+						"events",
+						0,
+						"params",
+						"target",
+						"label"
+					],
+					"message": "can't check other chapter 2: its groups aren't loaded (no access to other?) – make sure \"x\" exist there"
+				}
+			]
+		},
+		{
+			"e": {
+				"type": "jumpTo",
+				"params": {
+					"target": {
 						"type": "page",
 						"toon": "x"
 					}

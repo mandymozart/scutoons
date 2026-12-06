@@ -602,10 +602,17 @@ mod tests {
             if let Some(t) = c.and_then(|x| x.get("targets")) {
                 data.targets.toon = t.get("toon").and_then(Json::as_str).unwrap_or_default().to_string();
                 data.targets.toons = t.get("toons").map(|x| x.strings());
+                // a null map value = the callback returning null/undefined = unknown (missing key), never a panic
                 for (toon, numbers) in t.get("chapters").and_then(Json::entries).unwrap_or(&[]) {
+                    if matches!(numbers, Json::Null) {
+                        continue;
+                    }
                     data.targets.chapters.insert(toon.clone(), numbers.as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect());
                 }
                 for (key, labels) in t.get("labels").and_then(Json::entries).unwrap_or(&[]) {
+                    if matches!(labels, Json::Null) {
+                        continue;
+                    }
                     data.targets.labels.insert(key.clone(), labels.strings());
                 }
             }

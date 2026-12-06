@@ -746,6 +746,34 @@ const vectors = {
 				expect: run({ type: 'jumpTo', params: { target: { type: 'chapter', value: '2', anyOf: ['start', 'missing'], toon: 'other' } } }, { targets: { toon: 'catpope', toons: ['catpope', 'other'], chapters: { other: [2] }, labels: {} } })
 			},
 			{ e: { type: 'jumpTo', params: { target: { type: 'toon', value: 'ghost' } } }, ctx: { targets: { toon: 'catpope', toons: ['catpope'] } }, expect: run({ type: 'jumpTo', params: { target: { type: 'toon', value: 'ghost' } } }, { targets: { toon: 'catpope', toons: ['catpope'] } }) },
+			// a null chapters entry = the callback returning null/undefined = unknown → the jump is never checked;
+			// a known-empty list is still an error; a missing toon key is likewise unknown
+			{
+				e: { type: 'jumpTo', params: { target: { type: 'chapter', value: '3' } } },
+				ctx: { targets: { toon: 'catpope', chapters: { catpope: null } } },
+				expect: run({ type: 'jumpTo', params: { target: { type: 'chapter', value: '3' } } }, { targets: { toon: 'catpope', chapters: { catpope: null } } })
+			},
+			{
+				e: { type: 'jumpTo', params: { target: { type: 'chapter', value: '3' } } },
+				ctx: { targets: { toon: 'catpope', chapters: { catpope: [] } } },
+				expect: run({ type: 'jumpTo', params: { target: { type: 'chapter', value: '3' } } }, { targets: { toon: 'catpope', chapters: { catpope: [] } } })
+			},
+			{
+				e: { type: 'jumpTo', params: { target: { type: 'chapter', value: '3' } } },
+				ctx: { targets: { toon: 'catpope', chapters: {} } },
+				expect: run({ type: 'jumpTo', params: { target: { type: 'chapter', value: '3' } } }, { targets: { toon: 'catpope', chapters: {} } })
+			},
+			// a null `{toon}/{n}` labels entry = unknown: own toon → silently unchecked, other toon → the can't-check warning
+			{
+				e: { type: 'jumpTo', params: { target: { type: 'chapter', value: '2', label: 'x' } } },
+				ctx: { targets: { toon: 'catpope', chapters: { catpope: [2] }, labels: { 'catpope/2': null } } },
+				expect: run({ type: 'jumpTo', params: { target: { type: 'chapter', value: '2', label: 'x' } } }, { targets: { toon: 'catpope', chapters: { catpope: [2] }, labels: { 'catpope/2': null } } })
+			},
+			{
+				e: { type: 'jumpTo', params: { target: { type: 'chapter', value: '2', label: 'x', toon: 'other' } } },
+				ctx: { targets: { toon: 'catpope', toons: ['catpope', 'other'], chapters: { other: [2] }, labels: { 'other/2': null } } },
+				expect: run({ type: 'jumpTo', params: { target: { type: 'chapter', value: '2', label: 'x', toon: 'other' } } }, { targets: { toon: 'catpope', toons: ['catpope', 'other'], chapters: { other: [2] }, labels: { 'other/2': null } } })
+			},
 			{ e: { type: 'jumpTo', params: { target: { type: 'page', toon: 'x' } } }, expect: run({ type: 'jumpTo', params: { target: { type: 'page', toon: 'x' } } }) },
 			{ e: { type: 'unlockLocation', params: { location: 'gate', silent: 'x', map: 'x' } }, ctx: { places: ['well'], toonPlaces: ['well'] }, expect: run({ type: 'unlockLocation', params: { location: 'gate', silent: 'x', map: 'x' } }, { places: ['well'], toonPlaces: ['well'] }) },
 			{ e: { type: 'unlockLocation', params: { location: 'gate' } }, ctx: { places: ['well', 'gate'], toonPlaces: ['well'] }, expect: run({ type: 'unlockLocation', params: { location: 'gate' } }, { places: ['well', 'gate'], toonPlaces: ['well'] }) },
