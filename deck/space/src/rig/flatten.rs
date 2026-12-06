@@ -69,26 +69,28 @@ impl Rig {
 
     /// `flatten_with`, and where each link of the scene is written (#433, wiring.rs `Home`), one per link in order
     pub fn flatten_homes(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<(Scene, Vec<Home>)> {
-        let f = self.flattened(lib, persona, mood, chosen)?;
+        let f = self.flattened(lib, persona, mood, chosen, &super::MemberLayers::default())?;
         Ok((f.scene, f.homes))
     }
 
-    /// `flatten_homes` and the play's own outcome (the tracks' presets and the apply report) of the same play (#1166)
-    pub(crate) fn flattened(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<Flattened> {
+    /// `flatten_homes` and the play's own outcome (the tracks' presets and the apply report) of the same play (#1166);
+    /// a scene member's layers (#1164) play in it (rig/mod.rs `MemberLayers`, empty for a rig played alone)
+    pub(crate) fn flattened(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers) -> Result<Flattened> {
         match self.extended(lib)? {
-            Some((rig, lib)) => rig.flatten_plain(&lib, persona, mood, chosen, true),
-            None => self.flatten_plain(lib, persona, mood, chosen, false),
+            Some((rig, lib)) => rig.flatten_plain(&lib, persona, mood, chosen, member, true),
+            None => self.flatten_plain(lib, persona, mood, chosen, member, false),
         }
     }
 
     /// `flattened` of a rig that extends none (`extended`: the rig it extended was folded in)
-    fn flatten_plain(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, extended: bool) -> Result<Flattened> {
+    fn flatten_plain(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, extended: bool) -> Result<Flattened> {
         self.check(lib)?;
-        let played = self.play_with(lib, persona, mood, chosen)?;
+        let (played, member_entries, member_problems) = self.play_member(lib, persona, mood, chosen, member)?;
         // an extended rig whose every track is off or taken over leaves the being alone; muting every own track is refused
         if played.is_empty() && !(extended && self.tracks.is_empty()) {
             bail!("rig {}: every track is muted", self.subject);
         }
+        member_problems.into_result()?;
         let mut scene = Scene::parse("")?;
         let mut homes = Vec::new();
         scene.stage.name = self.subject.clone();
@@ -181,7 +183,7 @@ impl Rig {
         }
         crate::graph::Graph::build(&scene).map_err(|e| e.context(format!("rig {} flattened", self.subject)))?;
         debug_assert_eq!(homes.len(), scene.links.len(), "one home per link");
-        let report = played.iter().flat_map(|p| p.report.iter().cloned()).collect();
+        let report = played.iter().flat_map(|p| p.report.iter().cloned()).chain(member_entries).collect();
         let tracks = played.iter().map(|p| FlattenedTrack { track: p.track.clone(), preset: p.preset.clone() }).collect();
         Ok(Flattened { scene, homes, report, tracks })
     }

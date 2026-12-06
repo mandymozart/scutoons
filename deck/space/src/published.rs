@@ -271,7 +271,9 @@ impl Cast {
                 let prefix = m.slots.clone()?;
                 let holder = self.playing.document().holders.iter().find(|h| h.id == m.holder)?;
                 let (subject, _) = crate::scene_resolve::played(holder, &m.filler)?;
-                let bundle = self.rigs.played(&subject, holder.rig.as_ref().and_then(|pin| pin.version.as_deref()))?;
+                let mut bundle = self.rigs.played(&subject, holder.rig.as_ref().and_then(|pin| pin.version.as_deref()))?;
+                // #1164: the member's layers on its bundle – a play or replay of it applies the same values as its resolve
+                bundle.member = crate::scene_resolve::member_layers(holder, &bundle, &subject).0;
                 Some(crate::holders::Opened { place: m.place.clone(), bundle, prefix })
             })
             .collect()

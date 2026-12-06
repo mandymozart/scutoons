@@ -37,6 +37,10 @@ pub struct Bundle {
     pub rig_presets: Vec<super::RigPreset>,
     #[serde(default, skip_serializing_if = "super::content::Scope::is_empty")]
     pub placements: super::content::Scope,
+    /// #1164: the member layers this bundle plays under – a scene member's holder gives them (its rig preset, then its
+    /// numbers) so the member's resolve and a replay of its rig apply the same values. Runtime only, never serialized.
+    #[serde(skip)]
+    pub(crate) member: super::MemberLayers,
 }
 
 /// A code rig's `@preset` target (#408): the policy's output (`policy.<out>`, streamed) chooses the track's preset by
@@ -353,7 +357,7 @@ impl Bundle {
     /// track is added
     pub fn empty(subject: &str) -> Bundle {
         let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: Vec::new(), routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new(), spore_results: BTreeMap::new() };
-        Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new(), rig_presets: Vec::new(), placements: Default::default() }
+        Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new(), rig_presets: Vec::new(), placements: Default::default(), member: Default::default() }
     }
 
     /// How a rig with no track yet shows its character on the stage: its 2D picture (a card) – none is drawn for a
@@ -431,9 +435,15 @@ impl Bundle {
 
     /// `play` with presets chosen per track (track → preset: a code rig's `@preset` outputs, the deck's replay #410)
     pub fn play_with(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<Played> {
+        self.play_member(persona, mood, chosen, &self.member)
+    }
+
+    /// `play_with` under a member's layers (#1164): the same `flattened` the resolve builds a member's scene with, so a
+    /// replay of a member's rig applies the same values. The bundle's own `member` is what `play`/`play_with` use.
+    pub(crate) fn play_member(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers) -> Result<Played> {
         if self.rig.extends.is_some() {
             let expanded = self.extended()?;
-            let mut played = expanded.play_with(persona, mood, chosen)?;
+            let mut played = expanded.play_member(persona, mood, chosen, member)?;
             let inherited = expanded.rig.routes.len() - self.rig.routes.len();
             for (home, authored) in played.homes.iter().zip(&mut played.authored_homes) {
                 if let super::wiring::Home::Route { index } = home {
@@ -468,7 +478,7 @@ impl Bundle {
             };
         }
         // the rig's one play (#1166): the scene, its homes, the tracks' presets and the apply report together
-        let flat = self.rig.flattened(&lib, persona, mood, chosen)?;
+        let flat = self.rig.flattened(&lib, persona, mood, chosen, member)?;
         let mut scene = flat.scene;
         let homes = flat.homes;
         scene.stage.background = self.background().cloned();

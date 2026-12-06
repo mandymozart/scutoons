@@ -295,7 +295,7 @@ impl Request {
             self.node_modules(i.nodes.iter().map(|n| (n.id.as_str(), n.kind.as_str())), who)?;
         }
         let modules = self.descriptors()?;
-        Self::check_bundle(Bundle { rig, instruments, presets, modules, rig_presets: Vec::new(), placements: Default::default() })
+        Self::check_bundle(Bundle { rig, instruments, presets, modules, rig_presets: Vec::new(), placements: Default::default(), member: Default::default() })
     }
 
     fn check_bundle(bundle: Bundle) -> Result<Vec<String>, Problems> {

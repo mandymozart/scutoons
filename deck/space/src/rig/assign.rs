@@ -193,7 +193,7 @@ pub fn catalog_bundle_with_placements(
             placements.modules.insert(pin.key(), serde_json::from_value(entry.clone())?);
         }
     }
-    Ok(Bundle { rig, instruments: picked, presets: chosen.into_values().collect(), modules, rig_presets: Vec::new(), placements })
+    Ok(Bundle { rig, instruments: picked, presets: chosen.into_values().collect(), modules, rig_presets: Vec::new(), placements, member: Default::default() })
 }
 
 /// A code rig's policy module from the catalog's module documents: the descriptor the compile service stored in it. The
@@ -255,7 +255,7 @@ pub fn audition(subject: &str, descriptor: &Descriptor) -> Result<Bundle> {
     let instrument = module_instrument(&descriptor.name, descriptor)?;
     let track = super::Track { id: "module".into(), instrument: instrument.id.clone(), preset: None, instrument_pin: None, preset_pin: None, gain: 1.0, pan: 0.0, mute: false, takes: None };
     let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: vec![track], routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new(), spore_results: BTreeMap::new() };
-    Ok(Bundle { rig, instruments: vec![instrument], presets: Vec::new(), modules: vec![descriptor.clone()], rig_presets: Vec::new(), placements: Default::default() })
+    Ok(Bundle { rig, instruments: vec![instrument], presets: Vec::new(), modules: vec![descriptor.clone()], rig_presets: Vec::new(), placements: Default::default(), member: Default::default() })
 }
 
 /// `{ module: { id, descriptor, … } }` (a catalog `module:<id>` document, the descriptor the compile service wrote into

@@ -99,19 +99,15 @@ impl SceneEdit {
                 let f = FillerRef::parse(&m.filler).ok();
                 let subject = holder.and_then(|h| h.rig.as_ref()?.subject().map(String::from)).or_else(|| f.as_ref()?.rig_subject());
                 let version = holder.and_then(|h| h.rig.as_ref()?.version.clone());
-                let bundle = subject.as_deref().and_then(|s| rigs(s, version.as_deref()));
-                let persona = f.and_then(|f| f.persona);
-                let mut knobs = bundle.as_ref().and_then(|b| b.play(persona.as_deref(), None).ok()).map(|p| p.knobs).unwrap_or_default();
-                // on a rig preset, its values are the member's own: the scene's values are single knobs over it
-                if let (Some(b), Some(id)) = (bundle.as_ref(), holder.and_then(|h| h.preset.as_ref())) {
-                    if let Some(p) = b.rig_presets.iter().find(|p| &p.id == id) {
-                        for k in &mut knobs {
-                            if let Some(v) = value_key(&b.rig, &k.path).and_then(|a| p.values.get(&a)) {
-                                k.value = *v;
-                            }
-                        }
+                let mut bundle = subject.as_deref().and_then(|s| rigs(s, version.as_deref()));
+                // the member's layers on its bundle (#1164): a play or replay of it applies the same values as its resolve
+                if let (Some(bundle), Some(h)) = (bundle.as_mut(), holder) {
+                    if let Some(subject) = subject.as_deref() {
+                        bundle.member = crate::scene_resolve::member_layers(h, bundle, subject).0;
                     }
                 }
+                let persona = f.and_then(|f| f.persona);
+                let knobs = bundle.as_ref().and_then(|b| b.play(persona.as_deref(), None).ok()).map(|p| p.knobs).unwrap_or_default();
                 Member { holder: m.holder.clone(), filler: m.filler.clone(), place: m.place.clone(), spot: m.spot.clone(), subject, bundle, knobs, prefix: m.slots.clone() }
             })
             .collect();

@@ -254,7 +254,8 @@ pub fn draft_text(text: &str) -> Option<(Option<u64>, serde_json::Value)> {
 }
 
 fn apply(d: Draft, base: &Bundle) -> Result<Bundle, String> {
-    let mut b = Bundle { rig: d.rig, ..base.clone() };
+    let mut b = base.clone();
+    b.rig = d.rig;
     for i in d.instruments {
         match b.instruments.iter().position(|x| x.id == i.id) {
             Some(at) => b.instruments[at] = i,
