@@ -87,6 +87,17 @@ impl crate::scene::SceneView {
         }
     }
 
+    /// the rig inspector's PRESET line while a member is open as its rig: the member's own apply reports ride the
+    /// rows, shown only while a replay left any – no preset picking here (the member's own line has it, #1164)
+    pub(crate) fn inside_preset_line(&self) -> PresetLine {
+        let mut line = PresetLine { saving: false, ..Default::default() };
+        if let Some(m) = self.inside {
+            line.rows = self.member_preset_line(m).rows;
+            line.shown = !line.rows.is_empty();
+        }
+        line
+    }
+
 }
 
 impl crate::App {
@@ -100,6 +111,14 @@ impl crate::App {
             let rig = &self.stage.bundle.rig.subject;
             let loaded = self.rigs.preset.as_ref().filter(|p| &p.rig == rig).map(|p| p.id.as_str());
             line.rows = self.stage.apply.rows(&self.sel, rig, loaded);
+        } else if let Some(view) = self.scene.as_ref().filter(|v| v.inside.is_some()) {
+            // a member open as its rig: its own apply reports ride the inspector's rows as they do at the scene (#1164)
+            if let Some(m) = view.inside {
+                match &self.sel {
+                    crate::inspector::Sel::Track(id) => line.rows = view.member_preset_line(m).rows.into_iter().filter(|e| e.track.as_deref() == Some(id.as_str())).collect(),
+                    _ => line = view.inside_preset_line(),
+                }
+            }
         }
         line
     }

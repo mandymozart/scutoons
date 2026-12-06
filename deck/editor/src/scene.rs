@@ -684,6 +684,40 @@ mod tests {
         assert_eq!(line.rows[0].reason, ApplyReason::Missing);
     }
 
+    #[test]
+    fn member_as_rig_inspector_preset_line_carries_its_apply_reports() {
+        let doc = SceneDocument::from_value(serde_json::json!({
+            "format": 2, "id": "reports", "holder": [
+                {"id": "pope", "ref": "character:catpope", "values": {"voice:voice.index": 99.0, "voice:voice.lost": 7.0}},
+                {"id": "toy", "ref": "character:toptoy"}
+            ], "node": [{"id": "space", "kind": "space"}]
+        })).unwrap();
+        let (mut view, _, _) = SceneView::open(SceneOpen { doc, base: None, kept: None, note: None, save: None }, None).unwrap();
+        let pope = view.edit.members.iter().position(|m| m.holder == "pope").unwrap();
+        let toy = view.edit.members.iter().position(|m| m.holder == "toy").unwrap();
+        assert!(!view.inside_preset_line().shown, "no member open as its rig yet");
+        view.inside = Some(toy);
+        assert!(!view.inside_preset_line().shown, "a member without reports keeps the section hidden");
+        // the member open as its rig: its own reports ride the rig inspector's rows (#1164, Note A)
+        view.inside = Some(pope);
+        let line = view.inside_preset_line();
+        assert!(line.shown);
+        let (mut draw, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 800.0, h: 2000.0 };
+        let mut y = area.y;
+        crate::inspector::presets(&mut draw, &t, area, &mut y, &line);
+        let text = draw.prims().iter().filter_map(|p| match p {
+            deck_kit::base::draw::Prim::Text { start, end, .. } => Some(draw.text_of(*start, *end)),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        assert!(text.contains("voice_voice.lost: missing — requested 7"), "{text}");
+        assert!(text.contains("voice_voice.index: out of range — requested 99.0"), "{text}");
+        // a replay that leaves nothing hides the section again
+        view.edit.doc.holders[pope].values.clear();
+        view.scene().unwrap();
+        assert!(!view.inside_preset_line().shown);
+    }
+
     fn duet() -> SceneOpen {
         let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
         doc.recast(&["character:catpope".into(), "item:incense_burner".into()]);
