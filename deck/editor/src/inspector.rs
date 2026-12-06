@@ -36,8 +36,8 @@ pub enum Field {
     /// the rig's stage background: a click on its value types it, on its swatch opens the colour picker
     Background,
     BackgroundColour,
-    /// one of the rig's presets: loaded into its working state
-    PresetLoad(usize),
+    /// the preset select: opens the whole list (every preset, none first where the line has it)
+    PresetMenu,
     /// the working state saved as a new preset (a name is typed)
     PresetSaveAs,
     /// the loaded preset saved: your own overwritten, a factory one derived
@@ -81,6 +81,13 @@ impl PresetLine {
         }
     }
 
+    /// the select's list: "none · …" first where `none` (`usize::MAX`), then every preset in its order – the whole
+    /// list, however narrow the panel
+    pub fn choices(&self) -> Vec<(usize, String)> {
+        let none = self.none.then(|| (usize::MAX, format!("none · {}", self.none_text)));
+        none.into_iter().chain(self.names.iter().enumerate().map(|(i, n)| (i, n.clone()))).collect()
+    }
+
     /// the buttons: Save as preset always, Save once a loaded one is dirty; none where a choice is only picked
     pub fn buttons(&self) -> Vec<(&'static str, Field)> {
         if !self.saving {
@@ -94,28 +101,24 @@ impl PresetLine {
     }
 }
 
-/// the PRESET section: the loaded one, the presets to load ("none" first when `line.none`), the buttons. The fields it
-/// gives: `PresetLoad(i)` a preset, `PresetLoad(usize::MAX)` none; the caller maps them to its own hits.
+/// the PRESET section: the loaded one on a select field (its press opens the whole list as `PresetMenu`, the menu's
+/// rows are `line.choices()`), the buttons after.
 pub fn presets(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, line: &PresetLine) -> Vec<(Rect, Field)> {
     let mut out = Vec::new();
     *y += controls::section(d, t, area.x, *y, area.w, "PRESET", false);
-    controls::row(d, t, area, y, "preset", &line.value());
-    let h = t.size.row - 4.0;
-    if line.none || !line.names.is_empty() {
-        let fit: Vec<String> = line.none.then(|| "none".to_string()).into_iter().chain(line.names.iter().take(6).cloned()).collect();
-        let fit: Vec<&str> = fit.iter().map(String::as_str).collect();
-        let on = if line.none { line.loaded.map_or(0, |i| i + 1) } else { line.loaded.unwrap_or(usize::MAX) };
-        for (i, r) in controls::pills(d, t, area.x, *y + 2.0, h, &fit, on).into_iter().enumerate() {
-            if r.x + r.w <= area.x + area.w {
-                out.push((r, Field::PresetLoad(if line.none { i.checked_sub(1).unwrap_or(usize::MAX) } else { i })));
-            }
-        }
-        *y += t.size.row;
+    let font = t.size.font;
+    d.sans(area.x, *y + (t.size.tree_row - font * 1.25) * 0.5, font, "preset", t.color.muted);
+    let x = area.x + (area.w * 0.42).min(96.0);
+    let r = Rect { x, y: *y, w: area.x + area.w - x, h: t.size.row };
+    controls::field(d, t, r, &line.value(), ("field", "rest"), true);
+    if !line.choices().is_empty() {
+        out.push((r, Field::PresetMenu));
     }
+    *y += t.size.row;
     let buttons = line.buttons();
     if !buttons.is_empty() {
         let names: Vec<&str> = buttons.iter().map(|b| b.0).collect();
-        for (r, (_, f)) in controls::pills(d, t, area.x, *y + 2.0, h, &names, usize::MAX).into_iter().zip(buttons) {
+        for (r, (_, f)) in controls::pills(d, t, area.x, *y + 2.0, t.size.row - 4.0, &names, usize::MAX).into_iter().zip(buttons) {
             out.push((r, f));
         }
         *y += t.size.row;
@@ -466,5 +469,34 @@ mod tests {
         assert!(l.buttons().is_empty(), "a line that only picks has no Save");
         (l.loaded, l.factory, l.pinned) = (Some(0), true, true);
         assert_eq!(l.value(), "soft · factory · pinned");
+    }
+
+    /// #1144: the select's one field opens the whole list – the seventh preset and the rest chooseable at a narrow
+    /// width, "none · …" first where the line has it – and the Save-as pill stays
+    #[test]
+    fn the_preset_select_lists_every_choice_at_any_width() {
+        let names: Vec<String> = (1..=9).map(|i| format!("p{i}")).collect();
+        let l = PresetLine { names, none: true, none_text: "the instrument's own", loaded: Some(6), ..Default::default() };
+        let choices = l.choices();
+        assert_eq!(choices.len(), 10, "none and all nine, not the six pills that fit");
+        assert_eq!(choices[0], (usize::MAX, "none · the instrument's own".to_string()));
+        assert_eq!(choices[7], (6, "p7".to_string()), "the seventh preset keeps its index for the dispatch");
+
+        let (mut d, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 140.0, h: 400.0 };
+        let mut y = area.y;
+        let hits = presets(&mut d, &t, area, &mut y, &l);
+        let menus: Vec<&(Rect, Field)> = hits.iter().filter(|(_, f)| *f == Field::PresetMenu).collect();
+        assert_eq!(menus.len(), 1, "one select field however many presets");
+        let r = menus[0].0;
+        assert!(r.x >= area.x && r.x + r.w <= area.x + area.w && r.w > 0.0, "inside the narrow panel");
+        assert!(hits.iter().any(|(_, f)| *f == Field::PresetSaveAs), "the Save-as pill unchanged");
+        assert!(!hits.iter().any(|(_, f)| *f == Field::PresetSave), "clean: nothing to save over");
+
+        // a line without a choice (no presets, no none) draws the field but offers no menu
+        let empty = PresetLine::default();
+        let mut y = area.y;
+        let hits = presets(&mut DrawList::new(0.6), &t, area, &mut y, &empty);
+        assert!(!hits.iter().any(|(_, f)| *f == Field::PresetMenu));
     }
 }

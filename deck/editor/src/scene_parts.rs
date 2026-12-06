@@ -249,7 +249,7 @@ fn fallback_fillers() -> Vec<String> {
 
 impl crate::App {
     fn scene_menu(&mut self, ta: Typeahead, pick: Pick) {
-        self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(pick) });
+        self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(pick), preset: None });
     }
 
     /// Build's Add at the scene: a slot, a video node or layers

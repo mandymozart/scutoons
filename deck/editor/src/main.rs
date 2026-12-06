@@ -716,14 +716,13 @@ enum Hit {
     Background,
     /// a background's swatch: the colour picker
     BackgroundColour,
-    /// the rig's presets (rig_presets.rs): load one, save the working state as one, save the loaded one
-    PresetLoad(usize),
+    /// the rig's presets (rig_presets.rs): the select opens the whole list, save the working state as one, save the
+    /// loaded one
+    PresetMenu,
     PresetSaveAs,
     PresetSave,
     /// Play: what it changed becomes the working state (not dropped on Stop)
     Keep,
-    /// a scene member's rig preset (its index in the member's presets; `usize::MAX` = none)
-    ScenePreset(usize),
     /// the Audio panel's settings, map and tones
     Routing(routing::Field),
     /// #568: Build linked to a show cell – its knobs into the cell, back to Show
@@ -836,6 +835,16 @@ struct Menu {
     far_new: Option<String>,
     /// the scene's slots and video nodes (scene_parts.rs)
     scene: Option<scene_parts::Pick>,
+    /// the PRESET select's list: whose presets a pick loads (rig_presets.rs)
+    preset: Option<PresetList>,
+}
+
+/// whose PRESET line the open list serves: the rig's, a track's instrument's, a scene member's (`usize::MAX` = none)
+#[derive(Clone, Copy)]
+enum PresetList {
+    Rig,
+    Track,
+    Member,
 }
 
 /// a sentence at the place of a gesture, for a few seconds
@@ -1700,11 +1709,10 @@ impl App {
             Hit::Add => Help::new("Add", "Inside a track or with one picked: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
-            Hit::PresetLoad(_) => Help::new("Load preset", "Puts every knob where this preset has it: the rig's working state, which saves itself as the rig's draft. A dot says a knob moved since. Ctrl+z takes it back."),
+            Hit::PresetMenu => Help::new("Preset", "Opens the whole list: every preset, none first where the line has it. A pick loads it – the rig's into its working state, which saves itself as the rig's draft; a member's plays its rig on it. Ctrl+z takes it back."),
             Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig as a new preset draft of yours, under the name you type."),
             Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
             Hit::Keep => Help::new("Keep", "What you changed while playing becomes the working state: Stop keeps it and it saves itself. Values from outside are not kept."),
-            Hit::ScenePreset(_) => Help::new("Rig preset", "The member plays its rig on this preset; the scene's values are single knobs over it. None = the rig's own values."),
             Hit::Remove => Help::new("Remove", "Takes the selected node or track away, its cables with it (delete does the same). Ctrl+z takes it back."),
             Hit::Mute(i) => Help::new(format!("Mute {}", self.stage.strips.get(i)?.track), "Takes the track out of the sound."),
             Hit::Solo(i) => Help::new(format!("Solo {}", self.stage.strips.get(i)?.track), "Only the soloed tracks are heard (and an armed one). For this session; not saved with the rig."),
@@ -2224,17 +2232,13 @@ impl App {
                 self.begin_edit(Editing::Background, Hit::Background, now);
             }
             Hit::BackgroundColour => self.colour_open(colour::Target::Rig),
-            Hit::PresetLoad(i) => match &self.sel {
-                inspector::Sel::Track(_) => self.track_preset(i),
-                _ => self.preset_load(i),
-            },
+            Hit::PresetMenu => self.open_presets(x, y),
             Hit::PresetSaveAs => {
                 let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
                 self.begin_edit(Editing::PresetName, Hit::PresetSaveAs, name);
             }
             Hit::PresetSave => self.preset_save(),
             Hit::Keep => self.keep_play(),
-            Hit::ScenePreset(i) => self.scene_preset(i),
             Hit::ToCell => self.knobs_to_cell(),
             Hit::BackToShow => self.go_show(),
             Hit::SceneKnob(i) => {
@@ -2606,7 +2610,7 @@ impl App {
         }
         let items = self.stage.ports.iter().enumerate().filter(|(i, _)| if from.is_none() { self.stage.visible[*i] } else { self.reach.get(*i).copied().unwrap_or(false) });
         let items = items.map(|(id, p)| typeahead::Item { id, label: p.address.clone(), detail: format!("{} {}", if p.input { "in" } else { "out" }, p.ty) }).collect();
-        self.menu = Some(Menu { ta: typeahead::Typeahead::new(items, x, y), from, far: None, rigs: false, add: Vec::new(), far_new: None, scene: None });
+        self.menu = Some(Menu { ta: typeahead::Typeahead::new(items, x, y), from, far: None, rigs: false, add: Vec::new(), far_new: None, scene: None, preset: None });
     }
 
     /// #477: the typeahead over the toon's address book for a far world node's address – the kinds a holder may be, found
@@ -2614,7 +2618,7 @@ impl App {
     fn open_book(&mut self, node: usize, x: f32, y: f32) {
         let Some(far) = self.stage.far(node) else { return };
         let ta = self.holders(x, y);
-        self.menu = Some(Menu { ta, from: None, far: Some(far), rigs: false, add: Vec::new(), far_new: None, scene: None });
+        self.menu = Some(Menu { ta, from: None, far: Some(far), rigs: false, add: Vec::new(), far_new: None, scene: None, preset: None });
     }
 
     /// the address book's holders a far world node may listen to; without a book it says why inside
@@ -2776,7 +2780,7 @@ impl App {
         if let Some(n) = note {
             ta = ta.with_note(n);
         }
-        self.menu = Some(Menu { ta, from: None, far: None, rigs: true, add: Vec::new(), far_new: None, scene: None });
+        self.menu = Some(Menu { ta, from: None, far: None, rigs: true, add: Vec::new(), far_new: None, scene: None, preset: None });
     }
 
     /// a row chosen: connected from the armed port, or the port found is armed
@@ -2784,6 +2788,13 @@ impl App {
         if self.menu.as_ref().is_some_and(|menu| !menu.ta.enabled(id)) { return; }
         let Some(menu) = self.menu.take() else { return };
         let (x, y) = (menu.ta.x, menu.ta.y);
+        if let Some(list) = menu.preset {
+            return match list {
+                PresetList::Rig => self.preset_load(id),
+                PresetList::Track => self.track_preset(id),
+                PresetList::Member => self.scene_preset(id),
+            };
+        }
         if let Some(p) = menu.scene {
             return self.scene_pick(p, id, x, y);
         }
@@ -4121,7 +4132,7 @@ impl App {
                                 scene::Field::Knob(i) => Hit::SceneKnob(i),
                                 scene::Field::Clear(i) => Hit::SceneClear(i),
                                 scene::Field::Into => Hit::SceneInto,
-                                scene::Field::Preset(i) => Hit::ScenePreset(i),
+                                scene::Field::PresetMenu => Hit::PresetMenu,
                                 f => Hit::SceneField(f),
                             };
                             self.panel.hits.push((r, hit));
@@ -4144,7 +4155,7 @@ impl App {
                                 inspector::Field::Arm => Hit::Arm,
                                 inspector::Field::Background => Hit::Background,
                                 inspector::Field::BackgroundColour => Hit::BackgroundColour,
-                                inspector::Field::PresetLoad(i) => Hit::PresetLoad(i),
+                                inspector::Field::PresetMenu => Hit::PresetMenu,
                                 inspector::Field::PresetSaveAs => Hit::PresetSaveAs,
                                 inspector::Field::PresetSave => Hit::PresetSave,
                             };
@@ -4680,6 +4691,13 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                 };
+                // an open menu takes the wheel: its highlight walks the rows, the window follows
+                if let Some(m) = self.menu.as_mut() {
+                    if steps != 0.0 {
+                        m.ta.step(if steps > 0.0 { -1 } else { 1 });
+                    }
+                    return;
+                }
                 if self.publish_wheel(steps) {
                     return;
                 }

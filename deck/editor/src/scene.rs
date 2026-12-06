@@ -249,8 +249,8 @@ pub enum Field {
     /// the selected member's slot `i` (a module drops on it), its module taken off
     Slot(usize),
     Detach(usize),
-    /// the selected member's rig preset, by its index in the rig's presets (`usize::MAX`: none, the rig's own values)
-    Preset(usize),
+    /// the selected member's rig preset select: opens the whole list (every preset, none first)
+    PresetMenu,
 }
 
 /// the selected member's holder, where its slots are
@@ -324,8 +324,8 @@ pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot,
         y += t.size.row;
         if edits && line.shown {
             for (r, f) in crate::inspector::presets(d, t, area, &mut y, line) {
-                if let crate::inspector::Field::PresetLoad(i) = f {
-                    out.push((r, Field::Preset(i)));
+                if let crate::inspector::Field::PresetMenu = f {
+                    out.push((r, Field::PresetMenu));
                 }
             }
         }

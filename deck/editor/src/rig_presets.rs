@@ -76,6 +76,26 @@ impl crate::App {
         }
     }
 
+    /// The PRESET select's list (the kit's typeahead menu, #455): every preset of the line – the seventh and the rest
+    /// too, at any width – "none · …" first where the line has it; a pick takes the line's own route (`pick`).
+    pub(crate) fn open_presets(&mut self, x: f32, y: f32) {
+        let member = self.scene.as_ref().filter(|v| v.inside.is_none()).and_then(|v| v.member());
+        let (line, list) = match member {
+            Some(m) => (self.member_preset_line(m), crate::PresetList::Member),
+            None if matches!(self.sel, crate::inspector::Sel::Track(_)) => (self.inspector_preset_line(), crate::PresetList::Track),
+            None => (self.preset_line(), crate::PresetList::Rig),
+        };
+        if !line.shown {
+            return;
+        }
+        let on = |i: usize| if line.loaded == Some(i) || (line.none && i == usize::MAX && line.loaded.is_none()) { "on" } else { "" };
+        let items = line.choices().into_iter().map(|(i, label)| deck_kit::editor::typeahead::Item { id: i, label, detail: on(i).to_string() }).collect::<Vec<_>>();
+        if items.is_empty() {
+            return;
+        }
+        self.menu = Some(crate::Menu { ta: deck_kit::editor::typeahead::Typeahead::new(items, x, y), from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: None, preset: Some(list) });
+    }
+
     /// A rig track's preset picked on its PRESET line (`usize::MAX`: none, the instrument's own values). An undo step;
     /// the preset's values are the instrument's where they sit, out-of-range ones clamped by the replay.
     pub(crate) fn track_preset(&mut self, i: usize) {

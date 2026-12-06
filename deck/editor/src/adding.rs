@@ -97,7 +97,7 @@ impl crate::App {
             )).unzip();
             let (x, y) = menu.at;
             if !items.is_empty() {
-                self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add: actions, far_new: None, scene: None });
+                self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add: actions, far_new: None, scene: None, preset: None });
             }
             return;
         }
@@ -106,7 +106,7 @@ impl crate::App {
             let (items, add) = rows.into_iter().enumerate().map(|(id, (row, command))| {
                 (Item { id, label: row.label.into(), detail: String::new() }, Choice::Result { revision, command })
             }).unzip();
-            self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None });
+            self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
             return;
         }
         let Some((revision, (x, y), rows)) = self.rig_spores.take_add_menu() else { return };
@@ -127,7 +127,7 @@ impl crate::App {
             items.push(Item { id, label: row.label, detail: row.reason.unwrap_or(row.detail) });
             add.push(Choice::Spore { revision, addition: row.addition });
         }
-        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add, far_new: None, scene: None });
+        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
     }
 
     /// whether the tree's plus can add at the level picked now: the scene itself, the rig, a track or a node in one
@@ -156,7 +156,7 @@ impl crate::App {
         };
         let all = instruments(&self.stage.bundle, self.rigs.instruments());
         let (items, add) = choices(track.as_deref(), track.is_none(), &all, &self.rigs.modules().0);
-        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None });
+        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
     }
 
     /// the tree footer's plus pressed: the scene's Add at the scene, the rig's at its picked level
@@ -197,7 +197,7 @@ impl crate::App {
         }
         if let Choice::Far { track } = c {
             let ta = self.holders(x, y);
-            self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: Some(track), scene: None });
+            self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: Some(track), scene: None, preset: None });
             return;
         }
         match apply(&self.stage.bundle, &c) {
