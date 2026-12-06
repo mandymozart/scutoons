@@ -518,12 +518,26 @@ impl Host {
         self.link.as_ref()?.holders.of(client).map(String::from)
     }
 
-    /// live without a socket, for the tests: what the relay says
+    /// whether the phone on live camera `from` may be moved to `to`: a camera open to anyone, or to the same people (a phone
+    /// its rule does not admit would not see the camera it holds)
+    pub fn phone_may_go(&self, from: &str, to: &str) -> bool {
+        let rule = |id: &str| self.live_cameras.values().flatten().find(|c| c.id == id).map(|c| c.r#for.as_ref());
+        let anyone = |a: &protocol::Admits| a.account.iter().flatten().any(|f| protocol::filter::has_account(*f, &[]));
+        rule(to).is_some_and(|r| r.is_none_or(anyone) || Some(r) == rule(from))
+    }
+
+    /// the conductor's word (LIVE-CAMERAS.md §5a): the phone `client` becomes `camera`
+    pub fn move_phone(&mut self, client: &str, camera: &str) {
+        let force = protocol::CameraForce { client: client.into(), camera: camera.into(), r#where: None };
+        self.send(vec![protocol::Envelope::new("", protocol::Message::CameraForce(force))]);
+    }
+
+    /// live without a socket, for the tests: what the relay hears, what it says
     #[cfg(test)]
-    pub(crate) fn join_loopback(&mut self) -> std::sync::mpsc::Sender<protocol::Envelope> {
-        let (link, _, relay) = link::Link::loopback();
+    pub(crate) fn join_loopback(&mut self) -> (std::sync::mpsc::Receiver<protocol::Envelope>, std::sync::mpsc::Sender<protocol::Envelope>) {
+        let (link, sent, relay) = link::Link::loopback();
         self.link = Some(link);
-        relay
+        (sent, relay)
     }
 
     fn send(&mut self, out: Vec<protocol::Envelope>) {

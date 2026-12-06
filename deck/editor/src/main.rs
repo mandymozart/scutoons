@@ -890,6 +890,8 @@ struct App {
     scene: Option<scene::SceneView>,
     /// a phone's take being recorded from Build's DOP panel (take.rs)
     take: Option<deck_space::space::dop::take::Recorder>,
+    /// the phone that steers goes where the DOP panel's selection goes (take.rs)
+    steer: take::Steer,
     /// the video nodes' cards: their live frames (posters.rs)
     posters: posters::Posters,
     /// the medium in front, in its Asset tab (media.rs)
@@ -1172,6 +1174,7 @@ fn run() -> Result<i32> {
         published: app_published,
         scene: None,
         take: None,
+        steer: Default::default(),
         last_row: None,
         grid: grid::GridSnap::load(app_grid_file),
         colour: app_colour,

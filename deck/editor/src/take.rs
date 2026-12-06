@@ -1,8 +1,8 @@
 //! Build's DOP panel steers and records with a phone (LIVE-CAMERAS.md §7): while a scene's camera has the source Handheld,
-//! the phone holding the selected camera steers the stage's view; Record in the panel, or the phone's own Record
-//! (`hand.record` from the camera's holder), keeps its poses and Stop turns them into a move of the scene's draft. The
-//! follow, the recording, its keys and the move are the core's (deck-space space/dop take.rs, scene_dop.rs `add_take`);
-//! here the phones' words are handed in and the stage looks through the view while it runs.
+//! the phone holding the selected camera steers the stage's view, and goes along when another is selected; Record in the
+//! panel, or the phone's own Record (`hand.record` from the camera's holder), keeps its poses and Stop turns them into a move
+//! of the scene's draft. The follow, the recording, its keys and the move are the core's (deck-space space/dop take.rs,
+//! scene_dop.rs `add_take`); here the phones' words are handed in and the stage looks through the view while it runs.
 use crate::autosave::fingerprint;
 use crate::scene::SceneView;
 use deck_space::live_cameras::{camera_id, camera_of, Held};
@@ -21,9 +21,28 @@ pub struct Rec {
     pub poses: usize,
 }
 
+/// The phone that steers follows the DOP panel's selection.
+#[derive(Debug, Default)]
+pub(crate) struct Steer {
+    /// the live camera selected when last looked
+    selected: Option<String>,
+    /// the selection left the camera a phone steered; none again once a phone steers the one selected now
+    moving: Option<Moving>,
+}
+
+#[derive(Debug)]
+struct Moving {
+    phone: String,
+    /// the camera the relay was last asked to move it to
+    asked: Option<String>,
+    /// the camera it was last said not to get
+    said: Option<String>,
+}
+
 /// the editor's parts a take works on
 pub(crate) struct Parts<'a> {
     pub take: &'a mut Option<Recorder>,
+    pub steer: &'a mut Steer,
     pub show: &'a mut crate::show::Host,
     pub scene: &'a mut Option<SceneView>,
     pub space: &'a mut Space,
@@ -49,6 +68,7 @@ pub(crate) trait Taking {
 
     /// Record in the DOP panel: the selected camera's phone is recorded; pressed while recording, the take is kept
     fn take_toggle(&mut self, x: f32, y: f32) {
+        self.take_selected();
         if let Some(rec) = self.parts().take {
             return if rec.keeping() { self.take_keep(x, y) } else { self.take_record() };
         }
@@ -72,22 +92,65 @@ pub(crate) trait Taking {
         self.parts().scene.as_ref().is_some_and(|v| v.edit.camera().source == Source::Handheld)
     }
 
-    /// the stage's view now: a steered camera begins from where it stands, so nothing jumps
-    fn take_follow(&mut self, camera: String) {
+    /// Another camera selected while a phone steers: the phone goes there, by the conductor's force, unless another phone
+    /// holds it (that one steers it then). A take being kept goes on, its phone goes after Stop.
+    fn take_selected(&mut self) {
+        let (now, steered, holder) = (self.take_camera(), self.steered_by_phone(), self.take_holder());
         let p = self.parts();
-        let anchor = View::of(&p.space.camera);
-        *p.take = Some(Recorder::live(&camera, anchor, 1.0));
+        let was = std::mem::replace(&mut p.steer.selected, now.clone());
+        if was != now && p.take.as_ref().is_some_and(|r| Some(r.camera()) == was.as_deref()) {
+            p.steer.moving = holder.map(|phone| Moving { phone, asked: None, said: None });
+        }
+        if p.take.as_ref().is_some_and(|r| !r.keeping() && Some(r.camera()) != now.as_deref()) {
+            *p.take = None;
+        }
+        let Some(m) = p.steer.moving.as_mut() else { return };
+        let held = p.show.held_by(&m.phone);
+        let (Some(to), Some(from)) = (now.filter(|_| steered), held) else { return p.steer.moving = None };
+        if camera_of(&from).0 != camera_of(&to).0 {
+            return p.steer.moving = None;
+        }
+        // held by the phone itself: only a move still on its way has to be taken back
+        let stays = p.show.holder_of(&to).is_some_and(|h| h != m.phone || m.asked.is_none());
+        if p.take.is_some() || stays || m.asked.as_ref() == Some(&to) {
+            return;
+        }
+        if p.show.phone_may_go(&from, &to) {
+            p.show.move_phone(&m.phone, &to);
+            m.asked = Some(to);
+        } else if m.said.as_ref() != Some(&to) {
+            m.said = Some(to.clone());
+            let (x, y) = p.cursor;
+            self.refuse(format!("{to} is not open to the phone on {from}"), x, y);
+        }
     }
 
-    /// the take of `camera`'s phone begins on that camera's view: its shot's, else where the scene opens, else the stage's
-    fn take_begin(&mut self, camera: String) {
+    /// `camera`'s own view: its shot's, else where the scene opens, else the stage's
+    fn take_view(&mut self, camera: &str) -> View {
         let p = self.parts();
         let dop = &p.space.dop;
-        let anchor = match camera_of(&camera).1 {
+        let own = match camera_of(camera).1 {
             Some(shot) => dop.view(shot),
             None => dop.camera.opening().map(View::of_shot),
         };
-        let anchor = anchor.unwrap_or_else(|| View::of(&p.space.camera));
+        own.unwrap_or_else(|| View::of(&p.space.camera))
+    }
+
+    /// The stage's view now: a steered camera begins from where it stands, so nothing jumps. One the selection moved the
+    /// steering to begins on its own view, the stage may still be on its way there.
+    fn take_follow(&mut self, camera: String) {
+        let moved = self.parts().steer.moving.take().is_some();
+        let anchor = if moved { self.take_view(&camera) } else { View::of(&self.parts().space.camera) };
+        *self.parts().take = Some(Recorder::live(&camera, anchor, 1.0));
+    }
+
+    /// the take of `camera`'s phone begins on that camera's view
+    fn take_begin(&mut self, camera: String) {
+        let anchor = self.take_view(&camera);
+        let p = self.parts();
+        if p.steer.selected.as_ref() == Some(&camera) {
+            p.steer.moving = None;
+        }
         *p.take = Some(Recorder::new(&camera, anchor));
         self.note(format!("recording {camera}: the phone's moves become a take"));
     }
@@ -175,6 +238,7 @@ pub(crate) trait Taking {
         if self.parts().take.as_ref().is_some_and(|r| !r.keeping()) && !self.steered_by_phone() {
             *self.parts().take = None;
         }
+        self.take_selected();
         for e in hands {
             let p = self.parts();
             let scene = p.scene.as_ref().map(|v| v.edit.key());
@@ -182,10 +246,19 @@ pub(crate) trait Taking {
             match &e.message {
                 // another phone took the camera: it goes on from here, the one before is heard no more
                 Message::Cameras(c) => {
+                    let before = self.take_holder();
+                    let p = self.parts();
                     let changed = p.show.heard_cameras(&c.cameras);
                     if let Some(rec) = p.take {
-                        if changed.iter().any(|h| matches!(h, Held::Holder { camera, holder: Some(_) } if camera == rec.camera())) {
+                        let next = changed.iter().find_map(|h| match h {
+                            Held::Holder { camera, holder: Some(next) } if camera == rec.camera() => Some(next),
+                            _ => None,
+                        });
+                        if let Some(next) = next {
                             rec.handover();
+                            if let Some(m) = p.steer.moving.as_mut().filter(|m| Some(&m.phone) == before.as_ref()) {
+                                m.phone.clone_from(next);
+                            }
                         }
                     }
                     self.take_let_go();
@@ -235,7 +308,7 @@ pub(crate) trait Taking {
 
 impl Taking for crate::App {
     fn parts(&mut self) -> Parts<'_> {
-        Parts { take: &mut self.take, show: &mut self.show, scene: &mut self.scene, space: &mut self.stage.space, cursor: self.cursor, now: self.started.elapsed().as_secs_f64() }
+        Parts { take: &mut self.take, steer: &mut self.steer, show: &mut self.show, scene: &mut self.scene, space: &mut self.stage.space, cursor: self.cursor, now: self.started.elapsed().as_secs_f64() }
     }
 
     fn note(&mut self, text: String) {
@@ -257,12 +330,13 @@ mod tests {
     use crate::show::build::SceneOpen;
     use crate::show::Host;
     use deck_space::graph::{Graph, Kind};
+    use deck_space::live_cameras::offered;
     use deck_space::scene_camera::{Length, Lens};
     use deck_space::scene_document::SceneDocument;
     use deck_space::space::portrait::Portraits;
     use glam::Vec3;
     use protocol::{Cameras, Envelope, HandRecord, LiveCamera};
-    use std::sync::mpsc::Sender;
+    use std::sync::mpsc::{Receiver, Sender};
 
     const WIDE: &str = "scene:duet > shot:shot1";
     const CLOSE: &str = "scene:duet > shot:shot2";
@@ -270,9 +344,11 @@ mod tests {
     /// the editor's parts without its window and sound: the real show host on a loopback link, the scene, its space
     struct Desk {
         take: Option<Recorder>,
+        steer: Steer,
         show: Host,
         scene: Option<SceneView>,
         space: Space,
+        sent: Receiver<Envelope>,
         relay: Sender<Envelope>,
         now: f64,
         noted: Vec<String>,
@@ -281,7 +357,7 @@ mod tests {
 
     impl Taking for Desk {
         fn parts(&mut self) -> Parts<'_> {
-            Parts { take: &mut self.take, show: &mut self.show, scene: &mut self.scene, space: &mut self.space, cursor: (0.0, 0.0), now: self.now }
+            Parts { take: &mut self.take, steer: &mut self.steer, show: &mut self.show, scene: &mut self.scene, space: &mut self.space, cursor: (0.0, 0.0), now: self.now }
         }
 
         fn note(&mut self, text: String) {
@@ -307,12 +383,14 @@ mod tests {
     }
 
     impl Desk {
-        /// scene:duet open with its shots shot1 (eye at x 0) and shot2 (x 10), shot1 selected, maya on shot1, ben on shot2
+        /// scene:duet open with its shots shot1 (eye at x 0) and shot2 (x 10) open to phones, shot1 selected, maya on shot1,
+        /// ben on shot2
         fn new(source: Source) -> Desk {
             let mut view = open("duet");
             for x in [0.0, 10.0] {
                 let from = View::from_eye(Vec3::new(x, 1.6, 4.0), Vec3::new(x, 1.6, 0.0), Lens::focal(50.0));
-                view.edit.add_shot(from.shot("")).unwrap();
+                let i = view.edit.add_shot(from.shot("")).unwrap();
+                view.edit.set_phones(Some(i), true).unwrap();
             }
             view.edit.set_source(source).unwrap();
             view.dop.shot = Some(0);
@@ -323,8 +401,8 @@ mod tests {
             // as each frame's autosave does
             view.auto.look(fingerprint(&view.edit.doc), Instant::now());
             let mut show = Host::new(None, None, None, "http://127.0.0.1:9/api".into());
-            let relay = show.join_loopback();
-            let mut desk = Desk { take: None, show, scene: Some(view), space, relay, now: 0.0, noted: Vec::new(), refused: Vec::new() };
+            let (sent, relay) = show.join_loopback();
+            let mut desk = Desk { take: None, steer: Steer::default(), show, scene: Some(view), space, sent, relay, now: 0.0, noted: Vec::new(), refused: Vec::new() };
             desk.hold(&[(WIDE, Some("maya")), (CLOSE, Some("ben"))]);
             desk.frame();
             desk
@@ -345,6 +423,23 @@ mod tests {
             self.now += 0.05;
             self.show.frame();
             self.take_frame();
+            if let Some(v) = &self.scene {
+                self.show.offer_cameras(v.edit.key(), offered(&v.edit.key(), &v.edit.camera()));
+            }
+        }
+
+        /// a shot picked in the panel: selected, the stage on its way to it
+        fn select(&mut self, i: usize) {
+            let view = self.view();
+            view.dop.shot = Some(i);
+            let id = view.edit.camera().shots[i].id.clone();
+            self.space.look_through_shot(&id);
+        }
+
+        /// the phones the relay was told to move since last asked, each with its new camera
+        fn moved(&self) -> Vec<(String, String)> {
+            let force = |e: Envelope| if let Message::CameraForce(f) = e.message { Some((f.client, f.camera)) } else { None };
+            self.sent.try_iter().filter_map(force).collect()
         }
 
         /// a pose of `from`'s phone, `x` m to its right, at second `s` of its clock
@@ -645,6 +740,141 @@ mod tests {
         d.frame();
         assert_eq!((d.now(), d.moves().len()), (Some((WIDE, false)), 1), "maya's is kept, eve steers");
         assert_eq!(d.view().edit.camera().moves[0].spec.length, Length::Seconds(1.05), "with her last pose");
+    }
+
+    fn goes(phone: &str, camera: &str) -> Vec<(String, String)> {
+        vec![(phone.into(), camera.into())]
+    }
+
+    #[test]
+    fn a_shot_selected_while_a_phone_steers_takes_the_phone_along_and_record_records_it() {
+        let mut d = Desk::new(Source::Handheld);
+        d.hold(&[(WIDE, Some("maya")), (CLOSE, None)]);
+        d.walk("maya", 0.0);
+        assert_eq!((d.now(), d.moved()), (Some((WIDE, false)), vec![]));
+        d.select(1);
+        d.walk("maya", 1.1);
+        assert_eq!((d.now(), d.moved()), (None, goes("maya", CLOSE)), "asked once; shot1 is steered no more");
+        d.hold(&[(WIDE, None), (CLOSE, Some("maya"))]);
+        d.pose("maya", 2.2, 2.2);
+        d.frame();
+        assert_eq!(d.now(), Some((CLOSE, false)));
+        assert!(near(d.eye().x, 10.0), "on shot2, though the stage was still on its way: {:?}", d.eye());
+        d.take_toggle(0.0, 0.0);
+        assert_eq!(d.now(), Some((CLOSE, true)), "Record records the selected shot");
+        d.walk("maya", 2.25);
+        d.take_toggle(0.0, 0.0);
+        let (_, a, b) = d.moves().remove(0);
+        assert!(near(a, 10.0) && near(b, 11.0), "{a} to {b}");
+        d.walk("maya", 4.0);
+        assert_eq!((d.now(), d.moves().len(), d.moved(), d.refused.len()), (Some((CLOSE, false)), 1, vec![], 0), "she steers on");
+    }
+
+    #[test]
+    fn record_pressed_right_after_the_selection_never_records_the_shot_before() {
+        let mut d = Desk::new(Source::Handheld);
+        d.hold(&[(WIDE, Some("maya")), (CLOSE, None)]);
+        d.walk("maya", 0.0);
+        d.select(1);
+        d.take_toggle(0.0, 0.0);
+        assert_eq!((d.now(), d.moved()), (None, goes("maya", CLOSE)));
+        assert!(d.refused[0].starts_with(&format!("no phone holds {CLOSE}")), "not there yet: {:?}", d.refused);
+        d.hold(&[(WIDE, None), (CLOSE, Some("maya"))]);
+        d.frame();
+        d.take_toggle(0.0, 0.0);
+        assert_eq!(d.now(), Some((CLOSE, true)));
+    }
+
+    /// as before: a take outlives the selection
+    #[test]
+    fn a_shot_selected_mid_take_waits_for_stop_then_the_phone_goes_there() {
+        for eve in [false, true] {
+            let mut d = Desk::new(Source::Handheld);
+            d.hold(&[(WIDE, Some("maya")), (CLOSE, None)]);
+            d.record("maya", true);
+            d.walk("maya", 0.0);
+            d.select(1);
+            let phone = if eve { "eve" } else { "maya" };
+            if eve {
+                d.hold(&[(WIDE, Some("eve")), (CLOSE, None)]);
+            }
+            d.walk(phone, 1.05);
+            assert_eq!((d.now(), d.rec(), d.moved()), (Some((WIDE, true)), Some((WIDE.into(), 42)), vec![]), "the take of shot1 goes on");
+            d.take_toggle(0.0, 0.0);
+            let (_, a, b) = d.moves().remove(0);
+            assert!(near(a, 0.0) && near(b, 2.0), "all of it is kept: {a} to {b}");
+            d.frame();
+            assert_eq!(d.moved(), goes(phone, CLOSE), "whoever holds it at Stop");
+            d.hold(&[(WIDE, None), (CLOSE, Some(phone))]);
+            d.pose(phone, 3.0, 3.0);
+            d.frame();
+            assert_eq!((d.now(), d.refused.len()), (Some((CLOSE, false)), 0));
+            assert!(near(d.eye().x, 10.0), "from shot2, not from the take's end: {:?}", d.eye());
+        }
+    }
+
+    #[test]
+    fn a_selected_shot_another_phone_holds_is_steered_and_recorded_by_that_phone() {
+        let mut d = Desk::new(Source::Handheld);
+        d.walk("maya", 0.0);
+        d.select(1);
+        d.walk("maya", 1.1);
+        assert_eq!((d.now(), d.moved()), (None, vec![]), "ben's camera is not taken from him, maya steers nothing");
+        d.pose("ben", 0.0, 0.0);
+        d.frame();
+        assert!(near(d.eye().x, 10.0), "{:?}", d.eye());
+        d.take_toggle(0.0, 0.0);
+        d.walk("maya", 3.0);
+        d.walk("ben", 0.05);
+        assert_eq!(d.rec(), Some((CLOSE.into(), 21)), "ben's alone");
+        d.take_toggle(0.0, 0.0);
+        let (_, a, b) = d.moves().remove(0);
+        assert!(near(a, 10.0) && near(b, 11.0), "{a} to {b}");
+        d.select(0);
+        d.walk("maya", 5.0);
+        assert_eq!((d.now(), d.moved(), d.refused.len()), (Some((WIDE, false)), vec![], 0), "back on shot1 it is maya again");
+    }
+
+    #[test]
+    fn a_phone_is_moved_only_to_a_shot_open_to_it() {
+        use deck_ui::filter::Fact::Account;
+        let (member, guest) = (Account(protocol::Account::Member), Account(protocol::Account::Guest));
+        for members in [false, true] {
+            let mut d = Desk::new(Source::Handheld);
+            d.hold(&[(WIDE, Some("maya")), (CLOSE, None)]);
+            let edit = &mut d.view().edit;
+            if members { edit.phones_fact(Some(1), &member).and(edit.phones_fact(Some(1), &guest)) } else { edit.set_phones(Some(1), false) }.unwrap();
+            d.walk("maya", 0.0);
+            d.select(1);
+            d.walk("maya", 1.1);
+            assert_eq!((d.now(), d.moved(), d.refused.clone()), (None, vec![], vec![format!("{CLOSE} is not open to the phone on {WIDE}")]), "said once");
+            let edit = &mut d.view().edit;
+            if members { edit.phones_fact(Some(1), &guest) } else { edit.set_phones(Some(1), true) }.unwrap();
+            d.walk("maya", 2.2);
+            assert_eq!((d.moved(), d.refused.len()), (goes("maya", CLOSE), 1), "opened, the phone goes there");
+        }
+    }
+
+    #[test]
+    fn the_last_selection_wins_and_a_phone_that_left_is_not_moved() {
+        let mut d = Desk::new(Source::Handheld);
+        d.hold(&[(WIDE, Some("maya")), (CLOSE, None)]);
+        d.walk("maya", 0.0);
+        d.select(1);
+        d.frame();
+        d.select(0);
+        d.frame();
+        assert_eq!(d.moved(), [goes("maya", CLOSE), goes("maya", WIDE)].concat(), "back before the relay answered");
+        d.hold(&[(WIDE, None), (CLOSE, Some("maya"))]);
+        d.hold(&[(WIDE, Some("maya")), (CLOSE, None)]);
+        d.walk("maya", 1.1);
+        assert_eq!((d.now(), d.moved()), (Some((WIDE, false)), vec![]));
+
+        d.hold(&[(WIDE, None), (CLOSE, None)]);
+        d.frame();
+        d.select(1);
+        d.frame();
+        assert_eq!((d.now(), d.moved()), (None, vec![]), "nobody steered");
     }
 
     #[test]
