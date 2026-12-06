@@ -1,6 +1,4 @@
-//! The expr vectors (server/schema/tables/expr.vectors.json, scripts/gen-expr-vectors.ts) plus the golden
-//! fixtures' parse/eval fields (shared/content/test/fixtures/expr/*.json – their `errors` / `reads` are
-//! analyse.ts's and stay TS-side until the next cut).
+//! Shared expression vectors and golden fixtures: parsing, evaluation, diagnostics and ordered reads.
 
 use super::evaluate::{evaluate_expression, evaluate_text, show_value, ExprResolver};
 use super::parse::{parse_expression, parse_text};
@@ -332,7 +330,35 @@ fn params_json(params: &[ExprParam]) -> Json {
     Json::Array(params.iter().map(|p| Json::Object(vec![("name".to_string(), Json::String(p.name.into())), ("type".to_string(), Json::String(p.ty.as_str().into()))])).collect())
 }
 
-// ── the golden fixtures (their parse/eval fields; `errors` and `reads` are analyse's – next cut) ───────────
+#[test]
+fn shared_analysis_vectors() {
+    let vectors = Json::parse(include_str!("../../../../server/schema/tables/expr.vectors.json")).unwrap();
+    for key in ["analyseText", "analyseExpression"] {
+        for case in vectors.get(key).unwrap().as_array().unwrap() {
+            let options = case.get("options").unwrap();
+            let names = options.get("knownNames").map(Json::strings);
+            let items = options.get("knownItems").map(Json::strings);
+            let opts = analyse::AnalyseOptions { known_names: names.as_deref(), known_items: items.as_deref(), ..Default::default() };
+            let source = case.get(if key == "analyseText" { "text" } else { "source" }).unwrap().as_str().unwrap();
+            let got = if key == "analyseText" { analyse::analyse_text(source, &opts) } else { analyse::analyse_expression(source, &opts) };
+            assert_eq!(serde_json::to_value(got).unwrap(), serde_json::from_str::<serde_json::Value>(&case.get("expect").unwrap().to_string()).unwrap(), "{key}: {source:?}");
+        }
+    }
+    for case in vectors.get("didYouMean").unwrap().as_array().unwrap() {
+        let word = case.get("word").unwrap().as_str().unwrap();
+        let candidates = case.get("candidates").unwrap().strings();
+        assert_eq!(serde_json::json!(analyse::did_you_mean(word, candidates.iter().map(String::as_str))), serde_json::from_str::<serde_json::Value>(&case.get("expect").unwrap().to_string()).unwrap());
+    }
+    for case in vectors.get("editDistance").unwrap().as_array().unwrap() {
+        assert_eq!(analyse::edit_distance(case.get("a").unwrap().as_str().unwrap(), case.get("b").unwrap().as_str().unwrap()) as f64, case.get("expect").unwrap().as_f64().unwrap());
+    }
+    for case in vectors.get("exprMessage").unwrap().as_array().unwrap() {
+        let p = case.get("problem").unwrap();
+        assert_eq!(analyse::expr_message(p.get("code").unwrap().as_str().unwrap(), &p.get("args").map(Json::strings).unwrap_or_default(), p.get("suggestion").and_then(Json::as_str)), case.get("expect").unwrap().as_str().unwrap());
+    }
+}
+
+// Golden fixtures assert the analyser's errors and ordered reads as well as parse/eval.
 
 #[test]
 fn the_golden_fixtures_parse_and_eval() {
@@ -348,6 +374,11 @@ fn the_golden_fixtures_parse_and_eval() {
         let fixture = Json::parse(text).unwrap();
         for (i, case) in fixture.get("cases").unwrap().as_array().unwrap().iter().enumerate() {
             let source = case.get("text").unwrap().as_str().unwrap();
+            let known = fixture.get("knownNames").map(Json::strings);
+            let analysis = analyse::analyse_text(source, &analyse::AnalyseOptions { known_names: known.as_deref(), ..Default::default() });
+            let errors: Vec<_> = analysis.errors.iter().map(|e| serde_json::json!({"code": e.code, "severity": e.severity, "start": e.start, "end": e.end, "message": e.message})).collect();
+            assert_eq!(serde_json::json!(errors), serde_json::from_str::<serde_json::Value>(&case.get("errors").unwrap().to_string()).unwrap(), "{name} #{i} errors: {source:?}");
+            assert_eq!(serde_json::to_value(&analysis.reads).unwrap(), serde_json::from_str::<serde_json::Value>(&case.get("reads").unwrap().to_string()).unwrap(), "{name} #{i} reads: {source:?}");
             let parsed = parse_text(source);
             assert_eq!(summary(&parsed.nodes), case.get("ast").unwrap().as_str().unwrap(), "{name} #{i} ast: {source:?}");
             assert_eq!(parsed.constructs as f64, case.get("constructs").unwrap().as_f64().unwrap(), "{name} #{i} constructs: {source:?}");
@@ -361,13 +392,11 @@ fn the_golden_fixtures_parse_and_eval() {
             let visited: Vec<f64> = got.visited.iter().map(|v| *v as f64).collect();
             let expected_visited: Vec<f64> = case.get("visited").unwrap().as_array().unwrap().iter().filter_map(Json::as_f64).collect();
             assert_eq!(visited, expected_visited, "{name} #{i} visited: {source:?}");
-            // `runtime`: the eval problems as `code@start` – the fixture subtracts the analyse errors, which
-            // include every parse problem, so do the same with the parse problems here (analyse's own
-            // diagnostics land next cut)
+            // Runtime problems exclude diagnostics already found by static analysis.
             let runtime: Vec<String> = got
                 .problems
                 .iter()
-                .filter(|p| !parsed.problems.iter().any(|q| q.code == p.code && q.span.start == p.span.start))
+                .filter(|p| !analysis.errors.iter().any(|q| q.code == p.code && q.start == p.span.start))
                 .map(|p| format!("{}@{}", p.code, p.span.start))
                 .collect();
             let expected_runtime = case.get("runtime").unwrap().strings();

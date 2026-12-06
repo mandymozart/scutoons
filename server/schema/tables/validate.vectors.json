@@ -57,8 +57,7 @@
 						],
 						"message": "release must be a date YYYY-MM-DD (ko)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -260,8 +259,7 @@
 						],
 						"message": "missing de text for \"only\nen\" (the source language; readers get the en text)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -518,8 +516,7 @@
 						"path": [],
 						"message": "4 events have no id yet (the reader's save game needs them) – open it in the creator and save: it assigns them"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -623,8 +620,7 @@
 						],
 						"message": "status must be published, draft or coming-soon"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -672,8 +668,7 @@
 						],
 						"message": "no release date yet (a date per language)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -754,8 +749,7 @@
 						],
 						"message": "missing ko description"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -858,8 +852,7 @@
 				"seasonStatus": "published"
 			},
 			"expect": {
-				"problems": [],
-				"exprChecks": []
+				"problems": []
 			}
 		},
 		{
@@ -961,8 +954,7 @@
 				"file": "chapter:x:1"
 			},
 			"expect": {
-				"problems": [],
-				"exprChecks": []
+				"problems": []
 			}
 		},
 		{
@@ -1075,8 +1067,7 @@
 						],
 						"message": "the de season has no entry for this chapter – every chapter must belong to a season"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -1179,8 +1170,7 @@
 				"seasonStatus": "draft"
 			},
 			"expect": {
-				"problems": [],
-				"exprChecks": []
+				"problems": []
 			}
 		},
 		{
@@ -1283,8 +1273,7 @@
 				"seasonStatus": "published"
 			},
 			"expect": {
-				"problems": [],
-				"exprChecks": []
+				"problems": []
 			}
 		},
 		{
@@ -1459,8 +1448,7 @@
 						],
 						"message": "en label is the same as de (not translated?)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -1597,8 +1585,7 @@
 						],
 						"message": "missing de description (the source language; readers get the en text)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -1800,8 +1787,7 @@
 						],
 						"message": "missing de label for \"Only English\" (the source language; readers get the en text)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -1920,9 +1906,11 @@
 				}
 			},
 			"expect": {
-				"problems": [],
-				"exprChecks": [
+				"problems": [
 					{
+						"level": "warning",
+						"file": "chapter:x:1",
+						"locale": "de",
 						"path": [
 							"scenes",
 							0,
@@ -1934,43 +1922,22 @@
 							0,
 							"text"
 						],
-						"text": "Noch {map.total - map.unlocked} Orte",
-						"what": "the de text (line 1)",
-						"line": 0
+						"message": "the de text (line 2): unknown name `map.totl` – did you mean `map.total`? – at 2–9 `map.totl`",
+						"code": "expr:unknown-name",
+						"expr": {
+							"start": 1,
+							"end": 9,
+							"line": 1,
+							"args": [
+								"map.totl"
+							],
+							"suggestion": "map.total"
+						}
 					},
 					{
-						"path": [
-							"scenes",
-							0,
-							"representations",
-							0,
-							"slices",
-							0,
-							"dialog",
-							0,
-							"text"
-						],
-						"text": "{map.totl}",
-						"what": "the de text (line 2)",
-						"line": 1
-					},
-					{
-						"path": [
-							"scenes",
-							0,
-							"representations",
-							0,
-							"slices",
-							0,
-							"dialog",
-							0,
-							"text"
-						],
-						"text": "{coins == 1: coin|coins}",
-						"what": "the en text (line 1)",
-						"line": 0
-					},
-					{
+						"level": "error",
+						"file": "chapter:x:1",
+						"locale": "de",
 						"path": [
 							"scenes",
 							0,
@@ -1981,24 +1948,20 @@
 							"params",
 							"text"
 						],
-						"text": "Es ist {time:clock} Uhr",
-						"what": "the de text"
+						"message": "the de text: `{time:clock}` is the old clock form – write `{clock(time)}` (stored texts: run the migration 2026-10-06-clock-syntax) – at 8–19 `{time:clock}`",
+						"code": "expr:old-clock-syntax",
+						"expr": {
+							"start": 7,
+							"end": 19,
+							"args": [
+								"time"
+							]
+						}
 					},
 					{
-						"path": [
-							"scenes",
-							0,
-							"representations",
-							0,
-							"events",
-							0,
-							"params",
-							"text"
-						],
-						"text": "It is {clock(time)}",
-						"what": "the en text"
-					},
-					{
+						"level": "error",
+						"file": "chapter:x:1",
+						"locale": "de",
 						"path": [
 							"scenes",
 							0,
@@ -2009,10 +1972,17 @@
 							"params",
 							"label"
 						],
-						"text": "Ja {coins",
-						"what": "the de label"
+						"message": "the de label: missing `}` – at 4–9 `{coins`",
+						"code": "expr:missing-close",
+						"expr": {
+							"start": 3,
+							"end": 9
+						}
 					},
 					{
+						"level": "warning",
+						"file": "chapter:x:1",
+						"locale": "en",
 						"path": [
 							"scenes",
 							0,
@@ -2023,10 +1993,213 @@
 							"params",
 							"label"
 						],
-						"text": "Yes {coinz}",
-						"what": "the en label"
+						"message": "the en label: unknown variable `coinz` – did you mean `coins`? – at 6–10 `coinz`",
+						"code": "expr:unknown-variable",
+						"expr": {
+							"start": 5,
+							"end": 10,
+							"args": [
+								"coinz"
+							],
+							"suggestion": "coins"
+						}
+					}
+				]
+			}
+		},
+		{
+			"name": "analyser ordering shapes source fallback and suggestions",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"en": [
+														"😀 {map.totl}",
+														"{time:clock}"
+													],
+													"de": [
+														"{clock(\"x\")}",
+														"{coinz}"
+													]
+												}
+											}
+										],
+										"events": [
+											{
+												"id": "bad",
+												"type": "showMessage",
+												"if": {
+													"expr": "("
+												},
+												"params": {
+													"text": {
+														"de": "{coin} {!x}",
+														"en": "{x||y}"
+													}
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "showMessage",
+										"params": {},
+										"if": {
+											"expr": "clok(\"x\") + coinz > map.totl"
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"en": "{inventory.cucumbr}"
+											}
+										},
+										"if": {
+											"expr": "clock(true)"
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c",
+				"facts": {
+					"toon": "x",
+					"variables": [
+						"coins",
+						"time"
+					],
+					"labels": []
+				},
+				"items": [
+					"coin",
+					"cucumber"
+				]
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"events",
+							0,
+							"if",
+							"expr"
+						],
+						"message": "the condition: expected a value – at 2",
+						"code": "expr:expected-value",
+						"expr": {
+							"start": 1,
+							"end": 1
+						}
 					},
 					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"events",
+							0,
+							"trigger"
+						],
+						"message": "trigger is missing"
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"params",
+							"text"
+						],
+						"message": "showMessage needs params.text"
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
 						"path": [
 							"scenes",
 							0,
@@ -2037,8 +2210,475 @@
 							"if",
 							"expr"
 						],
-						"text": "coins > 0",
-						"what": "the condition"
+						"message": "the condition: unknown function `clok` – did you mean `clock`? – at 1–9",
+						"code": "expr:unknown-function",
+						"expr": {
+							"start": 0,
+							"end": 9,
+							"args": [
+								"clok"
+							],
+							"suggestion": "clock"
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"if",
+							"expr"
+						],
+						"message": "the condition: unknown variable `coinz` – at 13–17",
+						"code": "expr:unknown-variable",
+						"expr": {
+							"start": 12,
+							"end": 17,
+							"args": [
+								"coinz"
+							]
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"if",
+							"expr"
+						],
+						"message": "the condition: unknown name `map.totl` – did you mean `map.total`? – at 21–28",
+						"code": "expr:unknown-name",
+						"expr": {
+							"start": 20,
+							"end": 28,
+							"args": [
+								"map.totl"
+							],
+							"suggestion": "map.total"
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							1,
+							"if",
+							"expr"
+						],
+						"message": "the condition: `clock` expects a number as argument 1 – at 7–10",
+						"code": "expr:argument-type",
+						"expr": {
+							"start": 6,
+							"end": 10,
+							"args": [
+								"clock",
+								"number",
+								"1"
+							]
+						}
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							2
+						],
+						"message": "every choice of this question has a condition – all of them can be hidden at once, so the reader may get no choice: give one choice no condition (e.g. \"Go on\")"
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "the en text (line 1): unknown name `map.totl` – did you mean `map.total`? – at 5–12 `map.totl`",
+						"code": "expr:unknown-name",
+						"expr": {
+							"start": 4,
+							"end": 12,
+							"line": 0,
+							"args": [
+								"map.totl"
+							],
+							"suggestion": "map.total"
+						}
+					},
+					{
+						"level": "error",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "the en text (line 2): `{time:clock}` is the old clock form – write `{clock(time)}` (stored texts: run the migration 2026-10-06-clock-syntax) – at 1–12 `{time:clock}`",
+						"code": "expr:old-clock-syntax",
+						"expr": {
+							"start": 0,
+							"end": 12,
+							"line": 1,
+							"args": [
+								"time"
+							]
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "the en text (line 2): unknown variable `time` – at 2–5 `time`",
+						"code": "expr:unknown-variable",
+						"expr": {
+							"start": 1,
+							"end": 5,
+							"line": 1,
+							"args": [
+								"time"
+							]
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "the de text (line 1): `clock` expects a number as argument 1 – at 8–10 `\"x\"`",
+						"code": "expr:argument-type",
+						"expr": {
+							"start": 7,
+							"end": 10,
+							"line": 0,
+							"args": [
+								"clock",
+								"number",
+								"1"
+							]
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"dialog",
+							0,
+							"text"
+						],
+						"message": "the de text (line 2): unknown variable `coinz` – at 2–6 `coinz`",
+						"code": "expr:unknown-variable",
+						"expr": {
+							"start": 1,
+							"end": 6,
+							"line": 1,
+							"args": [
+								"coinz"
+							]
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"events",
+							0,
+							"params",
+							"text"
+						],
+						"message": "the de text: `coin` is a catalog item, not a story variable (this only counts in the story) – did you mean `inventory.coin`? – at 2–5 `coin`",
+						"code": "expr:item-as-variable",
+						"expr": {
+							"start": 1,
+							"end": 5,
+							"args": [
+								"coin"
+							],
+							"suggestion": "inventory.coin"
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"events",
+							0,
+							"params",
+							"text"
+						],
+						"message": "the de text: `{!…}` is a once-only list (as in ink) – for “not”, write `not` – at 8–11 `{!x}`",
+						"code": "expr:not-in-list",
+						"expr": {
+							"start": 7,
+							"end": 11,
+							"args": []
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"slices",
+							0,
+							"events",
+							0,
+							"params",
+							"text"
+						],
+						"message": "the en text: `||` here splits a list (as in ink) – for “or”, write `or` – at 1–6 `{x||y}`",
+						"code": "expr:or-in-list",
+						"expr": {
+							"start": 0,
+							"end": 6,
+							"args": []
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "en",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							1,
+							"params",
+							"label"
+						],
+						"message": "the en label: `inventory.cucumbr` is not in the item catalog – did you mean `inventory.cucumber`? – at 2–18 `inventory.cucumbr`",
+						"code": "expr:unknown-item",
+						"expr": {
+							"start": 1,
+							"end": 18,
+							"args": [
+								"inventory.cucumbr"
+							],
+							"suggestion": "inventory.cucumber"
+						}
+					},
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": "de",
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							1,
+							"params",
+							"label"
+						],
+						"message": "missing de label for \"{inventory.cucumbr}\" (the source language; readers get the en text)"
+					}
+				]
+			}
+		},
+		{
+			"name": "unknown event does not analyse condition",
+			"kind": "chapter",
+			"doc": {
+				"title": {
+					"de": "Eins",
+					"en": "One"
+				},
+				"author": "M",
+				"number": 1,
+				"release": {
+					"de": "2025-10-04",
+					"en": "2025-10-04"
+				},
+				"description": {
+					"de": "Beschreibung",
+					"en": "Description"
+				},
+				"thumbnail": "t.webp",
+				"scenes": [
+					{
+						"id": "story-1",
+						"canon": "g",
+						"representations": [
+							{
+								"kind": "webtoon",
+								"id": "g",
+								"renderer": {
+									"type": "vertical"
+								},
+								"slices": [
+									{
+										"image": "a.webp",
+										"width": 390,
+										"height": 625,
+										"dialog": [
+											{
+												"id": "d1",
+												"rect": {
+													"x": 10,
+													"y": 10,
+													"width": 50
+												},
+												"text": {
+													"de": "Hallo",
+													"en": "Hello"
+												}
+											}
+										]
+									}
+								],
+								"events": [
+									{
+										"id": "e1",
+										"type": "unknown",
+										"params": {
+											"text": {
+												"de": "Na, du?",
+												"en": "Well?"
+											}
+										},
+										"if": {
+											"expr": "clok(1)"
+										}
+									},
+									{
+										"id": "e2",
+										"type": "addChoice",
+										"params": {
+											"label": {
+												"de": "Klar",
+												"en": "Yes"
+											}
+										}
+									},
+									{
+										"id": "e3",
+										"type": "showChoices"
+									}
+								]
+							}
+						],
+						"picks": [
+							{
+								"by": "webtoon",
+								"rep": "g"
+							}
+						]
+					}
+				]
+			},
+			"languages": {
+				"source": "de",
+				"languages": [
+					"de",
+					"en"
+				]
+			},
+			"ctx": {
+				"file": "c"
+			},
+			"expect": {
+				"problems": [
+					{
+						"level": "warning",
+						"file": "c",
+						"locale": null,
+						"path": [
+							"scenes",
+							0,
+							"representations",
+							0,
+							"events",
+							0,
+							"type"
+						],
+						"message": "unknown event type \"unknown\" – the reader skips it"
 					}
 				]
 			}
@@ -2160,8 +2800,7 @@
 						],
 						"message": "en text is 133% of de (> 130%) – check the fit"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2309,8 +2948,7 @@
 						],
 						"message": "chapter 2 has no group \"missing\""
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2426,8 +3064,7 @@
 				}
 			},
 			"expect": {
-				"problems": [],
-				"exprChecks": []
+				"problems": []
 			}
 		},
 		{
@@ -2476,8 +3113,7 @@
 						],
 						"message": "status must be published, draft or coming-soon (en)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2526,8 +3162,7 @@
 						],
 						"message": "status must be published, draft or coming-soon (en)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2577,8 +3212,7 @@
 						],
 						"message": "status must be published, draft or coming-soon (en)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2628,8 +3262,7 @@
 						],
 						"message": "status must be published, draft or coming-soon (en)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2693,8 +3326,7 @@
 						],
 						"message": "status must be published, draft or coming-soon (en)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2757,8 +3389,7 @@
 						],
 						"message": "status must be published, draft or coming-soon (en)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2801,8 +3432,7 @@
 						],
 						"message": "no release date yet (a date per language)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2822,8 +3452,7 @@
 				"file": "c"
 			},
 			"expect": {
-				"problems": [],
-				"exprChecks": []
+				"problems": []
 			}
 		},
 		{
@@ -2900,8 +3529,7 @@
 						],
 						"message": "status must be published, draft or coming-soon (en)"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2932,8 +3560,7 @@
 						],
 						"message": "title must be a text per language { de: … }"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2959,8 +3586,7 @@
 						"path": [],
 						"message": "no document"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -2986,8 +3612,7 @@
 						"path": [],
 						"message": "the document must be an object"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -3013,8 +3638,7 @@
 						"path": [],
 						"message": "the document must be an object"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		},
 		{
@@ -3042,8 +3666,7 @@
 						"path": [],
 						"message": "no de file"
 					}
-				],
-				"exprChecks": []
+				]
 			}
 		}
 	],

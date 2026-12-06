@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { analyseText, analyseExpression, didYouMean, editDistance, exprMessage } from '../src/expr/analyse.ts';
 import { parseExpression, parseText } from '../src/expr/parse.ts';
 import { evaluateExpression, evaluateText, showValue, type ExprResolver, type ExprValue } from '../src/expr/evaluate.ts';
 import { EXPR_FUNCTIONS, EXPR_IMPLS, EXPR_NAMESPACES, type ExprImplContext } from '../src/expr/registry.ts';
@@ -35,6 +36,14 @@ const resolverOf = (r: any): ExprResolver => {
 	};
 };
 
+test('analysis and spelling vectors', () => {
+	for (const c of v.analyseText) assert.deepEqual(analyseText(c.text, c.options), c.expect, c.text);
+	for (const c of v.analyseExpression) assert.deepEqual(analyseExpression(c.source, c.options), c.expect, c.source);
+	for (const c of v.didYouMean) assert.equal(didYouMean(c.word, c.candidates) ?? null, c.expect);
+	for (const c of v.editDistance) assert.equal(editDistance(c.a, c.b), c.expect);
+	for (const c of v.exprMessage) assert.equal(exprMessage(c.problem), c.expect);
+});
+
 test('parseExpression', () => {
 	for (const c of v.parseExpression) {
 		const got = parseExpression(c.source);
@@ -63,7 +72,7 @@ test('EXPR_IMPLS', () => {
 	for (const c of v.impls) {
 		const ctx: ExprImplContext = { language: c.language ?? 'en', random: () => unit(`${c.seed ?? ''}:${c.at ?? 0}`), show: showValue };
 		const got = EXPR_IMPLS[c.name]?.(c.args as ExprValue[], ctx);
-		assert.deepEqual(got === undefined ? { missing: true } : { value: got }, c.expect, JSON.stringify(c));
+		assert.deepEqual(got === undefined || (typeof got === 'number' && !Number.isFinite(got)) ? { missing: true } : { value: got }, c.expect, JSON.stringify(c));
 	}
 });
 test('registry', () => {

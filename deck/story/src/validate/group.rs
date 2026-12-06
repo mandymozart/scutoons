@@ -6,9 +6,7 @@
 //! The collector is a `Vec<Problem>`; messages are verbatim. `CheckCtx` is the data-ified `ValidateContext` subset this
 //! family reads (ctx.targets' functions are precomputed maps – a missing key = unknown, never checked).
 //!
-//! Deferred seam: the `{ expr }` condition's analyser diagnostics (`analyseExpression`, expr/analyse.ts) – the expr/
-//! port is a later cut (the `exprChecks` staging seam); until then a well-formed expr condition reports only its shape
-//! errors. The analyser problems' `code` / `expr` fields are not in `Problem`'s shape anyway.
+//! Expression shape checks live here; document orchestration adds positional analyser diagnostics.
 
 use super::anchor::{anchored_rect, is_anchor, PercentBox, ANCHORS};
 use super::characters::{legacy_character_id, resolve_character_id, REGULAR_PERSONA};
@@ -1078,9 +1076,13 @@ fn check_condition(out: &mut Vec<Problem>, cond: Option<&Json>, path: &[Seg], ct
                 );
             }
         }
-        // analyseExpression's diagnostics land with the expr/ port (the `exprChecks` staging seam, #1169): until then
-        // a well-formed expr condition is not judged. ctx.facts feeds its `knownNames` once the seam closes.
-        let _ = ctx;
+        let names = ctx.facts.map(|facts| crate::reach::fact_names(facts.toon.as_deref(), facts.variables.iter().map(String::as_str)));
+        let options = crate::expr::analyse::AnalyseOptions { known_names: names.as_deref(), known_items: ctx.items, ..Default::default() };
+        for diagnostic in crate::expr::analyse::analyse_expression(expr.as_str().unwrap(), &options).errors {
+            let mut problem = Problem::new(super::document::expr_level(&diagnostic), sub(path, &["expr"]), format!("the condition: {} – at {}{}", diagnostic.message, diagnostic.start + 1, if diagnostic.end > diagnostic.start + 1 { format!("–{}", diagnostic.end) } else { String::new() }));
+            problem.diagnostic = Some(diagnostic);
+            out.push(problem);
+        }
         return;
     }
     let variable = cond.and_then(|c| c.get("variable"));

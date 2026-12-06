@@ -84,11 +84,12 @@ pub struct Problem {
     pub level: &'static str,
     pub path: Vec<Seg>,
     pub message: String,
+    pub diagnostic: Option<crate::expr::analyse::ExprDiagnostic>,
 }
 
 impl Problem {
     pub(crate) fn new(level: &'static str, path: Vec<Seg>, message: String) -> Problem {
-        Problem { level, path, message }
+        Problem { level, path, message, diagnostic: None }
     }
 }
 

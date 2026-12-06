@@ -1,5 +1,5 @@
-//! File collection and neutral/legacy locale orchestration. Expression analysis is deferred to expr/.
-//! The orchestration stays together to make collector ordering directly comparable with the TS entry points.
+//! File collection and neutral/legacy locale orchestration with inline expression diagnostics.
+use crate::expr::analyse::{analyse_text, AnalyseOptions, ExprDiagnostic};
 use super::{
     chapter, collage,
     group::{CheckCtx, JumpTargets},
@@ -15,6 +15,17 @@ use serde::Serialize;
 use serde_json::Value;
 
 #[derive(Clone, Debug, Serialize)]
+pub struct ExprAt {
+    pub start: usize,
+    pub end: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub args: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<String>,
+}
+#[derive(Clone, Debug, Serialize)]
 pub struct Problem {
     pub level: &'static str,
     pub file: String,
@@ -22,24 +33,14 @@ pub struct Problem {
     pub path: Vec<Value>,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub expr: Option<Value>,
-}
-
-/// Temporary worklist: removed when expr/ is ported. `what` is the diagnostic context
-/// (`the de text`, including a line label, or `the condition`); `line` is zero-based.
-#[derive(Clone, Debug, Serialize)]
-pub struct ExprCheck {
-    pub path: Vec<Value>,
-    pub text: String,
-    pub what: String,
+    pub code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<usize>,
+    pub expr: Option<ExprAt>,
 }
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Validation {
     pub problems: Vec<Problem>,
-    pub expr_checks: Vec<ExprCheck>,
 }
 fn path_value(path: &[Seg]) -> Vec<Value> {
     path.iter()
@@ -70,11 +71,16 @@ impl<'a> Collector<'a> {
             path,
             message: message.into(),
             expr: None,
+            code: None,
         });
     }
     fn findings(&mut self, findings: Vec<Finding>) {
         for p in findings {
-            self.add(p.level, path_value(&p.path), p.message);
+            if let Some(diagnostic) = p.diagnostic {
+                self.problems.push(expression_problem(diagnostic, path_value(&p.path), self.file, self.locale, "the condition", None, None));
+            } else {
+                self.add(p.level, path_value(&p.path), p.message);
+            }
         }
     }
 }
@@ -252,6 +258,28 @@ fn is_text(v: &Json, dialog: bool) -> bool {
                 .is_some_and(|a| a.iter().all(|v| v.as_str().is_some())))
 }
 
+pub(super) fn expr_level(p: &ExprDiagnostic) -> &'static str {
+    if p.code == "old-clock-syntax" { "error" } else if ["unknown-name", "unknown-variable", "unknown-function", "function-needs-call", "not-a-function", "namespace-needs-member", "argument-count", "argument-type"].contains(&p.code.as_str()) { "warning" } else { p.severity }
+}
+fn expression_problem(p: ExprDiagnostic, path: Vec<Value>, file: &str, locale: Option<&str>, what: &str, source: Option<&str>, line: Option<usize>) -> Problem {
+    let level = expr_level(&p);
+    let at = if p.end > p.start + 1 { format!("{}–{}", p.start + 1, p.end) } else { (p.start + 1).to_string() };
+    let expr = ExprAt { start: p.start, end: p.end, line, args: p.args.clone(), suggestion: p.suggestion.clone() };
+    let message = if source.is_some() && p.code == "old-clock-syntax" {
+        let name = p.args.as_ref().and_then(|a| a.first()).map(String::as_str).unwrap_or("");
+        format!("`{{{name}:clock}}` is the old clock form – write `{{clock({name})}}` (stored texts: run the migration 2026-10-06-clock-syntax)")
+    } else { p.message };
+    let snippet = source.map(|s| {
+        let units: Vec<u16> = s.encode_utf16().collect();
+        let slice = |a: usize, b: usize| String::from_utf16_lossy(&units[a.min(units.len())..b.min(units.len())]);
+        let mut text = slice(p.start, p.end.min(p.start + 40));
+        if text.is_empty() { text = slice(p.start.saturating_sub(10), p.start + 10); }
+        format!(" `{text}`")
+    }).unwrap_or_default();
+    Problem { level, file: file.into(), locale: locale.map(str::to_string), path,
+        message: format!("{what}: {message} – at {at}{snippet}"), expr: Some(expr), code: Some(format!("expr:{}", p.code)) }
+}
+
 pub fn validate_neutral(
     kind: &str,
     data: &Json,
@@ -300,6 +328,9 @@ pub fn validate_neutral(
             ctx.get("publishedSequence"),
         ));
     }
+    let storage = Context::new(ctx);
+    let known_names = crate::reach::fact_names(storage.facts.toon.as_deref(), storage.facts.variables.iter().map(String::as_str));
+    let options = AnalyseOptions { known_names: ctx.has("facts").then_some(known_names.as_slice()), known_items: ctx.has("items").then_some(storage.items.as_slice()), ..Default::default() };
     let mut per_locale = Vec::new();
     for leaf in neutralize::for_each_text(if kind == "index" { "toon" } else { kind }, data) {
         let path = leaf_path(&leaf.path);
@@ -380,12 +411,9 @@ pub fn validate_neutral(
                         } else {
                             String::new()
                         };
-                        result.expr_checks.push(ExprCheck {
-                            path: path.clone(),
-                            text: text.into(),
-                            what: format!("the {locale} {word}{suffix}"),
-                            line: v.as_array().map(|_| i),
-                        });
+                        for diagnostic in analyse_text(text, &options).errors {
+                            l.problems.push(expression_problem(diagnostic, path.clone(), file(ctx), Some(locale), &format!("the {locale} {word}{suffix}"), Some(text), v.as_array().map(|_| i)));
+                        }
                     }
                 }
             }
@@ -452,43 +480,6 @@ pub fn validate_neutral(
             per_locale.extend(l.problems);
         }
     }
-    // checkCondition runs only on recognized events in checked webtoon representations.
-    if kind == "chapter" {
-        for spot in webtoon::webtoon_spots(Some(data)) {
-            let mut owners = vec![(spot.scene, spot.path.clone())];
-            for (slice, path) in for_each_slice("group", spot.scene) {
-                let path = [spot.path.clone(), path].concat();
-                owners.push((slice, path.clone()));
-                for (i, item) in list(slice.get("items")).iter().enumerate() {
-                    let mut p = path.clone();
-                    p.extend(["items".into(), i.into()]);
-                    owners.push((item, p));
-                }
-            }
-            for (owner, base) in owners {
-                for (i, event) in list(owner.get("events")).iter().enumerate() {
-                    if !super::group::EVENT_TYPES.contains(&string(event.get("type"))) {
-                        continue;
-                    }
-                    if let Some(expr) = event
-                        .get("if")
-                        .and_then(|c| c.get("expr"))
-                        .and_then(Json::as_str)
-                        .filter(|s| !super::js_trim(s).is_empty())
-                    {
-                        let mut p = base.clone();
-                        p.extend(["events".into(), i.into(), "if".into(), "expr".into()]);
-                        result.expr_checks.push(ExprCheck {
-                            path: path_value(&p),
-                            text: expr.into(),
-                            what: "the condition".into(),
-                            line: None,
-                        });
-                    }
-                }
-            }
-        }
-    }
     result.problems.extend(c.problems);
     result.problems.extend(per_locale);
     result
@@ -516,9 +507,14 @@ mod tests {
                 &languages,
                 case.get("ctx").unwrap(),
             );
+            let actual = serde_json::to_value(got).unwrap();
+            let expected = serde_json::from_str::<Value>(&case.get("expect").unwrap().to_string()).unwrap();
+            for (i, (a, b)) in actual["problems"].as_array().unwrap().iter().zip(expected["problems"].as_array().unwrap()).enumerate() {
+                assert_eq!(a, b, "{:?} problem {i}", case.get("name").unwrap());
+            }
             assert_eq!(
-                serde_json::to_value(got).unwrap(),
-                serde_json::from_str::<Value>(&case.get("expect").unwrap().to_string()).unwrap(),
+                actual,
+                expected,
                 "{:?}",
                 case.get("name").unwrap()
             );

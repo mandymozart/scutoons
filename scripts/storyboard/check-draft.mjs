@@ -1,13 +1,9 @@
-// The creator's own checks on a compiled chapter draft – what save_draft would run, on the content core (#1169, cuts
-// 8–9): structural and locale-map problems come from the space-web wasm's validate_neutral. The expression
-// diagnostics are replayed through the still-TS analyser from the core's `exprChecks` worklist – the seam until
-// expr/ is ported – by shared/content/src/expr-replay.ts, merged back where validateNeutral's TS body put them.
+// The creator's own checks on a compiled chapter draft, including expression diagnostics, from the content core.
 //   node --experimental-transform-types --no-warnings scripts/storyboard/check-draft.mjs storyboards/_out/s1c3/chapter.draft.json [chapter:catpope:3]
 // Missing translations are counted, not listed (they come with the translation step).
 
 import { readFileSync } from 'node:fs';
 import { validateNeutral } from '../../shared/content/src/core-getters.ts';
-import { withExpressionDiagnostics } from '../../shared/content/src/expr-replay.ts';
 import { loadContentCore } from '../../shared/live-deck/src/content-core.ts';
 import { fileURLToPath } from 'node:url';
 
@@ -21,8 +17,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 	const doc = JSON.parse(readFileSync(file, 'utf8'));
 	const languages = { source: 'de', languages: ['de', 'en'] };
 	const ctx = { file: key };
-	const { problems: coreProblems, exprChecks } = validateNeutral('chapter', doc, languages, ctx);
-	const problems = withExpressionDiagnostics('chapter', doc, languages, ctx, coreProblems, exprChecks);
+	const { problems } = validateNeutral('chapter', doc, languages, ctx);
 	const missing = problems.filter((p) => /^missing \w+ text/.test(p.message));
 	const rest = problems.filter((p) => !missing.includes(p));
 	for (const p of rest) console.log(`${p.level.padEnd(7)} ${p.locale ?? ''} ${p.path.join('.')} – ${p.message}`);

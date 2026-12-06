@@ -1,12 +1,9 @@
-// the exprChecks replay seam (#1169, cuts 8–9): the core's validate_neutral problems + the exprChecks replayed through
-// the TS analyser (shared/content/src/expr-replay.ts) must equal the full TS validateNeutral – same diagnostics, same
-// order – on every shared vector.
+// The core returns complete ordered diagnostics without a TypeScript replay.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { validateNeutral as tsValidateNeutral } from '../../shared/content/src/validate.ts';
 import { validateNeutral as coreValidateNeutral } from '../../shared/content/src/core-getters.ts';
-import { withExpressionDiagnostics } from '../../shared/content/src/expr-replay.ts';
 import { loadContentCore } from '../../shared/live-deck/src/content-core.ts';
 import { context } from '../gen-validate-vectors.ts';
 
@@ -17,11 +14,12 @@ await loadContentCore({
 	bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url))
 });
 
-test('core problems + replayed exprChecks equal the TS validateNeutral, in order', () => {
+test('core problems equal the full TS validateNeutral, in order and byte for byte', () => {
 	for (const c of vectors.neutral) {
-		const { problems, exprChecks } = coreValidateNeutral(c.kind, c.doc, c.languages, c.ctx);
-		const merged = withExpressionDiagnostics(c.kind, c.doc, c.languages, c.ctx, problems, exprChecks);
+		const result = coreValidateNeutral(c.kind, c.doc, c.languages, c.ctx);
+		assert.deepEqual(Object.keys(result), ['problems'], c.name);
 		const expected = tsValidateNeutral(c.kind, c.doc, c.languages, context(c.ctx));
-		assert.deepEqual(merged, expected, c.name);
+		assert.deepEqual(result.problems, expected, c.name);
+		assert.equal(JSON.stringify(result.problems), JSON.stringify(expected), c.name);
 	}
 });

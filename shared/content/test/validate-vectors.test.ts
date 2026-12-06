@@ -8,14 +8,14 @@ import { validateNeutral as coreValidateNeutral } from '../src/core-getters.ts';
 import { installCore, uninstallCore, type ContentCoreExports } from '../src/core.ts';
 
 const vectors = JSON.parse(readFileSync(new URL('../../../server/schema/tables/validate.vectors.json', import.meta.url), 'utf8'));
-test('shared validateNeutral vectors are real TS output, with only the approved expr seam deferred', () => {
+test('shared validateNeutral vectors are complete TS output without an expression worklist', () => {
 	for (const c of vectors.neutral) assert.deepEqual(expected(c.kind, c.doc, c.languages, c.ctx), c.expect, c.name);
 });
 test('core validation adapter delegates without fallback and preserves missing versus null context', () => {
 	uninstallCore();
 	assert.throws(() => coreValidateNeutral('chapter', {}, { source: 'de', languages: [] }, { file: 'c' }), /content core/);
 	const calls: unknown[][] = [];
-	const response = { problems: [], exprChecks: [{ path: ['x'], text: '{coins}', what: 'the de text' }] };
+	const response = { problems: [] };
 	installCore(new Proxy({}, { get: (_target, name) => name === 'validate_neutral' ? (...args: string[]) => { calls.push(args.map((v, i) => i ? JSON.parse(v) : v)); return JSON.stringify(response); } : () => {} }) as ContentCoreExports);
 	try {
 		for (const ctx of [{ file: 'c' }, { file: 'c', seasonStatus: null }]) assert.deepEqual(coreValidateNeutral('chapter', null, { source: 'de', languages: [] }, ctx), response);

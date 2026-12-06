@@ -20,7 +20,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateNeutral, chapterFlow } from '@scutoons/content/core-getters';
 import { core } from '../../shared/content/src/core.ts';
-import { withExpressionDiagnostics } from '@scutoons/content/expr-replay';
 import { loadContentCore } from '../../shared/live-deck/src/content-core.ts';
 import { local } from './ports.mjs';
 import { saveGameRow } from './save-game-row.mjs';
@@ -90,8 +89,7 @@ for (const [what, events] of Object.entries(broken)) {
 			labels: { 'sandbox/8': null, 'sandbox/9': ['safety-a'], 'sandbox/999': null, 'toptoy/1': ['mama-hypercity'] }
 		}
 	};
-	const { problems, exprChecks } = validateNeutral('chapter', content, languages, ctx);
-	const diagnostics = withExpressionDiagnostics('chapter', content, languages, ctx, problems, exprChecks);
+	const { problems: diagnostics } = validateNeutral('chapter', content, languages, ctx);
 	const errors = diagnostics.filter((p) => p.level === 'error' && p.path.includes('events'));
 	check(errors.length > 0, `flagged by the creator's validation (an error): ${what}`, JSON.stringify(diagnostics.slice(0, 4)));
 }

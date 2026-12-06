@@ -1,13 +1,12 @@
-//! Expressions in texts (@scutoons/content expr/, agents/EXPRESSIONS.md): ink's inline syntax – ast + parse +
-//! evaluate + registry ported for the native `validateNeutral` stack (#1169); `analyse` lands in the next cut.
+//! Expressions in texts: ink's inline syntax, parsing, analysis, evaluation and registry.
 //! Every span is a UTF-16 code-unit offset into the text (what JS strings and the creator's editor count): the
 //! parser walks `&[u16]`, so positions are byte-exact with the TS `exprAt` diagnostics.
 //!
 //! The canonical cases live in server/schema/tables/expr.vectors.json (scripts/gen-expr-vectors.ts), run by the
 //! test at the bottom of expr/tests.rs and by shared/content's expr-vectors test; the golden fixtures
-//! (shared/content/test/fixtures/expr/*.json) are consumed for their parse/eval fields too (their `errors` /
-//! `reads` come from analyse.ts and stay TS-side until the next cut).
+//! (shared/content/test/fixtures/expr/*.json) assert parse/eval, errors and reads.
 
+pub mod analyse;
 pub mod evaluate;
 pub mod parse;
 pub mod registry;

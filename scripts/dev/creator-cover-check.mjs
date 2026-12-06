@@ -21,10 +21,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { local } from './ports.mjs';
 import { resolveText } from '../../shared/content/src/index.ts';
-// #1169 (cut 9): the season document's check runs on the content core like check-draft's – validate_neutral's
-// problems + the exprChecks replayed by expr-replay.ts (the seam until expr/ is ported)
+// The season document's complete validation runs on the content core.
 import { validateNeutral } from '../../shared/content/src/core-getters.ts';
-import { withExpressionDiagnostics } from '../../shared/content/src/expr-replay.ts';
 import { loadContentCore } from '../../shared/live-deck/src/content-core.ts';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -351,8 +349,7 @@ try {
 	check(Array.isArray(layout) && layout.length === 3 && layout[0].text === 'toon' && layout[1].text === 'season' && layout[2].text === 'custom', 'Save draft: cover.lettering.square = 3 lines (toon, season, own)', JSON.stringify(stored.content.cover));
 	check(JSON.stringify(layout?.[2]?.custom) === JSON.stringify(Object.fromEntries(LOCALES.filter((l) => LONG[l]).map((l) => [l, LONG[l]]))), 'the own line keeps its text per language');
 	check(!JSON.stringify(layout?.slice(0, 2)).includes(titles.de.season), 'the title lines carry no text (it comes from the text fields)');
-	const { problems: coreProblems, exprChecks } = validateNeutral('season', stored.content, { source: SOURCE, languages: LOCALES }, { file: KEY });
-	const problems = withExpressionDiagnostics('season', stored.content, { source: SOURCE, languages: LOCALES }, { file: KEY }, coreProblems, exprChecks);
+	const { problems } = validateNeutral('season', stored.content, { source: SOURCE, languages: LOCALES }, { file: KEY });
 	check(!problems.some((p) => p.level === 'error' && p.path[0] === 'cover'), 'the stored layout validates', JSON.stringify(problems));
 	check(stored.content.cover.square === square, 'the art is the same one path for every language');
 

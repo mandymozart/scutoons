@@ -11,7 +11,6 @@ import type { ConversionInput, ConversionStep, ToonConversionInput, ToonConversi
 import { core } from './core.ts';
 import type { NeutralLanguages } from './neutral.ts';
 import type { Problem, ValidateContext } from './validate.ts';
-import type { Path } from './paths.ts';
 import type { ChapterFlow, FlowOptions } from './flow.ts';
 import type { ChapterReach } from './reach.ts';
 
@@ -22,8 +21,6 @@ export type CoreValidateContext = Omit<ValidateContext, 'targets' | 'facts'> & {
 };
 export interface NeutralValidation {
 	problems: Problem[];
-	/** Temporary analyser worklist; removed when expr/ is ported. line is zero-based. */
-	exprChecks: { path: Path; text: string; what: string; line?: number }[];
 }
 
 /** Core-only path. The TS implementation stays exported for callers not migrated yet; no fallback. */

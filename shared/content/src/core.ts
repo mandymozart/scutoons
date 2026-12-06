@@ -31,7 +31,7 @@
 //   foldToonName          → neutralize_fold_toon_name(entry JSON) → { doc, report }
 //   visibleDifferences    → neutralize_visible_differences(report JSON) → rows JSON
 //   hasToonTexts          → neutralize_has_toon_texts(entry JSON) → boolean
-//   validateNeutral       → validate_neutral(kind, doc JSON, languages JSON, ctx JSON) → { problems, exprChecks }
+//   validateNeutral       → validate_neutral(kind, doc JSON, languages JSON, ctx JSON) → { problems }
 //   chapterFlow           → flow_chapter(groups JSON, options JSON) → ChapterFlow JSON
 //
 // Constants and types (LANGUAGES, SCRIPT_KINDS, TOON_TEXT_FIELDS, …) stay TS data – they are generated or declared

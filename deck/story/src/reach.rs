@@ -265,22 +265,7 @@ fn fact_written(key: &str, toon: Option<&str>) -> String {
     }
 }
 
-// ── expr/analyse.ts subset: the Levenshtein the similar-name check needs (no parse / evaluate is ported) ─────────
-
-/// `editDistance` (expr/analyse.ts `distance`): Levenshtein over UTF-16 code units like the JS string indexing
-fn edit_distance(a: &str, b: &str) -> usize {
-    let a: Vec<u16> = a.encode_utf16().collect();
-    let b: Vec<u16> = b.encode_utf16().collect();
-    let mut prev: Vec<usize> = (0..=b.len()).collect();
-    for i in 1..=a.len() {
-        let mut row = vec![i];
-        for j in 1..=b.len() {
-            row.push((prev[j] + 1).min(row[j - 1] + 1).min(prev[j - 1] + usize::from(a[i - 1] != b[j - 1])));
-        }
-        prev = row;
-    }
-    prev[b.len()]
-}
+use crate::expr::analyse::edit_distance;
 
 /// the JS string length (UTF-16 code units)
 fn js_len(s: &str) -> usize {
