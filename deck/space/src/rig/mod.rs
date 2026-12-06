@@ -555,32 +555,42 @@ impl Rig {
             }
             let instrument = lib.instrument_for(t)?;
             for (path, &requested) in &resolved.values {
-                let kind = instrument.control_input(path)?;
-                if !requested.is_finite() { continue; }
-                let (_, port) = address::node_port(path);
-                let spec = crate::params::spec(kind, port);
-                let used = match kind {
-                    crate::graph::Kind::Module(module) => {
-                        if !module.spec().ranges.iter().any(|r| r.0 == port) { continue; }
-                        deck_module::params::accept(&deck_module::params::ParamInfo {
-                            min: spec.min, max: spec.max, default: spec.default,
-                        }, spec.default, requested)
-                    }
-                    _ => requested,
-                };
-                if !(spec.min..=spec.max).contains(&requested) {
-                    report.push(ApplyEntry {
-                        track: Some(t.id.clone()), path: path.clone(), requested,
-                        reason: ApplyReason::OutOfRange,
-                        used: Some(AppliedValue::Scalar { value: used }),
-                        bounds: Some([spec.min, spec.max]),
-                    });
+                if let Some(entry) = Self::apply_entry(&t.id, instrument, path, requested)? {
+                    report.push(entry);
                 }
             }
             let patch = instrument.patch(&resolved).with_context(|| format!("track '{}'", t.id))?;
             out.push(TrackPatch { track: t.id.clone(), preset: preset.cloned(), patch, report });
         }
         Ok(out)
+    }
+
+    /// One resolved preset value checked against its control input's spec: a Module input goes through the module's
+    /// canonical `accept`, a builtin's value is used raw; an out-of-range request lands as one `ApplyEntry`
+    /// naming what is actually used. A non-finite request and a Module port without a range spec report nothing.
+    fn apply_entry(track: &str, instrument: &Instrument, path: &str, requested: f32) -> Result<Option<ApplyEntry>> {
+        let kind = instrument.control_input(path)?;
+        if !requested.is_finite() { return Ok(None); }
+        let (_, port) = address::node_port(path);
+        let spec = crate::params::spec(kind, port);
+        let used = match kind {
+            crate::graph::Kind::Module(module) => {
+                if !module.spec().ranges.iter().any(|r| r.0 == port) { return Ok(None); }
+                deck_module::params::accept(&deck_module::params::ParamInfo {
+                    min: spec.min, max: spec.max, default: spec.default,
+                }, spec.default, requested)
+            }
+            _ => requested,
+        };
+        if !(spec.min..=spec.max).contains(&requested) {
+            return Ok(Some(ApplyEntry {
+                track: Some(track.to_string()), path: path.to_string(), requested,
+                reason: ApplyReason::OutOfRange,
+                used: Some(AppliedValue::Scalar { value: used }),
+                bounds: Some([spec.min, spec.max]),
+            }));
+        }
+        Ok(None)
     }
 
     /// the persona's and the mood's variants, in the order they apply
