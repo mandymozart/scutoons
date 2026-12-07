@@ -553,6 +553,26 @@ pub fn run(
     fire: &End,
     near: Point,
 ) -> Result<bool, String> {
+    run_for(doc, chapter, scene, representation, fire, near, None)
+}
+
+/// `run`, for one shot of the slot's story scene ("By hand" on the shot picked on the timeline, #1182) or for all of
+/// them in order (`None`). A run for one shot writes only that shot and takes the rest from the picked version
+/// (MASTERS.md rule 11); what `part_problem` says refuses it before anything changes. The events it delivers run whole.
+pub fn run_for(
+    doc: &mut Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+    fire: &End,
+    near: Point,
+    shot: Option<&str>,
+) -> Result<bool, String> {
+    if let Some(shot) = shot {
+        if let Some(problem) = part_problem(doc, chapter, scene, representation, shot)? {
+            return Err(problem);
+        }
+    }
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Err("The slot has no canvas to run.".into());
     };
@@ -564,8 +584,25 @@ pub fn run(
         .map(|t| t.to.clone())
         .ok_or_else(|| "The event starts nothing on this canvas.".to_string())?;
     let slot = Slot::new(chapter, scene, representation);
-    let produced = fire_at(doc, &slot, &canvas, &weave, &to, near)?;
+    let produced = fire_at(doc, &slot, &canvas, &weave, &to, near, shot)?;
     deliver(doc, published(&slot, produced)).map(|_| true)
+}
+
+/// Why the slot cannot run for `shot` alone (MASTERS.md rule 11, qualifier 1) – `None` = it can: the shot is one of the
+/// slot's story scene, the canvas's output is made of parts (a file – a video, a picture, a song – is always made
+/// whole) and a version with an artifact is picked to take the other shots from. An error when the slot has no canvas.
+pub fn part_problem(doc: &Value, chapter: &str, scene: &str, representation: &str, shot: &str) -> Result<Option<String>, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else {
+        return Err("The slot has no canvas to run.".into());
+    };
+    if let Some(problem) = deck_space::masters::part_run_problem(canvas_output(doc, canvas)?.as_deref()) {
+        return Ok(Some(problem));
+    }
+    if !shots(doc, scene).iter().any(|s| s == shot) {
+        return Ok(Some(format!("{shot} is no shot of this story scene.")));
+    }
+    let rest = read(doc, chapter, &level(scene, representation))?.and_then(|results| results.rest());
+    Ok(rest.is_none().then(|| "Nothing is picked yet to take the other shots from: run all shots first.".to_string()))
 }
 
 /// What one slot's firing produced, as events published by it.
@@ -587,6 +624,7 @@ fn fire_at(
     weave: &Weave,
     to: &End,
     near: Point,
+    shot: Option<&str>,
 ) -> Result<Vec<&'static str>, String> {
     if to.port == super::pick::EVENT {
         let level = slot.level();
@@ -603,7 +641,7 @@ fn fire_at(
             return Ok(Vec::new());
         }
     }
-    run_once(doc, slot, canvas, weave, to.spore.clone(), near)
+    run_once(doc, slot, canvas, weave, to.spore.clone(), near, shot)
 }
 
 /// One run of `producer` on the slot's canvas: the run's ticket at once and – the render backend is
@@ -612,7 +650,8 @@ fn fire_at(
 /// `canvas.refused` when the run is refused before it starts (a broken wire, an empty source –
 /// refused, not failed; a prompt with a missing or unknown variable, #1177), `canvas.failed` on the stub's finish; `canvas.succeeded` and
 /// `canvas.picked` once real takes land and the pick moves. The run is made from the slot's `from`
-/// when a change delivery knows the base's version, else from `based.seen`.
+/// when a change delivery knows the base's version, else from `based.seen`. A run for one `shot` records the shot and
+/// the picked version it takes the rest from on its version (`Results::restart_for`).
 fn run_once(
     doc: &mut Value,
     slot: &Slot,
@@ -620,6 +659,7 @@ fn run_once(
     weave: &Weave,
     producer: String,
     near: Point,
+    shot: Option<&str>,
 ) -> Result<Vec<&'static str>, String> {
     let level = slot.level();
     let mut results = read(doc, &slot.chapter, &level)?
@@ -630,7 +670,7 @@ fn run_once(
     let resolved = wildcard::unresolved(doc, Some(&here), &weave.spores).is_empty()
         && prompts_in(doc, slot, weave)?.problems.is_empty();
     let started = results
-        .restart(resolved.then(|| RunSpec {
+        .restart_for(resolved.then(|| RunSpec {
             canvas: canvas.into(),
             version: 1,
             from: slot
@@ -638,7 +678,7 @@ fn run_once(
                 .unwrap_or_else(|| seen(doc, &slot.scene, &slot.representation)),
             producer,
             near,
-        }))
+        }), shot.map(str::to_string))
         .started;
     let Some(started) = started else {
         store(doc, &level, &results)?;
@@ -773,7 +813,7 @@ fn fire_target(doc: &mut Value, target: &Target) -> Result<Vec<&'static str>, St
         .and_then(|placed| placed.get(&target.to.spore))
         .cloned()
         .unwrap_or(Point { x: 0.0, y: 0.0 });
-    fire_at(doc, &target.slot, &target.canvas, &target.weave, &target.to, near)
+    fire_at(doc, &target.slot, &target.canvas, &target.weave, &target.to, near, None)
 }
 
 /// Published events delivered to their listeners in the chapter document (TRANSFORMS §7, #1151):
