@@ -703,3 +703,136 @@ fn a_result_item_can_be_deleted_through_the_shared_command() {
         id: canvas::key(picked)
     }));
 }
+
+#[test]
+fn story_slot_projects_and_edits_results_in_the_chapter_document() {
+    let chapter = "chapter:catpope:1";
+    let level = story::level("intro", "still-1");
+    let mut doc = serde_json::json!({"scenes": []});
+
+    // Nothing ran yet: the slot's canvas is the empty story level, an edit has nothing to take.
+    let weave = story::project(&doc, chapter, "intro", "still-1", "still-1").unwrap();
+    assert_eq!(weave.scope, sp::Scope::Story);
+    assert_eq!(weave.context, level);
+    assert_eq!(weave.levels[0].label, "still-1");
+    assert!(weave.spores.is_empty());
+    assert!(story::edit(&mut doc, chapter, "intro", "still-1", edit::Command::Policy {
+        policy: pick::Policy::Manual
+    })
+    .is_err());
+
+    // A run's results stored under the slot's level project the pick card and the items.
+    let mut own = Results::new(format!("story:{chapter}/{level}"));
+    run(
+        &mut own,
+        vec![Take::Passed(artifact("a")), Take::Rejected(artifact("b"))],
+        &PickSpore::default(),
+    );
+    doc["spore_results"][&level] = serde_json::json!(serde_json::to_string(&own).unwrap());
+    let weave = story::project(&doc, chapter, "intro", "still-1", "still-1").unwrap();
+    assert!(weave.spores.iter().any(|spore| spore.id == edit::PICKER));
+    let other = own
+        .items()
+        .iter()
+        .find(|item| Some(item.id) != own.picked().map(|item| item.id))
+        .unwrap()
+        .id;
+    assert!(weave.spores.iter().any(|spore| spore.id == canvas::key(other)));
+
+    // A pick by hand lands in the chapter document under the slot's level.
+    let command = edit::command(&weave, &canvas::key(other), &[], "result_pick").unwrap();
+    assert!(story::edit(&mut doc, chapter, "intro", "still-1", command).unwrap());
+    let stored: Results =
+        serde_json::from_str(doc["spore_results"][&level].as_str().unwrap()).unwrap();
+    assert_eq!(stored.picked().unwrap().id, other);
+
+    // A repeated command changes nothing; another slot and another chapter stay empty.
+    let command = edit::command(&weave, &canvas::key(other), &[], "result_pick").unwrap();
+    assert!(!story::edit(&mut doc, chapter, "intro", "still-1", command).unwrap());
+    assert!(story::results(&doc, chapter, "intro", "still-2").unwrap().is_none());
+    assert!(story::results(&doc, "chapter:catpope:2", "intro", "still-1").is_err());
+
+    // A results document of another canvas use (a rig's level) is refused, never shown or edited.
+    let rig = Results::new(format!("rig:group:g-1/{level}"));
+    doc["spore_results"][&level] = serde_json::json!(serde_json::to_string(&rig).unwrap());
+    assert!(story::results(&doc, chapter, "intro", "still-1").is_err());
+    assert!(story::project(&doc, chapter, "intro", "still-1", "still-1").is_err());
+}
+
+#[test]
+fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub() {
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    assert_eq!(story::canvas(&doc, "story-25", "render"), Some("generator:render"));
+    assert_eq!(story::canvas(&doc, "story-25", "blocking"), None);
+
+    // The shipped Render canvas's authored spores and wires are on the slot's canvas.
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let spore = |id: &str| weave.spores.iter().find(|spore| spore.id == id).unwrap();
+    assert_eq!(spore("source").address, "scene:blocking");
+    assert!(spore("by-hand").family == sp::Family::Event && spore("render").kind == "render");
+    assert_eq!(spore("pick").kind, "pick");
+    assert_eq!(spore("output").label, "render");
+    assert!(spore("render").detail.as_deref() == Some(crate::builtin::NOT_WIRED));
+    assert_eq!(crate::weave::event_outlet(spore("by-hand")).unwrap().id, "events");
+    let ends = |from: &str, to: &str| {
+        weave.threads.iter().any(|t| t.from.spore == from && t.to.spore == to)
+    };
+    assert!(ends("by-hand", "render") && ends("source", "render") && ends("render", "pick") && ends("pick", "output"));
+    for t in &weave.threads {
+        protocol::spore_checks::check_thread(&weave, t).unwrap_or_else(|why| panic!("{}: {why:?}", t.id));
+    }
+
+    // The event spore's play runs the stub: a failed version, honestly marked, lands in the chapter draft.
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items().len(), 1);
+    assert!(matches!(&stored.items()[0].take, Take::Failed(why) if why == crate::builtin::NOT_WIRED));
+    assert_eq!(stored.items()[0].made_by.canvas, "generator:render");
+    assert_eq!(stored.items()[0].made_by.from, 6);
+    assert!(stored.picked().is_none());
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    assert!(weave.spores.iter().any(|spore| spore.kind == "failed-result"));
+    assert!(weave.spores.iter().any(|spore| spore.id == edit::PICKER));
+
+    // A fire on an end that starts nothing is refused; a slot without a canvas has nothing to run.
+    let loose = sp::End { spore: "output".into(), port: "in".into() };
+    assert_eq!(
+        story::run(&mut doc, chapter, "story-25", "render", &loose, Point { x: 0.0, y: 0.0 }),
+        Err("The event starts nothing on this canvas.".into())
+    );
+    assert_eq!(
+        story::run(&mut doc, chapter, "story-25", "blocking", &fire, Point { x: 0.0, y: 0.0 }),
+        Err("The slot has no canvas to run.".into())
+    );
+}
+
+#[test]
+fn a_slot_with_an_unshipped_canvas_shows_its_warning_and_its_results() {
+    let chapter = "chapter:catpope:3";
+    let doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "video-slot",
+            "representations": [
+                { "kind": "video", "id": "video-slot", "ref": "generator:luma-image" }
+            ]
+        }]
+    });
+    let weave = story::project(&doc, chapter, "story-25", "video-slot", "video-slot").unwrap();
+    assert!(weave.spores.is_empty());
+    assert_eq!(weave.problems.len(), 1);
+    assert!(weave.problems[0].text.contains("generator:luma-image"));
+    assert!(weave.problems[0].severity == sp::Severity::Warning);
+}

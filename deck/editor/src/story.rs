@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 mod make;
+pub(crate) mod canvas;
 mod replay;
 mod stage;
 mod timeline;
@@ -14,8 +15,8 @@ mod script_tests;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
-const PANELS: [deck_kit::editor::floats::Spec; 6] = [
-    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, panels::HOME[0], panels::HOME[1],
+const PANELS: [deck_kit::editor::floats::Spec; 7] = [
+    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, panels::HOME[0], panels::HOME[1],
     // the Inspector's Attach opens it as the full-screen pick of an existing file (closed else)
     deck_kit::editor::floats::Spec {
         id: crate::library::PANEL,
@@ -38,6 +39,9 @@ pub struct Native {
     reads: Vec<Reading>,
     script_reads: Vec<ScriptReading>,
     script_seen: u64,
+    /// the slot canvas's widget state (canvas.rs, #1114) and the serial it last reopened the float for
+    canvas: canvas::StoryCanvas,
+    canvas_seen: u64,
     linked_scene: Option<(ChapterKey, String)>,
     awaiting_login: Option<ChapterKey>,
     pub(crate) fixture: bool,
@@ -60,7 +64,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, canvas: canvas::StoryCanvas::default(), canvas_seen: 0, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {
@@ -234,6 +238,12 @@ impl Native {
                 self.panels.floats.reopen(view::SCRIPT_PANEL.id);
             }
         }
+        if self.canvas_seen != self.story.canvas_serial() {
+            self.canvas_seen = self.story.canvas_serial();
+            if self.story.canvas_slot().is_some() {
+                self.panels.floats.reopen(view::CANVAS_PANEL.id);
+            }
+        }
         self.controls.inspector.clear();
         self.controls.script.clear();
         for id in self.panels.floats.paint_order() {
@@ -247,6 +257,9 @@ impl Native {
                 } else if id == view::SCRIPT_PANEL.id {
                     self.story.draw_script(d, t, open.area, &mut self.controls.script);
                     self.panels.close(d, open, &mut self.controls.script);
+                } else if id == view::CANVAS_PANEL.id {
+                    self.canvas.draw(&self.story, d, t, open.area, pointer);
+                    self.panels.close(d, open, &mut self.canvas.hits);
                 } else {
                     self.story.draw_inspector(d, t, open.area, &mut self.controls.inspector);
                     self.story.draw_pick_looks(d, t, open.area, &mut self.stage.look_hits);
@@ -265,7 +278,8 @@ impl Native {
     }
 
     pub fn wheel(&mut self, at: (f32, f32), delta: (f32, f32), zoom: bool) -> bool {
-        self.controls.native_wheel(&mut self.story, at, delta, zoom, self.panels.floats.covers(at.0, at.1))
+        self.canvas.wheel(at, delta)
+            || self.controls.native_wheel(&mut self.story, at, delta, zoom, self.panels.floats.covers(at.0, at.1))
     }
 
     pub(crate) fn animatic_stopped(&self) -> Option<bool> {
@@ -356,6 +370,9 @@ impl App {
         } else {
             story.timeline.previous_press = None;
         }
+        if story.canvas.press(&mut story.story, (x, y), self.mods.shift_key()) {
+            return true;
+        }
         let request = story.controls.press_at(&mut story.story, (x, y), panel, now_ns);
         if let Some(address) = story.story.open_request.take() {
             self.open_item(&address, &crate::tabs::name_of(&address));
@@ -376,7 +393,8 @@ impl App {
 
     pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {
         let story = &mut self.story_editor;
-        story.controls.context(&story.story, (x, y), story.panels.floats.covers(x, y))
+        story.canvas.context(&story.story, (x, y))
+            || story.controls.context(&story.story, (x, y), story.panels.floats.covers(x, y))
     }
 
     pub(crate) fn story_menu_press(&mut self, x: f32, y: f32) -> bool {

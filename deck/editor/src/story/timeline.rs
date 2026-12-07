@@ -275,7 +275,12 @@ impl App {
             return false;
         }
         let native = &mut self.story_editor;
-        native.controls.timeline_input(&mut native.story, event)
+        match event {
+            Event::Move(x, y) if native.canvas.held() => native.canvas.move_to((x, y)),
+            Event::Release if native.canvas.held() => native.canvas.release(&mut native.story),
+            Event::Leave | Event::Cancel if native.canvas.held() => native.canvas.cancel(),
+            _ => native.controls.timeline_input(&mut native.story, event),
+        }
     }
 
     pub(crate) fn story_timeline_key(&mut self, event: &winit::event::KeyEvent) -> bool {
@@ -297,6 +302,9 @@ impl App {
             return false;
         };
         let native = &mut self.story_editor;
+        if key == "escape" && native.canvas.escape() {
+            return true;
+        }
         native
             .controls
             .timeline_key(&mut native.story, key, shift, command)
