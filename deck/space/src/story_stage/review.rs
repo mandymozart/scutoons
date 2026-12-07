@@ -13,6 +13,10 @@ impl Stage {
     pub fn sync_review(&mut self, story: &mut Story) {
         for edit in story.take_review_edits() {
             let row = self.review_applied(story, &edit);
+            let keys_only = matches!(&edit.action, ReviewAction::Take { at } | ReviewAction::Keep { at } if at.first().is_some_and(|root| root == "curve"));
+            if row.is_ok() && !keys_only {
+                self.rebuild.insert(edit.scene.clone());
+            }
             story.finish_review_edit(&edit, row);
         }
         let Some(id) = story.review_wanted(self.revision) else { return };

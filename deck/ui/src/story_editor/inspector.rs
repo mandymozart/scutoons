@@ -170,7 +170,7 @@ pub struct InspectorView {
     pub open: Option<String>,
     /// why `open` is none (a webtoon scene holds its own slices)
     pub open_note: Option<&'static str>,
-    /// the review of its scene row's base (U8), when the row follows one and changes wait to be told
+    /// the review of its scene row's base (U8), when the row follows one
     pub review: Option<ReviewSection>,
 }
 
@@ -459,8 +459,8 @@ impl Story {
             }
         }
         if let Some(review) = scene_row_id(rep)
+            .filter(|id| self.review_target().as_deref() == Some(*id))
             .and_then(|id| self.scene_review(id))
-            .filter(|review| !review.changes.is_empty())
         {
             let picked = self.review_picked().map(<[String]>::to_vec);
             let group = |fate| {
@@ -496,8 +496,9 @@ impl Story {
                             * 3
                 })
                 .sum::<usize>();
-            // the section's head, the base row, "reviewed up to", the five kind rows, the groups, the close row
-            2 + usize::from(review.seen.is_some()) + ReviewSection::KINDS.len() + groups + 1
+            // the section's head, the base row, "reviewed up to", the five kind rows (a little higher than
+            // the tree's), the groups, the close row
+            2 + usize::from(review.seen.is_some()) + ReviewSection::KINDS.len() + 1 + groups + usize::from(groups > 0)
         });
         let downstream = usize::from(!view.downstream.is_empty()) + view.downstream.len().min(4);
         let picks = usize::from(!view.picks.is_empty()) + view.picks.len();
@@ -1050,13 +1051,15 @@ impl InspectorView {
                     }
                 }
             }
-            for (r, press) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Take all waiting", "Leave all waiting"], usize::MAX)
-                .into_iter()
-                .zip([InspectorPress::ReviewTakeAll, InspectorPress::Reviewed])
-            {
-                hits.push((r, press));
+            if !(review.waiting.is_empty() && review.not_taken.is_empty() && review.taken.is_empty()) {
+                for (r, press) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Take all waiting", "Leave all waiting"], usize::MAX)
+                    .into_iter()
+                    .zip([InspectorPress::ReviewTakeAll, InspectorPress::Reviewed])
+                {
+                    hits.push((r, press));
+                }
+                y += t.size.row;
             }
-            y += t.size.row;
         }
         if !self.downstream.is_empty() {
             y += controls::section(d, t, area.x, y, area.w, "BASED ON THIS", false);

@@ -42,10 +42,12 @@ enum Action {
     Number(Number),
     Apply,
     Mark(MarkChoice),
+    Layer(usize),
 }
 
 #[derive(Default)]
 pub(super) struct Head {
+    pub(super) layers: (Vec<String>, usize),
     tool: Option<Tool>,
     params: Parameters,
     edit: Option<NumberEdit>,
@@ -117,6 +119,7 @@ impl Timeline {
                 Action::Tool(tool) => tool.name().into(),
                 Action::Number(number) => format!("{number:?}"),
                 Action::Apply => "Apply".into(),
+                Action::Layer(i) => format!("Layer {i}"),
                 Action::Mark(choice) => if choice.take { "Take the base's" } else { "Keep mine" }.into(),
             };
             (name, *r)
@@ -173,6 +176,14 @@ impl Timeline {
         if editable {
             self.head.hit(bounds, field, Action::Number(Number::Bpm));
             self.head.hit(bounds, tap, Action::Tap);
+        }
+        let (names, on) = &self.head.layers;
+        if names.len() > 1 {
+            let names: Vec<_> = names.iter().map(String::as_str).collect();
+            let tabs = pill_tabs(d, t, (tap.x + tap.w + 2.0 * t.size.pad, y, h), &names, *on, pointer);
+            for (i, rect) in tabs.into_iter().enumerate() {
+                self.head.hit(bounds, rect, Action::Layer(i));
+            }
         }
         y += row;
 
@@ -284,6 +295,7 @@ impl Timeline {
                     self.head.error = self.edit_curve(self.head.params.edit(tool)).err();
                 }
             }
+            Some(Action::Layer(i)) => self.layer_choice = Some(i),
             Some(Action::Mark(choice)) => self.mark_choice = Some(choice),
             _ => return false,
         }

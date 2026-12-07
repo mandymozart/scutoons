@@ -1,5 +1,6 @@
-use super::{DraftTarget, KeyLayer, Level, Pick, Read, SceneKeys, Story};
+use super::{DraftTarget, KeyField, KeyLayer, Level, Pick, Read, SceneKeys, Story};
 use deck_core::curve::{Curve, TimeBase};
+use deck_core::units::Unit;
 use deck_story::story::{Representation, StoryChapter, StoryScene};
 use serde_json::Value;
 
@@ -16,7 +17,8 @@ pub(super) struct MediaSlot {
 pub(super) struct CurveLane {
     pub(super) field: String,
     pub(super) curve: Curve,
-    pub(super) distance: Option<f64>,
+    /// the value without keys, and what it is in; none where it is not known
+    pub(super) plain: Option<KeyField>,
     /// how a based scene's keys stand to its base's
     pub(super) layer: Option<KeyLayer>,
 }
@@ -152,13 +154,13 @@ impl Story {
             .and_then(|target| self.timeline_document(target));
         if doc.is_none_or(|doc| !doc["based"].is_null()) {
             if let Some(keys) = doc.and(reference.strip_prefix("scene:")).and_then(|id| self.scene_keys(id)) {
-                return (target, self.layered(keys));
+                return (target, self.layered(reference, keys));
             }
             let curves = self.stage_curves.as_ref().filter(|(name, _)| name == reference);
             let rows = curves.into_iter().flat_map(|(_, curves)| curves).map(|(field, curve)| CurveLane {
                 field: field.clone(),
                 curve: curve.clone(),
-                distance: camera_of(field).map(|_| 0.0),
+                plain: camera_of(field).map(|_| metres(0.0)),
                 layer: None,
             });
             return (target, rows.collect());
@@ -172,7 +174,7 @@ impl Story {
                 Some(CurveLane {
                     field: field.clone(),
                     curve: serde_json::from_value(curve.clone()).ok()?,
-                    distance: camera_distance(doc, field),
+                    plain: camera_distance(doc, field).map(metres),
                     layer: None,
                 })
             }));
@@ -186,7 +188,7 @@ impl Story {
                         CurveLane {
                             field,
                             curve: Curve::new(TimeBase::Seconds),
-                            distance: Some(value),
+                            plain: Some(metres(value)),
                             layer: None,
                         },
                     );
@@ -197,24 +199,39 @@ impl Story {
     }
 
     /// A based scene's curves: the base's entities first, the added ones after them; the camera looked through has its
-    /// distance to key.
-    fn layered(&self, keys: &SceneKeys) -> Vec<CurveLane> {
+    /// distance to key, and a field of an added entity chosen to be keyed its lane. With the base's keys shown: those alone.
+    fn layered(&self, reference: &str, keys: &SceneKeys) -> Vec<CurveLane> {
+        let scene = reference.strip_prefix("scene:").unwrap_or(reference);
+        let added = |field: &str| keys.added.iter().flat_map(|e| &e.fields).find(|(address, _)| address == field).map(|(_, plain)| *plain);
+        let plain = |field: &str| added(field).or_else(|| camera_of(field).map(|id| metres(keys.distances.get(id).copied().unwrap_or_default())));
+        if let Some((_, curves)) = keys.base.as_ref().filter(|_| self.shows_base(scene)) {
+            let row = |(field, curve): (&String, &Curve)| CurveLane { field: field.clone(), curve: curve.clone(), plain: plain(field), layer: None };
+            return curves.iter().map(row).collect();
+        }
         let lane = |field: &str, layer: &KeyLayer| CurveLane {
             field: field.into(),
             curve: layer.curve.clone(),
-            distance: camera_of(field).map(|id| keys.distances.get(id).copied().unwrap_or_default()),
+            plain: plain(field),
             layer: Some(layer.clone()),
         };
-        let mut rows: Vec<_> = keys.curves.iter().map(|(field, layer)| lane(field, layer)).collect();
+        let mut curves = keys.curves.clone();
+        for (field, _) in keys.added.iter().flat_map(|e| &e.fields).filter(|(field, _)| self.keys_started(scene, field)) {
+            curves.entry(field.clone()).or_insert_with(|| KeyLayer { curve: Curve::new(TimeBase::Seconds), added: true, ..KeyLayer::default() });
+        }
+        let mut rows: Vec<_> = curves.iter().map(|(field, layer)| lane(field, layer)).collect();
         rows.sort_by_key(|row| row.layer.as_ref().is_some_and(|layer| layer.added));
         if let Some(camera) = self.camera().filter(|id| keys.distances.contains_key(*id)) {
             let field = format!("camera.shot.{camera}.distance");
-            if !keys.curves.contains_key(&field) {
+            if !curves.contains_key(&field) {
                 rows.insert(0, lane(&field, &KeyLayer { curve: Curve::new(TimeBase::Seconds), ..KeyLayer::default() }));
             }
         }
         rows
     }
+}
+
+fn metres(value: f64) -> KeyField {
+    KeyField { value, unit: Some(Unit::Metres) }
 }
 
 pub(super) fn camera_of(field: &str) -> Option<&str> {

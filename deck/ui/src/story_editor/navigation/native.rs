@@ -183,6 +183,12 @@ impl Controls {
                 story.retry_timeline_save(target);
                 return Some(None);
             }
+            let fields = self.native.line.as_ref().zip(self.timeline).and_then(|(line, area)| line.entity_at(story, area, (x, y)));
+            if let Some(fields) = fields {
+                let fields = fields.iter().cloned().map(super::Action::Key).collect();
+                self.menu = Some(super::Menu::new(fields, (x, y)));
+                return Some(None);
+            }
             self.focus_timeline_pick(story, x, y);
             self.timeline_input(story, Event::PressAt { at: (x, y), now_ns });
             return Some(None);
@@ -227,7 +233,8 @@ impl Controls {
     }
 
     pub fn native_wheel(&mut self, story: &mut Story, (x, y): (f32, f32), delta: (f32, f32), zoom: bool, panel: bool) -> bool {
-        if self.menu.is_some() {
+        if let Some(menu) = &mut self.menu {
+            menu.scroll(-delta.1);
             return true;
         }
         if panel || !self.timeline.is_some_and(|r| r.has(x, y)) {

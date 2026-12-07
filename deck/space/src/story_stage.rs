@@ -26,6 +26,9 @@ pub struct Stage {
     /// counts the rows' changes
     #[cfg(not(target_arch = "wasm32"))]
     revision: u64,
+    /// rows edited here whose save builds the shown scene again
+    #[cfg(not(target_arch = "wasm32"))]
+    rebuild: BTreeSet<String>,
     fixture: Option<Fixture>,
     selected: Option<String>,
     frame: Option<Result<Frame, String>>,
@@ -84,7 +87,7 @@ impl Stage {
         self.frame = None;
     }
 
-    /// a row saved here: the shown scene has its curves already (`sync_keys`) and is not built again
+    /// a row saved here: the shown scene has its curves already (`sync_keys`) and is built again only for more than those
     #[cfg(not(target_arch = "wasm32"))]
     pub fn keep_draft(&mut self, id: &str, reply: Value) {
         if let Some(fixture) = &mut self.fixture {
@@ -93,6 +96,9 @@ impl Stage {
         self.answer(format!("/scenes/{id}?draft=1"), Ok(reply));
         self.compared = Default::default();
         self.prepared = None;
+        if self.rebuild.remove(id) {
+            self.frame = None;
+        }
     }
 
     pub fn prepare(&mut self, reference: Option<&str>) -> Option<String> {

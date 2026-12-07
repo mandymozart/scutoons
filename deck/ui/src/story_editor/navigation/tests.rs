@@ -88,9 +88,9 @@ fn choose_menu(
     label: &str,
 ) {
     assert!(controls.context(story, at, panel));
-    assert_eq!(controls.menu.as_ref().unwrap().action.label(), label);
+    assert_eq!(controls.menu.as_ref().unwrap().actions[0].label(), label);
     draw(story, controls);
-    let row = controls.menu.as_ref().unwrap().row.unwrap();
+    let row = controls.menu.as_ref().unwrap().rows[0];
     assert_eq!(controls.menu_press(story, middle(row)), Some(None));
     draw(story, controls);
 }

@@ -219,6 +219,17 @@ impl Timeline {
         }
     }
 
+    /// Opens a lane's key row as its header does.
+    pub fn open_key_row(&mut self, lane: usize) {
+        if self.dragging() || !self.key_rows.contains_key(&lane) {
+            return;
+        }
+        self.clear_picked_keys();
+        self.head.clear_curve();
+        self.graph_open = false;
+        self.open_keys = Some(lane);
+    }
+
     pub fn take_mark_choice(&mut self) -> Option<MarkChoice> {
         self.mark_choice.take()
     }

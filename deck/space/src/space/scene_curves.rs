@@ -132,3 +132,36 @@ impl Space {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{scene_document::SceneDocument, scene_fields, scene_keys, scene_resolve};
+    use serde_json::json;
+
+    /// what an editor offers to key is what plays here
+    #[test]
+    fn every_field_offered_is_bound() {
+        let lens = |projection: &str| json!({ "projection": projection });
+        let shot = |id: &str, lens| json!({ "id": id, "target": [0, 1, 0], "yaw": 0, "pitch": 5, "distance": 6.1, "lens": lens });
+        let mut doc = SceneDocument::from_value(json!({
+            "format": 2, "id": "a", "holder": [{ "id": "bubble", "ref": "character:catpope", "at": [0, 1.5, 0] }],
+            "node": [{ "id": "space", "kind": "space", "fog": 0.25 }],
+            "camera": { "shot": [shot("wide", lens("perspective")), shot("flat", lens("orthographic"))] }
+        }))
+        .unwrap();
+        let entities = [("holder", "bubble"), ("node", "space"), ("camera shot", "wide"), ("camera shot", "flat")];
+        let fields: Vec<_> = entities.iter().flat_map(|(list, id)| scene_fields::of(&doc, list, id)).collect();
+        assert!(entities.iter().all(|(list, id)| !scene_fields::of(&doc, list, id).is_empty()));
+        for f in &fields {
+            assert_eq!(scene_keys::address_problem(&f.address), None);
+            let mut curve = Curve::default();
+            curve.insert(0.0, f.value);
+            doc.curves.insert(f.address.clone(), curve);
+        }
+        assert_eq!(fields[1], scene_fields::Field { address: "holder.bubble.at.y".into(), value: 1.5, unit: Some(deck_core::units::Unit::Metres) });
+        let scene = scene_resolve::resolve(&doc, &Default::default(), true, &scene_resolve::no_rigs, &scene_resolve::no_sets).unwrap().scene;
+        let bound = bindings(&scene.stage, &Graph::build(&scene).unwrap());
+        assert_eq!(bound.len(), fields.len());
+    }
+}

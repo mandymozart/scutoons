@@ -444,3 +444,23 @@ fn a_base_curve_runs_dashed_under_the_keys_and_a_marked_key_offers_its_two_answe
     pieces(&line);
     assert!(line.control_rects().iter().all(|(name, _)| name != "Keep mine"));
 }
+
+#[test]
+fn layer_pills_say_whose_keys_and_a_lane_opens_without_its_header() {
+    let (tokens, mut line, _) = sample(TimeBase::Seconds);
+    let mut d = DrawList::new(0.5);
+    line.draw(&mut d, &tokens, AREA);
+    assert!(!line.control_rects().iter().any(|(name, _)| name.starts_with("Layer")));
+    line.set_layers(vec!["base".into(), "mine".into()], 1);
+    let area = Rect { w: 1200.0, ..AREA };
+    line.draw(&mut d, &tokens, area);
+    let (_, base) = line.control_rects().into_iter().find(|(name, _)| name == "Layer 0").unwrap();
+    assert!(line.input(&tokens, area, Event::Press(base.x + 4.0, base.y + 4.0)));
+    assert_eq!((line.take_layer_choice(), line.take_layer_choice()), (Some(0), None));
+
+    line.open_key_row(1);
+    assert_eq!(line.open_keys, Some(0), "a lane without keys to show stays shut");
+    assert!(line.set_key_row(1, KeyRow::new(Curve::default())));
+    line.open_key_row(1);
+    assert_eq!(line.open_keys, Some(1));
+}

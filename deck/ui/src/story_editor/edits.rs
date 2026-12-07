@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 mod keys;
 #[cfg(not(target_arch = "wasm32"))]
-pub use keys::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
+pub use keys::{AddedEntity, KeyChange, KeyEdit, KeyField, KeyLayer, SceneKeys};
 mod review;
 pub use review::{ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview};
 
@@ -178,6 +178,9 @@ impl Story {
         if edit(&mut proposal).is_none() || proposal == *before {
             return false;
         }
+        if let (DraftTarget::Scene(_), Some((held, _))) = (&target, self.acknowledged(&target)) {
+            restamp(held, &mut proposal);
+        }
         if let DraftTarget::Chapter(key) = &target {
             match StoryChapter::read(&proposal) {
                 Ok(chapter) => {
@@ -222,7 +225,11 @@ impl Story {
                 self.edits.pending.remove(&target);
                 continue;
             }
+            let held = matches!(target, DraftTarget::Scene(_)).then(|| held.clone());
             let pending = self.edits.pending.get_mut(&target).expect("pending save");
+            if let Some(held) = held {
+                restamp(&held, &mut pending.proposal);
+            }
             pending.in_flight = true;
             saves.push(TimelineSave {
                 target,
@@ -302,5 +309,15 @@ impl Story {
                 pending.error = None;
             }
         }
+    }
+}
+
+/// The `version` the server will stamp on a scene row saved over `held`: one up when anything changed. What is based on
+/// it sees a newer base at once, not only when the row is read again.
+fn restamp(held: &Value, row: &mut Value) {
+    let Some(version) = held["version"].as_u64() else { return };
+    row["version"] = version.into();
+    if *row != *held {
+        row["version"] = (version + 1).into();
     }
 }

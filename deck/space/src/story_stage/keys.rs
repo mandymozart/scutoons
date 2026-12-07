@@ -4,9 +4,10 @@ use super::{scene_ref, Stage, Waiting};
 use crate::published::SceneRef;
 use crate::scene_based::{Clear, Resolved};
 use crate::scene_document::SceneDocument;
+use crate::scene_fields;
 use crate::scene_keys::{self, Held};
 use deck_kit::editor::timeline::KeyStyle;
-use deck_ui::story_editor::{KeyChange, KeyEdit, KeyLayer, SceneKeys, Story};
+use deck_ui::story_editor::{AddedEntity, KeyChange, KeyEdit, KeyField, KeyLayer, SceneKeys, Story};
 use serde_json::Value;
 
 impl Stage {
@@ -68,8 +69,20 @@ fn shown_keys(row: &SceneDocument, shown: &Resolved) -> SceneKeys {
         };
         (field.clone(), layer)
     });
-    // through its text: 6.1 stays 6.1, as the document writes it
-    let distance = |v: f32| v.to_string().parse().unwrap_or(f64::from(v));
     let cameras = shown.doc.camera.iter().flat_map(|camera| &camera.shots);
-    SceneKeys { curves: curves.collect(), distances: cameras.map(|shot| (shot.id.clone(), distance(shot.distance))).collect() }
+    SceneKeys {
+        curves: curves.collect(),
+        distances: cameras.map(|shot| (shot.id.clone(), scene_fields::as_written(shot.distance))).collect(),
+        base: shown.base.as_ref().and(row.based.as_ref()).map(|based| (based.on.clone(), shown.base_curves())),
+        added: if shown.base.is_some() { added(row) } else { Vec::new() },
+    }
+}
+
+/// the row's own entities and the fields a curve plays
+fn added(row: &SceneDocument) -> Vec<AddedEntity> {
+    let holders = row.holders.iter().map(|h| ("holder", &h.id));
+    let nodes = row.nodes.iter().map(|n| ("node", &n.id));
+    let shots = row.camera.iter().flat_map(|c| &c.shots).map(|s| ("camera shot", &s.id));
+    let fields = |list, id| scene_fields::of(row, list, id).into_iter().map(|f| (f.address, KeyField { value: f.value, unit: f.unit })).collect();
+    holders.chain(nodes).chain(shots).map(|(list, id)| AddedEntity { name: id.clone(), fields: fields(list, id) }).collect()
 }

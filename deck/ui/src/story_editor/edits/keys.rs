@@ -3,9 +3,10 @@
 //! `keys_wanted` and answers each `KeyEdit` with the row as the core wrote it.
 use super::{DraftTarget, Story};
 use deck_core::curve::Curve;
+use deck_core::units::Unit;
 use deck_kit::editor::timeline::KeyStyle;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A scene's curves as they play, read from the drafts held here.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -13,6 +14,24 @@ pub struct SceneKeys {
     pub curves: BTreeMap<String, KeyLayer>,
     /// each camera shot's distance, the value its curve starts from
     pub distances: BTreeMap<String, f64>,
+    /// the scene this one is based on, and that one's curves now
+    pub base: Option<(String, BTreeMap<String, Curve>)>,
+    /// the entities this scene adds to its base's
+    pub added: Vec<AddedEntity>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AddedEntity {
+    pub name: String,
+    /// the fields a curve plays, by address
+    pub fields: Vec<(String, KeyField)>,
+}
+
+/// a field's value without keys, and what it is in
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KeyField {
+    pub value: f64,
+    pub unit: Option<Unit>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -48,6 +67,10 @@ pub(super) struct Held {
     revision: u64,
     read: Option<(Source, SceneKeys)>,
     asked: Vec<KeyEdit>,
+    /// the scene whose base's keys are shown in place of its own
+    of_base: Option<String>,
+    /// fields chosen to be keyed, by scene; each has its lane before its first key
+    started: BTreeSet<(String, String)>,
 }
 
 impl Held {
@@ -80,6 +103,26 @@ impl Story {
 
     pub(in crate::story_editor) fn ask_key_edit(&mut self, edit: KeyEdit) {
         self.edits.keys.asked.push(edit);
+    }
+
+    /// whether the timeline shows the keys of `scene`'s base
+    pub(in crate::story_editor) fn shows_base(&self, scene: &str) -> bool {
+        self.edits.keys.of_base.as_deref() == Some(scene)
+    }
+
+    pub(in crate::story_editor) fn show_base(&mut self, scene: &str, base: bool) {
+        self.edits.keys.of_base = base.then(|| scene.into());
+    }
+
+    /// a lane for a field of the scene on the timeline, ready for its first key
+    pub(in crate::story_editor) fn start_keys(&mut self, field: String) {
+        if let Some(DraftTarget::Scene(id)) = self.curve_target() {
+            self.edits.keys.started.insert((id, field));
+        }
+    }
+
+    pub(in crate::story_editor) fn keys_started(&self, scene: &str, field: &str) -> bool {
+        self.edits.keys.started.contains(&(scene.into(), field.into()))
     }
 
     pub fn take_key_edits(&mut self) -> Vec<KeyEdit> {

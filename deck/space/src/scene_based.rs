@@ -173,7 +173,8 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     let covered = |at: &[String]| scene.overwrites.iter().any(|o| at.starts_with(&o.at));
     let curve = |at: &[String]| at.first().is_some_and(|s| s == "curve");
     let (mut whole, mut review) = crate::follow::follow(&seen, &now, &based.follow, &Reading { kind_of: &kind_of, whole: &curve, covered: &covered });
-    review.retain(|c| !HEADER.contains(&c.at[0].as_str()));
+    // a curve's `next` is its counter, kept by `settle`
+    review.retain(|c| !HEADER.contains(&c.at[0].as_str()) && !matches!(c.at.as_slice(), [c, _, next] if c == "curve" && next == "next"));
     let read = whole.clone();
 
     for o in &scene.overwrites {

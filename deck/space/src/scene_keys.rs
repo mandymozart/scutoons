@@ -227,6 +227,12 @@ impl Resolved {
     pub fn base_curve(&self, field: &str) -> Option<Curve> {
         curve_in(&self.base.as_ref()?.now, field)
     }
+
+    /// every curve of the base as it is now
+    pub fn base_curves(&self) -> std::collections::BTreeMap<String, Curve> {
+        let curves = self.base.as_ref().and_then(|base| base.now.get("curve"));
+        curves.and_then(|curves| serde_json::from_value(curves.clone()).ok()).unwrap_or_default()
+    }
 }
 
 /// whether `field` is one of `row`'s own entities, keyed in the row itself

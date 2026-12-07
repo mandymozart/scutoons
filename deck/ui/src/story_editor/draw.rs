@@ -302,7 +302,7 @@ impl BrowserView {
         story.stage_action(stage_hit(&self.stage_hits, x, y)?, cameras)
     }
 
-    pub fn replay_hits(&self) -> (&Hits, &Hits, &StageHits, Option<(&'static str, Rect)>) {
+    pub fn replay_hits(&self) -> (&Hits, &Hits, &StageHits, Option<(String, Rect)>) {
         (&self.controls.tree, self.controls.timeline_hits(), &self.stage_hits, self.controls.context_hit())
     }
 
