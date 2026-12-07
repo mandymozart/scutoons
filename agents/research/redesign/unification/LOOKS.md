@@ -1,4 +1,4 @@
-Status 2026-12-03: on paper for the owner (#1120, epic #1069, stage D, D8). Nothing built. Read from the code at aa2d6f9e8. Every point marked *(my reading)* is the agent's proposal, not the owner's decision. Questions at the end.
+Status: owner answered 2026-12-03 (§8). The Story stage now switches shared renderer modes and edits stored pick looks (§9, #1120). Sections 1–7 retain the original investigation at aa2d6f9e8; their proposals are superseded by §8. Full D9 acceptance remains #1130.
 
 # LOOKS: one scene drawn as blocking, as previs or in detail
 
@@ -108,3 +108,11 @@ picks: [
 - **Thought aloud, not to build yet:** *"i would love to add a module slot later for looks so we can create our own prepasses with rust modules and spores ... eventually this is were a modular real time generator can go to render scenes just like the 3d is doing now."* A look may one day be a slot that takes a Rust module (wired in the Spores canvas) with its own prepasses, the place for a modular real-time generator. Recorded only; the build ticket keeps the three looks fixed and leaves room for it (one plan per look, not hard-wired passes).
 
 The build ticket (section 7) changes accordingly: blocking draws grey clay lit by the shot's key and rim, no ink pass in WGSL, no prepass; the rest as sketched.
+
+## 9. Current incremental implementation
+
+The native and browser Story stages share the Blocking / Previs / Detail pills. A storyfront button reads that named pick's look; the stage pills override only the current scene/representation/storyfront view. The Inspector's Rendering pills edit that pick through the chapter draft/save mechanism, independently of the stage override.
+
+`Space::scene_look` defaults to detail, preserving existing callers. Blocking draws room, models, module shapes and solid beings as grey clay, cards as grey silhouettes, holds model clips at time zero, and disables fog, post, emitted point lights and ghost shells. Previs keeps textures/baked light, clips and fog, without the post chain, emitted point lights, ghost shells or animated figure/card/head/tube glow. Detail retains the existing quality-limited renderer. Camera and scene-key clocks are unchanged.
+
+This increment uses the renderer's existing soft camera key for clay, not shot key/rim data. It does not introduce hardware tiers, change the scene graph's shader-node execution, replace image/video layer materials, propagate picks through show/experience playback, create picks, or retire the old TypeScript storyboard renderer. These remain within the existing build scope in #1130; they are not new aesthetic decisions. The owner's grey-clay/previs/detail definitions are answered; #921 still owns the independent tier/capability architecture.

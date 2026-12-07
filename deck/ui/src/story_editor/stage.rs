@@ -150,6 +150,24 @@ impl Story {
         #[cfg(not(target_arch = "wasm32"))]
         super::look::look_pills(d, t, (scene.x + t.size.pad, scene.y + t.size.pad), self.stage_look(), StageAction::ViewLook, hits);
         d.clip(clip);
+        if editing {
+            let looks = deck_story::story::SceneLook::ALL;
+            let labels: Vec<_> = looks.iter().map(|look| look.label()).collect();
+            let active = looks.iter().position(|look| *look == self.stage_look()).unwrap();
+            for (r, look) in controls::pills(d, t, scene.x + t.size.pad, scene.y + t.size.pad,
+                t.size.row, &labels, active).into_iter().zip(looks) {
+                hits.push((r, StageAction::Look(look)));
+            }
+            if let Some((story_scene, rep)) = self.stage_selection() {
+                let mut x = scene.x + t.size.pad;
+                for pick in story_scene.picks.iter().filter(|pick| pick.rep == rep.id() && pick.look.is_some()) {
+                    let r = controls::button(d, t, (x, scene.y + t.size.pad + t.size.row, t.size.row), &pick.by, "quiet",
+                        if self.stage_storyfront() == Some(pick.by.as_str()) { "on" } else { "rest" });
+                    x = r.x + r.w + t.size.pad;
+                    hits.push((r, StageAction::Storyfront(pick.by.clone())));
+                }
+            }
+        }
         d.outline(
             side.x,
             side.y,

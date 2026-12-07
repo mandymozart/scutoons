@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 pub enum InspectorPress {
     /// move the origin mark to the shown representation; nothing else moves
     MakeOrigin,
+    Rendering { by: String, look: deck_story::story::SceneLook },
     /// open the piece the shown representation points at
     Open,
     /// attach a piece of this kind to the story scene
@@ -112,6 +113,7 @@ pub struct InspectorView {
     pub downstream: Vec<String>,
     /// the storyfronts that pick it (`webtoon`, `show:<id>`, `experience:<id>`), each with its look if it has one
     pub picks: Vec<String>,
+    pub rendering: Vec<(String, deck_story::story::SceneLook)>,
     /// its own fields, (label, value) rows
     pub fields: Vec<(String, String)>,
     /// where its piece opens in the deck, if anywhere
@@ -163,6 +165,8 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
         based: rep.based().cloned(),
         downstream,
         picks,
+        rendering: scene.picks.iter().filter(|pick| pick.rep == rep.id())
+            .filter_map(|pick| Some((pick.by.clone(), pick.look?))).collect(),
         fields,
         open,
         open_note,
@@ -229,7 +233,7 @@ impl Story {
         let downstream = usize::from(!view.downstream.is_empty()) + view.downstream.len().min(4);
         let picks = usize::from(!view.picks.is_empty()) + view.picks.len();
         let open = usize::from(view.open.is_some() || view.open_note.is_some());
-        4 + view.fields.len() + based + downstream + picks + open + 3
+        4 + view.fields.len() + based + downstream + picks + open + 3 + 2 * view.rendering.len()
     }
 
     /// A press on an Inspector control: edits go to the chapter draft (nothing else moves), an open names the
@@ -237,6 +241,14 @@ impl Story {
     pub fn inspector_press(&mut self, press: InspectorPress) -> InspectorAnswer {
         match press {
             InspectorPress::Open => self.inspector_open(),
+            InspectorPress::Rendering { by, look } => self.inspector_edit("Set pick rendering", |doc, scene, rep| {
+                let scene = story_scene(doc, scene)?;
+                if !scene["representations"].as_array()?.iter().any(|r| r["id"] == rep && r["kind"] == "scene") { return None; }
+                let pick = scene.get_mut("picks")?.as_array_mut()?.iter_mut()
+                    .find(|pick| pick["by"] == by && pick["rep"] == rep)?;
+                pick["look"] = json!(look);
+                Some(())
+            }),
             InspectorPress::MakeOrigin => self.inspector_edit("Move the origin mark", |doc, scene, rep| {
                 let scene = story_scene(doc, scene)?;
                 scene["canon"] = json!(rep);
@@ -465,6 +477,16 @@ impl InspectorView {
             for by in &self.picks {
                 row(d, t, area, &mut y, "", by);
             }
+        }
+        for (by, selected) in &self.rendering {
+            row(d, t, area, &mut y, "Rendering", by);
+            let looks = deck_story::story::SceneLook::ALL;
+            let labels: Vec<_> = looks.iter().map(|look| look.label()).collect();
+            let active = looks.iter().position(|look| look == selected).unwrap();
+            for (r, look) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &labels, active).into_iter().zip(looks) {
+                hits.push((r, InspectorPress::Rendering { by: by.clone(), look }));
+            }
+            y += t.size.row;
         }
         if self.open.is_some() {
             y += controls::section(d, t, area.x, y, area.w, "PIECE", false);

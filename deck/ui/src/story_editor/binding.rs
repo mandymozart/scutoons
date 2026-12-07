@@ -13,6 +13,8 @@ pub(super) struct Bindings {
     pending: Option<SaveCamera>,
     stale: BTreeSet<ChapterKey>,
     pub message: Option<String>,
+    storyfront: Option<String>,
+    look: Option<(String, deck_story::story::SceneLook)>,
 }
 
 #[derive(Debug, Clone)]
@@ -35,6 +37,8 @@ pub enum StageAction {
     PickLook(String, deck_story::story::SceneLook),
     #[cfg(not(target_arch = "wasm32"))]
     AddPick(String),
+    Look(deck_story::story::SceneLook),
+    Storyfront(String),
     Camera(String),
     Previous,
     Next,
@@ -90,6 +94,23 @@ impl Story {
         }
     }
 
+    fn look_context(&self) -> Option<String> {
+        let (scene, rep) = self.stage_selection()?;
+        Some(format!("{:?}", (self.chapter_key(), &scene.id, rep.id(), &self.binding.storyfront)))
+    }
+
+    pub fn stage_storyfront(&self) -> Option<&str> { self.binding.storyfront.as_deref() }
+
+    pub fn stage_look(&self) -> deck_story::story::SceneLook {
+        if let Some((context, look)) = &self.binding.look {
+            if self.look_context().as_ref() == Some(context) { return *look; }
+        }
+        if let Some(look) = self.view_look { return look; }
+        self.stage_selection().and_then(|(scene, rep)| scene.picks.iter()
+            .find(|pick| Some(pick.by.as_str()) == self.stage_storyfront() && pick.rep == rep.id())
+            .and_then(|pick| pick.look)).unwrap_or_default()
+    }
+
     pub fn camera(&self) -> Option<&str> {
         self.binding
             .preview
@@ -129,6 +150,13 @@ impl Story {
                 self.binding.pending = Some(save.clone());
                 self.binding.message = Some("Saving pick".into());
                 return Some(StageRequest::Save(save));
+            }
+            StageAction::Look(look) if self.stage_scene().is_some() => {
+                self.binding.look = self.look_context().map(|context| (context, look));
+            }
+            StageAction::Storyfront(by) => {
+                self.binding.storyfront = Some(by);
+                self.binding.look = None;
             }
             StageAction::Camera(id) if cameras.contains(&id) && self.stage_scene().is_some() => {
                 self.binding.preview = Some(id);
