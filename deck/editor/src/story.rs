@@ -15,8 +15,8 @@ mod script_tests;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
-const PANELS: [deck_kit::editor::floats::Spec; 7] = [
-    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, panels::HOME[0], panels::HOME[1],
+const PANELS: [deck_kit::editor::floats::Spec; 8] = [
+    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, view::PAGE_PANEL, panels::HOME[0], panels::HOME[1],
     // the Inspector's Attach opens it as the full-screen pick of an existing file (closed else)
     deck_kit::editor::floats::Spec {
         id: crate::library::PANEL,
@@ -249,6 +249,7 @@ impl Native {
         }
         self.controls.inspector.clear();
         self.controls.script.clear();
+        self.controls.page.clear();
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
             // the host's Library fills its own float (the pick's cards are the editor's, not the model's)
@@ -263,6 +264,9 @@ impl Native {
                 } else if id == view::CANVAS_PANEL.id {
                     self.canvas.draw(&self.story, d, t, open.area, pointer);
                     self.panels.close(d, open, &mut self.canvas.hits);
+                } else if id == view::PAGE_PANEL.id {
+                    self.story.draw_page(d, t, open.area, pointer, &mut self.controls.page);
+                    self.panels.close(d, open, &mut self.controls.page);
                 } else {
                     self.story.draw_inspector(d, t, open.area, &mut self.controls.inspector);
                     self.story.draw_pick_looks(d, t, open.area, &mut self.stage.look_hits);

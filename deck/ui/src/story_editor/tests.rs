@@ -594,3 +594,62 @@ fn cat_pope_scene_25_from_the_local_seed() {
     let Some((_, Representation::Webtoon { group, .. })) = story.selection() else { panic!("expected scene 25's webtoon") };
     assert_eq!(group["slices"].as_array().unwrap().len(), 12);
 }
+
+#[test]
+fn a_webtoon_rep_opens_onto_its_page_and_the_renderer_choice_edits_the_draft() {
+    use deck_story::story::PageFlow;
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    // the page: the fixture's one slice, vertical, showing its own picture, no shot under it
+    let page = story.page().unwrap();
+    assert_eq!(page.flow, PageFlow::Vertical);
+    assert_eq!(page.slices.len(), 1);
+    assert!(matches!(page.slices[0].shows, deck_story::story::SliceShows::Picture));
+    assert_eq!(page.slices[0].shot, None);
+    // Enter on the picked webtoon rep goes inside onto the page: every slice on the strip
+    story.focused = Some(Pick::Representation("scene-25".into()));
+    let mut controls = Controls::default();
+    assert_eq!(controls.key(&mut story, Key::Enter, false), Some(None));
+    assert_eq!(story.level(), &Level::Page { scene: "story-25".into(), rep: "scene-25".into() });
+    use deck_kit::base::draw::{DrawList, Rect};
+    use deck_kit::base::tokens::{Theme, Tokens, BASE};
+    let mut d = DrawList::new(0.6);
+    let t = Tokens::new(Theme::Night, BASE);
+    controls.draw_timeline(&story, &mut d, &t, Rect { x: 0.0, y: 0.0, w: 1000.0, h: 700.0 }, (-1.0, -1.0));
+    assert!(controls.timeline_hits().iter().any(|(_, pick)| matches!(pick, Pick::Slice(_))));
+    assert!(d.texts().iter().any(|text| text.contains("Slice")), "{:?}", d.texts());
+    // Escape goes back out to the shots level, the rep still the focused pick
+    assert_eq!(controls.key(&mut story, Key::Escape, false), Some(None));
+    assert_eq!(story.level(), &Level::Shots("story-25".into()));
+    assert!(matches!(story.focused, Some(Pick::Representation(ref id)) if id == "scene-25"));
+}
+
+#[test]
+fn the_page_cells_focus_a_slice_and_the_flow_choice_writes_the_renderer() {
+    use deck_story::story::PageFlow;
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    story.page_press(PagePress::Slice(0));
+    assert!(matches!(story.focused, Some(Pick::Slice(_))), "{:?}", story.focused);
+    let fields = story.inspector().unwrap().fields;
+    assert!(fields.contains(&("slice".into(), "s1".into())), "{fields:?}");
+    assert!(fields.contains(&("shows".into(), "its picture".into())), "{fields:?}");
+    assert!(fields.iter().any(|(label, value)| label == "shot" && value.contains("stands alone")), "{fields:?}");
+    // the head's choice writes renderer.type through the chapter draft
+    assert!(story.page_press(PagePress::Flow(PageFlow::Horizontal)).is_none());
+    let saves = story.take_timeline_saves();
+    assert_eq!(saves.len(), 1);
+    assert_eq!(saves[0].content["scenes"][0]["representations"][2]["renderer"]["type"], "horizontal");
+    story.finish_fixture_timeline_saves();
+    assert_eq!(story.page().unwrap().flow, PageFlow::Horizontal);
+    // a webtoon rep of another story scene reads its own stored flow
+    story.pick(Pick::Scene("story-28".into()));
+    story.pick(Pick::Representation("scene-28-duel".into()));
+    assert_eq!(story.page().unwrap().flow, PageFlow::Horizontal);
+    story.pick(Pick::Representation("scene-28".into()));
+    assert_eq!(story.page().unwrap().flow, PageFlow::Vertical, "no renderer reads vertical");
+    story.pick(Pick::Representation("story-28-blocking".into()));
+    assert!(story.page().is_none(), "a scene rep has no page");
+}

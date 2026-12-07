@@ -45,7 +45,8 @@ impl Story {
             Level::Scenes => return None,
             Level::Shots(id) => id,
             Level::Slices(key) => &key.scene,
-            Level::Keys(key) => &key.shot.scene,
+            Level::Page { scene, .. } => scene,
+            Level::Keys(key) => &key.scene,
         };
         let scene = self.scene_by_id(id)?;
         let rep = self

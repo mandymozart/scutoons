@@ -318,6 +318,27 @@ impl Story {
     pub fn inspector(&self) -> Option<InspectorView> {
         let (scene, rep) = self.selection()?;
         let mut view = inspector_view(self.current_chapter(), scene, rep);
+        // a slice picked on the page or the strip: what it shows, the shot it lies under (#1111)
+        if let Some(super::Pick::Slice(key)) = &self.focused {
+            if key.representation == view.id {
+                if let Some(slice) = scene.page(&view.id).and_then(|page| page.slices.into_iter().find(|s| s.index == key.index)) {
+                    let shows = match &slice.shows {
+                        deck_story::story::SliceShows::Rep(shown, camera) => match camera {
+                            Some(camera) => format!("{} ({}) · camera {camera}", shown.id(), shown.kind()),
+                            None => format!("{} ({})", shown.id(), shown.kind()),
+                        },
+                        deck_story::story::SliceShows::Picture => "its picture".into(),
+                        deck_story::story::SliceShows::Empty => "nothing yet".into(),
+                    };
+                    let shot = slice.shot.map_or("none – stands alone".into(), |shot| format!("{shot} · lies under it"));
+                    view.fields = [
+                        vec![("slice".into(), format!("s{}", key.index + 1)), ("shows".into(), shows), ("shot".into(), shot)],
+                        view.fields,
+                    ]
+                    .concat();
+                }
+            }
+        }
         if rep.kind() == "script" {
             view.script_text = self.script_text().map(|(_, text)| text);
             if let Some((_, field)) = &self.script_edit {
