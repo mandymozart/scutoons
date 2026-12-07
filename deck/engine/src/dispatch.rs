@@ -61,6 +61,9 @@ pub struct Events {
     /// #442: the far world nodes' cables (evhost.rs): (the address, its `listen`, the ring into the cabled input) –
     /// the platform's link fills them with the events another deck sends
     pub(super) far: Vec<(String, Vec<String>, rtrb::Producer<Event>)>,
+    /// #1159: the far world nodes' `value` outlets (lib.rs): (the address, the ring into the control half's slot) –
+    /// the platform's link fills them with the values another deck sends
+    pub(super) far_values: Vec<(String, rtrb::Producer<f32>)>,
     /// (world node, its cables) of the `generator` world nodes (#430): taken by the node's block
     #[cfg(feature = "modules")]
     pub(super) generators: Vec<(usize, Vec<super::evhost::Link>)>,
@@ -116,6 +119,7 @@ impl Events {
             outbox: Vec::new(),
             outbox_slots: Vec::new(),
             far: Vec::new(),
+            far_values: Vec::new(),
             buttons: Vec::new(),
             canvas: Default::default(),
             local_cards: Default::default(),
@@ -233,6 +237,12 @@ impl Events {
     /// the platform's link pushes what the named deck sends. Taken once.
     pub fn take_far(&mut self) -> Vec<(String, Vec<String>, rtrb::Producer<Event>)> {
         std::mem::take(&mut self.far)
+    }
+
+    /// #1159: the far world nodes' `value` outlets' rings – (the address, the ring into the control half), one per
+    /// cabled `value` output; the platform's link pushes the values another deck sends. Taken once.
+    pub fn take_far_values(&mut self) -> Vec<(String, rtrb::Producer<f32>)> {
+        std::mem::take(&mut self.far_values)
     }
 
     /// the cables of the generator world node `node` (#430), taken once

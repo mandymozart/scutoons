@@ -315,6 +315,29 @@ pub struct Link {
     frames: Arc<AtomicU64>,
 }
 
+impl Link {
+    /// A reader of the block snapshots (#1159): the link thread's far table polls the control outputs another deck may
+    /// ask for through it. Never a lock, never a wait, never an allocation past the first read's buffer.
+    pub fn reader(&self) -> SnapshotReader {
+        SnapshotReader { snapshots: self.snapshots.clone(), buf: vec![0.0; self.snapshots.slots] }
+    }
+}
+
+/// #1159: a frame-side reader of the engine's control block snapshots – the newest value of any control slot by its
+/// flattened `node.port` slot (the base column + the port). One buffer, filled at every read.
+pub struct SnapshotReader {
+    snapshots: Arc<Snapshots>,
+    buf: Vec<f32>,
+}
+
+impl SnapshotReader {
+    /// the newest written value of control slot `slot`; None = nothing written yet or a write in flight
+    pub fn get(&mut self, slot: u32) -> Option<f32> {
+        self.snapshots.read(u64::MAX, &mut self.buf)?;
+        self.buf.get(slot as usize).copied()
+    }
+}
+
 /// The engine's link pair: its feed and the face's link.
 pub(crate) fn link(slots: usize, frames: Arc<AtomicU64>) -> (Feed, Link) {
     let (tx, rx) = rtrb::RingBuffer::new(COMMANDS);
@@ -390,6 +413,23 @@ impl Snapshots {
         }
         None
     }
+}
+
+/// #1159: every control output's flattened slot – (`<node>.<port>` as the rig's wires name it, the snapshot column a
+/// `SnapshotReader` reads). The names match a flattened rig's `stick_slot`/event slots, so a far `offers` answer uses
+/// the same spelling.
+pub fn value_slots(graph: &Graph) -> Vec<(String, u32)> {
+    let mut out = Vec::new();
+    let mut base = 1u32; // slot 0 stays 0: the constant source
+    for n in &graph.nodes {
+        for (k, p) in n.kind.outputs().iter().enumerate() {
+            if p.ty == PortType::Control {
+                out.push((format!("{}.{}", n.id, p.name), base + k as u32));
+            }
+        }
+        base += n.kind.outputs().len() as u32;
+    }
+    out
 }
 
 /// A node of the control half computed outside the batches – a `domain: control` module (#342, module.rs): stepped
@@ -468,6 +508,9 @@ pub struct Control {
     /// values written outside the step – a module's control outputs (#342): (slot, the Param), copied into the slots at
     /// the start of each step, so what a module wrote in block k is read in block k + 1
     feeds: Vec<(u32, Param)>,
+    /// #1159: the far world nodes' `value` output slots, filled by the link thread's rings – the newest value a
+    /// subscribed deck sent (latest wins; the ring is drained each block)
+    far: Vec<(u32, rtrb::Consumer<f32>)>,
     /// the `domain: control` modules, in scene order
     steppers: Vec<Stepped>,
     /// the live context last applied (#409), and whether the audio half has yet to get it (`take_context`)
@@ -502,6 +545,7 @@ impl Control {
             cadence: None,
             tempo: tempo::Now::default(),
             feeds: Vec::new(),
+            far: Vec::new(),
             steppers: Vec::new(),
             context: Context::default(),
             fresh: false,
@@ -575,6 +619,13 @@ impl Control {
     pub(crate) fn attach(&mut self, beats: BeatReader, feed: Feed) {
         self.beats = Some(beats);
         self.feed = Some(feed);
+    }
+
+    /// #1159: the control output `port` of the far world node `node` reads `ring` each block – the values the link
+    /// thread got for the node's `address` (deck-space far.rs). The slot keeps the newest until the next.
+    #[cfg(feature = "events")]
+    pub(crate) fn far_inlet(&mut self, node: usize, port: usize, ring: rtrb::Consumer<f32>) {
+        self.far.push((self.table.base[node] + port as u32, ring));
     }
 
     /// node `node`'s output `port` takes its value from `p` at every step's start (a module's control output, #342)
@@ -751,6 +802,11 @@ impl Control {
                 self.command(c);
             }
             self.feed = Some(feed);
+        }
+        for (slot, ring) in &mut self.far {
+            while let Ok(v) = ring.pop() {
+                self.values[*slot as usize] = v;
+            }
         }
         let now = match self.beats.as_ref().and_then(BeatReader::block) {
             Some((map, _, start)) => tempo::Now { bpm: map.bpm, pos: map.position(start), per_bar: map.per_bar, running: map.running },
