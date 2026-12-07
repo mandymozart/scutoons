@@ -3,7 +3,7 @@ import {
   BEHAVIOUR_TYPE, type BehaviourAction, type ComponentData, type BehaviourRule, behaviourRules, describeActions, type EntityData,
   isBehaviourNodeEvent, type NodeTimeline, parseAddress, type Target,
 } from "../types/index";
-import { evaluateExpression, type Expr, exprMessage, isTruthy, parseExpression } from "@shared/text/expressions";
+import { evaluateExpression, type Expr, exprMessage, isTruthy, parseExpression } from "@scutoons/content/xr-expressions";
 import { navigateTo, noteBehaviour, runtimeApi, type PluginVars, variableInfo } from "./plugin-runtime";
 
 /**
@@ -13,7 +13,7 @@ import { navigateTo, noteBehaviour, runtimeApi, type PluginVars, variableInfo } 
  * the entity's hooks, `sceneChanged` for a scene's and the experience's rules from the scene once the new scene's nodes
  * are built (`LogicInstance.opened`), every other event from the bus.
  *
- * Rules of an event: every rule's condition (an expression over `api.vars`, `shared/text/expressions.ts`) is read first,
+ * Rules of an event: every rule's condition (an expression over `api.vars`, `@scutoons/content/xr-expressions`) is read first,
  * then the actions of the rules that matched run in their order – so a rule cannot switch on a later rule of the same
  * event (a toggle in two rules works). A rule's `emit` reaches the bus at once; a chain of rules emitting events is cut off
  * after `MAX_DEPTH` nested events (logged), so two rules that emit each other's event cannot hang the scene. A `goto` asks

@@ -45,6 +45,39 @@ pub struct FarOutlet {
     pub pop: Box<dyn FnMut() -> Option<Event> + Send>,
 }
 
+/// the wire name a continuous value rides on (#1159): one `deck.events` event per sample, `props["value"]` the float.
+/// Never an engine's event name – `take` intercepts it before the inlets' `listen` filters run.
+pub const VALUE_EVENT: &str = "control.value";
+/// the prop carrying a `control.value` event's float
+pub const VALUE_PROP: &str = "value";
+/// how far a control value must move before the next `control.value` goes out (latest wins, never a backlog)
+pub const VALUE_EPS: f32 = 0.0005;
+
+/// one far world node's `value` output cabled in the rig (#1159): where the addressed control's values go in
+pub struct FarValueInlet {
+    /// the absolute address the node names (as written)
+    pub address: String,
+    /// into the engine's control ring (false: full – the value is dropped)
+    pub push: Box<dyn FnMut(f32) -> bool + Send>,
+}
+
+/// one control output of this deck's scene another deck may ask for (#1159): where its newest value is read
+pub struct FarValueOutlet {
+    /// the compiled slot `<node>.<port>` (a flattened rig's `<track>_<node>.<port>`)
+    pub slot: String,
+    /// the output's newest value; None = read failed
+    pub next: Box<dyn FnMut() -> Option<f32> + Send>,
+    /// what last went out (None = nothing sent yet – a new subscriber gets the current value)
+    sent: Option<f32>,
+}
+
+impl FarValueOutlet {
+    /// a control output another deck may ask for: `slot` its compiled `<node>.<port>`, `next` reads its newest value
+    pub fn new(slot: String, next: Box<dyn FnMut() -> Option<f32> + Send>) -> FarValueOutlet {
+        FarValueOutlet { slot, next, sent: None }
+    }
+}
+
 /// What a deck's link holds for far events: who this deck is, its engine's names, where far events go in and where its own
 /// come out.
 pub struct FarTable {
@@ -55,6 +88,9 @@ pub struct FarTable {
     pub names: Names,
     pub inlets: Vec<FarInlet>,
     pub outlets: Vec<FarOutlet>,
+    /// #1159: the far world nodes' `value` outputs (continuous inlets) and this scene's offerable control outputs
+    pub value_inlets: Vec<FarValueInlet>,
+    pub value_outlets: Vec<FarValueOutlet>,
     /// the engine's tempo (a length in beats becomes seconds on it; none = 120 bpm)
     pub tempo: Option<std::sync::Arc<deck_core::tempo::Shared>>,
 }
@@ -63,9 +99,9 @@ impl FarTable {
     /// the addresses this deck asks for, each once, in order
     pub fn addresses(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for i in &self.inlets {
-            if !out.contains(&i.address) {
-                out.push(i.address.clone());
+        for i in self.inlets.iter().map(|i| &i.address).chain(self.value_inlets.iter().map(|i| &i.address)) {
+            if !out.contains(i) {
+                out.push(i.clone());
             }
         }
         out
@@ -76,16 +112,31 @@ impl FarTable {
         self.outlets.iter().map(|o| o.slot.clone()).collect()
     }
 
-    /// the (address, slot) pairs of `addresses` this deck answers (`offers`)
-    pub fn offers(&self, addresses: &[String]) -> Vec<(String, String)> {
-        offers(self.name.as_deref(), &self.subject, &self.slots(), addresses)
+    /// #1159: the control slots this deck can offer
+    pub fn value_slots(&self) -> Vec<String> {
+        self.value_outlets.iter().map(|o| o.slot.clone()).collect()
     }
 
-    /// Events that arrived for this deck: each into every inlet of its address whose filter takes the name; the number
-    /// pushed.
+    /// the (address, slot) pairs of `addresses` this deck answers (`offers`) – event outputs and control outputs alike
+    pub fn offers(&self, addresses: &[String]) -> Vec<(String, String)> {
+        let slots: Vec<String> = self.slots().into_iter().chain(self.value_slots()).collect();
+        offers(self.name.as_deref(), &self.subject, &slots, addresses)
+    }
+
+    /// Events that arrived for this deck: a `control.value` into every value inlet of its address, each other event
+    /// into every inlet of its address whose filter takes the name; the number pushed.
     pub fn take(&mut self, events: &[DeckEvent]) -> usize {
         let mut n = 0;
         for e in events {
+            if e.name == VALUE_EVENT {
+                let Some(&v) = e.props.get(VALUE_PROP) else { continue };
+                for inlet in self.value_inlets.iter_mut().filter(|i| i.address == e.address) {
+                    if (inlet.push)(v as f32) {
+                        n += 1;
+                    }
+                }
+                continue;
+            }
             let Some(ev) = arrived(e, &self.names) else { continue };
             for inlet in self.inlets.iter_mut().filter(|i| i.address == e.address && crate::world::shares_a_name(std::slice::from_ref(&e.name), &i.listen)) {
                 if (inlet.push)(ev.clone()) {
@@ -97,7 +148,8 @@ impl FarTable {
     }
 
     /// Drain every outlet: what a subscriber asked for goes to `out` as (client, event); the rest is dropped. A length
-    /// in beats becomes seconds on the engine's tempo.
+    /// in beats becomes seconds on the engine's tempo. A control output is read only while somebody wants it and goes
+    /// out as `control.value` events when it moved `VALUE_EPS`.
     pub fn drain(&mut self, subs: &Subscriptions, out: &mut Vec<(String, DeckEvent)>) {
         let bpm = self.tempo.as_ref().and_then(|t| t.map()).map_or(120.0, |(m, _)| m.bpm);
         for o in &mut self.outlets {
@@ -105,6 +157,20 @@ impl FarTable {
                 for (client, address) in subs.wanting(&o.slot) {
                     out.push((client.to_string(), leaving(&e, &self.names, address, bpm)));
                 }
+            }
+        }
+        for o in &mut self.value_outlets {
+            let wants: Vec<(String, String)> = subs.wanting(&o.slot).map(|(c, a)| (c.to_string(), a.to_string())).collect();
+            if wants.is_empty() {
+                continue;
+            }
+            let Some(v) = (o.next)() else { continue };
+            if o.sent.is_some_and(|s| (v - s).abs() <= VALUE_EPS) {
+                continue;
+            }
+            o.sent = Some(v);
+            for (client, address) in wants {
+                out.push((client, DeckEvent { address, name: VALUE_EVENT.to_string(), props: HashMap::from([(VALUE_PROP.to_string(), f64::from(v))]), dur_s: None }));
             }
         }
     }
@@ -324,6 +390,8 @@ mod tests {
                 FarInlet { address: SEQ.into(), listen: s(&["story.cue"]), push: Box::new(move |e| { g2.lock().unwrap().push(e); true }) },
             ],
             outlets: vec![FarOutlet { slot: "analog_seq.notes".into(), pop: Box::new(move || q.lock().unwrap().pop()) }],
+            value_inlets: Vec::new(),
+            value_outlets: Vec::new(),
             tempo: None,
         };
         assert_eq!(table.addresses(), [SEQ]);
@@ -354,6 +422,8 @@ mod tests {
             names,
             inlets: vec![FarInlet { address: "/deck:right/scene:x/character:boy/voice:seq.notes".into(), listen: s(&["music.note"]), push: Box::new(move |e| { g.lock().unwrap().push(e); true }) }],
             outlets: vec![FarOutlet { slot: "analog_seq.notes".into(), pop: Box::new(move || q.lock().unwrap().pop()) }],
+            value_inlets: Vec::new(),
+            value_outlets: Vec::new(),
             tempo: None,
         };
         let mut c = Client::new(Options::new("ws://h:7700/live/CATH", Role::Musician, Some(DECKS))).unwrap();
@@ -375,5 +445,63 @@ mod tests {
         assert!(!side.hear(&Out::Close {}, 3.0));
         side.poll(&mut c, 3.0 + LAPSE_MS);
         assert_eq!(side.asked_by(), 0, "c7 never asked again");
+    }
+
+    /// #1159: a control output is offered like an event slot, its samples go to whoever asked as `control.value`, and
+    /// what arrives lands in the value inlets of its address alone
+    #[test]
+    fn a_continuous_control_crosses_the_wire() {
+        const ADDR: &str = "/deck:left/scene:nave/character:bellissimo/cross:lfo.out";
+        let mut names = Names::new();
+        names.event("music.note").unwrap();
+        let got = Arc::new(Mutex::new(Vec::<f32>::new()));
+        let g = got.clone();
+        let level = Arc::new(std::sync::atomic::AtomicU32::new(0.4f32.to_bits()));
+        let r = level.clone();
+        let put = |v: f32| r.store(v.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        let mut table = FarTable {
+            name: Some("left".into()),
+            subject: "character.bellissimo".into(),
+            names,
+            inlets: Vec::new(),
+            outlets: Vec::new(),
+            value_inlets: vec![FarValueInlet { address: ADDR.into(), push: Box::new(move |v| { g.lock().unwrap().push(v); true }) }],
+            value_outlets: vec![FarValueOutlet::new("cross_lfo.out".into(), Box::new(move || Some(f32::from_bits(level.load(std::sync::atomic::Ordering::Relaxed)))))],
+            tempo: None,
+        };
+        assert_eq!(table.addresses(), [ADDR]);
+        // the deck offers the control slot the address names – and an unrelated subscription is matched with nothing
+        assert_eq!(table.offers(&s(&[ADDR, "/deck:left/scene:nave/character:bellissimo/cross:lfo.nope"])), [(ADDR.to_string(), "cross_lfo.out".to_string())]);
+        let mut subs = Subscriptions::default();
+        subs.listen("c7", table.offers(&s(&[ADDR])), 0.0);
+        let mut out = Vec::new();
+        table.drain(&subs, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!((out[0].0.as_str(), out[0].1.address.as_str(), out[0].1.name.as_str()), ("c7", ADDR, VALUE_EVENT));
+        // unchanged: nothing goes out again; a smaller move than VALUE_EPS neither
+        put(0.4 + VALUE_EPS / 2.0);
+        table.drain(&subs, &mut out);
+        assert_eq!(out.len(), 1);
+        put(0.4 + VALUE_EPS * 1.5);
+        table.drain(&subs, &mut out);
+        assert_eq!(out.len(), 2, "moved past VALUE_EPS");
+        // a nobody who asked for nothing gets nothing read
+        let received: Vec<DeckEvent> = out.iter().map(|(_, e)| e.clone()).collect();
+        assert_eq!(table.take(&received), 2, "the value inlet of the address takes the samples");
+        assert_eq!(got.lock().unwrap().as_slice(), &[0.4, 0.4 + VALUE_EPS * 1.5]);
+        let stray = DeckEvent { address: "/deck:left/scene:nave/character:bellissimo/cross:lfo.other".into(), name: VALUE_EVENT.into(), props: HashMap::from([(VALUE_PROP.into(), 9.0)]), dur_s: None };
+        assert_eq!(table.take(&[stray]), 0, "an unrelated address reaches nobody");
+        // a `control.value` never enters an event inlet even if a `listen` names it
+        let mut events_only = FarTable {
+            name: None,
+            subject: String::new(),
+            names: table.names,
+            inlets: vec![FarInlet { address: ADDR.into(), listen: s(&[VALUE_EVENT]), push: Box::new(|_| panic!("no events")) }],
+            outlets: Vec::new(),
+            value_inlets: Vec::new(),
+            value_outlets: Vec::new(),
+            tempo: None,
+        };
+        assert_eq!(events_only.take(&received), 0);
     }
 }

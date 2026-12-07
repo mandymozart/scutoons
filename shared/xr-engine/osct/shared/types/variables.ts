@@ -18,7 +18,7 @@
  */
 
 import { isObject } from "../guards/primitives";
-import { type Expr, parseExpression } from "../text/expressions";
+import { type Expr, parseExpression } from "@scutoons/content/xr-expressions";
 import { BEHAVIOUR_NAME_PATTERN, BEHAVIOUR_SCOPES, BEHAVIOUR_TYPE, type BehaviourRule, type BehaviourScope, readRules } from "./behaviour";
 
 export const VARIABLE_TYPES = ["number", "integer", "boolean", "string"] as const;

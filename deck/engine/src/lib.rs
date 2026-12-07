@@ -662,6 +662,20 @@ impl Engine {
         for (node, port, p) in std::mem::take(&mut handles.feeds) {
             control.feed(node, port, p);
         }
+        // #1159: a far world node's cabled `value` output is a control slot the link thread fills – one ring per node,
+        // the address for its FarTable inlet; the authored cable's scale/offset stays in the control half's table
+        #[cfg(feature = "events")]
+        for i in graph.order.iter().copied().filter(|&i| graph.nodes[i].kind == Kind::World) {
+            let w = deck_space::world::World::of(&graph.nodes[i]).map_err(anyhow::Error::msg)?;
+            let deck_space::world::Source::Far(a) = w.source else { continue };
+            let Some(port) = graph.nodes[i].kind.output("value") else { continue };
+            if !graph.links.iter().any(|l| l.ty == PortType::Control && l.from == (i, port)) {
+                continue;
+            }
+            let (tx, rx) = rtrb::RingBuffer::new(64);
+            control.far_inlet(i, port, rx);
+            handles.events.far_values.push((a.to_string(), tx));
+        }
         let (feed, link) = control::link(control.slots(), handles.clock.frames.clone());
         control.attach(deck_core::tempo::BeatReader { shared: handles.tempo.clone(), frames: handles.clock.frames.clone() }, feed);
         handles.control = Some(link);
