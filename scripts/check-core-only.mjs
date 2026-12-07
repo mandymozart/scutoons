@@ -250,9 +250,7 @@ export function ratchet(base, current, approved) {
 	const errors = [];
 	const entriesOf = (d) => d.entries ?? d;
 	// a v1 baseline (no `version`) knew only v1's paths: files the import graph added start from today's count
-	// a root `scans` adds (API_ROOTS, #510) that the one on main did not list: its files start from today's count too
-	const under = (file, roots) => (roots ?? []).some((r) => file.startsWith(`${r}/`));
-	const scoped = (file) => (base.version || under(file, V1_ROOTS)) && (!under(file, current.scans) || under(file, base.scans));
+	const scoped = (file) => base.version || V1_ROOTS.some((r) => file.startsWith(`${r}/`));
 	for (const [file, rules] of Object.entries(entriesOf(current))) {
 		if (!scoped(file)) continue;
 		for (const [rule, { count }] of Object.entries(rules)) {

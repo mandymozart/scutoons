@@ -198,7 +198,7 @@ test('the ratchet v2: allow rules, budgets and known rules only shrink; a v1 bas
 	assert.match(ratchet(v1, v2, false).join('\n'), /x\.ts clamp grew 1 → 2/);
 });
 
-test('the API client (#510, review E3): scanned by the pattern rules, no budget; its root starts from today, then only shrinks', () => {
+test('the API client (#510, review E3): scanned by the pattern rules, no budget; the entries of a new root need the owner, like any growth', () => {
 	const files = apiFiles(root);
 	assert.ok(files.includes('shared/api/src/scenes.ts'));
 	assert.ok(!files.includes('shared/api/src/scene.ts'), 'a generated file is not scanned');
@@ -207,7 +207,8 @@ test('the API client (#510, review E3): scanned by the pattern rules, no budget;
 	assert.match(apiScope({ scans: API_ROOTS }, files, [{ file: 'shared/api/src/scenes.ts', line: 3 }]).join('\n'), /no escape budget/);
 	const base = { version: 2, rules: ['kind-branch'], entries: {} };
 	const now = { scans: API_ROOTS, entries: { 'shared/api/src/x.ts': { 'kind-branch': { count: 2, ticket: '#1039' } } } };
-	assert.deepEqual(ratchet(base, now, false), [], 'a root main did not scan starts from today');
+	assert.match(ratchet(base, now, false).join('\n'), /x\.ts/, 'a root main did not scan does not start from today: its entries are growth');
+	assert.deepEqual(ratchet(base, now, true), [], 'the owner approved the growth');
 	const later = { ...base, scans: API_ROOTS, entries: { 'shared/api/src/x.ts': { 'kind-branch': { count: 2, ticket: '#1039' } } } };
 	now.entries['shared/api/src/x.ts']['kind-branch'].count = 3;
 	assert.match(ratchet(later, now, false).join('\n'), /x\.ts kind-branch grew 2 → 3/);
