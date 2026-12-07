@@ -106,10 +106,10 @@ pub(crate) fn key_at(at: &[String]) -> Option<(&str, &str)> {
 }
 
 /// whether what an overwrite at `at` saw is what the base holds there: keys as keys (`4` is `4.0`, a left-out mode is
-/// the default one), everything else by its value
+/// the default one), everything else as it is written
 pub(crate) fn same(at: &[String], seen: &Option<Value>, now: &Option<Value>) -> bool {
     if key_at(at).is_none() {
-        return crate::follow::alike(seen.as_ref(), now.as_ref());
+        return seen == now;
     }
     let key = |v: &Option<Value>| v.as_ref().map(|v| serde_json::from_value::<deck_core::curve::Key>(v.clone()).ok());
     key(seen) == key(now)
@@ -197,6 +197,8 @@ pub(crate) fn states(row: &SceneDocument, doc: &SceneDocument, base_now: Option<
                 (None, _) => Held::Own,
                 _ if own_curve => Held::Own,
                 (Some(base), Some(_)) if crate::scene_based::lookup(base, &at) == Some(None) => Held::Own,
+                // the base's key, taken ahead of the review (`clear_mark`)
+                (_, Some(o)) if same(&at, &o.seen, &Some(o.value.clone())) => Held::Taken,
                 (_, Some(_)) => Held::Overwritten,
                 (_, None) => Held::Taken,
             };
@@ -591,7 +593,7 @@ mod tests {
             let r = read(&taken, &now);
             assert_eq!((r.marks.len(), states(&r)[1].2, distance_at(&r, 2.0)), (0, Held::Taken, 4.5), "{mode}: the base's key now");
             assert_eq!(distance_at(&r, 4.0), if mode == "take" { 2.0 } else { 5.0 }, "{mode}: no other change comes with it");
-            assert_eq!((taken.overwrites.len(), taken.based.as_ref().unwrap().answered.len()), (0, usize::from(mode != "take")));
+            assert_eq!(taken.overwrites.is_empty(), mode == "take");
             assert_eq!(taken.check(), Vec::<String>::new());
         }
     }

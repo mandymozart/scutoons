@@ -72,7 +72,6 @@ pub mod scene_video;
 pub mod scene_play;
 pub mod pick_play;
 pub mod scene_resolve;
-pub mod scene_review;
 pub mod snap;
 pub use deck_story::story;
 pub mod story_derive;

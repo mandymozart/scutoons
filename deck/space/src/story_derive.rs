@@ -35,7 +35,7 @@ pub fn derive_scene(chapter: &Value, story_scene: &str, from: &str, rep_id: &str
         return Err(format!("scene:{scene_id}: a new scene needs an id of its own"));
     }
     let mut row = SceneDocument::from_value(json!({ "format": 2, "id": scene_id, "toons": base.toons })).map_err(|e| e.to_string())?;
-    row.based = Some(BasedOn { on: base.id.clone(), seen: base.version, made_by: None, follow: Default::default(), answered: Vec::new() });
+    row.based = Some(BasedOn { on: base.id.clone(), seen: base.version, made_by: None, follow: Default::default() });
     let problems = row.check();
     if !problems.is_empty() {
         return Err(problems.join("; "));

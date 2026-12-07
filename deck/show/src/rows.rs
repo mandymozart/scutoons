@@ -33,6 +33,8 @@ pub const NO_SHOT: &str = "the scene's opening";
 pub const TYPE_SHOT: &str = "Type shot:<id> and Enter – the deck's camera reads it; Build's open scene lists its shots.";
 /// a shot asked for where the cell plays no scene
 pub const NO_SCENE_SHOT: &str = "A shot belongs to the scene a cell plays – pick the scene first.";
+/// #1106: a story-scene cell on the show's own storyfront (its `show:<id>`)
+pub const OWN_FRONT: &str = "the show's own front";
 
 /// A cell's mode as the inspector offers it (SHOW.md §5). Device outlets' sends and looks are not authored here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,6 +105,9 @@ pub enum Edit {
     Piece { row: String, column: String, piece: String },
     /// one of the cell's scene's camera shots (its id; none: the scene's own opening), sent as `<scene> > shot:<id>`
     Shot { row: String, column: String, shot: Option<String> },
+    /// #1106: the storyfront the cell's story-scene piece plays on (`webtoon`, `show:<id>`, `experience:<id>`;
+    /// `""` or `show` = the show's own; none: no pick, the piece as it is)
+    Pick { row: String, column: String, pick: Option<String> },
     /// an event that fires the row, on if it was off and off if it was on (none or empty: none, by hand only); how, hold
     /// and moment stay
     Event { row: String, event: Option<String> },
@@ -159,6 +164,14 @@ fn shot_of(cell: Option<&Cell>) -> Option<&str> {
     }
 }
 
+/// the storyfront a `play` cell picks on (#1106)
+fn pick_of(cell: Option<&Cell>) -> Option<&str> {
+    match cell? {
+        Cell::Play { pick, .. } => pick.as_deref(),
+        _ => None,
+    }
+}
+
 /// the piece a cell names, if it names one
 fn piece_of(cell: Option<&Cell>) -> Option<&str> {
     match cell? {
@@ -207,7 +220,7 @@ fn cell_for(show: &Show, at: usize, column: &str, mode: Mode, was: Option<&Cell>
         Mode::Black => Cell::Black,
         Mode::Free => Cell::Free,
         Mode::Play => match piece_of(was) {
-            Some(p) => Cell::Play { piece: Some(p.to_string()), values, send: vec![], shot: shot_of(was).map(str::to_string) },
+            Some(p) => Cell::Play { piece: Some(p.to_string()), values, send: vec![], shot: shot_of(was).map(str::to_string), pick: pick_of(was).map(str::to_string) },
             None => return Err(format!("{column}: pick a piece – `play` names one")),
         },
         Mode::Values => match piece_of(was).map(str::to_string).or_else(|| playing_before(show, at, column)) {
@@ -368,9 +381,9 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
             let (cell, dropped) = match next.rows[i].cells.get(column) {
                 Some(Cell::Values { piece: p, values }) if *p == piece => (Cell::Values { piece: piece.clone(), values: values.clone() }, false),
                 Some(Cell::Values { values, .. }) => (Cell::Values { piece: piece.clone(), values: Values::new() }, !values.is_empty()),
-                Some(Cell::Play { piece: Some(p), values, shot, .. }) if *p == piece => (Cell::Play { piece: Some(piece.clone()), values: values.clone(), send: vec![], shot: shot.clone() }, false),
-                Some(Cell::Play { values, .. }) => (Cell::Play { piece: Some(piece.clone()), values: Values::new(), send: vec![], shot: None }, !values.is_empty()),
-                _ => (Cell::Play { piece: Some(piece.clone()), values: Values::new(), send: vec![], shot: None }, false),
+                Some(Cell::Play { piece: Some(p), values, shot, pick, .. }) if *p == piece => (Cell::Play { piece: Some(piece.clone()), values: values.clone(), send: vec![], shot: shot.clone(), pick: pick.clone() }, false),
+                Some(Cell::Play { values, pick, .. }) => (Cell::Play { piece: Some(piece.clone()), values: Values::new(), send: vec![], shot: None, pick: pick.clone() }, !values.is_empty()),
+                _ => (Cell::Play { piece: Some(piece.clone()), values: Values::new(), send: vec![], shot: None, pick: None }, false),
             };
             let text = cell_text(&cell);
             put(&mut next.rows[i], column, cell);
@@ -382,6 +395,16 @@ pub fn edit_with(show: &Show, e: &Edit, knobs: Option<&[Knob]>) -> Result<Edited
             match next.rows[i].cells.get_mut(column) {
                 Some(Cell::Play { piece: Some(_), shot: s, .. }) => s.clone_from(&shot),
                 _ => return Err(format!("not changed: row '{row}', '{column}' plays no scene – a shot belongs to the scene the cell plays")),
+            }
+            let text = cell_text(&next.rows[i].cells[column]);
+            (format!("row {} {row}, {column}: {text}", i + 1), Some(row.clone()))
+        }
+        Edit::Pick { row, column, pick } => {
+            let i = row_at(&next, row)?;
+            let pick = pick.as_deref().map(str::trim).map(str::to_string);
+            match next.rows[i].cells.get_mut(column) {
+                Some(Cell::Play { piece: Some(p), pick: on, .. }) if p.starts_with("chapter:") => on.clone_from(&pick),
+                _ => return Err(format!("not changed: row '{row}', '{column}' plays no story scene – a pick belongs to a chapter:<n>.<id> piece")),
             }
             let text = cell_text(&next.rows[i].cells[column]);
             (format!("row {} {row}, {column}: {text}", i + 1), Some(row.clone()))
@@ -572,6 +595,9 @@ pub struct CellInspector {
     pub piece: Option<String>,
     /// a `play` cell's camera shot of its scene: `shot:<id>`, or [`NO_SHOT`]; none: the cell plays no scene
     pub shot: Option<String>,
+    /// #1106: a `play` cell's storyfront of its story-scene piece (`chapter:<n>.<id>`): the front it picks on, or
+    /// [`OWN_FRONT`] for the show's own; none: the piece is no story scene
+    pub pick: Option<String>,
     /// #553: who in the column gets the cell – [`FILTER`] and the one condition control ([`cell_condition`]); none: not
     /// offered here
     pub filter: Option<Condition>,
@@ -610,7 +636,14 @@ pub fn cell_inspector(show: &Show, row: &str, column: &str) -> Option<CellInspec
         Some(Cell::Play { piece: Some(p), shot, .. }) if stage.is_some() && p.starts_with("scene:") => Some(shot.as_deref().map_or_else(|| NO_SHOT.to_string(), |s| format!("{}:{s}", deck_space::rig::address::SHOT))),
         _ => None,
     };
-    Some(CellInspector { title: format!("cell · row {} {row} · {}", i + 1, show.outlets.iter().find(|o| o.id == column).map_or(column, |o| o.name())), modes: modes(show, row, column), piece, shot, filter: cell_condition(show, row, column), knobs_of, warning })
+    let pick = match r.cells.get(column) {
+        Some(Cell::Play { piece: Some(p), pick, .. }) if stage.is_some() && p.starts_with("chapter:") => Some(match pick.as_deref() {
+            Some(by) if !by.is_empty() => by.to_string(),
+            _ => OWN_FRONT.to_string(),
+        }),
+        _ => None,
+    };
+    Some(CellInspector { title: format!("cell · row {} {row} · {}", i + 1, show.outlets.iter().find(|o| o.id == column).map_or(column, |o| o.name())), modes: modes(show, row, column), piece, shot, pick, filter: cell_condition(show, row, column), knobs_of, warning })
 }
 
 /// what an edit of the toons says: the one toon, or the home first and the others
@@ -655,6 +688,29 @@ pub fn pieces(book: &Book, query: &str, locale: &str) -> Vec<PieceView> {
             Some(PieceView { address, label: row.chain, detail })
         })
         .collect()
+}
+
+/// #1106: the storyfronts a `chapter:<n>.<id>` piece offers – `show` (the show's own, first) and every `by` the story
+/// scene's picks name, in their order. `chapter` is the piece's chapter document as the editor fetched it (not the
+/// show's to hold); empty: the piece names no story scene of it. The cell's pick field lists these.
+pub fn fronts(show: &Show, piece: &str, chapter: &deck_space::story::StoryChapter) -> Vec<String> {
+    let Some(id) = piece.strip_prefix("chapter:").and_then(|r| r.split_once('.')).map(|(_, id)| id) else { return vec![] };
+    let Some(scene) = chapter
+        .scenes
+        .iter()
+        .find(|s| s.id == id)
+        .or_else(|| chapter.scenes.iter().find(|s| s.representations.iter().any(|r| r.id() == id)))
+    else {
+        return vec![];
+    };
+    let own = format!("show:{}", show.id);
+    let mut out = vec!["show".to_string()];
+    for by in scene.picks.iter().map(|p| if p.by == own { "show".to_string() } else { p.by.clone() }) {
+        if !out.contains(&by) {
+            out.push(by);
+        }
+    }
+    out
 }
 
 /// what a cell playing a published scene says while that scene has a newer draft (the draft plays only where it is edited)

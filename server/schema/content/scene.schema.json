@@ -30,30 +30,6 @@
       ],
       "type": "string"
     },
-    "Answered": {
-      "additionalProperties": false,
-      "description": "One change of the base answered in the review: taken, or left out.",
-      "properties": {
-        "at": {
-          "description": "where, as an overwrite names it",
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        },
-        "now": {
-          "description": "what the base held there when it was answered; none = it had dropped it"
-        },
-        "take": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "at",
-        "take"
-      ],
-      "type": "object"
-    },
     "Arrange": {
       "additionalProperties": false,
       "description": "A spawn zone's arrangement: its kind and the spacing between members.",
@@ -150,13 +126,6 @@
       "additionalProperties": false,
       "description": "\"Based on\": the base scene, the base's version last taken or reviewed, and what follows it per kind.",
       "properties": {
-        "answered": {
-          "description": "the base's changes since `seen` answered one by one in the review",
-          "items": {
-            "$ref": "#/definitions/Answered"
-          },
-          "type": "array"
-        },
         "follow": {
           "allOf": [
             {
@@ -1644,7 +1613,7 @@
         },
         {
           "const": "handheld",
-          "description": "a phone in a hand: while one holds the camera it steers the editor's view, and its Record keeps a take; the shots and\nmoves wait",
+          "description": "a phone in a hand – no behaviour yet. TODO(#605)",
           "type": "string"
         }
       ]

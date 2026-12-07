@@ -284,8 +284,12 @@ pub struct Drawn {
 
 const DEFAULT_FACE_ROWS: usize = 6;
 
+/// The outlet an event spore's play presses (#1151: every event spore carries one): a Deck-driven event
+/// spore's event-signal out port. Rig world events say `world`; a stored canvas's event spores keep their
+/// kind (`event:hand`, `event:changed`, `event:canvas:*`) so the stored type survives.
 pub fn event_outlet(spore: &sp::Spore) -> Option<&sp::Port> {
-    (spore.family == sp::Family::Event && spore.kind == "world" && spore.driver == sp::Driver::Deck).then(|| spore.ports.iter().find(|port|
+    (spore.family == sp::Family::Event && spore.driver == sp::Driver::Deck
+        && (spore.kind == "world" || spore.kind.starts_with("event:"))).then(|| spore.ports.iter().find(|port|
         port.dir == sp::Direction::Out && port.signal == sp::Signal::Event)).flatten()
 }
 

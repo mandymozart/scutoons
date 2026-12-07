@@ -57,6 +57,8 @@ export type Representation = {
 	ref: string;
 	/** the script scene's number */
 	scene: number;
+	/** The story scene's edited script text per locale; absent locales read the referenced script. */
+	text?: { [key: string]: string };
 	timing?: Timing | null;
 } | {
 	/** its place on the timeline, in seconds */

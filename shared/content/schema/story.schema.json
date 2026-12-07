@@ -207,6 +207,13 @@
               "minimum": 0,
               "type": "integer"
             },
+            "text": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "The story scene's edited script text per locale; absent locales read the referenced script.",
+              "type": "object"
+            },
             "timing": {
               "anyOf": [
                 {

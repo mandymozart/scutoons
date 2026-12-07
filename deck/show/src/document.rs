@@ -497,6 +497,12 @@ pub enum Cell {
         /// one of the piece's camera shots: playing, the cell sends `<piece> > shot:<id>` (a scene's camera word)
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shot: Option<String>,
+        /// #1106: the piece names a story scene or one of its representations (`chapter:<n>.<id>`) and this is the
+        /// storyfront that picked it (`webtoon`, `show:<id>`, `experience:<id>`; `""` or `show` = this show's own
+        /// `show:<id>`): the conductor resolves the story scene's pick for it – the scene it names in the pick's
+        /// look, the script as text. A piece of another kind ignores it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pick: Option<String>,
     },
     /// keep the piece, change these. Names the piece it expects
     Values { piece: String, values: Values },

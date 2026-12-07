@@ -144,7 +144,16 @@ struct Standing {
 /// What an outlet is playing.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Playing {
-    Piece { piece: String, values: Values },
+    Piece {
+        piece: String,
+        values: Values,
+        /// #1106: the cell's pick of a story scene resolved – the piece is the pick's scene; this is its look and the
+        /// story scene's lights, on the wire beside the piece (protocol `StoryPick`)
+        pick: Option<protocol::StoryPick>,
+    },
+    /// #1106: a pick that plays no piece – the text layer of a script representation; `of` is the story-scene piece
+    /// the cell named
+    Text { of: String, cell: protocol::Cell },
     Mirror { of: String },
     Black,
     /// a device outlet that was sent its messages
@@ -231,6 +240,9 @@ pub enum Logged {
     VoteDecided { vote: String, option: String, how: String, event: Option<String> },
     /// #548: a row's question did not open (no such question, the form's check), and why
     VoteNotOpened { row: String, question: String, why: String },
+    /// #1106: a cell's pick could not resolve (the chapter is not fed, no such story scene, the pick names nothing a
+    /// deck plays): the cell's piece plays as it stands
+    PickMissed { row: String, column: String, piece: String, why: String },
     Panicked,
     Resumed,
 }
@@ -254,16 +266,34 @@ pub struct Conductor {
     standing: Vec<Standing>,
     suggestion: Option<Suggestion>,
     log: VecDeque<Entry>,
+    /// #1106: the chapters the cells' picks resolve against, fed by the host (`chapter`), by chapter number
+    chapters: BTreeMap<u32, deck_space::story::StoryChapter>,
 }
 
-fn full_cell(piece: &str, values: &Values, background: Option<&deck_space::Background>) -> protocol::Cell {
+fn full_cell(piece: &str, values: &Values, background: Option<&deck_space::Background>, pick: Option<protocol::StoryPick>) -> protocol::Cell {
     let background = background.and_then(|b| match serde_json::to_value(b) {
         Ok(serde_json::Value::Object(m)) => Some(m),
         _ => None,
     });
-    let src = LayerSrc::Piece(PieceSrc { piece: piece.to_string(), values: (!values.is_empty()).then(|| values.clone()), background });
+    let src = LayerSrc::Piece(PieceSrc { piece: piece.to_string(), values: (!values.is_empty()).then(|| values.clone()), background, pick });
     let layer = Layer { id: PIECE_LAYER.into(), src, r#box: None, fit: None, opacity: None, r#loop: None, enter: None, exit: None };
     protocol::Cell { mode: CellMode::Own, layers: Some(vec![layer]), of: None, send: None }
+}
+
+/// #1106: a cell's pick layer for a script representation: the script as text (the deck shows its locale, else the
+/// first). A deck that plays pieces only fades to black on it – it draws no text layers yet.
+fn text_cell(text: std::collections::BTreeMap<String, String>) -> protocol::Cell {
+    let text: std::collections::HashMap<String, String> = text.into_iter().collect();
+    let src = LayerSrc::Text(protocol::TextSrc { text, size: None, colour: None });
+    let layer = Layer { id: "text".into(), src, r#box: None, fit: None, opacity: None, r#loop: None, enter: None, exit: None };
+    protocol::Cell { mode: CellMode::Own, layers: Some(vec![layer]), of: None, send: None }
+}
+
+/// `resolve_pick`'s answer (#1106): the pick's scene and its drawing for the wire, a script's text cell, or a miss.
+enum Resolved {
+    Scene(String, protocol::StoryPick),
+    Script(protocol::Cell),
+    Missed,
 }
 
 fn black_cell() -> protocol::Cell {
@@ -303,7 +333,17 @@ fn beat_at(at: Option<i64>, now: Now) -> Option<f64> {
 
 impl Conductor {
     pub fn new(show: Show) -> Conductor {
-        Conductor { seq: sequence(&show, &[]), show, stage: BTreeMap::new(), sent: BTreeMap::new(), current: None, standing: Vec::new(), suggestion: None, log: VecDeque::new() }
+        Conductor { seq: sequence(&show, &[]), show, stage: BTreeMap::new(), sent: BTreeMap::new(), current: None, standing: Vec::new(), suggestion: None, log: VecDeque::new(), chapters: BTreeMap::new() }
+    }
+
+    /// #1106: a chapter document (`chapter:<toon>:<n>`'s story part) the cells' picks resolve against, kept by its
+    /// number; feeding the same number again replaces it. Err = the document is no story chapter.
+    pub fn chapter(&mut self, doc: &str) -> Result<(), String> {
+        let doc: serde_json::Value = serde_json::from_str(doc).map_err(|why| format!("Chapter: {why}"))?;
+        let chapter = deck_space::story::StoryChapter::read(&doc).map_err(|why| why.join("\n"))?;
+        let n = chapter.number.ok_or("a show's pick reads chapters by number – this one has none")?;
+        self.chapters.insert(n, chapter);
+        Ok(())
     }
 
     pub fn show(&self) -> &Show {
@@ -346,7 +386,7 @@ impl Conductor {
     /// A parent's cell for an outlet of this show's face: it plays as it came, a full cell.
     pub fn take_cell(&mut self, outlet: &str, cell: protocol::Cell, at: Option<i64>, ms: u64) -> Vec<Out> {
         let playing = match cell.layers.as_deref().and_then(|l| l.first()).map(|l| &l.src) {
-            Some(LayerSrc::Piece(p)) => Playing::Piece { piece: p.piece.clone(), values: p.values.clone().unwrap_or_default() },
+            Some(LayerSrc::Piece(p)) => Playing::Piece { piece: p.piece.clone(), values: p.values.clone().unwrap_or_default(), pick: p.pick.clone() },
             _ if cell.mode == CellMode::Black => Playing::Black,
             _ => {
                 self.record(ms, Logged::ParentIgnored { row: None });
@@ -621,16 +661,25 @@ impl Conductor {
                 self.send_device(column, &msgs, at, out);
                 Playing::Sent
             }
-            Cell::Play { piece, values, .. } => Playing::Piece { piece: piece.clone().unwrap_or_default(), values: values.clone() },
+            Cell::Play { piece, values, pick, .. } => match (piece.as_deref(), pick.as_deref()) {
+                // #1106: the cell picks a story scene's representation on a storyfront; missed: the piece plays as it is
+                (Some(place), Some(front)) => match self.resolve_pick(ms, row, column, place, front) {
+                    Resolved::Scene(piece, pick) => Playing::Piece { piece, values: values.clone(), pick: Some(pick) },
+                    Resolved::Script(cell) => Playing::Text { of: place.to_string(), cell },
+                    Resolved::Missed => Playing::Piece { piece: place.to_string(), values: values.clone(), pick: None },
+                },
+                _ => Playing::Piece { piece: piece.clone().unwrap_or_default(), values: values.clone(), pick: None },
+            },
             Cell::Values { piece, values } => match self.stage.get(column).map(|s| &s.playing) {
-                Some(Playing::Piece { piece: there, values: old }) if there == piece => {
+                Some(Playing::Piece { piece: there, values: old, pick }) if there == piece => {
                     let mut merged = old.clone();
                     merged.extend(values.iter().map(|(k, v)| (k.clone(), v.clone())));
-                    Playing::Piece { piece: piece.clone(), values: merged }
+                    Playing::Piece { piece: piece.clone(), values: merged, pick: pick.clone() }
                 }
                 found => {
                     let found = found.map(|p| match p {
                         Playing::Piece { piece, .. } => piece.clone(),
+                        Playing::Text { of, .. } => format!("text of {of}"),
                         Playing::Mirror { of } => format!("mirror of {of}"),
                         Playing::Black => "black".to_string(),
                         Playing::Sent => "device".to_string(),
@@ -644,16 +693,57 @@ impl Conductor {
             Cell::Go { .. } | Cell::Free => return,
         };
         match &playing {
-            Playing::Piece { piece, values } => self.send_cell(column, full_cell(piece, values, self.show.background.as_ref()), at, out),
+            Playing::Piece { piece, values, pick } => self.send_cell(column, full_cell(piece, values, self.show.background.as_ref(), pick.clone()), at, out),
+            Playing::Text { cell, .. } => self.send_cell(column, cell.clone(), at, out),
             Playing::Black => self.send_cell(column, black_cell(), at, out),
             Playing::Mirror { .. } | Playing::Sent => {}
         }
         let before = self.playing_row(column, ms);
+        // a picked cell's shot word reaches the scene it resolved to, not the story-scene address
+        let shot_address = match &playing {
+            Playing::Piece { piece, pick: Some(_), .. } => Some(piece.clone()),
+            _ => None,
+        };
         self.stage.insert(column.to_string(), OnStage { playing, row: row.to_string(), off_row, from: at, before });
         // the cell's camera shot: the scene's camera word, after the cell (a deck that is still opening the scene keeps it),
         // only to this column's decks, on the row's moment
         if let Cell::Play { piece: Some(p), shot: Some(s), .. } = cell {
-            out.push(Out::Camera { column: column.to_string(), address: p.clone(), action: format!("{}:{s}", deck_space::rig::address::SHOT), beat });
+            out.push(Out::Camera { column: column.to_string(), address: shot_address.unwrap_or_else(|| p.clone()), action: format!("{}:{s}", deck_space::rig::address::SHOT), beat });
+        }
+    }
+
+    /// #1106: the cell's `pick` of a `chapter:<n>.<id>` piece resolved against the fed chapters: the storyfront's pick
+    /// of the story scene (`of` names a story scene or one of its representations). `""`/`"show"` is this show's own
+    /// `show:<id>` front. Missed = logged, the piece plays as it stands.
+    fn resolve_pick(&mut self, ms: u64, row: &str, column: &str, of: &str, front: &str) -> Resolved {
+        let missed = |c: &mut Conductor, why: String| {
+            c.record(ms, Logged::PickMissed { row: row.to_string(), column: column.to_string(), piece: of.to_string(), why });
+            Resolved::Missed
+        };
+        let Some((n, id)) = of.strip_prefix("chapter:").and_then(|rest| rest.split_once('.')) else {
+            return missed(self, "a pick plays a chapter:<n>.<id> piece – the story scene or its representation".into());
+        };
+        let Ok(n) = n.parse::<u32>() else {
+            return missed(self, format!("{of}: no chapter number in it"));
+        };
+        let by = match front {
+            "" | "show" => format!("show:{}", self.show.id),
+            other => other.to_string(),
+        };
+        // owned before the log writes: the chapter's borrow ends here
+        let found = match self.chapters.get(&n) {
+            Some(chapter) => deck_space::pick_play::Picked::of_front(chapter, &by, id),
+            None => return missed(self, format!("chapter {n} is not on this conductor – its document was not fed")),
+        };
+        match found {
+            Ok(deck_space::pick_play::Front::Scene(p)) => {
+                let lights: protocol::Loose = p.lights.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+                Resolved::Scene(p.reference.to_string(), protocol::StoryPick { look: p.look.word().to_string(), lights: (!lights.is_empty()).then_some(lights) })
+            }
+            Ok(deck_space::pick_play::Front::Script(text)) if !text.is_empty() => Resolved::Script(text_cell(text)),
+            Ok(deck_space::pick_play::Front::Script(_)) => missed(self, format!("{id}: the script's text is not written in the chapter – the script it references is not read")),
+            Ok(deck_space::pick_play::Front::Other(id)) => missed(self, format!("{by} picks {id}, a representation a show cannot play yet")),
+            Err(why) => missed(self, why),
         }
     }
 
@@ -709,7 +799,8 @@ impl Conductor {
         for _ in 0..=self.show.outlets.len() {
             match self.stage.get(at).map(|s| &s.playing) {
                 Some(Playing::Mirror { of }) => at = of,
-                Some(Playing::Piece { piece, values }) => return full_cell(piece, values, self.show.background.as_ref()),
+                Some(Playing::Piece { piece, values, pick }) => return full_cell(piece, values, self.show.background.as_ref(), pick.clone()),
+                Some(Playing::Text { cell, .. }) => return cell.clone(),
                 _ => return black_cell(),
             }
         }

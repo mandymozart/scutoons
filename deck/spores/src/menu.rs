@@ -80,16 +80,21 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
     let mut rows = Vec::new();
     for candidate in candidates {
         if page == AddPage::Here {
-            if candidate.id.starts_with("event:midi") || candidate.id.starts_with("event:canvas:") { rows.push(row(candidate, None)); }
-        } else if candidate.id == "event:midi" {
-            rows.push(entry("@scopes", word("Listen to an event…", "Ereignisadresse wählen…"), None));
-        } else if !candidate.id.starts_with("event:midi:") && !candidate.id.starts_with("event:canvas:") {
+            if candidate.id.starts_with("event:midi") || candidate.id.starts_with("event:canvas:") || candidate.id == "event:changed" { rows.push(row(candidate, None)); }
+        } else if candidate.id == "event:midi" || candidate.id == "event:address" {
+            if !rows.iter().any(|row| row.addition.spore_kind == "@scopes") {
+                rows.push(entry("@scopes", word("Listen to an event…", "Ereignisadresse wählen…"), None));
+            }
+        } else if !candidate.id.starts_with("event:midi:") && !candidate.id.starts_with("event:canvas:") && candidate.id != "event:changed" {
             rows.push(row(candidate, None));
         }
     }
     if page == AddPage::Here {
         for name in ["canvas.succeeded", "canvas.failed", "canvas.picked"] {
-            rows.push(entry("", name, Some(word("No result or pick publisher in this sound canvas.", "Kein Ergebnis- oder Auswahl-Publisher in diesem Sound-Canvas."))));
+            let offered = candidates.iter().any(|candidate| candidate.id == format!("event:canvas:{}", name.strip_prefix("canvas.").unwrap_or(name)));
+            if !offered {
+                rows.push(entry("", name, Some(word("No result or pick publisher in this sound canvas.", "Kein Ergebnis- oder Auswahl-Publisher in diesem Sound-Canvas."))));
+            }
         }
     }
     Ok(rows)
@@ -357,6 +362,31 @@ mod tests {
         assert_eq!(s.refuses(&WireIntent::Reconnect { thread: "t".into(), to: end("b") }), None);
         let mut rig = State::default();
         assert_eq!(rig.handle_weave(Event::Press { hit: Hit::Group, at: (0.0, 0.0) }, Some(&w)).1, Some(Gesture::Group(Vec::new())), "no inside unfolded: nothing refused");
+    }
+
+    #[test]
+    fn a_stored_canvas_add_menu_offers_the_event_spores_by_scope() {
+        let w = story();
+        let candidates = crate::builtin::candidates();
+        let palette = add_rows(&w, None, &candidates, protocol::spore_text::Language::English, AddPage::Palette).unwrap();
+        let labels: Vec<&str> = palette.iter().map(|row| row.label.as_str()).collect();
+        assert!(labels.contains(&"By hand") && labels.contains(&"Render") && labels.contains(&"Pick"));
+        assert!(labels.contains(&"Listen to an event…"), "the scope browser row: {labels:?}");
+        assert!(!labels.iter().any(|label| label.starts_with("canvas.")), "addressed events stay under the scopes");
+        let scopes = add_rows(&w, None, &candidates, protocol::spore_text::Language::English, AddPage::Scopes).unwrap();
+        let here = scopes.iter().find(|row| row.addition.spore_kind == "@here").expect("the here scope");
+        assert!(here.reason.is_none());
+        let network = scopes.iter().find(|row| row.addition.spore_kind == "@network").expect("the network scope");
+        assert!(network.reason.is_none());
+        assert!(scopes.iter().filter(|row| row.addition.spore_kind.is_empty()).all(|row| row.reason.is_some()),
+            "chapter, toon and universe are told why they cannot be browsed yet");
+        let here = add_rows(&w, None, &candidates, protocol::spore_text::Language::English, AddPage::Here).unwrap();
+        let labels: Vec<&str> = here.iter().map(|row| row.label.as_str()).collect();
+        assert!(labels.contains(&"On change"), "an event from another address: {labels:?}");
+        for name in ["canvas.started", "canvas.succeeded", "canvas.failed", "canvas.refused", "canvas.picked"] {
+            assert_eq!(labels.iter().filter(|label| **label == name).count(), 1, "{name} offered once, addable");
+        }
+        assert!(here.iter().all(|row| row.reason.is_none()), "the canvas's own events are addable on its own canvas");
     }
 
     #[test]

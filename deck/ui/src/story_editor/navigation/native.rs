@@ -161,12 +161,16 @@ impl Controls {
         } else {
             self.blur_timeline(story);
         }
-        if self.press_inspector(story, (x, y)) {
+        if let Some(press) = crate::story_editor::inspector_hit(&self.inspector, x, y) {
+            story.inspector_press(press);
             return Some(None);
         }
         if let Some(press) = crate::story_editor::script_hit(&self.script, x, y) {
             story.script_press(press);
             return Some(None);
+        }
+        if let Some(press) = crate::story_editor::page_hit(&self.page, x, y) {
+            return Some(story.page_press(press));
         }
         if let Some(pick) = hit(&self.tree, x, y) {
             self.pause_animatic();
@@ -182,7 +186,7 @@ impl Controls {
             let fields = self.native.line.as_ref().zip(self.timeline).and_then(|(line, area)| line.entity_at(story, area, (x, y)));
             if let Some(fields) = fields {
                 let fields = fields.iter().cloned().map(super::Action::Key).collect();
-                self.menu = Some(super::Menu::new(fields, None, (x, y)));
+                self.menu = Some(super::Menu::new(fields, (x, y)));
                 return Some(None);
             }
             self.focus_timeline_pick(story, x, y);

@@ -132,6 +132,8 @@ fn the_inspector_shows_origin_base_downstream_picks_and_fields() {
     assert!(!view.origin);
     assert_eq!(view.based.as_ref().map(|b| b.on.as_str()), Some("story-25-blocking"));
     assert_eq!(view.based.as_ref().and_then(|b| b.seen), Some(1));
+    assert!(view.based_rows.contains(&("reviewed up to".into(), "v1".into())));
+    assert!(!view.based_rows.iter().any(|(label, _)| label == "made by" || label == "made from"));
     assert_eq!(view.picks, ["webtoon"]);
     assert_eq!((view.open.as_deref(), view.open_note), (None, Some("a webtoon scene holds its own slices")));
     story.pick(Pick::Representation("story-25-script".into()));
@@ -139,6 +141,162 @@ fn the_inspector_shows_origin_base_downstream_picks_and_fields() {
     assert_eq!(view.fields[..2], [("piece".into(), "season-script:catpope:1".into()), ("scene".into(), "25".into())]);
     assert_eq!((view.open.as_deref(), view.open_note), (Some("season-script:catpope:1"), None), "the script piece opens in the read-only Script view, not the Creator");
     assert!(story.inspector_rows() > 4);
+}
+
+#[test]
+fn inspector_provenance_is_read_only_and_keeps_run_base_separate_from_review() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    assert!(story.edit_chapter("Set provenance", |doc| {
+        doc["scenes"][0]["representations"].as_array_mut()?.iter_mut()
+            .find(|rep| rep["id"] == "scene-25")?["based"] = json!({
+                "on": "story-25-blocking", "seen": 9,
+                "made_by": {"canvas": "generator:picture", "version": 4, "run": 2, "take": 3, "from": 5}
+            });
+        Some(())
+    }));
+    let before = story.canvas_doc().unwrap().clone();
+    let view = story.inspector().unwrap();
+    for (label, value) in [
+        ("made by", "generator:picture v4"), ("run", "2"), ("take", "3"),
+        ("made from", "story-25-blocking v5"), ("reviewed up to", "v9"),
+    ] {
+        assert!(view.based_rows.contains(&(label.into(), value.into())));
+    }
+    let rows = story.inspector_rows();
+    story.inspector_review = Some(|_, chapter, scene, rep| {
+        assert_eq!((chapter, scene, rep), ("chapter:catpope:3", "story-25", "scene-25"));
+        Ok(Some(true))
+    });
+    assert!(story.inspector().unwrap().based_rows.contains(&("state".into(), "orphaned — the made version is gone".into())));
+    assert_eq!(story.inspector_rows(), rows + 1);
+    assert_eq!(story.canvas_doc(), Some(&before));
+}
+
+#[test]
+fn inspector_review_adapter_survives_fixture_loads() {
+    let fixture = vector_story().binding.fixture.unwrap().to_string();
+    let mut story = Story::with_inspector_review(|_, _, _, _| Ok(Some(true)));
+    story.load_fixture(&fixture).unwrap();
+    assert_eq!(story.inspector_review.unwrap()(&json!({}), "", "", ""), Ok(Some(true)));
+    story.load_native_fixture(&fixture).unwrap();
+    assert_eq!(story.inspector_review.unwrap()(&json!({}), "", "", ""), Ok(Some(true)));
+}
+
+#[test]
+fn inspector_slice_review_uses_the_parent_representations_provenance() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    assert!(story.edit_chapter("Set slice provenance", |doc| {
+        let rep = doc["scenes"][0]["representations"].as_array_mut()?.iter_mut()
+            .find(|rep| rep["id"] == "scene-25")?;
+        rep["slices"][0]["image"] = json!("generator:picture");
+        rep["based"] = json!({"on": "story-25-blocking", "seen": 5,
+            "made_by": {"canvas": "generator:picture", "version": 4, "run": 2, "from": 5}});
+        Some(())
+    }));
+    story.inspector_review = Some(|_, _, _, rep| {
+        assert_eq!(rep, "scene-25/slices/0/image");
+        Ok(Some(false))
+    });
+    for open in [false, true] {
+        if open { assert!(story.open_slice_canvas(0)); }
+        let view = story.inspector().unwrap();
+        assert!(view.based_rows.contains(&("made by".into(), "generator:picture v4".into())));
+        assert!(!view.based_rows.iter().any(|(label, _)| label == "take" || label == "state"));
+    }
+    story.inspector_review = Some(|_, _, _, _| Err("Invalid results".into()));
+    assert!(story.inspector().unwrap().based_rows.contains(&("review error".into(), "Invalid results".into())));
+    story.pick(Pick::Representation("story-25-script".into()));
+    assert!(story.inspector().unwrap().based_rows.is_empty());
+}
+
+/// U8's review surface: the per-kind selects, the three fate groups, a row's answer queued for the host, and the
+/// picked change's before/after.
+#[test]
+fn the_review_section_lists_a_scene_rows_base_changes_by_fate() {
+    use deck_story::story::{Follow, FollowKind, FollowMode};
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/keys.json")).unwrap();
+    let mut story = Story::default();
+    story.load_native_fixture(&fixture.to_string()).unwrap();
+    story.open_chapter(chapter());
+    story.pick(Pick::Scene("story-25".into()));
+    story.pick(Pick::Representation("webtoon".into()));
+    assert!(story.inspector().unwrap().review.is_none());
+    assert_eq!(story.review_wanted(0), Some("webtoon".into()));
+    let at = |path: &[&str]| path.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    story.receive_review(
+        "webtoon".into(),
+        0,
+        SceneReview {
+            base: "blocking".into(),
+            seen: Some(4),
+            follow: Follow::default(),
+            changes: vec![
+                ReviewRow {
+                    at: at(&["curve", "holder.pope.turn", "key", "0"]),
+                    kind: FollowKind::Keys,
+                    fate: ReviewFate::Waiting,
+                    was: Some(json!(5.0)),
+                    now: Some(json!(3.0)),
+                },
+                ReviewRow {
+                    at: at(&["camera", "height"]),
+                    kind: FollowKind::Cameras,
+                    fate: ReviewFate::NotTaken,
+                    was: Some(json!(1.6)),
+                    now: Some(json!(1.2)),
+                },
+                ReviewRow {
+                    at: at(&["holder", "crow"]),
+                    kind: FollowKind::Pieces,
+                    fate: ReviewFate::Taken,
+                    was: None,
+                    now: Some(json!({ "id": "crow" })),
+                },
+            ],
+        },
+    );
+    assert_eq!(story.review_wanted(0), None, "the read stands until a draft or a row moves");
+    let view = story.inspector().unwrap();
+    let review = view.review.as_ref().unwrap();
+    assert_eq!((review.base.as_str(), review.seen), ("blocking", Some(4)));
+    assert_eq!((review.waiting.len(), review.not_taken.len(), review.taken.len()), (1, 1, 1));
+    // the presses queue the answers the host writes into the row through the core
+    let key = at(&["curve", "holder.pope.turn", "key", "0"]);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewFollow { kind: FollowKind::Keys, mode: FollowMode::Never }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewAnswer { at: key.clone(), take: true }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewAnswer { at: at(&["camera", "height"]), take: true }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewAnswer { at: at(&["holder", "crow"]), take: false }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::Reviewed), InspectorAnswer::Edited);
+    let edits = story.take_review_edits();
+    assert_eq!(edits.len(), 5);
+    assert!(edits.iter().all(|e| e.scene == "webtoon"));
+    assert_eq!(edits[0].action, ReviewAction::Follow { kind: FollowKind::Keys, mode: FollowMode::Never });
+    assert_eq!(edits[1].action, ReviewAction::Take { at: key.clone() });
+    assert_eq!(edits[2].action, ReviewAction::Take { at: at(&["camera", "height"]) });
+    assert_eq!(edits[3].action, ReviewAction::Keep { at: at(&["holder", "crow"]) });
+    assert_eq!(edits[4].action, ReviewAction::Reviewed);
+    // a pick shows before/after; picking it again lets it go
+    let camera = at(&["camera", "height"]);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewPick(camera.clone())), InspectorAnswer::Edited);
+    assert_eq!(story.inspector().unwrap().review.unwrap().picked, Some(camera.clone()));
+    story.inspector_press(InspectorPress::ReviewPick(camera.clone()));
+    assert_eq!(story.inspector().unwrap().review.unwrap().picked, None);
+    story.inspector_press(InspectorPress::ReviewPick(at(&["made", "up"])));
+    assert_eq!(story.inspector().unwrap().review.unwrap().picked, None, "no listed change there");
+    // the row the host wrote lands in the draft like every scene edit, and a refusal lands in the status
+    let mut row = story.scene_draft("webtoon").unwrap().clone();
+    row["overwrite"] = json!([{ "at": key, "value": 3.0, "seen": 3.0 }]);
+    story.finish_review_edit(&edits[1], Ok(row.clone()));
+    assert_eq!(story.scene_draft("webtoon"), Some(&row));
+    story.finish_review_edit(&edits[4], Err("the review stays open".into()));
+    assert_eq!(story.status.as_deref(), Some("the review stays open"));
+    let saves = story.take_timeline_saves();
+    assert_eq!(saves.len(), 1);
+    assert_eq!(saves[0].target, DraftTarget::Scene("webtoon".into()));
 }
 
 #[test]
@@ -320,6 +478,84 @@ fn attaching_a_script_scene_writes_ref_and_scene_and_reloads() {
 }
 
 #[test]
+fn script_inspector_text_edits_save_the_chapter_not_the_season_and_round_trip() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-script".into()));
+    let source = story.scripts["season-script:catpope:1"].text.clone();
+    assert!(story.inspector().unwrap().script_text.unwrap().contains("The pope arrives."));
+    story.inspector_press(InspectorPress::EditScript);
+    assert_eq!(story.edit_script_field(|field| {
+        field.select_all();
+        field.insert("Ä new scene\nTwo lines 日本語");
+    }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector().unwrap().script_text.as_deref(), Some("Ä new scene\nTwo lines 日本語"));
+    assert_eq!(story.scripts["season-script:catpope:1"].text, source);
+    assert_eq!(story.edit_script_field(|field| field.left(false, false)), InspectorAnswer::Ignored);
+    story.finish_fixture_timeline_saves();
+    let saved = story.saved_fixture().unwrap();
+    let doc: Value = serde_json::from_str(&saved).unwrap();
+    let rep = &doc["chapters"]["chapter:catpope:3"]["scenes"][0]["representations"][0];
+    assert_eq!(rep["text"]["de"], "Ä new scene\nTwo lines 日本語");
+    assert_eq!(rep["ref"], "season-script:catpope:1");
+    assert_eq!(rep["scene"], 25);
+    let mut cold = Story::default();
+    cold.load_fixture(&saved).unwrap();
+    descend(&mut cold);
+    cold.pick(Pick::Representation("story-25-script".into()));
+    assert_eq!(cold.inspector().unwrap().script_text, story.inspector().unwrap().script_text);
+    cold.inspector_press(InspectorPress::Open);
+    let Some(ScriptPanel::View(view)) = cold.script_panel() else { panic!("script opens") };
+    assert_eq!(view.text, "Ä new scene\nTwo lines 日本語");
+    cold.inspector_press(InspectorPress::EditScript);
+    cold.edit_script_field(|field| { field.select_all(); field.backspace(); });
+    assert_eq!(cold.script_text().unwrap().1, "", "empty text is an intentional edit, not source fallback");
+}
+
+#[test]
+fn script_edit_focus_cannot_write_to_another_representation() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-script".into()));
+    story.inspector_press(InspectorPress::EditScript);
+    assert!(story.script_field().is_some());
+    story.pick(Pick::Representation("story-25-song".into()));
+    assert!(story.script_field().is_none());
+    assert_eq!(story.edit_script_field(|field| field.insert("wrong")), InspectorAnswer::Ignored);
+    assert!(story.take_timeline_saves().is_empty());
+    assert!(story.inspector().unwrap().script_text.is_none());
+}
+
+#[test]
+fn script_text_uses_the_chapter_conflict_gate_and_keeps_the_unsaved_proposal() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-script".into()));
+    story.inspector_press(InspectorPress::EditScript);
+    story.edit_script_field(|field| { field.select_all(); field.insert("My draft"); });
+    let save = story.take_timeline_saves().pop().unwrap();
+    assert_eq!(save.target, DraftTarget::Chapter(chapter()));
+    story.finish_timeline_save(save, Err(TimelineSaveError::Conflict { latest: Some(999) }));
+    assert!(story.timeline_needs_reload(&Read::Chapter(chapter())));
+    assert_eq!(story.edit_script_field(|field| field.insert(" refused")), InspectorAnswer::Ignored);
+    assert_eq!(story.script_text().unwrap().1, "My draft");
+    assert!(story.take_timeline_saves().is_empty());
+}
+
+#[test]
+fn reloaded_script_text_invalidates_the_edit_buffer_without_a_write() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-script".into()));
+    story.inspector_press(InspectorPress::EditScript);
+    story.receive_script("season-script:catpope:1".into(), Some("de".into()), json!({"text":"# 1. Chapter\n25  INT. ROOM\nA newer source."})).unwrap();
+    assert_eq!(story.edit_script_field(|field| field.insert("stale")), InspectorAnswer::Ignored);
+    assert!(story.script_field().is_none());
+    assert!(story.take_timeline_saves().is_empty());
+    assert!(story.script_text().unwrap().1.contains("A newer source."));
+}
+
+#[test]
 fn script_locales_accept_absent_null_and_object_library_entry() {
     for (entry, expected) in [
         (None, vec!["jp", "de"]),
@@ -360,32 +596,149 @@ fn cat_pope_scene_25_from_the_local_seed() {
 }
 
 #[test]
-fn a_variants_follow_setting_is_chosen_in_the_inspector_and_saved_with_the_chapter() {
-    use deck_kit::base::draw::{DrawList, Rect};
-    use deck_kit::base::tokens::{Theme, Tokens, BASE};
-    use deck_story::story::{FollowKind, FollowMode};
+fn a_webtoon_rep_opens_onto_its_page_and_the_renderer_choice_edits_the_draft() {
+    use deck_story::story::PageFlow;
     let mut story = vector_story();
     descend(&mut story);
     story.pick(Pick::Representation("scene-25".into()));
-    let t = Tokens::new(Theme::Night, BASE);
-    let mut d = DrawList::new(0.5);
+    // the page: the fixture's one slice, vertical, showing its own picture, no shot under it
+    let page = story.page().unwrap();
+    assert_eq!(page.flow, PageFlow::Vertical);
+    assert_eq!(page.slices.len(), 1);
+    assert!(matches!(page.slices[0].shows, deck_story::story::SliceShows::Picture));
+    assert_eq!(page.slices[0].shot, None);
+    // Enter on the picked webtoon rep goes inside onto the page: every slice on the strip
+    story.focused = Some(Pick::Representation("scene-25".into()));
     let mut controls = Controls::default();
-    let area = Rect { x: 0.0, y: 0.0, w: 300.0, h: 900.0 };
-    story.draw_inspector(&mut d, &t, area, &mut controls.inspector);
-    let middle = |r: Rect| (r.x + r.w * 0.5, r.y + r.h * 0.5);
-    let field = controls.inspector.iter().find(|(_, press)| *press == InspectorPress::Follow(FollowKind::Timing)).unwrap().0;
-    assert!(controls.press_inspector(&mut story, middle(field)));
-    controls.draw_menu(&mut d, &t, area, (-1.0, -1.0));
-    let lines = controls.menu_lines();
-    assert_eq!(lines.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["follow", "ask me", "never"]);
-    let before = story.inspector().unwrap().based.unwrap();
-    let wanted = if before.follow.timing == FollowMode::Never { 0 } else { 2 };
-    assert_eq!(controls.menu_press(&mut story, middle(lines[wanted].1)), Some(None));
+    assert_eq!(controls.key(&mut story, Key::Enter, false), Some(None));
+    assert_eq!(story.level(), &Level::Page { scene: "story-25".into(), rep: "scene-25".into() });
+    use deck_kit::base::draw::{DrawList, Rect};
+    use deck_kit::base::tokens::{Theme, Tokens, BASE};
+    let mut d = DrawList::new(0.6);
+    let t = Tokens::new(Theme::Night, BASE);
+    controls.draw_timeline(&story, &mut d, &t, Rect { x: 0.0, y: 0.0, w: 1000.0, h: 700.0 }, (-1.0, -1.0));
+    assert!(controls.timeline_hits().iter().any(|(_, pick)| matches!(pick, Pick::Slice(_))));
+    assert!(d.texts().iter().any(|text| text.contains("Slice")), "{:?}", d.texts());
+    // Escape goes back out to the shots level, the rep still the focused pick
+    assert_eq!(controls.key(&mut story, Key::Escape, false), Some(None));
+    assert_eq!(story.level(), &Level::Shots("story-25".into()));
+    assert!(matches!(story.focused, Some(Pick::Representation(ref id)) if id == "scene-25"));
+}
+
+#[test]
+fn the_page_cells_focus_a_slice_and_the_flow_choice_writes_the_renderer() {
+    use deck_story::story::PageFlow;
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    story.page_press(PagePress::Slice(0));
+    assert!(matches!(story.focused, Some(Pick::Slice(_))), "{:?}", story.focused);
+    let fields = story.inspector().unwrap().fields;
+    assert!(fields.contains(&("slice".into(), "s1".into())), "{fields:?}");
+    assert!(fields.contains(&("shows".into(), "its picture".into())), "{fields:?}");
+    assert!(fields.iter().any(|(label, value)| label == "shot" && value.contains("stands alone")), "{fields:?}");
+    // the head's choice writes renderer.type through the chapter draft
+    assert!(story.page_press(PagePress::Flow(PageFlow::Horizontal)).is_none());
+    let saves = story.take_timeline_saves();
+    assert_eq!(saves.len(), 1);
+    assert_eq!(saves[0].content["scenes"][0]["representations"][2]["renderer"]["type"], "horizontal");
     story.finish_fixture_timeline_saves();
-    let based = story.inspector().unwrap().based.unwrap();
-    assert_eq!(based.follow.timing, [FollowMode::Take, FollowMode::Ask, FollowMode::Never][wanted]);
-    assert_eq!((based.on, based.seen, based.follow.keys), (before.on, before.seen, before.follow.keys), "nothing else moves");
-    let doc: Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
-    let reps = doc["chapters"]["chapter:catpope:3"]["scenes"][0]["representations"].as_array().unwrap();
-    assert_eq!(reps.iter().find(|rep| rep["id"] == "scene-25").unwrap()["based"]["follow"]["timing"], ["take", "ask", "never"][wanted]);
+    assert_eq!(story.page().unwrap().flow, PageFlow::Horizontal);
+    // a webtoon rep of another story scene reads its own stored flow
+    story.pick(Pick::Scene("story-28".into()));
+    story.pick(Pick::Representation("scene-28-duel".into()));
+    assert_eq!(story.page().unwrap().flow, PageFlow::Horizontal);
+    story.pick(Pick::Representation("scene-28".into()));
+    assert_eq!(story.page().unwrap().flow, PageFlow::Vertical, "no renderer reads vertical");
+    story.pick(Pick::Representation("story-28-blocking".into()));
+    assert!(story.page().is_none(), "a scene rep has no page");
+}
+
+#[test]
+fn the_page_adds_moves_and_removes_slices_through_the_chapter_draft() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    // the footer's plus appends an empty standard slice; the cell's + inserts one after it
+    assert!(story.page_press(PagePress::Add).is_none());
+    assert!(story.page_press(PagePress::Insert(0)).is_none());
+    let saves = story.take_timeline_saves();
+    assert_eq!(saves.len(), 1, "the two edits fold into one chapter save");
+    let slices = saves[0].content["scenes"][0]["representations"][2]["slices"].as_array().unwrap();
+    assert_eq!(slices.len(), 3);
+    assert_eq!(slices[1], json!({ "width": 390, "height": 624 }), "a new slice stands empty at the standard's size");
+    story.finish_fixture_timeline_saves();
+    let page = story.page().unwrap();
+    assert_eq!(page.slices.len(), 3);
+    assert!(matches!(page.slices[1].shows, deck_story::story::SliceShows::Empty));
+    assert!(matches!(page.slices[2].shows, deck_story::story::SliceShows::Empty));
+    // a move swaps the cells and the focused slice follows its slice
+    story.page_press(PagePress::Slice(0));
+    story.page_press(PagePress::Move { index: 0, to: 1 });
+    assert!(matches!(story.focused, Some(Pick::Slice(ref key)) if key.index == 1));
+    story.finish_fixture_timeline_saves();
+    assert!(story.page().unwrap().slices[0].value.get("image").is_none());
+    assert_eq!(story.page().unwrap().slices[1].image, Some("catpope/3/25-1.webp"));
+    // a remove splices the slice out; the focus lands on the slice that took its place
+    story.page_press(PagePress::Remove(1));
+    assert!(matches!(story.focused, Some(Pick::Slice(ref key)) if key.index == 1));
+    story.finish_fixture_timeline_saves();
+    let page = story.page().unwrap();
+    assert_eq!(page.slices.len(), 2);
+    assert!(page.slices.iter().all(|slice| slice.image.is_none()));
+    // removing the last slice of a page drops the focus
+    story.pick(Pick::Scene("story-28".into()));
+    story.pick(Pick::Representation("scene-28".into()));
+    assert!(story.page().unwrap().slices.is_empty());
+    story.page_press(PagePress::Add);
+    story.finish_fixture_timeline_saves();
+    story.page_press(PagePress::Slice(0));
+    story.page_press(PagePress::Remove(0));
+    story.finish_fixture_timeline_saves();
+    assert!(story.page().unwrap().slices.is_empty());
+    assert!(story.focused.is_none());
+}
+
+#[test]
+fn the_inspector_assigns_what_a_slice_shows_its_shot_and_its_size() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    story.page_press(PagePress::Slice(0));
+    // the picked slice's section: every non-webtoon rep of the story scene, the shots' cameras and ids
+    let section = story.inspector().unwrap().slice.unwrap();
+    assert_eq!(section.index, 0);
+    assert!(section.reps.iter().all(|(_, kind)| *kind != "webtoon"));
+    assert!(section.reps.iter().any(|(id, kind)| id == "story-25-blocking" && *kind == "scene"));
+    assert_eq!(section.shows, None, "the fixture's slice shows its picture");
+    assert!(section.has_picture);
+    assert_eq!(section.shots, ["sb-25-1"]);
+    assert_eq!(section.size, (390.0, 624.0));
+    // a scene shows through a camera: the first story shot's camera is the default
+    assert_eq!(
+        story.inspector_press(InspectorPress::Slice(0, SliceChange::Rep("story-25-blocking".into()))),
+        InspectorAnswer::Edited
+    );
+    let section = story.inspector().unwrap().slice.unwrap();
+    assert_eq!(section.shows.as_deref(), Some("story-25-blocking"));
+    assert_eq!(section.camera.as_deref(), Some("sb-25-1"));
+    assert_eq!(section.cameras, ["sb-25-1"]);
+    // back to its picture, then empty: `from` and the picture go
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Picture)), InspectorAnswer::Edited);
+    assert!(story.inspector().unwrap().slice.unwrap().has_picture);
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Empty)), InspectorAnswer::Edited);
+    let section = story.inspector().unwrap().slice.unwrap();
+    assert!(!section.has_picture && section.shows.is_none());
+    assert!(matches!(story.page().unwrap().slices[0].shows, deck_story::story::SliceShows::Empty));
+    // the shot it lies under and its size
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Shot(Some("sb-25-1".into())))), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Size(390.0, 390.0))), InspectorAnswer::Edited);
+    story.finish_fixture_timeline_saves();
+    let saved: Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
+    let slice = &saved["chapters"]["chapter:catpope:3"]["scenes"][0]["representations"][2]["slices"][0];
+    assert_eq!(slice["shot"], "sb-25-1");
+    assert_eq!((slice["width"].as_f64(), slice["height"].as_f64()), (Some(390.0), Some(390.0)), "{slice}");
+    assert!(slice.get("image").is_none() && slice.get("from").is_none(), "{slice}");
+    // a camera change without a `from` does not write
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Camera("other".into()))), InspectorAnswer::Ignored);
 }

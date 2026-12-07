@@ -2,26 +2,11 @@
 //! version last taken or reviewed, against the base now, change by change. Each change is of a kind (pieces, keys,
 //! cameras, script, timing) whose follow setting decides it: take applies it, ask holds it back and lists it for the
 //! review, never holds it back and lists it as not taken. Nothing is written: the follower reads its base through this.
-//! The review's answer to one change (`Answered`) goes before the setting, until the base changes there again.
 //!
 //! A change is named by the same path an overwrite takes (scene_based.rs): field names from the top, an entity of a list
 //! by its id. An entity added or removed is one change; inside an entity found on both sides each field is one.
 use crate::story::{Follow, FollowKind, FollowMode};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
-
-/// One change of the base answered in the review: taken, or left out.
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Answered {
-    /// where, as an overwrite names it
-    pub at: Vec<String>,
-    pub take: bool,
-    /// what the base held there when it was answered; none = it had dropped it
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub now: Option<Value>,
-}
 
 /// One change of the base since `seen`.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,8 +29,6 @@ pub enum Fate {
     Waiting,
     /// never: held back, listed
     NotTaken,
-    /// left out in the review
-    Left,
 }
 
 impl Fate {
@@ -66,23 +49,17 @@ pub struct Reading<'a> {
     pub whole: &'a dyn Fn(&[String]) -> bool,
     /// a change the follower answers itself (an overwrite there): applied by its setting, not listed
     pub covered: &'a dyn Fn(&[String]) -> bool,
-    pub answered: &'a [Answered],
 }
 
-/// The base this follower reads – `seen` with the changes its settings and answers take – and every change but those taken
-/// by an answer, each with its fate.
+/// The base this follower reads – `seen` with the changes its settings take – and every change, each with its fate.
 pub fn follow(seen: &Value, now: &Value, follow: &Follow, reading: &Reading) -> (Value, Vec<BaseChange>) {
-    let mut base = seen.clone();
-    for a in reading.answered.iter().filter(|a| a.take) {
-        put(&mut base, &a.at, a.now.clone());
-    }
     let mut found = Vec::new();
-    diff(&mut Vec::new(), Some(&base), Some(now), reading.whole, &mut found);
+    diff(&mut Vec::new(), Some(seen), Some(now), reading.whole, &mut found);
+    let mut base = seen.clone();
     let mut review = Vec::new();
     for (at, was, now) in found {
         let kind = (reading.kind_of)(&at);
-        let left = reading.answered.iter().any(|a| !a.take && a.at == at && alike(a.now.as_ref(), now.as_ref()));
-        let fate = if left { Fate::Left } else { Fate::of(follow.mode(kind)) };
+        let fate = Fate::of(follow.mode(kind));
         if fate == Fate::Taken {
             put(&mut base, &at, now.clone());
         }
@@ -91,16 +68,6 @@ pub fn follow(seen: &Value, now: &Value, follow: &Follow, reading: &Reading) -> 
         }
     }
     (base, review)
-}
-
-/// the same value, a number by its worth: a stored `4` is the document's `4.0`
-pub fn alike(a: Option<&Value>, b: Option<&Value>) -> bool {
-    match (a, b) {
-        (Some(Value::Number(a)), Some(Value::Number(b))) => a == b || a.as_f64() == b.as_f64(),
-        (Some(Value::Array(a)), Some(Value::Array(b))) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| alike(Some(a), Some(b))),
-        (Some(Value::Object(a)), Some(Value::Object(b))) => a.len() == b.len() && a.iter().all(|(k, v)| b.contains_key(k) && alike(Some(v), b.get(k))),
-        _ => a == b,
-    }
 }
 
 /// an entity's id in a list: its `id`, a text or a whole number
@@ -119,7 +86,7 @@ fn entities(list: &[Value]) -> bool {
 type Found = (Vec<String>, Option<Value>, Option<Value>);
 
 fn diff(path: &mut Vec<String>, old: Option<&Value>, new: Option<&Value>, whole: &dyn Fn(&[String]) -> bool, out: &mut Vec<Found>) {
-    if alike(old, new) {
+    if old == new {
         return;
     }
     match (old, new) {
@@ -139,7 +106,7 @@ fn diff(path: &mut Vec<String>, old: Option<&Value>, new: Option<&Value>, whole:
                 path.push(id);
                 match there {
                     Some(t) if !one => diff(path, Some(e), Some(&t), whole, out),
-                    Some(t) if alike(Some(&t), Some(e)) => {}
+                    Some(t) if t == *e => {}
                     t => out.push((path.clone(), Some(e.clone()), t)),
                 }
                 path.pop();
@@ -209,7 +176,6 @@ mod tests {
             kind_of: &|p: &[String]| if p[0] == "curve" { FollowKind::Keys } else if p[0] == "camera" { FollowKind::Cameras } else { FollowKind::Pieces },
             whole: &|p: &[String]| p[0] == "curve",
             covered,
-            answered: &[],
         }
     }
 
@@ -247,38 +213,5 @@ mod tests {
         assert_eq!(follow(&seen, &now, &all, &reading(&none)).0, now, "take everything: the base now");
         let covered = |p: &[String]| p.starts_with(&at(&["camera", "height"]));
         assert_eq!(follow(&seen, &now, &setting, &reading(&covered)).1.len(), 5, "a change under an overwrite is the overwrite's");
-    }
-
-    #[test]
-    fn an_answer_goes_before_the_setting_until_the_base_changes_there_again() {
-        let seen = json!({ "holder": [{ "id": "pope", "x": 1.0 }, { "id": "nun", "x": 1.0 }], "camera": { "height": 1.6 } });
-        let now = json!({ "holder": [{ "id": "pope", "x": 4.0 }, { "id": "crow", "x": 2.0 }], "camera": { "height": 1.2 } });
-        let none = |_: &[String]| false;
-        let read = |now: &Value, setting: Follow, answered: &[Answered]| {
-            let (base, review) = follow(&seen, now, &setting, &Reading { answered, ..reading(&none) });
-            let mut listed: Vec<(String, Fate)> = review.iter().map(|c| (c.at.join(" > "), c.fate)).collect();
-            listed.sort_by(|a, b| a.0.cmp(&b.0));
-            (base, listed)
-        };
-        let answer = |path: &[&str], take, now| Answered { at: at(path), take, now };
-        // stored by a server that writes 4 for 4.0
-        let answers = [
-            answer(&["holder", "pope", "x"], true, Some(json!(4))),
-            answer(&["holder", "nun"], true, None),
-            answer(&["holder", "crow"], false, Some(json!({ "id": "crow", "x": 2 }))),
-        ];
-        let (base, listed) = read(&now, Follow::default(), &answers);
-        assert_eq!(listed, [("camera > height".into(), Fate::Waiting), ("holder > crow".into(), Fate::Left)]);
-        assert_eq!(base["holder"], json!([{ "id": "pope", "x": 4 }]), "one changed, one dropped, the added one left out");
-        // the base goes on: what was taken holds, and what is new there asks again
-        let later = json!({ "holder": [{ "id": "pope", "x": 5.0 }, { "id": "crow", "x": 3.0 }], "camera": { "height": 1.6 } });
-        let (base, listed) = read(&later, Follow::default(), &answers);
-        assert_eq!(listed, [("holder > crow".into(), Fate::Waiting), ("holder > pope > x".into(), Fate::Waiting)]);
-        assert_eq!(base["holder"], json!([{ "id": "pope", "x": 4 }]));
-        // left out under take: undone
-        let takes = Follow { pieces: FollowMode::Take, cameras: FollowMode::Take, ..Follow::default() };
-        let (base, listed) = read(&now, takes, &[answer(&["camera", "height"], false, Some(json!(1.2)))]);
-        assert_eq!((base["camera"]["height"].clone(), listed[0].1), (json!(1.6), Fate::Left));
-        assert_eq!(base["holder"], now["holder"]);
     }
 }

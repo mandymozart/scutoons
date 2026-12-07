@@ -50,20 +50,17 @@ impl App {
                 self.keys_expect("base", Value::Null)?;
                 self.keys_click(|p| p["controls"]["Layer 1"].clone())
             }
-            41 => self.inspector_click(&InspectorPress::Review),
             43 => {
                 let at = ["curve", FIELD, "key", "2"].map(String::from).to_vec();
-                self.inspector_click(&InspectorPress::Answer { at, take: true })
+                self.inspector_click(&InspectorPress::ReviewAnswer { at, take: true })
             }
-            45 => self.inspector_click(&InspectorPress::Follow(FollowKind::Keys)),
-            47 => self.keys_choose("follow"),
+            45 => self.inspector_click(&InspectorPress::ReviewFollow { kind: FollowKind::Keys, mode: FollowMode::Take }),
             48 => {
-                let follow = self.story_editor.story.inspector().and_then(|view| view.follow).ok_or("No follow settings")?;
-                let waiting = follow.changes.map_or(1, |changes| changes.review.len() + changes.marks.len());
-                if (follow.follow.keys, waiting) != (FollowMode::Take, 0) {
-                    return Err(format!("Expected keys to follow and none to wait, found {:?}, {waiting}", follow.follow.keys));
+                let review = self.story_editor.story.inspector().and_then(|view| view.review).ok_or("No follow settings")?;
+                if (review.follow.keys, review.waiting.len()) != (FollowMode::Take, 0) {
+                    return Err(format!("Expected keys to follow and none to wait, found {:?}, {}", review.follow.keys, review.waiting.len()));
                 }
-                println!("Story keys follow, the review is empty");
+                println!("Story keys follow, no change waits");
                 self.keys_click(|p| p["added"][0]["header"].clone())
             }
             50 => self.keys_choose("bubble at y"),

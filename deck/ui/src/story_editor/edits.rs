@@ -8,7 +8,9 @@ use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 mod keys;
 #[cfg(not(target_arch = "wasm32"))]
-pub use keys::{AddedEntity, KeyField, KeyLayer, SceneChange, SceneEdit, SceneKeys};
+pub use keys::{AddedEntity, KeyChange, KeyEdit, KeyField, KeyLayer, SceneKeys};
+mod review;
+pub use review::{ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DraftTarget {
@@ -45,6 +47,7 @@ pub(super) struct Edits {
     pending: BTreeMap<DraftTarget, Pending>,
     #[cfg(not(target_arch = "wasm32"))]
     keys: keys::Held,
+    review: review::Held,
 }
 
 struct Pending {
@@ -81,6 +84,7 @@ impl Story {
         self.edits.scene_drafts.insert(id.into(), (data, version));
         #[cfg(not(target_arch = "wasm32"))]
         self.edits.keys.changed();
+        self.edits.review.changed();
         Ok(true)
     }
 
@@ -141,7 +145,8 @@ impl Story {
         None
     }
 
-    /// a scene based on another is edited through the core (`SceneEdit`), so once its keys are read
+    /// a scene based on another is edited through the core (`KeyEdit`, `ReviewEdit`), so once its keys or its
+    /// review are read
     pub(super) fn timeline_editable(&self, target: &DraftTarget) -> bool {
         self.acknowledged(target).is_some()
             && self
@@ -153,7 +158,7 @@ impl Story {
                 DraftTarget::Chapter(key) => self.camera_draft_available(key),
                 DraftTarget::Scene(id) => self
                     .timeline_document(target)
-                    .is_some_and(|doc| doc["based"].is_null() || self.scene_keys(id).is_some()),
+                    .is_some_and(|doc| doc["based"].is_null() || self.scene_keys(id).is_some() || self.scene_review(id).is_some()),
             }
     }
 
@@ -173,9 +178,8 @@ impl Story {
         if edit(&mut proposal).is_none() || proposal == *before {
             return false;
         }
-        // the server's stamp names the saved row, not this one: what is based on it sees a newer base
-        if let (DraftTarget::Scene(_), Some(row)) = (&target, proposal.as_object_mut()) {
-            row.remove("version");
+        if let (DraftTarget::Scene(_), Some((held, _))) = (&target, self.acknowledged(&target)) {
+            restamp(held, &mut proposal);
         }
         if let DraftTarget::Chapter(key) = &target {
             match StoryChapter::read(&proposal) {
@@ -190,6 +194,7 @@ impl Story {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.edits.keys.changed();
+        self.edits.review.changed();
         let in_flight = self.edits.pending.get(&target).is_some_and(|p| p.in_flight);
         self.edits.pending.insert(
             target,
@@ -220,7 +225,11 @@ impl Story {
                 self.edits.pending.remove(&target);
                 continue;
             }
+            let held = matches!(target, DraftTarget::Scene(_)).then(|| held.clone());
             let pending = self.edits.pending.get_mut(&target).expect("pending save");
+            if let Some(held) = held {
+                restamp(&held, &mut pending.proposal);
+            }
             pending.in_flight = true;
             saves.push(TimelineSave {
                 target,
@@ -300,5 +309,15 @@ impl Story {
                 pending.error = None;
             }
         }
+    }
+}
+
+/// The `version` the server will stamp on a scene row saved over `held`: one up when anything changed. What is based on
+/// it sees a newer base at once, not only when the row is read again.
+fn restamp(held: &Value, row: &mut Value) {
+    let Some(version) = held["version"].as_u64() else { return };
+    row["version"] = version.into();
+    if *row != *held {
+        row["version"] = (version + 1).into();
     }
 }

@@ -47,7 +47,8 @@ impl Story {
             Level::Scenes => return None,
             Level::Shots(id) => id,
             Level::Slices(key) => &key.scene,
-            Level::Keys(key) => &key.shot.scene,
+            Level::Page { scene, .. } => scene,
+            Level::Keys(key) => &key.scene,
         };
         let scene = self.scene_by_id(id)?;
         let rep = self
@@ -203,9 +204,9 @@ impl Story {
         let scene = reference.strip_prefix("scene:").unwrap_or(reference);
         let added = |field: &str| keys.added.iter().flat_map(|e| &e.fields).find(|(address, _)| address == field).map(|(_, plain)| *plain);
         let plain = |field: &str| added(field).or_else(|| camera_of(field).map(|id| metres(keys.distances.get(id).copied().unwrap_or_default())));
-        if self.shows_base(scene) {
+        if let Some((_, curves)) = keys.base.as_ref().filter(|_| self.shows_base(scene)) {
             let row = |(field, curve): (&String, &Curve)| CurveLane { field: field.clone(), curve: curve.clone(), plain: plain(field), layer: None };
-            return keys.base_curves.iter().map(row).collect();
+            return curves.iter().map(row).collect();
         }
         let lane = |field: &str, layer: &KeyLayer| CurveLane {
             field: field.into(),

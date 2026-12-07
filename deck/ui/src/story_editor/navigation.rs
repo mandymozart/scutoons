@@ -3,7 +3,7 @@ use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls;
 use deck_kit::editor::timeline::ordered;
-use deck_story::story::{FollowKind, FollowMode, Representation, StoryChapter, StoryScene};
+use deck_story::story::{Representation, StoryChapter, StoryScene};
 use serde_json::Value;
 
 #[cfg(test)]
@@ -21,9 +21,19 @@ pub struct ShotKey {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SliceKey {
-    pub(super) shot: ShotKey,
-    representation: String,
-    index: usize,
+    /// the story scene holding the slice's webtoon scene
+    pub(super) scene: String,
+    /// the story shot the slice lies under; a slice without a shot under it is allowed (#1111)
+    pub(super) shot: Option<String>,
+    pub(super) representation: String,
+    pub(super) index: usize,
+}
+
+impl SliceKey {
+    /// the shot it lies under as a ShotKey, when it has one
+    pub(super) fn shot_key(&self) -> Option<ShotKey> {
+        Some(ShotKey { scene: self.scene.clone(), shot: self.shot.clone()? })
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -32,6 +42,8 @@ pub enum Level {
     Scenes,
     Shots(String),
     Slices(ShotKey),
+    /// a webtoon scene's page: all of its slices in reading order (#1111)
+    Page { scene: String, rep: String },
     Keys(SliceKey),
 }
 
@@ -41,6 +53,7 @@ impl Level {
             Self::Scenes => "Story scenes",
             Self::Shots(_) => "Shots",
             Self::Slices(_) => "Slices",
+            Self::Page { .. } => "The page",
             Self::Keys(_) => "Keys",
         }
     }
@@ -50,7 +63,14 @@ impl Level {
             Self::Scenes => return None,
             Self::Shots(scene) => (Self::Scenes, Pick::Scene(scene.clone())),
             Self::Slices(key) => (Self::Shots(key.scene.clone()), Pick::Shot(key.clone())),
-            Self::Keys(key) => (Self::Slices(key.shot.clone()), Pick::Slice(key.clone())),
+            Self::Page { scene, rep } => (Self::Shots(scene.clone()), Pick::Representation(rep.clone())),
+            Self::Keys(key) => match key.shot_key() {
+                Some(shot) => (Self::Slices(shot), Pick::Slice(key.clone())),
+                None => (
+                    Self::Page { scene: key.scene.clone(), rep: key.representation.clone() },
+                    Pick::Slice(key.clone()),
+                ),
+            },
         })
     }
 }
@@ -65,7 +85,6 @@ pub enum Key {
 enum Action {
     Inside(Pick),
     Outside,
-    Follow(FollowKind, FollowMode),
     /// a field to key
     #[cfg(not(target_arch = "wasm32"))]
     Key(String),
@@ -76,9 +95,8 @@ impl Action {
         match self {
             Self::Inside(_) => "Go inside (Enter)".into(),
             Self::Outside => "Go outside (Exit)".into(),
-            Self::Follow(_, mode) => super::follow::mode_name(*mode).into(),
             #[cfg(not(target_arch = "wasm32"))]
-            Self::Key(field) => super::follow::field_name(field).into(),
+            Self::Key(field) => super::timeline::field_name(field).into(),
         }
     }
 
@@ -90,15 +108,11 @@ impl Action {
                     story.level = parent;
                     match &pick {
                         Pick::Shot(key) => story.show_shot(key),
-                        Pick::Slice(key) => story.show_shot(&key.shot),
+                        Pick::Slice(key) => { if let Some(shot) = key.shot_key() { story.show_shot(&shot) } },
                         _ => story.clear_stage_pick(),
                     }
                     story.focused = Some(pick);
                 }
-                None
-            }
-            Self::Follow(kind, mode) => {
-                story.set_follow(kind, mode);
                 None
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -150,11 +164,19 @@ impl Story {
             Pick::Shot(key) => self
                 .scene_by_id(&key.scene)
                 .is_some_and(|scene| scene.shots.iter().any(|shot| shot.id == key.shot)),
-            Pick::Slice(key) => self.scene_by_id(&key.shot.scene).is_some_and(|scene| {
-                slices(scene, &key.shot.shot)
-                    .any(|(rep, index)| rep == key.representation && index == key.index)
+            Pick::Slice(key) => self.scene_by_id(&key.scene).is_some_and(|scene| match &key.shot {
+                Some(shot) => slices(scene, shot)
+                    .any(|(rep, index)| rep == key.representation && index == key.index),
+                None => scene
+                    .page(&key.representation)
+                    .is_some_and(|page| key.index < page.slices.len()),
             }),
-            Pick::Representation(_) | Pick::Shots | Pick::Add => false,
+            Pick::Representation(id) => self.current_chapter().is_some_and(|chapter| {
+                chapter.scenes.iter().any(|scene| {
+                    scene.representations.iter().any(|rep| rep.id() == id && rep.kind() == "webtoon")
+                })
+            }),
+            Pick::Shots | Pick::Add => false,
         }
     }
 
@@ -189,8 +211,23 @@ impl Story {
                 self.shots = true;
                 self.level = Level::Slices(key);
             }
+            Pick::Representation(rep) => {
+                // a webtoon scene opens onto its page: all of its slices in reading order (#1111)
+                let Some(scene) = self.scene.clone().filter(|id| {
+                    self.scene_by_id(id).is_some_and(|s| s.representations.iter().any(|r| r.id() == rep))
+                }).or_else(|| {
+                    self.current_chapter()?.scenes.iter()
+                        .find(|s| s.representations.iter().any(|r| r.id() == rep))
+                        .map(|s| s.id.clone())
+                }) else { return None };
+                self.reveal_scene(&scene);
+                self.clear_stage_pick();
+                self.representation = Some(rep.clone());
+                self.level = Level::Page { scene, rep };
+            }
             Pick::Slice(key) => {
-                self.show_shot(&key.shot);
+                if let Some(shot) = key.shot_key() { self.show_shot(&shot) }
+                self.representation = Some(key.representation.clone());
                 self.level = Level::Keys(key);
             }
             _ => {}
@@ -223,7 +260,9 @@ impl Story {
                 .flat_map(|scene| &scene.shots)
                 .map(|shot| {
                     (
-                        shot.id.clone(),
+                        if self.scene_by_id(id).is_some_and(|scene| scene.representations.iter().any(|rep| rep.kind() == "script")) {
+                            format!("{} — Script", shot.id)
+                        } else { shot.id.clone() },
                         Pick::Shot(ShotKey {
                             scene: id.clone(),
                             shot: shot.id.clone(),
@@ -239,9 +278,30 @@ impl Story {
                     (
                         format!("Slice {} ({rep})", index + 1),
                         Pick::Slice(SliceKey {
-                            shot: key.clone(),
+                            scene: key.scene.clone(),
+                            shot: Some(key.shot.clone()),
                             representation: rep.into(),
                             index,
+                        }),
+                    )
+                })
+                .collect(),
+            Level::Page { scene, rep } => self
+                .scene_by_id(scene)
+                .and_then(|scene| scene.page(rep))
+                .into_iter()
+                .flat_map(|page| page.slices)
+                .map(|slice| {
+                    (
+                        match slice.shot {
+                            Some(shot) => format!("Slice {} · {shot}", slice.index + 1),
+                            None => format!("Slice {} · no shot", slice.index + 1),
+                        },
+                        Pick::Slice(SliceKey {
+                            scene: scene.clone(),
+                            shot: slice.shot.map(str::to_string),
+                            representation: rep.clone(),
+                            index: slice.index,
                         }),
                     )
                 })
@@ -270,8 +330,6 @@ fn slices<'a>(scene: &'a StoryScene, shot: &'a str) -> impl Iterator<Item = (&'a
 
 struct Menu {
     actions: Vec<Action>,
-    /// the one in force, ticked
-    on: Option<usize>,
     anchor: (f32, f32),
     /// the first line shown, where the window is too low for all
     first: usize,
@@ -279,8 +337,8 @@ struct Menu {
 }
 
 impl Menu {
-    fn new(actions: Vec<Action>, on: Option<usize>, anchor: (f32, f32)) -> Self {
-        Self { actions, on, anchor, first: 0, rows: Vec::new() }
+    fn new(actions: Vec<Action>, anchor: (f32, f32)) -> Self {
+        Self { actions, anchor, first: 0, rows: Vec::new() }
     }
 
     fn scroll(&mut self, steps: f32) {
@@ -295,6 +353,8 @@ pub struct Controls {
     pub tree: Hits,
     /// the Inspector's pressable controls (inspector.rs)
     pub inspector: Vec<(Rect, super::InspectorPress)>,
+    /// the Page panel's pressable controls (page.rs)
+    pub page: Vec<(Rect, super::PagePress)>,
     pub script: Vec<(Rect, super::ScriptPress)>,
     items: Hits,
     timeline: Option<Rect>,
@@ -368,8 +428,8 @@ impl Controls {
             x.clamp(area.x, area.x + area.w - w),
             y.clamp(area.y, area.y + area.h - h),
         );
-        let shown: Vec<_> = labels.iter().enumerate().skip(menu.first).take(count).map(|(i, label)| (label.as_ref(), menu.on == Some(i))).collect();
-        menu.rows = controls::choice_menu(d, t, at, w, shown.into_iter(), pointer);
+        let shown: Vec<_> = labels.iter().skip(menu.first).take(count).map(AsRef::as_ref).collect();
+        menu.rows = controls::menu(d, t, at, w, &shown, &[], pointer);
     }
 
     pub fn context(&mut self, story: &Story, (x, y): (f32, f32), panel: bool) -> bool {
@@ -386,24 +446,7 @@ impl Controls {
             }
             _ => return dismissed,
         };
-        self.menu = Some(Menu::new(vec![action], None, (x, y)));
-        true
-    }
-
-    /// A press on an Inspector control; a follow setting opens its menu under the field.
-    pub(super) fn press_inspector(&mut self, story: &mut Story, (x, y): (f32, f32)) -> bool {
-        let Some((r, press)) = self.inspector.iter().find(|(r, _)| r.has(x, y)).cloned() else { return false };
-        match press {
-            super::InspectorPress::Follow(kind) => {
-                let Some(view) = story.follow_view() else { return true };
-                let modes = super::follow::MODES;
-                let on = modes.iter().position(|&mode| mode == view.follow.mode(kind));
-                self.menu = Some(Menu::new(modes.map(|mode| Action::Follow(kind, mode)).to_vec(), on, (r.x, r.y + r.h)));
-            }
-            press => {
-                story.inspector_press(press);
-            }
-        }
+        self.menu = Some(Menu::new(vec![action], (x, y)));
         true
     }
 
@@ -436,7 +479,7 @@ impl Controls {
         let pick = hit(&self.items, x, y);
         match &pick {
             Some(Pick::Shot(key)) => story.show_shot(key),
-            Some(Pick::Slice(key)) => story.show_shot(&key.shot),
+            Some(Pick::Slice(key)) => { if let Some(shot) = key.shot_key() { story.show_shot(&shot) } },
             _ => {}
         }
         story.focused = pick;
