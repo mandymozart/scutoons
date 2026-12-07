@@ -97,11 +97,14 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
             let picked = host.seat == seats.iter().position(|x| x.id == s.id);
             tree.push(controls::TreeRow { depth: 1, label: s.id.clone(), detail: s.detail.clone(), icon: "folder", open: Some(false), selected: picked });
         }
+        let mut kinds = vec![super::TreeKind::Conductor];
+        kinds.extend(std::iter::repeat(super::TreeKind::Seat).take(seats.len()));
         let flow = Rect { x: a.x, y, w: a.w, h: tree.len() as f32 * t.size.tree_row + t.size.edge + t.size.row };
-        let laid = controls::tree_with_footer(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &tree, flow, pointer, false);
-        for (i, r) in laid.rows.into_iter().enumerate() {
-            host.hits.push((r, if i == 0 { Hit::Crumb(depth) } else { Hit::Enter(i - 1) }));
+        let (laid, choices, kept) = super::filtered_tree(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &tree, &kinds, flow, pointer, false, host.tree_filters[super::TREE_OUTLINE]);
+        for (r, i) in laid.rows.iter().zip(kept.iter()) {
+            host.hits.push((*r, if *i == 0 { Hit::Crumb(depth) } else { Hit::Enter(*i - 1) }));
         }
+        super::tree_filter_hits(&mut host.hits, &laid, &choices, super::TREE_OUTLINE);
         y += laid.height + pad;
         d.text(a.x, y + 4.0, small, "ROLES", t.color.muted);
         y += t.size.tree_row;
@@ -110,11 +113,13 @@ fn draw_once(d: &mut DrawList, t: &Tokens, host: &mut Host, (w, h): (f32, f32), 
             .map(|r| controls::TreeRow { depth: 0, label: r.name.clone(), detail: deck_show::roles::here_text(r.here), icon: "node", open: None, selected: host.role.as_ref() == Some(&r.id) })
             .collect();
         let can_add = !host.locked;
+        let role_kinds = vec![super::TreeKind::Role; role_rows.len()];
         let flow = Rect { x: a.x, y, w: a.w, h: role_rows.len() as f32 * t.size.tree_row + t.size.edge + t.size.row };
-        let laid = controls::tree_with_footer(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &role_rows, flow, pointer, can_add);
-        for (i, r) in laid.rows.into_iter().enumerate() {
-            host.hits.push((r, Hit::Role(i)));
+        let (laid, choices, kept) = super::filtered_tree(d, t, Rect { x: a.x, y, w: a.w, h: 0.0 }, &role_rows, &role_kinds, flow, pointer, can_add, host.tree_filters[super::TREE_ROLES]);
+        for (r, i) in laid.rows.iter().zip(kept.iter()) {
+            host.hits.push((*r, Hit::Role(*i)));
         }
+        super::tree_filter_hits(&mut host.hits, &laid, &choices, super::TREE_ROLES);
         if can_add {
             host.hits.push((laid.add, Hit::RoleAdd));
         }

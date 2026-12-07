@@ -38,6 +38,8 @@ pub(super) enum Offered {
     Pieces(Vec<PieceView>),
     /// the cell's scene's camera shots (`None`: its own opening)
     Shots(Vec<Option<String>>),
+    /// #1106: the storyfronts the cell's story-scene piece offers (`"show"` first: the show's own)
+    Fronts(Vec<String>),
     Columns(Vec<ColumnAct>),
     Rows(Vec<RowAct>),
 }
@@ -65,6 +67,14 @@ impl RowAct {
             RowAct::Add => "after this one",
             RowAct::Remove => "asks first",
         }
+    }
+}
+
+/// a front's line in the pick chooser: `"show"` (the own `show:<id>` front) is said as the show's own
+fn front_label(f: &str) -> String {
+    match f {
+        "show" => rows::OWN_FRONT.to_string(),
+        other => other.to_string(),
     }
 }
 
@@ -278,6 +288,67 @@ impl Host {
         self.context = Some(Context { ta: Typeahead::found_by(items, at.0, at.1, find).with_note(note), offered: Offered::Shots(shots) });
     }
 
+    /// The selected cell's storyfront picked in place (#1106): the typeahead opens on the cell with the fronts the
+    /// chapter of its story-scene piece offers – the show's own first, then every pick's `by` in the chapter's order
+    /// (deck-show `fronts`). The chapter (`chapter:<n>` of the story toon) is fetched once per number and fed to the
+    /// sub conductor, so a cell's pick resolves on this stage too.
+    pub(super) fn open_fronts(&mut self) {
+        let (Some(row), Some(column)) = self.selected() else { return };
+        let piece = self.shown().row(&row).and_then(|r| r.cells.get(&column)).and_then(|c| match c {
+            deck_show::Cell::Play { piece: Some(p), .. } if p.starts_with("chapter:") => Some(p.clone()),
+            _ => None,
+        });
+        let n = piece.as_deref().and_then(|p| p.strip_prefix("chapter:")).and_then(|r| r.split_once('.')).and_then(|(n, _)| n.parse::<u32>().ok());
+        let (Some(piece), Some(n)) = (piece, n) else {
+            self.status = rows::NO_STORY_PICK.into();
+            return;
+        };
+        let chapter = match self.pick_chapter(n) {
+            Ok(c) => c.clone(),
+            Err(why) => {
+                self.status = why.clone();
+                self.bad = true;
+                return;
+            }
+        };
+        let fronts = rows::fronts(self.shown(), &piece, &chapter);
+        let Some(c) = view::plan(self.shown()).columns.iter().position(|x| x.id == column) else { return };
+        let at = self.hits.iter().rev().find(|(_, h)| *h == Hit::Cell(self.row, c)).map_or((self.cursor.0, self.cursor.1), |(r, _)| (r.x, r.y + r.h));
+        let items: Vec<Item> = fronts.iter().enumerate().map(|(id, f)| Item { id, label: front_label(f), detail: format!("{piece} on {f}") }).collect();
+        let labels: Vec<String> = items.iter().map(|i| i.label.clone()).collect();
+        let find = move |q: &str| labels.iter().enumerate().filter(|(_, l)| l.contains(q.trim())).map(|(i, _)| i).collect();
+        let note = if fronts.is_empty() { rows::NO_FRONT.to_string() } else { String::new() };
+        self.typing = None;
+        self.context = Some(Context { ta: Typeahead::found_by(items, at.0, at.1, find).with_note(note), offered: Offered::Fronts(fronts) });
+    }
+
+    /// #1106: the `chapter:<n>` document the pick chooser reads, kept by number – each of `story_toons` asked in turn
+    /// (the first that has it wins, as the conductor reads chapters by number alone). Fetched once; on the way in it
+    /// is fed to the sub conductor, which resolves the cells' picks against it.
+    fn pick_chapter(&mut self, n: u32) -> Result<&deck_space::story::StoryChapter, &String> {
+        let toons = self.story_toons();
+        if let std::collections::btree_map::Entry::Vacant(e) = self.chapters.entry(n) {
+            let mut found: Result<deck_space::story::StoryChapter, String> = if toons.is_empty() { Err(deck_show::story::no_toon()) } else { Err(format!("chapter {n}: not found")) };
+            for toon in toons {
+                let key = format!("chapter:{toon}:{n}");
+                match self.api.draft(&key) {
+                    Ok(Some(d)) => match deck_space::story::StoryChapter::read(&d.content) {
+                        Ok(c) => {
+                            let _ = self.sub.chapter(&d.content.to_string());
+                            found = Ok(c);
+                            break;
+                        }
+                        Err(why) => found = Err(format!("{key}: {}", why.join("; "))),
+                    },
+                    Ok(None) => {}
+                    Err(why) => found = Err(why),
+                }
+            }
+            e.insert(found);
+        }
+        self.chapters.get(&n).expect("just inserted").as_ref()
+    }
+
     /// the pointer over the open typeahead highlights its line
     pub fn pointer(&mut self, x: f32, y: f32) {
         self.cursor = (x, y);
@@ -343,6 +414,7 @@ impl Host {
             Offered::Questions(o) => o.list.iter().map(|o| o.label.clone()).collect(),
             Offered::Pieces(p) => p.iter().map(|p| p.label.clone()).collect(),
             Offered::Shots(s) => s.iter().map(|s| s.clone().unwrap_or_else(|| "the scene's opening".into())).collect(),
+            Offered::Fronts(f) => f.iter().map(|f| front_label(f)).collect(),
             Offered::Columns(a) => a.iter().map(|a| a.label().to_string()).collect(),
             Offered::Rows(a) => a.iter().map(|a| a.label().to_string()).collect(),
         };
@@ -368,6 +440,14 @@ impl Host {
                 if let Some(shot) = s.get(id) {
                     if !self.pick_shot(shot.clone().as_deref()) {
                         self.context = Some(Context { ta: c.ta, offered: Offered::Shots(s) });
+                    }
+                }
+                return;
+            }
+            Offered::Fronts(f) => {
+                if let Some(by) = f.get(id) {
+                    if !self.pick_front(&by.clone()) {
+                        self.context = Some(Context { ta: c.ta, offered: Offered::Fronts(f) });
                     }
                 }
                 return;

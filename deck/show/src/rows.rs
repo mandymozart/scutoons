@@ -35,6 +35,12 @@ pub const TYPE_SHOT: &str = "Type shot:<id> and Enter – the deck's camera read
 pub const NO_SCENE_SHOT: &str = "A shot belongs to the scene a cell plays – pick the scene first.";
 /// #1106: a story-scene cell on the show's own storyfront (its `show:<id>`)
 pub const OWN_FRONT: &str = "the show's own front";
+/// the cell inspector's field of a story-scene cell's pick (its storyfront)
+pub const PICK: &str = "pick";
+/// a pick asked for where the cell plays no story scene
+pub const NO_STORY_PICK: &str = "A pick belongs to the story scene a cell plays – pick a chapter:<n>.<id> piece first.";
+/// what the pick chooser says where the piece names no story scene of the chapter fetched
+pub const NO_FRONT: &str = "the piece names no story scene of the chapter – no front to pick";
 
 /// A cell's mode as the inspector offers it (SHOW.md §5). Device outlets' sends and looks are not authored here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -638,7 +644,7 @@ pub fn cell_inspector(show: &Show, row: &str, column: &str) -> Option<CellInspec
     };
     let pick = match r.cells.get(column) {
         Some(Cell::Play { piece: Some(p), pick, .. }) if stage.is_some() && p.starts_with("chapter:") => Some(match pick.as_deref() {
-            Some(by) if !by.is_empty() => by.to_string(),
+            Some(by) if !by.is_empty() && by != "show" => by.to_string(),
             _ => OWN_FRONT.to_string(),
         }),
         _ => None,

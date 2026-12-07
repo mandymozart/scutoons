@@ -1,4 +1,4 @@
-use deck_kit::editor::controls::TreeRow;
+use deck_kit::editor::controls::{self, TreeRow};
 use deck_story::story::{Representation, StoryChapter, StoryScene};
 use serde::Deserialize;
 use serde_json::Value;
@@ -139,6 +139,55 @@ pub enum Pick {
     Slice(SliceKey),
     /// the tree footer's plus
     Add,
+    /// the tree footer's filter icon
+    Filter,
+    /// a line of the filter's menu: All (`None`) or one entry (#1122)
+    FilterPick(Option<StoryFilter>),
+}
+
+/// the story tree's footer filter: the origin, what a storyfront picks, or one representation kind the chapter holds
+/// (#1122: every editor tree's footer carries the one filter, its entries filled from what the context holds)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StoryFilter {
+    /// the story scene's origin: the mark new work starts from (its canon)
+    Origin,
+    /// a representation a storyfront picks
+    Storyfront,
+    /// one representation kind (`Representation::kind`)
+    Kind(&'static str),
+}
+
+impl StoryFilter {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Origin => "Origin",
+            Self::Storyfront => "Storyfront",
+            Self::Kind(kind) => kind_label(kind),
+        }
+    }
+}
+
+/// the representation kinds in the tree's reading order: stored word and shown word
+pub(super) const KINDS: [(&str, &str); 7] = [
+    ("script", "Script"),
+    ("song", "Song"),
+    ("sketch", "Sketch"),
+    ("still", "Still"),
+    ("video", "Video"),
+    ("scene", "Scene"),
+    ("webtoon", "Webtoon"),
+];
+
+pub(super) fn kind_label(kind: &'static str) -> &'static str {
+    KINDS.iter().find(|(k, _)| *k == kind).map(|(_, l)| *l).unwrap_or(kind)
+}
+
+/// what a story tree row is to the footer filter: a representation carries its kind, the origin mark and whether a
+/// storyfront picks it; every other row is structure a filter keeps only as an ancestor
+#[derive(Debug, Clone, Copy)]
+pub(super) enum RowKind {
+    Plain,
+    Rep { kind: &'static str, origin: bool, picked: bool },
 }
 
 #[derive(Default)]
@@ -180,6 +229,9 @@ pub struct Story {
     script_serial: u64,
     script_epoch: u64,
     script_target: Option<(ChapterKey, String, String)>,
+    /// the tree footer's filter: the kind on (`None` = All), the menu open (#1122)
+    filter: Option<StoryFilter>,
+    filter_open: bool,
     /// the slot whose spore canvas is open in the Canvas float (canvas.rs, #1114)
     canvas_slot: Option<CanvasSlot>,
     canvas_serial: u64,
@@ -401,10 +453,22 @@ impl Story {
             self.make_scene();
             return None;
         }
+        match pick {
+            Pick::Filter => {
+                self.filter_open = !self.filter_open;
+                return None;
+            }
+            Pick::FilterPick(filter) => {
+                self.filter = filter;
+                self.filter_open = false;
+                return None;
+            }
+            _ => self.filter_open = false,
+        }
         self.cancel_script();
         self.focused = Some(pick.clone());
         match pick {
-            Pick::Add => {}
+            Pick::Add | Pick::Filter | Pick::FilterPick(_) => {}
             Pick::Toon(toon) => {
                 if self.toon.as_ref() == Some(&toon) && self.has(&Read::Toon(toon.clone())) {
                     self.toon = None;
@@ -615,45 +679,47 @@ impl Story {
         false
     }
 
-    fn rows(&self) -> Vec<(TreeRow, Option<Pick>)> {
+    fn rows(&self) -> Vec<(TreeRow, Option<Pick>, RowKind)> {
         let mut rows = Vec::new();
-        let mut row = |depth, label, icon, open, selected, detail, pick| {
-            rows.push((TreeRow { depth, label, icon, open, selected, detail }, pick));
+        let mut row = |depth, label, icon, open, selected, detail, pick, kind| {
+            rows.push((TreeRow { depth, label, icon, open, selected, detail }, pick, kind));
         };
         for toon in self.toons.iter().flatten() {
             let open = self.toon.as_ref() == Some(&toon.id);
-            row(0, title(&toon.title, &toon.id).to_string(), "book", Some(open), false, String::new(), Some(Pick::Toon(toon.id.clone())));
+            row(0, title(&toon.title, &toon.id).to_string(), "book", Some(open), false, String::new(), Some(Pick::Toon(toon.id.clone())), RowKind::Plain);
             if !open { continue; }
             let Some(details) = self.details.get(&toon.id) else { continue };
             for season in &details.seasons {
                 let open = self.season == Some(season.number);
-                row(1, format!("Season {}", season.number), "folder", Some(open), false, String::new(), Some(Pick::Season(season.number)));
+                row(1, format!("Season {}", season.number), "folder", Some(open), false, String::new(), Some(Pick::Season(season.number)), RowKind::Plain);
                 if !open { continue; }
                 for chapter in &season.chapters {
                     let key = ChapterKey { toon: toon.id.clone(), number: chapter.number };
                     let active = self.chapter.as_ref() == Some(&key);
                     let open = active && self.chapter_open;
-                    row(2, format!("Chapter {}", chapter.number), "entry", Some(open), active, String::new(), Some(Pick::Chapter(key.clone())));
+                    row(2, format!("Chapter {}", chapter.number), "entry", Some(open), active, String::new(), Some(Pick::Chapter(key.clone())), RowKind::Plain);
                     if !open { continue; }
                     let Some(story) = self.chapters.get(&key) else { continue };
                     for scene in &story.scenes {
                         let open = self.scene.as_ref() == Some(&scene.id);
-                        row(3, scene_row_label(scene), "video", Some(open), open && self.representation.is_none(), String::new(), Some(Pick::Scene(scene.id.clone())));
+                        row(3, scene_row_label(scene), "video", Some(open), open && self.representation.is_none(), String::new(), Some(Pick::Scene(scene.id.clone())), RowKind::Plain);
                         if !open { continue; }
                         for rep in &scene.representations {
                             let (label, icon) = representation_style(rep);
-                            let (icon, detail) = if scene.canon == rep.id() { ("star", "Canon") } else { (icon, "") };
-                            row(4, format!("{label} ({})", rep.id()), icon, None, self.representation.as_deref() == Some(rep.id()), detail.into(), Some(Pick::Representation(rep.id().into())));
+                            let origin = scene.canon == rep.id();
+                            let (icon, detail) = if origin { ("star", "Canon") } else { (icon, "") };
+                            let picked = scene.picks.iter().any(|p| p.rep == rep.id());
+                            row(4, format!("{label} ({})", rep.id()), icon, None, self.representation.as_deref() == Some(rep.id()), detail.into(), Some(Pick::Representation(rep.id().into())), RowKind::Rep { kind: rep.kind(), origin, picked });
                         }
                         if !scene.shots.is_empty() {
-                            row(4, "Shots".into(), "list", Some(self.shots), false, scene.shots.len().to_string(), Some(Pick::Shots));
+                            row(4, "Shots".into(), "list", Some(self.shots), false, scene.shots.len().to_string(), Some(Pick::Shots), RowKind::Plain);
                             if self.shots {
                                 for shot in &scene.shots {
                                     let key = ShotKey { scene: scene.id.clone(), shot: shot.id.clone() };
                                     let inside = self.shot_key() == Some(&key) || matches!(&self.level, Level::Slices(active) if active == &key);
                                     let pick = Pick::Shot(key);
                                     row(5, shot.id.clone(), "camera", None, inside || self.focused.as_ref() == Some(&pick),
-                                        if scene.representations.iter().any(|rep| rep.kind() == "script") { "Script".into() } else { String::new() }, Some(pick));
+                                        if scene.representations.iter().any(|rep| rep.kind() == "script") { "Script".into() } else { String::new() }, Some(pick), RowKind::Plain);
                                 }
                             }
                         }
@@ -662,6 +728,46 @@ impl Story {
             }
         }
         rows
+    }
+
+    /// The footer filter as the context holds it (#1122): its entries (All, the origin, what a storyfront picks, each
+    /// representation kind held), the filter each line sets, and which line is on (0 = All; a filter whose entry the
+    /// context no longer holds reads as All).
+    pub(super) fn filter_entries(&self, rows: &[(TreeRow, Option<Pick>, RowKind)]) -> (Vec<controls::TreeFilterEntry<'static>>, Vec<Option<StoryFilter>>, usize) {
+        let mut held: Vec<StoryFilter> = Vec::new();
+        if rows.iter().any(|(_, _, k)| matches!(k, RowKind::Rep { origin: true, .. })) {
+            held.push(StoryFilter::Origin);
+        }
+        if rows.iter().any(|(_, _, k)| matches!(k, RowKind::Rep { picked: true, .. })) {
+            held.push(StoryFilter::Storyfront);
+        }
+        for (kind, _) in KINDS {
+            if rows.iter().any(|(_, _, k)| matches!(k, RowKind::Rep { kind: held_kind, .. } if *held_kind == kind)) {
+                held.push(StoryFilter::Kind(kind));
+            }
+        }
+        let mut entries = vec![controls::TreeFilterEntry { label: "All", active: false }];
+        entries.extend(held.iter().map(|f| controls::TreeFilterEntry { label: f.label(), active: true }));
+        let choices: Vec<Option<StoryFilter>> = std::iter::once(None).chain(held.iter().copied().map(Some)).collect();
+        let selected = self.filter.and_then(|f| held.iter().position(|held| *held == f)).map_or(0, |i| i + 1);
+        (entries, choices, selected)
+    }
+
+    /// the filter's pick (`None` = All); an entry the context no longer holds reads as All
+    pub(super) fn filter_now(&self, rows: &[(TreeRow, Option<Pick>, RowKind)]) -> Option<StoryFilter> {
+        let (_, choices, _) = self.filter_entries(rows);
+        self.filter.filter(|f| choices.contains(&Some(*f)))
+    }
+
+    /// whether a row survives the filter by itself; ancestors are kept by `kept_rows_with_ancestors`
+    pub(super) fn filter_matches(&self, kind: &RowKind, filter: Option<StoryFilter>) -> bool {
+        let Some(filter) = filter else { return true };
+        match (filter, kind) {
+            (StoryFilter::Origin, RowKind::Rep { origin, .. }) => *origin,
+            (StoryFilter::Storyfront, RowKind::Rep { picked, .. }) => *picked,
+            (StoryFilter::Kind(kind), RowKind::Rep { kind: held, .. }) => held == &kind,
+            (_, RowKind::Plain) => false,
+        }
     }
 }
 

@@ -618,27 +618,9 @@ fn scene_tree_kind(part: deck_space::scene_edit::Part) -> TreeKind {
 /// Which rows a type filter leaves: the rows of that type and every ancestor needed to read them. `rows` and `kinds`
 /// are parallel, in the tree's drawn order.
 fn kept_tree_rows(rows: &[controls::TreeRow], kinds: &[TreeKind], filter: Option<TreeKind>) -> Vec<bool> {
-    let Some(target) = filter else { return vec![true; rows.len()] };
     debug_assert_eq!(rows.len(), kinds.len());
-    let mut keep = vec![false; rows.len()];
-    for (i, kind) in kinds.iter().enumerate() {
-        if *kind != target {
-            continue;
-        }
-        keep[i] = true;
-        let mut depth = rows[i].depth;
-        for j in (0..i).rev() {
-            if rows[j].depth >= depth {
-                continue;
-            }
-            keep[j] = true;
-            depth = rows[j].depth;
-            if depth == 0 {
-                break;
-            }
-        }
-    }
-    keep
+    let matched: Vec<bool> = kinds.iter().map(|kind| filter.is_none() || Some(*kind) == filter).collect();
+    controls::kept_rows_with_ancestors(rows, &matched)
 }
 
 /// what the pointer is over, from the last layout

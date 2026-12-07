@@ -26,8 +26,9 @@ impl Host {
         self.toon.clone().or_else(|| self.book.as_ref().map(|b| b.toon().to_string())).filter(|t| !t.is_empty())
     }
 
-    /// whose story events are listed first: `--toon`, else the book's toons, the home first (#708)
-    fn story_toons(&self) -> Vec<String> {
+    /// whose story events are listed first: `--toon`, else the book's toons, the home first (#708); #1106: whose
+    /// chapters a cell's pick is chosen from
+    pub(super) fn story_toons(&self) -> Vec<String> {
         match (&self.toon, &self.book) {
             (Some(t), _) if !t.is_empty() => vec![t.clone()],
             (_, Some(b)) => b.toons().into_iter().filter(|t| !t.is_empty()).map(str::to_string).collect(),

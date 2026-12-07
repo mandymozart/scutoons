@@ -14,12 +14,18 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# measuring hooks for #1134; off by default
+ui-timing = ["dep:parley", "dep:web-time"]
+
 [[bin]]
 name = "text-proto"
 path = "src/main.rs"
 
 [dependencies]
 deck-kit = { path = "../../../../deck/kit" }
+parley = { version = "0.14", default-features = false, features = ["std"], optional = true }
+web-time = { version = "1", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eframe = "0.37"

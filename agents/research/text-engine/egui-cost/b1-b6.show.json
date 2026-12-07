@@ -1,0 +1,140 @@
+{
+  "id": "egui-cost-b",
+  "version": 1,
+  "toons": [
+    "catpope"
+  ],
+  "outlets": [
+    {
+      "id": "left"
+    },
+    {
+      "id": "middle"
+    },
+    {
+      "id": "right"
+    }
+  ],
+  "rows": [
+    {
+      "id": "B1",
+      "fire": {
+        "event": "bench.b1",
+        "how": "manual"
+      },
+      "cells": {
+        "left": {
+          "mode": "play",
+          "piece": "character:keys",
+          "values": {
+            "tone:osc.gain": 0.3
+          }
+        },
+        "middle": {
+          "mode": "play",
+          "piece": "item:incense_burner"
+        }
+      }
+    },
+    {
+      "id": "B2",
+      "fire": {
+        "event": "bench.b2",
+        "how": "manual"
+      },
+      "cells": {
+        "left": {
+          "mode": "play",
+          "piece": "character:keys",
+          "values": {
+            "tone:osc.gain": 0.3
+          }
+        },
+        "middle": {
+          "mode": "play",
+          "piece": "item:incense_burner"
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "fire": {
+        "event": "bench.b3",
+        "how": "manual"
+      },
+      "cells": {
+        "left": {
+          "mode": "play",
+          "piece": "character:keys",
+          "values": {
+            "tone:osc.gain": 0.3
+          }
+        },
+        "middle": {
+          "mode": "play",
+          "piece": "item:incense_burner"
+        }
+      }
+    },
+    {
+      "id": "B4",
+      "fire": {
+        "event": "bench.b4",
+        "how": "manual"
+      },
+      "cells": {
+        "left": {
+          "mode": "play",
+          "piece": "character:keys",
+          "values": {
+            "tone:osc.gain": 0.3
+          }
+        },
+        "middle": {
+          "mode": "play",
+          "piece": "item:incense_burner"
+        }
+      }
+    },
+    {
+      "id": "B5",
+      "fire": {
+        "event": "bench.b5",
+        "how": "manual"
+      },
+      "cells": {
+        "left": {
+          "mode": "play",
+          "piece": "character:keys",
+          "values": {
+            "tone:osc.gain": 0.3
+          }
+        },
+        "middle": {
+          "mode": "play",
+          "piece": "item:incense_burner"
+        }
+      }
+    },
+    {
+      "id": "B6",
+      "fire": {
+        "event": "bench.b6",
+        "how": "manual"
+      },
+      "cells": {
+        "left": {
+          "mode": "play",
+          "piece": "character:keys",
+          "values": {
+            "tone:osc.gain": 0.3
+          }
+        },
+        "middle": {
+          "mode": "play",
+          "piece": "item:incense_burner"
+        }
+      }
+    }
+  ]
+}

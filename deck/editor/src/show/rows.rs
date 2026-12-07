@@ -144,6 +144,7 @@ impl Host {
             }
             Hit::CellPiece => self.open_pieces(),
             Hit::CellShot => self.open_shots(),
+            Hit::CellPick => self.open_fronts(),
             _ => {}
         }
     }
@@ -176,6 +177,12 @@ impl Host {
     pub(super) fn pick_shot(&mut self, shot: Option<&str>) -> bool {
         let (Some(row), Some(column)) = self.selected() else { return false };
         self.edit_rows(&Edit::Shot { row, column, shot: shot.map(str::to_string) })
+    }
+
+    /// the selected cell's storyfront (`"show"` = the show's own), checked by deck-show (#1106)
+    pub(super) fn pick_front(&mut self, by: &str) -> bool {
+        let (Some(row), Some(column)) = self.selected() else { return false };
+        self.edit_rows(&Edit::Pick { row, column, pick: Some(by.to_string()) })
     }
 
     /// ctrl+r: what is selected is renamed in place – the group, else the column, else the row
@@ -322,6 +329,12 @@ pub fn cell_side(d: &mut DrawList, t: &Tokens, host: &mut Host, (x, y, w): (f32,
         if let Some(shot) = &insp.shot {
             let r = field(d, t, (x, y, w), rows::SHOT, shot, None);
             host.hits.push((r, Hit::CellShot));
+            y += row;
+        }
+        // #1106: a story-scene cell's pick – its storyfront, the chooser opened in place
+        if let Some(pick) = &insp.pick {
+            let r = field(d, t, (x, y, w), rows::PICK, pick, None);
+            host.hits.push((r, Hit::CellPick));
             y += row;
         }
     }
@@ -671,5 +684,43 @@ pub(super) mod tests {
         press(&mut host, |h| *h == Hit::CellShot);
         host.type_key(&Key::Named(NamedKey::Enter));
         assert_eq!(host.status, "row 1 row, left: scene:crypt", "the opening again");
+    }
+
+    /// #1106: a story-scene cell's pick – the chooser lists the fronts of the piece's chapter, the show's own first;
+    /// a line picked sets the cell's `pick` through `Edit::Pick` and the field shows it
+    #[test]
+    fn a_story_scene_cells_pick_is_chosen_in_place() {
+        const CHAPTER: &str = r#"{
+            "number": 3,
+            "scenes": [{
+                "id": "story-25",
+                "canon": "story-25-blocking",
+                "representations": [{ "kind": "scene", "id": "story-25-blocking", "ref": "scene:catpope-3-25-blocking" }],
+                "picks": [
+                    { "by": "show:feilchen-live", "rep": "story-25-blocking", "look": "blocking" },
+                    { "by": "webtoon", "rep": "story-25-blocking" }
+                ]
+            }]
+        }"#;
+        let doc = r#"{ "id": "feilchen-live", "version": 1, "toons": ["catpope"], "outlets": [{ "id": "left" }],
+            "rows": [{ "id": "blocking", "cells": { "left": { "mode": "play", "piece": "chapter:3.story-25", "pick": "webtoon" } } }] }"#;
+        let mut host = host_with(doc);
+        let chapter = deck_space::story::StoryChapter::read(&serde_json::from_str(CHAPTER).unwrap()).unwrap();
+        host.chapters.insert(3, Ok(chapter));
+        press(&mut host, |h| *h == Hit::Cell(0, 0));
+        // the field shows the front the cell picks on
+        assert!(frame_texts(&mut host).iter().any(|t| t == "webtoon"), "the picked front");
+        press(&mut host, |h| *h == Hit::CellPick);
+        assert_eq!(host.context_lines(), ["the show's own front", "webtoon"]);
+        host.type_key(&Key::Named(NamedKey::ArrowDown));
+        host.type_key(&Key::Named(NamedKey::Enter));
+        assert_eq!(host.status, "row 1 blocking, left: chapter:3.story-25 ⊏ webtoon", "{}", host.status);
+        assert!(matches!(host.shown().rows[0].cells.get("left"), Some(deck_show::Cell::Play { pick: Some(by), .. }) if by == "webtoon"));
+        // the field pressed again: the chooser reopens, the own front chosen shows its words
+        press(&mut host, |h| *h == Hit::CellPick);
+        host.type_key(&Key::Named(NamedKey::Enter));
+        assert_eq!(host.status, "row 1 blocking, left: chapter:3.story-25 ⊏ show", "{}", host.status);
+        let insp = deck_show::rows::cell_inspector(host.shown(), "blocking", "left").unwrap();
+        assert_eq!(insp.pick.as_deref(), Some(deck_show::rows::OWN_FRONT), "the show's own front again");
     }
 }

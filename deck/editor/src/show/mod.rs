@@ -55,7 +55,9 @@ pub(crate) mod values;
 mod vote;
 pub mod wiring;
 
-use deck_kit::editor::controls::Rect;
+use deck_kit::base::draw::DrawList;
+use deck_kit::base::tokens::Tokens;
+use deck_kit::editor::controls::{self, Rect};
 use deck_show::{ClockChoice, Show, Subtree};
 use deck_ui::session::Place;
 use std::collections::BTreeMap;
@@ -134,9 +136,94 @@ pub enum Header {
     Group(usize),
 }
 
+/// a type of row a show tree holds, for its footer's filter (#1122): the document shown (the top's conductor), one of
+/// its seats, a role the conductor gives out
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TreeKind {
+    Conductor,
+    Seat,
+    Role,
+}
+
+impl TreeKind {
+    /// the kinds in the tree's reading order
+    const ORDER: [TreeKind; 3] = [TreeKind::Conductor, TreeKind::Seat, TreeKind::Role];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TreeKind::Conductor => "Conductor",
+            TreeKind::Seat => "Seat",
+            TreeKind::Role => "Role",
+        }
+    }
+}
+
+/// a show tree's footer filter: the kind on (`None` = All), the menu open
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TreeFilterState {
+    pub pick: Option<TreeKind>,
+    pub open: bool,
+}
+
+/// which tree a `Hit::TreeFilter` / `Hit::TreeFilterPick` means: the outline's conductors, the outline's roles, the
+/// session's conductors
+pub const TREE_OUTLINE: usize = 0;
+pub const TREE_ROLES: usize = 1;
+pub const TREE_SESSION: usize = 2;
+pub const TREES: usize = 3;
+
+/// a show tree and its footer's filter (#1122): the icon opens a menu whose entries come from the kinds the context
+/// holds; `rows` and `kinds` are parallel. Gives the layout, each menu line's pick and each drawn row's index in `rows`.
+pub(super) fn filtered_tree(
+    d: &mut DrawList,
+    t: &Tokens,
+    area: Rect,
+    rows: &[controls::TreeRow],
+    kinds: &[TreeKind],
+    flow: Rect,
+    pointer: (f32, f32),
+    add: bool,
+    state: TreeFilterState,
+) -> (controls::TreePlaces, Vec<Option<TreeKind>>, Vec<usize>) {
+    let held: Vec<TreeKind> = TreeKind::ORDER.into_iter().filter(|kind| kinds.contains(kind)).collect();
+    let filter_now = state.pick.filter(|kind| held.contains(kind));
+    let matched: Vec<bool> = kinds.iter().map(|kind| filter_now.is_none() || Some(*kind) == filter_now).collect();
+    let keep = controls::kept_rows_with_ancestors(rows, &matched);
+    let mut kept_rows = Vec::new();
+    let mut kept_at = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        if keep.get(i).copied().unwrap_or(false) {
+            kept_rows.push(row.clone());
+            kept_at.push(i);
+        }
+    }
+    let mut entries = vec![controls::TreeFilterEntry { label: "All", active: false }];
+    entries.extend(held.iter().map(|kind| controls::TreeFilterEntry { label: kind.label(), active: true }));
+    let choices: Vec<Option<TreeKind>> = std::iter::once(None).chain(held.iter().copied().map(Some)).collect();
+    let selected = filter_now.and_then(|kind| held.iter().position(|held| *held == kind)).map_or(0, |i| i + 1);
+    let filter = controls::TreeFilter { entries: &entries, selected, open: state.open };
+    let laid = controls::tree_with_footer_filter(d, t, area, &kept_rows, flow, pointer, controls::TreeActions { add, filter: Some(filter) });
+    (laid, choices, kept_at)
+}
+
+/// the filter hits of a `filtered_tree` layout: the icon's and each open menu line's
+pub(super) fn tree_filter_hits(host_hits: &mut Vec<(Rect, Hit)>, laid: &controls::TreePlaces, choices: &[Option<TreeKind>], which: usize) {
+    if let Some(r) = laid.filter_button {
+        host_hits.push((r, Hit::TreeFilter(which)));
+    }
+    for (i, r) in laid.filter_choices.iter().enumerate() {
+        if let Some(choice) = choices.get(i) {
+            host_hits.push((*r, Hit::TreeFilterPick(which, *choice)));
+        }
+    }
+}
+
 /// what a press in a show workspace means
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Hit {
+    /// a tree footer's filter icon, or one line of its open menu (`None` = All): which tree (TREE_* constants, #1122)
+    TreeFilter(usize),
+    TreeFilterPick(usize, Option<TreeKind>),
     /// a row's ▶
     Fire(usize),
     /// a cell's small ▶: row, column
@@ -190,6 +277,8 @@ pub enum Hit {
     CellPiece,
     /// the cell's camera shot field: the shot picker opens in place
     CellShot,
+    /// #1106: the cell's pick field: the storyfront chooser opens in place
+    CellPick,
     /// #553: one chip of the selected cell's filter (the one condition control); an address of the inspected row (selects
     /// it: its filter's chips show under it); one chip of the selected address's filter
     CellFact(usize),
@@ -309,6 +398,9 @@ pub struct Host {
     /// #537: the toon's address book (the editor's, main.rs) – its scenes are what a cell's piece is picked from – and why
     /// there is none
     pub book: Option<std::sync::Arc<deck_space::rig::book::Book>>,
+    /// #1106: a `chapter:<n>` document the pick chooser lists the fronts from (the story toon's, asked once per
+    /// number) – fed to the sub conductor too, so a cell's pick resolves here; or why it is not at hand
+    pub chapters: BTreeMap<u32, Result<deck_space::story::StoryChapter, String>>,
     /// the camera shots the editor knows per scene (`scene:<id>` → id and its words): Build's open scene's
     pub cameras: BTreeMap<String, Vec<(String, String)>>,
     /// the live cameras each scene the editor knows offers to phones (`scene:<id>` → its cameras): Build's open scene's
@@ -357,6 +449,8 @@ pub struct Host {
     pub sheet: Option<Sheet>,
     /// the seat a problem selected (marked in the tree)
     pub seat: Option<usize>,
+    /// each tree's footer filter (#1122): the outline's conductors, the outline's roles, the session's conductors
+    tree_filters: [TreeFilterState; 3],
     /// this frame's places
     pub hits: Vec<(Rect, Hit)>,
     /// #471: the flash dialog while it is open
@@ -446,7 +540,7 @@ impl Host {
         show_panels.floats.scrolls_itself("nodes");
         let scroll = deck_kit::editor::table::Scroll::default();
         let saves = version.map(|v| (show.id.clone(), crate::autosave::Autosave::new(Some(v)))).into_iter().collect();
-        let mut host = Host { sub: Subtree::new(show, ClockChoice::Parent), library: BTreeMap::new(), path: Vec::new(), row: 0, role: None, cells: Vec::new(), columns: Vec::new(), group: None, context: None, show_panels, show_scroll: scroll, band: None, sizes: BTreeMap::new(), views_file: None, resizing: None, last_edge: None, band_fits: sizing::Fits::default(), help: None, address: None, book: None, cameras: BTreeMap::new(), live_cameras: BTreeMap::new(), hands: Vec::new(), book_why: None, carried: None, refused: None, toon: None, story: None, event_query: String::new(), event_scope: Default::default(), slot_at: None, typing: None, asking: None, menu: None, lock: false, locked: false, live_asked: false, status, unloaded, bad: false, wiring: None, flow: None, two_d: true, sheet: None, seat: None, hits: Vec::new(), flashing: None, newer: newer::Newer::default(), saves, unsent: BTreeMap::new(), session: session::Session::default(), toons: toons::Toons::default(), voting: vote::Voting::default(), knobs: values::Loader::new(api.base.clone()), knob_drag: None, cursor: (0.0, 0.0), cue_mix: deck_engine::cue::MIX, mix_drag: None, mix_width: 1.0, to_prelisten: None, prelistening: None, cue_note: None, build: None, to_build: None, compose: new_scene::Composer::default(), to_stage: None, demos: Vec::new(), demo_book: None, link, api, nodes: nodes::NodeView::default() };
+        let mut host = Host { sub: Subtree::new(show, ClockChoice::Parent), library: BTreeMap::new(), path: Vec::new(), row: 0, role: None, cells: Vec::new(), columns: Vec::new(), group: None, context: None, show_panels, show_scroll: scroll, band: None, sizes: BTreeMap::new(), views_file: None, resizing: None, last_edge: None, band_fits: sizing::Fits::default(), help: None, address: None, book: None, chapters: BTreeMap::new(), cameras: BTreeMap::new(), live_cameras: BTreeMap::new(), hands: Vec::new(), book_why: None, carried: None, refused: None, toon: None, story: None, event_query: String::new(), event_scope: Default::default(), slot_at: None, typing: None, asking: None, menu: None, lock: false, locked: false, live_asked: false, status, unloaded, bad: false, wiring: None, flow: None, two_d: true, sheet: None, seat: None, tree_filters: [TreeFilterState::default(); 3], hits: Vec::new(), flashing: None, newer: newer::Newer::default(), saves, unsent: BTreeMap::new(), session: session::Session::default(), toons: toons::Toons::default(), voting: vote::Voting::default(), knobs: values::Loader::new(api.base.clone()), knob_drag: None, cursor: (0.0, 0.0), cue_mix: deck_engine::cue::MIX, mix_drag: None, mix_width: 1.0, to_prelisten: None, prelistening: None, cue_note: None, build: None, to_build: None, compose: new_scene::Composer::default(), to_stage: None, demos: Vec::new(), demo_book: None, link, api, nodes: nodes::NodeView::default() };
         host.adopt_kept();
         host
     }
@@ -610,11 +704,30 @@ impl Host {
         if self.sheet == Some(Sheet::Event) && !matches!(hit, Hit::Slot(_) | Hit::EventPick(_) | Hit::EventType | Hit::EventScope(_) | Hit::EventGround) {
             self.events_close();
         }
+        // a tree's filter menu goes with any press but its own (#1122)
+        if !matches!(hit, Hit::TreeFilter(_) | Hit::TreeFilterPick(..)) {
+            for f in &mut self.tree_filters {
+                f.open = false;
+            }
+        }
         if self.locked && live::edits(hit) {
             return self.refuse(live::LOCKED.into());
         }
         let rows: Vec<String> = self.sub.conductor().show().rows.iter().map(|r| r.id.clone()).collect();
         match hit {
+            Hit::TreeFilter(which) => {
+                let which = which.min(TREES - 1);
+                let open = !self.tree_filters[which].open;
+                for (i, f) in self.tree_filters.iter_mut().enumerate() {
+                    f.open = i == which && open;
+                }
+            }
+            Hit::TreeFilterPick(which, kind) => {
+                if let Some(f) = self.tree_filters.get_mut(which) {
+                    f.pick = kind;
+                    f.open = false;
+                }
+            }
             Hit::More(header) => self.header_context(header, self.cursor),
             Hit::Fire(i) => {
                 if let Some(row) = rows.get(i) {
@@ -663,7 +776,7 @@ impl Host {
             Hit::RoleAdd | Hit::RoleName | Hit::RoleFact(_) | Hit::RoleRemove | Hit::AskYes | Hit::AskNo => self.roles_press(hit),
             Hit::WhoMove(_) | Hit::WhoRename(_) | Hit::WhoKick(_) | Hit::MenuPick(_) => self.who_press(hit),
             Hit::Ask(h) => self.ask_press(h),
-            Hit::RowAdd | Hit::RowName | Hit::RowRemove | Hit::Cell(..) | Hit::CellAlso(..) | Hit::CellMode(_) | Hit::CellPiece | Hit::CellShot | Hit::Column(_) | Hit::ColumnAlso(_) | Hit::Group(_) | Hit::CellFact(_) | Hit::AddressPick(_) | Hit::AddressFact(_) => {
+            Hit::RowAdd | Hit::RowName | Hit::RowRemove | Hit::Cell(..) | Hit::CellAlso(..) | Hit::CellMode(_) | Hit::CellPiece | Hit::CellShot | Hit::CellPick | Hit::Column(_) | Hit::ColumnAlso(_) | Hit::Group(_) | Hit::CellFact(_) | Hit::AddressPick(_) | Hit::AddressFact(_) => {
                 self.rows_press(hit);
             }
             Hit::Slot(_) | Hit::EventPick(_) | Hit::EventType | Hit::EventScope(_) | Hit::EventGround => self.events_press(hit),
