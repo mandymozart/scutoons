@@ -18,7 +18,6 @@
 	import { confirmRemove } from '$lib/editor/ask.ts';
 	import { addLook, addPersona, characterLanguages, edit, editCharacter, registryOf, requestsOf, type ToonInfo } from '$lib/editor/characters.ts';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
-	import { editHref } from '$lib/editor/edit-key.ts';
 	import { bindLookModel, lookEdits } from '$lib/editor/look-edit.ts';
 	import { shownCharacterName, textLanguage } from '$lib/editor/text-language.svelte.ts';
 	import { CharacterModel } from '$lib/editor/character-model.svelte.ts';
@@ -28,6 +27,7 @@
 	import CharacterStage from '$lib/components/characters/character-stage.svelte';
 	import CharacterModelCanvas from '$lib/components/characters/character-model-canvas.svelte';
 	import CharacterRigPanel from '$lib/components/characters/character-rig-panel.svelte';
+	import OpenInDeck from '$lib/components/shell/open-in-deck.svelte';
 	import ExpressionGrid from '$lib/components/characters/expression-grid.svelte';
 	import CharacterInspector, { type Level } from '$lib/components/characters/character-inspector.svelte';
 	import CharacterLinks from '$lib/components/characters/character-links.svelte';
@@ -225,7 +225,8 @@
 	{#if character}
 		<div class="say" data-testid="character-voice">
 			<p class="sc-empty">{m['character.voice_none']()}</p>
-			<a href={editHref(`rig:character.${character.id}`, { w: 'sound' })} data-testid="character-sound-design">{m['creator.characters_sound_design']()}</a>
+			<p class="rig-name" data-testid="character-rig-name">rig:character.{character.id}</p>
+			<OpenInDeck address="rig:character.{character.id}" testid="character-rig-open-in-deck" />
 		</div>
 	{/if}
 {/snippet}
@@ -273,8 +274,13 @@
 		gap: 0.5rem;
 		padding: 0 var(--editor-pad) var(--editor-pad);
 	}
-	.say .sc-empty {
+	.say .sc-empty,
+	.rig-name {
 		margin: 0;
+	}
+	.rig-name {
+		font-size: var(--editor-small);
+		overflow-wrap: anywhere;
 	}
 	.grid-area {
 		padding: 0 var(--editor-pad) var(--editor-pad);

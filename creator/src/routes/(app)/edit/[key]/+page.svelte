@@ -1,39 +1,22 @@
 <script lang="ts">
-	// /edit/<kind>:<id>?w=<workspace>&sel=<path> – the creator's editor (research/EDITOR.md §4, #282). The key is the subject,
-	// `w` the workspace (Sound design for rigs and modules), `sel` the selection. Creators and admins only (the creator app is
-	// gated). A key that is no known kind reads in the writing page's column (lap 2 C14).
+	// /edit/<address> – the old editor URL of a rig or a module (the deck's and the MCP's links name it): the deck edits
+	// them now; the creator shows their Library record with Open in deck, and the bar's Publish sends their drafts out.
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
-	import { parseEditKey, rigHome, workspaceOf } from '$lib/editor/edit-key.ts';
+	import { recordHref } from '$lib/shell/address.ts';
 	import { m } from '$lib/paraglide/messages.js';
-	import SoundWorkspace from '$lib/components/sound/sound-workspace.svelte';
+	import ThingDetails from '$lib/components/library/thing-details.svelte';
 	import WritingPage from '$lib/components/writing/writing-page.svelte';
 
 	const key = $derived(page.params.key ?? '');
-	const target = $derived(parseEditKey(key));
-	const workspace = $derived(target ? workspaceOf(target, page.url.searchParams.get('w')) : null);
-	// a character's rig without a workspace asked for (a link, Search, the Library) lands on the character's Rig tab
-	const home = $derived(target && !page.url.searchParams.has('w') ? rigHome(target) : null);
-	$effect(() => {
-		if (home) void goto(home, { replaceState: true });
-	});
+	const record = $derived(!!recordHref(key));
 </script>
 
-{#if home}
-	<!-- on the way to the character's Rig tab -->
-{:else if target && workspace === 'sound'}
-	{#key target.key}
-		<SoundWorkspace {target} />
-	{/key}
+{#if record}
+	<WritingPage title={key} testid="edit-record">
+		{#key key}<ThingDetails address={key} />{/key}
+	</WritingPage>
 {:else}
-	<WritingPage title={m['creator.sound_cant_edit']()} sub={key} testid="edit-unknown">
-		<p class="muted">{m['creator.sound_cant_edit_hint']({ key })}</p>
+	<WritingPage title={m['creator.edit_nothing']()} testid="edit-unknown">
+		<p class="sc-empty">{key}</p>
 	</WritingPage>
 {/if}
-
-<style>
-	.muted {
-		margin: 0;
-		color: var(--tool-muted);
-	}
-</style>

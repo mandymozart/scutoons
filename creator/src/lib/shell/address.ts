@@ -3,10 +3,9 @@
 // so a route reads as an address and an address leads back to a route. Pure: test/shell.test.ts.
 import { CATALOG_DOC_KINDS, catalogDocKey, type CatalogDocKind } from '@scutoons/api';
 import { parseEntityKey } from '@scutoons/content';
-import { editHref, parseEditKey, rigHome } from '../editor/edit-key.ts';
 
 /** what an opened item is edited in – one background and its default panels each */
-export type WorkspaceKind = 'toon' | 'chapter' | 'character' | 'catalog' | 'map' | 'scene' | 'spores' | 'sound' | 'text' | 'help';
+export type WorkspaceKind = 'toon' | 'chapter' | 'character' | 'catalog' | 'map' | 'scene' | 'spores' | 'text' | 'help';
 
 /** an item's kind → its workspace and the icon its tab carries */
 const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
@@ -20,8 +19,6 @@ const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
 	scene: { workspace: 'scene', icon: 'box' },
 	scenes: { workspace: 'scene', icon: 'box' },
 	spores: { workspace: 'spores', icon: 'share-2' },
-	rig: { workspace: 'sound', icon: 'sliders' },
-	module: { workspace: 'sound', icon: 'cpu' },
 	kanon: { workspace: 'text', icon: 'file-text' },
 	guide: { workspace: 'help', icon: 'help-circle' },
 	notifications: { workspace: 'help', icon: 'bell' }
@@ -43,9 +40,19 @@ export function iconOf(address: string): string {
 	return KINDS[kindOf(address)]?.icon ?? 'file';
 }
 
-/** Stored tabs, picks and uses naming retired editor addresses are dropped (`generator:new` was the Generate workspace's tab; a Library generator a slot holds stays; `storyboard:` was the Storyboard workspace's). */
+/** Stored tabs, picks and uses naming retired editor addresses are dropped (`generator:new` was the Generate workspace's tab; a Library generator a slot holds stays; `storyboard:` was the Storyboard workspace's, `rig:` and `module:` Sound design's). */
 const GONE_ADDRESSES: readonly string[] = ['characters:wanted', 'experiences:all', 'catalog:experiences', 'generator:new'];
-export const isGone = (address: string): boolean => GONE_ADDRESSES.includes(address) || ['experience', 'storyboard'].includes(kindOf(address));
+export const isGone = (address: string): boolean => GONE_ADDRESSES.includes(address) || ['experience', 'storyboard', 'rig', 'module'].includes(kindOf(address));
+
+/** the kinds the deck edits and the creator only keeps a record of: their old editor URL (`/edit/<address>`) shows that record */
+const RECORD_KINDS: readonly string[] = ['rig', 'module'];
+/** a rig's or a module's record: the Library's details with Open in deck; any other address: null */
+export const recordHref = (address: string): string | null => {
+	const kind = kindOf(address);
+	return RECORD_KINDS.includes(kind) && address.length > kind.length + 1 ? `/edit/${address}` : null;
+};
+/** a URL that shows such a record */
+export const isRecordPath = (href: string): boolean => href.startsWith('/edit/') && !!recordHref(decodeURIComponent(href.slice(6).split(/[?#]/)[0]));
 
 /** Retired Creator URLs (the XR experiences, the Generate workspace #1115) may still be in the browser's recent places. */
 export const isRemovedPath = (href: string): boolean => /^\/(?:(?:catalog\/)?experiences|generate)(?:[/?#]|$)/.test(href);
@@ -111,12 +118,9 @@ export function addressOf(pathname: string, search = ''): string | null {
 			const id = params.get('id');
 			return id ? `${CATALOG_DOC_KINDS[page]}:${id}` : `catalog:${page}`;
 		}
-		case 'edit': {
-			const target = second ? parseEditKey(second) : null;
-			if (!target) return null;
-			// a character's rig without a workspace asked for is on its way to the character's Rig tab: no tab of its own
-			return !params.has('w') && rigHome(target) && target.kind === 'rig' ? `character:${target.character}` : second;
-		}
+		case 'edit':
+			// a rig's or a module's record: no tab of its own
+			return null;
 		case 'kanon':
 			return second ? `kanon:${second}` : null;
 	}
@@ -140,8 +144,8 @@ export function hrefOf(address: string): string | null {
 	if (address === AREAS.guide) return '/guide';
 	if (address === AREAS.notifications) return '/notifications';
 	if (kind === 'catalog' && id && Object.hasOwn(CATALOG_DOC_KINDS, id)) return `/catalog/${encodeURIComponent(id)}`;
-	const edit = parseEditKey(address);
-	if (edit) return rigHome(edit) ?? editHref(address);
+	const record = recordHref(address);
+	if (record) return record;
 	const doc = catalogDocKey(address);
 	if (doc) return `/catalog/${doc.kind}?id=${encodeURIComponent(doc.id)}`;
 	const ref = parseEntityKey(address);

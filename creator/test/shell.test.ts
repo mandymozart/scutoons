@@ -36,10 +36,7 @@ test('a route reads as the address of the item it edits; Home is none', () => {
 	assert.equal(addressOf('/catalog/items', '?id=camera'), 'item:camera');
 	assert.equal(addressOf('/catalog/recipes', '?id=repair'), 'recipe:repair');
 	assert.equal(addressOf('/catalog/items/camera/collage'), 'item:camera');
-	assert.equal(addressOf('/edit/rig:character.catpope', '?w=sound'), 'rig:character.catpope');
-	assert.equal(addressOf('/edit/rig:character.catpope'), 'character:catpope', 'on its way to the Rig tab: the character’s tab');
-	assert.equal(addressOf('/edit/rig:item.drum-machine'), 'rig:item.drum-machine');
-	assert.equal(addressOf('/edit/nonsense'), null);
+	for (const old of ['/edit/rig:character.catpope', '/edit/module:walk', '/edit/nonsense']) assert.equal(addressOf(old, '?w=sound'), null, `${old}: a record, no tab (Sound design is gone, #1146)`);
 	assert.equal(addressOf('/kanon/character.catpope'), 'kanon:character.catpope');
 });
 
@@ -62,10 +59,12 @@ test('an address leads back to its page, and every route round-trips', () => {
 	assert.equal(hrefOf('place:crypt'), '/map?location=crypt');
 	assert.equal(hrefOf('storyboard:catpope:3'), '/catpope/chapter/3/storyboard', 'a storyboard opens Story');
 	assert.equal(resolveTyped('storyboard:catpope:3'), '/catpope/chapter/3/storyboard', 'typed by hand too');
-	assert.equal(hrefOf('rig:character.catpope'), '/characters?id=catpope&tab=rig', "a character's rig opens on its Rig tab (lap 2 C4)");
+	assert.equal(hrefOf('rig:character.catpope'), '/edit/rig:character.catpope', "a rig's record: the deck edits it");
 	assert.equal(addressOf('/characters', '?id=catpope&tab=rig'), 'character:catpope');
 	assert.equal(hrefOf('rig:item.drum-machine'), '/edit/rig:item.drum-machine');
 	assert.equal(hrefOf('module:walk'), '/edit/module:walk');
+	assert.equal(hrefOf('module:'), null);
+	assert.ok(isGone('rig:character.catpope') && isGone('module:walk'), 'stored Sound design tabs are dropped');
 	assert.equal(hrefOf('bogus:thing'), null);
 });
 
@@ -73,7 +72,8 @@ test('every address has a workspace and an icon; a typed address resolves', () =
 	assert.equal(workspaceOf('chapter:catpope:3'), 'chapter');
 	assert.equal(workspaceOf('season:catpope:1'), 'toon');
 	assert.equal(workspaceOf('item:camera'), 'catalog');
-	assert.equal(workspaceOf('module:walk'), 'sound');
+	assert.equal(workspaceOf('module:walk'), null, 'the deck edits modules (#1146)');
+	assert.equal(workspaceOf('rig:character.catpope'), null);
 	assert.equal(workspaceOf('nothing'), null);
 	assert.equal(iconOf('character:catpope'), 'smile');
 	assert.equal(resolveTyped(' chapter:catpope:2 '), '/catpope/chapter/2');
@@ -242,7 +242,7 @@ test('an address as the Log’s scope: a toon’s items under the toon, a chapte
 });
 
 test('every workspace kind has a preset; canvas views fill their cell', () => {
-	for (const kind of ['home', 'toon', 'chapter', 'character', 'catalog', 'map', 'scene', 'spores', 'sound', 'text', 'help']) assert.ok(PRESETS[kind as keyof typeof PRESETS], kind);
+	for (const kind of ['home', 'toon', 'chapter', 'character', 'catalog', 'map', 'scene', 'spores', 'text', 'help']) assert.ok(PRESETS[kind as keyof typeof PRESETS], kind);
 	assert.ok(isCanvas('weave') && isCanvas('preview') && isCanvas('sheet') && isCanvas('3d') && !isCanvas('log') && !isCanvas('expressions'));
 	assert.equal(clampSplit(0.9), 0.75);
 	assert.equal(clampSplit(Number.NaN), 0.5);
@@ -263,19 +263,6 @@ test('the room panels take from a view on the whole stage: the lower half from i
 	const tree = { x: 0, y: 50, w: 250, h: 800 };
 	assert.deepEqual(roomAround([monitor, problems, knobs, tree], area), { left: 250, right: 360, bottom: 200 });
 	assert.deepEqual(roomAround([{ x: 0, y: 700, w: 1000, h: 150 }], area), { left: 0, right: 0, bottom: 0 }, 'a band across the window narrows nothing');
-});
-
-test('Sound design on the host (lap 2 T10): the code on the stage, every part of the module editor a view of a panel', () => {
-	assert.equal(PRESETS.sound.main, 'rust');
-	const tabs = PRESETS.sound.panels.flatMap((p) => p.tabs);
-	for (const t of ['rust', 'parameters', 'nodes', 'assignment', 'monitor', 'meters', 'knobs', 'diagnostics', 'console', 'log', 'library']) assert.ok(tabs.includes(t as never), t);
-	assert.ok(isCanvas('rust') && isCanvas('nodes') && isCanvas('monitor'));
-	assert.equal(findSeed('sound'), 'module:', 'Search on its empty page offers modules: a rig opens on its character');
-	const ids = ['rust', 'parameters', 'nodes', 'monitor', 'meters', 'knobs', 'diagnostics', 'console'];
-	const specs = panelSpecs('sound', availableTabs(ids, null), [...ids, 'assignment', 'library', 'log', 'settings'].map((id) => ({ id, name: id, icon: 'x', about: '' })));
-	assert.ok(!specs.some((p) => p.tabs?.includes('assignment')), 'a module page: no Assignment');
-	assert.equal(specs.find((p) => p.id === 'monitor')?.place.corner, 'top-right');
-	assert.equal(specs.find((p) => p.id === 'diagnostics')?.place.corner, 'bottom-left');
 });
 
 test('one workspace model: a main view on the stage + panels; a main view always sits in a panel', () => {
@@ -438,7 +425,7 @@ test('every workspace is reachable (#887): crafts order the switcher and Search,
 	const cards = workspaceCards({ uses: { map: 2 }, last: {} }, [], null, false, illustrator);
 	assert.equal(cards.length, ROW.length, 'the switcher: every workspace, used or not');
 	assert.equal(cards[0].kind, 'map', 'most used first');
-	for (const kind of ['toon', 'chapter', 'character', 'sound', 'text'] as const) {
+	for (const kind of ['toon', 'chapter', 'character', 'text'] as const) {
 		assert.equal(startHref(kind), `/workspace/${kind}`);
 		assert.equal(emptyWorkspace(`/workspace/${kind}`), kind);
 		assert.ok(findSeed(kind).endsWith(':'), `${kind}: Search starts on the addresses of its items`);

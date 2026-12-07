@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Button, Field, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
-	import SporeFaceEditor from '$lib/components/shell/spore-face-editor.svelte';
+	import { Field, ListRow, Menu, MenuItem, Section } from '@scutoons/ui/editor';
 	import { shell } from '$lib/shell/shell.svelte.ts';
 	import { dispatchSporeGesture, type SporeMenu } from '$lib/spores/dispatch.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
@@ -21,7 +20,6 @@
 
 	const weave = $derived(sporeScope.offer?.weave() ?? null);
 	let selected = $state('');
-	let faceOpen = $state(false);
 	const spore = $derived(weave?.spores.find((node) => node.id === selected));
 	let revision = $state(0);
 	const connections = $derived.by(() => {
@@ -78,10 +76,7 @@
 		if (!host || !canvas) return;
 		const v = new SporesView(host, canvas, ongesture, '/live/', (ids) => {
 			const next = ids[0] ?? '';
-			if (next !== selected) {
-				selected = next;
-				faceOpen = false;
-			}
+			if (next !== selected) selected = next;
 		}, () => revision++);
 		view = v;
 		v.theme(shell.settings.theme !== 'day');
@@ -120,12 +115,6 @@
 				</Section>
 			</div>
 		{/if}
-		{#if spore?.interface && sporeScope.offer?.editFace}
-			<div class="face-tools" class:expanded={faceOpen} inert={sporeScope.offer?.busy}>
-				<Button variant="quiet" aria-expanded={faceOpen} onclick={() => (faceOpen = !faceOpen)}>{m['shell.spores_face']()}</Button>
-				{#if faceOpen}<SporeFaceEditor {spore} onedit={(face) => sporeScope.offer?.editFace?.(spore.id, face)} />{/if}
-			</div>
-		{/if}
 		{#if menu && view && canvas}
 			<Menu open anchor={view.pageAt(menu.at)} origin={canvas} label={m['creator.spores_conn_menu']()} width={menu.kind === 'addMenu' ? '17rem' : '13rem'} menuTestid="spore-menu" onclose={closeMenu}>
 				{#snippet children()}
@@ -158,14 +147,6 @@
 </div>
 
 <style>
-	.face-tools {
-		position: absolute;
-		right: 0.5rem;
-		bottom: 0.5rem;
-
-		background: var(--tool-panel);
-		text-shadow: var(--tool-halo);
-	}
 	.connections {
 		position: absolute;
 		left: 0.5rem;
@@ -176,9 +157,6 @@
 
 		background: var(--tool-panel);
 		text-shadow: var(--tool-halo);
-	}
-	.face-tools.expanded {
-		width: min(28rem, calc(100% - 1rem));
 	}
 	.spores-frame {
 		box-sizing: border-box;

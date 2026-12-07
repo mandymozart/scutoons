@@ -1,0 +1,284 @@
+<!-- status: prototype for the owner (#1173, epic #1069), 2026-12-07. The canvas flow as state in the page, to click through: a slot takes a master canvas from a bundle as an instance; one canvas makes one output (a scene of many shots, or one shot's picture); a line per shot varies the prompt; a change makes a copy; a canvas becomes a new master. Nothing here is built in the product. Stands alone: no files beside it. -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Canvas flow prototype</title>
+<style>
+/* the kit's night tokens (shared/tokens editor.css, palette D), copied so the file stands alone */
+:root{--ground:#000;--text:#f3f3f0;--muted:#a7af9b;--line:#3a4034;--warn:#f0a030;
+  --panel:color-mix(in srgb,var(--ground) 85%,transparent);--control:color-mix(in srgb,var(--text) 6%,transparent);--hover:color-mix(in srgb,var(--text) 10%,transparent);--selected:color-mix(in srgb,var(--text) 16%,transparent);
+  --sig-event:#f3f3f0;--sig-picture:#6f9bff;--sig-address:#b46bff;--sig-scene:#ff6b8a;
+  --small:.86rem;--label:.72rem;--r:.36rem;--pad:.57rem}
+html{font-size:14px}
+body{margin:0;background:var(--ground);color:var(--text);font:1rem/1.35 'ABC Areal','Noto Sans',system-ui,sans-serif}
+*{box-sizing:border-box}
+.label{font-size:var(--label);letter-spacing:.15em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)} .small{font-size:var(--small)}
+svg.i{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.kp{display:inline-flex;align-items:center;gap:2px;height:2.6rem;padding:0 .29rem;border:1px solid var(--line);border-radius:1.3rem;background:var(--panel)}
+.kt{display:inline-flex;align-items:center;gap:.35rem;height:2rem;padding:0 .7rem;border-radius:1rem;color:var(--muted);white-space:nowrap;cursor:pointer;border:1px solid transparent}
+.kt:hover{border-color:var(--line)} .kt.on{color:var(--text)}
+.kb{display:inline-flex;align-items:center;justify-content:center;gap:.35rem;height:1.75rem;padding:0 .8rem;border:1px solid var(--line);border-radius:.9rem;background:none;color:var(--text);font:inherit;font-size:var(--small);cursor:pointer;white-space:nowrap}
+.kb:hover{background:var(--hover)}
+.kib{display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:50%;border:0;background:none;color:var(--text);cursor:pointer;padding:0} .kib:hover{background:var(--hover)}
+.kc{display:inline-flex;align-items:center;gap:.3rem;height:1.25rem;padding:0 .55rem;border:1px solid var(--line);border-radius:1rem;color:var(--muted);font-size:var(--label);white-space:nowrap}
+.kc.on{border-color:var(--text);color:var(--text)} .kc.link{cursor:pointer} .kc.link:hover{color:var(--text)}
+select,input{height:1.75rem;padding:0 .5rem;border:1px solid var(--line);border-radius:var(--r);background:var(--control);color:var(--text);font:inherit;font-size:var(--small);min-width:0}
+input:focus,select:focus{outline:2px solid var(--text);outline-offset:1px}
+#app{position:relative;width:1440px;height:700px;margin:0 auto;overflow:hidden;transform-origin:0 0}
+#fit{overflow:hidden;margin:0 auto}
+.fp{position:absolute;border:1px solid var(--line);border-radius:.72rem;background:var(--panel);overflow:hidden;display:flex;flex-direction:column}
+.fp .hd{flex:none;display:flex;align-items:center;gap:.4rem;height:2.1rem;padding:0 .7rem}
+.fp .bd{flex:1;min-height:0;overflow:auto;padding:.2rem var(--pad) var(--pad);font-size:var(--small)}
+.row{display:flex;align-items:center;gap:.5rem;min-height:1.9rem;padding:0 .45rem;border-radius:var(--r)}
+.row.pick{cursor:pointer} .row.pick:hover{background:var(--hover)} .row.sel{background:var(--selected)} .row.dim{opacity:.4}
+.kv{display:flex;align-items:center;gap:.6rem;min-height:2rem} .kv>.k{width:4.6rem;flex:none;color:var(--muted)} .kv>*:last-child{flex:1}
+.slot{display:grid;place-items:center;border:1px dashed var(--muted);border-radius:var(--r);color:var(--muted)}
+.stage{position:absolute;left:250px;top:56px;right:300px;height:438px;overflow:hidden}
+.dots{background:radial-gradient(circle,color-mix(in srgb,var(--line) 45%,transparent) 1px,transparent 1.6px) 0 0/12px 12px}
+.sp{position:absolute;width:200px;border:1px solid;border-radius:.54rem;background:var(--panel);font-size:var(--small);cursor:pointer}
+.sp .h{display:flex;align-items:center;gap:.4rem;height:1.9rem;padding:0 .55rem;border-bottom:1px solid;white-space:nowrap}
+.sp .s{padding:.25rem .55rem .35rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp.sel{outline:2px solid var(--text);outline-offset:1px}
+.play{margin-left:auto;display:inline-grid;place-items:center;width:1.35rem;height:1.35rem;border:1px solid var(--text);border-radius:50%;background:none;color:var(--text);cursor:pointer;padding:0}
+.play:hover{background:var(--text);color:var(--ground)}
+.ver{position:absolute;width:86px;cursor:pointer;font-size:var(--label)}
+.ver .f{height:46px;border:1px solid var(--line);border-radius:.4rem;opacity:.75} .ver.on .f{border:2px solid var(--text);opacity:1} .ver.sel .f{outline:2px solid var(--text);outline-offset:2px}
+.menu{position:absolute;z-index:50;width:270px;border:1px solid var(--line);border-radius:.6rem;background:#0b0c0a;padding:.25rem;font-size:var(--small)}
+.clip{position:absolute;top:0;height:44px;border:1px solid var(--line);border-radius:.3rem;padding:.15rem .4rem;font-size:var(--label);cursor:pointer;overflow:hidden;white-space:nowrap}
+.clip.on{border:2px solid var(--text)} .clip.run{background:var(--selected)}
+.act{position:absolute;top:50px;height:22px;border:1px solid var(--line);border-radius:.3rem;padding:0 .4rem;font-size:var(--label);line-height:20px;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.status{position:absolute;left:8px;right:8px;bottom:8px;height:1.9rem;display:flex;align-items:center;padding:0 .8rem;border:1px solid var(--line);border-radius:1rem;background:var(--panel);font-size:var(--small)}
+#guide{max-width:1440px;margin:0 auto;padding:.6rem 1rem 2rem;background:#14160f;color:#d9dccf;font-size:var(--small)}
+#guide b{color:#ffd84a;font-weight:600} #guide ol{margin:.3rem 0 0;padding-left:1.3rem;columns:28rem 2;column-gap:3rem} #guide li{margin-bottom:.25rem}
+#guide a{color:#ffd84a}
+</style>
+</head>
+<body>
+<div id="fit"><div id="app"></div></div>
+<div id="guide"><b>Prototype, not the product.</b> Things to try (<a href="?">start over</a>):
+<ol>
+<li>The story scene's Blocking is empty. Press Library on it and pick "Script to scene".</li>
+<li>On the canvas, press the play on "By hand": all five shots are blocked into one scene, v1.</li>
+<li>Click shot 25-3 on the timeline. Select the Prompt spore and type a line for 25-3. Press play: only 25-3 runs again. Click v2 to pick it.</li>
+<li>Select "Canon prompt" and change it: the canvas becomes a copy.</li>
+<li>Open the menu on the tab's label: make the canvas a new master in a bundle.</li>
+<li>Back in Chapter 3, select a shot. Press Library on its picture and pick "Shot picture". Press play.</li>
+<li>Open the Library from the book in the bar: make a bundle, rename one.</li>
+<li>Or press Upload on any slot: a file goes straight in, with no canvas.</li>
+</ol></div>
+<script>
+const I = { book:'<path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5z"/>', node:'<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.5 6H13a3 3 0 013 3v6.5"/>', film:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M16 4v16M3 12h18"/>', play:'<path d="M7 4l13 8-13 8z"/>', up:'<path d="M12 16V4M6 10l6-6 6 6M4 20h16"/>', x:'<path d="M6 6l12 12M18 6L6 18"/>', star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>' };
+const ic = (n, s = 1) => `<svg class="i" style="width:${s}rem;height:${s}rem" viewBox="0 0 24 24">${I[n]}</svg>`;
+const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const S = {
+  view: 'story', sel: { kind: 'blocking' }, shot: null, lib: null, canvas: null, cSel: null, menu: false, running: null,
+  status: 'Chapter 3, scene 25: the Blocking is empty',
+  shots: [['25-1', 19.9, 'Die Kutsche hält am Dorfrand.'], ['25-2', 11.5, 'PLF steigt aus. Es war bitterkalt.'], ['25-3', 25.3, 'PLF geht durch das Dorf. Niemand. Nur Rauch aus einem Kamin.'], ['25-4', 14.3, 'PLF bleibt stehen.'], ['25-5', 13.2, 'Er sieht den Kamin.']].map(([id, len, action]) => ({ id, len, action, review: '', why: '', note: '' })),
+  masters: {
+    scene: { name: 'Script to scene', makes: 'scene', line: 'a scene from a script', canon: 'how we block: scale, eye lines', model: 'Your Claude, through the MCP' },
+    sketch: { name: 'Sketch to scene', makes: 'scene', line: 'a scene from a sketch', canon: 'follow the sketch closely', model: 'Your Claude, through the MCP' },
+    picture: { name: 'Shot picture', makes: 'picture', line: 'a picture from a scene', canon: 'noir ink, hard light, snow', model: 'Image to image, on our own GPU' },
+    video: { name: 'Scene to video', makes: 'video', line: 'a video from a scene', canon: '', model: 'Render, built in' },
+  },
+  bundles: [{ name: 'Cat Pope noir', masters: ['scene', 'sketch', 'picture'] }, { name: 'Shipped', masters: ['video'] }],
+  slots: { blocking: { kind: 'scene', label: 'story 25, Blocking', canvas: null, upload: null } },
+  canvases: {}, next: 1,
+};
+for (const s of S.shots) S.slots['pic:' + s.id] = { kind: 'picture', label: `shot ${s.id}, picture`, shot: s.id, canvas: null, upload: null };
+
+const slotOf = (id) => S.slots[id];
+const cv = () => S.canvases[S.canvas];
+const picked = (c) => c && c.pick != null ? c.versions[c.pick] : null;
+/* what the story scene's blocking holds, shot by shot: { '25-1': { run, extra } } or null */
+const blocking = () => { const s = S.slots.blocking; if (s.upload) return Object.fromEntries(S.shots.map(x => [x.id, { run: 'upload', extra: '' }])); const v = picked(S.canvases[s.canvas]); return v ? v.shots : null; };
+const slotState = (id) => { const s = slotOf(id), c = S.canvases[s.canvas]; if (s.upload) return 'uploaded'; if (!c) return 'empty'; const v = picked(c); return v ? v.label : 'no result yet'; };
+
+/* ── the views ── */
+const chip = (t, on, act) => `<span class="kc ${on ? 'on' : ''} ${act ? 'link' : ''}" ${act ? `data-act="${act}"` : ''}>${t}</span>`;
+function bar() {
+  const c = cv();
+  return `<div style="position:absolute;left:8px;top:8px;right:8px;display:flex;gap:.5rem;align-items:center;z-index:30">
+    <span class="kp"><span class="kt ${S.view === 'story' ? 'on' : ''}" data-act="story">${ic('film')}Chapter 3</span>${c ? `<span class="kt ${S.view === 'canvas' ? 'on' : ''}" data-act="canvas">${ic('node')}${esc(c.name)}&nbsp;${chip(c.state, true, 'menu')}</span>` : ''}</span>
+    <span style="flex:1"></span>
+    <span class="kp"><span class="kt">Scene</span><span class="kt">Rigging</span><span class="kt">Show</span><span class="kt on">Story</span></span>
+    <span style="flex:1"></span>
+    <span class="kp"><button class="kib" data-act="lib" title="Library">${ic('book', 1.1)}</button></span></div>`;
+}
+function menu() {
+  if (!S.menu) return ''; const c = cv();
+  const item = (act, name, sub, on) => `<div class="row pick ${on ? 'sel' : ''}" data-act="${act}" style="min-height:2.5rem"><span style="flex:1"><span style="display:block">${name}</span><span class="muted" style="font-size:var(--label)">${sub}</span></span>${on ? '✓' : ''}</div>`;
+  return `<div class="menu" style="left:150px;top:54px">
+    ${item('toInstance', 'Instance', 'follows its master', c.state === 'instance')}
+    ${item('toCopy', 'Copy', 'its own from here on', c.state === 'copy')}
+    <div style="height:1px;background:var(--line);margin:.25rem .3rem"></div>
+    <div style="padding:.3rem .45rem"><div style="margin-bottom:.35rem">New master <span class="muted" style="font-size:var(--label)">for other slots to start from</span></div>
+      <div style="display:flex;gap:.35rem;margin-bottom:.35rem"><input id="mName" value="${esc(c.state === 'instance' ? S.masters[c.master].name + ' 2' : c.name)}" style="flex:1"></div>
+      <div style="display:flex;gap:.35rem"><select id="mBundle" style="flex:1">${S.bundles.map((b, i) => `<option value="${i}">${esc(b.name)}</option>`).join('')}</select><button class="kb" data-act="toMaster">Make it</button></div></div></div>`;
+}
+/* a top view of the blocked scene: a camera for each shot that is blocked */
+function scene(res, hi, w = 620, h = 300) {
+  const cams = S.shots.map((s, i) => { const b = res && res[s.id]; if (!b) return ''; const x = 70 + i * (w - 140) / 4, y = h - 46 - (i % 2) * 34, on = s.id === hi;
+    return `<g opacity="${on || !hi ? 1 : .55}"><path d="M${x} ${y} L${w / 2 - 40 + i * 20} ${h / 2 - 10}" stroke="#5f86ff" stroke-width="${on ? 1.6 : .8}" stroke-dasharray="3 3" fill="none"/><rect x="${x - 11}" y="${y - 7}" width="22" height="14" rx="2" fill="none" stroke="${on ? '#fff' : '#5f86ff'}" stroke-width="${on ? 2 : 1.2}"/><text x="${x}" y="${y + 22}" text-anchor="middle" font-size="10" fill="currentColor">${s.id}</text><text x="${x}" y="${y + 33}" text-anchor="middle" font-size="9" fill="#a7af9b">${b.run === 'upload' ? 'uploaded' : 'run ' + b.run}</text>${b.extra ? `<text x="${x}" y="${y - 12}" text-anchor="middle" font-size="9" fill="#b46bff">${esc(b.extra.slice(0, 26))}</text>` : ''}</g>`; }).join('');
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:100%;display:block">${[1, 2, 3, 4, 5].map(i => `<path d="M0 ${40 + i * 44} H${w}" stroke="#3a4034" stroke-width=".6"/>`).join('')}${[1, 2, 3, 4, 5, 6, 7].map(i => `<path d="M${i * w / 8} 40 V${h}" stroke="#3a4034" stroke-width=".6"/>`).join('')}
+    <path d="M${w / 2 - 120} 60 l40 -34 l40 34z M${w / 2 + 60} 60 l34 -28 l34 28z" fill="none" stroke="currentColor" stroke-width=".8"/>
+    <circle cx="${w / 2 - 20}" cy="${h / 2 - 10}" r="9" fill="#555" stroke="currentColor"/><text x="${w / 2 - 6}" y="${h / 2 - 6}" font-size="10" fill="currentColor">PLF</text>
+    <circle cx="${w / 2 + 90}" cy="${h / 2 - 34}" r="7" fill="#555" stroke="currentColor"/><text x="${w / 2 + 102}" y="${h / 2 - 30}" font-size="10" fill="currentColor">villager</text>${cams}</svg>`;
+}
+const picFace = (t) => `<div style="height:100%;display:grid;place-items:center;padding:.4rem;text-align:center;font-size:var(--label);background:linear-gradient(160deg,color-mix(in srgb,var(--sig-picture) 40%,#000),color-mix(in srgb,var(--sig-scene) 22%,#000))">${esc(t)}</div>`;
+function slotBox(id) {
+  const s = slotOf(id), c = S.canvases[s.canvas], v = picked(c);
+  const ways = `<button class="kb" data-act="upload" data-slot="${id}">${ic('up', .9)}Upload</button><button class="kb" data-act="lib" data-slot="${id}">${ic('book', .9)}Library</button>`;
+  if (s.upload) return `<div class="kv"><span>${esc(s.upload)}</span></div><div style="display:flex;gap:.4rem">${ways}</div>`;
+  if (!c) return `<div class="slot" style="height:54px;margin-bottom:.45rem">empty</div><div style="display:flex;gap:.4rem">${ways}</div>`;
+  return `<div style="display:flex;gap:.5rem;align-items:center;margin-bottom:.45rem"><span class="kc link on" data-act="open" data-canvas="${c.id}">${ic('node', .8)}${esc(c.name)}</span>${chip(c.state)}<span class="muted">${v ? v.label : 'no result yet'}</span></div><div style="display:flex;gap:.4rem">${ways}</div>`;
+}
+function story() {
+  const res = blocking(), sel = S.sel, sh = sel.kind === 'shot' ? S.shots.find(s => s.id === sel.id) : null;
+  const tree = `<div class="fp" style="left:8px;top:56px;width:234px;height:438px"><div class="hd">${ic('film')}Story</div><div class="bd">
+    <div class="label" style="margin:.2rem 0">25 &nbsp;Winterliches Bergdorf</div>
+    <div class="row pick ${sel.kind === 'script' ? 'sel' : ''}" data-act="sel" data-kind="script"><span style="color:var(--warn);width:.9rem">${'★'}</span><span style="flex:1">Script</span><span class="muted" style="font-size:var(--label)">canon</span></div>
+    <div class="row pick ${sel.kind === 'blocking' ? 'sel' : ''}" data-act="sel" data-kind="blocking"><span style="width:.9rem"></span><span style="flex:1">Blocking</span><span class="muted" style="font-size:var(--label)">${slotState('blocking')}</span></div>
+    <div class="label" style="margin:.5rem 0 .2rem">Shots</div>
+    ${S.shots.map(s => `<div class="row pick ${sh === s ? 'sel' : ''}" data-act="sel" data-kind="shot" data-id="${s.id}"><span style="width:.9rem"></span><span style="flex:1">${s.id}</span><span class="muted" style="font-size:var(--label)">${slotState('pic:' + s.id) === 'empty' ? '' : 'picture'}</span></div>`).join('')}</div></div>`;
+  let stage = '';
+  if (sel.kind === 'script') stage = `<div style="padding:1.2rem 2rem;max-width:36rem">${S.shots.map(s => `<p><span class="muted">${s.id}</span> &nbsp;${esc(s.action)}</p>`).join('')}</div>`;
+  else if (sh && slotState('pic:' + sh.id) !== 'empty' && slotState('pic:' + sh.id) !== 'no result yet') stage = `<div style="position:absolute;inset:40px 120px">${picFace(sh.action)}</div>`;
+  else stage = res ? scene(res, sh && sh.id) : `<div class="slot" style="position:absolute;inset:60px 120px">no blocking yet</div>`;
+  let insp = '';
+  if (sel.kind === 'blocking') insp = `<div class="label" style="margin:.2rem 0 .5rem">Blocking</div>${slotBox('blocking')}`;
+  else if (sh) insp = `<div class="label" style="margin:.2rem 0 .3rem">Shot ${sh.id}</div>
+    <div class="kv"><span class="k">Camera</span><span>wide, ${sh.len} s</span></div>
+    <div class="label" style="margin:.5rem 0 .25rem">Action</div><input style="width:100%" data-in="action" value="${esc(sh.action)}">
+    <div class="label" style="margin:.6rem 0 .3rem">Picture</div>${slotBox('pic:' + sh.id)}
+    <div class="label" style="margin:.6rem 0 .25rem">Review</div><div style="display:flex;gap:.4rem;margin-bottom:.3rem"><span class="kp" style="height:1.75rem">${['ok', 'change'].map(r => `<span class="kt ${sh.review === r ? 'on' : ''}" style="height:1.4rem;${sh.review === r ? 'background:var(--selected)' : ''}" data-act="review" data-r="${r}">${r}</span>`).join('')}</span></div><input style="width:100%" data-in="why" value="${esc(sh.why)}">
+    <div class="label" style="margin:.6rem 0 .25rem">Note</div><input style="width:100%" data-in="note" value="${esc(sh.note)}">`;
+  return `${tree}<div class="stage">${stage}</div><div class="fp" style="right:8px;top:56px;width:284px;height:438px"><div class="hd">Inspector</div><div class="bd">${insp}</div></div>`;
+}
+/* the spores of a canvas, by what it makes: [id, x, y, name, sub, colour, tag] and the wires [from, to, dashed] */
+function weave(c) {
+  const m = S.masters[c.master], sl = slotOf(c.slot), pv = picked(c);
+  const common = [['hand', 290, 356, 'By hand', c.kind === 'scene' ? (S.shot ? 'shot ' + S.shot : 'all shots') : 'the hand\'s press', 'event'],
+    ['driver', 560, 150, 'Driver', esc(c.model), c.kind, 'gen-AI'], ['instr', 560, 300, 'Instructions', 'a brief for a designer', 'address'],
+    ['pick', 800, 150, 'Pick', c.kind === 'scene' ? 'by hand' : 'the latest', 'picture'], ['out', 800, 30, 'This slot', 'here: ' + sl.label, c.kind]];
+  if (c.kind === 'scene') return { sp: [['src', 20, 14, 'This scene\'s canon', 'here: story 25, 5 shots', 'address'], ['sketch', 20, 90, 'Its sketches', 'here: none', 'picture', 'optional'], ['cast', 20, 166, 'Cast and set', 'PLF, the villager, Bergdorf', 'scene'],
+    ['canon', 290, 204, 'Canon prompt', esc(c.canon), 'address'], ['prompt', 290, 280, 'Prompt', '{action}. {extra}', 'address'], ...common],
+    w: [['src', 'driver'], ['sketch', 'driver', 1], ['cast', 'driver'], ['canon', 'driver'], ['prompt', 'driver'], ['hand', 'driver'], ['canon', 'instr', 1], ['driver', 'pick'], ['instr', 'pick', 1], ['pick', 'out']] };
+  return { sp: [['src', 20, 14, 'This shot', 'here: ' + sl.shot + ', through wide', 'scene'], ['frame', 290, 14, 'Frame', 'one frame through the camera', 'scene'], ['ref', 20, 128, 'Reference', 'Cat Pope, the Kanon\'s look', 'picture'],
+    ['canon', 290, 204, 'Canon prompt', esc(c.canon), 'address'], ['prompt', 290, 280, 'Prompt', '{action}. {extra}', 'address'], ...common],
+    w: [['src', 'frame'], ['src', 'prompt'], ['frame', 'driver'], ['ref', 'driver'], ['canon', 'driver'], ['prompt', 'driver'], ['hand', 'driver'], ['canon', 'instr', 1], ['driver', 'pick'], ['instr', 'pick', 1], ['pick', 'out']] };
+}
+function canvas() {
+  const c = cv(), { sp, w } = weave(c), at = Object.fromEntries(sp.map(s => [s[0], s]));
+  const wires = w.map(([a, b, d]) => { const A = at[a], B = at[b], x1 = A[1] + 200, y1 = A[2] + 27, x2 = B[1], y2 = B[2] + 27, up = b === 'out';
+    return up ? `<path d="M${A[1] + 100} ${A[2]} V${B[2] + 56}" fill="none" stroke="var(--sig-${A[5]})" stroke-width="1.5"/>` : `<path d="M${x1} ${y1} C ${x1 + 60} ${y1}, ${x2 - 60} ${y2}, ${x2} ${y2}" fill="none" stroke="var(--sig-${A[5]})" stroke-width="1.5" opacity=".85" ${d ? 'stroke-dasharray="5 4"' : ''}/>`; }).join('');
+  const spores = sp.map(([id, x, y, name, sub, k, tag]) => `<div class="sp ${S.cSel === id ? 'sel' : ''}" data-act="spore" data-id="${id}" style="left:${x}px;top:${y}px;border-color:color-mix(in srgb,var(--sig-${k}) 55%,transparent)"><div class="h" style="border-color:color-mix(in srgb,var(--sig-${k}) 22%,transparent);background:color-mix(in srgb,var(--sig-${k}) 9%,transparent)">${name}${tag ? `<span class="kc" style="margin-left:auto">${tag}</span>` : ''}${id === 'hand' ? `<button class="play" data-act="run" title="Run">${ic('play', .6)}</button>` : ''}</div><div class="s">${sub}</div></div>`).join('');
+  const vers = c.versions.map((v, i) => `<div class="ver ${c.pick === i ? 'on' : ''} ${S.cSel === 'v' + i ? 'sel' : ''}" data-act="ver" data-i="${i}" style="left:${800 + i * 96}px;top:292px"><div class="f" style="background:color-mix(in srgb,var(--sig-${c.kind === 'scene' ? 'scene' : 'picture'}) 26%,#000)"></div><div style="margin-top:.2rem">${v.label}${c.pick === i ? ' <span class="muted">picked</span>' : ''}</div></div>`).join('');
+  let insp = '';
+  const vi = /^v\d+$/.test(S.cSel || '') ? +S.cSel.slice(1) : -1, v = c.versions[vi];
+  if (S.cSel === 'prompt' && c.kind === 'scene') insp = `<div class="label" style="margin:.2rem 0 .4rem">Prompt</div><div class="label" style="margin:.2rem 0 .3rem">extra, for each shot</div>${S.shots.map(s => `<div style="display:flex;gap:.5rem;align-items:center;margin-bottom:.3rem"><span class="muted" style="width:2.4rem;flex:none">${s.id}</span><input style="flex:1;${S.shot === s.id ? 'outline:2px solid var(--text);outline-offset:1px' : ''}" data-in="extra" data-shot="${s.id}" value="${esc(c.extra[s.id] || '')}"></div>`).join('')}`;
+  else if (S.cSel === 'prompt') insp = `<div class="label" style="margin:.2rem 0 .4rem">Prompt</div><div class="label" style="margin:.2rem 0 .3rem">extra, for this shot</div><input style="width:100%" data-in="extra" data-shot="${slotOf(c.slot).shot}" value="${esc(c.extra[slotOf(c.slot).shot] || '')}">`;
+  else if (S.cSel === 'canon') insp = `<div class="label" style="margin:.2rem 0 .4rem">Canon prompt</div><input style="width:100%" data-ch="canon" value="${esc(c.canon)}">`;
+  else if (S.cSel === 'driver') insp = `<div class="label" style="margin:.2rem 0 .4rem">Driver</div><select style="width:100%" data-ch="model">${[S.masters[c.master].model, 'Fable', 'Astra'].filter((x, i, a) => a.indexOf(x) === i).concat(c.model).filter((x, i, a) => a.indexOf(x) === i).map(o => `<option ${o === c.model ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else if (S.cSel === 'instr') insp = `<div class="label" style="margin:.2rem 0 .5rem">Instructions</div><button class="kb" data-act="designer">${ic('up', .9)}The designer uploads</button>`;
+  else if (v) insp = `<div class="label" style="margin:.2rem 0 .4rem">${v.label}</div><div style="height:150px;border:1px solid var(--line);border-radius:.4rem;overflow:hidden;margin-bottom:.5rem">${c.kind === 'scene' ? scene(v.shots, S.shot, 280, 150) : picFace(v.text)}</div><div style="margin-bottom:.5rem">${v.how}</div>${c.pick === vi ? '' : `<button class="kb" data-act="pickv" data-i="${vi}">Pick it</button>`}`;
+  return `<div class="fp" style="left:8px;top:56px;width:284px;height:438px"><div class="hd">Inspector</div><div class="bd">${insp}</div></div>
+    <div class="stage dots" style="left:300px;right:8px"><svg style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">${wires}</svg>${spores}${vers}</div>`;
+}
+function timeline() {
+  const total = S.shots.reduce((a, s) => a + s.len, 0), K = 1250 / total, res = blocking(); let t = 0;
+  const clips = S.shots.map(s => { const x = t * K; t += s.len; const b = res && res[s.id], p = slotState('pic:' + s.id);
+    return `<div class="clip ${S.shot === s.id ? 'on' : ''} ${S.running === s.id ? 'run' : ''}" data-act="shot" data-id="${s.id}" style="left:${x}px;width:${s.len * K - 4}px">${s.id} <span class="muted">${S.running === s.id ? 'running' : b ? (b.run === 'upload' ? 'blocked, uploaded' : 'blocked, run ' + b.run) : 'not blocked'}${p !== 'empty' && p !== 'no result yet' ? ', picture' : ''}</span></div><div class="act" style="left:${x}px;width:${s.len * K - 4}px">${esc(s.action)}</div>`; }).join('');
+  return `<div class="fp" style="left:8px;right:8px;top:502px;height:154px"><div class="hd">Timeline</div><div class="bd" style="position:relative"><div style="position:absolute;left:14px;top:14px;width:120px" class="muted">Shots</div><div style="position:absolute;left:14px;top:62px" class="muted">Action</div><div style="position:absolute;left:140px;top:6px;right:14px;height:80px">${clips}</div></div></div>`;
+}
+function library() {
+  if (S.lib == null) return ''; const s = S.lib === true ? null : slotOf(S.lib);
+  return `<div style="position:absolute;inset:0;background:rgba(0,0,0,.6);z-index:60" data-act="closeLib"></div><div class="fp" style="left:270px;top:70px;width:900px;height:560px;z-index:61;background:#0b0c0a">
+    <div class="hd">${ic('book')}Library, canvases${s ? ` <span class="muted">for ${s.label}</span>` : ''}<span style="flex:1"></span><button class="kib" data-act="closeLib">${ic('x', .9)}</button></div><div class="bd">
+    ${S.bundles.map((b, bi) => `<div style="display:flex;align-items:center;gap:.6rem;margin:.6rem 0 .25rem"><input data-ch="bundle" data-i="${bi}" value="${esc(b.name)}" style="width:16rem;text-transform:uppercase;letter-spacing:.12em;font-size:var(--label)"><span class="muted" style="font-size:var(--label)">${b.masters.length} master${b.masters.length === 1 ? '' : 's'}</span></div>
+      ${b.masters.map(id => { const m = S.masters[id], fits = s && m.makes === s.kind, uses = Object.values(S.canvases).filter(c => c.master === id).length;
+        return `<div class="row ${fits ? 'pick' : s ? 'dim' : ''}" ${fits ? `data-act="take" data-m="${id}"` : ''} style="margin-left:1rem">${ic('node', .85)}<span style="width:13rem">${esc(m.name)}</span><span class="muted" style="flex:1">${m.line}</span><span class="muted">${uses ? 'in ' + uses + ' slot' + (uses === 1 ? '' : 's') : ''}</span></div>`; }).join('') || '<div class="muted" style="margin-left:1.5rem">no masters yet</div>'}`).join('')}
+    <div style="margin-top:1rem"><button class="kb" data-act="newBundle">New bundle</button></div></div></div>`;
+}
+function render() {
+  document.getElementById('app').innerHTML = bar() + (S.view === 'story' ? story() : canvas()) + timeline() + menu() + library() + `<div class="status">${esc(S.status)}</div>`;
+}
+
+/* ── what the presses do ── */
+function becomeCopy(c, why) { if (c.state !== 'instance') return; c.state = 'copy'; c.name = slotOf(c.slot).label; S.status = `${why}: the canvas is a copy now, named after its slot`; }
+function take(slotId, masterId) {
+  const m = S.masters[masterId], s = slotOf(slotId), id = 'c' + S.next++;
+  S.canvases[id] = { id, master: masterId, kind: m.makes, slot: slotId, state: 'instance', name: m.name, canon: m.canon, model: m.model, extra: {}, versions: [], pick: null, runs: 0 };
+  s.canvas = id; s.upload = null; S.lib = null; S.canvas = id; S.view = 'canvas'; S.cSel = null;
+  S.status = `${s.label}: an instance of ${m.name}, nothing has run yet`;
+}
+function run(done) {
+  const c = cv(); if (S.running) return;
+  if (c.kind === 'picture') {
+    const sh = S.shots.find(s => s.id === slotOf(c.slot).shot), b = blocking();
+    if (!b || !b[sh.id]) { S.status = `Nothing to frame yet: shot ${sh.id} is not blocked. Make the Blocking first`; return render(); }
+    c.runs++; c.versions.push({ label: 'take ' + c.versions.length + 1 * 0 + (c.versions.length + 1), text: [sh.action, c.extra[sh.id]].filter(Boolean).join(' '), how: `made in run ${c.runs}` });
+    c.versions[c.versions.length - 1].label = 'take ' + c.versions.length; c.pick = c.versions.length - 1; S.cSel = 'v' + c.pick;
+    S.status = `${slotOf(c.slot).label}: take ${c.versions.length}, picked as the latest`; if (done) done(); return render();
+  }
+  const targets = S.shot ? [S.shot] : S.shots.map(s => s.id), base = { ...(picked(c) ? picked(c).shots : {}) }; c.runs++;
+  const step = (i) => {
+    if (i === targets.length) {
+      S.running = null; const first = !c.versions.length;
+      c.versions.push({ label: 'v' + (c.versions.length + 1), shots: base, how: `made in run ${c.runs}: ${targets.length === 1 ? 'shot ' + targets[0] + ', the others as they were' : 'all shots'}` });
+      if (first) c.pick = 0; S.cSel = 'v' + (c.versions.length - 1);
+      S.status = first ? 'story 25, Blocking: v1, one scene with five cameras' : `v${c.versions.length} is on the canvas. The slot still holds v${c.pick + 1}: click v${c.versions.length} to pick it`;
+      if (done) done(); return render();
+    }
+    S.running = targets[i]; S.status = `run ${c.runs}: shot ${targets[i]}`; render();
+    const fin = () => { base[targets[i]] = { run: c.runs, extra: c.extra[targets[i]] || '' }; step(i + 1); };
+    FAST ? fin() : setTimeout(fin, 420);
+  };
+  step(0);
+}
+const ACT = {
+  story() { S.view = 'story'; S.menu = false; }, canvas() { S.view = 'canvas'; },
+  menu() { S.menu = !S.menu; S.view = 'canvas'; },
+  lib(d) { S.lib = d.slot || true; S.menu = false; }, closeLib() { S.lib = null; },
+  sel(d) { S.sel = { kind: d.kind, id: d.id }; S.shot = d.kind === 'shot' ? d.id : null; },
+  shot(d) { S.shot = S.shot === d.id ? null : d.id; if (S.view === 'story') S.sel = S.shot ? { kind: 'shot', id: S.shot } : { kind: 'blocking' }; },
+  review(d) { const sh = S.shots.find(s => s.id === S.sel.id); sh.review = sh.review === d.r ? '' : d.r; },
+  upload(d) { const s = slotOf(d.slot); s.upload = s.kind === 'scene' ? 'bergdorf-blocking.scene, uploaded' : 'picture.png, uploaded'; s.canvas = null; S.status = `${s.label}: a file, uploaded, no canvas`; },
+  take(d) { take(S.lib, d.m); },
+  open(d) { S.canvas = d.canvas; S.view = 'canvas'; S.cSel = null; },
+  spore(d) { S.cSel = d.id; S.menu = false; },
+  ver(d) { S.cSel = 'v' + d.i; }, pickv(d) { const c = cv(); c.pick = +d.i; S.status = `${slotOf(c.slot).label}: ${c.versions[c.pick].label} picked`; },
+  run() { run(); return false; },
+  designer() { const c = cv(); c.versions.push(c.kind === 'scene' ? { label: 'v' + (c.versions.length + 1), shots: Object.fromEntries(S.shots.map(s => [s.id, { run: 'upload', extra: '' }])), how: 'blocked by hand by the designer, uploaded' } : { label: 'upload ' + (c.versions.length + 1), text: 'drawn by the designer', how: 'uploaded by the designer' }); if (c.pick == null || c.kind === 'picture') c.pick = c.versions.length - 1; S.cSel = 'v' + (c.versions.length - 1); S.status = 'The designer\'s upload is on the canvas, like any version'; },
+  toInstance() { const c = cv(), m = S.masters[c.master]; c.state = 'instance'; c.name = m.name; c.canon = m.canon; c.model = m.model; S.menu = false; S.status = `${m.name}: an instance again, its own changes are gone`; },
+  toCopy() { const c = cv(); S.menu = false; if (c.state === 'instance') becomeCopy(c, 'Made a copy'); },
+  toMaster() { const c = cv(), name = document.getElementById('mName').value.trim() || c.name, bi = +document.getElementById('mBundle').value, id = 'm' + S.next++;
+    S.masters[id] = { name, makes: c.kind, line: S.masters[c.master].line, canon: c.canon, model: c.model }; S.bundles[bi].masters.push(id);
+    c.master = id; c.state = 'instance'; c.name = name; S.menu = false; S.status = `${name}: a new master in ${S.bundles[bi].name}. This canvas is its first instance`; },
+  newBundle() { S.bundles.push({ name: 'New bundle', masters: [] }); },
+};
+document.addEventListener('click', (e) => { const el = e.target.closest('[data-act]'); if (!el) return; e.stopPropagation(); if (ACT[el.dataset.act](el.dataset) !== false) render(); });
+document.addEventListener('input', (e) => { const d = e.target.dataset; if (!d.in) return; const v = e.target.value;
+  if (d.in === 'extra') cv().extra[d.shot] = v; else S.shots.find(s => s.id === S.sel.id)[d.in] = v; });
+document.addEventListener('change', (e) => { const d = e.target.dataset; if (!d.ch) return; const v = e.target.value;
+  if (d.ch === 'bundle') { S.bundles[+d.i].name = v || 'Bundle'; return; }
+  const c = cv(); if (c[d.ch] === v) return; c[d.ch] = v; becomeCopy(c, d.ch === 'canon' ? 'The canon prompt changed' : 'The driver changed'); render(); });
+
+/* ?step=n jumps ahead without waiting, for pictures of the flow */
+const FAST = new URLSearchParams(location.search).has('step'), STEP = +new URLSearchParams(location.search).get('step') || 0;
+if (STEP >= 1) take('blocking', 'scene');
+if (STEP >= 2) run();
+if (STEP >= 3) { S.shot = '25-3'; S.cSel = 'prompt'; cv().extra['25-3'] = 'PLF keeps left of the well'; run(); S.cSel = 'prompt'; }
+if (STEP >= 4) { cv().pick = 1; cv().canon = 'how we block: scale, eye lines, wide gaps'; becomeCopy(cv(), 'The canon prompt changed'); S.cSel = 'canon'; }
+if (STEP >= 5) { S.menu = true; }
+if (STEP >= 6) { S.menu = false; S.view = 'story'; S.sel = { kind: 'shot', id: '25-3' }; S.shot = '25-3'; take('pic:25-3', 'picture'); run(); }
+if (STEP >= 7) { S.lib = true; }
+/* the window is drawn 1440 wide and scaled down to fit a narrower one */
+const fit = () => { const z = Math.min(1, document.documentElement.clientWidth / 1440), f = document.getElementById('fit'); document.getElementById('app').style.transform = `scale(${z})`; f.style.width = 1440 * z + 'px'; f.style.height = 700 * z + 'px'; };
+addEventListener('resize', fit); fit();
+render();
+</script>
+</body>
+</html>

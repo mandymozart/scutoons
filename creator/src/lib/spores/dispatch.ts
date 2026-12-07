@@ -54,18 +54,3 @@ export function dispatchSporeGesture(offer: SporeHandlers | null, gesture: Spore
 			break;
 	}
 }
-
-/** Carry a cable gesture and the edge that was on screen to a scope's edit endpoint. */
-export type FaceEdit = { kind: 'face'; spore: string; face: import('@scutoons/api').Spores.Faces | null };
-
-export function faceEdit(spore: string, face: FaceEdit['face']): FaceEdit {
-	return { kind: 'face', spore, face };
-}
-
-export function cableEdit(weave: import('@scutoons/api').Spores.Weave, operation: SporeOp | FaceEdit) {
-	if (operation.kind === 'fire') return null;
-	if (operation.kind === 'weave' || operation.kind === 'set' || operation.kind === 'face' || operation.kind === 'group' || operation.kind === 'add_spore') return operation;
-	const expected = weave.threads.find((edge) => edge.id === operation.thread);
-	if (!expected) throw new Error('The cable is no longer projected.');
-	return { ...operation, expected };
-}

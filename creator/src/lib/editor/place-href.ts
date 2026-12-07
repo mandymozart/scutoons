@@ -1,17 +1,17 @@
 import { catalogDocKey } from '@scutoons/api';
 import { parseEntityKey } from '@scutoons/content';
-import { storyHref } from '../shell/address.ts';
-import { editHref, parseEditKey } from './edit-key.ts';
+import { recordHref, storyHref } from '../shell/address.ts';
 
 /**
  * The creator page that edits a stored file (the dashboard's lists, the review list): a chapter → its editor, a season,
  * a toon's entry / settings / credits / script → their pages, a cast → its first season's Cast in the toon, a catalog entry → its catalog page, a map document → the map,
- * the character registry → Characters, a deck scene → its page in Scenes, a module or a rig → the editor (`/edit/<key>`),
+ * the character registry → Characters, a deck scene → its page in Scenes, a module or a rig → its record (`/edit/<key>`, Open in deck),
  * a storyboard → the old page that opens Story. `toon` is the file's toon
  * when the key does not name it (a review's toon).
  */
 export function placeHref(key: string, toon: string | null = null): string | undefined {
-	if (parseEditKey(key)) return editHref(key);
+	const record = recordHref(key);
+	if (record) return record;
 	const doc = catalogDocKey(key);
 	if (doc) return `/catalog/${doc.kind}?id=${encodeURIComponent(doc.id)}`;
 	const ref = parseEntityKey(key);

@@ -57,6 +57,16 @@ test('opened at Home with nothing in front, or nothing kept: the dashboard', () 
 	assert.equal(home.tabs.tabs.length, 3);
 });
 
+test("an old editor link to a rig or a module: its record shows, the kept tabs stay behind, no dashboard (#1146)", () => {
+	const start = startOf(three, { ...NO_SESSION, dashboard: 'cards' }, true, { address: null, href: '/edit/rig:character.catpope' });
+	assert.equal(start.go, null);
+	assert.equal(start.dashboard, false);
+	assert.equal(start.tabs.front, null);
+	assert.equal(start.tabs.tabs.length, 3);
+	assert.equal(startOf(EMPTY, NO_SESSION, true, { address: null, href: '/edit/module:walk?w=sound' }).dashboard, false);
+	assert.equal(startOf(EMPTY, NO_SESSION, true, { address: null, href: '/edit/nonsense' }).dashboard, 'cards', 'no record: as Home');
+});
+
 test('reopening tabs off: an empty start', () => {
 	assert.deepEqual(startOf(three, { ...NO_SESSION, dashboard: 'cards' }, false, { address: null, href: '/' }), { tabs: EMPTY, go: null, dashboard: 'cards' });
 	const linked = startOf(three, NO_SESSION, false, { address: 'scene:rave', href: '/scenes/rave' });
