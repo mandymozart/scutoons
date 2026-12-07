@@ -37,12 +37,19 @@
 //!   vectors: server/tests/fixtures/story/story.json.
 //! - an XR experience of scenes (kind `experiences`, `id` = the `experience:<id>` document's id): experience.rs
 //!   `ExperienceDocument` (unknown fields refused), its `problems` – the id, the title, the toons, its scene addresses.
+//! - a master canvas (#1179, kind `canvases`, `id` = its `generator:<id>` address's id): deck-story masters.rs
+//!   `master_problems` (address, format, name, the Library home), its weave by the spore contract; a bundle of masters
+//!   (kind `canvas-bundles`): masters.rs `Bundle::save_problems` with the `BundleContext` in `content`; the bundles a level
+//!   uses (kind `canvas-uses`, `id` = `universe` or the level's address): `Uses::problems`, the universe leaving none.
 //!
 //! The lookups travel by value: the instruments it names, the presets it names with their ancestors, the descriptors of
 //! the modules it names (the API reads them from its catalog). Every problem a check lists is in the answer, each naming
 //! its cable, node or track (problem.rs, #432); a far world node is a warning – valid, and it plays only while the deck
 //! it names is in the session (#442).
 use super::bundle::Bundle;
+use deck_story::masters;
+use protocol::spore_checks;
+use protocol::spore_network as sp;
 use super::{Instrument, Library, Preset, PresetBook, Rig};
 use crate::problem::sentences;
 use anyhow::{Context, Result};
@@ -164,7 +171,10 @@ impl Request {
             "animation-fit" => "animation of",
             "chapters" => "chapter",
             "experiences" => "experience",
-            other => return Err(format!("unknown kind '{other}' (instruments, presets, rigs, scenes, uses, device-presets, rig-presets, spots, skeleton, animation-fit, chapters, experiences)")),
+            "canvases" => "master",
+            "canvas-bundles" => "bundle",
+            "canvas-uses" => "the bundles of",
+            other => return Err(format!("unknown kind '{other}' (instruments, presets, rigs, scenes, uses, device-presets, rig-presets, spots, skeleton, animation-fit, chapters, experiences, canvases, canvas-bundles, canvas-uses)")),
         };
         let who = format!("{label} {}", self.id);
         let checked = match label {
@@ -178,6 +188,9 @@ impl Request {
             "skeleton of asset" => self.said(&who, |d: deck_catalog::Skeleton| d.problems()),
             "animation of" => self.said(&who, |d: deck_catalog::FitCheck| d.problems()),
             "experience" => self.said(&who, |d: crate::experience::ExperienceDocument| d.problems(&self.id)),
+            "master" => self.master(&who).map(|_| Vec::new()),
+            "bundle" => self.bundle(&who).map(|_| Vec::new()),
+            "the bundles of" => self.said(&who, |d: masters::Uses| d.problems(self.id == masters::UNIVERSE)),
             "chapter" => {
                 let problems: Problems = crate::story::StoryChapter::problems_of(&self.document).into_iter().map(|p| format!("{who}: {p}")).collect();
                 if problems.is_empty() { Ok(Vec::new()) } else { Err(problems) }
@@ -247,6 +260,53 @@ impl Request {
         let spots: deck_catalog::Spots = parse(who, &self.document)?;
         let module: Option<Descriptor> = self.descriptors()?.into_iter().next();
         let problems: Problems = spots.problems(module.as_ref()).into_iter().map(|s| format!("{who}: {s}")).collect();
+        if problems.is_empty() { Ok(()) } else { Err(problems) }
+    }
+
+    /// a master canvas (#1179, kind `canvases`, `id` = its address without `generator:`): its own fields (masters.rs),
+    /// then its weave by the spore contract – each spore's Interface, each thread landing on ports that take it
+    fn master(&self, who: &str) -> Result<(), Problems> {
+        let mut problems: Problems = masters::master_problems(&self.id, &self.document).into_iter().map(|s| format!("{who}: {s}")).collect();
+        let part = |field: &str| self.document.get(field).cloned().unwrap_or(Value::Array(Vec::new()));
+        let weave = (|| -> Result<sp::Weave, serde_json::Error> {
+            Ok(sp::Weave {
+                scope: sp::Scope::Story,
+                context: format!("{}:{}", masters::KIND, self.id),
+                levels: Vec::new(),
+                spores: serde_json::from_value(part("spores"))?,
+                threads: serde_json::from_value(part("threads"))?,
+                stubs: serde_json::from_value(part("stubs"))?,
+                problems: Vec::new(),
+                canvas: None,
+            })
+        })();
+        match weave {
+            Err(e) => problems.push(format!("{who}: its weave: {e}")),
+            Ok(weave) => {
+                problems.extend(weave.spores.iter().flat_map(spore_checks::interface_problems).map(|p| format!("{who}: spore {}: {}", p.at, p.text)));
+                for thread in &weave.threads {
+                    if let Err(refusal) = spore_checks::check_thread(&weave, thread) {
+                        problems.push(format!("{who}: thread {}: it cannot land ({refusal:?})", thread.id));
+                    }
+                }
+            }
+        }
+        if problems.is_empty() { Ok(()) } else { Err(problems) }
+    }
+
+    /// a bundle of masters (#1179, kind `canvas-bundles`): `Bundle` (unknown fields refused) against what the server
+    /// sends in `content` (masters.rs `BundleContext`: the other bundles, the masters there are, the stored one)
+    fn bundle(&self, who: &str) -> Result<(), Problems> {
+        let bundle: masters::Bundle = parse(who, &self.document)?;
+        let context: masters::BundleContext = match &self.content {
+            Some(c) => parse(&format!("{who}'s context"), c)?,
+            None => masters::BundleContext::default(),
+        };
+        let problems: Problems = bundle
+            .save_problems(&self.id, &context.bundles, context.masters.as_deref(), context.before.as_ref())
+            .into_iter()
+            .map(|s| format!("{who}: {s}"))
+            .collect();
         if problems.is_empty() { Ok(()) } else { Err(problems) }
     }
 
@@ -427,6 +487,40 @@ mod tests {
         assert_eq!(p, ["experience catpope-posters: scene:foyer is listed twice"]);
         let osct = ask(r#"{"kind":"experiences","id":"poster","document":{"id":"poster","title":{"en":"P"},"type":"poster","toons":[],"configuration":{},"plugins":[]}}"#).unwrap();
         assert!(osct[0].contains("unknown field `configuration`"), "{osct:?}");
+    }
+
+    /// #1179: a master canvas, a bundle of masters and a level's bundles – the core's words for each
+    #[test]
+    fn canvases_and_their_bundles() {
+        let ask = |json: Value| problems_json(&json.to_string()).map(|a| serde_json::from_str::<Answer>(&a).unwrap().problems).unwrap();
+        let spore = |id: &str, port: &str, dir: &str| serde_json::json!({ "id": id, "kind": "text", "family": "variable", "label": id,
+            "address": format!("text:{id}"), "driver": "editor", "ports": [{ "id": port, "label": port, "signal": "event", "dir": dir }] });
+        let master = |threads: Value| serde_json::json!({ "kind": "canvases", "id": "shot-picture", "document": { "canvas": 1, "id": "generator:shot-picture",
+            "name": "Shot picture", "home": "library", "version": 2, "spores": [spore("a", "out", "out"), spore("b", "in", "in")], "threads": threads } });
+        let wire = |to: &str| serde_json::json!([{ "id": "t1", "from": { "spore": "a", "port": "out" }, "to": { "spore": "b", "port": to }, "signal": "event" }]);
+        assert_eq!(ask(master(wire("in"))), Vec::<String>::new());
+        assert_eq!(ask(master(wire("nope"))), ["master shot-picture: thread t1: it cannot land (MissingPort)"]);
+        let mut slot = master(serde_json::json!([]));
+        slot["document"]["home"] = "story:3/story-25".into();
+        slot["document"]["spores"] = "none".into();
+        let p = ask(slot);
+        assert!(p[0].contains("home is the Library") && p[1].starts_with("master shot-picture: its weave:"), "{p:?}");
+
+        let bundle = serde_json::json!({ "kind": "canvas-bundles", "id": "cat-pope-noir",
+            "document": { "id": "cat-pope-noir", "name": "Cat Pope noir", "masters": ["generator:shot-picture"], "starts": { "still": "generator:shot-picture" } },
+            "content": { "bundles": [{ "id": "rough", "name": "Rough", "masters": ["generator:shot-sketch"] }], "masters": ["generator:shot-picture", "generator:shot-sketch"] } });
+        assert_eq!(ask(bundle.clone()), Vec::<String>::new());
+        let mut grab = bundle.clone();
+        grab["document"]["masters"] = serde_json::json!(["generator:shot-picture", "generator:shot-sketch"]);
+        assert_eq!(ask(grab), ["bundle cat-pope-noir: generator:shot-sketch is in rough and in cat-pope-noir: a master is in one bundle"]);
+        let mut alone = bundle;
+        alone.as_object_mut().unwrap().remove("content");
+        alone["document"]["colour"] = "red".into();
+        assert!(ask(alone)[0].contains("unknown field `colour`"));
+
+        let uses = |id: &str| serde_json::json!({ "kind": "canvas-uses", "id": id, "document": { "add": ["cat-pope-noir"], "leave": ["rough"] } });
+        assert_eq!(ask(uses("toon:catpope")), Vec::<String>::new());
+        assert_eq!(ask(uses("universe")), ["the bundles of universe: the universe has no parent to leave a bundle of"]);
     }
 
     /// #243: a scene document – the first real scene passes; what a deck could not load is refused with its reasons

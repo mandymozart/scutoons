@@ -120,6 +120,8 @@ export type Shot = {
 
 /** The story part of a chapter document: what replaces its `groups`. */
 export type StoryChapter = {
+	/** the canvas bundles this chapter adds to its toon's or leaves out of them (masters.rs, MASTERS.md decision 5); none of its own = the toon's */
+	bundles?: Uses;
 	/** the chapter's number: `chapter:<number>.<id>` names a representation of this chapter */
 	number?: number | null;
 	/** the story scenes in reading order */
@@ -154,5 +156,11 @@ export type Timing = {
 	length?: { [key: string]: number };
 	/** beats per minute */
 	tempo?: number | null;
+};
+
+/** The bundles a level names: those it adds to what its parent uses, and those of its parent it leaves out. The universe has no parent, so it only adds. */
+export type Uses = {
+	add?: string[];
+	leave?: string[];
 };
 
