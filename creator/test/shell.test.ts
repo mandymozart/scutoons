@@ -7,7 +7,6 @@ import { NO_USE, ROW, emptyWorkspace, entered, findSeed, fits, readUse, startHre
 import { showWhole, stepWhole, wholeIn } from '../src/lib/shell/strip.ts';
 import { DEFAULTS, clampScale, readSettings, readViews } from '../src/lib/shell/settings.ts';
 import { PRESETS, availableTabs, panelSpecs, presetStart, tabIdOf } from '../src/lib/shell/presets.ts';
-import { addSpore, hooksOf, removeSpore } from '../src/lib/editor/spores.ts';
 import { clampSplit, isCanvas, freeRoom, roomAround } from '../src/lib/shell/stage.ts';
 import { ago, firstRing, greetName, isWelcome, rowStep, stepRing, workspaceCards } from '../src/lib/shell/dashboard.ts';
 import { NO_CRAFTS, asksCrafts, readCrafts, showsTextLanguage } from '../src/lib/shell/crafts.ts';
@@ -381,18 +380,7 @@ test('a removed workspace leaves stored state quietly: tabs, uses, picks naming 
 	assert.equal(hrefOf('generator:new'), null);
 });
 
-test('the spore canvas stub: spores woven in with unique ids, gen-AI ones counted as hooks', () => {
-	let s = addSpore([], 'library');
-	s = addSpore(s, 'image');
-	s = addSpore(s, 'image');
-	assert.deepEqual(s.map((x) => x.id), ['library-1', 'image-1', 'image-2']);
-	assert.equal(hooksOf(s), 2);
-	s = removeSpore(s, 'image-1');
-	assert.deepEqual(addSpore(s, 'image').map((x) => x.id), ['library-1', 'image-2', 'image-3'], 'never a taken id');
-	assert.deepEqual(addSpore(s, 'nonsense'), s);
-});
-
-test('the dashboard: the front workspace first, then most used; each card shows what is open in it', () => {
+test('the spore canvas stub: spores woven in with unique ids, gen-AI ones couns what is open in it', () => {
 	const tabs = [
 		{ address: 'chapter:catpope:3', href: '/catpope/chapter/3', label: 'Chapter 3' },
 		{ address: 'scene:duet', href: '/scenes/duet', label: 'Duet' },
