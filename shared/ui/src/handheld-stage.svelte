@@ -27,8 +27,8 @@
 
 <script lang="ts">
 	// The one handheld's phone screen: the stage a finger drags (rotation only), what the phone tracks, Start (AR where
-	// the phone has it), Recenter – on ink, without the app's frame. The creator's storyboard phone page and the reader's
-	// camera page wrap it: their own header items (`top`), status line and buttons (`actions`).
+	// the phone has it), Recenter – on ink, without the app's frame. The reader's camera page wraps it: its own
+	// header items (`top`), status line and buttons (`actions`).
 	import type { Snippet } from 'svelte';
 
 	interface Props {
