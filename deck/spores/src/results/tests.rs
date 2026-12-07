@@ -1039,3 +1039,60 @@ fn a_slot_with_an_unshipped_canvas_shows_its_warning_and_its_results() {
     assert!(weave.problems[0].text.contains("generator:luma-image"));
     assert!(weave.problems[0].severity == sp::Severity::Warning);
 }
+
+#[test]
+fn a_pick_writes_made_by_and_seen_into_the_slots_based() {
+    let chapter = "chapter:catpope:3";
+    let level = story::level("story-25", "render");
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+
+    // Two passed takes of one run; the pick spore's default takes the latest.
+    let mut own = Results::new(format!("story:{chapter}/{level}"));
+    run(
+        &mut own,
+        vec![Take::Passed(artifact("first")), Take::Passed(artifact("second"))],
+        &PickSpore::default(),
+    );
+    let (first, second) = (own.items()[0].id, own.items()[1].id);
+    doc["spore_results"][&level] = serde_json::json!(serde_json::to_string(&own).unwrap());
+
+    // A pick by hand lands in the slot's `based`: made by the canvas at its version, the run, the
+    // take; `seen` restarts the review at the base's version the run used.
+    let mut weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let pick_first = edit::command(&weave, &canvas::key(first), &[], "result_pick").unwrap();
+    assert!(story::edit(&mut doc, chapter, "story-25", "render", pick_first).unwrap());
+    let based = &doc["scenes"][0]["representations"][1]["based"];
+    assert_eq!(based["made_by"]["canvas"], "generator:walk");
+    assert_eq!(based["made_by"]["version"], 5);
+    assert_eq!(based["made_by"]["run"], 1);
+    assert_eq!(based["made_by"]["take"], 1);
+    assert_eq!(based["made_by"]["from"], 6);
+    assert_eq!(based["seen"], 6, "the pick restarts the review at the run's base version");
+
+    // A newer unpicked version waits for review; a slot without `based` or results shows no mark.
+    let review = story::review(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(review, story::Review {
+        base: Some("blocking".into()),
+        seen: Some(6),
+        made_from: Some(6),
+        waiting: true,
+    });
+
+    // Picking the newest take moves the record again and leaves nothing waiting.
+    weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let pick_back = edit::command(&weave, &canvas::key(second), &[], "result_pick").unwrap();
+    assert!(story::edit(&mut doc, chapter, "story-25", "render", pick_back).unwrap());
+    let based = &doc["scenes"][0]["representations"][1]["based"];
+    assert_eq!(based["made_by"]["take"], 2);
+    assert!(!story::review(&doc, chapter, "story-25", "render").unwrap().unwrap().waiting);
+    assert!(story::review(&doc, chapter, "story-25", "blocking").unwrap().is_none());
+}

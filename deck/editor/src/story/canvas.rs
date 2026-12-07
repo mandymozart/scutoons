@@ -111,6 +111,29 @@ impl StoryCanvas {
         }
     }
 
+    /// The base mark of TRANSFORMS §5 (#1154): "a new version waits for review" when an unpicked newer
+    /// version exists (the pick spore by hand, or a wired pick that has not fired); else "the base is
+    /// at v…, reviewed up to v…" when the base moved past `based.seen`. The base's version is what the
+    /// held drafts tell – a `scene:` base's draft version; a base the draft cannot date shows no mark.
+    fn mark(&self, story: &Story) -> Option<String> {
+        let slot = story.canvas_slot()?;
+        let doc = story.canvas_doc()?;
+        let chapter = Self::chapter(story)?;
+        let review =
+            result_story::review(doc, &chapter, &slot.scene, &slot.representation).ok()??;
+        if review.waiting {
+            return Some("a new version waits for review".into());
+        }
+        let seen = review.seen.or(review.made_from)?;
+        let base = result_story::base_of(doc, &slot.scene, &slot.representation)?;
+        let at = base
+            .address
+            .strip_prefix("scene:")
+            .and_then(|id| story.scene_draft_version(id))
+            .and_then(|v| u32::try_from(v).ok())?;
+        (at > seen).then(|| format!("the {} is at v{at}, reviewed up to v{seen}", base.label))
+    }
+
     /// Let go of what belonged to a slot no longer shown (a chapter or slot change, a new results document).
     fn sync(&mut self, story: &Story) {
         let signature = story.canvas_slot().map(|slot| {
@@ -210,6 +233,17 @@ impl StoryCanvas {
             head,
             cursor,
         );
+        if let Some(mark) = self.mark(story) {
+            let text = controls::fit_sans(d, t.size.font, &mark, head.w - 2.0 * t.size.pad);
+            let w = d.sans_width(t.size.font, &text);
+            d.sans(
+                (head.x + head.w - t.size.pad - w).max(head.x + t.size.pad),
+                head.y + (head.h - t.size.font).max(0.0) / 2.0,
+                t.size.font,
+                &text,
+                t.color.warn,
+            );
+        }
         let laid = view::lay(
             t,
             &mut self.state,
