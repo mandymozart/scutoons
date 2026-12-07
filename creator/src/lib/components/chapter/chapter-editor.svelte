@@ -33,7 +33,7 @@
 	} from '$lib/editor/characters.ts';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import type { CharacterChoices } from '$lib/components/characters/character-ref-field.svelte';
-	import { fillSliceSize, knownImages } from '$lib/editor/images.ts';
+	import { knownImages } from '$lib/editor/images.ts';
 	import { seasonStatusOf, syncChapter } from '$lib/editor/visibility.ts';
 	import { toonFacts, factNames, type ChapterReach, type Problem, type ToonFacts } from '@scutoons/content';
 	import { chapterFlow, validateFile, validateNeutral } from '@scutoons/content/core-getters';
@@ -79,9 +79,7 @@
 	import PreviewTab from '$lib/components/reader/preview-tab.svelte';
 	import ClipMenu from '$lib/components/page/clip-menu.svelte';
 	import { toast } from '$lib/toasts.ts';
-	import { storyboardKey, type ChapterStoryboard } from '@scutoons/content/storyboard';
-	import { shotSlice } from '$lib/editor/chapter-shot.ts';
-	import { SHOT_PARAM } from '$lib/editor/storyboard-handover.ts';
+	import { sliceOfShot } from '@scutoons/content/storyboard';
 	import { shownCharacterName, textLanguage } from '$lib/editor/text-language.svelte.ts';
 	import { exprContext, fieldKey } from '$lib/editor/expr-context.svelte.ts';
 	import { previewText, webtoonAt, webtoonSpots } from '@scutoons/content';
@@ -548,7 +546,7 @@
 	});
 	/** the URL has been applied once (after loading): only then does the selection write the URL */
 	let urlApplied = $state(false);
-	/** the storyboard shot (`?shot=`) last taken */
+	/** the shot (`?shot=`) last taken */
 	let shotTaken: string | null = null;
 	$effect(() => {
 		// URL → selection (deep links, crumbs, back / forward)
@@ -557,11 +555,11 @@
 		const wantSection = params.get('section');
 		const wantGroup = params.get('group');
 		const wantSlice = Number(params.get('slice'));
-		const wantShot = params.get(SHOT_PARAM);
+		const wantShot = params.get('shot');
 		untrack(() => {
 			// the router's URL keeps `?shot=` after the selection replaced it: a shot is taken once
 			if (wantShot) {
-				if (wantShot !== shotTaken) void openShot((shotTaken = wantShot));
+				if (wantShot !== shotTaken) openShot((shotTaken = wantShot));
 				return;
 			}
 			shotTaken = null;
@@ -584,16 +582,14 @@
 			urlApplied = true;
 		});
 	});
-	/** a storyboard shot handed over (`?shot=`): its slice, cut on first use (chapter-shot.ts) */
-	async function openShot(shot: string) {
-		const storyboard = () => getDraft<ChapterStoryboard>(storyboardKey(toon, chapterNumber)).then((r) => r.content ?? null, () => null);
-		const answer = await shotSlice({ data: () => (chapterData ? { groups: groups } : null), edit: (change) => chapter.edit(change) }, { toon, chapter: chapterNumber, shot }, storyboard);
-		if (answer.ok) {
-			view.selectGroup(answer.spot.group);
-			view.selectSlice(answer.spot.slice);
-			if (answer.made && spots[answer.spot.group]) void fillSliceSize(chapter, [...spots[answer.spot.group].path, 'slices', answer.spot.slice], (path) => toonUrl(toon, path));
+	/** `?shot=`: the slice cut from a shot */
+	function openShot(shot: string) {
+		const spot = chapterData ? sliceOfShot({ groups }, shot) : null;
+		if (spot) {
+			view.selectGroup(spot.group);
+			view.selectSlice(spot.slice);
 		} else {
-			toast(answer.why === 'no-shot' ? m['storyboard.handover_no_shot']({ shot }) : m['storyboard.handover_no_group'](), { type: 'error' });
+			toast(m['creator.shot_no_slice']({ shot }), { type: 'error' });
 		}
 		urlApplied = true;
 	}

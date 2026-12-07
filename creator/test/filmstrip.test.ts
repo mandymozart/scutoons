@@ -1,9 +1,7 @@
-// The Filmstrip (src/lib/editor/filmstrip.ts) and the storyboard's shots as its groups (storyboard-shots.ts shotStrip).
+// The Filmstrip (src/lib/editor/filmstrip.ts).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { measureShot, type ChapterStoryboard } from '@scutoons/content/storyboard';
 import { frameWidth, groupOpen, sliceAt, sliceId, sliceStrip, type FilmGroup } from '../src/lib/editor/filmstrip.ts';
-import { shotAspect, shotEntries, shotStrip } from '../src/lib/editor/storyboard-shots.ts';
 
 test('a frame keeps its own shape between a sliver and a wide band', () => {
 	assert.equal(frameWidth(9 / 16, 3), 3 * (9 / 16));
@@ -19,38 +17,6 @@ test('a group is open while it holds the current part, or as the member left it'
 	assert.equal(groupOpen(g, 'y', {}), false);
 	assert.equal(groupOpen(g, 'x', { a: false }), false);
 	assert.equal(groupOpen(g, 'y', { a: true }), true);
-});
-
-test('a shot frame is as wide as its aspect says', () => {
-	assert.equal(shotAspect({ aspect: '1:3' }), 1 / 3);
-	assert.equal(shotAspect({ aspect: '3:1' }), 3);
-	assert.equal(shotAspect({ aspect: 'nonsense' }), 9 / 16);
-});
-
-test('the storyboard as the filmstrip: a group per scene, a frame per shot with its format, want and reading time', () => {
-	const doc: ChapterStoryboard = {
-		storyboard: 2,
-		toon: 'catpope',
-		chapter: 3,
-		scenes: [
-			{ storyboard: 2, toon: 'catpope', source: { scene: 25, heading: 'EXT. BERGDORF' }, groups: [{ label: 'a', shots: [{ id: 'sb-25-1', format: 'vertical', aspect: '1:3', action: { de: 'Schnee' }, source: { want: 'photo' } }] }] },
-			{ storyboard: 2, toon: 'catpope', source: { scene: 26 }, groups: [{ label: 'b', shots: [{ id: 'sb-26-1', format: 'loop360', aspect: '3:1', action: { de: '' } }] }] }
-		]
-	};
-	const entries = shotEntries(doc);
-	const strip = shotStrip(doc, entries, (e) => `frame:${e.id}`, (s) => `${s} s`);
-	assert.equal(strip.length, 2);
-	assert.deepEqual([strip[0].key, strip[0].number, strip[0].label], ['scene-0', '25', 'EXT. BERGDORF']);
-	const f = strip[0].frames[0];
-	assert.equal(f.id, 'sb-25-1');
-	assert.equal(f.detail, 'vertical 1:3 · photo');
-	assert.equal(f.meta, `${measureShot(entries[0].shot).seconds.toFixed(1)} s`);
-	assert.equal(f.aspect, 1 / 3);
-	assert.equal(f.src, 'frame:sb-25-1');
-	assert.equal(f.title, 'Schnee');
-	assert.equal(strip[1].frames[0].detail, 'loop360 3:1');
-	assert.equal(strip[1].frames[0].title, undefined);
-	assert.equal(strip[1].label, '');
 });
 
 test("a chapter's slices as the filmstrip: a group per slice group, a frame per slice in its picture's shape", () => {

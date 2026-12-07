@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The seed of `npm run check:creator-stage-tools` on the LOCAL dev database (SCUTOONS_DB_NAME, scripts/dev/db-env.mjs):
 //   - removes the test user's (agent@scutoons.test) draft versions of the documents the check edits – a text box drawn
-//     in the slice editor, the cover mode, the storyboard figure – and this seed's own, so every run starts from the
+//     in the slice editor, the cover mode – and this seed's own, so every run starts from the
 //     published documents;
 //   - saves a draft of the score item cloud9_en whose collage holds two pieces (the collage toolbar's Pieces group needs
 //     at least two), through the API as the test user.
@@ -27,7 +27,7 @@ if (process.env.SCUTOONS_API && !process.env.SCUTOONS_DB_NAME) {
 export const SEED_NOTE = 'stage-tools seed (removed again)';
 export const COLLAGE_ITEM = 'cloud9_en';
 /** the documents the check writes to (autosave) plus the seeded item */
-export const KEYS = ['chapter:sandbox:1', 'season:catpope:1', 'storyboard:catpope:5', 'map', `item:${COLLAGE_ITEM}`];
+export const KEYS = ['chapter:sandbox:1', 'season:catpope:1', 'map', `item:${COLLAGE_ITEM}`];
 /** the two collage pieces: a character and a vector from the sandbox media, on two bars and staves */
 export const PIECES = [
 	{ id: 'pcat', src: 'catpope/characters/cat/cat_full.svg', ratio: 1, rect: { x: 50, y: 40, width: 4 }, anchor: 'c', at: { bar: '2', staff: 1 } },

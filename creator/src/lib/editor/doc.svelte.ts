@@ -109,7 +109,7 @@ export function kindOfEntity(entity: string): DocKind {
 		// a Kanon text (research/KANON.md): validateFile('kanon') on its page
 		case 'kanon':
 			return 'kanon';
-		// a chapter's storyboard (#123): checked by @scutoons/content/storyboard validateChapter on its page
+		// a stored storyboard (the MCP's tools): no page of its own
 		case 'storyboard':
 			return 'storyboard';
 		// a catalog entry's document (item:<id> …, agents/CATALOG-IN-CREATOR.md)
