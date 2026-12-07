@@ -98,6 +98,12 @@ pub enum Op {
         node: String,
         address: String,
     },
+    /// the rig's body model (`body.model`, rig/body.rs): a `.glb` by its CDN path from the root; none or "" takes the
+    /// body off – the rig stands as its being. The body's height and pores stay on a set (#1146: the Creator's body
+    /// slot's change, shared/rig-designer assignment.ts `setBody`)
+    SetBody {
+        model: Option<String>,
+    },
 }
 
 fn one() -> f32 {
@@ -244,6 +250,21 @@ fn rig(r: &mut Rig, op: &Op, lib: &Library) -> Result<(), String> {
         }
         Op::AddNode { .. } | Op::RemoveNode { .. } => Err(format!("{who}: a rig has tracks, not nodes – add a track, or edit the track's instrument")),
         Op::SetAddress { .. } => Err(format!("{who}: an address is its world node's – edit the track's instrument")),
+        Op::SetBody { model } => {
+            match model.as_deref().filter(|m| !m.is_empty()) {
+                Some(m) => {
+                    // the Creator's contract (assignment.ts `setBody`): the model set, the rest of the body kept
+                    let body = super::body::Body { model: m.to_string(), height: r.body.as_ref().and_then(|b| b.height), pores: r.body.as_ref().map(|b| b.pores.clone()).unwrap_or_default() };
+                    let problems = body.problems();
+                    if !problems.is_empty() {
+                        return Err(format!("{who}: {}", problems.join("; ")));
+                    }
+                    r.body = Some(body);
+                }
+                None => r.body = None,
+            }
+            Ok(())
+        }
         Op::AddTrack { id, instrument, preset } => {
             word(id, "a track id")?;
             if r.tracks.iter().any(|t| &t.id == id) {
@@ -346,6 +367,7 @@ fn instrument(i: &mut Instrument, op: &Op) -> Result<(), String> {
             Ok(())
         }
         Op::AddTrack { .. } | Op::RemoveTrack { .. } => Err(format!("{who}: an instrument has nodes, not tracks – edit the rig")),
+        Op::SetBody { .. } => Err(format!("{who}: a body is its rig's")),
         Op::SetAddress { node, address } => {
             let n = i.nodes.iter_mut().find(|n| &n.id == node).ok_or_else(|| format!("{who}: no node '{node}'"))?;
             if n.kind != Kind::World.name() {
@@ -394,7 +416,7 @@ fn preset(p: &mut Preset, op: &Op, lib: &Library) -> Result<(), String> {
             }
             Ok(())
         }
-        _ => Err(format!("{who}: a preset holds values and re-routes – nodes and tracks are the instrument's and the rig's")),
+        _ => Err(format!("{who}: a preset holds values and re-routes – nodes, tracks and the body are the instrument's and the rig's")),
     }
 }
 
@@ -473,6 +495,12 @@ impl Bundle {
     /// A track's fields set on the rig (the mixer, the inspector).
     pub fn track_set(&self, op: &Op) -> Result<Bundle, String> {
         self.on_rig(op)
+    }
+
+    /// The rig's body model set (`Some`, the body's height and pores kept) or its body taken off (`None` or "") –
+    /// the Creator's body slot's change (#1146), on the rig.
+    pub fn body_set(&self, model: Option<&str>) -> Result<Bundle, String> {
+        self.on_rig(&Op::SetBody { model: model.map(str::to_string) })
     }
 
     /// A cable drawn between two `track:node.port` ends, on the document that holds it (#431): inside one track its
@@ -753,6 +781,26 @@ mod gesture_tests {
         let off = on.track_set(&Op::SetTrack { id: "voice".into(), instrument: None, preset: Some(String::new()), gain: None, pan: None, mute: None }).expect("clear");
         let t = off.rig.tracks.iter().find(|t| t.id == "voice").expect("the track");
         assert_eq!((&t.preset, &t.preset_pin), (&None, &None));
+    }
+
+    /// the Creator's body slot's change (#1146): the model set with the body's height and pores kept, the body off on
+    /// none or "", a path that is no .glb refused – and the change on no other document
+    #[test]
+    fn a_body_is_set_kept_and_taken_off() {
+        let b = catpope();
+        let with = b.body_set(Some("characters/catpope/coat.glb")).expect("set");
+        assert_eq!(with.rig.body.as_ref().map(|b| b.model.as_str()), Some("characters/catpope/coat.glb"));
+        let mut tall = with.clone();
+        tall.rig.body.as_mut().unwrap().height = Some(1.8);
+        let again = tall.body_set(Some("characters/catpope/hat.glb")).expect("set again");
+        let body = again.rig.body.as_ref().expect("a body");
+        assert_eq!((body.model.as_str(), body.height), ("characters/catpope/hat.glb", Some(1.8)));
+        assert_eq!(again.body_set(None).expect("off").rig.body, None);
+        assert_eq!(with.body_set(Some("")).expect("empty off").rig.body, None);
+        assert!(b.body_set(Some("../coat.glb")).unwrap_err().contains("no .glb path"));
+        with.play(None, None).expect("it plays");
+        let mut inst = Doc::Instruments(b.instruments[0].clone());
+        assert!(inst.apply(&Op::SetBody { model: None }, &b.library()).unwrap_err().contains("rig"), "a body is its rig's");
     }
 
     #[test]
