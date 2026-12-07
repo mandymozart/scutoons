@@ -93,8 +93,24 @@ struct Usage {
     label: Option<String>,
 }
 
-/// The Canvas float's state: the widget's view state, the projected level and its hits, the result pointer's
-/// drag, an open menu. `source` redraws only when the slot's stored results change.
+/// A head button of the mark (#1154, TRANSFORMS §7a): Keep moves the review's `seen` up to the
+/// base's current version (carried, as the mark computed it); Run again presses the play of the
+/// canvas's "by hand" event spore.
+#[derive(Clone, Copy)]
+enum HeadButton {
+    Keep(u32),
+    RunAgain,
+}
+
+/// What the mark in the head says and offers (TRANSFORMS §5, §7a).
+struct Mark {
+    text: String,
+    keep: Option<u32>,
+    run: bool,
+}
+
+/// The Canvas float's state: the widget's view state, the projected level and its hits, the result pointer's drag
+/// and an open menu. `source` redraws only when the slot's stored results change.
 #[derive(Default)]
 pub(crate) struct StoryCanvas {
     state: State,
@@ -111,6 +127,8 @@ pub(crate) struct StoryCanvas {
     carry: Option<Carry>,
     hand: hand::WireDrag,
     last_at: (f32, f32),
+    /// the mark's Keep / Run again pills in the head, laid out by `draw`
+    head_buttons: Vec<(Rect, HeadButton)>,
 }
 
 impl StoryCanvas {
@@ -233,18 +251,52 @@ impl StoryCanvas {
         }
     }
 
+    /// The canvas's "by hand" event: the Deck-driven event spore's play outlet that a thread leaves
+    /// (`weave::event_outlet` answers it; `run` takes the thread's end). None = nothing to press.
+    fn run_end(&self) -> Option<End> {
+        let drawn = self.drawn.as_ref()?;
+        drawn.weave.spores.iter().find_map(|spore| {
+            let outlet = weave::event_outlet(spore)?;
+            let end = End {
+                spore: spore.id.clone(),
+                port: outlet.id.clone(),
+            };
+            drawn
+                .weave
+                .threads
+                .iter()
+                .any(|thread| thread.from == end)
+                .then_some(end)
+        })
+    }
+
     /// The base mark of TRANSFORMS §5 (#1154): "a new version waits for review" when an unpicked newer
-    /// version exists (the pick spore by hand, or a wired pick that has not fired); else "the base is
-    /// at v…, reviewed up to v…" when the base moved past `based.seen`. The base's version is what the
-    /// held drafts tell – a `scene:` base's draft version; a base the draft cannot date shows no mark.
-    fn mark(&self, story: &Story) -> Option<String> {
+    /// version exists (the pick spore by hand, or a wired pick that has not fired); "the made version
+    /// is gone" when `made_by` names a take the results no longer hold (the pick cleared or the take
+    /// deleted – the downstream result is orphaned, §7a); else "the base is at v…, reviewed up to v…"
+    /// when the base moved past `based.seen`, offering Keep and Run again (§7a). The base's version is
+    /// what the held drafts tell – a `scene:` base's draft version; a base the draft cannot date shows
+    /// no mark.
+    fn mark(&self, story: &Story) -> Option<Mark> {
         let slot = story.canvas_slot()?;
         let doc = story.canvas_doc()?;
         let chapter = Self::chapter(story)?;
         let review =
             result_story::review(doc, &chapter, &slot.scene, &slot.representation).ok()??;
+        let run = self.run_end().is_some();
+        if review.orphaned {
+            return Some(Mark {
+                text: "the made version is gone".into(),
+                keep: None,
+                run,
+            });
+        }
         if review.waiting {
-            return Some("a new version waits for review".into());
+            return Some(Mark {
+                text: "a new version waits for review".into(),
+                keep: None,
+                run,
+            });
         }
         let seen = review.seen.or(review.made_from)?;
         let base = result_story::base_of(doc, &slot.scene, &slot.representation)?;
@@ -253,7 +305,46 @@ impl StoryCanvas {
             .strip_prefix("scene:")
             .and_then(|id| story.scene_draft_version(id))
             .and_then(|v| u32::try_from(v).ok())?;
-        (at > seen).then(|| format!("the {} is at v{at}, reviewed up to v{seen}", base.label))
+        (at > seen).then(|| Mark {
+            text: format!("the {} is at v{at}, reviewed up to v{seen}", base.label),
+            keep: Some(at),
+            run,
+        })
+    }
+
+    /// Keep (#1154, TRANSFORMS §7a): the review's `seen` moves up to the base's current version through
+    /// the same chapter draft save as every canvas edit.
+    fn keep(&mut self, story: &mut Story, current: u32) {
+        let Some(slot) = story.canvas_slot().cloned() else {
+            return;
+        };
+        let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let why_too = why.clone();
+        if !story.edit_chapter("Keep the made result", move |doc| {
+            match result_story::keep(doc, &slot.scene, &slot.representation, current) {
+                Ok(true) => Some(()),
+                Ok(false) => None,
+                Err(e) => {
+                    *why_too.borrow_mut() = Some(e);
+                    None
+                }
+            }
+        }) || why.borrow().is_some()
+        {
+            let why = why.borrow_mut().take();
+            story.status =
+                Some(why.unwrap_or_else(|| "the chapter draft cannot take it now".into()));
+        }
+    }
+
+    /// Run again (#1154, TRANSFORMS §7a): presses the play of the canvas's "by hand" event spore –
+    /// the same run as its play in the canvas.
+    fn run_again(&mut self, story: &mut Story) {
+        let Some(end) = self.run_end() else {
+            story.status = Some("the canvas has no by-hand event to press".into());
+            return;
+        };
+        self.fire(story, end);
     }
 
     /// Let go of what belonged to a slot no longer shown (a chapter or slot change, a new results document).
@@ -496,16 +587,39 @@ impl StoryCanvas {
             );
             right -= w + t.size.pad;
         }
+        self.head_buttons.clear();
         if let Some(mark) = self.mark(story) {
-            let text = controls::fit_sans(d, t.size.font, &mark, right - head.x - t.size.pad);
+            // The mark text sits before the usage label, its Keep and Run again pills before it.
+            let text = controls::fit_sans(d, t.size.font, &mark.text, right - head.x - t.size.pad);
             let w = d.sans_width(t.size.font, &text);
+            let tx = (right - w).max(head.x + t.size.pad);
             d.sans(
-                (right - w).max(head.x + t.size.pad),
+                tx,
                 head.y + (head.h - t.size.font).max(0.0) / 2.0,
                 t.size.font,
                 &text,
                 t.color.warn,
             );
+            let buttons: Vec<(HeadButton, &str)> = [
+                mark.run.then_some((HeadButton::RunAgain, "Run again")),
+                mark.keep.map(|at| (HeadButton::Keep(at), "Keep")),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            let width = buttons
+                .iter()
+                .map(|(_, word)| d.sans_width(t.size.small, word) + 2.0 * t.size.pad)
+                .sum::<f32>()
+                + t.size.pad * 0.5 * buttons.len().saturating_sub(1) as f32;
+            let mut x = tx - t.size.pad - width;
+            if x >= head.x + t.size.pad {
+                for (button, word) in buttons {
+                    let r = controls::pills(d, t, x, head.y + 2.0, head.h - 8.0, &[word], usize::MAX)[0];
+                    self.head_buttons.push((r, button));
+                    x = r.x + r.w + t.size.pad * 0.5;
+                }
+            }
         }
         let laid = view::lay(
             t,
@@ -657,6 +771,7 @@ impl StoryCanvas {
     pub(crate) fn at(&self, (x, y): (f32, f32)) -> bool {
         self.menu.is_some()
             || self.add.is_some()
+            || self.head_buttons.iter().any(|(r, _)| r.has(x, y))
             || self.hits.iter().any(|(r, _)| r.has(x, y))
     }
 
@@ -696,6 +811,19 @@ impl StoryCanvas {
                         self.clone_first(story);
                     }
                 }
+            }
+            return true;
+        }
+        // The mark's head buttons (Keep, Run again) answer before the widget's own press.
+        if let Some(button) = self
+            .head_buttons
+            .iter()
+            .find(|(r, _)| r.has(x, y))
+            .map(|(_, button)| *button)
+        {
+            match button {
+                HeadButton::Keep(at) => self.keep(story, at),
+                HeadButton::RunAgain => self.run_again(story),
             }
             return true;
         }

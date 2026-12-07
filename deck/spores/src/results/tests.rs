@@ -1191,6 +1191,7 @@ fn a_pick_writes_made_by_and_seen_into_the_slots_based() {
         seen: Some(6),
         made_from: Some(6),
         waiting: true,
+        orphaned: false,
     });
 
     // Picking the newest take moves the record again and leaves nothing waiting.
@@ -1201,4 +1202,69 @@ fn a_pick_writes_made_by_and_seen_into_the_slots_based() {
     assert_eq!(based["made_by"]["take"], 2);
     assert!(!story::review(&doc, chapter, "story-25", "render").unwrap().unwrap().waiting);
     assert!(story::review(&doc, chapter, "story-25", "blocking").unwrap().is_none());
+}
+
+#[test]
+fn keep_advances_the_review_and_a_deleted_take_orphans_the_based() {
+    let chapter = "chapter:catpope:3";
+    let level = story::level("story-25", "render");
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let mut own = Results::new(format!("story:{chapter}/{level}"));
+    run(
+        &mut own,
+        vec![Take::Passed(artifact("first")), Take::Passed(artifact("second"))],
+        &PickSpore::default(),
+    );
+    let held = own.items()[0].id;
+    doc["spore_results"][&level] = serde_json::json!(serde_json::to_string(&own).unwrap());
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let pick = edit::command(&weave, &canvas::key(held), &[], "result_pick").unwrap();
+    assert!(story::edit(&mut doc, chapter, "story-25", "render", pick).unwrap());
+    assert_eq!(doc["scenes"][0]["representations"][1]["based"]["seen"], 6);
+
+    // Keep moves `seen` up to the base's current version; `made_by.from` stays the run's fact.
+    assert!(story::keep(&mut doc, "story-25", "render", 9).unwrap());
+    let based = &doc["scenes"][0]["representations"][1]["based"];
+    assert_eq!(based["seen"], 9);
+    assert_eq!(based["made_by"]["from"], 6);
+    // A Keep at or below the review changes nothing; a slot without `based` has nothing to keep.
+    assert!(!story::keep(&mut doc, "story-25", "render", 9).unwrap());
+    assert!(!story::keep(&mut doc, "story-25", "render", 4).unwrap());
+    assert!(!story::keep(&mut doc, "story-25", "blocking", 9).unwrap());
+    assert!(story::keep(&mut doc, "story-25", "missing", 9).is_err());
+
+    // Deleting the held take clears the pick and leaves `made_by` stale: the slot's review is
+    // orphaned – the made version is gone – and the record stays visible.
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let delete = edit::command(&weave, &canvas::key(held), &[], "result_delete").unwrap();
+    assert!(story::edit(&mut doc, chapter, "story-25", "render", delete).unwrap());
+    let review = story::review(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(review.orphaned);
+    assert_eq!(review.seen, Some(9));
+    assert_eq!(review.made_from, Some(6));
+    let based = &doc["scenes"][0]["representations"][1]["based"];
+    assert_eq!(based["made_by"]["run"], 1);
+    assert_eq!(based["made_by"]["take"], 1);
+
+    // Run again is the event spore's play once more: another run lands a fresh failed version.
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items().len(), 2);
+    assert_eq!(stored.items()[1].id.run, 2);
+    assert_eq!(stored.items()[1].made_by.from, 9);
+    // The new take is still unpicked, so `made_by` keeps naming the gone one – still orphaned,
+    // with a new version waiting for review.
+    let review = story::review(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert!(review.orphaned);
+    assert!(review.waiting);
 }
