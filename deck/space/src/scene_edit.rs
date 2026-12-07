@@ -434,6 +434,20 @@ impl SceneEdit {
         })
     }
 
+    /// a light's colour (linear RGB, each within 0–1) and intensity (finite, at least 0)
+    pub fn set_light(&mut self, index: usize, colour: [f32; 3], intensity: f32) -> Result<(), String> {
+        self.change(|doc| {
+            match &mut doc.parts.get_mut(index).ok_or("missing scene item")?.content {
+                PartContent::Light { colour: c, intensity: i } => {
+                    *c = colour;
+                    *i = intensity;
+                    Ok(())
+                }
+                _ => Err("this item is not a light".into()),
+            }
+        })
+    }
+
     /// the item taken out. Err while a part or a holder still names it as parent.
     pub fn remove_part(&mut self, index: usize) -> Result<(), String> {
         let id = self.doc.parts.get(index).ok_or("missing scene item")?.id.clone();
@@ -657,6 +671,20 @@ mod tests {
         assert_eq!(edit.doc.parts.len(), 2);
         let back = SceneDocument::parse_json(&edit.doc.to_json().unwrap()).unwrap();
         assert_eq!(back, edit.doc, "the experience items survive the document's JSON");
+    }
+
+    #[test]
+    fn a_light_edits_its_colour_and_intensity() {
+        let (mut edit, _) = SceneEdit::open(poster(), None, &no_rigs, &no_sets).unwrap();
+        let light = edit.add_part(PartContent::Light { colour: [1.; 3], intensity: 1. }, [0., 2., 0.], Some("figure".into())).unwrap();
+        edit.set_light(light, [1., 0.9, 0.8], 10.).unwrap();
+        let PartContent::Light { colour, intensity } = edit.doc.parts[light].content else { panic!("a light") };
+        assert_eq!((colour, intensity), ([1., 0.9, 0.8], 10.), "the Cat Pope key light");
+        assert!(edit.set_light(light, [2.; 3], 1.).is_err(), "a channel past 1 is refused by the document's check");
+        assert!(edit.set_light(light, [1.; 3], -1.).is_err());
+        assert!(edit.set_light(0, [1.; 3], 1.).unwrap_err().contains("not a light"));
+        let back = SceneDocument::parse_json(&edit.doc.to_json().unwrap()).unwrap();
+        assert_eq!(back, edit.doc, "the light survives the document's JSON");
     }
 
     #[test]
