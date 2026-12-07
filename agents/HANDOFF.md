@@ -22,7 +22,7 @@ diff, merge into main (`--no-ff`, gate = the worker's checks if `deck/` didn't m
 `heavy-lock.mjs run … -- bash <file.sh>`), close/comment the issue, move the card (merged+closed → Review on staging;
 never Done/Deployed), clear the lane workspace (`git worktree remove`, `git branch -d`) → post the lane's next queue
 item in the same cycle → update run.json lanes + `python agents/research/redesign/unification/progress/build.py`
-→ refresh this section. Mistral takes ~3 read-only/doc items per lane at once; code lanes one at a time.
+→ refresh this section. State commits always name their paths (`git commit -m … -- run.json HANDOFF.md`), so they can never take an open merge; check `.git/MERGE_HEAD` first. Mistral takes ~3 read-only/doc items per lane at once; code lanes one at a time.
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
 <!-- STATE BEGIN -->
