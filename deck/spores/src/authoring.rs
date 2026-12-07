@@ -3,9 +3,8 @@
 //! `generator:<id>` things carry a document of their own, a canvas's home document keeps it under a
 //! `canvases` map by its `generator:<id>` address – the chapter draft for a slot's own canvas
 //! (§6a.2: "a canvas woven for a slot has its home there"), the same map on the Library's document
-//! for the rest. A canvas document never holds per-slot state: the source (this slot's), the runs,
-//! the versions, the pick and which outside events are switched on stay with the use's results
-//! (`results`), not the weave.
+//! for the rest. Source, runs, versions, pick and instance listener switches stay with the use.
+//! At home, outside listener switches are authored settings keyed by the spore's identity.
 use std::collections::HashSet;
 
 use protocol::spore_network as sp;
@@ -62,6 +61,8 @@ pub struct CanvasDoc {
     /// it is no slot's canvas and no longer a tile; the document stays in the chapter
     #[serde(default, skip_serializing_if = "is_false")]
     pub archived: bool,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub listeners_off: std::collections::BTreeSet<String>,
     pub spores: Vec<sp::Spore>,
     #[serde(default)]
     pub threads: Vec<sp::Thread>,
@@ -187,6 +188,7 @@ pub fn resolve(
         version: 1,
         clone_of: None,
         archived: false,
+        listeners_off: Default::default(),
         spores: weave
             .spores
             .into_iter()
@@ -198,10 +200,8 @@ pub fn resolve(
     })
 }
 
-/// A clone's document (§6a.1): the authored weave copied – spores, threads, stubs and layout – never
-/// the source, the runs, the versions, the pick or outside-event state (those were never in the
-/// document). Its name and id are the slot's, collision-safe; its `clone_of` note is the name and
-/// version it came from.
+/// Clone the authored weave without source, runs, versions or pick; outside listeners start off.
+/// Its name and id are the slot's; `clone_of` records the original's name and version.
 pub fn clone(
     doc: &CanvasDoc,
     name: &str,
@@ -253,6 +253,8 @@ pub fn clone(
             version: doc.version,
         }),
         archived: false,
+        listeners_off: spores.iter().filter(|spore| crate::menu::is_outside_event(spore))
+            .map(crate::menu::listener_key).collect(),
         spores,
         threads,
         stubs: doc.stubs.clone(),

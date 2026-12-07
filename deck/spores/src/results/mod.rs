@@ -123,6 +123,8 @@ pub struct Results {
     /// bump past it – and past what the use ran from or reviewed – fires them once
     #[serde(default, skip_serializing_if = "Option::is_none")]
     heard: Option<u32>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    switched: std::collections::BTreeSet<String>,
 }
 
 impl Results {
@@ -139,6 +141,7 @@ impl Results {
             policy: pick::Policy::Latest,
             running: None,
             heard: None,
+            switched: Default::default(),
         }
     }
 

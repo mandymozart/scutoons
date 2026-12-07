@@ -33,6 +33,7 @@ use serde_json::Value;
 #[derive(Clone)]
 enum Action {
     Results(result_edit::Command),
+    SwitchListener(String),
     Remove(Vec<String>),
     Clone,
 }
@@ -889,6 +890,14 @@ impl StoryCanvas {
                     Action::Clone => {
                         self.clone_first(story);
                     }
+                    Action::SwitchListener(id) => {
+                        if let (Some(slot), Some(chapter)) = (story.canvas_slot().cloned(), Self::chapter(story)) {
+                            story.edit_chapter("Switch canvas listener", move |doc| {
+                                result_story::switch_listener(doc, &chapter, &slot.scene, &slot.representation, &id)
+                                    .ok().filter(|changed| *changed).map(|_| ())
+                            });
+                        }
+                    }
                 }
             }
             return true;
@@ -1020,7 +1029,13 @@ impl StoryCanvas {
             _ => None,
         });
         if let Some(id) = spore.filter(|id| self.authored(drawn, id)) {
-            let rows = if self.usage.editable {
+            let listener = drawn.weave.spores.iter().find(|spore| spore.id == id && spore_menu::is_outside_event(spore))
+                .and_then(|spore| {
+                    let slot = story.canvas_slot()?;
+                    let on = result_story::listener_on(story.canvas_doc()?, &Self::chapter(story)?, &slot.scene, &slot.representation, spore).ok()?;
+                    Some(row("listener_switch", spore_menu::listener_label(on), Action::SwitchListener(id.clone())))
+                });
+            let mut rows = if self.usage.editable {
                 let ids: Vec<String> = if self.state.selected.contains(&id) {
                     self.state
                         .selected
@@ -1035,6 +1050,7 @@ impl StoryCanvas {
             } else {
                 vec![row("canvas_clone", "Clone it first", Action::Clone)]
             };
+            if let Some(listener) = listener { rows.insert(0, listener); }
             self.menu = Some(CanvasMenu {
                 at: (x, y),
                 rows,

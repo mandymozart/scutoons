@@ -312,6 +312,18 @@ pub fn project(
         results.project_picker(&mut weave)?;
         results.project(&mut weave)?;
     }
+    let local = format!("story:{chapter}/");
+    for spore in &mut weave.spores {
+        if crate::menu::is_outside_event(spore) {
+            let on = listener_on(doc, chapter, scene, representation, spore)?;
+            spore.detail = Some(match (on, spore.address.starts_with(&local)) {
+                (false, false) => "Listener off — source unreachable: no far event transport bound",
+                (true, false) => "Listener on — source unreachable: no far event transport bound",
+                (false, true) => "Listener off",
+                (true, true) => "Listener on",
+            }.into());
+        }
+    }
     Ok(weave)
 }
 
@@ -377,25 +389,23 @@ struct Published {
     name: &'static str,
 }
 
-/// Every canvas use of the chapter: the scenes' representations whose `ref` names a canvas. Webtoon
-/// slice pictures are not browsed (they publish to their own Here listeners only).
+/// Every canvas use of the chapter, including inline webtoon slice pictures.
 fn slots(doc: &Value) -> Vec<(String, String)> {
-    let Some(scenes) = doc.get("scenes").and_then(Value::as_array) else {
-        return Vec::new();
-    };
-    scenes
-        .iter()
-        .filter_map(|scene| {
-            let id = scene.get("id")?.as_str()?;
-            let reps = scene.get("representations")?.as_array()?;
-            Some(reps.iter().filter_map(move |rep| {
-                let rep = rep.get("id")?.as_str()?;
-                Some((id.to_string(), rep.to_string()))
-            }))
-        })
-        .flatten()
-        .filter(|(scene, rep)| canvas(doc, scene, rep).is_some())
-        .collect()
+    let mut found = Vec::new();
+    for scene in doc.get("scenes").and_then(Value::as_array).into_iter().flatten() {
+        let Some(id) = scene.get("id").and_then(Value::as_str) else { continue };
+        for rep in scene.get("representations").and_then(Value::as_array).into_iter().flatten() {
+            let Some(rep_id) = rep.get("id").and_then(Value::as_str) else { continue };
+            if canvas(doc, id, rep_id).is_some() { found.push((id.into(), rep_id.into())); }
+            if rep.get("kind").and_then(Value::as_str) == Some("webtoon") {
+                for index in 0..rep.get("slices").and_then(Value::as_array).map_or(0, Vec::len) {
+                    let path = format!("{rep_id}/slices/{index}/image");
+                    if canvas(doc, id, &path).is_some() { found.push((id.into(), path)); }
+                }
+            }
+        }
+    }
+    found
 }
 
 /// The Chapter scope of the add menu (#1151, TRANSFORMS §7): every other canvas use of the chapter
@@ -600,8 +610,12 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
             continue;
         };
         let weave = authored(doc, &scene, &representation, &canvas, &representation)?;
+        let enabled: HashSet<String> = weave.spores.iter()
+            .filter(|spore| spore.kind == "event:address" && spore.address == address)
+            .map(|spore| listener_on(doc, &by.chapter, &scene, &representation, spore).map(|on| (spore.id.clone(), on)))
+            .collect::<Result<Vec<_>, _>>()?.into_iter().filter_map(|(id, on)| on.then_some(id)).collect();
         let ends: Vec<End> = wired(&weave, |spore| {
-            spore.kind == "event:address" && spore.address == address
+            enabled.contains(&spore.id)
         })
         .collect();
         if ends.is_empty() {
@@ -853,6 +867,53 @@ pub fn canvas_use(
     }
 }
 
+/// Whether an outside listener is live at this use. Instance switches never edit the shared weave.
+pub fn listener_on(doc: &Value, chapter: &str, scene: &str, representation: &str, spore: &sp::Spore) -> Result<bool, String> {
+    if !crate::menu::is_outside_event(spore) { return Ok(true); }
+    let canvas = canvas(doc, scene, representation).ok_or("The slot has no canvas.")?;
+    let key = crate::menu::listener_key(spore);
+    if let Some(stored) = authoring::read(doc, canvas)? {
+        if stored.use_at(&owner(chapter, &level(scene, representation))) == Use::Home {
+            return Ok(!stored.listeners_off.contains(&key));
+        }
+    }
+    let key = format!("{canvas}/{key}");
+    Ok(read(doc, chapter, &level(scene, representation))?.is_some_and(|results| results.switched.contains(&key)))
+}
+
+/// Switch the listener on this slot, or on the authored spore at its home.
+pub fn switch_listener(doc: &mut Value, chapter: &str, scene: &str, representation: &str, id: &str) -> Result<bool, String> {
+    let canvas = canvas(doc, scene, representation).ok_or("The slot has no canvas.")?.to_string();
+    let weave = authored(doc, scene, representation, &canvas, representation)?;
+    let spore = weave.spores.iter().find(|spore| spore.id == id && crate::menu::is_outside_event(spore))
+        .ok_or("This spore is no outside listener.")?;
+    let on = listener_on(doc, chapter, scene, representation, spore)?;
+    let key = crate::menu::listener_key(spore);
+    let level = level(scene, representation);
+    if let Some(mut stored) = authoring::read(doc, &canvas)? {
+        if stored.use_at(&owner(chapter, &level)) == Use::Home {
+            if on { stored.listeners_off.insert(key); } else { stored.listeners_off.remove(&key); }
+            stored.version = stored.version.checked_add(1).ok_or("The canvas version is exhausted.")?;
+            authoring::store(doc, &stored)?;
+            return Ok(true);
+        }
+    }
+    let mut results = read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
+    let key = format!("{canvas}/{key}");
+    if on { results.switched.remove(&key); } else { results.switched.insert(key); }
+    store(doc, &level, &results)?;
+    Ok(true)
+}
+
+fn reset_listeners(doc: &mut Value, level: &str) -> Result<(), String> {
+    if let Some(text) = doc.get_mut("spore_results").and_then(|map| map.get_mut(level)) {
+        let mut results: Results = serde_json::from_str(text.as_str().ok_or("The results are not text.")?).map_err(|why| why.to_string())?;
+        results.switched.clear();
+        *text = Value::String(serde_json::to_string(&results).map_err(|why| why.to_string())?);
+    }
+    Ok(())
+}
+
 /// Use a canvas as the slot's instance (§6a.1, the default a pick gives): the slot's `ref` names the
 /// same `generator:<id>`, the weave stays shared and locked. `true` = the document changed.
 /// Refused when `canvas` names no canvas the chapter holds and none the platform ships.
@@ -872,6 +933,7 @@ pub fn use_as_instance(
     let changed = point_at(rep, representation, canvas)?;
     // a canvas back in use is no longer put away (§6)
     if changed {
+        reset_listeners(doc, &level(scene, representation))?;
         if let Some(mut stored) = authoring::read(doc, canvas)? {
             if stored.archived {
                 stored.archived = false;
@@ -951,6 +1013,7 @@ pub fn weave_for_slot(
         version: 1,
         clone_of: None,
         archived: false,
+        listeners_off: Default::default(),
         spores,
         threads,
         stubs: Vec::new(),
