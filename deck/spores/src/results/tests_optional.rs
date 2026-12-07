@@ -23,7 +23,9 @@ fn slot_with_sketch_inlet(optional: Option<bool>, wired: bool, shot: bool) -> se
               ] }
         ]
     });
-    let mut master = authoring::resolve(&doc, builtin::RENDER, None, "output").unwrap();
+    // the master keeps the shipped Render's source wire: its scene inlet is a required input (#1178)
+    let base = builtin::Base { label: "blocking".into(), address: "scene:blocking".into(), kind: "scene".into() };
+    let mut master = authoring::resolve(&doc, builtin::RENDER, Some(&base), "output").unwrap();
     master.id = MASTER.into();
     master.name = "Sketch master".into();
     master.home = LIBRARY.into();
