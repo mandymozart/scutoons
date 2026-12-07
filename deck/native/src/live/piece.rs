@@ -203,6 +203,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&cache);
     }
 
+    /// #1041: the flash's loader put `scene:nave` into `<cache>/scenes/` (flash.rs, the copy the check calls ready); the cell
+    /// that names it fires and the deck switches to that scene, beside its outlet – with the API unreachable
+    #[test]
+    fn a_cell_starts_the_published_scene_its_flash_loaded() {
+        let cache = dir("flashed");
+        let _ = std::fs::remove_dir_all(&cache);
+        crate::published::load(SceneRef::parse("scene:nave").unwrap().unwrap(), &cache.join("scenes"), api).unwrap();
+        let mut side = Side::at(cache.clone());
+        let cell: protocol::Cell = serde_json::from_str(r#"{"mode":"own","layers":[{"id":"piece","src":{"kind":"piece","p":{"piece":"scene:nave","values":{}}}}]}"#).unwrap();
+        let (said, to) = side.cell(&cell);
+        assert!(said.problems.is_empty(), "{:?}", said.problems);
+        let file = to.expect("the cell switches the deck");
+        let text = std::fs::read_to_string(&file).unwrap();
+        let s = deck_space::scene::Scene::parse(&text).unwrap();
+        assert_eq!(s.stage.name, "Nave", "the published scene plays");
+        assert!(s.nodes.iter().any(|n| n.kind == "outlet"), "beside the deck's outlet");
+        let _ = std::fs::remove_dir_all(&cache);
+    }
+
     /// #514: a published scene the cache does not keep: the core's reason, as for any missing piece
     #[test]
     fn a_published_scene_not_cached_gives_the_core_s_reason() {
