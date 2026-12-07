@@ -1006,11 +1006,7 @@ impl InspectorView {
         }
         if let Some(review) = &self.review {
             y += controls::section(d, t, area.x, y, area.w, "REVIEW", false);
-            let ahead = match review.waiting.len() {
-                0 => review.base.clone(),
-                n => format!("{}, {n} ahead", review.base),
-            };
-            row(d, t, area, &mut y, "base", &ahead);
+            row(d, t, area, &mut y, "base", &review.base);
             if let Some(seen) = review.seen {
                 row(d, t, area, &mut y, "reviewed up to", &format!("v{seen}"));
             }

@@ -173,6 +173,8 @@ mod keys_over_a_base {
             self.story.draw_inspector(&mut d, &t, Rect { x: 0.0, y: 0.0, w: 260.0, h: 960.0 }, &mut self.controls.inspector);
             let place = self.controls.inspector.iter().find(|(_, p)| p == press).unwrap_or_else(|| panic!("{press:?} is not drawn"));
             assert!(self.controls.press_at(&mut self.story, center(place.0), true, 0).is_some());
+            // the keys are read again the frame after an answer is written
+            self.draw();
             self.draw()
         }
 
@@ -327,6 +329,8 @@ mod keys_over_a_base {
         assert_eq!((value(&p, 2), run.review()), (5.0, [1, 0, 0]), "ask: it waits");
         let p = run.inspect(&InspectorPress::Reviewed);
         assert_eq!((value(&p, 2), run.review(), &run.row("webtoon")["based"]["seen"]), (5.0, [0, 0, 0], &json!(5)), "left");
+        let reviewed = run.row("blocking").clone();
+        run.stage.fixture.as_mut().unwrap().scenes.insert("scene:blocking@5".into(), reviewed);
 
         run.inspect(&InspectorPress::ReviewFollow { kind: FollowKind::Keys, mode: FollowMode::Take });
         run.open("blocking", DIST);
@@ -409,11 +413,17 @@ mod review_of_a_base {
         story.scene_draft(id).unwrap().clone()
     }
 
+    /// how many changes are listed under the settings
+    fn listed(story: &Story) -> usize {
+        let review = story.inspector().unwrap().review.unwrap();
+        review.waiting.len() + review.not_taken.len() + review.taken.len()
+    }
+
     #[test]
     fn u8_review_lists_answers_and_closes() {
         let (mut story, mut stage) = run();
         frame(&mut story, &mut stage);
-        assert!(story.inspector().unwrap().review.is_none(), "the base has not moved since v4");
+        assert_eq!(listed(&story), 0, "the base has not moved since v4");
 
         // the blocking advances to v5: a key moved, a camera moved, a holder arrived
         let mut blocking = row(&story, "blocking");
@@ -472,7 +482,7 @@ mod review_of_a_base {
         assert_eq!(webtoon["based"]["seen"], 5);
         assert_eq!(webtoon["overwrite"][1]["at"], json!(["camera", "shot", "wide", "distance"]));
         assert_eq!((webtoon["overwrite"][1]["value"].clone(), webtoon["overwrite"][1]["seen"].clone()), (json!(6.1), json!(6.5)));
-        assert!(story.inspector().unwrap().review.is_none(), "nothing lists once seen stands at the base's version");
+        assert_eq!(listed(&story), 0, "nothing lists once seen stands at the base's version");
         assert!(story.status.is_none());
     }
 }
