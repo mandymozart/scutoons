@@ -1,0 +1,162 @@
+use super::{SaveCamera, StageAction, StageHits, Story};
+use deck_kit::base::{
+    draw::{DrawList, Rect},
+    tokens::Tokens,
+};
+use deck_kit::editor::controls;
+use deck_story::story::{Representation, SceneLook};
+use serde_json::json;
+use std::collections::BTreeSet;
+
+pub(super) fn look_pills(
+    d: &mut DrawList,
+    t: &Tokens,
+    (x, y): (f32, f32),
+    current: SceneLook,
+    action: impl Fn(SceneLook) -> StageAction,
+    hits: &mut StageHits,
+) {
+    let values = [SceneLook::Blocking, SceneLook::Previs, SceneLook::Detail];
+    let names = ["Blocking", "Previs", "Detail"];
+    let on = values.iter().position(|&look| look == current).unwrap();
+    let rects = controls::pills(d, t, x, y, t.size.row, &names, on);
+    hits.extend(rects.into_iter().zip(values.map(action)));
+}
+
+impl Story {
+    pub fn stage_shot(
+        &self,
+        animatic: Option<&super::AnimaticFrame>,
+    ) -> Option<(
+        &deck_story::story::StoryScene,
+        Option<&deck_story::story::Shot>,
+    )> {
+        if let Some(frame) = animatic {
+            let scene = self.scene_by_id(&frame.scene)?;
+            let shot = frame
+                .shot
+                .as_deref()
+                .and_then(|id| scene.shots.iter().find(|shot| shot.id == id));
+            Some((scene, shot))
+        } else {
+            Some((self.stage_selection()?.0, self.selected_shot()))
+        }
+    }
+
+    pub fn stage_look(&self) -> SceneLook {
+        self.view_look.unwrap_or(SceneLook::Blocking)
+    }
+
+    pub(super) fn open_scene_pick(&mut self, by: &str) {
+        let Some((scene, rep)) = self.selection() else {
+            return;
+        };
+        if let Some(look) = scene
+            .picks
+            .iter()
+            .find(|p| p.by == by && p.rep == rep.id())
+            .and_then(|p| p.look)
+        {
+            self.clear_stage_pick();
+            self.view_look = Some(look);
+        }
+    }
+
+    fn fronts(&self) -> BTreeSet<&str> {
+        self.current_chapter()
+            .into_iter()
+            .flat_map(|ch| &ch.scenes)
+            .flat_map(|s| &s.picks)
+            .map(|p| p.by.as_str())
+            .filter(|by| *by != "webtoon")
+            .collect()
+    }
+
+    pub(super) fn look_rows(&self) -> usize {
+        if matches!(self.selection(), Some((_, Representation::Scene { .. }))) {
+            self.fronts().len() * 2
+        } else {
+            0
+        }
+    }
+
+    pub fn draw_pick_looks(&self, d: &mut DrawList, t: &Tokens, area: Rect, hits: &mut StageHits) {
+        let Some((scene, rep @ Representation::Scene { .. })) = self.selection() else {
+            return;
+        };
+        let x = area.x + t.size.pad;
+        let mut y = area.y + 3.0 * t.size.tree_row;
+        for by in self.fronts() {
+            if let Some(look) = scene
+                .picks
+                .iter()
+                .find(|p| p.by == by && p.rep == rep.id())
+                .and_then(|p| p.look)
+            {
+                let r = controls::button(d, t, (x, y, t.size.row), by, "quiet", "rest");
+                hits.push((r, StageAction::OpenPick(by.into())));
+                y += t.size.row;
+                look_pills(
+                    d,
+                    t,
+                    (x, y),
+                    look,
+                    |v| StageAction::PickLook(by.into(), v),
+                    hits,
+                );
+            } else {
+                let label = format!("Pick for {by}");
+                let r = controls::button(d, t, (x, y, t.size.row), &label, "quiet", "rest");
+                hits.push((r, StageAction::AddPick(by.into())));
+            }
+            y += t.size.row;
+        }
+    }
+
+    pub(super) fn look_save(&self, action: StageAction) -> Option<SaveCamera> {
+        let key = self.chapter.as_ref()?;
+        let (scene, rep @ Representation::Scene { .. }) = self.selection()? else {
+            return None;
+        };
+        if self.timeline_pending(&super::DraftTarget::Chapter(key.clone())) {
+            return None;
+        }
+        let (original, base) = self.binding.drafts.get(key)?;
+        let mut content = original.clone();
+        let entry = content["scenes"]
+            .as_array_mut()?
+            .iter_mut()
+            .find(|s| s["id"] == scene.id)?;
+        let picks = entry
+            .as_object_mut()?
+            .entry("picks")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()?;
+        match action {
+            StageAction::AddPick(by) => {
+                if scene.picks.iter().any(|p| p.by == by && p.rep == rep.id()) {
+                    return None;
+                }
+                picks.push(json!({"by": by, "rep": rep.id(), "look": self.stage_look()}));
+            }
+            StageAction::PickLook(by, look) => {
+                let pick = picks
+                    .iter_mut()
+                    .find(|p| p["by"] == by && p["rep"] == rep.id())?;
+                let value = serde_json::to_value(look).ok()?;
+                if pick.get("look") == Some(&value) {
+                    return None;
+                }
+                pick["look"] = value;
+            }
+            _ => return None,
+        }
+        deck_story::story::StoryChapter::read(&content).ok()?;
+        Some(SaveCamera {
+            chapter: key.clone(),
+            base: (*base)?,
+            content,
+            message: "Set story scene pick",
+        })
+    }
+}

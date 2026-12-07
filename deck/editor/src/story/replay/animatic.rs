@@ -111,6 +111,8 @@ impl App {
             .animatic_frame
             .as_ref()
             .ok_or("No Story animatic frame")?;
+        let views = native.stage.scene.frame().and_then(|frame| frame.rendered_views())
+            .ok_or("Both Story views must have drawn the cut")?;
         let rendered = native.stage.scene.rendered_shot();
         let scene = format!("story-{number}");
         let reference = format!("scene:catpope-3-{number}-blocking");
@@ -127,7 +129,7 @@ impl App {
         }
         let sample: Value = json!({
             "frame": self.frames, "scene": frame.scene, "shot": frame.shot, "reference": frame.reference,
-            "rendered_camera": rendered, "playing": frame.playing, "ruler": ruler,
+            "views": views, "rendered_camera": rendered, "playing": frame.playing, "ruler": ruler,
             "chapter_seconds": playhead, "scene_seconds": frame.seconds,
         });
         native.animatic_trace.push(sample);

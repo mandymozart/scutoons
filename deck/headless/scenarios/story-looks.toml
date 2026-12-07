@@ -1,0 +1,121 @@
+name = "Story scene picks select the passes of the playing space"
+
+[[step]]
+do = "quality"
+level = "low"
+auto = false
+
+[[step]]
+do = "load"
+story_fixture = "ui/src/story_editor/fixtures/looks.json"
+chapter = "chapter:catpope:3"
+by = "show:rehearsal"
+rep = "blocking"
+
+[[step]]
+do = "render_plan"
+[step.expect]
+look = "blocking"
+material = "clay"
+clips = false
+fog = false
+glow = false
+post = []
+shaders = []
+lightBudget = 0
+
+[[step]]
+do = "quality"
+level = "high"
+auto = false
+
+[[step]]
+do = "load"
+story_fixture = "ui/src/story_editor/fixtures/looks.json"
+chapter = "chapter:catpope:3"
+by = "show:rehearsal"
+rep = "blocking"
+
+[[step]]
+do = "render_plan"
+[step.expect]
+look = "blocking"
+material = "clay"
+clips = false
+fog = false
+glow = false
+post = []
+shaders = []
+lightBudget = 0
+
+[[step]]
+do = "quality"
+level = "high"
+auto = false
+
+[[step]]
+do = "load"
+story_fixture = "ui/src/story_editor/fixtures/looks.json"
+chapter = "chapter:catpope:3"
+by = "show:matinee"
+rep = "blocking"
+
+[[step]]
+do = "render_plan"
+[step.expect]
+look = "previs"
+material = "scene"
+clips = true
+fog = true
+glow = false
+post = []
+shaders = []
+lightBudget = 0
+
+[[step]]
+do = "quality"
+level = "high"
+auto = false
+
+[[step]]
+do = "load"
+story_fixture = "ui/src/story_editor/fixtures/looks.json"
+chapter = "chapter:catpope:3"
+by = "experience:poster"
+rep = "blocking"
+
+[[step]]
+do = "render_plan"
+[step.expect]
+look = "detail"
+material = "scene"
+clips = true
+fog = true
+glow = true
+post = ["curves", "fxaa"]
+shaders = ["negative"]
+lightBudget = 8
+
+[[step]]
+do = "quality"
+level = "low"
+auto = false
+
+[[step]]
+do = "load"
+story_fixture = "ui/src/story_editor/fixtures/looks.json"
+chapter = "chapter:catpope:3"
+by = "experience:poster"
+rep = "blocking"
+
+[[step]]
+do = "render_plan"
+[step.expect]
+look = "detail"
+material = "scene"
+clips = true
+fog = true
+glow = true
+post = ["curves"]
+shaders = ["negative"]
+lightBudget = 2

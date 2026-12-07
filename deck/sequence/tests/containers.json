@@ -98,10 +98,10 @@
 				]
 			},
 			"steps": [
-				{ "id": "opening", "scene": "chapter:3.story-25" },
+				{ "id": "opening", "scene": "chapter:3.story-25", "picture": { "reference": "scene:catpope-3-25-blocking", "look": "blocking" } },
 				{ "id": "door", "fire": ["ch3.door-open"] },
 				{ "id": "after-door", "fire": ["row:door"] },
-				{ "id": "finale", "scene": "chapter:3.story-25", "fire": ["ch3.end"] }
+				{ "id": "finale", "scene": "chapter:3.story-25", "picture": { "reference": "scene:catpope-3-25-blocking", "look": "blocking" }, "fire": ["ch3.end"] }
 			],
 			"next": [
 				{ "from": "opening", "to": "door", "why": "order" },
@@ -124,9 +124,9 @@
 			"container": "experience",
 			"experience": "poster",
 			"steps": [
-				{ "id": "chapter:3.story-25-blocking", "scene": "chapter:3.story-25" },
-				{ "id": "chapter:4.door", "scene": "chapter:4.story-1" },
-				{ "id": "chapter:4.yard", "scene": "chapter:4.story-2" }
+				{ "id": "chapter:3.story-25-blocking", "scene": "chapter:3.story-25", "picture": { "reference": "scene:catpope-3-25-blocking", "look": "detail" } },
+				{ "id": "chapter:4.door", "scene": "chapter:4.story-1", "picture": { "reference": "scene:poster-door", "look": "detail" } },
+				{ "id": "chapter:4.yard", "scene": "chapter:4.story-2", "picture": { "reference": "scene:poster-yard", "look": "detail" } }
 			],
 			"found": [
 				{ "from": "chapter:3.story-25-blocking", "holder": "scene:poster-yard", "to": "chapter:4.yard" },

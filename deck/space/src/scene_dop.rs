@@ -44,7 +44,7 @@ impl SceneEdit {
         self.camera_change(|c| {
             let s = c.shots.get_mut(i).ok_or("no such shot")?;
             let lens = Lens { focus: s.lens.focus, ..view.lens };
-            *s = ShotDef { id: s.id.clone(), label: s.label.clone(), aim: s.aim.clone(), focus_on: s.focus_on.clone(), phones: s.phones.clone(), lens, ..view };
+            *s = ShotDef { light: s.light.clone(), id: s.id.clone(), label: s.label.clone(), aim: s.aim.clone(), focus_on: s.focus_on.clone(), phones: s.phones.clone(), lens, ..view };
             Ok(())
         })
     }
@@ -312,7 +312,7 @@ mod tests {
     use crate::scene_resolve::{core_rigs, no_sets};
 
     fn view(yaw: f32) -> ShotDef {
-        ShotDef { id: String::new(), label: Default::default(), target: [0.0, 1.0, 0.0], yaw, pitch: 10.0, distance: 3.0, lens: Lens::default(), aim: None, focus_on: None, phones: None }
+        ShotDef { light: None, id: String::new(), label: Default::default(), target: [0.0, 1.0, 0.0], yaw, pitch: 10.0, distance: 3.0, lens: Lens::default(), aim: None, focus_on: None, phones: None }
     }
 
     #[test]

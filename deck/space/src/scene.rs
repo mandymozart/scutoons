@@ -287,6 +287,13 @@ pub fn body_params(look: &mut NodeDef, placed: Option<&str>, body: Option<&crate
 #[serde(deny_unknown_fields, default)]
 pub struct StageSettings {
     pub name: String,
+    /// Runtime selection carried through the played scene TOML.
+    #[cfg_attr(feature = "schema", schemars(skip))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pick_look: Option<crate::story::SceneLook>,
+    #[cfg_attr(feature = "schema", schemars(skip))]
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub keys: std::collections::BTreeMap<String, deck_core::curve::Curve>,
     /// the render size relative to the window (0.25–1); a software adapter halves it by itself
     pub render_scale: f32,
     /// the audio device's buffer in frames (#208, deck-native's audio/backend.rs): a heavy scene may ask for more;
@@ -325,7 +332,7 @@ pub const DEFAULT_TRANSITION_SECS: f32 = 0.4;
 
 impl Default for StageSettings {
     fn default() -> Self {
-        Self { name: "untitled".into(), render_scale: 1.0, audio_buffer: None, transition: SceneTransition::Fade, transition_secs: DEFAULT_TRANSITION_SECS, background: None, layers: Vec::new() }
+        Self { name: "untitled".into(), pick_look: None, keys: Default::default(), render_scale: 1.0, audio_buffer: None, transition: SceneTransition::Fade, transition_secs: DEFAULT_TRANSITION_SECS, background: None, layers: Vec::new() }
     }
 }
 

@@ -205,6 +205,7 @@ pub struct SceneView {
     live_at: (f32, f32),
     /// #246: the published scene asked for, until it is here; the core's loader asks through `scenes`
     published: Option<SceneRef>,
+    pick: Option<deck_space::pick_play::Picked>,
     scenes: Fetched,
     /// #520: the published scene's link to the session (`join_scene`); its kept copy, once here (the cast plays from it)
     cast: Option<Rc<RefCell<CastLink>>>,
@@ -280,6 +281,7 @@ impl SceneView {
             hud: Hud::default(),
             live_at: (1.0, 0.0),
             published,
+            pick: None,
             scenes: Fetched::default(),
             cast: None,
             kept: None,
@@ -341,13 +343,28 @@ impl SceneView {
                     Err(e) => web_sys::console::warn_1(&JsValue::from_str(&format!("scene: the changed cast is not played: {e}"))),
                 },
                 None => {
-                    self.deck = text;
-                    self.change.ask(&self.deck);
+                    match self.pick.as_ref().map_or_else(|| Ok(text.clone()), |p| p.apply_text(&text)) {
+                        Ok(text) => { self.deck = text; self.change.ask(&self.deck); }
+                        Err(why) => web_sys::console::warn_1(&JsValue::from_str(&why)),
+                    }
                 }
             },
             Some(Err(e)) => web_sys::console::warn_1(&JsValue::from_str(&format!("scene: the changed cast is not played: {e}"))),
             None => {}
         }
+    }
+
+    /// The look of the space that has finished loading on this deck.
+    pub fn playing_look(&self) -> Option<String> {
+        let look = self.show.space.as_ref()?.scene_look;
+        serde_json::to_value(look).ok()?.as_str().map(str::to_owned)
+    }
+
+    pub fn play_pick(&mut self, chapter: &str, by: &str, representation: &str) -> Result<(), JsValue> {
+        let pick = deck_space::pick_play::Picked::read(chapter, by, representation).map_err(err)?;
+        self.published = Some(pick.reference.clone());
+        self.pick = Some(pick);
+        Ok(())
     }
 
     /// #246: what the page fetches for the published scene: key (`scene:<id>`) and path after the API's base, in pairs
@@ -373,7 +390,16 @@ impl SceneView {
         let Some(r) = self.published.as_ref() else { return };
         let text = match self.scenes.scene(r) {
             None => return,
-            Some(Found::Scene(text)) => text,
+            Some(Found::Scene(text)) => match &self.pick {
+                Some(pick) => match pick.apply_text(&text) {
+                    Ok(text) => text,
+                    Err(why) => {
+                        web_sys::console::warn_1(&JsValue::from_str(&why));
+                        TEST_PATTERN_SCENE.into()
+                    }
+                },
+                None => text,
+            },
             Some(found) => {
                 let why = match found {
                     Found::Missing(why) => why,
@@ -427,7 +453,8 @@ impl SceneView {
         }
         let (tx, rx) = sync_channel(2);
         let join = OutletJoin { relay, outlet, kept, reader };
-        let o = Outlet::new(join, if locale.is_empty() { "de" } else { locale }, api, (self.config.width, self.config.height), tx).map_err(err)?;
+        let target = crate::outlet::FrameSink { size: (self.config.width, self.config.height), sender: tx };
+        let o = Outlet::new(join, if locale.is_empty() { "de" } else { locale }, api, target).map_err(err)?;
         self.show.stage.set_outlet(rx);
         self.outlet = Some(o);
         self.side = Some(Side::new(&self.deck));

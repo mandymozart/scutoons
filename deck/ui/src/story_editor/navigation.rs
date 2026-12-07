@@ -138,7 +138,7 @@ impl Story {
                 slices(scene, &key.shot.shot)
                     .any(|(rep, index)| rep == key.representation && index == key.index)
             }),
-            Pick::Representation(_) | Pick::Shots => false,
+            Pick::Representation(_) | Pick::Shots | Pick::Add => false,
         }
     }
 

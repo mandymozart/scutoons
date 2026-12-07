@@ -9,6 +9,7 @@ use winit::{
 mod cameras;
 mod timeline;
 mod animatic;
+mod looks;
 
 const CHAPTER: &str = "chapter:catpope:3";
 const SCENE: &str = "story-25";
@@ -26,6 +27,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("navigation", 6) => "native-context-menu.png",
         ("navigation", 7) => "native-shots.png",
         ("navigation", 9) => "native-slices.png",
+        ("looks", 29) => "native-blocking.png",
+        ("looks", 39) => "native-previs.png",
+        ("looks", 49) => "native-detail.png",
         ("cameras", 8) => "native-before-assignment.png",
         ("animatic", 4) => "native-scene-25.png",
         ("animatic", 5) => "native-scene-26.png",

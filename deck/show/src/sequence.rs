@@ -13,10 +13,14 @@ pub fn sequence(show: &Show, chapters: &[StoryChapter]) -> Sequence {
     let steps = show
         .rows
         .iter()
-        .map(|row| Step {
-            scene: scene_of(row, &by, chapters),
+        .map(|row| {
+            let picked = scene_of(row, &by, chapters);
+            Step {
+            scene: picked.as_ref().map(|(scene, _)| scene.clone()),
+            picture: picked.and_then(|(_, picture)| picture),
             fire: row.fire.event.as_slice().to_vec(),
             ..Step::new(&row.id)
+            }
         })
         .collect();
     Sequence::new(by, steps)
@@ -46,7 +50,7 @@ pub fn listening<'a>(seq: &'a Sequence, event: &str) -> impl Iterator<Item = &'a
     seq.fired(event).into_iter().map(|i| seq.steps[i].id.as_str())
 }
 
-fn scene_of(row: &Row, by: &str, chapters: &[StoryChapter]) -> Option<String> {
+fn scene_of(row: &Row, by: &str, chapters: &[StoryChapter]) -> Option<(String, Option<deck_sequence::ScenePick>)> {
     row.cells.values().find_map(|cell| {
         let piece = match cell {
             Cell::Play { piece: Some(p), .. } | Cell::Values { piece: p, .. } => p.as_str(),
@@ -54,8 +58,13 @@ fn scene_of(row: &Row, by: &str, chapters: &[StoryChapter]) -> Option<String> {
         };
         chapters.iter().find_map(|chapter| {
             chapter.scenes.iter().find_map(|scene| {
-                let mut picked = scene.picks.iter().filter(|p| p.by == by).filter_map(|p| scene.representations.iter().find(|r| r.id() == p.rep));
-                picked.any(|r| r.reference() == Some(piece)).then(|| format!("{}.{}", chapter_address(chapter), scene.id))
+                scene.picks.iter().filter(|p| p.by == by).find_map(|p| {
+                    let rep = scene.representations.iter().find(|rep| rep.id() == p.rep)?;
+                    (rep.reference() == Some(piece)).then(|| (
+                        format!("{}.{}", chapter_address(chapter), scene.id),
+                        deck_sequence::ScenePick::of(scene, p),
+                    ))
+                })
             })
         })
     })
