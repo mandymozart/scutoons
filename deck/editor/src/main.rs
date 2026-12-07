@@ -708,6 +708,10 @@ enum Hit {
     BackgroundColour,
     /// the rig's body model in the inspector: a click types the `.glb`'s path
     BodyModel,
+    /// the rig's policy in the inspector: a click types the `module:<id>`'s id – a new one writes its first files
+    Policy,
+    /// a character field in the inspector: a click types the persona's or look's value (#1146)
+    Character(inspector::CharField),
     /// the rig's presets (rig_presets.rs): the select opens the whole list, save the working state as one, save the
     /// loaded one
     PresetMenu,
@@ -795,6 +799,10 @@ enum Editing {
     SceneBackground,
     /// the rig's body model
     BodyModel,
+    /// the rig's policy module's id
+    Policy,
+    /// a character document field: the persona's or look's model, body, idle or A-pose (#1146)
+    Character(inspector::CharField),
     /// a new rig preset's name
     PresetName,
     Focal,
@@ -913,6 +921,11 @@ struct App {
     history_hits: Vec<(Rect, history_panel::Press)>,
     /// the rigs before each change: ctrl+z
     undo: Vec<deck_space::rig::Bundle>,
+    /// the character documents before each character field's change: ctrl+z takes the last change, whichever document
+    /// it was on (`last_was_character`)
+    character_undo: Vec<serde_json::Value>,
+    /// ctrl+z order: true = the last change was a character field's (its undo stack pops first)
+    last_was_character: bool,
     draft: rigs::Copy,
     /// the ports the cable in the hand may reach (the core's answer, per port)
     reach: Vec<bool>,
@@ -1234,6 +1247,8 @@ fn run() -> Result<i32> {
         history: app_history,
         history_hits: Vec::new(),
         undo: Vec::new(),
+        character_undo: Vec::new(),
+        last_was_character: false,
         draft,
         reach: Vec::new(),
         armed: None,
@@ -1722,6 +1737,12 @@ impl App {
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
             Hit::BodyModel => Help::new("Body", "The model the stage draws where this rig stands: a .glb's path from the CDN's root (characters/<id>/<file>.glb). Click to type it; empty takes the body off – the rig stands as its being. Ctrl+z takes it back."),
+            Hit::Character(inspector::CharField::Model) => Help::new("Persona model", "This persona's own 3D model: a .glb's path from the CDN's root. Click to type it; empty takes it off – a look may name its own. Ctrl+z takes it back."),
+            Hit::Character(inspector::CharField::Body) => Help::new("Persona body", "The mannequin this persona's model falls back to: two-legs, more-legs or wings. Click to type it; empty or two-legs is the default. Ctrl+z takes it back."),
+            Hit::Character(inspector::CharField::Idle) => Help::new("Persona idle", "What its model plays when it stands: clip:<name> a clip of its own model, animation:<path> a library animation; empty = the model's own first clip. Ctrl+z takes it back."),
+            Hit::Character(inspector::CharField::LookModel(_)) => Help::new("Look model", "This look's own 3D model: a .glb's path from the CDN's root – it wins over the persona's. Click to type it; empty = the persona's. Ctrl+z takes it back."),
+            Hit::Character(inspector::CharField::Apose(_)) => Help::new("A-pose", "The look's A-pose – the reader's avatar body in this look – as an image's path from the CDN's root. Click to type it; empty takes it off. Ctrl+z takes it back."),
+            Hit::Policy => Help::new("Policy", "The control module driving this rig's tracks (its `module:<id>`): click and type its id to attach it; a new id writes the policy's first files as the module's draft and attaches it – build it to hear it drive. Empty takes the policy off – the tables alone drive. Ctrl+z takes it back."),
             Hit::PresetMenu => Help::new("Preset", "Opens the whole list: every preset, none first where the line has it. A pick loads it – the rig's into its working state, whose knobs stay on this machine until you save them; a member's plays its rig on it. Ctrl+z takes it back."),
             Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig, or the selected track's, as a new preset draft of yours, under the name you type."),
             Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset – on a track into its own instrument preset, for every rig that plays it. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
@@ -2265,6 +2286,22 @@ impl App {
                 let now = self.stage.bundle.rig.body.as_ref().map(|b| b.model.clone()).unwrap_or_default();
                 self.begin_edit(Editing::BodyModel, Hit::BodyModel, now);
             }
+            Hit::Policy => {
+                let now = self.stage.bundle.rig.policy.as_ref().map(|p| p.module.clone()).unwrap_or_default();
+                self.begin_edit(Editing::Policy, Hit::Policy, now);
+            }
+            Hit::Character(f) => {
+                let Some(art) = self.character_art() else { return };
+                let look = |i: usize| art.looks.get(i);
+                let now = match f {
+                    inspector::CharField::Model => art.model.clone().unwrap_or_default(),
+                    inspector::CharField::Body => (art.body != "two-legs").then_some(art.body.clone()).unwrap_or_default(),
+                    inspector::CharField::Idle => art.idle.clone(),
+                    inspector::CharField::LookModel(i) => look(i).and_then(|l| l.model.clone()).unwrap_or_default(),
+                    inspector::CharField::Apose(i) => look(i).and_then(|l| l.apose.clone()).unwrap_or_default(),
+                };
+                self.begin_edit(Editing::Character(f), Hit::Character(f), now);
+            }
             Hit::PresetMenu => self.open_presets(x, y),
             Hit::PresetSaveAs => {
                 let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
@@ -2410,6 +2447,8 @@ impl App {
             }
             Editing::Background => self.rig_background(&text),
             Editing::BodyModel => self.rig_body_model(&text),
+            Editing::Policy => self.rig_policy(&text),
+            Editing::Character(f) => self.character_field(f, &text),
             Editing::SceneBackground => self.scene_background(&text),
             Editing::PresetName => self.preset_save_as(&text, e.preset),
             Editing::Focal => self.dop_focal(&text),
@@ -2521,6 +2560,80 @@ impl App {
             }
             Err(e) => self.refuse(e, x, y),
         }
+    }
+
+    /// the persona the open rig's subject names on its `character:<id>` document (`character.catpope.human` → `human`,
+    /// `character.catpope` → the base `regular`), as the document stores it – none while the document is asked or for
+    /// a non-character rig (#1146)
+    fn character_art(&self) -> Option<deck_space::character_art::PersonaArt> {
+        let c = self.rigs.character.as_ref()?;
+        let p = deck_space::character_art::persona_of(&self.stage.bundle.rig.subject);
+        deck_space::character_art::personas(&c.doc).into_iter().find(|x| x.id == p)
+    }
+
+    /// a character field as typed (the Creator's character Rig tab's writes, #1146): the core's op
+    /// (deck-space `character_art`) on the open `character:<id>` document checks it; the document before goes on the
+    /// undo stack and the autosave sends it as the next draft
+    fn character_field(&mut self, f: inspector::CharField, text: &str) {
+        use deck_space::character_art::Op;
+        let (x, y) = self.cursor;
+        let persona = deck_space::character_art::persona_of(&self.stage.bundle.rig.subject);
+        let v = text.trim().to_string();
+        let look = |i: usize| self.character_art().and_then(|a| a.looks.get(i).map(|l| l.id.clone())).unwrap_or_default();
+        let op = match f {
+            inspector::CharField::Model => Op::SetPersonaModel { persona, model: Some(v) },
+            inspector::CharField::Body => Op::SetPersonaBody { persona, body: Some(v) },
+            inspector::CharField::Idle => Op::SetPersonaIdle { persona, idle: Some(v) },
+            inspector::CharField::LookModel(i) => Op::SetLookModel { persona, look: look(i), model: Some(v) },
+            inspector::CharField::Apose(i) => Op::SetLookApose { persona, look: look(i), path: Some(v) },
+        };
+        match self.rigs.edit_character(&op, Instant::now()) {
+            Ok(before) => {
+                self.character_undo.push(before);
+                self.last_was_character = true;
+            }
+            Err(e) => self.refuse(e, x, y),
+        }
+    }
+
+    /// the rig's policy as typed: the `module:<id>`'s id. A catalog module attaches by its document's own descriptor; a
+    /// new id writes the policy's first files as the module's draft (the core's `rig_policy_template`, the Creator's
+    /// "New policy" rig-session.svelte.ts policyFiles + attachPolicy, #1146) and attaches it by the descriptor the
+    /// build will declare; empty takes the policy off. The core's op (deck-space edit.rs `SetPolicy`), the bundle check
+    /// and the replay are the same channel as the rig's body and background.
+    fn rig_policy(&mut self, text: &str) {
+        let (x, y) = self.cursor;
+        let id = text.trim();
+        let (module, descriptor) = match id.is_empty() {
+            true => (None, None),
+            false => match self.policy_descriptor(id) {
+                Ok(d) => (Some(id), d),
+                Err(e) => return self.refuse(e, x, y),
+            },
+        };
+        match self.stage.bundle.policy_set(module, descriptor.as_ref()).and_then(wires::checked) {
+            Ok(next) => {
+                let before = self.stage.bundle.clone();
+                if self.take(next, x, y) {
+                    self.undo.push(before);
+                }
+            }
+            Err(e) => self.refuse(e, x, y),
+        }
+    }
+
+    /// the descriptor a policy's attach carries: the module document's own of the catalog (none while it is unbuilt –
+    /// the check names it then), else – `id` names no module yet – the one `rig_policy_descriptor` says the core's
+    /// template build will declare, the template's `lib.rs` saved as `module:<id>`'s first draft
+    fn policy_descriptor(&mut self, id: &str) -> Result<Option<deck_catalog::Descriptor>, String> {
+        if let Some(m) = self.rigs.module_docs().iter().find(|m| m.get("id").and_then(|i| i.as_str()) == Some(id)) {
+            return Ok(m.get("descriptor").and_then(|v| serde_json::from_value::<deck_catalog::Descriptor>(v.clone()).ok()));
+        }
+        let lib = self.stage.bundle.library();
+        let face = self.stage.bundle.rig.describe(&lib).map_err(|e| format!("{e:#}"))?;
+        let files = deck_space::rig::template::rig_policy_template(&face, id);
+        self.module.create(&format!("module:{id}"), serde_json::json!({ "id": id, "name": id, "files": files }));
+        Ok(Some(deck_space::rig::template::rig_policy_descriptor(&face, id)))
     }
 
     fn scene_background(&mut self, text: &str) {
@@ -3119,6 +3232,7 @@ impl App {
             return false;
         }
         self.drafted(x, y);
+        self.last_was_character = false;
         true
     }
 
@@ -3152,6 +3266,12 @@ impl App {
     }
 
     fn take_back(&mut self) {
+        // the last change first, whichever document it was on (a rig's bundles, a character's documents)
+        if (self.last_was_character || self.undo.is_empty()) && !self.character_undo.is_empty() {
+            let doc = self.character_undo.pop().unwrap();
+            self.rigs.restore_character(doc, Instant::now());
+            return;
+        }
         let Some(next) = self.undo.pop() else { return };
         self.stage.apply.clear_missing();
         let (x, y) = self.cursor;
@@ -3452,6 +3572,7 @@ impl App {
         self.play_panels();
         let help = self.help_now();
         let preset_line = self.inspector_preset_line();
+        let char_art = self.character_art();
         let module_tab = self.module_tab();
         let member_line = self.scene.as_ref().and_then(|v| v.member()).map(|m| self.member_preset_line(m)).unwrap_or_default();
         self.show.help.clone_from(&help);
@@ -4232,7 +4353,7 @@ impl App {
                         }
                     } else {
                         let line = &preset_line;
-                        for (r, field) in inspector::draw(ui, t, area, (&self.stage, line), &self.sel, (self.paging, !self.play.playing()), hot) {
+                        for (r, field) in inspector::draw(ui, t, area, (&self.stage, line), &self.sel, (self.paging, !self.play.playing()), hot, char_art.as_ref()) {
                             let hit = match field {
                                 inspector::Field::Knob(i) => Hit::Knob(i),
                                 inspector::Field::Param(n, p) => Hit::Param(n, p),
@@ -4243,6 +4364,8 @@ impl App {
                                 inspector::Field::Background => Hit::Background,
                                 inspector::Field::BackgroundColour => Hit::BackgroundColour,
                                 inspector::Field::Body => Hit::BodyModel,
+                                inspector::Field::Policy => Hit::Policy,
+                                inspector::Field::Character(f) => Hit::Character(f),
                                 inspector::Field::PresetMenu => Hit::PresetMenu,
                                 inspector::Field::PresetSaveAs => Hit::PresetSaveAs,
                                 inspector::Field::PresetSave => Hit::PresetSave,

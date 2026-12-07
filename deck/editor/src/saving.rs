@@ -52,6 +52,7 @@ impl crate::App {
                 if self.rigs.saves() && self.rigs.auto.now() {
                     self.rigs.save(&self.stage.base, &self.stage.bundle, now);
                 }
+                self.rigs.save_character(true, now);
             }
             // a medium saves nothing: its trim is its use's, saved with that scene
             show::Workspace::Media | show::Workspace::Story => {}
@@ -64,6 +65,8 @@ impl crate::App {
         if self.scene.is_none() && r.saves() && (r.auto.due(now) || (leave && r.auto.leave())) {
             self.rigs.save(&self.stage.base, &self.stage.bundle, now);
         }
+        // a character rig's `character:<id>` document saves itself beside the rig (#1146)
+        self.rigs.save_character(leave, now);
     }
 
     fn save_scene(&mut self, leave: bool, now: Instant) {
@@ -138,6 +141,9 @@ impl crate::App {
         }
         let until = now + QUIT_WAIT;
         self.rigs.auto.wait(until);
+        if let Some(c) = &mut self.rigs.character {
+            c.auto.wait(until);
+        }
         if let Some(v) = self.scene.as_mut() {
             v.auto.wait(until);
         }

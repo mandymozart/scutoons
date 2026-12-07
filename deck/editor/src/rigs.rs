@@ -447,8 +447,9 @@ pub fn without_rig(c: &Catalog, registry: &str, toon: Option<&str>) -> Vec<Strin
     out
 }
 
-/// what opens for `subject`: its draft, else the catalog's rig, else – a character without one – its empty rig
-fn read(catalog: &Catalog, subject: &str, draft: Option<crate::show::api::Draft>) -> Read {
+/// what opens for `subject` (a `Read`'s rig parts): its draft, else the catalog's rig, else – a character without
+/// one – its empty rig
+fn read(catalog: &Catalog, subject: &str, draft: Option<crate::show::api::Draft>) -> Result<(String, Bundle, Option<u64>), String> {
     let (content, at) = match draft {
         Some(d) => (d.content, d.version),
         None => match catalog.rig(subject) {
@@ -515,8 +516,34 @@ enum Listing {
     Failed(String),
 }
 
-/// a rig read from the server: its subject, its bundle, its version
-type Read = Result<(String, Bundle, Option<u64>), String>;
+/// a rig read from the server: its subject, its bundle, its version – a character rig's `character:<id>` document
+/// with it (the personas' and looks' 3D authoring, #1146), why it is not there when its ask failed
+type Read = Result<(String, Bundle, Option<u64>, Option<Result<crate::show::api::Draft, String>>), String>;
+
+/// the outbox kind of a `character:<id>` document
+const CHARACTER_KIND: &str = "character";
+
+/// The `character:<id>` document open beside a character rig: the personas' and looks' 3D authoring the Creator's
+/// Rig tab owns (character-rig-panel.svelte), edited through deck-space `character_art` and saved like the rig.
+pub struct CharacterArt {
+    /// the character's id (the entity `character:<id>`)
+    pub id: String,
+    /// its document as edited
+    pub doc: Value,
+    /// when it saves itself; its version the base of the next save
+    pub auto: Autosave<()>,
+}
+
+impl CharacterArt {
+    /// `draft` as the server has it – over it the outbox's copy when it was made on this very version (its unsaved
+    /// changes are back); a copy made on another version stays in the outbox until the next save writes over it
+    fn open(outbox: &Outbox, id: &str, draft: crate::show::api::Draft) -> CharacterArt {
+        match outbox.get(CHARACTER_KIND, id).filter(|e| e.base == draft.version) {
+            Some(e) => CharacterArt { id: id.to_string(), doc: e.body.clone(), auto: Autosave::kept(&e) },
+            None => CharacterArt { id: id.to_string(), doc: draft.content, auto: Autosave::new(draft.version) },
+        }
+    }
+}
 
 /// a preset on its way: what it is, and the server's answer
 type Job<T> = Receiver<(T, Result<u64, Refusal>)>;
@@ -542,6 +569,9 @@ pub struct Rigs {
     /// when it saves itself; its version is the server's open, the base of the next save (None: never saved there).
     /// A save carries back what the server accepted and the bundle sent.
     pub auto: Autosave<(Vec<Accepted>, Bundle)>,
+    /// a character rig's `character:<id>` document (persona and look models, body, idle, A-pose – #1146); none for
+    /// other subjects, while the rig is asked, or when its ask failed
+    pub character: Option<CharacterArt>,
     listing: Listing,
     /// signed in when the list was asked: asked again when that changes
     asked_signed: bool,
@@ -581,7 +611,7 @@ impl Rigs {
 
     /// no asking at all (a check run): nothing saves itself
     pub fn offline(cache: &Path, subject: &str, version: Option<u64>, why: &str) -> Rigs {
-        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), late: Vec::new(), preset_job: None, instrument_preset_job: None, pending_events: Vec::new(), noted: None, seen: Default::default(), listed: 0, listed_at: None }
+        Rigs { api: String::new(), cache: cache.to_path_buf(), subject: subject.to_string(), auto: Autosave::new(version), character: None, listing: Listing::Failed(why.to_string()), asked_signed: false, told: true, opening: None, local: None, choices: Vec::new(), outbox: Outbox::none(), preset: None, kept: Vec::new(), late: Vec::new(), preset_job: None, instrument_preset_job: None, pending_events: Vec::new(), noted: None, seen: Default::default(), listed: 0, listed_at: None }
     }
 
     /// a rig's presets: the catalog's (factory first, then by name), else this session's
@@ -949,7 +979,15 @@ impl Rigs {
         if let Some(Ok(answer)) = self.opening.as_ref().map(Receiver::try_recv) {
             self.opening = None;
             match answer {
-                Ok((subject, server, at)) => {
+                Ok((subject, server, at, art)) => {
+                    self.character = match art {
+                        Some(Ok(draft)) => Some(CharacterArt::open(&self.outbox, toon::character(&subject).unwrap_or_default(), draft)),
+                        Some(Err(why)) => {
+                            came.push(Event::Say(why, true));
+                            None
+                        }
+                        None => None,
+                    };
                     keep_base(&self.cache, &subject, &server, at);
                     let (plays, local) = with_copy(&self.outbox, &subject, &server, at);
                     let back = local.is_none() && plays != server;
@@ -1005,6 +1043,14 @@ impl Rigs {
                 Err(e) => out.push(Event::Say(e.to_string(), true)),
             }
         }
+        if let Some(c) = &mut self.character {
+            if let Some(((), answer)) = c.auto.poll() {
+                match answer {
+                    Ok(_) | Err(Refusal::Offline(_)) => {}
+                    Err(e) => out.push(Event::Say(format!("character:{} – {e}", c.id), true)),
+                }
+            }
+        }
         out.extend(came);
         out
     }
@@ -1046,9 +1092,16 @@ impl Rigs {
         let Listing::Ready(c) = &mut self.listing else { return Err("no rigs from the server yet".into()) };
         c.know(copies);
         let (catalog, api, subject) = (c.clone(), self.api.clone(), subject.to_string());
+        self.character = None;
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let _ = tx.send(Api::new(api).draft(&format!("rig:{subject}")).and_then(|d| read(&catalog, &subject, d)));
+            let rig = Api::new(api.clone()).draft(&format!("rig:{subject}")).and_then(|d| read(&catalog, &subject, d));
+            let _ = tx.send(rig.map(|(s, b, at)| {
+                // a character rig's document comes along (`character:<id>`): the inspector authors its personas' and
+                // looks' models and A-pose on it (deck-space character_art, #1146)
+                let art = toon::character(&s).map(|id| Api::new(api).draft(&format!("character:{id}")).and_then(|d| d.ok_or_else(|| format!("character:{id}: not on the server"))));
+                (s, b, at, art)
+            }));
         });
         self.opening = Some(rx);
         Ok(())
@@ -1196,6 +1249,35 @@ impl Rigs {
             let (answer, got) = save(&Api::new(api), &key, &rig, on, &others, rig_changed);
             ((got, sent), answer)
         });
+    }
+
+    /// `op` on the open character document (deck-space `character_art::apply`): one field, one undo step – the document
+    /// before, for the caller's undo. The persona and look ids are the caller's (the inspector names them).
+    pub fn edit_character(&mut self, op: &deck_space::character_art::Op, at: std::time::Instant) -> Result<Value, String> {
+        let Some(c) = &mut self.character else { return Err("no character document open".into()) };
+        let mut next = c.doc.clone();
+        deck_space::character_art::apply(&mut next, op)?;
+        let before = std::mem::replace(&mut c.doc, next);
+        c.auto.edit(at);
+        Ok(before)
+    }
+
+    /// ctrl+z on a character field: the document back, its edit marked so it saves itself again
+    pub fn restore_character(&mut self, doc: Value, at: std::time::Instant) {
+        let Some(c) = &mut self.character else { return };
+        c.doc = doc;
+        c.auto.edit(at);
+    }
+
+    /// the character document's burst is over (or the view is left): it saves itself as `character:<id>`'s next draft
+    /// on the version it was opened at, the same channel and outbox the rig's edits take
+    pub fn save_character(&mut self, leave: bool, now: std::time::Instant) {
+        let Some(c) = &mut self.character else { return };
+        if self.api.is_empty() || !(c.auto.due(now) || (leave && c.auto.leave())) {
+            return;
+        }
+        let (api, key, body, outbox, id) = (self.api.clone(), format!("character:{}", c.id), c.doc.clone(), self.outbox.clone(), c.id.clone());
+        c.auto.send_kept(now, &outbox, CHARACTER_KIND, &id, body, move |body, base| ((), Api::new(api).save_draft(&key, body, base, MESSAGE)));
     }
 
     pub fn check_spores_write(&self, base: &Bundle, next: &Bundle) -> Result<(), String> {
@@ -2235,6 +2317,40 @@ mod tests {
         wires::save_draft(&file, &b, &other, Some(3)).expect("written");
         migrate(&dir, &ob);
         assert_eq!((file.exists(), ob.get(KIND, "character.catpope").map(|e| e.base)), (false, Some(Some(14))), "the outbox's own stays");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// a character field's edit goes through the core's op onto the `character:<id>` document, hands the document
+    /// before for undo and marks it for the autosave; a refused op changes nothing
+    #[test]
+    fn a_character_field_edits_the_doc_once() {
+        use deck_space::character_art::Op;
+        let mut r = offline();
+        r.character = Some(CharacterArt { id: "catpope".into(), doc: serde_json::json!({ "personas": [{ "id": "regular", "looks": [] }] }), auto: Autosave::new(Some(3)) });
+        let before = r
+            .edit_character(&Op::SetPersonaModel { persona: "regular".into(), model: Some("characters/catpope/c.glb".into()) }, std::time::Instant::now())
+            .expect("it applies");
+        let c = r.character.as_ref().unwrap();
+        assert_eq!(c.doc["personas"][0]["model"], serde_json::json!("characters/catpope/c.glb"));
+        assert!(before["personas"][0].get("model").is_none(), "undo restores the field gone");
+        assert!(c.auto.pending(), "the autosave has it next");
+        assert!(r.edit_character(&Op::SetPersonaModel { persona: "gone".into(), model: None }, std::time::Instant::now()).is_err());
+        assert!(r.character.as_ref().unwrap().doc["personas"][0]["model"].is_string(), "a refused op left it");
+        r.restore_character(before, std::time::Instant::now());
+        assert!(r.character.as_ref().unwrap().doc["personas"][0].get("model").is_none(), "ctrl+z takes it back");
+    }
+
+    /// an outbox copy of the character document made on the version open plays its unsaved edits back
+    #[test]
+    fn a_character_doc_opens_with_its_kept_copy() {
+        let draft = crate::show::api::Draft { content: serde_json::json!({ "personas": [] }), version: Some(7) };
+        let (dir, ob) = outbox("character-open");
+        let e = crate::autosave::Entry::new(CHARACTER_KIND, "catpope", Some(7), serde_json::json!({ "personas": [{ "id": "regular" }] }));
+        ob.put(&e);
+        let c = CharacterArt::open(&ob, "catpope", draft.clone());
+        assert!(c.doc["personas"].as_array().unwrap().len() == 1 && c.auto.pending(), "the kept copy plays and is sent again");
+        let c = CharacterArt::open(&Outbox::none(), "catpope", draft);
+        assert!(c.doc["personas"].as_array().unwrap().is_empty() && !c.auto.pending(), "the server's, nothing to send");
         std::fs::remove_dir_all(&dir).ok();
     }
 }

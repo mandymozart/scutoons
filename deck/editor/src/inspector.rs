@@ -18,6 +18,22 @@ pub enum Sel {
     Node(usize),
 }
 
+/// a character field a click types into (#1146): the persona the rig subject names
+/// (`character.<id>[.<persona>]`, the base `regular` without one) and its looks
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CharField {
+    /// the persona's 3D model: a `.glb`'s CDN path; empty takes it off
+    Model,
+    /// its body preset for the mannequin fallback: `two-legs` | `more-legs` | `wings`; empty or `two-legs` clears it
+    Body,
+    /// its idle (#817): `clip:<name>` or `animation:<path>`; empty = the model's own first clip
+    Idle,
+    /// this look's own model (its index in the persona's looks); empty = the persona's is used
+    LookModel(usize),
+    /// this look's A-pose image (its index); empty takes it off
+    Apose(usize),
+}
+
 /// a field you can drag
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Field {
@@ -38,6 +54,11 @@ pub enum Field {
     BackgroundColour,
     /// the rig's body model: a click types the `.glb`'s CDN path, empty takes the body off (#1146)
     Body,
+    /// the rig's policy: a click types the `module:<id>` that drives it – a new id writes the policy's first files and
+    /// attaches them, empty takes the policy off (#1146)
+    Policy,
+    /// a field of the open `character:<id>` document: a persona's or look's model, body, idle or A-pose (#1146)
+    Character(CharField),
     /// the preset select: opens the whole list (every preset, none first where the line has it)
     PresetMenu,
     /// the working state saved as a new preset (a name is typed)
@@ -358,6 +379,50 @@ fn body(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, model: Option<&st
     Rect { x: area.x, y: top, w: area.w, h: *y - top }
 }
 
+/// A character field's row: its label left, its value or `empty` in a field a click types into; the row's place back.
+fn char_row(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, value: Option<&str>) -> Rect {
+    let top = *y;
+    let font = t.size.font;
+    d.sans(area.x, *y + (t.size.tree_row - font * 1.25) * 0.5, font, label, t.color.muted);
+    let x = area.x + (area.w * 0.42).min(96.0);
+    let r = Rect { x, y: *y, w: area.x + area.w - x, h: t.size.row };
+    controls::field(d, t, r, value.filter(|v| !v.is_empty()).unwrap_or("none"), ("field", "rest"), true);
+    *y += t.size.row;
+    Rect { x: area.x, y: top, w: area.w, h: *y - top }
+}
+
+/// The persona's authored 3D side on its `character:<id>` document (the Creator's character Rig tab,
+/// character-rig-panel.svelte): its model, body preset and idle, then each look's own model and A-pose.
+fn character(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, art: &deck_space::character_art::PersonaArt, out: &mut Vec<(Rect, Field)>) {
+    *y += controls::section(d, t, area.x, *y, area.w, "CHARACTER", true);
+    controls::row(d, t, area, y, "persona", &art.id);
+    for (label, value, field) in [
+        ("model", art.model.as_deref(), CharField::Model),
+        ("body", (art.body != "two-legs").then_some(art.body.as_str()), CharField::Body),
+        ("idle", (!art.idle.is_empty()).then_some(art.idle.as_str()), CharField::Idle),
+    ] {
+        out.push((char_row(d, t, area, y, label, value), Field::Character(field)));
+    }
+    for (i, l) in art.looks.iter().enumerate() {
+        controls::row(d, t, area, y, "look", if l.default { format!("{} · default", l.id) } else { l.id.clone() }.as_str());
+        out.push((char_row(d, t, area, y, "  model", l.model.as_deref()), Field::Character(CharField::LookModel(i))));
+        out.push((char_row(d, t, area, y, "  a-pose", l.apose.as_deref()), Field::Character(CharField::Apose(i))));
+    }
+}
+
+/// The rig's policy row: the `module:<id>` driving it or "none · the tables alone"; the row's place (a click types it)
+/// back.
+fn policy(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, module: Option<&str>) -> Rect {
+    let top = *y;
+    let font = t.size.font;
+    d.sans(area.x, *y + (t.size.tree_row - font * 1.25) * 0.5, font, "policy", t.color.muted);
+    let x = area.x + (area.w * 0.42).min(96.0);
+    let r = Rect { x, y: *y, w: area.x + area.w - x, h: t.size.row };
+    controls::field(d, t, r, module.unwrap_or("none · the tables alone"), ("field", "rest"), true);
+    *y += t.size.row;
+    Rect { x: area.x, y: top, w: area.w, h: *y - top }
+}
+
 fn remove(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, out: &mut Vec<(Rect, Field)>) {
     if let Some(r) = controls::pills(d, t, area.x, *y, t.size.row - 4.0, &["Remove"], usize::MAX).into_iter().next() {
         out.push((r, Field::Remove));
@@ -401,8 +466,10 @@ fn port_line(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, p: &Port) {
     *y += t.size.tree_row;
 }
 
-/// draw it inside `area`; `edits` false (Play) leaves out the rows whose edits do not last: presets, Remove
-pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &PresetLine), sel: &Sel, (paging, edits): (Paging, bool), hot: Option<Field>) -> Vec<(Rect, Field)> {
+/// draw it inside `area`; `edits` false (Play) leaves out the rows whose edits do not last: presets, Remove.
+/// `character`: the persona the open rig's subject names on its `character:<id>` document (none for other subjects or
+/// while it is asked) – its model, body, idle and its looks' model and A-pose are typed here (#1146).
+pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &PresetLine), sel: &Sel, (paging, edits): (Paging, bool), hot: Option<Field>, character: Option<&deck_space::character_art::PersonaArt>) -> Vec<(Rect, Field)> {
     let mut out = Vec::new();
     let mut y = area.y;
     let row = t.size.row;
@@ -422,6 +489,11 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &P
             out.push((at, Field::Background));
             let at = body(d, t, area, &mut y, stage.bundle.rig.body.as_ref().map(|b| b.model.as_str()));
             out.push((at, Field::Body));
+            let at = policy(d, t, area, &mut y, stage.bundle.rig.policy.as_ref().map(|p| p.module.as_str()));
+            out.push((at, Field::Policy));
+            if let Some(art) = character {
+                self::character(d, t, area, &mut y, art, &mut out);
+            }
             if edits && line.shown {
                 out.extend(presets(d, t, area, &mut y, line));
             }

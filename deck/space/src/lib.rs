@@ -7,6 +7,7 @@ pub use deck_catalog::{background, Background, Layer};
 pub mod asset_edits;
 pub mod asset_spots;
 pub mod cast;
+pub mod character_art;
 pub mod context;
 pub mod controls;
 pub mod deck;

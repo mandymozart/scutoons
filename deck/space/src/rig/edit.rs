@@ -104,6 +104,12 @@ pub enum Op {
     SetBody {
         model: Option<String>,
     },
+    /// the rig's policy (`policy.module`, rig/policy.rs #408): the `module:<id>` of the control module that drives the
+    /// tracks; none or "" takes the policy off. The policy's seed and parameter values stay on a set (#1146: the
+    /// Creator's "New policy" attach, shared/rig-designer assignment.ts `setPolicy`)
+    SetPolicy {
+        module: Option<String>,
+    },
 }
 
 fn one() -> f32 {
@@ -265,6 +271,18 @@ fn rig(r: &mut Rig, op: &Op, lib: &Library) -> Result<(), String> {
             }
             Ok(())
         }
+        Op::SetPolicy { module } => {
+            match module.as_deref().filter(|m| !m.is_empty()) {
+                Some(m) => {
+                    word(m, "a module id")?;
+                    // the Creator's contract (assignment.ts `setPolicy`): the module set, the rest of the policy kept
+                    let (seed, values) = r.policy.as_ref().map(|p| (p.seed, p.values.clone())).unwrap_or_default();
+                    r.policy = Some(super::policy::Policy { module: m.to_string(), seed, values });
+                }
+                None => r.policy = None,
+            }
+            Ok(())
+        }
         Op::AddTrack { id, instrument, preset } => {
             word(id, "a track id")?;
             if r.tracks.iter().any(|t| &t.id == id) {
@@ -368,6 +386,7 @@ fn instrument(i: &mut Instrument, op: &Op) -> Result<(), String> {
         }
         Op::AddTrack { .. } | Op::RemoveTrack { .. } => Err(format!("{who}: an instrument has nodes, not tracks – edit the rig")),
         Op::SetBody { .. } => Err(format!("{who}: a body is its rig's")),
+        Op::SetPolicy { .. } => Err(format!("{who}: a policy is its rig's")),
         Op::SetAddress { node, address } => {
             let n = i.nodes.iter_mut().find(|n| &n.id == node).ok_or_else(|| format!("{who}: no node '{node}'"))?;
             if n.kind != Kind::World.name() {
@@ -416,7 +435,7 @@ fn preset(p: &mut Preset, op: &Op, lib: &Library) -> Result<(), String> {
             }
             Ok(())
         }
-        _ => Err(format!("{who}: a preset holds values and re-routes – nodes, tracks and the body are the instrument's and the rig's")),
+        _ => Err(format!("{who}: a preset holds values and re-routes – nodes, tracks, the body and the policy are the instrument's and the rig's")),
     }
 }
 
@@ -501,6 +520,22 @@ impl Bundle {
     /// the Creator's body slot's change (#1146), on the rig.
     pub fn body_set(&self, model: Option<&str>) -> Result<Bundle, String> {
         self.on_rig(&Op::SetBody { model: model.map(str::to_string) })
+    }
+
+    /// The rig's policy module set (`Some`, its seed and parameter values kept) or the policy taken off (`None` or "")
+    /// – the Creator's "New policy" attach (#1146), on the rig. `descriptor` rides along in the bundle like a new
+    /// track's module: the catalog's own of the module document, or the one `rig_policy_descriptor` says the template's
+    /// build will declare – a rig's check looks the policy's module up there.
+    pub fn policy_set(&self, module: Option<&str>, descriptor: Option<&deck_catalog::Descriptor>) -> Result<Bundle, String> {
+        let mut next = self.on_rig(&Op::SetPolicy { module: module.map(str::to_string) })?;
+        if module.is_some_and(|m| !m.is_empty()) {
+            if let Some(d) = descriptor {
+                if !next.modules.iter().any(|x| x.name == d.name) {
+                    next.modules.push(d.clone());
+                }
+            }
+        }
+        Ok(next)
     }
 
     /// A cable drawn between two `track:node.port` ends, on the document that holds it (#431): inside one track its
@@ -801,6 +836,33 @@ mod gesture_tests {
         with.play(None, None).expect("it plays");
         let mut inst = Doc::Instruments(b.instruments[0].clone());
         assert!(inst.apply(&Op::SetBody { model: None }, &b.library()).unwrap_err().contains("rig"), "a body is its rig's");
+    }
+
+    /// the Creator's "New policy" attach (#1146): the module set with the policy's seed and values kept, the module's
+    /// descriptor carried in the bundle like a new track's, the policy off on none or "", a bad module id refused – and
+    /// the change on no other document
+    #[test]
+    fn a_policy_is_attached_kept_and_taken_off() {
+        let b = catpope();
+        let face = b.rig.describe(&b.library()).expect("the face");
+        let d = super::super::template::rig_policy_descriptor(&face, "catpope_rig");
+        let with = b.policy_set(Some("catpope_rig"), Some(&d)).expect("attach");
+        let policy = with.rig.policy.as_ref().expect("a policy");
+        assert_eq!(policy.module, "catpope_rig");
+        assert!(with.modules.iter().any(|x| &*x.name == "catpope_rig"), "the descriptor rides along");
+        let mut tuned = with.clone();
+        let p = tuned.rig.policy.as_mut().unwrap();
+        p.seed = Some(7);
+        p.values.insert("heat".into(), 0.3);
+        let again = tuned.policy_set(Some("catpope_next"), None).expect("attach again");
+        let policy = again.rig.policy.as_ref().expect("a policy");
+        assert_eq!((policy.module.as_str(), policy.seed, policy.values.get("heat").copied()), ("catpope_next", Some(7), Some(0.3)));
+        assert_eq!(with.policy_set(None, None).expect("off").rig.policy, None);
+        assert_eq!(with.policy_set(Some(""), None).expect("empty off").rig.policy, None);
+        assert!(b.policy_set(Some("not an id"), None).unwrap_err().contains("module id"));
+        assert_eq!(b.policy_set(Some("catpope_rig"), Some(&d)).expect("attach").rig.tracks, b.rig.tracks, "the rig alone");
+        let mut inst = Doc::Instruments(b.instruments[0].clone());
+        assert!(inst.apply(&Op::SetPolicy { module: None }, &b.library()).unwrap_err().contains("rig"), "a policy is its rig's");
     }
 
     #[test]
