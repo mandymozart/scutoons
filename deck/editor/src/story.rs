@@ -362,7 +362,9 @@ impl App {
             self.story_timeline_blur();
             return self.story_stage_press(x, y);
         }
-        if self.panels().floats.covered(view::STORY_PANEL.id, x, y) {
+        // a panel of the host's takes its own presses; Story's are all read below
+        let own = [view::STORY_PANEL.id, view::INSPECTOR_PANEL.id, view::SCRIPT_PANEL.id, view::CANVAS_PANEL.id, view::PAGE_PANEL.id];
+        if self.panels_mut().floats.raise_at(x, y).is_some_and(|id| !own.contains(&id)) {
             self.story_timeline_blur();
             return false;
         }
