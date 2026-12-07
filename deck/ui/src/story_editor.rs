@@ -184,6 +184,13 @@ pub struct Story {
     canvas_slot: Option<CanvasSlot>,
     canvas_serial: u64,
     inspector_review: Option<inspector::ReviewLookup>,
+    /// the slice text boxes' cached Parley layouts (#1112): set in Story, read the same in the reader
+    lettering: deck_story::lettering::Lettering,
+    /// each text box's rastered letters for the kit atlas by picture key; rebuilt when the page's
+    /// slices change (page.rs `refresh_lettering`)
+    lettering_sets: BTreeMap<u64, (std::sync::Arc<deck_story::lettering::Set>, u32, u32, Vec<u8>)>,
+    /// the slices' fingerprint the sets were built for
+    lettering_doc: Option<u64>,
     pub status: Option<String>,
 }
 

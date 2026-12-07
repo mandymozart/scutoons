@@ -102,6 +102,51 @@ impl Pictures {
         result.rgba = rgba;
         result
     }
+
+    /// Pack differently sized RGBA pictures beneath the content (#1112: a text box's rastered
+    /// letters are its own size) – a shelf per new row, the tallest first. Entries too wide for the
+    /// atlas are left out.
+    pub fn pack<'a>(&self, width: usize, mut entries: Vec<(u64, [u32; 2], &'a [u8])>) -> Self {
+        entries.retain(|(_, [w, h], bytes)| *w > 0 && *h > 0 && bytes.len() == (*w * *h * 4) as usize);
+        entries.sort_by(|a, b| b.1[1].cmp(&a.1[1]));
+        let [bw, bh] = self.size;
+        let w = bw.max(width);
+        // first pass: where the shelves land and how tall the atlas grows
+        let mut spots = Vec::with_capacity(entries.len());
+        let (mut x, mut y, mut row) = (0usize, bh, 0usize);
+        for (key, [ew, eh], bytes) in entries {
+            let (ew, eh) = (ew as usize, eh as usize);
+            if ew + 1 > w {
+                continue;
+            }
+            if x + ew + 1 > w {
+                x = 0;
+                y += row + 1;
+                row = 0;
+            }
+            spots.push((key, x, y, ew, eh, bytes));
+            x += ew + 1;
+            row = row.max(eh);
+        }
+        let h = (y + row).max(bh);
+        let mut rgba = vec![0; w * h * 4];
+        for ly in 0..bh {
+            rgba[ly * w * 4..(ly * w + bw) * 4].copy_from_slice(&self.rgba[ly * bw * 4..(ly + 1) * bw * 4]);
+        }
+        let uv = |x: f32, y: f32| pos2(x / w as f32, y / h as f32);
+        let rescale = |r: &Rect| Rect::from_min_max(uv(r.min.x * bw as f32, r.min.y * bh as f32), uv(r.max.x * bw as f32, r.max.y * bh as f32));
+        let mut result = Self { size: [w, h], rgba, icons: self.icons.iter().map(|(k, r)| (*k, rescale(r))).collect(),
+            frames: self.frames.iter().map(rescale).collect(), thumbs: self.thumbs.iter().map(|(k, r)| (*k, rescale(r))).collect() };
+        for (key, x, y, ew, eh, bytes) in spots {
+            for (line, src) in bytes.chunks_exact(ew * 4).enumerate() {
+                let start = ((y + line) * w + x) * 4;
+                result.rgba[start..start + ew * 4].copy_from_slice(src);
+            }
+            result.thumbs.insert(key, Rect::from_min_max(uv(x as f32 + 0.5, y as f32 + 0.5),
+                uv((x + ew) as f32 - 0.5, (y + eh) as f32 - 0.5)));
+        }
+        result
+    }
 }
 
 /// What sets the mono face.
