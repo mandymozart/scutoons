@@ -222,3 +222,10 @@ brief named its own worktree and its own CARGO_TARGET_DIR/TEMP. Rule now in vend
 the run's merge target is fixed at initialisation (run.json `merge_target`, `base:` in every dispatch); one workspace
 per lane at `<repo>-lanes/<vendor>-<lane>`, made on demand, cleared by the orchestrator right after the merge; all
 build output under the project's one root (SCUTOONS: `.git/deck-target/`, purge via `npm run deck:target -- --clear`).
+
+## The swim lanes went stale for 12 hours (owner, 2026-12-07: "the swim lanes in progress are not updated")
+`run.json` `lanes` still showed the 08:20 state at 20:30 (Mistral "dead", Devin on #1168), while 30+ dispatches and
+returns happened. Mailbox writes and run.json were two separate steps, and only the first one was done. Rule: posting a
+dispatch, reading a RETURN and merging are each one step that includes the lane row (`state`, `current`, `task`,
+`dispatch_id`, `recorded_at`) and `build.py`. The real shepherd derives lanes from the outboxes' last
+ACK/RETURN/WATCHER line per marker instead of keeping them by hand.
