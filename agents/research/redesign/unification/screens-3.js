@@ -31,30 +31,25 @@ add('U', 'U16', 'A shot in Story: the story\'s own words in the Inspector, its p
   ['the Story panel: a shot picked in the scene\'s Shots, or on the timeline\'s Shots lane. Nothing new here',
    'the Inspector on a picked shot holds the story\'s own words. Camera and length as today; new under them the action, in the chapter\'s languages, and the view: whose perspective the shot is. A canvas reads both as variables',
    'the shot\'s picture is a slot like every other. Upload and Library stay its two ways in. Here it holds its canvas, an instance of "Shot picture" (U17), and the version its pick spore points at. No prompt and no picture settings here: they are spores on the canvas',
-   'review (ok or change, with a note) and the shot\'s note',
    'the action reads under its shot on the timeline',
-   'gone from the shot: the light (a light is an object in the scene, edited with the scene editor), size, angle and move (the camera and its keys say it), figures (the blocking\'s), the prompt and the light\'s words (the prompt spore), source and status (the representations), format, aspect and dialog (the webtoon slices). The stored values stay as they are'],
+   'gone from the shot: review and note (they come with annotations across the app, epic #1174), the light (a light is an object in the scene, edited with the scene editor), size, angle and move (the camera and its keys say it), figures (the blocking\'s), the prompt and the light\'s words (the prompt spore), source and status (the representations), format, aspect and dialog (the webtoon slices). The stored values stay as they are'],
   () => uFrame(`
   <div class="abs" style="left:250px;top:50px;width:1000px;height:520px;overflow:hidden">${blockView()}</div>
   ${uBar()}
   ${cellName(262, 62, 'Through wide, shot 25-2')}
   ${uGoal(0)}
   ${xStory(1)}
-  ${tPanel(1240, 58, 346, 506, tInspHead(), `<div class="label" style="margin:.1rem 0 .3rem">Shot 25-2</div>
+  ${tPanel(1240, 58, 346, 330, tInspHead(), `<div class="label" style="margin:.1rem 0 .3rem">Shot 25-2</div>
     ${tRow('Camera', xPair(xMenu('wide'), xVal('11.5 s', { right: true })))}
     ${xLbl('Action', xPills(['de', 'en'], 0))}
     ${xText(X_ACTS[1], 2)}
     ${tRow('View', xPills(['real', 'belief', 'narration', 'memory'], 0))}
     ${xLbl('Picture')}
     <div style="display:flex;gap:.6rem;align-items:center"><div style="flex:none;width:96px;height:56px;border:1px solid var(--tool-line);border-radius:.4rem;background:${xPicFace}"></div><div style="flex:1;min-width:0"><span style="display:flex;gap:.35rem;align-items:center"><span class="kc">${ic('node')}Shot picture</span>${xInst()}</span><div class="muted" style="font-size:var(--editor-label);margin-top:.3rem">take 2 of run 1, picked by its pick spore</div></div><span style="display:flex;flex:none">${qi('upload', { muted: true, title: 'Upload' })}${qi('book', { muted: true, title: 'Library' })}</span></div>
-    ${tRow('Made from', 'the blocking v4, through wide')}
-    ${xLbl('Review', xPills(['ok', 'change'], 1))}
-    ${xText('Kutsche weiter links, sonst gut.', 1)}
-    ${xLbl('Note')}
-    ${xText('Sein Atem ist zu sehen.', 1)}`)}
+    ${tRow('Made from', 'the blocking v4, through wide')}`)}
   ${xLanes(1)}
   ${uStatus('Chapter 3, scene 25, shot 25-2')}
-  ${mk(1, 124, 250)}${mk(2, 1218, 150)}${mk(3, 1218, 250)}${mk(4, 1218, 388)}${mk(5, 124, 756)}${mk(6, 1100, 520)}`));
+  ${mk(1, 124, 250)}${mk(2, 1218, 150)}${mk(3, 1218, 250)}${mk(4, 124, 756)}${mk(5, 1100, 520)}`));
 
 /* ── U17: a new shot's picture, made on an instance of a master canvas ──
    Round 4 (owner, 2026-12-07: "more conclusive and less techy. and no duplicates"): a spore is its name and one line; the Inspector shows
