@@ -2172,6 +2172,40 @@ pub fn expr_edit_distance(a: &str, b: &str) -> usize {
     deck_space::expr::analyse::edit_distance(a, b)
 }
 
+// ── the XR dialect (deck-story `expr::xr`): an experience's rules and texts over plain variables ──────────────
+//
+// `variables` = a name → value map JSON; `requests` lists the variables it lacks (a second call answers them).
+
+/// `{ expr | null, problems }`
+#[wasm_bindgen]
+pub fn xr_expr_parse(source: &str) -> String {
+    deck_space::expr::xr::parse_json(source).to_string()
+}
+
+/// the variables an expression reads → string[] JSON
+#[wasm_bindgen]
+pub fn xr_expr_reads(source: &str) -> String {
+    deck_space::expr::xr::reads_json(source).to_string()
+}
+
+/// `{ ok, value | null, problems, requests }`
+#[wasm_bindgen]
+pub fn xr_expr_evaluate(source: &str, variables: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::expr::xr::evaluate_json(source, &parse(variables)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// the same for a tree `xr_expr_parse` gave (a rule is parsed once)
+#[wasm_bindgen]
+pub fn xr_expr_evaluate_tree(tree: &str, variables: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::expr::xr::evaluate_tree_json(&parse(tree)?, &parse(variables)?)?.to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// a problem JSON in the words an XR author reads
+#[wasm_bindgen]
+pub fn xr_expr_message(problem: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::expr::xr::message_json(&parse(problem)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
 /// deck-story `neutral::is_locale_value`: a locale map's value is a text (a non-blank string, or a list with a
 /// non-blank line).
 #[wasm_bindgen]

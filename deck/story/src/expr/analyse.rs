@@ -68,6 +68,12 @@ pub fn expr_message(code: &str, args: &[String], suggestion: Option<&str>) -> St
         "bad-arguments" => "`{0}` can’t use these arguments",
         _ => code,
     };
+    let mut text = fill(template, args);
+    if let Some(s) = suggestion.filter(|s| !s.is_empty()) { text.push_str(&format!(" – did you mean `{s}`?")); }
+    text
+}
+/// A message's `{0}` … filled with its arguments.
+pub(crate) fn fill(template: &str, args: &[String]) -> String {
     // Substitute once, so braces in an argument never become template placeholders.
     let mut text = String::new();
     let chars: Vec<char> = template.chars().collect();
@@ -78,7 +84,6 @@ pub fn expr_message(code: &str, args: &[String], suggestion: Option<&str>) -> St
             i += 3;
         } else { text.push(chars[i]); i += 1; }
     }
-    if let Some(s) = suggestion.filter(|s| !s.is_empty()) { text.push_str(&format!(" – did you mean `{s}`?")); }
     text
 }
 pub fn edit_distance(a: &str, b: &str) -> usize {

@@ -7,11 +7,11 @@
 //! missing too.
 //!
 //! The TS `ask` wrappers (a throwing resolver falls back to `undefined`) have no equivalent: the resolver is a
-//! trait and cannot throw. The `parsedText` cache (a 256-entry Map) is not ported – `parsed_text` parses fresh.
+//! trait and cannot throw. The `parsedText` cache (a 256-entry Map) is not ported – a text is parsed fresh.
 
-use super::parse::{parse_expression, parse_text};
+use super::parse::{parse_expression, parse_text_in};
 use super::registry::{impl_for, ImplContext};
-use super::{js_number, limits as L, precision12, unit, utf16_len, utf16_take, BinaryOp, Content, Expr, ExprKind, ExprProblem, ListKind, NodeKind, ParsedText, Span, TextNode, UnaryOp, Value};
+use super::{js_number, limits as L, precision12, unit, utf16_len, utf16_take, BinaryOp, Content, Dialect, Expr, ExprKind, ExprProblem, ListKind, NodeKind, Span, TextNode, UnaryOp, Value, STORY};
 
 /// `ExprResolver` (evaluate.ts): what the reader answers – a SCUTOONS resolver against the fixed namespaces,
 /// never generic access
@@ -94,6 +94,7 @@ pub fn is_truthy(v: &Value) -> bool {
 /// `runner` (evaluate.ts): one evaluation for a resolver
 struct Runner<'a, R: ExprResolver> {
     resolver: &'a R,
+    dialect: &'a Dialect,
     problems: Vec<ExprProblem>,
     visited: Vec<usize>,
     language: String,
@@ -113,12 +114,13 @@ impl<'a, R: ExprResolver> Runner<'a, R> {
             ExprKind::Str(v) => Ok(Value::Text(v.clone())),
             ExprKind::Bool(v) => Ok(Value::Bool(*v)),
             ExprKind::Name(path) => {
-                let got = clean(self.resolver.name(path));
+                let got = if path.len() == 1 || self.dialect.namespaces { clean(self.resolver.name(path)) } else { Value::Missing };
                 match got {
                     Value::Missing => Ok(self.missing(e.span, path.join("."))),
                     got => Ok(got),
                 }
             }
+            ExprKind::Call { name, .. } if !self.dialect.namespaces => stop("unknown-function", e.span, Some(vec![name.clone()])),
             ExprKind::Call { name, args } => {
                 let args: Vec<Value> = args.iter().map(|a| self.value(a)).collect::<Eval<_>>()?;
                 if let Some(imp) = impl_for(name) {
@@ -270,7 +272,11 @@ impl<'a, R: ExprResolver> Runner<'a, R> {
             NodeKind::Text(t) => return t.clone(),
             NodeKind::Print(e) => {
                 let (ok, v) = self.guarded(e);
-                return if ok { show_value(&v) } else { String::new() };
+                return match ok {
+                    false => String::new(),
+                    true if self.dialect.markdown => escape_markdown(&show_value(&v)),
+                    true => show_value(&v),
+                };
             }
             NodeKind::Cond { cond, then, otherwise } => {
                 let (ok, v) = self.guarded(cond);
@@ -328,6 +334,18 @@ impl<'a, R: ExprResolver> Runner<'a, R> {
     }
 }
 
+/// a value as Markdown source that shows exactly the value
+fn escape_markdown(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if r"\*_[]()<>`".contains(c) {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// `tidy` (evaluate.ts): ink's output clean-up – runs of spaces collapse to one, no spaces at the start / end
 /// of a line
 fn tidy(text: &str) -> String {
@@ -354,10 +372,11 @@ fn tidy(text: &str) -> String {
 }
 
 /// `runner(resolver)` (evaluate.ts): the TS `language || 'en'` / `seed ?? ''` defaults included
-fn runner<'a, R: ExprResolver>(resolver: &'a R) -> Runner<'a, R> {
+fn runner<'a, R: ExprResolver>(resolver: &'a R, dialect: &'a Dialect) -> Runner<'a, R> {
     let language = resolver.language();
     Runner {
         resolver,
+        dialect,
         problems: vec![],
         visited: vec![],
         language: if language.is_empty() { "en".to_string() } else { language },
@@ -365,21 +384,21 @@ fn runner<'a, R: ExprResolver>(resolver: &'a R) -> Runner<'a, R> {
     }
 }
 
-/// `parsedText` (evaluate.ts): a text, parsed (no cache – texts are cheap; the TS caches 256 for the reader)
-pub fn parsed_text(text: &str) -> ParsedText {
-    parse_text(text)
-}
-
 /// `evaluateText` (evaluate.ts): a text with its `{…}` evaluated for this reader; a text without `{ } \`
 /// comes back as it is
 pub fn evaluate_text(text: &str, resolver: &impl ExprResolver) -> TextResult {
+    evaluate_text_in(text, resolver, &STORY)
+}
+
+/// `evaluate_text` in a dialect
+pub fn evaluate_text_in(text: &str, resolver: &impl ExprResolver, dialect: &Dialect) -> TextResult {
     if !text.contains('{') && !text.contains('}') && !text.contains('\\') {
         return TextResult { text: text.to_string(), problems: vec![], visited: vec![] };
     }
-    let parsed = parsed_text(text);
-    let mut run = runner(resolver);
+    let parsed = parse_text_in(text, dialect);
+    let mut run = runner(resolver, dialect);
     let out = parsed.nodes.iter().map(|n| run.node(n)).collect::<Vec<_>>().join("");
-    let mut problems: Vec<ExprProblem> = parsed.problems.into_iter().filter(|p| p.severity == "error").collect();
+    let mut problems: Vec<ExprProblem> = parsed.problems.into_iter().filter(|p| dialect.warnings || p.severity == "error").collect();
     problems.extend(run.problems);
     TextResult { text: if parsed.constructs > 0 { tidy(&out) } else { out }, problems, visited: run.visited }
 }
@@ -389,7 +408,13 @@ pub fn evaluate_text(text: &str, resolver: &impl ExprResolver) -> TextResult {
 pub fn evaluate_expression(source: &str, resolver: &impl ExprResolver) -> (Value, Vec<ExprProblem>) {
     let (expr, problems) = parse_expression(source);
     let Some(expr) = expr else { return (Value::Missing, problems) };
-    let mut run = runner(resolver);
-    let (_, value) = run.guarded(&expr);
-    (value, run.problems)
+    let (_, value, problems) = evaluate_parsed(&expr, resolver, &STORY);
+    (value, problems)
+}
+
+/// a parsed expression's value; `false` (and the problem) when it can't be evaluated
+pub fn evaluate_parsed(expr: &Expr, resolver: &impl ExprResolver, dialect: &Dialect) -> (bool, Value, Vec<ExprProblem>) {
+    let mut run = runner(resolver, dialect);
+    let (ok, value) = run.guarded(expr);
+    (ok, value, run.problems)
 }

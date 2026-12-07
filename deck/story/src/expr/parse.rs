@@ -7,7 +7,7 @@
 //!
 //! Everything is indexed in UTF-16 code units – the source is `utf16(text)` once and every span matches the TS.
 
-use super::{decode16, limits as L, utf16, BinaryOp, Content, Expr, ExprKind, ExprProblem, ListKind, NodeKind, ParsedText, Span, TextNode, UnaryOp};
+use super::{decode16, limits as L, utf16, BinaryOp, Content, Dialect, Expr, ExprKind, ExprProblem, ListKind, NodeKind, ParsedText, Span, TextNode, UnaryOp, STORY};
 
 /// the parse-time failure the TS throws as `{fail:true,…}` – here the `Err` of a `PResult`
 #[derive(Debug)]
@@ -429,6 +429,7 @@ fn list_kind(mark: &str) -> Option<ListKind> {
 /// `parseText` (parse.ts) – a struct for the shared cursor (`i`) and the counters the TS closures mutate
 struct TextParser<'a> {
     s: &'a [u16],
+    dialect: &'a Dialect,
     i: usize,
     problems: Vec<ExprProblem>,
     constructs: usize,
@@ -465,7 +466,11 @@ impl<'a> TextParser<'a> {
                 from = self.i;
             }
             if c == u('\\') {
-                buf.push(if self.i + 1 < n { self.s[self.i + 1] } else { u('\\') });
+                let next = self.s.get(self.i + 1).copied();
+                if self.dialect.markdown && next.is_some_and(|c| c != u('{') && c != u('}') && c != u('|')) {
+                    buf.push(c);
+                }
+                buf.push(next.unwrap_or(c));
                 self.i += 2;
                 if self.i > n {
                     self.i = n;
@@ -530,6 +535,16 @@ impl<'a> TextParser<'a> {
         TextNode { span: Span { start, end: self.i }, kind: NodeKind::Bad }
     }
 
+    /// `{x}`: the expression tried at the construct's start, when its `}` follows at `q` (then consumed)
+    fn print(&mut self, s: usize, attempt: &Option<(Expr, usize)>, q: Option<usize>) -> Option<TextNode> {
+        let ((expr, _), q) = (attempt.as_ref()?, q?);
+        if self.s.get(q) != Some(&u('}')) {
+            return None;
+        }
+        self.i = q + 1;
+        Some(TextNode { span: Span { start: s, end: self.i }, kind: NodeKind::Print(expr.clone()) })
+    }
+
     /// `construct` (parse.ts): one `{…}` at `i`
     fn construct(&mut self, depth: usize) -> TextNode {
         let s = self.i;
@@ -546,6 +561,11 @@ impl<'a> TextParser<'a> {
             return self.bad(s);
         }
         self.i = skip_ws(self.s, s + 1);
+        if !self.dialect.lists && self.s.get(self.i).is_some_and(|&c| [u('!'), u('&'), u('~'), u('$')].contains(&c)) {
+            self.i = self.skip_to_close(s + 1);
+            self.problem("unsupported-list", s, self.i, None, "error");
+            return self.bad(s);
+        }
         let mut mark = String::new();
         while self.s.get(self.i).is_some_and(|&c| c < 128 && b"!&~$".contains(&(c as u8))) && mark.len() < 3 {
             mark.push(self.s[self.i] as u8 as char);
@@ -605,24 +625,31 @@ impl<'a> TextParser<'a> {
                 return TextNode { span, kind: NodeKind::Cond { cond: expr.clone(), then, otherwise } };
             }
         }
+        if !self.dialect.lists {
+            // without lists a `|` inside quotes splits nothing: `{"a|b"}` prints
+            if let Some(print) = self.print(s, &attempt, q) {
+                return print;
+            }
+        }
         // a sequence when there are two or more elements – otherwise its parse is thrown away again
         let before = (self.problems.len(), self.constructs, self.lists);
         let index = self.lists;
         self.lists += 1;
         self.i = p;
         let (items, closed) = self.items(depth);
-        if closed && items.len() >= 2 {
+        let list = closed && items.len() >= 2;
+        if list && self.dialect.lists {
             return TextNode { span: Span { start: s, end: self.i }, kind: NodeKind::List { kind: ListKind::Sequence, index, items } };
         }
         self.problems.truncate(before.0);
         self.constructs = before.1;
         self.lists = before.2;
-        if let (Some((expr, _)), Some(q)) = (&attempt, q) {
-            if self.s.get(q) == Some(&u('}')) {
-                self.i = q + 1;
-                let span = Span { start: s, end: self.i };
-                return TextNode { span, kind: NodeKind::Print(expr.clone()) };
-            }
+        if list {
+            self.problem("unsupported-list", s, self.i, None, "error");
+            return self.bad(s);
+        }
+        if let Some(print) = self.print(s, &attempt, q) {
+            return print;
         }
         if !closed {
             self.problem("missing-close", s, n, None, "error");
@@ -645,12 +672,18 @@ impl<'a> TextParser<'a> {
 /// `parseText` (parse.ts): a text → its literal runs and `{…}` constructs (escapes: `\{` `\}` `\|` `\\` –
 /// a backslash keeps the next character)
 pub fn parse_text(input: &str) -> ParsedText {
+    parse_text_in(input, &STORY)
+}
+
+/// `parse_text` in a dialect
+pub fn parse_text_in(input: &str, dialect: &Dialect) -> ParsedText {
     let s = utf16(input);
     let n = s.len();
-    let mut t = TextParser { s: &s, i: 0, problems: vec![], constructs: 0, lists: 0 };
-    if n > L::TEXT && input.contains('{') {
-        t.problem("text-too-long", 0, n, Some(vec![L::TEXT.to_string()]), "error");
-        return ParsedText { nodes: vec![TextNode { span: Span { start: 0, end: n }, kind: NodeKind::Bad }], problems: t.problems, constructs: 0, lists: 0 };
+    let mut t = TextParser { s: &s, dialect, i: 0, problems: vec![], constructs: 0, lists: 0 };
+    if n > dialect.text && input.contains('{') {
+        t.problem("text-too-long", 0, n, Some(vec![dialect.text.to_string()]), if dialect.shows_overlong { "warning" } else { "error" });
+        let kind = if dialect.shows_overlong { NodeKind::Text(input.to_string()) } else { NodeKind::Bad };
+        return ParsedText { nodes: vec![TextNode { span: Span { start: 0, end: n }, kind }], problems: t.problems, constructs: 0, lists: 0 };
     }
     let top = t.content(false, 0);
     ParsedText { nodes: top.nodes, problems: t.problems, constructs: t.constructs, lists: t.lists }

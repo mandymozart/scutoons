@@ -17,7 +17,7 @@ use super::analyse::{analyse_expression, analyse_text, AnalyseOptions};
 use super::evaluate::{evaluate_expression, evaluate_text, is_truthy, show_value, ExprResolver};
 use super::parse::{parse_expression, parse_text};
 use super::registry::{MemberKind, EXPR_FUNCTIONS, EXPR_NAMESPACES};
-use super::{Content, Expr, ExprKind, ExprProblem, NodeKind, TextNode, Value};
+use super::{BinaryOp, Content, Expr, ExprKind, ExprProblem, NodeKind, Span, TextNode, UnaryOp, Value};
 use crate::json::Json;
 
 // ── values ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -59,6 +59,34 @@ pub fn expr_to_json(e: &Expr) -> Json {
     o.push(("start".to_string(), Json::Number(e.span.start.into())));
     o.push(("end".to_string(), Json::Number(e.span.end.into())));
     Json::Object(o)
+}
+
+/// the tree `expr_to_json` wrote, read back
+pub fn expr_of_json(j: &Json) -> Result<Expr, String> {
+    let field = |key: &str| j.get(key).ok_or_else(|| format!("expression tree: {key} missing"));
+    let text = |key: &str| field(key)?.as_str().ok_or_else(|| format!("expression tree: {key} is no text"));
+    let offset = |key: &str| field(key)?.as_f64().map(|v| v as usize).ok_or_else(|| format!("expression tree: {key} is no number"));
+    let kind = match text("type")? {
+        "num" => ExprKind::Num(field("value")?.as_f64().ok_or("expression tree: value is no number")?),
+        "str" => ExprKind::Str(text("value")?.to_string()),
+        "bool" => ExprKind::Bool(field("value")? == &Json::Bool(true)),
+        "name" => ExprKind::Name(field("path")?.strings()),
+        "call" => ExprKind::Call {
+            name: text("name")?.to_string(),
+            args: field("args")?.as_array().unwrap_or_default().iter().map(expr_of_json).collect::<Result<_, _>>()?,
+        },
+        "unary" => ExprKind::Unary { op: if text("op")? == "-" { UnaryOp::Neg } else { UnaryOp::Not }, arg: Box::new(expr_of_json(field("arg")?)?) },
+        "binary" => {
+            let op = text("op")?;
+            ExprKind::Binary {
+                op: BinaryOp::ALL.into_iter().find(|o| o.as_str() == op).ok_or_else(|| format!("expression tree: no operator {op}"))?,
+                left: Box::new(expr_of_json(field("left")?)?),
+                right: Box::new(expr_of_json(field("right")?)?),
+            }
+        }
+        other => return Err(format!("expression tree: no node {other}")),
+    };
+    Ok(Expr { span: Span { start: offset("start")?, end: offset("end")? }, kind })
 }
 
 pub fn content_to_json(c: &Content) -> Json {
