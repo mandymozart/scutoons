@@ -41,7 +41,6 @@ impl Editor {
 pub enum Workspace {
     Toon,
     Chapter,
-    Storyboard,
     Character,
     Map,
     Catalog,
@@ -55,6 +54,8 @@ pub enum Workspace {
     /// the deck editor's module code, build and audition
     Module,
     Show,
+    /// the deck editor's Story: a chapter's story scenes
+    Story,
 }
 
 impl Workspace {
@@ -62,7 +63,6 @@ impl Workspace {
         match self {
             Workspace::Toon => "toon",
             Workspace::Chapter => "chapter",
-            Workspace::Storyboard => "storyboard",
             Workspace::Character => "character",
             Workspace::Map => "map",
             Workspace::Catalog => "catalog",
@@ -73,6 +73,7 @@ impl Workspace {
             Workspace::Stage => "stage",
             Workspace::Module => "module",
             Workspace::Show => "show",
+            Workspace::Story => "story",
         }
     }
 
@@ -81,7 +82,6 @@ impl Workspace {
         match self {
             Workspace::Toon => "the toon",
             Workspace::Chapter => "the chapter editor",
-            Workspace::Storyboard => "the storyboard",
             Workspace::Character => "the character workspace",
             Workspace::Map => "the map",
             Workspace::Catalog => "the catalog",
@@ -92,6 +92,7 @@ impl Workspace {
             Workspace::Stage => "the stage",
             Workspace::Module => "the module editor",
             Workspace::Show => "the Show",
+            Workspace::Story => "Story",
         }
     }
 }
@@ -147,8 +148,7 @@ fn workspace(kind: &str, editor: Editor) -> Option<Workspace> {
     match editor {
         Editor::Creator => Some(match kind {
             "toon" | "season" => W::Toon,
-            "chapter" => W::Chapter,
-            "storyboard" | "shot" | "generator" => W::Storyboard,
+            "chapter" | "storyboard" => W::Chapter,
             "character" => W::Character,
             "place" | "route" | "region" => W::Map,
             "scene" => W::Scene,
@@ -162,6 +162,7 @@ fn workspace(kind: &str, editor: Editor) -> Option<Workspace> {
             "scene" | "character" | "shot" => W::Stage,
             "module" => W::Module,
             "show" => W::Show,
+            "storyboard" => W::Story,
             "image" | "audio" | "video" | "model" | "animation" => W::Asset,
             _ => return None,
         }),
@@ -191,7 +192,9 @@ pub struct Opening {
 /// what opening `address` (`character:catpope`, `place:harbour`, `chapter:catpope:3`, `image:<path>` …) means in `editor`
 pub fn open(address: &str, editor: Editor) -> Result<Opening, String> {
     let (kind, id) = address.split_once(':').filter(|(k, id)| !k.is_empty() && !id.is_empty()).ok_or_else(|| format!("{address}: not an address (kind:id)"))?;
-    opens(kind, editor).map(|workspace| Opening { address: format!("{kind}:{id}"), workspace })
+    // a storyboard's content is its chapter's story scenes: the deck opens those, the creator's page for it leads there
+    let tab = if (kind, editor) == ("storyboard", Editor::Deck) { "chapter" } else { kind };
+    opens(kind, editor).map(|workspace| Opening { address: format!("{tab}:{id}"), workspace })
 }
 
 /// a Library entry opened: a toon's file by its kind (an address without it is its path), anything else by its address
@@ -273,9 +276,11 @@ mod tests {
         assert_eq!(e(Kind::Image, "image:cat/a.webp"), Ok(("image:cat/a.webp".into(), "asset")), "the server's file address");
         assert_eq!(e(Kind::Show, "show:duet"), Ok(("show:duet".into(), "show")));
         assert_eq!(at("shot:catpope:3:sb-25-1", d), Ok(("shot:catpope:3:sb-25-1".into(), "stage")), "a shot opens on the stage");
-        assert_eq!(at("shot:catpope:3:sb-25-1", Editor::Creator), Ok(("shot:catpope:3:sb-25-1".into(), "storyboard")));
+        assert_eq!(at("shot:catpope:3:sb-25-1", Editor::Creator), Err("shots open in the stage of the deck editor; the creator has no workspace for them yet".into()));
+        assert_eq!(at("storyboard:catpope:3", d), Ok(("chapter:catpope:3".into(), "story")), "a storyboard opens its chapter in Story");
+        assert_eq!(at("storyboard:catpope:3", Editor::Creator), Ok(("storyboard:catpope:3".into(), "chapter")));
         assert_eq!(e(Kind::Toon, "toon:catpope"), Err("toons open in the toon of the creator; the deck editor has no workspace for them yet".into()));
-        assert_eq!(e(Kind::Generator, "generator:g1"), Err("generators open in the storyboard of the creator; the deck editor has no workspace for them yet".into()));
+        assert_eq!(e(Kind::Generator, "generator:g1"), Err("generators have no workspace yet".into()));
         assert_eq!(e(Kind::Person, "person:p1"), Err("people have no workspace yet".into()));
     }
 
@@ -289,7 +294,7 @@ mod tests {
             }
         }
         for (kind, _) in KINDS {
-            assert!(opens(kind, Editor::Creator).is_ok() || opens(kind, Editor::Deck).is_ok() || ["experience", "instrument", "preset", "person"].contains(&kind), "{kind} opens somewhere or is a known gap");
+            assert!(opens(kind, Editor::Creator).is_ok() || opens(kind, Editor::Deck).is_ok() || ["experience", "instrument", "preset", "generator", "person"].contains(&kind), "{kind} opens somewhere or is a known gap");
         }
     }
 
