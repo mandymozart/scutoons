@@ -1,6 +1,7 @@
 /* Deck Editor Unification (epic #1069) – U16: where a shot's fields are edited in Story (#1173). Loaded after unification/screens-2.js,
    uses its helpers. The creator's Storyboard is gone (#1110); a shot's fields stay stored in the chapter and Story reads only its camera,
-   length and light. The draft puts the fields in the Inspector on a picked shot: no new panel, no new workspace. */
+   length and light. The draft puts the fields in the Inspector on a picked shot: no new panel, no new workspace. Round 2 (owner, 2026-12-07):
+   no prompt in the Inspector; a prompt is a prompt spore on the canvas of a scene output with the canon as its input. */
 
 const xChev = `<svg class="i" style="width:.8rem;height:.8rem;margin-left:auto;color:var(--tool-muted)" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>`;
 /* a menu field, a value field, a text field of some lines, a row of pills (the kit's Pill with PillTabs), a toggle */
@@ -18,17 +19,16 @@ const xShotRow = (id, o = {}) => `<div class="lrow" style="min-height:23px;paddi
 const xAct = (s, y, text, pick) => `<div class="abs" style="left:${UX + s.a * UK}px;top:${y}px;width:${(s.b - s.a) * UK - 3}px;height:22px;box-sizing:border-box;border:${pick ? '2px solid var(--tool-text)' : '1px solid var(--tool-line)'};border-radius:.3rem;background:var(--tool-panel);font-size:var(--editor-label);line-height:${pick ? 18 : 20}px;padding:0 .4rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${pick ? '' : 'color:var(--tool-muted);'}">${text}</div>`;
 const X_ACTS = ['Die Kutsche hält am Dorfrand.', 'PLF steigt aus. Es war bitterkalt.', uText[2], 'PLF bleibt stehen.', 'Er sieht den Kamin.'];
 
-add('U', 'U16', 'A shot\'s fields in Story: the Inspector on a picked shot', 'your words of 2026-12-07: "Yes, draft it"; #1110\'s audit: the creator\'s Storyboard is gone, a shot\'s fields stay stored in the chapter and Story reads only camera, length and light; U1 and U14 (the Inspector); LOOKS.md (a shot\'s light); ticket #1173',
+add('U', 'U16', 'A shot\'s fields in Story: the Inspector on a picked shot', 'your words of 2026-12-07: "Yes, draft it", then "Yes, build it" and "prompt in the inspector is wrong. prompts are part of the spore canvas. a scene output with a canon input and a prompt spore on it."; #1110\'s audit: the creator\'s Storyboard is gone, a shot\'s fields stay stored in the chapter and Story reads only camera, length and light; U1 and U14 (the Inspector); LOOKS.md (a shot\'s light); ticket #1173',
   ['the Story panel: a shot picked in the scene\'s Shots, or on the timeline\'s Shots lane. Nothing new here',
    'the Inspector on a picked shot. Camera and length as today. New under them: the action, in the chapter\'s languages',
    'direction: size, angle and move as menus, the view (whose perspective) as pills. They say what the shot intends; what plays is the camera\'s keys',
-   'light: as the scene, or the shot\'s own. Direction, soft and rim are what the stage already lights by; source and shadow are words for the prompt',
-   'the same Inspector, scrolled on. The prompt, in English: the gen-AI hook. A prompt spore on the shot\'s slot canvas reads it and the canvas opens from here. Your own Claude can write action and prompt as a draft through the MCP',
+   'light: as the scene, or the shot\'s own. Direction, soft and rim are what the stage already lights by',
    'review (ok or change, with a note) and the shot\'s note',
-   'a question: the action reads under its shot on the timeline. Wanted, or only in the Inspector?',
-   'not shown, the stored values stay as they are: figures (the blocking places them), source and status (the representations say what exists), format and aspect (a webtoon slice\'s size), dialog (the slices\' text boxes), the old free camera (the scene\'s cameras and takes)'],
+   'the action reads under its shot on the timeline',
+   'no prompt here, round 2: a prompt is a prompt spore on the canvas of a scene output with the canon as its input. Not shown either, the stored values stay as they are: the light\'s source and shadow words, figures (the blocking places them), source and status (the representations say what exists), format and aspect (a webtoon slice\'s size), dialog (the slices\' text boxes), the old free camera (the scene\'s cameras and takes)'],
   () => uFrame(`
-  <div class="abs" style="left:250px;top:50px;width:630px;height:520px;overflow:hidden">${blockView()}</div>
+  <div class="abs" style="left:250px;top:50px;width:1000px;height:520px;overflow:hidden">${blockView()}</div>
   ${uBar()}
   ${cellName(262, 62, 'Through wide, shot 25-2')}
   ${uGoal(0)}
@@ -44,16 +44,10 @@ add('U', 'U16', 'A shot\'s fields in Story: the Inspector on a picked shot', 'yo
     ${xLbl('Light', xPills(['as the scene', 'its own'], 1))}
     ${tRow('Direction', xPair(xVal('-80°', { right: true }), xVal('30°', { right: true })))}
     ${tRow('Soft, rim', xPair(xVal('0.3', { right: true }), `<div style="flex:1;display:flex;align-items:center">${xTog(true)}</div>`))}
-    ${tRow('Source', xPair(xMenu('sun'), xMenu('long shadow')))}`)}
-  <div class="abs label" style="left:894px;top:66px;z-index:30;text-shadow:var(--tool-halo)">scrolled on</div>
-  ${tPanel(880, 88, 346, 318, tInspHead(), `
-    ${xLbl('Prompt', `<span class="kc">${ic('sparkles')}prompt spore</span>`)}
-    ${xText('Wide shot from low. A lone figure steps out of a coach at the edge of a snowed-in mountain village. Hard low sun from the left, long shadows.', 4)}
-    ${tRow('Canvas', `<span style="display:flex;gap:.4rem;align-items:center"><span class="kc">${ic('node')}Story 25 still</span>${tBtn('Open')}</span>`)}
     ${xLbl('Review', xPills(['ok', 'change'], 1))}
     ${xText('Kutsche weiter links, sonst gut.', 1)}
     ${xLbl('Note')}
-    ${xText('Sein Atem ist zu sehen.', 2)}`)}
+    ${xText('Sein Atem ist zu sehen.', 1)}`)}
   ${uTimeline()}<div class="abs" style="left:0;top:0;width:1600px;height:951px;z-index:25">${uRuler(650)}${uScenesLane()}${uLane(694, 52, 'Shots', { eye: false })}${uSecs.map((s, k) => uClip(s, k, 696, 48, k === 1)).join('')}${uLane(752, 28, 'Action', { line: false, eye: false })}${uSecs.map((s, k) => xAct(s, 755, X_ACTS[k], k === 1)).join('')}${uSongLane()}${uHead(24.6, 652, 900)}</div>
   ${uStatus('Chapter 3, scene 25, shot 25-2')}
-  ${mk(1, 124, 250)}${mk(2, 1218, 150)}${mk(3, 1218, 262)}${mk(4, 1218, 400)}${mk(5, 858, 150)}${mk(6, 858, 330)}${mk(7, 124, 756)}${mk(8, 1400, 500)}`));
+  ${mk(1, 124, 250)}${mk(2, 1218, 150)}${mk(3, 1218, 262)}${mk(4, 1218, 372)}${mk(5, 1218, 460)}${mk(6, 124, 756)}${mk(7, 1100, 520)}`));
