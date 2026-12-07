@@ -1,6 +1,6 @@
 // handheld.ts (research/LIVE-CAMERAS.md §2; HANDHELD-CAMERA.md): the one handheld – a phone's motion as a
-// camera's pose stream. The creator's storyboard phone page (/h/<code>) and the reader's camera page (/live/cameras/<id>)
-// both use it; what the pose steers is the other end's (the storyboard's PC, deck-space's camera). WebXR `immersive-ar`
+// camera's pose stream. The reader's camera page (/live/cameras/<id>) uses it;
+// what the pose steers is the other end's (deck-space's camera). WebXR `immersive-ar`
 // (ARCore: position + rotation) where the phone has it, else DeviceOrientation (rotation; iOS asks on a tap) and a drag for
 // the position; the screen kept awake while it streams. It renders nothing ("only the camera, the pose sensor and the
 // channel") and holds no link: the page hands in where the poses go (`HandheldSink`: a HandLink).

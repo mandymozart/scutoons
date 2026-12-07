@@ -266,7 +266,8 @@ in `test/`) + `storyboard-refs.ts` (the files on the member's machine). Content 
   `storyboards/` folder – a checkout, or `SCUTOONS_STORYBOARDS`), `list_generations`.
 - Writes (creators): `mark_generation`, `approve_generation` (the record only), `record_generation` (a generation made on
   the member's machine – a row in the ledger, nothing uploaded). Edits of the document: `save_draft` – the storyboard's
-  checks run there too (errors refuse the save), and every result links the creator's `/<toon>/chapter/<n>/storyboard`.
+  checks run there too (errors refuse the save), and every result links the creator's `/<toon>/chapter/<n>/storyboard`,
+  which opens the chapter in the deck's Story (the creator has no Storyboard workspace any more).
 - Paid provider jobs (#121, server/docs/API.md "Storyboard" → "Provider jobs"): `list_generators` (what can run, the
   prices, the budget in euro), `start_generation` (SPENDS MONEY – the API's budget gate decides; local `file`
   references are uploaded to the work storage first, the server hands the provider signed links; `estimate_only`),

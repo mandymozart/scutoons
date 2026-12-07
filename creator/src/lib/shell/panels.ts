@@ -6,9 +6,8 @@ import type { WorkspaceKind } from './address.ts';
 
 export * from './presets.ts';
 
-/** the Filmstrip's name where it shows one kind of part (lap 2 C3: one panel for shots and slices) */
+/** the Filmstrip's name where it shows one kind of part */
 const FILMSTRIP_NAMES: Partial<Record<string, () => string>> = {
-	storyboard: () => m['shell.filmstrip_shots'](),
 	chapter: () => m['shell.filmstrip_slices']()
 };
 
@@ -19,9 +18,7 @@ export function tabSpecs(kind?: WorkspaceKind | 'home' | string): TabSpec[] {
 			id: 'filmstrip',
 			name: (kind ? FILMSTRIP_NAMES[kind]?.() : undefined) ?? m['shell.panel_filmstrip'](),
 			icon: 'film',
-			about: m['shell.panel_filmstrip_about'](),
-			// the Storyboard's shots were its Tree: a layout kept from then shows them here
-			aliases: kind === 'storyboard' ? ['tree'] : undefined
+			about: m['shell.panel_filmstrip_about']()
 		},
 		{ id: 'toon', name: m['shell.panel_toon'](), icon: 'book', about: m['shell.panel_toon_about']() },
 		{ id: 'tree', name: m['shell.panel_tree'](), icon: 'list', about: m['shell.panel_tree_about']() },
@@ -43,12 +40,6 @@ export function tabSpecs(kind?: WorkspaceKind | 'home' | string): TabSpec[] {
 		{ id: 'log', name: m['shell.panel_log'](), icon: 'list', about: m['shell.panel_log_about'](), aliases: ['problems'] },
 		{ id: 'info', name: m['shell.panel_info'](), icon: 'info', about: m['shell.panel_info_about']() },
 		{ id: 'history', name: m['shell.history_menu'](), icon: 'clock', about: m['shell.history_about']() },
-		{ id: 'timeline', name: m['storyboard.tl_title'](), icon: 'film', about: m['shell.panel_timeline_about']() },
-		{ id: 'script', name: m['storyboard.panel_script'](), icon: 'file-text', about: m['storyboard.panel_script']() },
-		{ id: 'rhythm', name: m['storyboard.panel_rhythm'](), icon: 'activity', about: m['storyboard.panel_rhythm']() },
-		{ id: 'generate', name: m['storyboard.panel_generate'](), icon: 'zap', about: m['storyboard.panel_generate']() },
-		{ id: 'handheld', name: m['storyboard.panel_handheld'](), icon: 'smartphone', about: m['storyboard.panel_handheld']() },
-		{ id: 'output', name: m['storyboard.panel_output'](), icon: 'download', about: m['storyboard.panel_output']() },
 		{ id: 'rust', name: m['shell.panel_rust'](), icon: 'code', about: m['shell.panel_rust_about']() },
 		{ id: 'parameters', name: m['shell.panel_parameters'](), icon: 'sliders', about: m['shell.panel_parameters_about']() },
 		{ id: 'nodes', name: m['shell.panel_nodes'](), icon: 'share-2', about: m['shell.panel_nodes_about']() },

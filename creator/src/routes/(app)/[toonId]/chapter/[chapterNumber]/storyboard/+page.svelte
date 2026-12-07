@@ -1,31 +1,15 @@
 <script lang="ts">
-	// A chapter's Storyboard page (#123, agents/research/STUDIO-IN-CREATOR.md): the toon's source language picks the
-	// script beside the shots; the page is keyed by toon + chapter.
+	// An old Storyboard link opens Story: the browser goes on to the chapter, the deck comes up on it.
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import StoryboardEditor from '$lib/components/storyboard/storyboard-editor.svelte';
-	import { loadToonLanguages } from '$lib/editor/languages.ts';
-	import { m } from '$lib/paraglide/messages.js';
+	import { deckLink } from '@scutoons/api';
+	import { hrefOf } from '$lib/shell/address.ts';
+	import { openDeck } from '$lib/shell/deck.ts';
 
-	const toon = $derived(page.params.toonId as string);
-	const chapterNumber = $derived(Number(page.params.chapterNumber));
-	const languages = $derived(loadToonLanguages(toon));
+	onMount(async () => {
+		const chapter = `chapter:${page.params.toonId}:${page.params.chapterNumber}`;
+		await goto(hrefOf(chapter) ?? '/', { replaceState: true });
+		openDeck(deckLink('story', chapter));
+	});
 </script>
-
-{#await languages}
-	<p class="pad">{m['creator.loading']()}</p>
-{:then langs}
-	{#key `${toon}/${chapterNumber}`}
-		<StoryboardEditor {toon} {chapterNumber} source={langs.source} />
-	{/key}
-{:catch error}
-	<p class="pad error">{error instanceof Error ? error.message : String(error)}</p>
-{/await}
-
-<style>
-	.pad {
-		padding: 1rem;
-	}
-	.error {
-		color: var(--tool-stop);
-	}
-</style>

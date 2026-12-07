@@ -197,7 +197,7 @@ language is the master, translations may be partial) = `ToonScript { text, meta?
 `config.json` meta (`title, author, status, date, basedOn, basedOnFrom`, all text; `SCRIPT_META_FIELDS`). The toon's old
 `script:<toon>:<l>` became season 1's (migration 2026-10-21-season-scripts, every version; the old kind left the code).
 A tool that needs chapter n takes its chapter script, else its season's (`chapterScriptEntities`; scene numbers run
-through a season's script – the storyboard's Script panel). The text is stored exactly as typed (LF, indentation,
+through a season's script). The text is stored exactly as typed (LF, indentation,
 trailing spaces – the format is whitespace-based). Format = the screenplay editor (`C:\Development\screenplay-editor`,
 README "Writing Guide", `lib/src/parse.js`); `scriptOutline(text, { chapter? })` (`@scutoons/content` `script.ts`) reads
 chapters `# <n>. Kapitel|Chapter`, scene headings `<n>   INT./EXT. …` (column 0, inside a chapter – a chapter script is

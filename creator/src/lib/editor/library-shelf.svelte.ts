@@ -99,7 +99,7 @@ export class Shelf {
 		if (!toon) return null;
 		const parts = this.toons[toon];
 		if (open?.startsWith('season:')) return open;
-		const chapter = open?.match(/^(?:chapter|storyboard):([^:]+):(\d+)/);
+		const chapter = open?.match(/^chapter:([^:]+):(\d+)/);
 		if (chapter && parts?.seasonOf[`chapter:${chapter[1]}:${chapter[2]}`]) return parts.seasonOf[`chapter:${chapter[1]}:${chapter[2]}`];
 		return parts?.seasons[0]?.address ?? null;
 	}

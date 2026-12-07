@@ -35,12 +35,6 @@ export interface UiLabels {
 	gradientRadius: string;
 	paintLinearShort: string;
 	paintRadialShort: string;
-	/** the Timeline: its ruler (the playhead's slider), the ruler's tooltip, a trimmed item's two handles and its slip bar */
-	timelinePlayhead: string;
-	timelineHint: string;
-	timelineTrimIn: string;
-	timelineTrimOut: string;
-	timelineSlip: string;
 }
 
 const DEFAULTS: UiLabels = {
@@ -68,12 +62,7 @@ const DEFAULTS: UiLabels = {
 	gradientCentreY: 'Centre y',
 	gradientRadius: 'Radius',
 	paintLinearShort: 'Linear',
-	paintRadialShort: 'Radial',
-	timelinePlayhead: 'Playhead',
-	timelineHint: 'Drag: move the playhead · Ctrl + wheel, + / −: zoom · 0: fit',
-	timelineTrimIn: 'Trim start',
-	timelineTrimOut: 'Trim end',
-	timelineSlip: 'Slip the kept part'
+	paintRadialShort: 'Radial'
 };
 
 const KEY = Symbol.for('scutoons:ui-labels');

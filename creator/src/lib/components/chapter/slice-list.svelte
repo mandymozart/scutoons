@@ -43,8 +43,8 @@
 
 	const slices = $derived<any[]>(doc.get(doc.primary, [...groupPath, 'slices']) ?? []);
 	/**
-	 * the film strip by shots (agents/research/TEXT-ACROSS-SLICES.md §10): a slice opens a new row where its storyboard
-	 * shot (`slice.shot`) begins – the row carries the shot's id; a hand-made slice after a shot starts a row of its own
+	 * the film strip by shots (agents/research/TEXT-ACROSS-SLICES.md §10): a slice opens a new row where its shot
+	 * (`slice.shot`) begins – the row carries the shot's id; a hand-made slice after a shot starts a row of its own
 	 */
 	const shotStart = (i: number) => i > 0 && (slices[i]?.shot ?? null) !== (slices[i - 1]?.shot ?? null);
 

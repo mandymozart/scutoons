@@ -3,7 +3,7 @@
 	import { frameWidth, groupOpen, type FilmFrame, type FilmGroup, type FilmKeys } from '$lib/editor/filmstrip.ts';
 
 	/**
-	 * The Filmstrip (lap 2 C3): the open item's parts in order – a storyboard's shots and a chapter's slices – in groups under a head that folds, each part a frame in its own shape with its name, a line under it and a
+	 * The Filmstrip (lap 2 C3): the open item's parts in order – a chapter's slices – in groups under a head that folds, each part a frame in its own shape with its name, a line under it and a
 	 * value at its end. A press makes a part the current one; Ctrl / ⌘ and Shift hand their keys to `onpick` (the page
 	 * picks). The current part takes the list's selected ground, a picked one the text colour's outline (no side bar,
 	 * RULES H10). `row` lays the parts side by side (a strip along the bottom).

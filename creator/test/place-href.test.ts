@@ -8,7 +8,7 @@ import { placeHref } from '../src/lib/editor/place-href.ts';
 test('every kind of stored file leads to the page that edits it', () => {
 	assert.equal(placeHref('chapter:catpope:2'), '/catpope/chapter/2');
 	assert.equal(placeHref('season:catpope:1'), '/catpope/season/1');
-	assert.equal(placeHref('storyboard:catpope:3'), '/catpope/chapter/3/storyboard');
+	assert.equal(placeHref('storyboard:catpope:3'), '/catpope/chapter/3/storyboard', 'the old page opens Story');
 	assert.equal(placeHref('chapter-script:catpope:2'), '/catpope/chapter/2/script');
 	assert.equal(placeHref('item:camera'), '/catalog/items?id=camera');
 	assert.equal(placeHref('place:cathedral'), '/map');

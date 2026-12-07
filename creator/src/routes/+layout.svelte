@@ -1,14 +1,12 @@
 <script lang="ts">
 	// The creator's root layout: only the tokens (incl. tools.css) and the page. The creator's frame (the session gate,
 	// the shell, the menus, paraglide …) is the (app) group's layout – every page of the creator lives in routes/(app)/
-	// (a group: the URLs stay the same). Outside it only the handheld camera's phone page (/h/<code>, #126; owner
-	// 2026-10-20: "a barebone page so it doesnt need to load so much grap. it is only accessed through a qr code when
-	// linked anyhow"), which loads none of the frame.
+	// (a group: the URLs stay the same). Outside it are the docs and the kit page, which load none of the frame.
 	import '@scutoons/tokens';
 	import type { Snippet } from 'svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { beforeNavigate } from '$app/navigation';
-	import { page, updated } from '$app/state';
+	import { updated } from '$app/state';
 	import DesktopNotice from '$lib/components/shell/desktop-notice.svelte';
 	import CoreUnitsProvider from '$lib/components/fields/core-units-provider.svelte';
 	import CoreHistoryProvider from '$lib/components/page/core-history-provider.svelte';
@@ -18,10 +16,9 @@
 	let { children }: { children: Snippet } = $props();
 
 	// The creator is desktop-only (RULES H9): below 744 CSS px only the notice. A page opened that narrow never mounts; a
-	// window narrowed later keeps the page mounted but hidden, so nothing unsaved is lost. The handheld page is a phone's.
+	// window narrowed later keeps the page mounted but hidden, so nothing unsaved is lost.
 	const narrow = new MediaQuery('width < 744px');
-	const handheld = $derived(page.route.id?.startsWith('/h/') ?? false);
-	const away = $derived(narrow.current && !handheld);
+	const away = $derived(narrow.current);
 	let started = $state(false);
 	$effect.pre(() => {
 		if (!away) started = true;

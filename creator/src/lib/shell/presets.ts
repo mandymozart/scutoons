@@ -12,7 +12,7 @@ const at = (corner: PanelSpec['place']['corner'], dx: number, dy: number, more: 
 
 export type TabId =
 	| 'tree'
-	/** the open item's parts in order, each a frame (lap 2 C3): a storyboard's shots, a chapter's slices */
+	/** the open item's parts in order, each a frame (lap 2 C3): a chapter's slices */
 	| 'filmstrip'
 	/** the character's views: its sheet (one picture), its 3D place – any of them, and Expressions, can take the stage */
 	| 'sheet'
@@ -42,12 +42,6 @@ export type TabId =
 	/** the character's old Moods panel tabs: they open Expressions */
 	| 'moods'
 	| 'vocabulary'
-	| 'timeline'
-	| 'script'
-	| 'rhythm'
-	| 'generate'
-	| 'handheld'
-	| 'output'
 	/** Sound design: the module's code (its main view), its parameters, its wiring as nodes, the rig's assignment */
 	| 'rust'
 	| 'parameters'
@@ -89,7 +83,6 @@ export interface Preset {
 
 const left = (tabs: readonly TabId[], more: { collapsed?: boolean; closed?: boolean } = {}): PresetPanel => ({ id: 'left', tabs, place: at('top-left', 0, 0, more), size: { w: 18, h: 'fill' }, min: { w: 12, h: 8 } });
 const right = (tabs: readonly TabId[], more: { collapsed?: boolean; closed?: boolean } = {}, h: number | 'fill' = 'fill'): PresetPanel => ({ id: 'right', tabs, place: at('top-right', 0, 0, more), size: { w: 25, h }, min: { w: 18, h: 8 } });
-const foot = (tabs: readonly TabId[], more: { collapsed?: boolean; closed?: boolean } = {}): PresetPanel => ({ id: 'foot', tabs, place: at('bottom-left', 0, 0, more), size: { w: 'fill', h: 11 }, min: { w: 20, h: 6 } });
 const preview = (more: { collapsed?: boolean; closed?: boolean } = {}): PresetPanel => ({ id: 'preview', tabs: ['preview'], place: at('bottom-right', 0, 0, more), size: { w: 24, h: 26 }, min: { w: 16, h: 12 } });
 const library = (more: { collapsed?: boolean; closed?: boolean } = { collapsed: true }): PresetPanel => ({ id: 'library', tabs: ['library'], place: at('bottom-right', 0, 0, more), size: { w: 28, h: 'fill' }, min: { w: 18, h: 12 } });
 const FOLDED = { collapsed: true };
@@ -102,7 +95,6 @@ export const PRESETS: Record<WorkspaceKind | 'home', Preset> = {
 	home: { panels: [library({})] },
 	toon: { panels: [left(['toon', 'tree']), right(['weave', 'log'], FOLDED), preview(FOLDED), library()] },
 	chapter: { panels: [left(['toon', 'tree', 'filmstrip']), right(['inspector', 'log', 'weave']), preview(FOLDED), library()] },
-	storyboard: { panels: [left(['filmstrip']), right(['inspector', 'script', 'rhythm', 'generate', 'handheld', 'output', 'log']), foot(['timeline']), library()] },
 	character: { main: 'sheet', panels: [{ ...right(['kanon', 'expressions', 'rig', 'voice', 'cast', 'generations']), size: { w: 34, h: 'fill' } }, views(['sheet', '3d']), library()] },
 	catalog: { panels: [left(['tree']), right(['log'], FOLDED), library()] },
 	map: { panels: [left(['tree']), right(['log'], FOLDED), library()] },

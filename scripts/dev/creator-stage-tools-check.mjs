@@ -14,12 +14,10 @@
 //            sample readers; a staged view's corner word still drags
 //   collage  the collage stage's toolbar: Screen and Pieces expanded and folded, no API write; corner words
 //   cover    the cover's lettering mode expanded and folded, saved and reopened
-//   storyboard  the Storyboard's toolbar: the editor switch round trip keeps shot, camera and viewport; V; Turn from the
-//            folded Figure group rotates and saves B's figure only; corner words
 //   tips     an open folded menu is topmost over the floating panels and its hover name covers no item – Map, Slice
-//            (+ the grid sizes), Storyboard, kit; night and day, desktop and 744 px
+//            (+ the grid sizes), kit; night and day, desktop and 744 px
 //   pill     no floating panel covers the toolbar's pill by default: elementFromPoint at its left, centre and right is inside it –
-//            Map, Slice, Storyboard; night and day, 744 and 1100 px
+//            Map, Slice; night and day, 744 and 1100 px
 //   npm run check:creator-stage-tools [-- --only=corner,map] [-- --shots=<dir>]
 //   (creator :10000, API :9000, MariaDB container – or SCUTOONS_CREATOR / SCUTOONS_API / SCUTOONS_DB_NAME; local only)
 import { chromium } from 'playwright-core';
@@ -736,159 +734,6 @@ async function cover(browser) {
 	}
 }
 
-// ── the Storyboard's toolbar ──
-async function storyboard(browser) {
-	const { context, page, errors } = await open(browser);
-	const tid = (id) => page.getByTestId(id);
-	const A = 'sb-38-5';
-	const B = 'sb-38-8';
-	const pressed = (id) => tid(id).first().getAttribute('aria-pressed');
-	const editorOf = async () => ((await pressed('editor-viewport')) === 'true' ? 'viewport' : (await pressed('editor-variants')) === 'true' ? 'variants' : '?');
-	const current = () => page.evaluate(() => document.querySelector('[data-testid="shot-3d-view"]')?.getAttribute('aria-label') ?? '');
-	const camera = () => page.evaluate(() => { const c = window.__storyboard3d?.built?.camera; return c ? [c.position.x, c.position.y, c.position.z].map((v) => v.toFixed(4)).join(',') : null; });
-	const figureAt = (i = 0) => page.evaluate((i) => {
-		const s = window.__storyboard3d;
-		const p = s.anchorOf(i).clone().project(s.built.camera);
-		const r = s.renderer.domElement.getBoundingClientRect();
-		return { x: r.x + ((p.x + 1) / 2) * r.width, y: r.y + ((1 - p.y) / 2) * r.height };
-	}, i);
-	/** each shot's figures and camera in the newest stored storyboard */
-	const saved = async () => {
-		const doc = await api('GET', '/entities/storyboard:catpope:5?draft=1&wrap=1');
-		const out = {};
-		const walk = (o) => { if (Array.isArray(o)) o.forEach(walk); else if (o && typeof o === 'object') { if (typeof o.id === 'string' && Array.isArray(o.figures)) out[o.id] = { figures: o.figures, camera: o.camera ?? null }; Object.values(o).forEach(walk); } };
-		walk(doc);
-		return out;
-	};
-	const pick = async (id) => {
-		await tid(`shot-list-${id}`).click();
-		await page.waitForFunction((id) => document.querySelector('[data-testid="shot-3d-view"]')?.getAttribute('aria-label')?.includes(id), id, { timeout: 15000 });
-		await page.waitForFunction(() => window.__storyboard3d?.built && !window.__storyboard3d.busy, null, { timeout: 30000 });
-		await page.waitForTimeout(800);
-	};
-	try {
-		await ready(page, '/catpope/chapter/5/storyboard');
-		await tid('stage-toolbar').waitFor({ timeout: 60000 });
-		if ((await editorOf()) !== 'viewport') await tid('editor-viewport').click();
-		const before = await saved();
-		check(before[A] && before[B] && JSON.stringify(before[A].figures) !== JSON.stringify(before[B].figures), 'two distinct shots with figures', `${A} / ${B}`);
-
-		await pick(B);
-		const tb = await tid('stage-toolbar').boundingBox();
-		const main = await tid('main-view').boundingBox();
-		check(Math.abs(tb.x + tb.width / 2 - (main.x + main.width / 2)) <= 2 && tb.y - main.y < 20, 'the toolbar sits at the top centre of the main view', `centre ${tb.x + tb.width / 2} vs ${main.x + main.width / 2}`);
-		const canvasBox = await page.locator('[data-testid="shot-3d-view"] .stage').boundingBox();
-		check(tb.y + tb.height <= canvasBox.y, 'the 3D stage starts below the toolbar');
-		check(JSON.stringify(await groupsState(page)) === '{"editor":"open","figure":"open","view":"open"}', 'Viewport: editor switch leads, Figure and View follow', JSON.stringify(await groupsState(page)));
-
-		// orbit B's camera (a hand camera), then the round trip
-		const cb = await page.evaluate(() => { const r = window.__storyboard3d.renderer.domElement.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
-		await page.mouse.move(cb.x + cb.width * 0.15, cb.y + cb.height * 0.1);
-		await page.mouse.down();
-		for (let i = 1; i <= 10; i++) await page.mouse.move(cb.x + cb.width * 0.15 + i * 8, cb.y + cb.height * 0.1 + i * 2), await page.waitForTimeout(20);
-		await page.mouse.up();
-		await page.waitForTimeout(800);
-		const cam0 = await camera();
-		check(await tid('view3d-hand').isVisible(), 'an orbit gives B a hand camera');
-		await page.evaluate(() => { window.__mark = window.__storyboard3d.renderer.domElement; document.querySelector('[data-testid="shot-3d-view"]').setAttribute('data-mark', '1'); });
-		const titles = await page.locator('[data-testid="stage-toolbar"] button').evaluateAll((bs) => bs.map((b) => b.title));
-		check(titles.every(Boolean), 'every control has its name as hover (title)', titles.map((t) => t.slice(0, 24)).join(' | '));
-		await tid('editor-viewport').focus();
-		const walk = [await focused(page)];
-		const order = ['editor-viewport', 'editor-variants', 'view3d-tool-move', 'view3d-tool-turn', 'view3d-texts', 'view3d-shot-camera'];
-		for (let i = 1; i < order.length; i++) await page.keyboard.press('Tab'), walk.push(await focused(page));
-		check(walk.join(',') === order.join(','), 'Tab walks the controls in order', walk.join(','));
-
-		await tid('editor-variants').click();
-		await tid('variants-canvas').waitFor();
-		check((await editorOf()) === 'variants' && (await groupsState(page)).board === 'open' && !(await tid('view3d-tool').count()) && !(await tid('view3d-tool-move').count()), 'Variants: the board group replaces Figure and View');
-		await shot(page, '2-variants');
-		await tid('board-zoom').click();
-		check(await tid('board-zoom-menu').isVisible(), 'the board zoom opens its menu (out · in · 100 %)');
-		const z0 = (await tid('board-zoom-menu').textContent()).match(/\d+ %/)?.[0];
-		await tid('board-zoom-in').click();
-		const z1 = (await tid('board-zoom-menu').textContent()).match(/\d+ %/)?.[0];
-		await tid('board-zoom-100').click();
-		check(z0 !== z1, 'zoom in from the menu changes the board zoom', `${z0} → ${z1}`);
-		await page.keyboard.press('Escape');
-		await tid('editor-viewport').click();
-		await page.waitForTimeout(600);
-		check((await editorOf()) === 'viewport', 'back to the Viewport');
-		check((await current()).includes(B), 'the shot survives the round trip', await current());
-		check((await camera()) === cam0, 'the camera survives the round trip', cam0);
-		check(await page.evaluate(() => window.__mark === window.__storyboard3d.renderer.domElement && window.__mark.isConnected && document.querySelector('[data-testid="shot-3d-view"]')?.dataset.mark === '1'), 'the viewport was not remounted (same canvas, same view element)');
-		await shot(page, '1-viewport');
-
-		// V
-		await page.locator('body').click({ position: { x: 5, y: 895 } }).catch(() => {});
-		await page.evaluate(() => document.activeElement?.blur());
-		await page.keyboard.press('v');
-		check((await editorOf()) === 'variants', 'V outside a field switches to Variants');
-		await page.keyboard.press('V');
-		check((await editorOf()) === 'viewport', 'V again back to the Viewport');
-		await tid('shot-action').click();
-		await page.keyboard.press('End');
-		await page.keyboard.press('v');
-		check((await editorOf()) === 'viewport', 'V while typing in a field does nothing (the field takes it)');
-		await page.keyboard.press('Backspace');
-		await page.evaluate(() => document.activeElement?.blur());
-
-		// narrow: Turn from the folded Figure group, rotate B's figure
-		await page.setViewportSize({ width: 1100, height: 900 });
-		await page.waitForTimeout(800);
-		let g = await groupsState(page);
-		if (g.figure !== 'folded') {
-			await page.evaluate(() => { const m = document.querySelector('[data-testid="main-view"]'); m.style.setProperty('--stage-toolbar-aside', `${(m.clientWidth - 110) / 2 / 16}rem`); });
-			await page.waitForTimeout(500);
-			g = await groupsState(page);
-		}
-		check(g.figure === 'folded', 'narrow: the Figure group folds', JSON.stringify(g));
-		await tid('view3d-tool').click();
-		await page.waitForTimeout(300);
-		await shot(page, '3-folded-menu');
-		await page.locator('[role="menu"] [data-testid="view3d-tool-turn"]').click();
-		await page.waitForTimeout(300);
-		await tid('view3d-tool').click();
-		await page.waitForTimeout(200);
-		const turnOn = await page.locator('[role="menu"] [data-testid="view3d-tool-turn"]').getAttribute('aria-checked');
-		await page.keyboard.press('Escape');
-		check(turnOn === 'true', 'Turn chosen from the folded menu (its line checked)');
-		const place = () => page.evaluate(() => JSON.parse(JSON.stringify(window.__storyboard3d.placeOf(0))));
-		const pl0 = await place();
-		const f = await figureAt(0);
-		await page.mouse.move(f.x, f.y);
-		await page.mouse.down();
-		for (let i = 1; i <= 12; i++) await page.mouse.move(f.x + i * 10, f.y), await page.waitForTimeout(20);
-		await page.mouse.up();
-		await page.waitForTimeout(300);
-		const pl1 = await place();
-		await page.waitForTimeout(6000);
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await pick(A);
-		await pick(B);
-		const after = await saved();
-		const b1 = after[B].figures[0];
-		const near = (a, b) => Math.abs(a - b) < 0.01;
-		check(pl0 && pl1 && !near(pl0.turn ?? pl0.yaw ?? 0, pl1.turn ?? pl1.yaw ?? 0) && near(pl0.x, pl1.x) && near(pl0.y, pl1.y), "Turn rotated B's figure in place (turn changed, x / y kept)", JSON.stringify({ pl0, pl1 }));
-		check(near(b1.x, pl1.x) && near(b1.y, pl1.y) && Math.abs(b1.turn - (pl1.turn ?? b1.turn)) < 0.2, "B's saved figure is the turned one (reopened)", JSON.stringify(b1));
-		check(JSON.stringify(after[A].figures) === JSON.stringify(before[A].figures), "A's figure unchanged");
-		check((await current()).includes(B), 'B reopened');
-
-		// a staged view's corner word still drags
-		await openView(page, 'stage', 'info');
-		await openView(page, 'stage', 'log');
-		await page.waitForTimeout(600);
-		const cells = await stagedCells(page);
-		const tb4 = await tid('stage-toolbar').boundingBox();
-		check(cells.length === 2 && !cells.some((r) => overlaps(tb4, r)) && (await tid('stage-toolbar').isVisible()), "two views staged: the Storyboard's toolbar stays in its free cell, clear of both", JSON.stringify({ cells, tb4 }));
-		await shot(page, '4-staged');
-		check(await dragWordToLibrary(page, 'log'), "the staged Log's corner word still drags it off the stage (onto the Library panel)");
-		check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
-	} finally {
-		await context.close();
-	}
-}
-
 // ── a folded menu's hover name ──
 async function tips(browser) {
 	const { context, page, errors } = await open(browser);
@@ -1001,21 +846,6 @@ async function tips(browser) {
 				await page.keyboard.press('Escape');
 				await page.keyboard.press('Escape');
 
-				await ready(page, '/catpope/chapter/5/storyboard');
-				await tid('stage-toolbar').waitFor({ timeout: 60000 });
-				// the first draw shows every group; at the narrow width the switch folds once the groups are measured
-				await page.waitForTimeout(900);
-				if (await tid('editor-viewport').isVisible()) await tid('editor-viewport').click();
-				await page.waitForTimeout(800);
-				const openFigure = async () => {
-					await fold('figure');
-					await tid('view3d-tool').click();
-					await page.waitForTimeout(300);
-				};
-				await openFigure();
-				await hoverCheck(`Storyboard ${tag}`, '[data-testid="stage-toolbar"]');
-				await page.keyboard.press('Escape');
-
 				await page.goto(`${CREATOR}/kit`);
 				await page.getByRole('button', { name: /^Pick:/ }).waitFor({ timeout: 120000 });
 				await page.getByRole('button', { name: /^Pick:/ }).click();
@@ -1082,10 +912,6 @@ async function pill(browser) {
 				await tid('stage-toolbar').waitFor({ timeout: 30000 });
 				await page.waitForTimeout(1200);
 				await pillCheck(`Slice ${tag}`);
-
-				await ready(page, '/catpope/chapter/5/storyboard');
-				await tid('stage-toolbar').waitFor({ timeout: 60000 });
-				await pillCheck(`Storyboard ${tag}`);
 			}
 		}
 		check(errors.length === 0, 'no page errors', errors.slice(0, 3).join(' | '));
@@ -1094,7 +920,7 @@ async function pill(browser) {
 	}
 }
 
-const PARTS = { corner, map, slice, collage, cover, storyboard, tips, pill };
+const PARTS = { corner, map, slice, collage, cover, tips, pill };
 const browser = await chromium.launch();
 try {
 	for (const [name, run] of Object.entries(PARTS)) {

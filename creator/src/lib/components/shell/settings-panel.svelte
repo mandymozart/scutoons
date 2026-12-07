@@ -1,11 +1,9 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { Button, Chip, IconButton, PillTabs, Section, Select, Toggle } from '@scutoons/ui/editor';
 	import { craftName } from '@scutoons/api';
 	import { crafts } from '$lib/shell/crafts.svelte.ts';
 	import { toaster } from '$lib/toasts.ts';
 	import { PANELS_KEY } from '@scutoons/ui/editor';
-	import { browserWorkspace } from '$lib/editor/storyboard-workspace.ts';
 	import { getLocale, locales, setLocale } from '$lib/paraglide/runtime.js';
 	import { m } from '$lib/paraglide/messages.js';
 	import { SCALE_MAX, SCALE_MIN, SCALE_STEP } from '$lib/shell/settings.ts';
@@ -13,7 +11,7 @@
 
 	/**
 	 * Settings as a floating panel (research/redesign/PLAN.md §2.5, the deck's settings.rs): this machine's look, motion
-	 * and layout and the local folder are kept in this browser; what belongs to the member (AI, notifications) shows
+	 * and layout are kept in this browser; what belongs to the member (AI, notifications) shows
 	 * where an API is there and says "later" where not. Nothing to save: every change holds at once.
 	 */
 	let { onreset }: { onreset: () => void } = $props();
@@ -21,18 +19,6 @@
 	const s = $derived(shell.settings);
 	const percent = $derived(`${Math.round(s.scale * 100)} %`);
 
-	const folder = browserWorkspace();
-	let folderName = $state<string | null>(null);
-	onMount(() => {
-		void folder.restore().then(() => (folderName = folder.name));
-	});
-	async function chooseFolder() {
-		try {
-			if (await folder.choose()) folderName = folder.name;
-		} catch {
-			// the browser refused the folder: the old one stays
-		}
-	}
 	const mine = $derived(crafts.mine?.crafts ?? []);
 	async function toggleCraft(id: string) {
 		const next = crafts.list.map((c) => c.id).filter((c) => (c === id ? !mine.includes(id) : mine.includes(c)));
@@ -92,13 +78,6 @@
 			<span>{m['shell.interface']()}</span>
 			<Select value={getLocale()} options={locales.map((l) => ({ value: l, label: l.toUpperCase() }))} label={m['shell.interface']()} onchange={(v) => setLocale(v as (typeof locales)[number])} />
 		</div>
-	</Section>
-	<Section id="shell-folder" label={m['shell.local_folder']()} summary={m['shell.this_machine']()}>
-		<div class="row">
-			<span>{folderName ?? m['shell.none']()}</span>
-			{#if folder.supported}<Button onclick={chooseFolder}>{m['shell.change']()}</Button>{/if}
-		</div>
-		<p class="note">{m['shell.local_folder_note']()}</p>
 	</Section>
 	<Section id="shell-ai" label={m['shell.ai']()} open={false} summary={m['shell.later']()}>
 		<p class="note">{m['shell.ai_note']()} <a href="/docs" target="_blank" rel="noopener">{m['shell.docs']()} ↗</a></p>

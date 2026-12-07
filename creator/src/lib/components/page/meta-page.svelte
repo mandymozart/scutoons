@@ -42,7 +42,7 @@
 		status,
 		ongoto
 	}: {
-		/** a Problems row's "go to" (the page's own places – the storyboard's shots); without it a row only restores */
+		/** a Problems row's "go to" (the page's own places); without it a row only restores */
 		ongoto?: (problem: Problem) => void;
 		/** the toon of the page ('' for platform-wide pages like Characters) */
 		toon: string;

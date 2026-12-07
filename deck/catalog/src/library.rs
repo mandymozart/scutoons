@@ -29,7 +29,7 @@ pub enum Kind {
     Module,
     Instrument,
     Rig,
-    /// the storyboard's providers
+    /// what makes a picture or a video for a slot
     Generator,
     /// a Kanon text (one per text and language)
     Kanon,

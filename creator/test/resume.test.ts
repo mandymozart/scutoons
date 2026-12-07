@@ -147,7 +147,6 @@ test('an item gone or not the member’s is known; anything unchecked stays', ()
 	assert.equal(stillThere('toon:catpope', lists, null), null);
 	assert.equal(stillThere('toon:catpope', lists, ['catpope']), true);
 	assert.equal(stillThere('chapter:secret:2', lists, ['catpope']), false);
-	assert.equal(stillThere('storyboard:catpope:3', lists, ['catpope']), true);
 });
 
 test('tabs without those gone: the front one hands over', () => {

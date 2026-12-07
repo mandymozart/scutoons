@@ -47,7 +47,6 @@ export function routeCrumbs(route: string, params: Record<string, string | undef
 		const n = params.chapterNumber;
 		out.push({ href: `/${toonId}/chapter/${n}`, label: fileLabel(entities.chapter(toonId, Number(n))) });
 		if (route === '/[toonId]/chapter/[chapterNumber]/script') out.push({ href: `/${toonId}/chapter/${n}/script`, label: m['creator.script']() });
-		if (route === '/[toonId]/chapter/[chapterNumber]/storyboard') out.push({ href: `/${toonId}/chapter/${n}/storyboard`, label: m['storyboard.title']() });
 	}
 	if (route === '/[toonId]/credits') out.push({ href: `/${toonId}/credits`, label: m['creator.credits']() });
 	if (route === '/[toonId]/script') out.push({ href: `/${toonId}/script`, label: m['creator.script']() });

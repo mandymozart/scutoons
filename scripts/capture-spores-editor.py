@@ -54,7 +54,7 @@ with tempfile.TemporaryDirectory(prefix="scutoons-spores-") as temp:
     model = "characters/catpope/model.glb"
     mesh = cache / "portraits" / model
     mesh.parent.mkdir(parents=True)
-    shutil.copyfile(ROOT / "creator/static/storyboard/models/catpope.glb", mesh)
+    shutil.copyfile(ROOT / "deck/space/tests/fixtures/catpope.glb", mesh)
     core["rig"]["body"] = {"model": model, "height": 3}
     base = cache / "drafts/character.catpope.base.json"
     base.parent.mkdir(exist_ok=True)

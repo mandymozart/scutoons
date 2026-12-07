@@ -42,6 +42,13 @@ export function fillDeckHooks(next: Partial<DeckHooks>): void {
 	Object.assign(hooks, next);
 }
 
+/** the deck opened without a click on a link (an old address): the system takes the link, unless there is no deck – then the offer */
+export function openDeck(href: string | null, go: (href: string) => void = (to) => location.assign(to)): void {
+	if (!href) return;
+	if (deckMissing()) hooks.offer();
+	else go(href);
+}
+
 /** a click on a deck link: it goes to the system, unless there is no deck – then the offer instead */
 export function onDeckLink(event: Pick<MouseEvent, 'preventDefault'>): void {
 	if (!deckMissing()) return;
