@@ -14,6 +14,8 @@ use serde_json::Value;
 
 use crate::builtin::{self, Base};
 
+pub mod edit;
+
 /// the canvas document format's version
 pub const FORMAT: u32 = 1;
 

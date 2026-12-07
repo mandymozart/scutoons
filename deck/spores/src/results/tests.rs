@@ -1022,6 +1022,112 @@ fn clone_for_slot_keeps_the_slots_results_and_the_former_canvas_restores() {
 }
 
 #[test]
+fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
+    use crate::authoring::edit::{self as canvas_edit, Command};
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+
+    // An instance's weave is locked: the shipped canvas refuses with "Clone it first" (§6a.1).
+    let hand = |spore: &str| Command::Move {
+        at: vec![(spore.into(), Point { x: 3.0, y: 4.0 })],
+    };
+    assert_eq!(
+        story::canvas_edit(&mut doc, chapter, "story-25", "render", &hand("render")),
+        Err(canvas_edit::CLONE_FIRST.into())
+    );
+    assert_eq!(
+        story::canvas_label(&doc, chapter, "story-25", "render").unwrap(),
+        Some("Instance of Scene to video".into())
+    );
+
+    // The clone's home is this slot: the same command lands and bumps the version.
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(
+        story::canvas_label(&doc, chapter, "story-25", "render").unwrap(),
+        Some("clone of Scene to video v1".into())
+    );
+    assert_eq!(story::canvas_doc(&doc, &id).unwrap().unwrap().version, 1);
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &hand("render")).unwrap());
+    let stored = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    assert_eq!(stored.version, 2);
+    assert_eq!(
+        stored.layout.as_ref().unwrap().placed.as_ref().unwrap()["render"],
+        Point { x: 3.0, y: 4.0 }
+    );
+
+    // A spore added and wired in one step; a wire drawn, moved and cut; a spore removed.
+    let by_hand = canvas_edit::Command::Add {
+        spore: crate::builtin::candidate_spore(
+            &crate::builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap(),
+            "by-hand-2",
+            &id,
+        ),
+        at: Point { x: 0.0, y: 0.0 },
+        join: None,
+    };
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &by_hand).unwrap());
+    assert_eq!(
+        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect {
+            from: sp::End { spore: "by-hand-2".into(), port: "events".into() },
+            to: sp::End { spore: "render".into(), port: "start".into() },
+        }).unwrap(),
+        true
+    );
+    let stored = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    assert_eq!(stored.version, 4);
+    let wire = stored.threads.iter().find(|t| t.from.spore == "by-hand-2").unwrap().id.clone();
+    assert_eq!(
+        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Reconnect {
+            thread: wire.clone(),
+            to: sp::End { spore: "render".into(), port: "scene".into() },
+        }),
+        Err("This outlet carries event. The inlet takes scene.".into())
+    );
+    // Removing a spore leaves its wires as broken wires, warned on the projected canvas (§types).
+    assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Remove {
+        ids: vec!["render".into()],
+    }).unwrap());
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    assert!(weave.problems.iter().any(|p| p.at == "source" && p.severity == sp::Severity::Warning));
+    assert!(weave.threads.iter().any(|t| t.to.spore == "render"));
+
+    // The slot's required output is not removable; a cut of a wire that is none changes nothing.
+    assert_eq!(
+        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Remove {
+            ids: vec!["output".into()],
+        }),
+        Err("The slot's output stays on the canvas.".into())
+    );
+    assert_eq!(
+        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Cut {
+            thread: "wire-nothing".into(),
+        }).unwrap(),
+        false
+    );
+
+    // Another slot holding the clone as an instance is refused the same edits.
+    let mut other = doc.clone();
+    other["scenes"][0]["representations"].as_array_mut().unwrap().push(serde_json::json!(
+        { "kind": "video", "id": "second", "ref": id }
+    ));
+    assert_eq!(
+        story::canvas_edit(&mut other, chapter, "story-25", "second", &hand("render")),
+        Err(canvas_edit::CLONE_FIRST.into())
+    );
+}
+
+#[test]
 fn a_slot_with_an_unshipped_canvas_shows_its_warning_and_its_results() {
     let chapter = "chapter:catpope:3";
     let doc = serde_json::json!({
