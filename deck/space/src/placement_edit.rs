@@ -49,8 +49,7 @@ impl Target {
 pub fn selectors(doc: &SceneDocument) -> Vec<String> {
     targets(doc).filter_map(|t| {
         let pin = t.before?;
-        let valid = crate::rig::content::safe_id(&pin.id)
-            && pin.version.len() == 16 && pin.version.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c));
+        let valid = crate::rig::content::safe_id(&pin.id) && pin.exact();
         valid.then(|| pin.selector(t.kind))
     }).collect::<BTreeSet<_>>().into_iter().collect()
 }
