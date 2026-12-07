@@ -257,6 +257,21 @@ pub enum FollowKind {
     Timing,
 }
 
+impl FollowKind {
+    pub const ALL: [Self; 5] = [Self::Pieces, Self::Keys, Self::Cameras, Self::Script, Self::Timing];
+
+    /// the stored word
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Pieces => "pieces",
+            Self::Keys => "keys",
+            Self::Cameras => "cameras",
+            Self::Script => "script",
+            Self::Timing => "timing",
+        }
+    }
+}
+
 /// A storyfront's pick: which representation stands for the story scene there.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -358,6 +373,16 @@ fn one_canon<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
 impl Follow {
     pub fn is_ask(&self) -> bool {
         *self == Self::default()
+    }
+
+    pub fn set(&mut self, kind: FollowKind, mode: FollowMode) {
+        *match kind {
+            FollowKind::Pieces => &mut self.pieces,
+            FollowKind::Keys => &mut self.keys,
+            FollowKind::Cameras => &mut self.cameras,
+            FollowKind::Script => &mut self.script,
+            FollowKind::Timing => &mut self.timing,
+        } = mode;
     }
 
     /// the setting for one kind

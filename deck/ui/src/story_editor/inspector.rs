@@ -4,11 +4,12 @@
 //! based on it, who picks it, and its fields. Pieces (script, song, sketch, still, video) are attached and opened
 //! here; nothing is derived from a song. The values are the chapter draft's; an edit goes through the one draft
 //! mechanism (edits.rs), never around it.
+use super::follow::FollowView;
 use super::{DraftTarget, ScriptRequest, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, fit_sans};
-use deck_story::story::{Based, Follow, FollowMode, Representation, StoryChapter, StoryScene, Timing};
+use deck_story::story::{Based, Follow, FollowKind, Representation, StoryChapter, StoryScene, Timing};
 use serde_json::{json, Value};
 
 /// a pressable control of the Inspector
@@ -27,6 +28,15 @@ pub enum InspectorPress {
     Canvas,
     /// Open one inline webtoon slice's picture slot.
     SliceCanvas(usize),
+    /// choose what a kind of the base's changes does here: opens its menu (navigation.rs)
+    Follow(FollowKind),
+    /// open or close the review of the base's changes
+    Review,
+    /// take one of them, or leave it out
+    Answer { at: Vec<String>, take: bool },
+    AnswerWaiting(bool),
+    /// answer an overwrite the base moved under: take the base's, or keep mine
+    Mark { at: Vec<String>, take: bool },
 }
 
 /// the piece kinds a story scene takes: script, song, sketch, still, video
@@ -115,6 +125,8 @@ pub struct InspectorView {
     pub origin: bool,
     /// its "based on", if the chapter stores one (a scene's lives in its row)
     pub based: Option<Based>,
+    /// what it follows of its base
+    pub follow: Option<FollowView>,
     /// the ids of this chapter's representations based on it
     pub downstream: Vec<String>,
     /// the storyfronts that pick it (`webtoon`, `show:<id>`, `experience:<id>`), each with its look if it has one
@@ -171,6 +183,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
         id: rep.id().into(),
         origin: scene.canon == rep.id(),
         based: rep.based().cloned(),
+        follow: None,
         downstream,
         picks,
         rendering: scene.picks.iter().filter(|pick| pick.rep == rep.id())
@@ -213,19 +226,7 @@ fn based_text(based: &Based) -> String {
 }
 
 fn follow_text(follow: &Follow) -> String {
-    let mode = |m: FollowMode| match m {
-        FollowMode::Take => "take",
-        FollowMode::Ask => "ask",
-        FollowMode::Never => "never",
-    };
-    format!(
-        "pieces {} · keys {} · cameras {} · script {} · timing {}",
-        mode(follow.pieces),
-        mode(follow.keys),
-        mode(follow.cameras),
-        mode(follow.script),
-        mode(follow.timing),
-    )
+    FollowKind::ALL.map(|kind| format!("{} {}", kind.word(), super::follow::mode_name(follow.mode(kind)))).join(", ")
 }
 
 /// The scene object of a chapter document by its story id.
@@ -237,13 +238,13 @@ impl Story {
     /// the Inspector's content for the selected representation, if one is shown
     pub fn inspector(&self) -> Option<InspectorView> {
         let (scene, rep) = self.selection()?;
-        Some(inspector_view(self.current_chapter(), scene, rep))
+        Some(InspectorView { follow: self.follow_view(), ..inspector_view(self.current_chapter(), scene, rep) })
     }
 
     /// how many tree rows the Inspector wants for its panel
     pub fn inspector_rows(&self) -> usize {
         let Some(view) = self.inspector() else { return 2 };
-        let based = view.based.is_some() as usize * 4;
+        let based = view.follow.as_ref().map_or(usize::from(view.based.is_some()) * 4, FollowView::rows);
         let downstream = usize::from(!view.downstream.is_empty()) + view.downstream.len().min(4);
         let picks = usize::from(!view.picks.is_empty()) + view.picks.len();
         let open = usize::from(view.open.is_some() || view.open_note.is_some());
@@ -274,6 +275,7 @@ impl Story {
                 self.focus_representation(&rep);
                 InspectorAnswer::Edited
             }
+            press @ (InspectorPress::Follow(_) | InspectorPress::Review | InspectorPress::Answer { .. } | InspectorPress::AnswerWaiting(_) | InspectorPress::Mark { .. }) => self.review_press(press),
             InspectorPress::Canvas => if self.open_canvas() { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored },
             InspectorPress::SliceCanvas(index) => if self.open_slice_canvas(index) { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored },
         }
@@ -473,7 +475,11 @@ impl InspectorView {
         for (label, value) in &self.fields {
             row(d, t, area, &mut y, label, value);
         }
-        if let Some(based) = &self.based {
+        if let Some(follow) = &self.follow {
+            y += controls::section(d, t, area.x, y, area.w, "BASED ON", false);
+            row(d, t, area, &mut y, "base", &self.based.as_ref().map_or_else(|| follow.base.clone(), based_text));
+            follow.draw(d, t, area, &mut y, hits);
+        } else if let Some(based) = &self.based {
             y += controls::section(d, t, area.x, y, area.w, "BASED ON", false);
             row(d, t, area, &mut y, "base", &based_text(based));
             row(d, t, area, &mut y, "follow", &follow_text(&based.follow));
@@ -563,9 +569,4 @@ fn num(v: f64) -> String {
             .trim_end_matches('.')
             .into()
     }
-}
-
-/// the control under a point
-pub fn inspector_hit(hits: &[(Rect, InspectorPress)], x: f32, y: f32) -> Option<InspectorPress> {
-    hits.iter().find(|(r, _)| r.has(x, y)).map(|(_, press)| press.clone())
 }

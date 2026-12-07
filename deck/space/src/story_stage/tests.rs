@@ -81,7 +81,8 @@ mod keys_over_a_base {
     use deck_kit::base::draw::{DrawList, Rect};
     use deck_kit::base::tokens::{Theme, Tokens, BASE};
     use deck_kit::editor::timeline::Event;
-    use deck_ui::story_editor::{ChapterKey, Controls, Key, Pick, Story};
+    use crate::story::FollowKind;
+    use deck_ui::story_editor::{ChapterKey, Controls, InspectorPress, Key, Pick, Story};
 
     const DIST: &str = "camera.shot.wide.distance";
     const BUBBLE: &str = "holder.bubble.size";
@@ -157,6 +158,34 @@ mod keys_over_a_base {
             let p = self.draw();
             self.drag(point(&p, key), (0.0, -by));
             self.draw()
+        }
+
+        /// a press in the Inspector as it is drawn
+        fn inspect(&mut self, press: &InspectorPress) -> Value {
+            self.draw();
+            let mut d = DrawList::new(0.5);
+            let t = Tokens::new(Theme::Night, BASE);
+            self.story.draw_inspector(&mut d, &t, Rect { x: 0.0, y: 0.0, w: 260.0, h: 960.0 }, &mut self.controls.inspector);
+            let place = self.controls.inspector.iter().find(|(_, p)| p == press).unwrap_or_else(|| panic!("{press:?} is not drawn"));
+            assert!(self.controls.press_at(&mut self.story, center(place.0), true, 0).is_some());
+            self.draw()
+        }
+
+        fn choose(&mut self, line: &str) -> Value {
+            let mut d = DrawList::new(0.5);
+            let t = Tokens::new(Theme::Night, BASE);
+            self.controls.draw_menu(&mut d, &t, Rect { x: 0.0, y: 0.0, w: 1600.0, h: 960.0 }, (-1.0, -1.0));
+            let lines = self.controls.menu_lines();
+            let (_, place) = lines.iter().find(|(name, _)| name == line).unwrap_or_else(|| panic!("no line {line}: {lines:?}"));
+            assert!(self.controls.menu_press(&mut self.story, center(*place)).is_some());
+            self.draw()
+        }
+
+        /// how many of the base's changes wait, and how many are listed
+        fn review(&self) -> (usize, usize) {
+            let changes = self.story.inspector().unwrap().follow.unwrap().changes.unwrap();
+            let waiting = changes.review.iter().filter(|c| c.fate == crate::follow::Fate::Waiting).count();
+            (waiting + changes.marks.len(), changes.review.len() + changes.marks.len())
         }
 
         fn row(&self, id: &str) -> &Value {
@@ -257,5 +286,101 @@ mod keys_over_a_base {
         assert_eq!(lane(&p, field)["curve"]["key"][0]["value"], 2.3);
         assert_eq!(run.row("webtoon")["overwrite"][0]["at"], json!(["curve", field]));
         assert_eq!(run.row("blocking"), &blocking);
+    }
+
+    #[test]
+    fn the_pills_say_whose_keys_are_seen() {
+        let mut run = Run::new();
+        run.open("webtoon", DIST);
+        let mine = value(&run.raise("1", 20.0), 1);
+        let (blocking, webtoon) = (run.row("blocking").clone(), run.row("webtoon").clone());
+        let p = run.press("Layer 0");
+        assert_eq!((value(&p, 1), p["keys"].as_array().unwrap().len()), (4.0, 1), "the base's keys alone");
+        assert!(lane(&p, DIST)["base"].is_null() && p["added"] == json!([]));
+        // seen, not edited
+        run.click(center(rect(&lane(&p, DIST)["header"])));
+        run.press("Curve");
+        assert_eq!(value(&run.raise("1", 30.0), 1), 4.0);
+        assert_eq!((run.row("blocking"), run.row("webtoon")), (&blocking, &webtoon));
+        let p = run.press("Layer 1");
+        assert_eq!((value(&p, 1), &lane(&p, DIST)["taken"]), (mine, &json!([0, 2])));
+        run.story.pick(Pick::Representation("blocking".into()));
+        assert!(run.draw()["controls"].get("Layer 0").is_none(), "a scene based on none has one layer");
+    }
+
+    #[test]
+    fn the_review_takes_leaves_and_undoes_and_the_setting_decides_the_next_change() {
+        let mut run = Run::new();
+        run.open("blocking", DIST);
+        let first = value(&run.raise("2", 20.0), 2);
+        let p = run.open("webtoon", DIST);
+        assert_eq!((value(&p, 2), run.review()), (5.0, (1, 1)), "ask: it waits");
+        run.inspect(&InspectorPress::Review);
+        let at: Vec<String> = ["curve", DIST, "key", "2"].map(String::from).to_vec();
+        let answer = |take| InspectorPress::Answer { at: at.clone(), take };
+        let p = run.inspect(&answer(false));
+        assert_eq!((value(&p, 2), run.review()), (5.0, (0, 1)), "left, and still listed");
+        let p = run.inspect(&answer(true));
+        assert_eq!((value(&p, 2), run.review(), &lane(&p, DIST)["taken"]), (first, (0, 0), &json!([0, 1, 2])));
+        assert!(run.row("webtoon").get("overwrite").is_none());
+        assert_eq!(run.stage.curves().unwrap().1[DIST].value_at(3.5), Some(first), "the stage plays it");
+
+        run.inspect(&InspectorPress::Follow(FollowKind::Keys));
+        run.choose("follow");
+        assert_eq!(run.row("webtoon")["based"]["follow"]["keys"], "take");
+        run.open("blocking", DIST);
+        let second = value(&run.raise("2", -10.0), 2);
+        assert_ne!(first, second);
+        let p = run.open("webtoon", DIST);
+        assert_eq!((value(&p, 2), run.review()), (second, (0, 1)), "follow: it is there, and listed");
+        let p = run.inspect(&answer(false));
+        assert_eq!(value(&p, 2), first, "undone");
+        run.inspect(&InspectorPress::Follow(FollowKind::Keys));
+        run.choose("never");
+        run.open("blocking", DIST);
+        run.raise("0", 15.0);
+        let p = run.open("webtoon", DIST);
+        assert_eq!((value(&p, 0), run.review().0), (6.0, 0), "never: it stays out and nothing waits");
+        assert_eq!(run.story.status, None);
+    }
+
+    #[test]
+    fn all_waiting_are_taken_at_once_and_a_mark_keeps_its_own_answers() {
+        let mut run = Run::new();
+        run.open("webtoon", DIST);
+        let mine = value(&run.raise("1", 20.0), 1);
+        run.open("blocking", DIST);
+        run.raise("0", 10.0);
+        run.raise("1", 30.0);
+        let last = value(&run.raise("2", 10.0), 2);
+        run.open("webtoon", DIST);
+        assert_eq!(run.review(), (3, 3));
+        run.inspect(&InspectorPress::Review);
+        let p = run.inspect(&InspectorPress::AnswerWaiting(true));
+        assert_eq!((value(&p, 1), value(&p, 2), run.review()), (mine, last, (1, 1)));
+        let at = ["curve", DIST, "key", "1"].map(String::from).to_vec();
+        run.inspect(&InspectorPress::Mark { at, take: false });
+        assert_eq!((run.review(), value(&run.draw(), 1)), ((0, 0), mine));
+    }
+
+    #[test]
+    fn a_field_of_an_added_entity_takes_its_first_key() {
+        let mut run = Run::new();
+        run.story.pick(Pick::Representation("webtoon".into()));
+        let p = run.draw();
+        assert_eq!(p["added"][0]["name"], "bubble");
+        run.click(center(rect(&p["added"][0]["header"])));
+        let field = "holder.bubble.at.y";
+        let p = run.choose("bubble at y");
+        assert!(lane(&p, field)["curve"].get("key").is_none_or(|keys| keys == &json!([])) && run.row("webtoon")["curve"].get(field).is_none(), "nothing stored yet");
+        assert!(run.controls.timeline_key(&mut run.story, "Insert", false, false), "its row is open");
+        let p = run.draw();
+        assert_eq!((&lane(&p, field)["curve"]["key"][0]["value"], &lane(&p, field)["valueUnit"]), (&json!(0.0), &json!("m")));
+        assert_eq!(run.row("webtoon")["curve"][field]["key"].as_array().unwrap().len(), 1);
+        assert!(run.row("webtoon").get("overwrite").is_none() && run.stage.curves().unwrap().1.contains_key(field));
+        // the other fields are still offered, this one is not
+        run.click(center(rect(&p["added"][0]["header"])));
+        run.choose("bubble at x");
+        assert_eq!(run.draw()["keys"].as_array().unwrap().len(), 4);
     }
 }

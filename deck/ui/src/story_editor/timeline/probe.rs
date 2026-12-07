@@ -21,10 +21,13 @@ impl StoryLine {
             "clips": self.line.clips().iter().zip(self.line.clip_rects(&self.tokens, area))
                 .map(|(clip, r)| json!({ "id": clip.label, "start": clip.start, "end": clip.end, "rect": r.map(rect) }))
                 .collect::<Vec<_>>(),
+            "added": self.added.iter().enumerate().map(|(i, (name, _))| json!({
+                "name": name, "header": self.line.lane_header_rect(&self.tokens, area, self.curves.len() + 1 + i).map(rect),
+            })).collect::<Vec<_>>(),
             "keys": self.curves.iter().enumerate().filter_map(|(i, row)| {
                 let keys = self.line.key_row(i + 1)?;
                 Some(json!({
-                    "field": row.field, "valueUnit": row.distance.map(|_| "m"),
+                    "field": row.field, "valueUnit": row.plain.and_then(|plain| plain.unit).map(|unit| unit.word()),
                     "header": self.line.key_header_rect(&self.tokens, area, i + 1).map(rect),
                     "picked": keys.picked(), "curve": keys.curve(), "base": keys.base(),
                     "marked": keys.curve().keys().iter().filter(|key| keys.style(key.id).marked).map(|key| key.id).collect::<Vec<_>>(),

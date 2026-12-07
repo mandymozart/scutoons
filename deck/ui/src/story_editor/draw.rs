@@ -242,8 +242,7 @@ impl BrowserView {
             self.stage_hits.clear();
             return request.map(StageRequest::Read);
         }
-        if let Some(press) = super::inspector_hit(&self.controls.inspector, x, y) {
-            story.inspector_press(press);
+        if self.controls.press_inspector(story, (x, y)) {
             self.stage_hits.clear();
             return None;
         }
@@ -258,7 +257,7 @@ impl BrowserView {
         story.stage_action(stage_hit(&self.stage_hits, x, y)?, cameras)
     }
 
-    pub fn replay_hits(&self) -> (&Hits, &Hits, &StageHits, Option<(&'static str, Rect)>) {
+    pub fn replay_hits(&self) -> (&Hits, &Hits, &StageHits, Option<(String, Rect)>) {
         (&self.controls.tree, self.controls.timeline_hits(), &self.stage_hits, self.controls.context_hit())
     }
 

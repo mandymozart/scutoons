@@ -625,6 +625,13 @@
       },
       "type": "array"
     },
+    "spore_results": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "a slot's spore canvas results per level, keyed `<scene>/<representation>` (#1114): the same results document a\nrig keeps per level in `rig.spore_results` (deck-spores' results); the JSON is the Spores canvas's document\nformat. Empty = nothing ran or was picked there yet.",
+      "type": "object"
+    },
     "timing": {
       "anyOf": [
         {

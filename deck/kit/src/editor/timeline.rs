@@ -35,6 +35,7 @@ pub struct Timeline {
     open_keys: Option<usize>,
     graph_open: bool,
     mark_choice: Option<MarkChoice>,
+    layer_choice: Option<usize>,
     duration: f64,
     playhead: f64,
     selected: Option<usize>,
@@ -73,6 +74,7 @@ impl Timeline {
             open_keys: None,
             graph_open: false,
             mark_choice: None,
+            layer_choice: None,
             duration,
             playhead: 0.0,
             selected: None,
@@ -134,6 +136,13 @@ impl Timeline {
 
     pub fn key_header_rect(&self, t: &Tokens, area: Rect, lane: usize) -> Option<Rect> {
         self.key_rows.get(&lane)?;
+        self.lane_header_rect(t, area, lane)
+    }
+
+    pub fn lane_header_rect(&self, t: &Tokens, area: Rect, lane: usize) -> Option<Rect> {
+        if lane >= self.lanes.len() {
+            return None;
+        }
         let l = self.layout(t, area);
         let header = Rect { x: area.x, y: l.lane_y(lane), w: l.track.x - area.x, h: l.row };
         clipped(header, Some(l.body(area.x)))
@@ -253,6 +262,15 @@ impl Timeline {
     /// Use the host clock's BPM and beats per bar, or show seconds alone.
     pub fn set_clock_tempo(&mut self, tempo: Option<(f64, u32)>) {
         self.ruler.set_clock_tempo(tempo);
+    }
+
+    /// Whose keys the rows show, as pills in the head: the names and the one on. Fewer than two: no pills.
+    pub fn set_layers(&mut self, names: Vec<String>, on: usize) {
+        self.head.layers = (names, on);
+    }
+
+    pub fn take_layer_choice(&mut self) -> Option<usize> {
+        self.layer_choice.take()
     }
 
     /// The host may lock tempo editing while its clock is controlled elsewhere.

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 mod keys;
 #[cfg(not(target_arch = "wasm32"))]
-pub use keys::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
+pub use keys::{AddedEntity, KeyField, KeyLayer, SceneChange, SceneEdit, SceneKeys};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DraftTarget {
@@ -141,7 +141,7 @@ impl Story {
         None
     }
 
-    /// a scene based on another is edited through the core (`KeyEdit`), so once its keys are read
+    /// a scene based on another is edited through the core (`SceneEdit`), so once its keys are read
     pub(super) fn timeline_editable(&self, target: &DraftTarget) -> bool {
         self.acknowledged(target).is_some()
             && self
@@ -172,6 +172,10 @@ impl Story {
         let mut proposal = before.clone();
         if edit(&mut proposal).is_none() || proposal == *before {
             return false;
+        }
+        // the server's stamp names the saved row, not this one: what is based on it sees a newer base
+        if let (DraftTarget::Scene(_), Some(row)) = (&target, proposal.as_object_mut()) {
+            row.remove("version");
         }
         if let DraftTarget::Chapter(key) = &target {
             match StoryChapter::read(&proposal) {

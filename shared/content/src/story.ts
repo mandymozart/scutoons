@@ -122,6 +122,8 @@ export type StoryChapter = {
 	number?: number | null;
 	/** the story scenes in reading order */
 	scenes: StoryScene[];
+	/** a slot's spore canvas results per level, keyed `<scene>/<representation>` (#1114): the same results document a rig keeps per level in `rig.spore_results` (deck-spores' results); the JSON is the Spores canvas's document format. Empty = nothing ran or was picked there yet. */
+	spore_results?: { [key: string]: string };
 	/** the tempo carried down to every story scene that sets none */
 	timing?: Timing | null;
 };

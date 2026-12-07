@@ -3,7 +3,7 @@ use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls;
 use deck_kit::editor::timeline::ordered;
-use deck_story::story::{Representation, StoryChapter, StoryScene};
+use deck_story::story::{FollowKind, FollowMode, Representation, StoryChapter, StoryScene};
 use serde_json::Value;
 
 #[cfg(test)]
@@ -65,13 +65,20 @@ pub enum Key {
 enum Action {
     Inside(Pick),
     Outside,
+    Follow(FollowKind, FollowMode),
+    /// a field to key
+    #[cfg(not(target_arch = "wasm32"))]
+    Key(String),
 }
 
 impl Action {
-    fn label(&self) -> &'static str {
+    fn label(&self) -> std::borrow::Cow<'static, str> {
         match self {
-            Self::Inside(_) => "Go inside (Enter)",
-            Self::Outside => "Go outside (Exit)",
+            Self::Inside(_) => "Go inside (Enter)".into(),
+            Self::Outside => "Go outside (Exit)".into(),
+            Self::Follow(_, mode) => super::follow::mode_name(*mode).into(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Key(field) => super::follow::field_name(field).into(),
         }
     }
 
@@ -88,6 +95,15 @@ impl Action {
                     }
                     story.focused = Some(pick);
                 }
+                None
+            }
+            Self::Follow(kind, mode) => {
+                story.set_follow(kind, mode);
+                None
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Key(field) => {
+                story.start_keys(field);
                 None
             }
         }
@@ -253,9 +269,24 @@ fn slices<'a>(scene: &'a StoryScene, shot: &'a str) -> impl Iterator<Item = (&'a
 }
 
 struct Menu {
-    action: Action,
+    actions: Vec<Action>,
+    /// the one in force, ticked
+    on: Option<usize>,
     anchor: (f32, f32),
-    row: Option<Rect>,
+    /// the first line shown, where the window is too low for all
+    first: usize,
+    rows: Vec<Rect>,
+}
+
+impl Menu {
+    fn new(actions: Vec<Action>, on: Option<usize>, anchor: (f32, f32)) -> Self {
+        Self { actions, on, anchor, first: 0, rows: Vec::new() }
+    }
+
+    fn scroll(&mut self, steps: f32) {
+        let last = self.actions.len().saturating_sub(self.rows.len());
+        self.first = if steps > 0.0 { self.first.saturating_sub(1) } else { (self.first + usize::from(steps < 0.0)).min(last) };
+    }
 }
 
 /// Hit targets from the shared Story surfaces and the current context menu.
@@ -321,19 +352,24 @@ impl Controls {
 
     pub fn draw_menu(&mut self, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) {
         let Some(menu) = &mut self.menu else { return };
-        let label = menu.action.label();
-        let w = (d.sans_width(t.size.font, label) + t.size.rem(2.0)).min(area.w);
-        let h = controls::choice_menu_height(t, 1);
-        if w <= 0.0 || area.h < h {
-            menu.row = None;
+        let labels: Vec<_> = menu.actions.iter().map(Action::label).collect();
+        let widest = labels.iter().map(|label| d.sans_width(t.size.font, label)).fold(0.0, f32::max);
+        let w = (widest + t.size.rem(2.0)).min(area.w);
+        let room = (area.h - controls::choice_menu_height(t, 0)) / t.size.tree_row;
+        let count = labels.len().min(room.max(0.0) as usize);
+        let h = controls::choice_menu_height(t, count);
+        if w <= 0.0 || count == 0 {
+            menu.rows.clear();
             return;
         }
+        menu.first = menu.first.min(labels.len() - count);
         let (x, y) = menu.anchor;
         let at = (
             x.clamp(area.x, area.x + area.w - w),
             y.clamp(area.y, area.y + area.h - h),
         );
-        menu.row = controls::menu(d, t, at, w, &[label], &[], pointer).pop();
+        let shown: Vec<_> = labels.iter().enumerate().skip(menu.first).take(count).map(|(i, label)| (label.as_ref(), menu.on == Some(i))).collect();
+        menu.rows = controls::choice_menu(d, t, at, w, shown.into_iter(), pointer);
     }
 
     pub fn context(&mut self, story: &Story, (x, y): (f32, f32), panel: bool) -> bool {
@@ -350,20 +386,32 @@ impl Controls {
             }
             _ => return dismissed,
         };
-        self.menu = Some(Menu {
-            action,
-            anchor: (x, y),
-            row: None,
-        });
+        self.menu = Some(Menu::new(vec![action], None, (x, y)));
+        true
+    }
+
+    /// A press on an Inspector control; a follow setting opens its menu under the field.
+    pub(super) fn press_inspector(&mut self, story: &mut Story, (x, y): (f32, f32)) -> bool {
+        let Some((r, press)) = self.inspector.iter().find(|(r, _)| r.has(x, y)).cloned() else { return false };
+        match press {
+            super::InspectorPress::Follow(kind) => {
+                let Some(view) = story.follow_view() else { return true };
+                let modes = super::follow::MODES;
+                let on = modes.iter().position(|&mode| mode == view.follow.mode(kind));
+                self.menu = Some(Menu::new(modes.map(|mode| Action::Follow(kind, mode)).to_vec(), on, (r.x, r.y + r.h)));
+            }
+            press => {
+                story.inspector_press(press);
+            }
+        }
         true
     }
 
     pub fn menu_press(&mut self, story: &mut Story, (x, y): (f32, f32)) -> Option<Option<Read>> {
-        let menu = self.menu.take()?;
-        Some(if menu.row.is_some_and(|r| r.has(x, y)) {
-            self.run(story, menu.action)
-        } else {
-            None
+        let mut menu = self.menu.take()?;
+        Some(match menu.rows.iter().position(|r| r.has(x, y)) {
+            Some(line) => self.run(story, menu.actions.swap_remove(menu.first + line)),
+            None => None,
         })
     }
 
@@ -403,11 +451,11 @@ impl Controls {
             self.script.clear();
             return Some(None);
         }
-        let action = if let Some(menu) = self.menu.take() {
-            if key == Key::Escape {
+        let action = if let Some(mut menu) = self.menu.take() {
+            if key == Key::Escape || menu.actions.len() != 1 {
                 return Some(None);
             }
-            menu.action
+            menu.actions.remove(0)
         } else {
             match key {
                 Key::Enter => {
@@ -421,7 +469,8 @@ impl Controls {
     }
 
     pub fn wheel(&mut self, (x, y): (f32, f32), steps: f32, panel: bool) -> bool {
-        if self.menu.is_some() {
+        if let Some(menu) = &mut self.menu {
+            menu.scroll(steps);
             return true;
         }
         if panel || !self.timeline.is_some_and(|r| r.has(x, y)) {
@@ -443,9 +492,14 @@ impl Controls {
         &self.items
     }
 
-    pub fn context_hit(&self) -> Option<(&'static str, Rect)> {
-        let menu = self.menu.as_ref()?;
-        Some((menu.action.label(), menu.row?))
+    pub fn context_hit(&self) -> Option<(String, Rect)> {
+        self.menu_lines().into_iter().next()
+    }
+
+    /// the open menu's lines as drawn
+    pub fn menu_lines(&self) -> Vec<(String, Rect)> {
+        let lines = self.menu.iter().flat_map(|menu| menu.actions.iter().skip(menu.first).zip(&menu.rows));
+        lines.map(|(action, r)| (action.label().into_owned(), *r)).collect()
     }
 
     fn run(&mut self, story: &mut Story, action: Action) -> Option<Read> {

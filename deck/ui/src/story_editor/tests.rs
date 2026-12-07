@@ -358,3 +358,34 @@ fn cat_pope_scene_25_from_the_local_seed() {
     let Some((_, Representation::Webtoon { group, .. })) = story.selection() else { panic!("expected scene 25's webtoon") };
     assert_eq!(group["slices"].as_array().unwrap().len(), 12);
 }
+
+#[test]
+fn a_variants_follow_setting_is_chosen_in_the_inspector_and_saved_with_the_chapter() {
+    use deck_kit::base::draw::{DrawList, Rect};
+    use deck_kit::base::tokens::{Theme, Tokens, BASE};
+    use deck_story::story::{FollowKind, FollowMode};
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut d = DrawList::new(0.5);
+    let mut controls = Controls::default();
+    let area = Rect { x: 0.0, y: 0.0, w: 300.0, h: 900.0 };
+    story.draw_inspector(&mut d, &t, area, &mut controls.inspector);
+    let middle = |r: Rect| (r.x + r.w * 0.5, r.y + r.h * 0.5);
+    let field = controls.inspector.iter().find(|(_, press)| *press == InspectorPress::Follow(FollowKind::Timing)).unwrap().0;
+    assert!(controls.press_inspector(&mut story, middle(field)));
+    controls.draw_menu(&mut d, &t, area, (-1.0, -1.0));
+    let lines = controls.menu_lines();
+    assert_eq!(lines.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["follow", "ask me", "never"]);
+    let before = story.inspector().unwrap().based.unwrap();
+    let wanted = if before.follow.timing == FollowMode::Never { 0 } else { 2 };
+    assert_eq!(controls.menu_press(&mut story, middle(lines[wanted].1)), Some(None));
+    story.finish_fixture_timeline_saves();
+    let based = story.inspector().unwrap().based.unwrap();
+    assert_eq!(based.follow.timing, [FollowMode::Take, FollowMode::Ask, FollowMode::Never][wanted]);
+    assert_eq!((based.on, based.seen, based.follow.keys), (before.on, before.seen, before.follow.keys), "nothing else moves");
+    let doc: Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
+    let reps = doc["chapters"]["chapter:catpope:3"]["scenes"][0]["representations"].as_array().unwrap();
+    assert_eq!(reps.iter().find(|rep| rep["id"] == "scene-25").unwrap()["based"]["follow"]["timing"], ["take", "ask", "never"][wanted]);
+}

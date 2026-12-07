@@ -12,6 +12,7 @@ mod binding_tests;
 mod d5_tests;
 mod draw;
 mod edits;
+mod follow;
 mod inspector;
 #[cfg(not(target_arch = "wasm32"))]
 mod make;
@@ -35,8 +36,9 @@ pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
 pub use canvas::CanvasSlot;
 pub use draw::CANVAS_PANEL;
 #[cfg(not(target_arch = "wasm32"))]
-pub use edits::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
-pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
+pub use edits::{AddedEntity, KeyField, KeyLayer, SceneChange, SceneEdit, SceneKeys};
+pub use follow::{FollowView, MarkedChange, SceneBase};
+pub use inspector::{InspectorAnswer, InspectorPress, InspectorView, Piece};
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;
 #[cfg(not(target_arch = "wasm32"))]
@@ -179,6 +181,8 @@ pub struct Story {
     /// the slot whose spore canvas is open in the Canvas float (canvas.rs, #1114)
     canvas_slot: Option<CanvasSlot>,
     canvas_serial: u64,
+    /// the variant whose review of its base's changes is open in the Inspector
+    review_open: Option<String>,
     pub status: Option<String>,
 }
 

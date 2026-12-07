@@ -7,8 +7,9 @@
 //! whose base value is no longer the one it saw holds, marked; one whose entity left the base is kept in the row, marked,
 //! and not applied. A loop of bases, a missing base and an own entity under a base's id are refused with their reason.
 //! Which of a base's changes since `seen` reach the row (take, ask, never per kind) is follow.rs's, read here when the
-//! base's earlier versions are at hand (`resolve_with`); keys and their states are scene_keys.rs's.
-use crate::follow::{id_of, BaseChange, Reading};
+//! base's earlier versions are at hand (`resolve_with`), and how the review answers them scene_review.rs's; keys and their
+//! states are scene_keys.rs's.
+use crate::follow::{alike, id_of, Answered, BaseChange, Reading};
 use crate::scene_camera::SceneCamera;
 use crate::scene_document::{id_problem, SceneDocument};
 use crate::scene_keys::{self, KeyState};
@@ -32,6 +33,9 @@ pub struct BasedOn {
     /// every kind on ask when not given
     #[serde(default, skip_serializing_if = "Follow::is_ask")]
     pub follow: Follow,
+    /// the base's changes since `seen` answered one by one in the review
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub answered: Vec<Answered>,
 }
 
 /// what a scene's row reads through; none for a scene based on none and for one a canvas made, which holds its own contents
@@ -89,8 +93,10 @@ pub struct Resolved {
 pub struct Base {
     /// as it is now
     pub(crate) now: Value,
-    /// as the row reads it: at the version it has `seen`, with the changes its follow settings take
+    /// as the row reads it: at the version it has `seen`, with the changes its follow settings and answers take
     pub(crate) read: Value,
+    /// the base row's stamp; none while it holds changes not saved yet
+    pub(crate) version: Option<Version>,
 }
 
 /// the fields an overwrite may start from
@@ -132,9 +138,16 @@ fn kind_of(at: &[String]) -> FollowKind {
     }
 }
 
-/// `doc` as JSON; a curve without keys keeps its empty key list, so a key dropped with the last one is still a key dropped
+/// `doc` as JSON; an empty list of entities or curves is there as an empty one, so the first one added is one change like
+/// the next, and a curve without keys keeps its key list, so a key dropped with the last one is still a key dropped
 fn json_of(doc: &SceneDocument) -> Value {
     let mut json: Value = doc.to_json().ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    if let Value::Object(fields) = &mut json {
+        for list in ["holder", "node"] {
+            fields.entry(list).or_insert_with(|| Value::Array(Vec::new()));
+        }
+        fields.entry("curve").or_insert_with(|| Value::Object(Default::default()));
+    }
     for curve in json.get_mut("curve").and_then(Value::as_object_mut).into_iter().flat_map(|c| c.values_mut()) {
         if let Value::Object(curve) = curve {
             curve.entry("key").or_insert_with(|| Value::Array(Vec::new()));
@@ -164,14 +177,15 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     };
     let Resolved { doc: base_doc, mut marks, .. } = resolve_in(&base, rows, chain)?;
     let now = json_of(&base_doc);
-    let seen = match based.seen.filter(|v| Some(*v) != base.version).and_then(|v| (rows.then)(&based.on, v)) {
-        Some(earlier) => json_of(&resolve_in(&earlier, rows, chain)?.doc),
-        None => now.clone(),
+    let (seen, answered) = match based.seen.filter(|v| Some(*v) != base.version).and_then(|v| (rows.then)(&based.on, v)) {
+        Some(earlier) => (json_of(&resolve_in(&earlier, rows, chain)?.doc), based.answered.as_slice()),
+        None => (now.clone(), [].as_slice()),
     };
     let covered = |at: &[String]| scene.overwrites.iter().any(|o| at.starts_with(&o.at));
     let curve = |at: &[String]| at.first().is_some_and(|s| s == "curve");
-    let (mut whole, mut review) = crate::follow::follow(&seen, &now, &based.follow, &Reading { kind_of: &kind_of, whole: &curve, covered: &covered });
-    review.retain(|c| !HEADER.contains(&c.at[0].as_str()));
+    let (mut whole, mut review) = crate::follow::follow(&seen, &now, &based.follow, &Reading { kind_of: &kind_of, whole: &curve, covered: &covered, answered });
+    // a curve's `next` is its counter, kept by `settle`
+    review.retain(|c| !HEADER.contains(&c.at[0].as_str()) && !matches!(c.at.as_slice(), [c, _, next] if c == "curve" && next == "next"));
     let read = whole.clone();
 
     for o in &scene.overwrites {
@@ -268,7 +282,7 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     }
     let keys = scene_keys::states(scene, &doc, Some(&now), &marks);
     chain.pop();
-    Ok(Resolved { doc, marks, review, keys, base: Some(Base { now, read }) })
+    Ok(Resolved { doc, marks, review, keys, base: Some(Base { now, read, version: base.version }) })
 }
 
 /// How a mark is cleared (U2: "take the base's", "keep mine").
@@ -280,9 +294,9 @@ pub enum Clear {
 
 /// Clears the mark of the row's overwrite at `at`, `shown` being the row resolved. Keep mine makes what the base holds
 /// there now the overwrite's `seen` – none for a key the base dropped, which so stays as an own key. Take the base's
-/// deletes the overwrite; where the row still reads an older base there (its follow setting asks or never takes), the
-/// base's value now is held instead, as a value that is its own `seen`: the one change is taken, the rest of the review
-/// waits. False: no overwrite there, or (keep mine) its entity left the base.
+/// deletes the overwrite; where the row still reads an older base there (its follow setting asks or never takes), that
+/// one change is answered as taken and the rest of the review waits. False: no overwrite there, or (keep mine) its entity
+/// left the base.
 pub fn clear_mark(row: &mut SceneDocument, shown: &Resolved, at: &[String], how: Clear) -> bool {
     let Some(i) = row.overwrites.iter().position(|o| o.at == at) else { return false };
     let there = |doc: &Value| lookup(doc, at);
@@ -290,11 +304,14 @@ pub fn clear_mark(row: &mut SceneDocument, shown: &Resolved, at: &[String], how:
     match (how, now) {
         (Clear::KeepMine, Some(now)) => row.overwrites[i].seen = now,
         (Clear::KeepMine, None) => return false,
-        (Clear::TakeBase, Some(Some(now))) if shown.base.as_ref().is_some_and(|b| there(&b.read) != Some(Some(now.clone()))) => {
-            row.overwrites[i] = Overwrite { at: at.to_vec(), value: now.clone(), seen: Some(now) };
-        }
-        (Clear::TakeBase, _) => {
+        (Clear::TakeBase, now) => {
             row.overwrites.remove(i);
+            let read = shown.base.as_ref().and_then(|b| there(&b.read));
+            if let (Some(now), Some(based)) = (now, &mut row.based) {
+                if !alike(read.flatten().as_ref(), now.as_ref()) {
+                    crate::scene_review::record(&mut based.answered, Answered { at: at.to_vec(), take: true, now });
+                }
+            }
         }
     }
     true
@@ -385,6 +402,9 @@ pub fn shape_problems(scene: &SceneDocument, out: &mut Vec<String>) {
         out.push(format!("based on: {why}"));
     } else if based.on == scene.id {
         out.push(format!("\"based on\" runs in a loop: {0} > {0}", scene.id));
+    }
+    if based.answered.iter().any(|a| a.at.is_empty() || a.at.iter().any(String::is_empty)) {
+        out.push("based on: an answer names its change from the document's top, none empty".into());
     }
     if scene.location.is_some() {
         out.push("location: a scene based on another takes its location from the base – change it by an overwrite".into());
