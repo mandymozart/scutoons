@@ -393,6 +393,20 @@ pub fn move_master(all: &mut [Bundle], master: &str, to: &str) -> Result<bool, S
     Ok(true)
 }
 
+/// the kind word of an output made of parts: a scene (a blocking), whose parts are its shots
+pub const MADE_OF_PARTS: &str = "scene";
+
+/// Why a run for one part of an output of `kind` (the word its canvas's output yields) cannot be (MASTERS.md rule 11,
+/// qualifier 1): only an output made of parts runs one part alone; a file (a video, a picture, a song) is always made
+/// whole. `None` = it can.
+pub fn part_run_problem(kind: Option<&str>) -> Option<String> {
+    match kind {
+        Some(MADE_OF_PARTS) => None,
+        Some(kind) => Some(format!("A {kind} is a file: it is always made whole, so it runs for all shots.")),
+        None => Some("The canvas has no output: nothing to run for one shot.".into()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -555,5 +569,15 @@ mod tests {
         assert!(move_master(&mut all, "generator:shot-sketch", "shipped").unwrap_err().contains("read only"));
         assert!(rename(&mut all, "shipped", "Mine").unwrap_err().contains("read only"));
         assert!(set_problems(&all).is_empty(), "{:?}", set_problems(&all));
+    }
+
+    #[test]
+    fn only_an_output_made_of_parts_runs_one_part_and_a_file_runs_whole() {
+        assert_eq!(part_run_problem(Some("scene")), None);
+        for file in ["video", "still", "sketch", "song", "audio"] {
+            let problem = part_run_problem(Some(file)).unwrap();
+            assert!(problem.contains("always made whole") && problem.contains(file), "{problem}");
+        }
+        assert!(part_run_problem(None).is_some());
     }
 }

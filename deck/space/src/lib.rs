@@ -58,12 +58,16 @@ pub use deck_story::reach;
 pub use deck_story::validate;
 // a prompt's variables (deck-story `variables`, #1177): context and own values through the one text engine
 pub use deck_story::variables;
+// master canvases, bundles and what a run for one part may be (deck-story `masters`, #1182)
+pub use deck_story::masters;
 // the VN script's rules (deck-story `vn`, #1169): conditions, labels, jumps
 pub use deck_story::vn;
 // ink's inline expressions: parse / analyse / evaluate / registry (deck-story `expr`, #1169) – the wasm
 // getters are space-web's `expr_*` over expr::json
 pub use deck_story::expr;
 pub mod scene_based;
+// a run for one shot of a blocked scene: that shot written, the rest from the picked version (#1182)
+pub mod shot_run;
 pub mod scene_camera;
 pub mod scene_dop;
 pub mod scene_document;
