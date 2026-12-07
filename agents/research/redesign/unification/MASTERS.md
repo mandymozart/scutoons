@@ -1,4 +1,4 @@
-Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Six decisions are open (section 7); no tickets are filed yet.
+Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Round 2 the same day: the owner answered three of the six decisions (section 7); three are open. No tickets are filed yet.
 
 # MASTERS: master canvases, instances and own values
 
@@ -18,6 +18,10 @@ Status: first draft, 2026-12-07, written on the owner's word ("okay, write down 
 12. *"do we have multiple output spores? rethink the spores canvas when it creates for example and we should wire this up for the proof of this stage, a scene consisting of n many shots, the shots are a set off look blocked, and created by an llm driver for example fable or astra or uploaded...so i assume we would need variation of a spore canvas and in each shot slot we can run a slightly diffferent prompt but need to keep persistency to the others."*
 13. *"bundles have to be definable. so we can organize them over time."*
 14. *"think one last time, that this type of canvas behavior is universal."*
+15. On whether a change makes a copy: *"depends of the change. of course we are following classical object oriented inheritance. so a parameter change may not be complete new class, right?"*
+16. On the driver for the proof: *"mcp is fine at this point."*
+17. On the view: *"not sure, need a bit of context to decide"*
+18. On the shot's light: *"well, it really depends. its a element like any other. so instances or shots can overwrite the parent"*
 
 ## 2. The rules
 
@@ -27,7 +31,7 @@ Status: first draft, 2026-12-07, written on the owner's word ("okay, write down 
 4. **Bundles.** Masters are kept across the universe in bundles. A bundle is a named set of masters that the owner makes, names and fills, and that says which master a new slot of each kind starts with.
 5. **Wildcard spores.** A spore can stand for something relative to where the canvas is used: this slot, this shot, this scene's canon, its sketches. A master holds wildcards; each instance resolves them from its own slot. A wildcard can only point at what the slot's context has (the shot, its story scene, the chapter, the toon).
 6. **Variables and own values.** A prompt takes variables in braces, read by the core's one text engine, the same as text boxes. Some come from the context (`{action}` is the shot's action). Others are the master's own (`{extra}`), and each use sets its values without becoming a copy. Where the output has parts, a value is set for each part: one line for each shot.
-7. **A change makes a copy.** Changing the weave (a spore, a wire, a fixed setting such as the canon prompt or the driver) turns an instance into a copy: its own canvas, named after its slot, no longer following the master. Going back to an instance drops its changes.
+7. **Inheritance, as in classes.** A master is the class and an instance inherits from it. A child can overwrite what its parent gives it and stays what it is: an instance that changes a parameter (a prompt's text, a driver's setting, a look) holds an overwrite over its master and still follows it everywhere else. The same holds down the line: a shot can overwrite what its scene gives it, the light for one. A changed parameter is not a new class. A new class is a change of the weave itself (spores, wires): that canvas becomes a copy, its own from there on, or a new master (rule 8). Taking an overwrite back gives the parent's again.
 8. **A new master.** Any canvas can be made a master in a bundle. The canvas it was made from becomes its first instance.
 9. **Inputs that may stay empty.** An input can be optional (a hand-drawn sketch). The canvas runs without it.
 10. **Driver, instructions or upload.** What makes the output is a driver spore (gen-AI or built-in), or instructions for a designer whose upload lands on the canvas as a version, or a file uploaded into the slot with no canvas. All three give the same kind of result.
@@ -68,20 +72,26 @@ Story scene 25 with its five shots. Its Blocking slot takes the master "Script t
 
 ## 6. What changes in the papers
 
-- **MODEL.md line 100:** a shot's items are its action, review and note. The prompt goes; dialog is the slices'. Open: the view and the light (section 7).
-- **TRANSFORMS.md 6a.1:** "Clone it first" becomes a copy on change (decision 1 says whether it asks).
+- **MODEL.md line 100:** a shot's items are its action, review and note, and what it overwrites of its scene (the light). The prompt goes; dialog is the slices'. Open: the view (section 7).
+- **TRANSFORMS.md 6a.1:** "Clone it first" goes. A parameter change is an overwrite on the instance; only a change of the weave makes a copy (rule 7).
 - **TRANSFORMS.md 6a:** an instance's own gains its values. "Clone" is "copy" on screen.
 - **TRANSFORMS.md 6:** canvases in the Library are grouped by bundle; a new slot starts with its bundle's master instead of an empty Weave. Weave stays for a canvas from nothing.
 - **TRANSFORMS.md 2:** wildcard spores, optional inputs and a run for one part are added.
 
-## 7. Open, for the owner
+## 7. Decisions
 
-1. **Copy on change:** by itself, or does it ask first?
-2. **The driver for the proof:** a model the app calls itself (a key, bookable costs), or your own Claude through the MCP, as RULES G2 has it today?
-3. **The view** (real, belief, narration, memory): story data on the shot, or words for a prompt?
-4. **The shot's light** (direction, soft, rim): the stage reads it from the shot today (#1130). Does it move to the scene?
+**Answered by the owner, 2026-12-07**
+
+1. **A change and a copy:** it depends on the change, by classical inheritance. A parameter change is an overwrite on the instance, not a new class (rule 7).
+2. **The driver for the proof:** your own Claude through the MCP, as RULES G2 has it. No model is called by the app at this point.
+4. **The shot's light:** an element like any other. It is the scene's, and a shot or an instance can overwrite its parent's. So the shot's Inspector shows the light as the scene's, or its own.
+
+**Open**
+
+3. **The view** (real, belief, narration, memory): the owner asked for context first. It says whose perspective a shot is (workflows/scenes/storyboard.md, "Personas, looks and perspective", owner 2026-10-09): real is what happens, seen from outside; belief is what the character sees (PLF sees a tiger); narration is Cat Pope from the future speaking to the reader; memory is the past. It decides in which persona a character appears in the shot, so it is read by the blocking and by a picture alike. Recommended: story data on the shot, read by a canvas as the variable `{view}`.
 5. **Which bundles a toon uses:** proposed, a toon names its bundles in order and the first that has a start master for a kind of slot wins.
-6. **A master changes under its instances** (TRANSFORMS.md open 23): their results were made with the older weave. A mark with Run again and Keep, as for a base?
+6. **A master changes under its instances** (TRANSFORMS.md open 23). With rule 7 this is the base's review: what the instance did not overwrite follows; what it overwrote holds, with a mark. Open only: does a result made with the older weave get a mark with Run again and Keep?
+7. **A change of the weave:** new with rule 7. Does adding a spore to an instance still inherit (as an added entity over a base does in a scene), so that only removing or rewiring the master's own spores makes a copy? Recommended: yes, the same as scenes based on a scene (MODEL.md 2.4).
 
 ## 8. The plan
 
@@ -89,16 +99,16 @@ In this order. Each unit is one ticket once the decisions above are in; none is 
 
 | Unit | What | Needs |
 |---|---|---|
-| 1 | Papers: MODEL.md and TRANSFORMS.md changed as in section 6 | decisions 1, 3, 4 |
+| 1 | Papers: MODEL.md and TRANSFORMS.md changed as in section 6 | decision 3 |
 | 2 | Core: wildcard spores, resolved from the canvas's slot | |
 | 3 | Core: variables in a prompt spore through the one text engine; own values on the instance, for each part where there are parts | 2 |
 | 4 | Core: optional inputs | |
 | 5 | Core and Library: masters and bundles; a new slot starts as an instance of its bundle's master | decision 5 |
-| 6 | Canvas: copy on change, back to an instance, new master, the tab's menu | 5, decision 1 |
+| 6 | Canvas: an instance's overwrites over its master, marked and taken back; a change of the weave makes a copy; new master; the tab's menu | 5, decision 7 |
 | 7 | Inspector beside a canvas: the selected spore's values, a line for each part; a version's result | 3 |
 | 8 | A run for one part: the picked shot or all, only that part written, names kept | 3 |
-| 9 | The master "Script to scene" and its driver; the proof on story scene 25 | 2 to 8, decision 2 |
-| 10 | Story: the shot's Inspector (action, review, note, its picture slot) and the Action lane (U16) | |
+| 9 | The master "Script to scene", its driver through the MCP; the proof on story scene 25 | 2 to 8, 12 |
+| 10 | Story: the shot's Inspector (action, review, note, the light as the scene's or its own, its picture slot) and the Action lane (U16) | |
 | 11 | The master "Shot picture": Frame, a driver, the chain from the blocking | 9 |
 | 12 | MCP: read and write a canvas, so one can be made from the MCP | 5 |
 
