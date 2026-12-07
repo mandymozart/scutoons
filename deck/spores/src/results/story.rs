@@ -367,7 +367,17 @@ pub fn use_as_instance(
         return Err(format!("{canvas} is no canvas."));
     }
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
-    point_at(rep, representation, canvas)
+    let changed = point_at(rep, representation, canvas)?;
+    // a canvas back in use is no longer put away (§6)
+    if changed {
+        if let Some(mut stored) = authoring::read(doc, canvas)? {
+            if stored.archived {
+                stored.archived = false;
+                authoring::store(doc, &stored)?;
+            }
+        }
+    }
+    Ok(changed)
 }
 
 /// Clone the slot's canvas for the slot (§6a.1: "Clone it first"; §6a.3: the clone is named after
