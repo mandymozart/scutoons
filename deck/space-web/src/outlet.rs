@@ -239,14 +239,21 @@ pub(crate) struct OutletJoin<'a> {
     pub reader: &'a str,
 }
 
+/// The stage receiving the pictures composed by a browser outlet.
+pub struct FrameSink {
+    pub size: (u32, u32),
+    pub sender: SyncSender<Frame>,
+}
+
 impl Outlet {
     /// join `relay` (ws:// or wss://…/live/<code>) as output of `outlet`, its text in `locale`, show media's links from `api`;
     /// the planes go to `frames`. #478: `kept` – what the Live page chose on this device (`Kept`, the page keeps the text):
     /// its name; `reader` – the signed-in reader's name ("" = nobody): the name when none is kept. The outlet the address
     /// names wins over the role kept on the device (owner 2026-11-11: a QR code can lead into a specific outlet, an
     /// offline entry point); the Live page still moves the deck to another role during the session.
-    pub(crate) fn new(join: OutletJoin<'_>, locale: &str, api: &str, size: (u32, u32), frames: SyncSender<Frame>) -> Result<Outlet, String> {
+    pub(crate) fn new(join: OutletJoin<'_>, locale: &str, api: &str, target: FrameSink) -> Result<Outlet, String> {
         let OutletJoin { relay, outlet, kept, reader } = join;
+        let FrameSink { size, sender: frames } = target;
         let relay = if relay.trim().is_empty() { HOSTED_RELAY } else { relay.trim() };
         if outlet.is_empty() || !outlet.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
             return Err(format!("outlet '{outlet}': letters, digits, - and _ only"));

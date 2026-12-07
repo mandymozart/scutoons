@@ -76,6 +76,13 @@ pub struct ChapterFeed {
     pub ready: Arc<AtomicBool>,
 }
 
+pub(crate) struct FrameTarget<'a> {
+    pub device: &'a wgpu::Device,
+    pub queue: &'a wgpu::Queue,
+    pub encoder: &'a mut wgpu::CommandEncoder,
+    pub view: &'a wgpu::TextureView,
+}
+
 /// What a frame is drawn from.
 pub struct Tick<'a> {
     pub graph: &'a Graph,
@@ -201,6 +208,7 @@ pub struct Stage {
     /// the video frames' passes (planes → RGB, FSR), made with the first frame
     #[cfg(feature = "media")]
     video_conv: Option<crate::video::Converter>,
+    shaders: bool,
     passes: Vec<Pass>,
     screen: Option<Pass>,
     /// the surface's size in pixels
@@ -296,6 +304,7 @@ impl Stage {
             dummy,
             #[cfg(feature = "media")]
             video_conv: None,
+            shaders: true,
             passes: Vec::new(),
             screen: None,
             size,
@@ -578,7 +587,11 @@ impl Stage {
         let text = text_port();
         let mut views: HashMap<Src, &wgpu::TextureView> = HashMap::new();
         for p in &self.passes {
-            if let Some(t) = &p.target {
+            if !self.shaders && p.kind == Kind::Shader {
+                if let Some(view) = p.inputs[0].and_then(|src| views.get(&src).copied()) {
+                    views.insert(Src::Out(p.node, 0), view);
+                }
+            } else if let Some(t) = &p.target {
                 views.insert(Src::Out(p.node, 0), &t.view);
             }
         }
@@ -759,6 +772,15 @@ impl Stage {
     /// through it once).
     #[allow(clippy::too_many_arguments)]
     pub fn frame(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, view: &wgpu::TextureView, t: &Tick, over: &Over, space: Option<&mut Space>) {
+        let space = space.map(|s| {
+            self.sync_space(device, queue, s);
+            &*s
+        });
+        self.frame_synced(FrameTarget { device, queue, encoder: enc, view }, t, over, space);
+    }
+
+    pub(crate) fn frame_synced(&mut self, target: FrameTarget<'_>, t: &Tick, over: &Over, space: Option<&Space>) {
+        let FrameTarget { device, queue, encoder: enc, view } = target;
         self.scene(device, queue, enc, t, space);
         let (sw, sh) = (self.size.0 as f32, self.size.1 as f32);
         let splash = over.splash;
@@ -805,25 +827,26 @@ impl Stage {
         }
     }
 
+    pub(crate) fn sync_space(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, s: &mut Space) {
+        let (w, h) = self.render_size();
+        let quality = self.quality;
+        let gpu = self.space.get_or_insert_with(|| {
+            let mut g = SpaceGpu::new(device, queue, s, OFFSCREEN, (w, h));
+            g.set_quality(quality);
+            g
+        });
+        gpu.sync(device, queue, s);
+    }
+
     /// the frame's offscreen passes: the chapters' cuts, the uniforms, every node's pass
-    fn scene(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, t: &Tick, space: Option<&mut Space>) {
-        if self.advance(device, queue, t) {
+    fn scene(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, t: &Tick, space: Option<&Space>) {
+        let shaders = space.is_none_or(|s| s.render_plan(self.quality).shaders);
+        let changed = self.shaders != shaders;
+        self.shaders = shaders;
+        if self.advance(device, queue, t) || changed {
             self.rebind(device);
         }
         let (w, h) = self.render_size();
-        let space: Option<&Space> = match space {
-            Some(s) => {
-                let quality = self.quality;
-                let gpu = self.space.get_or_insert_with(|| {
-                    let mut g = SpaceGpu::new(device, queue, s, OFFSCREEN, (w, h));
-                    g.set_quality(quality);
-                    g
-                });
-                gpu.sync(device, queue, s);
-                Some(&*s)
-            }
-            None => None,
-        };
         for p in self.passes.iter().chain(self.screen.as_ref()) {
             let mut params = params(t, p);
             self.extra(p, t.time, &mut params);
@@ -831,6 +854,7 @@ impl Stage {
             queue.write_buffer(&p.ubuf, 0, bytemuck::bytes_of(&u));
         }
         for p in &self.passes {
+            if !self.shaders && p.kind == Kind::Shader { continue; }
             let target = &p.target.as_ref().unwrap().view;
             let Some(pipeline) = &p.pipeline else {
                 if let (Some(gpu), Some(s)) = (self.space.as_mut(), space) {

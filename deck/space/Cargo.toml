@@ -39,6 +39,7 @@ deck-core = { workspace = true, features = ["tempo"] }
 deck-catalog = { path = "../catalog" }
 # the one model's story types (story.rs, follow.rs), re-exported as deck_space::story and deck_space::follow
 deck-story = { path = "../story" }
+deck-sequence = { path = "../sequence" }
 # a motion module's transform regions (space/motion.rs): the SDK's records, no host
 deck-module = { path = "../module" }
 # the rig's mood horizon (rig/horizon.rs): deck-events' horizon walker (#236)

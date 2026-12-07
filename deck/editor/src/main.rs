@@ -3753,6 +3753,7 @@ impl App {
                     live: self.stage.live,
                     dark: self.stage.dark,
                     picking: self.library.story_picking(),
+                    time: self.started.elapsed().as_secs_f32(),
                 }),
                 show::Workspace::Home => {
                     self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[]);

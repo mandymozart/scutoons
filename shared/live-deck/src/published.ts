@@ -1,3 +1,5 @@
+import { stageCanvas, type SpaceModule } from './space.ts';
+import type { SceneOptions, SceneView } from './scene-stage.ts';
 // published.ts (#246): the browser deck's side of a published scene (`?scene=scene:<id>`) – the core's loader (deck-space
 // published.rs, through fetched.rs) asks for its document and scene-content; here only the fetches and their answers.
 // #520: in a session it listens – its link (deck-space published.rs `CastLink`, space-web `SceneLink`) runs on a socket
@@ -41,4 +43,28 @@ async function fetchSceneAsk(host: { view: PublishedView; stopped: boolean }, ap
 		// the network is gone: status 0
 	}
 	if (!host.stopped) host.view.scene_answer(key, status, body);
+}
+
+export interface PickView { play_pick(chapter: string, by: string, representation: string): void }
+
+function startPick(view: PickView & { free(): void }, canvas: HTMLCanvasElement, pick: {chapter: string; by: string; representation: string}) {
+	try { view.play_pick(pick.chapter, pick.by, pick.representation); }
+	catch (why) { view.free(); canvas.remove(); throw why; }
+}
+
+/** Start the selected scene or pick on the browser deck. */
+export async function createSceneView(mod: SpaceModule, o: SceneOptions) {
+	let canvas = stageCanvas(o);
+	let view: SceneView;
+	try {
+		view = await mod.SceneView.create(canvas, o.scene ?? '', o.prefer ?? 'auto');
+	} catch (e) {
+		if (o.prefer === 'webgl2') throw e;
+		console.warn('scene: WebGPU failed, WebGL2 instead', e);
+		canvas.remove();
+		canvas = stageCanvas(o);
+		view = await mod.SceneView.create(canvas, o.scene ?? '', 'webgl2');
+	}
+	if (o.pick) startPick(view, canvas, o.pick);
+	return { canvas, view };
 }

@@ -27,9 +27,13 @@ pub type Hits = Vec<(Rect, Pick)>;
 impl Story {
     pub fn panels(&self, t: &Tokens) -> Vec<Shown> {
         let rows = self.rows().len() + usize::from(self.status.is_some());
+        #[cfg(not(target_arch = "wasm32"))]
+        let inspector = (t.size.rem(16.0), t.size.tree_row * self.inspector_rows().max(4) as f32 + t.size.row * self.look_rows() as f32);
+        #[cfg(target_arch = "wasm32")]
+        let inspector = (t.size.rem(15.0), t.size.tree_row * self.inspector_rows().max(4) as f32);
         let mut shown = vec![
-            Shown { id: TREE.id, content: (t.size.rem(24.0), t.size.tree_row * rows.max(1) as f32) },
-            Shown { id: INSPECTOR.id, content: (t.size.rem(15.0), t.size.tree_row * self.inspector_rows().max(4) as f32) },
+            Shown { id: TREE.id, content: (t.size.rem(24.0), t.size.tree_row * rows.max(1) as f32 + t.size.edge + t.size.row) },
+            Shown { id: INSPECTOR.id, content: inspector },
         ];
         if let Some(panel) = self.script_panel() {
             let height = match panel {
@@ -42,12 +46,17 @@ impl Story {
         shown
     }
 
-    pub fn draw_tree(&self, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32), hits: &mut Hits) {
+    /// `visible` is the panel's viewport: the footer stays at its foot while the rows scroll
+    pub fn draw_tree(&self, d: &mut DrawList, t: &Tokens, (area, visible): (Rect, Rect), pointer: (f32, f32), hits: &mut Hits) {
         let (rows, actions): (Vec<_>, Vec<_>) = self.rows().into_iter().unzip();
-        let rects = controls::tree(d, t, area.x, area.y, area.w, &rows, pointer);
-        hits.extend(rects.into_iter().zip(actions).filter_map(|(r, action)| Some((r, action?))));
+        let add = self.can_add();
+        let laid = controls::tree_with_footer(d, t, area, &rows, visible, pointer, add);
+        hits.extend(laid.rows.into_iter().zip(actions).filter_map(|(r, action)| Some((r, action?))));
+        if add {
+            hits.push((laid.add, Pick::Add));
+        }
         if let Some(status) = &self.status {
-            let y = area.y + rows.len() as f32 * t.size.tree_row;
+            let y = area.y + laid.height;
             line(d, t, Rect { y, ..area }, status, t.color.muted);
         }
     }
@@ -177,7 +186,7 @@ impl BrowserView {
             floats::begin(d, t, spec, &view, pointer);
             if let Some(area) = self.panels.content(id) {
                 if id == TREE.id {
-                    story.draw_tree(d, t, area, pointer, &mut self.controls.tree);
+                    story.draw_tree(d, t, (area, view.content), pointer, &mut self.controls.tree);
                     floats::clip_hits(&view, &mut self.controls.tree, 0);
                     floats::clip_hits_under(&self.panels.above(id), &mut self.controls.tree, 0);
                 } else if id == SCRIPT.id {

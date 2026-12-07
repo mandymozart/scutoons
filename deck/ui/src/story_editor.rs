@@ -13,8 +13,12 @@ mod draw;
 mod edits;
 mod inspector;
 #[cfg(not(target_arch = "wasm32"))]
+mod make;
+#[cfg(not(target_arch = "wasm32"))]
 mod media;
 mod stage;
+#[cfg(not(target_arch = "wasm32"))]
+mod look;
 mod navigation;
 #[cfg(not(target_arch = "wasm32"))]
 mod timeline;
@@ -30,6 +34,8 @@ pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
 pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;
+#[cfg(not(target_arch = "wasm32"))]
+pub use make::{MadeScene, MakeScene};
 #[cfg(not(target_arch = "wasm32"))]
 pub use media::{StoryFrame, StoryMedia, STORY_FRAME, STORY_FRAMES_PER_ASSET};
 pub use stage::{stage_hit, CameraMark, StageHits, StageLayout, StagePicture};
@@ -123,6 +129,8 @@ pub enum Pick {
     Shots,
     Shot(ShotKey),
     Slice(SliceKey),
+    /// the tree footer's plus
+    Add,
 }
 
 #[derive(Default)]
@@ -139,10 +147,14 @@ pub struct Story {
     scene: Option<String>,
     representation: Option<String>,
     shots: bool,
+    #[cfg(not(target_arch = "wasm32"))]
+    view_look: Option<deck_story::story::SceneLook>,
     level: Level,
     focused: Option<Pick>,
     binding: binding::Bindings,
     edits: edits::Edits,
+    #[cfg(not(target_arch = "wasm32"))]
+    makes: make::Makes,
     #[cfg(not(target_arch = "wasm32"))]
     media: media::MediaBook,
     #[cfg(not(target_arch = "wasm32"))]
@@ -371,9 +383,15 @@ impl Story {
     }
 
     pub fn pick(&mut self, pick: Pick) -> Option<Read> {
+        if pick == Pick::Add {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.make_scene();
+            return None;
+        }
         self.cancel_script();
         self.focused = Some(pick.clone());
         match pick {
+            Pick::Add => {}
             Pick::Toon(toon) => {
                 if self.toon.as_ref() == Some(&toon) && self.has(&Read::Toon(toon.clone())) {
                     self.toon = None;
@@ -567,6 +585,14 @@ impl Story {
             self.clear_stage_pick();
             self.representation = Some(rep.into());
         }
+    }
+
+    /// whether the footer's plus adds at the picked level: a scene is made from the picked scene representation
+    pub fn can_add(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return self.scene_to_make().is_some();
+        #[cfg(target_arch = "wasm32")]
+        false
     }
 
     fn rows(&self) -> Vec<(TreeRow, Option<Pick>)> {

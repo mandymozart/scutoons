@@ -102,6 +102,29 @@ Board-vs-issue reconciliation that worked:
 - Model for new Claude sessions: `google-vertex/claude-opus-5-5` written into
   the worker's brief (the watcher can't switch its own model mid-session).
 
+## One state machine, not three (the real fix, 2026-12-07)
+
+The "still shown as active" bug was NOT a caching bug — it was three
+independent stale claims competing: board status, `run.json`'s `status`
+buckets/`running` list, and lane `current` fields. Fixing them one at a time
+just moved the lie. The rule the shepherd must enforce: **one `ticket_state()`
+resolver** with a fixed evidence priority, and every claim type feeds in as
+evidence, never as a parallel truth:
+
+    deployed — board Deployed lane (or explicit deployed list); nothing else
+    built    — issue CLOSED (merged = done for review) or board Done/Review-on-staging
+    you      — waiting-for-owner set
+    lock     — queued on the shared heavy-check FIFO
+    run      — a lane/mailbox *observed* working on it (fresh ACK/RETURN)
+    prog     — claimed in progress but unobserved
+    todo     — anything else
+
+Every fix in this session collapsed into that ordering: closed beats a manual
+"running" claim, board Done/Deployed stays trusted, a lane's `current`
+pointing at a closed ticket reads idle, and "observed run" beats "claimed
+running". Verification = recompute the resolver from artifacts (issue state,
+board JSON, mailbox tails, worktree HEADs), never trust stored narrative.
+
 ## Dashboard gaps to fix in a real shepherd
 
 - Lane state should be *derived* from mailbox tails (ACK/RETURN/dispatch

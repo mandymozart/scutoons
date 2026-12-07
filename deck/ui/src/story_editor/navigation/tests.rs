@@ -44,7 +44,7 @@ fn draw(story: &Story, controls: &mut Controls) {
     story.draw_tree(
         &mut d,
         &t,
-        Rect { w: 360.0, ..room },
+        (Rect { w: 360.0, ..room }, room),
         (-1.0, -1.0),
         &mut controls.tree,
     );

@@ -25,9 +25,15 @@ pub struct Side {
     playing: Option<(String, Cast)>,
     /// the scene argument last seen: a new one loads its cast anew
     seen: Option<String>,
+    pick: Option<deck_space::pick_play::Picked>,
+    picked_cast: bool,
 }
 
 impl Side {
+    pub fn set_pick(&mut self, pick: Option<deck_space::pick_play::Picked>) {
+        self.pick = pick;
+    }
+
     /// The deck plays `scene` (the core's piece side's `Side::playing`): its cast from `<cache>/scenes/` when it is a
     /// published scene the cache keeps; the scene it switched to for a changed cast keeps the cast.
     pub fn scene(&mut self, cache: &Path, scene: Option<&str>) {
@@ -38,6 +44,7 @@ impl Side {
         if self.playing.as_ref().is_some_and(|(plays_as, _)| Some(plays_as.as_str()) == scene) {
             return;
         }
+        self.picked_cast = self.pick.as_ref().is_some_and(|p| scene == Some(p.reference.to_string().as_str()));
         self.playing = scene.and_then(|s| Some((s.to_string(), load(cache, s)?)));
     }
 
@@ -71,7 +78,11 @@ impl Side {
             return None;
         }
         let file = cache.join(CAST_FILE[0]).join(CAST_FILE[1]);
-        let written = cast.text().and_then(place).and_then(|text| {
+        let text = cast.text().and_then(|text| match &self.pick {
+            Some(pick) if self.picked_cast => pick.apply_text(&text),
+            _ => Ok(text),
+        });
+        let written = text.and_then(place).and_then(|text| {
             std::fs::create_dir_all(file.parent().unwrap_or(cache)).and_then(|_| std::fs::write(&file, text)).map_err(|e| format!("{}: {e}", file.display()))
         });
         if let Err(e) = written {

@@ -93,6 +93,8 @@ struct FrameUniform {
     eye: [f32; 4],
     look: [f32; 4],
     fog: [f32; 4],
+    clay_key: [f32; 4],
+    clay_rim: [f32; 4],
     /// the target's size in pixels (the labels' fixed screen size), z = how many lights
     screen: [f32; 4],
     /// the beings' cores as point lights in the room (#204): per light (x, y, z, range), (r, g, b, 0)
@@ -780,9 +782,10 @@ impl SpaceGpu {
 
     /// One frame of the space into `target` (the node's texture, `size` = its size). `time` drives the shimmer.
     pub fn draw(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, size: (u32, u32), space: &Space, time: f32) {
+        let draw = space.render_plan(self.quality);
         let solid = space.write(&mut self.spheres, &mut self.tubes) as u32;
         // the background's colour is what the space clears to and fades into (display values; the fog's are linear)
-        let clear = space.backdrop.clear();
+        let clear = if draw.clay { space.backdrop.ground } else { space.backdrop.clear() };
         let lin = |c: f32| c.powf(2.2);
         let all = self.spheres.len() as u32;
         queue.write_buffer(&self.inst_buf, 0, bytemuck::cast_slice(&self.spheres));
@@ -800,23 +803,26 @@ impl SpaceGpu {
         queue.write_buffer(&self.head_buf, 0, bytemuck::cast_slice(&self.layers));
         self.cards(space, eye);
         queue.write_buffer(&self.card_buf, 0, bytemuck::cast_slice(&self.card_inst));
-        self.figures(queue, space, time);
+        self.figures(queue, space, if draw.clips { time } else { space.clip_time });
         self.drawn.write(queue, space);
         self.label_glyphs(space, eye, size.1 as f32);
         queue.write_buffer(&self.label_buf, 0, bytemuck::cast_slice(&self.glyphs));
         let mut lights = [[0.0; 8]; MAX_LIGHTS];
-        let lit = space.write_lights(eye, &mut lights[..self.quality.lights.min(MAX_LIGHTS)]);
+        let lit = if draw.lights > 0 { space.write_lights(eye, &mut lights[..draw.lights]) } else { 0 };
+        let light = space.clay_light();
         let u = FrameUniform {
             view_proj: cam.view_proj(size.0 as f32 / size.1.max(1) as f32).to_cols_array_2d(),
             eye: [eye.x, eye.y, eye.z, 1.0],
             look: [time, space.light, space.being.glow, space.being.hue],
-            fog: [lin(clear[0]), lin(clear[1]), lin(clear[2]), FOG_DENSITY],
-            screen: [size.0 as f32, size.1 as f32, lit as f32, 0.0],
+            fog: [lin(clear[0]), lin(clear[1]), lin(clear[2]), if draw.fog { FOG_DENSITY } else { 0.0 }],
+            clay_key: light.key,
+            clay_rim: light.rim,
+            screen: [size.0 as f32, size.1 as f32, lit as f32, if draw.clay { 2.0 } else if draw.glow { 0.0 } else { 1.0 }],
             lights,
         };
         queue.write_buffer(&self.frame_buf, 0, bytemuck::bytes_of(&u));
         // the post stack (#204): the space into its first texture when a pass runs this frame, else into the target
-        let plan = space.post.plan_quality(&space.post_knobs, self.quality.bloom, self.quality.fxaa);
+        let plan = draw.post;
         let post = self.post.as_ref().filter(|_| !plan.is_empty()).and_then(|p| p.scene().map(|s| (p, s)));
         let final_target = target;
         let target = post.map_or(target, |(_, s)| s);
@@ -887,7 +893,9 @@ impl SpaceGpu {
             rp.set_bind_group(1, bind, &[]);
             rp.draw_indexed(0..self.plate_count, 0, i as u32..i as u32 + 1);
         }
-        self.planes_gpu.draw(&mut rp, self.planes.iter().map(|p| p.picture.and_then(|s| self.sprites.get(s)).and_then(Option::as_ref)));
+        if !draw.clay {
+            self.planes_gpu.draw(&mut rp, self.planes.iter().map(|p| p.picture.and_then(|s| self.sprites.get(s)).and_then(Option::as_ref)));
+        }
         rp.set_pipeline(&self.tube_pipe);
         rp.set_vertex_buffer(0, self.tube_vb.slice(..));
         rp.set_index_buffer(self.tube_ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -896,8 +904,10 @@ impl SpaceGpu {
         rp.set_vertex_buffer(0, self.unit_vb.slice(..));
         rp.set_vertex_buffer(1, self.inst_buf.slice(..));
         rp.set_index_buffer(self.unit_ib.slice(..), wgpu::IndexFormat::Uint32);
-        rp.draw_indexed(0..self.unit_count, 0, solid..all);
-        if !self.glyphs.is_empty() {
+        if draw.glow {
+            rp.draw_indexed(0..self.unit_count, 0, solid..all);
+        }
+        if !draw.clay && !self.glyphs.is_empty() {
             rp.set_pipeline(&self.label_pipe);
             rp.set_bind_group(1, &self.atlas_bind, &[]);
             rp.set_vertex_buffer(0, self.label_buf.slice(..));
@@ -907,7 +917,7 @@ impl SpaceGpu {
         if let Some((p, _)) = post {
             p.run(queue, enc, &plan, &space.post_knobs, &space.post, final_target);
         }
-        if let Some((slot, rect)) = space.backdrop.image(&space.portraits, size) {
+        if let Some((slot, rect)) = space.backdrop.image(&space.portraits, size).filter(|_| !draw.clay) {
             if let Some(Some(bind)) = self.sprites.get(slot) {
                 self.backdrop.draw(queue, enc, final_target, bind, rect);
             }

@@ -17,6 +17,7 @@ pub(super) struct Bindings {
 
 #[derive(Debug, Clone)]
 pub struct SaveCamera {
+    pub message: &'static str,
     pub chapter: ChapterKey,
     pub base: u64,
     pub content: Value,
@@ -26,6 +27,14 @@ pub const SAVE_CAMERA_MESSAGE: &str = "Assign story shot camera";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StageAction {
+    #[cfg(not(target_arch = "wasm32"))]
+    ViewLook(deck_story::story::SceneLook),
+    #[cfg(not(target_arch = "wasm32"))]
+    OpenPick(String),
+    #[cfg(not(target_arch = "wasm32"))]
+    PickLook(String, deck_story::story::SceneLook),
+    #[cfg(not(target_arch = "wasm32"))]
+    AddPick(String),
     Camera(String),
     Previous,
     Next,
@@ -107,6 +116,20 @@ impl Story {
         cameras: &[String],
     ) -> Option<StageRequest> {
         match action {
+            #[cfg(not(target_arch = "wasm32"))]
+            StageAction::ViewLook(look) => self.view_look = Some(look),
+            #[cfg(not(target_arch = "wasm32"))]
+            StageAction::OpenPick(by) => {
+                self.open_scene_pick(&by);
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            StageAction::PickLook(_, _) | StageAction::AddPick(_) => {
+                if self.binding.pending.is_some() || self.stale_chapter() { return None; }
+                let save = self.look_save(action)?;
+                self.binding.pending = Some(save.clone());
+                self.binding.message = Some("Saving pick".into());
+                return Some(StageRequest::Save(save));
+            }
             StageAction::Camera(id) if cameras.contains(&id) && self.stage_scene().is_some() => {
                 self.binding.preview = Some(id);
             }
@@ -146,7 +169,7 @@ impl Story {
             Ok(version) => self
                 .receive_versioned(&Read::Chapter(save.chapter), save.content, Some(version))
                 .err()
-                .or_else(|| Some("Camera shot saved".into())),
+                .or_else(|| Some(if save.message == SAVE_CAMERA_MESSAGE { "Camera shot saved" } else { "Pick saved" }.into())),
             Err((why, conflict)) => {
                 if conflict {
                     self.binding.stale.insert(save.chapter);
@@ -161,9 +184,10 @@ impl Story {
         let Some(fixture) = self.binding.fixture.as_mut() else { return };
         fixture["chapters"][save.chapter.address()] = save.content.clone();
         let version = save.base + 1;
+        let camera = save.message == SAVE_CAMERA_MESSAGE;
         self.finish_camera_save(Ok(version));
         self.binding.fixture_saved = true;
-        self.binding.message = Some("Camera shot saved in fixture session".into());
+        self.binding.message = Some(if camera { "Camera shot saved in fixture session" } else { "Pick saved in fixture session" }.into());
     }
 
     pub fn saved_fixture(&self) -> Option<String> {
@@ -223,6 +247,7 @@ impl Story {
         let entry = shot_entry(&mut content, scene, shot)?;
         entry["camera"] = camera.into();
         Some(SaveCamera {
+            message: SAVE_CAMERA_MESSAGE,
             chapter: key.clone(),
             base,
             content,

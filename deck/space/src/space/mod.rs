@@ -268,7 +268,15 @@ impl Cast {
     }
 }
 
+pub mod scene_look;
+mod scene_curves;
+
 pub struct Space {
+    pub scene_look: crate::story::SceneLook,
+    pub(crate) light_camera: Option<String>,
+    pub(crate) shot_light: Option<serde_json::Value>,
+    curves: Vec<scene_curves::Binding>,
+    clip_time: f32,
     /// the space node
     pub node: usize,
     /// the scene's being – the space's own (a rig played alone, a scene's `[being]`); on a stage of several holders a
@@ -510,6 +518,11 @@ impl Space {
             at,
             light: 1.0,
             post,
+            scene_look: crate::story::SceneLook::Detail,
+            light_camera: None,
+            shot_light: None,
+            curves: Vec::new(),
+            clip_time: 0.0,
             post_knobs: post::Knobs::default(),
             glow_range: n.f32("glow_range", GLOW_RANGE).max(0.1),
             glow_light: n.f32("glow_light", GLOW_LIGHT).max(0.0),
@@ -749,6 +762,8 @@ impl Space {
 
     /// what a played scene's stage shows around the 3D: its background and its layers
     pub fn set_stage(&mut self, stage: &crate::scene::StageSettings) {
+        self.curves = scene_curves::bindings(stage, &self.graph);
+        self.scene_look = stage.pick_look.unwrap_or(crate::story::SceneLook::Detail);
         self.set_background(stage.background.clone());
         self.set_layers(&stage.layers);
     }
@@ -1030,6 +1045,8 @@ impl Space {
         #[cfg(feature = "media")]
         self.portraits.play(f64::from(time) + crate::video::shown_ahead(dt));
         self.clock = time;
+        if self.scene_look != crate::story::SceneLook::Blocking { self.clip_time = time; }
+        self.sample_curves(time, beat, ctl);
         self.light = ctl.input(self.node, "light", params::default(crate::graph::Kind::Space, "light"));
         self.post_knobs = post::Knobs::read(&*ctl, self.node);
         // the focus follows the zoom: the whole being far out, its head close up (owner 2026-10-31) – or, with a knob

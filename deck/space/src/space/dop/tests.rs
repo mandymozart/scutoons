@@ -2,7 +2,7 @@ use super::*;
 use crate::scene_camera::{Ease, Length, MoveDef, Repeat, Track, TrackPoint, Turn};
 
 fn shot(id: &str, target: [f32; 3], yaw: f32, pitch: f32, distance: f32, lens: Lens) -> ShotDef {
-    ShotDef { id: id.into(), label: Default::default(), target, yaw, pitch, distance, lens, aim: None, focus_on: None, phones: None }
+    ShotDef { light: None, id: id.into(), label: Default::default(), target, yaw, pitch, distance, lens, aim: None, focus_on: None, phones: None }
 }
 
 fn camera() -> SceneCamera {

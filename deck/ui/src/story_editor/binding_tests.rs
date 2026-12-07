@@ -125,3 +125,64 @@ fn saved_fixture_reopens_both_shots_on_one_camera() {
         assert_eq!(reopened.camera(), Some("wide"));
     }
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn a_pick_keeps_its_look_across_a_view_change_and_new_picks_inherit_the_view() {
+    use deck_story::story::SceneLook::{Blocking, Detail, Previs};
+    let mut story = Story::default();
+    story.load_fixture(include_str!("fixtures/looks.json")).unwrap();
+    story.open_chapter(ChapterKey::parse("chapter:catpope:3").unwrap());
+    story.pick(Pick::Scene("story-fixture".into()));
+    story.pick(Pick::Representation("blocking".into()));
+    story.stage_action(StageAction::OpenPick("experience:poster".into()), &[]);
+    assert_eq!(story.stage_look(), Detail);
+    story.stage_action(StageAction::ViewLook(Previs), &[]);
+    assert!(story.saved_fixture().is_none());
+    let original = story.current_scene().unwrap().picks.clone();
+    let edit = StageAction::PickLook("experience:poster".into(), Blocking);
+    let Some(StageRequest::Save(save)) = story.stage_action(edit, &[]) else { panic!("no pick edit") };
+    assert_eq!(save.content["scenes"][0]["picks"][2]["look"], "blocking");
+    story.finish_fixture_save();
+    assert_eq!(story.stage_look(), Previs);
+    assert_eq!(&story.current_scene().unwrap().picks[..2], &original[..2]);
+    story.pick(Pick::Representation("alternate".into()));
+    let Some(StageRequest::Save(save)) = story.stage_action(StageAction::AddPick("show:matinee".into()), &[]) else {
+        panic!("no new pick");
+    };
+    assert_eq!(save.content["scenes"][0]["picks"][3], json!({"by":"show:matinee","rep":"alternate","look":"previs"}));
+    story.finish_fixture_save();
+    assert!(story.stage_action(StageAction::AddPick("show:matinee".into()), &[]).is_none());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn timeline_and_pick_acknowledge_the_same_chapter_version() {
+    use deck_story::story::SceneLook::Detail;
+    let mut story = Story::default();
+    story.load_native_fixture(include_str!("fixtures/looks.json")).unwrap();
+    let chapter = ChapterKey::parse("chapter:catpope:3").unwrap();
+    story.open_chapter(chapter.clone());
+    story.pick(Pick::Scene("story-fixture".into()));
+    story.pick(Pick::Representation("blocking".into()));
+    let edit = || StageAction::PickLook("show:matinee".into(), Detail);
+    let target = super::DraftTarget::Chapter(chapter);
+    assert!(story.edit_timeline(target.clone(), "Set tempo", |doc| {
+        doc["timing"]["tempo"] = json!(96);
+        Some(())
+    }));
+    let tempo = story.take_timeline_saves().pop().unwrap();
+    assert!(story.stage_action(edit(), &[]).is_none());
+    story.finish_timeline_save(tempo, Ok(42));
+    let Some(StageRequest::Save(pick)) = story.stage_action(edit(), &[]) else {
+        panic!("expected pick to use the acknowledged chapter");
+    };
+    assert_eq!(pick.base, 42);
+    assert_eq!(pick.content["timing"]["tempo"], 96);
+    assert!(!story.timeline_editable(&target));
+    story.finish_camera_save(Ok(43));
+    assert!(story.timeline_editable(&target));
+    let document = story.timeline_document(&target).unwrap();
+    assert_eq!(document["scenes"][0]["picks"][1]["look"], "detail");
+    assert_eq!(document["timing"]["tempo"], 96);
+}

@@ -5,6 +5,7 @@ use deck_ui::story_editor::{self as view, AnimaticFrame, ChapterKey, Controls, K
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
+mod make;
 mod replay;
 mod stage;
 mod timeline;
@@ -42,6 +43,7 @@ pub struct Native {
     pub(crate) fixture: bool,
     stage: stage::NativeStage,
     timeline: timeline::Host,
+    making: Option<make::Reply>,
     animatic_frame: Option<AnimaticFrame>,
     animatic_trace: Vec<serde_json::Value>,
 }
@@ -58,7 +60,7 @@ impl Native {
                 story.status = Some(format!("Story fixture: {why}"));
             }
         }
-        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), animatic_frame: None, animatic_trace: Vec::new() }
+        Self { story, panels: panels::Panels::new(&PANELS), controls: Controls::default(), reads: Vec::new(), script_reads: Vec::new(), script_seen: 0, linked_scene: None, awaiting_login: None, fixture: fixture.is_some(), stage, timeline: timeline::Host::default(), making: None, animatic_frame: None, animatic_trace: Vec::new() }
     }
 
     pub(crate) fn cancel_scene_link(&mut self) {
@@ -201,6 +203,7 @@ impl Native {
         }
         self.poll();
         self.poll_scripts();
+        self.poll_make(paint.api);
         self.poll_timeline(paint.api);
         if !self.fixture {
             for read in self.story.timeline_history_reads() {
@@ -218,6 +221,7 @@ impl Native {
             shown.push((crate::library::PANEL, crate::library::WIDTH, None));
         }
         self.panels.layout(d, t, ((w, h), top), self.controls.timeline_area().as_slice(), &shown);
+        self.stage.look_hits.clear();
         if paint.dark {
             self.stage.hits.clear();
         } else {
@@ -238,13 +242,18 @@ impl Native {
             if id == crate::library::PANEL { continue; }
             if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {
                 if id == view::STORY_PANEL.id {
-                    self.story.draw_tree(d, t, open.area, pointer, &mut self.controls.tree);
+                    self.story.draw_tree(d, t, (open.area, open.visible_area()), pointer, &mut self.controls.tree);
                     self.panels.close(d, open, &mut self.controls.tree);
                 } else if id == view::SCRIPT_PANEL.id {
                     self.story.draw_script(d, t, open.area, &mut self.controls.script);
                     self.panels.close(d, open, &mut self.controls.script);
                 } else {
                     self.story.draw_inspector(d, t, open.area, &mut self.controls.inspector);
+                    self.story.draw_pick_looks(d, t, open.area, &mut self.stage.look_hits);
+                    if let Some(view) = self.panels.floats.view(id) {
+                        deck_kit::editor::floats::clip_hits(&view, &mut self.stage.look_hits, 0);
+                        deck_kit::editor::floats::clip_hits_under(&self.panels.floats.above(id), &mut self.stage.look_hits, 0);
+                    }
                     self.panels.close(d, open, &mut self.controls.inspector);
                 }
             }
@@ -325,6 +334,10 @@ impl App {
     }
 
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
+        if view::stage_hit(&self.story_editor.stage.look_hits, x, y).is_some() {
+            self.story_timeline_blur();
+            return self.story_stage_press(x, y);
+        }
         if self.panels().floats.covered(view::STORY_PANEL.id, x, y) {
             self.story_timeline_blur();
             return false;
@@ -415,6 +428,7 @@ impl App {
         let representation = representation.clone();
         if self.exit == 0 {
             let result = match representation.as_str() {
+                "looks" => self.replay_story_looks(frames),
                 "navigation" => self.replay_story_navigation(frames),
                 "cameras" => self.replay_story_cameras(frames, false),
                 "cameras-reopen" => self.replay_story_cameras(frames, true),

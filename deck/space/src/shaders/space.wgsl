@@ -11,6 +11,8 @@ struct Frame {
     look: vec4<f32>,
     // rgb = the fog's colour, a = its density per metre
     fog: vec4<f32>,
+    clay_key: vec4<f32>,
+    clay_rim: vec4<f32>,
     // the target's size in pixels, z = how many lights
     screen: vec4<f32>,
     // the beings' cores as point lights (#204): per light (x, y, z, range), (r, g, b, 0) – colour × intensity
@@ -23,6 +25,13 @@ struct Frame {
 
 fn to_srgb(c: vec3<f32>) -> vec3<f32> {
     return pow(max(c, vec3<f32>(0.0)), vec3<f32>(1.0 / 2.2));
+}
+
+fn clay(n: vec3<f32>) -> vec4<f32> {
+    let key = max(dot(n, frame.clay_key.xyz), 0.0) * frame.clay_key.w;
+    let rim = max(dot(n, frame.clay_rim.xyz), 0.0);
+    let grey = 0.36 * (0.08 + 0.24 * frame.clay_rim.w + key + 0.55 * rim);
+    return vec4<f32>(to_srgb(vec3<f32>(grey)), 1.0);
 }
 
 fn fogged(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
@@ -82,10 +91,11 @@ fn glow_light(world: vec3<f32>, face: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn fs_room(i: RoomOut) -> @location(0) vec4<f32> {
-    let tex = textureSample(room_tex, room_smp, i.uv);
     let c = cross(dpdx(i.world), dpdy(i.world));
     let n = c * inverseSqrt(max(dot(c, c), 1e-20));
     let face = select(-n, n, dot(n, frame.eye.xyz - i.world) >= 0.0);
+    if frame.screen.w == 2.0 { return clay(face); }
+    let tex = textureSample(room_tex, room_smp, i.uv);
     let lit = tex.rgb * (i.color.rgb * frame.look.y + glow_light(i.world, face));
     return vec4<f32>(to_srgb(fogged(lit, i.world)), 1.0);
 }
@@ -132,15 +142,18 @@ fn vs_figure(
 
 @fragment
 fn fs_figure(i: FigureOut) -> @location(0) vec4<f32> {
+    let n0 = normalize(i.normal);
+    let n = select(-n0, n0, dot(n0, frame.eye.xyz - i.world) >= 0.0);
+    if frame.screen.w == 2.0 { return clay(n); }
     let tex = textureSample(room_tex, room_smp, i.uv);
     if tex.a * i.color.a < 0.5 {
         discard;
     }
-    let n0 = normalize(i.normal);
-    let n = select(-n0, n0, dot(n0, frame.eye.xyz - i.world) >= 0.0);
+
     // a soft key light from above the eye, wrapped (a figure has no baked light as the room has)
     let key = normalize(frame.eye.xyz - i.world + vec3<f32>(0.0, 2.0, 0.0));
     let shade = 0.55 + 0.45 * max(dot(n, key), 0.0);
+    if frame.screen.w == 1.0 { return vec4<f32>(to_srgb(fogged(tex.rgb * i.color.rgb * shade * frame.look.y, i.world)), 1.0); }
     let glow = figure.look.x;
     let tint = hsv(figure.look.y, 0.5, 1.0);
     let base = tex.rgb * i.color.rgb;
@@ -183,6 +196,7 @@ fn vs_drawn(
 
 @fragment
 fn fs_drawn(i: DrawnOut) -> @location(0) vec4<f32> {
+    if frame.screen.w == 2.0 { return clay(normalize(i.normal)); }
     let n = normalize(i.normal);
     // a sun from above, a softer fill from the eye: low-poly faces read as facets
     let sun = max(dot(n, normalize(vec3<f32>(0.35, 1.0, 0.25))), 0.0);
@@ -233,7 +247,9 @@ fn fresnel(n: vec3<f32>, world: vec3<f32>) -> f32 {
 // nuclei and buttons: solid, a soft key light from above, a rim, lit up by the glow
 @fragment
 fn fs_solid(i: SphereOut) -> @location(0) vec4<f32> {
+    if frame.screen.w == 2.0 { return clay(normalize(i.normal)); }
     let n = normalize(i.normal);
+    if frame.screen.w == 1.0 { return vec4<f32>(to_srgb(fogged(i.color.rgb * (0.55 + 0.45 * max(n.y, 0.0)), i.world)), 1.0); }
     let key = 0.45 + 0.55 * max(dot(n, normalize(vec3<f32>(0.3, 1.0, 0.4))), 0.0);
     let rim = fresnel(n, i.world);
     var c = i.color.rgb * key;
@@ -343,6 +359,8 @@ fn vs_tube(@location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>, @locatio
 
 @fragment
 fn fs_tube(i: TubeOut) -> @location(0) vec4<f32> {
+    if frame.screen.w == 1.0 { return vec4<f32>(to_srgb(fogged(hsv(frame.look.w, 0.5, 0.5), i.world)), 1.0); }
+    if frame.screen.w == 2.0 { return clay(normalize(i.normal)); }
     let f = fresnel(i.normal, i.world);
     let glow = 0.35 + 0.65 * frame.look.z;
     // kinds: 0 a hose, 1 a tendril, 2 a neck cable (into the head), 3 a hose between beings, 4 + 0.9 × motion a
@@ -429,6 +447,10 @@ fn vs_head(
 
 @fragment
 fn fs_head(i: HeadOut) -> @location(0) vec4<f32> {
+    if frame.screen.w == 2.0 {
+        if length(i.more.zw) > 1.0 { discard; }
+        return clay(normalize(i.normal));
+    }
     let face = i.more.y > 0.5;
     let energy = i.more.x;
     let glow = 0.35 + 0.65 * i.look.z;
@@ -441,6 +463,11 @@ fn fs_head(i: HeadOut) -> @location(0) vec4<f32> {
     let edge = (1.0 - smoothstep(0.8, 1.0, max(abs(g.x), abs(g.y)))) * smoothstep(-0.5, 0.02, g.y);
     // sampled before any branch: derivatives need uniform control flow
     let tex = textureSample(room_tex, room_smp, i.uv);
+    if frame.screen.w == 1.0 {
+        let a = select(disc, tex.a, face) * edge * i.look.x;
+        let c = select(hsv(i.look.w, 0.35, 0.25), tex.rgb, face);
+        return vec4<f32>(to_srgb(fogged(c, i.world)) * a, a);
+    }
     let blur = textureSampleBias(room_tex, room_smp, i.uv, 3.0);
     var c: vec3<f32>;
     var a: f32;
@@ -481,6 +508,10 @@ fn fs_head(i: HeadOut) -> @location(0) vec4<f32> {
     if a < 0.04 {
         discard;
     }
+    if frame.screen.w == 2.0 {
+        return vec4<f32>(clay(normalize(frame.eye.xyz - i.world)).rgb * a, a);
+    }
+    if frame.screen.w == 1.0 && i.look.w > 0.5 { c = tex.rgb; }
     let shown = to_srgb(fogged(c, i.world));
     return vec4<f32>(shown * a, a);
 }
@@ -534,6 +565,12 @@ fn fs_card(i: CardOut) -> @location(0) vec4<f32> {
     }
     if a < 0.04 {
         discard;
+    }
+    if frame.screen.w == 2.0 {
+        return clay(normalize(frame.eye.xyz - i.world));
+    }
+    if frame.screen.w == 1.0 {
+        c = select(tint * 0.5, tex.rgb, i.look.w > 0.5);
     }
     let shown = to_srgb(fogged(c, i.world));
     return vec4<f32>(shown * a, a);
