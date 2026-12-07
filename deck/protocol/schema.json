@@ -434,17 +434,16 @@
         "piece": { "type": "string" },
         "values": { "$ref": "#/definitions/Loose" },
         "background": { "$ref": "#/definitions/Loose", "description": "the show's stage background ({ colour } | { image } | { video }), over the piece's own; the deck's core reads it (deck-catalog `Background`)" },
-        "pick": { "$ref": "#/definitions/StoryPick", "description": "#1106: a show cell's pick of a story scene, resolved by the conductor – the piece is the pick's scene; the deck's core draws it with this look and the story scene's lights (deck-space pick_play.rs)" }
+        "pick": { "$ref": "#/definitions/StoryPick", "description": "#1106: a show cell's pick of a story scene, resolved by the conductor – the piece is the pick's scene; the deck's core draws it with this look (deck-space pick_play.rs)" }
       },
       "required": ["piece"],
       "additionalProperties": false
     },
     "StoryPick": {
-      "description": "#1106: how a picked scene is drawn (the storyfront's pick resolved): the look and the story scene's lights (camera word → light value)",
+      "description": "#1106: how a picked scene is drawn (the storyfront's pick resolved): the look; the scene's lights are its own light objects (#1187)",
       "type": "object",
       "properties": {
-        "look": { "type": "string", "enum": ["blocking", "previs", "detail"] },
-        "lights": { "$ref": "#/definitions/Loose", "description": "the story scene's lights: light id → its value" }
+        "look": { "type": "string", "enum": ["blocking", "previs", "detail"] }
       },
       "required": ["look"],
       "additionalProperties": false

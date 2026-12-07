@@ -15,19 +15,28 @@ pub struct Plan {
 }
 
 impl Space {
-    pub(crate) fn clay_light(&self) -> ClayLight {
-        let shot = self
-            .light_camera
+    /// the camera shot the view is lit for: the one looked through, else the director's, else the opening shot
+    fn lit_shot(&self) -> Option<&crate::scene_camera::ShotDef> {
+        self.light_camera
             .as_deref()
             .or(self.dop.current.as_deref())
             .and_then(|id| self.dop.camera.shot(id))
-            .or_else(|| self.dop.camera.opening());
-        ClayLight::from_shot(
-            self.shot_light
-                .as_ref()
-                .or_else(|| shot.and_then(|s| s.light.as_ref())),
-            shot.map_or(0.0, |s| s.yaw.to_radians()),
-        )
+            .or_else(|| self.dop.camera.opening())
+    }
+
+    /// #1187: the light parts lighting the view (`part_lights_for` of the lit shot)
+    pub(super) fn shot_lights(&self) -> impl Iterator<Item = (glam::Vec3, [f32; 3], Option<f32>)> + '_ {
+        self.part_lights_for(self.lit_shot().map(|s| s.id.as_str()))
+    }
+
+    /// The blocking clay's key and rim, from the scene's light objects (#1187): the first light lighting the shot is
+    /// the key, the second the rim; the key's softness the fill. A shot no light lights keeps the clay's own light.
+    pub(crate) fn clay_light(&self) -> ClayLight {
+        let mut lights = self.shot_lights();
+        match lights.next() {
+            Some(key) => ClayLight::from_parts(key, lights.next()),
+            None => ClayLight::plain(self.lit_shot().map_or(0.0, |s| s.yaw.to_radians())),
+        }
     }
 
     pub fn render_plan(&self, quality: Rung) -> Plan {
@@ -61,63 +70,42 @@ impl Space {
     }
 }
 
-/// The shot light in the camera's horizontal frame. The story migration kept
-/// these fields on the chapter shot, including on already migrated drafts.
+/// The blocking clay's light: the key (xyz toward the light, w its strength) and the rim (xyz toward it times its
+/// strength, w the fill).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ClayLight {
     pub key: [f32; 4],
     pub rim: [f32; 4],
 }
 
+/// a light part as the clay reads it: the direction toward it, its colour times its intensity, its softness
+type PartLight = (glam::Vec3, [f32; 3], Option<f32>);
+
+fn strength(rgb: [f32; 3]) -> f32 {
+    rgb.into_iter().fold(0.0, f32::max)
+}
+
 impl ClayLight {
-    pub fn from_shot(light: Option<&serde_json::Value>, yaw: f32) -> Self {
-        let word = |field: &str| light.and_then(|l| l.get(field)).and_then(|v| v.as_str());
-        let number = |field: &str| {
-            light
-                .and_then(|l| l.get(field))
-                .and_then(|v| v.as_f64())
-                .map(|v| v as f32)
-        };
-        let key = word("key");
-        let azimuth = number("azimuth").unwrap_or(match key {
-            Some("back") => 180.0,
-            Some("right" | "top-right" | "bottom-right") => 90.0,
-            Some("front") => 0.0,
-            Some("left" | "top-left" | "bottom-left") => -90.0,
-            _ => -45.0,
-        });
-        let elevation = number("elevation").unwrap_or(match (key, word("height")) {
-            (Some("top"), _) => 90.0,
-            (Some("bottom"), _) => -90.0,
-            (_, Some("below")) => -25.0,
-            (_, Some("low")) => 9.0,
-            (_, Some("eye")) => 22.0,
-            (_, Some("high")) => 50.0,
-            (_, Some("overhead")) => 84.0,
-            _ => 30.0,
-        });
-        let (a, b) = (yaw + azimuth.to_radians()).sin_cos();
-        let (s, c) = elevation.to_radians().sin_cos();
-        let dark = word("source") == Some("none");
-        let rim =
-            dark || key == Some("back") || light.and_then(|l| l["rim"].as_bool()) == Some(true);
-        let soft = number("soft").unwrap_or(0.5).clamp(0.0, 1.0);
-        let (y, z) = yaw.sin_cos();
-        Self {
-            key: [a * c, s, b * c, if dark { 0.0 } else { 1.0 }],
-            rim: [
-                if rim { -y } else { 0.0 },
-                if rim { 0.3 } else { 0.0 },
-                if rim { -z } else { 0.0 },
-                soft,
-            ],
-        }
+    /// the clay's own light where no light object lights the shot: a key 45° left of the camera (`yaw`, rad) and 30°
+    /// up, no rim, half soft
+    pub fn plain(yaw: f32) -> Self {
+        let (a, b) = (yaw - 45f32.to_radians()).sin_cos();
+        let (s, c) = 30f32.to_radians().sin_cos();
+        Self { key: [a * c, s, b * c, 1.0], rim: [0.0, 0.0, 0.0, 0.5] }
+    }
+
+    /// the key and the rim from light objects (their brightest channel is their strength)
+    pub fn from_parts(key: PartLight, rim: Option<PartLight>) -> Self {
+        let (k, rgb, soft) = key;
+        let r = rim.map_or(glam::Vec3::ZERO, |(dir, rgb, _)| dir * strength(rgb));
+        Self { key: [k.x, k.y, k.z, strength(rgb)], rim: [r.x, r.y, r.z, soft.unwrap_or(0.5).clamp(0.0, 1.0)] }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene_parts::ScenePart;
     use crate::{
         graph::{Graph, Kind},
         pick_play::Picked,
@@ -155,8 +143,13 @@ mod tests {
         space.update(0.1, 1.0, &mut controls, &Now::default(), &|_, _| 0.0);
         assert_eq!(space.clip_time, 0.0);
         assert!((space.shot_view("wide").unwrap().distance - 4.5).abs() < 1e-4);
-        let light = &scene.camera.as_ref().unwrap().shot("wide").unwrap().light;
-        assert_eq!(light.as_ref().unwrap()["azimuth"], -80);
+        // #1187: the storyboard's light of the shot, now the scene's light objects for it, lights the clay as it did
+        let stored = serde_json::json!({ "azimuth": -80, "elevation": 30, "rim": true, "soft": 0.3 });
+        let was = legacy_clay(Some(&stored), (-45f32).to_radians());
+        assert_close(space.clay_light(), was);
+        space.look_through_shot("close");
+        assert_close(space.clay_light(), ClayLight::plain(25f32.to_radians()));
+        space.look_through_shot("wide");
         space.scene_look = SceneLook::Previs;
         space.update(0.1, 1.5, &mut controls, &Now::default(), &|_, _| 0.0);
         assert_eq!(space.clip_time, 1.5);
@@ -164,5 +157,122 @@ mod tests {
         space.update(0.1, 2.0, &mut controls, &Now::default(), &|_, _| 0.0);
         assert_eq!(space.clip_time, 1.5);
         assert!((space.shot_view("wide").unwrap().distance - 5.0).abs() < 1e-4);
+    }
+
+    fn assert_close(a: ClayLight, b: ClayLight) {
+        let near = |x: [f32; 4], y: [f32; 4]| x.iter().zip(y).all(|(x, y)| (x - y).abs() < 1e-3);
+        assert!(near(a.key, b.key) && near(a.rim, b.rim), "{a:?} != {b:?}");
+    }
+
+    /// The light a story shot stored (the storyboard's, read by the stage until #1187), as the clay drew it: kept here
+    /// to hold the migration (server/migrations/mysql/2026-12-07-shot-lights.mysql.sql) to it.
+    fn legacy_clay(light: Option<&serde_json::Value>, yaw: f32) -> ClayLight {
+        let word = |field: &str| light.and_then(|l| l.get(field)).and_then(|v| v.as_str());
+        let number = |field: &str| light.and_then(|l| l.get(field)).and_then(|v| v.as_f64()).map(|v| v as f32);
+        let key = word("key");
+        let azimuth = number("azimuth").unwrap_or(match key {
+            Some("back") => 180.0,
+            Some("right" | "top-right" | "bottom-right") => 90.0,
+            Some("front") => 0.0,
+            Some("left" | "top-left" | "bottom-left") => -90.0,
+            _ => -45.0,
+        });
+        let elevation = number("elevation").unwrap_or(match (key, word("height")) {
+            (Some("top"), _) => 90.0,
+            (Some("bottom"), _) => -90.0,
+            (_, Some("below")) => -25.0,
+            (_, Some("low")) => 9.0,
+            (_, Some("eye")) => 22.0,
+            (_, Some("high")) => 50.0,
+            (_, Some("overhead")) => 84.0,
+            _ => 30.0,
+        });
+        let (a, b) = (yaw + azimuth.to_radians()).sin_cos();
+        let (s, c) = elevation.to_radians().sin_cos();
+        let dark = word("source") == Some("none");
+        let rim = dark || key == Some("back") || light.and_then(|l| l["rim"].as_bool()) == Some(true);
+        let soft = number("soft").unwrap_or(0.5).clamp(0.0, 1.0);
+        let (y, z) = yaw.sin_cos();
+        ClayLight {
+            key: [a * c, s, b * c, if dark { 0.0 } else { 1.0 }],
+            rim: [if rim { -y } else { 0.0 }, if rim { 0.3 } else { 0.0 }, if rim { -z } else { 0.0 }, soft],
+        }
+    }
+
+    /// the migration's arithmetic (the SQL file's, line for line): a stored light seen from a shot turned `yaw` (deg)
+    /// becomes a key light turned so its -Z points away from the light, and a rim light behind the subject
+    fn migrated(light: &serde_json::Value, yaw: f32) -> Vec<ScenePart> {
+        let word = |f: &str| light.get(f).and_then(|v| v.as_str());
+        let num = |f: &str| light.get(f).and_then(|v| v.as_f64());
+        let key = word("key");
+        let az = num("azimuth").unwrap_or(match key {
+            Some("back") => 180.0,
+            Some("right" | "top-right" | "bottom-right") => 90.0,
+            Some("front") => 0.0,
+            Some("left" | "top-left" | "bottom-left") => -90.0,
+            _ => -45.0,
+        });
+        let el = num("elevation").unwrap_or(match (key, word("height")) {
+            (Some("top"), _) => 90.0,
+            (Some("bottom"), _) => -90.0,
+            (_, Some("below")) => -25.0,
+            (_, Some("low")) => 9.0,
+            (_, Some("eye")) => 22.0,
+            (_, Some("high")) => 50.0,
+            (_, Some("overhead")) => 84.0,
+            _ => 30.0,
+        });
+        let turn = |theta: f64, el: f64| {
+            let (t, e) = (theta.to_radians(), el.to_radians());
+            let round = |v: f64| ((v * 1e4).round() / 1e4) as f32;
+            [round((-e.sin()).atan2(t.cos() * e.cos()).to_degrees()), round((t.sin() * e.cos()).asin().to_degrees()), 0.0]
+        };
+        let dark = word("source") == Some("none");
+        let soft = num("soft").map(|v| v.clamp(0.0, 1.0) as f32);
+        let part = |id: &str, turn: [f32; 3], intensity: f32, soft: Option<f32>| -> ScenePart {
+            let mut p = serde_json::json!({ "id": id, "kind": "light", "turn": turn, "colour": [1, 1, 1], "intensity": intensity, "shots": ["s"] });
+            if let Some(soft) = soft {
+                p["soft"] = soft.into();
+            }
+            serde_json::from_value(p).unwrap()
+        };
+        let mut parts = vec![part("key", turn(f64::from(yaw) + az, el), if dark { 0.0 } else { 1.0 }, soft)];
+        if dark || key == Some("back") || light.get("rim").and_then(|v| v.as_bool()) == Some(true) {
+            parts.push(part("rim", turn(f64::from(yaw) + 180.0, 0.3f64.atan().to_degrees()), 1.044, None));
+        }
+        parts
+    }
+
+    #[test]
+    fn a_stored_shot_light_carried_into_light_objects_lights_the_clay_as_before() {
+        let lights = [
+            serde_json::json!({}),
+            serde_json::json!({ "azimuth": -80, "elevation": 30, "rim": true, "soft": 0.3 }),
+            serde_json::json!({ "key": "top", "height": "overhead", "shadow": "short" }),
+            serde_json::json!({ "key": "top-right", "height": "high", "source": "window" }),
+            serde_json::json!({ "key": "top-left", "height": "low", "source": "sun", "soft": 0.1 }),
+            serde_json::json!({ "key": "back", "height": "eye" }),
+            serde_json::json!({ "key": "bottom", "soft": 1.5 }),
+            serde_json::json!({ "key": "front", "height": "below", "rim": true }),
+            serde_json::json!({ "source": "none", "shadow": "none" }),
+            serde_json::json!({ "key": "right", "elevation": 5 }),
+        ];
+        for light in &lights {
+            for yaw in [-170.0f32, -45.0, 0.0, 25.0, 90.0, 180.0] {
+                let parts = migrated(light, yaw);
+                let scene = crate::scene::Scene::parse("[[node]]
+id = \"space\"
+kind = \"space\"
+").unwrap();
+                let graph = Graph::build(&scene).unwrap();
+                let mut space = Space::new(&graph, graph.first(Kind::Space).unwrap(), &scene.being, std::path::Path::new(""), Portraits::manual());
+                space.set_parts(&parts);
+                let lit: Vec<_> = space.part_lights_for(Some("s")).collect();
+                let now = ClayLight::from_parts(lit[0], lit.get(1).copied());
+                assert_close(now, legacy_clay(Some(light), yaw.to_radians()));
+                assert_eq!(space.part_lights_for(Some("other")).count(), 0, "a shot's own light lights only it");
+            }
+        }
+        assert_close(ClayLight::plain(0.3), legacy_clay(None, 0.3));
     }
 }

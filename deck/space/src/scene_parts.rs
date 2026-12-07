@@ -45,7 +45,17 @@ pub enum PartContent {
     Image { #[serde(rename = "ref")] file: String },
     Video { #[serde(rename = "ref")] file: String },
     /// Directional light along local -Z. Colour components are linear RGB.
-    Light { colour: [f32; 3], intensity: f32 },
+    Light {
+        colour: [f32; 3],
+        intensity: f32,
+        /// how soft it is, 0 (one hard key, no fill) to 1 (soft); none = 0.5. The blocking clay reads it as its fill.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        soft: Option<f32>,
+        /// the camera shots it lights (`camera.shot[].id`); none: every view. A shot that needs another light than the
+        /// scene's keeps its own here (#1187: the storyboard's per-shot light, carried into the scene).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        shots: Vec<String>,
+    },
     Group,
     Surface { width: f32, height: f32 },
     Target {
@@ -325,9 +335,15 @@ pub fn check(parts: &[ScenePart], inherited: bool, problems: &mut Vec<String>) {
                 problems.push(format!("{}: invalid {} asset '{file}'", p.id, p.content.name()));
             }
         }
-        if let PartContent::Light { colour, intensity } = &p.content {
+        if let PartContent::Light { colour, intensity, soft, shots } = &p.content {
             if !intensity.is_finite() || *intensity < 0. || !colour.iter().all(|v| (0.0..=1.0).contains(v)) {
                 problems.push(format!("{}: invalid light colour or intensity", p.id));
+            }
+            if soft.is_some_and(|v| !(0.0..=1.0).contains(&v)) {
+                problems.push(problem("soft", "must be within 0 and 1"));
+            }
+            if shots.iter().any(|s| s.is_empty()) {
+                problems.push(problem("shots", "must name camera shots"));
             }
         }
         match &p.content {

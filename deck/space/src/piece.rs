@@ -290,16 +290,15 @@ impl Pieces {
     }
 }
 
-/// #1106: the wire pick (protocol `StoryPick`) laid on the scene's TOML – the pick's look and the story scene's
-/// lights (`pick_play::Picked` applied to the text). Err = it could not be read or applied; the scene then plays as it is.
+/// #1106: the wire pick (protocol `StoryPick`) laid on the scene's TOML – the pick's look (`pick_play::Picked` applied
+/// to the text; the scene's lights are its own light objects, #1187). Err = it could not be read or applied; the scene then plays as it is.
 fn apply_pick(place: &Place, p: &protocol::StoryPick, text: &str) -> Result<String, String> {
     let look: crate::story::SceneLook = serde_json::from_value(serde_json::Value::String(p.look.clone()))
         .map_err(|why| format!("{place}: the pick's look {:?}: {why}", p.look))?;
-    let lights: Vec<(String, serde_json::Value)> = p.lights.as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
     let reference = crate::published::SceneRef::parse(&place.to_string())
         .ok_or_else(|| format!("{place}: a pick plays a published scene"))?
         .map_err(|why| format!("{place}: {why}"))?;
-    crate::pick_play::Picked::drawn(reference, look, lights).apply_text(text)
+    crate::pick_play::Picked::drawn(reference, look).apply_text(text)
 }
 
 /// The show's background over the piece's own: the parent wins (`background::resolve`).
@@ -402,7 +401,7 @@ impl Side {
 
 /// a piece → how it plays: a scene from the adapter; a character or an item from the deck's core rigs, else the adapter;
 /// a rig from the adapter. `pick` (#1106): the cell's pick of a story scene, resolved by the conductor – a scene's own
-/// TOML first takes its look and the story's lights. Err = why it cannot play here.
+/// TOML first takes its look. Err = why it cannot play here.
 fn load(place: &Place, mood: Option<&str>, pick: Option<&protocol::StoryPick>, find: impl FnOnce(&Place) -> Option<Found>, problems: &mut Vec<String>) -> Result<Played, String> {
     let piece = place.to_string();
     let core = matches!(place.kind.as_str(), "character" | "item").then(|| Bundle::core(&format!("{}.{}", place.kind, place.id))).flatten();

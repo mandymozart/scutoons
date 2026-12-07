@@ -375,6 +375,10 @@ export type ScenePart = {
 	colour: [number, number, number];
 	intensity: number;
 	kind: 'light';
+	/** the camera shots it lights (`camera.shot[].id`); none: every view. A shot that needs another light than the scene's keeps its own here (#1187: the storyboard's per-shot light, carried into the scene). */
+	shots?: string[];
+	/** how soft it is, 0 (one hard key, no fill) to 1 (soft); none = 0.5. The blocking clay reads it as its fill. */
+	soft?: number | null;
 	[key: string]: unknown;
 } | {
 	at?: [number, number, number];
@@ -450,8 +454,6 @@ export type ShotDef = {
 	id: string;
 	label?: Record<string, string>;
 	lens?: Lens;
-	/** Shot lighting for the blocking clay material. */
-	light?: unknown;
 	/** a phone in a live session may take this shot as a camera of its own (`scene:<id> > shot:<id>`) */
 	phones?: Phones | null;
 	/** degrees above the aim */

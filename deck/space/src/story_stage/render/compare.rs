@@ -1,7 +1,6 @@
 //! Two variants of a story scene side by side: a frame for each in the one stage, each drawn through the camera alone,
 //! both on one clock.
 use super::{Figures, Frame, PlayheadTime, Portraits, Rect, SceneLook, Target, Through};
-use crate::story::{Shot, StoryScene};
 use crate::story_stage::{Stage, Waiting};
 
 /// a scene and its frame, boxed: a frame is too large to pass over the main thread's stack twice
@@ -18,7 +17,6 @@ pub(in crate::story_stage) struct Compared {
 pub struct CompareView<'a> {
     pub through: Through<'a>,
     pub look: SceneLook,
-    pub shot: Option<(&'a StoryScene, Option<&'a Shot>)>,
     pub playhead: Option<PlayheadTime>,
 }
 
@@ -70,7 +68,7 @@ impl Stage {
         let frame = frame.as_mut().ok()?;
         frame.start_time = Some(start);
         frame.set_playhead(view.playhead);
-        frame.draw(target, (None, rect), view.through, view.look, view.shot, assets).camera
+        frame.draw(target, (None, rect), view.through, view.look, assets).camera
     }
 
     /// The camera shot and the time each side last painted, for a check run.
@@ -140,7 +138,7 @@ mod tests {
             let mut encoder = device.create_command_encoder(&Default::default());
             for side in [0, 1] {
                 let mut target = Target { device: &device, queue: &queue, encoder: &mut encoder, scale: 1.0, time, ground: [0.0; 3], sets: Path::new("") };
-                let view = CompareView { through: Through::Shot("wide"), look: SceneLook::Blocking, shot: None, playhead };
+                let view = CompareView { through: Through::Shot("wide"), look: SceneLook::Blocking, playhead };
                 let rect = Rect { x: 0.0, y: 0.0, w: 64.0, h: 64.0 };
                 stage.draw_compared(side, &mut target, rect, view, || (Portraits::manual(), Figures::manual()));
             }

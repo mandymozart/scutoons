@@ -319,7 +319,14 @@ pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
             controls::row(d, t, area, &mut y, "marker", target);
         }
     }
-    if let PartContent::Light { colour, intensity } = &part.content {
+    if let PartContent::Light { colour, intensity, soft, shots } = &part.content {
+        // #1187: a light kept for some camera shots (the storyboard's per-shot light) says which, and how soft it is
+        if let Some(soft) = soft {
+            controls::row(d, t, area, &mut y, "soft", &crate::number(*soft));
+        }
+        if !shots.is_empty() {
+            controls::row(d, t, area, &mut y, "lights shots", &shots.join(", "));
+        }
         if edits {
             let field = Field::Knob(9);
             let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, "Intensity", &crate::number(*intensity), 0.5, hot == Some(field));
@@ -842,7 +849,7 @@ impl crate::App {
                 }
                 Some(kind @ (Adding::Light | Adding::Group)) => {
                     let content = match kind {
-                        Adding::Light => PartContent::Light { colour: [1.; 3], intensity: 1. },
+                        Adding::Light => PartContent::Light { colour: [1.; 3], intensity: 1., soft: None, shots: Vec::new() },
                         _ => PartContent::Group,
                     };
                     let at = if *kind == Adding::Group { [0.; 3] } else { self.stage.space.camera.target.to_array() };

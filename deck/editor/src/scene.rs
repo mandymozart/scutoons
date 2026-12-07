@@ -573,7 +573,7 @@ impl crate::App {
         match view.sel {
             Part::Free(p) => {
                 let Some(part) = view.edit.doc.parts.get(p) else { return };
-                if let deck_space::scene_parts::PartContent::Light { colour, intensity } = part.content {
+                if let deck_space::scene_parts::PartContent::Light { colour, intensity, .. } = part.content {
                     if i == 9 {
                         let intensity = (v0 * ((x - x0) / 160.).clamp(-8., 8.).exp()).max(0.);
                         if view.edit.set_light(p, colour, intensity).is_ok() { self.apply_scene_parts(); }
@@ -666,7 +666,7 @@ impl crate::App {
         match view.sel {
             Part::Free(p) => {
                 let part = view.edit.doc.parts.get(p)?;
-                if let deck_space::scene_parts::PartContent::Light { colour, intensity } = part.content {
+                if let deck_space::scene_parts::PartContent::Light { colour, intensity, .. } = part.content {
                     if i == 9 {
                         return Some(intensity);
                     }

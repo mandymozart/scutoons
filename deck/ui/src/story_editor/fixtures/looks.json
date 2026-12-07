@@ -48,13 +48,7 @@
               "id": "first",
               "camera": "wide",
               "action": "Walks in.",
-              "length": 4,
-              "light": {
-                "azimuth": -80,
-                "elevation": 30,
-                "rim": true,
-                "soft": 0.3
-              }
+              "length": 4
             },
             {
               "id": "second",
@@ -185,6 +179,47 @@
           ]
         }
       },
+      "item": [
+        {
+          "id": "light-wide",
+          "kind": "light",
+          "label": "light of shot wide",
+          "turn": [
+            -134.8121,
+            -45.1866,
+            0
+          ],
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "intensity": 1,
+          "soft": 0.3,
+          "shots": [
+            "wide"
+          ]
+        },
+        {
+          "id": "light-wide-rim",
+          "kind": "light",
+          "label": "rim of shot wide",
+          "turn": [
+            -157.0102,
+            42.6319,
+            0
+          ],
+          "colour": [
+            1,
+            1,
+            1
+          ],
+          "intensity": 1.044,
+          "shots": [
+            "wide"
+          ]
+        }
+      ],
       "holder": [
         {
           "id": "pope",
