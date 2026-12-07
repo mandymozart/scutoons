@@ -39,7 +39,7 @@
 //                                     see core-getters.ts – closures can't cross the boundary)
 //   showValue             → expr_show_value(value JSON) → string · isTruthy → expr_is_truthy(value JSON) → boolean
 //   EXPR_FUNCTIONS/EXPR_NAMESPACES → expr_registry() → { functions, namespaces } JSON · editDistance → expr_edit_distance
-//   the XR dialect (xr-expressions.ts) → xr_expr_parse / _reads / _evaluate / _evaluate_tree / _evaluate_text / _message
+//   the XR dialect (xr-expressions.ts) → xr_expr_parse / _reads / _evaluate / _evaluate_tree / _message
 //   groupLayout/rendererOf → flow_group_layout(group JSON) / flow_renderer_of(layout JSON)
 //   variablesElsewhere/incomingJumps → flow_variables_elsewhere / flow_incoming_jumps (index JSON, toon)
 //   deadThings             → flow_dead_things(chapters JSON, facts JSON) · toonFacts → reach_toon_facts(docs JSON, options JSON)
@@ -97,7 +97,6 @@ export interface ContentCoreExports {
 	xr_expr_reads(source: string): string;
 	xr_expr_evaluate(source: string, variables: string): string;
 	xr_expr_evaluate_tree(tree: string, variables: string): string;
-	xr_expr_evaluate_text(text: string, variables: string): string;
 	xr_expr_message(problem: string): string;
 	flow_group_layout(group: string): string;
 	flow_renderer_of(layout: string): string;
@@ -216,7 +215,6 @@ const CORE_GETTERS: Record<keyof ContentCoreExports, true> = {
 	xr_expr_reads: true,
 	xr_expr_evaluate: true,
 	xr_expr_evaluate_tree: true,
-	xr_expr_evaluate_text: true,
 	xr_expr_message: true,
 	flow_group_layout: true,
 	flow_renderer_of: true,

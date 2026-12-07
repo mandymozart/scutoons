@@ -1,4 +1,5 @@
-//! The XR vectors (server/schema/tables/xr-expr.vectors.json): what the copied OSCT engine's expressions.ts answers.
+//! The XR vectors (server/schema/tables/xr-expr.vectors.json, frozen): what OSCT e7852303's expressions.ts answered
+//! before the XR engine moved onto the core.
 
 use super::evaluate::{is_truthy, show_value};
 use super::json::{expr_of_json, node_to_json, problem_to_json, value_of_json};

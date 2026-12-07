@@ -1,6 +1,5 @@
-// The XR dialect of the expression language on the core (deck-story `expr::xr`): what an experience's rules and texts
-// read – plain variables, no functions, no dotted names, no lists; a text is Markdown source. The names and contracts
-// are those of the copied XR engine's `text/expressions.ts`, so an importer changes only its import.
+// The XR dialect of the expression language on the core (deck-story `expr::xr`): what an experience's rules read –
+// plain variables, no functions, no dotted names. The XR engine's behaviour, rules and typed variables call it.
 import { core } from './core.ts';
 import { isTruthy, showValue } from './core-getters.ts';
 import type { Expr, ExprProblem, ExprValue } from './expr-types.ts';
@@ -22,12 +21,6 @@ export interface ExpressionResult {
 	value: ExprValue;
 	/** false when it does not parse or cannot be evaluated; a variable that is not set is only a warning */
 	ok: boolean;
-	problems: ExprProblem[];
-}
-
-export interface TextResult {
-	/** Markdown source, printed values escaped */
-	text: string;
 	problems: ExprProblem[];
 }
 
@@ -61,12 +54,6 @@ export function evaluateExpression(source: string | Expr, lookup: VariableLookup
 		lookup
 	);
 	return { ok, value: value ?? undefined, problems };
-}
-
-/** a text with its `{…}` evaluated against the variables */
-export function evaluateText(text: string, lookup: VariableLookup): TextResult {
-	const { text: shown, problems } = answered<TextResult & { requests: string[] }>((variables) => core().xr_expr_evaluate_text(String(text ?? ''), variables), lookup);
-	return { text: shown, problems };
 }
 
 /** the variables an expression reads, each once in its order ([] when it does not parse) */

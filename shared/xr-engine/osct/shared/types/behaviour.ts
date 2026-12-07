@@ -28,7 +28,7 @@
  * (`BEHAVIOUR_CORE_EVENTS`) – never a node's own four, which belong to one node (`targetFound` with a target's id is the
  * scene-wide one). An empty `on` listens to nothing and is a problem (the editor can leave it empty while an author rewires).
  * **Conditions** (schema 5.0, #334): `when` is an expression of the experience's expression language
- * (`../text/expressions.ts`, SCUTOONS' / ink's: `hasKey && tries > 2`, `mood == "happy" || !door`); the rule runs when its
+ * (`@scutoons/content/xr-expressions`, SCUTOONS' / ink's: `hasKey && tries > 2`, `mood == "happy" || !door`); the rule runs when its
  * value is true the ink way (0, "", false and a variable that is not set are false). A variable is read like a plugin's
  * `api.vars.get(name)` – the innermost scope that has it. The object form of 2.19–4.x (`{ hasKey: true }`, `{ any: … }`,
  * `{ not: … }`) is gone; content of those schemas is migrated (`scripts/src/convert-content-5.ts`, `Migration5.php`).
@@ -48,7 +48,7 @@
  */
 
 import { CAMEL_CASE_NAME, isObject } from "../guards/primitives";
-import { exprMessage, expressionVariables, parseExpression, showValue } from "../text/expressions";
+import { exprMessage, expressionVariables, parseExpression, showValue } from "@scutoons/content/xr-expressions";
 import { addressProblem, GOTO_SCHEMES, NODE_SCHEMES } from "./address";
 
 /** The component's type */
@@ -97,7 +97,7 @@ export type BehaviourAction =
 
 export interface BehaviourRule {
   on: string;
-  /** An expression (`../text/expressions.ts`); null = always */
+  /** An expression (`@scutoons/content/xr-expressions`); null = always */
   when: string | null;
   do: BehaviourAction[];
 }

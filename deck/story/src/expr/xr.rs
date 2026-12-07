@@ -1,7 +1,8 @@
 //! The XR dialect's own surface (`XR`, mod.rs): an experience's rules and texts read plain variables – no functions,
 //! no dotted names, no lists. Parsing and evaluating are the story's; here are a rule's extra checks, what an
 //! expression reads, the messages an XR author sees and the JSON the wasm getters carry. What a rule does with a
-//! value (events, actions, typed variables) is the XR engine's.
+//! value (events, actions, typed variables) is the XR engine's (shared/xr-engine), and texts are not evaluated there
+//! yet: `evaluate_text_json` is the dialect's contract for them, held by the vectors.
 //!
 //! A rule is parsed once and its tree evaluated at every event: `evaluate_tree_json` takes the tree `parse_json` gave.
 

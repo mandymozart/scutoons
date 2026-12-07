@@ -2200,12 +2200,6 @@ pub fn xr_expr_evaluate_tree(tree: &str, variables: &str) -> Result<String, JsVa
     (|| -> Result<String, String> { Ok(deck_space::expr::xr::evaluate_tree_json(&parse(tree)?, &parse(variables)?)?.to_string()) })().map_err(|why| JsValue::from_str(&why))
 }
 
-/// `{ text, problems, requests }` – Markdown source, printed values escaped
-#[wasm_bindgen]
-pub fn xr_expr_evaluate_text(text: &str, variables: &str) -> Result<String, JsValue> {
-    (|| -> Result<String, String> { Ok(deck_space::expr::xr::evaluate_text_json(text, &parse(variables)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
-}
-
 /// a problem JSON in the words an XR author reads
 #[wasm_bindgen]
 pub fn xr_expr_message(problem: &str) -> Result<String, JsValue> {

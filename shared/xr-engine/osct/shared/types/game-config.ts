@@ -91,7 +91,7 @@ export type AssetType = (typeof ASSET_TYPES)[number];
  * loads the medium's own `src`, as before.
  *
  * **5.0** (#334, agents/research/2026-11-20-logic-nodes-shared-concept.md §5.4): logic beyond the nodes. A rule's `when`
- * is an expression of the experience's expression language (`hasKey && tries > 2`, `../text/expressions.ts`) – the
+ * is an expression of the experience's expression language (`hasKey && tries > 2`, `@scutoons/content/xr-expressions`) – the
  * object form (`{ hasKey: true }`, `{ any: … }`, `{ not: … }`) is gone; a scene's and the experience's optional `logic`
  * (`{ rules, canvas? }`, `./logic.ts`) hold rules in the behaviour's grammar that listen to the bus and name nodes by address
  * (`target:<targetId>/<node name>`, `./address.ts`); every rule gains the action `goto` (`scene:<id>`). The canvas is
