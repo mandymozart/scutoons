@@ -229,3 +229,21 @@ returns happened. Mailbox writes and run.json were two separate steps, and only 
 dispatch, reading a RETURN and merging are each one step that includes the lane row (`state`, `current`, `task`,
 `dispatch_id`, `recorded_at`) and `build.py`. The real shepherd derives lanes from the outboxes' last
 ACK/RETURN/WATCHER line per marker instead of keeping them by hand.
+
+## Lanes need queues, not one item each (owner, 2026-12-07: "you are not delegating enough work to the lanes")
+What happened: every lane got exactly one dispatch. Mistral's read-only audits finish in 3–5 minutes, so Mistral sat idle
+most of the evening between my polls. The Claude lanes looked idle to the owner while their single item ran. The
+shepherd was the bottleneck, not the vendors.
+- **Size the load to how long the work takes.** Read-only and doc-only work (audits, prep inventories, research
+  notes, merge reviews) needs no workspace and no heavy lock, so a watcher can run several at once: post 3 items per
+  Mistral lane at a time. Code lanes keep one dispatch at a time (one workspace per lane).
+- **Every code lane has a visible queue** (`run.json` lane `queue`: `[{"n": 1178, "note": "…"}]`, objects, not
+  strings — `build.py` reads `q["n"]`). On a RETURN the next queue item is dispatched in the same cycle.
+- **Prep goes ahead of the code.** Mistral's read-only prep for the next code ticket (#1178, #1180, #1181/#1182,
+  #1183's critical path) is posted while the code lane still works on the previous one, so the code brief starts from
+  an inventory instead of a fresh audit.
+- **Don't duplicate the vendor's own checks.** The Claude lane re-ran #1184 unit 1's checks under the lock while my
+  gate for the same merge queued behind it. Before queuing a merge gate, look at the heavy-lock queue and the vendor's
+  outbox; if the lane runs the checks, read its result instead.
+- **Watcher heartbeats work.** Both watchers now write `WATCHER … alive` lines (Claude every ten minutes), so "idle"
+  vs "dead" vs "busy" can be told from the outbox alone.
