@@ -169,6 +169,9 @@ impl Controls {
             story.script_press(press);
             return Some(None);
         }
+        if let Some(press) = crate::story_editor::page_hit(&self.page, x, y) {
+            return Some(story.page_press(press));
+        }
         if let Some(pick) = hit(&self.tree, x, y) {
             self.pause_animatic();
             self.native.active = false;

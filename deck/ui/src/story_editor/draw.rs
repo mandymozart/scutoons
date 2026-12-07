@@ -21,8 +21,13 @@ pub const CANVAS: Spec = Spec {
     id: "canvas", name: "Canvas", icon: "nodes", about: "The selected representation's spore canvas: its run results and pick (#1114).",
     place: Place::at(Corner::BottomLeft, 0.0, 0.0).closed(), essential: false, inline: false,
 };
+pub const PAGE: Spec = Spec {
+    id: "page", name: "Page", icon: "book", about: "A webtoon scene's page: its slices in the renderer, vertical or horizontal (#1111).",
+    place: Place::at(Corner::BottomRight, 0.0, 0.0), essential: false, inline: false,
+};
 
 pub use CANVAS as CANVAS_PANEL;
+pub use PAGE as PAGE_PANEL;
 pub use INSPECTOR as INSPECTOR_PANEL;
 pub use SCRIPT as SCRIPT_PANEL;
 pub use TREE as STORY_PANEL;
@@ -54,6 +59,9 @@ impl Story {
         }
         if self.canvas_slot().is_some() {
             shown.push(Shown { id: CANVAS.id, content: (t.size.rem(34.0), t.size.rem(20.0)) });
+        }
+        if self.page().is_some() {
+            shown.push(Shown { id: PAGE.id, content: (t.size.rem(34.0), self.page_height(t).clamp(t.size.rem(6.0), t.size.rem(36.0))) });
         }
         shown
     }
@@ -167,7 +175,7 @@ pub struct BrowserView {
 
 impl Default for BrowserView {
     fn default() -> Self {
-        Self { panels: Floats::new(&[TREE, INSPECTOR, SCRIPT, CANVAS]), controls: Controls::default(), stage_hits: Vec::new(), script_seen: 0, canvas_seen: 0 }
+        Self { panels: Floats::new(&[TREE, INSPECTOR, SCRIPT, CANVAS, PAGE]), controls: Controls::default(), stage_hits: Vec::new(), script_seen: 0, canvas_seen: 0 }
     }
 }
 
@@ -200,6 +208,7 @@ impl BrowserView {
     pub fn draw_panels(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) {
         self.controls.inspector.clear();
         self.controls.script.clear();
+        self.controls.page.clear();
         for id in self.panels.paint_order() {
             let (Some(spec), Some(view)) = (self.panels.spec(id), self.panels.view(id)) else { continue };
             floats::begin(d, t, spec, &view, pointer);
@@ -217,6 +226,10 @@ impl BrowserView {
                     // joins it when its side of #1114 lands
                     let text = fit_sans(d, t.size.font, "The slot's canvas opens in the deck editor.", area.w - 2.0 * t.size.pad);
                     d.sans(area.x + t.size.pad, area.y + t.size.pad, t.size.font, &text, t.color.muted);
+                } else if id == PAGE.id {
+                    story.draw_page(d, t, area, pointer, &mut self.controls.page);
+                    floats::clip_hits(&view, &mut self.controls.page, 0);
+                    floats::clip_hits_under(&self.panels.above(id), &mut self.controls.page, 0);
                 } else {
                     story.draw_inspector(d, t, area, &mut self.controls.inspector);
                     floats::clip_hits(&view, &mut self.controls.inspector, 0);
@@ -253,6 +266,11 @@ impl BrowserView {
         }
         if let Some(press) = script_hit(&self.controls.script, x, y) {
             story.script_press(press);
+            self.stage_hits.clear();
+            return None;
+        }
+        if let Some(press) = super::page_hit(&self.controls.page, x, y) {
+            story.page_press(press);
             self.stage_hits.clear();
             return None;
         }

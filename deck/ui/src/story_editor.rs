@@ -21,12 +21,15 @@ mod stage;
 #[cfg(not(target_arch = "wasm32"))]
 mod look;
 mod navigation;
+mod page;
 #[cfg(not(target_arch = "wasm32"))]
 mod timeline;
 #[cfg(test)]
 mod tests;
 
 pub use draw::{hit, script_hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
+pub use page::{page_hit, PagePress};
+pub use draw::PAGE_PANEL;
 pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub use navigation::AnimaticFrame;
@@ -427,7 +430,12 @@ impl Story {
             }
             Pick::Shots => self.shots = !self.shots,
             Pick::Shot(key) => self.show_shot(&key),
-            Pick::Slice(key) => self.show_shot(&key.shot),
+            Pick::Slice(key) => {
+                if let Some(shot) = key.shot_key() {
+                    self.show_shot(&shot);
+                }
+                self.representation = Some(key.representation.clone());
+            }
         }
         None
     }

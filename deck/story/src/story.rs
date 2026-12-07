@@ -307,6 +307,104 @@ impl SceneLook {
     }
 }
 
+/// How a webtoon page reads its renderer (`renderer.type`): the slices stack vertically or stand
+/// side by side (MODEL.md §2.7: a choice per webtoon scene; anything else reads as vertical).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageFlow {
+    Vertical,
+    Horizontal,
+}
+
+impl PageFlow {
+    /// the stored `renderer.type` word
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Vertical => "vertical",
+            Self::Horizontal => "horizontal",
+        }
+    }
+}
+
+/// What one slice of the page shows (#1111): another representation through `from` – a scene
+/// through a camera, a still, a picture rep – the slice's own picture, or nothing (a slice
+/// without a shot under it is allowed).
+#[derive(Debug, Clone, PartialEq)]
+pub enum SliceShows<'a> {
+    /// `from: { rep, camera? }` resolved to a representation of the same story scene; `camera` is
+    /// the camera shot a scene rep is seen through
+    Rep(&'a Representation, Option<&'a str>),
+    /// the slice's own drawn picture (`image`)
+    Picture,
+    /// no `from` and no picture: it stands empty
+    Empty,
+}
+
+/// One slice of a webtoon page, in reading order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PageSlice<'a> {
+    /// its place in the group's `slices` (0-based)
+    pub index: usize,
+    /// the story shot it lies under, when the slice names one
+    pub shot: Option<&'a str>,
+    /// its inline picture (`image`), when the slice has one
+    pub image: Option<&'a str>,
+    pub shows: SliceShows<'a>,
+    /// the group's slice object itself, for everything the page does not read
+    pub value: &'a Value,
+}
+
+/// A webtoon scene's page: its renderer's flow and its slices in reading order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page<'a> {
+    pub flow: PageFlow,
+    pub slices: Vec<PageSlice<'a>>,
+}
+
+impl StoryScene {
+    /// The page of one of its webtoon representations: `from` naming a representation held by this
+    /// story scene shows that representation (a scene through `from.camera`, a still, a picture
+    /// rep); without a `from` the slice's own `image` is its picture, and a slice may stand empty.
+    /// None for a rep this scene does not hold or that is not a webtoon scene.
+    pub fn page<'a>(&'a self, rep: &str) -> Option<Page<'a>> {
+        let Representation::Webtoon { group, .. } = self.representations.iter().find(|r| r.id() == rep)? else {
+            return None;
+        };
+        let flow = match group.get("renderer").and_then(|r| r["type"].as_str()) {
+            Some("horizontal") => PageFlow::Horizontal,
+            _ => PageFlow::Vertical,
+        };
+        let list = group
+            .get("slices")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        let slices = list
+            .iter()
+            .enumerate()
+            .map(|(index, slice)| {
+                let image = slice.get("image").and_then(Value::as_str).filter(|s| !s.is_empty());
+                let shown = slice
+                    .get("from")
+                    .and_then(|from| from["rep"].as_str())
+                    .and_then(|id| self.representations.iter().find(|rep| rep.id() == id));
+                let shows = match shown {
+                    Some(rep) => SliceShows::Rep(rep, slice["from"]["camera"].as_str().filter(|s| !s.is_empty())),
+                    None if image.is_some() => SliceShows::Picture,
+                    None => SliceShows::Empty,
+                };
+                PageSlice {
+                    index,
+                    shot: slice.get("shot").and_then(Value::as_str).filter(|s| !s.is_empty()),
+                    image,
+                    shows,
+                    value: slice,
+                }
+            })
+            .collect();
+        Some(Page { flow, slices })
+    }
+}
+
 /// A shot of the story: its fields as the storyboard wrote them, pointing at a camera shot of a scene.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -674,6 +772,30 @@ impl StoryChapter {
                     BaseAt::Here(_) => out.push(format!("{who}, which this chapter does not hold")),
                 }
             }
+            for r in &s.representations {
+                let Representation::Webtoon { id, group, .. } = r else { continue };
+                for (i, slice) in group.get("slices").and_then(Value::as_array).into_iter().flatten().enumerate() {
+                    let Some(shown) = slice.get("from").and_then(|f| f["rep"].as_str()) else { continue };
+                    let who = format!("{}: slice {} of \"{}\"", s.id, i + 1, id);
+                    if shown == id {
+                        out.push(format!("{who}: a slice cannot show the webtoon scene it belongs to"));
+                        continue;
+                    }
+                    let Some(rep) = holds(shown) else {
+                        out.push(format!("{who}: shows \"{shown}\", which this story scene does not hold"));
+                        continue;
+                    };
+                    match rep.kind() {
+                        "scene" if slice["from"]["camera"].as_str().is_none_or(str::is_empty) => {
+                            out.push(format!("{who}: a scene shows through a camera (from.camera)"));
+                        }
+                        "webtoon" => {
+                            out.push(format!("{who}: a slice shows a scene, a still or a picture – not a webtoon scene"));
+                        }
+                        _ => {}
+                    }
+                }
+            }
         }
         out.extend(self.loops(&reps));
         out
@@ -848,5 +970,71 @@ mod tests {
         let doc = json!({ "number": 3, "groups": [{ "id": "scene-25", "slices": [] }] });
         assert_eq!(StoryChapter::read(&doc), Err(vec!["a chapter holds story scenes, not groups".to_string()]));
         assert_eq!(StoryChapter::read(&json!({ "number": 3 })).map(|s| s.scenes.len()), Ok(0));
+    }
+
+    /// a chapter with a webtoon scene of three slices: one through the blocking's camera, one a
+    /// still rep, one with only its picture, one empty – a slice without a shot is allowed
+    fn page_story(slices: Value) -> StoryChapter {
+        serde_json::from_value(json!({
+            "number": 3,
+            "scenes": [{
+                "id": "story-25", "canon": "blocking",
+                "representations": [
+                    { "kind": "scene", "id": "blocking", "ref": "scene:b" },
+                    { "kind": "still", "id": "still", "ref": "image:st-1" },
+                    { "kind": "webtoon", "id": "page", "renderer": { "type": "horizontal" }, "slices": slices }
+                ],
+                "shots": [{ "id": "sb-25-1", "camera": "wide" }]
+            }]
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_page_reads_its_flow_and_what_each_slice_shows() {
+        let story = page_story(json!([
+            { "from": { "rep": "blocking", "camera": "close" }, "shot": "sb-25-1" },
+            { "from": { "rep": "still" }, "image": "a/2.webp", "width": 390, "height": 624 },
+            { "image": "a/3.webp", "width": 390, "height": 300 },
+            {}
+        ]));
+        let scene = &story.scenes[0];
+        let page = scene.page("page").unwrap();
+        assert_eq!(page.flow, PageFlow::Horizontal, "the group's renderer chooses the flow");
+        assert_eq!(page.slices.len(), 4);
+        match &page.slices[0].shows {
+            SliceShows::Rep(rep, camera) => {
+                assert_eq!((rep.id(), rep.kind()), ("blocking", "scene"));
+                assert_eq!(*camera, Some("close"));
+            }
+            shows => panic!("slice 1 shows the blocking through a camera, not {shows:?}"),
+        }
+        assert_eq!(page.slices[0].shot, Some("sb-25-1"));
+        match &page.slices[1].shows {
+            SliceShows::Rep(rep, camera) => {
+                assert_eq!((rep.id(), rep.kind()), ("still", "still"));
+                assert_eq!(*camera, None);
+            }
+            shows => panic!("slice 2 shows the still, not {shows:?}"),
+        }
+        assert!(matches!(page.slices[2].shows, SliceShows::Picture), "a slice without a from shows its picture");
+        assert!(matches!(page.slices[3].shows, SliceShows::Empty), "a slice without a shot or picture stands empty");
+        assert_eq!(scene.page("still"), None, "a rep that is not a webtoon scene has no page");
+        assert_eq!(scene.page("page").unwrap().slices[2].image, Some("a/3.webp"));
+    }
+
+    #[test]
+    fn a_slice_from_names_a_rep_of_the_same_story_scene() {
+        for (slice, want) in [
+            (json!({ "from": { "rep": "blocking" } }), "a scene shows through a camera (from.camera)"),
+            (json!({ "from": { "rep": "page" } }), "a slice cannot show the webtoon scene it belongs to"),
+            (json!({ "from": { "rep": "nowhere" } }), "shows \"nowhere\", which this story scene does not hold"),
+        ] {
+            let story = page_story(json!([slice]));
+            let problems = story.problems();
+            assert!(problems.iter().any(|p| p.contains(want)), "{want}: got {problems:?}");
+        }
+        let story = page_story(json!([{ "from": { "rep": "blocking", "camera": "close" } }]));
+        assert!(story.problems().is_empty(), "{:?}", story.problems());
     }
 }
