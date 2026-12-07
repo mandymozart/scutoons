@@ -40,15 +40,6 @@ export function tabSpecs(kind?: WorkspaceKind | 'home' | string): TabSpec[] {
 		{ id: 'log', name: m['shell.panel_log'](), icon: 'list', about: m['shell.panel_log_about'](), aliases: ['problems'] },
 		{ id: 'info', name: m['shell.panel_info'](), icon: 'info', about: m['shell.panel_info_about']() },
 		{ id: 'history', name: m['shell.history_menu'](), icon: 'clock', about: m['shell.history_about']() },
-		{ id: 'rust', name: m['shell.panel_rust'](), icon: 'code', about: m['shell.panel_rust_about']() },
-		{ id: 'parameters', name: m['shell.panel_parameters'](), icon: 'sliders', about: m['shell.panel_parameters_about']() },
-		{ id: 'nodes', name: m['shell.panel_nodes'](), icon: 'share-2', about: m['shell.panel_nodes_about']() },
-		{ id: 'assignment', name: m['shell.panel_assignment'](), icon: 'list', about: m['shell.panel_assignment_about']() },
-		{ id: 'monitor', name: m['shell.panel_monitor'](), icon: 'activity', about: m['shell.panel_monitor_about']() },
-		{ id: 'meters', name: m['shell.panel_meters'](), icon: 'bar-chart-2', about: m['shell.panel_meters_about']() },
-		{ id: 'knobs', name: m['shell.panel_knobs'](), icon: 'sliders', about: m['shell.panel_knobs_about']() },
-		{ id: 'diagnostics', name: m['shell.panel_problems'](), icon: 'alert-triangle', about: m['shell.panel_problems_about']() },
-		{ id: 'console', name: m['shell.panel_console'](), icon: 'terminal', about: m['shell.panel_console_about']() },
 		{ id: 'library', name: m['shell.library'](), icon: 'grid', about: m['shell.library_about']() },
 		{ id: 'settings', name: m['shell.settings'](), icon: 'settings', about: m['shell.settings_about']() }
 	];

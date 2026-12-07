@@ -187,10 +187,6 @@ export interface SpaceModule {
 	DeckMonitor: new () => MonitorView;
 	DeckState: (new () => DeckStateView) & { rigging(): DeckStateView };
 	DeckPush: new (api: string, cdn: string) => DeckPushView;
-	rig_coverage(request: string): string;
-	rig_catalog_bundle(request: string): string;
-	rig_face(bundle: string): string; rig_policy_template(request: string): string;
-	rig_module_instrument(request: string): string;
 	/** asks the browser which codecs it decodes (hardware, software) and offers those decoders to the deck's playback; once per page */
 	video_install(): Promise<string[]>;
 }

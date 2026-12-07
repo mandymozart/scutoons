@@ -45,7 +45,6 @@ pub enum Workspace {
     Map,
     Catalog,
     Scene,
-    Sound,
     Text,
     /// a file on its own: the creator's asset details, the deck editor's Asset tab
     Asset,
@@ -67,7 +66,6 @@ impl Workspace {
             Workspace::Map => "map",
             Workspace::Catalog => "catalog",
             Workspace::Scene => "scene",
-            Workspace::Sound => "sound",
             Workspace::Text => "text",
             Workspace::Asset => "asset",
             Workspace::Stage => "stage",
@@ -86,7 +84,6 @@ impl Workspace {
             Workspace::Map => "the map",
             Workspace::Catalog => "the catalog",
             Workspace::Scene => "the scene editor",
-            Workspace::Sound => "the Sound workspace",
             Workspace::Text => "the Kanon",
             Workspace::Asset => "the asset details",
             Workspace::Stage => "the stage",
@@ -153,7 +150,6 @@ fn workspace(kind: &str, editor: Editor) -> Option<Workspace> {
             "place" | "route" | "region" => W::Map,
             "scene" => W::Scene,
             "item" | "recipe" | "album" | "product" | "edition" | "home-scene" | "airlift-carrier" => W::Catalog,
-            "rig" | "module" => W::Sound,
             "kanon" => W::Text,
             "image" | "audio" | "video" | "model" | "animation" | "file" => W::Asset,
             _ => return None,
@@ -266,7 +262,8 @@ mod tests {
         assert_eq!(at("season:catpope:1", c), Ok(("season:catpope:1".into(), "toon")));
         assert_eq!(at("experience:poster", c), Err("experiences have no workspace yet".into()));
         assert_eq!(at("item:camera", c), Ok(("item:camera".into(), "catalog")));
-        assert_eq!(at("rig:character.catpope", c), Ok(("rig:character.catpope".into(), "sound")));
+        assert_eq!(at("rig:character.catpope", c), Err("rigs open in the stage of the deck editor; the creator has no workspace for them yet".into()));
+        assert_eq!(at("module:walk", c), Err("modules open in the module editor of the deck editor; the creator has no workspace for them yet".into()));
         assert_eq!(at("image:catpope/s1/c1/x.webp", c), Ok(("image:catpope/s1/c1/x.webp".into(), "asset")));
         assert_eq!(at("instrument:organ", c), Err("instruments have no workspace yet".into()));
         assert_eq!(at("show:duet", c), Err("shows open in the Show of the deck editor; the creator has no workspace for them yet".into()));

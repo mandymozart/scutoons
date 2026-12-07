@@ -12,7 +12,6 @@ export interface Offer extends SporeHandlers {
 	weave: () => Spores.Weave | null;
 	/** the weave of the level at `address` (a spore's inside, to unfold in place); null: none */
 	inside?: (address: string) => Promise<Spores.Weave | null>;
-	editFace?: (spore: string, face: Spores.Faces | null) => void;
 	busy?: boolean;
 }
 

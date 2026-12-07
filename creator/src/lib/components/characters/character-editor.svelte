@@ -18,7 +18,7 @@
 	import { confirmRemove } from '$lib/editor/ask.ts';
 	import { addLook, addPersona, characterLanguages, edit, editCharacter, registryOf, requestsOf, type ToonInfo } from '$lib/editor/characters.ts';
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
-	import { editHref } from '$lib/editor/edit-key.ts';
+	import { recordHref } from '$lib/shell/address.ts';
 	import { bindLookModel, lookEdits } from '$lib/editor/look-edit.ts';
 	import { shownCharacterName, textLanguage } from '$lib/editor/text-language.svelte.ts';
 	import { CharacterModel } from '$lib/editor/character-model.svelte.ts';
@@ -225,7 +225,7 @@
 	{#if character}
 		<div class="say" data-testid="character-voice">
 			<p class="sc-empty">{m['character.voice_none']()}</p>
-			<a href={editHref(`rig:character.${character.id}`, { w: 'sound' })} data-testid="character-sound-design">{m['creator.characters_sound_design']()}</a>
+			<a href={recordHref(`rig:character.${character.id}`)} data-testid="character-sound-design">{m['creator.characters_sound_design']()}</a>
 		</div>
 	{/if}
 {/snippet}
