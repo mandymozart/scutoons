@@ -529,6 +529,77 @@ pub fn clone_for_slot(
     Ok(Some(clone.id))
 }
 
+/// A new canvas for the slot (TRANSFORMS §6, the Library selection's "Weave" beside Upload): a stored
+/// canvas named after the slot, its home this slot, the slot's source woven in (the stored "source"
+/// wire – the source spore itself is injected per use), the required output spore locked to what the
+/// slot takes, the pick spore before it and a "by hand" event spore. Where a built-in spore makes that
+/// output from that source the canvas starts as the default (U11b: the built-in Render is placed and
+/// wired). The slot's `ref` is pointed at the new canvas; a canvas the slot held before stays in the
+/// chapter's `canvases` as an orphan (§6: orphans stay). Returns the new canvas's address; `None` only
+/// when the draft changed nothing – every error is a refusal with a sentence.
+pub fn weave_for_slot(
+    doc: &mut Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+) -> Result<Option<String>, String> {
+    if representation.contains("/slices/") {
+        return Err("a slice's picture canvas is woven later (#1114)".into());
+    }
+    let Some(rep) = rep_of(doc, scene, representation) else {
+        return Err("The slot is no representation of this scene.".into());
+    };
+    let kind = rep.get("kind").and_then(Value::as_str).unwrap_or_default().to_string();
+    let Some(takes) = builtin::takes(&kind) else {
+        return Err(format!("a {kind} slot takes no canvas."));
+    };
+    let render = builtin::renders(&takes, base(doc, scene, representation).as_ref());
+    let name = authoring::free_name(doc, representation);
+    let id = authoring::free_id(doc, representation);
+    let home = owner(chapter, &level(scene, representation));
+    let (spores, threads) = builtin::fresh(&id, representation, takes, render);
+    let stored = authoring::CanvasDoc {
+        canvas: authoring::FORMAT,
+        id: id.clone(),
+        name,
+        home,
+        version: 1,
+        clone_of: None,
+        spores,
+        threads,
+        stubs: Vec::new(),
+        layout: None,
+    };
+    authoring::store(doc, &stored)?;
+    let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
+    rep["ref"] = Value::String(id.clone());
+    Ok(Some(id))
+}
+
+/// The kind word the canvas's required output yields, for the Library pick's "what fits" (§6): the
+/// carried kind of the output spore's inlet ("video", "still"), else its signal's ("audio").
+/// `None` when the canvas carries no output spore; an error when `canvas` names no canvas at all.
+pub fn canvas_output(doc: &Value, canvas: &str) -> Result<Option<String>, String> {
+    let doc = authoring::resolve(doc, canvas, None, canvas)?;
+    let output = doc
+        .spores
+        .iter()
+        .find(|spore| spore.id == builtin::OUTPUT)
+        .and_then(|spore| spore.interface.as_ref())
+        .and_then(|interface| {
+            interface
+                .items
+                .iter()
+                .find(|item| item.dir == protocol::spore_network::Direction::In)
+        });
+    Ok(output.map(|item| {
+        item.kinds
+            .as_ref()
+            .and_then(|kinds| kinds.first())
+            .map_or_else(|| item.signal.as_str().to_string(), |k| k.as_str().to_string())
+    }))
+}
+
 fn rep_of_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut Value> {
     doc.get_mut("scenes")?
         .as_array_mut()?

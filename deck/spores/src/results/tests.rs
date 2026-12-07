@@ -1268,3 +1268,66 @@ fn keep_advances_the_review_and_a_deleted_take_orphans_the_based() {
     assert!(review.orphaned);
     assert!(review.waiting);
 }
+
+#[test]
+fn weave_for_slot_stores_a_new_canvas_and_points_the_slot_at_it() {
+    use crate::authoring::Use;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "video:cat/clip.mp4",
+                  "based": { "on": "blocking", "seen": 6 } },
+                { "kind": "still", "id": "frame", "ref": "image:cat/frame.png" },
+                { "kind": "script", "id": "script" }
+            ]
+        }]
+    });
+
+    // A video slot based on a scene starts as the default (U11b): the built-in Render placed and
+    // wired, the source woven in for the projection to inject, the output locked to the slot.
+    let id = story::weave_for_slot(&mut doc, chapter, "story-25", "render")
+        .unwrap()
+        .unwrap();
+    assert_eq!(id, "generator:render-2", "the shipped generator:render is taken");
+    assert_eq!(doc["scenes"][0]["representations"][1]["ref"], serde_json::json!(id));
+    let stored = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    assert_eq!(stored.name, "render");
+    assert_eq!(stored.home, "story:chapter:catpope:3/story-25/render");
+    assert_eq!(stored.version, 1);
+    assert!(stored.clone_of.is_none());
+    assert!(stored.spores.iter().all(|spore| spore.id != "source"));
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let ends = |from: &str, to: &str| {
+        weave.threads.iter().any(|t| t.from.spore == from && t.to.spore == to)
+    };
+    assert!(ends("by-hand", "render") && ends("source", "render") && ends("render", "pick") && ends("pick", "output"));
+    assert_eq!(
+        story::canvas_use(&doc, chapter, "story-25", "render").unwrap(),
+        Some(Use::Home),
+        "a woven canvas's home is its slot: it may change the weave"
+    );
+
+    // A still slot weaves the minimal canvas: the event, the pick, the output – no Render.
+    let still = story::weave_for_slot(&mut doc, chapter, "story-25", "frame")
+        .unwrap()
+        .unwrap();
+    let stored = story::canvas_doc(&doc, &still).unwrap().unwrap();
+    assert!(stored.spores.iter().any(|s| s.id == "by-hand" && s.id == "pick" || s.id == "output"));
+    assert!(!stored.spores.iter().any(|s| s.id == "render"));
+    assert_eq!(
+        story::canvas_output(&doc, &still).unwrap().as_deref(),
+        Some("still")
+    );
+    assert_eq!(story::canvas_output(&doc, "generator:render").unwrap().as_deref(), Some("video"));
+
+    // Refusals: a slot that takes no canvas, a slot that is none, a slice's picture (a later unit).
+    assert!(story::weave_for_slot(&mut doc, chapter, "story-25", "script").is_err());
+    assert!(story::weave_for_slot(&mut doc, chapter, "story-25", "missing").is_err());
+    assert!(story::weave_for_slot(&mut doc, chapter, "story-25", "frame/slices/0/image").is_err());
+    assert_eq!(story::canvas_output(&doc, "generator:nothing"), Err("generator:nothing is no canvas.".into()));
+}

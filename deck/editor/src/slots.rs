@@ -53,6 +53,27 @@ impl StoryTarget {
         story.chapter_key().as_ref() == Some(&self.chapter)
             && story.selection().is_some_and(|(scene, rep)| scene.id == self.scene && rep.id() == self.representation)
     }
+
+    /// the slot's scene id inside the captured chapter
+    pub(crate) fn scene(&self) -> &str {
+        &self.scene
+    }
+
+    /// the slot's representation id inside the scene
+    pub(crate) fn representation(&self) -> &str {
+        &self.representation
+    }
+
+    /// the kind word the slot takes a canvas's required output in, for the pick's "what fits" and the
+    /// instance/clone write (#1153, TRANSFORMS §6): an empty word takes no canvas (a script)
+    pub(crate) fn output_word(&self) -> &'static str {
+        match self.piece {
+            deck_ui::story_editor::Piece::Song => "audio",
+            deck_ui::story_editor::Piece::Sketch | deck_ui::story_editor::Piece::Still => "still",
+            deck_ui::story_editor::Piece::Video => "video",
+            deck_ui::story_editor::Piece::Script => "",
+        }
+    }
 }
 
 /// what a press or a drop lands on
