@@ -193,10 +193,10 @@ test('machine settings: day by default (owner 2026-11-21), every field checked',
 const TABS = ['toon', 'tree', 'inspector', 'kanon', 'moods', 'weave', 'preview', 'log', 'timeline', 'library', 'settings'].map((id) => ({ id, name: id, icon: 'x', about: '' }));
 
 test('a workspace is a preset: its panels hold only the tabs with content, Library, Settings and the Log everywhere', () => {
-	const specs = panelSpecs('chapter', availableTabs(['tree'], 'catpope'), TABS);
+	const specs = panelSpecs('chapter', availableTabs([], 'catpope'), TABS);
 	const ids = specs.map((p) => p.id);
 	assert.deepEqual(ids, ['left', 'right', 'library', 'settings']);
-	assert.deepEqual(specs[0].tabs, ['toon', 'tree']);
+	assert.deepEqual(specs[0].tabs, ['toon'], 'the chapter has no slice tree or filmstrip');
 	assert.deepEqual(specs[1].tabs, ['log', 'weave'], 'the inspector without content is not offered; the Log and the Spores tab are the shell’s own');
 	assert.ok(!ids.includes('preview'), 'a panel without a tab with content goes');
 	assert.equal(specs.find((p) => p.id === 'settings')?.place.closed, true);

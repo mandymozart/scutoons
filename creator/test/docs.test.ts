@@ -98,10 +98,10 @@ often: 1
 	assert.equal(written(t), false);
 });
 
-test('the phases and their order come from the folders: 10 phases, 61 use cases, 36 written', () => {
+test('the phases and their order come from the folders: 10 phases, 57 use cases, 32 written', () => {
 	assert.equal(GROUPS.length, 10);
 	assert.equal(GROUPS[0].key, 'start');
 	assert.equal(GROUPS[0].cases[0].slug, 'sign-in');
-	assert.equal(allCases(GROUPS).length, 61);
-	assert.equal(allCases(GROUPS).filter(written).length, 36);
+	assert.equal(allCases(GROUPS).length, 57);
+	assert.equal(allCases(GROUPS).filter(written).length, 32);
 });

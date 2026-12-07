@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	export type HelpPage = 'home' | 'toon' | 'chapter' | 'season' | 'toon-file' | 'cover' | 'credits' | 'characters' | 'script' | 'kanon' | 'guide' | 'map' | 'catalog';
-	export type ChapterSection = 'meta' | 'audio' | 'group' | 'slice';
+	export type ChapterSection = 'meta' | 'audio';
 </script>
 
 <script lang="ts">
@@ -58,24 +58,11 @@
 		</ul>
 		{@render saving()}
 	{:else if page === 'chapter'}
-		<p>{m['creator.help_chapter_tree']()}</p>
 		{#if section === 'meta'}
 			{@render visibility()}
 		{:else if section === 'audio'}
 			<h3>{m['creator.audio']()}</h3>
 			<p>{m['creator.help_audio_chapter']()}</p>
-		{:else if section === 'group'}
-			<h3>{m['creator.help_group_title']()}</h3>
-			<p>{m['creator.help_group']()}</p>
-		{:else}
-			<h3>{m['creator.help_canvas_title']()}</h3>
-			<p>{m['creator.help_canvas']()}</p>
-			<p>{m['creator.draw_hint']()}</p>
-			<h3>{m['creator.help_media_title']()}</h3>
-			<p>{m['creator.format_hint']()}</p>
-			<p>{m['creator.video_hint']()}</p>
-			<h3>{m['creator.audio']()}</h3>
-			<p>{m['creator.help_audio_slice']()}</p>
 		{/if}
 		{@render saving()}
 		<h3 class="guide-head">{m['creator.style_guide']()}</h3>

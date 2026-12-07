@@ -3,6 +3,8 @@
 // the list's sides, the stage's problems – and the simulated screens
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
 import type { CollagePiece, CollagePreset } from '@scutoons/content';
 import { placeScorePiece, type PageGeometry } from '@scutoons/reader/score-anchors';
 import {
@@ -28,6 +30,8 @@ import {
 	stageProblems
 } from '../src/lib/editor/score-collage.ts';
 import { SCREENS, firstScreen, pickedScreen, readerSizes, screenScale, screenZoom } from '../src/lib/editor/screens.ts';
+
+await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 
 const FILE = 'scores/cloud9_en/4971f460e393.musicxml';
 const CHOIR = 'scores/cloud9_en/choir.musicxml';
