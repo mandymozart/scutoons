@@ -1,0 +1,105 @@
+Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Six decisions are open (section 7); no tickets are filed yet.
+
+# MASTERS: master canvases, instances and own values
+
+## 1. The owner's words (2026-12-07, in order)
+
+1. On a prompt field in the shot's Inspector: *"prompt in the inspector is wrong. prompts are part of the spore canvas. a scene output with a canon input and a prompt spore on it."*
+2. *"one mechanism for all. not a second layer of generation."*
+3. *"so we can prepare a spore canvas preset. for new shots. we just need to figure out the exact flow that matches our slots canvas idea."*
+4. *"the canvas will be somethig we can of course have generated from mcp but also manually assemble with adding spores with character references, canonical and additional prompts that feed in to a driver or just a set of instructions for a deisgner, and than outputs a pick. laso scenes can just be uploaded as well."*
+5. *"think this through with canonical input optional hand drawn sketch uploaded and output a 3d blocked scene."*
+6. *"i assume a canvas each with a pre configured canvas we can built upon. i assume once we change something on the canvas it needs ot become a copy,before it is just an instance of a bunch of "master" canvases we keep across the univers, in a bundle."*
+7. *"ehat id the compare picture for? keep it simple"*
+8. *"can there be a spore that is a placeholder for exmaple the slot it is for? so relative to the context?"*
+9. On the Inspector beside a canvas: *"here the ui is not convincing. please make it more conclusive and less techy. and no duplicates."*
+10. *"wildcard spores! or variables for the text prompts. we got a system already for text boxes and such. for i think thats what these master canvases need."*
+11. *"we need a mechanism to turn a canvas not just to an instance a clone but also a new master."*
+12. *"do we have multiple output spores? rethink the spores canvas when it creates for example and we should wire this up for the proof of this stage, a scene consisting of n many shots, the shots are a set off look blocked, and created by an llm driver for example fable or astra or uploaded...so i assume we would need variation of a spore canvas and in each shot slot we can run a slightly diffferent prompt but need to keep persistency to the others."*
+13. *"bundles have to be definable. so we can organize them over time."*
+14. *"think one last time, that this type of canvas behavior is universal."*
+
+## 2. The rules
+
+1. **One mechanism.** Whatever is made comes from a spore canvas, or is uploaded into its slot. No prompt and no other generation input is a field of a shot, a scene or a panel.
+2. **One output for a canvas.** A canvas ends in one output spore, and that is its slot. There are no canvases with several outputs. Count what comes out: one blocked scene is one output however many shots it has; five shot pictures are five outputs, so five canvases.
+3. **Masters and instances.** A master is a canvas kept for reuse. A slot's canvas starts as an instance of a master: it shares the master's weave (spores, wires, fixed settings) and follows it. Its own are its source, its values (rule 6), its runs, its versions and its pick.
+4. **Bundles.** Masters are kept across the universe in bundles. A bundle is a named set of masters that the owner makes, names and fills, and that says which master a new slot of each kind starts with.
+5. **Wildcard spores.** A spore can stand for something relative to where the canvas is used: this slot, this shot, this scene's canon, its sketches. A master holds wildcards; each instance resolves them from its own slot. A wildcard can only point at what the slot's context has (the shot, its story scene, the chapter, the toon).
+6. **Variables and own values.** A prompt takes variables in braces, read by the core's one text engine, the same as text boxes. Some come from the context (`{action}` is the shot's action). Others are the master's own (`{extra}`), and each use sets its values without becoming a copy. Where the output has parts, a value is set for each part: one line for each shot.
+7. **A change makes a copy.** Changing the weave (a spore, a wire, a fixed setting such as the canon prompt or the driver) turns an instance into a copy: its own canvas, named after its slot, no longer following the master. Going back to an instance drops its changes.
+8. **A new master.** Any canvas can be made a master in a bundle. The canvas it was made from becomes its first instance.
+9. **Inputs that may stay empty.** An input can be optional (a hand-drawn sketch). The canvas runs without it.
+10. **Driver, instructions or upload.** What makes the output is a driver spore (gen-AI or built-in), or instructions for a designer whose upload lands on the canvas as a version, or a file uploaded into the slot with no canvas. All three give the same kind of result.
+11. **A run never overwrites.** Each run is a version on the canvas and the pick points at the one the slot holds (TRANSFORMS.md 2). For an output made of parts, a run can be for one part: it writes only that part and takes the rest from the picked version. Names in the output stay the same from run to run (figures by character, cameras by shot), so picks, keys and what is based on it hold.
+12. **The Inspector beside a canvas** shows what is selected and repeats nothing the canvas or the tab says. On a spore: the values set here. On a version: the result and how it came about.
+
+## 3. Is it universal?
+
+Checked against every kind TRANSFORMS.md 3 lists. The rules hold for all of them, with two qualifiers.
+
+| Made | Outputs | Parts | Notes |
+|---|---|---|---|
+| a scene (blocking) from a script | one for a story scene | shots: a camera and the moves in its stretch | the proof case (section 5). One line for each shot |
+| a scene for a show's row from a video | one | none | a whole run |
+| a webtoon scene from a scene | one | slices | as the blocking: one line for each slice, a slice runs alone |
+| a slice's picture | one for each slice | none | n instances of one master |
+| a shot's picture (still, sketch) | one for each shot | none | n instances of one master; refuses to run before the shot is blocked |
+| a video from a scene, a still or a webtoon scene | one | none | built-in spores (Render, Animatic, Scroll) run whole |
+| a script from a webtoon scene, a song from a video | one | none | variables such as the tempo come from the context |
+| an experience scene | one | its items | a scene like any other |
+
+- **Qualifier 1, running a part.** Only an output made of parts can run one part alone, and only with a driver that can write one part. A file (a video, a picture, a song) is always made whole. The built-in spores make files, so nothing changes for them.
+- **Qualifier 2, a wildcard needs a slot.** A master opened from the Library has no slot, so its wildcards stand for nothing and it cannot run there. TRANSFORMS.md 6 says a collaborator can open the shipped example and run it; that holds only for a canvas with no wildcards. Proposed: from the Library a master is edited, and to run it you pick a slot to try it on.
+
+Where it is the same idea under another name: a rig's preset with own values (#1144). A master with own values is the canvas's form of that. The two should use the same words on screen.
+
+What does not fit and is left out on purpose: a canvas with several outputs, a prompt stored on a shot, and a compare step between a run and the picked version.
+
+## 4. What exists and what this changes
+
+Built (#1114 closed parts, #1153, #1154): the slot with Upload and Library, Weave, canvases as Library tiles, instance and clone, the shipped "Scene to video" canvas, Keep and Run again. `deck/editor/src/story/canvas.rs` refuses a change on an instance with "Clone it first". The core's text engine reads braces (`deck/story/src/expr`, `evaluate_text`).
+
+Not there: masters as such, bundles, wildcard spores, variables in a prompt spore, own values, optional inputs, a run for one part, the Inspector's values beside a canvas, a driver that writes a scene.
+
+## 5. The proof of this stage
+
+Story scene 25 with its five shots. Its Blocking slot takes the master "Script to scene" as an instance. One run blocks all five shots into one scene with five cameras. Then one shot gets its own extra line and runs alone; the other four are untouched. Then a shot's picture is made from that blocking on an instance of "Shot picture". Uploading a scene instead works beside it. The prototype plays exactly this.
+
+## 6. What changes in the papers
+
+- **MODEL.md line 100:** a shot's items are its action, review and note. The prompt goes; dialog is the slices'. Open: the view and the light (section 7).
+- **TRANSFORMS.md 6a.1:** "Clone it first" becomes a copy on change (decision 1 says whether it asks).
+- **TRANSFORMS.md 6a:** an instance's own gains its values. "Clone" is "copy" on screen.
+- **TRANSFORMS.md 6:** canvases in the Library are grouped by bundle; a new slot starts with its bundle's master instead of an empty Weave. Weave stays for a canvas from nothing.
+- **TRANSFORMS.md 2:** wildcard spores, optional inputs and a run for one part are added.
+
+## 7. Open, for the owner
+
+1. **Copy on change:** by itself, or does it ask first?
+2. **The driver for the proof:** a model the app calls itself (a key, bookable costs), or your own Claude through the MCP, as RULES G2 has it today?
+3. **The view** (real, belief, narration, memory): story data on the shot, or words for a prompt?
+4. **The shot's light** (direction, soft, rim): the stage reads it from the shot today (#1130). Does it move to the scene?
+5. **Which bundles a toon uses:** proposed, a toon names its bundles in order and the first that has a start master for a kind of slot wins.
+6. **A master changes under its instances** (TRANSFORMS.md open 23): their results were made with the older weave. A mark with Run again and Keep, as for a base?
+
+## 8. The plan
+
+In this order. Each unit is one ticket once the decisions above are in; none is filed yet.
+
+| Unit | What | Needs |
+|---|---|---|
+| 1 | Papers: MODEL.md and TRANSFORMS.md changed as in section 6 | decisions 1, 3, 4 |
+| 2 | Core: wildcard spores, resolved from the canvas's slot | |
+| 3 | Core: variables in a prompt spore through the one text engine; own values on the instance, for each part where there are parts | 2 |
+| 4 | Core: optional inputs | |
+| 5 | Core and Library: masters and bundles; a new slot starts as an instance of its bundle's master | decision 5 |
+| 6 | Canvas: copy on change, back to an instance, new master, the tab's menu | 5, decision 1 |
+| 7 | Inspector beside a canvas: the selected spore's values, a line for each part; a version's result | 3 |
+| 8 | A run for one part: the picked shot or all, only that part written, names kept | 3 |
+| 9 | The master "Script to scene" and its driver; the proof on story scene 25 | 2 to 8, decision 2 |
+| 10 | Story: the shot's Inspector (action, review, note, its picture slot) and the Action lane (U16) | |
+| 11 | The master "Shot picture": Frame, a driver, the chain from the blocking | 9 |
+| 12 | MCP: read and write a canvas, so one can be made from the MCP | 5 |
+
+Units 2, 4 and 10 need nothing first and can start side by side.
