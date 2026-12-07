@@ -268,15 +268,27 @@ pub struct Pick {
 
 /// How a scene is drawn (unification LOOKS.md): grey clay, previs, or everything it has.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SceneLook {
     Blocking,
     Previs,
+    #[default]
     Detail,
 }
 
 impl SceneLook {
+    pub const ALL: [Self; 3] = [Self::Blocking, Self::Previs, Self::Detail];
+
+    pub fn label(self) -> &'static str {
+        match self { Self::Blocking => "Blocking", Self::Previs => "Previs", Self::Detail => "Detail" }
+    }
+
+    pub fn clips(self) -> bool { self != Self::Blocking }
+    pub fn effects(self) -> bool { self == Self::Detail }
+    pub fn fog(self) -> bool { self != Self::Blocking }
+    pub fn clay(self) -> bool { self == Self::Blocking }
+
     /// the stored word
     pub fn word(&self) -> &'static str {
         match self {

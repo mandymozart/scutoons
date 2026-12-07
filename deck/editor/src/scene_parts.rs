@@ -48,26 +48,56 @@ pub enum Adding {
     Layer,
 }
 
-/// the rows of Build's Add at the scene
-pub fn adding() -> (Vec<Adding>, Vec<Item>) {
+/// the rows of Build's Add at the scene, the tree's picked level apart
+fn adding_rows() -> Vec<(Adding, Item)> {
     let mut list: Vec<Adding> = HOLDER_KINDS.iter().map(|k| Adding::Slot(*k)).collect();
     list.extend(video_kinds().into_iter().map(Adding::Video));
     list.extend([Adding::Light, Adding::Group]);
     list.push(Adding::Stack);
     list.push(Adding::Layer);
-    let items = list
-        .iter()
-        .enumerate()
-        .map(|(id, a)| match a {
-            Adding::Light => Item { id, label: "Light".into(), detail: "directional light".into() },
-            Adding::Group => Item { id, label: "Group".into(), detail: "transform parts together".into() },
-            Adding::Slot(k) => Item { id, label: format!("slot · {}", k.as_str()), detail: "a placeholder: filled by a use, previewed here".into() },
-            Adding::Video(k) => Item { id, label: format!("video · {k}"), detail: about(k).to_string() },
-            Adding::Stack => Item { id, label: "layers · parallax stack".into(), detail: "the default stack, empty: a far matte, layers and edge strips".into() },
-            Adding::Layer => Item { id, label: "layer · empty".into(), detail: "a parallax layer 4 m behind the 3D".into() },
+    list.into_iter()
+        .map(|a| {
+            let item = match &a {
+                Adding::Light => Item { id: 0, label: "Light".into(), detail: "directional light".into() },
+                Adding::Group => Item { id: 0, label: "Group".into(), detail: "transform parts together".into() },
+                Adding::Slot(k) => Item { id: 0, label: format!("slot · {}", k.as_str()), detail: "a placeholder: filled by a use, previewed here".into() },
+                Adding::Video(k) => Item { id: 0, label: format!("video · {k}"), detail: about(k).to_string() },
+                Adding::Stack => Item { id: 0, label: "layers · parallax stack".into(), detail: "the default stack, empty: a far matte, layers and edge strips".into() },
+                Adding::Layer => Item { id: 0, label: "layer · empty".into(), detail: "a parallax layer 4 m behind the 3D".into() },
+            };
+            (a, item)
         })
-        .collect();
-    (list, items)
+        .collect()
+}
+
+/// the rows of Build's Add at the scene
+#[cfg(test)]
+pub fn adding() -> (Vec<Adding>, Vec<Item>) {
+    adding_at(Part::Scene).expect("the scene itself offers them all")
+}
+
+/// the Add rows that fit the tree's picked level: the scene itself offers them all, a picked slot only the slot kinds,
+/// a picked video node the video kinds, a layer the parallax ones, a scene part the parts; `None` where nothing can be
+/// added (a picked member: the members are authored, not added from the tree)
+pub fn adding_at(part: Part) -> Option<(Vec<Adding>, Vec<Item>)> {
+    let fits = |a: &Adding| match (part, a) {
+        (Part::Scene, _) => true,
+        (Part::Slot(_), Adding::Slot(_)) => true,
+        (Part::Video(_), Adding::Video(_)) => true,
+        (Part::Layer(_), Adding::Stack | Adding::Layer) => true,
+        (Part::Free(_), Adding::Light | Adding::Group) => true,
+        _ => false,
+    };
+    let mut list = Vec::new();
+    let mut items = Vec::new();
+    for (a, mut item) in adding_rows() {
+        if fits(&a) {
+            item.id = list.len();
+            list.push(a);
+            items.push(item);
+        }
+    }
+    (!list.is_empty()).then_some((list, items))
 }
 
 /// pills on one line; where each landed with its field
@@ -252,12 +282,13 @@ impl crate::App {
         self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(pick), preset: None });
     }
 
-    /// Build's Add at the scene: a slot, a video node or layers
+    /// the tree footer's plus: what fits the picked level – everything at the scene itself, a picked slot the slot
+    /// kinds, a video node the video kinds, a layer the parallax ones, a part the parts (#1123)
     pub(crate) fn scene_add(&mut self, x: f32, y: f32) {
-        if self.scene.as_ref().is_some_and(|v| v.sel != Part::Scene) {
-            return self.refuse("pick the scene itself to add a slot, video node or layers".into(), x, y);
-        }
-        let (list, items) = adding();
+        let Some(view) = self.scene.as_ref() else { return };
+        let Some((list, items)) = adding_at(view.sel) else {
+            return self.refuse("a member is authored, not added here: nothing fits this level".into(), x, y);
+        };
         self.scene_menu(Typeahead::new(items, x, y), Pick::Add(list));
     }
 
@@ -626,5 +657,33 @@ mod tests {
         assert!(view.edit.video_knobs(v)[0].set, "a drag sets the scene's value");
         assert!(crate::scene::inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default()).iter().any(|(_, f)| *f == Field::Clear(0)));
         deck_space::graph::Graph::build(&view.scene().unwrap()).expect("the stage builds it");
+    }
+
+    /// #1123: the footer's plus adds what fits the picked level – a picked slot only slot kinds, a video node only
+    /// video kinds, a layer only the parallax adds, a part only the parts, the scene everything; a member nothing
+    #[test]
+    fn the_plus_offers_what_fits_the_picked_level() {
+        let (all, _) = adding();
+        let kinds = |list: &[Adding]| -> Vec<&'static str> {
+            list.iter().map(|a| match a {
+                Adding::Slot(_) => "slot",
+                Adding::Video(_) => "video",
+                Adding::Light => "light",
+                Adding::Group => "group",
+                Adding::Stack => "stack",
+                Adding::Layer => "layer",
+            }).collect()
+        };
+        assert_eq!(kinds(&all).len(), all.len());
+        let (slots, items) = adding_at(Part::Slot(0)).expect("a slot's level adds slots");
+        assert!(slots.iter().all(|a| matches!(a, Adding::Slot(_))) && slots.len() == HOLDER_KINDS.len(), "{slots:?}");
+        assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), (0..slots.len()).collect::<Vec<_>>(), "the items name the rows");
+        let (videos, _) = adding_at(Part::Video(0)).expect("a video's level adds video nodes");
+        assert!(videos.iter().all(|a| matches!(a, Adding::Video(_))) && !videos.is_empty());
+        let (layers, _) = adding_at(Part::Layer(0)).expect("a layer's level adds layers");
+        assert_eq!(kinds(&layers), ["stack", "layer"]);
+        let (parts, _) = adding_at(Part::Free(0)).expect("a part's level adds parts");
+        assert_eq!(kinds(&parts), ["light", "group"]);
+        assert!(adding_at(Part::Member(0)).is_none(), "the members are authored, not added from the tree");
     }
 }

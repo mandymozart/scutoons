@@ -1020,6 +1020,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scene_look_modes_keep_detail_and_previs_distinct_from_clay() {
+        use deck_story::story::SceneLook::*;
+        assert!(!Blocking.clips() && Blocking.clay() && !Blocking.fog() && !Blocking.effects());
+        assert!(Previs.clips() && !Previs.clay() && Previs.fog() && !Previs.effects());
+        assert!(Detail.clips() && !Detail.clay() && Detail.fog() && Detail.effects());
+    }
+
+    #[test]
+    fn scene_look_shader_validates() {
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).expect("GPU adapter");
+        let (device, _) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let _module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("scene look validation"), source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+        });
+    }
+
+    #[test]
     fn the_unit_sphere_faces_outward() {
         let (v, idx) = unit_sphere(14, 9);
         assert!(v.iter().all(|x| (Vec3::from(x.pos).length() - 1.0).abs() < 1e-5));

@@ -43,10 +43,6 @@ impl Story {
         }
     }
 
-    pub fn stage_look(&self) -> SceneLook {
-        self.view_look.unwrap_or(SceneLook::Blocking)
-    }
-
     pub(super) fn open_scene_pick(&mut self, by: &str) {
         let Some((scene, rep)) = self.selection() else {
             return;

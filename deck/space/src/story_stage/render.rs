@@ -185,7 +185,7 @@ impl Frame {
         target: &mut Target<'_>,
         (scene_place, camera_place): (Option<Rect>, Rect),
         camera: Through<'_>,
-        #[cfg(not(target_arch = "wasm32"))] scene_look: SceneLook,
+        scene_look: SceneLook,
         #[cfg(not(target_arch = "wasm32"))] story_shot: Option<(
             &crate::story::StoryScene,
             Option<&crate::story::Shot>,
@@ -203,7 +203,7 @@ impl Frame {
         #[cfg(target_arch = "wasm32")]
         let distance = None;
         #[cfg(target_arch = "wasm32")]
-        let (scene_look, shot_light) = (SceneLook::Detail, None);
+        let shot_light = None;
         let overview_size = scene_place.map(|place| size(place, target.scale));
         let camera_size = size(camera_place, target.scale);
         let setup = |preview: bool, size: (u32, u32)| {

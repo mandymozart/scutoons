@@ -86,7 +86,8 @@
 	}
 
 	const fileName = (path: string) => path.split('/').pop() ?? path;
-	const openGenerator = () => void goto(hrefOf(AREAS.generate) ?? '/generate');
+	// the Generate workspace is gone (#1115): until the slot opens its own spore canvas (#1114) the generator is on the Spores canvas
+	const openGenerator = () => void goto(hrefOf(AREAS.spores) ?? '/spores');
 </script>
 
 {#if entry}

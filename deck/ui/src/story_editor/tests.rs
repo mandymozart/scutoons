@@ -32,6 +32,33 @@ pub(super) fn vector_story() -> Story {
 }
 
 #[test]
+fn looks_follow_the_named_storyfront_and_stage_overrides_do_not_write_picks() {
+    use deck_story::story::SceneLook::*;
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-blocking".into()));
+    story.stage_action(StageAction::Storyfront("show:feilchen-live".into()), &[]);
+    assert_eq!(story.stage_look(), Blocking);
+    story.stage_action(StageAction::Look(Previs), &[]);
+    assert_eq!(story.stage_look(), Previs);
+    assert_eq!(story.inspector().unwrap().rendering[0].1, Blocking);
+    assert!(story.take_timeline_saves().is_empty());
+    story.stage_action(StageAction::Storyfront("experience:poster".into()), &[]);
+    assert_eq!(story.stage_look(), Detail);
+    assert_eq!(story.inspector_press(InspectorPress::Rendering { by: "show:feilchen-live".into(), look: Previs }), InspectorAnswer::Edited);
+    story.stage_action(StageAction::Storyfront("show:feilchen-live".into()), &[]);
+    assert_eq!(story.stage_look(), Previs);
+    assert_eq!(story.inspector().unwrap().rendering[1].1, Detail);
+    story.finish_fixture_timeline_saves();
+    let saved: Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
+    let picks = saved["chapters"]["chapter:catpope:3"]["scenes"][0]["picks"].as_array().unwrap();
+    assert_eq!(picks.iter().find(|pick| pick["by"] == "show:feilchen-live").unwrap()["look"], "previs");
+    assert_eq!(picks.iter().find(|pick| pick["by"] == "experience:poster").unwrap()["look"], "detail");
+    story.pick(Pick::Representation("scene-25".into()));
+    assert_eq!(story.inspector_press(InspectorPress::Rendering { by: "webtoon".into(), look: Blocking }), InspectorAnswer::Ignored);
+}
+
+#[test]
 fn all_representation_kinds_share_one_list_with_one_canon_and_folded_shots() {
     let mut story = vector_story();
     descend(&mut story);

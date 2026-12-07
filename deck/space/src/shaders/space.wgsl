@@ -34,6 +34,8 @@ fn clay(n: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(to_srgb(vec3<f32>(grey)), 1.0);
 }
 
+fn effects() -> bool { return frame.screen.w == 0.0; }
+
 fn fogged(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let d = distance(world, frame.eye.xyz);
     return mix(frame.fog.rgb, c, exp(-d * frame.fog.a));
@@ -157,7 +159,7 @@ fn fs_figure(i: FigureOut) -> @location(0) vec4<f32> {
     let glow = figure.look.x;
     let tint = hsv(figure.look.y, 0.5, 1.0);
     let base = tex.rgb * i.color.rgb;
-    let lit = base * (shade * frame.look.y * (0.85 + 0.15 * glow) + glow_light(i.world, n)) + tint * figure.look.z * 0.35;
+    let lit = base * (shade * frame.look.y * (0.85 + 0.15 * glow) + glow_light(i.world, n)) + tint * select(0.0, figure.look.z, effects()) * 0.35;
     return vec4<f32>(to_srgb(fogged(lit, i.world)), 1.0);
 }
 
@@ -547,20 +549,20 @@ fn vs_card(
 @fragment
 fn fs_card(i: CardOut) -> @location(0) vec4<f32> {
     let tex = textureSample(room_tex, room_smp, i.uv);
-    let glow = i.look.x;
+    let glow = select(0.0, i.look.x, effects());
     let tint = hsv(i.look.y, 0.5, 1.0);
     var c: vec3<f32>;
     var a: f32;
     if i.look.w > 0.5 {
         // the picture as it is, lit a little by its being's glow and kicked by its pulse
-        c = tex.rgb * (0.85 + 0.15 * glow) + tint * i.look.z * 0.35;
+        c = tex.rgb * (0.85 + 0.15 * glow) + tint * select(0.0, i.look.z, effects()) * 0.35;
         a = tex.a;
     } else {
         // no picture (yet): a soft standee in its being's colour, rounded at the top
         let p = vec2<f32>(i.uv.x * 2.0 - 1.0, i.uv.y);
         let head = 1.0 - smoothstep(0.7, 0.9, length(vec2<f32>(p.x, (p.y - 0.25) * 1.6)));
         let body = (1.0 - smoothstep(0.75, 0.95, abs(p.x))) * step(0.3, p.y);
-        c = tint * (0.25 + 0.3 * glow + 0.4 * i.look.z);
+        c = tint * (0.25 + 0.3 * glow + 0.4 * select(0.0, i.look.z, effects()));
         a = max(head, body) * 0.55;
     }
     if a < 0.04 {
