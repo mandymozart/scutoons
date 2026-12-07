@@ -456,7 +456,9 @@ impl StoryCanvas {
     }
 
     /// What the slot's add menu may make: the shipped kinds and the Chapter scope's addressed events –
-    /// the other canvas uses' own events of the open chapter (#1151, `result_story::chapter_events`).
+    /// the other canvas uses' own events of the open chapter (#1151, `result_story::chapter_events`)
+    /// and the found, lost and tap of the printed targets in its scenes' held drafts (#1140,
+    /// `result_story::target_events`).
     fn candidates(story: &Story) -> Vec<spore_checks::Candidate> {
         let mut candidates = builtin::candidates();
         if let (Some(slot), Some(doc), Some(chapter)) =
@@ -468,6 +470,14 @@ impl StoryCanvas {
                 &slot.scene,
                 &slot.representation,
             ));
+            let targets_of = |id: &str| {
+                story
+                    .scene_draft(id)
+                    .and_then(|draft| deck_space::scene_document::SceneDocument::from_value(draft.clone()).ok())
+                    .map(|scene| result_story::scene_targets(&scene))
+                    .unwrap_or_default()
+            };
+            candidates.extend(result_story::target_events(doc, &chapter, targets_of));
         }
         candidates
     }

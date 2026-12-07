@@ -186,79 +186,215 @@
    "id": "s",
    "title": "Scenes",
    "epic": 1016,
-   "tickets": {
-    "built": [
-     186,
-     246,
-     463,
-     465,
-     512,
-     513,
-     538,
-     582,
-     642,
-     686,
-     706,
-     711,
-     793,
-     796,
-     798,
-     952,
-     1041,
-     1083,
-     1084
+   "lanes": 3,
+   "stages": [
+    {
+     "key": "F",
+     "name": "Format and concept",
+     "col": 0,
+     "row": 0,
+     "tickets": [
+      703,
+      267,
+      241,
+      243,
+      489,
+      504,
+      512,
+      704,
+      462,
+      582,
+      1083,
+      1084,
+      952,
+      510,
+      488,
+      680
+     ]
+    },
+    {
+     "key": "P",
+     "name": "Publishing",
+     "col": 1,
+     "row": 0,
+     "tickets": [
+      490,
+      793,
+      789,
+      815,
+      487
+     ]
+    },
+    {
+     "key": "D",
+     "name": "Decks play scenes",
+     "col": 1,
+     "row": 1,
+     "tickets": [
+      246,
+      271,
+      513,
+      465,
+      463,
+      288,
+      186,
+      538,
+      798,
+      796,
+      427,
+      706,
+      711,
+      1040,
+      1041
+     ]
+    },
+    {
+     "key": "T",
+     "name": "Transitions",
+     "col": 2,
+     "row": 1,
+     "tickets": [
+      272,
+      273
+     ]
+    },
+    {
+     "key": "X",
+     "name": "XR and VR",
+     "col": 1,
+     "row": 2,
+     "tickets": [
+      247,
+      515,
+      482,
+      1124,
+      848,
+      248
+     ]
+    },
+    {
+     "key": "S",
+     "name": "Sandbox demos",
+     "col": 0,
+     "row": 2,
+     "tickets": [
+      642,
+      686,
+      643,
+      774
+     ]
+    }
+   ],
+   "edges": [
+    [
+     "F",
+     "P"
     ],
-    "running": [
-     243,
-     267,
-     427,
-     482,
-     487,
-     489,
-     490,
-     504,
-     515,
-     703,
-     704,
-     789,
-     903,
-     929,
-     1040
+    [
+     "F",
+     "D"
     ],
-    "todo": [
-     848,
-     1091,
-     1117,
-     1124
+    [
+     "D",
+     "T"
+    ],
+    [
+     "F",
+     "X"
     ]
-   }
+   ]
   },
   {
    "id": "w",
    "title": "Web backend redesign",
    "epic": 626,
-   "tickets": {
-    "built": [
-     104,
-     654,
-     655,
-     656,
-     664,
-     456,
-     485,
-     659,
-     660,
-     661
+   "lanes": 2,
+   "stages": [
+    {
+     "key": "K",
+     "name": "Kit and shell",
+     "col": 0,
+     "row": 0,
+     "tickets": [
+      654,
+      655,
+      656,
+      664,
+      456,
+      485,
+      660,
+      661
+     ]
+    },
+    {
+     "key": "R",
+     "name": "Removals",
+     "col": 1,
+     "row": 0,
+     "tickets": [
+      659,
+      672,
+      667
+     ]
+    },
+    {
+     "key": "A",
+     "name": "Audits on landed work",
+     "col": 1,
+     "row": 1,
+     "tickets": [
+      665,
+      668,
+      104,
+      1029
+     ]
+    },
+    {
+     "key": "M",
+     "name": "Map (waits on lap 3 F)",
+     "col": 2,
+     "row": 1,
+     "tickets": [
+      669
+     ]
+    },
+    {
+     "key": "I",
+     "name": "Items (waits on lap 3 H)",
+     "col": 2,
+     "row": 2,
+     "tickets": [
+      666
+     ]
+    },
+    {
+     "key": "Q",
+     "name": "Owner questions",
+     "col": 0,
+     "row": 2,
+     "tickets": [
+      625
+     ]
+    }
+   ],
+   "edges": [
+    [
+     "K",
+     "R"
     ],
-    "running": [],
-    "todo": [
-     665,
-     666,
-     668,
-     669,
-     672
+    [
+     "K",
+     "A"
+    ],
+    [
+     "A",
+     "M"
+    ],
+    [
+     "A",
+     "I"
     ]
-   }
+   ]
   }
  ],
  "status": {
@@ -586,9 +722,9 @@
    "name": "Claude A",
    "role": "Core and data",
    "color": "#c8784d",
-   "state": "dispatched",
+   "state": "returned",
    "current": 1108,
-   "task": "#1108 bug-2 (takeover keeps take) then bug-3 (phone follows selection) \u2014 both dispatched, sequential",
+   "task": "RETURNED closure audit (1107 reopened); self-claimed #1107 compare build",
    "queue": [
     {
      "n": 1104,
@@ -597,11 +733,11 @@
      "note": "After E3 and its approved contract; not ready code"
     }
    ],
-   "recorded_at": "2026-12-06T22:40:00+01:00",
+   "recorded_at": "2026-12-07T08:20:00+01:00",
    "dispatch_id": "list-20261206-claude-a-1108b2",
    "mailbox": "from-claude.md",
    "worker": "519e19f8",
-   "note": "PartialsourcesubsetPASS(cb6fe7ec):seamclean,persistence order+failure retention+retry+target-bindingverified,6/6scopetestsre-run0. NAMINGstory-25-scene-1isbuilderchoice\u2192needsownersign-off. Opens:durablerecovery of unnamedrows,no realwindowlook."
+   "note": "PartialsourcesubsetPASS(cb6fe7ec):seamclean,persistence order+failure retention+retry+target-bindingverified,6/6scopetestsre-run0. NAMINGstory-25-scene-1isbuilderchoice→needsownersign-off. Opens:durablerecovery of unnamedrows,no realwindowlook."
   },
   {
    "id": "claude-b",
@@ -609,9 +745,9 @@
    "name": "Claude B",
    "role": "Core diagnostics plan",
    "color": "#dba277",
-   "state": "dispatched",
+   "state": "working",
    "current": 1144,
-   "task": "#1144 review PASS + owner-accepted; fix marker 1144fix: name_loaded\u2192acceptance path only",
+   "task": "#1104 U2 remainder dispatched",
    "queue": [
     {
      "n": 1146,
@@ -620,11 +756,11 @@
      "note": "Implementation held on1144 acceptance"
     }
    ],
-   "recorded_at": "2026-12-06T22:30:00+01:00",
+   "recorded_at": "2026-12-07T08:20:00+01:00",
    "dispatch_id": "list-20261206-claude-b-1144c79",
    "mailbox": "from-claude.md",
    "worker": "cd4e1e31",
-   "note": "PLANPASS+ALLanswersin+savemodelCONFIRMEDbyowner:presetsNOTsyncedacrossapps;changedpresetshows*marker(ElectronAnalog4);autosavepersistsDOCDIVERGENCEonly,presetassetchangesONLYonexplicitSave/Save-as;deletedpreset=keeplastknown;riglineNAMESloadedpreset(storefield);pin-save=STANDALONEcopy.C1\u2013C6implementationdispatched(list-\u2026-1144impl)inNEWworktreescutoons-claude-1144 off34102c4f.C7\u2013C9helduntilC1\u2013C6lands."
+   "note": "PLANPASS+ALLanswersin+savemodelCONFIRMEDbyowner:presetsNOTsyncedacrossapps;changedpresetshows*marker(ElectronAnalog4);autosavepersistsDOCDIVERGENCEonly,presetassetchangesONLYonexplicitSave/Save-as;deletedpreset=keeplastknown;riglineNAMESloadedpreset(storefield);pin-save=STANDALONEcopy.C1–C6implementationdispatched(list-…-1144impl)inNEWworktreescutoons-claude-1144 off34102c4f.C7–C9helduntilC1–C6lands."
   },
   {
    "id": "mistral-a",
@@ -632,9 +768,9 @@
    "name": "Mistral A",
    "role": "Small evidence jobs",
    "color": "#bb7c16",
-   "state": "returned",
+   "state": "dead",
    "current": 1130,
-   "task": "#1108v2 verified: bug-1+tests EVIDENCED, phone-e2e absent, bug-2 dirty WIP found",
+   "task": "DEAD watcher — no output since 1108v2 audit; work reassigned",
    "queue": [
     {
      "n": 1108,
@@ -642,11 +778,11 @@
      "note": "Read-only logs atc2a1acd88; qualify phone/runtime proof, no reruns"
     }
    ],
-   "recorded_at": "2026-12-06T22:20:00+01:00",
+   "recorded_at": "2026-12-07T08:20:00+01:00",
    "dispatch_id": "list-20261206-mistral-a-1108v2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
-   "note": "1108manifestauditRETURNED:claimed-but-unloggeditemsfound(dop arg error,SHA-lesslogs,1103logs mixedin1108dir),phone/runtimeproof CONFIRMEDabsent,done-when unproven \u2014 detailedreport in from-mistral.md tail. Next small dispatch due."
+   "note": "1108manifestauditRETURNED:claimed-but-unloggeditemsfound(dop arg error,SHA-lesslogs,1103logs mixedin1108dir),phone/runtimeproof CONFIRMEDabsent,done-when unproven — detailedreport in from-mistral.md tail. Next small dispatch due."
   },
   {
    "id": "mistral-b",
@@ -654,9 +790,9 @@
    "name": "Mistral B",
    "role": "Seams and owner evidence",
    "color": "#dcad38",
-   "state": "returned",
+   "state": "dead",
    "current": 1107,
-   "task": "#1103v verified: claims EVIDENCED; moved to Review on staging",
+   "task": "DEAD watcher",
    "queue": [
     {
      "n": 1102,
@@ -670,11 +806,11 @@
      "note": "Verified+supplemented already (7461230955/7461267528)"
     }
    ],
-   "recorded_at": "2026-12-06T22:20:00+01:00",
+   "recorded_at": "2026-12-07T08:20:00+01:00",
    "dispatch_id": "list-20261206-mistral-b-1103v",
    "mailbox": "from-mistral.md",
    "worker": "3a275a79",
-   "note": "Watcherworker3a275a79 RETURNED17:39Z:HOLDCONFIRMED\u2014picks live in chapter entity_versions JSON,Pick{by,rep,look?} novariantfieldanywhere(server schema:3670,deck story.rs:199\u2013213,migration:200\u2013226),readersdropextrafields(StoryScenes.php:82\u201395).F1evidencebaseCOMPLETE;implementationneeds typed-fielddesign first."
+   "note": "Watcherworker3a275a79 RETURNED17:39Z:HOLDCONFIRMED—picks live in chapter entity_versions JSON,Pick{by,rep,look?} novariantfieldanywhere(server schema:3670,deck story.rs:199–213,migration:200–226),readersdropextrafields(StoryScenes.php:82–95).F1evidencebaseCOMPLETE;implementationneeds typed-fielddesign first."
   },
   {
    "id": "devin-a",
@@ -684,12 +820,12 @@
    "color": "#5368b8",
    "state": "working",
    "current": 1168,
-   "task": "#1100 D7 dispatched 5b6198fb: open story chapter/scene from Creator in native Deck",
+   "task": "#1154 u2 merged; next unit pending",
    "queue": [
     {
      "n": 1168,
      "label": "MCP mandatory bootstrap",
-     "note": "Owner decided: mandatory \u2014 fail without core, no TS fallback. Cut after viewer/admin bootstraps"
+     "note": "Owner decided: mandatory — fail without core, no TS fallback. Cut after viewer/admin bootstraps"
     },
     {
      "n": 1109,
@@ -698,7 +834,7 @@
      "note": "Approved bridge integration follows bootstrap; no temporary parser twins"
     }
    ],
-   "recorded_at": "2026-12-07T02:55:00+01:00",
+   "recorded_at": "2026-12-07T08:20:00+01:00",
    "worker": "72013051",
    "note": "C2cut4 returnedc1a2d26e6:Creatorlayoutawaitscorebeforemount,visibility.ts thin via./core-getters,491/491+8/8scopedgreen. Caveats:whole-creator plaintsc rc2onUNTOUCHEDSvelteexports,PWA/offline+prodbuilduntested. Review72013051 active."
   },
@@ -710,7 +846,7 @@
    "color": "#418275",
    "state": "working",
    "current": 1164,
-   "task": "#1095 D2 dispatched f95190d8: go inside/outside + first right-click menu (story scenes\u2192shots\u2192slices\u2192keys); #1165 was already landed in-branch, C1b review 962b8c7f",
+   "task": "#1153 u3 picker running (8dfbb8f0)",
    "queue": [
     {
      "n": 1168,
@@ -720,12 +856,12 @@
     },
     {
      "n": 1164,
-     "label": "C2\u2013C4 implementation",
+     "label": "C2–C4 implementation",
      "state": "held",
      "note": "After owner answers 4 decision items"
     }
    ],
-   "recorded_at": "2026-12-07T04:15:00+01:00",
+   "recorded_at": "2026-12-07T08:20:00+01:00",
    "worker": "4acddfdb",
    "note": "OWNERANSWEREDall4#1164 items:drop+report,accept,reportMissing,bothpaths. C2 builder4acddfdb active on34102c4f:member layers throughapply_entry in resolve+replay,postflattenrawwritesdeleted,precedence preserved.",
    "dispatch_id": "list-20261206-devin-b-1164c2t"
@@ -774,15 +910,19 @@
   {
    "n": 1144,
    "state": "queued",
-   "title": "Modules in Rigging: #1164 C1 source PASS; owner choices gate C2\u2013C4",
-   "agent": "Owner decision pending \u2014 Claude B: UI plan awaiting ACK",
-   "note": "Independent086b verified317e0a6f/tree0bfd1571 source-subsetPASS. C1extraction34102c4f(treedbfb3ff2) source-subsetPASS(a0e589a9/7460700590):verbatimapply_entry,753tests0failed,byte-paritybuilder-proven. Claude1164plan7459935773 reviewedFIXbyf056a450(7460332753): onlyC1was safe. OWNERDECISIONSNOWGATE C2\u2013C4: (1)PolicyOwned\u2014drop+report vs keep writing holder/variant values at set/mul inputs; (2)out-of-range member values on Module params \u2014 canonical accept vs raw toml writes; (3)lost rig-preset knobs \u2014 silent skip vs Missing report; (4)member layers into Bundle::play_with/deck live replay or scene bytes only. DevinBdrafts concise owner brief.1144own-values UI plan await ClaudeB ACK. WholeM3FIX: sync637vs636 red, DockerLibrary/runtime/native gates open. No stagePASS/merge/push."
+   "title": "Modules in Rigging: #1164 C1 source PASS; owner choices gate C2–C4",
+   "agent": "Owner decision pending — Claude B: UI plan awaiting ACK",
+   "note": "Independent086b verified317e0a6f/tree0bfd1571 source-subsetPASS. C1extraction34102c4f(treedbfb3ff2) source-subsetPASS(a0e589a9/7460700590):verbatimapply_entry,753tests0failed,byte-paritybuilder-proven. Claude1164plan7459935773 reviewedFIXbyf056a450(7460332753): onlyC1was safe. OWNERDECISIONSNOWGATE C2–C4: (1)PolicyOwned—drop+report vs keep writing holder/variant values at set/mul inputs; (2)out-of-range member values on Module params — canonical accept vs raw toml writes; (3)lost rig-preset knobs — silent skip vs Missing report; (4)member layers into Bundle::play_with/deck live replay or scene bytes only. DevinBdrafts concise owner brief.1144own-values UI plan await ClaudeB ACK. WholeM3FIX: sync637vs636 red, DockerLibrary/runtime/native gates open. No stagePASS/merge/push."
   }
  ],
  "waiting": [
   {
-   "title": "#1107 RESOLVED \u2014 variant = representation (owner 2026-12-06)",
-   "holds": "Closed as superseded: variants are representations, choice stored in picks[]. Dynamic selection = spore pick #1152. Compare side-by-side UI may still need its own surface \u2014 owner to confirm."
+   "title": "#1103 awaiting owner sign-off (Review on staging)",
+   "holds": "Mistral-verified return ab446adac: tree-plus makes scene from picked one, row saved before chapter names it — both EVIDENCED. Camera-move half belongs to #1104. UI word chosen: variant."
+  },
+  {
+   "title": "#1107 RESOLVED — variant = representation (owner 2026-12-06)",
+   "holds": "Closed as superseded: variants are representations, choice stored in picks[]. Dynamic selection = spore pick #1152. Compare side-by-side UI may still need its own surface — owner to confirm."
   },
   {
    "title": "#1136 XR core: source review passed, stage gate pending",
@@ -794,10 +934,10 @@
   },
   {
    "title": "#672 Preservation audit returned: no violation",
-   "holds": "Mistral's read-only audit of 2678b4123 returned 10:45: removed code confirmed Creator-only, native deck launch preserved, shared reader/embassy push preserved, no dangling imports/routes; decision line recorded. One mismatch: no on-disk green PHPUnit log in that worktree \u2014 Devin's own green checks (490/490, pwa 16/16, build) are the evidence. Awaits orchestrator merge review; #1115 still blocked on #1114."
+   "holds": "Mistral's read-only audit of 2678b4123 returned 10:45: removed code confirmed Creator-only, native deck launch preserved, shared reader/embassy push preserved, no dangling imports/routes; decision line recorded. One mismatch: no on-disk green PHPUnit log in that worktree — Devin's own green checks (490/490, pwa 16/16, build) are the evidence. Awaits orchestrator merge review; #1115 still blocked on #1114."
   },
   {
-   "title": "RESOLVED \u2014 Docker pipe restarted by owner",
+   "title": "RESOLVED — Docker pipe restarted by owner",
    "holds": "Owner restarted Docker. Library PHPUnit unblocked pending re-verification; runtime assertions may now be collectible."
   },
   {
@@ -825,15 +965,15 @@
    "holds": "For this order: full native Deck builds only at stage ends, not per ticket or review fix; use scoped checks between gates and retain the single FIFO lock. No push or production migration until the order is through. #1126 embed-related work remains held. Physical finding 14 is deferred to #1161 under #1162 for the next order, not a current owner request."
   },
   {
-   "title": "RESOLVED \u2014 F1 compare = canvas mechanism (owner 2026-12-06)",
-   "holds": "Generations land on the canvas freely movable; the spore pick mechanism covers compare \u2014 no separate compare-UI ticket needed."
+   "title": "RESOLVED — F1 compare = canvas mechanism (owner 2026-12-06)",
+   "holds": "Generations land on the canvas freely movable; the spore pick mechanism covers compare — no separate compare-UI ticket needed."
   },
   {
-   "title": "RESOLVED \u2014 C: disk at 118 GB (owner cleaned)",
+   "title": "RESOLVED — C: disk at 118 GB (owner cleaned)",
    "holds": "Above the 8GB cargo floor; D:-redirect stays as the standing rule regardless."
   },
   {
-   "title": "RESOLVED \u2014 #1103 naming: variant = UI word for representation (owner 2026-12-06)",
+   "title": "RESOLVED — #1103 naming: variant = UI word for representation (owner 2026-12-06)",
    "holds": "UI says variant; storage keeps rep/based; no variant field stored. Consistent with variant=representation decision. E3 acceptance awaits Mistral 1103v verification."
   }
  ]

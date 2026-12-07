@@ -1,0 +1,33 @@
+name = "a target's found plays the chapter's weave listening to it"
+about = "#1140 (XR step 7, the weave half): the poster's target events reach Spores like a canvas's own. The chapter shows the deck scene poster-wall as poster/wall; poster/overlay's canvas holds an event:address listener on catpope's target.found wired to its producer's start. Every found plays the overlay's run, tap and lost are other events, another target and a disabled one stay silent. The overlay's look itself (the OSCT plugins as modules or shaders) is the other half of #1140."
+
+[[step]]
+do = "load"
+document = "headless/documents/poster-targets.json"
+
+[[step]]
+do = "target"
+chapter_document = "headless/documents/poster-chapter.json"
+chapter = "chapter:catpope:3"
+inputs = [
+    {kind = "found", target = "catpope"},
+    {kind = "tap", hit = {item = "figure"}},
+    {kind = "lost", target = "catpope"},
+    {kind = "found", target = "disabled"},
+    {kind = "found", target = "other"},
+    {kind = "found", target = "catpope"},
+]
+listen.poster = [
+    {scene = "poster-wall", target = "catpope", on = "found"},
+]
+expect.heard.poster = [
+    {scene = "poster-wall", target = "catpope", kind = "found"},
+    {scene = "poster-wall", target = "catpope", kind = "found"},
+]
+expect.played = [
+    {event = {scene = "poster-wall", target = "catpope", kind = "found"}, played = ["poster/overlay"]},
+    {event = {scene = "poster-wall", target = "catpope", kind = "tap"}, played = []},
+    {event = {scene = "poster-wall", target = "catpope", kind = "lost"}, played = []},
+    {event = {scene = "poster-wall", target = "other", kind = "found"}, played = []},
+    {event = {scene = "poster-wall", target = "catpope", kind = "found"}, played = ["poster/overlay"]},
+]

@@ -23,6 +23,16 @@ python C:\Development\agents\costs\report_usage.py --project scutoons --issues N
 Later rounds on the same ticket replay that rollout safely. Start a separate metered rollout when the owning ticket changes. Reconcile any existing mixed-ticket history against prior bookings before replay. The orchestrator verifies each worker receipt and reports its own coordination separately. See the [shared cost-booking skill](C:/Development/agents/skills/accounting/cost-booking/SKILL.md).
 Keep that factual work summary with the receipt in each round's handoff so earlier rounds can still be checked after a cumulative replay.
 
+## Orchestration checkpoints and allowance
+
+Owner, 2026-12-05: run 2–3 workers in parallel on independent scopes and checkouts; retain the single FIFO heavy-check lock and memory guard. Use cheap, free or included-credit agents for routine orchestration. Keep durable handoffs compact and rotate to a fresh orchestrator when context becomes heavy; never enable paid overage to continue.
+
+Report evidenced account allowance at takeover, material checkpoints and handoff, with provider, observation time, scope and reset when known. Say Unknown when no authorized reading exists; token usage and list-price estimates are not remaining allowance. Follow the shared cost-booking intake and receipt rules. Refresh the orchestration dashboard at `agents/research/redesign/unification/progress/progress.html` after every worker start, completion, blocker or handoff: update `run.json`, run `python agents/research/redesign/unification/progress/build.py`, and verify the generated timestamp. During build waits, prepare independent reviews, evidence checks, usage reconciliation and upcoming briefs without duplicating queued jobs.
+
+## Worktree and build cleanup
+
+Follow the shared [worktree and build cleanup policy](C:/Development/agents/AGENTS.md#worktree-and-build-cleanup--all-projects). Owner, 2026-12-06: "scutoons is our source of truth before we pushed" — the primary checkout is `C:\Development\scutoons`, including local work not yet pushed.
+
 ## Workflow outcomes
 
 For project `scutoons` (`mandymozart/scutoons`), use the shared [workflow booking procedure](C:/Development/agents/skills/accounting/cost-booking/references/workflow-booking.md) when dispatching or reviewing a plan, implementation, creative unit or other gated work. Carry the versioned unit and item through each handoff, record evidenced clock boundaries, and verify the gate and usage readback.

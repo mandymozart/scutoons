@@ -154,7 +154,8 @@ fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
 /// The event spores (#1151): `event:hand` is the only start with no address behind it; `event:address`
 /// stands for the "Listen to an event…" scope page in the add menu and is never instantiated as is –
 /// the Chapter scope's rows are `address_candidate`s, each an `event:address` spore with its stored
-/// address (`results::story::chapter_events`); under the "here" scope sit `event:changed` (the base's
+/// address (`results::story::chapter_events`, and a scene's printed targets' found, lost and tap –
+/// `results::story::target_events`, #1140, delivered by `results::story::hear_target`); under the "here" scope sit `event:changed` (the base's
 /// change – the wired rerun of §4, fired by `results::story::changed` on the base's draft version
 /// bump) and `event:canvas:<name>` (this canvas's own events – started, succeeded, failed, refused, a
 /// version picked – delivered to the use's listeners by `results::story::deliver`). Every one still
@@ -234,12 +235,18 @@ pub fn address_candidate(address: &str, label: &str) -> spore_checks::Candidate 
 /// address instead (`address_candidate`).
 pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &str) -> sp::Spore {
     if let Some(address) = candidate.id.strip_prefix(ADDRESSED) {
+        // a printed target's found, lost or tap (#1140, `results::story::target_address`)
+        let detail = if address.contains("/targets/") && address.contains("#target.") {
+            "fires when the listened target is found, lost or tapped; the play starts the run by hand"
+        } else {
+            "fires when the listened canvas's run says so; the play starts the run by hand"
+        };
         return spore(
             id,
             "event:address",
             candidate.family,
             &candidate.label,
-            Some("fires when the listened canvas's run says so; the play starts the run by hand"),
+            Some(detail),
             address.into(),
             sp::Driver::Deck,
             candidate.items.clone(),

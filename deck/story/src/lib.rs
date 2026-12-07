@@ -19,6 +19,10 @@ pub mod neutral;
 pub mod neutralize;
 // a slice's text boxes on the text engine (#1112): parley layout, cached, one for Story and the reader
 pub mod lettering;
+// master canvases, their bundles and which a level uses (#1179, MASTERS.md)
+pub mod masters;
+// a use's pin to the exact version of a Library thing (#1143), shared by placements and canvas instances
+pub mod pin;
 pub mod text_box;
 // a chapter's reachability graph + the toon's variable/label facts (@scutoons/content reach.ts, #1169)
 pub mod reach;
