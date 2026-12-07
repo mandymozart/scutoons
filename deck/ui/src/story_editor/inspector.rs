@@ -496,8 +496,9 @@ impl Story {
                             * 3
                 })
                 .sum::<usize>();
-            // the section's head, the base row, "reviewed up to", the five kind rows, the groups, the close row
-            2 + usize::from(review.seen.is_some()) + ReviewSection::KINDS.len() + groups + usize::from(groups > 0)
+            // the section's head, the base row, "reviewed up to", the five kind rows (a little higher than
+            // the tree's), the groups, the close row
+            2 + usize::from(review.seen.is_some()) + ReviewSection::KINDS.len() + 1 + groups + usize::from(groups > 0)
         });
         let downstream = usize::from(!view.downstream.is_empty()) + view.downstream.len().min(4);
         let picks = usize::from(!view.picks.is_empty()) + view.picks.len();
