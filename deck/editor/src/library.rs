@@ -244,7 +244,10 @@ impl PickTarget {
         match self {
             Self::Layer(t) => format!("Layer {} · Pictures", t.layer + 1),
             Self::Item(t) => format!("{} · Printed picture", t.name),
-            Self::StoryPiece(t) => format!("{} · {}", t.piece.label(), self.kinds().iter().map(|k| k.word()).collect::<Vec<_>>().join("/")),
+            Self::StoryPiece(t) => match t.shot() {
+                Some(key) => format!("Shot {} · Picture · {}", key.shot, self.kinds().iter().map(|k| k.word()).collect::<Vec<_>>().join("/")),
+                None => format!("{} · {}", t.piece.label(), self.kinds().iter().map(|k| k.word()).collect::<Vec<_>>().join("/")),
+            },
         }
     }
 }
@@ -959,6 +962,55 @@ impl crate::App {
         tracing::debug!("Library pick opened for a story {}", piece.kind());
     }
 
+    /// The Story Inspector asked for a shot's picture (#1184): the same full Library pick as a piece's, its target the
+    /// shot's slot `shots/<shot>/asset` – a file picked is the shot's `asset`, a canvas comes as an instance or a clone,
+    /// Weave makes one (the core's slot ops, as for every slot).
+    pub(crate) fn pick_story_slot(&mut self, key: &deck_ui::story_editor::ShotKey) {
+        if self.story_editor.fixture {
+            self.story_editor.story.status = Some("a fixture holds no Library to choose a picture from".into());
+            return;
+        }
+        let Some(target) = crate::slots::StoryTarget::capture_shot(&self.story_editor.story, key) else { return };
+        let panels = &mut self.story_editor.panels;
+        let Some(place) = panels.floats.places().get(PANEL).copied() else { return };
+        self.library.pick = Some(AssetPick {
+            target: PickTarget::StoryPiece(target),
+            browse: std::mem::take(&mut self.library.browser),
+            full: panels.full.replace(PANEL.into()),
+            stage: panels.stage.clone(),
+            place,
+            clone_canvas: false,
+            show_all: false,
+        });
+        panels.floats.reopen(PANEL);
+        self.session.set_full(deck_ui::workspaces::Workspace::Story, Some(PANEL));
+        self.library.dirty = true;
+        tracing::debug!("Library pick opened for shot {}'s picture", key.shot);
+    }
+
+    /// A Library file for a shot's picture slot, written by the core (`use_file`): the shot's `asset` and nothing else.
+    pub(crate) fn story_slot_file(&mut self, key: &deck_ui::story_editor::ShotKey, address: &str) -> Result<(), String> {
+        let (scene, slot, address_in) = (key.scene.clone(), format!("shots/{}/asset", key.shot), address.to_string());
+        let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let why_too = why.clone();
+        let ok = self.story_editor.story.edit_chapter("Set the shot's picture", move |doc| match result_story::use_file(doc, &scene, &slot, &address_in) {
+            Ok(changed) => changed.then_some(()),
+            Err(e) => {
+                *why_too.borrow_mut() = Some(e);
+                None
+            }
+        });
+        let why = why.borrow_mut().take();
+        match why {
+            Some(why) => Err(why),
+            None if !ok => Err(format!("shot {} already shows {address}, or the chapter draft cannot take it now", key.shot)),
+            None => {
+                self.story_editor.story.status = Some(format!("{address} is shot {}'s picture", key.shot));
+                Ok(())
+            }
+        }
+    }
+
     fn pick_live(&self, pick: &AssetPick) -> bool {
         match &pick.target {
             PickTarget::Layer(target) => {
@@ -1004,15 +1056,15 @@ impl crate::App {
         if !self.pick_live(pick) {
             return self.end_pick();
         }
-        enum Picked { Layer(usize), StoryPiece(deck_ui::story_editor::Piece), Item(usize) }
+        enum Picked { Layer(usize), StoryPiece(deck_ui::story_editor::Piece), Shot(deck_ui::story_editor::ShotKey), Item(usize) }
         let usage = match &pick.target {
             PickTarget::Layer(t) => Picked::Layer(t.layer),
-            PickTarget::StoryPiece(t) => Picked::StoryPiece(t.piece),
+            PickTarget::StoryPiece(t) => t.shot().map_or(Picked::StoryPiece(t.piece), Picked::Shot),
             PickTarget::Item(t) => Picked::Item(t.part),
         };
         // a canvas tile (`generator:<id>`) is no Library file: the pick routes through the core's
         // canvas ops – an instance (the default) or a clone as the header's switch says (§6a.1)
-        if let Picked::StoryPiece(_) = usage {
+        if let Picked::StoryPiece(_) | Picked::Shot(_) = usage {
             if let [address] = self.library.browser.chosen.as_slice() {
                 if address.starts_with("generator:") {
                     let address = address.clone();
@@ -1032,6 +1084,12 @@ impl crate::App {
                     Picked::StoryPiece(piece) => {
                         tracing::debug!("Library {address} picked for a story {}", piece.kind());
                         self.story_editor.story.attach_piece(piece, &address);
+                    }
+                    Picked::Shot(key) => {
+                        tracing::debug!("Library {address} picked for shot {}'s picture", key.shot);
+                        if let Err(why) = self.story_slot_file(&key, &address) {
+                            self.refuse(why, self.cursor.0, self.cursor.1);
+                        }
                     }
                     Picked::Item(part) => {
                         tracing::debug!("Library picture {path} picked for item {part}");
@@ -1118,6 +1176,7 @@ impl crate::App {
         let Some(pick) = self.library.pick.as_ref() else { return };
         let PickTarget::StoryPiece(target) = &pick.target else { return };
         let (scene, representation) = (target.scene().to_string(), target.representation().to_string());
+        let shot = target.shot();
         let Some(chapter) = self.story_editor.story.chapter_key().map(|k| k.address()) else {
             return;
         };
@@ -1145,7 +1204,10 @@ impl crate::App {
         }
         self.end_pick();
         // the new canvas opens on its slot (the float reopens on `canvas_serial`)
-        self.story_editor.story.open_canvas();
+        match shot {
+            Some(key) => self.story_editor.story.open_shot_canvas(&key),
+            None => self.story_editor.story.open_canvas(),
+        };
         let id = made.borrow_mut().take().unwrap_or_default();
         self.story_editor.story.status = Some(format!("{id} woven"));
     }

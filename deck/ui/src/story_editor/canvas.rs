@@ -6,7 +6,8 @@
 use serde_json::Value;
 
 /// The slot whose canvas is open inside the chapter. `representation` is a representation id,
-/// or `<id>/slices/<zero-based index>/image` for an inline webtoon picture.
+/// `<id>/slices/<zero-based index>/image` for an inline webtoon picture, or `shots/<shot>/asset` for a story
+/// shot's picture (#1184).
 #[derive(Clone, Debug, PartialEq)]
 pub struct CanvasSlot {
     pub scene: String,
@@ -47,6 +48,17 @@ impl super::Story {
             scene: scene.id.clone(),
             representation: format!("{id}/slices/{index}/image"),
         });
+        self.canvas_serial += 1;
+        true
+    }
+
+    /// A story shot's picture slot (#1184): its canvas opens bound to `shots/<shot>/asset` of its scene – the same
+    /// float and machinery as every slot; an empty slot shows the empty level.
+    pub fn open_shot_canvas(&mut self, key: &super::ShotKey) -> bool {
+        if !self.scene_by_id(&key.scene).is_some_and(|scene| scene.shots.iter().any(|shot| shot.id == key.shot)) {
+            return false;
+        }
+        self.canvas_slot = Some(CanvasSlot { scene: key.scene.clone(), representation: format!("shots/{}/asset", key.shot) });
         self.canvas_serial += 1;
         true
     }

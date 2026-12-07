@@ -53,6 +53,11 @@ pub struct Native {
 }
 
 impl Native {
+    /// the Story Inspector's control under a point (file_drop.rs reads the shot's picture row, #1184)
+    pub(crate) fn inspector_at(&self, (x, y): (f32, f32)) -> Option<view::InspectorPress> {
+        view::inspector_hit(&self.controls.inspector, x, y)
+    }
+
     pub fn new(fixture: Option<&Path>) -> Self {
         let mut story = Story::with_inspector_review(|doc, chapter, scene, rep| {
             deck_spores::results::story::review(doc, chapter, scene, rep)
@@ -394,6 +399,10 @@ impl App {
         }
         if let Some(piece) = story.story.attach_request.take() {
             self.pick_story_piece(piece);
+            return true;
+        }
+        if let Some(key) = story.story.picture_request.take() {
+            self.pick_story_slot(&key);
             return true;
         }
         if let Some(request) = story.story.script_request.take() {

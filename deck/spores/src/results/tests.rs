@@ -2083,3 +2083,63 @@ fn a_master_with_wildcards_resolves_them_from_each_slot_and_refuses_to_run_witho
         "an unresolved wildcard refuses the run: no version"
     );
 }
+
+#[test]
+fn a_shots_picture_is_a_slot_like_every_other_and_moves_only_its_asset() {
+    use crate::authoring::Use;
+    use serde_json::Value;
+    let chapter = "chapter:catpope:3";
+    let shot = serde_json::json!({
+        "id": "sb-25-2", "camera": "sb-25-2", "action": { "de": "PLF steigt aus." }, "view": "real",
+        "prompt": { "en": "a valley" }, "light": { "azimuth": 10 }, "review": { "status": "ok" }, "note": "keep",
+        "figures": [{ "cast": "plf" }], "format": "viewport", "aspect": "9:16", "status": "drawn"
+    });
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [ { "kind": "scene", "id": "blocking", "ref": "scene:blocking" } ],
+            "shots": [ { "id": "sb-25-1", "asset": "image:cat/one.png" }, shot ]
+        }]
+    });
+    let slot = "shots/sb-25-2/asset";
+    let others = |doc: &Value| {
+        let mut rest = doc["scenes"][0]["shots"][1].as_object().unwrap().clone();
+        rest.remove("asset");
+        rest
+    };
+    let before = others(&doc);
+
+    // Upload and Library: a file's address names the picture; only `asset` moves.
+    assert!(story::use_file(&mut doc, "story-25", slot, "image:cat/two.png").unwrap());
+    assert!(!story::use_file(&mut doc, "story-25", slot, "image:cat/two.png").unwrap());
+    assert_eq!(doc["scenes"][0]["shots"][1]["asset"], "image:cat/two.png");
+    assert_eq!(others(&doc), before);
+    assert_eq!(story::canvas(&doc, "story-25", slot), None, "a plain file shows an empty level");
+    assert!(story::use_file(&mut doc, "story-25", slot, "generator:render").is_err());
+    assert!(story::use_file(&mut doc, "story-25", "blocking", "image:cat/two.png").is_err());
+    assert!(story::use_file(&mut doc, "story-25", "shots/sb-25-9/asset", "image:cat/two.png").is_err());
+
+    // Weave: a canvas whose output is a still, its home this slot, the shot's `asset` naming it.
+    let id = story::weave_for_slot(&mut doc, chapter, "story-25", slot).unwrap().unwrap();
+    assert_eq!(doc["scenes"][0]["shots"][1]["asset"], serde_json::json!(id));
+    assert_eq!(others(&doc), before);
+    let stored = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    assert_eq!(stored.home, "story:chapter:catpope:3/story-25/shots/sb-25-2/asset");
+    assert_eq!(story::canvas_output(&doc, &id).unwrap().as_deref(), Some("still"));
+    assert_eq!(story::canvas(&doc, "story-25", slot), Some(id.as_str()));
+    assert_eq!(story::canvas_use(&doc, chapter, "story-25", slot).unwrap(), Some(Use::Home));
+    assert!(!story::orphans(&doc).contains(&id), "a canvas a shot holds is in use");
+
+    // An instance and a clone point the other shot's picture at a canvas the same way.
+    assert!(story::use_as_instance(&mut doc, "story-25", "shots/sb-25-1/asset", &id).unwrap());
+    assert_eq!(doc["scenes"][0]["shots"][0], serde_json::json!({ "id": "sb-25-1", "asset": id }));
+    let clone = story::clone_for_slot(&mut doc, chapter, "story-25", "shots/sb-25-1/asset").unwrap().unwrap();
+    assert_eq!(doc["scenes"][0]["shots"][0]["asset"], serde_json::json!(clone));
+    assert_eq!(others(&doc), before, "no other key of the shot moved through any of it");
+
+    // A file back on the slot: the canvas stays, an orphan (§6).
+    assert!(story::use_file(&mut doc, "story-25", slot, "video:cat/clip.mp4").unwrap());
+    assert!(story::orphans(&doc).contains(&id));
+    assert!(story::weave_for_slot(&mut doc, chapter, "story-25", "shots/sb-25-9/asset").is_err());
+}

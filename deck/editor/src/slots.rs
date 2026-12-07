@@ -65,17 +65,40 @@ pub(crate) struct StoryTarget {
     chapter: deck_ui::story_editor::ChapterKey,
     scene: String,
     representation: String,
+    /// a story shot's picture slot (#1184): the shot, its slot `shots/<shot>/asset` in `representation`
+    shot: Option<String>,
 }
 
 impl StoryTarget {
     pub(crate) fn capture(story: &deck_ui::story_editor::Story, piece: deck_ui::story_editor::Piece) -> Option<Self> {
         let (scene, representation) = story.selection()?;
-        Some(Self { piece, chapter: story.chapter_key()?, scene: scene.id.clone(), representation: representation.id().to_string() })
+        Some(Self { piece, chapter: story.chapter_key()?, scene: scene.id.clone(), representation: representation.id().to_string(), shot: None })
+    }
+
+    /// A story shot's picture slot (#1184): a still, its slot path `shots/<shot>/asset` – the same slot machinery as a
+    /// representation's or a slice's.
+    pub(crate) fn capture_shot(story: &deck_ui::story_editor::Story, key: &deck_ui::story_editor::ShotKey) -> Option<Self> {
+        let view = story.shot_inspector().filter(|view| view.key == *key)?;
+        Some(Self {
+            piece: deck_ui::story_editor::Piece::Still,
+            chapter: story.chapter_key()?,
+            scene: view.key.scene.clone(),
+            representation: format!("shots/{}/asset", view.key.shot),
+            shot: Some(view.key.shot),
+        })
     }
 
     pub(crate) fn matches(&self, story: &deck_ui::story_editor::Story) -> bool {
         story.chapter_key().as_ref() == Some(&self.chapter)
-            && story.selection().is_some_and(|(scene, rep)| scene.id == self.scene && rep.id() == self.representation)
+            && match &self.shot {
+                Some(shot) => story.shot_key().is_some_and(|key| key.scene == self.scene && key.shot == *shot),
+                None => story.selection().is_some_and(|(scene, rep)| scene.id == self.scene && rep.id() == self.representation),
+            }
+    }
+
+    /// the shot whose picture slot this is, if it is one
+    pub(crate) fn shot(&self) -> Option<deck_ui::story_editor::ShotKey> {
+        Some(deck_ui::story_editor::ShotKey { scene: self.scene.clone(), shot: self.shot.clone()? })
     }
 
     /// the slot's scene id inside the captured chapter

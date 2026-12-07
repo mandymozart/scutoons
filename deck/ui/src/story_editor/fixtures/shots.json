@@ -92,7 +92,8 @@
               "status": "drawn",
               "format": "viewport",
               "aspect": "9:16",
-              "dialog": []
+              "dialog": [],
+              "asset": "image:cat/first.png"
             },
             {
               "id": "second",

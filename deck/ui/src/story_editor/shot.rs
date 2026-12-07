@@ -36,6 +36,8 @@ pub struct ShotView {
     pub action: String,
     /// the view, when it is one of `VIEWS`
     pub view: Option<&'static str>,
+    /// the picture slot's value as stored (`asset`: a file's `image:` / `video:` address or a canvas's `generator:`)
+    pub picture: Option<String>,
     pub cursor: Option<usize>,
     pub selection: Option<(usize, usize)>,
 }
@@ -76,6 +78,7 @@ impl Story {
             length: self.shot_seconds(scene, shot),
             action: shot.action_in(&locale).unwrap_or_default().to_string(),
             view: shot.view(),
+            picture: shot.rest.get("asset").and_then(serde_json::Value::as_str).map(str::to_string),
             cursor: edit.map(|edit| edit.field.cursor),
             selection: edit.and_then(|edit| edit.field.selection()),
             locales,
@@ -118,6 +121,14 @@ impl Story {
                     }
                 }
                 InspectorAnswer::Ignored
+            }
+            InspectorPress::PictureLibrary => {
+                self.status = Some(format!("Choose a picture or a canvas for shot {}", view.key.shot));
+                self.picture_request = Some(view.key);
+                InspectorAnswer::Ignored
+            }
+            InspectorPress::PictureCanvas => {
+                if self.open_shot_canvas(&view.key) { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored }
             }
             InspectorPress::View(pressed) => {
                 // the picked view pressed again: the shot has none
@@ -183,8 +194,9 @@ impl Story {
 
     /// how many tree rows the shot Inspector wants
     pub(super) fn shot_rows(&self, view: &ShotView) -> usize {
-        // the head, camera, length, the action's head, its lines, the view's label and pills, a spare row
-        7 + view.action.split('\n').count().max(1)
+        // the head, camera, length, the action's head, its lines, the view's label and pills, the picture's head,
+        // its row and pills, a spare row
+        10 + view.action.split('\n').count().max(1)
     }
 }
 
@@ -212,6 +224,19 @@ impl ShotView {
         let on = self.view.and_then(|view| VIEWS.iter().position(|known| *known == view)).unwrap_or(usize::MAX);
         for (r, view) in controls::pills(d, t, area.x, y + 2.0, t.size.row - 4.0, &VIEWS, on).into_iter().zip(VIEWS) {
             hits.push((r, InspectorPress::View(Some(view))));
+        }
+        y += t.size.row;
+        // the shot's picture, a slot like every other (#1114, #1153): a file dropped on its row is uploaded into it,
+        // the Library picks a file or a canvas, the Canvas float holds its canvas
+        y += controls::section(d, t, area.x, y, area.w, "PICTURE", false);
+        let top = y;
+        row(d, t, area, &mut y, "Picture", self.picture.as_deref().unwrap_or("none"));
+        hits.push((Rect { y: top, h: y - top, ..area }, InspectorPress::PictureRow));
+        for (r, press) in controls::pills(d, t, area.x, y + 2.0, t.size.row - 4.0, &["Library", "Canvas"], usize::MAX)
+            .into_iter()
+            .zip([InspectorPress::PictureLibrary, InspectorPress::PictureCanvas])
+        {
+            hits.push((r, press));
         }
     }
 }
