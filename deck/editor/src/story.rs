@@ -393,7 +393,7 @@ impl App {
 
     pub(crate) fn story_context(&mut self, x: f32, y: f32) -> bool {
         let story = &mut self.story_editor;
-        story.canvas.context(&story.story, (x, y))
+        story.canvas.context(&mut story.story, (x, y))
             || story.controls.context(&story.story, (x, y), story.panels.floats.covers(x, y))
     }
 

@@ -268,6 +268,59 @@ pub fn edit(
     Ok(true)
 }
 
+/// One canvas command on the slot's stored canvas (move, add, remove spores, wires): written back into
+/// the chapter's `canvases` map, `version` bumped, as `authoring::edit` says. The stored canvas's home
+/// must be this slot (§6a.2); an instance – or a shipped canvas that is never stored – is refused with
+/// "Clone it first" (`edit::CLONE_FIRST`): the caller offers `clone_for_slot`. `true` = changed.
+pub fn canvas_edit(
+    doc: &mut Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+    command: &authoring::edit::Command,
+) -> Result<bool, String> {
+    let level = level(scene, representation);
+    let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
+        return Err("The slot has no canvas.".into());
+    };
+    let Some(mut stored) = authoring::read(doc, &canvas)? else {
+        // a canvas that is never stored – the shipped ones – is always an instance
+        return Err(authoring::edit::CLONE_FIRST.into());
+    };
+    // the authored weave for the socket checks: the stored weave, the slot's own source injected
+    let check = authored(doc, scene, representation, &canvas, representation)?;
+    if !stored.edit(&owner(chapter, &level), &check, command)? {
+        return Ok(false);
+    }
+    authoring::store(doc, &stored)?;
+    Ok(true)
+}
+
+/// What the canvas float shows over the use (§6a.3): "Instance of <name>" while the slot shares the
+/// weave, "clone of <name> v<version>" on a clone's note; none on a canvas at home without one.
+pub fn canvas_label(
+    doc: &Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+) -> Result<Option<String>, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else {
+        return Ok(None);
+    };
+    let resolved = authoring::resolve(
+        doc,
+        canvas,
+        base(doc, scene, representation).as_ref(),
+        representation,
+    )?;
+    let slot = owner(chapter, &level(scene, representation));
+    Ok(match (resolved.use_at(&slot), &resolved.clone_of) {
+        (Use::Instance, _) => Some(format!("Instance of {}", resolved.name)),
+        (_, Some(of)) => Some(format!("clone of {} v{}", of.name, of.version)),
+        _ => None,
+    })
+}
+
 /// Open a canvas by its `generator:<id>` ref: the stored document the chapter's `canvases` map holds,
 /// or none (a shipped canvas, or a ref that names no stored canvas). A broken or foreign document is
 /// refused, never opened.

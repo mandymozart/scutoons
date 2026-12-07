@@ -4,7 +4,7 @@
 //! spore sends on to the output the slot is locked to; a "by hand" event spore carries the run's play. The render
 //! backend is not wired yet – a run leaves a failed, honestly marked version (`results::story::run`).
 use crate::results::pick;
-use protocol::spore_checks::WireKind;
+use protocol::spore_checks::{self, WireKind};
 use protocol::spore_network as sp;
 
 /// the built-in Render canvas's Library address – the shipped "Scene to video" example (TRANSFORMS §6)
@@ -145,6 +145,73 @@ fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
         "song" => (sp::Signal::Audio, None),
         _ => (sp::Signal::Address, Some(vec![K::Text])),
     }
+}
+
+/// The spore kinds a stored canvas's add menu offers (TRANSFORMS §7, the start; the list is open and
+/// grows with what the platform has): "By hand" starts a run by hand, Render turns the scene into a
+/// video, Pick sends a version on. Each candidate carries the declaration the created spore keeps.
+pub fn candidates() -> Vec<spore_checks::Candidate> {
+    use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
+    let candidate = |id: &str, label: &str, family: sp::Family, items| {
+        spore_checks::Candidate {
+            id: id.into(),
+            label: label.into(),
+            family,
+            items,
+        }
+    };
+    vec![
+        candidate(
+            "event:hand",
+            "By hand",
+            sp::Family::Event,
+            vec![item("events", "Events", Event, Out, None, Many)],
+        ),
+        candidate(
+            "render",
+            "Render",
+            sp::Family::Action,
+            vec![
+                item("start", "Start", Event, In, None, Many),
+                item("scene", "Scene", Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
+                item("out", "Video", Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
+            ],
+        ),
+        candidate(
+            "pick",
+            "Pick",
+            sp::Family::Action,
+            pick::spore(
+                "pick".into(),
+                String::new(),
+                Picture,
+                WireKind::Carried(sp::CarriedKind::Video),
+            )
+            .and_then(|spore| spore.interface)
+            .map(|interface| interface.items)
+            .unwrap_or_default(),
+        ),
+    ]
+}
+
+/// The spore an add row makes on the canvas `canvas` under `id` (`free_spore_id` picked it): the
+/// candidate's declaration, addressed under the canvas's.
+pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &str) -> sp::Spore {
+    let detail = match candidate.id.as_str() {
+        "event:hand" => Some("the run starts here by hand"),
+        "render" => Some(NOT_WIRED),
+        _ => None,
+    };
+    spore(
+        id,
+        &candidate.id,
+        candidate.family,
+        &candidate.label,
+        detail,
+        format!("{canvas}/{id}"),
+        sp::Driver::Deck,
+        candidate.items.clone(),
+    )
 }
 
 /// The canvas the slot's `ref` names, authored into `weave`: the shipped canvas's spores, threads and problems.
