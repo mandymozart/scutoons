@@ -231,6 +231,8 @@ pub struct Story {
     /// the piece kind an Inspector "Attach" press asked the host's picker to choose an existing file of
     /// (`attach_piece` takes its answer); a wasm host reads it like `open_request`
     pub attach_request: Option<Piece>,
+    /// the shot whose picture slot an Inspector "Library" press asked the host's Library pick for (#1184)
+    pub picture_request: Option<ShotKey>,
     pub script_request: Option<ScriptRequest>,
     scripts: BTreeMap<String, ScriptDoc>,
     script_view: Option<ScriptView>,

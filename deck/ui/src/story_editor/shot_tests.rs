@@ -188,3 +188,24 @@ fn the_action_lane_reads_each_shots_action_under_it_the_picked_brighter() {
     assert!(story.saved_fixture().is_none());
     assert!(story.finish_fixture_timeline_saves().is_empty() && story.saved_fixture().is_none());
 }
+
+#[test]
+fn the_shots_picture_is_a_slot_its_library_and_canvas_the_one_machinery() {
+    let mut story = picked("first");
+    assert_eq!(story.shot_inspector().unwrap().picture.as_deref(), Some("image:cat/first.png"));
+    let (d, hits) = draw(&story);
+    let texts = d.texts();
+    for shown in ["PICTURE", "image:cat/first.png", "Library", "Canvas"] {
+        assert!(texts.contains(&shown), "{shown} in {texts:?}");
+    }
+    assert!(hits.iter().any(|(_, p)| *p == InspectorPress::PictureRow), "the row a file is dropped on");
+    // Library: the host's pick is asked for this shot's slot; nothing is written here
+    press(&mut story, &InspectorPress::PictureLibrary);
+    assert_eq!(story.picture_request, Some(key("first")));
+    assert!(story.finish_fixture_timeline_saves().is_empty() && story.saved_fixture().is_none());
+    // Canvas: the slot's canvas opens on `shots/<id>/asset`, as a slice's opens on its path
+    assert_eq!(press(&mut story, &InspectorPress::PictureCanvas), InspectorAnswer::Canvas);
+    assert_eq!(story.canvas_slot(), Some(&CanvasSlot { scene: SCENE.into(), representation: "shots/first/asset".into() }));
+    // a shot without a picture says none
+    assert_eq!(picked("second").shot_inspector().unwrap().picture, None);
+}
