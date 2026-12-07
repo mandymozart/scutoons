@@ -213,3 +213,12 @@ conflict there. Resolution: take one side, drop files that no longer exist, add 
 verify every listed path exists. A glob in the script would end this class of conflict (worth a ticket).
 Local-env failures are not merge failures: svelte-check red on `modern-screenshot` was an uninstalled dep (#842
 code, lockfile has it) — run the test suite directly and name the env gap in the close comment.
+
+## Lane workspaces and the merge target (owner, 2026-12-07)
+"create only a single workspace per lane on demand, do clear them out when finished with the worker and merge changes
+to your epic or feature or order run, the merge target for all work is to be determined on initalisation."
+Found: 56 worktrees under C:/Development and ~30 build/log/tmp folders on D: (D: at 4.5 GB free, C: at 27 GB) — every
+brief named its own worktree and its own CARGO_TARGET_DIR/TEMP. Rule now in vendor-lane-watcher + worker skills:
+the run's merge target is fixed at initialisation (run.json `merge_target`, `base:` in every dispatch); one workspace
+per lane at `<repo>-lanes/<vendor>-<lane>`, made on demand, cleared by the orchestrator right after the merge; all
+build output under the project's one root (SCUTOONS: `.git/deck-target/`, purge via `npm run deck:target -- --clear`).

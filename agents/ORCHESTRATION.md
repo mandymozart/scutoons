@@ -54,6 +54,18 @@ follow a pointer, that is a finding, not a reason to paste. Grep the area's deci
 - Deck builds (#526): a worktree builds into `<git common dir>/deck-target/<id>` (sccache shares the registry crates) – set up by its `npm install` and by deck:ci,
   nothing for a worker to do; a worker never sets one `CARGO_TARGET_DIR` for several worktrees and never deletes another's build. Sizes and clearing:
   `npm run deck:target` (`-- --clear` the stale ones; the main checkout's `deck/target` only with `--main`).
+- **Lane runs: one build root, one workspace per lane** (owner 2026-12-07: *"keep the build targets in one folder you can
+  purge when hard disk gets low"*; the shared [vendor-lane-watcher](C:/Development/agents/skills/coding/with-project-management/vendor-lane-watcher/SKILL.md)
+  contract). Merge target: `main` in `C:\Development\scutoons`, named at the run's start and in every dispatch (`base:`).
+  Lane workspace: `C:\Development\scutoons-lanes\<vendor>-<lane>`, made on demand by the worker, removed by the
+  orchestrator after the merge. Its setup: `npm run deck:target -- --ensure` (the `.cargo/config.toml` into the root;
+  no `npm install` needed for it) and, for npm checks, junctions to the main checkout's `node_modules` (no installs).
+  **All build output lives in `<git common dir>/deck-target/`** (`C:\Development\scutoons\.git\deck-target\<lane id>`
+  plus sccache): a lane's fixed path keeps one warm build across tickets. Logs and temp files go to
+  `.git/deck-target/<lane id>/scratch/`. **No brief sets `CARGO_TARGET_DIR`, `TEMP` or a log folder on D: or anywhere
+  else** (the 2026-12-07 sweep found ~30 such folders on a full D:). Disk low (< 30 GB free on C:): when
+  `heavy-lock.mjs status` shows nobody holding or waiting, `npm run deck:target -- --clear --all`; otherwise
+  `--clear` (gone worktrees only).
 - **After every merge: free the merged build** (owner 2026-11-14: "yes. do that." – the drive runs full). `--clear` only deletes the build of a worktree
   that is gone, so: `git worktree remove <the merged worker's worktree>` (no `--force`: a dirty one stays and is named in the merge note; a locked
   Agent-tool worktree: `git worktree unlock` first; the branch stays), then `npm run deck:target -- --clear`. Never `--all` while a worker builds.

@@ -1,4 +1,11 @@
 {
+ "merge_target": {
+  "branch": "main",
+  "checkout": "C:/Development/scutoons",
+  "lanes_root": "C:/Development/scutoons-lanes",
+  "build_root": "C:/Development/scutoons/.git/deck-target",
+  "set": "2026-12-07"
+ },
  "orders": [
   {
    "id": "u",
