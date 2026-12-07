@@ -91,7 +91,7 @@ pub fn set(values: &mut Values, knobs: &[Knob], path: &str, to: Option<f32>) -> 
 /// piece's own. Err: the column plays another piece, or none.
 pub fn current(sub: &Subtree, column: &str, piece: &str, knobs: &[Knob]) -> Result<Vec<(String, f32)>, String> {
     let sent = match sub.conductor().on_stage(column).map(|s| &s.playing) {
-        Some(Playing::Piece { piece: there, values }) if there == piece => values,
+        Some(Playing::Piece { piece: there, values, .. }) if there == piece => values,
         Some(Playing::Piece { piece: there, .. }) => return Err(format!("{column} plays {there}, not {piece} – nothing to take")),
         _ => return Err(format!("nothing plays on {column} – fire a row that plays {piece} first")),
     };
