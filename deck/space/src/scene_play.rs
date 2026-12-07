@@ -76,20 +76,21 @@ impl Playing {
     }
 
     /// Feed a tracker or manual observation, and deliver any scene event to
-    /// subscribers in the order they were registered.
+    /// subscribers in the order they were registered. The event comes back too,
+    /// for the chapter's weaves that listen to it (#1140, deck-spores `hear_target`).
     pub fn target(
         &mut self,
         input: TargetInput,
         listeners: &[TargetListener],
         mut receive: impl FnMut(usize, &TargetEvent),
-    ) {
-        if let Some(event) = self.tracking.apply(&self.doc, input) {
-            for (index, listener) in listeners.iter().enumerate() {
-                if listener.hears(&event) {
-                    receive(index, &event);
-                }
+    ) -> Option<TargetEvent> {
+        let event = self.tracking.apply(&self.doc, input)?;
+        for (index, listener) in listeners.iter().enumerate() {
+            if listener.hears(&event) {
+                receive(index, &event);
             }
         }
+        Some(event)
     }
 
     pub fn target_pose(&self, target: &str) -> Option<crate::scene_parts::PartTransform> {

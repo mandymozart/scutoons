@@ -520,7 +520,16 @@ impl crate::App {
         match view.tracking.apply(&view.edit.doc, input) {
             Some(event) => {
                 self.apply_scene_parts();
-                self.note(format!("{} {event:?}", id).to_lowercase());
+                let said = format!("{} {event:?}", id).to_lowercase();
+                // the open chapter's weaves listening to this target's event play (#1140): the same chapter
+                // draft save as every canvas edit; a chapter that does not show the scene stays untouched
+                let story = &mut self.story_editor.story;
+                let played = story.chapter_key().map(|key| key.address()).is_some_and(|chapter| {
+                    story.edit_chapter("Hear a target", move |doc| {
+                        deck_spores::results::story::hear_target(doc, &chapter, &event).ok().filter(|heard| *heard).map(|_| ())
+                    })
+                });
+                self.note(if played { format!("{said} \u{2014} the chapter's weave played") } else { said });
             }
             None => self.note(if found { format!("{id}: already lost") } else { format!("{id}: stays silent (off or unknown)") }),
         }

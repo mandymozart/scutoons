@@ -101,7 +101,7 @@ pub fn files_of(scenario: &str) -> Vec<String> {
     };
     // #246: a published scene's scripted answers (`answers = [{ status, file }]`)
     let answers = |s: &toml::Value| -> Vec<String> { s.get("answers").and_then(|a| a.as_array()).into_iter().flatten().filter_map(|a| named(a, "file")).collect() };
-    let mut out: Vec<String> = steps.iter().flat_map(|s| [named(s, "scene"), named(s, "show"), named(s, "document"), named(s, "content"), named(s, "story_fixture")].into_iter().flatten().chain(pieces(s)).chain(answers(s))).collect();
+    let mut out: Vec<String> = steps.iter().flat_map(|s| [named(s, "scene"), named(s, "show"), named(s, "document"), named(s, "content"), named(s, "story_fixture"), named(s, "chapter_document")].into_iter().flatten().chain(pieces(s)).chain(answers(s))).collect();
     out.sort();
     out.dedup();
     out
@@ -424,12 +424,41 @@ impl Run<'_> {
         let mut heard: BTreeMap<_, Vec<TargetEvent>> = groups.keys().map(|name| (name.clone(), Vec::new())).collect();
         let (names, listeners): (Vec<_>, Vec<_>) = groups.into_iter()
             .flat_map(|(name, group)| group.into_iter().map(move |listener| (name.clone(), listener))).unzip();
+        let mut events = Vec::new();
         for input in inputs {
-            playing.target(input, &listeners, |index, event| {
+            events.extend(playing.target(input, &listeners, |index, event| {
                 heard.get_mut(&names[index]).expect("the listener's group").push(event.clone());
-            });
+            }));
         }
-        Ok(json!({ "heard": heard }))
+        let mut out = json!({ "heard": heard });
+        // #1140: a chapter document whose weaves listen to the targets' events – every event the scene
+        // published is heard there (deck-spores `hear_target`); `played` says, per event, which canvas
+        // uses' results grew (`<scene>/<representation>`)
+        if let Some(path) = step.get("chapter_document").and_then(toml::Value::as_str) {
+            let address = step.get("chapter").and_then(toml::Value::as_str).ok_or_else(|| Fault::Error("a chapter document needs its chapter address".into()))?;
+            let mut doc: Value = serde_json::from_str(self.file(path)?).map_err(|why| Fault::Error(format!("{path}: {why}")))?;
+            let uses = |doc: &Value| -> Vec<(String, usize)> {
+                doc.get("scenes").and_then(Value::as_array).into_iter().flatten().flat_map(|scene| {
+                    let id = scene["id"].as_str().unwrap_or_default().to_string();
+                    scene["representations"].as_array().into_iter().flatten().filter_map(move |rep| {
+                        let rep = rep["id"].as_str()?;
+                        let items = deck_spores::results::story::results(doc, address, &id, rep).ok()??.items().len();
+                        Some((format!("{id}/{rep}"), items))
+                    })
+                }).collect()
+            };
+            let mut played = Vec::new();
+            for event in &events {
+                let before = uses(&doc);
+                deck_spores::results::story::hear_target(&mut doc, address, event).map_err(Fault::Error)?;
+                let grew: Vec<String> = uses(&doc).into_iter()
+                    .filter(|(at, n)| before.iter().find(|(b, _)| b == at).is_none_or(|(_, m)| n > m))
+                    .map(|(at, _)| at).collect();
+                played.push(json!({ "event": event, "played": grew }));
+            }
+            out["played"] = Value::Array(played);
+        }
+        Ok(out)
     }
 
     /// the show's time: the deck's ms since its start
