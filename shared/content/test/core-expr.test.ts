@@ -96,6 +96,18 @@ test('the requests loop asks each lookup once and matches the TS evaluator on a 
 	assert.deepEqual(missing, tsEvaluateExpression('{unknown_var * 2 + has("x")}', resolverOf({ names: {}, calls: {}, seed: 's' })));
 });
 
+test('#1172: an `and` chain answers however many names it has – 16 and 30', () => {
+	for (const count of [16, 30]) {
+		const names = Object.fromEntries(Array.from({ length: count }, (_, i) => [`v${i}`, true]));
+		const condition = Array.from({ length: count }, (_, i) => `v${i}`).join(' and ');
+		const resolver = resolverOf({ names, seed: 's' });
+		assert.deepEqual(evaluateExpression(condition, resolver), tsEvaluateExpression(condition, resolverOf({ names, seed: 's' })), `evaluateExpression with ${count} names`);
+		const text = `{${condition}: yes|no}`;
+		assert.deepEqual(evaluateText(text, resolver), tsEvaluateText(text, resolverOf({ names, seed: 's' })), `evaluateText with ${count} names`);
+		assert.equal(evaluateText(text, resolver).text, 'yes');
+	}
+});
+
 test('showValue / isTruthy / the registry on the core', () => {
 	for (const c of v.showValue) assert.equal(showValue(c.missing ? undefined : c.value), c.expect, JSON.stringify(c));
 	assert.deepEqual([0, '', false, undefined, 'x', 2, true].map(isTruthy), [false, false, false, false, true, true, true]);

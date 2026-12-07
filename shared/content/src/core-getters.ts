@@ -10,7 +10,7 @@ import { core } from './core.ts';
 import type { NeutralLanguages } from './neutral.ts';
 import type { Problem, ValidateContext } from './validate-types.ts';
 import type { ChapterFlow, FlowOptions, ToonFlowInput, ToonChapterReach, FlowIndex, FlowNode, FlowEdge, DeadThings, ChapterExit, ChapterPictures, ChapterReach, ToonFacts, ToonFactsOptions, FlowFace, FlowImage, VariableRef } from './flow-types.ts';
-import type { AnalyseOptions, ExprAnalysis, Expr, ExprProblem, ExprValue, ParsedText, ExprResolver, TextResult, ExprFunction, ExprNamespace, ExprRegistry } from './expr-types.ts';
+import type { AnalyseOptions, ExprAnalysis, Expr, ExprProblem, ExprReads, ExprValue, ParsedText, ExprResolver, TextResult, ExprFunction, ExprNamespace, ExprRegistry } from './expr-types.ts';
 import type { JumpTargets, StageProblem, Level } from './validate-types.ts';
 import type { Repeat } from './recurrence.ts';
 import type { VNAction } from './visual-novel.ts';
@@ -187,7 +187,11 @@ interface Requests {
 	visits: number[];
 }
 
-const ROUNDS = 16;
+// Names and list visits are asked up front (analyse's `reads` lists them all – the XR adapter's approach, #1172):
+// `&&`/`||` short-circuit, so the core would otherwise reveal only one more name per round and a 16-name `and`
+// chain never settled under the old cap of 16 rounds. What the loop still resolves is calls: a call key carries its
+// evaluated arguments, so `f(g(x))` asks `g` first and `f` the round after – bounded by EXPR_LIMITS.depth (32).
+const ROUNDS = 64;
 const ask = <T>(fn: () => T, fallback: T): T => {
 	try {
 		return fn();
@@ -225,6 +229,19 @@ function resolveRequests(resolver: ExprResolver, answers: ResolverAnswers, req: 
 
 const answersOf = (resolver: ExprResolver): ResolverAnswers => ({ seed: resolver.seed ?? '', ...(resolver.language ? { language: resolver.language } : {}) });
 
+/** answer every name and list the analyser's `reads` report, before the first evaluate round (#1172) */
+function seedRequests(resolver: ExprResolver, answers: ResolverAnswers, reads: ExprReads): void {
+	const names = (answers.names ??= {});
+	for (const path of reads.names) {
+		const key = path.join('.');
+		if (!Object.hasOwn(names, key)) names[key] = ask(() => resolver.name(path) ?? null, null);
+	}
+	const visits = (answers.visits ??= {});
+	for (let index = 0; index < reads.sequences; index++) {
+		if (!Object.hasOwn(visits, index)) visits[index] = Number(ask(() => resolver.visit?.(index), 0)) || 0;
+	}
+}
+
 /** a text with its `{…}` evaluated for this reader (the core's evaluateText; see the protocol note above) */
 export function evaluateText(text: string, resolver: ExprResolver): TextResult {
 	// the contract's fast path (evaluate.ts): a text without `{ } \` comes back as it is – also lets callers run
@@ -232,6 +249,7 @@ export function evaluateText(text: string, resolver: ExprResolver): TextResult {
 	const source = String(text ?? '');
 	if (!/[{}\\]/.test(source)) return { text: source, problems: [], visited: [] };
 	const answers = answersOf(resolver);
+	seedRequests(resolver, answers, analyseText(source).reads);
 	for (let round = 0; round < ROUNDS; round++) {
 		const got = JSON.parse(core().expr_evaluate_text(text, JSON.stringify(answers))) as TextResult & { requests: Requests };
 		if (!resolveRequests(resolver, answers, got.requests)) return { text: got.text, problems: got.problems, visited: got.visited };
@@ -242,6 +260,7 @@ export function evaluateText(text: string, resolver: ExprResolver): TextResult {
 /** one expression's value (event conditions): undefined plus problems when it doesn't parse / evaluate */
 export function evaluateExpression(source: string, resolver: ExprResolver): { value: ExprValue; problems: ExprProblem[] } {
 	const answers = answersOf(resolver);
+	seedRequests(resolver, answers, analyseExpression(source).reads);
 	for (let round = 0; round < ROUNDS; round++) {
 		const got = JSON.parse(core().expr_evaluate_expression(source, JSON.stringify(answers))) as { value: ExprValue | null; missing: boolean; problems: ExprProblem[]; requests: Requests };
 		if (!resolveRequests(resolver, answers, got.requests)) return { value: got.missing ? undefined : (got.value ?? undefined), problems: got.problems };
