@@ -12,6 +12,7 @@
 // rules per subject role: `## <heading>` lines at column 0 open a section, every section is optional, the order is
 // fixed; headings are accepted in German and English. Text before the first heading is an intro (no warning).
 import type { AcceptedWarnings } from './accepted.ts';
+import { core } from './core.ts';
 
 /** One Kanon text (entity `kanon:<subject>:<l>`) */
 export interface KanonText extends AcceptedWarnings {
@@ -126,20 +127,5 @@ export function kanonSection(text: string, role: KanonRole, id: string): string 
 
 /** Warnings of a text against its role's rules: unknown headings, a section twice, sections out of order */
 export function kanonProblems(text: string, role: KanonRole): { line: number; message: string }[] {
-	const out: { line: number; message: string }[] = [];
-	const order = KANON_SECTIONS[role].map((s) => s.id);
-	const seen = new Set<string>();
-	let last = -1;
-	for (const h of kanonHeadings(text, role)) {
-		if (!h.id) {
-			out.push({ line: h.line, message: `"## ${h.heading}" is not a ${role} section (${KANON_SECTIONS[role].map((s) => s.en).join(' · ')})` });
-			continue;
-		}
-		if (seen.has(h.id)) out.push({ line: h.line, message: `"## ${h.heading}" comes twice` });
-		const i = order.indexOf(h.id);
-		if (i < last) out.push({ line: h.line, message: `"## ${h.heading}" is out of order (${KANON_SECTIONS[role].map((s) => s.en).join(' · ')})` });
-		last = Math.max(last, i);
-		seen.add(h.id);
-	}
-	return out;
+	return JSON.parse(core().validate_kanon_problems(text, role));
 }

@@ -1545,6 +1545,49 @@ fn parse(text: &str) -> Result<J, String> {
     J::parse(text)
 }
 
+fn leaf_path(path: &[deck_space::json::Seg]) -> Vec<serde_json::Value> {
+    path.iter().map(|s| match s {
+        deck_space::json::Seg::Key(k) => serde_json::json!(k),
+        deck_space::json::Seg::Index(i) => serde_json::json!(i),
+    }).collect()
+}
+
+/// The core's stuck points, with paths in the content API's JSON shape.
+#[wasm_bindgen]
+pub fn validate_stuck_points(groups: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let groups = parse(groups)?;
+        Ok(json(&deck_space::validate::stuck::stuck_points(groups.as_array().unwrap_or(&[])).iter().map(|p| {
+            serde_json::json!({ "path": leaf_path(&p.path), "code": p.code, "choices": p.choices.iter().map(|c| leaf_path(c)).collect::<Vec<_>>() })
+        }).collect::<Vec<_>>()))
+    })().map_err(err)
+}
+
+/// Kanon section diagnostics, without a second heading validator in the editor.
+#[wasm_bindgen]
+pub fn validate_kanon_problems(text: &str, role: &str) -> String {
+    json(&deck_space::validate::kanon::kanon_problems(text, role).into_iter().map(|(line, message)| {
+        serde_json::json!({ "line": line, "message": message })
+    }).collect::<Vec<_>>())
+}
+
+/// Collage diagnostics; absent pieces/presets stay absent rather than becoming JSON null.
+#[wasm_bindgen]
+pub fn validate_collage_problems(request: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        use deck_space::validate::collage::{collage_problems, CollageHost};
+        let request = parse(request)?;
+        let host = match request.get("host").and_then(J::as_str) {
+            Some("slice") => CollageHost::Slice,
+            Some("score") => CollageHost::Score,
+            _ => return Err("unknown collage host".into()),
+        };
+        Ok(json(&collage_problems(request.get("pieces"), host, request.get("presets")).iter().map(|p| {
+            serde_json::json!({ "level": p.level, "path": leaf_path(&p.path), "message": p.message })
+        }).collect::<Vec<_>>()))
+    })().map_err(err)
+}
+
 fn neutral_languages<'a>(json: &'a J, list: &'a mut Vec<String>) -> deck_space::neutral::NeutralLanguages<'a> {
     *list = json.get("languages").map(J::strings).unwrap_or_default();
     deck_space::neutral::NeutralLanguages { source: json.get("source").and_then(J::as_str).unwrap_or_default(), languages: list }

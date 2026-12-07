@@ -9,8 +9,9 @@
 // test/fixtures/collage-bake.json keeps them equal). Vectors are never distorted: only the width is stored, the height
 // follows the file's `ratio`.
 import type { AcceptedWarnings } from './accepted.ts';
-import { ANCHORS, isAnchor, type Anchor } from './anchor.ts';
-import { CHARACTER_IMAGE_VARIANTS, type CharacterImageVariant } from './characters.ts';
+import { core } from './core.ts';
+import type { Anchor } from './anchor.ts';
+import type { CharacterImageVariant } from './characters.ts';
 
 /** the 16 CSS blend modes – identical in Chromium, Firefox, WebKit on an HTML box (never on SVG children) */
 export const BLEND_MODES = ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'color-dodge', 'color-burn',
@@ -294,8 +295,6 @@ export const COLLAGE_LIMITS = {
 	shadowBlur: 25
 } as const;
 
-/** the files a piece can draw (an <img> or a CSS mask) */
-const PIECE_FILE = /\.(svg|webp|png|jpe?g|gif|avif)$/i;
 const COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /** a colour the renderer may write into CSS: #rgb | #rrggbb (PieceColor; the server's CatalogValidator HEX mirrors it) */
@@ -309,7 +308,6 @@ export type CollageAdd = (level: 'error' | 'warning', path: Path, message: strin
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
-const whole = (v: unknown) => Number.isInteger(v) && (v as number) >= 1;
 const unit = (v: unknown) => isNum(v) && v >= 0 && v <= 1;
 
 /**
@@ -319,69 +317,10 @@ const unit = (v: unknown) => isNum(v) && v >= 0 && v <= 1;
  * without a list (the catalog's checks, the admin) it is not judged.
  */
 export function collageProblems(pieces: unknown, host: 'slice' | 'score', add: CollageAdd, presets?: PresetList): void {
-	if (pieces === undefined) return;
-	if (!Array.isArray(pieces)) return add('error', [], 'pieces must be a list');
-	const seen = new Set<string>();
-	let heavy = 0;
-	pieces.forEach((p: unknown, i: number) => {
-		if (!isObj(p)) return add('error', [i], 'a piece must be an object');
-		if (typeof p.id !== 'string' || !p.id) add('error', [i, 'id'], 'the piece has no id');
-		else if (seen.has(p.id)) add('error', [i, 'id'], `piece id "${p.id}" is used twice`);
-		else seen.add(p.id);
-		if (typeof p.src !== 'string' || !PIECE_FILE.test(p.src.trim())) add('error', [i, 'src'], 'src must be a picture file (.svg, .webp, .png, .jpg, .gif, .avif)');
-		if (!isNum(p.ratio) || p.ratio <= 0) add('error', [i, 'ratio'], "ratio must be the file's width ÷ height (> 0)");
-		pieceRect(p.rect, [i, 'rect'], add);
-		if (p.anchor !== undefined && !isAnchor(p.anchor)) add('error', [i, 'anchor'], `anchor must be one of ${ANCHORS.join(', ')}`);
-		if (p.rotation !== undefined && !isNum(p.rotation)) add('error', [i, 'rotation'], 'rotation must be a number (degrees)');
-		if (p.figure !== undefined) pieceFigure(p.figure, [i, 'figure'], add);
-		if (p.preset !== undefined) {
-			if (typeof p.preset !== 'string') add('error', [i, 'preset'], 'preset must be a look id');
-			else if (Array.isArray(presets) && !collageLook(p.preset)) {
-				const custom = customPreset(p.preset, presets);
-				if (!custom) add('warning', [i, 'preset'], `unknown preset "${p.preset}" – the piece is drawn without it`);
-				else if (custom.removed === true) add('warning', [i, 'preset'], `the preset "${presetLabel(custom)}" was deleted – the piece still draws it; pick another`);
-			}
-		}
-		if (p.style !== undefined) {
-			if (!isObj(p.style)) add('error', [i, 'style'], 'style must be { blend?, opacity?, fill?, outline?, shadow?, blur? }');
-			else styleProblems(p.style, [i, 'style'], add);
-		}
-		if (host === 'slice') {
-			if (p.at !== undefined) add('error', [i, 'at'], 'at is for score pieces (a bar) – a slice piece is placed by rect alone');
-			if (p.behind !== undefined) add('error', [i, 'behind'], 'behind is for score pieces – slice pieces always lie on the picture');
-		} else {
-			scoreAt(p.at, [i, 'at'], add);
-			if (p.behind !== undefined && typeof p.behind !== 'boolean') add('error', [i, 'behind'], 'behind must be true or false');
-		}
-		heavy += heavyWeight(pieceStyle({ preset: p.preset, style: isObj(p.style) ? p.style : undefined }, presets));
-	});
-	const limits = COLLAGE_LIMITS[host];
-	if (pieces.length > limits.pieces) add('warning', [], `${pieces.length} pieces – more than ${limits.pieces} may be slow on phones`);
-	if (heavy > limits.heavy) add('warning', [], `outlines, shadows and blurs weigh ${heavy} (more than ${limits.heavy}) – slow on phones`);
-}
-
-function pieceRect(rect: unknown, path: Path, add: CollageAdd) {
-	if (!isObj(rect)) return add('error', path, 'rect { x, y, width } is missing');
-	for (const key of ['x', 'y', 'width'] as const) if (!isNum(rect[key])) add('error', [...path, key], `rect.${key} must be a number`);
-	if (isNum(rect.width) && rect.width <= 0) add('error', [...path, 'width'], 'rect.width must be > 0');
-	if (rect.height !== undefined) add('error', [...path, 'height'], "a piece has no height – it follows the file's ratio (never distorted)");
-}
-
-function pieceFigure(figure: unknown, path: Path, add: CollageAdd) {
-	if (!isObj(figure)) return add('error', path, 'figure must be { id, persona?, look?, mood?, view }');
-	if (typeof figure.id !== 'string' || !figure.id) add('error', [...path, 'id'], 'figure.id must be a character id');
-	for (const key of ['persona', 'look', 'mood'] as const) {
-		if (figure[key] !== undefined && typeof figure[key] !== 'string') add('error', [...path, key], `figure.${key} must be a string`);
-	}
-	if (!(CHARACTER_IMAGE_VARIANTS as readonly unknown[]).includes(figure.view)) add('error', [...path, 'view'], `figure.view must be one of ${CHARACTER_IMAGE_VARIANTS.join(', ')}`);
-}
-
-function scoreAt(at: unknown, path: Path, add: CollageAdd) {
-	if (!isObj(at)) return add('error', path, 'a score piece needs at { bar } (the bar it sticks to)');
-	if (typeof at.bar !== 'string' || !at.bar.trim()) add('error', [...path, 'bar'], 'at.bar must be the bar number as the file writes it ("12", "6a")');
-	if (at.nth !== undefined && !whole(at.nth)) add('error', [...path, 'nth'], 'at.nth must be a whole number ≥ 1');
-	if (at.staff !== undefined && !whole(at.staff)) add('error', [...path, 'staff'], 'at.staff must be a whole number ≥ 1 (from the top)');
-	if (at.page !== undefined && typeof at.page !== 'boolean') add('error', [...path, 'page'], 'at.page must be true or false');
+	const problems: { level: 'error' | 'warning'; path: Path; message: string }[] = JSON.parse(
+		core().validate_collage_problems(JSON.stringify({ pieces, host, presets }))
+	);
+	for (const p of problems) add(p.level, p.path, p.message);
 }
 
 const color = (value: unknown, path: Path, add: CollageAdd) => {
@@ -439,8 +378,6 @@ export function gradientProblems(fill: Record<string, any>, path: Path, add: Col
 	});
 }
 
-/** a custom preset's name for messages (its id when it has none) */
-const presetLabel = (preset: CollagePreset) => (typeof preset.name === 'string' && preset.name.trim() ? preset.name.trim() : preset.id);
 /** the ids PRESET_ID keeps free for the code looks and 'none' (the “As drawn” option) */
 const reservedId = (id: unknown) => id === 'none' || COLLAGE_LOOKS.some((look) => look.id === id);
 
