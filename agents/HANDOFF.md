@@ -26,12 +26,12 @@ item in the same cycle → update run.json lanes + `python agents/research/redes
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-07T23:59+01:00 — main 19a508528, not pushed
+STATE 2026-12-08T00:28+01:00 — main f6dbb50b2, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1181 — #1181 the Inspector beside a canvas [list-20261207-claude-a-1181]
 - Claude B: dispatched #1180 — #1180 inheritance on the canvas (L), re-posted after the lane was cleared [list-20261207-claude-b-1180b]
-- Mistral A: working #700 — backlog closure audits #700-#885, batches 1/3/5/7 [list-20261207-mistral-a-backlog1]
-- Mistral B: working #726 — backlog closure audits, batches 2/4/6 [list-20261207-mistral-b-backlog2]
+- Mistral A: working #603 — backlog audits #603-#692 (6xx-1, 6xx-3) [list-20261208-mistral-a-backlog6xx-1]
+- Mistral B: working #630 — backlog audits #630-#699 (6xx-2, 6xx-4) [list-20261208-mistral-b-backlog6xx-2]
 - Devin A: working #1188 — #1188 clippy 1.99 lints + #1125 obsolete check sections [list-20261207-devin-a-1188-1125] → #672 remove the creator's PWA (~25 spots, Mistral list on the issue), #659 remainder: group-bar.svelte + dev checks
 - Devin B: working #1186 — #1186 MCP reads and writes a canvas (critical path to #1183) [list-20261207-devin-b-1186] → #1176 u2 host details, #1182 u3 editor 'this shot / all'
 - Devin C: working #1029 — #1029 ☰ Open opens the Library [list-20261207-devin-c-1029]
@@ -49,6 +49,7 @@ Waiting on the owner:
 - #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
 - Backlog #700-#885: 10 tickets need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- a26a2003f Merge #1178: optional inputs on the one interface item; a required inlet with nothing wired refuses the run, an optional one runs empty. Refs #1178
 - e92ff24b5 Merge #1182 unit 1: a run for one shot writes only that shot and takes the rest from the picked version; names stay stable; a file output refuses. Refs #1182
 - d96bf67ab Merge #1179 unit 2's main-merge tip (Claude's own union of own_values and bundles). Refs #1179
 - 33b6a2793 Record the #1179 unit 2 merge (masters and bundles stored). Its content landed in 8830544ac: the merge state was lost (a 'checkout main' in the main checkout) after the story.rs union was staged, and the next state commit took it. No file changes here. Refs #1179
@@ -56,8 +57,7 @@ Last merges on main:
 - 28fa4ca93 Merge #1184 unit 2: the shot's picture slot (shots/<id>/asset), Inspector PICTURE row with drop, Library and Canvas. Refs #1184
 - f6c3a6f86 Merge #1177 unit 2: the prompt spore (text on the one interface item), own values stored per use, masters declare their variables, the run refuses on a missing value or a typo. Refs #1177
 - 6644bcfbc Merge #1187: a shot's stored light becomes a light object in its scene; the stage reads light objects per shot; the shot light field, Picked.lights and StoryPick.lights go; migration written, not run. Refs #1187
-- 4738b1b1f Merge main (1a95abb87) into feature/1184-shot-slot. Refs #1184
-Heavy lock: held by claude-a-1181 since 23:59 · waiting, in order: ·   1. devin-a-1188 ·   2. devin-b-1186 ·   3. orch-1178-gate
+Heavy lock: held by claude-b-1180 since 00:14 · waiting, in order: ·   1. devin-c-1029 ·   2. claude-a-1181 ·   3. devin-b-1186 ·   4. devin-a-1188
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
