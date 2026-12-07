@@ -26,7 +26,7 @@ item in the same cycle → update run.json lanes + `python agents/research/redes
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-07T22:17+01:00 — main 2b44e6830, not pushed
+STATE 2026-12-07T22:29+01:00 — main e8d7d7420, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1184 — #1184 u2: the shot's picture slot (u1 merged 2352fe58d) [list-20261207-claude-a-1184u2] → #1178 optional inputs (Mistral prep first), #1181 Inspector beside a canvas (after #1177)
 - Claude B: dispatched #1179 — #1179 u2: server storage, /validate, migration (u1 in main f3c994e90) [list-20261207-claude-b-1179u2] → #1180 inheritance on the canvas (L, after #1179 u2; Mistral prep running), #1186 MCP reads and writes a canvas
@@ -44,6 +44,7 @@ Waiting on the owner:
 - #1140 plugin-parity half: needs the owner's corrected staging references for toon / cutout / cutout-shadow
 - #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
 - #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
+- #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
 Last merges on main:
 - 2b44e6830 Merge #1117: the one-target way-B prototype plan (Mistral A), waiting for the owner's approval. Refs #1117
 - d48b94dab Merge #248: VR-SCENES.md research note (Mistral A). Refs #248
@@ -53,7 +54,7 @@ Last merges on main:
 - 2352fe58d Merge #1184: the shot's Inspector (camera, length, action per language, view pills) and the Action lane; no prompt/light/review/note. Refs #1184
 - 550d82018 Merge #510: holder spacing reads the core default; check:core-only scans shared/api/src (owner-approved baseline: thumb size under #1039, SceneWhere allowed). Refs #510
 - 11e2c8c17 Merge #1176 unit 1: wildcard spores (this slot/shot/canon/sketches) resolved by the core from the slot context; unresolved wildcards refuse the run. Refs #1176
-Heavy lock: held by devin-c-272 since 22:11 · waiting, in order: ·   1. claude-a-1184u2 ·   2. claude-b-1179u2 ·   3. devin-1187-editor ·   4. devin-b-1177u2
+Heavy lock: held by claude-a-1184u2 since 22:23 · waiting, in order: ·   1. claude-b-1179u2 ·   2. devin-1187-editor ·   3. devin-b-1177u2 ·   4. devin-c-272
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

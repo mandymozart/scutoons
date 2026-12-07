@@ -979,6 +979,10 @@
   {
    "title": "#669, #666: wait on lap 3 Stage F / Stage H",
    "holds": "blocked-by links set; scheduling is the owner's"
+  },
+  {
+   "title": "#1060, #1061: where products and editions live",
+   "holds": "lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them"
   }
  ]
 }
