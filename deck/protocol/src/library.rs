@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 /// the format the API answers (`library`)
 pub const LIBRARY_FORMAT: i64 = 1;
 
-/// What a thing is (owner 2026-11-24, LIBRARY.md "Answered" 1): a toon, a character, a deck scene, a live show, a place of the world map, a catalog item (with its subtype), a rig module, an instrument, a rig, an instrument preset, a generator (the storyboard's providers), and for now a Kanon text and a person (for credits). Its address is its entity key (`toon:catpope`, `character:catpope`, `scene:nave`, `show:duet`, `place:dom`, `item:camera`, `recipe:x`, `product:x`, `edition:x`, `album:x`, `home-scene:x`, `module:walk`, `instrument:organ`, `rig:character.catpope`, `preset:drone.base`, `kanon:character.catpope:de`), a generator's `generator:<id>`, a person's `person:<id>`.
+/// What a thing is (owner 2026-11-24, LIBRARY.md "Answered" 1): a toon, a character, a deck scene, an XR experience of scenes, a live show, a place of the world map, a catalog item (with its subtype), a rig module, an instrument, a rig, an instrument preset, a generator (the storyboard's providers), and for now a Kanon text and a person (for credits). Its address is its entity key (`toon:catpope`, `character:catpope`, `scene:nave`, `experience:catpope-posters`, `show:duet`, `place:dom`, `item:camera`, `recipe:x`, `product:x`, `edition:x`, `album:x`, `home-scene:x`, `module:walk`, `instrument:organ`, `rig:character.catpope`, `preset:drone.base`, `kanon:character.catpope:de`), a generator's `generator:<id>`, a person's `person:<id>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum ThingType {
 	#[serde(rename = "toon")]
@@ -15,6 +15,8 @@ pub enum ThingType {
 	Character,
 	#[serde(rename = "scene")]
 	Scene,
+	#[serde(rename = "experience")]
+	Experience,
 	#[serde(rename = "show")]
 	Show,
 	#[serde(rename = "place")]
@@ -39,13 +41,14 @@ pub enum ThingType {
 
 impl ThingType {
 	/// every ThingType, in the schema's order
-	pub const ALL: [ThingType; 13] = [ThingType::Toon, ThingType::Character, ThingType::Scene, ThingType::Show, ThingType::Place, ThingType::Item, ThingType::Module, ThingType::Instrument, ThingType::Rig, ThingType::Preset, ThingType::Generator, ThingType::Kanon, ThingType::Person];
+	pub const ALL: [ThingType; 14] = [ThingType::Toon, ThingType::Character, ThingType::Scene, ThingType::Experience, ThingType::Show, ThingType::Place, ThingType::Item, ThingType::Module, ThingType::Instrument, ThingType::Rig, ThingType::Preset, ThingType::Generator, ThingType::Kanon, ThingType::Person];
 
 	pub const fn as_str(self) -> &'static str {
 		match self {
 			ThingType::Toon => "toon",
 			ThingType::Character => "character",
 			ThingType::Scene => "scene",
+			ThingType::Experience => "experience",
 			ThingType::Show => "show",
 			ThingType::Place => "place",
 			ThingType::Item => "item",

@@ -14,6 +14,7 @@ pub mod deck;
 pub mod device_preset;
 pub mod devices;
 pub mod edit_play;
+pub mod experience;
 pub mod far;
 pub mod fetched;
 pub mod gamepad;

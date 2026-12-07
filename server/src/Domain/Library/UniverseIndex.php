@@ -47,7 +47,7 @@ final class UniverseIndex
     public const LIVE = 'live';
     public const EDITOR = 'editor';
     /** the entity kinds the index reads (newest versions) */
-    private const ENTITY_KINDS = ['toon', 'character', 'place', 'scene', 'show', 'cast', 'chapter', 'season', 'credits', 'people', 'kanon'];
+    private const ENTITY_KINDS = ['toon', 'character', 'place', 'scene', 'experience', 'show', 'cast', 'chapter', 'season', 'credits', 'people', 'kanon'];
     /** catalog kind → the item subtype it lists as (null: a plain item) */
     private const ITEMS = ['items' => null, 'recipes' => 'recipe', 'products' => 'product', 'editions' => 'edition', 'albums' => 'album', 'home-scenes' => 'home-scene'];
     /** the other catalog kinds that are things */
@@ -173,6 +173,13 @@ final class UniverseIndex
                     $name = $stage instanceof stdClass && is_string($stage->name ?? null) && trim($stage->name) !== '' && $stage->name !== 'untitled' ? $stage->name : ($doc->name ?? null);
                     $things[$key] = ['type' => $kind === 'show' ? 'show' : 'scene', 'id' => $id, 'labels' => self::labels($name), 'picture' => null, 'toons' => self::strings($doc->toons ?? []), 'updated' => $at, 'read' => $kind === 'show' ? self::LIVE : self::TEAM];
                     foreach (self::addressesIn((string) json_encode($doc)) as $used) $edges[] = [$key, $used, 'reference'];
+                    break;
+                case 'experience':
+                    // #1139: an XR experience; one of scenes uses each scene it lists
+                    $things[$key] = ['type' => 'experience', 'id' => $id, 'labels' => self::labels($doc->title ?? null), 'picture' => null, 'toons' => self::strings($doc->toons ?? []), 'updated' => $at, 'read' => self::TEAM];
+                    foreach (is_array($doc->scenes ?? null) ? $doc->scenes : [] as $scene) {
+                        if (is_string($scene) && str_starts_with($scene, 'scene:')) $edges[] = [$key, $scene, 'reference'];
+                    }
                     break;
                 case 'chapter':
                     if (preg_match('/^([^:]+):([0-9]+)$/', $id, $m) !== 1) break;

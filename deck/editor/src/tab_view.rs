@@ -15,6 +15,8 @@ type Camera = deck_space::space::camera::Orbit;
 pub enum Kept {
     Rig(Box<RigKept>),
     Scene(Box<SceneKept>),
+    /// an experience: its document and its save
+    Experience(Box<crate::experience::ExperienceView>),
     Module(Box<ModuleKept>),
     /// a show behind another show (the one in front, or the last one in front, is the editor's own host)
     Show(Box<show::Host>),
@@ -82,9 +84,10 @@ impl crate::App {
         match self.workspace {
             Workspace::Home => None,
             Workspace::Story => self.tabs.front().map(|t| (t.key.clone(), t.name.clone())),
-            Workspace::Stage => Some(match &self.scene {
-                Some(v) => (v.edit.key(), v.edit.doc.id.clone()),
-                None => rig_key(&self.stage.bundle.rig.subject),
+            Workspace::Stage => Some(match (&self.experience, &self.scene) {
+                (Some(v), _) => (v.key(), v.doc.id.clone()),
+                (None, Some(v)) => (v.edit.key(), v.edit.doc.id.clone()),
+                (None, None) => rig_key(&self.stage.bundle.rig.subject),
             }),
             Workspace::Media => self.media.open.as_ref().map(|o| (o.key.clone(), tabs::name_of(&o.key))),
             Workspace::Show => {
@@ -107,9 +110,10 @@ impl crate::App {
         }
         match self.workspace {
             Workspace::Home | Workspace::Media | Workspace::Story => false,
-            Workspace::Stage => match &self.scene {
-                Some(v) => dirty(v.auto.pending(), &v.auto.state),
-                None => dirty(self.rigs.auto.pending(), &self.rigs.auto.state),
+            Workspace::Stage => match (&self.experience, &self.scene) {
+                (Some(v), _) => dirty(v.auto.pending(), &v.auto.state),
+                (None, Some(v)) => dirty(v.auto.pending(), &v.auto.state),
+                (None, None) => dirty(self.rigs.auto.pending(), &self.rigs.auto.state),
             },
             Workspace::Show => show_dirty(&self.show),
         }
@@ -151,6 +155,7 @@ impl crate::App {
                 let o = self.media.open.take()?;
                 own.then(|| Kept::Media(Box::new(o)))
             }
+            Workspace::Stage if self.experience.is_some() => self.experience.take().map(|v| Kept::Experience(Box::new(v))),
             Workspace::Stage if self.scene.is_some() => {
                 // a member open as its rig goes back into the scene first
                 if self.scene.as_ref().is_some_and(|v| v.inside.is_some()) {
@@ -303,6 +308,11 @@ impl crate::App {
                 self.wire = s.wire;
                 (self.undo, self.sel, self.armed) = (Vec::new(), inspector::Sel::Rig, None);
             }
+            Some(Kept::Experience(v)) => {
+                self.workspace = Workspace::Stage;
+                self.stage.rest();
+                self.experience = Some(*v);
+            }
             Some(Kept::Module(m)) => {
                 self.workspace = Workspace::Stage;
                 self.wake_stage();
@@ -356,6 +366,7 @@ impl crate::App {
                 self.idle_stage();
                 self.show.open_scene(key);
             }
+            Kind::Experience => self.open_experience(key),
             Kind::Media => self.media_load(key, None, deck_core::trim::Trim::WHOLE),
             Kind::Item | Kind::Emotion => {
                 self.workspace = Workspace::Stage;
@@ -403,8 +414,15 @@ impl crate::App {
     }
 
     fn let_go_kept(&mut self, kept: Kept) {
-        if let Kept::Scene(s) = kept {
-            self.show.keep_unsent(s.view.edit.doc, s.view.auto);
+        match kept {
+            Kept::Scene(s) => self.show.keep_unsent(s.view.edit.doc, s.view.auto),
+            // its last edit goes before it is let go
+            Kept::Experience(v) => {
+                let front = self.experience.replace(*v);
+                self.drop_experience();
+                self.experience = front;
+            }
+            _ => {}
         }
     }
 
@@ -418,6 +436,7 @@ impl crate::App {
         match kind {
             // these load first, then adopt (open_scene, follow_rigs)
             Kind::Scene => self.show.open_scene(key),
+            Kind::Experience => self.open_experience(key),
             Kind::Character if self.autosaves && self.rigs.open(&subject_of(key)).is_ok() => {}
             _ => {
                 self.adopt(key, name);
@@ -621,6 +640,7 @@ impl crate::App {
             match t.kept.as_mut() {
                 Some(Kept::Rig(r)) => _ = r.auto.wait(until),
                 Some(Kept::Scene(s)) => _ = s.view.auto.wait(until),
+                Some(Kept::Experience(v)) => _ = v.auto.wait(until),
                 Some(Kept::Module(m)) => _ = m.auto.wait(until),
                 Some(Kept::Show(h)) => {
                     h.autosave(true, now);
@@ -820,8 +840,11 @@ impl crate::App {
             Outcome::Nothing => {}
             Outcome::Cancel => self.scene_prompt = None,
             Outcome::Create(id, name) => {
-                self.scene_prompt = None;
-                self.new_scene_tab(&id, &name);
+                let made = self.scene_prompt.take().map(|p| p.made);
+                match made {
+                    Some(crate::scene_prompt::Made::Experience) => self.new_experience_tab(&id, &name),
+                    _ => self.new_scene_tab(&id, &name),
+                }
             }
         }
     }

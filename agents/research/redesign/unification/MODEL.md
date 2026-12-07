@@ -1,4 +1,4 @@
-Status 2026-12-03: on paper for the owner (#1081, epic #1069, stage C). Nothing built. Counts from a local copy of the production seed (2026-11-23). Every point marked *(my reading)* is the agent's proposal, not the owner's decision.
+Status 2026-12-03: on paper for the owner (#1081, epic #1069, stage C). Nothing built. Counts from a local copy of the production seed (2026-11-23). Every point marked *(my reading)* is the agent's proposal, not the owner's decision. 2026-12-07 (#1175): the shot's items changed as MASTERS.md §6 lists — its action and its view; see the sketch in section 2 and 2.8.
 
 # One model: how a chapter's story scenes are stored
 
@@ -48,7 +48,7 @@ chapter:catpope:3
         { by: "webtoon", rep: "scene-25" }
         { by: "show:feilchen-live", rep: "story-25-blocking", look: "blocking" }
       ]
-      shots: [ { id: "sb-25-1", action, dialog, length, camera: "sb-25-1", review, status, note, prompt, ... } ]
+      shots: [ { id: "sb-25-1", action, view, length, camera: "sb-25-1", status, ... } ]
     }
   ]
 ```
@@ -97,7 +97,7 @@ An ordered list of slices with its renderer, vertical or horizontal (*"Its own k
 A slice keeps today's fields. The slot for a slice showing another representation (a scene through a camera, a still, a picture) is a later field `from: { rep, camera }` for #1111; nothing of it is migrated, because no slice names a shot today.
 
 ### 2.8 Shots, tempo, lengths
-- **Shots** stay a level of the story scene: the story's items (action, dialog, the review, notes, the prompt), each pointing at a camera shot of a scene (`camera`). Several shots may point at one camera shot (answered as recommended, 2026-12-02). Whether shots stay a level at all is still open in PLAN.md; this keeps them because the storyboard's work lives there. *(my reading)*
+- **Shots** stay a level of the story scene: a shot's items are its **action** and its **view** — the view (real, belief, narration, memory) is story data on the shot, read by a canvas as the variable `{view}` (MASTERS.md §7 decision 3) — each pointing at a camera shot of a scene (`camera`). The **prompt goes**: no prompt and no other generation input is a field of a shot (MASTERS.md rule 1). **Dialog is the slices'**. The **light is an object of the scene**, edited with the scene editor, not a field of the shot or its Inspector. **Review and note are left out** and belong to the annotations epic (#1174). *(MASTERS.md §6 replaces this list, 2026-12-07, #1175)* Several shots may point at one camera shot (answered as recommended, 2026-12-02). Whether shots stay a level at all is still open in PLAN.md; this keeps them because the storyboard's work lives there. *(my reading)*
 - **Timing** is the tempo and the shots' lengths (answered as recommended, 2026-12-02). A `timing` may sit on the chapter, the story scene, a shot and a representation; the lowest one set counts (owner 2026-12-02: *"the further down towards the storyfront always wins in timing"*). Without a song the tempo is set by hand.
 
 ### 2.9 What the reader gets

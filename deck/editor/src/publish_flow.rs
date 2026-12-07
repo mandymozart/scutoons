@@ -84,7 +84,8 @@ fn decode<T: serde::de::DeserializeOwned>(answer: Value) -> Result<T, String> {
 
 fn rank(key: &str) -> Option<usize> {
     let (kind, _) = key.split_once(':')?;
-    ["module", "instrument", "preset", "rig", "rig-preset"].iter().position(|k| *k == kind)
+    // an experience goes out after its scenes, a scene after what it plays
+    ["module", "instrument", "preset", "rig", "rig-preset", "scene", "experience"].iter().position(|k| *k == kind)
 }
 
 pub fn load(request: &Request, roots: &[Version]) -> Result<Vec<Line>, String> {

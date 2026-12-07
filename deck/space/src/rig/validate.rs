@@ -35,6 +35,8 @@
 //!   `StoryChapter::problems_of` – one canon mark naming a representation it holds, picks of what it holds with a look on
 //!   a scene's only, bases that exist and run in no loop; a chapter of groups is its older version, read as it is. Shared
 //!   vectors: server/tests/fixtures/story/story.json.
+//! - an XR experience of scenes (kind `experiences`, `id` = the `experience:<id>` document's id): experience.rs
+//!   `ExperienceDocument` (unknown fields refused), its `problems` – the id, the title, the toons, its scene addresses.
 //!
 //! The lookups travel by value: the instruments it names, the presets it names with their ancestors, the descriptors of
 //! the modules it names (the API reads them from its catalog). Every problem a check lists is in the answer, each naming
@@ -161,7 +163,8 @@ impl Request {
             "skeleton" => "skeleton of asset",
             "animation-fit" => "animation of",
             "chapters" => "chapter",
-            other => return Err(format!("unknown kind '{other}' (instruments, presets, rigs, scenes, uses, device-presets, rig-presets, spots, skeleton, animation-fit, chapters)")),
+            "experiences" => "experience",
+            other => return Err(format!("unknown kind '{other}' (instruments, presets, rigs, scenes, uses, device-presets, rig-presets, spots, skeleton, animation-fit, chapters, experiences)")),
         };
         let who = format!("{label} {}", self.id);
         let checked = match label {
@@ -174,6 +177,7 @@ impl Request {
             "spots of asset" => self.spots(&who).map(|_| Vec::new()),
             "skeleton of asset" => self.said(&who, |d: deck_catalog::Skeleton| d.problems()),
             "animation of" => self.said(&who, |d: deck_catalog::FitCheck| d.problems()),
+            "experience" => self.said(&who, |d: crate::experience::ExperienceDocument| d.problems(&self.id)),
             "chapter" => {
                 let problems: Problems = crate::story::StoryChapter::problems_of(&self.document).into_iter().map(|p| format!("{who}: {p}")).collect();
                 if problems.is_empty() { Ok(Vec::new()) } else { Err(problems) }
@@ -411,6 +415,18 @@ mod tests {
         assert_eq!(ask(soft).unwrap(), Vec::<String>::new());
         let p = ask(r#"{"kind":"rig-presets","id":"x","document":{"id":"character.catpope.soft","rig":"character.catpope","name":"Soft","values":{"voice.index":4.0}}}"#).unwrap();
         assert_eq!(p, ["rig preset x: value 'voice.index' is no knob of a track (<track>:<node>.<port>)", "rig preset x: the document's id is \"character.catpope.soft\", the key's \"x\""]);
+    }
+
+    /// #1139: an experience of scenes – the format's example passes; OSCT's imported shape is no such document
+    #[test]
+    fn experiences() {
+        let ask = |json: &str| problems_json(json).map(|a| serde_json::from_str::<Answer>(&a).unwrap().problems);
+        let good = r#"{"kind":"experiences","id":"catpope-posters","document":{"id":"catpope-posters","title":{"en":"Cat Pope posters"},"type":"poster","toons":["catpope"],"scenes":["scene:poster-wall","scene:foyer"]}}"#;
+        assert_eq!(ask(good).unwrap(), Vec::<String>::new());
+        let p = ask(r#"{"kind":"experiences","id":"catpope-posters","document":{"id":"catpope-posters","title":{"en":"Posters"},"type":"poster","toons":[],"scenes":["scene:foyer","scene:foyer"]}}"#).unwrap();
+        assert_eq!(p, ["experience catpope-posters: scene:foyer is listed twice"]);
+        let osct = ask(r#"{"kind":"experiences","id":"poster","document":{"id":"poster","title":{"en":"P"},"type":"poster","toons":[],"configuration":{},"plugins":[]}}"#).unwrap();
+        assert!(osct[0].contains("unknown field `configuration`"), "{osct:?}");
     }
 
     /// #243: a scene document – the first real scene passes; what a deck could not load is refused with its reasons

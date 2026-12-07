@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Scene,
+    /// an experience: the level above its scenes, in the Scene workspace (experience.rs)
+    Experience,
     Character,
     Item,
     Emotion,
@@ -36,6 +38,7 @@ impl Kind {
         let (word, _) = key.split_once(':')?;
         Some(match word {
             "scene" => Kind::Scene,
+            "experience" => Kind::Experience,
             "character" => Kind::Character,
             "item" => Kind::Item,
             "emotion" => Kind::Emotion,
@@ -50,6 +53,7 @@ impl Kind {
     pub fn icon(self) -> &'static str {
         match self {
             Kind::Scene => "map",
+            Kind::Experience => "target",
             Kind::Character => "user",
             Kind::Item => "package",
             Kind::Emotion => "smile",
@@ -62,7 +66,7 @@ impl Kind {
 
     pub fn view(self) -> View {
         match self {
-            Kind::Scene => View::Scene,
+            Kind::Scene | Kind::Experience => View::Scene,
             Kind::Show => View::Show,
             Kind::Chapter => View::Story,
             _ => View::Asset,
@@ -72,6 +76,7 @@ impl Kind {
     pub fn word(self) -> &'static str {
         match self {
             Kind::Scene => "scene",
+            Kind::Experience => "experience",
             Kind::Character => "character",
             Kind::Item => "item",
             Kind::Emotion => "emotion",

@@ -19,6 +19,7 @@ impl crate::App {
             return;
         }
         self.save_scene(left, now);
+        self.save_experience(left, now);
         self.save_rig(left, now);
         self.module.autosave(left, now);
         self.show.autosave(left, now);
@@ -30,6 +31,7 @@ impl crate::App {
         if self.autosaves {
             self.save_rig(true, now);
             self.save_scene(true, now);
+            self.save_experience(true, now);
         }
     }
 
@@ -43,6 +45,7 @@ impl crate::App {
             return self.module.save_now(now);
         }
         match self.workspace {
+            show::Workspace::Stage if self.experience.is_some() => self.experience_save_now(now),
             show::Workspace::Stage if self.scene.is_some() => {
                 if self.scene.as_ref().is_some_and(|v| v.auto.now()) {
                     self.scene_save(now);
@@ -62,7 +65,7 @@ impl crate::App {
 
     fn save_rig(&mut self, leave: bool, now: Instant) {
         let r = &self.rigs;
-        if self.scene.is_none() && r.saves() && (r.auto.due(now) || (leave && r.auto.leave())) {
+        if self.scene.is_none() && self.experience.is_none() && r.saves() && (r.auto.due(now) || (leave && r.auto.leave())) {
             self.rigs.save(&self.stage.base, &self.stage.bundle, now);
         }
         // a character rig's `character:<id>` document saves itself beside the rig (#1146)
@@ -106,9 +109,10 @@ impl crate::App {
             return self.module.open.as_ref().map(|_| self.module.auto.pill());
         }
         match self.workspace {
-            show::Workspace::Stage => match &self.scene {
-                Some(v) => Some(v.auto.pill()),
-                None => self.rigs.saves().then(|| self.rigs.auto.pill()),
+            show::Workspace::Stage => match (&self.experience, &self.scene) {
+                (Some(v), _) => Some(v.auto.pill()),
+                (None, Some(v)) => Some(v.auto.pill()),
+                (None, None) => self.rigs.saves().then(|| self.rigs.auto.pill()),
             },
             show::Workspace::Show => Some(self.show.save_pill()),
             show::Workspace::Home | show::Workspace::Media | show::Workspace::Story => None,
@@ -145,6 +149,9 @@ impl crate::App {
             c.auto.wait(until);
         }
         if let Some(v) = self.scene.as_mut() {
+            v.auto.wait(until);
+        }
+        if let Some(v) = self.experience.as_mut() {
             v.auto.wait(until);
         }
         self.module.auto.wait(until);

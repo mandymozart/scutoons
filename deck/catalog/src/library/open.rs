@@ -155,7 +155,7 @@ fn workspace(kind: &str, editor: Editor) -> Option<Workspace> {
             _ => return None,
         }),
         Editor::Deck => Some(match kind {
-            "scene" | "character" | "rig" | "shot" => W::Stage,
+            "scene" | "experience" | "character" | "rig" | "shot" => W::Stage,
             "module" => W::Module,
             "show" => W::Show,
             "storyboard" => W::Story,
@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(at("place:harbour", c), Ok(("place:harbour".into(), "map")));
         assert_eq!(at("chapter:catpope:3", c), Ok(("chapter:catpope:3".into(), "chapter")));
         assert_eq!(at("season:catpope:1", c), Ok(("season:catpope:1".into(), "toon")));
-        assert_eq!(at("experience:poster", c), Err("experiences have no workspace yet".into()));
+        assert_eq!(at("experience:poster", c), Err("experiences open in the stage of the deck editor; the creator has no workspace for them yet".into()));
         assert_eq!(at("item:camera", c), Ok(("item:camera".into(), "catalog")));
         assert_eq!(at("rig:character.catpope", c), Err("rigs open in the stage of the deck editor; the creator has no workspace for them yet".into()));
         assert_eq!(at("module:walk", c), Err("modules open in the module editor of the deck editor; the creator has no workspace for them yet".into()));
@@ -289,6 +289,7 @@ mod tests {
         assert_eq!(e(Kind::Instrument, "instrument:organ"), Err("instruments have no workspace yet".into()));
         assert_eq!(e(Kind::Image, "image:cat/a.webp"), Ok(("image:cat/a.webp".into(), "asset")), "the server's file address");
         assert_eq!(e(Kind::Show, "show:duet"), Ok(("show:duet".into(), "show")));
+        assert_eq!(e(Kind::Experience, "experience:catpope-posters"), Ok(("experience:catpope-posters".into(), "stage")), "an experience opens above its scenes");
         assert_eq!(at("shot:catpope:3:sb-25-1", d), Ok(("shot:catpope:3:sb-25-1".into(), "stage")), "a shot opens on the stage");
         assert_eq!(at("shot:catpope:3:sb-25-1", Editor::Creator), Err("shots open in the stage of the deck editor; the creator has no workspace for them yet".into()));
         assert_eq!(at("storyboard:catpope:3", d), Ok(("chapter:catpope:3".into(), "story")), "a storyboard opens its chapter in Story");
@@ -308,7 +309,7 @@ mod tests {
             }
         }
         for (kind, _) in KINDS {
-            assert!(opens(kind, Editor::Creator).is_ok() || opens(kind, Editor::Deck).is_ok() || ["experience", "instrument", "preset", "generator", "person"].contains(&kind), "{kind} opens somewhere or is a known gap");
+            assert!(opens(kind, Editor::Creator).is_ok() || opens(kind, Editor::Deck).is_ok() || ["instrument", "preset", "generator", "person"].contains(&kind), "{kind} opens somewhere or is a known gap");
         }
     }
 
@@ -321,7 +322,7 @@ mod tests {
         let kinds: Vec<Value> = serde_json::from_str(&kinds_json("creator")).unwrap();
         assert_eq!(kinds.len(), KINDS.len() + 1);
         assert_eq!(kinds[5], json!({ "kind": "character", "words": "characters", "workspace": "character", "opens": "the character workspace" }));
-        assert!(kinds.iter().any(|k| k == &json!({ "kind": "experience", "words": "experiences", "why": "experiences have no workspace yet" })));
+        assert!(kinds.iter().any(|k| k == &json!({ "kind": "experience", "words": "experiences", "why": "experiences open in the stage of the deck editor; the creator has no workspace for them yet" })));
         assert!(kinds.iter().any(|k| k["kind"] == "instrument" && k["why"] == "instruments have no workspace yet"));
         assert_eq!(kinds_json("phone"), "[]");
     }
