@@ -838,7 +838,7 @@
    "color": "#2f6feb",
    "state": "working",
    "current": 1177,
-   "task": "#1177: variables and own values (lane workspace scutoons-lanes/devin-b)",
+   "task": "#1177 u2: prompt spore, stored own values, run refusal (u1 merged)",
    "queue": [
     {
      "n": 1182,
@@ -849,10 +849,10 @@
      "note": "u2 host details"
     }
    ],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-devin-b-1177",
+   "recorded_at": "2026-12-07T20:56:56+01:00",
+   "dispatch_id": "list-20261207-devin-b-1177u2",
    "mailbox": "from-devin.md",
-   "worker": "1f3f557e",
+   "worker": "22340189",
    "note": ""
   },
   {
@@ -932,9 +932,9 @@
   {
    "n": 1177,
    "state": "running",
-   "title": "Variables and own values",
+   "title": "Variables u2: prompt spore + stored values",
    "agent": "Devin B",
-   "note": "on #1176 u1's wildcard::Context"
+   "note": "u1 merged"
   },
   {
    "n": 1041,
