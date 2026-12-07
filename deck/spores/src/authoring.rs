@@ -58,6 +58,10 @@ pub struct CanvasDoc {
     pub version: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clone_of: Option<Provenance>,
+    /// an orphan put away on demand (TRANSFORMS §6: "orphans stay, archive or delete on demand"):
+    /// it is no slot's canvas and no longer a tile; the document stays in the chapter
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub archived: bool,
     pub spores: Vec<sp::Spore>,
     #[serde(default)]
     pub threads: Vec<sp::Thread>,
@@ -182,6 +186,7 @@ pub fn resolve(
         home: LIBRARY.into(),
         version: 1,
         clone_of: None,
+        archived: false,
         spores: weave
             .spores
             .into_iter()
@@ -247,6 +252,7 @@ pub fn clone(
             name: doc.name.clone(),
             version: doc.version,
         }),
+        archived: false,
         spores,
         threads,
         stubs: doc.stubs.clone(),
@@ -319,6 +325,11 @@ pub fn author(weave: &mut sp::Weave, doc: &CanvasDoc, base: Option<&Base>, outpu
     }
     weave.stubs.extend(doc.stubs.iter().cloned());
     weave.canvas = doc.layout.clone();
+}
+
+/// serde's `skip_serializing_if` for a flag that is usually false
+fn is_false(flag: &bool) -> bool {
+    !*flag
 }
 
 /// a `generator:` id slug of a name ("Cat Pope walk v3" → `cat-pope-walk-v3`)

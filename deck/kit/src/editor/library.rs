@@ -67,11 +67,14 @@ pub struct Source<'a> {
     pub inside: Option<&'a Inside>,
     /// one muted line over the cards (what an offline Library shows)
     pub note: Option<&'a str>,
+    /// the cards drawn dimmed (the story pick's "show all": the canvases that do not fit, #1153);
+    /// `None` = nothing dimmed
+    pub dim: Option<&'a dyn Fn(&Entry) -> bool>,
 }
 
 impl<'a> Source<'a> {
     pub fn plain(entries: &'a [Entry]) -> Source<'a> {
-        Source { entries, shelf: None, places: &[], inside: None, note: None }
+        Source { entries, shelf: None, places: &[], inside: None, note: None, dim: None }
     }
 
     /// how many versions the card of `e` stacks (1: a single file or no family)
@@ -479,14 +482,16 @@ impl Browser {
         let e = &src.entries[i];
         let lit = self.held.map(|h| h.entry) == Some(i) || self.chosen.contains(&e.address);
         let hover = r.has(pointer.0, pointer.1);
+        let dim = src.dim.map(|f| f(e)).unwrap_or(false);
         let stack = src.stack(e);
         match self.mode {
             Mode::Grid => {
                 sheets(d, t, r, stack);
-                d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, if lit { t.color.selected } else if hover { t.color.hover } else { t.color.surface_head });
+                let face = if lit { t.color.selected } else if dim { t.color.control } else if hover { t.color.hover } else { t.color.surface_head };
+                d.round_rect(r.x, r.y, r.w, r.h, t.size.radius, face);
                 preview(d, t, Rect { x: r.x + 4.0, y: r.y + 4.0, w: r.w - 8.0, h: CARD_PREVIEW - 4.0 }, e, picture);
                 let ty = r.y + CARD_PREVIEW + 4.0;
-                d.sans(r.x + 6.0, ty, t.size.font, &controls::fit_sans(d, t.size.font, &e.label, r.w - 12.0), t.color.text);
+                d.sans(r.x + 6.0, ty, t.size.font, &controls::fit_sans(d, t.size.font, &e.label, r.w - 12.0), if dim { t.color.muted } else { t.color.text });
                 d.sans(r.x + 6.0, ty + small * 1.45, small, &controls::fit_sans(d, small, &e.detail, r.w - 12.0), t.color.muted);
             }
             Mode::List => {
@@ -500,7 +505,7 @@ impl Browser {
                 preview(d, t, p, e, picture);
                 let x = r.x + ROW_PREVIEW.0 + 10.0;
                 let dw = d.sans_width(small, &e.detail).min(r.w * 0.4);
-                d.sans(x, r.y + (r.h - t.size.font * 1.25) * 0.5, t.size.font, &controls::fit_sans(d, t.size.font, &e.label, r.x + r.w - dw - 12.0 - x), t.color.text);
+                d.sans(x, r.y + (r.h - t.size.font * 1.25) * 0.5, t.size.font, &controls::fit_sans(d, t.size.font, &e.label, r.x + r.w - dw - 12.0 - x), if dim { t.color.muted } else { t.color.text });
                 d.sans(r.x + r.w - dw - 4.0, r.y + (r.h - small * 1.25) * 0.5, small, &controls::fit_sans(d, small, &e.detail, dw), t.color.muted);
             }
         }

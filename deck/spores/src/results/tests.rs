@@ -864,6 +864,7 @@ fn a_stored_canvas_document_round_trips_and_refuses_broken_and_foreign() {
         home: LIBRARY.into(),
         version: 3,
         clone_of: None,
+        archived: false,
         spores: vec![video_picker()],
         threads: Vec::new(),
         stubs: Vec::new(),
@@ -1202,9 +1203,90 @@ fn weave_for_slot_stores_a_new_canvas_and_points_the_slot_at_it() {
     );
     assert_eq!(story::canvas_output(&doc, "generator:render").unwrap().as_deref(), Some("video"));
 
-    // Refusals: a slot that takes no canvas, a slot that is none, a slice's picture (a later unit).
+    // Refusals: a slot that takes no canvas, a slot that is none, a slice of a slot that is no webtoon.
     assert!(story::weave_for_slot(&mut doc, chapter, "story-25", "script").is_err());
     assert!(story::weave_for_slot(&mut doc, chapter, "story-25", "missing").is_err());
     assert!(story::weave_for_slot(&mut doc, chapter, "story-25", "frame/slices/0/image").is_err());
     assert_eq!(story::canvas_output(&doc, "generator:nothing"), Err("generator:nothing is no canvas.".into()));
+}
+
+#[test]
+fn weave_for_slot_covers_a_webtoon_slices_picture() {
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "webtoon", "id": "pages", "based": { "on": "blocking", "seen": 6 },
+                  "slices": [ { "image": "image:cat/p1.png" }, { "image": "image:cat/p2.png" } ] }
+            ]
+        }]
+    });
+
+    // A slice's "Weave": the stored canvas's output is locked to a still; the slice's `image` names it.
+    let id = story::weave_for_slot(&mut doc, chapter, "story-25", "pages/slices/1/image")
+        .unwrap()
+        .unwrap();
+    assert_eq!(doc["scenes"][0]["representations"][1]["slices"][1]["image"], serde_json::json!(id));
+    let stored = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    assert_eq!(stored.home, "story:chapter:catpope:3/story-25/pages/slices/1/image");
+    assert_eq!(story::canvas_output(&doc, &id).unwrap().as_deref(), Some("still"));
+    assert_eq!(story::canvas(&doc, "story-25", "pages/slices/1/image"), Some(id.as_str()));
+
+    // The other slice is untouched; an instance and a clone point the slice at the canvas too.
+    assert_eq!(doc["scenes"][0]["representations"][1]["slices"][0]["image"], serde_json::json!("image:cat/p1.png"));
+    assert!(story::use_as_instance(&mut doc, "story-25", "pages/slices/0/image", &id).unwrap());
+    assert!(!story::use_as_instance(&mut doc, "story-25", "pages/slices/0/image", &id).unwrap());
+    let clone = story::clone_for_slot(&mut doc, chapter, "story-25", "pages/slices/0/image").unwrap().unwrap();
+    assert_eq!(doc["scenes"][0]["representations"][1]["slices"][0]["image"], serde_json::json!(clone));
+    assert_eq!(story::canvas_doc(&doc, &clone).unwrap().unwrap().home, "story:chapter:catpope:3/story-25/pages/slices/0/image");
+
+    // Refusals: a slice that is none, a slice of a slot that is no webtoon.
+    assert!(story::weave_for_slot(&mut doc, chapter, "story-25", "pages/slices/9/image").is_err());
+    doc["scenes"][0]["representations"][1]["kind"] = serde_json::json!("still");
+    assert_eq!(
+        story::weave_for_slot(&mut doc, chapter, "story-25", "pages/slices/0/image"),
+        Err("a slice's picture canvas belongs to a webtoon.".into())
+    );
+}
+
+#[test]
+fn an_orphan_stays_and_archives_or_deletes_on_demand() {
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "video:cat/clip.mp4",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+
+    // The slot's first canvas is repointed by the second weave: it becomes an orphan (§6: stays).
+    let first = story::weave_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    let second = story::weave_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(story::orphans(&doc), vec![first.clone()]);
+    assert!(story::canvas_doc(&doc, &first).unwrap().is_some(), "the orphan's document stays");
+
+    // Archive puts it away and back; delete removes the document – each refused while used.
+    assert!(story::archive_canvas(&mut doc, &first, true).unwrap());
+    assert!(story::canvas_doc(&doc, &first).unwrap().unwrap().archived);
+    assert!(!story::archive_canvas(&mut doc, &first, true).unwrap());
+    assert!(story::archive_canvas(&mut doc, &first, false).unwrap());
+    assert_eq!(
+        story::archive_canvas(&mut doc, &second, true),
+        Err("Only an orphan can be archived: a slot still uses this canvas.".into())
+    );
+    assert_eq!(
+        story::delete_canvas(&mut doc, &second),
+        Err("Only an orphan can be deleted: a slot still uses this canvas.".into())
+    );
+    assert!(story::delete_canvas(&mut doc, &first).unwrap());
+    assert!(story::canvas_doc(&doc, &first).unwrap().is_none());
+    assert_eq!(story::orphans(&doc), Vec::<String>::new());
 }
