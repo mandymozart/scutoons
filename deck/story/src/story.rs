@@ -19,6 +19,11 @@ pub struct StoryChapter {
     pub timing: Option<Timing>,
     /// the story scenes in reading order
     pub scenes: Vec<StoryScene>,
+    /// a slot's spore canvas results per level, keyed `<scene>/<representation>` (#1114): the same results document a
+    /// rig keeps per level in `rig.spore_results` (deck-spores' results); the JSON is the Spores canvas's document
+    /// format. Empty = nothing ran or was picked there yet.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spore_results: BTreeMap<String, String>,
 }
 
 /// One story scene: whatever represents it, in any medium, with the one mark new work starts from.
@@ -464,7 +469,7 @@ impl StoryChapter {
             return Err(vec!["a chapter holds story scenes, not groups".into()]);
         }
         if doc.get("scenes").is_none() {
-            return Ok(Self { number: doc.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()), timing: None, scenes: Vec::new() });
+            return Ok(Self { number: doc.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()), timing: None, scenes: Vec::new(), spore_results: BTreeMap::new() });
         }
         serde_json::from_value(doc.clone()).map_err(|e| vec![e.to_string()])
     }

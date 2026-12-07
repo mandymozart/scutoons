@@ -281,6 +281,12 @@ impl Api {
         Ok(list.iter().filter_map(Version::of).collect())
     }
 
+    /// the instrument preset `id` as it was last stored, before its removal
+    pub fn last_preset(&self, id: &str) -> Option<deck_space::rig::Preset> {
+        let r = Route::Entity(format!("preset:{id}"));
+        self.versions(&r).ok()?.iter().take(10).find_map(|v| serde_json::from_value(self.version_doc(&r, v.id).ok()?).ok())
+    }
+
     /// the signed-in member's email: how a version names its author (`GET /me`)
     pub fn me(&self) -> Result<String, String> {
         let url = format!("{}/me", self.base);

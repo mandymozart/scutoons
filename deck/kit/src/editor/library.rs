@@ -52,6 +52,9 @@ pub enum Hit {
     UsedIn(usize),
     /// a card, by its entry's index
     Card(usize),
+    /// the pick owner's own choice beside the cards (its Weave, its "as an instance / a clone", its
+    /// "show all"), by the index the owner gave it – the browser only forwards it
+    Aux(u8),
 }
 
 /// what the browser lists: its owner's entries, the toon's families for the stacks, the places, a thing stepped into
@@ -115,6 +118,8 @@ pub enum Did {
     OpenAt,
     Level(usize),
     UsedIn(usize),
+    /// the pick owner's own choice (`Hit::Aux`), by its index
+    Aux(u8),
 }
 
 /// the browser's state; the entries stay their owner's
@@ -217,6 +222,7 @@ impl Browser {
                 Did::Place(n)
             }
             Hit::Back => Did::Back,
+            Hit::Aux(n) => Did::Aux(n),
             Hit::OpenAt => Did::OpenAt,
             Hit::Level(n) => Did::Level(n),
             Hit::UsedIn(n) => Did::UsedIn(n),

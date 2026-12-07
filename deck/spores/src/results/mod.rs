@@ -8,6 +8,7 @@ pub mod gesture;
 pub mod pick;
 pub mod projection;
 pub mod rig;
+pub mod story;
 #[cfg(test)]
 mod tests;
 
@@ -150,6 +151,22 @@ impl Results {
 
     pub fn running(&self) -> Option<&RunTicket> {
         self.running.as_ref().map(|run| &run.ticket)
+    }
+
+    /// An unpicked version newer than the pick waits for review (TRANSFORMS §5: wired, but the pick
+    /// spore is by hand – or a wired pick that has not fired). A pick that is already the newest
+    /// artifact leaves nothing waiting; results without artifacts wait for nothing.
+    pub fn waiting_review(&self) -> bool {
+        let newest = self
+            .items
+            .iter()
+            .rev()
+            .find(|item| item.take.artifact().is_some())
+            .map(|item| item.id);
+        match newest {
+            None => false,
+            Some(newest) => self.picked != Some(newest),
+        }
     }
 
     /// A refused start passes None and still supersedes the earlier run. The adapter cancels the returned ticket.

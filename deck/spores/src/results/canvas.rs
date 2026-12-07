@@ -5,7 +5,7 @@ use protocol::spore_network::{Group, Point};
 
 use super::{Item, ItemId, Results};
 
-pub(super) const ITEM: &str = "result.";
+pub(crate) const ITEM: &str = "result.";
 pub(super) const GROUP: &str = "result-group.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

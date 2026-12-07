@@ -173,6 +173,10 @@ pub struct Rig {
     /// Authoring snapshots per projected level. Their JSON is the Spores editor's document format.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spore_results: BTreeMap<String, String>,
+    /// The rig preset (`rig-preset:<id>`) loaded into it or saved from it last: what the editor's PRESET line names after a
+    /// reload. Nothing plays by it, and readers do not get it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loaded_preset: Option<String>,
 }
 
 /// One track: an instrument, its default preset, its mixer strip.

@@ -1,6 +1,7 @@
 use super::super::{fit_sans, head::head_button, DrawList};
-use super::{clipped, marquee, KeyDrag, KeyStyle, Layout, Rect, Timeline, Tokens};
+use super::{clipped, marquee, KeyDrag, KeyStyle, MarkChoice, Layout, Rect, Timeline, Tokens};
 use crate::base::signal::Shape;
+use crate::editor::controls::{popover, tabs};
 
 impl Timeline {
     pub(in crate::editor::timeline) fn draw_keys(
@@ -27,10 +28,7 @@ impl Timeline {
             let toggle = head_button(d, t, at, title, true, self.head.pointer());
             self.head.graph_button.set(clipped(toggle, Some(gutter)));
             if let Some(value) = self.key_value(lane) {
-                let value = row.value_unit().map_or_else(
-                    || format!("{value:.2}"),
-                    |unit| deck_core::units::show(value, unit),
-                );
+                let value = row.show(value);
                 let x = toggle.x + toggle.w + t.size.pad * 0.5;
                 let room = gutter.x + gutter.w - x - t.size.pad;
                 let label = format!("Value {value}");
@@ -82,8 +80,37 @@ impl Timeline {
                         );
                     }
                 }
+                self.draw_answers(d, t, &g, lane, clip);
             }
             d.clip(Some(body));
+        }
+    }
+
+    /// "take the base's" and "keep mine" beside a marked key
+    fn draw_answers(&self, d: &mut DrawList, t: &Tokens, g: &super::KeyGeometry, lane: usize, clip: Rect) {
+        let row = &self.key_rows[&lane];
+        let Some(key) = row.answering(self.graph_open) else {
+            return;
+        };
+        let (x, y) = g.point(key);
+        if x < clip.x || x > clip.x + clip.w {
+            return;
+        }
+        let names = ["take the base's", "keep mine"];
+        let inset = 2.0 * t.size.edge;
+        let width = 3.0 * inset + names.iter().map(|name| d.sans_width(t.size.small, name) + 2.0 * t.size.pad).sum::<f32>();
+        let h = t.size.row;
+        let beside = t.size.rem(0.8);
+        let at = if x + beside + width <= clip.x + clip.w { x + beside } else { (x - beside - width).max(clip.x) };
+        let y = (y - h).clamp(clip.y, (clip.y + clip.h - h).max(clip.y));
+        let radius = h * 0.5;
+        // a popover's ground: the curve does not run through the words
+        let halo = popover(d, t, Rect { x: at, y, w: width, h }, radius);
+        let place = (at + inset, y + inset, h - 2.0 * inset);
+        let rects = tabs(d, t, place, &names, usize::MAX, (radius - inset, self.head.pointer()));
+        d.restore_halo(halo);
+        for (r, take) in rects.into_iter().zip([true, false]) {
+            self.head.mark_hit(clip, r, MarkChoice { lane, key: key.id, take });
         }
     }
 }

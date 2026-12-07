@@ -762,10 +762,15 @@ impl Space {
 
     /// what a played scene's stage shows around the 3D: its background and its layers
     pub fn set_stage(&mut self, stage: &crate::scene::StageSettings) {
-        self.curves = scene_curves::bindings(stage, &self.graph);
+        self.set_curves(stage);
         self.scene_look = stage.pick_look.unwrap_or(crate::story::SceneLook::Detail);
         self.set_background(stage.background.clone());
         self.set_layers(&stage.layers);
+    }
+
+    /// the scene's keyed fields play `stage`'s curves
+    pub(crate) fn set_curves(&mut self, stage: &crate::scene::StageSettings) {
+        self.curves = scene_curves::bindings(stage, &self.graph);
     }
 
     /// what shows when no background sets a colour (display values; black unless the editor's `stage` token says else)

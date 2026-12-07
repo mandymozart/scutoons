@@ -137,6 +137,19 @@ impl Frame {
         self
     }
 
+    /// curves edited while the scene is shown
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn set_curves(&mut self, curves: BTreeMap<String, deck_core::curve::Curve>) {
+        if self.curves == curves {
+            return;
+        }
+        self.scene.stage.keys.clone_from(&curves);
+        self.curves = curves;
+        for view in self.overview.iter_mut().chain(&mut self.preview) {
+            view.space.set_curves(&self.scene.stage);
+        }
+    }
+
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn rendered_look(&self) -> Option<SceneLook> {
         let overview = self.overview.as_ref()?;

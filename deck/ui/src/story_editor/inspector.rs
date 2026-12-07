@@ -23,6 +23,10 @@ pub enum InspectorPress {
     Attach(Piece),
     /// show the representation based on this one
     Focus(String),
+    /// open the representation's spore canvas in the Story workspace's Canvas float (#1114)
+    Canvas,
+    /// Open one inline webtoon slice's picture slot.
+    SliceCanvas(usize),
 }
 
 /// the piece kinds a story scene takes: script, song, sketch, still, video
@@ -95,6 +99,8 @@ pub enum InspectorAnswer {
     /// choose an existing file of this piece kind: `story.attach_request` carries it to the host's picker,
     /// whose answer calls `attach_piece` with the chosen asset's key
     Choose(Piece),
+    /// the slot's spore canvas opened in the Story workspace's Canvas float (#1114)
+    Canvas,
     /// nothing changed: the status says why, or the press did not apply
     Ignored,
 }
@@ -116,6 +122,8 @@ pub struct InspectorView {
     pub rendering: Vec<(String, deck_story::story::SceneLook)>,
     /// its own fields, (label, value) rows
     pub fields: Vec<(String, String)>,
+    /// Picture slots in an inline webtoon representation, in reading order.
+    pub slice_pictures: Vec<String>,
     /// where its piece opens in the deck, if anywhere
     pub open: Option<String>,
     /// why `open` is none (a webtoon scene holds its own slices)
@@ -168,6 +176,12 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
         rendering: scene.picks.iter().filter(|pick| pick.rep == rep.id())
             .filter_map(|pick| Some((pick.by.clone(), pick.look?))).collect(),
         fields,
+        slice_pictures: match rep {
+            Representation::Webtoon { group, .. } => group.get("slices").and_then(Value::as_array)
+                .map(|slices| slices.iter().map(|slice| slice.get("image").and_then(Value::as_str).unwrap_or("").to_string()).collect())
+                .unwrap_or_default(),
+            _ => Vec::new(),
+        },
         open,
         open_note,
     }
@@ -234,6 +248,7 @@ impl Story {
         let picks = usize::from(!view.picks.is_empty()) + view.picks.len();
         let open = usize::from(view.open.is_some() || view.open_note.is_some());
         4 + view.fields.len() + based + downstream + picks + open + 3 + 2 * view.rendering.len()
+            + 2 * view.slice_pictures.len()
     }
 
     /// A press on an Inspector control: edits go to the chapter draft (nothing else moves), an open names the
@@ -259,6 +274,8 @@ impl Story {
                 self.focus_representation(&rep);
                 InspectorAnswer::Edited
             }
+            InspectorPress::Canvas => if self.open_canvas() { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored },
+            InspectorPress::SliceCanvas(index) => if self.open_slice_canvas(index) { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored },
         }
     }
 
@@ -490,13 +507,30 @@ impl InspectorView {
         }
         if self.open.is_some() {
             y += controls::section(d, t, area.x, y, area.w, "PIECE", false);
-            for r in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Open"], usize::MAX) {
-                hits.push((r, InspectorPress::Open));
+            for (r, press) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Open", "Canvas"], usize::MAX)
+                .into_iter()
+                .zip([InspectorPress::Open, InspectorPress::Canvas])
+            {
+                hits.push((r, press));
             }
             y += t.size.row;
-        } else if let Some(note) = self.open_note {
-            line(d, t, Rect { y, ..area }, note, t.color.muted);
-            y += t.size.tree_row;
+        } else {
+            y += controls::section(d, t, area.x, y, area.w, "PIECE", false);
+            for r in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Canvas"], usize::MAX) {
+                hits.push((r, InspectorPress::Canvas));
+            }
+            y += t.size.row;
+            if let Some(note) = self.open_note {
+                line(d, t, Rect { y, ..area }, note, t.color.muted);
+                y += t.size.tree_row;
+            }
+        }
+        for (index, picture) in self.slice_pictures.iter().enumerate() {
+            row(d, t, area, &mut y, &format!("Slice {}", index + 1), picture);
+            for r in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Canvas"], usize::MAX) {
+                hits.push((r, InspectorPress::SliceCanvas(index)));
+            }
+            y += t.size.row;
         }
         y += controls::section(d, t, area.x, y, area.w, "ATTACH", false);
         let labels: Vec<&str> = Piece::ALL.iter().map(|piece| piece.label()).collect();

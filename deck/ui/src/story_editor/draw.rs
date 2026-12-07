@@ -17,7 +17,12 @@ pub const SCRIPT: Spec = Spec {
     id: "script", name: "Script", icon: "entry", about: "A story scene's script piece: the season script's scene, read-only.",
     place: Place::at(Corner::BottomRight, 0.0, 0.0).closed(), essential: false, inline: false,
 };
+pub const CANVAS: Spec = Spec {
+    id: "canvas", name: "Canvas", icon: "nodes", about: "The selected representation's spore canvas: its run results and pick (#1114).",
+    place: Place::at(Corner::BottomLeft, 0.0, 0.0).closed(), essential: false, inline: false,
+};
 
+pub use CANVAS as CANVAS_PANEL;
 pub use INSPECTOR as INSPECTOR_PANEL;
 pub use SCRIPT as SCRIPT_PANEL;
 pub use TREE as STORY_PANEL;
@@ -42,6 +47,9 @@ impl Story {
                     + t.size.row * pick.candidates.len() as f32,
             };
             shown.push(Shown { id: SCRIPT.id, content: (t.size.rem(34.0), height.max(t.size.tree_row * 4.0)) });
+        }
+        if self.canvas_slot().is_some() {
+            shown.push(Shown { id: CANVAS.id, content: (t.size.rem(34.0), t.size.rem(20.0)) });
         }
         shown
     }
@@ -150,11 +158,12 @@ pub struct BrowserView {
     controls: Controls,
     stage_hits: StageHits,
     script_seen: u64,
+    canvas_seen: u64,
 }
 
 impl Default for BrowserView {
     fn default() -> Self {
-        Self { panels: Floats::new(&[TREE, INSPECTOR, SCRIPT]), controls: Controls::default(), stage_hits: Vec::new(), script_seen: 0 }
+        Self { panels: Floats::new(&[TREE, INSPECTOR, SCRIPT, CANVAS]), controls: Controls::default(), stage_hits: Vec::new(), script_seen: 0, canvas_seen: 0 }
     }
 }
 
@@ -165,6 +174,12 @@ impl BrowserView {
             self.script_seen = story.script_serial();
             if story.script_panel().is_some() {
                 self.panels.reopen(SCRIPT.id);
+            }
+        }
+        if self.canvas_seen != story.canvas_serial() {
+            self.canvas_seen = story.canvas_serial();
+            if story.canvas_slot().is_some() {
+                self.panels.reopen(CANVAS.id);
             }
         }
         let metrics = Metrics::of(t, d);
@@ -193,6 +208,11 @@ impl BrowserView {
                     story.draw_script(d, t, area, &mut self.controls.script);
                     floats::clip_hits(&view, &mut self.controls.script, 0);
                     floats::clip_hits_under(&self.panels.above(id), &mut self.controls.script, 0);
+                } else if id == CANVAS.id {
+                    // the slot's canvas itself is drawn by the deck editor (deck-spores); the browser workspace
+                    // joins it when its side of #1114 lands
+                    let text = fit_sans(d, t.size.font, "The slot's canvas opens in the deck editor.", area.w - 2.0 * t.size.pad);
+                    d.sans(area.x + t.size.pad, area.y + t.size.pad, t.size.font, &text, t.color.muted);
                 } else {
                     story.draw_inspector(d, t, area, &mut self.controls.inspector);
                     floats::clip_hits(&view, &mut self.controls.inspector, 0);

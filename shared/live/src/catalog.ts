@@ -337,6 +337,8 @@ export type Rig = {
 	body?: Body | null;
 	/** the core rig it extends (`character.default`): that rig's tracks and routes play under this one's own (extend.rs) */
 	extends?: string | null;
+	/** The rig preset (`rig-preset:<id>`) loaded into it or saved from it last: what the editor's PRESET line names after a reload. Nothing plays by it, and readers do not get it. */
+	loaded_preset?: string | null;
 	/** mood (the `moods` registry's ids) → overrides (applied after the persona's) */
 	moods?: { [key: string]: Variant };
 	/** the extended rig's tracks turned off – not compiled at all, so they cost nothing (the built-in voice: `["voice"]`) */

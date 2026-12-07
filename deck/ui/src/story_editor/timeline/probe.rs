@@ -13,6 +13,7 @@ impl StoryLine {
                 .collect::<std::collections::BTreeMap<_, _>>(),
             "ruler": rect(self.line.ruler_rect(&self.tokens, area)),
             "keyInput": self.line.key_input_rect(&self.tokens, area).map(rect),
+            "keyPoints": self.line.key_points(&self.tokens, area),
             "view": [first, span],
             "mode": format!("{:?}", self.line.ruler_mode()),
             "bpm": self.line.bpm(),
@@ -25,7 +26,9 @@ impl StoryLine {
                 Some(json!({
                     "field": row.field, "valueUnit": row.distance.map(|_| "m"),
                     "header": self.line.key_header_rect(&self.tokens, area, i + 1).map(rect),
-                    "picked": keys.picked(), "curve": keys.curve(),
+                    "picked": keys.picked(), "curve": keys.curve(), "base": keys.base(),
+                    "marked": keys.curve().keys().iter().filter(|key| keys.style(key.id).marked).map(|key| key.id).collect::<Vec<_>>(),
+                    "taken": keys.curve().keys().iter().filter(|key| keys.style(key.id).hollow).map(|key| key.id).collect::<Vec<_>>(),
                 }))
             }).collect::<Vec<_>>(),
             "media": self.media.iter().zip(self.line.media_lanes()).zip(media).map(|((slot, lane), hit)| json!({

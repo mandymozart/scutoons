@@ -5,6 +5,11 @@ use deck_story::story::StoryChapter;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod keys;
+#[cfg(not(target_arch = "wasm32"))]
+pub use keys::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
+
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DraftTarget {
     Chapter(ChapterKey),
@@ -38,6 +43,8 @@ pub enum TimelineSaveError {
 pub(super) struct Edits {
     scene_drafts: BTreeMap<String, (Value, u64)>,
     pending: BTreeMap<DraftTarget, Pending>,
+    #[cfg(not(target_arch = "wasm32"))]
+    keys: keys::Held,
 }
 
 struct Pending {
@@ -72,6 +79,8 @@ impl Story {
             return Ok(false);
         }
         self.edits.scene_drafts.insert(id.into(), (data, version));
+        #[cfg(not(target_arch = "wasm32"))]
+        self.edits.keys.changed();
         Ok(true)
     }
 
@@ -95,6 +104,12 @@ impl Story {
             self.edits.pending.remove(target);
         }
         true
+    }
+
+    /// The held draft version of a scene (`scene:<id>`), as the server last stamped it – a base's
+    /// "is at v\u{2026}" for the canvas's review mark (#1154, TRANSFORMS §5).
+    pub fn scene_draft_version(&self, id: &str) -> Option<u64> {
+        self.edits.scene_drafts.get(id).map(|(_, version)| *version)
     }
 
     pub(super) fn acknowledged(&self, target: &DraftTarget) -> Option<(&Value, u64)> {
@@ -121,6 +136,12 @@ impl Story {
         Some(self.edits.pending.get(target).map_or(held, |p| &p.proposal))
     }
 
+    #[cfg(target_arch = "wasm32")]
+    fn scene_keys(&self, _: &str) -> Option<()> {
+        None
+    }
+
+    /// a scene based on another is edited through the core (`KeyEdit`), so once its keys are read
     pub(super) fn timeline_editable(&self, target: &DraftTarget) -> bool {
         self.acknowledged(target).is_some()
             && self
@@ -130,9 +151,9 @@ impl Story {
                 .is_none_or(|p| p.error.is_none())
             && match target {
                 DraftTarget::Chapter(key) => self.camera_draft_available(key),
-                DraftTarget::Scene(_) => self
+                DraftTarget::Scene(id) => self
                     .timeline_document(target)
-                    .is_some_and(|doc| doc["based"].is_null()),
+                    .is_some_and(|doc| doc["based"].is_null() || self.scene_keys(id).is_some()),
             }
     }
 
@@ -163,6 +184,8 @@ impl Story {
                 }
             }
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.edits.keys.changed();
         let in_flight = self.edits.pending.get(&target).is_some_and(|p| p.in_flight);
         self.edits.pending.insert(
             target,
@@ -234,9 +257,11 @@ impl Story {
         }
     }
 
-    pub fn finish_fixture_timeline_saves(&mut self) {
+    /// the scene rows it saved
+    pub fn finish_fixture_timeline_saves(&mut self) -> Vec<(String, Value)> {
+        let mut scenes = Vec::new();
         if self.binding.fixture.is_none() {
-            return;
+            return scenes;
         }
         for save in self.take_timeline_saves() {
             let fixture = self.binding.fixture.as_mut().expect("fixture");
@@ -245,13 +270,15 @@ impl Story {
                     fixture["chapters"][key.address()] = save.content.clone()
                 }
                 DraftTarget::Scene(id) => {
-                    fixture["scenes"][format!("scene:{id}")] = save.content.clone()
+                    fixture["scenes"][format!("scene:{id}")] = save.content.clone();
+                    scenes.push((id.clone(), save.content.clone()));
                 }
             }
             self.binding.fixture_saved = true;
             let version = save.base + 1;
             self.finish_timeline_save(save, Ok(version));
         }
+        scenes
     }
 
     #[cfg(not(target_arch = "wasm32"))]

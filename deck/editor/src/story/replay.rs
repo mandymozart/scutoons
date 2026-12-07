@@ -10,6 +10,7 @@ mod cameras;
 mod compare;
 mod timeline;
 mod animatic;
+mod keys;
 mod looks;
 
 const CHAPTER: &str = "chapter:catpope:3";
@@ -34,6 +35,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("compare", 9) => "native-before-compare.png",
         ("compare", 39) => "native-compare.png",
         ("compare", 45) => "native-compare-picked.png",
+        ("keys", 10) => "native-overwritten.png",
+        ("keys", 21) => "native-marked.png",
+        ("keys", 23) => "native-taken.png",
         ("cameras", 8) => "native-before-assignment.png",
         ("animatic", 4) => "native-scene-25.png",
         ("animatic", 5) => "native-scene-26.png",

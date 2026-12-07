@@ -826,6 +826,8 @@ struct ValueEdit {
     what: Editing,
     at: Rect,
     field: text::Field,
+    /// a preset's name: what it was asked for, whatever is selected by the time it is typed
+    preset: Option<rigs::Target>,
 }
 
 /// the typeahead open on the stage
@@ -847,12 +849,17 @@ struct Menu {
     preset: Option<PresetList>,
 }
 
-/// whose PRESET line the open list serves: the rig's, a track's instrument's, a scene member's (`usize::MAX` = none)
-#[derive(Clone, Copy)]
-enum PresetList {
-    Rig,
-    Track,
-    Member,
+/// the open PRESET list: whose line it serves, and each row's preset by its id (`usize::MAX` = none)
+struct PresetList {
+    of: PresetOf,
+    ids: Vec<String>,
+}
+
+enum PresetOf {
+    /// the rig's line, or its track's
+    Rig(rigs::Target),
+    /// a scene's member, by its scene and holder
+    Member(String, String),
 }
 
 /// a sentence at the place of a gesture, for a few seconds
@@ -1073,12 +1080,13 @@ fn run() -> Result<i32> {
     if args.frames.is_none() {
         rigs::migrate(&cache, &outbox);
     }
-    let (base, at) = rigs::base(&cache, &subject)?;
+    let (mut base, at) = rigs::base(&cache, &subject)?;
     let (draft, plays, made_on) = match &args.draft {
         Some(f) => (rigs::Copy::File(f.clone()), wires::load_draft(f, &base), wires::draft_version(f)),
         None if args.frames.is_some() => (rigs::Copy::Nothing, base.clone(), None),
         None => {
             let (plays, made_on) = rigs::kept(&outbox, &subject, &base);
+            base = rigs::made_from(&outbox, &subject, base);
             (rigs::Copy::Outbox, plays, made_on)
         }
     };
@@ -1727,10 +1735,10 @@ impl App {
             Hit::Add => Help::new("Add", "Inside a track or with one picked: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
-            Hit::PresetMenu => Help::new("Preset", "Opens the whole list: every preset, none first where the line has it. A pick loads it – the rig's into its working state, which saves itself as the rig's draft; a member's plays its rig on it. Ctrl+z takes it back."),
-            Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig as a new preset draft of yours, under the name you type."),
-            Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
-            Hit::Keep => Help::new("Keep", "What you changed while playing becomes the working state: Stop keeps it and it saves itself. Values from outside are not kept."),
+            Hit::PresetMenu => Help::new("Preset", "Opens the whole list: every preset, none first where the line has it. A pick loads it – the rig's into its working state, whose knobs stay on this machine until you save them; a member's plays its rig on it. Ctrl+z takes it back."),
+            Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig, or the selected track's, as a new preset draft of yours, under the name you type."),
+            Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset – on a track into its own instrument preset, for every rig that plays it. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
+            Hit::Keep => Help::new("Keep", "What you changed while playing becomes the working state: Stop keeps it; knobs stay on this machine until you save them as a preset. Values from outside are not kept."),
             Hit::Remove => Help::new("Remove", "Takes the selected node or track away, its cables with it (delete does the same). Ctrl+z takes it back."),
             Hit::Mute(i) => Help::new(format!("Mute {}", self.stage.strips.get(i)?.track), "Takes the track out of the sound."),
             Hit::Solo(i) => Help::new(format!("Solo {}", self.stage.strips.get(i)?.track), "Only the soloed tracks are heard (and an armed one). For this session; not saved with the rig."),
@@ -2270,6 +2278,10 @@ impl App {
             Hit::PresetSaveAs => {
                 let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
                 self.begin_edit(Editing::PresetName, Hit::PresetSaveAs, name);
+                let target = self.preset_target();
+                if let Some(e) = self.edit.as_mut() {
+                    e.preset = target;
+                }
             }
             Hit::PresetSave => self.preset_save(),
             Hit::Keep => self.keep_play(),
@@ -2369,7 +2381,7 @@ impl App {
         field.select_all();
         field.focused = true;
         self.panel.drag = None;
-        self.edit = Some(ValueEdit { what, at, field });
+        self.edit = Some(ValueEdit { what, at, field, preset: None });
     }
 
     /// what was typed goes into the engine and the draft; what does not read as a number leaves everything as it was
@@ -2407,7 +2419,7 @@ impl App {
             }
             Editing::Background => self.rig_background(&text),
             Editing::SceneBackground => self.scene_background(&text),
-            Editing::PresetName => self.preset_save_as(&text),
+            Editing::PresetName => self.preset_save_as(&text, e.preset),
             Editing::Focal => self.dop_focal(&text),
             Editing::Height => self.dop_height(&text),
             Editing::SceneLayer(l) => self.scene_layer(l, &text),
@@ -2704,12 +2716,14 @@ impl App {
     /// Build's rig on the server (rigs.rs): what its threads answered goes onto the stage and into the messages
     fn follow_rigs(&mut self) {
         let (x, y) = self.cursor;
+        self.follow_behind();
         for e in self.rigs.poll(self.auth.token().is_some()) {
             match e {
-                rigs::Event::Opened(subject, opened) => {
-                    let (base, plays) = *opened;
-                    let (key, name) = tab_view::rig_key(&subject);
+                rigs::Event::Opened(opened) => {
+                    let (key, name) = tab_view::rig_key(&opened.subject);
                     self.adopt(&key, &name);
+                    self.rigs.front(&opened);
+                    let rigs::Opened { subject, server: base, plays, .. } = *opened;
                     self.workspace = show::Workspace::Stage;
                     self.drop_scene();
                     self.stage.path.clear();
@@ -2724,17 +2738,8 @@ impl App {
                         self.rig_toon = toon::RigToon::new(&self.args.api, &subject, &cache_dir());
                     }
                 }
-                rigs::Event::InstrumentPreset(saved) => {
-                    let (before, next) = *saved;
-                    if self.scene.is_none() && !self.playing() && self.stage.bundle == before {
-                        if self.take(next, x, y) {
-                            self.undo.push(before);
-                            self.note("own instrument preset saved as a draft; the rig now selects it".into());
-                        }
-                    } else {
-                        self.note("own instrument preset saved as a draft; the working copy changed meanwhile – reopen the rig to pick the saved preset".into());
-                    }
-                }
+                rigs::Event::InstrumentPreset(saved) => self.instrument_preset_saved(&saved),
+                rigs::Event::RigPreset(saved) => self.rig_preset_saved(saved.0, saved.1),
                 rigs::Event::Saved(sent) => {
                     self.stage.base = *sent;
                     match &self.draft {
@@ -2745,6 +2750,9 @@ impl App {
                 rigs::Event::Say(text, true) => self.refuse(text, x, y),
                 rigs::Event::Say(text, false) => self.note(text),
             }
+        }
+        if self.rig_in_front() && self.scene.is_none() {
+            self.rigs.follow_loaded(&self.stage.bundle.rig);
         }
     }
 
@@ -2843,11 +2851,7 @@ impl App {
         let Some(menu) = self.menu.take() else { return };
         let (x, y) = (menu.ta.x, menu.ta.y);
         if let Some(list) = menu.preset {
-            return match list {
-                PresetList::Rig => self.preset_load(id),
-                PresetList::Track => self.track_preset(id),
-                PresetList::Member => self.scene_preset(id),
-            };
+            return self.preset_pick(list, id);
         }
         if let Some(p) = menu.scene {
             return self.scene_pick(p, id, x, y);
@@ -2862,6 +2866,9 @@ impl App {
                 }
                 Some(rigs::Choice::Local) => {
                     let local = self.rigs.take_local(&self.stage.base).ok_or_else(|| "no local copy".to_string());
+                    if local.is_ok() {
+                        self.stage.base = rigs::made_from(&self.rigs.outbox, &self.rigs.subject, self.stage.base.clone());
+                    }
                     self.change(local, "the local copy, saved on the server's version".into(), x, y);
                 }
                 None => {}

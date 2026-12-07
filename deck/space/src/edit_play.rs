@@ -2,6 +2,7 @@
 //! live: the item's clock, far events, values and MIDI drive it. Only the person's own hand is saved; a value from outside
 //! is a live layer over the hand's, shown beside it and never saved, dropped on Stop or when Edit is left. Play runs the
 //! item as a deck from the start and Stop returns to Edit. The mixer's solos and the armed track hold for the session.
+use crate::rig::{Played, Rig};
 use deck_core::solo;
 use std::collections::BTreeSet;
 
@@ -49,9 +50,49 @@ impl LiveLayer {
         self.held(slot).map_or(engine, |h| h.hand)
     }
 
+    /// A replay: a slot that does not stay plays its document's value, so the old hand's value goes with the hold.
+    pub fn keep(&mut self, replay: &Replay) {
+        self.held.retain(|h| replay.stays(&h.slot));
+    }
+
     /// The layer dropped: every slot it held, back to the hand's value.
     pub fn drop_all(&mut self) -> Vec<(String, f32)> {
         std::mem::take(&mut self.held).into_iter().map(|h| (h.slot, h.hand)).collect()
+    }
+}
+
+/// A changed rig taking the place of the one that played: which control inputs stay where the hand, the live layer or a
+/// show cell left them. One whose documents now say another value plays that value; another rig, or another instrument
+/// under the same slot, takes nothing over.
+pub struct Replay<'a> {
+    before: &'a Rig,
+    after: &'a Rig,
+    changed: BTreeSet<String>,
+    /// the knobs as the old documents set them
+    knobs: Vec<(String, f32)>,
+}
+
+impl<'a> Replay<'a> {
+    pub fn new(before: (&'a Rig, &Played), after: (&'a Rig, &Played)) -> Replay<'a> {
+        let changed = before.1.diff(after.1).values.into_iter().map(|(slot, _)| slot).collect();
+        Replay { before: before.0, after: after.0, changed, knobs: before.1.knobs.iter().map(|k| (k.path.clone(), k.value)).collect() }
+    }
+
+    pub fn stays(&self, slot: &str) -> bool {
+        self.before.subject == self.after.subject && !self.changed.contains(slot) && player(self.before, slot) == player(self.after, slot)
+    }
+
+    /// whether the knob `slot`, standing at `at`, is set again: one still where its document has it plays it anyway
+    pub fn carries(&self, slot: &str, at: f32) -> bool {
+        self.stays(slot) && !self.knobs.iter().any(|(k, v)| k == slot && *v == at)
+    }
+}
+
+/// what a slot belongs to: its track's instrument, else a code rig's policy module
+fn player<'a>(rig: &'a Rig, slot: &str) -> Option<&'a str> {
+    match crate::scene_edit::value_key(rig, slot) {
+        Some(key) => rig.tracks.iter().find(|t| key.split(':').next() == Some(t.id.as_str())).map(|t| t.instrument.as_str()),
+        None => rig.policy.as_ref().map(|p| p.module.as_str()),
     }
 }
 
@@ -172,6 +213,29 @@ mod tests {
         assert!(l.hand("drone_osc.freq"));
         assert_eq!(l.saved("drone_osc.freq", 500.0), 500.0, "the hand's turn is saved");
         assert!(!l.hand("drone_osc.freq") && l.is_empty());
+    }
+
+    #[test]
+    fn a_replay_keeps_a_slot_only_while_its_document_value_and_its_player_stay() {
+        use crate::rig::Bundle;
+        let b = Bundle::core("character.catpope").unwrap().unwrap();
+        let turned = b.value_set("drone", "drone.gain", 0.37).unwrap();
+        let (was, now) = (b.play(None, None).unwrap(), turned.play(None, None).unwrap());
+        let r = Replay::new((&b.rig, &was), (&turned.rig, &now));
+        assert!(!r.stays("drone_drone.gain") && r.stays("voice_voice.index"));
+        let mut l = LiveLayer::default();
+        l.outside("drone_drone.gain", 0.15, 0.9);
+        l.outside("voice_voice.index", 2.0, 4.0);
+        l.keep(&r);
+        assert!(l.held("drone_drone.gain").is_none(), "a dropped layer would put the old document's value back");
+        assert!(l.held("voice_voice.index").is_some());
+
+        let mut other = b.rig.clone();
+        other.subject = "character.nun".into();
+        assert!(!Replay::new((&b.rig, &was), (&other, &was)).stays("voice_voice.index"), "another rig");
+        let mut swapped = b.rig.clone();
+        swapped.tracks.iter_mut().find(|t| t.id == "voice").unwrap().instrument = "another".into();
+        assert!(!Replay::new((&b.rig, &was), (&swapped, &was)).stays("voice_voice.index"), "another instrument under the slot");
     }
 
     #[test]

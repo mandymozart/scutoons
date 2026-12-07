@@ -15,7 +15,7 @@ mod tests;
 
 pub use input::{Event, TrimEdge};
 pub use cut::CutEdit;
-pub use keys::{CurveEdit, KeyRow, KeyStyle};
+pub use keys::{CurveEdit, KeyRow, KeyStyle, MarkChoice};
 pub use media::{waveform_peaks, Media, MediaLane, VideoFrame, NOT_RENDERED};
 pub use ruler::RulerMode;
 
@@ -34,6 +34,7 @@ pub struct Timeline {
     key_rows: BTreeMap<usize, KeyRow>,
     open_keys: Option<usize>,
     graph_open: bool,
+    mark_choice: Option<MarkChoice>,
     duration: f64,
     playhead: f64,
     selected: Option<usize>,
@@ -71,6 +72,7 @@ impl Timeline {
             key_rows: BTreeMap::new(),
             open_keys: None,
             graph_open: false,
+            mark_choice: None,
             duration,
             playhead: 0.0,
             selected: None,

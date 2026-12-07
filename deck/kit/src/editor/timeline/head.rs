@@ -1,4 +1,4 @@
-use super::{clipped, CurveEdit, DrawList, Rect, RulerMode, Timeline, Tokens};
+use super::{clipped, CurveEdit, DrawList, MarkChoice, Rect, RulerMode, Timeline, Tokens};
 use crate::editor::controls::{button, button_width, fit_sans, pill_tabs};
 use deck_core::curve::Mode;
 use std::cell::{Cell, RefCell};
@@ -41,6 +41,7 @@ enum Action {
     Tool(Tool),
     Number(Number),
     Apply,
+    Mark(MarkChoice),
 }
 
 #[derive(Default)]
@@ -94,6 +95,10 @@ impl Head {
         self.pointer.unwrap_or(AWAY)
     }
 
+    pub(super) fn mark_hit(&self, bounds: Rect, rect: Rect, choice: MarkChoice) {
+        self.hit(bounds, rect, Action::Mark(choice));
+    }
+
     fn hit(&self, bounds: Rect, rect: Rect, action: Action) {
         if let Some(rect) = clipped(rect, Some(bounds)) {
             self.hits.borrow_mut().push((rect, action));
@@ -112,6 +117,7 @@ impl Timeline {
                 Action::Tool(tool) => tool.name().into(),
                 Action::Number(number) => format!("{number:?}"),
                 Action::Apply => "Apply".into(),
+                Action::Mark(choice) => if choice.take { "Take the base's" } else { "Keep mine" }.into(),
             };
             (name, *r)
         }).collect();
@@ -190,7 +196,10 @@ impl Timeline {
                 last.x + last.w + t.size.pad * 2.0,
                 y + (h - t.size.small) * 0.5,
                 t.size.small,
-                &format!("{count} picked"),
+                &match curve.standing() {
+                    Some(standing) => format!("{count} picked, {standing}"),
+                    None => format!("{count} picked"),
+                },
                 t.color.muted,
             );
             y += row;
@@ -275,6 +284,7 @@ impl Timeline {
                     self.head.error = self.edit_curve(self.head.params.edit(tool)).err();
                 }
             }
+            Some(Action::Mark(choice)) => self.mark_choice = Some(choice),
             _ => return false,
         }
         true

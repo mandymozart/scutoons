@@ -14,10 +14,21 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 mod tests;
 
-#[derive(Clone, Copy, Default)]
+/// How a key stands to the curve under its row's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeyStyle {
+    /// the base's key, read through
     pub hollow: bool,
+    /// the base's key changed or went under this one
     pub marked: bool,
+}
+
+/// A marked key's answer: take the base's, or keep mine.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MarkChoice {
+    pub lane: usize,
+    pub key: u32,
+    pub take: bool,
 }
 
 pub struct KeyRow {
@@ -26,6 +37,7 @@ pub struct KeyRow {
     empty_value: f64,
     editable: bool,
     styles: BTreeMap<u32, KeyStyle>,
+    base: Option<Curve>,
     picked: Vec<u32>,
 }
 
@@ -37,6 +49,7 @@ impl KeyRow {
             empty_value: 0.0,
             editable: true,
             styles: BTreeMap::new(),
+            base: None,
             picked: Vec::new(),
         }
     }
@@ -78,6 +91,44 @@ impl KeyRow {
         if self.curve.key(id).is_some() {
             self.styles.insert(id, style);
         }
+    }
+
+    pub fn base(&self) -> Option<&Curve> {
+        self.base.as_ref()
+    }
+
+    fn show(&self, value: f64) -> String {
+        self.value_unit.map_or_else(
+            || format!("{value:.2}"),
+            |unit| deck_core::units::show(value, unit),
+        )
+    }
+
+    /// What the one picked key is over the base's curve; none without a base or with another selection.
+    pub(super) fn standing(&self) -> Option<String> {
+        let (base, &[id]) = (self.base.as_ref()?, self.picked.as_slice()) else {
+            return None;
+        };
+        let KeyStyle { hollow, marked } = self.style(id);
+        let now = base.key(id);
+        Some(match now.map(|key| self.show(key.value)) {
+            Some(_) if hollow && now == self.curve.key(id) => "from the base".into(),
+            Some(value) if hollow => format!("from the base, now {value}"),
+            Some(value) => format!("overwritten, the base's {value}"),
+            None if hollow || marked => "the base dropped this key".into(),
+            None => "own key".into(),
+        })
+    }
+
+    /// The marked key that offers its two answers: the picked one, or in the open graph the first one.
+    fn answering(&self, graph: bool) -> Option<&Key> {
+        let mut marked = self.curve.keys().iter().filter(|key| self.style(key.id).marked);
+        match self.picked.as_slice() {
+            &[id] => marked.find(|key| key.id == id),
+            [] if graph => marked.next(),
+            _ => None,
+        }
+        .filter(|_| self.editable)
     }
 
     pub(super) fn clear_selection(&mut self) {
@@ -138,6 +189,14 @@ impl Timeline {
         self.key_geometry(self.layout(t, area)).map(|(_, geometry)| geometry.visible)
     }
 
+    /// Where the open row's keys are drawn, for a host replay of ordinary input.
+    pub fn key_points(&self, t: &Tokens, area: Rect) -> BTreeMap<u32, (f32, f32)> {
+        let Some((lane, g)) = self.key_geometry(self.layout(t, area)) else {
+            return BTreeMap::new();
+        };
+        self.key_rows[&lane].curve.keys().iter().map(|key| (key.id, g.point(key))).collect()
+    }
+
     pub fn sync_key_row(&mut self, lane: usize, curve: Curve, unit: Option<Unit>, empty: Option<f64>, editable: bool) {
         if self.trim_only || lane >= self.lanes.len() || self.dragging() {
             return;
@@ -147,6 +206,21 @@ impl Timeline {
         row.empty_value = empty.unwrap_or_default();
         row.editable = editable;
         row.sync_curve(curve);
+    }
+
+    /// The curve under a lane's, drawn dashed, and how each key stands to it; a key not named is the lane's own.
+    pub fn sync_key_base(&mut self, lane: usize, base: Option<Curve>, styles: BTreeMap<u32, KeyStyle>) {
+        if self.dragging() {
+            return;
+        }
+        if let Some(row) = self.key_rows.get_mut(&lane) {
+            row.base = base.filter(|base| base.time_base() == row.curve.time_base());
+            row.styles = styles;
+        }
+    }
+
+    pub fn take_mark_choice(&mut self) -> Option<MarkChoice> {
+        self.mark_choice.take()
     }
 
     pub fn key_value(&self, lane: usize) -> Option<f64> {
@@ -209,7 +283,7 @@ impl Timeline {
                         }
                         | KeyDrag::Handle { graph, .. },
                     )) => *graph,
-                    _ => GraphScale::for_curve(&row.curve),
+                    _ => GraphScale::for_curves(&row.curve, row.base.as_ref()),
                 }),
             },
         ))

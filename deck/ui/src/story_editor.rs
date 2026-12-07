@@ -5,6 +5,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 
 mod binding;
+mod canvas;
 #[cfg(test)]
 mod binding_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -37,6 +38,10 @@ pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_ME
 #[cfg(not(target_arch = "wasm32"))]
 pub use compare::{Compare, CompareAction, CompareLayout};
 pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
+pub use canvas::CanvasSlot;
+pub use draw::CANVAS_PANEL;
+#[cfg(not(target_arch = "wasm32"))]
+pub use edits::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
 pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;
@@ -177,6 +182,9 @@ pub struct Story {
     script_serial: u64,
     script_epoch: u64,
     script_target: Option<(ChapterKey, String, String)>,
+    /// the slot whose spore canvas is open in the Canvas float (canvas.rs, #1114)
+    canvas_slot: Option<CanvasSlot>,
+    canvas_serial: u64,
     pub status: Option<String>,
 }
 

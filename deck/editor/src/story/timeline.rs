@@ -40,10 +40,14 @@ pub(super) struct Host {
 
 impl Native {
     pub(super) fn poll_timeline(&mut self, base: &str) {
+        self.stage.scene.sync_keys(&mut self.story);
         if self.fixture {
-            self.story.finish_fixture_timeline_saves();
+            for (id, content) in self.story.finish_fixture_timeline_saves() {
+                self.stage.scene.keep_draft(&id, serde_json::json!({ "content": content }));
+            }
             return;
         }
+        let stage = &mut self.stage.scene;
         self.timeline.saves.retain_mut(|(save, receive)| {
             let result = match receive.try_recv() {
                 Ok(result) => result,
@@ -59,6 +63,9 @@ impl Native {
                 content: std::mem::take(&mut save.content),
                 message: save.message,
             };
+            if let (DraftTarget::Scene(id), Ok(version)) = (&save.target, &result) {
+                stage.keep_draft(id, serde_json::json!({ "content": save.content.clone(), "version": { "id": version } }));
+            }
             self.story.finish_timeline_save(save, result);
             false
         });
@@ -281,7 +288,12 @@ impl App {
             return false;
         }
         let native = &mut self.story_editor;
-        native.controls.timeline_input(&mut native.story, event)
+        match event {
+            Event::Move(x, y) if native.canvas.held() => native.canvas.move_to((x, y)),
+            Event::Release if native.canvas.held() => native.canvas.release(&mut native.story),
+            Event::Leave | Event::Cancel if native.canvas.held() => native.canvas.cancel(),
+            _ => native.controls.timeline_input(&mut native.story, event),
+        }
     }
 
     pub(crate) fn story_timeline_key(&mut self, event: &winit::event::KeyEvent) -> bool {
@@ -303,6 +315,9 @@ impl App {
             return false;
         };
         let native = &mut self.story_editor;
+        if key == "escape" && native.canvas.escape() {
+            return true;
+        }
         native
             .controls
             .timeline_key(&mut native.story, key, shift, command)
