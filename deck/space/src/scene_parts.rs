@@ -75,6 +75,16 @@ pub enum PartContent {
 
 fn enabled() -> bool { true }
 
+/// Paper presets a surface's Inspector offers (portrait, metres) – the print sizes named in XD2.
+pub const SURFACE_PRESETS: &[(&str, f32, f32)] = &[
+    ("Poster · A0", 0.841, 1.189),
+    ("Poster · A1", 0.594, 0.841),
+    ("Poster · A2", 0.420, 0.594),
+    ("Poster · A3", 0.297, 0.420),
+    ("Poster · A4", 0.210, 0.297),
+    ("Poster · A5", 0.148, 0.210),
+];
+
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -346,7 +356,7 @@ pub fn check(parts: &[ScenePart], inherited: bool, problems: &mut Vec<String>) {
                     }
                     _ => {}
                 }
-                if !image.strip_prefix("image:").is_some_and(image_path) {
+                if !image.is_empty() && !image.strip_prefix("image:").is_some_and(image_path) {
                     problems.push(problem("image", "must name a Library image"));
                 }
                 if let Some(prepared) = recognition {

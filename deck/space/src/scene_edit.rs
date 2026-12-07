@@ -336,11 +336,19 @@ impl SceneEdit {
         self.add_part(content, position, None)
     }
 
+    /// `index`'s parent item (a target takes its `corner` with a surface and leaves it off without one). Err: the core's
+    /// placement rules (hierarchy in scene_parts.rs).
     pub fn set_part_parent(&mut self, index: usize, parent: Option<String>) -> Result<(), String> {
         self.change(|doc| {
-            let part = doc.parts.get_mut(index).ok_or("missing scene part")?;
-            if !part.content.free() { return Err("this item is an XR anchor".into()); }
-            part.parent = parent;
+            let part = doc.parts.get_mut(index).ok_or("missing scene item")?;
+            part.parent = parent.clone();
+            if let PartContent::Target { corner, .. } = &mut part.content {
+                *corner = parent.as_ref().map(|_| corner.unwrap_or([0.; 2]));
+                if corner.is_some() {
+                    part.transform.position = [0.; 3];
+                    part.transform.rotation = [0.; 3];
+                }
+            }
             Ok(())
         })
     }
@@ -359,10 +367,81 @@ impl SceneEdit {
         if !transform.valid() {
             return Err("a scene part needs finite coordinates and positive scale".into());
         }
-        let part = self.doc.parts.get_mut(index).ok_or("missing scene part")?;
-        if !part.content.free() { return Err("this item is an XR anchor".into()); }
-        part.transform = transform;
-        Ok(())
+        if let Some(PartContent::Target { corner: Some(_), .. }) = self.doc.parts.get(index).map(|p| &p.content) {
+            if transform.position.iter().any(|v| *v != 0.0) || transform.rotation.iter().any(|v| *v != 0.0) {
+                return Err("a target on a surface stands by its corner".into());
+            }
+        }
+        self.change(|doc| {
+            let part = doc.parts.get_mut(index).ok_or("missing scene item")?;
+            part.transform = transform;
+            Ok(())
+        })
+    }
+
+    /// the item's finished size in metres (a surface's paper, a target's printed rectangle)
+    pub fn set_item_size(&mut self, index: usize, width: f32, height: f32) -> Result<(), String> {
+        self.change(|doc| {
+            match &mut doc.parts.get_mut(index).ok_or("missing scene item")?.content {
+                PartContent::Surface { width: w, height: h } | PartContent::Target { width: w, height: h, .. } => {
+                    *w = width;
+                    *h = height;
+                    Ok(())
+                }
+                _ => Err("only a surface or a target has a printed size".into()),
+            }
+        })
+    }
+
+    /// where a target's top left sits on its surface, metres from the sheet's top left
+    pub fn set_target_corner(&mut self, index: usize, corner: [f32; 2]) -> Result<(), String> {
+        self.change(|doc| {
+            match &mut doc.parts.get_mut(index).ok_or("missing scene item")?.content {
+                PartContent::Target { corner: c, .. } => {
+                    *c = Some(corner);
+                    Ok(())
+                }
+                _ => Err("this item is not a target".into()),
+            }
+        })
+    }
+
+    /// a target switched on or off of the tracking (off: its place and children stay, no sightings)
+    pub fn set_target_enabled(&mut self, index: usize, on: bool) -> Result<(), String> {
+        self.change(|doc| {
+            match &mut doc.parts.get_mut(index).ok_or("missing scene item")?.content {
+                PartContent::Target { enabled, .. } => {
+                    *enabled = on;
+                    Ok(())
+                }
+                _ => Err("this item is not a target".into()),
+            }
+        })
+    }
+
+    /// whether a target's prepared recognition data is used (kept when off)
+    pub fn set_target_recognition_off(&mut self, index: usize, off: bool) -> Result<(), String> {
+        self.change(|doc| {
+            match &mut doc.parts.get_mut(index).ok_or("missing scene item")?.content {
+                PartContent::Target { recognition_off, .. } => {
+                    *recognition_off = off;
+                    Ok(())
+                }
+                _ => Err("this item is not a target".into()),
+            }
+        })
+    }
+
+    /// the item taken out. Err while a part or a holder still names it as parent.
+    pub fn remove_part(&mut self, index: usize) -> Result<(), String> {
+        let id = self.doc.parts.get(index).ok_or("missing scene item")?.id.clone();
+        self.change(|doc| {
+            if doc.parts.iter().any(|p| p.parent.as_deref() == Some(id.as_str())) || doc.holders.iter().any(|h| h.parent.as_deref() == Some(id.as_str())) {
+                return Err(format!("{id} still holds items – move them first"));
+            }
+            doc.parts.remove(index);
+            Ok(())
+        })
     }
 
     pub(crate) fn part_lines(&self) -> Vec<Line> {
@@ -532,5 +611,56 @@ mod tests {
         assert!(!edit.changed());
         let back = SceneDocument::parse_json(&edit.doc.to_json().unwrap()).unwrap();
         assert_eq!(back, edit.doc, "the values survive the document's JSON");
+    }
+
+    fn poster() -> SceneDocument {
+        let mut d = SceneDocument::new("poster-wall", "Poster", vec!["catpope".into()]);
+        d.parts = serde_json::from_value(serde_json::json!([
+            {"id":"sheet","kind":"surface","label":"Cat Pope poster, A3","width":0.297,"height":0.420,"turn":[90,0,0]},
+            {"id":"catpope","kind":"target","parent":"sheet","corner":[0,0],"width":0.297,"height":0.420,"image":"image:poster/catpope.png"},
+            {"id":"figure","kind":"group","parent":"catpope","at":[0,0.012,0]}
+        ])).unwrap();
+        d
+    }
+
+    #[test]
+    fn experience_items_take_the_editor_s_changes() {
+        let (mut edit, _) = SceneEdit::open(poster(), None, &no_rigs, &no_sets).unwrap();
+        let sheet = 0;
+        let catpope = 1;
+        // a surface's printed size and place edit like a part's
+        edit.set_item_size(sheet, 0.594, 0.841).unwrap();
+        edit.set_part_transform(sheet, PartTransform { position: [0., 1.4, 0.], rotation: [90., 0., 0.], scale: [1.; 3] }).unwrap();
+        assert!(edit.set_item_size(sheet, f32::NAN, 1.0).is_err());
+        // a target's corner and switch; it cannot move off its corner while on the sheet
+        edit.set_target_corner(catpope, [0.01, 0.02]).unwrap();
+        assert!(edit.set_part_transform(catpope, PartTransform { position: [1., 0., 0.], ..Default::default() }).unwrap_err().contains("corner"));
+        edit.set_target_enabled(catpope, false).unwrap();
+        // a target can stand alone: off the surface its corner leaves with the parent
+        edit.set_part_parent(catpope, None).unwrap();
+        let part = &edit.doc.parts[catpope];
+        assert!(matches!(part.content, PartContent::Target { corner: None, .. }));
+        edit.set_part_transform(catpope, PartTransform { position: [0., 1.2, -0.3], ..Default::default() }).unwrap();
+        // and back on the sheet, its corner defaulting to the sheet's top left
+        edit.set_part_parent(catpope, Some("sheet".into())).unwrap();
+        assert!(matches!(edit.doc.parts[catpope].content, PartContent::Target { corner: Some([0., 0.]), .. }));
+        // a surface cannot be parented; a part can hang under any anchor
+        assert!(edit.set_part_parent(sheet, Some("figure".into())).is_err());
+        edit.set_part_parent(2, Some("sheet".into())).unwrap();
+        // remove refuses while it holds items, then lets go
+        assert!(edit.remove_part(sheet).unwrap_err().contains("still holds"));
+        edit.set_part_parent(catpope, None).unwrap();
+        edit.set_part_parent(2, None).unwrap();
+        edit.remove_part(sheet).unwrap();
+        assert_eq!(edit.doc.parts.len(), 2);
+        let back = SceneDocument::parse_json(&edit.doc.to_json().unwrap()).unwrap();
+        assert_eq!(back, edit.doc, "the experience items survive the document's JSON");
+    }
+
+    #[test]
+    fn anchors_take_unit_scale_only() {
+        let (mut edit, _) = SceneEdit::open(poster(), None, &no_rigs, &no_sets).unwrap();
+        assert!(edit.set_part_transform(0, PartTransform { scale: [2.; 3], ..Default::default() }).is_err());
+        assert!(edit.set_part_transform(2, PartTransform { scale: [2.; 3], ..Default::default() }).is_ok());
     }
 }
