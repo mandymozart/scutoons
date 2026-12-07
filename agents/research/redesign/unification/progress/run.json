@@ -966,15 +966,11 @@
   },
   {
    "title": "#1117 XR reader: one-target way-B prototype",
-   "holds": "research says conditional go; owner approves the prototype"
+   "holds": "plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117"
   },
   {
    "title": "#1140 plugin-parity half",
    "holds": "needs the owner's corrected staging references for toon / cutout / cutout-shadow"
-  },
-  {
-   "title": "#1124 experience-scene format paper",
-   "holds": "owner reading"
   },
   {
    "title": "#665, #668: only the chat shots missing",

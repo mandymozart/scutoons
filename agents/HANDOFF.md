@@ -26,7 +26,7 @@ item in the same cycle → update run.json lanes + `python agents/research/redes
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-07T22:05+01:00 — main 8a944de07, not pushed
+STATE 2026-12-07T22:17+01:00 — main 2b44e6830, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1184 — #1184 u2: the shot's picture slot (u1 merged 2352fe58d) [list-20261207-claude-a-1184u2] → #1178 optional inputs (Mistral prep first), #1181 Inspector beside a canvas (after #1177)
 - Claude B: dispatched #1179 — #1179 u2: server storage, /validate, migration (u1 in main f3c994e90) [list-20261207-claude-b-1179u2] → #1180 inheritance on the canvas (L, after #1179 u2; Mistral prep running), #1186 MCP reads and writes a canvas
@@ -40,12 +40,12 @@ Lanes (state, ticket, task, dispatch → next in queue):
 Waiting on the owner:
 - #1087 production migration: READY: Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step
 - #1174 annotations: concept choice: Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets
-- #1117 XR reader: one-target way-B prototype: research says conditional go; owner approves the prototype
+- #1117 XR reader: one-target way-B prototype: plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117
 - #1140 plugin-parity half: needs the owner's corrected staging references for toon / cutout / cutout-shadow
-- #1124 experience-scene format paper: owner reading
 - #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
 - #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
 Last merges on main:
+- 2b44e6830 Merge #1117: the one-target way-B prototype plan (Mistral A), waiting for the owner's approval. Refs #1117
 - d48b94dab Merge #248: VR-SCENES.md research note (Mistral A). Refs #248
 - 8a5451d0b Merge #1184 unit 1 follow-up: the view pills on their own row (memory was clipped). Refs #1184
 - ded330858 Merge #1041: test that a cell starts the published scene its flash loaded. Refs #1041
@@ -53,8 +53,7 @@ Last merges on main:
 - 2352fe58d Merge #1184: the shot's Inspector (camera, length, action per language, view pills) and the Action lane; no prompt/light/review/note. Refs #1184
 - 550d82018 Merge #510: holder spacing reads the core default; check:core-only scans shared/api/src (owner-approved baseline: thumb size under #1039, SceneWhere allowed). Refs #510
 - 11e2c8c17 Merge #1176 unit 1: wildcard spores (this slot/shot/canon/sketches) resolved by the core from the slot context; unresolved wildcards refuse the run. Refs #1176
-- bbfd1bcdd Merge branch 'main' into feature/1184-shot-inspector
-Heavy lock: held by devin-1187-wasm since 22:04 · waiting, in order: ·   1. devin-b-1177u2 ·   2. devin-c-272 ·   3. claude-a-1184u2 ·   4. claude-b-1179u2
+Heavy lock: held by devin-c-272 since 22:11 · waiting, in order: ·   1. claude-a-1184u2 ·   2. claude-b-1179u2 ·   3. devin-1187-editor ·   4. devin-b-1177u2
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
