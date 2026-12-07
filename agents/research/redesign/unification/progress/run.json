@@ -257,7 +257,7 @@
     },
     {
      "key": "T",
-     "name": "Transitions",
+     "name": "Transitions (parked)",
      "col": 2,
      "row": 1,
      "tickets": [
@@ -734,12 +734,8 @@
    "task": "#1184 u2: the shot's picture slot (u1 merged 2352fe58d)",
    "queue": [
     {
-     "n": 1178,
-     "note": "optional inputs (Mistral prep first)"
-    },
-    {
      "n": 1181,
-     "note": "Inspector beside a canvas (after #1177)"
+     "note": "Inspector beside a canvas (after #1177, Mistral prep)"
     }
    ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
@@ -837,22 +833,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1177,
-   "task": "#1177 u2: prompt spore, stored own values, run refusal (u1 merged)",
+   "current": 1182,
+   "task": "#1182 a run for one part (u1 core)",
    "queue": [
-    {
-     "n": 1182,
-     "note": "a run for one part (after #1177)"
-    },
     {
      "n": 1176,
      "note": "u2 host details"
     }
    ],
-   "recorded_at": "2026-12-07T20:56:56+01:00",
-   "dispatch_id": "list-20261207-devin-b-1177u2",
+   "recorded_at": "2026-12-07T22:53:27+01:00",
+   "dispatch_id": "list-20261207-devin-b-1182",
    "mailbox": "from-devin.md",
-   "worker": "22340189",
+   "worker": "e6bbdd6f",
    "note": ""
   },
   {
@@ -862,18 +854,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 272,
-   "task": "#272 crossfade between scenes (from Mistral prep)",
+   "current": 1178,
+   "task": "#1178 optional inputs",
    "queue": [
     {
-     "n": 273,
-     "note": "directed transitions"
+     "n": 1029,
+     "note": "☰ Open opens the Library (Mistral prep)"
     }
    ],
-   "recorded_at": "2026-12-07T21:28:35+01:00",
-   "dispatch_id": "list-20261207-devin-c-272",
+   "recorded_at": "2026-12-07T22:53:27+01:00",
+   "dispatch_id": "list-20261207-devin-c-1178",
    "mailbox": "from-devin.md",
-   "worker": "ff3b53cc",
+   "worker": "c713ae69",
    "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
   },
   {
@@ -919,13 +911,6 @@
    "note": "u1 in main f3c994e90"
   },
   {
-   "n": 1177,
-   "state": "running",
-   "title": "Variables u2: prompt spore + stored values",
-   "agent": "Devin B",
-   "note": "u1 merged"
-  },
-  {
    "n": 1176,
    "state": "running",
    "title": "Wildcard spores u2: host details",
@@ -933,21 +918,32 @@
    "note": "u1 merged 11e2c8c17"
   },
   {
-   "n": 272,
-   "state": "running",
-   "title": "Crossfade between scenes",
-   "agent": "Devin C",
-   "note": "Scenes stage T"
-  },
-  {
    "n": 1188,
    "state": "running",
    "title": "clippy 1.99 lints + #1125",
    "agent": "Devin A",
    "note": "blocks the next push"
+  },
+  {
+   "n": 1182,
+   "state": "running",
+   "title": "A run for one part",
+   "agent": "Devin B",
+   "note": "after #1177 u2"
+  },
+  {
+   "n": 1178,
+   "state": "running",
+   "title": "Optional inputs",
+   "agent": "Devin C",
+   "note": ""
   }
  ],
  "waiting": [
+  {
+   "title": "#272 crossfade: parked by the owner (12-02)",
+   "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
+  },
   {
    "title": "#1187 shot lights → light objects: 5 owner points before the migration runs",
    "holds": "merged locally, migration 2026-12-07-shot-lights written + tested, not run. Confirm: per-shot 'shots' field on the light; first story shot's light wins on a shared camera; migrated lights now light the detail look too; note/source/shadow/accent words not carried; frozen publications untouched (issuecomment-7497018291)"

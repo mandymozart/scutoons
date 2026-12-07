@@ -279,3 +279,9 @@ after moving it to Ready). The page counts cards, so the order looked like it we
 moving the card are one step (`close()` in the night loop does both); a sweep after each batch moves every
 closed-completed issue whose card is not Review on staging/Deployed/Done. Superseded ("not planned") issues are not
 moved: they are not built.
+
+## Check for a park before dispatching (2026-12-07 night)
+I put #272 in the Scenes track and on Devin C although the owner had parked it on 12-02 ("Park until a show needs
+it", on the issue and in decisions/deck.md [scenes]); the worker found the park after building unit 1. Its branch
+stays unmerged and parked; the lane was cleared. Rule: before a dispatch, read the issue's comments for a park or an
+open owner question, and grep the area's decisions file — a staged track is not a go.
