@@ -254,7 +254,7 @@ impl Native {
             if !shown.iter().any(|p| p.0 == id) { continue; }
             // the host's Library fills its own float (the pick's cards are the editor's, not the model's)
             if id == crate::library::PANEL { continue; }
-            if let Some(open) = self.panels.open(d, t, id, pointer, self.controls.tree.len()) {
+            if let Some(open) = self.panels.open(d, t, id, pointer, 0) {
                 if id == view::STORY_PANEL.id {
                     self.story.draw_tree(d, t, (open.area, open.visible_area()), pointer, &mut self.controls.tree);
                     self.panels.close(d, open, &mut self.controls.tree);
@@ -503,6 +503,7 @@ impl App {
                 "looks" => self.replay_story_looks(frames),
                 "keys" => self.replay_story_keys(frames),
                 "navigation" => self.replay_story_navigation(frames),
+                "compare" => self.replay_story_compare(frames),
                 "cameras" => self.replay_story_cameras(frames, false),
                 "cameras-reopen" => self.replay_story_cameras(frames, true),
                 "timeline" => self.replay_story_timeline(frames, false),

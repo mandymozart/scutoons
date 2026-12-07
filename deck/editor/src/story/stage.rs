@@ -10,6 +10,8 @@ use deck_ui::story_editor::{
 use serde_json::Value;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
+mod compare;
+
 const SCENE: &str = "story-scene";
 const CAMERA: &str = "story-camera";
 
@@ -40,6 +42,7 @@ pub(super) struct NativeStage {
     pub(super) look_hits: StageHits,
     reads: Vec<SceneRead>,
     save: Option<Saving>,
+    stills: compare::Stills,
 }
 
 impl NativeStage {
@@ -99,7 +102,7 @@ impl NativeStage {
         d: &mut Ui,
         t: &Tokens,
         (area, panels): (Rect, &Floats),
-        paint: Paint<'_>,
+        mut paint: Paint<'_>,
         animatic: Option<&AnimaticFrame>,
     ) {
         self.poll(story);
@@ -116,9 +119,15 @@ impl NativeStage {
         }
         let has_scene = reference.is_some();
         story.receive_stage_curves(self.scene.curves());
-        let Some(layout) = has_scene.then(|| StageLayout::new(t, area, panels)).flatten()
-        else {
+        let room = StageLayout::new(t, area, panels);
+        if self.draw_compare(story, d, t, room, &mut paint, animatic) {
+            return;
+        }
+        let Some(layout) = room.filter(|_| has_scene) else {
             story.draw_stage(d, t, area);
+            if let Some(room) = room {
+                story.draw_compare_button(d, t, room, animatic, paint.pointer, &mut self.hits);
+            }
             return;
         };
         let mut marks = Vec::new();
@@ -128,20 +137,8 @@ impl NativeStage {
         let shot = story.stage_shot(animatic);
         if let Some(frame) = self.scene.frame() {
             let cache = crate::cache_dir();
-            let [r, g, b, _] = t.color.stage;
-            let mut target = Target {
-                device: paint.device,
-                queue: paint.queue,
-                encoder: paint.encoder,
-                scale: paint.scale,
-                time: paint.time,
-                ground: [r, g, b],
-                sets: &cache.join("sets"),
-            };
-            frame.set_playhead(animatic.map(|frame| PlayheadTime {
-                seconds: frame.seconds, bpm: frame.bpm, per_bar: frame.per_bar, playing: frame.playing,
-            }));
-            let picture = frame.draw(&mut target, layout, through, story.stage_look(), shot, || {
+            frame.set_playhead(playhead(animatic));
+            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, story.stage_look(), shot, || {
                 let (portraits, _, figures) =
                     deck_native::space::figures::local(&cache.join("portraits"));
                 (portraits, figures)
@@ -150,7 +147,9 @@ impl NativeStage {
                 d.set_card(paint.device, id, texture, fresh);
                 d.card(id, rect.x, rect.y, rect.w, rect.h);
             };
-            put(d, SCENE, layout.scene, picture.overview);
+            if let Some(overview) = picture.overview {
+                put(d, SCENE, layout.scene, overview);
+            }
             if let Some(camera) = picture.camera {
                 put(d, CAMERA, layout.camera, camera);
             }
@@ -166,7 +165,17 @@ impl NativeStage {
         } else {
             story.draw_scene_stage(d, t, layout, picture, paint.pointer, &mut self.hits);
         }
+        story.draw_compare_button(d, t, layout, animatic, paint.pointer, &mut self.hits);
     }
+}
+
+fn target<'a>(paint: &'a mut Paint<'_>, t: &Tokens, sets: &'a std::path::Path) -> Target<'a> {
+    let [r, g, b, _] = t.color.stage;
+    Target { device: paint.device, queue: paint.queue, encoder: paint.encoder, scale: paint.scale, time: paint.time, ground: [r, g, b], sets }
+}
+
+fn playhead(animatic: Option<&AnimaticFrame>) -> Option<PlayheadTime> {
+    animatic.map(|frame| PlayheadTime { seconds: frame.seconds, bpm: frame.bpm, per_bar: frame.per_bar, playing: frame.playing })
 }
 
 impl Native {

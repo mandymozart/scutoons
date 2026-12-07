@@ -143,22 +143,8 @@ impl Native {
         let request = reference.clone();
         std::thread::spawn(move || {
             let result = (|| {
-                let cdn = match cdn {
-                    Some(cdn) => cdn,
-                    None => crate::library::cdn_of(&api.assets()?),
-                };
-                let (kind, path) = request.split_once(':').ok_or("Invalid media address")?;
-                if !(cdn.starts_with("https://") || cdn.starts_with("http://"))
-                    || path
-                        .split('/')
-                        .any(|p| p.is_empty() || p == "." || p == "..")
-                    || path.contains([':', '?', '#', '\\', '%'])
-                {
-                    return Err("The Library has no usable media URL".into());
-                }
-                let url = format!("{}/{}", cdn.trim_end_matches('/'), path);
-                let bytes = crate::media::fetch(&url, "")?;
-                Ok((cdn, preview(kind, bytes)?))
+                let (cdn, bytes) = library_bytes(&api, cdn, &request)?;
+                Ok((cdn, preview(request.split(':').next().unwrap_or_default(), bytes)?))
             })();
             let _ = send.send(result);
         });
@@ -221,6 +207,26 @@ impl Native {
         self.timeline.painted = revision;
         changed
     }
+}
+
+/// the file a Library address names, and the CDN it came from
+pub(super) fn library_bytes(api: &api::Api, cdn: Option<String>, reference: &str) -> Result<(String, Vec<u8>), String> {
+    let cdn = match cdn {
+        Some(cdn) => cdn,
+        None => crate::library::cdn_of(&api.assets()?),
+    };
+    let (_, path) = reference.split_once(':').ok_or("Invalid media address")?;
+    if !(cdn.starts_with("https://") || cdn.starts_with("http://"))
+        || path
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == "..")
+        || path.contains([':', '?', '#', '\\', '%'])
+    {
+        return Err("The Library has no usable media URL".into());
+    }
+    let url = format!("{}/{}", cdn.trim_end_matches('/'), path);
+    let bytes = crate::media::fetch(&url, "")?;
+    Ok((cdn, bytes))
 }
 
 fn preview(kind: &str, bytes: Vec<u8>) -> Result<Preview, String> {
