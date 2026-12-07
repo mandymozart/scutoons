@@ -1007,37 +1007,21 @@ Three kinds, three places; none moves the layout:
   rotation, Over / Behind (scores), blend + opacity, fill, outline, shadow, blur. The effect fields show the piece as
   drawn (clearing a look's effect = off); ≤ 3 controls a line.
 
-### Steps and the timeline (owner 2026-10-19, research/STUDIO-LAYOUT.md, research/TIMELINE.md) – the creator's Storyboard page
+### Panel heads, buttons and order
 
-- **Steps** (the Storyboard page): a step is a remembered SET of what is open over the workspace ("it makes sense for it
-  to always look the same"). The page offers its working areas as floating tabs (`useTabs`: Filmstrip, Timeline, and a
-  step's Shot / Script / Rhythm / Generate / Handheld / Output panels); only which panels are open, the Inspector's tab
-  and sizes differ per step. A step's controls are kit controls; T / N remain the workspace toggles where the workspace
-  offers them.
 - **Panel head** (every floating view, the creator's): icon + title (cut with …), tab row, fold / place controls through
   the Views model; an inspector's tab row sits directly under the head.
 - **Buttons** (owner 2026-10-19: "Use the dogma from the creator please"): the editor kit everywhere – `Button`,
   `Segmented`, `ScrubNumber` and the one control height, never native-looking controls.
-- **Timeline** (`@scutoons/ui` Timeline, offered as the Storyboard workspace's Timeline tab): a linear time axis
-  (ms; the ruler's ticks 1-2-5, markers = scene / bar / row labels with a line), lanes with a 5rem label column; a tall
-  lane carries pictures (the app draws an item's inside); the selected item uses the kit's selected state, the playhead
-  an ink line; click / drag the ruler or a lane's background = the playhead (the app selects on release), ← → / Home / End move the
-  selection in a lane, Ctrl + wheel / + / − zoom, 0 fits; a kept part (trim, TIMELINE §4 way C) has in / out lines with bracket cursors and a tab, a slip bar
-  (or Alt-drag), hold-to-zoom to frames, readouts while trimming – the app shows the in / out pair; ← → by the lane's
-  step, Shift ×10, Alt ×0.1); a lane can be not selectable (a take: a press seeks); a hover shows the app's preview
-  next to the cursor (the Storyboard page: the clip's first frame). No transport in the component – Play, the clock and Space
-  belong to the app (the score's pedal keys stay free).
 - **Order is space, time is clips** (owner 2026-10-19: "every scene is first of all spatial in the webtoon … the left side
-  is our timeline vertically, the toon order"): a list in reading order (the storyboard's shot list, the chapter's slices)
-  is the order; a time axis only for what really runs – clips, takes, videos, audio, live. The storyboard's timeline shows
-  the picked shots' clips; the view mode Shot · Take · Rendered · Generated (a square `Segmented`, like Blender's viewport
-  shading) says which clip and what the main view shows.
+  is our timeline vertically, the toon order"): a list in reading order (the chapter's slices)
+  is the order; a time axis only for what really runs – clips, takes, videos, audio, live.
 
 ### Small screens – creator, admin, embassy
 
 - **The creator has no phone layout** (owner, 2026-11-24): it mounts from **744 CSS px** (the smallest tablet). Below it
   the workspace isn't mounted and the page shows the desktop-floor notice; a window narrowed later hides the workspace
-  instead of reflowing it. Explicit handheld routes (the handheld camera page) stay separate.
+  instead of reflowing it.
 - **Touch at the creator's floor** keeps the desktop layout: one control height grows to its touch target, two-finger
   zoom stays on the slice canvas, and floating panels / stage controls keep their places.
 - **Admin and embassy still run AppShell** (archive/DOCKING.md): their sidebar becomes a drawer under 768 px, a pick

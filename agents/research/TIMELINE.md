@@ -1,4 +1,4 @@
-Status 2026-10-19: the shared Timeline is built (`@scutoons/ui` timeline.ts + timeline.svelte); its first user is the storyboard studio – since the owner's second look a clip sequence of the picked shots (§1). The creator, scores and live below are a plan – nothing built there. The trim (§4, 2026-10-20): three ways to try in a prototype + a recommendation for the owner – not built beyond §1.
+Status 2026-12-07: removed with the creator's Storyboard (#1110); the timeline is the deck's. Status 2026-10-19: the shared Timeline is built (`@scutoons/ui` timeline.ts + timeline.svelte); its first user is the storyboard studio – since the owner's second look a clip sequence of the picked shots (§1). The creator, scores and live below are a plan – nothing built there. The trim (§4, 2026-10-20): three ways to try in a prototype + a recommendation for the owner – not built beyond §1.
 
 # TIMELINE – one time axis for the studio, the creator and the live mode (2026-10-19)
 

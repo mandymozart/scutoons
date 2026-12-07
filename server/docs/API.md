@@ -802,8 +802,7 @@ Before the migration the generation endpoints answer `503 not_available`.
 ### Handheld pairing (#126, #469 – migration `2026-11-10-storyboard-pairings-relay`)
 
 The handheld camera's phone and the member's PC meet in ONE relay session on the live road (QUIC first, the WebSocket
-last; agents/research/HANDHELD-CAMERA.md): the creator's Handheld panel asks for a one-time code (a QR code to the
-creator's barebone page `/h/<code>`) and gets with it a fresh relay session (`H` + 11 characters) and its own `conductor`
+last; agents/research/HANDHELD-CAMERA.md): a PC asks for a one-time code and gets with it a fresh relay session (`H` + 11 characters) and its own `conductor`
 token for it; the phone claims the code and gets the session and a `handheld` token for it. Both tokens are the relay's
 HMAC tokens (`LIVE_TOKEN_SECRET`, LiveSessions; `dev` without a secret) and last 12 hours (`Pairings::TOKEN_HOURS`); the
 relay refuses a handheld without one (deck/relay `check_token`). The poses never pass PHP. The phone has **no session**:
