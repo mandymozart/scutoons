@@ -307,6 +307,9 @@ pub struct InterfaceItem {
 	pub value: Option<f64>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub unit: Option<String>,
+	/// The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub text: Option<String>,
 	pub accepts: InterfaceAccepts,
 }
 

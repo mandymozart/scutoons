@@ -3,19 +3,22 @@
 //!
 //! A name comes from one of two places. The slot's context gives some (`CONTEXT`: `{action}` is the shot's action,
 //! `{view}` its view, MASTERS.md §7 decision 3); deck-spores reads them through the wildcard `Context` (#1176) and
-//! hands them in as [`ContextValues`]. Every other name is the master's own (`{extra}`): each use of the master sets
-//! its value as an [`OwnValues`] entry on the instance, kept by the variable's name, and stays an instance (rule 7: a
-//! value is an overwrite, not a copy; taking it back gives the master's again). Where the output has parts, a value
-//! is set for each part – one for each shot, keyed by the shot's id.
+//! hands them in as [`ContextValues`]. Every other name is the master's own (`{extra}`): the master declares it
+//! ([`Declared`], deck-spores' `CanvasDoc.variables`), and each use of the master sets its value as an [`OwnValues`]
+//! entry on the instance, kept by the variable's name, and stays an instance (rule 7: a value is an overwrite, not a
+//! copy; taking it back gives the master's again). Where the output has parts, a value is set for each part – one for
+//! each shot, keyed by the shot's id.
 //!
 //! A text that reads a name nobody answers here does not evaluate: [`evaluate`] gives the problems instead, and a run
-//! is refused on them (an unknown name, with did-you-mean against the context names, or a known name without a value
-//! for this part). An empty text that was set is a value.
+//! is refused on them. A declared name (or a context name) without a value for this part is `missing-value`: a fresh
+//! use that has not set `{extra}` yet. A name neither the context gives nor the master declares is `unknown-variable`
+//! – a typo, with did-you-mean against the names that are known. An own value the master no longer declares is not
+//! read. An empty text that was set is a value.
 use crate::expr::analyse::did_you_mean;
 use crate::expr::evaluate::{evaluate_text_in, ExprResolver};
 use crate::expr::{Span, Value, PROMPT};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// the names a slot's context gives, in the order they are offered
 pub const CONTEXT: [&str; 2] = ["action", "view"];
@@ -23,6 +26,20 @@ pub const CONTEXT: [&str; 2] = ["action", "view"];
 /// whether `name` is one the slot's context gives
 pub fn is_context(name: &str) -> bool {
     CONTEXT.contains(&name)
+}
+
+/// The master's own variable names: what its prompts may read besides the context's.
+pub type Declared = BTreeSet<String>;
+
+/// Whether a master may declare `name` as its own: a plain name the engine reads, and none the context gives.
+pub fn declarable(name: &str) -> Result<(), String> {
+    if is_context(name) {
+        return Err(format!("{{{name}}} comes from the slot: it has no own value"));
+    }
+    if !valid_name(name) {
+        return Err(format!("'{name}' is no variable name (a letter or _, then letters, digits, _)"));
+    }
+    Ok(())
 }
 
 /// What the slot's context gives here: name → value. A context name without a value here (a slot for no shot, a
@@ -47,15 +64,10 @@ pub enum Own {
 pub struct OwnValues(pub BTreeMap<String, Own>);
 
 impl OwnValues {
-    /// Overwrite the value of `name`: for the whole output (`part` = `None`), or for one part. Setting one part turns
-    /// a single value into one per part (the other parts keep the single one). A context name has no own value.
+    /// Overwrite the value of `name`: for the whole output (`part` = `None`), or for one part. Setting one part over a
+    /// single value replaces it with one per part, this part's only. A context name has no own value.
     pub fn set(&mut self, name: &str, part: Option<&str>, text: &str) -> Result<(), String> {
-        if is_context(name) {
-            return Err(format!("{{{name}}} comes from the slot: it has no own value"));
-        }
-        if !valid_name(name) {
-            return Err(format!("'{name}' is no variable name (a letter or _, then letters, digits, _)"));
-        }
+        declarable(name)?;
         match part {
             None => {
                 self.0.insert(name.into(), Own::One(text.into()));
@@ -121,17 +133,24 @@ pub struct Problem {
     pub text: String,
 }
 
-/// the engine's view of one use: the context's values, then the instance's own for this part
+/// the engine's view of one use: the context's values, then the instance's own the master declares, for this part
 struct Scope<'a> {
     context: &'a ContextValues,
     own: &'a OwnValues,
+    declared: &'a Declared,
     part: Option<&'a str>,
 }
 
 impl ExprResolver for Scope<'_> {
     fn name(&self, path: &[String]) -> Value {
         let [name] = path else { return Value::Missing };
-        let got = if is_context(name) { self.context.get(name).map(String::as_str) } else { self.own.value(name, self.part) };
+        let got = if is_context(name) {
+            self.context.get(name).map(String::as_str)
+        } else if self.declared.contains(name) {
+            self.own.value(name, self.part)
+        } else {
+            None
+        };
         got.map_or(Value::Missing, |text| Value::Text(text.into()))
     }
     fn call(&self, _: &str, _: &[Value]) -> Value {
@@ -148,21 +167,27 @@ impl ExprResolver for Scope<'_> {
     }
 }
 
-/// The names `text` reads that are neither the context's nor the instance's own, each once in the text's order – what
-/// an instance still has to set, or a mistake.
+/// The names `text` reads besides the context's, each once in the text's order – what a master declares, or a mistake.
 pub fn reads(text: &str) -> Vec<String> {
-    let (_, problems) = run(text, &ContextValues::new(), &OwnValues::default(), None);
+    let (_, problems) = run(text, &ContextValues::new(), &OwnValues::default(), &Declared::new(), None);
     let mut names = Vec::new();
     for p in problems {
-        if let Some(name) = p.name.filter(|n| !names.contains(n)) {
+        if let Some(name) = p.name.filter(|n| !names.contains(n) && !is_context(n)) {
             names.push(name);
         }
     }
     names
 }
 
-fn run(text: &str, context: &ContextValues, own: &OwnValues, part: Option<&str>) -> (String, Vec<Problem>) {
-    let scope = Scope { context, own, part };
+/// What the engine refuses in `text` whatever the values: a broken brace, a function, a list, a dotted name – the
+/// problems that are no name's. A prompt spore's text is refused on them when it is set.
+pub fn syntax_problems(text: &str) -> Vec<Problem> {
+    let (_, problems) = run(text, &ContextValues::new(), &OwnValues::default(), &Declared::new(), None);
+    problems.into_iter().filter(|p| p.name.is_none()).collect()
+}
+
+fn run(text: &str, context: &ContextValues, own: &OwnValues, declared: &Declared, part: Option<&str>) -> (String, Vec<Problem>) {
+    let scope = Scope { context, own, declared, part };
     let result = evaluate_text_in(text, &scope, &PROMPT);
     let problems = result
         .problems
@@ -173,14 +198,15 @@ fn run(text: &str, context: &ContextValues, own: &OwnValues, part: Option<&str>)
                 return Problem { code: p.code, name: None, span: p.span, text };
             }
             let name = p.args.first().cloned().unwrap_or_default();
-            let known = is_context(&name) || own.holds(&name);
+            let known = is_context(&name) || declared.contains(&name);
             let (code, text) = if known {
                 let whose = if is_context(&name) { "the slot" } else { "this use" };
                 let here = part.map_or(String::new(), |part| format!(" for {part}"));
                 ("missing-value", format!("{{{name}}} has no value{here}: {whose} gives none"))
             } else {
-                let mean = did_you_mean(&name, CONTEXT).map_or(String::new(), |m| format!(" Did you mean {{{m}}}?"));
-                ("unknown-variable", format!("{{{name}}} is no variable here: the slot does not give it and this use sets no value.{mean}"))
+                let known = CONTEXT.into_iter().chain(declared.iter().map(String::as_str));
+                let mean = did_you_mean(&name, known).map_or(String::new(), |m| format!(" Did you mean {{{m}}}?"));
+                ("unknown-variable", format!("{{{name}}} is no variable here: the slot does not give it and the master declares no such name.{mean}"))
             };
             Problem { code: code.into(), name: Some(name), span: p.span, text }
         })
@@ -190,8 +216,14 @@ fn run(text: &str, context: &ContextValues, own: &OwnValues, part: Option<&str>)
 
 /// The prompt `text` for one use and, where the output has parts, one part (the shot's id): the context's values and
 /// the instance's own, through the one engine. Any problem refuses the run: `Err` holds them all.
-pub fn evaluate(text: &str, context: &ContextValues, own: &OwnValues, part: Option<&str>) -> Result<String, Vec<Problem>> {
-    match run(text, context, own, part) {
+pub fn evaluate(
+    text: &str,
+    context: &ContextValues,
+    own: &OwnValues,
+    declared: &Declared,
+    part: Option<&str>,
+) -> Result<String, Vec<Problem>> {
+    match run(text, context, own, declared, part) {
         (text, problems) if problems.is_empty() => Ok(text),
         (_, problems) => Err(problems),
     }
@@ -203,10 +235,11 @@ pub fn evaluate_parts<'a>(
     text: &str,
     parts: impl IntoIterator<Item = (&'a str, &'a ContextValues)>,
     own: &OwnValues,
+    declared: &Declared,
 ) -> Result<Vec<(String, String)>, Vec<(String, Problem)>> {
     let (mut done, mut problems) = (Vec::new(), Vec::new());
     for (part, context) in parts {
-        match evaluate(text, context, own, Some(part)) {
+        match evaluate(text, context, own, declared, Some(part)) {
             Ok(prompt) => done.push((part.to_string(), prompt)),
             Err(found) => problems.extend(found.into_iter().map(|p| (part.to_string(), p))),
         }
@@ -221,6 +254,11 @@ pub fn evaluate_parts<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// the master's own names in these cases: `{extra}`
+    fn declared() -> Declared {
+        Declared::from(["extra".to_string()])
+    }
 
     fn context(action: &str, view: Option<&str>) -> ContextValues {
         let mut c = ContextValues::from([("action".to_string(), action.to_string())]);
@@ -238,7 +276,7 @@ mod tests {
         for shot in shots {
             own.set("extra", Some(shot), &format!("extra line {shot}")).unwrap();
         }
-        let prompts = evaluate_parts("{action}. {extra}", shots.iter().copied().zip(contexts.iter()), &own).unwrap();
+        let prompts = evaluate_parts("{action}. {extra}", shots.iter().copied().zip(contexts.iter()), &own, &declared()).unwrap();
         assert_eq!(prompts.len(), 5);
         for ((part, prompt), shot) in prompts.iter().zip(shots) {
             assert_eq!(part, shot);
@@ -246,17 +284,17 @@ mod tests {
         }
         // one shot gets a new line: an overwrite on the instance, the other four keep theirs
         own.set("extra", Some("25-3"), "rain").unwrap();
-        assert_eq!(evaluate("{action}. {extra}", &contexts[2], &own, Some("25-3")).unwrap(), "Action 25-3. rain");
-        assert_eq!(evaluate("{action}. {extra}", &contexts[1], &own, Some("25-2")).unwrap(), "Action 25-2. extra line 25-2");
+        assert_eq!(evaluate("{action}. {extra}", &contexts[2], &own, &declared(), Some("25-3")).unwrap(), "Action 25-3. rain");
+        assert_eq!(evaluate("{action}. {extra}", &contexts[1], &own, &declared(), Some("25-2")).unwrap(), "Action 25-2. extra line 25-2");
     }
 
     #[test]
     fn the_view_comes_from_the_context_and_reads_in_a_condition() {
         let here = context("Walks.", Some("belief"));
         let own = OwnValues::default();
-        assert_eq!(evaluate("{view}: {action}", &here, &own, None).unwrap(), "belief: Walks.");
+        assert_eq!(evaluate("{view}: {action}", &here, &own, &declared(), None).unwrap(), "belief: Walks.");
         assert_eq!(
-            evaluate("{view == \"belief\": as PLF sees it|as it is}", &here, &own, None).unwrap(),
+            evaluate("{view == \"belief\": as PLF sees it|as it is}", &here, &own, &declared(), None).unwrap(),
             "as PLF sees it"
         );
     }
@@ -267,21 +305,38 @@ mod tests {
         let mut own = OwnValues::default();
         own.set("extra", Some("25-1"), "rain").unwrap();
         // the slot gives no view here
-        let p = evaluate("{view}", &no_view, &own, Some("25-1")).unwrap_err();
+        let p = evaluate("{view}", &no_view, &own, &declared(), Some("25-1")).unwrap_err();
         assert_eq!((p[0].code.as_str(), p[0].name.as_deref()), ("missing-value", Some("view")));
         assert_eq!((p[0].span.start, p[0].span.end), (1, 5));
         // this use set extra for another shot only
-        let p = evaluate("{action} {extra}", &no_view, &own, Some("25-2")).unwrap_err();
+        let p = evaluate("{action} {extra}", &no_view, &own, &declared(), Some("25-2")).unwrap_err();
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].code, "missing-value");
         assert!(p[0].text.contains("25-2"), "{}", p[0].text);
         // a name nobody gives: an error with did-you-mean
-        let p = evaluate("{acton}", &no_view, &own, Some("25-1")).unwrap_err();
+        let p = evaluate("{acton}", &no_view, &own, &declared(), Some("25-1")).unwrap_err();
         assert_eq!(p[0].code, "unknown-variable");
         assert!(p[0].text.contains("Did you mean {action}?"), "{}", p[0].text);
         // what the engine refuses in a prompt: functions, lists
-        assert!(evaluate("{upper(action)}", &no_view, &own, None).is_err());
-        assert_eq!(reads("{action}. {extra} {extra}"), ["action", "extra"]);
+        assert!(evaluate("{upper(action)}", &no_view, &own, &declared(), None).is_err());
+        assert_eq!(reads("{action}. {extra} {extra}"), ["extra"]);
+    }
+
+    #[test]
+    fn a_declared_name_without_a_value_is_missing_and_an_undeclared_one_is_unknown() {
+        let here = context("Walks.", None);
+        let fresh = OwnValues::default();
+        let p = evaluate("{extra}", &here, &fresh, &declared(), None).unwrap_err();
+        assert_eq!(p[0].code, "missing-value", "a fresh use of a master that declares extra");
+        let p = evaluate("{extra}", &here, &fresh, &Declared::new(), None).unwrap_err();
+        assert_eq!(p[0].code, "unknown-variable", "nobody declares it: a typo");
+        let mut stale = OwnValues::default();
+        stale.set("mood", None, "noir").unwrap();
+        assert!(evaluate("{mood}", &here, &stale, &declared(), None).is_err(), "a value the master no longer declares is not read");
+        assert!(declarable("action").is_err() && declarable("2x").is_err() && declarable("extra").is_ok());
+        assert!(syntax_problems("{action}. {extra}").is_empty());
+        assert!(!syntax_problems("{upper(action)}").is_empty());
+        assert_eq!(reads("{action}. {extra} {view} {mood}"), ["extra", "mood"]);
     }
 
     #[test]
@@ -295,7 +350,7 @@ mod tests {
         assert_eq!(own.value("extra", Some("25-1")), Some("one"));
         assert_eq!(own.value("extra", Some("25-2")), None);
         own.set("extra", Some("25-2"), "").unwrap();
-        assert_eq!(evaluate("[{extra}]", &ContextValues::new(), &own, Some("25-2")).unwrap(), "[]", "an empty text is a value");
+        assert_eq!(evaluate("[{extra}]", &ContextValues::new(), &own, &declared(), Some("25-2")).unwrap(), "[]", "an empty text is a value");
         assert!(own.clear("extra", Some("25-1")));
         assert!(own.clear("extra", Some("25-2")));
         assert!(!own.holds("extra"), "the last part taken back takes the variable back");
