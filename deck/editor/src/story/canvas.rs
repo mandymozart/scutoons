@@ -3,17 +3,21 @@
 //! `<scene>/<representation>` projected from the chapter draft (`results::story`, owner `story:<chapter>/<level>`);
 //! picking, moving, grouping and deleting its run results writes back into the draft's `spore_results` through the
 //! story's one draft mechanism (`story.edit_chapter`), so the usual save and reload follow. The authored spores and
-//! wires of a slot's canvas come with the Library's Weave (a later unit of #1114): until then gestures that would
-//! edit them do nothing, and the canvas shows the empty level and the results.
+//! wires come from the canvas the slot's `ref` names – the shipped Render canvas (`generator:render`, the Library's
+//! "Scene to video" example): its "by hand" event spore's play runs the stub, which leaves a failed version marked
+//! "not wired" until the render backend and the clone-for-slot picks land (later units of #1114). Gestures that
+//! would edit the authored spores still do nothing.
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls;
-use deck_spores::input::Event;
+use deck_spores::input::{Event, Gesture};
 use deck_spores::results::edit as result_edit;
+use deck_spores::results::projection;
 use deck_spores::results::story as result_story;
 use deck_spores::weave::{self, Drawn};
 use deck_spores::{view, Hit, State};
 use deck_ui::story_editor::Story;
+use protocol::spore_network::{End, Point};
 use serde_json::Value;
 
 /// The canvas's right-click offer: the result menu's rows and the command each asks (result_edit::menu).
@@ -65,11 +69,57 @@ impl StoryCanvas {
         true
     }
 
+    /// A canvas event spore's play (`Gesture::Fire`): the run the wired start asks for, written into the draft's
+    /// `spore_results` like a result edit – the stub marks it failed, "not wired".
+    fn fire(&mut self, story: &mut Story, fire: End) {
+        let Some(slot) = story.canvas_slot().cloned() else {
+            return;
+        };
+        let Some(chapter) = Self::chapter(story) else {
+            return;
+        };
+        let producer = self.drawn.as_ref().and_then(|drawn| {
+            drawn
+                .weave
+                .threads
+                .iter()
+                .find(|t| t.from == fire)
+                .map(|t| t.to.spore.clone())
+        });
+        let Some(producer) = producer else {
+            story.status = Some("the event starts nothing on this canvas".into());
+            return;
+        };
+        let near = projection::producer_anchor(&self.state, &producer, self.rem)
+            .unwrap_or(Point { x: 0.0, y: 0.0 });
+        let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let why_too = why.clone();
+        if !story.edit_chapter("Run the canvas", move |doc| {
+            match result_story::run(doc, &chapter, &slot.scene, &slot.representation, &fire, near) {
+                Ok(true) => Some(()),
+                Ok(false) => None,
+                Err(e) => {
+                    *why_too.borrow_mut() = Some(e);
+                    None
+                }
+            }
+        }) || why.borrow().is_some()
+        {
+            let why = why.borrow_mut().take();
+            story.status =
+                Some(why.unwrap_or_else(|| "the chapter draft cannot take it now".into()));
+        }
+    }
+
     /// Let go of what belonged to a slot no longer shown (a chapter or slot change, a new results document).
     fn sync(&mut self, story: &Story) {
         let signature = story.canvas_slot().map(|slot| {
             let level = result_story::level(&slot.scene, &slot.representation);
             let chapter = Self::chapter(story).unwrap_or_default();
+            let canvas = story
+                .canvas_doc()
+                .and_then(|doc| result_story::canvas(doc, &slot.scene, &slot.representation))
+                .unwrap_or("");
             let results = story
                 .canvas_doc()
                 .map(|doc| {
@@ -79,7 +129,7 @@ impl StoryCanvas {
                         .unwrap_or("")
                 })
                 .unwrap_or("<no-doc>");
-            format!("{chapter}|{level}|{results}")
+            format!("{chapter}|{level}|{canvas}|{results}")
         });
         if self.source.as_deref() == signature.as_deref() {
             return;
@@ -251,11 +301,14 @@ impl StoryCanvas {
             self.command(story, command);
             return true;
         }
-        let (_, _gesture) = self
+        let (_, gesture) = self
             .state
             .handle_weave(Event::Press { hit, at: (x, y) }, Some(&drawn.weave));
-        // Gestures that would change authored spores or wires are left for the Library's Weave; selection, panning
-        // and the head's navigation the widget already did.
+        if let Some(Gesture::Fire { spore, item }) = gesture {
+            self.fire(story, End { spore, port: item });
+        }
+        // Gestures that would change authored spores or wires stay for the canvas document unit; selection,
+        // panning and the head's navigation the widget already did.
         true
     }
 

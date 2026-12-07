@@ -212,6 +212,9 @@ final class ExtendedLibraryApiTest extends TestCase
         self::assertNotContains('show:duet', array_column($step['usedIn'], 'address'));
         self::assertSame(3, $step['at']['usedIn'], 'the show is not counted either');
         self::assertContains('kanon:character.catpope:de', array_column($mine['entries'], 'address'));
+        // the shipped spore canvases are generator things (#1114): "Scene to video", the built-in Render canvas
+        $byAddress = array_column($mine['entries'], 'name', 'address');
+        self::assertSame('Scene to video', $byAddress['generator:render'] ?? null);
 
         // the creator's deck reads exactly what the creator reads
         $deck = $this->deck($creator);

@@ -758,3 +758,81 @@ fn story_slot_projects_and_edits_results_in_the_chapter_document() {
     assert!(story::results(&doc, chapter, "intro", "still-1").is_err());
     assert!(story::project(&doc, chapter, "intro", "still-1", "still-1").is_err());
 }
+
+#[test]
+fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub() {
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    assert_eq!(story::canvas(&doc, "story-25", "render"), Some("generator:render"));
+    assert_eq!(story::canvas(&doc, "story-25", "blocking"), None);
+
+    // The shipped Render canvas's authored spores and wires are on the slot's canvas.
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let spore = |id: &str| weave.spores.iter().find(|spore| spore.id == id).unwrap();
+    assert_eq!(spore("source").address, "scene:blocking");
+    assert!(spore("by-hand").family == sp::Family::Event && spore("render").kind == "render");
+    assert_eq!(spore("pick").kind, "pick");
+    assert_eq!(spore("output").label, "render");
+    assert!(spore("render").detail.as_deref() == Some(crate::builtin::NOT_WIRED));
+    assert_eq!(crate::weave::event_outlet(spore("by-hand")).unwrap().id, "events");
+    let ends = |from: &str, to: &str| {
+        weave.threads.iter().any(|t| t.from.spore == from && t.to.spore == to)
+    };
+    assert!(ends("by-hand", "render") && ends("source", "render") && ends("render", "pick") && ends("pick", "output"));
+    for t in &weave.threads {
+        protocol::spore_checks::check_thread(&weave, t).unwrap_or_else(|why| panic!("{}: {why:?}", t.id));
+    }
+
+    // The event spore's play runs the stub: a failed version, honestly marked, lands in the chapter draft.
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items().len(), 1);
+    assert!(matches!(&stored.items()[0].take, Take::Failed(why) if why == crate::builtin::NOT_WIRED));
+    assert_eq!(stored.items()[0].made_by.canvas, "generator:render");
+    assert_eq!(stored.items()[0].made_by.from, 6);
+    assert!(stored.picked().is_none());
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    assert!(weave.spores.iter().any(|spore| spore.kind == "failed-result"));
+    assert!(weave.spores.iter().any(|spore| spore.id == edit::PICKER));
+
+    // A fire on an end that starts nothing is refused; a slot without a canvas has nothing to run.
+    let loose = sp::End { spore: "output".into(), port: "in".into() };
+    assert_eq!(
+        story::run(&mut doc, chapter, "story-25", "render", &loose, Point { x: 0.0, y: 0.0 }),
+        Err("The event starts nothing on this canvas.".into())
+    );
+    assert_eq!(
+        story::run(&mut doc, chapter, "story-25", "blocking", &fire, Point { x: 0.0, y: 0.0 }),
+        Err("The slot has no canvas to run.".into())
+    );
+}
+
+#[test]
+fn a_slot_with_an_unshipped_canvas_shows_its_warning_and_its_results() {
+    let chapter = "chapter:catpope:3";
+    let doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "video-slot",
+            "representations": [
+                { "kind": "video", "id": "video-slot", "ref": "generator:luma-image" }
+            ]
+        }]
+    });
+    let weave = story::project(&doc, chapter, "story-25", "video-slot", "video-slot").unwrap();
+    assert!(weave.spores.is_empty());
+    assert_eq!(weave.problems.len(), 1);
+    assert!(weave.problems[0].text.contains("generator:luma-image"));
+    assert!(weave.problems[0].severity == sp::Severity::Warning);
+}
