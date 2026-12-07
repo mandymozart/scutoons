@@ -1,29 +1,120 @@
 {
 	"$comment": "check:deck-deps (#363 part B, owner 2026-11-03: 'those that shouldnt will fail if the native deck is properly encapsulated'): the core crates of deck/ and the features they are checked with; every crate in their normal dependency tree (cargo tree, all targets) must be in `allow` with a reason, none may be in `deny` (a platform library: audio, window, GPU, sockets, MIDI / serial / input devices, an async runtime, HTTP). A platform need is an adapter crate's (deck-native, space-web, bridge, relay, the adapters) – never a core crate's. `apps` are the deck apps: their tree (crates and `crate/feature`, with every feature) reaches nothing in their `deny`. `exceptions` are the justified ones: the feature that pulls a platform library and why it stays. `tools` are workspace crates that are tools, not core (benches): listed so nobody takes them for core crates, not checked.",
 	"crates": [
-		{ "crate": "deck-kit", "args": ["--features", "editor,live"], "why": "the component library (#456, #485): a base on egui's primitives (no GPU, no window: an adapter draws egui's meshes) and both component modules" },
-{ "crate": "deck-catalog", "args": [], "why": "the node-kind catalog: ports, domains, ranges" },
-		{ "crate": "deck-core", "args": [], "why": "maths, F8 lanes, DSP units, tempo, analysis (default features)" },
-		{ "crate": "deck-events", "args": [], "why": "generators that talk in events" },
-		{ "crate": "deck-space", "args": ["--no-default-features", "--features", "being"], "why": "the scene model, rig, quality governor, controls and the being without its GPU passes or file loaders" },
-		{ "crate": "deck-engine", "args": ["--features", "events,modules,space"], "why": "the audio engine with every feature but the module JIT" },
-		{ "crate": "deck-module", "args": ["--features", "host"], "why": "the module ABI" },
-		{ "crate": "deck-module-host", "args": ["--no-default-features"], "why": "the module host without its JIT backend" },
-		{ "crate": "deck-outputs", "args": ["--no-default-features"], "why": "parameters as outputs without the adapters' runner" },
-		{ "crate": "live-core", "args": [], "why": "the engine behind the browser's raw wasm exports (the adapter API the headless host drives)" },
-		{ "crate": "deck-headless", "args": [], "why": "the headless deck host (#363): the third adapter, platform-free by construction" },
-		{ "crate": "deck-outlet", "args": [], "why": "the Live outlet's logic (#378): a cell's plan, the composer, the crossfade, the dialog / text layout, the relay messages' routing" },
-		{ "crate": "deck-show", "args": [], "why": "the show core (#89): the show document, its validation, the bare conductor" },
-		{ "crate": "deck-sequence", "args": [], "why": "the sequence core (#1089): sequence, step, cursor, next(), window() over the one model" },
-		{ "crate": "deck-story", "args": [], "why": "the one model's story types (#1092): story.rs and follow.rs on serde alone, read by deck-space, the sequence core and the reader's wasm" },
-		{ "crate": "deck-spores", "args": [], "why": "the Spores widget (#763): a weave of the spore network painted and touched alike in the editor and the creator (wasm) – deck-kit's editor components and the contract, no window, no GPU" },
-		{ "crate": "deck-ui", "args": [], "why": "the deck's UI model (#374): the HUD's lines, the stats bar's items, the F1 mode" },
-		{ "crate": "deck-media", "args": [], "why": "media decoding (#326): demux, the software decode backend, audio through symphonia – bytes in, pictures and samples out (owner 2026-11-17: symphonia allowed here)" }
+		{
+			"crate": "deck-kit",
+			"args": [
+				"--features",
+				"editor,live"
+			],
+			"why": "the component library (#456, #485): a base on egui's primitives (no GPU, no window: an adapter draws egui's meshes) and both component modules"
+		},
+		{
+			"crate": "deck-catalog",
+			"args": [],
+			"why": "the node-kind catalog: ports, domains, ranges"
+		},
+		{
+			"crate": "deck-core",
+			"args": [],
+			"why": "maths, F8 lanes, DSP units, tempo, analysis (default features)"
+		},
+		{
+			"crate": "deck-events",
+			"args": [],
+			"why": "generators that talk in events"
+		},
+		{
+			"crate": "deck-space",
+			"args": [
+				"--no-default-features",
+				"--features",
+				"being"
+			],
+			"why": "the scene model, rig, quality governor, controls and the being without its GPU passes or file loaders"
+		},
+		{
+			"crate": "deck-engine",
+			"args": [
+				"--features",
+				"events,modules,space"
+			],
+			"why": "the audio engine with every feature but the module JIT"
+		},
+		{
+			"crate": "deck-module",
+			"args": [
+				"--features",
+				"host"
+			],
+			"why": "the module ABI"
+		},
+		{
+			"crate": "deck-module-host",
+			"args": [
+				"--no-default-features"
+			],
+			"why": "the module host without its JIT backend"
+		},
+		{
+			"crate": "deck-outputs",
+			"args": [
+				"--no-default-features"
+			],
+			"why": "parameters as outputs without the adapters' runner"
+		},
+		{
+			"crate": "live-core",
+			"args": [],
+			"why": "the engine behind the browser's raw wasm exports (the adapter API the headless host drives)"
+		},
+		{
+			"crate": "deck-headless",
+			"args": [],
+			"why": "the headless deck host (#363): the third adapter, platform-free by construction"
+		},
+		{
+			"crate": "deck-outlet",
+			"args": [],
+			"why": "the Live outlet's logic (#378): a cell's plan, the composer, the crossfade, the dialog / text layout, the relay messages' routing"
+		},
+		{
+			"crate": "deck-show",
+			"args": [],
+			"why": "the show core (#89): the show document, its validation, the bare conductor"
+		},
+		{
+			"crate": "deck-sequence",
+			"args": [],
+			"why": "the sequence core (#1089): sequence, step, cursor, next(), window() over the one model"
+		},
+		{
+			"crate": "deck-story",
+			"args": [],
+			"why": "the one model's story types (#1092): story.rs and follow.rs on serde alone, read by deck-space, the sequence core and the reader's wasm"
+		},
+		{
+			"crate": "deck-spores",
+			"args": [],
+			"why": "the Spores widget (#763): a weave of the spore network painted and touched alike in the editor and the creator (wasm) – deck-kit's editor components and the contract, no window, no GPU"
+		},
+		{
+			"crate": "deck-ui",
+			"args": [],
+			"why": "the deck's UI model (#374): the HUD's lines, the stats bar's items, the F1 mode"
+		},
+		{
+			"crate": "deck-media",
+			"args": [],
+			"why": "media decoding (#326): demux, the software decode backend, audio through symphonia – bytes in, pictures and samples out (owner 2026-11-17: symphonia allowed here)"
+		}
 	],
 	"apps": [
 		{
 			"crate": "deck-native",
-			"args": ["--all-features"],
+			"args": [
+				"--all-features"
+			],
 			"why": "the deck (bin `deck`): a lean image carries it without the editor (#609), so with every feature it reaches no editor-only crate or feature",
 			"deny": {
 				"deck-editor": "the editor app",
@@ -35,18 +126,56 @@
 		}
 	],
 	"tools": [
-		{ "crate": "module-bench", "why": "the module runtime benchmark (#306, agents/research/MODULE-BENCH.md): not a core crate and not checked here – wasmi, wasm-instrument, wasm-encoder live in this tool only; no production crate depends on it" },
-		{ "crate": "module-bench-web", "why": "the same suite as a raw wasm for a browser / Node worker (#306)" },
-		{ "crate": "fm16-module", "why": "#306's FM workload (sixteen voices), a bench module – not a factory module" },
-		{ "crate": "chain-stage-module", "why": "the wiring bench (#393): one stage of a chain wired by the host, a bench module" },
-		{ "crate": "chain-merged-module", "why": "the wiring bench (#393): the same stages merged into one module, a bench module" },
-		{ "crate": "stress-module", "why": "#306's runaway loop and memory growth, a bench module" }
+		{
+			"crate": "module-bench",
+			"why": "the module runtime benchmark (#306, agents/research/MODULE-BENCH.md): not a core crate and not checked here – wasmi, wasm-instrument, wasm-encoder live in this tool only; no production crate depends on it"
+		},
+		{
+			"crate": "module-bench-web",
+			"why": "the same suite as a raw wasm for a browser / Node worker (#306)"
+		},
+		{
+			"crate": "fm16-module",
+			"why": "#306's FM workload (sixteen voices), a bench module – not a factory module"
+		},
+		{
+			"crate": "chain-stage-module",
+			"why": "the wiring bench (#393): one stage of a chain wired by the host, a bench module"
+		},
+		{
+			"crate": "chain-merged-module",
+			"why": "the wiring bench (#393): the same stages merged into one module, a bench module"
+		},
+		{
+			"crate": "stress-module",
+			"why": "#306's runaway loop and memory growth, a bench module"
+		}
 	],
 	"exceptions": [
-		{ "crate": "deck-space", "feature": "gpu", "pulls": "wgpu, egui-wgpu", "why": "the being's GPU passes – wgpu is itself the GPU adapter both platforms share (Vulkan / Metal / DX12 natively, WebGPU / WebGL2 in space-web); #485: egui-wgpu draws deck-kit's egui meshes (the deck's menu and panel) in the stage's pass; the core part is checked without it" },
-		{ "crate": "deck-space", "feature": "native", "pulls": "image (png, webp decoders), threads", "why": "the set / portrait loaders from files on a deck; the browser decodes images itself – checked without it" },
-		{ "crate": "deck-module-host", "feature": "wasmtime", "pulls": "wasmtime, cranelift, rustix / windows-sys", "why": "the native module backend is a JIT (no audio, window, GPU or socket); the browser runs modules on its own wasm engine – checked without it" },
-		{ "crate": "deck-outputs", "feature": "host", "pulls": "tokio, adapters-core", "why": "the runner that plays outputs through the bridge's adapters – a platform part inside the crate behind a feature; #378-style split later" }
+		{
+			"crate": "deck-space",
+			"feature": "gpu",
+			"pulls": "wgpu, egui-wgpu",
+			"why": "the being's GPU passes – wgpu is itself the GPU adapter both platforms share (Vulkan / Metal / DX12 natively, WebGPU / WebGL2 in space-web); #485: egui-wgpu draws deck-kit's egui meshes (the deck's menu and panel) in the stage's pass; the core part is checked without it"
+		},
+		{
+			"crate": "deck-space",
+			"feature": "native",
+			"pulls": "image (png, webp decoders), threads",
+			"why": "the set / portrait loaders from files on a deck; the browser decodes images itself – checked without it"
+		},
+		{
+			"crate": "deck-module-host",
+			"feature": "wasmtime",
+			"pulls": "wasmtime, cranelift, rustix / windows-sys",
+			"why": "the native module backend is a JIT (no audio, window, GPU or socket); the browser runs modules on its own wasm engine – checked without it"
+		},
+		{
+			"crate": "deck-outputs",
+			"feature": "host",
+			"pulls": "tokio, adapters-core",
+			"why": "the runner that plays outputs through the bridge's adapters – a platform part inside the crate behind a feature; #378-style split later"
+		}
 	],
 	"deny": {
 		"cpal": "audio device",
@@ -93,10 +222,15 @@
 	"allow": {
 		"ab_glyph": "deck-space being: the labels' font maths; deck-outlet: the dialog / text layout (CPU)",
 		"ab_glyph_rasterizer": "via ab_glyph",
+		"accesskit": "via egui 0.37 (#485): its accessibility tree's types, data only – no platform adapter (accesskit_winit etc. are not in)",
+		"ahash": "via egui / epaint: hashing (no-rng, std; no getrandom)",
 		"anyhow": "errors",
+		"arrayref": "via tiny-skia (parley text stack)",
+		"arrayvec": "via kurbo",
 		"assert_matches": "via rav1d",
 		"atomig": "via rav1d: atomic cells",
 		"atomig-macro": "via atomig",
+		"bitflags": "via egui",
 		"block-buffer": "via sha2",
 		"bytemuck": "plain-old-data casts",
 		"bytemuck_derive": "via bytemuck",
@@ -104,6 +238,7 @@
 		"byteorder-lite": "via image",
 		"bytes": "via re_mp4: byte buffers",
 		"cfg-if": "compile-time cfg",
+		"color": "via peniko: colour spaces (maths)",
 		"core_detect": "via encoding_rs",
 		"cpufeatures": "via sha2: CPU feature detection",
 		"crypto-common": "via sha2",
@@ -111,31 +246,71 @@
 		"deck-core": "core",
 		"deck-engine": "core",
 		"deck-events": "core",
+		"deck-headless": "core (the headless host)",
+		"deck-kit": "core (the component library, #456 – deck-show draws the deck's dialogs with its panel, #481; owner 2026-11-11; #485: painted through egui)",
 		"deck-module": "core",
 		"deck-module-host": "core",
 		"deck-module-macros": "core (proc macro)",
+		"deck-outlet": "core (the Live outlet's logic)",
 		"deck-outputs": "core (without `host`)",
+		"deck-sequence": "core (the sequence core, #1089 – deck-show gives it a show's rows as steps, #1090)",
+		"deck-show": "core (the show core, #89 – the headless host fires a show's rows at its deck, #467)",
 		"deck-space": "core (without `gpu` / `native`)",
+		"deck-spores": "core (the platform-free Spores widget; the headless host compares its paint and hits across targets, #957)",
+		"deck-story": "core (the one model's story types, #1092 – deck-space and the sequence core read them)",
+		"deck-ui": "core (the deck's UI model)",
 		"digest": "via sha2",
+		"displaydoc": "via icu4x error types (parley text stack)",
+		"ecolor": "deck-kit (#485): egui's colours",
+		"egui": "deck-kit (#485, RULES H8): the base's context, input and painting – CPU only, no window; the context only where egui sets the text (the editor, #485 slice 3) (owner 2026-11-11 [ui-kit]: 'internal rust UI library based on egui')",
+		"either": "via itertools",
+		"emath": "deck-kit (#485): egui's maths",
 		"encoding_rs": "via symphonia-metadata: tag text",
+		"epaint": "deck-kit (#485): egui's shapes, text layout, fonts and tessellation into meshes (CPU); the decks use its shapes, meshes and tessellator, the editor its text too (#485 slice 3)",
 		"equivalent": "via indexmap",
+		"euclid": "via guillotiere: 2D maths",
 		"extended": "via symphonia-format-riff: 80-bit floats (owner 2026-11-20, #650)",
+		"fearless_simd": "via vello_cpu: SIMD on the CPU",
+		"foldhash": "via epaint 0.37's hash maps",
+		"font-types": "via read-fonts: font table types",
 		"font8x8": "deck-kit `pixel`: the deck's pixel face – the HUD's 8 × 8 bitmaps, data only; deck-ui paints the deck's menu with it (#386)",
+		"fontique": "parley font enumeration/fallback � the #775 text engine (owner: parley for lettering)",
 		"generic-array": "via sha2",
 		"glam": "deck-space being: vector maths",
+		"guillotiere": "via epaint 0.37: packs glyphs into its font atlas",
+		"harfrust": "via epaint 0.37: text shaping (CPU) – egui's text, set only for the editor (deck-kit `egui-text`); the decks' own glyph atlas does not link it (#485 slice 3)",
 		"hashbrown": "via indexmap",
 		"heck": "via strum_macros",
+		"icu_collections": "via icu_segmenter � line breaking (parley)",
+		"icu_locale_core": "via icu_segmenter/fontique (parley)",
+		"icu_locale_fallback": "via icu_segmenter (parley)",
+		"icu_locale_fallback_data": "via icu_segmenter (parley)",
+		"icu_normalizer": "via icu_segmenter � bidi/line breaking (parley)",
+		"icu_normalizer_data": "via icu_normalizer (parley)",
+		"icu_properties": "via icu_segmenter � script/line-break properties (parley)",
+		"icu_properties_data": "via icu_properties (parley)",
+		"icu_provider": "via icu4x data loading (parley)",
+		"icu_segmenter": "parley line breaking / bidi for lettering (#775)",
+		"icu_segmenter_data": "via icu_segmenter (parley)",
 		"image": "deck-space being: resizing and mip levels (no decoders without `native`); deck-outlet: the plane, crops, scaling, overlays (no decoders)",
 		"indexmap": "via toml",
+		"itertools": "via egui 0.37",
 		"itoa": "via serde_json",
+		"kurbo": "via vello_cpu / peniko: 2D curves (maths)",
 		"lazy_static": "via symphonia",
 		"libc": "via cpufeatures (aarch64 Linux reads the CPU features from getauxval) – no I/O",
 		"libm": "portable maths (the same bits on every target)",
+		"linebender_resource_handle": "via peniko: a shared blob handle (data)",
+		"litemap": "via icu4x (parley)",
 		"live-core": "core (the browser engine's crate)",
+		"lock_api": "via parking_lot",
+		"log": "via egui / epaint 0.37: log macros, no logger",
 		"matroska-demuxer": "deck-media: the WebM / MKV demux (#326)",
 		"memchr": "via serde_json / toml",
+		"memmap2": "via fontique font loading (parley)",
 		"moxcms": "via image: colour profiles (CPU)",
 		"multiversion_no_op": "via encoding_rs",
+		"nohash-hasher": "via egui / epaint",
 		"num-bigint": "via num-rational",
 		"num-complex": "via rustfft",
 		"num-integer": "via rustfft",
@@ -143,19 +318,34 @@
 		"num-traits": "via rustfft / image",
 		"once_cell": "via tracing",
 		"owned_ttf_parser": "via ab_glyph",
+		"parking_lot": "via epaint: its locks (the font atlas, the texture manager)",
+		"parking_lot_core": "via parking_lot",
+		"parlance": "via fontique (parley)",
+		"parley": "the deck text engine for lettering � owner decision on #775 (slice editor + reader)",
+		"parley_data": "via parley",
+		"parley_emoji": "via parley",
+		"parley_engine": "via parley",
 		"paste": "via rav1d",
+		"peniko": "via vello_cpu: brushes and colours (data)",
 		"pin-project-lite": "via tracing",
+		"polycool": "via kurbo: polynomial roots (maths)",
+		"potential_utf": "via icu4x (parley)",
 		"primal-check": "via rustfft",
 		"proc-macro2": "proc macros",
+		"profiling": "via egui / epaint: profiling scopes, empty without a backend feature",
 		"protocol": "the relay protocol's serde types (generated; no I/O)",
 		"pxfm": "via image: pixel maths",
 		"quote": "proc macros",
 		"rav1d": "deck-media: AV1 decoding in software (#326)",
 		"raw-cpuid": "via rav1d: CPU feature detection",
 		"re_mp4": "deck-media: the MP4 / MOV demux (#326)",
+		"read-fonts": "via skrifa / harfrust: font tables",
+		"redox_syscall": "via parking_lot_core on Redox (a futex); no device",
 		"rtrb": "a lock-free ring (the control half's command / snapshot rings)",
 		"rustfft": "the FFT",
 		"rustversion": "via strum_macros",
+		"scopeguard": "via lock_api",
+		"self_cell": "via epaint 0.37: its font cache",
 		"serde": "serialization",
 		"serde_core": "via serde",
 		"serde_derive": "via serde",
@@ -163,8 +353,12 @@
 		"serde_spanned": "via toml",
 		"sha2": "the module host's content hashes",
 		"simdutf8": "via encoding_rs",
+		"skrifa": "via epaint 0.37: reading the fonts handed in (outlines, metrics; CPU) – the editor's text only, not linked into the decks (#485 slice 3)",
+		"smallvec": "via parking_lot_core / epaint",
 		"snap": "deck-media: HAP's Snappy chunks (#326)",
+		"stable_deref_trait": "via yoke/icu4x (parley)",
 		"strength_reduce": "via rustfft",
+		"strict-num": "via kurbo/peniko (parley)",
 		"strum": "via rav1d",
 		"strum_macros": "via strum",
 		"symphonia": "deck-media: audio decoding (#326; owner 2026-11-17: allowed in deck-media, not behind an adapter)",
@@ -181,6 +375,12 @@
 		"symphonia-metadata": "via symphonia",
 		"symphonia-utils-xiph": "via symphonia",
 		"syn": "proc macros",
+		"synstructure": "via zerofrom-derive (icu4x/parley)",
+		"thiserror": "via a font / vello crate: error types",
+		"thiserror-impl": "via thiserror (proc macro)",
+		"tiny-skia": "via swash/parley glyph raster (CPU, no platform I/O)",
+		"tiny-skia-path": "via tiny-skia (parley)",
+		"tinystr": "via icu4x (parley)",
 		"to_method": "via rav1d",
 		"toml": "scenes are TOML",
 		"toml_datetime": "via toml",
@@ -192,60 +392,26 @@
 		"transpose": "via rustfft",
 		"ttf-parser": "via ab_glyph",
 		"typenum": "via sha2",
+		"unicode-general-category": "via epaint 0.37: text layout",
 		"unicode-ident": "proc macros",
-		"winnow": "via toml",
-		"zmij": "via serde_json: float formatting",
-		"deck-headless": "core (the headless host)",
-		"deck-spores": "core (the platform-free Spores widget; the headless host compares its paint and hits across targets, #957)",
-		"deck-outlet": "core (the Live outlet's logic)",
-		"deck-ui": "core (the deck's UI model)",
-		"deck-show": "core (the show core, #89 – the headless host fires a show's rows at its deck, #467)",
-		"deck-sequence": "core (the sequence core, #1089 – deck-show gives it a show's rows as steps, #1090)",
-		"deck-story": "core (the one model's story types, #1092 – deck-space and the sequence core read them)",
-		"deck-kit": "core (the component library, #456 – deck-show draws the deck's dialogs with its panel, #481; owner 2026-11-11; #485: painted through egui)",
-		"ahash": "via egui / epaint: hashing (no-rng, std; no getrandom)",
-		"bitflags": "via egui",
-		"ecolor": "deck-kit (#485): egui's colours",
-		"egui": "deck-kit (#485, RULES H8): the base's context, input and painting – CPU only, no window; the context only where egui sets the text (the editor, #485 slice 3) (owner 2026-11-11 [ui-kit]: 'internal rust UI library based on egui')",
-		"emath": "deck-kit (#485): egui's maths",
-		"epaint": "deck-kit (#485): egui's shapes, text layout, fonts and tessellation into meshes (CPU); the decks use its shapes, meshes and tessellator, the editor its text too (#485 slice 3)",
-		"lock_api": "via parking_lot",
-		"nohash-hasher": "via egui / epaint",
-		"parking_lot": "via epaint: its locks (the font atlas, the texture manager)",
-		"parking_lot_core": "via parking_lot",
-		"profiling": "via egui / epaint: profiling scopes, empty without a backend feature",
-		"redox_syscall": "via parking_lot_core on Redox (a futex); no device",
-		"scopeguard": "via lock_api",
-		"smallvec": "via parking_lot_core / epaint",
+		"unicode-properties": "via epaint 0.37: text layout (emoji property)",
 		"unicode-segmentation": "via epaint: text layout",
+		"utf8_iter": "via icu4x (parley)",
+		"uuid": "via accesskit: its ids' type, no features (no v4, no getrandom)",
+		"vello_common": "via vello_cpu",
+		"vello_cpu": "via epaint 0.37: rasterises glyphs into its font atlas on the CPU (no GPU) – the editor's text only; the decks raster their mono face with ab_glyph and do not link it (#485 slice 3; the browser deck's size gate in deck-ci.mjs)",
 		"windows-link": "via parking_lot_core on Windows (a wait on an address); no device",
+		"winnow": "via toml",
+		"writeable": "via icu4x (parley)",
+		"yoke": "via icu4x data (parley)",
+		"yoke-derive": "via yoke (parley)",
 		"zerocopy": "via ahash",
 		"zerocopy-derive": "via zerocopy (proc macro)",
-		"accesskit": "via egui 0.37 (#485): its accessibility tree's types, data only – no platform adapter (accesskit_winit etc. are not in)",
-		"uuid": "via accesskit: its ids' type, no features (no v4, no getrandom)",
-		"itertools": "via egui 0.37",
-		"either": "via itertools",
-		"log": "via egui / epaint 0.37: log macros, no logger",
-		"self_cell": "via epaint 0.37: its font cache",
-		"harfrust": "via epaint 0.37: text shaping (CPU) – egui's text, set only for the editor (deck-kit `egui-text`); the decks' own glyph atlas does not link it (#485 slice 3)",
-		"skrifa": "via epaint 0.37: reading the fonts handed in (outlines, metrics; CPU) – the editor's text only, not linked into the decks (#485 slice 3)",
-		"read-fonts": "via skrifa / harfrust: font tables",
-		"font-types": "via read-fonts: font table types",
-		"unicode-general-category": "via epaint 0.37: text layout",
-		"unicode-properties": "via epaint 0.37: text layout (emoji property)",
-		"vello_cpu": "via epaint 0.37: rasterises glyphs into its font atlas on the CPU (no GPU) – the editor's text only; the decks raster their mono face with ab_glyph and do not link it (#485 slice 3; the browser deck's size gate in deck-ci.mjs)",
-		"vello_common": "via vello_cpu",
-		"fearless_simd": "via vello_cpu: SIMD on the CPU",
-		"peniko": "via vello_cpu: brushes and colours (data)",
-		"color": "via peniko: colour spaces (maths)",
-		"kurbo": "via vello_cpu / peniko: 2D curves (maths)",
-		"polycool": "via kurbo: polynomial roots (maths)",
-		"arrayvec": "via kurbo",
-		"euclid": "via guillotiere: 2D maths",
-		"guillotiere": "via epaint 0.37: packs glyphs into its font atlas",
-		"linebender_resource_handle": "via peniko: a shared blob handle (data)",
-		"foldhash": "via epaint 0.37's hash maps",
-		"thiserror": "via a font / vello crate: error types",
-		"thiserror-impl": "via thiserror (proc macro)"
+		"zerofrom": "via icu4x (parley)",
+		"zerofrom-derive": "via zerofrom (parley)",
+		"zerotrie": "via icu4x (parley)",
+		"zerovec": "via icu4x (parley)",
+		"zerovec-derive": "via zerovec (parley)",
+		"zmij": "via serde_json: float formatting"
 	}
 }
