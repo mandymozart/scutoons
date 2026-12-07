@@ -6,14 +6,13 @@ import { parseEntityKey } from '@scutoons/content';
 import { editHref, parseEditKey, rigHome } from '../editor/edit-key.ts';
 
 /** what an opened item is edited in – one background and its default panels each */
-export type WorkspaceKind = 'toon' | 'chapter' | 'storyboard' | 'character' | 'catalog' | 'map' | 'scene' | 'spores' | 'sound' | 'text' | 'help';
+export type WorkspaceKind = 'toon' | 'chapter' | 'character' | 'catalog' | 'map' | 'scene' | 'spores' | 'sound' | 'text' | 'help';
 
 /** an item's kind → its workspace and the icon its tab carries */
 const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
 	toon: { workspace: 'toon', icon: 'book' },
 	season: { workspace: 'toon', icon: 'layers' },
 	chapter: { workspace: 'chapter', icon: 'columns' },
-	storyboard: { workspace: 'storyboard', icon: 'film' },
 	character: { workspace: 'character', icon: 'smile' },
 	characters: { workspace: 'character', icon: 'users' },
 	catalog: { workspace: 'catalog', icon: 'package' },
@@ -44,9 +43,9 @@ export function iconOf(address: string): string {
 	return KINDS[kindOf(address)]?.icon ?? 'file';
 }
 
-/** Stored tabs, picks and uses naming retired editor addresses are dropped (`generator:new` was the Generate workspace's tab, #1115; a Library generator a slot holds stays). */
+/** Stored tabs, picks and uses naming retired editor addresses are dropped (`generator:new` was the Generate workspace's tab; a Library generator a slot holds stays; `storyboard:` was the Storyboard workspace's). */
 const GONE_ADDRESSES: readonly string[] = ['characters:wanted', 'experiences:all', 'catalog:experiences', 'generator:new'];
-export const isGone = (address: string): boolean => GONE_ADDRESSES.includes(address) || kindOf(address) === 'experience';
+export const isGone = (address: string): boolean => GONE_ADDRESSES.includes(address) || ['experience', 'storyboard'].includes(kindOf(address));
 
 /** Retired Creator URLs (the XR experiences, the Generate workspace #1115) may still be in the browser's recent places. */
 export const isRemovedPath = (href: string): boolean => /^\/(?:(?:catalog\/)?experiences|generate)(?:[/?#]|$)/.test(href);
@@ -123,9 +122,12 @@ export function addressOf(pathname: string, search = ''): string | null {
 	}
 	if (RESERVED.has(first) || !TOON.test(first)) return null;
 	if (second === 'season' && third) return `season:${first}:${third}`;
-	if (second === 'chapter' && third) return fourth === 'storyboard' ? `storyboard:${first}:${third}` : `chapter:${first}:${third}`;
+	if (second === 'chapter' && third) return `chapter:${first}:${third}`;
 	return `toon:${first}`;
 }
+
+/** the old Storyboard page: it opens the chapter in the deck's Story */
+export const storyHref = (toon: string, chapter: number): string => `/${toon}/chapter/${chapter}/storyboard`;
 
 /** where an address is edited (its default page); unknown: null */
 export function hrefOf(address: string): string | null {
@@ -151,7 +153,7 @@ export function hrefOf(address: string): string | null {
 		case 'chapter':
 			return `/${ref.toon}/chapter/${ref.number}`;
 		case 'storyboard':
-			return `/${ref.toon}/chapter/${ref.number}/storyboard`;
+			return storyHref(ref.toon ?? '', ref.number ?? 0);
 		case 'character':
 			return `/characters?id=${encodeURIComponent(ref.id ?? '')}`;
 		case 'scene':

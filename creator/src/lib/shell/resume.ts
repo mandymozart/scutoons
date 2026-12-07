@@ -146,7 +146,7 @@ const AREA_ADDRESSES = new Set<string>(Object.values(AREAS));
 export function stillThere(address: string, lists: Readonly<Record<string, readonly string[] | undefined>>, toons: readonly string[] | null): boolean | null {
 	if (AREA_ADDRESSES.has(address) || address.startsWith('catalog:')) return true;
 	const kind = kindOf(address);
-	if (kind === 'toon' || kind === 'season' || kind === 'chapter' || kind === 'storyboard') {
+	if (kind === 'toon' || kind === 'season' || kind === 'chapter') {
 		const toon = parseEntityKey(address)?.toon;
 		return toons && toon ? toons.includes(toon) : null;
 	}

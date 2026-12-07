@@ -22,7 +22,7 @@ test('a route reads as the address of the item it edits; Home is none', () => {
 	assert.equal(addressOf('/catpope/season/1/cover'), 'season:catpope:1');
 	assert.equal(addressOf('/catpope/chapter/3'), 'chapter:catpope:3');
 	assert.equal(addressOf('/catpope/chapter/3/script'), 'chapter:catpope:3');
-	assert.equal(addressOf('/catpope/chapter/3/storyboard'), 'storyboard:catpope:3');
+	assert.equal(addressOf('/catpope/chapter/3/storyboard'), 'chapter:catpope:3', 'the old Storyboard page is on its way to the chapter');
 	assert.equal(addressOf('/characters'), AREAS.characters);
 	assert.equal(addressOf('/characters', '?id=catpope'), 'character:catpope');
 	assert.equal(addressOf('/characters', '?tab=moods'), AREAS.characters, 'the mood words are a panel tab, not a page');
@@ -48,7 +48,6 @@ test('an address leads back to its page, and every route round-trips', () => {
 		['/catpope', ''],
 		['/catpope/season/1', ''],
 		['/catpope/chapter/3', ''],
-		['/catpope/chapter/3/storyboard', ''],
 		['/characters', '?id=catpope'],
 		['/map', ''],
 		['/scenes/duet', ''],
@@ -61,6 +60,8 @@ test('an address leads back to its page, and every route round-trips', () => {
 		assert.equal(addressOf(...(hrefOf(address)!.split(/(?=\?)/) as [string, string?])), address, `${path}${search}`);
 	}
 	assert.equal(hrefOf('place:crypt'), '/map?location=crypt');
+	assert.equal(hrefOf('storyboard:catpope:3'), '/catpope/chapter/3/storyboard', 'a storyboard opens Story');
+	assert.equal(resolveTyped('storyboard:catpope:3'), '/catpope/chapter/3/storyboard', 'typed by hand too');
 	assert.equal(hrefOf('rig:character.catpope'), '/characters?id=catpope&tab=rig', "a character's rig opens on its Rig tab (lap 2 C4)");
 	assert.equal(addressOf('/characters', '?id=catpope&tab=rig'), 'character:catpope');
 	assert.equal(hrefOf('rig:item.drum-machine'), '/edit/rig:item.drum-machine');
@@ -241,7 +242,7 @@ test('an address as the Log’s scope: a toon’s items under the toon, a chapte
 });
 
 test('every workspace kind has a preset; canvas views fill their cell', () => {
-	for (const kind of ['home', 'toon', 'chapter', 'storyboard', 'character', 'catalog', 'map', 'scene', 'spores', 'sound', 'text', 'help']) assert.ok(PRESETS[kind as keyof typeof PRESETS], kind);
+	for (const kind of ['home', 'toon', 'chapter', 'character', 'catalog', 'map', 'scene', 'spores', 'sound', 'text', 'help']) assert.ok(PRESETS[kind as keyof typeof PRESETS], kind);
 	assert.ok(isCanvas('weave') && isCanvas('preview') && isCanvas('sheet') && isCanvas('3d') && !isCanvas('log') && !isCanvas('expressions'));
 	assert.equal(clampSplit(0.9), 0.75);
 	assert.equal(clampSplit(Number.NaN), 0.5);
@@ -335,7 +336,7 @@ test('the workspace row: most used first, never grouped; each goes to its last i
 	assert.deepEqual(row.slice(0, 3).map((r) => r.kind), ['chapter', 'map', 'toon']);
 	assert.equal(row.find((r) => r.kind === 'toon')?.href, '/catpope/season/1', 'an open item of it');
 	assert.equal(row.find((r) => r.kind === 'scene')?.href, '/scenes', 'its start');
-	assert.equal(row.find((r) => r.kind === 'storyboard')?.href, '/workspace/storyboard', 'a workspace that needs an item first: its empty page');
+	assert.equal(row.find((r) => r.kind === 'character')?.href, '/workspace/character', 'a workspace that needs an item first: its empty page');
 	assert.equal(row.length, ROW.length, 'every workspace is offered');
 	assert.ok(fits('chapter:catpope:3', 'chapter'));
 	assert.ok(!fits('chapter:catpope:3', 'character'), 'a chapter does not fit the character workspace: dimmed there');
@@ -376,6 +377,7 @@ test('a removed workspace leaves stored state quietly: tabs, uses, picks naming 
 	assert.ok(!(ROW as readonly string[]).includes('generate'));
 	assert.equal(workspaceOf('generator:new'), null);
 	assert.ok(isGone('generator:new') && !isGone('generator:shot-1'), 'the tab goes; a Library generator a slot holds stays');
+	assert.ok(isGone('storyboard:catpope:3'), 'a kept Storyboard tab goes');
 	assert.ok(isRemovedPath('/generate') && isRemovedPath('/generate?x=1') && !isRemovedPath('/generated-toon'));
 	assert.equal(hrefOf('generator:new'), null);
 });
@@ -410,7 +412,7 @@ test('the welcome: nothing used yet – every workspace of the row, empty', () =
 });
 
 test('crafts: the welcome and the row show the crafts\' workspaces, flat; used or open ones stay', () => {
-	assert.deepEqual(startKinds(['character', 'storyboard', 'nope', 'character', 'text']), ['character', 'storyboard', 'text'], 'known ones, each once, in order');
+	assert.deepEqual(startKinds(['character', 'storyboard', 'nope', 'character', 'text']), ['character', 'text'], 'known ones, each once, in order; a stored craft may still list the storyboard');
 	assert.deepEqual(startKinds(null), []);
 	const starts = startKinds(['scene', 'map', 'catalog']);
 	const welcome = workspaceCards(NO_USE, [], null, true, starts).map((c) => c.kind);
@@ -424,10 +426,10 @@ test('crafts: the welcome and the row show the crafts\' workspaces, flat; used o
 });
 
 test('every workspace is reachable (#887): crafts order the switcher and Search, and pick the row; none needs an open item', () => {
-	const illustrator = startKinds(['character', 'storyboard', 'chapter']);
+	const illustrator = startKinds(['character', 'text', 'chapter']);
 	assert.deepEqual(
 		workspaceRow(NO_USE, [], illustrator).map((r) => [r.kind, r.href]),
-		[['character', '/workspace/character'], ['storyboard', '/workspace/storyboard'], ['chapter', '/workspace/chapter']],
+		[['character', '/workspace/character'], ['text', '/workspace/text'], ['chapter', '/workspace/chapter']],
 		'a craft whose workspaces need an item first still has its row: each on its empty page'
 	);
 	const all = workspaceList(NO_USE, [], illustrator);
@@ -436,7 +438,7 @@ test('every workspace is reachable (#887): crafts order the switcher and Search,
 	const cards = workspaceCards({ uses: { map: 2 }, last: {} }, [], null, false, illustrator);
 	assert.equal(cards.length, ROW.length, 'the switcher: every workspace, used or not');
 	assert.equal(cards[0].kind, 'map', 'most used first');
-	for (const kind of ['toon', 'chapter', 'storyboard', 'character', 'sound', 'text'] as const) {
+	for (const kind of ['toon', 'chapter', 'character', 'sound', 'text'] as const) {
 		assert.equal(startHref(kind), `/workspace/${kind}`);
 		assert.equal(emptyWorkspace(`/workspace/${kind}`), kind);
 		assert.ok(findSeed(kind).endsWith(':'), `${kind}: Search starts on the addresses of its items`);
@@ -596,7 +598,7 @@ test('saved layouts: the server answer checked; the start is the last save, else
 		],
 		defaults: [
 			{ workspace: 'character', craft: 'illustrator', layout: { places: { right: {} } } },
-			{ workspace: 'storyboard', craft: 'illustrator', layout: { places: {} } }
+			{ workspace: 'text', craft: 'illustrator', layout: { places: {} } }
 		]
 	});
 	assert.ok(state);
@@ -604,8 +606,8 @@ test('saved layouts: the server answer checked; the start is the last save, else
 	assert.deepEqual(state.own, [{ id: 'own-abc123', kind: 'character', name: 'Looks for 3D' }]);
 	assert.deepEqual(startOf(state, 'character'), { stage: { layout: 'one', slots: ['kanon'] } }, 'the last save');
 	assert.deepEqual(startKind(state, 'character'), { kind: 'saved' });
-	assert.deepEqual(startOf(state, 'storyboard'), { places: {} }, 'never saved: the craft default');
-	assert.deepEqual(startKind(state, 'storyboard'), { kind: 'craft', craft: 'illustrator' });
+	assert.deepEqual(startOf(state, 'text'), { places: {} }, 'never saved: the craft default');
+	assert.deepEqual(startKind(state, 'text'), { kind: 'craft', craft: 'illustrator' });
 	assert.equal(startOf(state, 'chapter'), null, 'neither: the code preset');
 	assert.deepEqual(startKind(state, 'chapter'), { kind: 'preset' });
 	assert.deepEqual(startOf(state, 'own-abc123'), { places: {} });

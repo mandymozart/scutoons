@@ -14,7 +14,7 @@ export interface WorkspaceUse {
 export const NO_USE: WorkspaceUse = { uses: {}, last: {} };
 
 /** the workspaces the row offers, in their order before any use (Help lives in the menu) */
-export const ROW: readonly WorkspaceKind[] = ['toon', 'chapter', 'storyboard', 'character', 'scene', 'catalog', 'map', 'spores', 'sound', 'text'];
+export const ROW: readonly WorkspaceKind[] = ['toon', 'chapter', 'character', 'scene', 'catalog', 'map', 'spores', 'sound', 'text'];
 
 /**
  * The workspaces the member's crafts start with (the server resolves them: GET /api/me/crafts `workspaces`), those this
@@ -33,8 +33,8 @@ export const EMPTY_PATH = '/workspace/';
 
 export const startHref = (kind: WorkspaceKind): string => STARTS[kind] ?? `${EMPTY_PATH}${kind}`;
 
-/** what Search starts with on a workspace's empty page: the address of the items it opens (a storyboard is a chapter's) */
-const FINDS: Partial<Record<WorkspaceKind, string>> = { toon: 'toon:', chapter: 'chapter:', storyboard: 'chapter:', character: 'character:', sound: 'module:', text: 'kanon:' };
+/** what Search starts with on a workspace's empty page: the address of the items it opens */
+const FINDS: Partial<Record<WorkspaceKind, string>> = { toon: 'toon:', chapter: 'chapter:', character: 'character:', sound: 'module:', text: 'kanon:' };
 export const findSeed = (kind: WorkspaceKind): string => FINDS[kind] ?? '';
 
 /** the workspace whose empty page `pathname` is, else null */

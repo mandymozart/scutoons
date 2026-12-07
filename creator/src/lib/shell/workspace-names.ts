@@ -5,7 +5,6 @@ import type { WorkspaceKind } from './address.ts';
 const NAMES: Record<WorkspaceKind, () => string> = {
 	toon: () => m['shell.ws_toon'](),
 	chapter: () => m['shell.ws_chapter'](),
-	storyboard: () => m['shell.ws_storyboard'](),
 	character: () => m['shell.ws_character'](),
 	scene: () => m['shell.ws_scene'](),
 	catalog: () => m['shell.ws_catalog'](),

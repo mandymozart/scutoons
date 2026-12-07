@@ -44,7 +44,7 @@
 	const toon = $derived(item ? (item.address.split(':')[1] ?? null) : null);
 	const avatar = $derived.by(() => {
 		const ws = item ? workspaceOf(item.address) : null;
-		const t = toon && (ws === 'toon' || ws === 'chapter' || ws === 'storyboard') ? nav.toons.find((x) => x.id === toon) : undefined;
+		const t = toon && (ws === 'toon' || ws === 'chapter') ? nav.toons.find((x) => x.id === toon) : undefined;
 		return t?.avatar ? asset(toonAsset(t.id, t.avatar)) : null;
 	});
 	const still = $derived(snapshots.local[card.id] ?? thumbs.get(workspaceThumbKey(card.id))?.url ?? null);
