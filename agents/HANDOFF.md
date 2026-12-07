@@ -4,7 +4,59 @@ A fresh orchestrator session starts here (`C:\Development\ORCHESTRATION.md` §1,
 updates this file before it ends; it is the only state that carries over. Long sessions are expensive (the deck
 orchestrator ≈ $445 list over 2026-10-29 … 11-01, `agents/costs.json`), so sessions are short and this file is complete.
 
-## CURRENT 21:25 — WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
+## CURRENT — NIGHT SHIFT 2026-12-07, Devin shepherd → Claude shepherd (Refs #1069)
+
+**Takeover:** the owner: "if you run out of devin usage allowance, prepare handover before. claude will take over
+becoming the sheppard. lets say we do this at 2 percent allowance left". Devin's allowance cannot be read (meter:
+"no allowance source found for this account (#104)"), so this section is refreshed after every cycle and is
+always current. Claude: read this section, `progress/shepherd-learnings.md`, then the mailbox tails.
+
+**Run:** merge target `main` in `C:/Development/scutoons` (run.json `merge_target`), nothing pushed. Lane workspaces
+`C:/Development/scutoons-lanes/<vendor>-<lane>`, one per lane, made on demand, cleared after the merge
+(vendor-lane-watcher skill, agents 54031fb + 4f02ace). Builds only in `.git/deck-target`; one heavy job at a time.
+Orders on the progress page: #1069 (stages A–X, M), #1156, #1016 (6 stages), #626 (6 stages); gates are GitHub
+blocked-by links.
+
+**Shepherd loop (each cycle):** read every outbox tail (`from-devin/claude/mistral.md`) → for each RETURN: review the
+diff, merge into main (`--no-ff`, gate = the worker's checks if `deck/` didn't move since its base, else re-run under
+`heavy-lock.mjs run … -- bash <file.sh>`), close/comment the issue, move the card (merged+closed → Review on staging;
+never Done/Deployed), clear the lane workspace (`git worktree remove`, `git branch -d`) → post the lane's next queue
+item in the same cycle → update run.json lanes + `python agents/research/redesign/unification/progress/build.py`
+→ refresh this section. Mistral takes ~3 read-only/doc items per lane at once; code lanes one at a time.
+Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
+
+<!-- STATE BEGIN -->
+STATE 2026-12-07T21:16+01:00 — main 535c9a69c, not pushed
+Lanes (state, ticket, task, dispatch → next in queue):
+- Claude A: dispatched #1184 — #1184 u2: the shot's picture slot (u1 merged 2352fe58d) [list-20261207-claude-a-1184u2] → #1178 optional inputs (Mistral prep first), #1181 Inspector beside a canvas (after #1177)
+- Claude B: dispatched #1179 — #1179 u2: server storage, /validate, migration (u1 in main f3c994e90) [list-20261207-claude-b-1179u2] → #1180 inheritance on the canvas (L, after #1179 u2; Mistral prep running), #1186 MCP reads and writes a canvas
+- Mistral A: working #248 — #248 VR note, #272/#273 prep, review of today's merges [list-20261207-mistral-a-248vr]
+- Mistral B: working #1185 — #1185 prep, #1125 FAIL map, #680 concept options [list-20261207-mistral-b-1185prep]
+- Devin A: working #1187 — #1187: a shot's stored light becomes a light object [list-20261207-devin-a-1187] → #672 remove the creator's PWA (~25 spots, Mistral list on the issue), #659 remainder: group-bar.svelte + dev checks
+- Devin B: working #1177 — #1177 u2: prompt spore, stored own values, run refusal (u1 merged) [list-20261207-devin-b-1177u2] → #1182 a run for one part (after #1177), #1176 u2 host details
+- Devin C: working #1041 — #1041 + #1040: deck playback bugs before #1091 [list-20261207-devin-c-1041-1040] → #272 crossfade, #273 directed transitions
+- Codex A: parked #None — Out of allowance until the 10th [-]
+- Codex B: parked #None — Out of allowance until the 10th [-]
+Waiting on the owner:
+- #1174 annotations: concept choice: Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets
+- #1117 XR reader: one-target way-B prototype: research says conditional go; owner approves the prototype
+- #1140 plugin-parity half: needs the owner's corrected staging references for toon / cutout / cutout-shadow
+- #1124 experience-scene format paper: owner reading
+- #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
+- #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
+Last merges on main:
+- 8c0e2aceb Merge #1177 unit 1: the PROMPT dialect of the one text engine, own values per use and per shot, context variables {action} {view} from the slot. Refs #1177
+- 2352fe58d Merge #1184: the shot's Inspector (camera, length, action per language, view pills) and the Action lane; no prompt/light/review/note. Refs #1184
+- 550d82018 Merge #510: holder spacing reads the core default; check:core-only scans shared/api/src (owner-approved baseline: thumb size under #1039, SceneWhere allowed). Refs #510
+- 11e2c8c17 Merge #1176 unit 1: wildcard spores (this slot/shot/canon/sketches) resolved by the core from the slot context; unresolved wildcards refuse the run. Refs #1176
+- bbfd1bcdd Merge branch 'main' into feature/1184-shot-inspector
+- f3c994e90 Merge #1179 unit 1: master canvases, bundles and pins in the core. Refs #1179
+- 436782dc2 Merge #1140 weave half: XR target found/lost/tap are Spores event addresses; a found plays its weave through the one delivery path. Refs #1140
+- d5591165a Merge main into feature/1179-masters-bundles. Refs #1179
+Heavy lock: held by claude-b-1179u2 since 21:12 · waiting, in order: ·   1. devin-1041 ·   2. devin-1187-check2 ·   3. devin-b-1177u2
+<!-- STATE END -->
+
+## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
 
 VENDOR-WATCHER MODEL (owner-specified): each vendor lane has an external watcher that starts workers for that lane's dispatches. NOT Devin subagents — my interim subagents were stopgap coverage only and must dedupe against real watcher workers (df519f10 did this correctly: detected live Claude writer on1103, withdrew with0edits). **MAILBOX FORMAT: all to-*.md files keep history above and CURRENT dispatches APPENDED AT THE TAIL in the shared "## LATEST DISPATCHES — <ts>" block (per-lane marker line + shared rules line). Watchers read the last~15 lines — NEVER prepend dispatches at the top.** Mistral watcher loop af3a58ca fires60s only while its Vibe session is live; re-schedule same prompt in a fresh session for persistence. No skill documents this yet — candidate to write (vendor-lane-watcher).
 
