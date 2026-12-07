@@ -8,12 +8,10 @@ import { loadToonFlow, pickText } from '$lib/editor/toon-flow.ts';
 import { m } from '$lib/paraglide/messages.js';
 import { getLocale } from '$lib/paraglide/runtime.js';
 import type { Offer } from './scope.svelte.ts';
-import { ROOT_LEVEL, STORY_SEASON, chapterAddress, parseStoryChapter, storyEditorHref, storyWeave as weaveStory, type StoryGraph, type StoryLevel, type StoryNode } from './story.ts';
+import { ROOT_LEVEL, chapterAddress, parseStoryChapter, parseStoryLevel, seasonAddress, storyEditorHref, storyLevelAddress, toonAddress, storyWeave as weaveStory, type StoryGraph, type StoryLevel, type StoryNode } from './story.ts';
 
-const TOON = /^toon:([^/]+)$/;
-
-const toonLevel = (toon: string, label = toon): Spores.Level => ({ address: `toon:${toon}`, label });
-const seasonLevel = (toon: string, number: number): Spores.Level => ({ address: `season:${toon}/${number}`, label: m['creator.season']({ number }) });
+const toonLevel = (toon: string, label = toon): Spores.Level => ({ address: toonAddress(toon), label });
+const seasonLevel = (toon: string, number: number): Spores.Level => ({ address: seasonAddress(toon, number), label: m['creator.season']({ number }) });
 
 const storyWords: Record<string, () => string> = {
 	"enter": m['creator.spores_word_enter'],
@@ -79,11 +77,11 @@ export function projectStoryChapter(
 	const levels = [ROOT_LEVEL, toonLevel(toon), ...(season === undefined ? [] : [seasonLevel(toon, season)]), { address, label }];
 	if (group === undefined) return storyWeave(chapterFlow(groups, options), { context: address, levels, nextChapter: options.nextChapter });
 
-	const context = `${address}/g${group}`;
+	const context = storyLevelAddress({ kind: 'chapter', toon, season, chapter, group });
 	const flow = groupFlow(groups, group, { ...options, sliceCards: true });
 	levels.push({ address: context, label: flow.nodes.find((n) => n.group === group && n.kind === 'group')?.name ?? String(group + 1) });
 	if (slice === undefined) return storyWeave(flow, { context, levels, nextChapter: options.nextChapter });
-	const addressOfSlice = `${context}/s${slice}`;
+	const addressOfSlice = storyLevelAddress({ kind: 'chapter', toon, season, chapter, group, slice });
 	levels.push({ address: addressOfSlice, label: String(slice + 1) });
 	return storyWeave(sliceFlow(groups, group, slice, options), { context: addressOfSlice, levels, nextChapter: options.nextChapter });
 }
@@ -110,10 +108,8 @@ export function storyOffer(address: string, start: string, local?: (address: str
 				}
 			});
 		}
-		const toonMatch = TOON.exec(target);
-		const seasonMatch = STORY_SEASON.exec(target);
-		const chapterMatch = parseStoryChapter(target);
-		const toon = (toonMatch ?? seasonMatch)?.[1] ?? chapterMatch?.toon;
+		const level = parseStoryLevel(target);
+		const toon = level?.toon;
 		if (!toon) return null;
 
 		let pending = toons.get(toon);
@@ -126,7 +122,7 @@ export function storyOffer(address: string, start: string, local?: (address: str
 		}
 		const { input } = await pending;
 		const levels = [ROOT_LEVEL, toonLevel(toon)];
-		if (toonMatch) {
+		if (level.kind === 'toon') {
 			const nodes: StoryNode[] = input.seasons.map(({ number, chapters }) => ({
 				id: `s${number}`, kind: 'season', status: 'reachable', season: number, toon, name: seasonLevel(toon, number).label, count: chapters.length
 			}));
@@ -135,13 +131,13 @@ export function storyOffer(address: string, start: string, local?: (address: str
 			}
 			return storyWeave({ nodes, edges: [] }, { context: target, levels });
 		}
-		if (seasonMatch) {
-			const number = Number(seasonMatch[2]);
+		if (level.kind === 'season') {
+			const number = level.season!;
 			levels.push(seasonLevel(toon, number));
 			return storyWeave(toonFlow(input, { season: number }), { context: target, levels });
 		}
-		if (!chapterMatch) return null;
-		const { chapter: number, group, slice } = chapterMatch;
+		if (level.kind !== 'chapter') return null;
+		const { chapter: number, group, slice } = level;
 		const chapter = input.chapters.find((c) => c.number === Number(number));
 		if (!chapter || (group !== undefined && !chapter.groups[Number(group)])) return null;
 		if (slice !== undefined && !chapter.groups[Number(group)]?.slices?.[Number(slice)]) return null;
@@ -180,7 +176,7 @@ export function storyOffer(address: string, start: string, local?: (address: str
 			groupId = (groups?.[location.group] as { id?: string } | undefined)?.id;
 		}
 		const href = storyEditorHref(target, groupId);
-		if (href) await goto(href, STORY_SEASON.test(target) ? { state: { seasonFromSpores: true } } : {});
+		if (href) await goto(href, parseStoryLevel(target)?.kind === 'season' ? { state: { seasonFromSpores: true } } : {});
 	}
 
 	if (!local) enter(start);

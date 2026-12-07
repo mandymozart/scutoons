@@ -48,6 +48,8 @@ pub use deck_story::script;
 pub use deck_story::json;
 pub use deck_story::neutral;
 pub use deck_story::neutralize;
+// the story tree's level addresses (deck-story `level`, spore-network `Level.address`, #1126)
+pub use deck_story::level;
 // the chapter reachability graph + toon facts + variable rules (deck-story `reach`, #1169)
 pub use deck_story::reach;
 // the content validator (deck-story `validate`, #1168): leaf checks and the document orchestration
