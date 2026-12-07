@@ -18,6 +18,7 @@ use super::pick::{PickSpore, Rule};
 use super::{edit::Command, Finish, Results, RunSpec, Take};
 use crate::authoring::{self, Use};
 use crate::builtin;
+use crate::wildcard;
 
 /// The slot's level inside the chapter: `<scene>/<representation>` names the one canvas of that slot – the results
 /// map's key and the projected weave's context alike.
@@ -252,8 +253,10 @@ fn seen(doc: &Value, scene: &str, representation: &str) -> u32 {
 
 /// The slot's authored canvas only: the spores and threads of the canvas its `ref` names, no results laid over.
 /// A stored canvas document (`canvases`) authors from itself; anything else asks the shipped canvases.
+/// Its wildcards (#1176) are resolved from this slot (`wildcard::resolve_weave`): the stored canvas keeps them.
 fn authored(
     doc: &Value,
+    chapter: &str,
     scene: &str,
     representation: &str,
     canvas: &str,
@@ -277,6 +280,8 @@ fn authored(
         Some(stored) => authoring::author(&mut weave, &stored, base.as_ref(), label),
         None => builtin::author(&mut weave, canvas, base.as_ref(), label),
     }
+    let here = wildcard::Context::slot(chapter, scene, representation);
+    wildcard::resolve_weave(&mut weave, doc, Some(&here));
     Ok(weave)
 }
 
@@ -293,7 +298,7 @@ pub fn project(
 ) -> Result<Weave, String> {
     let level = level(scene, representation);
     let mut weave = match canvas(doc, scene, representation) {
-        Some(canvas) => authored(doc, scene, representation, canvas, label)?,
+        Some(canvas) => authored(doc, chapter, scene, representation, canvas, label)?,
         None => Weave {
             scope: Scope::Story,
             context: level.clone(),
@@ -550,7 +555,7 @@ pub fn run(
     let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
         return Err("The slot has no canvas to run.".into());
     };
-    let weave = authored(doc, scene, representation, &canvas, representation)?;
+    let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
     let to = weave
         .threads
         .iter()
@@ -618,8 +623,11 @@ fn run_once(
     let level = slot.level();
     let mut results = read(doc, &slot.chapter, &level)?
         .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
+    // a wildcard that stands for nothing in this slot refuses the run before it starts (#1176)
+    let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
+    let resolved = wildcard::unresolved(doc, Some(&here), &weave.spores).is_empty();
     let started = results
-        .restart(Some(RunSpec {
+        .restart(resolved.then(|| RunSpec {
             canvas: canvas.into(),
             version: 1,
             from: slot
@@ -695,7 +703,7 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
     let address = listen_address(&by.chapter, &by.scene, &by.representation, event.name);
     let mut found = Vec::new();
     if let Some(canvas) = canvas(doc, &by.scene, &by.representation).map(str::to_string) {
-        let weave = authored(doc, &by.scene, &by.representation, &canvas, &by.representation)?;
+        let weave = authored(doc, &by.chapter, &by.scene, &by.representation, &canvas, &by.representation)?;
         let ends: Vec<End> = wired(&weave, |spore| spore.kind == kind).collect();
         found.extend(ends.into_iter().map(|to| Target {
             slot: by.clone(),
@@ -728,7 +736,7 @@ fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>
         let Some(canvas) = canvas(doc, &scene, &representation).map(str::to_string) else {
             continue;
         };
-        let weave = authored(doc, &scene, &representation, &canvas, &representation)?;
+        let weave = authored(doc, chapter, &scene, &representation, &canvas, &representation)?;
         let enabled: HashSet<String> = weave.spores.iter()
             .filter(|spore| spore.kind == "event:address" && spore.address == address)
             .map(|spore| listener_on(doc, chapter, &scene, &representation, spore).map(|on| (spore.id.clone(), on)))
@@ -827,7 +835,7 @@ pub fn changes_due(
         let Some(canvas) = canvas(doc, &scene, &representation) else {
             continue;
         };
-        let weave = authored(doc, &scene, &representation, canvas, &representation)?;
+        let weave = authored(doc, chapter, &scene, &representation, canvas, &representation)?;
         if wired(&weave, |spore| spore.kind == kind).next().is_none() {
             continue;
         }
@@ -928,7 +936,7 @@ pub fn canvas_edit(
         return Err(authoring::edit::CLONE_FIRST.into());
     };
     // the authored weave for the socket checks: the stored weave, the slot's own source injected
-    let check = authored(doc, scene, representation, &canvas, representation)?;
+    let check = authored(doc, chapter, scene, representation, &canvas, representation)?;
     if !stored.edit(&owner(chapter, &level), &check, command)? {
         return Ok(false);
     }
@@ -1005,7 +1013,7 @@ pub fn listener_on(doc: &Value, chapter: &str, scene: &str, representation: &str
 /// Switch the listener on this slot, or on the authored spore at its home.
 pub fn switch_listener(doc: &mut Value, chapter: &str, scene: &str, representation: &str, id: &str) -> Result<bool, String> {
     let canvas = canvas(doc, scene, representation).ok_or("The slot has no canvas.")?.to_string();
-    let weave = authored(doc, scene, representation, &canvas, representation)?;
+    let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
     let spore = weave.spores.iter().find(|spore| spore.id == id && crate::menu::is_outside_event(spore))
         .ok_or("This spore is no outside listener.")?;
     let on = listener_on(doc, chapter, scene, representation, spore)?;

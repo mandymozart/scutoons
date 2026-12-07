@@ -97,6 +97,13 @@ impl CanvasDoc {
             Use::Instance
         }
     }
+
+    /// The canvas opened with no slot (a master from the Library, MASTERS qualifier 2): every wildcard
+    /// spore stands for nothing, so the canvas cannot run there – pick a slot to try it on. Empty =
+    /// it holds no wildcard and runs anywhere.
+    pub fn unresolved_without_slot(&self) -> Vec<crate::wildcard::Unresolved> {
+        crate::wildcard::unresolved(&Value::Null, None, &self.spores)
+    }
 }
 
 /// Read a stored canvas by its `generator:<id>` ref out of a home document's `canvases` map.
