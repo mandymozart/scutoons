@@ -859,13 +859,7 @@ impl crate::App {
                     self.stage.space.look_through_shot(&id);
                 }
             }
-            Field::AddShot => match view.edit.add_shot(now.shot("")) {
-                Ok(i) => {
-                    view.dop.shot = Some(i);
-                    self.dop_done(Ok(()), "a shot from the view".into(), x, y);
-                }
-                Err(e) => self.refuse(e, x, y),
-            },
+            Field::AddShot => self.take_add_shot(now, x, y),
             Field::SetShot => {
                 let Some(i) = shot else { return };
                 let done = view.edit.set_shot(i, now.shot(""));

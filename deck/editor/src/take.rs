@@ -5,8 +5,8 @@
 //! scene_dop.rs `add_take`); here the phones' words are handed in and the stage looks through the view while it runs.
 use crate::autosave::fingerprint;
 use crate::scene::SceneView;
-use deck_space::live_cameras::{camera_id, camera_of, Held};
-use deck_space::scene_camera::Source;
+use deck_space::live_cameras::{camera_id, camera_of, offered, Held};
+use deck_space::scene_camera::{Phones, ShotDef, Source};
 use deck_space::space::dop::take::Recorder;
 use deck_space::space::dop::View;
 use deck_space::space::Space;
@@ -122,6 +122,41 @@ pub(crate) trait Taking {
             m.said = Some(to.clone());
             let (x, y) = p.cursor;
             self.refuse(format!("{to} is not open to the phone on {from}"), x, y);
+        }
+    }
+
+    /// Add shot: a shot from the view, selected. While a phone steers, it is open to phones as the camera that phone holds,
+    /// so the phone goes along; the session hears of it here, before the phone is moved.
+    fn take_add_shot(&mut self, now: View, x: f32, y: f32) {
+        let phones = self.steering_phones();
+        let p = self.parts();
+        let Some(view) = p.scene else { return };
+        match view.edit.add_shot(ShotDef { phones, ..now.shot("") }) {
+            Ok(i) => {
+                view.dop.shot = Some(i);
+                p.show.offer_cameras(view.edit.key(), offered(&view.edit.key(), &view.edit.camera()));
+                self.dop_done(Ok(()), "a shot from the view".into(), x, y);
+            }
+            Err(e) => self.refuse(e, x, y),
+        }
+    }
+
+    /// who may take the camera held by the phone that steers, or is on its way to the selection; none: no phone steers
+    fn steering_phones(&mut self) -> Option<Phones> {
+        if !self.steered_by_phone() {
+            return None;
+        }
+        let holder = self.take_holder();
+        let p = self.parts();
+        let phone = holder.or_else(|| p.steer.moving.as_ref().map(|m| m.phone.clone()))?;
+        let held = p.show.held_by(&phone)?;
+        let edit = &p.scene.as_ref()?.edit;
+        let (scene, shot) = camera_of(&held);
+        let cam = edit.camera();
+        match shot {
+            _ if scene != edit.key() => None,
+            Some(id) => cam.shot(id)?.phones.clone(),
+            None => cam.phones,
         }
     }
 
@@ -330,7 +365,6 @@ mod tests {
     use crate::show::build::SceneOpen;
     use crate::show::Host;
     use deck_space::graph::{Graph, Kind};
-    use deck_space::live_cameras::offered;
     use deck_space::scene_camera::{Length, Lens};
     use deck_space::scene_document::SceneDocument;
     use deck_space::space::portrait::Portraits;
@@ -852,6 +886,75 @@ mod tests {
             if members { edit.phones_fact(Some(1), &guest) } else { edit.set_phones(Some(1), true) }.unwrap();
             d.walk("maya", 2.2);
             assert_eq!((d.moved(), d.refused.len()), (goes("maya", CLOSE), 1), "opened, the phone goes there");
+        }
+    }
+
+    #[test]
+    fn a_shot_added_while_a_phone_steers_is_open_to_it_and_takes_it_along() {
+        use deck_ui::filter::Fact::Account;
+        const NEW: &str = "scene:duet > shot:shot3";
+        for primary in [false, true] {
+            let mut d = Desk::new(Source::Handheld);
+            let (from, at) = if primary { ("scene:duet", None) } else { (WIDE, Some(0)) };
+            let view = d.view();
+            view.dop.shot = at;
+            // members only, back after 5 s without a pose
+            let edit = &mut view.edit;
+            edit.set_phones(at, true).unwrap();
+            edit.phones_fact(at, &Account(protocol::Account::Member)).unwrap();
+            edit.phones_fact(at, &Account(protocol::Account::Guest)).unwrap();
+            edit.set_release(at, Some(5000)).unwrap();
+            d.hold(&[(from, Some("maya")), (CLOSE, None)]);
+            d.walk("maya", 0.0);
+            assert_eq!(d.now(), Some((from, false)));
+            d.sent.try_iter().for_each(drop);
+
+            let stood = d.eye();
+            d.take_add_shot(View::of(&d.space.camera), 0.0, 0.0);
+            d.walk("maya", 1.1);
+            let cam = d.view().edit.camera();
+            let rule = at.map_or(cam.phones.clone(), |i| cam.shots[i].phones.clone());
+            assert!(rule.as_ref().is_some_and(|p| p.admits.is_some() && p.release_ms == Some(5000)));
+            assert_eq!(cam.shots[2].phones, rule, "the same people, the same release");
+            let sent: Vec<Message> = d.sent.try_iter().map(|e| e.message).collect();
+            let offer = sent.iter().position(|m| matches!(m, Message::Cameras(c) if c.cameras.iter().any(|c| c.id == NEW)));
+            let force = sent.iter().position(|m| matches!(m, Message::CameraForce(f) if f.client == "maya" && f.camera == NEW));
+            assert!(offer.is_some() && offer < force, "the relay knows the shot before the phone goes there: {sent:?}");
+            assert!(d.refused.is_empty(), "{:?}", d.refused);
+
+            // another one before the relay answered
+            d.take_add_shot(View::of(&d.space.camera), 0.0, 0.0);
+            assert_eq!(d.view().edit.camera().shots[3].phones, rule);
+            d.view().dop.shot = Some(2);
+            d.hold(&[(from, None), (NEW, Some("maya"))]);
+            d.pose("maya", 2.2, 2.2);
+            d.frame();
+            assert_eq!(d.now(), Some((NEW, false)));
+            assert!(d.eye().distance(stood) < 0.01, "nothing jumps: {stood} to {:?}", d.eye());
+        }
+    }
+
+    #[test]
+    fn a_shot_added_mid_take_is_open_to_its_phone_and_one_added_without_a_phone_stays_closed() {
+        let mut d = Desk::new(Source::Handheld);
+        d.record("maya", true);
+        d.walk("maya", 0.0);
+        d.take_add_shot(View::of(&d.space.camera), 0.0, 0.0);
+        d.walk("maya", 1.05);
+        assert_eq!((d.now(), d.moved()), (Some((WIDE, true)), vec![]), "the take goes on");
+        d.take_toggle(0.0, 0.0);
+        d.frame();
+        assert_eq!((d.moved(), d.refused.len()), (goes("maya", "scene:duet > shot:shot3"), 0));
+
+        // nobody steers yet; a phone only records a camera that is not Handheld
+        for source in [Source::Handheld, Source::Scene] {
+            let mut d = Desk::new(source);
+            if source == Source::Scene {
+                d.record("maya", true);
+            }
+            d.take_add_shot(View::of(&d.space.camera), 0.0, 0.0);
+            d.frame();
+            assert_eq!((d.view().edit.camera().shots[2].phones.clone(), d.view().dop.shot, d.moved()), (None, Some(2), vec![]));
         }
     }
 
