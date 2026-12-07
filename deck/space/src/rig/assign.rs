@@ -174,7 +174,7 @@ pub fn gone_presets(rig: &Rig, presets: &[Value], known: &[Preset]) -> (Vec<Pres
     (stand, gone)
 }
 
-/// The rig with what it names from the catalog: its tracks'' instruments, the presets its tracks, personas and moods name
+/// The rig with what it names from the catalog: its tracks' instruments, the presets its tracks, personas and moods name
 /// with their ancestors, and a code rig's policy module with its descriptor (#414: the `module:<id>` document the compile
 /// service wrote it into). Only what it names is read – a broken entry it does not name is not its problem.
 pub fn catalog_bundle(rig: Rig, instruments: &[Value], presets: &[Value], modules: &[Value]) -> Result<Bundle> {

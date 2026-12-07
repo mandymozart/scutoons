@@ -322,12 +322,7 @@ impl crate::App {
 
     /// the open rig's document names the rig preset that was just saved from it
     pub(crate) fn name_loaded(&mut self) {
-        let rig = &mut self.stage.bundle.rig;
-        let Some(id) = self.rigs.preset.as_ref().filter(|l| l.preset.rig == rig.subject).map(|l| l.preset.id.clone()) else { return };
-        if rig.loaded_preset.as_ref() != Some(&id) {
-            rig.loaded_preset = Some(id.clone());
-            // a save is no undo step: what is undone from here on is turned away from it
-            self.undo.iter_mut().for_each(|b| b.rig.loaded_preset = Some(id.clone()));
+        if self.rigs.name_loaded(&mut self.stage.bundle.rig, &mut self.undo) {
             let (x, y) = self.cursor;
             self.drafted(x, y);
         }
@@ -336,8 +331,12 @@ impl crate::App {
     fn preset_send(&mut self, p: RigPreset, why: String) {
         let name = p.name.clone();
         let Some(target) = self.rigs.target(&self.stage.bundle, None) else { return };
-        let said = self.rigs.save_preset(p, target).unwrap_or_else(|| format!("preset {name} saving …"));
-        self.name_loaded();
+        let (said, named) = self.rigs.send_preset(p, target, &mut self.stage.bundle.rig, &mut self.undo);
+        if named {
+            let (x, y) = self.cursor;
+            self.drafted(x, y);
+        }
+        let said = said.unwrap_or_else(|| format!("preset {name} saving …"));
         self.note(format!("{said}{why}"));
     }
 

@@ -693,6 +693,25 @@ impl Rigs {
         None
     }
 
+    /// `save_preset` from the open rig `now`, and whether `now` names `p` already: only in a check run, which has no server
+    /// to wait for. Else it is named on the server's answer.
+    pub fn send_preset(&mut self, p: RigPreset, target: Target, now: &mut Rig, undo: &mut [Bundle]) -> (Option<String>, bool) {
+        let said = self.save_preset(p, target);
+        (said, !self.saves() && self.name_loaded(now, undo))
+    }
+
+    /// `now` names the loaded rig preset; false: nothing to name, or it did. A save is no undo step: what is undone from
+    /// here on is turned away from it.
+    pub fn name_loaded(&self, now: &mut Rig, undo: &mut [Bundle]) -> bool {
+        let id = self.preset.as_ref().filter(|l| l.preset.rig == now.subject).map(|l| l.preset.id.clone());
+        if id.is_none() || now.loaded_preset == id {
+            return false;
+        }
+        undo.iter_mut().for_each(|b| b.rig.loaded_preset.clone_from(&id));
+        now.loaded_preset = id;
+        true
+    }
+
     /// the catalog and the track an instrument preset is saved from, when a save may go now
     fn preset_source<'a>(&'a self, now: &'a Bundle, target: &Target) -> Result<(&'a Catalog, &'a Track), String> {
         if self.instrument_preset_job.is_some() || self.auto.busy() {
@@ -1505,6 +1524,72 @@ mod tests {
         assert_eq!(later.preset, Some(Loaded { preset: soft, version: Some(4) }));
         later.follow_loaded(&base.rig);
         assert_eq!(later.preset, None, "the load undone");
+    }
+
+    /// The rig's document and its undo steps name a saved rig preset once it is accepted; a refused, unsent or waiting save
+    /// leaves both, also right after the loaded one's load was undone
+    #[test]
+    fn only_an_accepted_save_names_the_rig_preset() {
+        let soft = RigPreset::of_values("character.catpope", "soft", Default::default(), &[]);
+        let warm = RigPreset::of_values("character.catpope", "warm", Default::default(), &[]);
+        let names = |id: Option<&RigPreset>| {
+            let mut b = Bundle::empty("character.catpope");
+            b.rig.loaded_preset = id.map(|p| p.id.clone());
+            b
+        };
+        let start = |api: &str| {
+            let mut r = ready();
+            r.api = api.into();
+            r.preset = Some(r.loaded(soft.clone()));
+            let target = r.target(&names(None), None).unwrap();
+            (r, target)
+        };
+        let answer = |r: &mut Rigs| {
+            let mut waiting = crate::autosave::tests::waiting();
+            let mut saved = None;
+            while r.preset_job.is_some() {
+                assert!(waiting(), "no answer");
+                saved = r.poll(false).into_iter().find_map(|e| match e { Event::RigPreset(s) => Some(*s), _ => None });
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            saved
+        };
+
+        let fake = crate::autosave::tests::Fake::start(&[409, 409, 403, 403]);
+        for api in [fake.base.as_str(), fake.base.as_str(), "http://127.0.0.1:9/api", "busy"] {
+            for named in [Some(&soft), None] {
+                let (mut r, target) = start(api);
+                let (_tx, rx) = channel();
+                if api == "busy" {
+                    r.preset_job = Some(rx);
+                }
+                let (mut now, mut undo) = (names(named), vec![names(None), names(named)]);
+                let before = (now.clone(), undo.clone());
+                assert!(!r.send_preset(warm.clone(), target, &mut now.rig, &mut undo).1);
+                assert!((&now, &undo) == (&before.0, &before.1), "{api}: not before the answer");
+                if api != "busy" {
+                    assert!(answer(&mut r).is_none(), "{api}: refused");
+                    assert!((&now, &undo) == (&before.0, &before.1), "{api}");
+                }
+            }
+        }
+
+        let fake = crate::autosave::tests::Fake::start(&[]);
+        let (mut r, _) = start(&fake.base);
+        let (mut now, mut undo) = (names(Some(&soft)), vec![names(None), names(Some(&soft))]);
+        for first in [true, false] {
+            let target = r.target(&now, None).unwrap();
+            assert!(!r.send_preset(warm.clone(), target, &mut now.rig, &mut undo).1);
+            let (target, saved) = answer(&mut r).expect("accepted");
+            target.settle(&mut r.preset, saved);
+            assert_eq!(r.name_loaded(&mut now.rig, &mut undo), first, "over the same one the document stays");
+            assert!(now == names(Some(&warm)) && undo == [names(Some(&warm)), names(Some(&warm))], "an undo stays on it");
+        }
+
+        let (mut r, target) = start("");
+        let (mut now, mut undo) = (names(None), vec![names(None)]);
+        assert!(r.send_preset(warm.clone(), target, &mut now.rig, &mut undo).1, "a check run takes it at once");
+        assert!(now == names(Some(&warm)) && undo == [names(Some(&warm))]);
     }
 
     /// a preset saved elsewhere since the working copy was made is not written over, also after a cold start; picked again
