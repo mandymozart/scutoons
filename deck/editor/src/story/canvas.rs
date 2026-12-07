@@ -454,21 +454,88 @@ impl StoryCanvas {
         }
     }
 
+    /// What the slot's add menu may make: the shipped kinds and the Chapter scope's addressed events –
+    /// the other canvas uses' own events of the open chapter (#1151, `result_story::chapter_events`).
+    fn candidates(story: &Story) -> Vec<spore_checks::Candidate> {
+        let mut candidates = builtin::candidates();
+        if let (Some(slot), Some(doc), Some(chapter)) =
+            (story.canvas_slot(), story.canvas_doc(), Self::chapter(story))
+        {
+            candidates.extend(result_story::chapter_events(
+                doc,
+                &chapter,
+                &slot.scene,
+                &slot.representation,
+            ));
+        }
+        candidates
+    }
+
+    /// The base's draft version bump heard (#1151, TRANSFORMS §4): every canvas use of the open
+    /// chapter whose base – a `scene:` base, dated by its held draft – moved past what the use ran,
+    /// reviewed or last heard fires its wired `event:changed` listeners, through the same chapter
+    /// draft save as every canvas edit. Read-only until something is due, so a frame costs no edit.
+    pub(crate) fn listen(&mut self, story: &mut Story) {
+        let (Some(doc), Some(chapter)) = (story.canvas_doc(), Self::chapter(story)) else {
+            return;
+        };
+        let version_of = |story: &Story| {
+            let versions: Vec<(String, u32)> = story
+                .canvas_doc()
+                .map(|doc| {
+                    doc.get("scenes")
+                        .and_then(Value::as_array)
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|scene| scene.get("id")?.as_str())
+                        .filter_map(|id| {
+                            let v = story.scene_draft_version(id)?;
+                            Some((format!("scene:{id}"), u32::try_from(v).ok()?))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            move |address: &str| {
+                versions
+                    .iter()
+                    .find(|(known, _)| known == address)
+                    .map(|(_, v)| *v)
+            }
+        };
+        let due = result_story::changes_due(doc, &chapter, version_of(story))
+            .map(|due| !due.is_empty())
+            .unwrap_or(false);
+        if !due {
+            return;
+        }
+        let versions = version_of(story);
+        if !story.edit_chapter("Run on the base's change", move |doc| {
+            result_story::changed(doc, &chapter, versions)
+                .ok()
+                .filter(|changed| *changed)
+                .map(|_| ())
+        }) {
+            story.status = Some("the chapter draft cannot take the change's run now".into());
+        }
+    }
+
     /// The add menu at `at`: the rows the canvas's candidates give – wired to `from`'s outlet when a let-go
     /// wire asked for them (§7: "a wire let go on the empty canvas offers what can be made and wired to it").
     fn offer_add(
         &mut self,
+        story: &Story,
         from: Option<End>,
         at: (f32, f32),
         page: spore_menu::AddPage,
     ) -> bool {
+        let candidates = Self::candidates(story);
         let Some(drawn) = &self.drawn else {
             return false;
         };
         let rows = spore_menu::add_rows(
             &drawn.weave,
             from.as_ref(),
-            &builtin::candidates(),
+            &candidates,
             Language::English,
             page,
         )
@@ -503,7 +570,7 @@ impl StoryCanvas {
             story.status = Some(canvas_edit::CLONE_FIRST.into());
             return false;
         };
-        let Some(candidate) = builtin::candidates()
+        let Some(candidate) = Self::candidates(story)
             .into_iter()
             .find(|candidate| candidate.id == addition.spore_kind)
         else {
@@ -795,7 +862,7 @@ impl StoryCanvas {
                 // a greyed row only says why it does not fit; a scope row opens its page, the rest add
                 if row.reason.is_none() {
                     if let Some(page) = spore_menu::AddPage::from_action(&row.addition.spore_kind) {
-                        self.offer_add(add.from.clone(), add.at, page);
+                        self.offer_add(story, add.from.clone(), add.at, page);
                     } else {
                         self.add_row(story, add.near, row.addition.clone());
                     }
@@ -977,7 +1044,7 @@ impl StoryCanvas {
         }
         // the empty canvas: the add menu on an editable weave, the clone offer on an instance
         if self.usage.editable {
-            if self.offer_add(None, (x, y), spore_menu::AddPage::Palette) {
+            if self.offer_add(story, None, (x, y), spore_menu::AddPage::Palette) {
                 return true;
             }
         } else if self.drawn.is_some() {
@@ -1035,7 +1102,7 @@ impl StoryCanvas {
                     self.canvas_command(story, command)
                 }
                 Some(WireDrop::Add { from, at }) => {
-                    self.offer_add(Some(from), at, spore_menu::AddPage::Palette)
+                    self.offer_add(story, Some(from), at, spore_menu::AddPage::Palette)
                 }
                 Some(WireDrop::Refused(why)) => {
                     story.status = Some(why);

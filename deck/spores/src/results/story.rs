@@ -320,29 +320,111 @@ pub fn project(
 /// of this canvas produces stops spinning here.
 const MAX_EVENT_HOPS: u32 = 16;
 
-/// A canvas's own event name as its Here start spore's kind (`canvas.failed` → `event:canvas:failed`).
+/// The canvas's own events a run publishes (TRANSFORMS §7): what the Chapter scope offers per canvas.
+pub const CANVAS_EVENTS: [&str; 5] = [
+    "canvas.started",
+    "canvas.succeeded",
+    "canvas.failed",
+    "canvas.refused",
+    "canvas.picked",
+];
+
+/// The base's change (§4, the wired rerun): the event `changed` publishes, heard by `event:changed`.
+const CHANGED: &str = "changed";
+
+/// An event name as its Here start spore's kind (`canvas.failed` → `event:canvas:failed`,
+/// `changed` → `event:changed`).
 fn event_kind(name: &str) -> String {
     format!("event:{}", name.replacen('.', ":", 1))
 }
 
-/// The slot a canvas use's run and delivery belong to: the chapter address and the scene and
-/// representation naming the level.
-struct Slot<'a> {
-    chapter: &'a str,
-    scene: &'a str,
-    representation: &'a str,
+/// The address an `event:address` spore stores for a canvas use's event (#1151): the publishing
+/// use's owner and the event, `story:<chapter>/<scene>/<representation>#canvas.failed` – one grammar
+/// for every scope, so a far scope (u4) names another chapter's use the same way.
+pub fn listen_address(chapter: &str, scene: &str, representation: &str, event: &str) -> String {
+    format!("{}#{event}", owner(chapter, &level(scene, representation)))
 }
 
-impl Slot<'_> {
-    fn level(&self) -> String {
-        level(self.scene, self.representation)
+/// The slot a canvas use's run and delivery belong to: the chapter address and the scene and
+/// representation naming the level. `from` is the base's version a run here is made from when the
+/// caller knows it (a change delivery); else the run takes `based.seen`.
+#[derive(Debug, Clone)]
+struct Slot {
+    chapter: String,
+    scene: String,
+    representation: String,
+    from: Option<u32>,
+}
+
+impl Slot {
+    fn new(chapter: &str, scene: &str, representation: &str) -> Self {
+        Self {
+            chapter: chapter.into(),
+            scene: scene.into(),
+            representation: representation.into(),
+            from: None,
+        }
     }
+
+    fn level(&self) -> String {
+        level(&self.scene, &self.representation)
+    }
+}
+
+/// One event published on the chapter: the use that published it and its name.
+struct Published {
+    by: Slot,
+    name: &'static str,
+}
+
+/// Every canvas use of the chapter: the scenes' representations whose `ref` names a canvas. Webtoon
+/// slice pictures are not browsed (they publish to their own Here listeners only).
+fn slots(doc: &Value) -> Vec<(String, String)> {
+    let Some(scenes) = doc.get("scenes").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    scenes
+        .iter()
+        .filter_map(|scene| {
+            let id = scene.get("id")?.as_str()?;
+            let reps = scene.get("representations")?.as_array()?;
+            Some(reps.iter().filter_map(move |rep| {
+                let rep = rep.get("id")?.as_str()?;
+                Some((id.to_string(), rep.to_string()))
+            }))
+        })
+        .flatten()
+        .filter(|(scene, rep)| canvas(doc, scene, rep).is_some())
+        .collect()
+}
+
+/// The Chapter scope of the add menu (#1151, TRANSFORMS §7): every other canvas use of the chapter
+/// and its own events, each an `event:address` candidate with the listened address stored
+/// (`builtin::address_candidate`). The host appends them to `builtin::candidates()`.
+pub fn chapter_events(
+    doc: &Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+) -> Vec<protocol::spore_checks::Candidate> {
+    slots(doc)
+        .into_iter()
+        .filter(|(s, r)| (s.as_str(), r.as_str()) != (scene, representation))
+        .flat_map(|(s, r)| {
+            CANVAS_EVENTS.map(|name| {
+                builtin::address_candidate(
+                    &listen_address(chapter, &s, &r, name),
+                    &format!("{s}/{r} \u{2014} {name}"),
+                )
+            })
+        })
+        .collect()
 }
 
 /// A canvas event spore's play on the slot's canvas (#1114): the thread the fired end starts names the
 /// target – a pick's "Pick now" inlet takes the pick event, any other inlet starts the producer's run –
-/// and the canvas's own events the run produces are delivered to the use's listeners (`deliver`).
-/// `near` is the producer's bottom-left in canvas rems, as the canvas last measured it.
+/// and the canvas's own events the run produces are delivered to their listeners in the chapter
+/// (`deliver`). `near` is the producer's bottom-left in canvas rems, as the canvas last measured it.
 pub fn run(
     doc: &mut Value,
     chapter: &str,
@@ -361,9 +443,17 @@ pub fn run(
         .find(|t| &t.from == fire)
         .map(|t| t.to.clone())
         .ok_or_else(|| "The event starts nothing on this canvas.".to_string())?;
-    let slot = Slot { chapter, scene, representation };
+    let slot = Slot::new(chapter, scene, representation);
     let produced = fire_at(doc, &slot, &canvas, &weave, &to, near)?;
-    deliver(doc, &slot, &canvas, &weave, produced).map(|_| true)
+    deliver(doc, published(&slot, produced)).map(|_| true)
+}
+
+/// What one slot's firing produced, as events published by it.
+fn published(by: &Slot, names: Vec<&'static str>) -> Vec<Published> {
+    names
+        .into_iter()
+        .map(|name| Published { by: by.clone(), name })
+        .collect()
 }
 
 /// One wire end an event reaches – the event spore's own play or a delivered event (#1151): the pick
@@ -372,7 +462,7 @@ pub fn run(
 /// for the caller's `deliver`.
 fn fire_at(
     doc: &mut Value,
-    slot: &Slot<'_>,
+    slot: &Slot,
     canvas: &str,
     weave: &Weave,
     to: &End,
@@ -380,12 +470,12 @@ fn fire_at(
 ) -> Result<Vec<&'static str>, String> {
     if to.port == super::pick::EVENT {
         let level = slot.level();
-        let mut results = read(doc, slot.chapter, &level)?
-            .unwrap_or_else(|| Results::new(owner(slot.chapter, &level)));
+        let mut results = read(doc, &slot.chapter, &level)?
+            .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
         let rule = results.policy().rule();
         if let Some(picker) = PickSpore::in_weave(weave, &to.spore, rule) {
             if results.event_pick(&picker).is_some() {
-                record_based(doc, slot.scene, slot.representation, &results)?;
+                record_based(doc, &slot.scene, &slot.representation, &results)?;
                 store(doc, &level, &results)?;
                 return Ok(vec!["canvas.picked"]);
             }
@@ -401,23 +491,26 @@ fn fire_at(
 /// Returns the canvas's own events the run produced (TRANSFORMS §7): `canvas.started`, or
 /// `canvas.refused` when the run is refused before it starts (a broken wire, an empty source –
 /// refused, not failed), `canvas.failed` on the stub's finish; `canvas.succeeded` and
-/// `canvas.picked` once real takes land and the pick moves.
+/// `canvas.picked` once real takes land and the pick moves. The run is made from the slot's `from`
+/// when a change delivery knows the base's version, else from `based.seen`.
 fn run_once(
     doc: &mut Value,
-    slot: &Slot<'_>,
+    slot: &Slot,
     canvas: &str,
     weave: &Weave,
     producer: String,
     near: Point,
 ) -> Result<Vec<&'static str>, String> {
     let level = slot.level();
-    let mut results = read(doc, slot.chapter, &level)?
-        .unwrap_or_else(|| Results::new(owner(slot.chapter, &level)));
+    let mut results = read(doc, &slot.chapter, &level)?
+        .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
     let started = results
         .restart(Some(RunSpec {
             canvas: canvas.into(),
             version: 1,
-            from: seen(doc, slot.scene, slot.representation),
+            from: slot
+                .from
+                .unwrap_or_else(|| seen(doc, &slot.scene, &slot.representation)),
             producer,
             near,
         }))
@@ -432,7 +525,7 @@ fn run_once(
         vec![Take::Failed(builtin::NOT_WIRED.into())],
         &picker,
     );
-    record_based(doc, slot.scene, slot.representation, &results)?;
+    record_based(doc, &slot.scene, &slot.representation, &results)?;
     store(doc, &level, &results)?;
     let mut produced = vec!["canvas.started"];
     match finished {
@@ -447,39 +540,95 @@ fn run_once(
     Ok(produced)
 }
 
-/// The canvas's own events delivered to the use's weave (TRANSFORMS §7, #1151): every Here start
-/// spore (`event:canvas:<name>`) listening to a produced event fires its wires through `fire_at`, and
-/// what those runs produce is delivered the same way. A chain ends at `MAX_EVENT_HOPS`; `first` is
-/// what the run the caller just made produced.
-fn deliver(
-    doc: &mut Value,
-    slot: &Slot<'_>,
-    canvas: &str,
-    weave: &Weave,
-    first: Vec<&'static str>,
-) -> Result<(), String> {
+/// One wire end a published event reaches: the listening use, its canvas and authored weave, and
+/// the inlet the listener's wire ends at.
+struct Target {
+    slot: Slot,
+    canvas: String,
+    weave: Weave,
+    to: End,
+}
+
+/// The wire ends the listeners of `spores` fire: each listener's event outlet and the threads that
+/// leave it.
+fn wired<'a>(weave: &'a Weave, listens: impl Fn(&sp::Spore) -> bool + 'a) -> impl Iterator<Item = End> + 'a {
+    weave
+        .spores
+        .iter()
+        .filter(move |spore| listens(spore))
+        .filter_map(|spore| {
+            crate::weave::event_outlet(spore).map(|port| End {
+                spore: spore.id.clone(),
+                port: port.id.clone(),
+            })
+        })
+        .flat_map(move |fire| {
+            weave
+                .threads
+                .iter()
+                .filter(move |thread| thread.from == fire)
+                .map(|thread| thread.to.clone())
+        })
+}
+
+/// Who hears `event` (TRANSFORMS §7, #1151): on the publishing use's own canvas its Here start
+/// spores (`event:canvas:<name>`, `event:changed`); on every canvas use of the chapter – the
+/// publisher's own included – the `event:address` spores whose stored address names the publisher's
+/// use and the event (`listen_address`).
+fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
+    let by = &event.by;
+    let kind = event_kind(event.name);
+    let address = listen_address(&by.chapter, &by.scene, &by.representation, event.name);
+    let mut found = Vec::new();
+    let mut add = |slot: Slot, canvas: String, weave: Weave, ends: Vec<End>| {
+        for to in ends {
+            found.push(Target {
+                slot: slot.clone(),
+                canvas: canvas.clone(),
+                weave: weave.clone(),
+                to,
+            });
+        }
+    };
+    if let Some(canvas) = canvas(doc, &by.scene, &by.representation).map(str::to_string) {
+        let weave = authored(doc, &by.scene, &by.representation, &canvas, &by.representation)?;
+        let ends = wired(&weave, |spore| spore.kind == kind).collect();
+        add(by.clone(), canvas, weave, ends);
+    }
+    for (scene, representation) in slots(doc) {
+        let Some(canvas) = canvas(doc, &scene, &representation).map(str::to_string) else {
+            continue;
+        };
+        let weave = authored(doc, &scene, &representation, &canvas, &representation)?;
+        let ends: Vec<End> = wired(&weave, |spore| {
+            spore.kind == "event:address" && spore.address == address
+        })
+        .collect();
+        if ends.is_empty() {
+            continue;
+        }
+        // the publisher's own `from` stays with its own listeners: the same base, the same version
+        let slot = if (scene.as_str(), representation.as_str())
+            == (by.scene.as_str(), by.representation.as_str())
+        {
+            by.clone()
+        } else {
+            Slot::new(&by.chapter, &scene, &representation)
+        };
+        add(slot, canvas, weave, ends);
+    }
+    Ok(found)
+}
+
+/// Published events delivered to their listeners in the chapter document (TRANSFORMS §7, #1151):
+/// every listener of an event (`targets`) fires its wires through `fire_at`, and what those firings
+/// produce is published by the firing use and delivered the same way. A chain ends at
+/// `MAX_EVENT_HOPS`, across canvases as on one; `first` is what the caller's firing produced.
+fn deliver(doc: &mut Value, first: Vec<Published>) -> Result<(), String> {
     let mut queue = first;
     let mut hops = 0u32;
-    while let Some(name) = queue.pop() {
-        let kind = event_kind(name);
-        let targets: Vec<End> = weave
-            .spores
-            .iter()
-            .filter(|spore| spore.kind == kind)
-            .filter_map(|spore| {
-                crate::weave::event_outlet(spore).map(|port| End {
-                    spore: spore.id.clone(),
-                    port: port.id.clone(),
-                })
-            })
-            .flat_map(|fire| {
-                weave
-                    .threads
-                    .iter()
-                    .filter(move |thread| thread.from == fire)
-                    .map(|thread| thread.to.clone())
-            })
-            .collect();
+    while let Some(event) = queue.pop() {
+        let targets = targets(doc, &event)?;
         if targets.is_empty() {
             continue;
         }
@@ -487,20 +636,92 @@ fn deliver(
         if hops > MAX_EVENT_HOPS {
             break;
         }
-        for to in targets {
+        for target in targets {
             // the producer's hand-placed point when the canvas has one (the play's own run takes
             // the measured one); a delivered run's versions land at the origin corner else
-            let near = weave
+            let near = target
+                .weave
                 .canvas
                 .as_ref()
                 .and_then(|doc| doc.placed.as_ref())
-                .and_then(|placed| placed.get(&to.spore))
+                .and_then(|placed| placed.get(&target.to.spore))
                 .cloned()
                 .unwrap_or(Point { x: 0.0, y: 0.0 });
-            queue.extend(fire_at(doc, slot, canvas, weave, &to, near)?);
+            let produced = fire_at(doc, &target.slot, &target.canvas, &target.weave, &target.to, near)?;
+            queue.extend(published(&target.slot, produced));
         }
     }
     Ok(())
+}
+
+/// The base's version a use's `event:changed` listeners need not hear again: the highest of what
+/// the use reviewed (`based.seen`), what its newest version was made from and what the listeners
+/// last heard (`Results::heard`).
+fn heard(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Result<u32, String> {
+    let results = read(doc, chapter, &level(scene, representation))?;
+    let made = results
+        .as_ref()
+        .and_then(|results| results.items().iter().map(|item| item.made_by.from).max());
+    let heard = results.as_ref().and_then(Results::heard);
+    Ok(seen(doc, scene, representation)
+        .max(made.unwrap_or(0))
+        .max(heard.unwrap_or(0)))
+}
+
+/// The uses whose base moved past what they heard (#1151, §4 the wired rerun): every canvas use of
+/// the chapter with a wired `event:changed` spore and a base whose current version `version_of`
+/// tells (the host's held draft versions – a `scene:` base's draft version), with that version.
+/// Read only: the host asks it before it opens a draft edit for `changed`.
+pub fn changes_due(
+    doc: &Value,
+    chapter: &str,
+    version_of: impl Fn(&str) -> Option<u32>,
+) -> Result<Vec<(String, String, u32)>, String> {
+    let kind = event_kind(CHANGED);
+    let mut due = Vec::new();
+    for (scene, representation) in slots(doc) {
+        let Some(base) = base(doc, &scene, &representation) else {
+            continue;
+        };
+        let Some(current) = version_of(&base.address) else {
+            continue;
+        };
+        if current <= heard(doc, chapter, &scene, &representation)? {
+            continue;
+        }
+        let Some(canvas) = canvas(doc, &scene, &representation) else {
+            continue;
+        };
+        let weave = authored(doc, &scene, &representation, canvas, &representation)?;
+        if wired(&weave, |spore| spore.kind == kind).next().is_none() {
+            continue;
+        }
+        due.push((scene, representation, current));
+    }
+    Ok(due)
+}
+
+/// The base's draft version bump delivered (#1151, TRANSFORMS §4/§7): every use `changes_due` names
+/// records the version as heard and publishes `changed` to its `event:changed` listeners, whose
+/// wires fire as any delivery – a run made from that version, hop-capped. `true` = the document
+/// changed and a save should follow.
+pub fn changed(
+    doc: &mut Value,
+    chapter: &str,
+    version_of: impl Fn(&str) -> Option<u32>,
+) -> Result<bool, String> {
+    let due = changes_due(doc, chapter, version_of)?;
+    for (scene, representation, current) in &due {
+        let level = level(scene, representation);
+        let mut results =
+            read(doc, chapter, &level)?.unwrap_or_else(|| Results::new(owner(chapter, &level)));
+        results.hear(*current);
+        store(doc, &level, &results)?;
+        let mut by = Slot::new(chapter, scene, representation);
+        by.from = Some(*current);
+        deliver(doc, vec![Published { by, name: CHANGED }])?;
+    }
+    Ok(!due.is_empty())
 }
 
 /// The results document back into the chapter under the slot's level, key order stable across equivalent edits.
@@ -539,18 +760,15 @@ pub fn edit(
     let picked = results.picked().map(|item| item.id);
     record_based(doc, scene, representation, &results)?;
     store(doc, &level, &results)?;
-    // a version picked is one of the canvas's own events (§7): the Here listeners fire
+    // a version picked is one of the canvas's own events (§7): its listeners in the chapter fire
     if picked.is_some() && picked != before {
-        if let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) {
-            let weave = authored(doc, scene, representation, &canvas, representation)?;
-            deliver(
-                doc,
-                &Slot { chapter, scene, representation },
-                &canvas,
-                &weave,
-                vec!["canvas.picked"],
-            )?;
-        }
+        deliver(
+            doc,
+            vec![Published {
+                by: Slot::new(chapter, scene, representation),
+                name: "canvas.picked",
+            }],
+        )?;
     }
     Ok(true)
 }
