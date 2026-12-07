@@ -38,6 +38,9 @@ pub enum Field {
     BackgroundColour,
     /// the rig's body model: a click types the `.glb`'s CDN path, empty takes the body off (#1146)
     Body,
+    /// the rig's policy: a click types the `module:<id>` that drives it – a new id writes the policy's first files and
+    /// attaches them, empty takes the policy off (#1146)
+    Policy,
     /// the preset select: opens the whole list (every preset, none first where the line has it)
     PresetMenu,
     /// the working state saved as a new preset (a name is typed)
@@ -358,6 +361,19 @@ fn body(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, model: Option<&st
     Rect { x: area.x, y: top, w: area.w, h: *y - top }
 }
 
+/// The rig's policy row: the `module:<id>` driving it or "none · the tables alone"; the row's place (a click types it)
+/// back.
+fn policy(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, module: Option<&str>) -> Rect {
+    let top = *y;
+    let font = t.size.font;
+    d.sans(area.x, *y + (t.size.tree_row - font * 1.25) * 0.5, font, "policy", t.color.muted);
+    let x = area.x + (area.w * 0.42).min(96.0);
+    let r = Rect { x, y: *y, w: area.x + area.w - x, h: t.size.row };
+    controls::field(d, t, r, module.unwrap_or("none · the tables alone"), ("field", "rest"), true);
+    *y += t.size.row;
+    Rect { x: area.x, y: top, w: area.w, h: *y - top }
+}
+
 fn remove(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, out: &mut Vec<(Rect, Field)>) {
     if let Some(r) = controls::pills(d, t, area.x, *y, t.size.row - 4.0, &["Remove"], usize::MAX).into_iter().next() {
         out.push((r, Field::Remove));
@@ -422,6 +438,8 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &P
             out.push((at, Field::Background));
             let at = body(d, t, area, &mut y, stage.bundle.rig.body.as_ref().map(|b| b.model.as_str()));
             out.push((at, Field::Body));
+            let at = policy(d, t, area, &mut y, stage.bundle.rig.policy.as_ref().map(|p| p.module.as_str()));
+            out.push((at, Field::Policy));
             if edits && line.shown {
                 out.extend(presets(d, t, area, &mut y, line));
             }

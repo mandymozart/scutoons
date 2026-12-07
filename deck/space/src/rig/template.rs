@@ -20,11 +20,25 @@ pub const LIB: &str = "lib.rs";
 /// `lib.rs` of a policy named `module` for the rig `face` describes (`module` = the `module:<id>` document's id: the checks
 /// look the policy up by it)
 pub fn rig_policy_template(face: &RigFace, module: &str) -> BTreeMap<String, String> {
+    policy(face, module).0
+}
+
+/// The descriptor the build of `rig_policy_template`'s source declares (`name`, the control domain, ABI 2, the live
+/// `@gain` outputs and the rig's moods): the `module:<id>` document's own once it is built. A bundle the new policy is
+/// attached to carries it meanwhile (#1146 – the native "New policy" attaches what it writes; the rig checks and plays,
+/// its policy node out until the module's build is loaded).
+pub fn rig_policy_descriptor(face: &RigFace, module: &str) -> deck_catalog::Descriptor {
+    policy(face, module).1
+}
+
+/// the two artifacts of one pass over the face: the source and the descriptor it declares – never written twice
+fn policy(face: &RigFace, module: &str) -> (BTreeMap<String, String>, deck_catalog::Descriptor) {
     let mut names = Names::default();
     let mut ports = String::new();
     let mut gains = String::new();
+    let mut live = Vec::new();
     for t in &face.tracks {
-        track_ports(t, &mut names, &mut ports, &mut gains);
+        track_ports(t, &mut names, &mut ports, &mut gains, &mut live);
     }
     let moods: Vec<&str> = face.moods.iter().map(String::as_str).filter(|m| !m.is_empty() && !m.contains('|')).collect();
     let (moods_attr, moods_line) = match moods.is_empty() {
@@ -39,6 +53,17 @@ pub fn rig_policy_template(face: &RigFace, module: &str) -> BTreeMap<String, Str
     }
     let subject = one_line(&face.subject);
     let doc = format!("the policy of rig {}", face.subject);
+    let mut descriptor = serde_json::json!({
+        "name": module,
+        "domain": "control",
+        "abi": 2,
+        "doc": doc,
+        "ports": live.iter().map(|(n, p)| serde_json::json!({ "name": n, "dir": "out", "type": "control", "path": p, "mode": "mul" })).collect::<Vec<_>>(),
+    });
+    if !moods.is_empty() {
+        descriptor["moods"] = serde_json::json!(moods);
+    }
+    let descriptor = serde_json::from_value(descriptor).expect("the template's descriptor");
     let source = format!(
         r#"//! The policy of rig {subject}: a control module that drives the rig's tracks (once per block, a deck's mood and senses in
 //! `ctx.character()`). Each output with a `path` writes into a track:
@@ -72,12 +97,12 @@ impl Module for Policy {{
 }}
 "#
     );
-    BTreeMap::from([(LIB.to_string(), source)])
+    (BTreeMap::from([(LIB.to_string(), source)]), descriptor)
 }
 
 /// a track's lines: the header, its `@gain` (live unless the track is muted: a muted track has no strip), its `@preset`
-/// and its inputs (commented out)
-fn track_ports(t: &FaceTrack, names: &mut Names, ports: &mut String, gains: &mut String) {
+/// and its inputs (commented out). The live outputs are `live`d too – the descriptor the source declares.
+fn track_ports(t: &FaceTrack, names: &mut Names, ports: &mut String, gains: &mut String, live: &mut Vec<(String, String)>) {
     let preset = t.preset.as_deref().map(|p| format!(" · preset {}", one_line(p))).unwrap_or_default();
     let muted = if t.mute { " · muted" } else { "" };
     let _ = writeln!(ports, "// track {} · instrument {}{preset}{muted}", one_line(&t.id), one_line(&t.instrument));
@@ -88,6 +113,7 @@ fn track_ports(t: &FaceTrack, names: &mut Names, ports: &mut String, gains: &mut
     } else {
         let _ = writeln!(ports, "{gain}");
         let _ = writeln!(gains, "        out.set(Self::{}, 1.0); // 1 = the track's own gain, 0 = silent", name.to_ascii_uppercase());
+        live.push((name, format!("{}:@gain", t.id)));
     }
     if !t.presets.is_empty() {
         let name = names.fresh(&format!("{}_preset", t.id));
