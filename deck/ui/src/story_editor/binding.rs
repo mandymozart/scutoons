@@ -105,6 +105,7 @@ impl Story {
         if let Some((context, look)) = &self.binding.look {
             if self.look_context().as_ref() == Some(context) { return *look; }
         }
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(look) = self.view_look { return look; }
         self.stage_selection().and_then(|(scene, rep)| scene.picks.iter()
             .find(|pick| Some(pick.by.as_str()) == self.stage_storyfront() && pick.rep == rep.id())
