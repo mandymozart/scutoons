@@ -7,7 +7,9 @@
 //! whose base value is no longer the one it saw holds, marked; one whose entity left the base is kept in the row, marked,
 //! and not applied. A loop of bases, a missing base and an own entity under a base's id are refused with their reason.
 //! Which of a base's changes since `seen` reach the row (take, ask, never per kind) is follow.rs's, read here when the
-//! base's earlier versions are at hand (`resolve_with`); keys and their states are scene_keys.rs's.
+//! base's earlier versions are at hand (`resolve_with`); keys and their states are scene_keys.rs's. The review answers
+//! its listed changes one by one (`answer_change`: take it over, or keep what the row reads) and closes with `seen`
+//! moving up (`reviewed`), each answer stored as an overwrite – the base is never written to.
 use crate::follow::{id_of, BaseChange, Reading};
 use crate::scene_camera::SceneCamera;
 use crate::scene_document::{id_problem, SceneDocument};
@@ -298,6 +300,94 @@ pub fn clear_mark(row: &mut SceneDocument, shown: &Resolved, at: &[String], how:
         }
     }
     true
+}
+
+/// How one listed change of the base is answered in the review (unification U8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewAnswer {
+    /// bring the base's change over – "take", and "take once" for a kind set to never
+    Take,
+    /// keep what the row reads there – a change that came over by itself undone, a waiting or held-back one kept out
+    Keep,
+}
+
+/// Answers one change of the base's review (U8). `Take` writes the base's value now as an overwrite that saw it, so
+/// the change leaves the review and no mark shows (a key so taken counts as the base's own again). `Keep` writes what
+/// the row reads there as an overwrite that saw the base's value now: the value stays and nothing is marked. Neither
+/// answer moves `seen` nor the follow setting, and a change not answered waits on the next version too. Refused, the
+/// row untouched: a path no change waits at (or an overwrite already answers), `Take` where the base dropped the
+/// value (a removal is taken with the review, `reviewed`), `Keep` where the base added it (held back it is already –
+/// 'never' keeps it out), and an answer the row's own check refuses.
+pub fn answer_change(row: &mut SceneDocument, shown: &Resolved, at: &[String], how: ReviewAnswer) -> Result<(), String> {
+    let Some(change) = shown.review.iter().find(|c| c.at == at) else {
+        return Err("no change of the base waits there".into());
+    };
+    let (value, seen) = match how {
+        ReviewAnswer::Take => {
+            let Some(now) = &change.now else {
+                return Err("the base dropped it there: a removal is taken with the review".into());
+            };
+            (now.clone(), change.now.clone())
+        }
+        ReviewAnswer::Keep => {
+            let Some(was) = &change.was else {
+                return Err("the base added it there: held back it is already – 'never' keeps it out".into());
+            };
+            (was.clone(), change.now.clone())
+        }
+    };
+    let mut edited = row.clone();
+    match edited.overwrites.iter_mut().find(|o| o.at == at) {
+        Some(o) => {
+            o.value = value;
+            o.seen = seen;
+        }
+        None => edited.overwrites.push(Overwrite { at: at.to_vec(), value, seen }),
+    }
+    let problems = edited.check();
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    *row = edited;
+    Ok(())
+}
+
+/// The review ends (U8's "leave all waiting"): `seen` moves up to the base's version now. As moving `seen` would let
+/// every listed change arrive, each change the row does not take – the waiting and the held-back – is first pinned as
+/// an overwrite of what the row reads there, so the scene does not move; the taken need nothing. Answered changes
+/// stand as their overwrites left them. Refused, the row untouched: a change the base added under a kind that does
+/// not take it (nothing held it that a pin could keep; take it or the review stays open), and what the row's own
+/// check refuses. False: no inherited base, or its version is not at hand. True when the row changed.
+pub fn reviewed(row: &mut SceneDocument, shown: &Resolved) -> Result<bool, String> {
+    let version = shown
+        .base
+        .as_ref()
+        .and_then(|b| b.now.get("version"))
+        .and_then(Value::as_u64)
+        .and_then(|v| u32::try_from(v).ok());
+    let (Some(version), Some(_)) = (version, row.based.as_ref().filter(|b| b.made_by.is_none())) else {
+        return Ok(false);
+    };
+    let mut edited = row.clone();
+    for c in &shown.review {
+        if c.fate == crate::follow::Fate::Taken || edited.overwrites.iter().any(|o| c.at.starts_with(&o.at)) {
+            continue;
+        }
+        let Some(was) = &c.was else {
+            return Err(format!("{}: the base added it there – take it or the review stays open", c.at.join(" > ")));
+        };
+        edited.overwrites.push(Overwrite { at: c.at.clone(), value: was.clone(), seen: c.now.clone() });
+    }
+    let problems = edited.check();
+    if !problems.is_empty() {
+        return Err(problems.join("; "));
+    }
+    let pinned = edited.overwrites.len() != row.overwrites.len();
+    *row = edited;
+    let based = row.based.as_mut().expect("checked above");
+    let moved = based.seen != Some(version);
+    based.seen = Some(version);
+    Ok(pinned || moved)
 }
 
 /// inside `curve` a field's curve and its key list are never made up on the way: a missing one is gone
@@ -611,6 +701,83 @@ mod tests {
         let lone = doc(json!({ "format": 2, "id": "x", "overwrite": [{ "at": ["stage", "name"], "value": "a" }] }));
         assert_eq!(lone.check(), ["overwrite: a scene based on no other has nothing to overwrite"]);
         assert!(SceneDocument::parse_json(r#"{"format":2,"id":"x","based":{"on":"y","from":"z"}}"#).is_err(), "unknown fields are refused");
+    }
+
+    /// The done-when of #1105 (U8) at the core: a change of the blocking reaches one scene automatically, waits in
+    /// another's review and never reaches a third – and the review answers each change take or keep, one by one.
+    #[test]
+    fn the_review_lists_the_bases_changes_and_answers_them_one_by_one() {
+        use crate::follow::Fate;
+        let spot = at(&["holder", "pope", "spot"]);
+        let distance = at(&["camera", "shot", "wide", "distance"]);
+        let seen_v = blocking(Some("spot_left"), 6.1, "Nave");
+        let mut now = blocking(Some("spot_back"), 5.4, "Night nave");
+        now.version = Some(5);
+        let then = |id: &str, v: u32| (id == "blocking" && v == 4).then(|| seen_v.clone());
+        let base = rows(vec![now.clone()]);
+        let row = |follow: Value| doc(json!({ "format": 2, "id": "w", "based": { "on": "blocking", "seen": 4, "follow": follow } }));
+        let resolve = |r: &SceneDocument| resolve_with(r, &base, &then).unwrap();
+        let fate = |r: &Resolved, at: &[String]| r.review.iter().find(|c| c.at == at).map(|c| c.fate);
+
+        // one scene takes it, one waits with it, one never sees it
+        let taken = resolve(&row(json!({ "pieces": "take", "cameras": "never" })));
+        assert_eq!((spots(&taken.doc)[0], taken.doc.stage.name.as_str(), shot(&taken.doc, "wide")), (("pope", "spot_back"), "Night nave", 6.1));
+        assert_eq!((fate(&taken, &spot), fate(&taken, &distance)), (Some(Fate::Taken), Some(Fate::NotTaken)));
+        let asked = resolve(&row(json!({})));
+        assert_eq!((spots(&asked.doc)[0], shot(&asked.doc, "wide")), (("pope", "spot_left"), 6.1), "ask by default: nothing moves by itself");
+        assert!(asked.review.iter().all(|c| c.fate == Fate::Waiting) && asked.review.len() == 3, "spot, stage name, distance");
+
+        // take one waiting change: an overwrite that saw it; the rest still waits
+        let mut w = row(json!({}));
+        answer_change(&mut w, &asked, &spot, ReviewAnswer::Take).unwrap();
+        assert_eq!(w.overwrites, [Overwrite { at: spot.clone(), value: json!("spot_back"), seen: Some(json!("spot_back")) }]);
+        let r = resolve(&w);
+        assert_eq!(spots(&r.doc)[0], ("pope", "spot_back"));
+        assert!((fate(&r, &spot), r.marks.len()) == (None, 0), "taken: out of the review, no mark");
+        assert_eq!(r.review.iter().filter(|c| c.fate == Fate::Waiting).count(), 2, "the rest still waits");
+
+        // undo a change that came over by itself: what the row reads is kept, as an overwrite that saw the base now
+        let mut t = row(json!({ "pieces": "take" }));
+        answer_change(&mut t, &taken, &spot, ReviewAnswer::Keep).unwrap();
+        assert_eq!((t.overwrites[0].value.clone(), t.overwrites[0].seen.clone()), (json!("spot_left"), Some(json!("spot_back"))));
+        let r = resolve(&t);
+        assert_eq!((spots(&r.doc)[0], r.marks.len(), fate(&r, &spot)), (("pope", "spot_left"), 0, None));
+
+        // refused, the row untouched: nothing waits there; a removal is not taken one by one; an addition is not kept
+        assert!(answer_change(&mut w, &asked, &at(&["holder", "nun", "spot"]), ReviewAnswer::Take).unwrap_err().contains("no change of the base waits"));
+        let mut gone = blocking(None, 6.1, "Nave");
+        gone.version = Some(5);
+        let mut with_crow = serde_json::to_value(&gone).unwrap();
+        with_crow["holder"].as_array_mut().unwrap().push(json!({ "id": "crow", "ref": "item:crow", "spot": "spot_centre" }));
+        let base2 = rows(vec![doc(with_crow)]);
+        let moved = resolve_with(&row(json!({})), &base2, &then).unwrap();
+        let at = |id: &str| vec!["holder".to_string(), id.to_string()];
+        assert_eq!((fate(&moved, &at("pope")), fate(&moved, &at("crow"))), (Some(Fate::Waiting), Some(Fate::Waiting)));
+        assert!(answer_change(&mut w, &moved, &at("pope"), ReviewAnswer::Take).unwrap_err().contains("dropped"));
+        assert!(answer_change(&mut w, &moved, &at("crow"), ReviewAnswer::Keep).unwrap_err().contains("added"));
+        assert_eq!(w.overwrites.len(), 1);
+        // a removal kept is held back whole: the pope stays, an overwrite of the entity as it was – marked, as the
+        // entity left the base (the mark's own answers stand beside the review's)
+        let mut w2 = row(json!({}));
+        answer_change(&mut w2, &moved, &at("pope"), ReviewAnswer::Keep).unwrap();
+        let r = resolve_with(&w2, &base2, &then).unwrap();
+        assert_eq!((spots(&r.doc)[0], fate(&r, &at("pope")), r.marks.len()), (("pope", "spot_left"), None, 1));
+        assert_eq!(r.marks[0].why, Marked::Gone);
+
+        // the review closes: what is not taken is pinned as the row reads it, seen moves up, the scene does not move
+        let mut left = row(json!({}));
+        assert!(reviewed(&mut left, &moved).unwrap_err().contains("the base added it"), "the crow cannot be pinned");
+        let mut w = row(json!({}));
+        assert!(reviewed(&mut w, &asked).unwrap());
+        assert_eq!(w.based.as_ref().unwrap().seen, Some(5));
+        assert_eq!(w.overwrites.len(), 3, "spot, stage name and distance pinned as read");
+        let r = resolve(&w);
+        assert!((r.review.is_empty() && r.marks.is_empty()), "the review is empty, nothing marked");
+        assert_eq!(r.doc, asked.doc, "the scene stands as it was read");
+        // a scene based on none has no review to close
+        let mut alone = blocking(Some("spot_left"), 6.1, "Nave");
+        let shown = super::resolve(&alone, &|_| None).unwrap();
+        assert!(!reviewed(&mut alone, &shown).unwrap());
     }
 
     fn assert_unchanged(d: &SceneDocument) {
