@@ -1,0 +1,123 @@
+# Shepherd & board learnings — 2026-12-07 night shift
+
+What the human-run shepherd loop actually had to learn the hard way while
+running #1069's vendor lanes, merges and the progress board. Written for the
+future "proper shepherd" (the shepherd epic): each item is a rule the
+implementation must bake in, not a suggestion.
+
+## Board semantics (owner, verbatim-ish, 2026-12-07)
+
+- **"Done" on the GitHub Project board means really done.** Order work is
+  *never* pushed before its epic ships, so an order ticket's terminal is
+  **"Review on staging"** = done-for-review, not Done. Moving merged tickets
+  to Done was wrong; they go to Review on staging.
+- **"Deployed" on the progress page means actually deployed**: pushed main →
+  origin AND CI ran a real deployment. Nothing else counts. Board "Done"
+  displays as *built, not pushed*, never as deployed.
+- Closing a GitHub issue does **not** move the project Status field. A ticket
+  is only "off the board" when BOTH are true; every close must be paired with
+  a status move, or the dashboard lies.
+
+## The two-state trap (root cause of "nothing moves")
+
+Work completes on feature branches → gets reviewed → but the ticket stays
+OPEN and the board status stays "In progress". Done-counts never move, the
+owner reads it as stalled, and it *is* stalled: unverified returns pile up.
+The failure was never missing work — it was unprocessed returns. Rule:
+**every return is verified and the next unit dispatched in the same cycle —
+verify → dispatch → board, no idle gap.**
+
+Board-vs-issue reconciliation that worked:
+- `gh project item-list` (GraphQL) is rate-limited and shared by every agent —
+  cache it ≥30 min, and note that status moves via item-edit also spend quota
+  (~18 edits in one sweep tripped the limit; the page fell back to an old
+  snapshot for hours).
+- `gh issue list --state closed` is REST, different quota — a 5-min cache of
+  closed numbers overlaid on the board snapshot keeps "built" truthful even
+  when the board fetch fails (build.py `closed-cache.json`).
+- Display rule (now in build.py): closed issue → "Review on staging" bucket
+  unless board already says Deployed/Done; board Done/Deployed stays trusted.
+
+## Lane mechanics that broke
+
+- **Devin lanes are subagent-driven, not mailbox-watched.** Posting a dispatch
+  to `.git/lines/to-devin.md` starts nothing; `run_subagent` starts it.
+- **Vendor watchers die with their session.** The watcher is a session-side
+  loop; when the chat ends polling ends — silent stall. Check for ACKs before
+  assuming a lane is lazy. Re-posting an unchanged marker gets deduped —
+  reissue under a *fresh marker id*.
+- A dispatch marker IS authorization (watcher skill); workers must not wait
+  for UI clicks or propose session cards.
+- Worktree state lies politely: `git worktree list` + dirty count is real
+  evidence; "worker claims" are not. Dirty files on another lane's worktree
+  have revealed in-flight work nobody reported.
+- Stash with untracked files fails on Windows 'nul' paths — a stray file named
+  `nul` blocked `git stash -u`; merges then abort on uncommitted progress files.
+  Keep orchestrator state files committed, not dirty.
+
+## Verification patterns that caught real bugs
+
+- Independent review per cut, verdict PASS / PASS-with-notes / FIX with
+  numbered items; fixes batch into the *next* cut, blockers stop the chain.
+- Canonical JSON vectors generated from the **real TS implementation**, run on
+  both Rust and the TS adapter — TS quirks surface as test cases, not silent
+  divergence (found: UTF-16 length vs bytes, `Number()` coercion, half-up vs
+  half-away rounding, falsy-vs-absent, null=unknown vs known-empty).
+- "ts* alias self-compare": after flag-day, a test importing both paths can
+  compare the core adapter to itself and pass vacuously — name oracles
+  honestly.
+- Frozen oracles need *enforcement*, not comments: after twin deletion a
+  vector generator's `expected` computes from the core under test — one rerun
+  silently becomes self-agreement. Hard-exit the entry point.
+- Distinguish EVIDENCED vs CLAIM-ONLY in every return: a "dop-scoped test"
+  claim turned out to be a grep artifact (pipe exit code), never executed.
+
+## Merge procedure that worked
+
+- Sequential integration: each branch fast-forwarded or merged onto the new
+  main tip in dependency order; conflicts resolved with union semantics
+  (both sides' features must survive — watch use-blocks, struct literals,
+  same-fn edits; never drop tests).
+- After each merge: `cargo check` + `cargo test` affected crates +
+  `check:core-only` + `check:deck-deps` on the merged tip.
+- `Refs #N` trailer in every commit; verify scope via `git show --stat`
+  yourself — workers' file lists were occasionally wrong (staged foreign
+  deletions got swept into a commit once).
+
+## Booking
+
+- Agent-tool subagents cannot report usage — the orchestrator books them per
+  ticket/session (report_usage.py refuses on their side). Track which agent
+  ids belong to which ticket.
+- Allowance stays Unknown unless provider data exists; never infer cost from
+  activity.
+
+## Owner decisions — the standing order (posted to all lanes 2026-12-07)
+
+- Auto-accept reviewer suggestions/numbered fixes in the next cut; document
+  in RETURN. No owner stops except: data loss, production moves, public API
+  surface, unbooked costs.
+- Reasonable defaults are decided by the worker per existing conventions
+  (rights/schema/naming) and reported — not asked.
+- Model for new Claude sessions: `google-vertex/claude-opus-5-5` written into
+  the worker's brief (the watcher can't switch its own model mid-session).
+
+## Dashboard gaps to fix in a real shepherd
+
+- Lane state should be *derived* from mailbox tails (ACK/RETURN/dispatch
+  markers parse cleanly — `marker: list-…-<lane>-<tag>`), not hand-written in
+  run.json; the manual edits were the "missing" data (a shepherd ticket showed
+  active only in stages, an owner-sign-off ticket was invisible).
+- "Waiting for owner" items must be first-class: tickets on Review on staging
+  + questions in returns should auto-appear on the waiting card.
+- Watch-session liveness should be displayed: last-ACK age per vendor watcher
+  would have surfaced the dead Claude watcher hours earlier.
+- Stale-vs-real: show *observed* git evidence next to *claimed* lane state —
+  the pairing is what caught unreported returns twice.
+
+## Tickets closed in this sweep (evidence the loop works when it runs)
+
+#1169, #1168, #1165, #1167, #1095, #1094, #1096, #1098, #1099, #1077, #1078,
+#1119, #1084, #1100, #1097, #1164, #1107 — most were "already done in the
+unification branch, never closed". A periodic done-when-vs-code sweep
+(read-only audit: issue body → file/test evidence) recovered ~10 of them.
