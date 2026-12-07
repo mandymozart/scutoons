@@ -7,12 +7,12 @@ use super::story;
 use crate::authoring::{self, edit::Command, LIBRARY};
 use crate::builtin;
 
-const CHAPTER: &str = "chapter:catpope:3";
-const MASTER: &str = "generator:shot-master";
+pub(super) const CHAPTER: &str = "chapter:catpope:3";
+pub(super) const MASTER: &str = "generator:shot-master";
 
 /// Two story scenes with their shots, each with a video slot; both slots are instances of one master in the Library
 /// that holds a prompt spore `{action}. {extra}` and declares `{extra}` its own.
-fn master_in_two_slots() -> serde_json::Value {
+pub(super) fn master_in_two_slots() -> serde_json::Value {
     let mut doc = serde_json::json!({
         "scenes": [
             { "id": "story-25", "canon": "blocking",
@@ -51,7 +51,7 @@ fn master_in_two_slots() -> serde_json::Value {
     doc
 }
 
-fn texts(doc: &serde_json::Value, scene: &str, rep: &str) -> Vec<(Option<String>, String)> {
+pub(super) fn texts(doc: &serde_json::Value, scene: &str, rep: &str) -> Vec<(Option<String>, String)> {
     let prompts = story::prompts(doc, CHAPTER, scene, rep).unwrap();
     assert!(prompts.problems.is_empty(), "{:?}", prompts.problems);
     prompts.made.into_iter().map(|p| (p.part, p.text)).collect()
@@ -87,11 +87,18 @@ fn a_prompt_spore_holds_its_text_on_the_one_interface_and_the_master_declares_it
         .is_err());
     assert!(changed.edit(LIBRARY, &check, &Command::Declare { name: "action".into(), declared: true }).is_err());
     assert!(changed.edit(LIBRARY, &check, &Command::SetText { spore: "render".into(), text: "x".into() }).is_err());
-    // an instance shares the weave locked: its prompt and names change at the master only
+    // an instance changes nothing of the master's weave: its prompt and names are overwrites on the use (#1180)
     assert_eq!(
         changed.edit("story:chapter:catpope:3/story-25/render", &check, &Command::Declare { name: "mood".into(), declared: true }),
         Err(authoring::edit::CLONE_FIRST.into())
     );
+    let own = changed
+        .overwrite("story:chapter:catpope:3/story-25/render", &check, &Command::Declare { name: "mood".into(), declared: true }, &[])
+        .unwrap()
+        .unwrap();
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0].value, serde_json::json!(["extra", "mood"]));
+    assert_eq!(changed.variables.iter().collect::<Vec<_>>(), ["extra"]);
 }
 
 #[test]

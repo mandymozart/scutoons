@@ -15,6 +15,8 @@ mod tests;
 mod tests_prompt;
 #[cfg(test)]
 mod tests_part;
+#[cfg(test)]
+mod tests_inherit;
 
 use pick::{PickChange, PickSpore, Trigger};
 
@@ -142,6 +144,18 @@ pub struct Results {
     heard: Option<u32>,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     switched: std::collections::BTreeSet<String>,
+    /// what this use, an instance, changed of its master (MASTERS.md rule 7): kept with the canvas they were made on,
+    /// so a slot pointed at another canvas reads none of them
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    overwrites: Option<Overwrites>,
+}
+
+/// An instance's overwrites over the canvas they were made on (`generator:<id>`), the shape a variant keeps over its
+/// base (`deck_space::scene_based::Overwrite`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Overwrites {
+    pub canvas: String,
+    pub list: Vec<deck_space::scene_based::Overwrite>,
 }
 
 impl Results {
@@ -159,7 +173,21 @@ impl Results {
             running: None,
             heard: None,
             switched: Default::default(),
+            overwrites: None,
         }
+    }
+
+    /// The use's overwrites over `canvas`; none when it holds none, or holds them over another canvas.
+    pub fn overwrites(&self, canvas: &str) -> &[deck_space::scene_based::Overwrite] {
+        match &self.overwrites {
+            Some(own) if own.canvas == canvas => &own.list,
+            _ => &[],
+        }
+    }
+
+    /// The use's overwrites over `canvas` from now on; an empty list drops them.
+    pub fn set_overwrites(&mut self, canvas: &str, list: Vec<deck_space::scene_based::Overwrite>) {
+        self.overwrites = (!list.is_empty()).then(|| Overwrites { canvas: canvas.into(), list });
     }
 
     /// The base's version the use's `event:changed` listeners last heard, if any (#1151).
