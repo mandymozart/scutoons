@@ -760,6 +760,40 @@ fn story_slot_projects_and_edits_results_in_the_chapter_document() {
 }
 
 #[test]
+fn webtoon_picture_slots_project_run_and_reload_independently() {
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({"scenes": [{
+        "id": "intro", "representations": [
+            {"id": "blocking", "kind": "scene", "ref": "scene:blocking"},
+            {"id": "web", "kind": "webtoon", "based": {"on": "blocking", "seen": 4},
+             "slices": [{"image": "generator:render"}, {"image": "plain.webp"}]}
+        ]
+    }]});
+    let picture = "web/slices/0/image";
+    assert_eq!(story::canvas(&doc, "intro", picture), Some("generator:render"));
+    assert_eq!(story::canvas(&doc, "intro", "web/slices/1/image"), None);
+    assert_eq!(story::canvas(&doc, "intro", "web/slices/2/image"), None);
+    assert_eq!(story::canvas(&doc, "intro", "web/slices/0/video"), None);
+    assert!(story::project(&doc, chapter, "intro", "web/slices/1/image", "Slice 2").unwrap().spores.is_empty());
+    let weave = story::project(&doc, chapter, "intro", picture, "Slice 1").unwrap();
+    assert_eq!(weave.context, "intro/web/slices/0/image");
+    assert!(weave.spores.iter().any(|s| s.id == "source" && s.address == "scene:blocking"));
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "intro", picture, &fire, Point {x: 0.0, y: 0.0}).unwrap());
+    assert!(story::edit(&mut doc, chapter, "intro", picture, edit::Command::Policy {
+        policy: pick::Policy::Manual,
+    }).unwrap());
+    let reloaded = serde_json::from_str::<serde_json::Value>(&doc.to_string()).unwrap();
+    let results = story::results(&reloaded, chapter, "intro", picture).unwrap().unwrap();
+    assert_eq!(results.items()[0].made_by.from, 4);
+    assert!(matches!(&results.items()[0].take, Take::Failed(_)));
+    assert!(story::results(&reloaded, chapter, "intro", "web").unwrap().is_none());
+    assert!(story::results(&reloaded, chapter, "intro", "web/slices/1/image").unwrap().is_none());
+    assert!(story::results(&reloaded, "chapter:other:3", "intro", picture).is_err());
+    assert_eq!(doc["scenes"][0]["representations"][1]["slices"][0]["image"], "generator:render");
+}
+
+#[test]
 fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub() {
     let chapter = "chapter:catpope:3";
     let mut doc = serde_json::json!({

@@ -32,6 +32,39 @@ pub(super) fn vector_story() -> Story {
 }
 
 #[test]
+fn webtoon_picture_canvas_uses_the_chapter_draft_and_reopens_after_reload() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    assert_eq!(story.inspector().unwrap().slice_pictures, ["catpope/3/25-1.webp"]);
+    assert_eq!(story.inspector_press(InspectorPress::SliceCanvas(0)), InspectorAnswer::Canvas);
+    let slot = story.canvas_slot().unwrap().clone();
+    assert_eq!(slot.scene, "story-25");
+    assert_eq!(slot.representation, "scene-25/slices/0/image");
+    let serial = story.canvas_serial();
+    assert!(story.open_slice_canvas(0));
+    assert!(story.canvas_serial() > serial);
+    assert!(!story.open_slice_canvas(1));
+    assert_eq!(story.canvas_slot(), Some(&slot));
+    let key = format!("{}/{}", slot.scene, slot.representation);
+    assert!(story.edit_chapter("Save canvas results", |doc| {
+        doc["spore_results"] = json!({key.clone(): "picture-results"});
+        Some(())
+    }));
+    assert_eq!(story.canvas_doc().unwrap()["spore_results"][&key], "picture-results");
+    story.finish_fixture_timeline_saves();
+    let fixture = story.saved_fixture().unwrap();
+    let mut loaded = Story::default();
+    loaded.load_fixture(&fixture).unwrap();
+    descend(&mut loaded);
+    loaded.pick(Pick::Representation("scene-25".into()));
+    assert!(loaded.open_slice_canvas(0));
+    assert_eq!(loaded.canvas_doc().unwrap()["spore_results"][&key], "picture-results");
+    loaded.pick(Pick::Representation("story-25-still".into()));
+    assert!(!loaded.open_slice_canvas(0));
+}
+
+#[test]
 fn looks_follow_the_named_storyfront_and_stage_overrides_do_not_write_picks() {
     use deck_story::story::SceneLook::*;
     let mut story = vector_story();
