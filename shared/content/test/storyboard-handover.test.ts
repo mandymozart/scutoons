@@ -1,5 +1,6 @@
 // A shot hands over (src/storyboard/handover.ts): its asset address, what it was made into, the deck's shot address, the
 // deck as a source, the slice placement – and the generated schema holds the same patterns.
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

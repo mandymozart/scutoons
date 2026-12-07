@@ -8,7 +8,7 @@ import type { CharacterRegistry } from './characters.ts';
 import { bodySlots, defaultLookId, findLook, findPersona, REGULAR_PERSONA } from './characters.ts';
 import type { ItemDef } from './items.ts';
 import { AVATAR_SLOTS, VINYL_FORMATS } from './items.ts';
-import type { Problem } from './validate.ts';
+import type { Problem } from './validate-types.ts';
 import { validateAlbums } from './albums.ts';
 import { validateContainers } from './containers.ts';
 import { validateHomes } from './homes.ts';

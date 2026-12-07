@@ -1,5 +1,6 @@
 // Cover lettering layouts (owner 2026-10-02, the creator's cover editor; agents/DATA.md "Cover lettering layout").
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { coverLetteringOn, coverLines, coverLineText, defaultCoverLines, estimateCoverFit, validateFile, type CoverLine } from '../src/index.ts';

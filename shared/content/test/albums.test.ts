@@ -1,5 +1,6 @@
 // Players, albums, related items (agents/ITEMS.md "Players, albums, related items"): against the test fixtures
 // (server/tests/fixtures: the catalog + catpope's season 1 and chapter 1 of 2026-10-04 as language-neutral documents).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -229,12 +230,12 @@ test('related items: the fixture season lists catalog items, once for every lang
 	const doc: SeasonDoc = json('../../../server/tests/fixtures/content/catpope/_/season1.json');
 	const languages = { source: 'de', languages: ['de', 'en'] };
 	assert.deepEqual(doc.related_items, ['awakening_vinyl']);
-	assert.deepEqual(validateNeutral('season', doc, languages, { file: 'season:catpope:1', items: itemIds }).filter((p) => p.path[0] === 'related_items'), []);
+	assert.deepEqual(validateNeutral('season', doc, languages, { file: 'season:catpope:1', items: itemIds }).problems.filter((p) => p.path[0] === 'related_items'), []);
 	// what readers get in every language: the same list
 	for (const l of ['de', 'en']) assert.deepEqual(resolveSeason(doc, l, languages).related_items, ['awakening_vinyl']);
 	const de = resolveSeason(doc, 'de', languages);
 	// unknown ids, duplicates, wrong type
-	const wrong = validateNeutral('season', { ...doc, related_items: ['awakening_vinyl', 'nope', 'awakening_vinyl'] }, languages, { file: 's', items: itemIds });
+	const wrong = validateNeutral('season', { ...doc, related_items: ['awakening_vinyl', 'nope', 'awakening_vinyl'] }, languages, { file: 's', items: itemIds }).problems;
 	assert.ok(wrong.some((p) => p.message.includes('"nope" is not in the item catalog') && p.locale === null));
 	assert.ok(wrong.some((p) => p.message.includes('listed twice')));
 	assert.ok(validateFile('season', { ...de, related_items: 'awakening_vinyl' }, 'de', { file: 's' }).some((p) => p.level === 'error' && p.path[0] === 'related_items'));

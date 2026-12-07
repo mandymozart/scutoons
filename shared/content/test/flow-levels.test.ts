@@ -1,5 +1,6 @@
 // The flow on every level (owner 2026-10-06, agents/DESIGN.md "Flow panel"): group, slice, season / toon (+ toonReach),
 // SCUTOONS, dead things.   node --experimental-transform-types --no-warnings --test test/flow-levels.test.ts
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterExits, chapterFlow, chapterPictures, chapterReach, deadThings, groupFlow, groupLayout, rendererOf, scriptFaces, sliceFlow, sliceImage, targetPictures, toonFacts, toonFlow, toonReach, universeFlow, type ChapterFlow, type FlowChapter } from '../src/index.ts';

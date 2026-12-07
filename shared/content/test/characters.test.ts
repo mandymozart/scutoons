@@ -1,5 +1,6 @@
 // Unit tests of the character image fallback rule (resolveExpression, owner 2026-09-29), the resolved cast and the
 // validation.   npm test -w @scutoons/content   (node --test, TypeScript run directly by Node 22)
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { storyOf } from './story-of.ts';

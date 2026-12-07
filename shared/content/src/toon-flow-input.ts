@@ -2,9 +2,8 @@
 // of the reference), seasons (their chapter order and status), the toon's facts
 // (`toonFacts`, with what the other toons do from the server's flow index). Pure – the caller loads the documents (the
 // creator's Flow panel, the MCP server's read_flow). Moved from creator/src/lib/editor/toon-flow.ts (agents/MCP.md).
-import { deadThings } from './core-getters.ts';
-import type { DeadThings, FlowChapter, FlowSeason, ToonFlowInput } from './flow.ts';
-import { toonFacts } from './reach.ts';
+import { deadThings, toonFacts } from './core-getters.ts';
+import type { DeadThings, FlowChapter, FlowSeason, ToonFlowInput } from './flow-types.ts';
 import { webtoonScenes } from './webtoon.ts';
 
 /** a text (a string or a locale map) in `locale`, else the first one */

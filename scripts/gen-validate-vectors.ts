@@ -2,15 +2,20 @@
 // Historical generator: expected problems came from the complete TS validator, including expression analysis.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { validateNeutral, validateFile, validateLocales, sceneCastSuggestions, type ValidateContext } from '../shared/content/src/validate.ts';
+// the TS twins these names came from are deleted (#1169 flag day); they resolve to the core-backed adapters of
+// @scutoons/content now – `expected` / `context` are the live helpers the vector tests and the MCP tests share;
+// regenerating the vectors from the core under test stays forbidden (the vectors are frozen).
+import { validateNeutral, validateFile, validateLocales, sceneCastSuggestions, type ValidateContext } from '../shared/content/src/index.ts';
 import type { NeutralLanguages } from '../shared/content/src/neutral.ts';
 import { storyOf } from '../shared/content/test/story-of.ts';
 
 export function context(ctx: any): ValidateContext {
-	return { ...ctx, ...(ctx.facts ? { facts: { ...ctx.facts, variables: new Set<string>(ctx.facts.variables), labels: new Set<string>(ctx.facts.labels), ...(ctx.facts.reads ? { reads: new Set<string>(ctx.facts.reads) } : {}) } } : {}), ...(ctx.targets ? { targets: { ...ctx.targets, chapters: (toon: string) => ctx.targets.chapters?.[toon], labels: (toon: string, chapter: number) => ctx.targets.labels?.[`${toon}/${chapter}`] } } : {}) };
+	// the core boundary takes the vectors' plain data as is (facts' lists, data targets) – no callback adapters left
+	return { ...ctx };
 }
 export function expected(kind: string, doc: any, languages: NeutralLanguages, ctx: any) {
-	return { problems: validateNeutral(kind, doc, languages, context(ctx)) };
+	// the core-backed validateNeutral already answers `{ problems }` (the frozen vector's shape)
+	return validateNeutral(kind, doc, languages, context(ctx));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

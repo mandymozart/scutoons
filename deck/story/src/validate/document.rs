@@ -258,8 +258,18 @@ fn is_text(v: &Json, dialog: bool) -> bool {
                 .is_some_and(|a| a.iter().all(|v| v.as_str().is_some())))
 }
 
-pub(super) fn expr_level(p: &ExprDiagnostic) -> &'static str {
-    if p.code == "old-clock-syntax" { "error" } else if ["unknown-name", "unknown-variable", "unknown-function", "function-needs-call", "not-a-function", "namespace-needs-member", "argument-count", "argument-type"].contains(&p.code.as_str()) { "warning" } else { p.severity }
+pub fn expr_level(p: &ExprDiagnostic) -> &'static str {
+    if p.code == "old-clock-syntax" { "error" } else if expr_doubt(&p.code) { "warning" } else { p.severity }
+}
+
+/// `exprLevel` for the wasm boundary (validate.ts): doubts warn, the old clock form is an error, else the
+/// analyser's own severity
+pub fn expr_level_of(code: &str, severity: &str) -> String {
+    if code == "old-clock-syntax" { "error" } else if expr_doubt(code) { "warning" } else { severity }.to_string()
+}
+
+fn expr_doubt(code: &str) -> bool {
+    ["unknown-name", "unknown-variable", "unknown-function", "function-needs-call", "not-a-function", "namespace-needs-member", "argument-count", "argument-type"].contains(&code)
 }
 fn expression_problem(p: ExprDiagnostic, path: Vec<Value>, file: &str, locale: Option<&str>, what: &str, source: Option<&str>, line: Option<usize>) -> Problem {
     let level = expr_level(&p);

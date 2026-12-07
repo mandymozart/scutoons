@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
 import { groupLayerRows, moveGroupLayerRow } from '../src/lib/editor/group-layers.ts';
+
+// #1169: layers.ts' triggerKey is the wasm core's – install it before the tests run
+await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 
 // two stacked slices, 390 × 625 each
 const boxes = [

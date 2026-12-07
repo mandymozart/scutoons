@@ -1,4 +1,5 @@
 // The VN script logic (CUTOVER 10.27, owner 2026-10-03).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { actionsOf, evaluateText, formatClock, labelIndex, pickJumpLabel, scriptLabels, testCondition, validateFile } from '../src/index.ts';

@@ -202,7 +202,7 @@ pub struct JumpTargets {
 
 /**
  * What the checks know beyond the document (validate.ts ValidateContext, the subset the group family reads; `facts`
- * rides along for the expr-condition seam – the analyser's `knownNames` will read it when expr/ lands).
+ * feeds the expr diagnostics' `knownNames`).
  */
 #[derive(Clone, Copy, Default)]
 pub struct CheckCtx<'a> {
@@ -230,7 +230,7 @@ pub struct CheckCtx<'a> {
     pub item_variants: Option<&'a Json>,
     /// the catalog's respawn rules by item id (null = never reappears)
     pub item_respawn: Option<&'a Json>,
-    /// what the whole toon says (`toonFacts`; read only by the deferred expr-condition seam's `knownNames`)
+    /// what the whole toon says (`toonFacts`; read by the expr diagnostics' `knownNames`)
     pub facts: Option<&'a ToonFacts>,
     /// jump targets the caller knows (checkTargetPlace; none: not checked)
     pub targets: Option<&'a JumpTargets>,
@@ -1993,8 +1993,8 @@ fn check_slice_item(out: &mut Vec<Problem>, it: &Json, path: &[Seg], ctx: &Check
         // `ctx.itemRespawn && isStr(it.item) ? (ctx.itemRespawn[it.item] ?? null) : undefined`
         let rule = match (ctx.item_respawn, it.get("item").and_then(Json::as_str)) {
             (Some(map), Some(item)) => match map.get(item) {
-                Some(r) => CatalogRule::Rule(r),
-                None => CatalogRule::Never,
+                Some(r) if !matches!(r, Json::Null) => CatalogRule::Rule(r),
+                _ => CatalogRule::Never,
             },
             _ => CatalogRule::Unknown,
         };

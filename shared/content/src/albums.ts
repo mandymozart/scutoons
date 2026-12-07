@@ -8,7 +8,7 @@
 // CDN-root paths like item icons.
 import type { Catalog, ItemDef, Localized, Skill } from './items.ts';
 import { toonAsset } from './paths.ts';
-import type { Problem } from './validate.ts';
+import type { Problem } from './validate-types.ts';
 import type { AcceptedWarnings } from './accepted.ts';
 import { isMediaQuality, pickQualityVariant, type MediaQuality, type QualityVariants } from './media-quality.ts';
 

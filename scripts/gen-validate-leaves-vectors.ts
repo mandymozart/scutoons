@@ -14,7 +14,26 @@ import { isMediaQuality } from '../shared/content/src/media-quality.ts';
 import { intervalMinutes, isTimedInterval, repeatOf, repeatProblem } from '../shared/content/src/recurrence.ts';
 import { placementRespawnProblem } from '../shared/content/src/respawn.ts';
 import { resolveCharacterId } from '../shared/content/src/characters.ts';
-import { textOf, checkCover, checkDialog, checkEvent, checkSlice, checkGroup, stageProblems, checkChapter, checkSeason, checkToon, checkToonIndex, checkScript, checkKanon, checkMediaLocale } from '../shared/content/src/validate.ts';
+// the leaf checkers this generated from lived in shared/content/src/validate.ts – deleted on the #1169 flag day;
+// their port is deck-story's validate::* and its tests run the frozen vectors. `textOf` / `stageProblems` resolve
+// to the core-backed adapters; the Collector entry points have no replacement – the stubs keep the file honest:
+// it never runs (the header forbids regenerating from the core under test).
+import { textOf, stageProblems } from '../shared/content/src/index.ts';
+const frozenOracle = (name: string) => () => {
+	throw new Error(`frozen oracle (#1169): ${name} was shared/content/src/validate.ts`);
+};
+const checkCover: any = frozenOracle('checkCover');
+const checkDialog: any = frozenOracle('checkDialog');
+const checkEvent: any = frozenOracle('checkEvent');
+const checkSlice: any = frozenOracle('checkSlice');
+const checkGroup: any = frozenOracle('checkGroup');
+const checkChapter: any = frozenOracle('checkChapter');
+const checkSeason: any = frozenOracle('checkSeason');
+const checkToon: any = frozenOracle('checkToon');
+const checkToonIndex: any = frozenOracle('checkToonIndex');
+const checkScript: any = frozenOracle('checkScript');
+const checkKanon: any = frozenOracle('checkKanon');
+const checkMediaLocale: any = frozenOracle('checkMediaLocale');
 import { frozenSequenceProblems } from '../shared/content/src/seasons.ts';
 import { webtoonSpots } from '../shared/content/src/webtoon.ts';
 import { stuckPoints, stuckMessage } from '../shared/content/src/stuck.ts';

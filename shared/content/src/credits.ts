@@ -9,7 +9,7 @@
 // `resolveCredits()` output with the `CreditsView` component of @scutoons/reader.
 import { Language } from './enums.ts';
 import type { Path } from './paths.ts';
-import type { Level, Problem } from './validate.ts';
+import type { Level, Problem } from './validate-types.ts';
 import { mediaLocaleMessage, mediaPathsWithLocale } from './media.ts';
 import type { AcceptedWarnings } from './accepted.ts';
 

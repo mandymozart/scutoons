@@ -1,4 +1,5 @@
 // The 9-point anchor of text boxes / placed items (anchor.ts, owner 2026-10-17).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANCHORS, anchorAt, anchorFactors, anchorPoint, anchorTranslate, anchoredRect, reanchor, suggestedAnchor, validateFile } from '../src/index.ts';

@@ -4,7 +4,7 @@
 // positions are UTF-16 code units, byte-exact with the TS
 pub mod expr;
 // a chapter's story-flow graph: groups in reading order, script key points, branching triggers, exits
-// (@scutoons/content flow.ts `chapterFlow`, #1169) – the group / slice / toon levels are not ported yet
+// (@scutoons/content flow.ts, #1169) – the group / slice / toon / universe levels too
 pub mod flow;
 pub mod follow;
 // a stored JSON value keeping its object key order (serde_json's map sorts) – the locale maps' order is stored data
@@ -18,5 +18,9 @@ pub mod neutralize;
 pub mod reach;
 pub mod script;
 pub mod story;
-// the content validator's pure leaf helpers (@scutoons/content validate.ts + leaves, #1168) – no orchestration yet
+// the content validator (@scutoons/content validate.ts + leaves, #1168): leaf checks and the document
+// orchestration (validate_file / validate_locales / validate_neutral)
 pub mod validate;
+// the VN script's rules (@scutoons/content vn-script.ts, #1169): conditions, labels, jumps – the reader's runner,
+// the creator's forms and the validator share them
+pub mod vn;

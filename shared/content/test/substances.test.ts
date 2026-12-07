@@ -1,5 +1,6 @@
 // Substances & reader stats (agents/ITEMS.md "Substances"): decay, apply, effects, testo bands, validation – against the
 // fixture catalog (server/tests/fixtures/catalog).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

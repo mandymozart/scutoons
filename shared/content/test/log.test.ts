@@ -1,5 +1,6 @@
 // The Log's typed calls hand JSON to space-web's Log and read its answers back – no rule of their own (the rules:
 // deck-ui messages.rs).
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { logCore, type LogModule } from '../src/log.ts';

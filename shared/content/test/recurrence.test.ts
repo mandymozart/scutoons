@@ -1,5 +1,6 @@
 // The one recurrence model (agents/EXPRESSIONS.md §5): intervals + periods (placed items' respawn) and the events'
 // repeat rule against the history.   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { intervalMinutes, isDue, periodOf, repeatAsRespawn, repeatOf, repeatProblem, respawnAsRepeat, type PageView } from '../src/index.ts';

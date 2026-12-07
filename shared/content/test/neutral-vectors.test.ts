@@ -1,6 +1,7 @@
 // The neutral documents' cases every language runs (server/schema/tables/{neutral,neutralize}.vectors.json), run
 // here against the real TS functions – the same cases deck-story's tests and the space-web wasm check run.
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

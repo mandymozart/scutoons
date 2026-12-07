@@ -1,4 +1,5 @@
 // Season downloads (season.download, moved from the toon settings 2026-09-30).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dialogFit, entities, entityKeyFor, estimatedWidth, parseEntityKey, stageProblems, validateFile, validateLocales } from '../src/index.ts';

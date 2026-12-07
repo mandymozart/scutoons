@@ -4,11 +4,35 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import type { Content, Expr, ExprProblem, TextNode } from '../shared/content/src/expr/ast.ts';
-import { analyseText, analyseExpression, didYouMean, editDistance, exprMessage } from '../shared/content/src/expr/analyse.ts';
-import { parseExpression, parseText } from '../shared/content/src/expr/parse.ts';
-import { evaluateExpression, evaluateText, showValue, type ExprResolver, type ExprValue } from '../shared/content/src/expr/evaluate.ts';
-import { EXPR_FUNCTIONS, EXPR_IMPLS, EXPR_NAMESPACES, type ExprImplContext } from '../shared/content/src/expr/registry.ts';
+// the TS twin modules these names came from are deleted (#1169 flag day); they resolve to the core-backed
+// adapters now – running this file regenerates from the core under test, which the header forbids. Kept for provenance.
+// `EXPR_IMPLS` / `ExprImplContext` had no public replacement (the core's impls are not a getter): the impl-cases
+// section below cannot run anymore – frozen.
+import {
+	type Content,
+	type Expr,
+	type ExprProblem,
+	type TextNode,
+	analyseText,
+	analyseExpression,
+	didYouMean,
+	editDistance,
+	exprMessage,
+	parseExpression,
+	parseText,
+	evaluateExpression,
+	evaluateText,
+	showValue,
+	exprFunctions,
+	exprNamespaces,
+	type ExprResolver,
+	type ExprValue
+} from '../shared/content/src/index.ts';
+// frozen aliases of the deleted registry constants (only read while regenerating, which the header forbids)
+const EXPR_FUNCTIONS = exprFunctions();
+const EXPR_NAMESPACES = exprNamespaces();
+type ExprImplContext = { random: () => number; language?: string };
+const EXPR_IMPLS: Record<string, (args: ExprValue[], ctx: ExprImplContext) => ExprValue> = {};
 
 // the seeded unit interval of evaluate.ts (private there – kept equal; the impls only need `ctx.random`)
 const hash = (text: string): number => {

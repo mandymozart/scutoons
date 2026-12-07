@@ -1,5 +1,6 @@
 // The screenplays: a season's and a chapter's (entities `season-script:` / `chapter-script:<toon>:<n>:<l>`, agents/DATA.md
 // "Script", research/KANON.md §3).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterScriptEntities, entities, entityKeyFor, isLocalizedEntity, parseEntityKey, scriptOutline, validateFile, validateLocales } from '../src/index.ts';

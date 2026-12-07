@@ -1,5 +1,6 @@
 // Unit tests of the start button's reading state (readingState / advanceCheckpoint, agents/DESIGN.md "Start button").
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { advanceCheckpoint, chapterCheckpointUri, chapterProgress, checkpointSpot, nextStep, readingState, type Checkpoint } from '../src/index.ts';

@@ -1,4 +1,5 @@
 // Respawn of placed items: item rule (catalog) + placement override (intervals + periods: recurrence.test.ts).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { effectiveRespawn, itemRespawnProblems, placementRespawnProblem, respawnRange } from '../src/index.ts';

@@ -1,5 +1,6 @@
 // Unit tests of the media quality setting (media-quality.ts, agents/DESIGN.md "Media quality").
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { aspectRatioLabel, autoQuality, effectiveQuality, isMediaQualitySetting, pickQualityVariant, qualityForMbps, variantLevel, viewportObjectFit, viewportObjectPosition } from '../src/index.ts';

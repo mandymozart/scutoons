@@ -1,5 +1,6 @@
 // Jumps into another toon's chapter + label (owner 2026-10-06, "at label"): `JumpToTarget.toon` on chapter targets –
 // reach / facts / flow on every level, validation.   node --experimental-transform-types --no-warnings --test test/toon-jumps.test.ts
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterFlow, chapterReach, deadThings, incomingJumps, intoOtherToon, targetToon, toonFacts, toonFlow, toonReach, universeFlow, validateFile, type FlowEdge } from '../src/index.ts';
@@ -95,11 +96,12 @@ test('validation: toon only on chapter targets; toon / chapter / label checked w
 	assert.deepEqual(run(into('toptoy', '1', 'hyper')), [], 'no context: nothing to check');
 	assert.deepEqual(run({ type: 'toon', value: 'toptoy', toon: 'toptoy' }), ['error target.toon: toon belongs to a chapter target (a chapter of another toon) – a toon page is type "toon"']);
 	assert.deepEqual(run(into('', '1')), ['error target.toon: toon must be a toon id (absent = this toon)']);
+	// the wire form of JumpTargets (#1169): maps keyed by toon / `toon/chapter`, null = not known (no check)
 	const known = {
 		toon: 'catpope',
 		toons: ['catpope', 'toptoy', 'yellowmouse'],
-		chapters: (t: string) => (t === 'catpope' ? [1, 2, 3] : t === 'toptoy' ? [1] : undefined),
-		labels: (t: string, n: number) => (t === 'catpope' && n === 2 ? ['mama-crossroads'] : t === 'toptoy' && n === 1 ? ['hyper'] : undefined)
+		chapters: { catpope: [1, 2, 3], toptoy: [1] },
+		labels: { 'catpope/2': ['mama-crossroads'], 'toptoy/1': ['hyper'] }
 	};
 	assert.deepEqual(run(into('toptoy', '1', 'hyper'), known), []);
 	assert.deepEqual(run({ type: 'chapter', value: '2', label: 'mama-crossroads' }, known), []);

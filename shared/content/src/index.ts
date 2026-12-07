@@ -6,7 +6,19 @@ export type * from './story.ts';
 export * from './paint.ts';
 export * from './audio.ts';
 export * from './visual-novel.ts';
-export * from './vn-script.ts';
+// #1169 flag day: the story algorithms are the core's (deck-story over wasm) – these names are the thin
+// core-getters adapters with the same signatures; `core()` throws when a caller runs before install.
+export {
+	isExprCondition,
+	testCondition,
+	actionsOf,
+	labelIndex,
+	scriptLabels,
+	targetToon,
+	intoOtherToon,
+	pickJumpLabel,
+	formatClock
+} from './core-getters.ts';
 export * from './items.ts';
 export * from './recurrence.ts';
 export * from './respawn.ts';
@@ -31,7 +43,19 @@ export * from './core.ts';
 export * from './dialog-tail.ts';
 export * from './wardrobe.ts';
 export * from './substances.ts';
-export * from './validate.ts';
+export * from './validate-types.ts';
+export {
+	validateNeutral,
+	validateFile,
+	validateLocales,
+	sceneCastSuggestions,
+	stageProblems,
+	exprLevel,
+	textOf,
+	coreContext,
+	type CoreValidateContext,
+	type NeutralValidation
+} from './core-getters.ts';
 export * from './media.ts';
 export * from './entities.ts';
 export * from './neutral.ts';
@@ -43,14 +67,46 @@ export * from './reader-link.ts';
 export * from './history.ts';
 export * from './history-view.ts';
 export * from './log.ts';
-export * from './variables.ts';
+export { variableKey, writtenVariable, variableRef, isStoryPath, isWrittenVariable } from './core-getters.ts';
 export * from './save-game.ts';
 export * from './chains.ts';
 export * from './webtoon.ts';
-export * from './reach.ts';
+export {
+	chapterReach,
+	factKey,
+	factNames,
+	similarVariable,
+	askVariable,
+	isConditional,
+	triggerKey,
+	runRepeat,
+	neverTrue
+} from './core-getters.ts';
 export * from './stuck.ts';
 export * from './slice-edges.ts';
-export * from './flow.ts';
+export * from './flow-types.ts';
+export {
+	conditionText,
+	scriptFaces,
+	groupLayout,
+	rendererOf,
+	sliceImage,
+	targetPictures,
+	chapterFlow,
+	groupFlow,
+	sliceFlow,
+	chapterExits,
+	toonReach,
+	toonFlow,
+	chapterPictures,
+	variablesElsewhere,
+	universeFlow,
+	incomingJumps,
+	deadThings,
+	toonFacts,
+	type CoreFlowOptions,
+	type CoreFacts
+} from './core-getters.ts';
 export * from './toon-flow-input.ts';
 export * from './script.ts';
 export * from './kanon.ts';
@@ -62,5 +118,22 @@ export * from './collection-docs.ts';
 export * from './map-docs.ts';
 export * from './character-docs.ts';
 export * from './cover.ts';
-export * from './expr/index.ts';
+export * from './expr-types.ts';
+export {
+	parseText,
+	parseExpression,
+	evaluateText,
+	evaluateExpression,
+	isTruthy,
+	showValue,
+	analyseText,
+	analyseExpression,
+	didYouMean,
+	exprMessage,
+	exprEditDistance,
+	editDistance,
+	exprRegistry,
+	exprFunctions,
+	exprNamespaces
+} from './core-getters.ts';
 export * from './version-history.ts';

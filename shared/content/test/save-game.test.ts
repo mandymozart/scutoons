@@ -1,5 +1,6 @@
 // The one save game (DATA.md "The save game"): normalize, merge (two devices), the old per-toon states taken in.
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { absorbToonStates, emptySaveGame, mergeCheckpoints, mergeHistory, mergeSaveGame, normalizeSaveGame } from '../src/index.ts';

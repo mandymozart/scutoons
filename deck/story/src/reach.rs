@@ -82,6 +82,30 @@ pub fn variable_key(written: &str, toon: &str) -> String {
     }
 }
 
+/// `variableRef` (variables.ts): a written name's domain, toon, plain name and storage key, seen from `toon` –
+/// `{ domain: 'global' | 'other' | 'toon', toon?, name, key }` (anything the pattern rejects reads as the toon's)
+pub fn variable_ref(written: &str, toon: &str) -> Json {
+    let object = |entries: Vec<(&str, Json)>| Json::Object(entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    match parse_written(written) {
+        Some((Some(GLOBAL_VARIABLES), name)) => object(vec![("domain", Json::String("global".into())), ("name", Json::String(name.into())), ("key", Json::String(name.into()))]),
+        Some((Some(domain), name)) if domain != toon => object(vec![
+            ("domain", Json::String("other".into())),
+            ("toon", Json::String(domain.into())),
+            ("name", Json::String(name.into())),
+            ("key", Json::String(format!("{domain}/{name}"))),
+        ]),
+        m => {
+            let name = m.map(|(_, name)| name).unwrap_or(written);
+            object(vec![
+                ("domain", Json::String("toon".into())),
+                ("toon", Json::String(toon.into())),
+                ("name", Json::String(name.into())),
+                ("key", Json::String(format!("{toon}/{name}"))),
+            ])
+        }
+    }
+}
+
 /// `WRITTEN_VARIABLE.exec(written)?.[2]` (variables.ts): the plain name part of a written variable
 pub(crate) fn written_name(written: &str) -> Option<&str> {
     parse_written(written).map(|(_, name)| name)
@@ -89,7 +113,7 @@ pub(crate) fn written_name(written: &str) -> Option<&str> {
 
 /// `isWrittenVariable` (variables.ts): `x`, `global.x` or `<toon>.x` – never an expression namespace as its domain
 /// (`inventory.cucumber` is the reader's item, not "toon inventory's" variable; expr/registry.ts EXPR_NAMESPACES)
-pub(crate) fn is_written_variable(written: &str) -> bool {
+pub fn is_written_variable(written: &str) -> bool {
     match parse_written(written) {
         Some((Some(domain), _)) => !crate::expr::registry::EXPR_NAMESPACES.iter().any(|ns| ns.name == domain),
         Some((None, _)) => true,

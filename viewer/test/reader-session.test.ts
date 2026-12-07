@@ -18,6 +18,10 @@ import { listenPick, listenSession, tellChoicesClosed, tellSession } from '../sr
 import { ReaderLink, joinSession, leaveSession, sessionOf, type Driving, type VoteChoice } from '../src/lib/reader-session.ts';
 import type { SocketLike } from '../src/lib/live-vote-link.ts';
 import { deckTarget } from '../../shared/live-core/scripts/wasm.ts';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
+
+// #1169: runEvents' labelIndex / testCondition are the wasm core's – install it before the tests run
+await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 
 const wasmDir = new URL('../../shared/live-deck/wasm/', import.meta.url);
 const NO_CORE = existsSync(new URL('relay_web_bg.wasm', wasmDir)) ? false : 'relay-web is not built (npm run build:wasm -w shared/live-deck -- --relay)';

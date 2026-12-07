@@ -47,10 +47,12 @@ pub use deck_story::script;
 pub use deck_story::json;
 pub use deck_story::neutral;
 pub use deck_story::neutralize;
-// the chapter reachability graph + toon facts (deck-story `reach`, #1169) – no wasm getter in this cut
+// the chapter reachability graph + toon facts + variable rules (deck-story `reach`, #1169)
 pub use deck_story::reach;
-// the content validator's pure leaf helpers (deck-story `validate`, #1168) – no wasm getter in this cut
+// the content validator (deck-story `validate`, #1168): leaf checks and the document orchestration
 pub use deck_story::validate;
+// the VN script's rules (deck-story `vn`, #1169): conditions, labels, jumps
+pub use deck_story::vn;
 // ink's inline expressions: parse / analyse / evaluate / registry (deck-story `expr`, #1169) – the wasm
 // getters are space-web's `expr_*` over expr::json
 pub use deck_story::expr;

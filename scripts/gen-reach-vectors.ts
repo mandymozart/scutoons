@@ -4,8 +4,11 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { variableKey, writtenVariable } from '../shared/content/src/variables.ts';
+// the TS twin modules these names came from are deleted (#1169 flag day); they resolve to the core-backed
+// adapters now – running this file regenerates from the core under test, which the header forbids. Kept for provenance.
 import {
+	variableKey,
+	writtenVariable,
 	toonFacts,
 	factKey,
 	factNames,
@@ -17,7 +20,7 @@ import {
 	neverTrue,
 	chapterReach,
 	type ToonFacts
-} from '../shared/content/src/reach.ts';
+} from '../shared/content/src/index.ts';
 
 const U = undefined;
 

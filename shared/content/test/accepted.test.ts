@@ -1,4 +1,5 @@
 // Accepted warnings: keyed by place (item ids over indices) and a fingerprint of message + value.   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { acceptedWarningKey, catalogWarningPlace, isAcceptedWarning, withAcceptedWarning } from '../src/index.ts';

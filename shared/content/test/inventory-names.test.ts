@@ -1,6 +1,7 @@
 // Items are not variables (agents/BACKLOG.md 10.38): `inventory.<item>` reads how many of a catalog item the reader has –
 // checked against the catalog; a namespace is never a variable's domain.
 //   node --experimental-transform-types --no-warnings --test test/inventory-names.test.ts
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyseExpression, analyseText, isStoryPath, isWrittenVariable, validateFile } from '../src/index.ts';

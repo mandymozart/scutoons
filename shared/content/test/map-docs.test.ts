@@ -1,6 +1,7 @@
 // Documents made of many documents (DRAFT, agents/MAP-DOCUMENTS.md): the world map (map + place:<id> / route:<id>) and
 // the character registry (characters + character:<id>) – composed into one document for everything that reads them,
 // split again for saving, removals as tombstones (or deleted when never published – the caller), problems per document.
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

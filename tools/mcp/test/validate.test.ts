@@ -14,6 +14,6 @@ const vectors = JSON.parse(readFileSync(new URL('../../../server/schema/tables/v
 
 test('neutralProblems: complete core output equals TS validateNeutral on every shared vector', { skip: !wasm && 'core wasm not built' }, () => {
 	for (const c of vectors.neutral) {
-		assert.deepEqual(neutralProblems(c.kind, c.doc, c.languages, c.ctx), tsValidateNeutral(c.kind, c.doc, c.languages, context(c.ctx)) as Problem[], c.name);
+		assert.deepEqual(neutralProblems(c.kind, c.doc, c.languages, c.ctx), tsValidateNeutral(c.kind, c.doc, c.languages, context(c.ctx)).problems, c.name);
 	}
 });

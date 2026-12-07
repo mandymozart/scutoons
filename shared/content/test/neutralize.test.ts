@@ -1,6 +1,7 @@
 // Per-locale documents → one language-neutral document (agents/NEUTRAL.md "Migration"), and back: resolving the
 // neutral document gives each locale's document again where the locales agreed.
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

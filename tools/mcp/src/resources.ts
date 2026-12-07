@@ -39,7 +39,7 @@ function docComment(file: string, declaration: string): string {
 	if (at < 0) return '';
 	const end = text.lastIndexOf('*/', at);
 	const start = text.lastIndexOf('/**', end);
-	if (start < 0 || text.slice(end + 2, at).trim().replace(/^export\s*/, '') !== '') return '';
+	if (start < 0 || text.slice(end + 2, at).trim().replace(/^(export\s+|(?:pub(?:\(\w+\))?\s+)?fn\s+)/, '') !== '') return '';
 	return text
 		.slice(start + 3, end)
 		.split(/\r?\n/)
@@ -216,9 +216,9 @@ export const RULES: RuleResource[] = [
 				'`label` (or a random one of `anyOf`); without `toon` = this toon. `type: "toon"` = the toon page. Variables are',
 				'per toon: after a jump into another toon its story variables apply. `list_chapters` of that toon gives its labels.',
 				'',
-				'### Helpers (shared/content/src/vn-script.ts)',
+				'### Helpers (vn-script.ts – the core-backed wrappers in shared/content/src/core-getters.ts since the #1169 flag day)',
 				...['function testCondition', 'function scriptLabels', 'function targetToon', 'function pickJumpLabel', 'function formatClock']
-					.map((d) => `- \`${d.replace('function ', '')}\`: ${docComment('shared/content/src/vn-script.ts', d).replace(/\n/g, ' ')}`),
+					.map((d) => `- \`${d.replace('function ', '')}\`: ${docComment('shared/content/src/core-getters.ts', d).replace(/\n/g, ' ')}`),
 				'',
 				'### Types (shared/content/src/visual-novel.ts)',
 				code('ts', source('shared/content/src/visual-novel.ts'))
@@ -231,13 +231,13 @@ export const RULES: RuleResource[] = [
 		description: 'Script points and the VN flow per group (validate.ts checkScriptPoints / checkVnFlow)',
 		text: () =>
 			[
-				'# Flow rules (shared/content/src/validate.ts)',
+				'# Flow rules (validate.ts, now deck-story `validate::group` – #1169 flag day)',
 				'',
 				'## Script points (errors)',
-				docComment('shared/content/src/validate.ts', 'function checkScriptPoints'),
+				docComment('deck/story/src/validate/group.rs', 'fn check_script_points'),
 				'',
 				'## VN flow (warnings)',
-				docComment('shared/content/src/validate.ts', 'function checkVnFlow'),
+				docComment('deck/story/src/validate/group.rs', 'fn check_vn_flow'),
 				'',
 				'A `divert` / `jumpTo` without `if` leaves the script: choices added before it and not shown are lost.',
 				'Use `validate` before saving; `save_draft` refuses errors.'

@@ -1,22 +1,19 @@
-// core-getters.ts (#1168 C2): the wasm-backed getters the shared content exports become once every consumer is
-// wired through the space-web bootstrap. Same names and signatures as the TS bodies in languages.ts / script.ts /
-// neutral.ts / neutralize.ts / content.ts – per-consumer cuts import from here while index.ts still serves the TS
-// implementations for the rest (no flag day). Every function delegates to the installed module's generated JSON
-// getters: `core()` throws when a caller runs before `loadContentCore` finished – never a silent TS fallback.
-//
-// NOT re-exported by index.ts: the names collide with the TS bodies until the flag day swaps them.
+// core-getters.ts (#1168 C2, #1169 flag day): the wasm-backed getters behind every shared content export.
+// Same names and signatures as the deleted TS bodies in languages.ts / script.ts / neutral.ts / neutralize.ts /
+// content.ts and the deleted validate.ts / reach.ts / flow.ts / variables.ts / vn-script.ts / expr twins. Every
+// function delegates to the installed module's generated JSON getters: `core()` throws when a caller runs before
+// `loadContentCore` finished – never a silent TS fallback.
 import type { ToonIndex } from './content.ts';
 import type { ToonLanguages } from './languages.ts';
 import type { ConversionInput, ConversionStep, ToonConversionInput, ToonConversionStep } from './neutralize.ts';
 import { core } from './core.ts';
 import type { NeutralLanguages } from './neutral.ts';
-import type { Problem, ValidateContext } from './validate.ts';
-import type { ChapterFlow, FlowOptions, ToonFlowInput, ToonChapterReach, FlowIndex, FlowNode, FlowEdge, DeadThings } from './flow.ts';
-import type { ChapterReach, ToonFacts, ToonFactsOptions } from './reach.ts';
-import type { AnalyseOptions, ExprAnalysis } from './expr/analyse.ts';
-import type { Expr, ExprProblem, ExprValue, ParsedText } from './expr/ast.ts';
-import type { ExprResolver, TextResult } from './expr/evaluate.ts';
-import type { ExprFunction, ExprNamespace } from './expr/registry.ts';
+import type { Problem, ValidateContext } from './validate-types.ts';
+import type { ChapterFlow, FlowOptions, ToonFlowInput, ToonChapterReach, FlowIndex, FlowNode, FlowEdge, DeadThings, ChapterExit, ChapterPictures, ChapterReach, ToonFacts, ToonFactsOptions, FlowFace, FlowImage, VariableRef } from './flow-types.ts';
+import type { AnalyseOptions, ExprAnalysis, Expr, ExprProblem, ExprValue, ParsedText, ExprResolver, TextResult, ExprFunction, ExprNamespace, ExprRegistry } from './expr-types.ts';
+import type { JumpTargets, StageProblem, Level } from './validate-types.ts';
+import type { Repeat } from './recurrence.ts';
+import type { VNAction } from './visual-novel.ts';
 
 /** Data-ified targets: null or missing map keys mean unknown. labels are keyed `${toon}/${chapter}`. */
 export type CoreValidateContext = Omit<ValidateContext, 'targets' | 'facts'> & {
@@ -28,8 +25,8 @@ export interface NeutralValidation {
 }
 
 /** Core-only path. The TS implementation stays exported for callers not migrated yet; no fallback. */
-export function validateNeutral(kind: string, doc: unknown, languages: NeutralLanguages, ctx: CoreValidateContext): NeutralValidation {
-	return JSON.parse(core().validate_neutral(kind, JSON.stringify(doc ?? null), JSON.stringify(languages), JSON.stringify(ctx))) as NeutralValidation;
+export function validateNeutral(kind: string, doc: unknown, languages: NeutralLanguages, ctx: CoreValidateContext | ValidateContext): NeutralValidation {
+	return JSON.parse(core().validate_neutral(kind, JSON.stringify(doc ?? null), JSON.stringify(languages), JSON.stringify(coreContext(ctx)))) as NeutralValidation;
 }
 
 /** Plain-data options for the wasm boundary. Presentation callbacks are applied by the adapter below. */
@@ -133,10 +130,7 @@ export function planToonConversion(input: ToonConversionInput): ToonConversionSt
 // so the loop (not a static pre-pass) is what makes arbitrary resolvers work. Each round only adds keys, so it
 // converges; a callback that throws or answers undefined is stored as null = the core's `Missing` (the TS `ask`).
 
-export type { ExprResolver, TextResult } from './expr/evaluate.ts';
-export type { ExprValue } from './expr/ast.ts';
-export type { AnalyseOptions, ExprAnalysis } from './expr/analyse.ts';
-export type { ExprFunction, ExprNamespace } from './expr/registry.ts';
+export type { ExprResolver, TextResult, ExprValue, AnalyseOptions, ExprAnalysis, ExprFunction, ExprNamespace, ExprRegistry };
 
 /** the text's `{…}` parsed (spans are UTF-16 offsets, as the TS parseText) */
 export function parseText(text: string): ParsedText {
@@ -304,4 +298,208 @@ export function toonFacts(docs: Iterable<unknown>, options: ToonFactsOptions = {
 			: {})
 	};
 	return factsOut(JSON.parse(core().reach_toon_facts(JSON.stringify([...docs]), JSON.stringify(input))));
+}
+
+// ── the flag-day surface (#1169): the rest of the deleted validate.ts / reach.ts / flow.ts / variables.ts /
+// vn-script.ts names, same signatures, every algorithm on the core ───────────────────────────────────────────
+
+const factsIn = (facts: ToonFacts | CoreFacts | null | undefined): string =>
+	JSON.stringify(
+		facts
+			? {
+					...(facts.toon ? { toon: facts.toon } : {}),
+					variables: [...(facts.variables ?? [])],
+					labels: [...(facts.labels ?? [])],
+					...(facts.reads ? { reads: [...facts.reads] } : {})
+				}
+			: null
+	);
+
+/** a caller-side ValidateContext as the wire form (facts' Sets as lists; callback targets are refused, never skipped) */
+export const coreContext = (ctx: ValidateContext | CoreValidateContext | undefined): CoreValidateContext => {
+	const c = (ctx ?? {}) as ValidateContext;
+	const targets = c.targets as JumpTargets | CoreValidateContext['targets'] | undefined;
+	if (targets && (typeof (targets as JumpTargets).chapters === 'function' || typeof (targets as JumpTargets).labels === 'function'))
+		throw new Error('validateFile/validateNeutral: targets must be data ({ chapters: { toon: numbers }, labels: { "toon/chapter": labels } }) – callbacks cannot cross the core boundary');
+	const { facts: _facts, targets: _targets, ...rest } = c;
+	return {
+		...rest,
+		...(c.facts
+			? { facts: { ...(c.facts.toon ? { toon: c.facts.toon } : {}), variables: [...c.facts.variables], labels: [...c.facts.labels], ...(c.facts.reads ? { reads: [...c.facts.reads] } : {}) } }
+			: {}),
+		...(targets !== undefined ? { targets: targets as CoreValidateContext['targets'] } : {})
+	};
+};
+
+/** validate.ts `validateFile`: one document in one locale, on the core's validate::document::validate_file */
+export function validateFile(kind: string, data: unknown, locale: string, ctx: ValidateContext | CoreValidateContext): Problem[] {
+	return JSON.parse(core().validate_file(kind, JSON.stringify(data ?? null), locale, JSON.stringify(coreContext(ctx)))) as Problem[];
+}
+/** validate.ts `validateLocales`: every locale's document against the source's (files = locale → doc) */
+export function validateLocales(kind: string, file: string, files: Record<string, unknown>, primary: string): Problem[] {
+	return JSON.parse(core().validate_locales(kind, file, JSON.stringify(files), primary)) as Problem[];
+}
+/** validate.ts `sceneCastSuggestions`: who the scenes use that the cast lacks (info problems) */
+export function sceneCastSuggestions(scene: string[], cast: Record<string, string[]> | null | undefined, file: string): Problem[] {
+	return JSON.parse(core().validate_scene_cast(JSON.stringify(scene ?? []), JSON.stringify(cast ?? null), file)) as Problem[];
+}
+/** validate.ts `stageProblems`: a group's stage problems (`event` / `at` are paths into the group) */
+export function stageProblems(g: unknown): StageProblem[] {
+	return JSON.parse(core().validate_stage_problems(JSON.stringify(g ?? null))) as StageProblem[];
+}
+/** validate.ts `exprLevel`: an analyser problem's level in validation */
+export function exprLevel(p: { code: string; severity: 'error' | 'warning' } | ExprProblem): Level {
+	return core().validate_expr_level(JSON.stringify(p)) as Level;
+}
+/** validate.ts `textOf`: a dialog / event text as one string (arrays joined) */
+export function textOf(value: unknown): string {
+	return core().validate_text_of(JSON.stringify(value ?? null));
+}
+
+/** reach.ts `chapterReach`: a chapter's reachability */
+export function chapterReach(groups: readonly unknown[], facts?: ToonFacts | CoreFacts): ChapterReach {
+	return JSON.parse(core().reach_chapter(JSON.stringify(groups ?? []), factsIn(facts))) as ChapterReach;
+}
+/** reach.ts `factKey`: the storage key of a name as written in the facts' toon */
+export function factKey(facts: Pick<ToonFacts, 'toon'> | null | undefined, written: string): string {
+	return core().reach_fact_key(facts?.toon, written);
+}
+/** reach.ts `factNames`: the facts' variables as written in their toon */
+export function factNames(facts: Pick<ToonFacts, 'toon' | 'variables'>, keys: Iterable<string> = facts.variables): string[] {
+	return JSON.parse(core().reach_fact_names(facts.toon, JSON.stringify([...keys])));
+}
+/** reach.ts `similarVariable`: another variable whose name looks like `name` (a typo?) */
+export function similarVariable(name: string, known: Iterable<string>): string | undefined {
+	return (core().reach_similar_variable(name, JSON.stringify([...known])) ?? undefined) as string | undefined;
+}
+/** reach.ts `askVariable`: the story variable an askText event sets (null for `scope: reader`) */
+export function askVariable(e: unknown): string | null {
+	return (core().reach_ask_variable(JSON.stringify(e ?? null)) ?? null) as string | null;
+}
+/** reach.ts `isConditional`: an event that runs only if its test holds */
+export function isConditional(e: unknown): boolean {
+	return core().reach_is_conditional(JSON.stringify(e ?? null));
+}
+/** reach.ts `triggerKey`: the key of a slice trigger (same trigger = one run) */
+export function triggerKey(trigger: unknown): string {
+	return core().reach_trigger_key(JSON.stringify(trigger ?? null));
+}
+/** reach.ts `runRepeat`: how often a holder's runs run (`trigger.repeat`, `item.repeat`) */
+export function runRepeat(holder: unknown): Repeat {
+	return JSON.parse(core().reach_run_repeat(JSON.stringify(holder ?? null))) as Repeat;
+}
+/** reach.ts `neverTrue`: a condition that can never be true (its variable is set nowhere) */
+export function neverTrue(condition: unknown, facts: ToonFacts | CoreFacts | undefined): boolean {
+	return core().reach_never_true(JSON.stringify(condition ?? null), factsIn(facts));
+}
+
+/** variables.ts `variableKey`: the storage key of a written name, seen from `toon` */
+export function variableKey(written: string, toon: string): string {
+	return core().reach_variable_key(written, toon);
+}
+/** variables.ts `writtenVariable`: a storage key as it is written in `toon`'s content */
+export function writtenVariable(key: string, toon: string): string {
+	return core().reach_written_variable(key, toon);
+}
+/** variables.ts `variableRef`: a written name's domain, toon, plain name and storage key */
+export function variableRef(written: string, toon: string): VariableRef {
+	return JSON.parse(core().reach_variable_ref(written, toon)) as VariableRef;
+}
+/** variables.ts `isStoryPath`: a name an expression reads is a story variable (not a namespace member) */
+export function isStoryPath(path: readonly string[]): boolean {
+	return core().reach_is_story_path(JSON.stringify(path ?? []));
+}
+/** variables.ts `isWrittenVariable`: a written name is valid where an author types one */
+export function isWrittenVariable(written: string): boolean {
+	return core().reach_is_written_variable(written);
+}
+
+/** flow.ts `conditionText`: a simple test as it reads ("coins >= 3") */
+export function conditionText(c: unknown): string {
+	return core().flow_condition_text(JSON.stringify(c ?? null));
+}
+/** flow.ts `scriptFaces`: everyone acting in a script, in order of appearance */
+export function scriptFaces(events: readonly unknown[] | null | undefined): FlowFace[] {
+	return JSON.parse(core().flow_script_faces(JSON.stringify(events ?? []))) as FlowFace[];
+}
+/** flow.ts `sliceImage`: a slice's low-variant picture (paths relative to the toon's folder) */
+export function sliceImage(slice: unknown, k: number, extra: { toon?: string; group?: number } = {}): FlowImage | undefined {
+	return (JSON.parse(core().flow_slice_image(JSON.stringify(slice ?? null), k, JSON.stringify(extra))) ?? undefined) as FlowImage | undefined;
+}
+/** flow.ts `targetPictures`: where a jump lands – its picture and, into another toon, that toon's avatar as badge */
+export function targetPictures(t: unknown, own?: string): Pick<FlowNode, 'image' | 'badge'> {
+	return JSON.parse(core().flow_target_pictures(JSON.stringify(t ?? null), own)) as Pick<FlowNode, 'image' | 'badge'>;
+}
+/** flow.ts `chapterExits`: the ways out of a chapter (one per way, the best status of its edges) */
+export function chapterExits(flow: ChapterFlow): ChapterExit[] {
+	return JSON.parse(core().flow_chapter_exits(JSON.stringify(flow))) as ChapterExit[];
+}
+/** flow.ts `chapterPictures`: the chapter's pictures as the flow index lists them */
+export function chapterPictures(groups: readonly unknown[], thumbnail?: unknown): ChapterPictures {
+	return JSON.parse(core().flow_chapter_pictures(JSON.stringify(groups ?? []), JSON.stringify(thumbnail ?? null))) as ChapterPictures;
+}
+/** flow.ts `toonReach`: every chapter's reachability and exits over the toon */
+export function toonReach(input: ToonFlowInput): Map<number, ToonChapterReach> {
+	const encoded = JSON.stringify(input, (_key, value) => (value instanceof Set ? [...value] : value));
+	return new Map(JSON.parse(core().flow_toon_reach(encoded)));
+}
+
+/** expr/analyse.ts `exprMessage`: a problem's English message */
+export function exprMessage(p: Pick<ExprProblem, 'code' | 'args' | 'suggestion'>): string {
+	return core().expr_message(JSON.stringify(p));
+}
+/** expr/analyse.ts `didYouMean`: the closest candidate when it's close enough */
+export function didYouMean(word: string, candidates: readonly string[]): string | undefined {
+	return (core().expr_did_you_mean(word, JSON.stringify(candidates ?? [])) ?? undefined) as string | undefined;
+}
+/** expr/analyse.ts `editDistance` (Levenshtein) – kept under its public name */
+export { exprEditDistance as editDistance };
+
+// ── vn-script.ts ────────────────────────────────────────────────────────────────────────────────────────────
+
+/** vn-script.ts `isExprCondition`: an `if` with `{ expr }` rather than the simple test */
+export function isExprCondition(condition: unknown): boolean {
+	return core().vn_is_expr_condition(JSON.stringify(condition ?? null));
+}
+/**
+ * vn-script.ts `testCondition`: does the reader's state pass the test? The simple test is the core's; an expression
+ * condition (`{ expr }`) is evaluated here (resolver callbacks can't cross the boundary – evaluateExpression's loop).
+ */
+export function testCondition(condition: unknown, get: (variable: string) => string | number | undefined, resolver?: ExprResolver): boolean {
+	if (isExprCondition(condition)) {
+		const expr = (condition as { expr?: string }).expr ?? '';
+		if (!expr.trim()) return true;
+		const { value } = evaluateExpression(expr, resolver ?? { name: (path) => (isStoryPath(path) ? get(path.join('.')) : undefined) });
+		return isTruthy(value);
+	}
+	const c = (condition ?? null) as { variable?: string } | null;
+	return core().vn_test_condition(JSON.stringify(c), JSON.stringify(c?.variable ? (get(c.variable) ?? null) : null));
+}
+/** vn-script.ts `actionsOf`: a choice's actions as a list */
+export function actionsOf(onSelect: unknown): VNAction[] {
+	return JSON.parse(core().vn_actions_of(JSON.stringify(onSelect ?? null)));
+}
+/** vn-script.ts `labelIndex`: the index of the named point `name` in a script (-1 when there is none) */
+export function labelIndex(events: readonly unknown[] | null | undefined, name: string): number {
+	return core().vn_label_index(JSON.stringify(events ?? []), name);
+}
+/** vn-script.ts `scriptLabels`: every named point of a script, in order */
+export function scriptLabels(events: readonly unknown[] | null | undefined): string[] {
+	return JSON.parse(core().vn_script_labels(JSON.stringify(events ?? []))) as string[];
+}
+/** vn-script.ts `targetToon`: the toon a jump target leads into */
+export function targetToon(target: unknown, here: string): string {
+	return core().vn_target_toon(JSON.stringify(target ?? null), here);
+}
+/** vn-script.ts `intoOtherToon`: a chapter target into another toon than `here` */
+export function intoOtherToon(target: unknown, here?: string | null): boolean {
+	return core().vn_into_other_toon(JSON.stringify(target ?? null), here ?? undefined);
+}
+/** vn-script.ts `pickJumpLabel`: a random group label from `anyOf`, never `current` (unless it is the only one) */
+export function pickJumpLabel(anyOf: readonly string[] | null | undefined, current: string | null | undefined, random: () => number = Math.random): string | null {
+	return (core().vn_pick_jump_label(JSON.stringify(anyOf ?? []), current ?? undefined, random()) ?? null) as string | null;
+}
+/** vn-script.ts `formatClock`: minutes since midnight as a clock */
+export function formatClock(minutes: number): string {
+	return core().vn_format_clock(minutes);
 }

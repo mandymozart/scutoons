@@ -2,6 +2,7 @@
 // (storyboards/catpope/s1c3 … s1c5) – constants, the grid, measures, validate()'s messages, the render spec, the
 // schematic SVG, the Luma prompt, the references' choice, the generation record, the prompt and shot-list sheets.
 // It guards against drift while both exist; it goes with the old tools (#128).
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';

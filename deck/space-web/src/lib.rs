@@ -1497,7 +1497,7 @@ fn neutral_languages<'a>(json: &'a J, list: &'a mut Vec<String>) -> deck_space::
     deck_space::neutral::NeutralLanguages { source: json.get("source").and_then(J::as_str).unwrap_or_default(), languages: list }
 }
 
-/// Structural and locale validation. `exprChecks` is temporary until the expr/ analyser port.
+/// Structural and locale validation – expr diagnostics are native now (#1169).
 /// Context targets are data maps: chapters by toon, labels by `toon/number`.
 #[wasm_bindgen]
 pub fn validate_neutral(kind: &str, doc: &str, languages: &str, ctx: &str) -> Result<String, JsValue> {
@@ -1663,6 +1663,394 @@ pub fn reach_toon_facts(docs: &str, options: &str) -> Result<String, JsValue> {
         Ok(J::Object(out).to_string())
     })()
     .map_err(|why| JsValue::from_str(&why))
+}
+
+// ── the flag-day getters (#1169): every algorithm the deleted TS twins carried ────────────────────────────────
+//
+// The rest of @scutoons/content's `validate.ts` / `reach.ts` / `flow.ts` / `variables.ts` / `vn-script.ts`
+// surface: the per-locale validator orchestration and the flow / reach / variable / VN helpers the creator,
+// the viewer's runner and the MCP tools call. JSON in and out, like the matrix in core.ts.
+
+/// deck-story `validate::document::validate_file`: one per-locale document's problems
+#[wasm_bindgen]
+pub fn validate_file(kind: &str, data: &str, locale: &str, ctx: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        Ok(serde_json::to_string(&deck_space::validate::document::validate_file(kind, &parse(data)?, locale, &parse(ctx)?)).map_err(|why| why.to_string())?)
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `validate::document::validate_locales`: `files` = `{ locale: doc }`, `primary` = the source locale
+#[wasm_bindgen]
+pub fn validate_locales(kind: &str, file: &str, files: &str, primary: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        Ok(serde_json::to_string(&deck_space::validate::document::validate_locales(kind, file, &parse(files)?, primary)).map_err(|why| why.to_string())?)
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `validate::document::scene_cast_suggestions`: `scene` = character ids, `cast` = id → persona ids
+#[wasm_bindgen]
+pub fn validate_scene_cast(scene: &str, cast: &str, file: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let scene = parse(scene)?;
+        let cast = parse(cast)?;
+        Ok(serde_json::to_string(&deck_space::validate::document::scene_cast_suggestions(
+            &scene.strings(),
+            if cast.is_object() { Some(&cast) } else { None },
+            file,
+        ))
+        .map_err(|why| why.to_string())?)
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `validate::group::stage_problems`: `event` / `at` as Path JSON
+#[wasm_bindgen]
+pub fn validate_stage_problems(g: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let seg = |s: &deck_space::json::Seg| match s {
+            deck_space::json::Seg::Key(k) => J::String(k.clone()),
+            deck_space::json::Seg::Index(i) => J::Number(serde_json::Number::from(*i as u64)),
+        };
+        let path = |p: &[deck_space::json::Seg]| J::Array(p.iter().map(seg).collect());
+        let got = deck_space::validate::group::stage_problems(&parse(g)?);
+        Ok(J::Array(
+            got.iter()
+                .map(|p| {
+                    J::Object(vec![
+                        ("kind".into(), J::String(p.kind.to_string())),
+                        ("id".into(), J::String(p.id.clone())),
+                        ("event".into(), path(&p.event)),
+                        ("at".into(), path(&p.at)),
+                    ])
+                })
+                .collect(),
+        )
+        .to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `validate::document::expr_level`: an analyser problem's level in validation (`{code, severity}`)
+#[wasm_bindgen]
+pub fn validate_expr_level(problem: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let p = parse(problem)?;
+        Ok(deck_space::validate::document::expr_level_of(p.get("code").and_then(J::as_str).unwrap_or_default(), p.get("severity").and_then(J::as_str).unwrap_or("error")))
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `validate::text_of` (validate.ts `textOf`): a dialog / event text as one string (arrays joined)
+#[wasm_bindgen]
+pub fn validate_text_of(value: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::validate::text_of(&parse(value)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `reach::chapter_reach`: a chapter's reachability (`facts` = plain-data ToonFacts or null)
+#[wasm_bindgen]
+pub fn reach_chapter(groups: &str, facts: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let groups = parse(groups)?;
+        let facts = parse(facts)?;
+        let owned;
+        let facts = if facts.is_object() {
+            owned = deck_space::flow::facts_from_json(&facts);
+            Some(&owned)
+        } else {
+            None
+        };
+        Ok(deck_space::flow::reach_to_json(&deck_space::reach::chapter_reach(groups.as_array().ok_or("reach_chapter: groups must be a list")?, facts)).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `reach::fact_key` / `fact_names` / `similar_variable` / `ask_variable` / `is_conditional` /
+/// `trigger_key` / `run_repeat` / `never_true` – the reach.ts helpers the deleted twin exported
+#[wasm_bindgen]
+pub fn reach_fact_key(toon: Option<String>, written: &str) -> String {
+    deck_space::reach::fact_key(toon.as_deref(), written)
+}
+
+#[wasm_bindgen]
+pub fn reach_fact_names(toon: Option<String>, keys: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let keys = parse(keys)?;
+        Ok(J::Array(deck_space::reach::fact_names(toon.as_deref(), keys.strings().iter().map(String::as_str)).into_iter().map(J::String).collect()).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn reach_similar_variable(name: &str, known: &str) -> Result<JsValue, JsValue> {
+    (|| -> Result<JsValue, String> {
+        let known = parse(known)?;
+        match deck_space::reach::similar_variable(name, known.strings().iter().map(String::as_str)) {
+            Some(found) => Ok(JsValue::from_str(&found)),
+            None => Ok(JsValue::UNDEFINED),
+        }
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn reach_ask_variable(e: &str) -> Result<JsValue, JsValue> {
+    (|| -> Result<JsValue, String> {
+        match deck_space::reach::ask_variable(&parse(e)?) {
+            Some(name) => Ok(JsValue::from_str(name)),
+            None => Ok(JsValue::UNDEFINED),
+        }
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn reach_is_conditional(e: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::reach::is_conditional(&parse(e)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn reach_trigger_key(trigger: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::reach::trigger_key(&parse(trigger)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `reach::run_repeat`: a holder's `repeat` normalized (`{ mode, every? }`)
+#[wasm_bindgen]
+pub fn reach_run_repeat(holder: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let r = deck_space::reach::run_repeat(&parse(holder)?);
+        let mut out = vec![("mode".to_string(), J::String(r.mode.as_str().to_string()))];
+        if let Some(every) = r.every {
+            out.push(("every".to_string(), every));
+        }
+        Ok(J::Object(out).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `reach::never_true`: a condition that can never hold under `facts` (plain-data or null)
+#[wasm_bindgen]
+pub fn reach_never_true(condition: &str, facts: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> {
+        let facts = parse(facts)?;
+        let owned;
+        let facts = if facts.is_object() {
+            owned = deck_space::flow::facts_from_json(&facts);
+            Some(&owned)
+        } else {
+            None
+        };
+        let condition = parse(condition)?;
+        Ok(deck_space::reach::never_true(if condition.is_object() { Some(&condition) } else { None }, facts))
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+// ── variables.ts (`reach::variable_*`, #1169): the written-name ↔ storage-key rules ───────────────────────────
+
+#[wasm_bindgen]
+pub fn reach_variable_key(written: &str, toon: &str) -> String {
+    deck_space::reach::variable_key(written, toon)
+}
+
+#[wasm_bindgen]
+pub fn reach_written_variable(key: &str, toon: &str) -> String {
+    deck_space::reach::written_variable(key, toon)
+}
+
+/// `{ domain, toon?, name, key }` for a written name seen from `toon` (variables.ts `variableRef`)
+#[wasm_bindgen]
+pub fn reach_variable_ref(written: &str, toon: &str) -> String {
+    deck_space::reach::variable_ref(written, toon).to_string()
+}
+
+/// a path an expression reads is a story variable when its head isn't a namespace (variables.ts `isStoryPath`)
+#[wasm_bindgen]
+pub fn reach_is_story_path(path: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::reach::is_story_path(&parse(path)?.strings())) })().map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn reach_is_written_variable(written: &str) -> bool {
+    deck_space::reach::is_written_variable(written)
+}
+
+// ── flow.ts helpers (#1169): the pieces the flow levels test and the MCP story tool read ─────────────────────
+
+/// deck-story `flow::condition_text`: one line per test (`coins >= 3`, `met set`, the expr itself)
+#[wasm_bindgen]
+pub fn flow_condition_text(c: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let c = parse(c)?;
+        Ok(deck_space::flow::condition_text(if c.is_object() { Some(&c) } else { None }))
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::script_faces`: everyone acting in a script, in order of appearance
+#[wasm_bindgen]
+pub fn flow_script_faces(events: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let events = parse(events)?;
+        Ok(deck_space::flow::script_faces(events.as_array().ok_or("flow_script_faces: events must be a list")?).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::slice_image`: a slice's picture (its low variant); `extra` = `{ toon?, group? }`
+#[wasm_bindgen]
+pub fn flow_slice_image(slice: &str, k: usize, extra: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let extra = parse(extra)?;
+        let image = deck_space::flow::slice_image(
+            &parse(slice)?,
+            k,
+            extra.get("toon").and_then(J::as_str),
+            extra.get("group").and_then(J::as_f64).map(|g| g as usize),
+        );
+        Ok(match image {
+            Some(image) => image.to_string(),
+            None => "null".to_string(),
+        })
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::target_pictures`: where a jump / an end outside the chapter lands, as pictures
+#[wasm_bindgen]
+pub fn flow_target_pictures(target: &str, own: Option<String>) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let entries = deck_space::flow::target_pictures(&parse(target)?, own.as_deref());
+        Ok(J::Object(entries.into_iter().map(|(k, v)| (k.to_string(), v)).collect()).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::chapter_exits`: the ways out of a ChapterFlow JSON with the best status
+#[wasm_bindgen]
+pub fn flow_chapter_exits(flow: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(J::Array(deck_space::flow::chapter_exits(&parse(flow)?)).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::chapter_pictures`: a chapter's pictures from its groups and thumbnail (the flow index's)
+#[wasm_bindgen]
+pub fn flow_chapter_pictures(groups: &str, thumbnail: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let groups = parse(groups)?;
+        let thumbnail = parse(thumbnail)?;
+        Ok(deck_space::flow::chapter_pictures(
+            groups.as_array().ok_or("flow_chapter_pictures: groups must be a list")?,
+            if matches!(thumbnail, J::Null) { None } else { Some(&thumbnail) },
+        )
+        .to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::toon_reach` (flow.ts `toonReach`): `[[chapter, {reach, dead, flow, exits}], …]` pairs
+#[wasm_bindgen]
+pub fn flow_toon_reach(input: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let pairs = deck_space::flow::toon_reach(&parse(input)?);
+        Ok(J::Array(pairs.into_iter().map(|(n, r)| J::Array(vec![J::Number(serde_json::Number::from_f64(n).unwrap_or_else(|| 0.into())), r])).collect()).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `expr::analyse::expr_message`: the English wording of an analyser problem (`{code, args?, suggestion?}`)
+#[wasm_bindgen]
+pub fn expr_message(problem: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let p = parse(problem)?;
+        Ok(deck_space::expr::analyse::expr_message(
+            p.get("code").and_then(J::as_str).unwrap_or_default(),
+            &p.get("args").map(J::strings).unwrap_or_default(),
+            p.get("suggestion").and_then(J::as_str),
+        ))
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `expr::analyse::did_you_mean`: the typo hint (`candidates` = a string list)
+#[wasm_bindgen]
+pub fn expr_did_you_mean(word: &str, candidates: &str) -> Result<JsValue, JsValue> {
+    (|| -> Result<JsValue, String> {
+        let candidates = parse(candidates)?;
+        match deck_space::expr::analyse::did_you_mean(word, candidates.strings().iter().map(String::as_str)) {
+            Some(found) => Ok(JsValue::from_str(&found)),
+            None => Ok(JsValue::UNDEFINED),
+        }
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+// ── vn-script.ts (deck-story `vn`, #1169): the VN script's rules the reader / creator / validator share ────────
+
+/// deck-story `vn::is_expr_condition`: this `if` is `{ expr }` (the advanced form)
+#[wasm_bindgen]
+pub fn vn_is_expr_condition(condition: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::vn::is_expr_condition(&parse(condition)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `vn::test_condition`: the simple variable–op–value test over the value `get` answered
+/// (`null` = missing). The `{ expr }` form is the caller's `expr_evaluate_expression`.
+#[wasm_bindgen]
+pub fn vn_test_condition(condition: &str, value: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::vn::test_condition(&parse(condition)?, &parse(value)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `vn::actions_of`: a choice's actions as a list
+#[wasm_bindgen]
+pub fn vn_actions_of(on_select: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let v = parse(on_select)?;
+        Ok(J::Array(deck_space::vn::actions_of(if matches!(v, J::Null) { None } else { Some(&v) })).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `vn::label_index`: the index of the named point in a script (-1 when there is none)
+#[wasm_bindgen]
+pub fn vn_label_index(events: &str, name: &str) -> Result<f64, JsValue> {
+    (|| -> Result<f64, String> { Ok(deck_space::vn::label_index(parse(events).ok().as_ref(), name)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `vn::script_labels`: every named point of a script, in order
+#[wasm_bindgen]
+pub fn vn_script_labels(events: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(J::Array(deck_space::vn::script_labels(parse(events).ok().as_ref()).into_iter().map(J::String).collect()).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `vn::target_toon`: the toon a jump target leads into
+#[wasm_bindgen]
+pub fn vn_target_toon(target: &str, here: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::vn::target_toon(&parse(target)?, here)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `vn::into_other_toon`: a chapter target into another toon than `here` (null = unknown)
+#[wasm_bindgen]
+pub fn vn_into_other_toon(target: &str, here: Option<String>) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::vn::into_other_toon(&parse(target)?, here.as_deref())) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `vn::pick_jump_label`: a random group label from `anyOf`, never `current`; `rand` = the caller's
+/// [0,1) draw. null / undefined answers stay undefined.
+#[wasm_bindgen]
+pub fn vn_pick_jump_label(any_of: &str, current: Option<String>, rand: f64) -> Result<JsValue, JsValue> {
+    (|| -> Result<JsValue, String> {
+        match deck_space::vn::pick_jump_label(parse(any_of).ok().as_ref(), current.as_deref(), rand) {
+            Some(label) => Ok(JsValue::from_str(&label)),
+            None => Ok(JsValue::UNDEFINED),
+        }
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `vn::format_clock`: minutes since midnight as a clock (330 → "5:30")
+#[wasm_bindgen]
+pub fn vn_format_clock(minutes: f64) -> String {
+    deck_space::vn::format_clock(minutes)
 }
 
 // ── expressions (deck-story `expr`, #1169): ink's inline `{…}` – parse / analyse / evaluate / registry ────────

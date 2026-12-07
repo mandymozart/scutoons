@@ -1,4 +1,5 @@
 // Free speech-bubble tails (dialog-tail.ts, owner 2026-10-18).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

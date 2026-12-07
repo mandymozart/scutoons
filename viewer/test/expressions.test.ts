@@ -2,7 +2,13 @@
 //   npm test -w viewer
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { EXPR_NAMESPACES, chapterCheckpointUri, evaluateText, type ExprResolver } from '@scutoons/content';
+import { readFileSync } from 'node:fs';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
+import { exprNamespaces, chapterCheckpointUri, evaluateText, type ExprResolver } from '@scutoons/content';
+
+// #1169: the expression engine is the wasm core – install it before the tests run
+await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
+const EXPR_NAMESPACES = exprNamespaces();
 import { readerCall, readerName, type ReaderSources } from '../src/lib/expressions/reader.ts';
 
 const now = new Date(2026, 9, 6, 23, 15); // a Tuesday, 23:15 local

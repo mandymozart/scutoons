@@ -1,5 +1,6 @@
 // Where a reader could get stuck (owner 2026-10-06): stuck.ts – refused by validation (and the server's FlowCheck), marked
 // in reach / the Flow graph.   node --experimental-transform-types --no-warnings --test test/stuck.test.ts
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterFlow, chapterReach, questionsOf, stuckPoints, validateFile } from '../src/index.ts';

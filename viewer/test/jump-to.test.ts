@@ -1,7 +1,12 @@
 // buildJumpToUrl: a chapter of this toon or of another one (owner 2026-10-06, "at label"), random labels, other kinds.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
 import { buildJumpToUrl } from '../src/lib/visual-novel/jump-to.ts';
+
+// #1169: pickJumpLabel / intoOtherToon are the wasm core's – install it before the tests run
+await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 
 test('a chapter of this toon / of another toon at a label', () => {
 	assert.equal(buildJumpToUrl({ type: 'chapter', value: '2', label: 'mama-crossroads' } as any, 'catpope'), '/catpope/chapter/2?label=mama-crossroads');

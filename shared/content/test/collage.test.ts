@@ -1,5 +1,6 @@
 // Collage pieces: looks, custom presets, style merge, the bake, sizes, weight, names, problems (agents/research/COLLAGE.md
 // §2, §12).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

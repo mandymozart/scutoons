@@ -1,4 +1,5 @@
 // A slice's one layer stack of text boxes, placed items and click / hover areas (BACKLOG 10.43 + 10.54).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasSliceLayers, setSliceLayers, sliceEventAreas, sliceLayers, validateFile } from '../src/index.ts';

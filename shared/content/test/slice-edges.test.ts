@@ -1,5 +1,6 @@
 // slice-edges.ts (agents/research/TEXT-ACROSS-SLICES.md §7): which slice edges are open, which the layout's window cuts,
 // and the validator's warnings – nothing for an open edge, one per cut edge, one per collision.
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dialogCollisions, groupAxis, sliceEdges, validateFile } from '../src/index.ts';

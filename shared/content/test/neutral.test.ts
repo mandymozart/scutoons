@@ -1,6 +1,7 @@
 // Language-neutral documents (agents/NEUTRAL.md): resolution against the golden fixtures that the server's
 // NeutralDocTest reads too (test/fixtures/neutral/*.json – both implementations must give these answers), the keys.
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';

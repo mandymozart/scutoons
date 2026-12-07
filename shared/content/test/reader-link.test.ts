@@ -1,5 +1,6 @@
 // The creator's dock Reader messages (BACKLOG 10.49): only a well-formed "show" is a place, anything else is ignored.
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isReaderReady, parseReaderShow, READER_READY, readerShowMessage } from '../src/index.ts';

@@ -1,4 +1,5 @@
 // Containers, scores, ageing, kept recipe inputs and inherited variants (agents/research/SCORES.md).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ageLook, breaksAt, canFill, canStack, fitsIn, hardCapacity, moveInCheck, packBlock, readerPart, roomIn, validateCatalog, validateContainers, type ItemDef } from '../src/index.ts';

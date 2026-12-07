@@ -1,5 +1,6 @@
 // The screenplay / language cases every language runs (server/schema/tables/{languages,script}.vectors.json), run
 // here against the real TS functions – the same cases deck-story's tests and the space-web wasm check run.
+import './load-core.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';

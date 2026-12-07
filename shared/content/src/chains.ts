@@ -1,6 +1,6 @@
 import type { GroupEnd } from './content.ts';
 import { JumpToTargetType } from './enums.ts';
-import { actionsOf } from './vn-script.ts';
+import { actionsOf } from './core-getters.ts';
 
 /**
  * Linked groups ("chains", owner 2026-10-06; agents/DATA.md "Linked groups"): a group with `continues: true` flows

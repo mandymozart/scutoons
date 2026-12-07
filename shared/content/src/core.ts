@@ -95,6 +95,45 @@ export interface ContentCoreExports {
 	flow_incoming_jumps(index: string, toon: string): string;
 	flow_dead_things(chapters: string, facts: string): string;
 	reach_toon_facts(docs: string, options: string): string;
+	// #1169 flag day: the rest of the deleted validate / reach / flow / variables / vn-script surface
+	validate_file(kind: string, data: string, locale: string, ctx: string): string;
+	validate_locales(kind: string, file: string, files: string, primary: string): string;
+	validate_scene_cast(scene: string, cast: string, file: string): string;
+	validate_stage_problems(g: string): string;
+	validate_expr_level(problem: string): string;
+	validate_text_of(value: string): string;
+	reach_chapter(groups: string, facts: string): string;
+	reach_fact_key(toon: string | undefined, written: string): string;
+	reach_fact_names(toon: string | undefined, keys: string): string;
+	reach_similar_variable(name: string, known: string): unknown;
+	reach_ask_variable(e: string): unknown;
+	reach_is_conditional(e: string): boolean;
+	reach_trigger_key(trigger: string): string;
+	reach_run_repeat(holder: string): string;
+	reach_never_true(condition: string, facts: string): boolean;
+	reach_variable_key(written: string, toon: string): string;
+	reach_written_variable(key: string, toon: string): string;
+	reach_variable_ref(written: string, toon: string): string;
+	reach_is_story_path(path: string): boolean;
+	reach_is_written_variable(written: string): boolean;
+	flow_condition_text(c: string): string;
+	flow_script_faces(events: string): string;
+	flow_slice_image(slice: string, k: number, extra: string): string;
+	flow_target_pictures(target: string, own: string | undefined): string;
+	flow_chapter_exits(flow: string): string;
+	flow_chapter_pictures(groups: string, thumbnail: string): string;
+	flow_toon_reach(input: string): string;
+	expr_message(problem: string): string;
+	expr_did_you_mean(word: string, candidates: string): unknown;
+	vn_is_expr_condition(condition: string): boolean;
+	vn_test_condition(condition: string, value: string): boolean;
+	vn_actions_of(on_select: string): string;
+	vn_label_index(events: string, name: string): number;
+	vn_script_labels(events: string): string;
+	vn_target_toon(target: string, here: string): string;
+	vn_into_other_toon(target: string, here: string | undefined): boolean;
+	vn_pick_jump_label(any_of: string, current: string | undefined, rand: number): unknown;
+	vn_format_clock(minutes: number): string;
 }
 
 let installed: ContentCoreExports | undefined;
@@ -166,5 +205,43 @@ const CORE_GETTERS: Record<keyof ContentCoreExports, true> = {
 	flow_variables_elsewhere: true,
 	flow_incoming_jumps: true,
 	flow_dead_things: true,
-	reach_toon_facts: true
+	reach_toon_facts: true,
+	validate_file: true,
+	validate_locales: true,
+	validate_scene_cast: true,
+	validate_stage_problems: true,
+	validate_expr_level: true,
+	validate_text_of: true,
+	reach_chapter: true,
+	reach_fact_key: true,
+	reach_fact_names: true,
+	reach_similar_variable: true,
+	reach_ask_variable: true,
+	reach_is_conditional: true,
+	reach_trigger_key: true,
+	reach_run_repeat: true,
+	reach_never_true: true,
+	reach_variable_key: true,
+	reach_written_variable: true,
+	reach_variable_ref: true,
+	reach_is_story_path: true,
+	reach_is_written_variable: true,
+	flow_condition_text: true,
+	flow_script_faces: true,
+	flow_slice_image: true,
+	flow_target_pictures: true,
+	flow_chapter_exits: true,
+	flow_chapter_pictures: true,
+	flow_toon_reach: true,
+	expr_message: true,
+	expr_did_you_mean: true,
+	vn_is_expr_condition: true,
+	vn_test_condition: true,
+	vn_actions_of: true,
+	vn_label_index: true,
+	vn_script_labels: true,
+	vn_target_toon: true,
+	vn_into_other_toon: true,
+	vn_pick_jump_label: true,
+	vn_format_clock: true
 };

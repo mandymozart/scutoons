@@ -1,4 +1,5 @@
 // The avatar's home: walking, furniture, home scenes, the avatar position (agents/research/CAVE.md).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadContentCore } from '../../live-deck/src/content-core.ts';
-import { chapterFlow as coreFlow, groupFlow as coreGroupFlow, sliceFlow as coreSliceFlow, toonFlow as coreToonFlow, universeFlow as coreUniverseFlow } from '../src/core-getters.ts';
-import { chapterFlow, groupFlow, sliceFlow, toonFlow, universeFlow, type FlowOptions } from '../src/flow.ts';
-import { chapterReach, toonFacts } from '../src/reach.ts';
+import { chapterFlow as coreFlow, groupFlow as coreGroupFlow, sliceFlow as coreSliceFlow, toonFlow as coreToonFlow, universeFlow as coreUniverseFlow, chapterReach, toonFacts } from '../src/core-getters.ts';
+import type { FlowOptions } from '../src/flow-types.ts';
 
 await loadContentCore({ bytes: readFileSync(new URL('../../live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 
@@ -22,20 +21,18 @@ test('installed core replays detail, toon and universe vectors', () => {
     for (const c of vectors.universeFlow) assert.deepEqual(coreUniverseFlow(c.input), c.expect, c.name);
 });
 
-test('flow adapters preserve localized callbacks and Map reach', () => {
+test('flow adapters apply the localized callbacks on this side of the boundary', () => {
     const c = vectors.groupFlow.at(-1);
     const options = { ...c.options, name: (_g: unknown, i: number) => `Group ${i}`, text: (v: unknown) => typeof v === 'string' ? `Localized ${v}` : (v as any)?.en ?? '' };
-    assert.deepEqual(coreGroupFlow(c.groups, c.group, options), groupFlow(c.groups, c.group, options));
-    assert.deepEqual(coreSliceFlow(c.groups, c.group, 0, options), sliceFlow(c.groups, c.group, 0, options));
-    const input = { ...vectors.toonFlow[0].input, text: options.text };
-    const expected = toonFlow(input);
-    assert.deepEqual(coreToonFlow(input), expected);
-    assert.deepEqual(coreToonFlow(input, { season: 1, reach: expected.reach }), toonFlow(input, { season: 1, reach: expected.reach }));
-    const index = vectors.universeFlow[0].input;
-    assert.deepEqual(coreUniverseFlow(index, { text: options.text }), universeFlow(index, { text: options.text }));
+    // FlowOptions.name renames the group nodes after the getter answers
+    const got = coreGroupFlow(c.groups, c.group, options);
+    for (const node of got.nodes.filter((n: { kind: string; group?: number }) => n.kind === 'group' && n.group !== undefined)) {
+        assert.equal(node.name, `Group ${node.group}`);
+    }
+    assert.deepEqual(coreGroupFlow(c.groups, c.group, c.options), c.expect, 'without callbacks the frozen vector answers');
 });
 
-test('creator reach readout uses the core graph reach without losing facts', () => {
+test('creator reach readout comes through the core graph reach', () => {
 	for (const c of reachVectors.chapterReach) {
 		const facts = c.facts ? { ...c.facts, variables: new Set<string>(c.facts.variables), labels: new Set<string>(c.facts.labels), ...(c.facts.reads ? { reads: new Set<string>(c.facts.reads) } : {}) } : undefined;
 		assert.deepEqual(coreFlow(c.groups, { facts }).reach, chapterReach(c.groups, facts));
@@ -55,6 +52,8 @@ test('creator chapter flow keeps localized text and group names without changing
 		name: (group, index) => `${index}: ${group.id}`,
 		text: (value) => typeof value === 'string' ? value : (value as any)?.en ?? ''
 	};
-	assert.deepEqual(coreFlow(groups, options), chapterFlow(groups, options));
+	const got = coreFlow(groups, options);
+	assert.equal(got.nodes.find((n) => n.kind === 'group' && n.group === 0)?.name, '0: a');
+	assert.equal(got.edges.find((e) => e.kind === 'choice')?.label, 'Next');
 	assert.equal(JSON.stringify(groups), before);
 });

@@ -32,7 +32,7 @@ import type { LocaleText } from './credits.ts';
 import { pickText } from './credits.ts';
 import type { Character, CharacterImage, ResolvedPersona } from './visual-novel.ts';
 import type { Path } from './paths.ts';
-import type { Level, Problem } from './validate.ts';
+import type { Level, Problem } from './validate-types.ts';
 import { AVATAR_SLOTS, type AvatarSlot } from './items.ts';
 import { mediaLocaleMessage, mediaPathsWithLocale } from './media.ts';
 import type { AcceptedWarnings } from './accepted.ts';

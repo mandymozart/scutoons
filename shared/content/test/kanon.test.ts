@@ -1,4 +1,5 @@
 // The Kanon texts and the season / chapter scripts (research/KANON.md, #80).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

@@ -1,5 +1,6 @@
 // Season addresses, labels and frozen positions (BACKLOG 10.41).
 //   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterAt, chapterAtPosition, chapterLabel, chapterPlace, chapterPosition, countedChapters, frozenSequenceProblems, validateNeutral } from '../src/index.ts';
@@ -74,9 +75,9 @@ test('frozen positions: a listed chapter moved, removed or something inserted be
 test('the validator reports frozen positions as errors of the season (Problems panel)', () => {
 	const languages = { source: 'de', languages: ['de', 'en'] };
 	const doc = { title: { de: 'S', en: 'S' }, description: { de: 'd', en: 'e' }, sequence: [published[0], published[2], published[1]] };
-	const errors = validateNeutral('season', doc, languages, { file: 'season:t:1', publishedSequence: published }).filter((p) => p.level === 'error');
+	const errors = validateNeutral('season', doc, languages, { file: 'season:t:1', publishedSequence: published }).problems.filter((p) => p.level === 'error');
 	assert.equal(errors.length, 2);
 	assert.ok(errors.every((p) => p.locale === null && p.path[0] === 'sequence'));
 	// never published: no check
-	assert.equal(validateNeutral('season', doc, languages, { file: 'season:t:1' }).filter((p) => p.message.includes('position')).length, 0);
+	assert.equal(validateNeutral('season', doc, languages, { file: 'season:t:1' }).problems.filter((p) => p.message.includes('position')).length, 0);
 });

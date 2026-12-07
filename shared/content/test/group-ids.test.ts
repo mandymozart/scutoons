@@ -1,3 +1,4 @@
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { describeGroupIdChange, groupIdProblem, isGroupId, newGroupId, renameGroupId, slugGroupId } from '../src/group-ids.ts';

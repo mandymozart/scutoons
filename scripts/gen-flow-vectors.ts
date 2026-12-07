@@ -3,8 +3,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { chapterFlow, groupFlow, sliceFlow, toonFlow, universeFlow } from '../shared/content/src/flow.ts';
-import { chapterReach, type ToonFacts } from '../shared/content/src/reach.ts';
+// the TS twin modules these names came from are deleted (#1169 flag day); they resolve to the core-backed
+// adapters now – running this file regenerates from the core under test, which the header forbids. Kept for provenance.
+import { chapterFlow, groupFlow, sliceFlow, toonFlow, universeFlow, chapterReach, type ToonFacts } from '../shared/content/src/index.ts';
 import { resolveChapter } from '../shared/content/src/neutral.ts';
 import { webtoonScenes } from '../shared/content/src/webtoon.ts';
 

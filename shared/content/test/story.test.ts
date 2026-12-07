@@ -1,5 +1,6 @@
 // The shared story vectors (server/tests/fixtures/story/story.json) read as the generated types: the core's checks are
 // not repeated here, only that the TypeScript side parses the same documents and the core's words travel with them.
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

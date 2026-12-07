@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
-const validate = readFileSync(new URL('src/validate.ts', root), 'utf8');
-const known = JSON.parse(validate.match(/const EVENT_TYPES = (\[[^\]]*\])/)![1].replace(/'/g, '"')) as string[];
+// the event vocabulary is the core's now (#1169: the TS validate.ts is deleted)
+const validate = readFileSync(new URL('../../../deck/story/src/validate/group.rs', import.meta.url), 'utf8');
+const known = [...validate.match(/EVENT_TYPES: \[&str; \d+\] = \[([\s\S]*?)\]/)![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 
 for (const doc of ['chapter-doc']) {
 	test(`${doc}.schema.json has every event type`, () => {

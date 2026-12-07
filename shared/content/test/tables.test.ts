@@ -1,4 +1,5 @@
 // The generated content tables (#477, server/schema/tables): the one locale order runs the cases every language runs
+import './load-core.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

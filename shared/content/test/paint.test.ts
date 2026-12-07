@@ -1,3 +1,4 @@
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { isGradient, paintCss, paintImage } from '../src/paint.ts';

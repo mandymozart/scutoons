@@ -2,6 +2,7 @@
 // things / never-true / similar names judge a variable over all toons by its storage key (the server's flow index
 // `variables` → `variablesElsewhere`).
 //   node --experimental-transform-types --no-warnings --test test/global-variables.test.ts
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chapterReach, deadThings, isStoryPath, similarVariable, toonFacts, validateFile, variableKey, variableRef, variablesElsewhere, writtenVariable } from '../src/index.ts';

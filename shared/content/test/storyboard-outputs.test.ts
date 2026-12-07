@@ -1,5 +1,6 @@
 // @scutoons/content/storyboard (#119): what the storyboard produces for the generators and the sheets – the gap
 // prompts, the Luma prompt, the references' choice, the generation record, the schematic SVG, the shot list.
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

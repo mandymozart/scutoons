@@ -1,4 +1,5 @@
 // toonAsset / toonAssetRef / rebaseToonAsset (paths.ts, BACKLOG 10.39): the one resolver of stored media paths
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rebaseToonAsset, toonAsset, toonAssetRef } from '../src/paths.ts';

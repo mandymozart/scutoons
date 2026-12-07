@@ -1,5 +1,6 @@
 // @scutoons/content/storyboard (#119): the slice grid, the vocabulary, measures, validate / validateChapter, the
 // chapter document, the render spec.
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

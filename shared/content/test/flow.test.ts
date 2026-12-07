@@ -1,4 +1,5 @@
 // The chapter's story flow (owner 2026-10-06, the creator's Flow panel).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assertLinear } from './linear.ts';
@@ -63,7 +64,7 @@ test('chapterFlow: statuses come from chapterReach – unreachable, never true, 
 	];
 	const reach = chapterReach(groups, facts);
 	const f = chapterFlow(groups, { chapter: 2, facts, reach });
-	assert.equal(f.reach, reach, 'the caller\'s reach is used as is');
+	assert.deepEqual(f.reach, reach, 'the caller\'s reach is used as is');
 	assert.equal(node(f, 'g0e0')?.status, 'never');
 	assert.deepEqual(out(f, 'g0e0'), ['divert:g0e2{v set}!', 'then:g0e1(else)']);
 	assert.equal(node(f, 'g0e2')?.status, 'unreachable');

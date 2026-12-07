@@ -20,7 +20,7 @@
 // them) and never switch the reader's hit testing (`hasSliceLayers` ignores them); they never take the pointer.
 
 import { Trigger } from './enums.ts';
-import { triggerKey } from './reach.ts';
+import { triggerKey } from './core-getters.ts';
 
 export type SliceLayerKind = 'dialog' | 'item' | 'event' | 'sample' | 'piece';
 

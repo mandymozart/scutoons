@@ -14,6 +14,13 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT_META_FIELDS, validateFile, type ScriptMeta, type ToonScript } from '../src/index.ts';
+import { loadContentCore } from '../../live-deck/src/content-core.ts';
+
+// #1169: validateFile is the wasm core's – install it before the import runs
+await loadContentCore({
+	glue: new URL('../../live-deck/wasm/space_web.js', import.meta.url).href,
+	bytes: readFileSync(new URL('../../live-deck/wasm/space_web_bg.wasm', import.meta.url))
+});
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, '').split('=') as [string, string]));
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');

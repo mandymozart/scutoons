@@ -9,6 +9,7 @@
 
 use crate::json::{set as obj_set, Json, Seg};
 use crate::reach::{ask_variable, chapter_reach, is_conditional, run_repeat, trigger_key, ChapterReach, Reach, ToonFacts};
+use crate::vn::into_other_toon;
 use crate::validate::characters::{resolve_character_id, REGULAR_PERSONA};
 use crate::validate::recurrence::RepeatMode;
 use crate::validate::{js_display, js_text, to_number, truthy};
@@ -152,7 +153,7 @@ fn add_face(node: &mut Json, face: Option<Json>) {
 }
 
 /// `scriptFaces` (flow.ts): everyone acting in a script, in order of appearance – joins, speakers, asks
-fn script_faces(events: &[Json]) -> Json {
+pub fn script_faces(events: &[Json]) -> Json {
     let mut holder = Json::Object(Vec::new());
     for e in events {
         match e.get("type").and_then(Json::as_str) {
@@ -185,7 +186,7 @@ fn group_layout(g: &Json) -> &'static str {
 }
 
 /// `sliceImage` (flow.ts): a slice's picture – its low variant (1x); none without an image
-fn slice_image(slice: &Json, k: usize, toon: Option<&str>, group: Option<usize>) -> Option<Json> {
+pub fn slice_image(slice: &Json, k: usize, toon: Option<&str>, group: Option<usize>) -> Option<Json> {
     let src = slice.get("image").and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty())?;
     // pickQualityVariant(…, 'low'): 'low' is the first level – its variant, else the src
     let low = slice.get("imageVariants").and_then(|v| v.get("low")).and_then(Json::as_str).filter(|s| !s.is_empty());
@@ -200,13 +201,10 @@ fn slice_image(slice: &Json, k: usize, toon: Option<&str>, group: Option<usize>)
     Some(Json::Object(image))
 }
 
-/// `intoOtherToon` (vn-script.ts): a chapter target into another toon than `here` (an unknown `here`: any named toon)
-fn into_other_toon(t: &Json, here: Option<&str>) -> bool {
-    t.get("type").and_then(Json::as_str) == Some("chapter") && t.get("toon").and_then(Json::as_str).is_some_and(|toon| !toon.is_empty() && Some(toon) != here)
-}
+// `intoOtherToon` (vn-script.ts) is crate::vn::into_other_toon – the VN module's, imported above
 
 /// `targetPictures` (flow.ts): where a jump / an end outside the chapter lands, as pictures
-fn target_pictures(t: &Json, own: Option<&str>) -> Vec<(&'static str, Json)> {
+pub fn target_pictures(t: &Json, own: Option<&str>) -> Vec<(&'static str, Json)> {
     if !t.is_object() {
         return Vec::new();
     }
@@ -1325,7 +1323,8 @@ pub fn group_flow(groups: &[Json], gi: usize, options: &FlowOptions) -> Json {
         return b.done();
     }
     let head = b.group(gi, false);
-    let whole = chapter_flow(groups, options);
+    // the reach was just computed (or given): hand it down instead of letting chapter_flow compute it again
+    let whole = chapter_flow(groups, &FlowOptions { reach: Some(reach.clone()), ..options.clone() });
     let mut seen = std::collections::HashSet::new();
     for e in arr(&whole, "edges") {
         if text(e, "to") != head {
@@ -1427,7 +1426,44 @@ fn status(rank: u8) -> &'static str {
     }
 }
 
-fn chapter_exits(flow: &Json) -> Vec<Json> {
+/// `chapterPictures` (flow.ts): a chapter's pictures from its groups (scenes in place of their refs) and
+/// thumbnail – what the server's flow index lists
+pub fn chapter_pictures(groups: &[Json], thumbnail: Option<&Json>) -> Json {
+    let low = |g: &Json| arr(g, "slices").first().and_then(|s| slice_image(s, 0, None, None));
+    let mut labels: Vec<(String, Json)> = Vec::new();
+    for g in groups {
+        let Some(id) = g.get("id").and_then(Json::as_str).filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        if labels.iter().any(|(k, _)| k == id) {
+            continue;
+        }
+        if let Some(image) = low(g) {
+            if text(&image, "kind") == "slice" {
+                if let Some(path) = image.get("path") {
+                    labels.push((id.to_string(), path.clone()));
+                }
+            }
+        }
+    }
+    let mut out: Vec<(String, Json)> = Vec::new();
+    if let Some(t) = thumbnail.and_then(Json::as_str).filter(|t| !t.is_empty()) {
+        out.push(("thumbnail".into(), Json::String(t.to_string())));
+    }
+    if !labels.is_empty() {
+        out.push(("labels".into(), Json::Object(labels)));
+    }
+    if let Some(first) = groups.first().and_then(low) {
+        if text(&first, "kind") == "slice" {
+            if let Some(path) = first.get("path") {
+                out.push(("first".into(), path.clone()));
+            }
+        }
+    }
+    Json::Object(out)
+}
+
+pub fn chapter_exits(flow: &Json) -> Vec<Json> {
     let mut out: Vec<(String, Json)> = Vec::new();
     for e in arr(flow, "edges") {
         let Some(to) = arr(flow, "nodes").iter().find(|n| text(n, "id") == text(e, "to") && text(n, "kind") == "exit") else {
@@ -1457,7 +1493,7 @@ fn chapter_exits(flow: &Json) -> Vec<Json> {
     out.into_iter().map(|(_, v)| v).collect()
 }
 
-fn toon_reach(input: &Json) -> Vec<(f64, Json)> {
+pub fn toon_reach(input: &Json) -> Vec<(f64, Json)> {
     let mut out = Vec::new();
     for c in arr(input, "chapters") {
         let n = c.get("number").and_then(Json::as_f64).unwrap_or(0.0);
@@ -1614,15 +1650,24 @@ pub fn toon_flow(input: &Json, options: &Json) -> Json {
         if !shown(n) {
             continue;
         }
-        let r = &reach.iter().find(|(k, _)| *k == n).unwrap().1;
-        let mut v = node(vec![
+        // a shown chapter always has a reach entry, but a malformed one must not panic (the TS read undefined)
+        let Some(r) = reach.iter().find(|(k, _)| *k == n).map(|p| &p.1) else {
+            continue;
+        };
+        // a shown chapter always has a reach entry, but a malformed one must not panic – TS drops absent keys
+        let mut entries = vec![
             ("id", Json::String(format!("c{}", js_text(&num_json(n))))),
             ("kind", Json::String("chapter".into())),
-            ("status", r.get("reach").unwrap().clone()),
-            ("chapter", num_json(n)),
-            ("count", num_json(arr(c, "groups").len() as f64)),
-            ("dead", r.get("dead").unwrap().clone()),
-        ]);
+        ];
+        if let Some(status) = r.get("reach") {
+            entries.push(("status", status.clone()));
+        }
+        entries.push(("chapter", num_json(n)));
+        entries.push(("count", num_json(arr(c, "groups").len() as f64)));
+        if let Some(dead) = r.get("dead") {
+            entries.push(("dead", dead.clone()));
+        }
+        let mut v = node(entries);
         if let Some(s) = season_of(n) {
             v.set("season", num_json(s));
         }
@@ -1632,7 +1677,11 @@ pub fn toon_flow(input: &Json, options: &Json) -> Json {
             }
         }
         if let Some(path) = c.get("thumbnail").filter(|v| truthy(v)) {
-            v.set("image", node(vec![("kind", Json::String("thumbnail".into())), ("path", path.clone()), ("chapter", num_json(n)), ("toon", input.get("toon").unwrap().clone())]));
+            let mut image = vec![("kind", Json::String("thumbnail".into())), ("path", path.clone()), ("chapter", num_json(n))];
+            if let Some(toon) = input.get("toon") {
+                image.push(("toon", toon.clone()));
+            }
+            v.set("image", node(image));
         }
         add_unique(&mut nodes, v);
     }
@@ -1643,7 +1692,9 @@ pub fn toon_flow(input: &Json, options: &Json) -> Json {
         let id = format!("x:{ty}:{}{value}", if other { format!("{}/", text(t, "toon")) } else { String::new() });
         let mut target = node(vec![("type", Json::String(ty.clone())), ("value", Json::String(value.clone()))]);
         if other {
-            target.set("toon", t.get("toon").unwrap().clone());
+            if let Some(toon) = t.get("toon") {
+                target.set("toon", toon.clone());
+            }
         }
         let n = to_number(t.get("value").unwrap_or(&Json::Null));
         let own = if ty == "chapter" && !other {
@@ -1653,7 +1704,11 @@ pub fn toon_flow(input: &Json, options: &Json) -> Json {
         };
         let mut v = node(vec![("id", Json::String(id.clone())), ("kind", Json::String("exit".into())), ("status", Json::String("unreachable".into())), ("target", target.clone())]);
         if let Some(path) = own {
-            v.set("image", node(vec![("kind", Json::String("thumbnail".into())), ("path", path.clone()), ("chapter", num_json(n)), ("toon", input.get("toon").unwrap().clone())]));
+            let mut image = vec![("kind", Json::String("thumbnail".into())), ("path", path.clone()), ("chapter", num_json(n))];
+            if let Some(toon) = input.get("toon") {
+                image.push(("toon", toon.clone()));
+            }
+            v.set("image", node(image));
         } else {
             for (k, x) in target_pictures(&target, input.get("toon").and_then(Json::as_str)) {
                 v.set(k, x);
@@ -1671,7 +1726,9 @@ pub fn toon_flow(input: &Json, options: &Json) -> Json {
         if !shown(n) {
             continue;
         }
-        let r = &reach.iter().find(|(k, _)| *k == n).unwrap().1;
+        let Some(r) = reach.iter().find(|(k, _)| *k == n).map(|p| &p.1) else {
+            continue;
+        };
         let from = format!("c{}", js_text(&num_json(n)));
         for x in arr(r, "exits") {
             let xs = text(x, "status");
@@ -1859,7 +1916,13 @@ pub fn incoming_jumps(index: &Json, toon: &str) -> Json {
         if t.get("type").and_then(Json::as_str) != Some("chapter") || t.get("toon").and_then(Json::as_str) != Some(toon) {
             continue;
         }
-        if let Some(n) = t.get("value").and_then(Json::as_f64).filter(|n| n.is_finite()) {
+        // `t.value` is the stored chapter number as a string ("1"); older edges may carry a number
+        let chapter = t.get("value").and_then(|v| {
+            v.as_f64()
+                .or_else(|| v.as_str().and_then(|s| s.trim().parse::<f64>().ok()))
+                .filter(|n| n.is_finite())
+        });
+        if let Some(n) = chapter {
             let n = n as u64;
             if !chapters.contains(&n) {
                 chapters.push(n);

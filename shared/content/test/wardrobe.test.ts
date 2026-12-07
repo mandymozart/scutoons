@@ -1,5 +1,6 @@
 // Wardrobe (agents/ITEMS.md "Wardrobe"): the bodies, the basic dress, the catalog validation – against the
 // test fixtures (server/tests/fixtures: the catalog and the character registry of 2026-10-04).   npm test -w @scutoons/content
+import './load-core.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
