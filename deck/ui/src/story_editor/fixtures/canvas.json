@@ -1,0 +1,221 @@
+{
+  "toons": [
+    {
+      "id": "catpope",
+      "title": {
+        "en": "Cat Pope"
+      }
+    }
+  ],
+  "details": {
+    "catpope": {
+      "seasons": [
+        {
+          "number": 1,
+          "chapters": [
+            {
+              "number": 3
+            }
+          ]
+        }
+      ],
+      "entry": {
+        "sourceLanguage": "de",
+        "languages": [
+          "de",
+          "en"
+        ]
+      },
+      "toon": {
+        "language": "de"
+      }
+    }
+  },
+  "chapters": {
+    "chapter:catpope:3": {
+      "canvases": {
+        "generator:scene-to-video": "{\"canvas\":1,\"home\":\"library\",\"id\":\"generator:scene-to-video\",\"name\":\"Scene to video\",\"spores\":[{\"address\":\"generator:render/by-hand\",\"detail\":\"the run starts here by hand\",\"driver\":\"deck\",\"family\":\"event\",\"id\":\"by-hand\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"out\",\"id\":\"events\",\"label\":\"Events\",\"signal\":\"event\"}]},\"kind\":\"world\",\"label\":\"By hand\",\"ports\":[{\"dir\":\"out\",\"id\":\"events\",\"label\":\"Events\",\"signal\":\"event\"}]},{\"address\":\"generator:render\",\"detail\":\"the render backend is not wired yet (#1114)\",\"driver\":\"deck\",\"family\":\"action\",\"id\":\"render\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"in\",\"id\":\"start\",\"label\":\"Start\",\"signal\":\"event\"},{\"accepts\":\"one\",\"dir\":\"in\",\"id\":\"scene\",\"kinds\":[\"scene\"],\"label\":\"Scene\",\"signal\":\"scene\"},{\"accepts\":\"one\",\"dir\":\"out\",\"id\":\"out\",\"kinds\":[\"video\"],\"label\":\"Video\",\"signal\":\"picture\"}]},\"kind\":\"render\",\"label\":\"Render\",\"ports\":[{\"dir\":\"in\",\"id\":\"start\",\"label\":\"Start\",\"signal\":\"event\"},{\"dir\":\"in\",\"id\":\"scene\",\"label\":\"Scene\",\"signal\":\"scene\"},{\"dir\":\"out\",\"id\":\"out\",\"label\":\"Video\",\"signal\":\"picture\"}]},{\"address\":\"generator:render/pick\",\"driver\":\"editor\",\"family\":\"action\",\"id\":\"pick\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"in\",\"id\":\"takes\",\"kinds\":[\"video\"],\"label\":\"Takes\",\"signal\":\"picture\"},{\"accepts\":\"many\",\"dir\":\"in\",\"id\":\"pick\",\"label\":\"Pick now\",\"signal\":\"event\"},{\"accepts\":\"one\",\"dir\":\"out\",\"id\":\"out\",\"kinds\":[\"video\"],\"label\":\"Result\",\"signal\":\"picture\"}]},\"kind\":\"pick\",\"label\":\"Pick\",\"ports\":[{\"dir\":\"in\",\"id\":\"takes\",\"label\":\"Takes\",\"many\":true,\"signal\":\"picture\"},{\"dir\":\"in\",\"id\":\"pick\",\"label\":\"Pick now\",\"many\":true,\"signal\":\"event\"},{\"dir\":\"out\",\"id\":\"out\",\"label\":\"Result\",\"many\":false,\"signal\":\"picture\"}]},{\"address\":\"generator:render/output\",\"detail\":\"the slot's asset: whichever version the pick names\",\"driver\":\"editor\",\"family\":\"entity\",\"id\":\"output\",\"interface\":{\"items\":[{\"accepts\":\"one\",\"dir\":\"in\",\"id\":\"in\",\"kinds\":[\"video\"],\"label\":\"video\",\"signal\":\"picture\"}]},\"kind\":\"output\",\"label\":\"output\",\"ports\":[{\"dir\":\"in\",\"id\":\"in\",\"label\":\"video\",\"signal\":\"picture\"}]},{\"address\":\"generator:scene-to-video/prompt\",\"detail\":\"its text takes variables in braces: {action} and {view} from the slot, the master's own from each use\",\"driver\":\"deck\",\"family\":\"variable\",\"id\":\"prompt\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"out\",\"id\":\"prompt\",\"kinds\":[\"text\"],\"label\":\"Prompt\",\"signal\":\"address\",\"text\":\"{action}. {extra}\"}]},\"kind\":\"prompt\",\"label\":\"Prompt\",\"ports\":[{\"dir\":\"out\",\"id\":\"prompt\",\"label\":\"Prompt\",\"signal\":\"address\"}]},{\"address\":\"generator:scene-to-video/canon-prompt\",\"detail\":\"its text takes variables in braces: {action} and {view} from the slot, the master's own from each use\",\"driver\":\"deck\",\"family\":\"variable\",\"id\":\"canon-prompt\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"out\",\"id\":\"prompt\",\"kinds\":[\"text\"],\"label\":\"Prompt\",\"signal\":\"address\",\"text\":\"noir ink, hard light, as {veiw} shows it\"}]},\"kind\":\"prompt\",\"label\":\"Canon prompt\",\"ports\":[{\"dir\":\"out\",\"id\":\"prompt\",\"label\":\"Prompt\",\"signal\":\"address\"}]}],\"threads\":[{\"from\":{\"port\":\"events\",\"spore\":\"by-hand\"},\"id\":\"start\",\"signal\":\"event\",\"to\":{\"port\":\"start\",\"spore\":\"render\"}},{\"from\":{\"port\":\"out\",\"spore\":\"render\"},\"id\":\"takes\",\"signal\":\"picture\",\"to\":{\"port\":\"takes\",\"spore\":\"pick\"}},{\"from\":{\"port\":\"out\",\"spore\":\"pick\"},\"id\":\"picked\",\"signal\":\"picture\",\"to\":{\"port\":\"in\",\"spore\":\"output\"}}],\"variables\":[\"extra\"],\"version\":4}"
+      },
+      "number": 3,
+      "own_values": {
+        "story-25/render": {
+          "extra": {
+            "25-2": "PLF keeps left of the well",
+            "25-4": "the villager never looks at him"
+          }
+        }
+      },
+      "scenes": [
+        {
+          "canon": "blocking",
+          "id": "story-25",
+          "representations": [
+            {
+              "id": "blocking",
+              "kind": "scene",
+              "ref": "scene:fixture-main"
+            },
+            {
+              "based": {
+                "on": "blocking",
+                "seen": 1
+              },
+              "id": "render",
+              "kind": "video",
+              "ref": "generator:scene-to-video"
+            }
+          ],
+          "shots": [
+            {
+              "action": {
+                "de": "Kommt zum Brunnen.",
+                "en": "Comes to the well."
+              },
+              "camera": "wide",
+              "id": "25-1"
+            },
+            {
+              "action": {
+                "de": "Bleibt links vom Brunnen.",
+                "en": "Keeps left of the well."
+              },
+              "camera": "close",
+              "id": "25-2"
+            },
+            {
+              "action": {
+                "de": "Der Dorfbewohner tritt auf.",
+                "en": "The villager steps in."
+              },
+              "camera": "wide",
+              "id": "25-3"
+            },
+            {
+              "action": {
+                "de": "Sie reden aneinander vorbei.",
+                "en": "They talk past each other."
+              },
+              "camera": "close",
+              "id": "25-4"
+            },
+            {
+              "action": {
+                "de": "PLF geht.",
+                "en": "PLF leaves."
+              },
+              "camera": "wide",
+              "id": "25-5"
+            }
+          ]
+        }
+      ],
+      "spore_results": {
+        "story-25/render": "{\"owner\":\"story:chapter:catpope:3/story-25/render\",\"issued\":1,\"items\":[{\"id\":{\"run\":1,\"take\":null},\"made_by\":{\"canvas\":\"generator:scene-to-video\",\"version\":4,\"run\":1,\"from\":1},\"producer\":\"render\",\"take\":{\"passed\":{\"work\":\"video:catpope/3/story-25-v1.mp4\",\"preview\":null}}}],\"layout\":{\"placed\":{\"result.1\":{\"x\":30.0,\"y\":16.0}}},\"next_group\":0,\"picked\":{\"run\":1,\"take\":null},\"pick_revision\":1}"
+      },
+      "title": {
+        "en": "Canvas fixture"
+      }
+    }
+  },
+  "scenes": {
+    "scene:fixture-main": {
+      "id": "fixture-main",
+      "format": 2,
+      "toons": [
+        "catpope"
+      ],
+      "stage": {
+        "name": "Fixture main"
+      },
+      "node": [
+        {
+          "id": "space",
+          "kind": "space",
+          "post": [
+            "curves",
+            "fxaa"
+          ],
+          "gain": 1.4
+        },
+        {
+          "id": "negative",
+          "kind": "shader",
+          "effect": "invert",
+          "a": 1.0
+        },
+        {
+          "id": "screen",
+          "kind": "screen"
+        }
+      ],
+      "camera": {
+        "shot": [
+          {
+            "id": "wide",
+            "target": [
+              0,
+              1.4,
+              0
+            ],
+            "yaw": -45,
+            "pitch": 10,
+            "distance": 4
+          },
+          {
+            "id": "close",
+            "target": [
+              0,
+              1.6,
+              0
+            ],
+            "yaw": 25,
+            "pitch": 0,
+            "distance": 2
+          }
+        ]
+      },
+      "version": 1,
+      "link": [
+        {
+          "from": "space",
+          "to": "negative.in"
+        },
+        {
+          "from": "negative",
+          "to": "screen.in"
+        }
+      ],
+      "curve": {
+        "camera.shot.wide.distance": {
+          "time": "seconds",
+          "next": 2,
+          "key": [
+            {
+              "id": 0,
+              "time": 0,
+              "value": 4,
+              "mode": "linear"
+            },
+            {
+              "id": 1,
+              "time": 2,
+              "value": 5,
+              "mode": "linear"
+            }
+          ]
+        }
+      },
+      "holder": [
+        {
+          "id": "pope",
+          "ref": "character:catpope",
+          "at": [
+            0,
+            0,
+            0
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -5,6 +5,7 @@ use deck_ui::story_editor::{self as view, AnimaticFrame, ChapterKey, Controls, K
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
+mod beside;
 mod make;
 pub(crate) mod canvas;
 mod replay;
@@ -62,7 +63,8 @@ impl Native {
         let mut story = Story::with_inspector_review(|doc, chapter, scene, rep| {
             deck_spores::results::story::review(doc, chapter, scene, rep)
                 .map(|review| review.map(|review| review.orphaned))
-        });
+        })
+        .with_canvas_core(beside::CORE);
         let mut stage = stage::NativeStage::default();
         if let Some(file) = fixture {
             if let Err(why) = std::fs::read_to_string(file).map_err(|why| why.to_string()).and_then(|text| {
@@ -254,6 +256,9 @@ impl Native {
                 self.panels.floats.reopen(view::CANVAS_PANEL.id);
             }
         }
+        if self.story.follows_canvas() {
+            self.story.canvas_selected(self.canvas.selected());
+        }
         self.controls.inspector.clear();
         self.controls.script.clear();
         self.controls.page.clear();
@@ -362,7 +367,7 @@ impl App {
     }
 
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
-        if !matches!(view::inspector_hit(&self.story_editor.controls.inspector, x, y), Some(view::InspectorPress::EditScript | view::InspectorPress::ScriptCursor(_) | view::InspectorPress::EditAction | view::InspectorPress::ActionCursor(_))) {
+        if !matches!(view::inspector_hit(&self.story_editor.controls.inspector, x, y), Some(view::InspectorPress::EditScript | view::InspectorPress::ScriptCursor(_) | view::InspectorPress::EditAction | view::InspectorPress::ActionCursor(_) | view::InspectorPress::OwnCursor { .. })) {
             self.story_editor.story.blur_text_field();
         }
         if view::stage_hit(&self.story_editor.stage.look_hits, x, y).is_some() {
@@ -371,7 +376,8 @@ impl App {
         }
         // a panel of the host's takes its own presses; Story's are all read below
         let own = [view::STORY_PANEL.id, view::INSPECTOR_PANEL.id, view::SCRIPT_PANEL.id, view::CANVAS_PANEL.id, view::PAGE_PANEL.id];
-        if self.panels_mut().floats.raise_at(x, y).is_some_and(|id| !own.contains(&id)) {
+        let float = self.panels_mut().floats.raise_at(x, y);
+        if float.is_some_and(|id| !own.contains(&id)) {
             self.story_timeline_blur();
             return false;
         }
@@ -390,7 +396,12 @@ impl App {
             story.timeline.previous_press = None;
         }
         if story.canvas.press(&mut story.story, (x, y), self.mods.shift_key()) {
+            // beside a canvas the Inspector follows its selection; a press elsewhere gives it back
+            story.story.canvas_selected(story.canvas.selected());
             return true;
+        }
+        if !matches!(float, Some(id) if id == view::INSPECTOR_PANEL.id || id == view::CANVAS_PANEL.id) {
+            story.story.leave_canvas_selection();
         }
         let request = story.controls.press_at(&mut story.story, (x, y), panel, now_ns);
         if let Some(address) = story.story.open_request.take() {
@@ -525,6 +536,7 @@ impl App {
                 "animatic" => self.replay_story_animatic(frames),
                 "inspector" => self.replay_story_inspector(frames),
                 "shot" => self.replay_story_shot(frames),
+                "canvas" => self.replay_story_canvas(frames),
                 _ => self.replay_story_gesture(frames, &representation),
             };
             if let Err(why) = result {
