@@ -58,14 +58,14 @@ add('U', 'U16', 'A shot in Story: the story\'s own words in the Inspector, its p
 /* ── U17: a new shot's picture, made on an instance of the preset canvas ── */
 add('U', 'U17', 'A new shot\'s picture: an instance of the preset canvas "Shot picture"', 'your words of 2026-12-07: "a scene output with a canon input and a prompt spore on it", "one mechanism for all. not a second layer of generation.", "we can prepare a spore canvas preset. for new shots. we just need to figure out the exact flow that matches our slots canvas idea" and "generated from mcp but also manually assemble with adding spores with character references, canonical and additional prompts that feed in to a driver or just a set of instructions for a deisgner, and than outputs a pick. also scenes can just be uploaded as well"; TRANSFORMS.md 2, 3, 6 and 6a; U11b, U11c, U12; ticket #1173',
   ['a new shot was added in Shots. Its picture slot holds an instance of the canvas new shots take: "Shot picture", in the Library, shipped like "Scene to video". Nothing has run yet',
-   'the source is this shot: the canon through the shot\'s camera, and the shot\'s action as text. With the runs, the versions and the pick it is the instance\'s own; the weave is shared and locked here',
+   'the source is this shot: the canon through the shot\'s camera, and the shot\'s action as text. With the runs, the versions and the pick it is the instance\'s own; the weave is the master\'s until something on it is changed: then this canvas becomes a copy of its own',
    'Frame, built-in: one frame of the scene through the shot\'s camera, in a look',
    'what feeds the picture, each a spore: a character reference, the canon prompt all shots share, an additional prompt with the shot\'s action wired in',
    'the driver: the gen-AI spore that makes the picture. Here external gen-AI tools hook in; it can be swapped for another',
    'or no driver: instructions for a designer, who makes the picture and uploads it. The upload lands on the canvas as a version, like a take',
    'a run starts at the event spore, by hand. A new shot never runs by itself',
    'the pick spore and the output, locked to what the slot takes: a picture',
-   'the canvas is assembled by hand, spore by spore (the right-click menu, U12), or by your own Claude through the MCP; "Shot picture" is only where a new shot starts. The slot also keeps Upload: a picture, a video or a scene is simply uploaded, with no canvas. Two questions: one weave for all shots with the action wired in (drawn here), or a clone for each shot? And where is it said which canvas new shots take?'],
+   'the canvas is assembled by hand, spore by spore (the right-click menu, U12), or by your own Claude through the MCP; "Shot picture" is only where a new shot starts. The slot also keeps Upload: a picture, a video or a scene is simply uploaded, with no canvas. Your words of the same day: every slot has a canvas of its own, at first an instance of a master; the masters are kept across the universe in a bundle, and a change on the canvas makes it a copy. Proposed: the bundle also says which master a new slot of each kind starts with'],
   () => uFrame(`
   ${tStage(`
     ${tSpore(370, 60, 220, 'Shot 25-5', 'the blocking v4, the canon', 'scene', { icon: 'cube', rows: [['camera', 'wide'], ['action', X_ACTS[4]]] })}
@@ -86,8 +86,47 @@ add('U', 'U17', 'A new shot\'s picture: an instance of the preset canvas "Shot p
     <div class="slot" style="height:64px;display:flex;align-items:center;justify-content:center;gap:.45rem"><span class="kc">${ic('node')}Shot picture</span>${xInst()}</div>
     ${tRow('Shot', '25-5, new')}${tRow('From', 'the canon: blocking')}${tRow('Takes', 'a picture')}
     ${uLbl('This canvas')}
-    ${tRow('Instance of', `<span class="kc">${ic('node')}Shot picture</span> <span class="muted">v2</span>`)}${tRow('Shared', 'the weave, locked here')}${tRow('Its own', 'source, runs, versions, pick')}
-    <div style="margin-top:.5rem">${tBtn('Clone it to change it')}</div>`)}
+    ${tRow('Instance of', `<span class="kc">${ic('node')}Shot picture</span> <span class="muted">v2</span>`)}${tRow('Master in', 'the universe\'s bundle')}${tRow('Shared', 'the weave, until you change it')}${tRow('Its own', 'source, runs, versions, pick')}`)}
   ${xLanes(4)}
   ${uStatus('Chapter 3, scene 25, shot 25-5, picture: an instance of Shot picture, no result')}
   ${mk(1, 0, 110)}${mk(2, 346, 106)}${mk(3, 626, 76)}${mk(4, 626, 286)}${mk(5, 916, 166)}${mk(6, 916, 386)}${mk(7, 626, 456)}${mk(8, 1356, 236)}${mk(9, 1440, 440)}`));
+
+/* ── U18: a story scene's blocking, made from the canon and an optional sketch ── */
+const xSceneFace = `color-mix(in srgb,var(--sig-scene) 26%,var(--tool-ground))`;
+add('U', 'U18', 'A story scene\'s blocking: made from the canon and an optional sketch, on an instance of a master canvas', 'your words of 2026-12-07: "think this through with canonical input optional hand drawn sketch uploaded and output a 3d blocked scene", "a canvas each with a pre configured canvas we can built upon … once we change something on the canvas it needs ot become a copy, before it is just an instance of a bunch of \"master\" canvases we keep across the univers, in a bundle" and "yes redraw after yout thought it through"; TRANSFORMS.md 3 (a scene from a script), 5 (when the base moves on) and 6a; U11c, U12, U17; the compare view (#1107); ticket #1173',
+  ['the story scene\'s Blocking slot holds its canvas: an instance of the master "Script to scene". The unit is the story scene: one blocking serves all its shots, and each shot points at a camera in it',
+   'the source is the canon, here the script scene: its heading, each shot\'s action, the dialog',
+   'a sketch, optional: drawn by hand and uploaded for a shot. Where there is one it says where the camera and the figures stand. New: an input that may stay empty, the canvas runs without it',
+   'cast and set: the characters\' rigs and a set from the Library. The driver places what exists and invents nothing',
+   'the canon prompt, the house rules of blocking, and an additional prompt',
+   'the driver writes the scene, started by hand. It names figures by character and cameras by shot, so picks, keys and what is based on the blocking hold across runs. When a shot was added it takes the picked scene and only adds to it',
+   'or no driver: instructions for a designer, who blocks the scene by hand in the Scene workspace. Or a finished scene is simply uploaded into the slot',
+   'the pick is by hand for a scene, and the output is locked to a scene. Blocking, previs and detail are looks of it, not part of the output',
+   'a run never overwrites. It lands as a version beside the one you work on: v2 is picked and was edited by hand, v3 came from run 2 and adds shot 25-6. Compare the two and pick'],
+  () => uFrame(`
+  ${tStage(`
+    ${tSpore(370, 10, 210, 'Script', 'story 25, the canon', 'address', { icon: 'file', rows: [['shots', '5, with their actions']] })}
+    ${tSpore(370, 110, 210, 'Sketch', 'shot 25-2, drawn by hand', 'picture', { icon: 'image', tag: 'optional' })}
+    ${tSpore(370, 185, 210, 'Cast and set', 'from the Library', 'scene', { icon: 'cube', rows: [['cast', 'PLF, the villager'], ['set', 'Bergdorf']] })}
+    ${tSpore(370, 300, 210, 'Canon prompt', 'how we block: scale, eye lines', 'address', { icon: 'edit' })}
+    ${tSpore(370, 370, 210, 'Prompt', 'PLF keeps left of the well', 'address', { icon: 'edit' })}
+    ${tEvent(370, 440, 210, 'By hand', 'the hand\'s press')}
+    ${tSpore(700, 150, 240, 'Driver', 'script and sketch to a scene', 'scene', { icon: 'sparkles', tag: 'gen-AI', rows: [['names', 'by character, by shot'], ['adds to', 'the picked scene']] })}
+    ${tSpore(700, 350, 240, 'Instructions', 'a brief for a designer, who blocks it', 'address', { icon: 'file' })}
+    ${tPickSpore(1000, 160, 130, 'by hand')}
+    ${tSpore(1180, 150, 210, 'Output: scene', 'locked by the slot', 'scene', { icon: 'cube', pick: true, rows: [['to', 'story 25, Blocking']] })}
+    ${tVer(1000, 340, 'v1', 'run 1', false, { face: xSceneFace })}${tVer(1106, 340, 'v2', 'picked, edited by hand', true, { w: 118, face: xSceneFace })}${tVer(1240, 340, 'v3', 'run 2, adds shot 25-6', false, { w: 118, face: xSceneFace })}
+    <div class="abs" style="left:1376px;top:350px;z-index:3">${tBtn('Compare')}</div>
+  `)}
+  ${tWires([[580, 93, 700, 233, 'address'], [580, 193, 700, 248, 'picture', 1], [580, 268, 700, 263, 'scene'], [580, 383, 700, 278, 'address'], [580, 453, 700, 293, 'address'], [580, 523, 700, 310, 'event'], [580, 383, 700, 433, 'address', 1], [940, 233, 1000, 243, 'scene'], [940, 433, 1000, 258, 'scene', 1], [1130, 243, 1180, 233, 'scene']])}
+  ${tPoint(1065, 272, 1165, 388)}
+  ${tBar(`Script to scene&nbsp;${xInst()}`)}
+  ${tPanel(14, 58, 330, 440, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Story 25, blocking</div>
+    <div style="display:flex;gap:.6rem;align-items:center;margin-bottom:.3rem"><div style="flex:none;width:96px;height:56px;border:1px solid var(--tool-line);border-radius:.4rem;background:${xSceneFace}"></div><div style="flex:1;min-width:0"><span style="display:flex;gap:.35rem;align-items:center"><span class="kc">${ic('node')}Script to scene</span></span><div class="muted" style="font-size:var(--editor-label);margin-top:.3rem">v2, picked by hand</div></div></div>
+    ${tRow('Story scene', '25, Winterliches Bergdorf')}${tRow('From', 'the canon: script')}${tRow('Takes', 'a scene')}
+    <div style="margin:.4rem 0;padding:.45rem .6rem;border:1px solid var(--tool-warn);border-radius:.6rem;color:var(--tool-warn);font-size:var(--editor-small)">v3 waits: it adds shot 25-6<div style="display:flex;gap:.4rem;margin-top:.4rem">${tBtn('Compare')}${tBtn('Pick v3')}</div></div>
+    ${uLbl('This canvas')}
+    ${tRow('Instance of', `<span class="kc">${ic('node')}Script to scene</span> <span class="muted">v1</span>`)}${tRow('Master in', 'the universe\'s bundle')}${tRow('Shared', 'the weave, until you change it')}${tRow('Its own', 'source, runs, versions, pick')}`)}
+  ${xLanes(-1)}
+  ${uStatus('Chapter 3, scene 25, blocking: v3 from run 2 waits for your pick')}
+  ${mk(1, 0, 110)}${mk(2, 346, 56)}${mk(3, 346, 156)}${mk(4, 346, 231)}${mk(5, 346, 346)}${mk(6, 676, 196)}${mk(7, 676, 396)}${mk(8, 1156, 196)}${mk(9, 976, 436)}`));
