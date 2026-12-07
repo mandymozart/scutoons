@@ -15,6 +15,7 @@ pub mod results;
 pub mod state;
 pub mod view;
 pub mod weave;
+pub mod wildcard;
 
 pub use state::{At, Motion, State, FLASH};
 

@@ -1,0 +1,386 @@
+//! Wildcard spores (MASTERS.md rule 5, #1176): a spore that stands for something relative to where
+//! the canvas is used – this slot, this shot, this scene's canon, its sketches. A master canvas holds
+//! them unresolved (`this:<what>` is their stored address, `wildcard:<what>` their kind); each use
+//! resolves them from its own slot's context, so one definition works in every slot. A wildcard can
+//! only point at what the slot's context has (the shot, its story scene, the chapter, the toon), and
+//! a canvas with an unresolved wildcard does not run (`results::story::run` refuses it). Opened with
+//! no slot (a master from the Library) every wildcard stands for nothing: `unresolved(.., None, ..)`.
+//!
+//! Resolution reads the chapter document the slot lives in, as `results::story` does; the projected
+//! weave shows what each wildcard stands for "here", the stored canvas keeps the wildcard.
+use protocol::spore_checks::Candidate;
+use protocol::spore_network as sp;
+use serde_json::Value;
+
+/// the stored address prefix of a wildcard spore: `this:canon`
+pub const ADDRESS: &str = "this:";
+/// the kind prefix of a wildcard spore and its add-menu candidate: `wildcard:canon`
+pub const KIND: &str = "wildcard:";
+
+/// What a wildcard stands for, relative to the slot the canvas is used in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Wildcard {
+    /// the slot the canvas is used for (its representation, or a webtoon slice's picture)
+    Slot,
+    /// the shot the slot is for; a slot that is for no shot leaves it unresolved
+    Shot,
+    /// the slot's story scene's canon representation
+    Canon,
+    /// the slot's story scene's sketches; none is a resolution too (an empty set)
+    Sketches,
+}
+
+impl Wildcard {
+    pub const ALL: [Wildcard; 4] = [Wildcard::Slot, Wildcard::Shot, Wildcard::Canon, Wildcard::Sketches];
+
+    /// its word in the address and the kind: `slot`, `shot`, `canon`, `sketches`
+    pub const fn name(self) -> &'static str {
+        match self {
+            Wildcard::Slot => "slot",
+            Wildcard::Shot => "shot",
+            Wildcard::Canon => "canon",
+            Wildcard::Sketches => "sketches",
+        }
+    }
+
+    /// what the spore and the add row show
+    pub const fn label(self) -> &'static str {
+        match self {
+            Wildcard::Slot => "This slot",
+            Wildcard::Shot => "This shot",
+            Wildcard::Canon => "This scene's canon",
+            Wildcard::Sketches => "Its sketches",
+        }
+    }
+
+    fn of_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|w| w.name() == name)
+    }
+
+    /// the stored address: `this:<name>`
+    pub fn address(self) -> String {
+        format!("{ADDRESS}{}", self.name())
+    }
+
+    /// the spore kind: `wildcard:<name>`
+    pub fn kind(self) -> String {
+        format!("{KIND}{}", self.name())
+    }
+
+    /// the wildcard a spore is, by its kind (`wildcard:<name>`); `None` for every other spore
+    pub fn of(spore: &sp::Spore) -> Option<Self> {
+        spore.kind.strip_prefix(KIND).and_then(Self::of_name)
+    }
+
+    /// whether it stands for a set (its sketches) rather than one thing
+    pub const fn many(self) -> bool {
+        matches!(self, Wildcard::Sketches)
+    }
+
+    /// what its outlet carries: a reference to the slot, the shot or the canon; pictures for sketches
+    fn outlet(self) -> sp::InterfaceItem {
+        let (signal, kind, accepts) = match self {
+            Wildcard::Sketches => (sp::Signal::Picture, sp::CarriedKind::Still, sp::InterfaceAccepts::Many),
+            _ => (sp::Signal::Address, sp::CarriedKind::Reference, sp::InterfaceAccepts::One),
+        };
+        sp::InterfaceItem {
+            id: "out".into(),
+            label: self.label().into(),
+            signal,
+            dir: sp::Direction::Out,
+            kinds: Some(vec![kind]),
+            min: None,
+            max: None,
+            default: None,
+            value: None,
+            unit: None,
+            accepts,
+        }
+    }
+
+    /// the add menu's row for it (`builtin::candidates`)
+    pub fn candidate(self) -> Candidate {
+        Candidate {
+            id: self.kind(),
+            label: self.label().into(),
+            family: sp::Family::Entity,
+            items: vec![self.outlet()],
+        }
+    }
+
+    /// the stored spore under `id`: the wildcard unresolved, as a master holds it
+    pub fn spore(self, id: &str) -> sp::Spore {
+        let item = self.outlet();
+        sp::Spore {
+            id: id.into(),
+            kind: self.kind(),
+            family: sp::Family::Entity,
+            label: self.label().into(),
+            detail: Some("stands for what the canvas is used for; resolved from its slot".into()),
+            address: self.address(),
+            driver: sp::Driver::Deck,
+            ports: vec![sp::Port {
+                id: item.id.clone(),
+                label: item.label.clone(),
+                signal: item.signal,
+                dir: item.dir,
+                many: None,
+                hidden: None,
+                matter: None,
+            }],
+            interface: Some(sp::Interface { items: vec![item] }),
+            faces: None,
+            enter: None,
+            can_open_editor: None,
+            picture: None,
+        }
+    }
+}
+
+/// Where a canvas is used: the slot's chapter, story scene and level, and the shot when the slot is
+/// for one. The toon is the chapter address's (`chapter:<toon>:<n>`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Context {
+    /// the chapter's address, `chapter:<toon>:<n>`
+    pub chapter: String,
+    /// the story scene's id
+    pub scene: String,
+    /// the slot's representation, or `<representation>/slices/<index>/image`
+    pub slot: String,
+    /// the shot's id when the slot is for one shot
+    pub shot: Option<String>,
+}
+
+impl Context {
+    /// A representation's slot: no shot (a slot for one shot names it with `for_shot`).
+    pub fn slot(chapter: &str, scene: &str, slot: &str) -> Self {
+        Self { chapter: chapter.into(), scene: scene.into(), slot: slot.into(), shot: None }
+    }
+
+    pub fn for_shot(mut self, shot: &str) -> Self {
+        self.shot = Some(shot.into());
+        self
+    }
+
+    /// the toon of the chapter address `chapter:<toon>:<n>`
+    pub fn toon(&self) -> Option<&str> {
+        let mut parts = self.chapter.strip_prefix("chapter:")?.split(':');
+        parts.next().filter(|toon| !toon.is_empty())
+    }
+
+    /// the slot's representation id, without a slice's path
+    fn representation(&self) -> &str {
+        self.slot.split_once("/slices/").map_or(self.slot.as_str(), |(rep, _)| rep)
+    }
+
+    /// a use's address in the one grammar (`results::story::listen_address`): `story:<chapter>/<scene>/<path>`
+    fn address(&self, path: &str) -> String {
+        format!("story:{}/{}/{path}", self.chapter, self.scene)
+    }
+}
+
+/// What a wildcard stands for in one slot: an address in the one grammar, what it shows, its kind.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub address: String,
+    pub label: String,
+    /// a representation's kind (`script`, `scene`, `sketch` …), or `shot`
+    pub kind: String,
+}
+
+/// A wildcard spore that stands for nothing here, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unresolved {
+    pub spore: String,
+    pub wildcard: Wildcard,
+    pub why: String,
+}
+
+fn scene_of<'a>(doc: &'a Value, scene: &str) -> Option<&'a Value> {
+    doc.get("scenes")?
+        .as_array()?
+        .iter()
+        .find(|s| s.get("id").and_then(Value::as_str) == Some(scene))
+}
+
+fn representations(scene: &Value) -> impl Iterator<Item = &Value> {
+    scene.get("representations").and_then(Value::as_array).into_iter().flatten()
+}
+
+fn id_of(value: &Value) -> Option<&str> {
+    value.get("id").and_then(Value::as_str)
+}
+
+/// A representation as a target: its `ref` when it has one (as the source spore's address), else its
+/// use address in the chapter (a webtoon scene has no `ref`).
+fn rep_target(context: &Context, rep: &Value) -> Option<Target> {
+    let id = id_of(rep)?;
+    Some(Target {
+        address: rep
+            .get("ref")
+            .and_then(Value::as_str)
+            .map_or_else(|| context.address(id), str::to_string),
+        label: id.into(),
+        kind: rep.get("kind").and_then(Value::as_str).unwrap_or_default().into(),
+    })
+}
+
+/// What `wildcard` stands for in the slot `context` names, read from the chapter document `doc`.
+/// No context (a master opened without a slot) resolves nothing. One thing for every wildcard but
+/// the sketches, which may be none.
+pub fn resolve(doc: &Value, context: Option<&Context>, wildcard: Wildcard) -> Result<Vec<Target>, String> {
+    let Some(context) = context else {
+        return Err("The canvas is used in no slot: a wildcard stands for nothing here.".into());
+    };
+    let scene = scene_of(doc, &context.scene)
+        .ok_or_else(|| format!("The slot's story scene {} is not in the chapter.", context.scene))?;
+    let representation = context.representation();
+    let slot = representations(scene)
+        .find(|rep| id_of(rep) == Some(representation))
+        .ok_or_else(|| format!("The slot {} is not in its story scene.", context.slot))?;
+    match wildcard {
+        Wildcard::Slot => {
+            let kind = if context.slot.contains("/slices/") {
+                "still"
+            } else {
+                slot.get("kind").and_then(Value::as_str).unwrap_or_default()
+            };
+            Ok(vec![Target {
+                address: context.address(&context.slot),
+                label: context.slot.clone(),
+                kind: kind.into(),
+            }])
+        }
+        Wildcard::Shot => {
+            let shot = context.shot.as_deref().ok_or("The slot is for no shot.")?;
+            scene
+                .get("shots")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .find(|s| id_of(s) == Some(shot))
+                .ok_or_else(|| format!("The shot {shot} is not in the slot's story scene."))?;
+            Ok(vec![Target {
+                address: context.address(&format!("shots/{shot}")),
+                label: shot.into(),
+                kind: "shot".into(),
+            }])
+        }
+        Wildcard::Canon => {
+            let canon = scene
+                .get("canon")
+                .and_then(Value::as_str)
+                .filter(|canon| !canon.is_empty())
+                .ok_or("The slot's story scene has no canon.")?;
+            if canon == representation {
+                return Err("The slot is its scene's canon: the canon cannot feed itself.".into());
+            }
+            let rep = representations(scene)
+                .find(|rep| id_of(rep) == Some(canon))
+                .ok_or_else(|| format!("The canon {canon} is not in the slot's story scene."))?;
+            Ok(rep_target(context, rep).into_iter().collect())
+        }
+        Wildcard::Sketches => Ok(representations(scene)
+            .filter(|rep| rep.get("kind").and_then(Value::as_str) == Some("sketch"))
+            .filter(|rep| id_of(rep) != Some(representation))
+            .filter_map(|rep| rep_target(context, rep))
+            .collect()),
+    }
+}
+
+/// Every wildcard spore of `spores` that stands for nothing in `context` (none: no slot at all).
+/// A canvas with any of these does not run.
+pub fn unresolved(doc: &Value, context: Option<&Context>, spores: &[sp::Spore]) -> Vec<Unresolved> {
+    spores
+        .iter()
+        .filter_map(|spore| {
+            let wildcard = Wildcard::of(spore)?;
+            resolve(doc, context, wildcard).err().map(|why| Unresolved {
+                spore: spore.id.clone(),
+                wildcard,
+                why,
+            })
+        })
+        .collect()
+}
+
+/// The wildcards of a projected weave resolved for this use: one thing becomes the spore's address,
+/// and the detail says what it is here ("here: script"); a set keeps the wildcard's address and lists
+/// its members ("here: none"). An unresolved wildcard keeps its address, says why, and is the
+/// weave's error – the run refuses it.
+pub fn resolve_weave(weave: &mut sp::Weave, doc: &Value, context: Option<&Context>) {
+    for spore in &mut weave.spores {
+        let Some(wildcard) = Wildcard::of(spore) else { continue };
+        match resolve(doc, context, wildcard) {
+            Ok(targets) => {
+                let names: Vec<&str> = targets.iter().map(|t| t.label.as_str()).collect();
+                spore.detail = Some(if names.is_empty() {
+                    "here: none".into()
+                } else {
+                    format!("here: {}", names.join(", "))
+                });
+                if let (false, [target]) = (wildcard.many(), targets.as_slice()) {
+                    spore.address = target.address.clone();
+                }
+            }
+            Err(why) => {
+                spore.detail = Some(format!("unresolved: {why}"));
+                weave.problems.push(sp::Problem {
+                    at: spore.id.clone(),
+                    severity: sp::Severity::Error,
+                    text: format!("{} stands for nothing here: {why}", spore.label),
+                });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn doc() -> Value {
+        json!({ "scenes": [{
+            "id": "story-25", "canon": "script",
+            "representations": [
+                { "kind": "script", "id": "script", "ref": "season-script:catpope:1", "scene": 25 },
+                { "kind": "sketch", "id": "doodle", "ref": "image:doodle" },
+                { "kind": "video", "id": "render", "ref": "generator:render" }
+            ],
+            "shots": [{ "id": "25-5" }]
+        }] })
+    }
+
+    #[test]
+    fn each_wildcard_resolves_from_the_slot_and_only_from_what_it_has() {
+        let doc = doc();
+        let here = Context::slot("chapter:catpope:3", "story-25", "render");
+        assert_eq!(here.toon(), Some("catpope"));
+        let canon = resolve(&doc, Some(&here), Wildcard::Canon).unwrap();
+        assert_eq!(canon[0].address, "season-script:catpope:1");
+        assert_eq!(canon[0].kind, "script");
+        let slot = resolve(&doc, Some(&here), Wildcard::Slot).unwrap();
+        assert_eq!(slot[0].address, "story:chapter:catpope:3/story-25/render");
+        assert_eq!(resolve(&doc, Some(&here), Wildcard::Sketches).unwrap()[0].label, "doodle");
+        assert_eq!(resolve(&doc, Some(&here), Wildcard::Shot), Err("The slot is for no shot.".into()));
+        let shot = resolve(&doc, Some(&here.clone().for_shot("25-5")), Wildcard::Shot).unwrap();
+        assert_eq!(shot[0].address, "story:chapter:catpope:3/story-25/shots/25-5");
+        assert!(resolve(&doc, Some(&here.clone().for_shot("9-9")), Wildcard::Shot).is_err());
+        let on_canon = Context::slot("chapter:catpope:3", "story-25", "script");
+        assert!(resolve(&doc, Some(&on_canon), Wildcard::Canon).is_err(), "the canon cannot feed itself");
+        for wildcard in Wildcard::ALL {
+            assert!(resolve(&doc, None, wildcard).is_err(), "{wildcard:?} needs a slot");
+        }
+    }
+
+    #[test]
+    fn a_wildcard_spore_round_trips_its_kind_and_its_candidate_is_valid() {
+        for wildcard in Wildcard::ALL {
+            let spore = wildcard.spore("w");
+            assert_eq!(Wildcard::of(&spore), Some(wildcard));
+            assert_eq!(spore.address, wildcard.address());
+            assert!(protocol::spore_checks::interface_problems(&spore).is_empty());
+        }
+    }
+}

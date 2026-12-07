@@ -149,7 +149,8 @@ fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
 
 /// The spore kinds a stored canvas's add menu offers (TRANSFORMS §7, the start; the list is open and
 /// grows with what the platform has): "By hand" starts a run by hand, Render turns the scene into a
-/// video, Pick sends a version on. Each candidate carries the declaration the created spore keeps.
+/// video, Pick sends a version on, the wildcards stand for what the canvas is used for (#1176). Each candidate
+/// carries the declaration the created spore keeps.
 ///
 /// The event spores (#1151): `event:hand` is the only start with no address behind it; `event:address`
 /// stands for the "Listen to an event…" scope page in the add menu and is never instantiated as is –
@@ -177,7 +178,7 @@ pub fn candidates() -> Vec<spore_checks::Candidate> {
             vec![item("events", "Events", Event, Out, None, Many)],
         )
     };
-    vec![
+    let mut all = vec![
         event("event:hand", "By hand"),
         event("event:address", "From an address"),
         event("event:changed", "On change"),
@@ -210,7 +211,10 @@ pub fn candidates() -> Vec<spore_checks::Candidate> {
             .map(|interface| interface.items)
             .unwrap_or_default(),
         ),
-    ]
+    ];
+    // the wildcards (#1176, MASTERS rule 5): what the canvas is used for, resolved from each slot
+    all.extend(crate::wildcard::Wildcard::ALL.map(crate::wildcard::Wildcard::candidate));
+    all
 }
 
 /// The candidate id prefix of an addressed event (#1151): `event:address:<address>` makes an
@@ -244,6 +248,13 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
             sp::Driver::Deck,
             candidate.items.clone(),
         );
+    }
+    if let Some(wildcard) = crate::wildcard::Wildcard::ALL
+        .into_iter()
+        .find(|wildcard| wildcard.kind() == candidate.id)
+    {
+        // a wildcard keeps its `this:<what>` address: the use resolves it, never the canvas
+        return wildcard.spore(id);
     }
     let detail = match candidate.id.as_str() {
         "event:hand" => Some("the run starts here by hand"),

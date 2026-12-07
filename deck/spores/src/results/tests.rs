@@ -1844,3 +1844,86 @@ fn chapter_scope_includes_webtoon_slice_picture_canvases() {
     assert_eq!(events.iter().filter(|event| event.id.contains("/comic/slices/0/image#")).count(), 5);
     assert!(!events.iter().any(|event| event.id.contains("/slices/1/")));
 }
+
+#[test]
+fn a_master_with_wildcards_resolves_them_from_each_slot_and_refuses_to_run_without() {
+    use crate::authoring::{self, LIBRARY};
+    use crate::wildcard::Wildcard;
+
+    // Two story scenes, each with its own canon and a video slot; both slots use one master.
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [
+            { "id": "story-25", "canon": "script",
+              "representations": [
+                  { "kind": "script", "id": "script", "ref": "season-script:catpope:1", "scene": 25 },
+                  { "kind": "scene", "id": "blocking", "ref": "scene:blocking-25" },
+                  { "kind": "video", "id": "render", "ref": "generator:render",
+                    "based": { "on": "blocking", "seen": 6 } }
+              ] },
+            { "id": "story-26", "canon": "blocking",
+              "representations": [
+                  { "kind": "scene", "id": "blocking", "ref": "scene:blocking-26" },
+                  { "kind": "video", "id": "film", "ref": "generator:render",
+                    "based": { "on": "blocking", "seen": 2 } }
+              ] }
+        ]
+    });
+
+    // The master: the shipped canvas's weave kept in the Library with "this scene's canon" and
+    // "this slot" on it, unresolved – one definition for every slot.
+    let mut master = authoring::resolve(&doc, crate::builtin::RENDER, None, "output").unwrap();
+    master.id = "generator:script-to-video".into();
+    master.name = "Script to video".into();
+    master.home = LIBRARY.into();
+    let add = |kind: &str, id: &str| {
+        let candidate = crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap();
+        crate::builtin::candidate_spore(&candidate, id, "generator:script-to-video")
+    };
+    master.spores.push(add("wildcard:canon", "canon"));
+    master.spores.push(add("wildcard:slot", "here"));
+    assert_eq!(master.spores.iter().find(|s| s.id == "canon").unwrap().address, "this:canon");
+    authoring::store(&mut doc, &master).unwrap();
+    for (scene, slot) in [("story-25", "render"), ("story-26", "film")] {
+        assert!(story::use_as_instance(&mut doc, scene, slot, &master.id).unwrap());
+    }
+
+    // Each instance resolves the same wildcards from its own slot.
+    let address = |scene: &str, slot: &str, id: &str| {
+        let weave = story::project(&doc, chapter, scene, slot, slot).unwrap();
+        assert!(weave.problems.iter().all(|p| p.severity != sp::Severity::Error), "{:?}", weave.problems);
+        weave.spores.into_iter().find(|s| s.id == id).unwrap().address
+    };
+    assert_eq!(address("story-25", "render", "canon"), "season-script:catpope:1");
+    assert_eq!(address("story-26", "film", "canon"), "scene:blocking-26");
+    assert_eq!(address("story-25", "render", "here"), "story:chapter:catpope:3/story-25/render");
+    assert_eq!(address("story-26", "film", "here"), "story:chapter:catpope:3/story-26/film");
+    // the master itself keeps them unresolved
+    let stored = story::canvas_doc(&doc, &master.id).unwrap().unwrap();
+    assert!(stored.spores.iter().any(|s| s.address == "this:canon"));
+
+    // Resolved, the canvas runs in its slot (the stub's marked version lands).
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    assert_eq!(story::results(&doc, chapter, "story-25", "render").unwrap().unwrap().items().len(), 1);
+
+    // Opened with no slot, the master reports both wildcards unresolved and cannot run there.
+    let open = stored.unresolved_without_slot();
+    let mut kinds: Vec<Wildcard> = open.iter().map(|u| u.wildcard).collect();
+    kinds.sort_by_key(|w| w.name());
+    assert_eq!(kinds, vec![Wildcard::Canon, Wildcard::Slot]);
+
+    // A slot whose context lacks what a wildcard points at refuses to run: "this shot" in a slot
+    // that is for no shot stays unresolved, an error on the projected canvas, and the run is refused.
+    let mut master = stored;
+    master.spores.push(add("wildcard:shot", "shot"));
+    authoring::store(&mut doc, &master).unwrap();
+    let weave = story::project(&doc, chapter, "story-26", "film", "film").unwrap();
+    assert!(weave.problems.iter().any(|p| p.at == "shot" && p.severity == sp::Severity::Error));
+    assert!(weave.spores.iter().find(|s| s.id == "shot").unwrap().detail.as_deref().unwrap().starts_with("unresolved"));
+    assert!(story::run(&mut doc, chapter, "story-26", "film", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    assert!(
+        story::results(&doc, chapter, "story-26", "film").unwrap().map_or(true, |r| r.items().is_empty()),
+        "an unresolved wildcard refuses the run: no version"
+    );
+}
