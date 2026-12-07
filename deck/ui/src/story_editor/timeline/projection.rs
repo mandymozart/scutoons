@@ -266,6 +266,33 @@ fn shot_length(
         .unwrap_or(STILL_SECONDS)
 }
 
+/// A shot's length as the timeline plays it (the shot Inspector's Length, #1184): through the representation the
+/// timeline shows for its scene, else its origin.
+pub(in crate::story_editor) fn shot_seconds(story: &Story, scene: &StoryScene, shot: &str) -> Option<f64> {
+    let rep = story.cut_context().filter(|(shown, _)| shown.id == scene.id).and_then(|(_, rep)| rep).or_else(|| origin(scene));
+    Some(shot_length(story, story.current_chapter()?, &scene.id, shot, rep))
+}
+
+/// The Action lane (#1184, U16): each shot's action under its clip, read along the chapter's languages; the picked
+/// shot's bright. `None` off the Shots level.
+pub(super) fn action_texts(story: &Story, items: &[(String, Pick)], ranges: &[(f64, f64)]) -> Option<Vec<(String, f64, f64, bool)>> {
+    let Level::Shots(_) = &story.level else { return None };
+    let chain = story.script_locales();
+    let picked = story.shot_key();
+    Some(
+        items
+            .iter()
+            .zip(ranges)
+            .filter_map(|((_, pick), &(start, end))| {
+                let Pick::Shot(key) = pick else { return None };
+                let shot = story.scene_by_id(&key.scene)?.shots.iter().find(|shot| shot.id == key.shot)?;
+                let text = shot.action_text(&chain).unwrap_or_default().to_string();
+                Some((text, start, end, picked == Some(key)))
+            })
+            .collect(),
+    )
+}
+
 fn origin(scene: &StoryScene) -> Option<&Representation> {
     scene.representations.iter().find(|rep| rep.id() == scene.canon)
 }
