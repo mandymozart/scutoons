@@ -437,6 +437,19 @@ impl RigSpores {
                     .and_then(|spore| Some((self.context.clone(), spore.id.clone(), spore.interface.as_ref()?.items.get(item)?.id.clone())));
                 return true;
             }
+            // an audio pin arms a socket pore on the body mesh the same way (#1157)
+            if let Hit::Pin(node, out, k) = hit {
+                self.body_target = drawn.graph.nodes.get(node)
+                    .and_then(|node| drawn.weave.spores.iter().find(|spore| spore.id == node.id).map(|spore| (node.id.clone(), spore)))
+                    .and_then(|(id, spore)| {
+                        let dir = if out { Direction::Out } else { Direction::In };
+                        weave::visible_ports(&drawn.weave, spore, self.state.opened_ports.contains(&id))
+                            .filter(|port| port.dir == dir).nth(k)
+                            .filter(|port| port.signal == Signal::Audio)
+                            .map(|port| (self.context.clone(), id, port.id.clone()))
+                    });
+                return true;
+            }
         }
         if edit && self.hand.press_wire(&drawn.graph, &self.state.wires, Some(hit), shift, cursor) {
             self.preview = self.wire_preview();
