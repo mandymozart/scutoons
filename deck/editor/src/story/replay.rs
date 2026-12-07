@@ -48,6 +48,7 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("animatic", 5) => "native-scene-26.png",
         ("animatic", 8) => "native-return-to-25.png",
         ("shot", 11) => "native-shot-inspector.png",
+        ("shot", 17) => "native-shot-picture.png",
         _ => return None,
     };
     Some(args.screenshot.as_ref()?.with_file_name(name))

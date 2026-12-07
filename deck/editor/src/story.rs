@@ -396,6 +396,10 @@ impl App {
             self.pick_story_piece(piece);
             return true;
         }
+        if let Some(key) = story.story.picture_request.take() {
+            self.pick_story_slot(&key);
+            return true;
+        }
         if let Some(request) = story.story.script_request.take() {
             let api = show::api::Api::new(self.args.api.clone());
             story.read_script(request, &api);

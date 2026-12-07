@@ -2,13 +2,16 @@
 //! `deck/ui/src/story_editor/fixtures/shots.json` (`--story-fixture`). Into story scene `story-fixture`'s shots, the
 //! shot `second` picked on the timeline's Shots lane; its view picked (memory) and its action typed in the Inspector,
 //! both landing in the chapter draft's save with every other key of the shot as it was; the Action lane reads the
-//! new text under the shot, the picked one brighter.
+//! new text under the shot, the picked one brighter. Then its picture slot (#1184 unit 2): Canvas opens the slot's
+//! canvas on `shots/second/asset`, and a file lands in the slot through the core's `use_file` – the Library's and the
+//! drop's one writer (a fixture holds no Library, so the replay hands it the file's address as the pick would).
 use super::{App, ChapterKey, InspectorPress, Level, MouseButton, NamedKey, Pick, ShotKey, CHAPTER};
 use crate::show;
 
 const SCENE: &str = "story-fixture";
 const SHOT: &str = "second";
 const TYPED: &str = " Langsam.";
+const PICTURE: &str = "image:cat/second.png";
 const S_LAST: u64 = 19;
 
 impl App {
@@ -52,9 +55,20 @@ impl App {
                 }
             }
             13 => self.check_shot_saved()?,
+            14 => self.inspector_click(&InspectorPress::PictureCanvas)?,
+            15 => {
+                let slot = self.story_editor.story.canvas_slot().ok_or("The picture's canvas did not open")?;
+                if slot.scene != SCENE || slot.representation != format!("shots/{SHOT}/asset") {
+                    return Err(format!("The canvas opened on another slot: {slot:?}"));
+                }
+                self.story_slot_file(&key, PICTURE)?;
+            }
             S_LAST => {
                 self.check_shot_saved()?;
-                println!("Story shot Inspector accepted {CHAPTER} {SCENE} {SHOT}: view memory and the action typed saved in the chapter draft, every other key as it was; the Action lane reads it, the picked brighter");
+                if self.story_editor.story.shot_inspector().and_then(|view| view.picture).as_deref() != Some(PICTURE) {
+                    return Err("The picture row does not read the slot's file".into());
+                }
+                println!("Story shot Inspector accepted {CHAPTER} {SCENE} {SHOT}: view memory and the action typed saved in the chapter draft, every other key as it was; the Action lane reads it, the picked brighter; the picture slot's canvas opened on shots/{SHOT}/asset and its file saved as the shot's asset");
             }
             _ => {}
         }
@@ -83,10 +97,14 @@ impl App {
             if now["action"] != want || now["view"] != "memory" {
                 return Err(format!("The shot's action or view did not land: {now}"));
             }
+            if self.frames > 15 && now["asset"] != PICTURE {
+                return Err(format!("The shot's picture did not land: {now}"));
+            }
             let rest = |shot: &serde_json::Value| {
                 let mut rest = shot.as_object().cloned().unwrap_or_default();
                 rest.remove("action");
                 rest.remove("view");
+                rest.remove("asset");
                 rest
             };
             if rest(now) != rest(before) {

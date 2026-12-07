@@ -27,6 +27,13 @@ impl DropTarget {
     }
 }
 
+/// The story shot a dropped file's upload is for (#1184): its picture slot fills once the Library has the file, while the
+/// chapter is still open and the shot still picked.
+pub(crate) struct ShotDrop {
+    chapter: deck_ui::story_editor::ChapterKey,
+    key: deck_ui::story_editor::ShotKey,
+}
+
 impl crate::App {
     /// Where a file was let go: the OS pointer in the window (Windows hands no point with the drop). Unknown: off the
     /// window – the pointer from before the drag says nothing about where it ended.
@@ -46,8 +53,45 @@ impl crate::App {
         (on && self.workspace == crate::show::Workspace::Stage).then_some(l)
     }
 
+    /// the picked story shot whose picture row in the Story Inspector is at `at` (#1184)
+    fn shot_picture_at(&self, at: (f32, f32)) -> Option<ShotDrop> {
+        if self.workspace != crate::show::Workspace::Story || self.library.picking() || self.menu.is_some() || self.main_menu.is_some() {
+            return None;
+        }
+        let on = deck_ui::story_editor::inspector_hit(&self.story_editor.controls.inspector, at.0, at.1);
+        if on != Some(deck_ui::story_editor::InspectorPress::PictureRow) {
+            return None;
+        }
+        let story = &self.story_editor.story;
+        Some(ShotDrop { chapter: story.chapter_key()?, key: story.shot_inspector()?.key })
+    }
+
     /// The window's dropped file at `at`.
     pub(crate) fn file_dropped(&mut self, file: &Path, at: (f32, f32)) {
+        if let Some(target) = self.shot_picture_at(at) {
+            let name = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            let kind = version_name(name).kind;
+            let why = if !matches!(kind, Kind::Image | Kind::Video) {
+                Some(format!("A shot's picture is a picture or a clip. {name} is {}.", kind.word()))
+            } else if self.auth.token().is_none() {
+                Some("sign in to add files".to_string())
+            } else if self.library.upload_pending() {
+                Some("one upload at a time: the last one is still on its way".to_string())
+            } else {
+                None
+            };
+            if let Some(why) = why {
+                return self.refuse(why, at.0, at.1);
+            }
+            return match self.library.upload(file) {
+                Ok(path) => {
+                    tracing::debug!("file drop on shot {}'s picture: uploading to {path}", target.key.shot);
+                    self.shot_drop = Some(target);
+                    self.note(format!("uploading to {path}"));
+                }
+                Err(why) => self.refuse(why, at.0, at.1),
+            };
+        }
         let Some(layer) = self.picture_row_at(at) else { return self.library_file(file) };
         let name = file.file_name().and_then(|n| n.to_str()).unwrap_or_default();
         if let Some(why) = row_refusal(self.play.playing(), name, self.auth.token().is_some(), self.library.upload_pending()) {
@@ -68,6 +112,9 @@ impl crate::App {
     /// Each frame: a dropped file's layer let go when it is no longer the one it was dropped on; the returned path
     /// filled once the Library has it as a picture, else refused at the slot.
     pub(crate) fn follow_file_drop(&mut self) {
+        if self.shot_drop.is_some() {
+            return self.follow_shot_drop();
+        }
         let landed = self.library.take_landed();
         let Some(target) = self.layer_drop.as_ref() else { return };
         let held = !self.play.playing() && self.workspace == crate::show::Workspace::Stage && self.scene.as_ref().is_some_and(|v| target.holds(v));
@@ -93,6 +140,37 @@ impl crate::App {
                 let at = self.panel.hits.iter().find(|(_, h)| *h == Hit::SceneField(Field::Picture)).map_or(self.cursor, |(r, _)| (r.x + r.w * 0.5, r.y + r.h * 0.5));
                 self.refuse(why, at.0, at.1);
             }
+        }
+    }
+}
+
+impl crate::App {
+    /// Each frame while a shot's upload is on its way: the shot let go when its chapter closed or another shot is
+    /// picked; else the returned path fills the shot's picture slot through the core (`use_file`), as a Library pick
+    /// does.
+    fn follow_shot_drop(&mut self) {
+        let landed = self.library.take_landed();
+        let Some(target) = self.shot_drop.as_ref() else { return };
+        let story = &self.story_editor.story;
+        if story.chapter_key().as_ref() != Some(&target.chapter) || story.shot_key() != Some(&target.key) {
+            tracing::debug!("file drop on shot {}: the shot left, nothing fills", target.key.shot);
+            self.shot_drop = None;
+            return;
+        }
+        let done = match landed {
+            None if self.library.upload_pending() => return,
+            None => Err("the upload ended without a file".to_string()),
+            Some(r) => r,
+        };
+        let Some(target) = self.shot_drop.take() else { return };
+        let filled = done.and_then(|path| {
+            let kind = version_name(&path).kind;
+            let address = if kind == Kind::Video { format!("video:{path}") } else { format!("image:{path}") };
+            self.story_slot_file(&target.key, &address)
+        });
+        if let Err(why) = filled {
+            tracing::debug!("file drop on shot {} refused: {why}", target.key.shot);
+            self.refuse(why, self.cursor.0, self.cursor.1);
         }
     }
 }

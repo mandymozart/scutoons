@@ -1049,6 +1049,8 @@ struct App {
     library_open: Option<String>,
     /// the Scene layer a dropped file's upload is for (file_drop.rs)
     layer_drop: Option<file_drop::DropTarget>,
+    /// the story shot whose picture slot a dropped file's upload is for (file_drop.rs, #1184)
+    shot_drop: Option<file_drop::ShotDrop>,
 }
 
 /// the language of the book's labels: the editor's own words are English (not translated yet)
@@ -1331,6 +1333,7 @@ fn run() -> Result<i32> {
         library: app_library,
         library_open: None,
         layer_drop: None,
+        shot_drop: None,
     };
     event_loop.run_app(&mut app).context("the event loop")?;
     app.flush_all();
