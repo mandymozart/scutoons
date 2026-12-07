@@ -126,6 +126,54 @@ fn id_of(v: &Value) -> Option<&str> {
     v.get("id").and_then(Value::as_str)
 }
 
+/// A preset a track names – itself, through a persona or a mood, or as a parent – that the catalog has not got any more.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Gone {
+    pub track: String,
+    pub preset: String,
+    /// its last known copy plays; else none is known, and the instrument's own values do
+    pub known: bool,
+}
+
+impl Gone {
+    pub fn words(&self) -> String {
+        let plays = if self.known { "its last known values play" } else { "no copy of it is known, so the instrument's own values play" };
+        format!("track {}: the preset {} was deleted – {plays}", self.track, self.preset)
+    }
+}
+
+/// What plays for the presets `rig` names that are not among the catalog's `presets` any more, parents included: the copy in
+/// `known`, else an empty one; and what is gone, for the editor to say.
+pub fn gone_presets(rig: &Rig, presets: &[Value], known: &[Preset]) -> (Vec<Preset>, Vec<Gone>) {
+    let own = rig.tracks.iter().filter(|t| t.preset_pin.is_none()).filter_map(|t| Some((t, t.preset.as_ref()?)));
+    let variants = rig.personas.values().chain(rig.moods.values()).flat_map(|v| &v.presets);
+    let variants = variants.filter_map(|(track, id)| Some((rig.tracks.iter().find(|t| &t.id == track)?, id)));
+    let (mut stand, mut gone): (Vec<Preset>, Vec<Gone>) = Default::default();
+    for (t, id) in own.chain(variants) {
+        let (mut next, mut seen) = (Some(id.clone()), Vec::new());
+        while let Some(id) = next.take().filter(|id| !seen.contains(id)) {
+            next = match presets.iter().find(|v| id_of(v) == Some(id.as_str())) {
+                Some(v) => v.get("parent").and_then(Value::as_str).map(str::to_string),
+                None => {
+                    let last = known.iter().find(|p| p.id == id && p.instrument == t.instrument);
+                    let g = Gone { track: t.id.clone(), preset: id.clone(), known: last.is_some() };
+                    if !gone.contains(&g) {
+                        gone.push(g);
+                    }
+                    let p = last.cloned().unwrap_or_else(|| Preset { id: id.clone(), instrument: t.instrument.clone(), parent: None, name: Default::default(), tags: vec![], values: BTreeMap::new(), unlink: vec![], links: vec![], mappings: vec![], rights: Default::default() });
+                    let parent = p.parent.clone();
+                    if !stand.iter().any(|q| q.id == id) {
+                        stand.push(p);
+                    }
+                    parent
+                }
+            };
+            seen.push(id);
+        }
+    }
+    (stand, gone)
+}
+
 /// The rig with what it names from the catalog: its tracks' instruments, the presets its tracks, personas and moods name
 /// with their ancestors, and a code rig's policy module with its descriptor (#414: the `module:<id>` document the compile
 /// service wrote it into). Only what it names is read – a broken entry it does not name is not its problem.
@@ -254,7 +302,7 @@ pub fn module_instrument(module: &str, descriptor: &Descriptor) -> Result<Instru
 pub fn audition(subject: &str, descriptor: &Descriptor) -> Result<Bundle> {
     let instrument = module_instrument(&descriptor.name, descriptor)?;
     let track = super::Track { id: "module".into(), instrument: instrument.id.clone(), preset: None, instrument_pin: None, preset_pin: None, gain: 1.0, pan: 0.0, mute: false, takes: None };
-    let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: vec![track], routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new(), spore_results: BTreeMap::new() };
+    let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: vec![track], routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new(), spore_results: BTreeMap::new(), loaded_preset: None };
     Ok(Bundle { rig, instruments: vec![instrument], presets: Vec::new(), modules: vec![descriptor.clone()], rig_presets: Vec::new(), placements: Default::default(), member: Default::default() })
 }
 

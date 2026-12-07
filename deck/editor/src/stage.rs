@@ -194,11 +194,16 @@ struct Ready {
     ports: Vec<Port>,
     groups: Vec<String>,
     reach: deck_space::holders::Reach,
+    /// the rig as it plays; none: a scene's
+    played: Option<Box<deck_space::rig::Played>>,
+}
+
+fn turn(bundle: &Bundle) -> Result<deck_space::deck::Turn> {
+    Deck::new().play(Some(bundle.clone()), "")
 }
 
 fn prepare(bundle: Bundle) -> Result<Ready> {
-    let mut deck = Deck::new();
-    let turn = deck.play(Some(bundle.clone()), "")?;
+    let turn = turn(&bundle)?;
     if !turn.rig {
         bail!("rig {}: it does not play on this build ({})", bundle.rig.subject, turn.note);
     }
@@ -211,7 +216,29 @@ fn prepare(bundle: Bundle) -> Result<Ready> {
     let ports = wires::ports(&turn.played)?;
     let groups = deck_engine::outlet_groups(&graph);
     let reach = deck_space::rig::address::Place::of_subject(&bundle.rig.subject).map(|p| deck_space::holders::reach_of(&p, &turn.played)).unwrap_or_default();
-    Ok(Ready { reach, bundle, knobs: turn.played.knobs.clone(), strips: turn.played.strips(), sum: turn.played.sum(), scene, graph, tempo, space_node, ports, groups, report: turn.played.report })
+    Ok(Ready { reach, bundle, knobs: turn.played.knobs.clone(), strips: turn.played.strips(), sum: turn.played.sum(), scene, graph, tempo, space_node, ports, groups, report: turn.played.report.clone(), played: Some(Box::new(turn.played)) })
+}
+
+/// the rig's knobs on the graph that plays them
+fn knobs_on(graph: &Graph, played: &[deck_space::rig::bundle::Knob]) -> Vec<Knob> {
+    let mut knobs = Vec::new();
+    for k in played {
+        let (id, port) = node_port(&k.path);
+        let Some(node) = graph.nodes.iter().position(|n| n.id == id) else { continue };
+        let Some(port_index) = graph.nodes[node].kind.input(port) else { continue };
+        let label = k.label.get("en").cloned().unwrap_or_else(|| k.path.clone());
+        knobs.push(Knob { label, path: k.path.clone(), node, port: port.to_string(), port_index, min: k.min, max: k.max, log: k.log });
+    }
+    knobs
+}
+
+/// the old engine's knob positions onto the new one's, as far as they stay
+fn carry(from: &[(String, f32)], knobs: &[Knob], controls: &mut Controls, replay: &edit_play::Replay) {
+    for (path, value) in from.iter().filter(|(path, at)| replay.carries(path, *at)) {
+        if let Some(k) = knobs.iter().find(|k| k.path == *path) {
+            controls.set_base(k.node, k.port_index, value.clamp(k.min.min(k.max), k.max.max(k.min)));
+        }
+    }
 }
 
 /// the scene a rig bundle plays as (a pre-listened cell's piece, #630)
@@ -242,7 +269,7 @@ impl Stage {
         let space_node = graph.first(Kind::Space).context("the scene has a space node")?;
         let groups = deck_engine::outlet_groups(&graph);
         let played = scene.clone();
-        let ready = Ready { report: Vec::new(), bundle: self.bundle.clone(), knobs: Vec::new(), strips: Vec::new(), sum: None, scene, graph, tempo, space_node, ports: Vec::new(), groups, reach: Default::default() };
+        let ready = Ready { report: Vec::new(), bundle: self.bundle.clone(), knobs: Vec::new(), strips: Vec::new(), sum: None, scene, graph, tempo, space_node, ports: Vec::new(), groups, reach: Default::default(), played: None };
         self.path.clear();
         let same = self.scene.as_deref() == Some(id);
         self.take(ready, same)?;
@@ -309,8 +336,11 @@ impl Stage {
     }
 
     /// the stage plays `ready`; `keep`: the view and a playing move stay (else the new scene's own camera)
-    fn take(&mut self, ready: Ready, keep: bool) -> Result<()> {
-        let knobs: Vec<(String, f32)> = self.knobs.iter().map(|k| (k.path.clone(), self.value(k))).collect();
+    fn take(&mut self, mut ready: Ready, keep: bool) -> Result<()> {
+        let knobs = self.knob_values();
+        // the documents as they stand now, not as they were when this engine started: a turn is stored without a replay
+        let plays = ready.played.take();
+        let played = plays.as_ref().and_then(|_| turn(&self.bundle).ok()).map(|t| t.played);
         let camera = self.space.camera;
         let (director, current, viewing) = (self.space.dop.director.clone(), self.space.dop.current.clone(), self.space.dop.viewing.clone());
         self._events = None;
@@ -327,11 +357,10 @@ impl Stage {
             (next.space.dop.director, next.space.dop.current, next.space.dop.viewing) = (director, current, viewing);
         }
         next.space.being.hold(self.space.being.held(), true);
-        for (path, value) in knobs {
-            if let Some(k) = next.knobs.iter().find(|k| k.path == path) {
-                let (node, port, min, max) = (k.node, k.port_index, k.min, k.max);
-                next.put(node, port, value, min, max);
-            }
+        if let (Some(before), Some(after)) = (&played, &plays) {
+            let replay = edit_play::Replay::new((&self.bundle.rig, before), (&next.bundle.rig, after));
+            carry(&knobs, &next.knobs, &mut next.controls, &replay);
+            self.layer.keep(&replay);
         }
         if let Some((tex, view, size)) = self.texture.take() {
             next.space.set_view(size.0 as f32, size.1 as f32);
@@ -382,7 +411,7 @@ impl Stage {
     }
 
     fn start(ready: Ready, volume: f32, live: bool, cue_mix: f32, playing: bool, part_cdn: String) -> Stage {
-        let Ready { report, bundle, knobs: played_knobs, strips: played_strips, sum, scene, graph, tempo: tempo_cfg, space_node: node, ports, groups, reach } = ready;
+        let Ready { report, bundle, knobs: played_knobs, strips: played_strips, sum, scene, graph, tempo: tempo_cfg, space_node: node, ports, groups, reach, played: _ } = ready;
         let tempo_cfg = if live { tempo_cfg.preview() } else { tempo_cfg };
         let mut handles = None;
         let mut cue = None;
@@ -455,14 +484,7 @@ impl Stage {
         space.camera.auto = false;
         space.set_camera(None, scene.camera.clone());
         space.set_motions(&scene);
-        let mut knobs = Vec::new();
-        for k in &played_knobs {
-            let (id, port) = node_port(&k.path);
-            let Some(node) = graph.nodes.iter().position(|n| n.id == id) else { continue };
-            let Some(port_index) = graph.nodes[node].kind.input(port) else { continue };
-            let label = k.label.get("en").cloned().unwrap_or_else(|| k.path.clone());
-            knobs.push(Knob { label, path: k.path.clone(), node, port: port.to_string(), port_index, min: k.min, max: k.max, log: k.log });
-        }
+        let knobs = knobs_on(&graph, &played_knobs);
         let slot = |s: &str, out: bool| -> Option<(usize, usize, String)> {
             let (id, port) = node_port(s);
             let n = graph.nodes.iter().position(|x| x.id == id)?;
@@ -1094,4 +1116,87 @@ fn preview(graph: &Graph, rate: f32, volume: f32, channels: usize) -> Result<(au
     h.glitches = mh.glitches.clone();
     h.glitch_log = mh.glitch_log.take();
     Ok((main, h, cue))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deck_space::rig::{edit::Op, rig_preset, RigPreset};
+
+    /// the stage's engine side without a sound device: the knobs and the control half a rig is built with
+    struct Plays {
+        bundle: Bundle,
+        knobs: Vec<Knob>,
+        controls: Controls,
+    }
+
+    impl Plays {
+        fn new(bundle: Bundle) -> Plays {
+            let ready = prepare(bundle).expect("it plays");
+            Plays { knobs: knobs_on(&ready.graph, &ready.knobs), controls: Controls::new(&ready.graph, None), bundle: ready.bundle }
+        }
+
+        fn at(&self, path: &str) -> f32 {
+            let k = self.knobs.iter().find(|k| k.path == path).expect(path);
+            self.controls.input(k.node, &k.port, k.min)
+        }
+
+        fn turn(&mut self, path: &str, value: f32) {
+            let (node, port) = self.knobs.iter().find(|k| k.path == path).map(|k| (k.node, k.port_index)).expect(path);
+            self.controls.set_base(node, port, value);
+        }
+
+        fn replay(&mut self, bundle: Bundle) {
+            let from: Vec<(String, f32)> = self.knobs.iter().map(|k| (k.path.clone(), self.at(&k.path))).collect();
+            let (before, after) = (turn(&self.bundle).unwrap().played, turn(&bundle).unwrap().played);
+            let mut next = Plays::new(bundle);
+            carry(&from, &next.knobs, &mut next.controls, &edit_play::Replay::new((&self.bundle.rig, &before), (&next.bundle.rig, &after)));
+            *self = next;
+        }
+
+        fn document(&self, path: &str) -> f32 {
+            rig_preset::values_of(&self.bundle).unwrap()[&rig_preset::knob_address(&self.bundle, path).unwrap()]
+        }
+    }
+
+    const GAIN: &str = "drone_drone.gain";
+
+    /// T1: a loaded rig preset, a track's pick and an undo move the document and the engine's knob together
+    #[test]
+    fn a_load_a_pick_and_an_undo_move_the_document_and_the_engine_together() {
+        let mut b = Bundle::core("character.catpope").unwrap().unwrap();
+        let id = b.rig.tracks.iter().find(|t| t.id == "drone").unwrap().preset.clone().unwrap();
+        let mut loud = b.presets.iter().find(|p| p.id == id).unwrap().clone();
+        (loud.id, loud.parent) = ("drone.loud".into(), Some(id));
+        loud.values = [("drone.gain".to_string(), 0.28)].into();
+        b.presets.push(loud);
+        let mut s = Plays::new(b.clone());
+        let first = s.document(GAIN);
+        let together = |s: &Plays, value: f32, when: &str| {
+            assert!((s.document(GAIN) - value).abs() < 1e-5, "{when}: the document has {}", s.document(GAIN));
+            assert!((s.at(GAIN) - value).abs() < 1e-5, "{when}: the engine has {}", s.at(GAIN));
+        };
+        together(&s, first, "at the start");
+
+        let soft = RigPreset::of_values(&b.rig.subject, "soft", [("drone:drone.gain".to_string(), 0.22)].into(), &[]);
+        s.replay(soft.load_report(&b).0);
+        together(&s, 0.22, "the rig preset loaded");
+        s.replay(b.clone());
+        together(&s, first, "the load undone");
+
+        let picked = b.track_set(&Op::SetTrack { id: "drone".into(), instrument: None, preset: Some("drone.loud".into()), gain: None, pan: None, mute: None }).unwrap();
+        s.replay(picked);
+        together(&s, 0.28, "the track's preset picked");
+        s.replay(b.clone());
+        together(&s, first, "the pick undone");
+
+        // a turn the documents do not hold (a show cell's value) stays over an edit elsewhere, never over another rig
+        s.turn(GAIN, 0.17);
+        s.replay(wires::set_gain(&b, "voice", 0.2).unwrap());
+        assert!((s.at(GAIN) - 0.17).abs() < 1e-5);
+        let mut other = b;
+        other.rig.subject = "character.nun".into();
+        s.replay(other);
+        assert!((s.at(GAIN) - first).abs() < 1e-5, "another rig starts on its own documents");
+    }
 }

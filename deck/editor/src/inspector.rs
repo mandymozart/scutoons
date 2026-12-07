@@ -89,7 +89,7 @@ pub struct PresetLine {
     pub shown: bool,
     pub names: Vec<String>,
     pub loaded: Option<usize>,
-    /// the working state left the loaded preset (a rig's own line only)
+    /// the working state left the loaded preset as the server has it
     pub dirty: bool,
     /// the loaded one is a factory preset: Save derives
     pub factory: bool,
@@ -102,6 +102,10 @@ pub struct PresetLine {
     pub none: bool,
     /// the working state may be saved (the rig's own line; a member's or a track's picks only)
     pub saving: bool,
+    /// Save writes over the loaded one (on the rig's line a factory one derives)
+    pub over: bool,
+    /// the working state may be saved as a new one
+    pub as_new: bool,
     /// what the "none" of `none` stands for in the value row
     pub none_text: &'static str,
     pub rows: Vec<deck_space::rig::ApplyEntry>,
@@ -109,22 +113,22 @@ pub struct PresetLine {
 
 impl Default for PresetLine {
     fn default() -> PresetLine {
-        PresetLine { shown: false, names: Vec::new(), loaded: None, dirty: false, factory: false, pinned: false, held: None, none: false, saving: true, none_text: "the working state", rows: Vec::new() }
+        PresetLine { shown: false, names: Vec::new(), loaded: None, dirty: false, factory: false, pinned: false, held: None, none: false, saving: true, over: true, as_new: true, none_text: "the working state", rows: Vec::new() }
     }
 }
 
 impl PresetLine {
-    /// the row's value: the loaded preset with a dot once a knob moved, marked factory or pinned; a held identity
+    /// the row's value: the loaded preset with a star once a knob moved, marked factory or pinned; a held identity
     /// (`id@version` for a pin, a kept or member's own label) wins over the listed name – "not listed" added only
     /// when it is absent from the list –, never "none" while a preset still plays; else what "none" is
     pub fn value(&self) -> String {
-        let marks = format!("{}{}{}", if self.dirty { " •" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" });
+        let marks = format!("{}{}{}", if self.dirty { " *" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" });
         if let Some(h) = &self.held {
             return format!("{h}{marks}{}", if self.loaded.is_none() { " · not listed" } else { "" });
         }
         match self.loaded.and_then(|i| self.names.get(i)) {
             Some(n) => format!("{n}{marks}"),
-            None => format!("none · {}", self.none_text),
+            None => format!("none · {}{}", self.none_text, if self.dirty { " *" } else { "" }),
         }
     }
 
@@ -140,13 +144,16 @@ impl PresetLine {
         none.into_iter().chain(self.names.iter().enumerate().map(|(i, n)| (i, n.clone()))).collect()
     }
 
-    /// the buttons: Save as preset always, Save once a loaded one is dirty; none where a choice is only picked
+    /// the buttons: Save as preset where a new one may be made, Save once a loaded one is dirty; none where a choice is only picked
     pub fn buttons(&self) -> Vec<(&'static str, Field)> {
         if !self.saving {
             return Vec::new();
         }
-        let mut out = vec![("Save as preset", Field::PresetSaveAs)];
-        if self.loaded.is_some() && self.dirty {
+        let mut out = Vec::new();
+        if self.as_new {
+            out.push(("Save as preset", Field::PresetSaveAs));
+        }
+        if self.loaded.is_some() && self.dirty && self.over {
             out.push((if self.factory { "Save (derives)" } else { "Save" }, Field::PresetSave));
         }
         out
@@ -524,10 +531,16 @@ mod tests {
         l.loaded = Some(1);
         assert_eq!((l.value().as_str(), l.buttons().len()), ("dirty", 1), "clean: nothing to save");
         l.dirty = true;
-        assert_eq!(l.value(), "dirty •");
+        assert_eq!(l.value(), "dirty *");
         assert_eq!(l.buttons()[1], ("Save", Field::PresetSave));
         l.factory = true;
         assert_eq!(l.buttons()[1].0, "Save (derives)");
+        l.over = false;
+        assert_eq!((l.value().as_str(), l.buttons().len()), ("dirty * · factory", 1), "a track's: changed, saved as a new one only");
+        (l.factory, l.over, l.as_new) = (false, true, false);
+        assert_eq!(l.buttons(), [("Save", Field::PresetSave)], "a track's own one: written over");
+        (l.loaded, l.none, l.none_text) = (None, true, "the instrument's own");
+        assert_eq!((l.value().as_str(), l.buttons().len()), ("none · the instrument's own *", 0));
     }
 
     /// a track's or a member's PRESET line picks (none first, no Save) and marks the factory's and the pinned one

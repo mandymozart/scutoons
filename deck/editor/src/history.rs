@@ -643,7 +643,11 @@ pub mod tests {
         let mut r = crate::rigs::Rigs::new(&base_url, &cache, "character.catpope", None, true);
         let wait = |r: &mut crate::rigs::Rigs, opening: bool| {
             for _ in 0..400 {
-                let opened = r.poll(true).into_iter().find_map(|e| if let crate::rigs::Event::Opened(_, b) = e { Some(*b) } else { None });
+                let came = r.poll(true).into_iter().find_map(|e| if let crate::rigs::Event::Opened(o) = e { Some(o) } else { None });
+                let opened = came.map(|o| {
+                    r.front(&o);
+                    (o.server, o.plays)
+                });
                 if opened.is_some() || (!opening && r.catalog().is_some() && !r.auto.busy()) {
                     return opened;
                 }

@@ -8,7 +8,8 @@ use anyhow::{Context, Result};
 use deck_space::rig::address::{BEING, SOURCES};
 use deck_space::rig::bundle::Played;
 use deck_space::rig::edit::Op;
-use deck_space::rig::validate::Request;
+use deck_space::rig::content::Scope;
+use deck_space::rig::validate;
 use deck_space::rig::wiring::Home;
 use deck_space::rig::{Bundle, Instrument, Preset, Rig};
 use deck_space::space::being::Level;
@@ -191,18 +192,7 @@ pub fn reachable_moved(bundle: &Bundle, ports: &[Port], port: &Port) -> Vec<bool
 
 /// the bundle as the core's validate judges it
 pub(crate) fn checked(bundle: Bundle) -> Result<Bundle, String> {
-    let values = |v: Result<serde_json::Value, serde_json::Error>| v.map_err(|e| e.to_string());
-    let list = |v: serde_json::Value| v.as_array().cloned().unwrap_or_default();
-    let request = Request {
-        kind: "rigs".into(),
-        id: bundle.rig.subject.clone(),
-        document: values(serde_json::to_value(&bundle.rig))?,
-        instruments: list(values(serde_json::to_value(&bundle.instruments))?),
-        presets: list(values(serde_json::to_value(&bundle.presets))?),
-        modules: list(values(serde_json::to_value(&bundle.modules))?),
-        ..Default::default()
-    };
-    let problems = request.problems()?;
+    let problems = validate::bundle_problems(&bundle);
     if !problems.is_empty() {
         return Err(problems.join("; "));
     }
@@ -222,18 +212,40 @@ struct Draft {
     /// the descriptors of modules a new track plays
     #[serde(default, rename = "module", skip_serializing_if = "Vec::is_empty")]
     modules: Vec<deck_catalog::Descriptor>,
+    /// its changed instruments and presets as the base had them they were changed on (the outbox only)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    from_instruments: Vec<Instrument>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    from_presets: Vec<Preset>,
+    /// the exact copies its pins name, for a base that has newer pins (the outbox only)
+    #[serde(default, skip_serializing_if = "Scope::is_empty")]
+    placements: Scope,
 }
 
 fn draft(base: &Bundle, bundle: &Bundle, version: Option<u64>) -> Draft {
     let instruments = bundle.instruments.iter().filter(|i| !base.instruments.contains(i)).cloned().collect();
     let presets = bundle.presets.iter().filter(|p| !base.presets.contains(p)).cloned().collect();
     let modules = bundle.modules.iter().filter(|m| !base.modules.iter().any(|x| x.name == m.name)).cloned().collect();
-    Draft { version, rig: bundle.rig.clone(), instruments, presets, modules }
+    Draft { version, rig: bundle.rig.clone(), instruments, presets, modules, from_instruments: Vec::new(), from_presets: Vec::new(), placements: Scope::default() }
 }
 
 /// what `bundle` changes of `base`, as the rig's outbox entry carries it
 pub fn difference(base: &Bundle, bundle: &Bundle) -> serde_json::Value {
-    serde_json::to_value(draft(base, bundle, None)).unwrap_or_default()
+    let d = draft(base, bundle, None);
+    let from_instruments = base.instruments.iter().filter(|i| d.instruments.iter().any(|x| x.id == i.id)).cloned().collect();
+    let from_presets = base.presets.iter().filter(|p| d.presets.iter().any(|x| x.id == p.id)).cloned().collect();
+    serde_json::to_value(Draft { from_instruments, from_presets, placements: bundle.placements.clone(), ..d }).unwrap_or_default()
+}
+
+/// `base` with the presets an outbox entry's were changed on in place of its own
+pub fn made_from(difference: &serde_json::Value, mut base: Bundle) -> Bundle {
+    let from = serde_json::from_value::<Draft>(difference.clone()).map(|d| d.from_presets).unwrap_or_default();
+    for p in &mut base.presets {
+        if let Some(was) = from.iter().find(|f| f.id == p.id) {
+            *p = was.clone();
+        }
+    }
+    base
 }
 
 /// an outbox entry's difference over `base`; one that no longer reads leaves `base`
@@ -258,6 +270,8 @@ fn apply(d: Draft, base: &Bundle) -> Result<Bundle, String> {
     b.rig = d.rig;
     for i in d.instruments {
         match b.instruments.iter().position(|x| x.id == i.id) {
+            // only turned: the turns go onto the base's nodes and cables, which may be newer
+            Some(at) if d.from_instruments.iter().any(|from| from.id == i.id && i.with_values_of(from) == *from) => b.instruments[at] = b.instruments[at].with_values_of(&i),
             Some(at) => b.instruments[at] = i,
             // a new track's instrument
             None => b.instruments.push(i),
@@ -273,6 +287,12 @@ fn apply(d: Draft, base: &Bundle) -> Result<Bundle, String> {
     for m in d.modules {
         if !b.modules.iter().any(|x| x.name == m.name) {
             b.modules.push(m);
+        }
+    }
+    let Scope { instruments, presets, modules } = d.placements;
+    for (mine, has) in [(instruments, &mut b.placements.instruments), (presets, &mut b.placements.presets), (modules, &mut b.placements.modules)] {
+        for (key, copy) in mine {
+            has.entry(key).or_insert(copy);
         }
     }
     checked(b)
@@ -456,6 +476,34 @@ mod tests {
         let r = reachable(&b, &p, port(&p, "being:bounce"));
         let can: Vec<&str> = p.iter().zip(&r).filter(|(_, ok)| **ok).map(|(q, _)| q.address.as_str()).collect();
         assert!(can.contains(&"sound:level") && can.contains(&"clock:beat"), "{can:?}");
+    }
+
+    /// T6: a rig with a pinned track takes an edit and gets it back from the outbox, also over a base without that copy;
+    /// the pinned copy and the newest document of its id stay as they are
+    #[test]
+    fn a_pinned_rig_takes_an_edit_and_gets_it_back() {
+        use deck_space::rig::content::{Pin, Stored};
+        let (newest, _) = catpope();
+        let mut b = newest.clone();
+        let pin = Pin { id: "drone.base".into(), version: "0123456789abcdef".into(), bundle_version: None };
+        let mut old = b.presets.iter().find(|p| p.id == pin.id).expect("its preset").clone();
+        old.values.insert("drone.gain".into(), 0.22);
+        b.rig.tracks.iter_mut().find(|t| t.id == "drone").expect("the drone").preset_pin = Some(pin.clone());
+        assert!(checked(b.clone()).expect_err("its exact copy is not there").contains("missing"));
+        let stored = Stored { id: pin.id.clone(), version: pin.version.clone(), data: serde_json::to_value(&old).expect("JSON"), bundle_version: None, wasm: None, modules: Default::default(), parent: None };
+        b.placements.presets.insert(pin.key(), stored);
+        let next = set_gain(&b, "drone", 0.4).expect("a pinned rig is edited");
+        let dir = std::env::temp_dir().join(format!("deck-editor-pinned-{}", std::process::id()));
+        let outbox = crate::autosave::Outbox::at(&dir);
+        outbox.put(&crate::autosave::Entry::new("rig", "character.catpope", Some(3), difference(&b, &next)));
+        let kept = outbox.get("rig", "character.catpope").expect("kept");
+        assert_eq!(over(&kept.body, &b), next);
+        assert_eq!(over(&kept.body, &newest).rig, next.rig, "over a base that has no such copy");
+        std::fs::remove_dir_all(&dir).ok();
+        let e = set_value(&next, "drone", "drone.gain", 0.1).expect_err("a pinned copy is not turned");
+        assert!(e.contains("drone.base@0123456789abcdef"), "{e}");
+        let played = next.play(None, None).expect("it plays");
+        assert_eq!(played.value("drone_drone.gain"), Some(0.22), "the pinned copy's value");
     }
 
     #[test]

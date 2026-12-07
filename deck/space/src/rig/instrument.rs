@@ -172,6 +172,41 @@ impl Instrument {
         }
     }
 
+    /// Its own values, as a track without a preset plays them: every exposed control input and every other one written on a
+    /// node, by `node.port`. One a cable drives is left out, a preset cannot set it.
+    pub fn own_values(&self) -> BTreeMap<String, f32> {
+        let written = self.nodes.iter().flat_map(|n| n.params.keys().map(move |port| format!("{}.{port}", n.id)));
+        let shown = self.expose.iter().map(|e| canonical(&e.path));
+        shown.chain(written).filter(|path| !self.links.iter().any(|l| canonical(&l.to) == *path)).filter_map(|path| Some((path.clone(), self.value_at(&path)?))).collect()
+    }
+
+    /// where the control input `path` stands: as written, else its kind's default
+    fn value_at(&self, path: &str) -> Option<f32> {
+        let kind = self.control_input(path).ok()?;
+        let (node, port) = split_ref(path);
+        match self.nodes.iter().find(|n| n.id == node)?.params.get(port) {
+            Some(v) => v.as_float().map(|f| f as f32).or_else(|| v.as_integer().map(|i| i as f32)),
+            None => Some(crate::params::spec(kind, port).default),
+        }
+    }
+
+    /// This instrument with the values `other` has on the control inputs of the nodes both have: what was turned goes, the
+    /// nodes, cables and addresses stay.
+    pub fn with_values_of(&self, other: &Instrument) -> Instrument {
+        let mut out = self.clone();
+        for n in &mut out.nodes {
+            let Some(o) = other.nodes.iter().find(|o| o.id == n.id && o.kind == n.kind) else { continue };
+            let Some(kind) = Kind::parse(&n.kind) else { continue };
+            for port in kind.inputs().iter().filter(|p| p.ty == PortType::Control) {
+                match o.params.get(port.name) {
+                    Some(v) => drop(n.params.insert(port.name.to_string(), v.clone())),
+                    None => drop(n.params.remove(port.name)),
+                }
+            }
+        }
+        out
+    }
+
     /// Apply a folded preset (preset.rs `Resolved`): the routing changes first (an added link replaces the input's
     /// link, `unlink` removes it), then each value is written as its node's param. A value on a linked input is an
     /// error – the link would win (feel.rs's nudges have the same rule).

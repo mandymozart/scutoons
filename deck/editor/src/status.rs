@@ -101,7 +101,7 @@ impl App {
                 let mut field = text::Field::with(&self.log.find);
                 field.select_all();
                 field.focused = true;
-                self.edit = Some(ValueEdit { what: Editing::LogFind, at, field });
+                self.edit = Some(ValueEdit { what: Editing::LogFind, at, field, preset: None });
             }
             log::Press::Copy => {
                 let all = self.log.text();

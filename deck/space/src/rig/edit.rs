@@ -406,6 +406,15 @@ fn inside_track(from: &str, to: &str) -> Result<Option<(String, String, String)>
     })
 }
 
+/// A pinned copy is never edited, and the newest document of its id is not what the track plays. A cable inside a track is
+/// its instrument's, so only `instrument_pin` refuses one: a track with just a `preset_pin` still takes cables.
+fn unpinned(track: &str, pin: &Option<super::content::Pin>) -> Result<(), String> {
+    match pin {
+        Some(pin) => Err(format!("track '{track}' plays {}, a pinned version: it cannot be changed", pin.key())),
+        None => Ok(()),
+    }
+}
+
 impl Bundle {
     pub(super) fn wire_document(&self, from: &str, to: &str) -> Result<String, String> {
         match inside_track(from, to)? {
@@ -417,7 +426,9 @@ impl Bundle {
     }
 
     fn on_instrument(&self, track: &str, op: &Op) -> Result<Bundle, String> {
-        let id = &self.rig.tracks.iter().find(|t| t.id == track).ok_or_else(|| format!("rig {}: no track '{track}'", self.rig.subject))?.instrument;
+        let t = self.rig.tracks.iter().find(|t| t.id == track).ok_or_else(|| format!("rig {}: no track '{track}'", self.rig.subject))?;
+        unpinned(track, &t.instrument_pin)?;
+        let id = &t.instrument;
         let at = self.instruments.iter().position(|i| &i.id == id).ok_or_else(|| format!("rig {}: unknown instrument \"{id}\"", self.rig.subject))?;
         let mut doc = Doc::Instruments(self.instruments[at].clone());
         doc.apply(op, &self.library())?;
@@ -446,6 +457,7 @@ impl Bundle {
         let t = self.rig.tracks.iter().find(|t| t.id == track).ok_or_else(|| format!("rig {}: no track '{track}'", self.rig.subject))?;
         match &t.preset {
             Some(preset) => {
+                unpinned(track, &t.preset_pin)?;
                 let at = self.presets.iter().position(|p| &p.id == preset).ok_or_else(|| format!("rig {}: unknown preset \"{preset}\"", self.rig.subject))?;
                 let mut doc = Doc::Presets(self.presets[at].clone());
                 doc.apply(&op, &self.library())?;

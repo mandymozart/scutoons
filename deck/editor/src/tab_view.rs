@@ -26,13 +26,15 @@ pub struct RigKept {
     bundle: Bundle,
     base: Bundle,
     subject: String,
-    auto: Autosave<(Vec<(String, u64)>, Bundle)>,
+    auto: Autosave<(Vec<rigs::Accepted>, Bundle)>,
     draft: rigs::Copy,
     undo: Vec<Bundle>,
     sel: inspector::Sel,
     path: Vec<String>,
     wire: bool,
     camera: Camera,
+    /// its loaded rig preset
+    preset: Option<rigs::Loaded>,
 }
 
 pub struct SceneKept {
@@ -90,6 +92,11 @@ impl crate::App {
                 Some((format!("show:{id}"), id))
             }
         }
+    }
+
+    /// the stage's rig is what is in front: behind another tab the stage may still hold it
+    pub(crate) fn rig_in_front(&self) -> bool {
+        self.live_key() == Some(rig_key(&self.stage.bundle.rig.subject))
     }
 
     /// whether what is in front has changes the server has not got
@@ -163,6 +170,7 @@ impl crate::App {
                 path: self.stage.path.clone(),
                 wire: self.wire,
                 camera,
+                preset: self.rigs.preset.take(),
             }))),
         }
     }
@@ -176,6 +184,73 @@ impl crate::App {
         } else if let Some(Kept::Scene(s)) = kept {
             self.show.keep_unsent(s.view.edit.doc, s.view.auto);
         }
+    }
+
+    /// The saves of the rigs in tabs behind: what the server took is the catalog's and that tab's base now, not only once it
+    /// comes forward.
+    pub(crate) fn follow_behind(&mut self) {
+        let (x, y) = self.cursor;
+        let mut refused = None;
+        for t in &mut self.tabs.list {
+            let Some(Kept::Rig(r)) = t.kept.as_mut() else { continue };
+            let Some(((got, sent), answer)) = r.auto.poll() else { continue };
+            got.into_iter().for_each(|a| self.rigs.accept(a));
+            match answer {
+                Ok(version) => {
+                    r.base = sent;
+                    match &r.draft {
+                        rigs::Copy::Outbox => self.rigs.saved_of(&r.subject, Some(version), &r.base, &r.bundle),
+                        rigs::Copy::File(f) => refused = crate::wires::save_draft(f, &r.base, &r.bundle, Some(version)).err().map(|e| format!("{e:#}")),
+                        rigs::Copy::Nothing => {}
+                    }
+                    t.dirty = r.auto.pending();
+                }
+                Err(show::api::Refusal::Offline(_)) => {}
+                Err(e) => refused = Some(format!("{}: {e}", t.name)),
+            }
+        }
+        if let Some(why) = refused {
+            self.refuse(why, x, y);
+        }
+    }
+
+    /// a rig preset the server has is the loaded one of its rig: in the tab behind that holds it, else in front
+    pub(crate) fn rig_preset_saved(&mut self, target: rigs::Target, saved: rigs::Loaded) {
+        let behind = self.tabs.list.iter_mut().find_map(|t| match t.kept.as_mut() {
+            Some(Kept::Rig(r)) if r.subject == target.rig => Some(r),
+            _ => None,
+        });
+        if let Some(r) = behind {
+            target.settle(&mut r.preset, saved);
+            let id = r.preset.as_ref().map(|l| l.preset.id.clone());
+            if r.bundle.rig.loaded_preset != id {
+                r.bundle.rig.loaded_preset = id;
+                r.auto.edit(std::time::Instant::now());
+                if r.draft == rigs::Copy::Outbox {
+                    self.rigs.saved_of(&r.subject, r.auto.version, &r.base, &r.bundle);
+                }
+            }
+        } else if self.rig_in_front() && target.stands(&self.stage.bundle) {
+            target.settle(&mut self.rigs.preset, saved);
+            self.name_loaded();
+        }
+    }
+
+    /// an own preset written over from a rig that is in a tab behind by now; false: no tab behind has it
+    pub(crate) fn preset_written_behind(&mut self, saved: &rigs::SavedPreset) -> bool {
+        let behind = self.tabs.list.iter_mut().find_map(|t| match t.kept.as_mut() {
+            Some(Kept::Rig(r)) if r.subject == saved.target.rig => Some(r),
+            _ => None,
+        });
+        let Some(r) = behind else { return false };
+        saved.rebase(&mut r.base);
+        if let Some(Ok(next)) = self.rigs.adopt(&r.bundle, saved) {
+            r.bundle = next;
+        }
+        if r.draft == rigs::Copy::Outbox {
+            self.rigs.saved_of(&r.subject, r.auto.version, &r.base, &r.bundle);
+        }
+        true
     }
 
     /// what a tab kept is let go: a scene's copy not sent yet stays with Show, as when it was closed before the tabs
@@ -215,6 +290,7 @@ impl crate::App {
                 self.stage.base = r.base;
                 self.stage.space.camera = r.camera;
                 (self.rigs.subject, self.rigs.auto, self.draft, self.undo, self.sel, self.wire) = (r.subject, r.auto, r.draft, r.undo, r.sel, r.wire);
+                self.rigs.preset = r.preset;
                 self.leveled = !self.wire;
                 self.armed = None;
             }
@@ -303,7 +379,7 @@ impl crate::App {
                     return self.refuse(format!("{subject}: {err:#}"), x, y);
                 }
                 self.stage.base = base;
-                (self.rigs.subject, self.rigs.auto) = (subject.to_string(), Autosave::new(at));
+                (self.rigs.subject, self.rigs.auto, self.rigs.preset) = (subject.to_string(), Autosave::new(at), None);
                 (self.undo, self.sel, self.armed, self.draft) = (Vec::new(), inspector::Sel::Rig, None, rigs::Copy::Nothing);
             }
             Err(e) => self.refuse(format!("{subject}: {e:#}"), x, y),
