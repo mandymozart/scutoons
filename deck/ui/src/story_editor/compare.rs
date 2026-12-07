@@ -147,16 +147,16 @@ impl Story {
         let (row, pad) = (t.size.row, t.size.pad);
         let head = layout.head;
         let state = |r: Rect| if r.has(pointer.0, pointer.1) { "hover" } else { "rest" };
+        let close = Rect { x: head.x + head.w - row, w: row, ..head };
         if reps.iter().any(|rep| matches!(rep, Representation::Scene { .. })) {
             look_pills(d, t, (head.x, head.y), self.stage_look(), StageAction::ViewLook, hits);
+            let shot = self.stage_shot(animatic).and_then(|(_, shot)| shot).map_or("Scene camera", |shot| shot.id.as_str());
+            let right = layout.pictures[1];
+            let shot = controls::fit_sans(d, t.size.font, shot, (close.x - right.x - pad).max(0.0));
+            d.sans(right.x, head.y + pad, t.size.font, &shot, t.color.muted);
         }
-        let close = Rect { x: head.x + head.w - row, w: row, ..head };
         controls::icon_button_in(d, t, close, "close", state(close));
         hits.push((close, StageAction::Compare(CompareAction::Leave)));
-        let shot = self.stage_shot(animatic).and_then(|(_, shot)| shot).map_or("Scene camera", |shot| shot.id.as_str());
-        let right = layout.pictures[1];
-        let shot = controls::fit_sans(d, t.size.font, shot, (close.x - right.x - pad).max(0.0));
-        d.sans(right.x, head.y + pad, t.size.font, &shot, t.color.muted);
 
         let ready = self.can_pick();
         for (side, (rep, picture)) in reps.into_iter().zip(layout.pictures).enumerate() {

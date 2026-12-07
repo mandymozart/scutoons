@@ -133,7 +133,7 @@ mod tests {
         };
         let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let mut stage = stage();
-        let mut paint = |stage: &mut Stage, time, playhead| {
+        let paint = |stage: &mut Stage, time, playhead| {
             let mut encoder = device.create_command_encoder(&Default::default());
             for side in [0, 1] {
                 let mut target = Target { device: &device, queue: &queue, encoder: &mut encoder, scale: 1.0, time, ground: [0.0; 3], sets: Path::new("") };
