@@ -65,6 +65,7 @@ fn thought(length: f32, em: f32, lead: f32) -> Vec<(f32,f32)> {
     let mut best = radii(3);
     let mut spacing = pitch(&best);
     for n in 4..=24 {
+        if length <= r0*1.3*lead { break; }
         let r = radii(n); let p = pitch(&r);
         if (p-1.4).abs() < (spacing-1.4).abs() { best = r; spacing = p; }
     }

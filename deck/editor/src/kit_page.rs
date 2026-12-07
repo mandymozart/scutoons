@@ -445,7 +445,7 @@ mod tests {
         for theme in [Theme::Night, Theme::Day] {
             let t = Tokens::new(theme, 14.0);
             let mut d = DrawList::new(0.6);
-            draw(&mut d, &t, (1600.0, 1300.0));
+            controls_page(&mut d, &t, (1600.0, 1300.0));
             let known = palette(&t.color);
             // by its red, green and blue: a token see-through is the token
             let near = |c: [f32; 4]| c[3] == 0.0 || known.iter().any(|k| (0..3).all(|i| (k[i] - c[i]).abs() < 2e-3));
