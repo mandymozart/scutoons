@@ -24,7 +24,7 @@ export interface NeutralValidation {
 	problems: Problem[];
 }
 
-/** Core-only path. The TS implementation stays exported for callers not migrated yet; no fallback. */
+/** Core-only validation; no TS implementation or fallback. */
 export function validateNeutral(kind: string, doc: unknown, languages: NeutralLanguages, ctx: CoreValidateContext | ValidateContext): NeutralValidation {
 	return JSON.parse(core().validate_neutral(kind, JSON.stringify(doc ?? null), JSON.stringify(languages), JSON.stringify(coreContext(ctx)))) as NeutralValidation;
 }
