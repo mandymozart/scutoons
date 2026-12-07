@@ -69,7 +69,7 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
         return Ok(vec![
             entry("@here", word("Here", "Hier"), None),
             chapter,
-            entry("", "Toon", Some(word("No toon event publisher is bound to this rig.", "Kein Toon-Ereignissender ist mit diesem Rig verbunden."))),
+            entry("", "Toon", Some(word("No toon event publisher is bound to this canvas.", "Kein Toon-Ereignissender ist mit diesem Canvas verbunden."))),
             entry("", word("Universe", "Universum"), Some(word("A two-toon listener grant is required.", "Freigabe beider Toons erforderlich."))),
             entry("@network", word("Network", "Netzwerk"), None),
         ]);
@@ -77,7 +77,7 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
     if page == AddPage::Network {
         // Inspect only subscriptions already present in this authored weave.
         let mut rows: Vec<_> = weave.spores.iter().filter(|s| is_far_event(s)).map(|spore|
-            entry("", &spore.label, Some(word("Already configured here", "Hier bereits vorhanden")))
+            entry("", &spore.label, Some(word("Source unreachable — no relay transport bound.", "Quelle unerreichbar — kein Relay-Transport verbunden.")))
         ).collect();
         if rows.is_empty() {
             rows.push(entry("", word("Network", "Netzwerk"), Some(word("No configured relay source.", "Keine Relay-Quelle eingerichtet."))));
@@ -127,6 +127,18 @@ impl AddPage {
             _ => None,
         }
     }
+}
+
+pub fn is_outside_event(spore: &protocol::spore_network::Spore) -> bool {
+    spore.kind == "event:address" || is_far_event(spore)
+}
+
+pub fn listener_key(spore: &protocol::spore_network::Spore) -> String {
+    serde_json::to_string(&(&spore.id, &spore.kind, &spore.address)).expect("strings serialize")
+}
+
+pub fn listener_label(on: bool) -> &'static str {
+    if on { "Switch listener off" } else { "Switch listener on" }
 }
 
 pub fn is_far_event(spore: &protocol::spore_network::Spore) -> bool {

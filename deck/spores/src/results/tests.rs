@@ -865,6 +865,7 @@ fn a_stored_canvas_document_round_trips_and_refuses_broken_and_foreign() {
         version: 3,
         clone_of: None,
         archived: false,
+        listeners_off: Default::default(),
         spores: vec![video_picker()],
         threads: Vec::new(),
         stubs: Vec::new(),
@@ -1748,4 +1749,98 @@ fn a_base_draft_version_bump_fires_the_changed_listener_once() {
     // the next bump fires again
     assert!(story::changed(&mut doc, chapter, version(10)).unwrap());
     assert_eq!(story::results(&doc, chapter, "story-25", "render").unwrap().unwrap().items().len(), 2);
+}
+
+#[test]
+fn outside_switches_are_per_instance_reset_on_pick_and_off_on_a_clone() {
+    use crate::authoring::{self, edit::Command};
+    use protocol::spore_network::End;
+    let chapter = "chapter:catpope:3";
+    let (mut doc, first, second) = two_uses(chapter);
+    let candidate = crate::builtin::address_candidate(
+        &story::listen_address(chapter, "story-25", "render", "canvas.failed"), "Other canvas failed");
+    story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Add {
+        spore: crate::builtin::candidate_spore(&candidate, "outside", &second),
+        at: Point { x: 10.0, y: 0.0 }, join: None,
+    }).unwrap();
+    story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Connect {
+        from: End { spore: "outside".into(), port: "events".into() },
+        to: End { spore: "render".into(), port: "start".into() },
+    }).unwrap();
+    // A Library canvas is shared by both slots, neither owns its weave.
+    let mut shared = authoring::read(&doc, &second).unwrap().unwrap();
+    shared.home = authoring::LIBRARY.into();
+    authoring::store(&mut doc, &shared).unwrap();
+    story::use_as_instance(&mut doc, "story-25", "render", &second).unwrap();
+    let outside = shared.spores.iter().find(|s| s.id == "outside").unwrap();
+    assert!(!story::listener_on(&doc, chapter, "story-25", "render", outside).unwrap());
+    assert!(!story::listener_on(&doc, chapter, "story-26", "render", outside).unwrap());
+    story::switch_listener(&mut doc, chapter, "story-26", "render", "outside").unwrap();
+    assert!(story::listener_on(&doc, chapter, "story-26", "render", outside).unwrap());
+    assert!(!story::listener_on(&doc, chapter, "story-25", "render", outside).unwrap());
+    assert_eq!(authoring::read(&doc, &second).unwrap().unwrap(), shared);
+    let fire = End { spore: "by-hand".into(), port: "events".into() };
+    story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap();
+    assert_eq!(story::results(&doc, chapter, "story-26", "render").unwrap().unwrap().items().len(), 1);
+    story::switch_listener(&mut doc, chapter, "story-26", "render", "outside").unwrap();
+    story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap();
+    assert_eq!(story::results(&doc, chapter, "story-26", "render").unwrap().unwrap().items().len(), 1, "off means no delivery");
+    story::switch_listener(&mut doc, chapter, "story-26", "render", "outside").unwrap();
+    // A fresh pick discards outside consent but preserves the slot's takes.
+    story::use_as_instance(&mut doc, "story-26", "render", &first).unwrap();
+    story::use_as_instance(&mut doc, "story-26", "render", &second).unwrap();
+    assert!(!story::listener_on(&doc, chapter, "story-26", "render", outside).unwrap());
+    assert_eq!(story::results(&doc, chapter, "story-26", "render").unwrap().unwrap().items().len(), 1);
+    story::switch_listener(&mut doc, chapter, "story-26", "render", "outside").unwrap();
+    let clone = story::clone_for_slot(&mut doc, chapter, "story-26", "render").unwrap().unwrap();
+    let cloned = authoring::read(&doc, &clone).unwrap().unwrap();
+    let outside = cloned.spores.iter().find(|s| s.id == "outside").unwrap();
+    assert!(!story::listener_on(&doc, chapter, "story-26", "render", outside).unwrap());
+    story::switch_listener(&mut doc, chapter, "story-26", "render", "outside").unwrap();
+    assert!(story::listener_on(&doc, chapter, "story-26", "render", outside).unwrap());
+    let stored = authoring::read(&doc, &clone).unwrap().unwrap();
+    assert!(stored.listeners_off.is_empty(), "the clone's own spore stores its switch");
+    let restored: serde_json::Value = serde_json::from_str(&doc.to_string()).unwrap();
+    assert!(story::listener_on(&restored, chapter, "story-26", "render", outside).unwrap());
+    assert!(story::switch_listener(&mut doc, chapter, "story-26", "render", "by-hand").is_err());
+}
+
+#[test]
+fn a_far_listener_is_unreachable_even_when_switched_on() {
+    use crate::authoring::edit::Command;
+    let chapter = "chapter:catpope:3";
+    let (mut doc, _, canvas) = two_uses(chapter);
+    let candidate = crate::builtin::address_candidate(
+        &story::listen_address("chapter:another-toon:1", "story-25", "render", "canvas.failed"), "Far failed");
+    story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Add {
+        spore: crate::builtin::candidate_spore(&candidate, "far", &canvas),
+        at: Point { x: 10.0, y: 0.0 }, join: None,
+    }).unwrap();
+    for _ in 0..2 {
+        let weave = story::project(&doc, chapter, "story-26", "render", "Render").unwrap();
+        let far = weave.spores.iter().find(|spore| spore.id == "far").unwrap();
+        assert!(far.detail.as_deref().unwrap().contains("source unreachable"));
+        story::switch_listener(&mut doc, chapter, "story-26", "render", "far").unwrap();
+    }
+    let scopes = crate::menu::add_rows(&story::project(&doc, chapter, "story-26", "render", "Render").unwrap(),
+        None, &crate::builtin::candidates(), protocol::spore_text::Language::English, crate::menu::AddPage::Scopes).unwrap();
+    let toon = scopes.iter().find(|row| row.label == "Toon").unwrap();
+    assert!(toon.reason.as_deref().unwrap().contains("canvas"));
+    assert!(!toon.reason.as_deref().unwrap().contains("rig"));
+    assert!(scopes.iter().find(|row| row.label == "Universe").unwrap().reason.as_deref().unwrap().contains("two-toon"));
+}
+
+#[test]
+fn chapter_scope_includes_webtoon_slice_picture_canvases() {
+    let chapter = "chapter:catpope:3";
+    let (mut doc, _, _) = two_uses(chapter);
+    doc["scenes"][0]["representations"].as_array_mut().unwrap().push(serde_json::json!({
+        "id": "comic", "kind": "webtoon", "slices": [
+            { "image": "generator:render" }, { "image": "asset:plain.webp" }
+        ]
+    }));
+    let events = story::chapter_events(&doc, chapter, "story-26", "render");
+    assert_eq!(events.len(), 10);
+    assert_eq!(events.iter().filter(|event| event.id.contains("/comic/slices/0/image#")).count(), 5);
+    assert!(!events.iter().any(|event| event.id.contains("/slices/1/")));
 }
