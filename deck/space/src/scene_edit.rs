@@ -438,7 +438,7 @@ impl SceneEdit {
     pub fn set_light(&mut self, index: usize, colour: [f32; 3], intensity: f32) -> Result<(), String> {
         self.change(|doc| {
             match &mut doc.parts.get_mut(index).ok_or("missing scene item")?.content {
-                PartContent::Light { colour: c, intensity: i } => {
+                PartContent::Light { colour: c, intensity: i, .. } => {
                     *c = colour;
                     *i = intensity;
                     Ok(())
@@ -676,9 +676,9 @@ mod tests {
     #[test]
     fn a_light_edits_its_colour_and_intensity() {
         let (mut edit, _) = SceneEdit::open(poster(), None, &no_rigs, &no_sets).unwrap();
-        let light = edit.add_part(PartContent::Light { colour: [1.; 3], intensity: 1. }, [0., 2., 0.], Some("figure".into())).unwrap();
+        let light = edit.add_part(PartContent::Light { colour: [1.; 3], intensity: 1., soft: None, shots: Vec::new() }, [0., 2., 0.], Some("figure".into())).unwrap();
         edit.set_light(light, [1., 0.9, 0.8], 10.).unwrap();
-        let PartContent::Light { colour, intensity } = edit.doc.parts[light].content else { panic!("a light") };
+        let PartContent::Light { colour, intensity, .. } = edit.doc.parts[light].content else { panic!("a light") };
         assert_eq!((colour, intensity), ([1., 0.9, 0.8], 10.), "the Cat Pope key light");
         assert!(edit.set_light(light, [2.; 3], 1.).is_err(), "a channel past 1 is refused by the document's check");
         assert!(edit.set_light(light, [1.; 3], -1.).is_err());

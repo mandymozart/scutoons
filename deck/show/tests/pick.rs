@@ -55,7 +55,7 @@ fn a_row_plays_the_storyfronts_scene_in_its_look() {
     let mut c = conductor();
     let out = c.fire("blocking", Now::at(0));
     let Some(LayerSrc::Piece(p)) = layer(&out, "left") else { panic!("a piece layer") };
-    // the storyfront's pick resolved: the picked scene, its look and the story's lights on the wire
+    // the storyfront's pick resolved: the picked scene, and its look on the wire
     assert_eq!(p.piece, "scene:catpope-3-25-blocking");
     assert_eq!(p.pick.as_ref().map(|p| p.look.as_str()), Some("blocking"));
     // the stage marks the show's own front, "" read as show:<id>

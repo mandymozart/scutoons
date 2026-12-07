@@ -2,18 +2,15 @@
 use crate::{
     published::SceneRef,
     scene::Scene,
-    story::{Representation, SceneLook, StoryChapter, StoryScene},
+    story::{Representation, SceneLook, StoryChapter},
 };
 use deck_sequence::{containers::chapter_address, ScenePick, Sequence};
-use serde_json::Value;
 use std::collections::BTreeMap;
 
 #[derive(Clone)]
 pub struct Picked {
     pub reference: SceneRef,
     pub look: crate::story::SceneLook,
-    /// the story scene's lights (light id → its value), inherited by the scene's camera
-    pub lights: Vec<(String, Value)>,
 }
 
 /// What a storyfront's pick of a story scene plays (#1106): the scene it names in the pick's look, or the script's
@@ -43,31 +40,23 @@ impl Picked {
             .picture
             .as_ref()
             .ok_or_else(|| format!("{rep} is not a scene pick"))?;
-        let scene = chapter
-            .scenes
-            .iter()
-            .find(|s| Some(&s.id) == step.scene.as_ref())
-            .ok_or("The picked story scene is unavailable")?;
-        Self::new(picture, scene)
+        if !chapter.scenes.iter().any(|s| Some(&s.id) == step.scene.as_ref()) {
+            return Err("The picked story scene is unavailable".into());
+        }
+        Self::new(picture)
     }
 
-    pub fn new(picture: &ScenePick, story: &StoryScene) -> Result<Self, String> {
+    /// The scene a pick names, in its look. Its lights are the scene's light objects (#1187), not the story's.
+    pub fn new(picture: &ScenePick) -> Result<Self, String> {
         let reference =
             SceneRef::parse(&picture.reference).ok_or("A scene pick needs a scene reference")??;
-        let lights = crate::scene_camera::story_lights(story)
-            .map(|(id, light)| (id.to_owned(), light.clone()))
-            .collect();
-        Ok(Self {
-            reference,
-            look: picture.look,
-            lights,
-        })
+        Ok(Self { reference, look: picture.look })
     }
 
-    /// #1106: the pick as the wire carries it (protocol `StoryPick`): the look and the story lights, to apply to the
-    /// scene `reference` the conductor resolved.
-    pub fn drawn(reference: SceneRef, look: SceneLook, lights: Vec<(String, Value)>) -> Self {
-        Self { reference, look, lights }
+    /// #1106: the pick as the wire carries it (protocol `StoryPick`): the look, to apply to the scene `reference` the
+    /// conductor resolved.
+    pub fn drawn(reference: SceneRef, look: SceneLook) -> Self {
+        Self { reference, look }
     }
 
     /// #1106: what a cell's pick plays – `scene_or_rep` is the story scene's id or one of its representations'
@@ -96,7 +85,7 @@ impl Picked {
             Representation::Scene { reference, .. } => {
                 let look = scene.picks.iter().find(|p| p.by == by && p.rep == rep.id()).and_then(|p| p.look).unwrap_or_default();
                 let picture = ScenePick { reference: reference.clone(), look };
-                Ok(Front::Scene(Self::new(&picture, scene)?))
+                Ok(Front::Scene(Self::new(&picture)?))
             }
             Representation::Script { text, .. } => Ok(Front::Script(text.clone())),
             other => Ok(Front::Other(other.id().to_string())),
@@ -104,18 +93,11 @@ impl Picked {
     }
 
     pub fn apply(&self, scene: &mut Scene) {
-        self.apply_stage(&mut scene.stage, scene.camera.as_mut());
+        self.apply_stage(&mut scene.stage);
     }
 
-    pub fn apply_stage(
-        &self,
-        stage: &mut crate::scene::StageSettings,
-        camera: Option<&mut crate::scene_camera::SceneCamera>,
-    ) {
+    pub fn apply_stage(&self, stage: &mut crate::scene::StageSettings) {
         stage.pick_look = Some(self.look);
-        if let Some(camera) = camera {
-            camera.inherit_lights(self.lights.iter().map(|(id, l)| (id.as_str(), l)));
-        }
     }
 
     pub fn apply_text(&self, text: &str) -> Result<String, String> {

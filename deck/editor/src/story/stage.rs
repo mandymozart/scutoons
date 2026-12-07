@@ -134,11 +134,10 @@ impl NativeStage {
         let through = animatic.map_or_else(|| story.through(), |frame| {
             frame.camera.as_deref().map_or(Through::Unassigned, Through::Shot)
         });
-        let shot = story.stage_shot(animatic);
         if let Some(frame) = self.scene.frame() {
             let cache = crate::cache_dir();
             frame.set_playhead(playhead(animatic));
-            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, story.stage_look(), shot, || {
+            let picture = frame.draw(&mut target(&mut paint, t, &cache.join("sets")), (Some(layout.scene), layout.camera), through, story.stage_look(), || {
                 let (portraits, _, figures) =
                     deck_native::space::figures::local(&cache.join("portraits"));
                 (portraits, figures)

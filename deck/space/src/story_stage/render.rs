@@ -199,10 +199,6 @@ impl Frame {
         (scene_place, camera_place): (Option<Rect>, Rect),
         camera: Through<'_>,
         scene_look: SceneLook,
-        #[cfg(not(target_arch = "wasm32"))] story_shot: Option<(
-            &crate::story::StoryScene,
-            Option<&crate::story::Shot>,
-        )>,
         assets: impl Fn() -> (Portraits, Figures),
     ) -> Picture<'_> {
         #[cfg(not(target_arch = "wasm32"))]
@@ -215,8 +211,6 @@ impl Frame {
         };
         #[cfg(target_arch = "wasm32")]
         let distance = None;
-        #[cfg(target_arch = "wasm32")]
-        let shot_light = None;
         let overview_size = scene_place.map(|place| size(place, target.scale));
         let camera_size = size(camera_place, target.scale);
         let setup = |preview: bool, size: (u32, u32)| {
@@ -253,22 +247,6 @@ impl Frame {
             self.preview = Some(setup(true, camera_size));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let shot_light = story_shot.and_then(|(scene, shot)| {
-            shot.and_then(|s| s.rest.get("light")).or_else(|| {
-                let cameras = self.scene.camera.as_ref()?;
-                let camera = match camera {
-                    Some(Through::Shot(id)) => cameras.shot(id),
-                    _ => cameras.opening(),
-                }?;
-                if camera.light.is_some() {
-                    return None;
-                }
-                crate::scene_camera::story_lights(scene)
-                    .find(|(id, _)| *id == camera.id)
-                    .map(|(_, light)| light)
-            })
-        });
-        #[cfg(not(target_arch = "wasm32"))]
         let time = {
             let start = *self.start_time.get_or_insert(target.time);
             self.playhead
@@ -284,7 +262,6 @@ impl Frame {
             playhead: self.playhead,
             look: scene_look,
             lighting_camera: camera,
-            shot_light,
         };
         let mut marks = Vec::new();
         let overview = self.overview.as_mut().zip(overview_size).map(|(overview, size)| {
@@ -361,7 +338,6 @@ struct ViewPaint<'a> {
     playhead: Option<PlayheadTime>,
     look: SceneLook,
     lighting_camera: Option<Through<'a>>,
-    shot_light: Option<&'a serde_json::Value>,
 }
 
 struct View {
@@ -442,9 +418,6 @@ impl View {
             .map_or(0.0, |last| (time - last).clamp(0.0, 0.1));
         let space = &mut self.space;
         space.scene_look = paint.look;
-        if space.shot_light.as_ref() != paint.shot_light {
-            space.shot_light = paint.shot_light.cloned();
-        }
         if let Some(Through::Shot(id)) = paint.lighting_camera {
             if space.light_camera.as_deref() != Some(id) {
                 space.light_camera = Some(id.into());
