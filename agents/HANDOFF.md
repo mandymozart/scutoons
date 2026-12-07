@@ -26,12 +26,12 @@ item in the same cycle → update run.json lanes + `python agents/research/redes
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-07T22:53+01:00 — main f6c3a6f86, not pushed
+STATE 2026-12-07T23:42+01:00 — main 28fa4ca93, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
-- Claude A: dispatched #1184 — #1184 u2: the shot's picture slot (u1 merged 2352fe58d) [list-20261207-claude-a-1184u2] → #1181 Inspector beside a canvas (after #1177, Mistral prep)
-- Claude B: dispatched #1179 — #1179 u2: server storage, /validate, migration (u1 in main f3c994e90) [list-20261207-claude-b-1179u2] → #1180 inheritance on the canvas (L, after #1179 u2; Mistral prep running), #1186 MCP reads and writes a canvas
-- Mistral A: working #1032 — lap 3 #1032-#1038 #1062, #924 subs, #849 subs audits [list-20261207-mistral-a-lap3-4]
-- Mistral B: working #1009 — lap 3 audit batch 3 (#1009-#1028) [list-20261207-mistral-b-lap3-3]
+- Claude A: dispatched #1181 — #1181 the Inspector beside a canvas [list-20261207-claude-a-1181]
+- Claude B: dispatched #1180 — #1180 inheritance on the canvas (L) [list-20261207-claude-b-1180] → #1186 MCP reads and writes a canvas
+- Mistral A: working #700 — backlog closure audits #700-#885, batches 1/3/5/7 [list-20261207-mistral-a-backlog1]
+- Mistral B: working #726 — backlog closure audits, batches 2/4/6 [list-20261207-mistral-b-backlog2]
 - Devin A: working #1188 — #1188 clippy 1.99 lints + #1125 obsolete check sections [list-20261207-devin-a-1188-1125] → #672 remove the creator's PWA (~25 spots, Mistral list on the issue), #659 remainder: group-bar.svelte + dev checks
 - Devin B: working #1182 — #1182 a run for one part (u1 core) [list-20261207-devin-b-1182] → #1176 u2 host details
 - Devin C: working #1178 — #1178 optional inputs [list-20261207-devin-c-1178] → #1029 ☰ Open opens the Library (Mistral prep)
@@ -47,16 +47,17 @@ Waiting on the owner:
 - #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
 - #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
 - #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
+- Backlog #700-#885: 10 tickets need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 — Mistral's verdict comment on each says what decides it
 Last merges on main:
+- 28fa4ca93 Merge #1184 unit 2: the shot's picture slot (shots/<id>/asset), Inspector PICTURE row with drop, Library and Canvas. Refs #1184
 - f6c3a6f86 Merge #1177 unit 2: the prompt spore (text on the one interface item), own values stored per use, masters declare their variables, the run refuses on a missing value or a typo. Refs #1177
 - 6644bcfbc Merge #1187: a shot's stored light becomes a light object in its scene; the stage reads light objects per shot; the shot light field, Picked.lights and StoryPick.lights go; migration written, not run. Refs #1187
+- 4738b1b1f Merge main (1a95abb87) into feature/1184-shot-slot. Refs #1184
 - 2b44e6830 Merge #1117: the one-target way-B prototype plan (Mistral A), waiting for the owner's approval. Refs #1117
 - d48b94dab Merge #248: VR-SCENES.md research note (Mistral A). Refs #248
 - 8a5451d0b Merge #1184 unit 1 follow-up: the view pills on their own row (memory was clipped). Refs #1184
 - ded330858 Merge #1041: test that a cell starts the published scene its flash loaded. Refs #1041
-- 8c0e2aceb Merge #1177 unit 1: the PROMPT dialect of the one text engine, own values per use and per shot, context variables {action} {view} from the slot. Refs #1177
-- 2352fe58d Merge #1184: the shot's Inspector (camera, length, action per language, view pills) and the Action lane; no prompt/light/review/note. Refs #1184
-Heavy lock: held by claude-b-1179u2 since 22:52 · waiting, in order: ·   1. orch-1187-gate ·   2. devin-a-1188
+Heavy lock: held by devin-a-1188 since 23:41 · waiting, in order: ·   1. orch-1179-gate ·   2. claude-a-1181
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

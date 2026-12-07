@@ -55,7 +55,7 @@ final class UniverseIndex
     /** the spore canvases the platform ships (#1114, TRANSFORMS §6), `generator:<id>` → its Library label: "Scene to
      *  video" is the built-in Render canvas – a scene's blocking to a video, its output picked and versioned; it
      *  opens on a slot's spore canvas in the deck editor's Story workspace */
-    private const CANVASES = ['render' => 'Scene to video'];
+    public const CANVASES = ['render' => 'Scene to video'];
     /** a thing's address in a document's text (a scene's `ref`, a show's piece): kind, id */
     private const ADDRESS_IN_TEXT = '/"(character|location|place|item|recipe|product|edition|album|home-scene|scene|show|module|instrument|rig|toon):([A-Za-z0-9][A-Za-z0-9_.-]{0,99})"/';
     /** what a catalog entry's picture is: the first of these fields with a path */
@@ -84,7 +84,7 @@ final class UniverseIndex
         $parts['entities'] = $this->db->one("SELECT MAX(id) AS top, COUNT(*) AS n, COALESCE(SUM(CASE WHEN status = 'published' THEN id ELSE 0 END), 0) AS live FROM entity_versions");
         // every catalog table the index lists, in one query
         $parts['catalog'] = $this->db->all(implode(' UNION ALL ', array_map(fn(string $kind) => "SELECT '$kind' AS kind, COUNT(*) AS n, MAX(updated_at) AS at FROM " . CatalogStore::table($kind),
-            [...array_keys(self::ITEMS), ...array_keys(self::SOUND)])));
+            [...array_keys(self::ITEMS), ...array_keys(self::SOUND), 'canvases'])));
         if ($this->registry->available()) {
             $parts['assets'] = $this->db->one("SELECT (SELECT COUNT(*) FROM assets) AS n, (SELECT MAX(updated_at) FROM assets) AS at, (SELECT MAX(id) FROM asset_versions) AS versions,
                 (SELECT COUNT(*) FROM asset_renditions) AS files, (SELECT MAX(id) FROM asset_renditions) AS file, (SELECT COUNT(*) FROM asset_usages) AS uses, (SELECT MAX(id) FROM asset_usages) AS used");
@@ -252,6 +252,14 @@ final class UniverseIndex
                 if ($type === 'preset' && $thing['labels'] === []) $thing['labels'] = $row['id'];
                 $things[$address] = $thing;
             }
+        }
+        // the stored master canvases (#1179, catalog kind `canvases`): canvases kept for reuse, each a generator thing at
+        // its address; a shipped one of the same id wins (the catalog refuses such an id)
+        foreach ($this->catalog->rows('canvases') as $row) {
+            $data = CatalogStore::reader($row['data'], false);
+            if (!$data instanceof stdClass) continue;
+            $name = is_string($data->name ?? null) && trim($data->name) !== '' ? $data->name : $row['id'];
+            $things["generator:{$row['id']}"] = ['type' => 'generator', 'id' => $row['id'], 'labels' => $name, 'picture' => null, 'toons' => [], 'updated' => Time::iso($row['updated_at']), 'read' => self::EDITOR];
         }
         foreach ($this->generators->describe() as $g) {
             $things["generator:{$g['id']}"] = ['type' => 'generator', 'id' => (string) $g['id'], 'labels' => (string) $g['label'], 'picture' => null, 'toons' => [], 'updated' => null, 'read' => self::EDITOR];

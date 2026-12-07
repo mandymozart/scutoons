@@ -154,27 +154,119 @@ impl Bundle {
 /// The universe's bundles together: each valid, ids and names once, a master in one bundle only.
 pub fn set_problems(all: &[Bundle]) -> Vec<String> {
     let mut p: Vec<String> = all.iter().flat_map(|b| b.problems().into_iter().map(move |x| format!("{}: {x}", b.id))).collect();
-    let (mut ids, mut names) = (HashSet::new(), HashSet::new());
-    let mut home: HashMap<&str, &str> = HashMap::new();
-    for b in all {
-        if !ids.insert(b.id.as_str()) {
-            p.push(format!("the bundle id {} is taken twice", b.id));
+    for (i, b) in all.iter().enumerate() {
+        p.extend(b.clashes(&all[..i]));
+    }
+    p
+}
+
+impl Bundle {
+    /// What this bundle takes that one of `others` has already: its id, its name (case-blind), one of its masters.
+    pub fn clashes(&self, others: &[Bundle]) -> Vec<String> {
+        let mut p = Vec::new();
+        let name = self.name.trim().to_lowercase();
+        if others.iter().any(|o| o.id == self.id) {
+            p.push(format!("the bundle id {} is taken twice", self.id));
         }
-        if !names.insert(b.name.trim().to_lowercase()) {
-            p.push(format!("the bundle name {} is taken twice", b.name.trim()));
+        if others.iter().any(|o| o.name.trim().to_lowercase() == name) {
+            p.push(format!("the bundle name {} is taken twice", self.name.trim()));
         }
-        for m in &b.masters {
-            if let Some(other) = home.insert(m, &b.id) {
-                if other != b.id {
-                    p.push(format!("{m} is in {other} and in {}: a master is in one bundle", b.id));
-                }
+        let mut home: HashMap<&str, &str> = HashMap::new();
+        for o in others.iter().filter(|o| o.id != self.id) {
+            for m in &o.masters {
+                home.entry(m).or_insert(&o.id);
             }
         }
+        for m in &self.masters {
+            if let Some(other) = home.get(m.as_str()) {
+                p.push(format!("{m} is in {other} and in {}: a master is in one bundle", self.id));
+            }
+        }
+        p
+    }
+
+    /// Everything that keeps this from being stored as the bundle `id` (empty = valid): its own problems, its clashes
+    /// with the universe's other bundles, a master it names that is none (`masters` = the masters there are; `None` =
+    /// not asked), and a change to a shipped one or a bundle that calls itself shipped (`before` = the stored one).
+    pub fn save_problems(&self, id: &str, others: &[Bundle], masters: Option<&[String]>, before: Option<&Bundle>) -> Vec<String> {
+        let mut p = self.problems();
+        if self.id != id {
+            p.push(format!("the bundle's id is {}, its key's {id}", self.id));
+        }
+        let others: Vec<Bundle> = others.iter().filter(|o| o.id != id).cloned().collect();
+        p.extend(self.clashes(&others));
+        if let Some(known) = masters {
+            for m in self.masters.iter().filter(|m| master_id(m).is_some() && !known.contains(m)) {
+                p.push(format!("{m} is no master"));
+            }
+        }
+        let unshipped = || format!("{} is not shipped: only the platform ships a bundle", self.name);
+        match before {
+            Some(was) if was.factory && was != self => p.extend(was.may_change().err()),
+            Some(was) if self.factory && !was.factory => p.push(unshipped()),
+            None if self.factory => p.push(unshipped()),
+            _ => {}
+        }
+        p
+    }
+}
+
+/// What the server's `/validate` sends with a bundle (kind `canvas-bundles`, as its `content`): the universe's other
+/// bundles, the masters there are, the stored bundle it replaces.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BundleContext {
+    #[serde(default)]
+    pub bundles: Vec<Bundle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub masters: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Bundle>,
+}
+
+/// The id of the level whose `Uses` the universe keeps (the catalog meta entry `canvases`); a toon's and a chapter's
+/// are their own addresses.
+pub const UNIVERSE: &str = "universe";
+
+/// the `home` of a canvas kept in the Library (deck-spores `authoring::LIBRARY`): the home of every master
+pub const LIBRARY: &str = "library";
+
+/// A stored master's own fields (the canvas document's head, deck-spores `CanvasDoc`) as the catalog keeps it under
+/// `id` (its address without `generator:`); empty = valid. Its weave's checks are the spore contract's.
+pub fn master_problems(id: &str, doc: &serde_json::Value) -> Vec<String> {
+    let mut p = Vec::new();
+    if !valid_id(id) {
+        p.push(format!("'{id}' is no master id (a-z, 0-9, _ . -, at most 64)"));
+    }
+    let Some(o) = doc.as_object() else {
+        return vec!["a master is a canvas document (an object)".into()];
+    };
+    match o.get("id").and_then(|v| v.as_str()) {
+        Some(address) if master_id(address) == Some(id) => {}
+        Some(address) => p.push(format!("the canvas's address is {address}, its key's {KIND}:{id}")),
+        None => p.push(format!("a master names its address ({KIND}:{id})")),
+    }
+    if !o.get("canvas").and_then(|v| v.as_u64()).is_some_and(|n| n > 0) {
+        p.push("canvas is the document's format (a whole number)".into());
+    }
+    if o.get("version").and_then(|v| v.as_u64()).is_none() {
+        p.push("version is the canvas's change count (a whole number)".into());
+    }
+    if !o.get("name").and_then(|v| v.as_str()).is_some_and(|n| !n.trim().is_empty()) {
+        p.push("a master has a name".into());
+    }
+    if o.get("home").and_then(|v| v.as_str()) != Some(LIBRARY) {
+        p.push(format!("a master's home is the Library (\"{LIBRARY}\"): a slot's own canvas is no master until it is made one"));
     }
     p
 }
 
 impl Uses {
+    /// nothing of its own: the level takes its parent's as they are
+    pub fn is_empty(&self) -> bool {
+        self.add.is_empty() && self.leave.is_empty()
+    }
+
     /// Everything that keeps it from being a level's uses (empty = valid). `top` = the universe, which leaves nothing.
     pub fn problems(&self, top: bool) -> Vec<String> {
         let mut p = Vec::new();
@@ -404,6 +496,42 @@ mod tests {
         assert!(uses(&["a", "a"], &[]).problems(false).iter().any(|x| x.contains("twice")));
         let json = serde_json::to_string(&bundle("b", &[], &[])).unwrap();
         assert_eq!(json, r#"{"id":"b","name":"b"}"#, "empty parts are not stored");
+    }
+
+    #[test]
+    fn a_bundle_is_stored_against_the_others_the_masters_there_are_and_the_one_it_replaces() {
+        let all = all();
+        let masters: Vec<String> = ["render", "shot-picture", "script-to-scene", "shot-sketch"].iter().map(|m| format!("generator:{m}")).collect();
+        let saved = all[1].clone();
+        assert!(saved.save_problems("cat-pope-noir", &all, Some(&masters), Some(&saved)).is_empty(), "saved again over itself");
+        let p = saved.save_problems("other", &all, Some(&masters[..1]), None);
+        assert!(p.iter().any(|x| x.contains("its key's other")), "{p:?}");
+        assert!(p.iter().any(|x| x == "generator:shot-picture is no master"), "{p:?}");
+        let mut grabbed = bundle("winter", &["shot-sketch"], &[]);
+        grabbed.name = "Rough".into();
+        let p = grabbed.save_problems("winter", &all, None, None);
+        assert_eq!(p.len(), 2, "the name case-blind and the master of rough: {p:?}");
+        let mut shipped = all[0].clone();
+        shipped.factory = true;
+        let mut changed = shipped.clone();
+        changed.name = "Mine".into();
+        assert!(changed.save_problems("shipped", &all, None, Some(&shipped)).iter().any(|x| x.contains("read only")));
+        assert!(shipped.save_problems("shipped", &all, None, Some(&shipped)).is_empty(), "a shipped one saved unchanged");
+        assert!(shipped.save_problems("shipped", &all, None, Some(&all[0])).iter().any(|x| x.contains("only the platform ships")));
+        assert!(shipped.save_problems("shipped", &all, None, None).iter().any(|x| x.contains("only the platform ships")));
+        let context: BundleContext = serde_json::from_str(r#"{"bundles":[{"id":"a","name":"A"}],"masters":["generator:x"]}"#).unwrap();
+        assert_eq!((context.bundles.len(), context.masters.map(|m| m.len()), context.before), (1, Some(1), None));
+    }
+
+    #[test]
+    fn a_master_is_a_library_canvas_stored_under_its_address() {
+        let doc = serde_json::json!({ "canvas": 1, "id": "generator:shot-picture", "name": "Shot picture", "home": "library", "version": 3, "spores": [] });
+        assert!(master_problems("shot-picture", &doc).is_empty(), "{:?}", master_problems("shot-picture", &doc));
+        let p = master_problems("other", &doc);
+        assert_eq!(p, ["the canvas's address is generator:shot-picture, its key's generator:other"]);
+        let slot = serde_json::json!({ "canvas": 0, "id": "generator:x", "name": " ", "home": "story:3/story-25", "version": "1" });
+        assert_eq!(master_problems("x", &slot).len(), 4, "{:?}", master_problems("x", &slot));
+        assert_eq!(master_problems("Bad Id", &serde_json::json!([])).len(), 1, "not an object says only that");
     }
 
     #[test]

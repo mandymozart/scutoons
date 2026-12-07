@@ -730,16 +730,11 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1184,
-   "task": "#1184 u2: the shot's picture slot (u1 merged 2352fe58d)",
-   "queue": [
-    {
-     "n": 1181,
-     "note": "Inspector beside a canvas (after #1177, Mistral prep)"
-    }
-   ],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-claude-a-1184u2",
+   "current": 1181,
+   "task": "#1181 the Inspector beside a canvas",
+   "queue": [],
+   "recorded_at": "2026-12-07T23:13:14+01:00",
+   "dispatch_id": "list-20261207-claude-a-1181",
    "mailbox": "from-claude.md",
    "worker": "fb3699b8",
    "note": ""
@@ -751,20 +746,16 @@
    "role": "worker",
    "color": "#d97757",
    "state": "dispatched",
-   "current": 1179,
-   "task": "#1179 u2: server storage, /validate, migration (u1 in main f3c994e90)",
+   "current": 1180,
+   "task": "#1180 inheritance on the canvas (L)",
    "queue": [
-    {
-     "n": 1180,
-     "note": "inheritance on the canvas (L, after #1179 u2; Mistral prep running)"
-    },
     {
      "n": 1186,
      "note": "MCP reads and writes a canvas"
     }
    ],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-claude-b-1179u2",
+   "recorded_at": "2026-12-07T23:13:14+01:00",
+   "dispatch_id": "list-20261207-claude-b-1180",
    "mailbox": "from-claude.md",
    "worker": "fb3699b8",
    "note": ""
@@ -776,11 +767,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 1032,
-   "task": "lap 3 #1032-#1038 #1062, #924 subs, #849 subs audits",
+   "current": 700,
+   "task": "backlog closure audits #700-#885, batches 1/3/5/7",
    "queue": [],
-   "recorded_at": "2026-12-07T22:44:38+01:00",
-   "dispatch_id": "list-20261207-mistral-a-lap3-4",
+   "recorded_at": "2026-12-07T23:13:14+01:00",
+   "dispatch_id": "list-20261207-mistral-a-backlog1",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -792,11 +783,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 1009,
-   "task": "lap 3 audit batch 3 (#1009-#1028)",
+   "current": 726,
+   "task": "backlog closure audits, batches 2/4/6",
    "queue": [],
-   "recorded_at": "2026-12-07T22:44:38+01:00",
-   "dispatch_id": "list-20261207-mistral-b-lap3-3",
+   "recorded_at": "2026-12-07T23:13:14+01:00",
+   "dispatch_id": "list-20261207-mistral-b-backlog2",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -975,6 +966,10 @@
   {
    "title": "#1060, #1061: where products and editions live",
    "holds": "lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them"
+  },
+  {
+   "title": "Backlog #700-#885: 10 tickets need the owner's call",
+   "holds": "#762 #766 #768 #769 #771 #776 #802 #814 #836 #837 — Mistral's verdict comment on each says what decides it"
   }
  ]
 }

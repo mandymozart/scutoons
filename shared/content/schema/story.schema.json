@@ -635,10 +635,37 @@
         }
       },
       "type": "object"
+    },
+    "Uses": {
+      "additionalProperties": false,
+      "description": "The bundles a level names: those it adds to what its parent uses, and those of its parent it leaves out. The\nuniverse has no parent, so it only adds.",
+      "properties": {
+        "add": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "leave": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
     }
   },
   "description": "The story part of a chapter document: what replaces its `groups`.",
   "properties": {
+    "bundles": {
+      "allOf": [
+        {
+          "$ref": "#/definitions/Uses"
+        }
+      ],
+      "description": "the canvas bundles this chapter adds to its toon's or leaves out of them (masters.rs, MASTERS.md decision 5);\nnone of its own = the toon's"
+    },
     "number": {
       "description": "the chapter's number: `chapter:<number>.<id>` names a representation of this chapter",
       "format": "uint32",
