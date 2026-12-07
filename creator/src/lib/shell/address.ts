@@ -51,6 +51,8 @@ export const recordHref = (address: string): string | null => {
 	const kind = kindOf(address);
 	return RECORD_KINDS.includes(kind) && address.length > kind.length + 1 ? `/edit/${address}` : null;
 };
+/** a URL that shows such a record */
+export const isRecordPath = (href: string): boolean => href.startsWith('/edit/') && !!recordHref(decodeURIComponent(href.slice(6).split(/[?#]/)[0]));
 
 /** Retired Creator URLs (the XR experiences, the Generate workspace #1115) may still be in the browser's recent places. */
 export const isRemovedPath = (href: string): boolean => /^\/(?:(?:catalog\/)?experiences|generate)(?:[/?#]|$)/.test(href);
