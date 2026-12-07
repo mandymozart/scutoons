@@ -96,7 +96,7 @@ fn all_representation_kinds_share_one_list_with_one_canon_and_folded_shots() {
     let mut story = vector_story();
     descend(&mut story);
     let rows = story.rows();
-    let reps: Vec<_> = rows.iter().filter_map(|(row, pick)| match pick {
+    let reps: Vec<_> = rows.iter().filter_map(|(row, pick, _)| match pick {
         Some(Pick::Representation(id)) => Some((id.as_str(), row.depth, row.detail.as_str())),
         _ => None,
     }).collect();
@@ -104,14 +104,14 @@ fn all_representation_kinds_share_one_list_with_one_canon_and_folded_shots() {
         ("story-25-script", 4, ""), ("story-25-blocking", 4, "Canon"), ("scene-25", 4, ""),
         ("story-25-song", 4, ""), ("story-25-sketch", 4, ""), ("story-25-still", 4, ""), ("story-25-video", 4, ""),
     ]);
-    let origins: Vec<_> = rows.iter().filter(|(row, _)| row.icon == "star").map(|(_, pick)| pick.clone()).collect();
+    let origins: Vec<_> = rows.iter().filter(|(row, _, _)| row.icon == "star").map(|(_, pick, _)| pick.clone()).collect();
     assert_eq!(origins, [Some(Pick::Representation("story-25-blocking".into()))]);
-    assert_eq!(rows.iter().find(|(_, pick)| *pick == Some(Pick::Shots)).unwrap().0.open, Some(false));
+    assert_eq!(rows.iter().find(|(_, pick, _)| *pick == Some(Pick::Shots)).unwrap().0.open, Some(false));
     assert!(story.selection().is_none());
     story.pick(Pick::Representation("scene-25".into()));
     assert_eq!(story.selection().map(|(scene, rep)| (scene.id.as_str(), rep.id())), Some(("story-25", "scene-25")));
     story.pick(Pick::Shots);
-    assert!(story.rows().iter().any(|(row, _)| row.depth == 5 && row.label == "sb-25-1"));
+    assert!(story.rows().iter().any(|(row, _, _)| row.depth == 5 && row.label == "sb-25-1"));
     story.pick(Pick::Scene("story-28".into()));
     assert!(story.selection().is_none());
 }
@@ -741,4 +741,63 @@ fn the_inspector_assigns_what_a_slice_shows_its_shot_and_its_size() {
     assert!(slice.get("image").is_none() && slice.get("from").is_none(), "{slice}");
     // a camera change without a `from` does not write
     assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Camera("other".into()))), InspectorAnswer::Ignored);
+}
+
+#[test]
+fn the_footer_filter_keeps_the_origin_a_storyfront_pick_or_a_kind_with_their_ancestors() {
+    use deck_kit::base::draw::{DrawList, Rect};
+    use deck_kit::base::tokens::{Theme, Tokens, BASE};
+    let mut story = vector_story();
+    descend(&mut story);
+    let t = Tokens::new(Theme::Night, BASE);
+    let mut d = DrawList::new(0.6);
+    let area = Rect { x: 0.0, y: 0.0, w: t.size.rem(24.0), h: 2000.0 };
+    let mut hits = Vec::new();
+    let draw = |story: &Story, d: &mut DrawList, hits: &mut Hits| {
+        hits.clear();
+        story.draw_tree(d, &t, (area, area), (-1.0, -1.0), hits);
+    };
+    let reps = |hits: &Hits| {
+        hits.iter()
+            .filter_map(|(_, p)| match p {
+                Pick::Representation(id) => Some(id.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    // the icon is in the footer; its menu opens upward over the rows with what the context holds
+    story.pick(Pick::Filter);
+    draw(&story, &mut d, &mut hits);
+    assert!(hits.iter().any(|(_, p)| *p == Pick::Filter));
+    let menu: Vec<_> = hits
+        .iter()
+        .filter_map(|(_, p)| match p {
+            Pick::FilterPick(choice) => Some(*choice),
+            _ => None,
+        })
+        .collect();
+    assert!(menu.contains(&None), "All {menu:?}");
+    for entry in [StoryFilter::Origin, StoryFilter::Storyfront, StoryFilter::Kind("script"), StoryFilter::Kind("webtoon")] {
+        assert!(menu.contains(&Some(entry)), "{entry:?} in {menu:?}");
+    }
+    // a kind: only its rows and the ancestors needed to read them
+    story.pick(Pick::FilterPick(Some(StoryFilter::Kind("script"))));
+    draw(&story, &mut d, &mut hits);
+    assert_eq!(reps(&hits), ["story-25-script"]);
+    for pick in [Pick::Toon("catpope".into()), Pick::Season(1), Pick::Chapter(chapter()), Pick::Scene("story-25".into())] {
+        assert!(hits.iter().any(|(_, p)| *p == pick), "{pick:?} kept");
+    }
+    assert!(!hits.iter().any(|(_, p)| matches!(p, Pick::Shots | Pick::Shot(_) | Pick::Slice(_))));
+    // the origin: the canon alone
+    story.pick(Pick::FilterPick(Some(StoryFilter::Origin)));
+    draw(&story, &mut d, &mut hits);
+    assert_eq!(reps(&hits), ["story-25-blocking"]);
+    // picked by a storyfront: the webtoon's scene rep and the canon's picks
+    story.pick(Pick::FilterPick(Some(StoryFilter::Storyfront)));
+    draw(&story, &mut d, &mut hits);
+    assert_eq!(reps(&hits), ["story-25-blocking", "scene-25"]);
+    // All brings every row back
+    story.pick(Pick::FilterPick(None));
+    draw(&story, &mut d, &mut hits);
+    assert_eq!(reps(&hits).len(), 7);
 }

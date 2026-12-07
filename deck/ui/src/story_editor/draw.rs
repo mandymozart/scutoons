@@ -1,7 +1,7 @@
 use super::{representation_style, scene_title, Controls, InspectorPress, Key, stage_hit, Pick, ScriptPanel, ScriptPress, StageHits, StageLayout, StagePicture, StageRequest, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
-use deck_kit::editor::controls::{self, fit_sans};
+use deck_kit::editor::controls::{self, fit_sans, TreeRow};
 use deck_kit::editor::floats::{self, Corner, Floats, Metrics, Place, Shown, Spec};
 use deck_story::story::Representation;
 
@@ -68,10 +68,32 @@ impl Story {
 
     /// `visible` is the panel's viewport: the footer stays at its foot while the rows scroll
     pub fn draw_tree(&self, d: &mut DrawList, t: &Tokens, (area, visible): (Rect, Rect), pointer: (f32, f32), hits: &mut Hits) {
-        let (rows, actions): (Vec<_>, Vec<_>) = self.rows().into_iter().unzip();
+        let all = self.rows();
+        // #1122: the one filter icon of every editor tree; here its entries are all, the origin, what a storyfront
+        // picks and each representation kind the context holds
+        let (entries, choices, selected) = self.filter_entries(&all);
+        let filter_now = self.filter_now(&all);
+        let tree_rows: Vec<TreeRow> = all.iter().map(|(row, _, _)| row.clone()).collect();
+        let matched: Vec<bool> = all.iter().map(|(_, _, kind)| self.filter_matches(kind, filter_now)).collect();
+        let keep = controls::kept_rows_with_ancestors(&tree_rows, &matched);
+        let (rows, actions): (Vec<TreeRow>, Vec<Option<Pick>>) = all
+            .into_iter()
+            .zip(keep)
+            .filter(|(_, keep)| *keep)
+            .map(|((row, pick, _), _)| (row, pick))
+            .unzip();
         let add = self.can_add();
-        let laid = controls::tree_with_footer(d, t, area, &rows, visible, pointer, add);
+        let filter = controls::TreeFilter { entries: &entries, selected, open: self.filter_open };
+        let laid = controls::tree_with_footer_filter(d, t, area, &rows, visible, pointer, controls::TreeActions { add, filter: Some(filter) });
         hits.extend(laid.rows.into_iter().zip(actions).filter_map(|(r, action)| Some((r, action?))));
+        for (i, r) in laid.filter_choices.into_iter().enumerate() {
+            if let Some(choice) = choices.get(i) {
+                hits.push((r, Pick::FilterPick(*choice)));
+            }
+        }
+        if let Some(r) = laid.filter_button {
+            hits.push((r, Pick::Filter));
+        }
         if add {
             hits.push((laid.add, Pick::Add));
         }
@@ -342,7 +364,7 @@ mod script_tests {
         assert!(hits.iter().any(|(_, press)| *press == InspectorPress::ScriptCursor(text.len())));
         assert!(d.texts().contains(&"End."));
         story.pick(Pick::Shots);
-        assert!(story.rows().iter().any(|(row, pick)| matches!(pick, Some(Pick::Shot(_))) && row.detail == "Script"));
+        assert!(story.rows().iter().any(|(row, pick, _)| matches!(pick, Some(Pick::Shot(_))) && row.detail == "Script"));
     }
 
     #[test]

@@ -869,6 +869,30 @@ pub fn list_row(d: &mut DrawList, t: &Tokens, r: Rect, state: &str) -> [f32; 4] 
     s.faded(s.text.unwrap_or(t.color.text))
 }
 
+/// Which rows a tree filter leaves (`rows` and `matched` are parallel, in the tree's drawn order): the matched rows
+/// and every ancestor needed to read them.
+pub fn kept_rows_with_ancestors(rows: &[TreeRow], matched: &[bool]) -> Vec<bool> {
+    let mut keep = vec![false; rows.len()];
+    for (i, m) in matched.iter().enumerate() {
+        if !m {
+            continue;
+        }
+        keep[i] = true;
+        let mut depth = rows[i].depth;
+        for j in (0..i).rev() {
+            if rows[j].depth >= depth {
+                continue;
+            }
+            keep[j] = true;
+            depth = rows[j].depth;
+            if depth == 0 {
+                break;
+            }
+        }
+    }
+    keep
+}
+
 /// an outliner; the rows' places
 pub fn tree(d: &mut DrawList, t: &Tokens, x: f32, y: f32, w: f32, rows: &[TreeRow], pointer: (f32, f32)) -> Vec<Rect> {
     let (h, px) = (t.size.tree_row, t.size.font);
