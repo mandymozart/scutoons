@@ -26,7 +26,7 @@ item in the same cycle → update run.json lanes + `python agents/research/redes
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-07T21:42+01:00 — main a2586efe1, not pushed
+STATE 2026-12-07T21:53+01:00 — main b13280ebf, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1184 — #1184 u2: the shot's picture slot (u1 merged 2352fe58d) [list-20261207-claude-a-1184u2] → #1178 optional inputs (Mistral prep first), #1181 Inspector beside a canvas (after #1177)
 - Claude B: dispatched #1179 — #1179 u2: server storage, /validate, migration (u1 in main f3c994e90) [list-20261207-claude-b-1179u2] → #1180 inheritance on the canvas (L, after #1179 u2; Mistral prep running), #1186 MCP reads and writes a canvas
