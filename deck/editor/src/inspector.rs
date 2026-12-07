@@ -469,7 +469,7 @@ fn port_line(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, p: &Port) {
 /// draw it inside `area`; `edits` false (Play) leaves out the rows whose edits do not last: presets, Remove.
 /// `character`: the persona the open rig's subject names on its `character:<id>` document (none for other subjects or
 /// while it is asked) – its model, body, idle and its looks' model and A-pose are typed here (#1146).
-pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &PresetLine), sel: &Sel, (paging, edits): (Paging, bool), hot: Option<Field>, character: Option<&deck_space::character_art::PersonaArt>) -> Vec<(Rect, Field)> {
+pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &PresetLine), sel: &Sel, (paging, edits): (Paging, bool), (hot, character): (Option<Field>, Option<&deck_space::character_art::PersonaArt>)) -> Vec<(Rect, Field)> {
     let mut out = Vec::new();
     let mut y = area.y;
     let row = t.size.row;

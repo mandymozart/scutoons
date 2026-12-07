@@ -143,7 +143,7 @@ pub fn spec(dialog: &Value, locale: Option<&str>) -> Option<Spec> {
         align: get("align").and_then(Value::as_str).unwrap_or(if boxed { "left" } else { "center" }).to_string(),
         valign: get("valign").and_then(Value::as_str).unwrap_or("middle").to_string(),
         size: num(get("size")).unwrap_or(4.0),
-        pad: framed.then(|| if wobbly { (1.1, 0.8) } else { (1.0, 0.8) }),
+        pad: framed.then_some(if wobbly { (1.1, 0.8) } else { (1.0, 0.8) }),
         color: get("color").and_then(paint).and_then(|s| parse_color(&s)).unwrap_or([0, 0, 0, 255]),
         stroke: get("stroke").and_then(paint).and_then(|s| parse_color(&s))
             .map(|c| (c, num(get("strokeWidth")).unwrap_or(0.14))),

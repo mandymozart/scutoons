@@ -328,10 +328,11 @@ pub(crate) fn expr_at(s: &[u16], start: usize) -> PResult<(Expr, usize)> {
                     cur.next()?;
                     let mut args: Vec<Expr> = Vec::new();
                     let close_end;
-                    if {
+                    let empty_call = {
                         let close = cur.peek()?;
                         close.k == K::P && close.v == ")"
-                    } {
+                    };
+                    if empty_call {
                         close_end = cur.next()?.end;
                     } else {
                         loop {

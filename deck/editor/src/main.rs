@@ -2319,7 +2319,7 @@ impl App {
                 let look = |i: usize| art.looks.get(i);
                 let now = match f {
                     inspector::CharField::Model => art.model.clone().unwrap_or_default(),
-                    inspector::CharField::Body => (art.body != "two-legs").then_some(art.body.clone()).unwrap_or_default(),
+                    inspector::CharField::Body => if art.body != "two-legs" { art.body.clone() } else { String::new() },
                     inspector::CharField::Idle => art.idle.clone(),
                     inspector::CharField::LookModel(i) => look(i).and_then(|l| l.model.clone()).unwrap_or_default(),
                     inspector::CharField::Apose(i) => look(i).and_then(|l| l.apose.clone()).unwrap_or_default(),
@@ -4420,7 +4420,7 @@ impl App {
                         }
                     } else {
                         let line = &preset_line;
-                        for (r, field) in inspector::draw(ui, t, area, (&self.stage, line), &self.sel, (self.paging, !self.play.playing()), hot, char_art.as_ref()) {
+                        for (r, field) in inspector::draw(ui, t, area, (&self.stage, line), &self.sel, (self.paging, !self.play.playing()), (hot, char_art.as_ref())) {
                             let hit = match field {
                                 inspector::Field::Knob(i) => Hit::Knob(i),
                                 inspector::Field::Param(n, p) => Hit::Param(n, p),

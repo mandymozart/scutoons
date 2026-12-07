@@ -12,9 +12,12 @@ fn is_conditional(e: &Json) -> bool {
     has("variable", false) || has("expr", true)
 }
 
+/// a question's place and its choices (each choice's path, conditional)
+pub type Question = (Vec<Seg>, Vec<(Vec<Seg>, bool)>);
+
 /// a question of one event list (stuck.ts `questionsOf`): the choices since the last question (or an unconditional
 /// divert / jumpTo) and the showChoices that asks – as `(at, [(choice path, conditional)])` rows, in script order
-pub fn questions_of<'a>(events: &'a [Json], base: &[Seg]) -> Vec<(Vec<Seg>, Vec<(Vec<Seg>, bool)>)> {
+pub fn questions_of(events: &[Json], base: &[Seg]) -> Vec<Question> {
     let mut out = Vec::new();
     let mut choices: Vec<(Vec<Seg>, bool)> = Vec::new();
     for (i, e) in events.iter().enumerate() {

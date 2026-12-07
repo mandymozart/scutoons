@@ -197,13 +197,16 @@ pub fn evaluate(text: &str, context: &ContextValues, own: &OwnValues, part: Opti
     }
 }
 
+/// every part's prompt `(part, prompt)`, or every part's problems `(part, problem)`
+pub type PartPrompts = Result<Vec<(String, String)>, Vec<(String, Problem)>>;
+
 /// The prompt for each part of an output – each shot with its context and its own values. `Err` lists every part's
 /// problems with the part's id; the run of the whole output is refused on any.
 pub fn evaluate_parts<'a>(
     text: &str,
     parts: impl IntoIterator<Item = (&'a str, &'a ContextValues)>,
     own: &OwnValues,
-) -> Result<Vec<(String, String)>, Vec<(String, Problem)>> {
+) -> PartPrompts {
     let (mut done, mut problems) = (Vec::new(), Vec::new());
     for (part, context) in parts {
         match evaluate(text, context, own, Some(part)) {

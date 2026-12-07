@@ -1070,21 +1070,20 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
 
     // A spore added and wired in one step; a wire drawn, moved and cut; a spore removed.
     let by_hand = canvas_edit::Command::Add {
-        spore: crate::builtin::candidate_spore(
+        spore: Box::new(crate::builtin::candidate_spore(
             &crate::builtin::candidates().into_iter().find(|c| c.id == "event:hand").unwrap(),
             "by-hand-2",
             &id,
-        ),
+        )),
         at: Point { x: 0.0, y: 0.0 },
         join: None,
     };
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &by_hand).unwrap());
-    assert_eq!(
+    assert!(
         story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Connect {
             from: sp::End { spore: "by-hand-2".into(), port: "events".into() },
             to: sp::End { spore: "render".into(), port: "start".into() },
-        }).unwrap(),
-        true
+        }).unwrap()
     );
     let stored = story::canvas_doc(&doc, &id).unwrap().unwrap();
     assert_eq!(stored.version, 4);
@@ -1111,11 +1110,10 @@ fn a_canvas_edit_changes_the_stored_weave_at_its_home_and_bumps_its_version() {
         }),
         Err("The slot's output stays on the canvas.".into())
     );
-    assert_eq!(
-        story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Cut {
+    assert!(
+        !story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Cut {
             thread: "wire-nothing".into(),
-        }).unwrap(),
-        false
+        }).unwrap()
     );
 
     // Another slot holding the clone as an instance is refused the same edits.
@@ -1149,11 +1147,11 @@ fn an_event_spore_added_from_the_menu_plays_the_run_it_is_wired_to() {
 
     // Every event-spore kind the add menu offers lands on the canvas with its play outlet (#1151).
     let added = |kind: &str, at_x: f64| Command::Add {
-        spore: crate::builtin::candidate_spore(
+        spore: Box::new(crate::builtin::candidate_spore(
             &crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap(),
             &kind.replace(':', "-"),
             &id,
-        ),
+        )),
         at: Point { x: at_x, y: 0.0 },
         join: None,
     };
@@ -1488,11 +1486,11 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
         let canvas = story::canvas_doc(doc, id).unwrap().unwrap();
         let listener = canvas.free_spore_id(kind);
         assert!(story::canvas_edit(doc, chapter, "story-25", "render", &Command::Add {
-            spore: crate::builtin::candidate_spore(
+            spore: Box::new(crate::builtin::candidate_spore(
                 &crate::builtin::candidates().into_iter().find(|c| c.id == kind).unwrap(),
                 &listener,
                 id,
-            ),
+            )),
             at: Point { x: at, y: 0.0 },
             join: None,
         }).unwrap());
@@ -1532,11 +1530,11 @@ fn a_canvas_own_event_fires_the_here_start_spore_listening_to_it() {
     let canvas = story::canvas_doc(&doc, &id).unwrap().unwrap();
     let second = canvas.free_spore_id("Render");
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
-        spore: crate::builtin::candidate_spore(
+        spore: Box::new(crate::builtin::candidate_spore(
             &crate::builtin::candidates().into_iter().find(|c| c.id == "render").unwrap(),
             &second,
             &id,
-        ),
+        )),
         at: Point { x: 20.0, y: 0.0 },
         join: None,
     }).unwrap());
@@ -1568,11 +1566,11 @@ fn a_canvas_event_loop_ends_at_the_hop_cap() {
     });
     let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render").unwrap().unwrap();
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
-        spore: crate::builtin::candidate_spore(
+        spore: Box::new(crate::builtin::candidate_spore(
             &crate::builtin::candidates().into_iter().find(|c| c.id == "event:canvas:failed").unwrap(),
             "on-failed",
             &id,
-        ),
+        )),
         at: Point { x: 10.0, y: 0.0 },
         join: None,
     }).unwrap());
@@ -1656,7 +1654,7 @@ fn an_addressed_listener_on_another_canvas_runs_when_the_publisher_runs() {
         .find(|c| c.id.ends_with("#canvas.failed"))
         .unwrap();
     assert!(story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Add {
-        spore: crate::builtin::candidate_spore(&failed, "on-25-failed", &second),
+        spore: Box::new(crate::builtin::candidate_spore(&failed, "on-25-failed", &second)),
         at: Point { x: 10.0, y: 0.0 },
         join: None,
     }).unwrap());
@@ -1692,7 +1690,7 @@ fn a_cross_canvas_loop_ends_at_the_hop_cap() {
             "other failed",
         );
         assert!(story::canvas_edit(&mut doc, chapter, scene, "render", &Command::Add {
-            spore: crate::builtin::candidate_spore(&candidate, "on-other", canvas),
+            spore: Box::new(crate::builtin::candidate_spore(&candidate, "on-other", canvas)),
             at: Point { x: 10.0, y: 0.0 },
             join: None,
         }).unwrap());
@@ -1721,7 +1719,7 @@ fn a_base_draft_version_bump_fires_the_changed_listener_once() {
     // no listener wired: a bump is nobody's business, the document stays
     assert!(story::changes_due(&doc, chapter, version(9)).unwrap().is_empty());
     assert!(story::canvas_edit(&mut doc, chapter, "story-25", "render", &Command::Add {
-        spore: crate::builtin::candidate_spore(&changed, "on-change", &first),
+        spore: Box::new(crate::builtin::candidate_spore(&changed, "on-change", &first)),
         at: Point { x: 10.0, y: 0.0 },
         join: None,
     }).unwrap());
@@ -1760,7 +1758,7 @@ fn outside_switches_are_per_instance_reset_on_pick_and_off_on_a_clone() {
     let candidate = crate::builtin::address_candidate(
         &story::listen_address(chapter, "story-25", "render", "canvas.failed"), "Other canvas failed");
     story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Add {
-        spore: crate::builtin::candidate_spore(&candidate, "outside", &second),
+        spore: Box::new(crate::builtin::candidate_spore(&candidate, "outside", &second)),
         at: Point { x: 10.0, y: 0.0 }, join: None,
     }).unwrap();
     story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Connect {
@@ -1813,7 +1811,7 @@ fn a_far_listener_is_unreachable_even_when_switched_on() {
     let candidate = crate::builtin::address_candidate(
         &story::listen_address("chapter:another-toon:1", "story-25", "render", "canvas.failed"), "Far failed");
     story::canvas_edit(&mut doc, chapter, "story-26", "render", &Command::Add {
-        spore: crate::builtin::candidate_spore(&candidate, "far", &canvas),
+        spore: Box::new(crate::builtin::candidate_spore(&candidate, "far", &canvas)),
         at: Point { x: 10.0, y: 0.0 }, join: None,
     }).unwrap();
     for _ in 0..2 {
@@ -1878,7 +1876,7 @@ fn wire_listener(doc: &mut serde_json::Value, chapter: &str, (scene, rep, canvas
     use protocol::spore_network::End;
     let candidate = crate::builtin::address_candidate(address, id);
     assert!(story::canvas_edit(doc, chapter, scene, rep, &Command::Add {
-        spore: crate::builtin::candidate_spore(&candidate, id, canvas),
+        spore: Box::new(crate::builtin::candidate_spore(&candidate, id, canvas)),
         at: Point { x: 10.0, y: 0.0 },
         join: None,
     }).unwrap());
@@ -2078,7 +2076,7 @@ fn a_master_with_wildcards_resolves_them_from_each_slot_and_refuses_to_run_witho
     assert!(weave.spores.iter().find(|s| s.id == "shot").unwrap().detail.as_deref().unwrap().starts_with("unresolved"));
     assert!(story::run(&mut doc, chapter, "story-26", "film", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
     assert!(
-        story::results(&doc, chapter, "story-26", "film").unwrap().map_or(true, |r| r.items().is_empty()),
+        story::results(&doc, chapter, "story-26", "film").unwrap().is_none_or(|r| r.items().is_empty()),
         "an unresolved wildcard refuses the run: no version"
     );
 }

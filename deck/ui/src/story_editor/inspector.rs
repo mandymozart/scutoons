@@ -771,9 +771,7 @@ impl Story {
                     object.remove("imageVariants");
                 }
                 SliceChange::Camera(camera) => {
-                    if slice["from"]["rep"].as_str().is_none() {
-                        return None;
-                    }
+                    slice["from"]["rep"].as_str()?;
                     slice["from"]["camera"] = Value::String(camera);
                 }
                 SliceChange::Shot(shot) => match shot {

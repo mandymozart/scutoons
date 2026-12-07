@@ -168,7 +168,7 @@ pub fn inspect_slot(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
 }
 
 /// a millimetre value's field: typed, metres underneath (XD2 – "sizes are in millimetres, as they are printed")
-fn mm_field(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, metres: f32, field: Field, hot: Option<Field>, out: &mut Vec<(Rect, Field)>) {
+fn mm_field(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, (label, metres): (&str, f32), (field, hot): (Field, Option<Field>), out: &mut Vec<(Rect, Field)>) {
     let x_w = 62.0;
     controls::label(d, t, area.x, *y + (t.size.row - t.size.label * 1.25) * 0.5, label, t.color.muted);
     let r = Rect { x: area.x + x_w, y: *y, w: area.w - x_w - t.size.row, h: t.size.row - 4.0 };
@@ -194,8 +194,8 @@ fn inspect_target(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, in
     controls::row(d, t, area, &mut y, "image", image.strip_prefix("image:").unwrap_or(&image).split('/').next_back().unwrap_or("–"));
     if edits {
         pills(d, t, area, &mut y, &["Pick", "Clear"], &[Field::ItemImage, Field::ItemImageClear], &mut out);
-        mm_field(d, t, area, &mut y, "width", width, Field::ItemSize(0), hot, &mut out);
-        mm_field(d, t, area, &mut y, "height", height, Field::ItemSize(1), hot, &mut out);
+        mm_field(d, t, area, &mut y, ("width", width), (Field::ItemSize(0), hot), &mut out);
+        mm_field(d, t, area, &mut y, ("height", height), (Field::ItemSize(1), hot), &mut out);
     } else {
         controls::row(d, t, area, &mut y, "size", &format!("{} × {} mm", crate::number(width * 1000.), crate::number(height * 1000.)));
     }
@@ -270,8 +270,8 @@ fn inspect_surface(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, i
         let r = controls::field(d, t, Rect { x: area.x + 62.0, y, w: area.w - 62.0, h: t.size.row - 4.0 }, preset_name, ("select", "rest"), true);
         out.push((r, Field::ItemPreset));
         y += t.size.row;
-        mm_field(d, t, area, &mut y, "width", width, Field::ItemSize(0), hot, &mut out);
-        mm_field(d, t, area, &mut y, "height", height, Field::ItemSize(1), hot, &mut out);
+        mm_field(d, t, area, &mut y, ("width", width), (Field::ItemSize(0), hot), &mut out);
+        mm_field(d, t, area, &mut y, ("height", height), (Field::ItemSize(1), hot), &mut out);
         controls::label(d, t, area.x, y + (t.size.row - t.size.label * 1.25) * 0.5, "it", t.color.muted);
         let hangs = part.transform.rotation[0].to_radians().cos().abs() < 0.5;
         for (k, rect) in controls::segments(d, t, (area.x + 62.0, y, t.size.row - 4.0), &["lies", "hangs on a wall"], usize::from(hangs), (0., 0.)).into_iter().enumerate() {
@@ -332,7 +332,7 @@ pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
             let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, "Intensity", &crate::number(*intensity), 0.5, hot == Some(field));
             out.push((rect, field));
             y += t.size.row;
-            for (channel, v) in colour.into_iter().enumerate() {
+            for (channel, v) in colour.iter().enumerate() {
                 let field = Field::Knob(10 + channel);
                 let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, &format!("Colour {}", ["R", "G", "B"][channel]), &crate::number(*v), 0.5, hot == Some(field));
                 out.push((rect, field));

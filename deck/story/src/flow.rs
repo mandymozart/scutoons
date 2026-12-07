@@ -163,8 +163,8 @@ pub fn script_faces(events: &[Json]) -> Json {
                 }
             }
             Some("showMessage" | "askText") => {
-                if e.get("params").and_then(|p| p.get("character")).is_some() {
-                    add_face(&mut holder, face_of(e.get("params").unwrap()));
+                if let Some(params) = e.get("params").filter(|p| p.get("character").is_some()) {
+                    add_face(&mut holder, face_of(params));
                 }
             }
             _ => {}
@@ -210,7 +210,7 @@ pub fn target_pictures(t: &Json, own: Option<&str>) -> Vec<(&'static str, Json)>
     }
     if t.get("type").and_then(Json::as_str) == Some("toon") {
         return match t.get("value").and_then(Json::as_str).filter(|v| !v.is_empty()) {
-            Some(toon) => vec![("image".into(), Json::Object(vec![("kind".into(), Json::String("toon".into())), ("toon".into(), Json::String(toon.to_string()))]))],
+            Some(toon) => vec![("image", Json::Object(vec![("kind".into(), Json::String("toon".into())), ("toon".into(), Json::String(toon.to_string()))]))],
             None => Vec::new(),
         };
     }
@@ -232,9 +232,9 @@ pub fn target_pictures(t: &Json, own: Option<&str>) -> Vec<(&'static str, Json)>
     if let Some(label) = label {
         image.push(("label".into(), Json::String(label.to_string())));
     }
-    let mut out = vec![("image".into(), Json::Object(image))];
+    let mut out = vec![("image", Json::Object(image))];
     if let Some(other) = other {
-        out.push(("badge".into(), Json::Object(vec![("kind".into(), Json::String("toon".into())), ("toon".into(), Json::String(other.to_string()))])));
+        out.push(("badge", Json::Object(vec![("kind".into(), Json::String("toon".into())), ("toon".into(), Json::String(other.to_string()))])));
     }
     out
 }
@@ -608,7 +608,7 @@ impl<'a> Builder<'a> {
             None => Some(0),
         };
         match gi.and_then(|gi| self.first_slice(gi)) {
-            Some(image) => vec![("image".into(), image)],
+            Some(image) => vec![("image", image)],
             None => Vec::new(),
         }
     }
