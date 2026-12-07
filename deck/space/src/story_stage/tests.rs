@@ -86,40 +86,7 @@ mod keys_over_a_base {
     const DIST: &str = "camera.shot.wide.distance";
     const BUBBLE: &str = "holder.bubble.size";
 
-    fn fixture() -> String {
-        let key = |id: u32, time: f64, value: f64| json!({ "id": id, "time": time, "value": value, "mode": "linear" });
-        let blocking = |version: Option<u32>| {
-            let mut doc = json!({
-                "format": 2, "id": "blocking", "toons": ["catpope"],
-                "node": [{ "id": "space", "kind": "space" }],
-                "camera": { "shot": [{ "id": "wide", "target": [0, 1.4, 0], "yaw": 0, "pitch": 5, "distance": 6.1 },
-                                     { "id": "close", "target": [0, 1.6, 0], "yaw": 0, "pitch": 0, "distance": 2.3 }] },
-                "curve": { DIST: { "next": 3, "key": [key(0, 0.5, 6.0), key(1, 2.0, 4.0), key(2, 3.5, 5.0)] } }
-            });
-            if let Some(v) = version {
-                doc["version"] = v.into();
-            }
-            doc
-        };
-        json!({
-            "toons": [{ "id": "catpope", "title": { "en": "Cat Pope" } }],
-            "details": { "catpope": { "seasons": [{ "number": 1, "chapters": [{ "number": 3 }] }] } },
-            "chapters": { "chapter:catpope:3": { "number": 3, "scenes": [{
-                "id": "story-25", "canon": "blocking",
-                "representations": [{ "kind": "scene", "id": "blocking", "ref": "scene:blocking" }, { "kind": "scene", "id": "webtoon", "ref": "scene:webtoon" }],
-                "shots": [{ "id": "first", "camera": "wide", "length": 4 }]
-            }] } },
-            "scenes": {
-                "scene:blocking": blocking(None), "scene:blocking@4": blocking(Some(4)),
-                "scene:webtoon": {
-                    "format": 2, "id": "webtoon", "toons": ["catpope"], "based": { "on": "blocking", "seen": 4 },
-                    "holder": [{ "id": "bubble", "ref": "character:catpope" }],
-                    "curve": { BUBBLE: { "next": 2, "key": [key(0, 1.0, 0.25), key(1, 3.0, 0.7)] } }
-                }
-            }
-        })
-        .to_string()
-    }
+    const KEYS: &str = include_str!("../../../ui/src/story_editor/fixtures/keys.json");
 
     struct Run {
         story: Story,
@@ -129,10 +96,9 @@ mod keys_over_a_base {
 
     impl Run {
         fn new() -> Self {
-            let text = fixture();
             let mut run = Self { story: Story::default(), stage: Stage::default(), controls: Controls::default() };
-            run.story.load_native_fixture(&text).unwrap();
-            run.stage.load_fixture(&text).unwrap();
+            run.story.load_native_fixture(KEYS).unwrap();
+            run.stage.load_fixture(KEYS).unwrap();
             run.story.open_chapter(ChapterKey::parse("chapter:catpope:3").unwrap());
             run.draw();
             let scene = run.controls.timeline_hits().iter().find(|(_, pick)| *pick == Pick::Scene("story-25".into())).unwrap().0;

@@ -413,7 +413,7 @@ fn a_base_curve_runs_dashed_under_the_keys_and_a_marked_key_offers_its_two_answe
     let pieces = |line: &Timeline| {
         let mut d = DrawList::new(0.5);
         line.draw(&mut d, &t, AREA);
-        d.prims.iter().filter(|p| matches!(p, Prim::Segment { color, .. } if *color == t.color.muted)).count()
+        d.prims().iter().filter(|p| matches!(p, Prim::Segment { color, .. } if *color == t.color.muted)).count()
     };
     let l = line.layout(&t, AREA);
     pieces(&line);

@@ -22,7 +22,7 @@ impl Stage {
         let keys = shown_keys(&row, &shown);
         if self.selected.as_deref().and_then(|s| s.strip_prefix("scene:")) == Some(id.as_str()) {
             match &mut self.frame {
-                Some(Ok(frame)) => frame.curves = shown.doc.curves,
+                Some(Ok(frame)) => frame.set_curves(shown.doc.curves),
                 Some(Err(_)) => {}
                 None => return,
             }
