@@ -8,6 +8,8 @@
 //!
 //! Resolution reads the chapter document the slot lives in, as `results::story` does; the projected
 //! weave shows what each wildcard stands for "here", the stored canvas keeps the wildcard.
+use deck_space::story::Shot;
+use deck_space::variables;
 use protocol::spore_checks::Candidate;
 use protocol::spore_network as sp;
 use serde_json::Value;
@@ -94,6 +96,7 @@ impl Wildcard {
             default: None,
             value: None,
             unit: None,
+            text: None,
             accepts,
         }
     }
@@ -171,6 +174,29 @@ impl Context {
     /// the slot's representation id, without a slice's path
     fn representation(&self) -> &str {
         self.slot.split_once("/slices/").map_or(self.slot.as_str(), |(rep, _)| rep)
+    }
+
+    /// The prompt variables this use's context gives (MASTERS.md rule 6, #1177), read from the chapter document `doc`
+    /// through the same slot as the wildcards: `{action}` is the shot's action along `languages` (the chapter's, first
+    /// wins), `{view}` its view (§7 decision 3). A slot for no shot, a shot not in its scene or a shot without one gives
+    /// none of that name – the prompt then reports it missing and the run is refused.
+    pub fn variables(&self, doc: &Value, languages: &[String]) -> variables::ContextValues {
+        let mut values = variables::ContextValues::new();
+        let shot = self.shot.as_deref().and_then(|shot| {
+            scene_of(doc, &self.scene)?
+                .get("shots")?
+                .as_array()?
+                .iter()
+                .find(|s| id_of(s) == Some(shot))
+        });
+        let Some(shot) = shot.and_then(|s| serde_json::from_value::<Shot>(s.clone()).ok()) else { return values };
+        if let Some(action) = shot.action_text(languages) {
+            values.insert("action".into(), action.into());
+        }
+        if let Some(view) = shot.view() {
+            values.insert("view".into(), view.into());
+        }
+        values
     }
 
     /// a use's address in the one grammar (`results::story::listen_address`): `story:<chapter>/<scene>/<path>`
@@ -372,6 +398,38 @@ mod tests {
         for wildcard in Wildcard::ALL {
             assert!(resolve(&doc, None, wildcard).is_err(), "{wildcard:?} needs a slot");
         }
+    }
+
+    #[test]
+    fn a_prompt_reads_each_shots_action_and_view_from_the_slots_context_and_its_own_extra_line() {
+        use variables::{evaluate, evaluate_parts, Declared, OwnValues};
+        let declared = Declared::from(["extra".to_string()]);
+        let shots: Vec<Value> = (1..=5)
+            .map(|n| json!({ "id": format!("25-{n}"), "action": { "de": format!("Aktion {n}"), "en": format!("Action {n}") }, "view": if n == 2 { "belief" } else { "real" } }))
+            .collect();
+        let doc = json!({ "scenes": [{
+            "id": "story-25",
+            "representations": [{ "kind": "scene", "id": "blocking" }],
+            "shots": shots
+        }] });
+        let chain = ["en".to_string(), "de".to_string()];
+        let slot = Context::slot("chapter:catpope:3", "story-25", "blocking");
+        let ids: Vec<String> = (1..=5).map(|n| format!("25-{n}")).collect();
+        let contexts: Vec<_> = ids.iter().map(|id| slot.clone().for_shot(id).variables(&doc, &chain)).collect();
+        let mut own = OwnValues::default();
+        for id in &ids {
+            own.set("extra", Some(id), &format!("line {id}")).unwrap();
+        }
+        let prompts = evaluate_parts("{action}. {extra}", ids.iter().map(String::as_str).zip(contexts.iter()), &own, &declared).unwrap();
+        assert_eq!(prompts[0], ("25-1".to_string(), "Action 1. line 25-1".to_string()));
+        assert_eq!(prompts[4].1, "Action 5. line 25-5");
+        assert_eq!(evaluate("{view}", &contexts[1], &own, &declared, Some("25-2")).unwrap(), "belief");
+        assert_eq!(slot.clone().for_shot("25-1").variables(&doc, &["de".into()])["action"], "Aktion 1");
+        // a slot for no shot gives no action: the prompt is refused
+        let whole = slot.variables(&doc, &chain);
+        assert!(whole.is_empty());
+        let refused = evaluate("{action}. {extra}", &whole, &own, &declared, None).unwrap_err();
+        assert_eq!(refused.iter().map(|p| p.code.as_str()).collect::<Vec<_>>(), ["missing-value", "missing-value"]);
     }
 
     #[test]

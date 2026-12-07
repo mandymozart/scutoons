@@ -245,3 +245,42 @@ A WebGL texture from 8th Wall is not a wgpu texture and cannot simply be passed 
 Proposed evidence (acceptance thresholds to be confirmed by the owner): a sustained five-minute run at at least 30 presented fps, p95 frame interval at most 33.3 ms, target motion without visible background/geometry swim, and no crash/context loss; 60 fps is a stretch target, not assumed. Report interval distributions and stalls, not only an average. Capture SDK/camera/render timestamps and high-speed motion evidence to separate relative image/pose skew from end-to-end camera latency. Record browser/backend, canvas/camera resolution, render scale, thermal drift, memory where observable, audio glitches, context recovery and tab suspension/resume. Measure actual compressed transfers and cold/warm time to first matched camera+scene, first target-ready and first audio; preserve the network trace for #848/D6 review. If frame identity cannot be established without readback or sustained cost fails, return to the owner with evidence before changing the chosen route or planning a worker renderer.
 
 After a passing owner-reviewed prototype: (1) harden core camera/observation/background contracts and conformance tests; (2) connect the first published experience to the existing reader route, with core spores/audio and minimal Svelte periphery; (3) close only demonstrated scene gaps; (4) remove the copied stage when parity is demonstrated. Surface/geo/SLAM work follows the existing #682/#714/#848 gates. This is a proposed sequence, not authorization, a new backlog in docs, or a board move.
+
+## 9 · The one-target way-B measurement prototype (plan for the owner's yes — 2026-12-07, Mistral lane A, #1117)
+
+Doc-only plan; nothing here is built. It bounds §8.5's "build first only after the owner confirms" into one disposable experiment on the already chosen way B (deck draws camera + scene; 8th Wall only tracks). #1118 stays closed: this is not a reopening of it, it is the bounded measurement §8 proposed. The owner drives the phones.
+
+### 9.1 · The one target
+
+- **One poster target** — the printed poster of #674, one image target, prepared with `osct targets prepare` as today — and **one primitive** in the scene: a single textured quad (or the simplest deck item) anchored to that target, so the scene cost is minimal and every measured frame is attributable.
+- Post effects **off** (owner 2026-12-03), no backdrop, no grade, no audio in the measured run unless listed below, no plugins, no spores logic beyond found/lost. The camera background is drawn as the stage's background without writing scene depth.
+- The scene reuses the core's existing target state machine (`deck/space/src/scene_targets.rs` Found/Pose/Lost/Tap, #1138); no second target bookkeeping in TS.
+
+### 9.2 · What is measured
+
+On the owner's **S22** (recorded path: WebGL2, Chromium blocks Xclipse from WebGPU) and on **one named iPhone** (model, iOS and Safari version recorded; backend actually used recorded — WebGPU since Safari 26 or WebGL2):
+
+1. **Frame rate, three modes of the exact same scene:** deck-only (no 8th Wall), tracking-only (8th Wall, no deck draw), combined (way B). A sustained five-minute combined run per phone, reporting the interval distribution and stalls, not only an average.
+2. **Frame-match latency of camera pixels vs pose:** SDK/camera/render timestamps captured per frame, plus high-speed target motion evidence, to separate (a) relative image/pose skew (the drawn camera frame is not the frame the pose was computed for — swim) from (b) end-to-end camera-to-presentation latency. The candidate mechanism is a bounded frame ring keyed to the tracking frame's time; unmatched images are dropped, never queued. `readPixels` from 8th Wall's WebGL context is not the planned path (GPU readback/stall).
+3. **Context/memory/startup:** two GPU contexts on one phone, context loss/recovery, tab suspend/resume, thermal drift, observable memory, audio glitches under combined load, and cold vs warm time to first matched camera+scene, first target-ready, and first audio, with actual compressed transfer sizes and the network trace preserved (#848/D6 review).
+
+### 9.3 · The JS↔wasm seam to build (the only new code)
+
+- **TS adapter — `shared/xr-engine/osct/engine/src/scene/xr8.ts` (+ `tracker.ts` shrink to adapter, A5):** extend the local types so a pipeline module can forward, per SDK tick, one latest-state batch: camera position (3) + quaternion (4) + intrinsics (16) from `processCpuResult.reality`, and found/pose/lost per target; add the missing `onRender` hook and a frame timestamp/ID on `XrReality` so the deck can be drawn in the same tick and frames can be matched. Decisions (anchor, scene switch) stay out of TS.
+- **Wasm surface — `deck/space-web` (`src/scene.rs` wasm_bindgen exports):** a thin binding that feeds those numbers into the playing scene: target observations into the existing `Tracking`/`Playing` path, and a new held-camera entry taking full pose (position + quaternion, incl. roll) plus a calibrated projection converted to the deck's 0..1 clip-depth convention (`space/camera.rs`). Coordinate/scale conversion (metres, XYZ-degree Euler, normalized image scale, printed size vs crop) happens once in Rust with headless convention tests (A7).
+- **Camera pixels:** upload the matched camera frame into a wgpu texture via the existing `copy_external_image_to_texture` primitive (`deck/space-web/src/webcodecs.rs`, WebCodecs `VideoFrame` path) and draw it as the stage background. Proving that the frame obtained this way is the frame the pose belongs to (timestamp, crop, orientation, mirroring) is part of the experiment, not a precondition.
+
+### 9.4 · Pass/fail thresholds (proposed; the owner confirms or amends)
+
+- **Pass:** sustained 5 min combined at **≥ 30 presented fps** with **p95 frame interval ≤ 33.3 ms** on both phones; camera pixels and pose frame-matched with **no visible background/geometry swim** under target motion (skew quantified from timestamps, not eyeballed); **no crash, no context loss**, audio clean; frame identity established without readback.
+- **Stretch, not assumed:** 60 fps.
+- **Fail / return to owner with evidence:** frame identity cannot be established without readback, p95 > 33.3 ms or sustained fps < 30 on either phone, visible swim that a bounded ring cannot remove, or context loss. On fail, no route change and no worker-renderer plan without the owner's decision.
+
+### 9.5 · What is NOT built
+
+- No see-through/transparent canvas work (way A is not the route), no post chain carrying alpha, no grade/vignette on the camera.
+- No plugin port, no OSCT behaviour/celebration/subtitle port, no geo/surface/SLAM (#682/#714/#848 keep their own gates), no reader migration or `/xr` route change, the copied OSCT stage stays in the reader.
+- No slim reader build (owner: whole deck, preloaded), no worker/OffscreenCanvas rendering, no SharedArrayBuffer/COOP/COEP, no audio engine work beyond the measured glitch check.
+- No change to the poster #674's current path; no board moves, no new issues beyond this plan's approval.
+
+**Status:** plan only, awaiting the owner's yes. Lane workspace `C:/Development/scutoons-lanes/mistral-a`, branch `docs/1117-prototype-plan`, base main @ b13280ebf; doc-only commit "Refs #1117".

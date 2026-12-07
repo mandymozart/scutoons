@@ -38,6 +38,10 @@ pub enum Command {
     Cut { thread: String },
     /// a wire's inlet end moved onto another inlet
     Reconnect { thread: String, to: sp::End },
+    /// a prompt spore's text set (#1177): the prompt the master's weave holds, variables in braces
+    SetText { spore: String, text: String },
+    /// one of the master's own prompt variables declared or taken back (#1177): the names each use sets a value for
+    Declare { name: String, declared: bool },
 }
 
 /// a place the canvas keeps: finite and inside the canvas's reach, as `results::canvas::valid` says
@@ -230,6 +234,32 @@ impl CanvasDoc {
                     .map_err(refusal)?;
                 self.threads[index].to = to.clone();
                 true
+            }
+            Command::SetText { spore, text } => {
+                let item = self
+                    .spores
+                    .iter_mut()
+                    .find(|known| known.id == *spore && known.kind == builtin::PROMPT)
+                    .and_then(|known| known.interface.as_mut())
+                    .and_then(|interface| interface.items.iter_mut().find(|item| item.id == builtin::PROMPT_ITEM))
+                    .ok_or("This spore holds no prompt.")?;
+                if item.text.as_deref() == Some(text.as_str()) {
+                    return Ok(false);
+                }
+                // what the engine cannot read is refused here, not at the run: a broken brace, a function, a list
+                if let Some(problem) = deck_space::variables::syntax_problems(text).into_iter().next() {
+                    return Err(problem.text);
+                }
+                item.text = Some(text.clone());
+                true
+            }
+            Command::Declare { name, declared } => {
+                if *declared {
+                    deck_space::variables::declarable(name)?;
+                    self.variables.insert(name.clone())
+                } else {
+                    self.variables.remove(name)
+                }
             }
         };
         if changed {

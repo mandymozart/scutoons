@@ -257,7 +257,7 @@
     },
     {
      "key": "T",
-     "name": "Transitions",
+     "name": "Transitions (parked)",
      "col": 2,
      "row": 1,
      "tickets": [
@@ -732,7 +732,12 @@
    "state": "dispatched",
    "current": 1184,
    "task": "#1184 u2: the shot's picture slot (u1 merged 2352fe58d)",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1181,
+     "note": "Inspector beside a canvas (after #1177, Mistral prep)"
+    }
+   ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
    "dispatch_id": "list-20261207-claude-a-1184u2",
    "mailbox": "from-claude.md",
@@ -748,7 +753,16 @@
    "state": "dispatched",
    "current": 1179,
    "task": "#1179 u2: server storage, /validate, migration (u1 in main f3c994e90)",
-   "queue": [],
+   "queue": [
+    {
+     "n": 1180,
+     "note": "inheritance on the canvas (L, after #1179 u2; Mistral prep running)"
+    },
+    {
+     "n": 1186,
+     "note": "MCP reads and writes a canvas"
+    }
+   ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
    "dispatch_id": "list-20261207-claude-b-1179u2",
    "mailbox": "from-claude.md",
@@ -761,12 +775,12 @@
    "name": "Mistral A",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
-   "current": 1184,
-   "task": "READ-ONLY review of #1184 merge (no prompt/light/review/note)",
+   "state": "working",
+   "current": 1032,
+   "task": "lap 3 #1032-#1038 #1062, #924 subs, #849 subs audits",
    "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-mistral-a-1184review",
+   "recorded_at": "2026-12-07T22:44:38+01:00",
+   "dispatch_id": "list-20261207-mistral-a-lap3-4",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -777,12 +791,12 @@
    "name": "Mistral B",
    "role": "worker",
    "color": "#fa520f",
-   "state": "dispatched",
-   "current": 1180,
-   "task": "READ-ONLY prep for #1180: overwrite vs copy, what replaces 'Clone it first'",
+   "state": "working",
+   "current": 1009,
+   "task": "lap 3 audit batch 3 (#1009-#1028)",
    "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-mistral-b-1180prep",
+   "recorded_at": "2026-12-07T22:44:38+01:00",
+   "dispatch_id": "list-20261207-mistral-b-lap3-3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -794,13 +808,22 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1187,
-   "task": "#1187: a shot's stored light becomes a light object",
-   "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-devin-a-1187",
+   "current": 1188,
+   "task": "#1188 clippy 1.99 lints + #1125 obsolete check sections",
+   "queue": [
+    {
+     "n": 672,
+     "note": "remove the creator's PWA (~25 spots, Mistral list on the issue)"
+    },
+    {
+     "n": 659,
+     "note": "remainder: group-bar.svelte + dev checks"
+    }
+   ],
+   "recorded_at": "2026-12-07T22:44:38+01:00",
+   "dispatch_id": "list-20261207-devin-a-1188-1125",
    "mailbox": "from-devin.md",
-   "worker": "e4f6c6a2",
+   "worker": "45e0a70d",
    "note": ""
   },
   {
@@ -810,13 +833,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1177,
-   "task": "#1177: variables and own values (lane workspace scutoons-lanes/devin-b)",
-   "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-devin-b-1177",
+   "current": 1182,
+   "task": "#1182 a run for one part (u1 core)",
+   "queue": [
+    {
+     "n": 1176,
+     "note": "u2 host details"
+    }
+   ],
+   "recorded_at": "2026-12-07T22:53:27+01:00",
+   "dispatch_id": "list-20261207-devin-b-1182",
    "mailbox": "from-devin.md",
-   "worker": "1f3f557e",
+   "worker": "e6bbdd6f",
    "note": ""
   },
   {
@@ -826,13 +854,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1041,
-   "task": "#1041 + #1040: deck playback bugs before #1091",
-   "queue": [],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-devin-c-1041-1040",
+   "current": 1178,
+   "task": "#1178 optional inputs",
+   "queue": [
+    {
+     "n": 1029,
+     "note": "☰ Open opens the Library (Mistral prep)"
+    }
+   ],
+   "recorded_at": "2026-12-07T22:53:27+01:00",
+   "dispatch_id": "list-20261207-devin-c-1178",
    "mailbox": "from-devin.md",
-   "worker": "a77315c4",
+   "worker": "c713ae69",
    "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
   },
   {
@@ -878,50 +911,58 @@
    "note": "u1 in main f3c994e90"
   },
   {
-   "n": 1187,
-   "state": "running",
-   "title": "Shot light → scene light object",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
-   "n": 1177,
-   "state": "running",
-   "title": "Variables and own values",
-   "agent": "Devin B",
-   "note": "on #1176 u1's wildcard::Context"
-  },
-  {
-   "n": 1041,
-   "state": "running",
-   "title": "Native deck plays a published-scene cell (+ #1040)",
-   "agent": "Devin C",
-   "note": "gates #1091"
-  },
-  {
    "n": 1176,
    "state": "running",
    "title": "Wildcard spores u2: host details",
    "agent": "next free lane",
    "note": "u1 merged 11e2c8c17"
+  },
+  {
+   "n": 1188,
+   "state": "running",
+   "title": "clippy 1.99 lints + #1125",
+   "agent": "Devin A",
+   "note": "blocks the next push"
+  },
+  {
+   "n": 1182,
+   "state": "running",
+   "title": "A run for one part",
+   "agent": "Devin B",
+   "note": "after #1177 u2"
+  },
+  {
+   "n": 1178,
+   "state": "running",
+   "title": "Optional inputs",
+   "agent": "Devin C",
+   "note": ""
   }
  ],
  "waiting": [
+  {
+   "title": "#272 crossfade: parked by the owner (12-02)",
+   "holds": "dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop"
+  },
+  {
+   "title": "#1187 shot lights → light objects: 5 owner points before the migration runs",
+   "holds": "merged locally, migration 2026-12-07-shot-lights written + tested, not run. Confirm: per-shot 'shots' field on the light; first story shot's light wins on a shared camera; migrated lights now light the detail look too; note/source/shadow/accent words not carried; frozen publications untouched (issuecomment-7497018291)"
+  },
+  {
+   "title": "#1087 production migration: READY",
+   "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
+  },
   {
    "title": "#1174 annotations: concept choice",
    "holds": "Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets"
   },
   {
    "title": "#1117 XR reader: one-target way-B prototype",
-   "holds": "research says conditional go; owner approves the prototype"
+   "holds": "plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117"
   },
   {
    "title": "#1140 plugin-parity half",
    "holds": "needs the owner's corrected staging references for toon / cutout / cutout-shadow"
-  },
-  {
-   "title": "#1124 experience-scene format paper",
-   "holds": "owner reading"
   },
   {
    "title": "#665, #668: only the chat shots missing",
@@ -930,6 +971,10 @@
   {
    "title": "#669, #666: wait on lap 3 Stage F / Stage H",
    "holds": "blocked-by links set; scheduling is the owner's"
+  },
+  {
+   "title": "#1060, #1061: where products and editions live",
+   "holds": "lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them"
   }
  ]
 }

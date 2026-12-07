@@ -55,6 +55,8 @@ export interface InterfaceItem {
 	default?: number;
 	value?: number;
 	unit?: string;
+	/** The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text. */
+	text?: string;
 	accepts: InterfaceAccepts;
 }
 

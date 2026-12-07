@@ -866,6 +866,7 @@ fn a_stored_canvas_document_round_trips_and_refuses_broken_and_foreign() {
         clone_of: None,
         archived: false,
         listeners_off: Default::default(),
+        variables: Default::default(),
         spores: vec![video_picker()],
         threads: Vec::new(),
         stubs: Vec::new(),

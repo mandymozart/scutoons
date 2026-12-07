@@ -19,6 +19,7 @@ use super::{edit::Command, Finish, Results, RunSpec, Take};
 use crate::authoring::{self, Use};
 use crate::builtin;
 use crate::wildcard;
+use deck_space::variables;
 
 /// The slot's level inside the chapter: `<scene>/<representation>` names the one canvas of that slot – the results
 /// map's key and the projected weave's context alike.
@@ -609,7 +610,7 @@ fn fire_at(
 /// still a stub – the failed, honestly marked version, the same chapter-draft save as every edit.
 /// Returns the canvas's own events the run produced (TRANSFORMS §7): `canvas.started`, or
 /// `canvas.refused` when the run is refused before it starts (a broken wire, an empty source –
-/// refused, not failed), `canvas.failed` on the stub's finish; `canvas.succeeded` and
+/// refused, not failed; a prompt with a missing or unknown variable, #1177), `canvas.failed` on the stub's finish; `canvas.succeeded` and
 /// `canvas.picked` once real takes land and the pick moves. The run is made from the slot's `from`
 /// when a change delivery knows the base's version, else from `based.seen`.
 fn run_once(
@@ -625,7 +626,9 @@ fn run_once(
         .unwrap_or_else(|| Results::new(owner(&slot.chapter, &level)));
     // a wildcard that stands for nothing in this slot refuses the run before it starts (#1176)
     let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
-    let resolved = wildcard::unresolved(doc, Some(&here), &weave.spores).is_empty();
+    // so does a prompt that reads a name this use has no value for, or one nobody declares (#1177)
+    let resolved = wildcard::unresolved(doc, Some(&here), &weave.spores).is_empty()
+        && prompts_in(doc, slot, weave)?.problems.is_empty();
     let started = results
         .restart(resolved.then(|| RunSpec {
             canvas: canvas.into(),
@@ -1143,6 +1146,7 @@ pub fn weave_for_slot(
         clone_of: None,
         archived: false,
         listeners_off: Default::default(),
+        variables: Default::default(),
         spores,
         threads,
         stubs: Vec::new(),
@@ -1278,4 +1282,175 @@ pub fn delete_canvas(doc: &mut Value, canvas: &str) -> Result<bool, String> {
         .and_then(|map| map.remove(canvas))
         .map(|_| true)
         .ok_or_else(|| format!("{canvas} is no stored canvas."))
+}
+
+/// the chapter's map of each use's own prompt values (`StoryChapter.own_values`, #1177), keyed by the use's level
+pub const OWN_VALUES: &str = "own_values";
+
+/// The own values the slot's use holds (MASTERS.md rule 6): empty when it set none. A broken entry is refused.
+pub fn own_values(doc: &Value, scene: &str, representation: &str) -> Result<variables::OwnValues, String> {
+    match doc.get(OWN_VALUES).and_then(|map| map.get(level(scene, representation))) {
+        None => Ok(variables::OwnValues::default()),
+        Some(stored) => serde_json::from_value(stored.clone()).map_err(|why| format!("The slot's own values are broken: {why}")),
+    }
+}
+
+fn store_own(doc: &mut Value, level: &str, own: &variables::OwnValues) -> Result<(), String> {
+    let holder = doc.as_object_mut().ok_or("The chapter document is no object.")?;
+    if own.0.is_empty() {
+        if let Some(map) = holder.get_mut(OWN_VALUES).and_then(Value::as_object_mut) {
+            map.remove(level);
+            if map.is_empty() {
+                holder.remove(OWN_VALUES);
+            }
+        }
+        return Ok(());
+    }
+    let value = serde_json::to_value(own).map_err(|why| why.to_string())?;
+    holder
+        .entry(OWN_VALUES)
+        .or_insert_with(|| Value::Object(Default::default()))
+        .as_object_mut()
+        .ok_or("The chapter's own_values is no object.")?
+        .insert(level.into(), value);
+    Ok(())
+}
+
+/// The names the slot's canvas declares as the master's own (`CanvasDoc.variables`); a shipped canvas declares none.
+pub fn declared(doc: &Value, scene: &str, representation: &str) -> Result<variables::Declared, String> {
+    let Some(canvas) = canvas(doc, scene, representation) else {
+        return Err("The slot has no canvas.".into());
+    };
+    Ok(authoring::read(doc, canvas)?.map(|stored| stored.variables).unwrap_or_default())
+}
+
+/// the shots of the slot's story scene, by id: the parts a prompt is evaluated for
+fn shots(doc: &Value, scene: &str) -> Vec<String> {
+    doc.get("scenes")
+        .and_then(Value::as_array)
+        .and_then(|scenes| scenes.iter().find(|s| s.get("id").and_then(Value::as_str) == Some(scene)))
+        .and_then(|s| s.get("shots"))
+        .and_then(Value::as_array)
+        .map(|shots| shots.iter().filter_map(|shot| shot.get("id").and_then(Value::as_str).map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+/// Set one own value on the slot's use (#1177, rule 7: an overwrite on the instance, never a copy of the canvas): the
+/// variable `name` the slot's master declares, for the whole output (`part` = `None`) or one shot of the slot's story
+/// scene. `true` = the document changed.
+pub fn set_own(
+    doc: &mut Value,
+    scene: &str,
+    representation: &str,
+    name: &str,
+    part: Option<&str>,
+    text: &str,
+) -> Result<bool, String> {
+    if !declared(doc, scene, representation)?.contains(name) {
+        variables::declarable(name)?;
+        return Err(format!("The master declares no {{{name}}}."));
+    }
+    if let Some(part) = part {
+        if !shots(doc, scene).iter().any(|shot| shot == part) {
+            return Err(format!("{part} is no shot of this story scene."));
+        }
+    }
+    let mut own = own_values(doc, scene, representation)?;
+    let before = own.clone();
+    own.set(name, part, text)?;
+    if own == before {
+        return Ok(false);
+    }
+    store_own(doc, &level(scene, representation), &own)?;
+    Ok(true)
+}
+
+/// Take one own value back on the slot's use (the master's again): the whole variable (`part` = `None`) or one shot's.
+/// `true` = the document changed.
+pub fn clear_own(doc: &mut Value, scene: &str, representation: &str, name: &str, part: Option<&str>) -> Result<bool, String> {
+    let mut own = own_values(doc, scene, representation)?;
+    if !own.clear(name, part) {
+        return Ok(false);
+    }
+    store_own(doc, &level(scene, representation), &own)?;
+    Ok(true)
+}
+
+/// One prompt spore's text evaluated for one part of the slot's output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prompt {
+    /// the prompt spore's id
+    pub spore: String,
+    /// the shot's id, `None` for the whole output
+    pub part: Option<String>,
+    pub text: String,
+}
+
+/// Why a prompt spore's text does not evaluate for one part of the slot's output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PromptProblem {
+    pub spore: String,
+    pub part: Option<String>,
+    pub problem: variables::Problem,
+}
+
+/// What the slot's prompts say: each prompt spore's text for each part, or why it does not evaluate. A run is refused
+/// while `problems` holds any.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Prompts {
+    pub made: Vec<Prompt>,
+    pub problems: Vec<PromptProblem>,
+}
+
+/// The slot's prompts (#1177, MASTERS.md rule 6): every prompt spore of its canvas, its text read through the one text
+/// engine for each shot of the slot's story scene – the shot's `{action}` and `{view}` from the slot's context, the use's
+/// own values of the names the master declares. A story scene without shots evaluates once, for the whole output.
+pub fn prompts(doc: &Value, chapter: &str, scene: &str, representation: &str) -> Result<Prompts, String> {
+    let Some(canvas) = canvas(doc, scene, representation).map(str::to_string) else {
+        return Err("The slot has no canvas.".into());
+    };
+    let weave = authored(doc, chapter, scene, representation, &canvas, representation)?;
+    prompts_in(doc, &Slot::new(chapter, scene, representation), &weave)
+}
+
+fn prompts_in(doc: &Value, slot: &Slot, weave: &Weave) -> Result<Prompts, String> {
+    let mut found = Prompts::default();
+    let texts: Vec<(&str, &str)> = weave
+        .spores
+        .iter()
+        .filter_map(|spore| builtin::prompt_text(spore).map(|text| (spore.id.as_str(), text)))
+        .collect();
+    if texts.is_empty() {
+        return Ok(found);
+    }
+    let own = own_values(doc, &slot.scene, &slot.representation)?;
+    let declared = declared(doc, &slot.scene, &slot.representation)?;
+    let languages: Vec<String> = doc
+        .get("languages")
+        .and_then(Value::as_array)
+        .map(|all| all.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
+    let shots = shots(doc, &slot.scene);
+    let parts: Vec<(Option<String>, variables::ContextValues)> = if shots.is_empty() {
+        vec![(None, here.variables(doc, &languages))]
+    } else {
+        shots.into_iter().map(|shot| {
+            let context = here.clone().for_shot(&shot).variables(doc, &languages);
+            (Some(shot), context)
+        }).collect()
+    };
+    for (spore, text) in texts {
+        for (part, context) in &parts {
+            match variables::evaluate(text, context, &own, &declared, part.as_deref()) {
+                Ok(made) => found.made.push(Prompt { spore: spore.into(), part: part.clone(), text: made }),
+                Err(problems) => found.problems.extend(problems.into_iter().map(|problem| PromptProblem {
+                    spore: spore.into(),
+                    part: part.clone(),
+                    problem,
+                })),
+            }
+        }
+    }
+    Ok(found)
 }

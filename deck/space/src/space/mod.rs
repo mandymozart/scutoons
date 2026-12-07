@@ -276,7 +276,6 @@ mod scene_curves;
 pub struct Space {
     pub scene_look: crate::story::SceneLook,
     pub(crate) light_camera: Option<String>,
-    pub(crate) shot_light: Option<serde_json::Value>,
     curves: Vec<scene_curves::Binding>,
     clip_time: f32,
     /// the space node
@@ -522,7 +521,6 @@ impl Space {
             post,
             scene_look: crate::story::SceneLook::Detail,
             light_camera: None,
-            shot_light: None,
             curves: Vec::new(),
             clip_time: 0.0,
             post_knobs: post::Knobs::default(),

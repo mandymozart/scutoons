@@ -16,7 +16,8 @@ pub(super) enum Draw {
     /// a printed rectangle (a surface's sheet, a target's picture): `half` metres across/up of its centre
     #[cfg(any(feature = "gpu", test))]
     Sheet { picture: Option<usize>, half: [f32; 2] },
-    Light([f32; 3]),
+    /// a directional light: its colour times its intensity, its softness and the camera shots it lights (none: all)
+    Light { rgb: [f32; 3], soft: Option<f32>, shots: Vec<String> },
     Group,
 }
 
@@ -80,7 +81,7 @@ impl Space {
                 #[cfg(not(any(feature = "gpu", test)))]
                 PartContent::Surface { .. } | PartContent::Target { .. } => Draw::Group,
                 PartContent::Group | PartContent::Geo { .. } => Draw::Group,
-                PartContent::Light { colour, intensity } => Draw::Light(colour.map(|c| c * intensity)),
+                PartContent::Light { colour, intensity, soft, shots } => Draw::Light { rgb: colour.map(|c| c * intensity), soft: *soft, shots: shots.clone() },
             };
             self.parts.push(Placed { id: part.id.clone(), world, parent, draw, hidden: hidden(i) });
         }
@@ -154,13 +155,19 @@ impl Space {
     /// A negative range in the existing light buffer denotes a directional
     /// source. The xyz vector points from the lit surface toward the light.
     pub(super) fn part_lights(&self, out: &mut [[f32; 8]]) -> usize {
-        let lights = self.parts.iter().filter_map(|p| match p.draw {
-            Draw::Light([r, g, b]) => {
-                let dir = p.world.transform_vector3(Vec3::Z).normalize_or_zero();
-                Some([dir.x, dir.y, dir.z, -1., r, g, b, 0.])
+        let lights = self.shot_lights().map(|(dir, [r, g, b], _)| [dir.x, dir.y, dir.z, -1., r, g, b, 0.]);
+        out.iter_mut().zip(lights).map(|(slot, light)| *slot = light).count()
+    }
+
+    /// #1187: the light parts that light the view through the camera shot `shot` (none: no shot), in the scene's order –
+    /// the direction toward each light, its colour times its intensity and its softness. A light naming shots lights
+    /// only those.
+    pub(super) fn part_lights_for<'a>(&'a self, shot: Option<&'a str>) -> impl Iterator<Item = (Vec3, [f32; 3], Option<f32>)> + 'a {
+        self.parts.iter().filter_map(move |p| match &p.draw {
+            Draw::Light { rgb, soft, shots } if shots.is_empty() || shot.is_some_and(|s| shots.iter().any(|x| x == s)) => {
+                Some((p.world.transform_vector3(Vec3::Z).normalize_or_zero(), *rgb, *soft))
             }
             _ => None,
-        });
-        out.iter_mut().zip(lights).map(|(slot, light)| *slot = light).count()
+        })
     }
 }

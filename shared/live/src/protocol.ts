@@ -385,15 +385,13 @@ export interface PieceSrc {
 	values?: Loose;
 	/** the show's stage background ({ colour } | { image } | { video }), over the piece's own; the deck's core reads it (deck-catalog `Background`) */
 	background?: Loose;
-	/** #1106: a show cell's pick of a story scene, resolved by the conductor – the piece is the pick's scene; the deck's core draws it with this look and the story scene's lights (deck-space pick_play.rs) */
+	/** #1106: a show cell's pick of a story scene, resolved by the conductor – the piece is the pick's scene; the deck's core draws it with this look (deck-space pick_play.rs) */
 	pick?: StoryPick;
 }
 
-/** #1106: how a picked scene is drawn (the storyfront's pick resolved): the look and the story scene's lights (camera word → light value) */
+/** #1106: how a picked scene is drawn (the storyfront's pick resolved): the look; the scene's lights are its own light objects (#1187) */
 export interface StoryPick {
 	look: 'blocking' | 'previs' | 'detail';
-	/** the story scene's lights: light id → its value */
-	lights?: Loose;
 }
 
 /** scroll: the chapter's slices running one after the other. */

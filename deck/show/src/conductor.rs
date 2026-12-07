@@ -147,8 +147,8 @@ pub enum Playing {
     Piece {
         piece: String,
         values: Values,
-        /// #1106: the cell's pick of a story scene resolved – the piece is the pick's scene; this is its look and the
-        /// story scene's lights, on the wire beside the piece (protocol `StoryPick`)
+        /// #1106: the cell's pick of a story scene resolved – the piece is the pick's scene; this is its look, on the
+        /// wire beside the piece (protocol `StoryPick`)
         pick: Option<protocol::StoryPick>,
     },
     /// #1106: a pick that plays no piece – the text layer of a script representation; `of` is the story-scene piece
@@ -737,8 +737,7 @@ impl Conductor {
         };
         match found {
             Ok(deck_space::pick_play::Front::Scene(p)) => {
-                let lights: protocol::Loose = p.lights.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-                Resolved::Scene(p.reference.to_string(), protocol::StoryPick { look: p.look.word().to_string(), lights: (!lights.is_empty()).then_some(lights) })
+                Resolved::Scene(p.reference.to_string(), protocol::StoryPick { look: p.look.word().to_string() })
             }
             Ok(deck_space::pick_play::Front::Script(text)) if !text.is_empty() => Resolved::Script(text_cell(text)),
             Ok(deck_space::pick_play::Front::Script(_)) => missed(self, format!("{id}: the script's text is not written in the chapter – the script it references is not read")),

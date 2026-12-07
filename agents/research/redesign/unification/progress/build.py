@@ -224,22 +224,34 @@ def lane_snapshot(lane):
     if mailbox and marker and os.path.basename(mailbox) == mailbox:
         path = os.path.join(GC, "lines", mailbox)
         try:
-            with open(path, encoding="utf-8") as messages:
+            with open(path, encoding="utf-8", errors="replace") as messages:  # a cp1252 byte from a PowerShell append must not blind the whole lane
                 events = []
                 for line in messages:
-                    event = re.search(re.escape(marker) + r"\s+(START|RETURN|BLOCKED|DONE|COMPLETE)\b", line, re.I)
+                    event = re.search(re.escape(marker) + r"\s+(ACK|START|RETURN|BLOCKED|DONE|COMPLETE)\b", line, re.I)
                     if not event:
-                        event = re.search(r"\b(START|RETURN|BLOCKED|DONE|COMPLETE)\s+" + re.escape(marker) + r"\b", line, re.I)
+                        event = re.search(r"\b(ACK|START|RETURN|BLOCKED|DONE|COMPLETE)\s+" + re.escape(marker) + r"\b", line, re.I)
                     if event:
                         events.append((event.group(1).upper(), line))
             if events:
                 event, line = events[-1]
-                state = "working" if event == "START" else "blocked" if event == "BLOCKED" else "returned"
+                state = "working" if event in ("ACK", "START") else "blocked" if event == "BLOCKED" else "returned"
                 stamp = re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", line)
                 observed = datetime.datetime.fromisoformat(stamp.group().replace("Z", "+00:00")).timestamp() if stamp else os.path.getmtime(path)
                 source = "Worker mailbox: " + mailbox
         except (OSError, ValueError):
             source = "Mailbox unavailable; dispatch record only"
+    # live evidence beyond the mailbox: the lane holds the heavy lock, or its workspace moved (index / HEAD log)
+    if state in {"working", "reviewing", "planning"}:
+        if lane.get("current") in holder:
+            observed, source = rendered_at, source + "; holds the heavy lock"
+        ws = os.path.join(run.get("merge_target", {}).get("lanes_root", ""), lane.get("id", ""))
+        try:
+            gitdir = open(os.path.join(ws, ".git"), encoding="utf-8").read().split("gitdir:", 1)[1].strip()
+            moved = max(os.path.getmtime(os.path.join(gitdir, f)) for f in ("index", "HEAD", os.path.join("logs", "HEAD")) if os.path.exists(os.path.join(gitdir, f)))
+            if moved > observed:
+                observed, source = moved, source + "; lane workspace active"
+        except (OSError, IndexError, ValueError):
+            pass
     if state in {"working", "reviewing", "planning"} and rendered_at - observed > 1200:
         state = "unverified"
     if state in {"working", "reviewing", "planning"} and lane.get("current") in waiting_set:

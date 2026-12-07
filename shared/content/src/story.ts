@@ -38,6 +38,12 @@ export type MadeBy = {
 	version: number;
 };
 
+/** One own variable's value on an instance: one text for the whole output, or one for each part (each shot's id). */
+export type Own = string | { [key: string]: string };
+
+/** An instance's own values, kept by the variable's name. */
+export type OwnValues = { [key: string]: Own };
+
 /** A storyfront's pick: which representation stands for the story scene there. */
 export type Pick = {
 	/** `webtoon`, `show:<id>` or `experience:<id>` */
@@ -124,6 +130,8 @@ export type StoryChapter = {
 	bundles?: Uses;
 	/** the chapter's number: `chapter:<number>.<id>` names a representation of this chapter */
 	number?: number | null;
+	/** a slot's own values for its canvas's prompt variables, keyed by the same `<scene>/<representation>` (or `<representation>/slices/<index>/image`) as `spore_results` (#1177, MASTERS.md rule 6): the instance's values of the names its master declares, one text or one for each shot, kept by the variable's name. Setting is an overwrite on the instance, never a copy of the canvas. Empty = no use set a value yet. */
+	own_values?: { [key: string]: OwnValues };
 	/** the story scenes in reading order */
 	scenes: StoryScene[];
 	/** a slot's spore canvas results per level, keyed `<scene>/<representation>` (#1114): the same results document a rig keeps per level in `rig.spore_results` (deck-spores' results); the JSON is the Spores canvas's document format. Empty = nothing ran or was picked there yet. */

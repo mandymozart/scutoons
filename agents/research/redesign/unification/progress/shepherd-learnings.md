@@ -229,3 +229,59 @@ returns happened. Mailbox writes and run.json were two separate steps, and only 
 dispatch, reading a RETURN and merging are each one step that includes the lane row (`state`, `current`, `task`,
 `dispatch_id`, `recorded_at`) and `build.py`. The real shepherd derives lanes from the outboxes' last
 ACK/RETURN/WATCHER line per marker instead of keeping them by hand.
+
+## Lanes need queues, not one item each (owner, 2026-12-07: "you are not delegating enough work to the lanes")
+What happened: every lane got exactly one dispatch. Mistral's read-only audits finish in 3–5 minutes, so Mistral sat idle
+most of the evening between my polls. The Claude lanes looked idle to the owner while their single item ran. The
+shepherd was the bottleneck, not the vendors.
+- **Size the load to how long the work takes.** Read-only and doc-only work (audits, prep inventories, research
+  notes, merge reviews) needs no workspace and no heavy lock, so a watcher can run several at once: post 3 items per
+  Mistral lane at a time. Code lanes keep one dispatch at a time (one workspace per lane).
+- **Every code lane has a visible queue** (`run.json` lane `queue`: `[{"n": 1178, "note": "…"}]`, objects, not
+  strings — `build.py` reads `q["n"]`). On a RETURN the next queue item is dispatched in the same cycle.
+- **Prep goes ahead of the code.** Mistral's read-only prep for the next code ticket (#1178, #1180, #1181/#1182,
+  #1183's critical path) is posted while the code lane still works on the previous one, so the code brief starts from
+  an inventory instead of a fresh audit.
+- **Don't duplicate the vendor's own checks.** The Claude lane re-ran #1184 unit 1's checks under the lock while my
+  gate for the same merge queued behind it. Before queuing a merge gate, look at the heavy-lock queue and the vendor's
+  outbox; if the lane runs the checks, read its result instead.
+- **Watcher heartbeats work.** Both watchers now write `WATCHER … alive` lines (Claude every ten minutes), so "idle"
+  vs "dead" vs "busy" can be told from the outbox alone.
+
+## Lane count is a decision to report, not to make silently (2026-12-07)
+I added a third Devin lane (Devin C) at 17:35 without telling the owner, reading AGENTS.md's "2–3 workers" as room.
+The owner accepted it afterwards ("that is fine then"), with one heavy lock kept. Rules: a new lane is announced when it
+opens and drawn in run.json at once; the shared FIFO lock means extra code lanes add editing time, not build time.
+
+## One build at a time, many agents at a time (owner, 2026-12-07)
+"two build at a time are not good. the computer is overloaded. but running agents in parallel refactoring and writing
+code is fine. since they query against an external api." So: the heavy-lock FIFO stays at one (cargo, wasm, npm
+check, servers); the number of lanes is limited by useful work and the lock queue, not by the machine. More lanes are
+fine as long as their builds queue; prep and review lanes never touch the lock.
+
+## "Observation stale" had three causes, two of them bugs (2026-12-07)
+The page marks a working lane stale when its newest evidence is older than 20 minutes. Found:
+1. **ACK was not evidence.** build.py read only START/RETURN/BLOCKED/DONE/COMPLETE from the outbox, but every worker
+   posts ACK. A working lane's only proof was the hand-written `recorded_at`, so it went stale 20 minutes after the
+   orchestrator last touched run.json. Fixed: ACK counts as START.
+2. **One cp1252 byte blinded a whole vendor.** A Devin worker appended an em dash from PowerShell as 0x97; reading
+   from-devin.md as UTF-8 threw, and every Devin lane fell back to "dispatch record only". Fixed: the reader replaces
+   bad bytes. Rule for workers: append to outboxes in UTF-8 (PowerShell: `Add-Content -Encoding utf8`), and the
+   outbox is never rewritten to repair it (append-only).
+3. **No evidence between ACK and RETURN.** A worker that is busy for an hour leaves nothing. Now also read: the lane
+   holds the heavy lock, or its lane workspace's git index/HEAD moved. A lane with neither is honestly unobserved;
+   the vendor's WATCHER heartbeat proves the watcher, not the worker.
+
+## A closed issue with a stale card undercounts the order (2026-12-07 night)
+The Scenes order showed 22 built while 33 of its tickets were done: 19 issues across the orders were CLOSED/completed
+but their cards still said In progress or Ready (older sessions closed them without moving the card; I closed #510
+after moving it to Ready). The page counts cards, so the order looked like it went backwards. Rules: closing and
+moving the card are one step (`close()` in the night loop does both); a sweep after each batch moves every
+closed-completed issue whose card is not Review on staging/Deployed/Done. Superseded ("not planned") issues are not
+moved: they are not built.
+
+## Check for a park before dispatching (2026-12-07 night)
+I put #272 in the Scenes track and on Devin C although the owner had parked it on 12-02 ("Park until a show needs
+it", on the issue and in decisions/deck.md [scenes]); the worker found the park after building unit 1. Its branch
+stays unmerged and parked; the lane was cleared. Rule: before a dispatch, read the issue's comments for a park or an
+open owner question, and grep the area's decisions file — a staged track is not a go.

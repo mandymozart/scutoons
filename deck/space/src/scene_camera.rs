@@ -171,9 +171,6 @@ pub fn focal_of(fov_y: f32) -> f32 {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShotDef {
-    /// Shot lighting for the blocking clay material.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub light: Option<serde_json::Value>,
     /// a word: `scene:<id> > shot:<id>` picks it
     pub id: String,
     #[serde(default, skip_serializing_if = "Label::is_empty")]
@@ -212,20 +209,6 @@ pub struct Phones {
     pub admits: Option<protocol::Admits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_ms: Option<u64>,
-}
-
-pub fn story_lights(story: &crate::story::StoryScene) -> impl Iterator<Item = (&str, &serde_json::Value)> {
-    story.shots.iter().filter_map(|s| Some((s.camera.as_deref()?, s.rest.get("light")?)))
-}
-
-impl SceneCamera {
-    pub fn inherit_lights<'a>(&mut self, lights: impl Iterator<Item = (&'a str, &'a serde_json::Value)>) {
-        for (camera, light) in lights {
-            if let Some(shot) = self.shots.iter_mut().find(|s| s.id == camera && s.light.is_none()) {
-                shot.light = Some(light.clone());
-            }
-        }
-    }
 }
 
 impl ShotDef {
@@ -1267,7 +1250,7 @@ mod tests {
     use super::*;
 
     fn shot(id: &str) -> ShotDef {
-        ShotDef { light: None, id: id.into(), label: Label::new(), target: [0.0, 1.0, 0.0], yaw: 20.0, pitch: 8.0, distance: 3.0, lens: Lens::default(), aim: None, focus_on: None, phones: None }
+        ShotDef { id: id.into(), label: Label::new(), target: [0.0, 1.0, 0.0], yaw: 20.0, pitch: 8.0, distance: 3.0, lens: Lens::default(), aim: None, focus_on: None, phones: None }
     }
 
     #[test]

@@ -4,7 +4,62 @@ A fresh orchestrator session starts here (`C:\Development\ORCHESTRATION.md` §1,
 updates this file before it ends; it is the only state that carries over. Long sessions are expensive (the deck
 orchestrator ≈ $445 list over 2026-10-29 … 11-01, `agents/costs.json`), so sessions are short and this file is complete.
 
-## CURRENT 21:25 — WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
+## CURRENT — NIGHT SHIFT 2026-12-07, Devin shepherd → Claude shepherd (Refs #1069)
+
+**Takeover:** the owner: "if you run out of devin usage allowance, prepare handover before. claude will take over
+becoming the sheppard. lets say we do this at 2 percent allowance left". Devin's allowance cannot be read (meter:
+"no allowance source found for this account (#104)"), so this section is refreshed after every cycle and is
+always current. Claude: read this section, `progress/shepherd-learnings.md`, then the mailbox tails.
+
+**Run:** merge target `main` in `C:/Development/scutoons` (run.json `merge_target`), nothing pushed. Lane workspaces
+`C:/Development/scutoons-lanes/<vendor>-<lane>`, one per lane, made on demand, cleared after the merge
+(vendor-lane-watcher skill, agents 54031fb + 4f02ace). Builds only in `.git/deck-target`; one heavy job at a time.
+Orders on the progress page: #1069 (stages A–X, M), #1156, #1016 (6 stages), #626 (6 stages); gates are GitHub
+blocked-by links.
+
+**Shepherd loop (each cycle):** read every outbox tail (`from-devin/claude/mistral.md`) → for each RETURN: review the
+diff, merge into main (`--no-ff`, gate = the worker's checks if `deck/` didn't move since its base, else re-run under
+`heavy-lock.mjs run … -- bash <file.sh>`), close/comment the issue, move the card (merged+closed → Review on staging;
+never Done/Deployed), clear the lane workspace (`git worktree remove`, `git branch -d`) → post the lane's next queue
+item in the same cycle → update run.json lanes + `python agents/research/redesign/unification/progress/build.py`
+→ refresh this section. Mistral takes ~3 read-only/doc items per lane at once; code lanes one at a time.
+Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
+
+<!-- STATE BEGIN -->
+STATE 2026-12-07T22:53+01:00 — main f6c3a6f86, not pushed
+Lanes (state, ticket, task, dispatch → next in queue):
+- Claude A: dispatched #1184 — #1184 u2: the shot's picture slot (u1 merged 2352fe58d) [list-20261207-claude-a-1184u2] → #1181 Inspector beside a canvas (after #1177, Mistral prep)
+- Claude B: dispatched #1179 — #1179 u2: server storage, /validate, migration (u1 in main f3c994e90) [list-20261207-claude-b-1179u2] → #1180 inheritance on the canvas (L, after #1179 u2; Mistral prep running), #1186 MCP reads and writes a canvas
+- Mistral A: working #1032 — lap 3 #1032-#1038 #1062, #924 subs, #849 subs audits [list-20261207-mistral-a-lap3-4]
+- Mistral B: working #1009 — lap 3 audit batch 3 (#1009-#1028) [list-20261207-mistral-b-lap3-3]
+- Devin A: working #1188 — #1188 clippy 1.99 lints + #1125 obsolete check sections [list-20261207-devin-a-1188-1125] → #672 remove the creator's PWA (~25 spots, Mistral list on the issue), #659 remainder: group-bar.svelte + dev checks
+- Devin B: working #1182 — #1182 a run for one part (u1 core) [list-20261207-devin-b-1182] → #1176 u2 host details
+- Devin C: working #1178 — #1178 optional inputs [list-20261207-devin-c-1178] → #1029 ☰ Open opens the Library (Mistral prep)
+- Codex A: parked #None — Out of allowance until the 10th [-]
+- Codex B: parked #None — Out of allowance until the 10th [-]
+Waiting on the owner:
+- #272 crossfade: parked by the owner (12-02): dispatched by mistake tonight; unit 1 on feature/272-crossfade @466bebcf6, not merged — unpark or drop
+- #1187 shot lights → light objects: 5 owner points before the migration runs: merged locally, migration 2026-12-07-shot-lights written + tested, not run. Confirm: per-shot 'shots' field on the light; first story shot's light wins on a shared camera; migrated lights now light the detail look too; note/source/shadow/accent words not carried; frozen publications untouched (issuecomment-7497018291)
+- #1087 production migration: READY: Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step
+- #1174 annotations: concept choice: Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets
+- #1117 XR reader: one-target way-B prototype: plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117
+- #1140 plugin-parity half: needs the owner's corrected staging references for toon / cutout / cutout-shadow
+- #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
+- #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
+- #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
+Last merges on main:
+- f6c3a6f86 Merge #1177 unit 2: the prompt spore (text on the one interface item), own values stored per use, masters declare their variables, the run refuses on a missing value or a typo. Refs #1177
+- 6644bcfbc Merge #1187: a shot's stored light becomes a light object in its scene; the stage reads light objects per shot; the shot light field, Picked.lights and StoryPick.lights go; migration written, not run. Refs #1187
+- 2b44e6830 Merge #1117: the one-target way-B prototype plan (Mistral A), waiting for the owner's approval. Refs #1117
+- d48b94dab Merge #248: VR-SCENES.md research note (Mistral A). Refs #248
+- 8a5451d0b Merge #1184 unit 1 follow-up: the view pills on their own row (memory was clipped). Refs #1184
+- ded330858 Merge #1041: test that a cell starts the published scene its flash loaded. Refs #1041
+- 8c0e2aceb Merge #1177 unit 1: the PROMPT dialect of the one text engine, own values per use and per shot, context variables {action} {view} from the slot. Refs #1177
+- 2352fe58d Merge #1184: the shot's Inspector (camera, length, action per language, view pills) and the Action lane; no prompt/light/review/note. Refs #1184
+Heavy lock: held by claude-b-1179u2 since 22:52 · waiting, in order: ·   1. orch-1187-gate ·   2. devin-a-1188
+<!-- STATE END -->
+
+## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
 
 VENDOR-WATCHER MODEL (owner-specified): each vendor lane has an external watcher that starts workers for that lane's dispatches. NOT Devin subagents — my interim subagents were stopgap coverage only and must dedupe against real watcher workers (df519f10 did this correctly: detected live Claude writer on1103, withdrew with0edits). **MAILBOX FORMAT: all to-*.md files keep history above and CURRENT dispatches APPENDED AT THE TAIL in the shared "## LATEST DISPATCHES — <ts>" block (per-lane marker line + shared rules line). Watchers read the last~15 lines — NEVER prepend dispatches at the top.** Mistral watcher loop af3a58ca fires60s only while its Vibe session is live; re-schedule same prompt in a fresh session for persistence. No skill documents this yet — candidate to write (vendor-lane-watcher).
 
