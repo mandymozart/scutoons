@@ -40,6 +40,14 @@ pub enum InspectorPress {
     Reviewed,
     /// a listed change picked: its before/after shows under the lists
     ReviewPick(Vec<String>),
+    /// the language the picked shot's action shows in (#1184, shot.rs)
+    ActionLocale(String),
+    /// focus the picked shot's action text
+    EditAction,
+    /// the picked shot's action text, the cursor placed at this byte
+    ActionCursor(usize),
+    /// the picked shot's view: one of `deck_story::shot::VIEWS`, or none
+    View(Option<&'static str>),
 }
 
 /// One change of a picked slice (`InspectorPress::Slice`), as the creator's slice editor maps it:
@@ -481,6 +489,9 @@ impl Story {
 
     /// how many tree rows the Inspector wants for its panel
     pub fn inspector_rows(&self) -> usize {
+        if let Some(view) = self.shot_inspector() {
+            return self.shot_rows(&view);
+        }
         let Some(view) = self.inspector() else { return 2 };
         let based = 2 * usize::from(!view.based_rows.is_empty()) + view.based_rows.len();
         let review = view.review.as_ref().map_or(0, |review| {
@@ -567,6 +578,9 @@ impl Story {
             InspectorPress::ReviewPick(at) => {
                 self.pick_review_change(&at);
                 InspectorAnswer::Edited
+            }
+            InspectorPress::ActionLocale(_) | InspectorPress::EditAction | InspectorPress::ActionCursor(_) | InspectorPress::View(_) => {
+                self.shot_press(press)
             }
         }
     }
@@ -961,43 +975,17 @@ impl InspectorView {
         }
         if self.kind == "script" {
             y += controls::section(d, t, area.x, y, area.w, "TEXT", false);
-            let top = y;
             if let Some(text) = &self.script_text {
-                let lines = controls::text_lines(d, t.size.font, text, t.size.rem(13.0).min(area.w) - 2.0 * t.size.pad);
-                controls::field(d, t, Rect { y, h: t.size.tree_row * lines.len() as f32, ..area }, "",
-                    ("text", if self.script_cursor.is_some() { "focus" } else { "" }), false);
-                for (offset, text) in lines {
-                    let r = Rect { y, h: t.size.tree_row, ..area };
-                    if let Some((start, end)) = self.script_selection {
-                        let start = start.saturating_sub(offset).min(text.len());
-                        let end = end.saturating_sub(offset).min(text.len());
-                        if start < end {
-                            let x = area.x + t.size.pad + d.sans_width(t.size.font, &text[..start]);
-                            let width = d.sans_width(t.size.font, &text[start..end]);
-                            d.round_rect(x, y, width, t.size.tree_row, 0.0, t.color.within);
-                        }
-                    }
-                    d.sans(area.x + t.size.pad, y + t.size.pad, t.size.font, text, t.color.text);
-                    if let Some(cursor) = self.script_cursor.filter(|cursor| *cursor >= offset && *cursor <= offset + text.len()) {
-                        let x = area.x + t.size.pad + d.sans_width(t.size.font, &text[..cursor-offset]);
-                        d.sans(x.min(area.x + area.w - t.size.pad), y + t.size.pad, t.size.font, "|", t.color.text);
-                    }
-                    let mut x = area.x;
-                    for (byte, character) in text.char_indices() {
-                        let end = (area.x + t.size.pad + d.sans_width(t.size.font, &text[..byte + character.len_utf8()])).min(area.x + area.w);
-                        hits.push((Rect { x, w: (end - x).max(0.0), ..r }, InspectorPress::ScriptCursor(offset + byte)));
-                        x = end;
-                    }
-                    hits.push((Rect { x, w: (area.x + area.w - x).max(0.0), ..r }, InspectorPress::ScriptCursor(offset + text.len())));
-                    y += t.size.tree_row;
-                }
+                let edit = (self.script_cursor, self.script_selection);
+                text_area(d, t, area, &mut y, text, edit, hits, InspectorPress::ScriptCursor, InspectorPress::EditScript);
             } else {
+                let top = y;
                 for r in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Load text"], usize::MAX) {
                     hits.push((r, InspectorPress::EditScript));
                 }
                 y += t.size.row;
+                hits.push((Rect { y: top, h: y - top, ..area }, InspectorPress::EditScript));
             }
-            hits.push((Rect { y: top, h: y - top, ..area }, InspectorPress::EditScript));
         }
         if !self.based_rows.is_empty() {
             y += controls::section(d, t, area.x, y, area.w, "BASED ON", false);
@@ -1125,6 +1113,55 @@ impl InspectorView {
     }
 }
 
+/// An editable text in the Inspector (a script's, a shot's action): its wrapped lines in a field, the selection and
+/// the cursor drawn, a press on each character placing the cursor (`at`), the field's whole place focusing it (`focus`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn text_area(
+    d: &mut DrawList,
+    t: &Tokens,
+    area: Rect,
+    y: &mut f32,
+    text: &str,
+    (cursor, selection): (Option<usize>, Option<(usize, usize)>),
+    hits: &mut Vec<(Rect, InspectorPress)>,
+    at: impl Fn(usize) -> InspectorPress,
+    focus: InspectorPress,
+) {
+    let top = *y;
+    let mut lines = controls::text_lines(d, t.size.font, text, t.size.rem(13.0).min(area.w) - 2.0 * t.size.pad);
+    if lines.is_empty() {
+        lines.push((0, ""));
+    }
+    controls::field(d, t, Rect { y: *y, h: t.size.tree_row * lines.len() as f32, ..area }, "",
+        ("text", if cursor.is_some() { "focus" } else { "" }), false);
+    for (offset, text) in lines {
+        let r = Rect { y: *y, h: t.size.tree_row, ..area };
+        if let Some((start, end)) = selection {
+            let start = start.saturating_sub(offset).min(text.len());
+            let end = end.saturating_sub(offset).min(text.len());
+            if start < end {
+                let x = area.x + t.size.pad + d.sans_width(t.size.font, &text[..start]);
+                let width = d.sans_width(t.size.font, &text[start..end]);
+                d.round_rect(x, *y, width, t.size.tree_row, 0.0, t.color.within);
+            }
+        }
+        d.sans(area.x + t.size.pad, *y + t.size.pad, t.size.font, text, t.color.text);
+        if let Some(cursor) = cursor.filter(|cursor| *cursor >= offset && *cursor <= offset + text.len()) {
+            let x = area.x + t.size.pad + d.sans_width(t.size.font, &text[..cursor-offset]);
+            d.sans(x.min(area.x + area.w - t.size.pad), *y + t.size.pad, t.size.font, "|", t.color.text);
+        }
+        let mut x = area.x;
+        for (byte, character) in text.char_indices() {
+            let end = (area.x + t.size.pad + d.sans_width(t.size.font, &text[..byte + character.len_utf8()])).min(area.x + area.w);
+            hits.push((Rect { x, w: (end - x).max(0.0), ..r }, at(offset + byte)));
+            x = end;
+        }
+        hits.push((Rect { x, w: (area.x + area.w - x).max(0.0), ..r }, at(offset + text.len())));
+        *y += t.size.tree_row;
+    }
+    hits.push((Rect { y: top, h: *y - top, ..area }, focus));
+}
+
 /// a kind's word on screen
 fn kind_word(kind: FollowKind) -> &'static str {
     match kind {
@@ -1148,17 +1185,17 @@ fn value_text(value: &Option<Value>) -> String {
     }
 }
 
-fn row(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, value: &str) {
+pub(super) fn row(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, label: &str, value: &str) {
     controls::row(d, t, area, y, label, &fit_sans(d, t.size.font, value, area.w - t.size.rem(6.0)));
 }
 
-fn line(d: &mut DrawList, t: &Tokens, area: Rect, text: &str, ink: [f32; 4]) {
+pub(super) fn line(d: &mut DrawList, t: &Tokens, area: Rect, text: &str, ink: [f32; 4]) {
     let text = fit_sans(d, t.size.font, text, area.w - 2.0 * t.size.pad);
     d.sans(area.x + t.size.pad, area.y + t.size.pad, t.size.font, &text, ink);
 }
 
 /// a stored number as the Inspector says it
-fn num(v: f64) -> String {
+pub(super) fn num(v: f64) -> String {
     if v.abs() >= 100.0 {
         format!("{v:.0}")
     } else if v.abs() >= 10.0 {
