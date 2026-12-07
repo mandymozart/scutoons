@@ -83,7 +83,7 @@ const LOG: PresetPanel = { id: 'log', tabs: ['log'], place: at('bottom-right', 0
 export const PRESETS: Record<WorkspaceKind | 'home', Preset> = {
 	home: { panels: [library({})] },
 	toon: { panels: [left(['toon', 'tree']), right(['weave', 'log'], FOLDED), preview(FOLDED), library()] },
-	chapter: { panels: [left(['toon', 'tree', 'filmstrip']), right(['inspector', 'log', 'weave']), preview(FOLDED), library()] },
+	chapter: { panels: [left(['toon']), right(['log', 'weave'], FOLDED), library()] },
 	character: { main: 'sheet', panels: [{ ...right(['kanon', 'expressions', 'rig', 'voice', 'cast', 'generations']), size: { w: 34, h: 'fill' } }, views(['sheet', '3d']), library()] },
 	catalog: { panels: [left(['tree']), right(['log'], FOLDED), library()] },
 	map: { panels: [left(['tree']), right(['log'], FOLDED), library()] },
