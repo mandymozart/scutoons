@@ -1,6 +1,7 @@
 //! A story slot's canvas results (#1114): the same results document a rig keeps per level in `rig.spore_results`
 //! (rig.rs), stored on the chapter (`StoryChapter.spore_results`) under `<scene>/<representation>`,
-//! or `<scene>/<representation>/slices/<index>/image` for a webtoon slice's picture.
+//! or `<scene>/<representation>/slices/<index>/image` for a webtoon slice's picture, or `<scene>/shots/<shot>/asset`
+//! for a story shot's picture (#1184: the shot's `asset`, the same slot as every other).
 //! The chapter draft is the truth: the story editor's one draft mechanism carries it like every chapter edit, so a
 //! collaborator's pick lands with the usual save and reload. A weave is never stored – the canvas is projected from
 //! the document and the results are laid over it (projection.rs). The authored spores and wires come from the
@@ -57,13 +58,22 @@ pub fn results(
     read(doc, chapter, &level(scene, representation))
 }
 
+/// `shots/<shot>/asset` → the story shot's id: the slot of a shot's picture (#1184); `None` on any other slot.
+fn shot_slot(representation: &str) -> Option<&str> {
+    representation.strip_prefix("shots/")?.strip_suffix("/asset").filter(|id| !id.is_empty() && !id.contains('/'))
+}
+
+/// The value a slot's path stands on: a representation (a slice's parent), or a story shot for `shots/<id>/asset`.
 fn rep_of<'a>(doc: &'a Value, scene: &str, id: &str) -> Option<&'a Value> {
-    let id = id.split_once("/slices/").map_or(id, |(rep, _)| rep);
+    let (list, id) = match shot_slot(id) {
+        Some(shot) => ("shots", shot),
+        None => ("representations", id.split_once("/slices/").map_or(id, |(rep, _)| rep)),
+    };
     doc.get("scenes")?
         .as_array()?
         .iter()
         .find(|s| s.get("id").and_then(Value::as_str) == Some(scene))?
-        .get("representations")?
+        .get(list)?
         .as_array()?
         .iter()
         .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
@@ -74,7 +84,9 @@ fn rep_of<'a>(doc: &'a Value, scene: &str, id: &str) -> Option<&'a Value> {
 /// Slice results stay in the chapter's `spore_results`, not a separate webtoon draft.
 pub fn canvas<'a>(doc: &'a Value, scene: &str, representation: &str) -> Option<&'a str> {
     let rep = rep_of(doc, scene, representation)?;
-    let reference = if let Some((_, path)) = representation.split_once("/slices/") {
+    let reference = if shot_slot(representation).is_some() {
+        rep.get("asset")?
+    } else if let Some((_, path)) = representation.split_once("/slices/") {
         let index = path.strip_suffix("/image")?.parse::<usize>().ok()?;
         if rep.get("kind")?.as_str()? != "webtoon" {
             return None;
@@ -87,15 +99,7 @@ pub fn canvas<'a>(doc: &'a Value, scene: &str, representation: &str) -> Option<&
 }
 
 fn rep_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut Value> {
-    let id = id.split_once("/slices/").map_or(id, |(rep, _)| rep);
-    doc.get_mut("scenes")?
-        .as_array_mut()?
-        .iter_mut()
-        .find(|s| s.get("id").and_then(Value::as_str) == Some(scene))?
-        .get_mut("representations")?
-        .as_array_mut()?
-        .iter_mut()
-        .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
+    rep_of_mut(doc, scene, id)
 }
 
 /// The representation `based.on` names, looked up as the canvas's source spore: by its id in the slot's own scene,
@@ -408,6 +412,11 @@ fn slots(doc: &Value) -> Vec<(String, String)> {
                     if canvas(doc, id, &path).is_some() { found.push((id.into(), path)); }
                 }
             }
+        }
+        for shot in scene.get("shots").and_then(Value::as_array).into_iter().flatten() {
+            let Some(shot_id) = shot.get("id").and_then(Value::as_str) else { continue };
+            let path = format!("shots/{shot_id}/asset");
+            if canvas(doc, id, &path).is_some() { found.push((id.into(), path)); }
         }
     }
     found
@@ -1043,6 +1052,22 @@ fn reset_listeners(doc: &mut Value, level: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A Library file picked or uploaded for a shot's picture slot (#1184, TRANSFORMS §6 "Upload and Library"): the shot's
+/// `asset` names the file's address (`image:<path>` / `video:<path>`, `@scutoons/content` Shot.asset) and nothing
+/// else of the shot moves; a canvas it held stays in the chapter's `canvases` as an orphan (§6). `true` = the document
+/// changed. A slot of another kind takes its files as a piece, not here.
+pub fn use_file(doc: &mut Value, scene: &str, representation: &str, address: &str) -> Result<bool, String> {
+    if shot_slot(representation).is_none() {
+        return Err("Only a shot's picture takes a file here.".into());
+    }
+    let file = ["image:", "video:"].iter().any(|kind| address.strip_prefix(kind).is_some_and(|path| !path.is_empty() && !path.contains(char::is_whitespace)));
+    if !file {
+        return Err(format!("{address} is no picture or clip of the Library."));
+    }
+    let shot = rep_of_mut(doc, scene, representation).ok_or("The slot is no shot of this scene.")?;
+    point_at(shot, representation, address)
+}
+
 /// Use a canvas as the slot's instance (§6a.1, the default a pick gives): the slot's `ref` names the
 /// same `generator:<id>`, the weave stays shared and locked. `true` = the document changed.
 /// Refused when `canvas` names no canvas the chapter holds and none the platform ships.
@@ -1125,6 +1150,8 @@ pub fn weave_for_slot(
     // a webtoon slice's picture slot (`<rep>/slices/<index>/image`) takes a still (#1114);
     // a plain slot's kind says what its canvas's required output must be
     let takes = match (slice_index(representation), kind.as_str()) {
+        // a shot's picture slot takes a still (#1184, MASTERS §3 "a shot's picture")
+        _ if shot_slot(representation).is_some() => (sp::Signal::Picture, Some(sp::CarriedKind::Still)),
         (Some(_), "webtoon") => (sp::Signal::Picture, Some(sp::CarriedKind::Still)),
         (Some(_), _) => return Err("a slice's picture canvas belongs to a webtoon.".into()),
         (None, _) => builtin::takes(&kind).ok_or_else(|| format!("a {kind} slot takes no canvas."))?,
@@ -1179,12 +1206,15 @@ pub fn canvas_output(doc: &Value, canvas: &str) -> Result<Option<String>, String
 }
 
 fn rep_of_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut Value> {
-    let id = id.split_once("/slices/").map_or(id, |(rep, _)| rep);
+    let (list, id) = match shot_slot(id) {
+        Some(shot) => ("shots", shot),
+        None => ("representations", id.split_once("/slices/").map_or(id, |(rep, _)| rep)),
+    };
     doc.get_mut("scenes")?
         .as_array_mut()?
         .iter_mut()
         .find(|s| s.get("id").and_then(Value::as_str) == Some(scene))?
-        .get_mut("representations")?
+        .get_mut(list)?
         .as_array_mut()?
         .iter_mut()
         .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
@@ -1202,6 +1232,14 @@ fn slice_index(representation: &str) -> Option<(&str, usize)> {
 /// `<rep>/slices/<index>/image`, #1114): `true` = the document changed. `rep` is the slot's
 /// representation (the slice's parent), as `rep_of_mut` resolves it.
 fn point_at(rep: &mut Value, representation: &str, canvas: &str) -> Result<bool, String> {
+    if shot_slot(representation).is_some() {
+        // a shot's picture: only its `asset` moves, every other key of the shot stays
+        if rep.get("asset").and_then(Value::as_str) == Some(canvas) {
+            return Ok(false);
+        }
+        rep.as_object_mut().ok_or("The shot is no object.")?.insert("asset".into(), Value::String(canvas.into()));
+        return Ok(true);
+    }
     if let Some((_, index)) = slice_index(representation) {
         let slice = rep
             .get_mut("slices")
@@ -1235,6 +1273,11 @@ pub fn orphans(doc: &Value) -> Vec<String> {
                 if let Some(image) = slice.get("image").and_then(Value::as_str) {
                     used.insert(image.to_string());
                 }
+            }
+        }
+        for shot in scene.get("shots").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(asset) = shot.get("asset").and_then(Value::as_str) {
+                used.insert(asset.to_string());
             }
         }
     }
