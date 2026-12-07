@@ -29,8 +29,16 @@ Once OSCT publishes the engine and the contract as packages with a tag, this cop
 - The tracker loads the 8th Wall engine's files (`xr.js`, `xr-tracking.js`, npm `@8thwall/engine` 0.1.0, MIT) from
   the app's own origin; the app serves them with their LICENSE.
 
+## Expressions
+The copy's `osct/shared/text/expressions.ts` is an older form of SCUTOONS's expression language. The core has the same
+dialect (`deck/story/src/expr/xr.rs`, `XR` in `expr/mod.rs`), reached through `@scutoons/content/xr-expressions` under the
+same names. `server/schema/tables/xr-expr.vectors.json` holds both to the same answers, and lists where they differ.
+The copied files still import their own: it goes when they do, or when OSCT takes the functions from outside.
+
 ## Taking a newer OSCT
 Export `engine` and `shared` at the new commit (`git archive <commit> engine shared`). Copy
 `engine/src` without `__tests__` and the files it imports from `shared`, write the commit into the
-table above, and run `npm run check -w @scutoons/xr-engine`. A content schema MAJOR needs the
+table above, and run `npm run check -w @scutoons/xr-engine`. Run
+`node --experimental-transform-types --no-warnings scripts/gen-xr-expr-vectors.ts --check` too: a change in OSCT's
+expressions belongs in the core's XR dialect in the same step. A content schema MAJOR needs the
 stored experiences migrated first.
