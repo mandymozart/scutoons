@@ -27,6 +27,9 @@ pub enum InspectorPress {
     Canvas,
     /// Open one inline webtoon slice's picture slot.
     SliceCanvas(usize),
+    /// an edit of the picked slice of a webtoon scene's page (#1111): what it shows, the camera a
+    /// scene shows through, the shot it lies under, its size
+    Slice(usize, SliceChange),
     /// the follow setting of one kind of a reviewed scene's base (U8's per-kind selects)
     ReviewFollow { kind: FollowKind, mode: FollowMode },
     /// answer one listed change of the base: take it over, or keep what the row reads
@@ -37,6 +40,26 @@ pub enum InspectorPress {
     Reviewed,
     /// a listed change picked: its before/after shows under the lists
     ReviewPick(Vec<String>),
+}
+
+/// One change of a picked slice (`InspectorPress::Slice`), as the creator's slice editor maps it:
+/// what it shows (`from: { rep, camera? }` – a scene through a camera, a still, a picture rep – or
+/// its own picture, or nothing), the storyboard shot it lies under, and its frame's size.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SliceChange {
+    /// show this representation of the same story scene (`slice.from.rep`); a scene rep also asks
+    /// for `from.camera` (the first story shot's camera when the slice has none yet)
+    Rep(String),
+    /// show the slice's own picture: `from` goes, the image stays (the canvas fills it)
+    Picture,
+    /// stand empty: `from` and the picture go
+    Empty,
+    /// the camera shot the shown scene rep is seen through (`slice.from.camera`)
+    Camera(String),
+    /// the storyboard shot the slice lies under (`slice.shot`), none = it stands alone
+    Shot(Option<String>),
+    /// the slice's size in the group (`width` / `height` px)
+    Size(f64, f64),
 }
 
 /// the piece kinds a story scene takes: script, song, sketch, still, video
@@ -141,12 +164,40 @@ pub struct InspectorView {
     pub script_selection: Option<(usize, usize)>,
     /// Picture slots in an inline webtoon representation, in reading order.
     pub slice_pictures: Vec<String>,
+    /// the slice picked on the page or the strip, with the choices its edits offer (#1111)
+    pub slice: Option<SliceSection>,
     /// where its piece opens in the deck, if anywhere
     pub open: Option<String>,
     /// why `open` is none (a webtoon scene holds its own slices)
     pub open_note: Option<&'static str>,
     /// the review of its scene row's base (U8), when the row follows one and changes wait to be told
     pub review: Option<ReviewSection>,
+}
+
+/// The picked slice's editable section of the Inspector (#1111, the creator's slice editor): what
+/// it shows and the choices each row offers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SliceSection {
+    /// its place in the group's `slices` (0-based)
+    pub index: usize,
+    /// the representations it may show (`id`, `kind`): every rep of the same story scene but a
+    /// webtoon scene (a slice never shows a webtoon scene, and never its own page)
+    pub reps: Vec<(String, &'static str)>,
+    /// what it shows now: a rep id, `None` = its picture or empty
+    pub shows: Option<String>,
+    /// it has a picture of its own (`image`)
+    pub has_picture: bool,
+    /// the camera shot ids a shown scene rep may be seen through: the story shots' cameras, the
+    /// stored one kept if it is not among them
+    pub cameras: Vec<String>,
+    /// `from.camera` as stored (a scene rep shown without one fails the check on save)
+    pub camera: Option<String>,
+    /// the storyboard shot ids it may lie under
+    pub shots: Vec<String>,
+    /// `slice.shot` as stored
+    pub shot: Option<String>,
+    /// its stored `width` / `height` (the reader's standard 390 × 624 when unset)
+    pub size: (f64, f64),
 }
 
 /// The review section of an Inspector: what follows the base per kind, and its changes since `seen` in their
@@ -245,6 +296,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
                 .unwrap_or_default(),
             _ => Vec::new(),
         },
+        slice: None,
         open,
         open_note,
         review: None,
@@ -331,6 +383,48 @@ impl Story {
                         deck_story::story::SliceShows::Empty => "nothing yet".into(),
                     };
                     let shot = slice.shot.map_or("none – stands alone".into(), |shot| format!("{shot} · lies under it"));
+                    // unit 2's edits: the choices of what it shows, its camera, its shot, its size
+                    let shows_rep = match &slice.shows {
+                        deck_story::story::SliceShows::Rep(rep, _) => Some(rep.id().to_string()),
+                        _ => None,
+                    };
+                    let mut seen = std::collections::HashSet::new();
+                    let mut cameras: Vec<String> = scene
+                        .shots
+                        .iter()
+                        .filter_map(|shot| shot.camera.clone())
+                        .filter(|camera| seen.insert(camera.clone()))
+                        .collect();
+                    match &slice.shows {
+                        deck_story::story::SliceShows::Rep(rep, camera) if rep.kind() == "scene" => {
+                            if let Some(camera) = camera.filter(|camera| !cameras.iter().any(|id| id == camera)) {
+                                cameras.insert(0, camera.to_string());
+                            }
+                        }
+                        _ => cameras.clear(),
+                    }
+                    view.slice = Some(SliceSection {
+                        index: slice.index,
+                        reps: scene
+                            .representations
+                            .iter()
+                            .filter(|rep| rep.kind() != "webtoon")
+                            .map(|rep| (rep.id().to_string(), rep.kind()))
+                            .collect(),
+                        shows: shows_rep,
+                        has_picture: slice.image.is_some(),
+                        cameras,
+                        camera: match &slice.shows {
+                            deck_story::story::SliceShows::Rep(_, camera) => camera.map(str::to_string),
+                            _ => None,
+                        },
+                        shots: scene.shots.iter().map(|shot| shot.id.clone()).collect(),
+                        shot: slice.shot.map(str::to_string),
+                        size: {
+                            let px = |key: &str| slice.value.get(key).and_then(Value::as_f64).filter(|v| *v > 0.0);
+                            (px("width").unwrap_or(390.0), px("height").unwrap_or(624.0))
+                        },
+                    });
                     view.fields = [
                         vec![("slice".into(), format!("s{}", key.index + 1)), ("shows".into(), shows), ("shot".into(), shot)],
                         view.fields,
@@ -408,7 +502,11 @@ impl Story {
         let downstream = usize::from(!view.downstream.is_empty()) + view.downstream.len().min(4);
         let picks = usize::from(!view.picks.is_empty()) + view.picks.len();
         let open = usize::from(view.open.is_some() || view.open_note.is_some());
-        4 + view.fields.len() + based + review + downstream + picks + open + 3 + 2 * view.rendering.len()
+        let slice = view.slice.as_ref().map_or(0, |slice| {
+            // shows · camera (a shown rep asks one) · shot · size
+            3 + usize::from(slice.shows.is_some())
+        });
+        4 + view.fields.len() + slice + based + review + downstream + picks + open + 3 + 2 * view.rendering.len()
             + 2 * view.slice_pictures.len()
             + if view.kind == "script" { 2 + view.script_text.as_deref().unwrap_or("").split('\n').count() } else { 0 }
     }
@@ -453,6 +551,7 @@ impl Story {
             }
             InspectorPress::Canvas => if self.open_canvas() { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored },
             InspectorPress::SliceCanvas(index) => if self.open_slice_canvas(index) { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored },
+            InspectorPress::Slice(index, change) => self.slice_change(index, change),
             InspectorPress::ReviewFollow { kind, mode } => {
                 self.review_edit(ReviewAction::Follow { kind, mode }, "Set what follows the base")
             }
@@ -601,6 +700,86 @@ impl Story {
         answer
     }
 
+    /// One edit of slice `index` of the shown webtoon scene's page (#1111): the same chapter-draft
+    /// save as every chapter edit; the group's `check_slice` and the story's `from` checks surface
+    /// what a change breaks.
+    fn slice_change(&mut self, index: usize, change: SliceChange) -> InspectorAnswer {
+        let message = match &change {
+            SliceChange::Rep(_) | SliceChange::Picture | SliceChange::Empty => "Set what the slice shows",
+            SliceChange::Camera(_) => "Set the camera the slice shows through",
+            SliceChange::Shot(_) => "Set the shot the slice lies under",
+            SliceChange::Size(_, _) => "Set the slice's size",
+        };
+        let answer = self.inspector_edit(message, move |doc, scene, rep| {
+            let scene = story_scene(doc, scene)?;
+            let rep_index = scene["representations"]
+                .as_array()?
+                .iter()
+                .position(|r| r["id"] == rep && r["kind"] == "webtoon")?;
+            // the kind of the rep a Rep change names and the camera a scene shows through when the
+            // slice has none yet (the first story shot's camera) – read before the mutable borrow
+            let shown_kind = match &change {
+                SliceChange::Rep(shown) => scene["representations"]
+                    .as_array()?
+                    .iter()
+                    .find(|r| r["id"] == *shown)?["kind"]
+                    .as_str()
+                    .map(str::to_string),
+                _ => None,
+            };
+            let default_camera = if shown_kind.as_deref() == Some("scene") {
+                scene["shots"]
+                    .as_array()
+                    .and_then(|shots| shots.iter().find_map(|shot| shot["camera"].as_str().map(str::to_string)))
+            } else {
+                None
+            };
+            let slices = scene["representations"][rep_index].get_mut("slices")?.as_array_mut()?;
+            let slice = slices.get_mut(index)?;
+            match change {
+                SliceChange::Rep(shown) => {
+                    // a scene shows through a camera: the stored one stays, else the default; the
+                    // story's check refuses a scene shown without one
+                    let camera = slice["from"]["camera"].as_str().map(str::to_string).or(default_camera);
+                    slice["from"] = match camera {
+                        Some(camera) => json!({ "rep": shown, "camera": camera }),
+                        None => json!({ "rep": shown }),
+                    };
+                }
+                SliceChange::Picture => {
+                    slice.as_object_mut()?.remove("from");
+                }
+                SliceChange::Empty => {
+                    let object = slice.as_object_mut()?;
+                    object.remove("from");
+                    object.remove("image");
+                    object.remove("imageVariants");
+                }
+                SliceChange::Camera(camera) => {
+                    if slice["from"]["rep"].as_str().is_none() {
+                        return None;
+                    }
+                    slice["from"]["camera"] = Value::String(camera);
+                }
+                SliceChange::Shot(shot) => match shot {
+                    Some(shot) => slice["shot"] = Value::String(shot),
+                    None => {
+                        slice.as_object_mut()?.remove("shot");
+                    }
+                },
+                SliceChange::Size(width, height) => {
+                    slice["width"] = json!(width);
+                    slice["height"] = json!(height);
+                }
+            }
+            Some(())
+        });
+        if answer == InspectorAnswer::Ignored {
+            self.status = Some("the chapter draft cannot take it now".into());
+        }
+        answer
+    }
+
     /// The piece's deck address goes to `open_request` for the host to follow; a script piece's `script_request`
     /// asks for the proven draft and opens the read-only Script view; what the deck cannot open becomes a status.
     fn inspector_open(&mut self) -> InspectorAnswer {
@@ -720,6 +899,64 @@ impl InspectorView {
         }
         for (label, value) in &self.fields {
             row(d, t, area, &mut y, label, value);
+        }
+        if let Some(slice) = &self.slice {
+            // the picked slice's edits (#1111): what it shows, through which camera, under which
+            // shot, at which size – the creator's slice editor's choices as pill rows
+            let at = slice.index;
+            let pills_row = |d: &mut DrawList, y: &mut f32, hits: &mut Vec<(Rect, InspectorPress)>, label: &str, names: &[&str], active: usize, presses: &[SliceChange]| {
+                line(d, t, Rect { y: *y, ..area }, label, t.color.muted);
+                for (r, press) in controls::pills(d, t, area.x + t.size.rem(6.0), *y + 2.0, t.size.row - 4.0, names, active)
+                    .into_iter()
+                    .zip(presses)
+                {
+                    hits.push((r, InspectorPress::Slice(at, press.clone())));
+                }
+                *y += t.size.row;
+            };
+            let mut names: Vec<String> = slice.reps.iter().map(|(id, kind)| format!("{id} ({kind})")).collect();
+            names.push("its picture".into());
+            names.push("empty".into());
+            let mut presses: Vec<SliceChange> = slice.reps.iter().map(|(id, _)| SliceChange::Rep(id.clone())).collect();
+            presses.push(SliceChange::Picture);
+            presses.push(SliceChange::Empty);
+            let active = match &slice.shows {
+                Some(id) => slice.reps.iter().position(|(rep, _)| rep == id).unwrap_or(usize::MAX),
+                None if slice.has_picture => slice.reps.len(),
+                None => slice.reps.len() + 1,
+            };
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            pills_row(d, &mut y, hits, "shows", &names, active, &presses);
+            if slice.shows.is_some() {
+                // a scene rep shows through a camera; other kinds take none
+                let names: Vec<&str> = slice.cameras.iter().map(String::as_str).collect();
+                if names.is_empty() {
+                    line(d, t, Rect { y, ..area }, "camera · none in the story's shots", t.color.muted);
+                    y += t.size.row;
+                } else {
+                    let active = slice.camera.as_ref().and_then(|camera| slice.cameras.iter().position(|id| id == camera)).unwrap_or(usize::MAX);
+                    let presses: Vec<SliceChange> = slice.cameras.iter().map(|id| SliceChange::Camera(id.clone())).collect();
+                    pills_row(d, &mut y, hits, "camera", &names, active, &presses);
+                }
+            }
+            let mut names: Vec<&str> = vec!["none – stands alone"];
+            names.extend(slice.shots.iter().map(String::as_str));
+            let active = slice.shot.as_ref().and_then(|shot| slice.shots.iter().position(|id| id == shot)).map_or(0, |p| p + 1);
+            let mut presses: Vec<SliceChange> = vec![SliceChange::Shot(None)];
+            presses.extend(slice.shots.iter().map(|id| SliceChange::Shot(Some(id.clone()))));
+            pills_row(d, &mut y, hits, "shot", &names, active, &presses);
+            // the frame presets (content.ts FRAME_PRESETS): the size follows the ratio at the slice width
+            let presets: [(&str, &str, f64, f64); 4] = [
+                ("5:8", "slice", 390.0, 624.0),
+                ("6:13", "keyvisual", 390.0, 845.0),
+                ("9:16", "hd-portrait", 390.0, 693.0),
+                ("1:1", "square", 390.0, 390.0),
+            ];
+            let label = format!("size · {:.0} × {:.0}", slice.size.0, slice.size.1);
+            let names: Vec<&str> = presets.iter().map(|(ratio, name, _, _)| if name.is_empty() { *ratio } else { name }).collect();
+            let active = presets.iter().position(|(_, _, w, h)| (*w - slice.size.0).abs() < 0.5 && (*h - slice.size.1).abs() < 0.5).unwrap_or(usize::MAX);
+            let presses: Vec<SliceChange> = presets.iter().map(|(_, _, w, h)| SliceChange::Size(*w, *h)).collect();
+            pills_row(d, &mut y, hits, &label, &names, active, &presses);
         }
         if self.kind == "script" {
             y += controls::section(d, t, area.x, y, area.w, "TEXT", false);
