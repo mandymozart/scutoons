@@ -118,7 +118,11 @@ impl StoryLine {
                 |camera| format!("Distance · {camera}"),
             );
             match &row.layer {
-                Some(layer) if layer.added => format!("Added: {name}"),
+                // the entity by its id, its list left out: the header is short
+                Some(layer) if layer.added => {
+                    let name = name.strip_prefix("holder.").or_else(|| name.strip_prefix("node.")).unwrap_or(&name);
+                    format!("Added: {}", name.replace('.', " "))
+                }
                 _ => name,
             }
         }));
