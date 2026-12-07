@@ -1,9 +1,5 @@
-//! The Inspector of a representation (#1097, D4; owner 2026-12-03: "origin, so only one. we can move it around.
-//! anytime. so it just means, the others can be altered or have to follow at some point or may."): whether the shown
-//! representation is the origin (the mark can be moved here, and nothing else moves), what it is based on, what is
-//! based on it, who picks it, and its fields. Pieces (script, song, sketch, still, video) are attached and opened
-//! here; nothing is derived from a song. The values are the chapter draft's; an edit goes through the one draft
-//! mechanism (edits.rs), never around it.
+//! A representation's Inspector: origin, provenance, downstream representations, picks and fields.
+//! Values come from the chapter draft; edits use the one draft mechanism in edits.rs.
 use super::{DraftTarget, ScriptRequest, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
@@ -105,6 +101,9 @@ pub enum InspectorAnswer {
     Ignored,
 }
 
+/// The host supplies the results core's orphan check without a UI → spores → space → UI cycle.
+pub type ReviewLookup = fn(&Value, &str, &str, &str) -> Result<Option<bool>, String>;
+
 /// The Inspector's read model for one representation, also what the tests see.
 #[derive(Clone, Debug, PartialEq)]
 pub struct InspectorView {
@@ -115,6 +114,7 @@ pub struct InspectorView {
     pub origin: bool,
     /// its "based on", if the chapter stores one (a scene's lives in its row)
     pub based: Option<Based>,
+    pub based_rows: Vec<(String, String)>,
     /// the ids of this chapter's representations based on it
     pub downstream: Vec<String>,
     /// the storyfronts that pick it (`webtoon`, `show:<id>`, `experience:<id>`), each with its look if it has one
@@ -171,6 +171,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
         id: rep.id().into(),
         origin: scene.canon == rep.id(),
         based: rep.based().cloned(),
+        based_rows: rep.based().map(based_rows).unwrap_or_default(),
         downstream,
         picks,
         rendering: scene.picks.iter().filter(|pick| pick.rep == rep.id())
@@ -207,9 +208,21 @@ fn timing_text(timing: &Timing) -> String {
     parts.join(" · ")
 }
 
-fn based_text(based: &Based) -> String {
-    let seen = based.seen.map_or_else(|| "the base now".into(), |v| format!("as of version {v}"));
-    format!("{} · {seen}", based.on)
+fn based_rows(based: &Based) -> Vec<(String, String)> {
+    let mut rows = vec![("base".into(), based.on.clone())];
+    if let Some(made) = &based.made_by {
+        rows.push(("made by".into(), format!("{} v{}", made.canvas, made.version)));
+        rows.push(("run".into(), made.run.to_string()));
+        if let Some(take) = made.take {
+            rows.push(("take".into(), take.to_string()));
+        }
+        rows.push(("made from".into(), format!("{} v{}", based.on, made.from)));
+    }
+    if let Some(seen) = based.seen {
+        rows.push(("reviewed up to".into(), format!("v{seen}")));
+    }
+    rows.push(("follow".into(), follow_text(&based.follow)));
+    rows
 }
 
 fn follow_text(follow: &Follow) -> String {
@@ -234,16 +247,39 @@ fn story_scene<'a>(doc: &'a mut Value, scene: &str) -> Option<&'a mut Value> {
 }
 
 impl Story {
+    pub fn with_inspector_review(review: ReviewLookup) -> Self {
+        Self { inspector_review: Some(review), ..Self::default() }
+    }
+
     /// the Inspector's content for the selected representation, if one is shown
     pub fn inspector(&self) -> Option<InspectorView> {
         let (scene, rep) = self.selection()?;
-        Some(inspector_view(self.current_chapter(), scene, rep))
+        let mut view = inspector_view(self.current_chapter(), scene, rep);
+        if let Some(made) = rep.based().and_then(|based| based.made_by.as_ref()) {
+            if let (Some(review), Some(doc), Some(key)) = (self.inspector_review, self.canvas_doc(), self.chapter_key()) {
+                let canvas = &made.canvas;
+                // Slices share their parent's based, but keep separate result levels.
+                let mut slots: Vec<_> = view.slice_pictures.iter().enumerate()
+                    .filter(|(_, picture)| *picture == canvas)
+                    .map(|(index, _)| format!("{}/slices/{index}/image", rep.id())).collect();
+                if slots.is_empty() { slots.push(rep.id().to_string()); }
+                let reviews: Vec<_> = slots.iter().map(|slot| review(doc, &key.address(), &scene.id, slot)).collect();
+                if !reviews.contains(&Ok(Some(false))) {
+                    if let Some(Err(why)) = reviews.iter().find(|review| review.is_err()) {
+                        view.based_rows.push(("review error".into(), why.clone()));
+                    } else if reviews.contains(&Ok(Some(true))) {
+                        view.based_rows.push(("state".into(), "orphaned — the made version is gone".into()));
+                    }
+                }
+            }
+        }
+        Some(view)
     }
 
     /// how many tree rows the Inspector wants for its panel
     pub fn inspector_rows(&self) -> usize {
         let Some(view) = self.inspector() else { return 2 };
-        let based = view.based.is_some() as usize * 4;
+        let based = 2 * usize::from(!view.based_rows.is_empty()) + view.based_rows.len();
         let downstream = usize::from(!view.downstream.is_empty()) + view.downstream.len().min(4);
         let picks = usize::from(!view.picks.is_empty()) + view.picks.len();
         let open = usize::from(view.open.is_some() || view.open_note.is_some());
@@ -473,10 +509,11 @@ impl InspectorView {
         for (label, value) in &self.fields {
             row(d, t, area, &mut y, label, value);
         }
-        if let Some(based) = &self.based {
+        if !self.based_rows.is_empty() {
             y += controls::section(d, t, area.x, y, area.w, "BASED ON", false);
-            row(d, t, area, &mut y, "base", &based_text(based));
-            row(d, t, area, &mut y, "follow", &follow_text(&based.follow));
+            for (label, value) in &self.based_rows {
+                row(d, t, area, &mut y, label, value);
+            }
         }
         if !self.downstream.is_empty() {
             y += controls::section(d, t, area.x, y, area.w, "BASED ON THIS", false);

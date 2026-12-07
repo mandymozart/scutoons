@@ -54,7 +54,10 @@ pub struct Native {
 
 impl Native {
     pub fn new(fixture: Option<&Path>) -> Self {
-        let mut story = Story::default();
+        let mut story = Story::with_inspector_review(|doc, chapter, scene, rep| {
+            deck_spores::results::story::review(doc, chapter, scene, rep)
+                .map(|review| review.map(|review| review.orphaned))
+        });
         let mut stage = stage::NativeStage::default();
         if let Some(file) = fixture {
             if let Err(why) = std::fs::read_to_string(file).map_err(|why| why.to_string()).and_then(|text| {
