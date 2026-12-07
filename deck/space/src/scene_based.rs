@@ -17,7 +17,7 @@ use crate::scene_keys::{self, KeyState};
 use crate::story::{is_representation_address, Follow, FollowKind, MadeBy, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// "Based on": the base scene, the base's version last taken or reviewed, and what follows it per kind.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -197,6 +197,18 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
             }
         }
     }
+    // A changed print cannot use preparation inherited from a different image.
+    if let Some(parts) = whole.get_mut("item").and_then(Value::as_array_mut) {
+        let originals: HashMap<_, _> = now["item"].as_array().into_iter().flatten()
+            .filter_map(|part| Some((part["id"].as_str()?, part))).collect();
+        for part in parts.iter_mut().filter(|part| part["kind"] == "target") {
+            if part["id"].as_str().and_then(|id| originals.get(id)).is_some_and(|base_part| {
+                part["image"] != base_part["image"] && part["recognition"] == base_part["recognition"]
+            }) {
+                part.as_object_mut().expect("a target is an object").remove("recognition");
+            }
+        }
+    }
     scene_keys::settle(&mut whole, &scene.overwrites);
     let mut doc = SceneDocument::from_value(whole).map_err(|e| vec![format!("{}: its overwrites leave no readable scene: {e:#}", scene.id)])?;
 
@@ -252,11 +264,11 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     doc.version = scene.version;
     doc.toons = scene.toons.clone();
     doc.parts.extend(scene.parts.iter().cloned());
-    crate::scene_parts::check(&doc.parts, false, &mut problems);
+    doc.holders.extend(scene.holders.iter().cloned());
+    doc.check_item_placements(false, &mut problems);
     if !problems.is_empty() {
         return Err(problems);
     }
-    doc.holders.extend(scene.holders.iter().cloned());
     doc.listeners.extend(scene.listeners.iter().cloned());
     doc.nodes.extend(scene.nodes.iter().cloned());
     doc.links.extend(scene.links.iter().cloned());
