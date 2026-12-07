@@ -747,15 +747,10 @@
    "color": "#d97757",
    "state": "dispatched",
    "current": 1180,
-   "task": "#1180 inheritance on the canvas (L)",
-   "queue": [
-    {
-     "n": 1186,
-     "note": "MCP reads and writes a canvas"
-    }
-   ],
-   "recorded_at": "2026-12-07T23:13:14+01:00",
-   "dispatch_id": "list-20261207-claude-b-1180",
+   "task": "#1180 inheritance on the canvas (L), re-posted after the lane was cleared",
+   "queue": [],
+   "recorded_at": "2026-12-07T23:47:35+01:00",
+   "dispatch_id": "list-20261207-claude-b-1180b",
    "mailbox": "from-claude.md",
    "worker": "fb3699b8",
    "note": ""
@@ -824,18 +819,22 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1182,
-   "task": "#1182 a run for one part (u1 core)",
+   "current": 1186,
+   "task": "#1186 MCP reads and writes a canvas (critical path to #1183)",
    "queue": [
     {
      "n": 1176,
      "note": "u2 host details"
+    },
+    {
+     "n": 1182,
+     "note": "u3 editor 'this shot / all'"
     }
    ],
-   "recorded_at": "2026-12-07T22:53:27+01:00",
-   "dispatch_id": "list-20261207-devin-b-1182",
+   "recorded_at": "2026-12-07T23:47:35+01:00",
+   "dispatch_id": "list-20261207-devin-b-1186",
    "mailbox": "from-devin.md",
-   "worker": "e6bbdd6f",
+   "worker": "7163ce61",
    "note": ""
   },
   {
@@ -895,13 +894,6 @@
    "note": "u1 merged 2352fe58d; gate running"
   },
   {
-   "n": 1179,
-   "state": "running",
-   "title": "Masters u2: server storage",
-   "agent": "Claude B",
-   "note": "u1 in main f3c994e90"
-  },
-  {
    "n": 1176,
    "state": "running",
    "title": "Wildcard spores u2: host details",
@@ -916,17 +908,31 @@
    "note": "blocks the next push"
   },
   {
-   "n": 1182,
-   "state": "running",
-   "title": "A run for one part",
-   "agent": "Devin B",
-   "note": "after #1177 u2"
-  },
-  {
    "n": 1178,
    "state": "running",
    "title": "Optional inputs",
    "agent": "Devin C",
+   "note": ""
+  },
+  {
+   "n": 1186,
+   "state": "running",
+   "title": "MCP reads and writes a canvas",
+   "agent": "Devin B",
+   "note": "critical path to #1183"
+  },
+  {
+   "n": 1180,
+   "state": "running",
+   "title": "Inheritance on the canvas",
+   "agent": "Claude B",
+   "note": "L"
+  },
+  {
+   "n": 1181,
+   "state": "running",
+   "title": "Inspector beside a canvas",
+   "agent": "Claude A",
    "note": ""
   }
  ],
