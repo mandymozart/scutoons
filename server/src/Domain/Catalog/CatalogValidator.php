@@ -126,20 +126,33 @@ final class CatalogValidator
             'device-presets' => $this->devicePreset($id, $data, self::rigData($raw ?? json_decode((string) json_encode($data))), $core),
             'rig-presets' => $core ? $this->core->problems('rig-presets', $id, self::rigData($raw ?? json_decode((string) json_encode($data))), [], []) : [],
             'instruments', 'presets', 'rigs' => $this->rigKind($kind, $id, self::rigData($raw ?? json_decode((string) json_encode($data))), $core),
-            'experiences' => self::experience($data),
+            'experiences' => $this->experience($id, $data, $raw, $core),
             default => [],
         };
         return [...$p, ...$add];
     }
 
     /**
-     * An XR experience (@scutoons/content xr.ts XrExperience): its fields and their types only. Whether the configuration
-     * plays is checked by the reader's @scutoons/xr-engine contract.
+     * An XR experience. Of scenes (#1139, `scenes` listed – deck-space experience.rs, made in the deck editor): its type
+     * here (the schema's list), on a catalog write its form by the core (`/validate` kind `experiences`) and every scene
+     * it lists published. Else OSCT's imported shape the reader plays (@scutoons/content xr.ts XrExperience): its fields
+     * and their types; whether the configuration plays is the reader's @scutoons/xr-engine contract.
      * @param array<string, mixed> $experience
      * @return list<string>
      */
-    private static function experience(array $experience): array
+    private function experience(string $id, array $experience, mixed $raw, bool $core): array
     {
+        if (array_key_exists('scenes', $experience) && !array_key_exists('configuration', $experience)) {
+            $p = in_array($experience['type'] ?? null, self::experienceTypes(), true) ? [] : ['type must be one of ' . implode(', ', self::experienceTypes())];
+            if (!$core) return $p;
+            $p = [...$p, ...$this->core->problems('experiences', $id, $raw ?? json_decode((string) json_encode($experience)), [], [])];
+            foreach (is_array($experience['scenes']) ? $experience['scenes'] : [] as $scene) {
+                if (!is_string($scene) || !str_starts_with($scene, 'scene:')) continue;
+                $published = $this->db->value("SELECT json FROM entity_versions WHERE entity_key = ? AND status = 'published' ORDER BY id DESC LIMIT 1", [$scene]);
+                if ($published === null || CatalogDocs::isTombstone(json_decode((string) $published, true))) $p[] = "$scene is not published: publish it with the experience";
+            }
+            return $p;
+        }
         $p = [];
         $extra = array_diff(array_keys($experience), ['id', 'type', 'title', 'toons', 'source', 'assets', 'configuration', 'plugins', 'sporeFaces', CatalogStore::ACCEPTED_WARNINGS]);
         if ($extra) $p[] = 'an experience has no field ' . implode(', ', $extra);

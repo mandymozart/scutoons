@@ -252,6 +252,41 @@ final class ScenesApiTest extends TestCase
         self::assertSame([['key' => 'rig:character.catpope', 'needed_by' => 'scene:nave']], $r['added']);
     }
 
+    /** #1139: an experience of two scenes publishes after them, lands in the catalog and is a thing of the Library */
+    public function testAnExperienceOfScenesPublishesAfterThemIntoTheCatalog(): void
+    {
+        $creator = $this->session([Roles::CREATOR], 'xr@example.test');
+        $this->core->answer = fn(array $request): array => [];
+        self::assertSame(200, $this->request('PUT', '/api/scenes/nave', $creator, ['content' => self::nave()])->getStatusCode());
+        self::assertSame(200, $this->request('PUT', '/api/scenes/foyer', $creator, ['content' => ['id' => 'foyer'] + self::nave()])->getStatusCode());
+        $doc = ['id' => 'catpope-posters', 'title' => ['en' => 'Cat Pope posters'], 'type' => 'poster', 'toons' => ['catpope'], 'scenes' => ['scene:foyer', 'scene:nave']];
+        $put = $this->request('PUT', '/api/entities/experience:catpope-posters', $creator, ['content' => $doc]);
+        self::assertSame(200, $put->getStatusCode(), (string) $put->getBody());
+        $flyer = $this->request('PUT', '/api/entities/experience:catpope-posters', $creator, ['content' => ['type' => 'flyer'] + $doc]);
+        self::assertSame(422, $flyer->getStatusCode(), 'the type is from the schema');
+        self::assertSame([], $this->core->requests, 'a draft never asks the core');
+
+        $plan = self::json($this->request('POST', '/api/entities/publish/plan', $creator, ['versions' => [['key' => 'experience:catpope-posters']]]));
+        self::assertSame(['scene:foyer' => 'experience:catpope-posters', 'scene:nave' => 'experience:catpope-posters'], array_column($plan['entities'], 'needed_by', 'key'));
+
+        $alone = self::json($this->request('POST', '/api/entities/publish', $creator, ['versions' => [['key' => 'experience:catpope-posters']], 'partial' => true]));
+        self::assertSame([], $alone['published']);
+        self::assertSame(['experience:catpope-posters' => 'scene:foyer is not published: publish it with the experience; scene:nave is not published: publish it with the experience'], array_column($alone['refused'], 'reason', 'key'));
+
+        $r = self::json($this->request('POST', '/api/entities/publish', $creator, ['versions' => [['key' => 'experience:catpope-posters']], 'partial' => true, 'with_dependencies' => true]));
+        self::assertSame([], $r['refused']);
+        self::assertSame(['scene:foyer', 'scene:nave', 'experience:catpope-posters'], array_column($r['published'], 'key'), 'the scenes first');
+        $asked = array_values(array_filter($this->core->requests, fn(array $q) => $q['request']['kind'] === 'experiences'));
+        self::assertSame('catpope-posters', $asked[count($asked) - 1]['request']['id']);
+        self::assertSame(['scene:foyer', 'scene:nave'], json_decode((string) $this->db->value("SELECT data FROM catalog_experiences WHERE id = 'catpope-posters'"), true)['scenes']);
+        $docs = self::json($this->request('GET', '/api/catalog/docs/experiences', $creator));
+        self::assertContains('catpope-posters', array_column($docs['entries'], 'id'));
+
+        $library = self::json($this->request('GET', '/api/library?type=experience', $creator));
+        self::assertSame(['experience:catpope-posters'], array_column($library['entries'], 'address'));
+        self::assertSame('Cat Pope posters', $library['entries'][0]['name']);
+    }
+
     public function testPlacementStaysOnItsRigUntilAnExplicitUpdate(): void
     {
         $creator = $this->session([Roles::CREATOR], 'm2@example.test');

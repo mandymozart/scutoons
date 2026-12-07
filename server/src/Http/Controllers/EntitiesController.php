@@ -348,6 +348,14 @@ final class EntitiesController
             }
             $versions[(string) $key] = $version;
         }
+        // #1139: an experience of scenes goes live after the scenes it lists (they publish last, through their own check)
+        $after = [];
+        foreach ($versions as $key => $version) {
+            if (str_starts_with($key, 'experience:')) {
+                $after[$key] = $version;
+                unset($versions[$key]);
+            }
+        }
         $rows = [];
         $refs = [];
         foreach ($versions as $key => $version) {
@@ -418,6 +426,33 @@ final class EntitiesController
                 $refuse($key, $e->errorCode, $problems, 'was refused');
             }
         }
+        $late = false;
+        foreach ($after as $key => $version) {
+            $row = $version !== null ? $this->store->byId($version) : $this->store->latest($key);
+            if (!$row || $row['entity_key'] !== $key) {
+                $refuse($key, 'not_found', "Unknown version of $key.", 'was refused');
+                continue;
+            }
+            $refs[$key] = PublishOrder::refs(EntityKey::parse($key), json_decode((string) $row['json'], true));
+            $blocked = $needs([$key]);
+            if ($blocked !== null) {
+                $refuse($key, 'dependency', $blocked, 'was skipped');
+                continue;
+            }
+            try {
+                $result = $this->store->publishMany([['key' => $key, 'version' => (int) $row['id']]], function (array $row) use ($by): bool {
+                    $this->docs->publishIn($row, $by);
+                    return true;
+                });
+                $published = [...$published, ...$result['published']];
+                $late = true;
+            } catch (ApiError $e) {
+                $this->docs->forget();
+                $problems = is_array($e->extra['problems'] ?? null) ? implode('; ', array_map('strval', $e->extra['problems'])) : $e->getMessage();
+                $refuse($key, $e->errorCode, $problems, 'was refused');
+            }
+        }
+        if ($late) $this->docs->reindex();
         foreach ($published as $p) {
             $this->reviews->markPublished($user, $p['key'], (int) $p['version']['id']);
             $this->usages->reindexEntity($p['key']);
