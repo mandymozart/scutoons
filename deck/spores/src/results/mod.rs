@@ -119,6 +119,10 @@ pub struct Results {
     policy: pick::Policy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     running: Option<Running>,
+    /// the base's version the use's `event:changed` listeners last heard (#1151): a draft version
+    /// bump past it – and past what the use ran from or reviewed – fires them once
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    heard: Option<u32>,
 }
 
 impl Results {
@@ -134,7 +138,18 @@ impl Results {
             pick_revision: 0,
             policy: pick::Policy::Latest,
             running: None,
+            heard: None,
         }
+    }
+
+    /// The base's version the use's `event:changed` listeners last heard, if any (#1151).
+    pub fn heard(&self) -> Option<u32> {
+        self.heard
+    }
+
+    /// The `event:changed` listeners heard the base at `version`; an older version leaves it.
+    pub fn hear(&mut self, version: u32) {
+        self.heard = Some(self.heard.map_or(version, |heard| heard.max(version)));
     }
 
     pub fn owner(&self) -> &str {

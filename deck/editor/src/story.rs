@@ -241,6 +241,8 @@ impl Native {
                 self.panels.floats.reopen(view::SCRIPT_PANEL.id);
             }
         }
+        // the base's draft version bump reaches the chapter's `event:changed` listeners (#1151)
+        self.canvas.listen(&mut self.story);
         if self.canvas_seen != self.story.canvas_serial() {
             self.canvas_seen = self.story.canvas_serial();
             if self.story.canvas_slot().is_some() {

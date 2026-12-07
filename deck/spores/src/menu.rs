@@ -58,10 +58,17 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
         detail: if id.starts_with('@') { "›" } else { "event" }.into(),
         addition: SporeAddition { spore_kind: id.into(), wire: None },
     };
+    let addressed = |candidate: &&Candidate| candidate.id.starts_with(crate::builtin::ADDRESSED);
     if page == AddPage::Scopes {
+        // the Chapter scope opens when the host offers the chapter's other canvases' events (#1151)
+        let chapter = if candidates.iter().any(|candidate| addressed(&candidate)) {
+            entry("@chapter", word("Chapter", "Kapitel"), None)
+        } else {
+            entry("", word("Chapter", "Kapitel"), Some(word("No other canvas of this chapter publishes events here.", "Kein anderer Canvas dieses Kapitels sendet hierher Ereignisse.")))
+        };
         return Ok(vec![
             entry("@here", word("Here", "Hier"), None),
-            entry("", word("Chapter", "Kapitel"), Some(word("Chapter story references have no sound start receiver.", "Kapitel-Verweise haben hier keinen Start-Empfänger."))),
+            chapter,
             entry("", "Toon", Some(word("No toon event publisher is bound to this rig.", "Kein Toon-Ereignissender ist mit diesem Rig verbunden."))),
             entry("", word("Universe", "Universum"), Some(word("A two-toon listener grant is required.", "Freigabe beider Toons erforderlich."))),
             entry("@network", word("Network", "Netzwerk"), None),
@@ -77,8 +84,15 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
         }
         return Ok(rows);
     }
+    if page == AddPage::Chapter {
+        return Ok(candidates.iter().filter(addressed).map(|candidate| row(candidate, None)).collect());
+    }
     let mut rows = Vec::new();
     for candidate in candidates {
+        if addressed(&candidate) {
+            // an addressed event sits under its scope page only
+            continue;
+        }
         if page == AddPage::Here {
             if candidate.id.starts_with("event:midi") || candidate.id.starts_with("event:canvas:") || candidate.id == "event:changed" { rows.push(row(candidate, None)); }
         } else if candidate.id == "event:midi" || candidate.id == "event:address" {
@@ -101,13 +115,14 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum AddPage { Palette, Scopes, Here, Network }
+pub enum AddPage { Palette, Scopes, Here, Chapter, Network }
 
 impl AddPage {
     pub fn from_action(id: &str) -> Option<Self> {
         match id {
             "@scopes" => Some(Self::Scopes),
             "@here" => Some(Self::Here),
+            "@chapter" => Some(Self::Chapter),
             "@network" => Some(Self::Network),
             _ => None,
         }

@@ -152,10 +152,12 @@ fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
 /// video, Pick sends a version on. Each candidate carries the declaration the created spore keeps.
 ///
 /// The event spores (#1151): `event:hand` is the only start with no address behind it; `event:address`
-/// stands for the "Listen to an event…" scope page in the add menu and is never instantiated; under the
-/// "here" scope sit `event:changed` (an address's change – the wired rerun of §4, its subscription not
-/// wired yet) and `event:canvas:<name>` (this canvas's own events – started, succeeded, failed, refused,
-/// a version picked – delivered to the use's listeners by `results::story::deliver`). Every one still
+/// stands for the "Listen to an event…" scope page in the add menu and is never instantiated as is –
+/// the Chapter scope's rows are `address_candidate`s, each an `event:address` spore with its stored
+/// address (`results::story::chapter_events`); under the "here" scope sit `event:changed` (the base's
+/// change – the wired rerun of §4, fired by `results::story::changed` on the base's draft version
+/// bump) and `event:canvas:<name>` (this canvas's own events – started, succeeded, failed, refused, a
+/// version picked – delivered to the use's listeners by `results::story::deliver`). Every one still
 /// carries its play.
 pub fn candidates() -> Vec<spore_checks::Candidate> {
     use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
@@ -211,15 +213,44 @@ pub fn candidates() -> Vec<spore_checks::Candidate> {
     ]
 }
 
+/// The candidate id prefix of an addressed event (#1151): `event:address:<address>` makes an
+/// `event:address` spore whose `address` is the listened one (as the source spore's is its base's).
+pub const ADDRESSED: &str = "event:address:";
+
+/// An addressed event the Chapter scope offers (#1151, TRANSFORMS §7): `address` is the listened
+/// event (`results::story::listen_address`), `label` what the row and the spore show.
+pub fn address_candidate(address: &str, label: &str) -> spore_checks::Candidate {
+    use sp::{Direction::*, InterfaceAccepts::*, Signal::*};
+    spore_checks::Candidate {
+        id: format!("{ADDRESSED}{address}"),
+        label: label.into(),
+        family: sp::Family::Event,
+        items: vec![item("events", "Events", Event, Out, None, Many)],
+    }
+}
+
 /// The spore an add row makes on the canvas `canvas` under `id` (`free_spore_id` picked it): the
-/// candidate's declaration, addressed under the canvas's.
+/// candidate's declaration, addressed under the canvas's – an addressed event keeps the listened
+/// address instead (`address_candidate`).
 pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &str) -> sp::Spore {
+    if let Some(address) = candidate.id.strip_prefix(ADDRESSED) {
+        return spore(
+            id,
+            "event:address",
+            candidate.family,
+            &candidate.label,
+            Some("fires when the listened canvas's run says so; the play starts the run by hand"),
+            address.into(),
+            sp::Driver::Deck,
+            candidate.items.clone(),
+        );
+    }
     let detail = match candidate.id.as_str() {
         "event:hand" => Some("the run starts here by hand"),
         "event:changed" => Some(
-            "fires when the listened address changes – the subscription is not wired yet (#1151); the play starts the run by hand",
+            "fires when the base's version moves past what this use last ran or reviewed; the play starts the run by hand",
         ),
-        "event:address" => Some("browsed by scope – the address picker is not wired yet (#1151)"),
+        "event:address" => Some("browsed by scope – pick the address under Chapter"),
         id if id.starts_with("event:canvas:") => Some(
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
