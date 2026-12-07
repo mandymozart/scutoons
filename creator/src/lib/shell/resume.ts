@@ -3,7 +3,7 @@
 // screen, scroll positions – kept in this browser per member, and the start: the saved tabs merged with the URL opened.
 // Pure: test/resume.test.ts.
 import { parseEntityKey } from '@scutoons/content';
-import { AREAS, isGone, kindOf } from './address.ts';
+import { AREAS, isGone, isRecordPath, kindOf } from './address.ts';
 import { close, EMPTY, readTabs, visit, type TabsState } from './tabs.ts';
 
 /** where this browser keeps it; a new shape takes a new version and the old key is simply not read */
@@ -90,11 +90,12 @@ export interface Start {
  * The start: the kept tabs (none when `reopen` is off) and the URL the creator was opened at. Home opened (a new start,
  * the browser reopened): the front tab comes back with the dashboard as it was – nothing in front, the dashboard. The
  * front tab's own page (a reload): it stays, the dashboard as it was. Any other item (a link opened): it is the front tab,
- * the others stay behind it, no dashboard.
+ * the others stay behind it, no dashboard. A rig's or a module's record (an old editor link): it shows, the tabs stay behind.
  */
 export function startOf(kept: TabsState, session: Session, reopen: boolean, opened: Opened): Start {
 	const tabs = reopen ? kept : EMPTY;
 	const front = tabs.tabs.find((t) => t.address === tabs.front) ?? null;
+	if (!opened.address && isRecordPath(opened.href)) return { tabs: { ...tabs, front: null }, go: null, dashboard: false };
 	if (!opened.address) return front ? { tabs, go: front.href, dashboard: session.dashboard } : { tabs: { ...tabs, front: null }, go: null, dashboard: 'cards' };
 	if (front?.address === opened.address) return { tabs: visit(tabs, opened.address, opened.href), go: null, dashboard: session.dashboard };
 	return { tabs: visit(tabs, opened.address, opened.href), go: null, dashboard: false };

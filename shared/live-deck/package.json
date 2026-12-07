@@ -10,10 +10,6 @@
 			"types": "./src/index.ts",
 			"default": "./src/index.ts"
 		},
-		"./assign": {
-			"types": "./src/assign.ts",
-			"default": "./src/assign.ts"
-		},
 		"./units": {
 			"types": "./src/units.ts",
 			"default": "./src/units.ts"

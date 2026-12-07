@@ -10,7 +10,6 @@ const NAMES: Record<WorkspaceKind, () => string> = {
 	catalog: () => m['shell.ws_catalog'](),
 	map: () => m['shell.ws_map'](),
 	spores: () => m['shell.panel_spores'](),
-	sound: () => m['shell.ws_sound'](),
 	text: () => m['shell.ws_text'](),
 	help: () => m['shell.help']()
 };

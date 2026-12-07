@@ -45,10 +45,8 @@ export const ROOTS = [
 	'shared/engine-host/src',
 	'shared/live/src',
 	'viewer/src/lib/components/live-deck',
-	'creator/src/lib/components/sound',
-	// modules the deck pages use without importing a bridge package themselves (BRIDGE-AUDIT.md §5): the creator's signal
-	// strip models the engine host's snapshot, the viewer's live-deck.ts holds the page's options and panel rules
-	'creator/src/lib/editor/signal-strip.ts',
+	// a module the deck page uses without importing a bridge package itself (BRIDGE-AUDIT.md §5): the viewer's live-deck.ts
+	// holds the page's options and panel rules
 	'viewer/src/lib/live-deck.ts'
 ];
 /** where the import graph looks for files that touch the engine */

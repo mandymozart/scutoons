@@ -34,20 +34,6 @@
 	},
 	"allow": [
 		{
-			"file": "creator/src/lib/components/sound/sound-workspace.svelte",
-			"rule": "kind-branch",
-			"match": "if (target.kind === 'module') void goto(editHref(moduleKey(id), { w: 'sound' }));",
-			"count": 1,
-			"why": "an edit target's kind (module / rig), not a catalog kind"
-		},
-		{
-			"file": "creator/src/lib/components/sound/sound-workspace.svelte",
-			"rule": "kind-branch",
-			"match": "fixed={target.kind === 'module' ? target.id : null}",
-			"count": 1,
-			"why": "an edit target's kind (module / rig), not a catalog kind"
-		},
-		{
 			"file": "shared/live-core/src/index.ts",
 			"rule": "clamp-shape",
 			"match": "const channels = Math.min(Math.max(1, Math.floor(o.channels ?? deviceChannels(destination)",
@@ -105,30 +91,6 @@
 		}
 	],
 	"budgets": {
-		"creator/src/lib/components/sound/mood-chip.svelte": {
-			"lines": 147,
-			"functions": 2,
-			"math": 0,
-			"escapes": 0
-		},
-		"creator/src/lib/components/sound/signal-strip.svelte": {
-			"lines": 240,
-			"functions": 1,
-			"math": 1,
-			"escapes": 0
-		},
-		"creator/src/lib/components/sound/sound-workspace.svelte": {
-			"lines": 170,
-			"functions": 12,
-			"math": 0,
-			"escapes": 0
-		},
-		"creator/src/lib/editor/signal-strip.ts": {
-			"lines": 97,
-			"functions": 11,
-			"math": 2,
-			"escapes": 0
-		},
 		"shared/engine-host/src/controller.ts": {
 			"lines": 386,
 			"functions": 33,

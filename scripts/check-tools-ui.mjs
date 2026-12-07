@@ -142,7 +142,7 @@ const sideBars = [];
 const SIDE_BAR = /border-(left|inline-start)(-width)?\s*:\s*(?:[^;]*\s)?((?:[3-9]|\d{2,})px|(?:0?\.[2-9]\d*|[1-9][\d.]*)r?em)\b/;
 // a left / start edge coloured by state (error, warning, a level) is the same side bar, whatever its width
 const SIDE_STATE = /border-(left|inline-start)(-color)?\s*:[^;]*(--state-|--error\b|--warn\b|--border-width-focus)/;
-for (const file of [...new Set([...CONTROL_DIRS, 'shared/catalog/src', 'shared/rig-designer/src'].flatMap(walk))]) {
+for (const file of [...new Set([...CONTROL_DIRS, 'shared/catalog/src'].flatMap(walk))]) {
 	const name = relative(ROOT, file).replace(/\\/g, '/');
 	const text = readFileSync(file, 'utf8');
 	const css = file.endsWith('.css') ? text : text.replace(/<style[^>]*>([\s\S]*?)<\/style>|[^\n]/g, (m, inner) => (inner !== undefined ? m : ' '));
@@ -215,7 +215,7 @@ for (const file of DIRS.flatMap(walk).filter((f) => !f.endsWith('tools.css'))) {
 //     the grey surface is a ground only through --tool-panel / --tool-popover / --tool-head, which say what the box is
 //   - a see-through ground (a panel, a menu, a popover, a tooltip, an overlay box) carries the halo: text-shadow: var(--tool-halo)
 // COLOUR_ALLOW: file + text of the declaration + why, for what truly must stay (keep it short)
-const COLOUR_DIRS = ['creator/src', 'shared/ui/src/editor', 'shared/rig-designer/src', 'shared/tokens/tools.css'];
+const COLOUR_DIRS = ['creator/src', 'shared/ui/src/editor', 'shared/tokens/tools.css'];
 const COLOUR_ALLOW = [
 	// [file, a substring of the declaration, the reason]
 	// empty after #831's sweep; url() contents (the select chevron's data URI) are not read as colours
