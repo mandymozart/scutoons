@@ -653,3 +653,92 @@ fn the_page_cells_focus_a_slice_and_the_flow_choice_writes_the_renderer() {
     story.pick(Pick::Representation("story-28-blocking".into()));
     assert!(story.page().is_none(), "a scene rep has no page");
 }
+
+#[test]
+fn the_page_adds_moves_and_removes_slices_through_the_chapter_draft() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    // the footer's plus appends an empty standard slice; the cell's + inserts one after it
+    assert!(story.page_press(PagePress::Add).is_none());
+    assert!(story.page_press(PagePress::Insert(0)).is_none());
+    let saves = story.take_timeline_saves();
+    assert_eq!(saves.len(), 1, "the two edits fold into one chapter save");
+    let slices = saves[0].content["scenes"][0]["representations"][2]["slices"].as_array().unwrap();
+    assert_eq!(slices.len(), 3);
+    assert_eq!(slices[1], json!({ "width": 390, "height": 624 }), "a new slice stands empty at the standard's size");
+    story.finish_fixture_timeline_saves();
+    let page = story.page().unwrap();
+    assert_eq!(page.slices.len(), 3);
+    assert!(matches!(page.slices[1].shows, deck_story::story::SliceShows::Empty));
+    assert!(matches!(page.slices[2].shows, deck_story::story::SliceShows::Empty));
+    // a move swaps the cells and the focused slice follows its slice
+    story.page_press(PagePress::Slice(0));
+    story.page_press(PagePress::Move { index: 0, to: 1 });
+    assert!(matches!(story.focused, Some(Pick::Slice(ref key)) if key.index == 1));
+    story.finish_fixture_timeline_saves();
+    assert!(story.page().unwrap().slices[0].value.get("image").is_none());
+    assert_eq!(story.page().unwrap().slices[1].image, Some("catpope/3/25-1.webp"));
+    // a remove splices the slice out; the focus lands on the slice that took its place
+    story.page_press(PagePress::Remove(1));
+    assert!(matches!(story.focused, Some(Pick::Slice(ref key)) if key.index == 1));
+    story.finish_fixture_timeline_saves();
+    let page = story.page().unwrap();
+    assert_eq!(page.slices.len(), 2);
+    assert!(page.slices.iter().all(|slice| slice.image.is_none()));
+    // removing the last slice of a page drops the focus
+    story.pick(Pick::Scene("story-28".into()));
+    story.pick(Pick::Representation("scene-28".into()));
+    assert!(story.page().unwrap().slices.is_empty());
+    story.page_press(PagePress::Add);
+    story.finish_fixture_timeline_saves();
+    story.page_press(PagePress::Slice(0));
+    story.page_press(PagePress::Remove(0));
+    story.finish_fixture_timeline_saves();
+    assert!(story.page().unwrap().slices.is_empty());
+    assert!(story.focused.is_none());
+}
+
+#[test]
+fn the_inspector_assigns_what_a_slice_shows_its_shot_and_its_size() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    story.page_press(PagePress::Slice(0));
+    // the picked slice's section: every non-webtoon rep of the story scene, the shots' cameras and ids
+    let section = story.inspector().unwrap().slice.unwrap();
+    assert_eq!(section.index, 0);
+    assert!(section.reps.iter().all(|(_, kind)| *kind != "webtoon"));
+    assert!(section.reps.iter().any(|(id, kind)| id == "story-25-blocking" && *kind == "scene"));
+    assert_eq!(section.shows, None, "the fixture's slice shows its picture");
+    assert!(section.has_picture);
+    assert_eq!(section.shots, ["sb-25-1"]);
+    assert_eq!(section.size, (390.0, 624.0));
+    // a scene shows through a camera: the first story shot's camera is the default
+    assert_eq!(
+        story.inspector_press(InspectorPress::Slice(0, SliceChange::Rep("story-25-blocking".into()))),
+        InspectorAnswer::Edited
+    );
+    let section = story.inspector().unwrap().slice.unwrap();
+    assert_eq!(section.shows.as_deref(), Some("story-25-blocking"));
+    assert_eq!(section.camera.as_deref(), Some("sb-25-1"));
+    assert_eq!(section.cameras, ["sb-25-1"]);
+    // back to its picture, then empty: `from` and the picture go
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Picture)), InspectorAnswer::Edited);
+    assert!(story.inspector().unwrap().slice.unwrap().has_picture);
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Empty)), InspectorAnswer::Edited);
+    let section = story.inspector().unwrap().slice.unwrap();
+    assert!(!section.has_picture && section.shows.is_none());
+    assert!(matches!(story.page().unwrap().slices[0].shows, deck_story::story::SliceShows::Empty));
+    // the shot it lies under and its size
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Shot(Some("sb-25-1".into())))), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Size(390.0, 390.0))), InspectorAnswer::Edited);
+    story.finish_fixture_timeline_saves();
+    let saved: Value = serde_json::from_str(&story.saved_fixture().unwrap()).unwrap();
+    let slice = &saved["chapters"]["chapter:catpope:3"]["scenes"][0]["representations"][2]["slices"][0];
+    assert_eq!(slice["shot"], "sb-25-1");
+    assert_eq!((slice["width"].as_f64(), slice["height"].as_f64()), (Some(390.0), Some(390.0)), "{slice}");
+    assert!(slice.get("image").is_none() && slice.get("from").is_none(), "{slice}");
+    // a camera change without a `from` does not write
+    assert_eq!(story.inspector_press(InspectorPress::Slice(0, SliceChange::Camera("other".into()))), InspectorAnswer::Ignored);
+}
