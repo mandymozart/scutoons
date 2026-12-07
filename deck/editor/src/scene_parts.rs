@@ -952,7 +952,10 @@ mod tests {
     #[test]
     fn a_slot_and_a_video_node_in_the_scenes_panel() {
         let (list, items) = adding();
-        assert_eq!(list.len(), items.len());
+        assert_eq!(list.len() + 2, items.len(), "the two section headers take a row");
+        assert_eq!(items.first().map(|i| i.label.as_str()), Some("Experience items"));
+        assert!(items.iter().any(|i| i.label == "As in any scene"));
+        assert!(items.iter().any(|i| i.label == "Target") && items.iter().any(|i| i.label == "Surface") && items.iter().any(|i| i.label == "Geo location marker"));
         assert!(items.iter().any(|i| i.label == "slot · character") && items.iter().any(|i| i.label == "video · test_pattern") && items.iter().any(|i| i.label == "layers · parallax stack") && items.iter().any(|i| i.label == "layer · empty"));
         let (mut view, _, _) = SceneView::open(duet(), None).expect("it plays");
         let s = view.edit.add_slot(AddressKind::Item).unwrap();

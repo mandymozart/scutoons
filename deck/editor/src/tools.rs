@@ -141,8 +141,8 @@ pub fn options(g: Group, shots: &[String]) -> Vec<Opt> {
         }
         Group::Grid => vec![opt(Press::Grid, "grid", "Grid & snap", "", "The grid on the floor or a wall, its step, what a moved member snaps to; lit while the grid shows.")],
         Group::Phone => vec![
-            opt(Press::Phone(true), "device", "Through the phone", "", "The stage as a phone finds it: a found target carries what stands on it; pressed again, off."),
-            opt(Press::Phone(false), "device", "Editor view", "", "Everything at its authored place, found or not."),
+            opt(Press::Phone(true), "camera", "Through the phone", "", "The stage as a phone finds it: a found target carries what stands on it; pressed again, off."),
+            opt(Press::Phone(false), "eye", "Editor view", "", "Everything at its authored place, found or not."),
             opt(Press::Found, "target", "Found · lost", "", "The selected target found by hand – as the phone would see it; pressed again, lost."),
         ],
         Group::Frame => vec![opt(Press::Frame, "maximize", "Frame", "F", "Everything in view: the whole figure (while a knob is selected the camera aims at it), a scene's whole cast.")],
@@ -414,7 +414,7 @@ impl Tools {
 }
 
 fn all(shots: &[String]) -> impl Iterator<Item = Opt> + '_ {
-    [Group::Tool, Group::View, Group::Look, Group::Grid, Group::Frame].into_iter().flat_map(move |g| options(g, shots))
+    [Group::Tool, Group::View, Group::Look, Group::Grid, Group::Phone, Group::Frame].into_iter().flat_map(move |g| options(g, shots))
 }
 
 /// an option's mark centred at `c`: its icon, else its key (a shot's number)
@@ -449,7 +449,7 @@ mod tests {
 
     #[test]
     fn each_workspace_holds_its_groups_and_every_option_has_an_icon_of_the_kit() {
-        assert_eq!(groups(Set::Stage), &[Group::Tool, Group::Look, Group::Grid, Group::Frame]);
+        assert_eq!(groups(Set::Stage), &[Group::Tool, Group::Look, Group::Grid, Group::Phone, Group::Frame]);
         assert!(groups(Set::Show).contains(&Group::View) && !groups(Set::Show).contains(&Group::Tool));
         for o in all(&[]) {
             assert!(deck_kit::editor::icons::has(o.icon), "{}: {}", o.name, o.icon);
@@ -470,10 +470,10 @@ mod tests {
         let full = size(&t, Set::Stage, &[]).0;
         let mut tools = Tools::default();
         let wide = drawn(&mut tools, Set::Stage, full);
-        assert_eq!(wide.len(), 4 + 2 + 1 + 1);
+        assert_eq!(wide.len(), 4 + 2 + 1 + 3 + 1);
         assert!(tools.grid_at.is_some(), "the grid's popover has its button");
         let narrow = drawn(&mut tools, Set::Stage, full * 0.5);
-        assert_eq!(narrow.iter().filter(|(_, p)| matches!(p, Press::Menu(_))).count(), 2, "the tools and the view fold");
+        assert_eq!(narrow.iter().filter(|(_, p)| matches!(p, Press::Menu(_))).count(), 3, "the tools, the look and the phone fold");
         // the folded tools: a press opens the menu on the tool in hand, the keys move and pick
         let (r, _) = narrow[0];
         assert_eq!(tools.press(r.x + 1.0, r.y + 1.0), Some(Press::Menu(Group::Tool)));
