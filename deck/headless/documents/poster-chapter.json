@@ -1,0 +1,45 @@
+{
+  "canvases": {
+    "generator:overlay": "{\"canvas\":1,\"clone_of\":{\"canvas\":\"generator:render\",\"name\":\"Scene to video\",\"version\":1},\"home\":\"story:chapter:catpope:3/poster/overlay\",\"id\":\"generator:overlay\",\"layout\":{\"placed\":{\"on-found\":{\"x\":10.0,\"y\":0.0}}},\"name\":\"overlay\",\"spores\":[{\"address\":\"generator:overlay/by-hand\",\"detail\":\"the run starts here by hand\",\"driver\":\"deck\",\"family\":\"event\",\"id\":\"by-hand\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"out\",\"id\":\"events\",\"label\":\"Events\",\"signal\":\"event\"}]},\"kind\":\"world\",\"label\":\"By hand\",\"ports\":[{\"dir\":\"out\",\"id\":\"events\",\"label\":\"Events\",\"signal\":\"event\"}]},{\"address\":\"generator:render\",\"detail\":\"the render backend is not wired yet (#1114)\",\"driver\":\"deck\",\"family\":\"action\",\"id\":\"render\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"in\",\"id\":\"start\",\"label\":\"Start\",\"signal\":\"event\"},{\"accepts\":\"one\",\"dir\":\"in\",\"id\":\"scene\",\"kinds\":[\"scene\"],\"label\":\"Scene\",\"signal\":\"scene\"},{\"accepts\":\"one\",\"dir\":\"out\",\"id\":\"out\",\"kinds\":[\"video\"],\"label\":\"Video\",\"signal\":\"picture\"}]},\"kind\":\"render\",\"label\":\"Render\",\"ports\":[{\"dir\":\"in\",\"id\":\"start\",\"label\":\"Start\",\"signal\":\"event\"},{\"dir\":\"in\",\"id\":\"scene\",\"label\":\"Scene\",\"signal\":\"scene\"},{\"dir\":\"out\",\"id\":\"out\",\"label\":\"Video\",\"signal\":\"picture\"}]},{\"address\":\"generator:overlay/pick\",\"driver\":\"editor\",\"family\":\"action\",\"id\":\"pick\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"in\",\"id\":\"takes\",\"kinds\":[\"video\"],\"label\":\"Takes\",\"signal\":\"picture\"},{\"accepts\":\"many\",\"dir\":\"in\",\"id\":\"pick\",\"label\":\"Pick now\",\"signal\":\"event\"},{\"accepts\":\"one\",\"dir\":\"out\",\"id\":\"out\",\"kinds\":[\"video\"],\"label\":\"Result\",\"signal\":\"picture\"}]},\"kind\":\"pick\",\"label\":\"Pick\",\"ports\":[{\"dir\":\"in\",\"id\":\"takes\",\"label\":\"Takes\",\"many\":true,\"signal\":\"picture\"},{\"dir\":\"in\",\"id\":\"pick\",\"label\":\"Pick now\",\"many\":true,\"signal\":\"event\"},{\"dir\":\"out\",\"id\":\"out\",\"label\":\"Result\",\"many\":false,\"signal\":\"picture\"}]},{\"address\":\"generator:overlay/output\",\"detail\":\"the slot's asset: whichever version the pick names\",\"driver\":\"editor\",\"family\":\"entity\",\"id\":\"output\",\"interface\":{\"items\":[{\"accepts\":\"one\",\"dir\":\"in\",\"id\":\"in\",\"kinds\":[\"video\"],\"label\":\"video\",\"signal\":\"picture\"}]},\"kind\":\"output\",\"label\":\"overlay\",\"ports\":[{\"dir\":\"in\",\"id\":\"in\",\"label\":\"video\",\"signal\":\"picture\"}]},{\"address\":\"story:chapter:catpope:3/poster/wall/targets/catpope#target.found\",\"detail\":\"fires when the listened target is found, lost or tapped; the play starts the run by hand\",\"driver\":\"deck\",\"family\":\"event\",\"id\":\"on-found\",\"interface\":{\"items\":[{\"accepts\":\"many\",\"dir\":\"out\",\"id\":\"events\",\"label\":\"Events\",\"signal\":\"event\"}]},\"kind\":\"event:address\",\"label\":\"on-found\",\"ports\":[{\"dir\":\"out\",\"id\":\"events\",\"label\":\"Events\",\"signal\":\"event\"}]}],\"threads\":[{\"from\":{\"port\":\"events\",\"spore\":\"by-hand\"},\"id\":\"start\",\"signal\":\"event\",\"to\":{\"port\":\"start\",\"spore\":\"render\"}},{\"from\":{\"port\":\"out\",\"spore\":\"source\"},\"id\":\"source\",\"signal\":\"scene\",\"to\":{\"port\":\"scene\",\"spore\":\"render\"}},{\"from\":{\"port\":\"out\",\"spore\":\"render\"},\"id\":\"takes\",\"signal\":\"picture\",\"to\":{\"port\":\"takes\",\"spore\":\"pick\"}},{\"from\":{\"port\":\"out\",\"spore\":\"pick\"},\"id\":\"picked\",\"signal\":\"picture\",\"to\":{\"port\":\"in\",\"spore\":\"output\"}},{\"from\":{\"port\":\"events\",\"spore\":\"on-found\"},\"id\":\"wire\",\"signal\":\"event\",\"to\":{\"port\":\"start\",\"spore\":\"render\"}}],\"version\":3}"
+  },
+  "scenes": [
+    {
+      "id": "poster",
+      "representations": [
+        {
+          "id": "wall",
+          "kind": "scene",
+          "ref": "scene:poster-wall"
+        },
+        {
+          "based": {
+            "on": "wall",
+            "seen": 1
+          },
+          "id": "overlay",
+          "kind": "video",
+          "ref": "generator:overlay"
+        }
+      ]
+    },
+    {
+      "id": "story-26",
+      "representations": [
+        {
+          "id": "blocking-26",
+          "kind": "scene",
+          "ref": "scene:blocking-26"
+        },
+        {
+          "based": {
+            "on": "blocking-26",
+            "seen": 2
+          },
+          "id": "render",
+          "kind": "video",
+          "ref": "generator:render"
+        }
+      ]
+    }
+  ]
+}

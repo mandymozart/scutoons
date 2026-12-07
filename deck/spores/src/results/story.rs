@@ -431,6 +431,110 @@ pub fn chapter_events(
         .collect()
 }
 
+/// A printed target's events (#1140, XR step 7): what a target in a scene of the chapter publishes when
+/// the phone's tracker – or the editor's found-by-hand – finds, loses or taps it
+/// (`deck_space::scene_targets::TargetEventKind`). Offered in the Chapter scope beside the canvases' own.
+pub const TARGET_EVENTS: [&str; 3] = ["target.found", "target.lost", "target.tap"];
+
+/// A target event's name (`TargetEventKind::Found` → `target.found`).
+pub fn target_event(kind: deck_space::scene_targets::TargetEventKind) -> &'static str {
+    use deck_space::scene_targets::TargetEventKind as K;
+    match kind {
+        K::Found => TARGET_EVENTS[0],
+        K::Lost => TARGET_EVENTS[1],
+        K::Tap => TARGET_EVENTS[2],
+    }
+}
+
+/// The address an `event:address` spore stores for a target's event (#1140): the target as a part of
+/// the chapter's scene representation that shows it – `<representation>/targets/<target>`, as a webtoon
+/// slice's picture is `<representation>/slices/<index>/image` – and the event, through the one grammar
+/// of `listen_address`: `story:<chapter>/<scene>/<representation>/targets/<target>#target.found`.
+pub fn target_address(chapter: &str, scene: &str, representation: &str, target: &str, event: &str) -> String {
+    listen_address(chapter, scene, &format!("{representation}/targets/{target}"), event)
+}
+
+/// The chapter's scene representations that show deck scene `id` (`ref: scene:<id>`): where its
+/// targets' events are addressed.
+fn scene_uses(doc: &Value, id: Option<&str>) -> Vec<(String, String, String)> {
+    let mut found = Vec::new();
+    for scene in doc.get("scenes").and_then(Value::as_array).into_iter().flatten() {
+        let Some(scene_id) = scene.get("id").and_then(Value::as_str) else { continue };
+        for rep in scene.get("representations").and_then(Value::as_array).into_iter().flatten() {
+            let Some(rep_id) = rep.get("id").and_then(Value::as_str) else { continue };
+            let Some(shown) = rep.get("ref").and_then(Value::as_str).and_then(|r| r.strip_prefix("scene:")) else { continue };
+            if rep.get("kind").and_then(Value::as_str) == Some("scene") && id.is_none_or(|id| id == shown) {
+                found.push((scene_id.into(), rep_id.into(), shown.into()));
+            }
+        }
+    }
+    found
+}
+
+/// The enabled targets of a deck scene document, in authored order – what `target_events` offers for it.
+pub fn scene_targets(scene: &deck_space::scene_document::SceneDocument) -> Vec<String> {
+    use deck_space::scene_parts::PartContent;
+    scene
+        .parts
+        .iter()
+        .filter(|part| matches!(part.content, PartContent::Target { enabled: true, .. }))
+        .map(|part| part.id.clone())
+        .collect()
+}
+
+/// The targets' events of the Chapter scope (#1140, TRANSFORMS §7): for every scene representation of
+/// the chapter (`ref: scene:<id>`), the enabled targets `targets_of` names for its deck scene – the
+/// host's held scene drafts, `scene_targets` – each with its found, lost and tap as an `event:address`
+/// candidate (`builtin::address_candidate`, `target_address`). The host appends them to
+/// `builtin::candidates()` with `chapter_events`.
+pub fn target_events(
+    doc: &Value,
+    chapter: &str,
+    targets_of: impl Fn(&str) -> Vec<String>,
+) -> Vec<protocol::spore_checks::Candidate> {
+    let mut found = Vec::new();
+    for (scene, representation, shown) in scene_uses(doc, None) {
+        for target in targets_of(&shown) {
+            for name in TARGET_EVENTS {
+                found.push(builtin::address_candidate(
+                    &target_address(chapter, &scene, &representation, &target, name),
+                    &format!("{scene}/{representation} \u{2014} {target} \u{2014} {name}"),
+                ));
+            }
+        }
+    }
+    found
+}
+
+/// A target's found, lost or tap heard (#1140, XR step 7): every enabled `event:address` listener of
+/// the chapter whose stored address names the target's event on a scene representation showing the
+/// event's scene (`target_address`) fires its wires as a delivered canvas event does (`fire_at`), and
+/// what those firings produce is delivered on (`deliver`, hop-capped). The event comes from
+/// `deck_space::scene_play::Playing::target` – the tracker's or the found-by-hand's `Tracking::apply`.
+/// `true` = a listener fired and the document changed: a save should follow.
+pub fn hear_target(
+    doc: &mut Value,
+    chapter: &str,
+    event: &deck_space::scene_targets::TargetEvent,
+) -> Result<bool, String> {
+    let name = target_event(event.kind);
+    let mut listeners = Vec::new();
+    for (scene, representation, _) in scene_uses(doc, Some(&event.scene)) {
+        let address = target_address(chapter, &scene, &representation, &event.target, name);
+        listeners.extend(addressed(doc, chapter, &address, None)?);
+    }
+    if listeners.is_empty() {
+        return Ok(false);
+    }
+    let mut produced = Vec::new();
+    for target in listeners {
+        let names = fire_target(doc, &target)?;
+        produced.extend(published(&target.slot, names));
+    }
+    deliver(doc, produced)?;
+    Ok(true)
+}
+
 /// A canvas event spore's play on the slot's canvas (#1114): the thread the fired end starts names the
 /// target – a pick's "Pick now" inlet takes the pick event, any other inlet starts the producer's run –
 /// and the canvas's own events the run produces are delivered to their listeners in the chapter
@@ -590,6 +694,26 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
     let kind = event_kind(event.name);
     let address = listen_address(&by.chapter, &by.scene, &by.representation, event.name);
     let mut found = Vec::new();
+    if let Some(canvas) = canvas(doc, &by.scene, &by.representation).map(str::to_string) {
+        let weave = authored(doc, &by.scene, &by.representation, &canvas, &by.representation)?;
+        let ends: Vec<End> = wired(&weave, |spore| spore.kind == kind).collect();
+        found.extend(ends.into_iter().map(|to| Target {
+            slot: by.clone(),
+            canvas: canvas.clone(),
+            weave: weave.clone(),
+            to,
+        }));
+    }
+    found.extend(addressed(doc, &by.chapter, &address, Some(by))?);
+    Ok(found)
+}
+
+/// Who listens to `address` from outside (#1151, #1140): on every canvas use of the chapter the
+/// enabled `event:address` spores storing it, and the wire ends they fire. `publisher` is the canvas
+/// use that published the event, if one did (a target's event has none): its own listeners keep its
+/// `from`.
+fn addressed(doc: &Value, chapter: &str, address: &str, publisher: Option<&Slot>) -> Result<Vec<Target>, String> {
+    let mut found = Vec::new();
     let mut add = |slot: Slot, canvas: String, weave: Weave, ends: Vec<End>| {
         for to in ends {
             found.push(Target {
@@ -600,11 +724,6 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
             });
         }
     };
-    if let Some(canvas) = canvas(doc, &by.scene, &by.representation).map(str::to_string) {
-        let weave = authored(doc, &by.scene, &by.representation, &canvas, &by.representation)?;
-        let ends = wired(&weave, |spore| spore.kind == kind).collect();
-        add(by.clone(), canvas, weave, ends);
-    }
     for (scene, representation) in slots(doc) {
         let Some(canvas) = canvas(doc, &scene, &representation).map(str::to_string) else {
             continue;
@@ -612,7 +731,7 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
         let weave = authored(doc, &scene, &representation, &canvas, &representation)?;
         let enabled: HashSet<String> = weave.spores.iter()
             .filter(|spore| spore.kind == "event:address" && spore.address == address)
-            .map(|spore| listener_on(doc, &by.chapter, &scene, &representation, spore).map(|on| (spore.id.clone(), on)))
+            .map(|spore| listener_on(doc, chapter, &scene, &representation, spore).map(|on| (spore.id.clone(), on)))
             .collect::<Result<Vec<_>, _>>()?.into_iter().filter_map(|(id, on)| on.then_some(id)).collect();
         let ends: Vec<End> = wired(&weave, |spore| {
             enabled.contains(&spore.id)
@@ -622,16 +741,28 @@ fn targets(doc: &Value, event: &Published) -> Result<Vec<Target>, String> {
             continue;
         }
         // the publisher's own `from` stays with its own listeners: the same base, the same version
-        let slot = if (scene.as_str(), representation.as_str())
-            == (by.scene.as_str(), by.representation.as_str())
-        {
-            by.clone()
-        } else {
-            Slot::new(&by.chapter, &scene, &representation)
+        let slot = match publisher {
+            Some(by) if (scene.as_str(), representation.as_str()) == (by.scene.as_str(), by.representation.as_str()) => by.clone(),
+            _ => Slot::new(chapter, &scene, &representation),
         };
         add(slot, canvas, weave, ends);
     }
     Ok(found)
+}
+
+/// One listener's wire end fired (`fire_at`) at the producer's hand-placed point when the canvas has
+/// one (the play's own run takes the measured one); a delivered run's versions land at the origin
+/// corner else. What the firing produced comes back for `deliver`.
+fn fire_target(doc: &mut Value, target: &Target) -> Result<Vec<&'static str>, String> {
+    let near = target
+        .weave
+        .canvas
+        .as_ref()
+        .and_then(|doc| doc.placed.as_ref())
+        .and_then(|placed| placed.get(&target.to.spore))
+        .cloned()
+        .unwrap_or(Point { x: 0.0, y: 0.0 });
+    fire_at(doc, &target.slot, &target.canvas, &target.weave, &target.to, near)
 }
 
 /// Published events delivered to their listeners in the chapter document (TRANSFORMS §7, #1151):
@@ -651,17 +782,7 @@ fn deliver(doc: &mut Value, first: Vec<Published>) -> Result<(), String> {
             break;
         }
         for target in targets {
-            // the producer's hand-placed point when the canvas has one (the play's own run takes
-            // the measured one); a delivered run's versions land at the origin corner else
-            let near = target
-                .weave
-                .canvas
-                .as_ref()
-                .and_then(|doc| doc.placed.as_ref())
-                .and_then(|placed| placed.get(&target.to.spore))
-                .cloned()
-                .unwrap_or(Point { x: 0.0, y: 0.0 });
-            let produced = fire_at(doc, &target.slot, &target.canvas, &target.weave, &target.to, near)?;
+            let produced = fire_target(doc, &target)?;
             queue.extend(published(&target.slot, produced));
         }
     }

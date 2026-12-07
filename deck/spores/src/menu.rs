@@ -61,10 +61,11 @@ pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], lan
     let addressed = |candidate: &&Candidate| candidate.id.starts_with(crate::builtin::ADDRESSED);
     if page == AddPage::Scopes {
         // the Chapter scope opens when the host offers the chapter's other canvases' events (#1151)
+        // or its scenes' targets' found, lost and tap (#1140)
         let chapter = if candidates.iter().any(|candidate| addressed(&candidate)) {
             entry("@chapter", word("Chapter", "Kapitel"), None)
         } else {
-            entry("", word("Chapter", "Kapitel"), Some(word("No other canvas of this chapter publishes events here.", "Kein anderer Canvas dieses Kapitels sendet hierher Ereignisse.")))
+            entry("", word("Chapter", "Kapitel"), Some(word("No other canvas or target of this chapter publishes events here.", "Kein anderer Canvas und kein Target dieses Kapitels sendet hierher Ereignisse.")))
         };
         return Ok(vec![
             entry("@here", word("Here", "Hier"), None),

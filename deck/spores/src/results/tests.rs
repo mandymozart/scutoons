@@ -1844,3 +1844,158 @@ fn chapter_scope_includes_webtoon_slice_picture_canvases() {
     assert_eq!(events.iter().filter(|event| event.id.contains("/comic/slices/0/image#")).count(), 5);
     assert!(!events.iter().any(|event| event.id.contains("/slices/1/")));
 }
+
+/// The printed poster of the XR fixture (#1136): `catpope` and `other` are enabled targets,
+/// `disabled` is not.
+fn poster_scene() -> deck_space::scene_document::SceneDocument {
+    deck_space::scene_document::SceneDocument::parse_json(include_str!("../../../headless/documents/poster-targets.json")).unwrap()
+}
+
+/// A chapter showing the poster (#1140): `poster/wall` is the deck scene `poster-wall`, `poster/overlay`
+/// a canvas use on a clone of its own (so its weave may change); `story-26` shows another scene.
+fn poster_chapter(chapter: &str) -> (serde_json::Value, String) {
+    let mut doc = serde_json::json!({
+        "scenes": [
+            { "id": "poster", "representations": [
+                { "kind": "scene", "id": "wall", "ref": "scene:poster-wall" },
+                { "kind": "video", "id": "overlay", "ref": "generator:render",
+                  "based": { "on": "wall", "seen": 1 } }
+            ] },
+            { "id": "story-26", "representations": [
+                { "kind": "scene", "id": "blocking-26", "ref": "scene:blocking-26" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking-26", "seen": 2 } }
+            ] }
+        ]
+    });
+    let overlay = story::clone_for_slot(&mut doc, chapter, "poster", "overlay").unwrap().unwrap();
+    (doc, overlay)
+}
+
+/// One addressed listener added to the use's own canvas and wired to its producer's start.
+fn wire_listener(doc: &mut serde_json::Value, chapter: &str, (scene, rep, canvas): (&str, &str, &str), address: &str, id: &str, connect: bool) {
+    use crate::authoring::edit::Command;
+    use protocol::spore_network::End;
+    let candidate = crate::builtin::address_candidate(address, id);
+    assert!(story::canvas_edit(doc, chapter, scene, rep, &Command::Add {
+        spore: crate::builtin::candidate_spore(&candidate, id, canvas),
+        at: Point { x: 10.0, y: 0.0 },
+        join: None,
+    }).unwrap());
+    if connect {
+        assert!(story::canvas_edit(doc, chapter, scene, rep, &Command::Connect {
+            from: End { spore: id.into(), port: "events".into() },
+            to: End { spore: "render".into(), port: "start".into() },
+        }).unwrap());
+    }
+}
+
+#[test]
+fn the_chapter_scope_offers_a_scenes_targets_found_lost_and_tap() {
+    use crate::menu::{add_rows, AddPage};
+    use protocol::spore_text::Language;
+
+    let chapter = "chapter:catpope:3";
+    let (doc, overlay) = poster_chapter(chapter);
+    let scene = poster_scene();
+    let targets_of = |id: &str| if id == "poster-wall" { story::scene_targets(&scene) } else { Vec::new() };
+    let offered = story::target_events(&doc, chapter, targets_of);
+    assert_eq!(offered.len(), 6, "found, lost and tap of the two enabled targets; the disabled one is not offered");
+    assert!(offered.iter().any(|c| c.id == "event:address:story:chapter:catpope:3/poster/wall/targets/catpope#target.found"));
+    assert!(!offered.iter().any(|c| c.id.contains("/disabled#")));
+    assert!(offered.iter().any(|c| c.label == "poster/wall \u{2014} catpope \u{2014} target.tap"));
+
+    // the targets alone open the Chapter scope, beside the canvases' own events
+    let mut candidates = crate::builtin::candidates();
+    candidates.extend(offered);
+    let weave = story::project(&doc, chapter, "story-26", "render", "render").unwrap();
+    let scopes = add_rows(&weave, None, &candidates, Language::English, AddPage::Scopes).unwrap();
+    let row = scopes.iter().find(|row| row.label == "Chapter").unwrap();
+    assert_eq!((row.addition.spore_kind.as_str(), row.reason.as_deref()), ("@chapter", None));
+    let rows = add_rows(&weave, None, &candidates, Language::English, AddPage::Chapter).unwrap();
+    assert_eq!(rows.len(), 6);
+    let palette = add_rows(&weave, None, &candidates, Language::English, AddPage::Palette).unwrap();
+    assert!(!palette.iter().any(|row| row.addition.spore_kind.starts_with(crate::builtin::ADDRESSED)));
+
+    // the made spore is an addressed event listener with its play, local to the chapter
+    let found = candidates.iter().find(|c| c.id.ends_with("/catpope#target.found")).unwrap();
+    let spore = crate::builtin::candidate_spore(found, "on-found", &overlay);
+    assert_eq!(spore.kind, "event:address");
+    assert_eq!(spore.address, story::target_address(chapter, "poster", "wall", "catpope", "target.found"));
+    assert!(crate::weave::event_outlet(&spore).is_some());
+    assert!(crate::menu::is_outside_event(&spore));
+}
+
+#[test]
+fn a_targets_found_plays_the_weave_wired_to_it() {
+    use deck_space::scene_targets::{TargetEvent, TargetEventKind, TargetHit, TargetInput, Tracking};
+
+    let chapter = "chapter:catpope:3";
+    let (mut doc, overlay) = poster_chapter(chapter);
+    let address = story::target_address(chapter, "poster", "wall", "catpope", "target.found");
+    wire_listener(&mut doc, chapter, ("poster", "overlay", &overlay), &address, "on-found", false);
+    let found = TargetEvent { scene: "poster-wall".into(), target: "catpope".into(), kind: TargetEventKind::Found };
+    assert!(!story::hear_target(&mut doc, chapter, &found).unwrap(), "an unwired listener plays nothing");
+    let other = story::target_address(chapter, "poster", "wall", "catpope", "target.lost");
+    wire_listener(&mut doc, chapter, ("poster", "overlay", &overlay), &other, "on-lost", false);
+    {
+        use crate::authoring::edit::Command;
+        use protocol::spore_network::End;
+        assert!(story::canvas_edit(&mut doc, chapter, "poster", "overlay", &Command::Connect {
+            from: End { spore: "on-found".into(), port: "events".into() },
+            to: End { spore: "render".into(), port: "start".into() },
+        }).unwrap());
+    }
+    let count = |doc: &serde_json::Value| story::results(doc, chapter, "poster", "overlay").unwrap().map_or(0, |r| r.items().len());
+
+    // the tracker's sightings, through the scene's own Tracking: found plays the weave once
+    let scene = poster_scene();
+    let mut tracking = Tracking::default();
+    let mut feed = |doc: &mut serde_json::Value, input: TargetInput| {
+        tracking.apply(&scene, input).map(|event| story::hear_target(doc, chapter, &event).unwrap())
+    };
+    assert_eq!(feed(&mut doc, TargetInput::Found { target: "catpope".into(), pose: None }), Some(true));
+    assert_eq!(count(&doc), 1, "found ran the overlay's producer");
+    let stored = story::results(&doc, chapter, "poster", "overlay").unwrap().unwrap();
+    assert_eq!(stored.owner(), "story:chapter:catpope:3/poster/overlay");
+    assert_eq!(stored.items()[0].made_by.from, 1, "made from the overlay's own base");
+    // tap is another event, lost's listener is unwired; another target, a disabled one and a repeated
+    // find stay silent
+    assert_eq!(feed(&mut doc, TargetInput::Tap { hit: Some(TargetHit::Item("figure".into())) }), Some(false));
+    assert_eq!(feed(&mut doc, TargetInput::Found { target: "catpope".into(), pose: None }), None);
+    assert_eq!(feed(&mut doc, TargetInput::Found { target: "other".into(), pose: None }), Some(false));
+    assert_eq!(feed(&mut doc, TargetInput::Found { target: "disabled".into(), pose: None }), None);
+    assert_eq!(feed(&mut doc, TargetInput::Lost { target: "catpope".into() }), Some(false));
+    assert_eq!(count(&doc), 1);
+    // found again plays again
+    assert_eq!(feed(&mut doc, TargetInput::Found { target: "catpope".into(), pose: None }), Some(true));
+    assert_eq!(count(&doc), 2);
+
+    // the same target id in another deck scene is another target
+    let elsewhere = TargetEvent { scene: "another-poster".into(), ..found.clone() };
+    assert!(!story::hear_target(&mut doc, chapter, &elsewhere).unwrap());
+    // a listener switched off hears nothing
+    story::switch_listener(&mut doc, chapter, "poster", "overlay", "on-found").unwrap();
+    assert!(!story::hear_target(&mut doc, chapter, &found).unwrap());
+    story::switch_listener(&mut doc, chapter, "poster", "overlay", "on-found").unwrap();
+    assert!(story::hear_target(&mut doc, chapter, &found).unwrap());
+    assert_eq!(count(&doc), 3);
+}
+
+#[test]
+fn what_a_target_event_plays_is_delivered_on_to_the_chapters_listeners() {
+    use deck_space::scene_targets::{TargetEvent, TargetEventKind};
+
+    let chapter = "chapter:catpope:3";
+    let (mut doc, overlay) = poster_chapter(chapter);
+    let listener = story::clone_for_slot(&mut doc, chapter, "story-26", "render").unwrap().unwrap();
+    let tap = story::target_address(chapter, "poster", "wall", "catpope", "target.tap");
+    wire_listener(&mut doc, chapter, ("poster", "overlay", &overlay), &tap, "on-tap", true);
+    let failed = story::listen_address(chapter, "poster", "overlay", "canvas.failed");
+    wire_listener(&mut doc, chapter, ("story-26", "render", &listener), &failed, "on-overlay-failed", true);
+    let event = TargetEvent { scene: "poster-wall".into(), target: "catpope".into(), kind: TargetEventKind::Tap };
+    assert!(story::hear_target(&mut doc, chapter, &event).unwrap());
+    let count = |scene, rep| story::results(&doc, chapter, scene, rep).unwrap().map_or(0, |r| r.items().len());
+    assert_eq!(count("poster", "overlay"), 1, "the tap ran the overlay");
+    assert_eq!(count("story-26", "render"), 1, "the overlay's canvas.failed ran story-26's render");
+}
