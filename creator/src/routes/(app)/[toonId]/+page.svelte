@@ -24,10 +24,11 @@
 	import { shell, usePageDoc } from '$lib/shell/shell.svelte.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { storyOffer } from '$lib/spores/story-navigation.svelte.ts';
+	import { toonAddress } from '$lib/spores/story.ts';
 
 	const toonId = $derived(page.params.toonId as string);
 	$effect(() => {
-		const address = `toon:${toonId}`;
+		const address = toonAddress(toonId);
 		sporeScope.set(storyOffer(address, address));
 		return () => sporeScope.drop(address);
 	});

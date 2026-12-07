@@ -1,5 +1,5 @@
 import type { Spores } from '@scutoons/api';
-import type { FlowEdge, FlowImage, FlowNode } from '@scutoons/content';
+import { core, type FlowEdge, type FlowImage, type FlowNode } from '@scutoons/content';
 
 type Weave = Spores.Weave;
 type Spore = Spores.Spore;
@@ -40,45 +40,78 @@ function words(e: FlowEdge): string | undefined {
 }
 
 export const ROOT_LEVEL: Spores.Level = { address: 'network', label: 'SCUTOONS' };
-export const STORY_SEASON = /^season:([^/]+)\/(\d+)$/;
-export const chapterAddress = (toon: string, chapter: number, season?: number) =>
-	`chapter:${toon}/${season === undefined ? chapter : `${season}/${chapter}`}`;
 
+// A level of the story tree (`network` · `toon:` · `season:<toon>/<n>` · `chapter:<toon>[/<s>]/<n>[/g<g>[/s<s>]]`) –
+// the one parser and writer is deck-story `level` through the space-web wasm (#1126; the core is installed by the
+// app's bootstrap before any of this runs).
+export interface StoryLevelAddress {
+	kind: 'network' | 'toon' | 'season' | 'chapter';
+	toon?: string;
+	season?: number;
+	chapter?: number;
+	group?: number;
+	slice?: number;
+}
+
+/** `address` as a story level, or undefined where it is none (deck-story `level::Level::parse`) */
+export function parseStoryLevel(address: string): StoryLevelAddress | undefined {
+	const parsed = core().story_level_parse(address);
+	return parsed ? (JSON.parse(parsed) as StoryLevelAddress) : undefined;
+}
+
+/** the level's address (deck-story `level::Level::of_json` + `Display`) */
+export function storyLevelAddress(level: StoryLevelAddress): string {
+	return core().story_level_address(JSON.stringify(level));
+}
+
+export const toonAddress = (toon: string) => storyLevelAddress({ kind: 'toon', toon });
+export const seasonAddress = (toon: string, season: number) => storyLevelAddress({ kind: 'season', toon, season });
+export const chapterAddress = (toon: string, chapter: number, season?: number) =>
+	storyLevelAddress({ kind: 'chapter', toon, chapter, season });
+
+/** `address` is a chapter level (`chapter:<toon>[/<season>]/<n>[/g<g>[/s<s>]]`), its parts or undefined */
 export function parseStoryChapter(address: string) {
-	const match = /^chapter:([^/]+)\/(?:(\d+)\/)?(\d+)(?:\/g(\d+)(?:\/s(\d+))?)?$/.exec(address);
-	if (!match) return undefined;
-	const [, toon, , chapter, group, slice] = match;
-	return { toon, chapter: Number(chapter), group: group === undefined ? undefined : Number(group), slice: slice === undefined ? undefined : Number(slice) };
+	const level = parseStoryLevel(address);
+	if (level?.kind !== 'chapter') return undefined;
+	const out: { toon: string; season?: number; chapter: number; group?: number; slice?: number } = { toon: level.toon!, chapter: level.chapter! };
+	if (level.season !== undefined) out.season = level.season;
+	if (level.group !== undefined) out.group = level.group;
+	if (level.slice !== undefined) out.slice = level.slice;
+	return out;
+}
+
+/** `address` is a season level (`season:<toon>/<n>`): toon and number, or undefined */
+export function parseStorySeason(address: string): { toon: string; number: number } | undefined {
+	const level = parseStoryLevel(address);
+	return level?.kind === 'season' ? { toon: level.toon!, number: level.season! } : undefined;
 }
 
 export function storyEditorHref(address: string, groupId?: string): string | undefined {
-	const toon = /^toon:([^/]+)$/.exec(address)?.[1];
-	if (toon) return '/' + encodeURIComponent(toon);
-	const season = STORY_SEASON.exec(address);
-	if (season) return '/' + encodeURIComponent(season[1]) + '/season/' + season[2];
-	const location = parseStoryChapter(address);
+	const level = parseStoryLevel(address);
+	if (level?.kind === 'toon') return '/' + encodeURIComponent(level.toon!);
+	if (level?.kind === 'season') return '/' + encodeURIComponent(level.toon!) + '/season/' + level.season;
+	const location = level?.kind === 'chapter' ? level : undefined;
 	if (!location) return undefined;
 	const query = new URLSearchParams();
 	if (location.group !== undefined) query.set('group', groupId || String(location.group + 1));
 	if (location.slice !== undefined) query.set('slice', String(location.slice + 1));
 	const suffix = query.toString();
-	return '/' + encodeURIComponent(location.toon) + '/chapter/' + location.chapter + (suffix ? '?' + suffix : '');
+	return '/' + encodeURIComponent(location.toon!) + '/chapter/' + location.chapter + (suffix ? '?' + suffix : '');
 }
 
 function toonAt(at: StoryLevel): string | undefined {
-	return at.levels.find((level) => level.address.startsWith('toon:'))?.address.slice(5);
+	return at.levels.map((level) => parseStoryLevel(level.address)).find((level) => level?.kind === 'toon')?.toon;
 }
 
 function inside(n: StoryNode, at: StoryLevel): string | undefined {
 	const toon = n.toon ?? toonAt(at);
-	if (n.kind === 'toon' && toon) return `toon:${toon}`;
-	if (n.kind === 'season' && toon && n.season !== undefined) return `season:${toon}/${n.season}`;
+	if (n.kind === 'toon' && toon) return toonAddress(toon);
+	if (n.kind === 'season' && toon && n.season !== undefined) return seasonAddress(toon, n.season);
 	if (n.kind === 'chapter' && toon && n.chapter !== undefined) return chapterAddress(toon, n.chapter, n.season);
-	const chapter = at.levels.find((level) => level.address.startsWith('chapter:') && !/\/g\d+(?:\/s\d+)?$/.test(level.address));
+	const chapter = at.levels.map((level) => parseStoryLevel(level.address)).find((level) => level?.kind === 'chapter' && level.group === undefined);
 	if (n.group !== undefined && chapter) {
-		const group = `${chapter.address}/g${n.group}`;
-		if (n.kind === 'group') return group;
-		if (n.kind === 'slice' && n.slice !== undefined) return `${group}/s${n.slice}`;
+		if (n.kind === 'group') return storyLevelAddress({ ...chapter, group: n.group, slice: undefined });
+		if (n.kind === 'slice' && n.slice !== undefined) return storyLevelAddress({ ...chapter, group: n.group, slice: n.slice });
 	}
 }
 

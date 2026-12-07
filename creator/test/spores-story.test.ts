@@ -2,12 +2,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { FlowEdge, FlowNode } from '@scutoons/content';
+import { installCore, uninstallCore, type ContentCoreExports } from '@scutoons/content';
 import { parseStoryChapter, storyEditorHref, storyWeave } from '../src/lib/spores/story.ts';
 import { seasonChapterNumbers, seasonStatusOf, STATUSES } from '../src/lib/editor/visibility.ts';
 import { load } from '../src/routes/(app)/+layout.ts';
 import { registerHooks } from 'node:module';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import type { ContentDoc } from '../src/lib/editor/doc.svelte.ts';
+
+// the story level addresses are the core's (deck-story `level` through space-web, #1126): installed here directly so
+// the bootstrap test below still owns its own install; it uninstalls again to watch the real bootstrap do it
+const spaceWeb = (await import(new URL('../../shared/live-deck/wasm/space_web.js?spores-story', import.meta.url).href)) as {
+	default: (input: { module_or_path: unknown }) => Promise<unknown>;
+} & ContentCoreExports;
+await spaceWeb.default({ module_or_path: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
+installCore(spaceWeb);
 
 const nodes: FlowNode[] = [
 	{ id: 'g0', kind: 'group', status: 'reachable', name: 'Arrival', count: 3 },
@@ -89,7 +99,7 @@ test('a picture and a slice keep their separate media and navigation addresses',
 
 test('a breadcrumb address opens the existing editor route with the authored group id', () => {
 	const address = 'chapter:sandbox/2/8/g0/s1';
-	assert.deepEqual(parseStoryChapter(address), { toon: 'sandbox', chapter: 8, group: 0, slice: 1 });
+	assert.deepEqual(parseStoryChapter(address), { toon: 'sandbox', season: 2, chapter: 8, group: 0, slice: 1 });
 	assert.equal(storyEditorHref(address, 'intro & arrival'), '/sandbox/chapter/8?group=intro+%26+arrival&slice=2');
 	assert.equal(storyEditorHref('toon:sandbox'), '/sandbox');
 	assert.equal(storyEditorHref('season:sandbox/2'), '/sandbox/season/2');
@@ -102,6 +112,7 @@ test('creator bootstrap rejects missing wasm, waits for the real core and enable
 		data: { en: { sequence: [{ number: 2, status }] } }
 	}) as unknown as ContentDoc;
 	assert.ok(STATUSES.includes('published' as typeof STATUSES[number]));
+	uninstallCore(); // the bootstrap under test does the install; this test watches it happen
 	assert.throws(() => seasonStatusOf(season({ en: 'draft' }), 'en', 2), /before|initialized|installed|bootstrap/i);
 
 	const glue = new URL('../../shared/live-deck/wasm/space_web.js', import.meta.url).href;

@@ -11,6 +11,9 @@ pub mod follow;
 pub mod json;
 // the one content-language list + default, generated from server/schema/tables/languages.json
 pub mod languages;
+// the story tree's level addresses (`toon:<t>` · `season:<t>/<n>` · `chapter:<t>[/<s>]/<n>[/g<g>[/s<s>]]`,
+// spore-network `Level.address`) – the one parser (creator story.ts's regexes retired here, #1126)
+pub mod level;
 // the language-neutral documents' resolution + the per-locale → neutral conversion (@scutoons/content neutral.ts / neutralize.ts)
 pub mod neutral;
 pub mod neutralize;
