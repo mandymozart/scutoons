@@ -132,6 +132,8 @@ fn the_inspector_shows_origin_base_downstream_picks_and_fields() {
     assert!(!view.origin);
     assert_eq!(view.based.as_ref().map(|b| b.on.as_str()), Some("story-25-blocking"));
     assert_eq!(view.based.as_ref().and_then(|b| b.seen), Some(1));
+    assert!(view.based_rows.contains(&("reviewed up to".into(), "v1".into())));
+    assert!(!view.based_rows.iter().any(|(label, _)| label == "made by" || label == "made from"));
     assert_eq!(view.picks, ["webtoon"]);
     assert_eq!((view.open.as_deref(), view.open_note), (None, Some("a webtoon scene holds its own slices")));
     story.pick(Pick::Representation("story-25-script".into()));
@@ -139,6 +141,76 @@ fn the_inspector_shows_origin_base_downstream_picks_and_fields() {
     assert_eq!(view.fields[..2], [("piece".into(), "season-script:catpope:1".into()), ("scene".into(), "25".into())]);
     assert_eq!((view.open.as_deref(), view.open_note), (Some("season-script:catpope:1"), None), "the script piece opens in the read-only Script view, not the Creator");
     assert!(story.inspector_rows() > 4);
+}
+
+#[test]
+fn inspector_provenance_is_read_only_and_keeps_run_base_separate_from_review() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    assert!(story.edit_chapter("Set provenance", |doc| {
+        doc["scenes"][0]["representations"].as_array_mut()?.iter_mut()
+            .find(|rep| rep["id"] == "scene-25")?["based"] = json!({
+                "on": "story-25-blocking", "seen": 9,
+                "made_by": {"canvas": "generator:picture", "version": 4, "run": 2, "take": 3, "from": 5}
+            });
+        Some(())
+    }));
+    let before = story.canvas_doc().unwrap().clone();
+    let view = story.inspector().unwrap();
+    for (label, value) in [
+        ("made by", "generator:picture v4"), ("run", "2"), ("take", "3"),
+        ("made from", "story-25-blocking v5"), ("reviewed up to", "v9"),
+    ] {
+        assert!(view.based_rows.contains(&(label.into(), value.into())));
+    }
+    let rows = story.inspector_rows();
+    story.inspector_review = Some(|_, chapter, scene, rep| {
+        assert_eq!((chapter, scene, rep), ("chapter:catpope:3", "story-25", "scene-25"));
+        Ok(Some(true))
+    });
+    assert!(story.inspector().unwrap().based_rows.contains(&("state".into(), "orphaned — the made version is gone".into())));
+    assert_eq!(story.inspector_rows(), rows + 1);
+    assert_eq!(story.canvas_doc(), Some(&before));
+}
+
+#[test]
+fn inspector_review_adapter_survives_fixture_loads() {
+    let fixture = vector_story().binding.fixture.unwrap().to_string();
+    let mut story = Story::with_inspector_review(|_, _, _, _| Ok(Some(true)));
+    story.load_fixture(&fixture).unwrap();
+    assert_eq!(story.inspector_review.unwrap()(&json!({}), "", "", ""), Ok(Some(true)));
+    story.load_native_fixture(&fixture).unwrap();
+    assert_eq!(story.inspector_review.unwrap()(&json!({}), "", "", ""), Ok(Some(true)));
+}
+
+#[test]
+fn inspector_slice_review_uses_the_parent_representations_provenance() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("scene-25".into()));
+    assert!(story.edit_chapter("Set slice provenance", |doc| {
+        let rep = doc["scenes"][0]["representations"].as_array_mut()?.iter_mut()
+            .find(|rep| rep["id"] == "scene-25")?;
+        rep["slices"][0]["image"] = json!("generator:picture");
+        rep["based"] = json!({"on": "story-25-blocking", "seen": 5,
+            "made_by": {"canvas": "generator:picture", "version": 4, "run": 2, "from": 5}});
+        Some(())
+    }));
+    story.inspector_review = Some(|_, _, _, rep| {
+        assert_eq!(rep, "scene-25/slices/0/image");
+        Ok(Some(false))
+    });
+    for open in [false, true] {
+        if open { assert!(story.open_slice_canvas(0)); }
+        let view = story.inspector().unwrap();
+        assert!(view.based_rows.contains(&("made by".into(), "generator:picture v4".into())));
+        assert!(!view.based_rows.iter().any(|(label, _)| label == "take" || label == "state"));
+    }
+    story.inspector_review = Some(|_, _, _, _| Err("Invalid results".into()));
+    assert!(story.inspector().unwrap().based_rows.contains(&("review error".into(), "Invalid results".into())));
+    story.pick(Pick::Representation("story-25-script".into()));
+    assert!(story.inspector().unwrap().based_rows.is_empty());
 }
 
 #[test]
