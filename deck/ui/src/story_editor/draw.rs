@@ -14,15 +14,20 @@ pub const INSPECTOR: Spec = Spec {
     place: Place::at(Corner::TopRight, 0.0, 0.0), essential: true, inline: false,
 };
 pub const SCRIPT: Spec = Spec {
-    id: "script", name: "Script", icon: "entry", about: "A story scene's script piece: the season script's scene, read-only.",
+    id: "script", name: "Script", icon: "entry", about: "A story scene's script piece; edit its text in the Inspector.",
     place: Place::at(Corner::BottomRight, 0.0, 0.0).closed(), essential: false, inline: false,
 };
 pub const CANVAS: Spec = Spec {
     id: "canvas", name: "Canvas", icon: "nodes", about: "The selected representation's spore canvas: its run results and pick (#1114).",
     place: Place::at(Corner::BottomLeft, 0.0, 0.0).closed(), essential: false, inline: false,
 };
+pub const PAGE: Spec = Spec {
+    id: "page", name: "Page", icon: "book", about: "A webtoon scene's page: its slices in the renderer, vertical or horizontal (#1111).",
+    place: Place::at(Corner::BottomRight, 0.0, 0.0), essential: false, inline: false,
+};
 
 pub use CANVAS as CANVAS_PANEL;
+pub use PAGE as PAGE_PANEL;
 pub use INSPECTOR as INSPECTOR_PANEL;
 pub use SCRIPT as SCRIPT_PANEL;
 pub use TREE as STORY_PANEL;
@@ -30,12 +35,16 @@ pub use TREE as STORY_PANEL;
 pub type Hits = Vec<(Rect, Pick)>;
 
 impl Story {
-    pub fn panels(&self, t: &Tokens) -> Vec<Shown> {
+    pub fn panels(&self, d: &DrawList, t: &Tokens) -> Vec<Shown> {
+        let wrapped = self.inspector().and_then(|view| view.script_text).map_or(0, |text| {
+            controls::text_lines(d, t.size.font, &text, t.size.rem(13.0) - 2.0 * t.size.pad).len()
+                .saturating_sub(text.split('\n').count())
+        });
         let rows = self.rows().len() + usize::from(self.status.is_some());
         #[cfg(not(target_arch = "wasm32"))]
-        let inspector = (t.size.rem(16.0), t.size.tree_row * self.inspector_rows().max(4) as f32 + t.size.row * self.look_rows() as f32);
+        let inspector = (t.size.rem(16.0), t.size.tree_row * (self.inspector_rows() + wrapped).max(4) as f32 + t.size.row * self.look_rows() as f32);
         #[cfg(target_arch = "wasm32")]
-        let inspector = (t.size.rem(15.0), t.size.tree_row * self.inspector_rows().max(4) as f32);
+        let inspector = (t.size.rem(15.0), t.size.tree_row * (self.inspector_rows() + wrapped).max(4) as f32);
         let mut shown = vec![
             Shown { id: TREE.id, content: (t.size.rem(24.0), t.size.tree_row * rows.max(1) as f32 + t.size.edge + t.size.row) },
             Shown { id: INSPECTOR.id, content: inspector },
@@ -50,6 +59,9 @@ impl Story {
         }
         if self.canvas_slot().is_some() {
             shown.push(Shown { id: CANVAS.id, content: (t.size.rem(34.0), t.size.rem(20.0)) });
+        }
+        if self.page().is_some() {
+            shown.push(Shown { id: PAGE.id, content: (t.size.rem(34.0), self.page_height(t).clamp(t.size.rem(6.0), t.size.rem(36.0))) });
         }
         shown
     }
@@ -163,7 +175,7 @@ pub struct BrowserView {
 
 impl Default for BrowserView {
     fn default() -> Self {
-        Self { panels: Floats::new(&[TREE, INSPECTOR, SCRIPT, CANVAS]), controls: Controls::default(), stage_hits: Vec::new(), script_seen: 0, canvas_seen: 0 }
+        Self { panels: Floats::new(&[TREE, INSPECTOR, SCRIPT, CANVAS, PAGE]), controls: Controls::default(), stage_hits: Vec::new(), script_seen: 0, canvas_seen: 0 }
     }
 }
 
@@ -185,7 +197,7 @@ impl BrowserView {
         let metrics = Metrics::of(t, d);
         self.panels.measure_names(|name| d.sans_width(t.size.font, name));
         let stage = self.controls.draw_timeline(story, d, t, area, pointer);
-        self.panels.layout(stage, &[], &story.panels(t), metrics);
+        self.panels.layout(stage, &[], &story.panels(d, t), metrics);
         (stage, story.stage_scene().and_then(|_| StageLayout::new(t, stage, &self.panels)))
     }
 
@@ -196,6 +208,7 @@ impl BrowserView {
     pub fn draw_panels(&mut self, story: &Story, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32)) {
         self.controls.inspector.clear();
         self.controls.script.clear();
+        self.controls.page.clear();
         for id in self.panels.paint_order() {
             let (Some(spec), Some(view)) = (self.panels.spec(id), self.panels.view(id)) else { continue };
             floats::begin(d, t, spec, &view, pointer);
@@ -213,6 +226,10 @@ impl BrowserView {
                     // joins it when its side of #1114 lands
                     let text = fit_sans(d, t.size.font, "The slot's canvas opens in the deck editor.", area.w - 2.0 * t.size.pad);
                     d.sans(area.x + t.size.pad, area.y + t.size.pad, t.size.font, &text, t.color.muted);
+                } else if id == PAGE.id {
+                    story.draw_page(d, t, area, pointer, &mut self.controls.page);
+                    floats::clip_hits(&view, &mut self.controls.page, 0);
+                    floats::clip_hits_under(&self.panels.above(id), &mut self.controls.page, 0);
                 } else {
                     story.draw_inspector(d, t, area, &mut self.controls.inspector);
                     floats::clip_hits(&view, &mut self.controls.inspector, 0);
@@ -249,6 +266,11 @@ impl BrowserView {
         }
         if let Some(press) = script_hit(&self.controls.script, x, y) {
             story.script_press(press);
+            self.stage_hits.clear();
+            return None;
+        }
+        if let Some(press) = super::page_hit(&self.controls.page, x, y) {
+            story.page_press(press);
             self.stage_hits.clear();
             return None;
         }
@@ -300,6 +322,28 @@ mod script_tests {
     use super::*;
     use crate::story_editor::{tests::vector_story, InspectorPress, Piece};
     use deck_kit::base::tokens::{Theme, BASE};
+
+    #[test]
+    fn inspector_draws_every_script_byte_as_editable_wrapped_rows_and_shots_show_script() {
+        let mut story = vector_story();
+        story.open_chapter(super::super::ChapterKey::parse("chapter:catpope:3").unwrap());
+        story.pick(Pick::Scene("story-25".into()));
+        story.pick(Pick::Representation("story-25-script".into()));
+        story.inspector_press(InspectorPress::EditScript);
+        let text = "Ä very long script line with enough words to wrap across many inspector rows 日本語.\n\nEnd.";
+        story.edit_script_field(|field| { field.select_all(); field.insert(text); });
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut d = DrawList::new(0.6);
+        let lines = controls::text_lines(&d, t.size.font, text, t.size.rem(13.0) - 2.0 * t.size.pad);
+        assert!(lines.len() > text.split('\n').count());
+        for (offset, line) in lines { assert_eq!(text.get(offset..offset+line.len()), Some(line)); }
+        let mut hits = Vec::new();
+        story.draw_inspector(&mut d, &t, Rect { x:0.0, y:0.0, w:t.size.rem(16.0), h:2000.0 }, &mut hits);
+        assert!(hits.iter().any(|(_, press)| *press == InspectorPress::ScriptCursor(text.len())));
+        assert!(d.texts().contains(&"End."));
+        story.pick(Pick::Shots);
+        assert!(story.rows().iter().any(|(row, pick)| matches!(pick, Some(Pick::Shot(_))) && row.detail == "Script"));
+    }
 
     #[test]
     fn shared_float_scroll_reaches_later_real_scene_and_long_text_and_close_clears_hits() {

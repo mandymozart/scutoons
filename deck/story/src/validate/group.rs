@@ -2120,6 +2120,16 @@ pub fn check_slice(s: &Json, path: &[Seg], ctx: &CheckCtx) -> Vec<Problem> {
             );
         }
     }
+    // #1111: `from` shows another representation of the story scene – a scene through a camera, a
+    // still, a picture rep; which representation it names is the story's check (story.rs problems)
+    if let Some(from) = s.get("from") {
+        let fp = sub(path, &["from"]);
+        if !is_obj(Some(from)) || nonempty_str(from.get("rep")).is_none() {
+            err(&mut out, fp.clone(), "slice.from must be { rep, camera? } – the representation the slice shows");
+        } else if from.get("camera").is_some() && nonempty_str(from.get("camera")).is_none() {
+            err(&mut out, sub(&fp, &["camera"]), "slice.from.camera must be a camera shot id");
+        }
+    }
     if let Some(variants) = s.get("imageVariants") {
         match variants.entries() {
             None => err(

@@ -297,6 +297,12 @@ impl Subtree {
         &self.conductor
     }
 
+    /// #1106: a chapter document (`chapter:<toon>:<n>`'s story part) the cells' picks resolve against – the host feeds
+    /// it (conductor `chapter`). Err = the document is no story chapter.
+    pub fn chapter(&mut self, doc: &str) -> Result<(), String> {
+        self.conductor.chapter(doc)
+    }
+
     pub fn log(&self) -> impl Iterator<Item = &Entry> {
         self.conductor.log()
     }

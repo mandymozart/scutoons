@@ -15,8 +15,8 @@ mod script_tests;
 pub(crate) use stage::Paint;
 pub(crate) use replay::navigation_shot;
 
-const PANELS: [deck_kit::editor::floats::Spec; 7] = [
-    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, panels::HOME[0], panels::HOME[1],
+const PANELS: [deck_kit::editor::floats::Spec; 8] = [
+    view::STORY_PANEL, view::INSPECTOR_PANEL, view::SCRIPT_PANEL, view::CANVAS_PANEL, view::PAGE_PANEL, panels::HOME[0], panels::HOME[1],
     // the Inspector's Attach opens it as the full-screen pick of an existing file (closed else)
     deck_kit::editor::floats::Spec {
         id: crate::library::PANEL,
@@ -54,7 +54,10 @@ pub struct Native {
 
 impl Native {
     pub fn new(fixture: Option<&Path>) -> Self {
-        let mut story = Story::default();
+        let mut story = Story::with_inspector_review(|doc, chapter, scene, rep| {
+            deck_spores::results::story::review(doc, chapter, scene, rep)
+                .map(|review| review.map(|review| review.orphaned))
+        });
         let mut stage = stage::NativeStage::default();
         if let Some(file) = fixture {
             if let Err(why) = std::fs::read_to_string(file).map_err(|why| why.to_string()).and_then(|text| {
@@ -220,7 +223,7 @@ impl Native {
         let animatic = self.controls.animatic(&self.story);
         self.poll_media(paint.api, animatic.as_ref());
         self.play_song(animatic.as_ref(), paint.volume, paint.live);
-        let mut shown: Vec<(&'static str, f32, Option<f32>)> = self.story.panels(t).into_iter().map(|p| (p.id, p.content.0, Some(p.content.1))).collect();
+        let mut shown: Vec<(&'static str, f32, Option<f32>)> = self.story.panels(d, t).into_iter().map(|p| (p.id, p.content.0, Some(p.content.1))).collect();
         if paint.picking {
             shown.push((crate::library::PANEL, crate::library::WIDTH, None));
         }
@@ -246,6 +249,7 @@ impl Native {
         }
         self.controls.inspector.clear();
         self.controls.script.clear();
+        self.controls.page.clear();
         for id in self.panels.floats.paint_order() {
             if !shown.iter().any(|p| p.0 == id) { continue; }
             // the host's Library fills its own float (the pick's cards are the editor's, not the model's)
@@ -260,6 +264,9 @@ impl Native {
                 } else if id == view::CANVAS_PANEL.id {
                     self.canvas.draw(&self.story, d, t, open.area, pointer);
                     self.panels.close(d, open, &mut self.canvas.hits);
+                } else if id == view::PAGE_PANEL.id {
+                    self.story.draw_page(d, t, open.area, pointer, &mut self.controls.page);
+                    self.panels.close(d, open, &mut self.controls.page);
                 } else {
                     self.story.draw_inspector(d, t, open.area, &mut self.controls.inspector);
                     self.story.draw_pick_looks(d, t, open.area, &mut self.stage.look_hits);
@@ -348,6 +355,9 @@ impl App {
     }
 
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
+        if !matches!(view::inspector_hit(&self.story_editor.controls.inspector, x, y), Some(view::InspectorPress::EditScript | view::InspectorPress::ScriptCursor(_))) {
+            self.story_editor.story.blur_script_text();
+        }
         if view::stage_hit(&self.story_editor.stage.look_hits, x, y).is_some() {
             self.story_timeline_blur();
             return self.story_stage_press(x, y);
@@ -401,6 +411,50 @@ impl App {
         let story = &mut self.story_editor;
         let request = story.controls.menu_press(&mut story.story, (x, y));
         self.story_request(request)
+    }
+
+    pub(crate) fn story_script_key(&mut self, event: &winit::event::KeyEvent) -> bool {
+        use winit::keyboard::{Key, NamedKey};
+        if self.story_editor.story.script_field().is_none() { return false; }
+        if event.state != winit::event::ElementState::Pressed { return true; }
+        let (command, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
+        let key = event.logical_key.as_ref();
+        if key == Key::Named(NamedKey::Escape) {
+            self.story_editor.story.blur_script_text();
+            return true;
+        }
+        let character = match key { Key::Character(c) => c.to_ascii_lowercase(), _ => String::new() };
+        if command && matches!(character.as_str(), "c" | "x") {
+            let selected = self.story_editor.story.script_field().unwrap().selected().to_string();
+            if !selected.is_empty() {
+                if let Some(clipboard) = self.clipboard.as_mut() { let _ = clipboard.set_text(selected); }
+            }
+        }
+        let paste = if command && character == "v" {
+            self.clipboard.as_mut().and_then(|clipboard| clipboard.get_text().ok())
+        } else { None };
+        self.story_editor.story.edit_script_field(|field| match key {
+            Key::Named(NamedKey::Backspace) => field.backspace(),
+            Key::Named(NamedKey::Delete) => field.delete(),
+            Key::Named(NamedKey::ArrowLeft) => field.left(command, shift),
+            Key::Named(NamedKey::ArrowRight) => field.right(command, shift),
+            Key::Named(NamedKey::ArrowUp) => field.vertical(false, shift),
+            Key::Named(NamedKey::ArrowDown) => field.vertical(true, shift),
+            Key::Named(NamedKey::Home) => field.home(shift),
+            Key::Named(NamedKey::End) => field.end(shift),
+            Key::Named(NamedKey::Enter) => field.insert("\n"),
+            _ if command => match character.as_str() {
+                "a" => field.select_all(),
+                "x" => { if field.selection().is_some() { field.backspace(); } },
+                "v" => { if let Some(text) = paste { field.insert(&text.replace("\r\n", "\n")); } },
+                _ => {},
+            },
+            _ if !self.mods.alt_key() => {
+                if let Some(text) = event.text.as_ref().filter(|text| !text.chars().any(char::is_control)) { field.insert(text); }
+            },
+            _ => {},
+        });
+        true
     }
 
     pub(crate) fn story_key(&mut self, logical_key: &winit::keyboard::Key, repeat: bool) -> bool {

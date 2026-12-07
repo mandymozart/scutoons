@@ -81,6 +81,8 @@ impl Carry {
 struct Add {
     at: (f32, f32),
     near: Point,
+    /// the let-go wire's outlet a chosen row joins, when the add grew from one
+    from: Option<End>,
     rows: Vec<spore_menu::AddRow>,
     rects: Vec<Rect>,
 }
@@ -454,7 +456,12 @@ impl StoryCanvas {
 
     /// The add menu at `at`: the rows the canvas's candidates give – wired to `from`'s outlet when a let-go
     /// wire asked for them (§7: "a wire let go on the empty canvas offers what can be made and wired to it").
-    fn offer_add(&mut self, from: Option<End>, at: (f32, f32)) -> bool {
+    fn offer_add(
+        &mut self,
+        from: Option<End>,
+        at: (f32, f32),
+        page: spore_menu::AddPage,
+    ) -> bool {
         let Some(drawn) = &self.drawn else {
             return false;
         };
@@ -463,7 +470,7 @@ impl StoryCanvas {
             from.as_ref(),
             &builtin::candidates(),
             Language::English,
-            spore_menu::AddPage::Palette,
+            page,
         )
         .unwrap_or_default();
         if rows.is_empty() {
@@ -473,6 +480,7 @@ impl StoryCanvas {
         self.add = Some(Add {
             at,
             near,
+            from,
             rows,
             rects: Vec::new(),
         });
@@ -724,10 +732,11 @@ impl StoryCanvas {
                 .rows
                 .iter()
                 .map(|row| {
-                    if row.detail.is_empty() {
+                    let detail = row.reason.as_deref().unwrap_or(&row.detail);
+                    if detail.is_empty() {
                         row.label.clone()
                     } else {
-                        format!("{}  {}", row.label, row.detail)
+                        format!("{}  {}", row.label, detail)
                     }
                 })
                 .collect();
@@ -781,13 +790,16 @@ impl StoryCanvas {
     pub(crate) fn press(&mut self, story: &mut Story, (x, y): (f32, f32), shift: bool) -> bool {
         self.last_at = (x, y);
         if let Some(add) = self.add.take() {
-            if let Some(addition) = add
-                .rects
-                .iter()
-                .position(|r| r.has(x, y))
-                .map(|i| add.rows[i].addition.clone())
-            {
-                self.add_row(story, add.near, addition);
+            if let Some(i) = add.rects.iter().position(|r| r.has(x, y)) {
+                let row = &add.rows[i];
+                // a greyed row only says why it does not fit; a scope row opens its page, the rest add
+                if row.reason.is_none() {
+                    if let Some(page) = spore_menu::AddPage::from_action(&row.addition.spore_kind) {
+                        self.offer_add(add.from.clone(), add.at, page);
+                    } else {
+                        self.add_row(story, add.near, row.addition.clone());
+                    }
+                }
             }
             return true;
         }
@@ -965,7 +977,7 @@ impl StoryCanvas {
         }
         // the empty canvas: the add menu on an editable weave, the clone offer on an instance
         if self.usage.editable {
-            if self.offer_add(None, (x, y)) {
+            if self.offer_add(None, (x, y), spore_menu::AddPage::Palette) {
                 return true;
             }
         } else if self.drawn.is_some() {
@@ -1022,7 +1034,9 @@ impl StoryCanvas {
                     };
                     self.canvas_command(story, command)
                 }
-                Some(WireDrop::Add { from, at }) => self.offer_add(Some(from), at),
+                Some(WireDrop::Add { from, at }) => {
+                    self.offer_add(Some(from), at, spore_menu::AddPage::Palette)
+                }
                 Some(WireDrop::Refused(why)) => {
                     story.status = Some(why);
                     true

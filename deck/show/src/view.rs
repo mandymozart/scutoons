@@ -233,12 +233,13 @@ pub fn address_text(a: &Addressed) -> String {
 /// A cell's words (on its column; `device` = a device outlet).
 pub fn cell_text(cell: &Cell) -> String {
     match cell {
-        Cell::Play { piece: Some(p), values, shot, .. } => {
+        Cell::Play { piece: Some(p), values, shot, pick, .. } => {
             let shot = shot.as_deref().map(|s| format!(" > {}:{s}", deck_space::rig::address::SHOT)).unwrap_or_default();
+            let pick = pick.as_deref().map(|by| format!(" ⊏ {}", if by.is_empty() { "the show" } else { by })).unwrap_or_default();
             if values.is_empty() {
-                format!("{p}{shot}")
+                format!("{p}{pick}{shot}")
             } else {
-                format!("{p}{shot} · {}", values_text(values))
+                format!("{p}{pick}{shot} · {}", values_text(values))
             }
         }
         Cell::Play { piece: None, send, .. } if !send.is_empty() => format!("send {}", send.iter().map(device_text).collect::<Vec<_>>().join(" · ")),
@@ -259,8 +260,9 @@ pub fn cell_text(cell: &Cell) -> String {
 /// What an outlet plays, in words (the stage now).
 pub fn playing_text(p: &Playing) -> String {
     match p {
-        Playing::Piece { piece, values } if values.is_empty() => piece.clone(),
-        Playing::Piece { piece, values } => format!("{piece} · {}", values_text(values)),
+        Playing::Piece { piece, values, .. } if values.is_empty() => piece.clone(),
+        Playing::Piece { piece, values, .. } => format!("{piece} · {}", values_text(values)),
+        Playing::Text { of, .. } => format!("text of {of}"),
         Playing::Mirror { of } => format!("= {of}"),
         Playing::Black => "black".into(),
         Playing::Sent => "sent to the device".into(),
@@ -425,6 +427,7 @@ pub fn line(what: &Logged) -> String {
             format!("vote {vote}: {option} ({how}){event}")
         }
         Logged::VoteNotOpened { row, question, why } => format!("row {row}: question {question} not opened – {why}"),
+        Logged::PickMissed { row, column, piece, why } => format!("row {row}: {column} picks {piece}, missed – {why}"),
         Logged::Panicked => "PANIC – every deck below black and silent".to_string(),
         Logged::Resumed => "resumed – the decks back to the current cells".to_string(),
     }

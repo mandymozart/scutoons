@@ -25,24 +25,27 @@ mod stage;
 #[cfg(not(target_arch = "wasm32"))]
 mod look;
 mod navigation;
+mod page;
 #[cfg(not(target_arch = "wasm32"))]
 mod timeline;
 #[cfg(test)]
 mod tests;
 
 pub use draw::{hit, script_hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
+pub use page::{page_hit, PagePress};
+pub use draw::PAGE_PANEL;
 pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub use navigation::AnimaticFrame;
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
 #[cfg(not(target_arch = "wasm32"))]
 pub use compare::{Compare, CompareAction, CompareLayout};
-pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
+pub use edits::{DraftTarget, ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview, TimelineSave, TimelineSaveError};
 pub use canvas::CanvasSlot;
 pub use draw::CANVAS_PANEL;
 #[cfg(not(target_arch = "wasm32"))]
 pub use edits::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
-pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
+pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece, ReviewSection, SliceChange, SliceSection};
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;
 #[cfg(not(target_arch = "wasm32"))]
@@ -178,6 +181,7 @@ pub struct Story {
     pub script_request: Option<ScriptRequest>,
     scripts: BTreeMap<String, ScriptDoc>,
     script_view: Option<ScriptView>,
+    script_edit: Option<(String, deck_kit::base::text::Field)>,
     script_pick: Option<ScriptPick>,
     script_serial: u64,
     script_epoch: u64,
@@ -185,6 +189,7 @@ pub struct Story {
     /// the slot whose spore canvas is open in the Canvas float (canvas.rs, #1114)
     canvas_slot: Option<CanvasSlot>,
     canvas_serial: u64,
+    inspector_review: Option<inspector::ReviewLookup>,
     pub status: Option<String>,
 }
 
@@ -286,7 +291,7 @@ impl Story {
     pub fn load_fixture(&mut self, text: &str) -> Result<(), String> {
         let document: Value = serde_json::from_str(text).map_err(|why| why.to_string())?;
         let Fixture { toons, details, chapters, scripts } = serde_json::from_value(document.clone()).map_err(|why| why.to_string())?;
-        let mut fixture = Self::default();
+        let mut fixture = Self { inspector_review: self.inspector_review, ..Self::default() };
         fixture.receive(&Read::Toons, toons)?;
         for (toon, data) in details {
             fixture.receive(&Read::Toon(toon), data)?;
@@ -306,7 +311,7 @@ impl Story {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub fn load_native_fixture(&mut self, text: &str) -> Result<(), String> {
-        let mut fixture = Self::default();
+        let mut fixture = Self { inspector_review: self.inspector_review, ..Self::default() };
         fixture.load_fixture(text)?;
         let document = fixture.binding.fixture.take().expect("loaded Story fixture");
         if let Some(scenes) = document["scenes"].as_object() {
@@ -431,7 +436,12 @@ impl Story {
             }
             Pick::Shots => self.shots = !self.shots,
             Pick::Shot(key) => self.show_shot(&key),
-            Pick::Slice(key) => self.show_shot(&key.shot),
+            Pick::Slice(key) => {
+                if let Some(shot) = key.shot_key() {
+                    self.show_shot(&shot);
+                }
+                self.representation = Some(key.representation.clone());
+            }
         }
         None
     }
@@ -542,7 +552,8 @@ impl Story {
             reference: reference.into(),
             scene: number,
             heading,
-            text: text.into(),
+            text: self.selection().filter(|(_, rep)| matches!(rep, Representation::Script { reference: r, scene, .. } if r == reference && *scene == number))
+                .and_then(|_| self.script_text()).map_or_else(|| text.to_string(), |(_, text)| text),
             locale: doc.locale.clone(),
         });
         self.script_pick = None;
@@ -563,6 +574,7 @@ impl Story {
     }
 
     pub fn cancel_script(&mut self) {
+        self.script_edit = None;
         self.script_epoch = self.script_epoch.wrapping_add(1);
         self.script_target = None;
         self.script_request = None;
@@ -646,7 +658,8 @@ impl Story {
                                     let key = ShotKey { scene: scene.id.clone(), shot: shot.id.clone() };
                                     let inside = self.shot_key() == Some(&key) || matches!(&self.level, Level::Slices(active) if active == &key);
                                     let pick = Pick::Shot(key);
-                                    row(5, shot.id.clone(), "camera", None, inside || self.focused.as_ref() == Some(&pick), String::new(), Some(pick));
+                                    row(5, shot.id.clone(), "camera", None, inside || self.focused.as_ref() == Some(&pick),
+                                        if scene.representations.iter().any(|rep| rep.kind() == "script") { "Script".into() } else { String::new() }, Some(pick));
                                 }
                             }
                         }

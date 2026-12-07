@@ -21,9 +21,19 @@ pub struct ShotKey {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SliceKey {
-    pub(super) shot: ShotKey,
-    representation: String,
-    index: usize,
+    /// the story scene holding the slice's webtoon scene
+    pub(super) scene: String,
+    /// the story shot the slice lies under; a slice without a shot under it is allowed (#1111)
+    pub(super) shot: Option<String>,
+    pub(super) representation: String,
+    pub(super) index: usize,
+}
+
+impl SliceKey {
+    /// the shot it lies under as a ShotKey, when it has one
+    pub(super) fn shot_key(&self) -> Option<ShotKey> {
+        Some(ShotKey { scene: self.scene.clone(), shot: self.shot.clone()? })
+    }
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -32,6 +42,8 @@ pub enum Level {
     Scenes,
     Shots(String),
     Slices(ShotKey),
+    /// a webtoon scene's page: all of its slices in reading order (#1111)
+    Page { scene: String, rep: String },
     Keys(SliceKey),
 }
 
@@ -41,6 +53,7 @@ impl Level {
             Self::Scenes => "Story scenes",
             Self::Shots(_) => "Shots",
             Self::Slices(_) => "Slices",
+            Self::Page { .. } => "The page",
             Self::Keys(_) => "Keys",
         }
     }
@@ -50,7 +63,14 @@ impl Level {
             Self::Scenes => return None,
             Self::Shots(scene) => (Self::Scenes, Pick::Scene(scene.clone())),
             Self::Slices(key) => (Self::Shots(key.scene.clone()), Pick::Shot(key.clone())),
-            Self::Keys(key) => (Self::Slices(key.shot.clone()), Pick::Slice(key.clone())),
+            Self::Page { scene, rep } => (Self::Shots(scene.clone()), Pick::Representation(rep.clone())),
+            Self::Keys(key) => match key.shot_key() {
+                Some(shot) => (Self::Slices(shot), Pick::Slice(key.clone())),
+                None => (
+                    Self::Page { scene: key.scene.clone(), rep: key.representation.clone() },
+                    Pick::Slice(key.clone()),
+                ),
+            },
         })
     }
 }
@@ -83,7 +103,7 @@ impl Action {
                     story.level = parent;
                     match &pick {
                         Pick::Shot(key) => story.show_shot(key),
-                        Pick::Slice(key) => story.show_shot(&key.shot),
+                        Pick::Slice(key) => { if let Some(shot) = key.shot_key() { story.show_shot(&shot) } },
                         _ => story.clear_stage_pick(),
                     }
                     story.focused = Some(pick);
@@ -134,11 +154,19 @@ impl Story {
             Pick::Shot(key) => self
                 .scene_by_id(&key.scene)
                 .is_some_and(|scene| scene.shots.iter().any(|shot| shot.id == key.shot)),
-            Pick::Slice(key) => self.scene_by_id(&key.shot.scene).is_some_and(|scene| {
-                slices(scene, &key.shot.shot)
-                    .any(|(rep, index)| rep == key.representation && index == key.index)
+            Pick::Slice(key) => self.scene_by_id(&key.scene).is_some_and(|scene| match &key.shot {
+                Some(shot) => slices(scene, shot)
+                    .any(|(rep, index)| rep == key.representation && index == key.index),
+                None => scene
+                    .page(&key.representation)
+                    .is_some_and(|page| key.index < page.slices.len()),
             }),
-            Pick::Representation(_) | Pick::Shots | Pick::Add => false,
+            Pick::Representation(id) => self.current_chapter().is_some_and(|chapter| {
+                chapter.scenes.iter().any(|scene| {
+                    scene.representations.iter().any(|rep| rep.id() == id && rep.kind() == "webtoon")
+                })
+            }),
+            Pick::Shots | Pick::Add => false,
         }
     }
 
@@ -173,8 +201,23 @@ impl Story {
                 self.shots = true;
                 self.level = Level::Slices(key);
             }
+            Pick::Representation(rep) => {
+                // a webtoon scene opens onto its page: all of its slices in reading order (#1111)
+                let Some(scene) = self.scene.clone().filter(|id| {
+                    self.scene_by_id(id).is_some_and(|s| s.representations.iter().any(|r| r.id() == rep))
+                }).or_else(|| {
+                    self.current_chapter()?.scenes.iter()
+                        .find(|s| s.representations.iter().any(|r| r.id() == rep))
+                        .map(|s| s.id.clone())
+                }) else { return None };
+                self.reveal_scene(&scene);
+                self.clear_stage_pick();
+                self.representation = Some(rep.clone());
+                self.level = Level::Page { scene, rep };
+            }
             Pick::Slice(key) => {
-                self.show_shot(&key.shot);
+                if let Some(shot) = key.shot_key() { self.show_shot(&shot) }
+                self.representation = Some(key.representation.clone());
                 self.level = Level::Keys(key);
             }
             _ => {}
@@ -207,7 +250,9 @@ impl Story {
                 .flat_map(|scene| &scene.shots)
                 .map(|shot| {
                     (
-                        shot.id.clone(),
+                        if self.scene_by_id(id).is_some_and(|scene| scene.representations.iter().any(|rep| rep.kind() == "script")) {
+                            format!("{} — Script", shot.id)
+                        } else { shot.id.clone() },
                         Pick::Shot(ShotKey {
                             scene: id.clone(),
                             shot: shot.id.clone(),
@@ -223,9 +268,30 @@ impl Story {
                     (
                         format!("Slice {} ({rep})", index + 1),
                         Pick::Slice(SliceKey {
-                            shot: key.clone(),
+                            scene: key.scene.clone(),
+                            shot: Some(key.shot.clone()),
                             representation: rep.into(),
                             index,
+                        }),
+                    )
+                })
+                .collect(),
+            Level::Page { scene, rep } => self
+                .scene_by_id(scene)
+                .and_then(|scene| scene.page(rep))
+                .into_iter()
+                .flat_map(|page| page.slices)
+                .map(|slice| {
+                    (
+                        match slice.shot {
+                            Some(shot) => format!("Slice {} · {shot}", slice.index + 1),
+                            None => format!("Slice {} · no shot", slice.index + 1),
+                        },
+                        Pick::Slice(SliceKey {
+                            scene: scene.clone(),
+                            shot: slice.shot.map(str::to_string),
+                            representation: rep.clone(),
+                            index: slice.index,
                         }),
                     )
                 })
@@ -264,6 +330,8 @@ pub struct Controls {
     pub tree: Hits,
     /// the Inspector's pressable controls (inspector.rs)
     pub inspector: Vec<(Rect, super::InspectorPress)>,
+    /// the Page panel's pressable controls (page.rs)
+    pub page: Vec<(Rect, super::PagePress)>,
     pub script: Vec<(Rect, super::ScriptPress)>,
     items: Hits,
     timeline: Option<Rect>,
@@ -388,7 +456,7 @@ impl Controls {
         let pick = hit(&self.items, x, y);
         match &pick {
             Some(Pick::Shot(key)) => story.show_shot(key),
-            Some(Pick::Slice(key)) => story.show_shot(&key.shot),
+            Some(Pick::Slice(key)) => { if let Some(shot) = key.shot_key() { story.show_shot(&shot) } },
             _ => {}
         }
         story.focused = pick;

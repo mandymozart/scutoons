@@ -154,3 +154,7 @@ Shepherd must therefore:
 - Dispatch ONLY as `## ` heading sections in the mailbox file; a one-line marker anywhere else is dead code.
 - After posting, poll for ACK within one watcher cycle; no ACK = check heading format first, watcher liveness second.
 - Read the RETURN tail before calling a lane idle — returns can outrun the ack bookkeeping.
+
+## wasm32 check is a merge gate (2026-12-07)
+
+The #1120 merge resolved cleanly and all native tests passed — but main was wasm32-broken for hours (an ungated `self.view_look` read vs a `#[cfg(not(wasm))]` field). No gate caught it until a worker's spores-web wasm check. Every merge resolution must run `cargo check -p deck-ui --target wasm32-unknown-unknown` (and spores-web where touched), not just native checks. Deck cfg-splits mean a green native suite proves nothing about wasm.

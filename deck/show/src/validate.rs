@@ -92,8 +92,21 @@ fn place(at: &Spot, text: &str, out: &mut Vec<Problem>) -> Option<Place> {
 /// a cell on a stage outlet
 fn stage_cell(show: &Show, at: &Spot, cell: &Cell, out: &mut Vec<Problem>) {
     match cell {
-        Cell::Play { piece, send, shot, .. } => {
+        Cell::Play { piece, send, shot, pick, .. } => {
             match piece {
+                Some(p) if pick.is_some() => {
+                    // #1106: a picked cell names a story scene or one of its representations, `chapter:<n>.<id>` – the
+                    // conductor resolves it against the fed chapters, so no `Place` check here
+                    match p.strip_prefix("chapter:").and_then(|r| r.split_once('.')) {
+                        Some((n, id)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && !id.is_empty() => {}
+                        _ => out.push(refused(at, "a pick plays a chapter:<n>.<id> piece – the story scene or its representation")),
+                    }
+                    if let Some(s) = shot {
+                        if let Some(Err(why)) = deck_space::rig::address::CameraWord::parse(&format!("{}:{s}", deck_space::rig::address::SHOT)) {
+                            out.push(refused(at, why));
+                        }
+                    }
+                }
                 Some(p) => {
                     let p = place(at, p, out);
                     if let Some(s) = shot {

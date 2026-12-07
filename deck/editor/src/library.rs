@@ -293,8 +293,11 @@ pub struct Library {
     /// why the last upload or the assets after it failed
     failed: Option<String>,
     /// the story pick's canvas tiles (the open chapter's stored canvases and the shipped ones), each
-    /// with the kind word its required output yields – what fits is listed, "show all" the rest
-    canvases: Vec<(Entry, String)>,
+    /// with the kind word its required output yields plus whether it is an orphan and archived –
+    /// what fits is listed, "show all" the rest; orphans offer archive / delete on demand (§6)
+    canvases: Vec<(Entry, String, bool, bool)>,
+    /// the shown tiles that do not fit (drawn dimmed by their sentence, "show all")
+    unfit: std::collections::HashSet<String>,
 }
 
 impl Library {
@@ -321,6 +324,7 @@ impl Library {
             landed: None,
             failed: None,
             canvases: Vec::new(),
+            unfit: std::collections::HashSet::new(),
         }
     }
 
@@ -346,8 +350,13 @@ impl Library {
                 // sentence why it does not fit (its output's kind against the slot's)
                 if let PickTarget::StoryPiece(target) = &pick.target {
                     let want = target.output_word();
-                    for (entry, output) in &self.canvases {
+                    self.unfit.clear();
+                    for (entry, output, orphan, archived) in &self.canvases {
                         if self.entries.iter().any(|e| e.address == entry.address) {
+                            continue;
+                        }
+                        // an archived canvas is put away; "show all" still lists it (§6, on demand)
+                        if *archived && !pick.show_all {
                             continue;
                         }
                         let fits = *output == want;
@@ -355,8 +364,19 @@ impl Library {
                             continue;
                         }
                         let mut entry = entry.clone();
+                        let mut parts: Vec<String> = Vec::new();
+                        if *archived {
+                            parts.push("archived".into());
+                        }
+                        if *orphan {
+                            parts.push("orphan".into());
+                        }
                         if !fits {
-                            entry.detail = format!("does not fit: its output is {output}, the slot takes {want}");
+                            parts.push(format!("does not fit: its output is {output}, the slot takes {want}"));
+                            self.unfit.insert(entry.address.clone());
+                        }
+                        if !parts.is_empty() {
+                            entry.detail = parts.join(" · ");
                         }
                         self.entries.push(entry);
                     }
@@ -366,8 +386,9 @@ impl Library {
         }
     }
 
-    /// the story pick's canvas tiles, rebuilt from the chapter draft each frame (`follow_library`)
-    pub fn set_canvases(&mut self, canvases: Vec<(Entry, String)>) {
+    /// the story pick's canvas tiles, rebuilt from the chapter draft each frame (`follow_library`):
+    /// entry, output kind word, orphan, archived
+    pub fn set_canvases(&mut self, canvases: Vec<(Entry, String, bool, bool)>) {
         if canvases != self.canvases {
             self.canvases = canvases;
             self.dirty = true;
@@ -612,7 +633,8 @@ impl Library {
         };
         let inside = self.served.inside.as_ref().map(|(i, _)| i).filter(|_| self.served.at().is_some());
         let mut body = a;
-        let mut src = Source { entries: &self.entries, shelf: self.assets.shelf.as_ref(), places: &places, inside, note };
+        let unfit = &self.unfit;
+        let mut src = Source { entries: &self.entries, shelf: self.assets.shelf.as_ref(), places: &places, inside, note, dim: Some(&|e: &Entry| unfit.contains(&e.address)) };
         let mut action = action;
         // a story pick's own choices on the headline row (TRANSFORMS §6, #1153): "Weave" weaves a new
         // canvas for the slot, "as an instance / a clone" is what a picked canvas comes as (an instance
@@ -634,6 +656,21 @@ impl Library {
                     let r = deck_kit::editor::controls::button(d, t, (x, a.y, row - 4.0), label, "quiet", "rest");
                     extras.push((r, n));
                     x = r.x + r.w + 6.0;
+                }
+                // an orphan canvas chosen: archive or delete it on demand (§6: "orphans stay")
+                let chosen: std::collections::HashSet<&str> = self.browser.chosen.iter().map(String::as_str).collect();
+                let orphan_chosen: Vec<&(Entry, String, bool, bool)> = self
+                    .canvases
+                    .iter()
+                    .filter(|(e, _, orphan, _)| *orphan && chosen.contains(e.address.as_str()))
+                    .collect();
+                if !orphan_chosen.is_empty() {
+                    let word = if orphan_chosen.iter().all(|(_, _, _, archived)| *archived) { "Unarchive" } else { "Archive" };
+                    for (label, n) in [(word, 3u8), ("Delete", 4)] {
+                        let r = deck_kit::editor::controls::button(d, t, (x, a.y, row - 4.0), label, "quiet", "rest");
+                        extras.push((r, n));
+                        x = r.x + r.w + 6.0;
+                    }
                 }
             }
             body.y += row;
@@ -1073,6 +1110,56 @@ impl crate::App {
         self.story_editor.story.status = Some(format!("{id} woven"));
     }
 
+    /// An orphan canvas chosen in the story pick, archived or deleted on demand (TRANSFORMS §6:
+    /// "orphans stay, archive or delete on demand"): every chosen tile that is an orphan canvas of
+    /// the open chapter takes the op – the core refuses anything a slot still uses.
+    fn canvas_orphan_pick(&mut self, delete: bool) {
+        let Some(pick) = self.library.pick.as_ref() else { return };
+        if !matches!(pick.target, PickTarget::StoryPiece(_)) {
+            return;
+        }
+        let chosen: std::collections::HashSet<&str> = self.library.browser.chosen.iter().map(String::as_str).collect();
+        let targets: Vec<(String, bool)> = self
+            .library
+            .canvases
+            .iter()
+            .filter(|(e, _, orphan, _)| *orphan && chosen.contains(e.address.as_str()))
+            .map(|(e, _, _, archived)| (e.address.clone(), *archived))
+            .collect();
+        if targets.is_empty() {
+            return;
+        }
+        let unarchive = !delete && targets.iter().all(|(_, archived)| *archived);
+        let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let why_too = why.clone();
+        let targets_in = targets.clone();
+        let ok = self.story_editor.story.edit_chapter("Orphan canvas", move |doc| {
+            for (id, _) in &targets_in {
+                let step = if delete {
+                    result_story::delete_canvas(doc, id)
+                } else {
+                    result_story::archive_canvas(doc, id, !unarchive)
+                };
+                if let Err(e) = step {
+                    *why_too.borrow_mut() = Some(e);
+                    return None;
+                }
+            }
+            Some(())
+        });
+        let why = why.borrow_mut().take();
+        if !ok || why.is_some() {
+            let why = why.unwrap_or_else(|| "the chapter draft cannot take it now".into());
+            self.refuse(why, self.cursor.0, self.cursor.1);
+            return;
+        }
+        let word = if delete { "deleted" } else if unarchive { "unarchived" } else { "archived" };
+        let names: Vec<String> = targets.iter().map(|(id, _)| id.clone()).collect();
+        self.library.browser.chosen.retain(|a| !names.contains(a));
+        self.story_editor.story.status = Some(format!("{} {word}", names.join(", ")));
+        self.library.dirty = true;
+    }
+
     pub(crate) fn follow_library(&mut self) {
         use crate::show::Workspace;
         if self.library.pick.as_ref().is_some_and(|pick| !self.pick_live(pick)) {
@@ -1105,8 +1192,10 @@ impl crate::App {
                 self.library.ask_served(&self.args.api, self.auth.token(), toon.clone(), open.clone());
                 // the slot's canvas tiles (TRANSFORMS §6: all spore canvases are in the Library): the
                 // open chapter's stored canvases and the shipped ones, each with its output's kind word
-                let mut canvases: Vec<(Entry, String)> = Vec::new();
+                // plus whether it is an orphan (no slot references it – they stay, §6) and archived
+                let mut canvases: Vec<(Entry, String, bool, bool)> = Vec::new();
                 if let Some(doc) = self.story_editor.story.canvas_doc() {
+                    let orphans: std::collections::HashSet<String> = result_story::orphans(doc).into_iter().collect();
                     if let Some(map) = doc.get("canvases").and_then(serde_json::Value::as_object) {
                         for id in map.keys() {
                             if let Ok(Some(canvas)) = result_story::canvas_doc(doc, id) {
@@ -1121,13 +1210,15 @@ impl crate::App {
                                         made_for: Vec::new(),
                                     },
                                     output,
+                                    orphans.contains(id),
+                                    canvas.archived,
                                 ));
                             }
                         }
                     }
                 }
                 for (address, name) in [(builtin::RENDER, builtin::RENDER_NAME)] {
-                    if canvases.iter().any(|(e, _)| e.address == address) {
+                    if canvases.iter().any(|(e, _, _, _)| e.address == address) {
                         continue;
                     }
                     canvases.push((
@@ -1140,6 +1231,8 @@ impl crate::App {
                             made_for: Vec::new(),
                         },
                         "video".into(),
+                        false,
+                        false,
                     ));
                 }
                 self.library.set_canvases(canvases);
@@ -1226,6 +1319,8 @@ impl crate::App {
                         self.library.dirty = true;
                     }
                 }
+                Did::Aux(3) => self.canvas_orphan_pick(false),
+                Did::Aux(4) => self.canvas_orphan_pick(true),
                 Did::Aux(_) => {}
                 Did::Place(n) => self.library.choose_place(n),
                 Did::Back => self.end_pick(),

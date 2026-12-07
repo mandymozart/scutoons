@@ -20,7 +20,10 @@ impl StoryWorkspace {
     pub async fn create(canvas: web_sys::HtmlCanvasElement, prefer: String) -> Result<StoryWorkspace, JsValue> {
         Ok(Self {
             surface: CanvasSurface::create(canvas, &prefer).await?,
-            story: Story::default(),
+            story: Story::with_inspector_review(|doc, chapter, scene, rep| {
+                deck_spores::results::story::review(doc, chapter, scene, rep)
+                    .map(|review| review.map(|review| review.orphaned))
+            }),
             stage: Stage::default(),
             view: BrowserView::default(),
             tokens: Tokens::new(Theme::Night, BASE),
@@ -29,7 +32,10 @@ impl StoryWorkspace {
     }
 
     pub fn load_fixture(&mut self, text: &str) -> Result<(), JsValue> {
-        let mut story = Story::default();
+        let mut story = Story::with_inspector_review(|doc, chapter, scene, rep| {
+            deck_spores::results::story::review(doc, chapter, scene, rep)
+                .map(|review| review.map(|review| review.orphaned))
+        });
         let mut stage = Stage::default();
         story.load_fixture(text).map_err(err)?;
         stage.load_fixture(text).map_err(err)?;
