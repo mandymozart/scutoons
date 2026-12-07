@@ -862,22 +862,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1041,
-   "task": "#1041 + #1040: deck playback bugs before #1091",
+   "current": 272,
+   "task": "#272 crossfade between scenes (from Mistral prep)",
    "queue": [
-    {
-     "n": 272,
-     "note": "crossfade"
-    },
     {
      "n": 273,
      "note": "directed transitions"
     }
    ],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-devin-c-1041-1040",
+   "recorded_at": "2026-12-07T21:28:35+01:00",
+   "dispatch_id": "list-20261207-devin-c-272",
    "mailbox": "from-devin.md",
-   "worker": "a77315c4",
+   "worker": "ff3b53cc",
    "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
   },
   {
@@ -937,18 +933,18 @@
    "note": "u1 merged"
   },
   {
-   "n": 1041,
-   "state": "running",
-   "title": "Native deck plays a published-scene cell (+ #1040)",
-   "agent": "Devin C",
-   "note": "gates #1091"
-  },
-  {
    "n": 1176,
    "state": "running",
    "title": "Wildcard spores u2: host details",
    "agent": "next free lane",
    "note": "u1 merged 11e2c8c17"
+  },
+  {
+   "n": 272,
+   "state": "running",
+   "title": "Crossfade between scenes",
+   "agent": "Devin C",
+   "note": "Scenes stage T"
   }
  ],
  "waiting": [
