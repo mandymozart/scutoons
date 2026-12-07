@@ -214,6 +214,91 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
     )
 }
 
+/// What a representation's slot takes its canvas's required output to be, by the stored `kind`
+/// (`results::story::weave_for_slot`, the Library pick's "what fits"): the output inlet's signal and
+/// carried kind. `None` = the slot takes no canvas (a script, a scene).
+pub(crate) fn takes(kind: &str) -> Option<(sp::Signal, Option<sp::CarriedKind>)> {
+    match kind {
+        "video" => Some((sp::Signal::Picture, Some(sp::CarriedKind::Video))),
+        "still" | "sketch" => Some((sp::Signal::Picture, Some(sp::CarriedKind::Still))),
+        "song" => Some((sp::Signal::Audio, None)),
+        _ => None,
+    }
+}
+
+/// whether a built-in spore makes that output from that source (TRANSFORMS §6, U11b: the fresh canvas
+/// then starts as the default): the built-in Render renders a scene base to a video.
+pub(crate) fn renders(takes: &(sp::Signal, Option<sp::CarriedKind>), base: Option<&Base>) -> bool {
+    takes.1 == Some(sp::CarriedKind::Video) && base.is_some_and(|b| b.kind == "scene")
+}
+
+/// The stored spores and threads of a canvas a slot's "Weave" makes (TRANSFORMS §6): the "by hand"
+/// event spore, the pick spore before it and the required output spore locked to `takes`. `render`
+/// (a built-in spore makes that output from the slot's source, U11b) places the built-in Render as the
+/// default: by-hand → render, source → render, render → pick, pick → output. The stored "source" wire
+/// is the one `authoring::author` injects the slot's own source spore at – the source is never stored.
+pub(crate) fn fresh(
+    canvas: &str,
+    output: &str,
+    takes: (sp::Signal, Option<sp::CarriedKind>),
+    render: bool,
+) -> (Vec<sp::Spore>, Vec<sp::Thread>) {
+    use sp::{Direction::*, InterfaceAccepts::*};
+    let (signal, kind) = takes;
+    let wire = kind.map_or(WireKind::Signal(signal), WireKind::Carried);
+    // the "by hand" event spore: its outlet is the run's play (`weave::event_outlet` needs a Deck-driven world spore)
+    let mut spores = vec![spore(
+        "by-hand",
+        "world",
+        sp::Family::Event,
+        "By hand",
+        Some("the run starts here by hand"),
+        format!("{canvas}/by-hand"),
+        sp::Driver::Deck,
+        vec![item("events", "Events", sp::Signal::Event, Out, None, Many)],
+    )];
+    let mut threads = Vec::new();
+    if render {
+        spores.push(spore(
+            "render",
+            "render",
+            sp::Family::Action,
+            "Render",
+            Some(NOT_WIRED),
+            canvas.into(),
+            sp::Driver::Deck,
+            vec![
+                item("start", "Start", sp::Signal::Event, In, None, Many),
+                item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
+                item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
+            ],
+        ));
+        threads.push(thread("start", ("by-hand", "events"), ("render", "start"), sp::Signal::Event));
+        threads.push(thread("source", ("source", "out"), ("render", "scene"), sp::Signal::Scene));
+    }
+    // the pick spore before the output: the default takes the latest (`results` projects the policy card beside it)
+    if let Some(pick) = pick::spore("pick".into(), format!("{canvas}/pick"), signal, wire) {
+        if render {
+            threads.push(thread("takes", ("render", "out"), ("pick", pick::TAKES), signal));
+        }
+        threads.push(thread("picked", ("pick", pick::OUTPUT), (OUTPUT, "in"), signal));
+        spores.push(pick);
+    }
+    // the output the slot is locked to
+    let inlet = kind.map_or_else(|| signal.as_str().to_string(), |k| k.as_str().to_string());
+    spores.push(spore(
+        OUTPUT,
+        "output",
+        sp::Family::Entity,
+        output,
+        Some("the slot's asset: whichever version the pick names"),
+        format!("{canvas}/output"),
+        sp::Driver::Editor,
+        vec![item("in", &inlet, signal, In, kind.map(|k| vec![k]), One)],
+    ));
+    (spores, threads)
+}
+
 /// The canvas the slot's `ref` names, authored into `weave`: the shipped canvas's spores, threads and problems.
 /// `base` is the representation's `based.on` resolved (none: the source is missing); `output` is the label the
 /// output spore shows (the representation's name). A `generator:<id>` that ships no canvas yet keeps its results
@@ -227,77 +312,30 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, base: Option<&Base>, output: 
         });
         return;
     }
-    use sp::{Direction::*, InterfaceAccepts::*};
-    // the "by hand" event spore: its outlet is the run's play (`weave::event_outlet` needs a Deck-driven world spore)
-    weave.spores.push(spore(
-        "by-hand",
-        "world",
-        sp::Family::Event,
-        "By hand",
-        Some("the run starts here by hand"),
-        format!("{canvas}/by-hand"),
-        sp::Driver::Deck,
-        vec![item("events", "Events", sp::Signal::Event, Out, None, Many)],
-    ));
-    // the source: the slot's base, feeding Render's scene inlet
+    let (mut spores, mut threads) = fresh(canvas, output, (sp::Signal::Picture, Some(sp::CarriedKind::Video)), true);
+    // the source: the slot's base, feeding Render's scene inlet; without a base no source spore is injected and
+    // the stored "source" wire goes with it (there is nothing to weave in)
     let mut fed = false;
     if let Some(base) = base {
         let (spore, feeds) = source(base);
         fed = feeds;
-        weave.spores.push(spore);
+        let at = spores.iter().position(|s| s.id == "render").unwrap_or(spores.len());
+        spores.insert(at, spore);
     } else {
+        threads.retain(|t| t.id != "source");
         weave.problems.push(sp::Problem {
             at: "render".into(),
             severity: sp::Severity::Warning,
             text: "the canvas has no source: the representation is not based on another one".into(),
         });
     }
-    // the built-in Render spore: a scene in a look, through the shots' cameras, a stretch, to a video
-    weave.spores.push(spore(
-        "render",
-        "render",
-        sp::Family::Action,
-        "Render",
-        Some(NOT_WIRED),
-        canvas.into(),
-        sp::Driver::Deck,
-        vec![
-            item("start", "Start", sp::Signal::Event, In, None, Many),
-            item("scene", "Scene", sp::Signal::Scene, In, Some(vec![sp::CarriedKind::Scene]), One),
-            item("out", "Video", sp::Signal::Picture, Out, Some(vec![sp::CarriedKind::Video]), One),
-        ],
-    ));
-    // the pick spore before the output: the default takes the latest (`results` projects the policy card beside it)
-    if let Some(pick) = pick::spore(
-        "pick".into(),
-        format!("{canvas}/pick"),
-        sp::Signal::Picture,
-        WireKind::Carried(sp::CarriedKind::Video),
-    ) {
-        weave.spores.push(pick);
+    weave.spores.extend(spores);
+    weave.threads.extend(threads);
+    if base.is_some() && !fed {
+        weave.problems.push(sp::Problem {
+            at: "source".into(),
+            severity: sp::Severity::Warning,
+            text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
+        });
     }
-    // the output the slot is locked to: a video
-    weave.spores.push(spore(
-        OUTPUT,
-        "output",
-        sp::Family::Entity,
-        output,
-        Some("the slot's asset: whichever version the pick names"),
-        format!("{canvas}/output"),
-        sp::Driver::Editor,
-        vec![item("in", "Video", sp::Signal::Picture, In, Some(vec![sp::CarriedKind::Video]), One)],
-    ));
-    weave.threads.push(thread("start", ("by-hand", "events"), ("render", "start"), sp::Signal::Event));
-    if base.is_some() {
-        weave.threads.push(thread("source", ("source", "out"), ("render", "scene"), sp::Signal::Scene));
-        if !fed {
-            weave.problems.push(sp::Problem {
-                at: "source".into(),
-                severity: sp::Severity::Warning,
-                text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
-            });
-        }
-    }
-    weave.threads.push(thread("takes", ("render", "out"), ("pick", pick::TAKES), sp::Signal::Picture));
-    weave.threads.push(thread("picked", ("pick", pick::OUTPUT), ("output", "in"), sp::Signal::Picture));
 }

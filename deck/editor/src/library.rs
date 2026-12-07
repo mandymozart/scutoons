@@ -9,6 +9,8 @@ use crate::show::api::Api;
 use deck_catalog::library::served::Place;
 use deck_catalog::library::shelf::{Context, Shelf, Use};
 use deck_catalog::library::{self, Entry, Kind, Preview, Purpose};
+use deck_spores::builtin;
+use deck_spores::results::story as result_story;
 
 mod served;
 use deck_kit::base::draw::{DrawList, Rect};
@@ -218,14 +220,15 @@ enum PickTarget {
 }
 
 impl PickTarget {
-    /// the file kinds the pick lists and takes
+    /// the file kinds the pick lists and takes; a story slot's pick also lists the canvases
+    /// (`generator:` tiles – canvases are Library things, TRANSFORMS §6)
     fn kinds(&self) -> Vec<Kind> {
         match self {
             Self::Layer(_) => vec![Kind::Image],
             Self::StoryPiece(target) => match target.piece {
-                deck_ui::story_editor::Piece::Song => vec![Kind::Audio],
-                deck_ui::story_editor::Piece::Sketch | deck_ui::story_editor::Piece::Still => vec![Kind::Image],
-                deck_ui::story_editor::Piece::Video => vec![Kind::Video],
+                deck_ui::story_editor::Piece::Song => vec![Kind::Audio, Kind::Generator],
+                deck_ui::story_editor::Piece::Sketch | deck_ui::story_editor::Piece::Still => vec![Kind::Image, Kind::Generator],
+                deck_ui::story_editor::Piece::Video => vec![Kind::Video, Kind::Generator],
                 // a script piece is refused before a pick opens (it is not a Library file)
                 deck_ui::story_editor::Piece::Script => Vec::new(),
             },
@@ -247,6 +250,10 @@ struct AssetPick {
     full: Option<String>,
     stage: deck_ui::stage::StageState,
     place: deck_kit::editor::floats::Place,
+    /// the pick's "a canvas comes as": `false` an instance (the default, §6a.1), `true` a clone
+    clone_canvas: bool,
+    /// the selection's switch: what fits is listed, "show all" shows the rest with the sentence why not
+    show_all: bool,
 }
 
 /// the library panel's state, one for the editor
@@ -285,6 +292,9 @@ pub struct Library {
     landed: Option<String>,
     /// why the last upload or the assets after it failed
     failed: Option<String>,
+    /// the story pick's canvas tiles (the open chapter's stored canvases and the shipped ones), each
+    /// with the kind word its required output yields – what fits is listed, "show all" the rest
+    canvases: Vec<(Entry, String)>,
 }
 
 impl Library {
@@ -310,6 +320,7 @@ impl Library {
             fresh: None,
             landed: None,
             failed: None,
+            canvases: Vec::new(),
         }
     }
 
@@ -331,8 +342,35 @@ impl Library {
             self.entries = self.listed();
             if let Some(pick) = &self.pick {
                 let kinds = pick.target.kinds();
+                // a story pick's canvas tiles: what fits is listed; "show all" shows the rest with the
+                // sentence why it does not fit (its output's kind against the slot's)
+                if let PickTarget::StoryPiece(target) = &pick.target {
+                    let want = target.output_word();
+                    for (entry, output) in &self.canvases {
+                        if self.entries.iter().any(|e| e.address == entry.address) {
+                            continue;
+                        }
+                        let fits = *output == want;
+                        if !pick.show_all && !fits {
+                            continue;
+                        }
+                        let mut entry = entry.clone();
+                        if !fits {
+                            entry.detail = format!("does not fit: its output is {output}, the slot takes {want}");
+                        }
+                        self.entries.push(entry);
+                    }
+                }
                 self.entries.retain(|e| kinds.contains(&e.kind));
             }
+        }
+    }
+
+    /// the story pick's canvas tiles, rebuilt from the chapter draft each frame (`follow_library`)
+    pub fn set_canvases(&mut self, canvases: Vec<(Entry, String)>) {
+        if canvases != self.canvases {
+            self.canvases = canvases;
+            self.dirty = true;
         }
     }
 
@@ -576,11 +614,28 @@ impl Library {
         let mut body = a;
         let mut src = Source { entries: &self.entries, shelf: self.assets.shelf.as_ref(), places: &places, inside, note };
         let mut action = action;
+        // a story pick's own choices on the headline row (TRANSFORMS §6, #1153): "Weave" weaves a new
+        // canvas for the slot, "as an instance / a clone" is what a picked canvas comes as (an instance
+        // is the default), "show all" reveals the canvases that do not fit, each with the sentence why
+        let mut extras: Vec<(Rect, u8)> = Vec::new();
         let cancel = self.pick.as_ref().map(|pick| {
             src.inside = None;
             let row = t.size.row;
             let cancel = deck_kit::editor::controls::button(d, t, (a.x, a.y, row - 4.0), "Cancel", "action", "rest");
-            d.sans(cancel.x + cancel.w + t.size.pad, a.y + 4.0, t.size.font, &pick.target.what(), t.color.text);
+            let what = pick.target.what();
+            d.sans(cancel.x + cancel.w + t.size.pad, a.y + 4.0, t.size.font, &what, t.color.text);
+            if let PickTarget::StoryPiece(_) = &pick.target {
+                let mut x = cancel.x + cancel.w + t.size.pad + d.sans_width(t.size.font, &what) + 2.0 * t.size.pad;
+                for (label, n) in [
+                    ("Weave", 0u8),
+                    (if pick.clone_canvas { "as a clone" } else { "as an instance" }, 1),
+                    (if pick.show_all { "only what fits" } else { "show all" }, 2),
+                ] {
+                    let r = deck_kit::editor::controls::button(d, t, (x, a.y, row - 4.0), label, "quiet", "rest");
+                    extras.push((r, n));
+                    x = r.x + r.w + 6.0;
+                }
+            }
             body.y += row;
             body.h -= row;
             action = Some("Use");
@@ -590,6 +645,7 @@ impl Library {
         if let Some(cancel) = cancel {
             self.browser.hits.push((cancel, Hit::Back));
         }
+        self.browser.hits.extend(extras.iter().map(|(r, n)| (*r, Hit::Aux(*n))));
         let seen: Vec<Entry> = self.browser.hits.iter().filter(|(r, _)| r.y < a.y + a.h).filter_map(|(_, h)| if let Hit::Card(i) = h { self.entries.get(*i).cloned() } else { None }).take(SEEN).collect();
         self.pictures.want(&seen);
     }
@@ -807,6 +863,8 @@ impl crate::App {
             full: self.build.full.replace(PANEL.into()),
             stage: self.build.stage.clone(),
             place,
+            clone_canvas: false,
+            show_all: false,
         });
         self.build.floats.reopen(PANEL);
         self.session.set_full(deck_ui::workspaces::Workspace::Scene, Some(PANEL));
@@ -830,6 +888,8 @@ impl crate::App {
             full: panels.full.replace(PANEL.into()),
             stage: panels.stage.clone(),
             place,
+            clone_canvas: false,
+            show_all: false,
         });
         panels.floats.reopen(PANEL);
         self.session.set_full(deck_ui::workspaces::Workspace::Story, Some(PANEL));
@@ -882,6 +942,16 @@ impl crate::App {
             PickTarget::Layer(t) => Picked::Layer(t.layer),
             PickTarget::StoryPiece(t) => Picked::StoryPiece(t.piece),
         };
+        // a canvas tile (`generator:<id>`) is no Library file: the pick routes through the core's
+        // canvas ops – an instance (the default) or a clone as the header's switch says (§6a.1)
+        if let Picked::StoryPiece(_) = usage {
+            if let [address] = self.library.browser.chosen.as_slice() {
+                if address.starts_with("generator:") {
+                    let address = address.clone();
+                    return self.use_canvas_pick(&address);
+                }
+            }
+        }
         let selected = self.library.selected_file();
         match selected {
             Ok((_, address, path)) => {
@@ -902,6 +972,105 @@ impl crate::App {
                 self.refuse(why, self.cursor.0, self.cursor.1);
             }
         }
+    }
+
+    /// A canvas tile picked for a story slot (TRANSFORMS §6a, #1153): an instance – the slot's `ref`
+    /// names the same canvas, the weave shared and locked – or a clone of it for the slot when the
+    /// header's switch says "as a clone". The core ops write the chapter draft (`use_as_instance`,
+    /// `clone_for_slot`); the file-attach path never sees a `generator:` address.
+    fn use_canvas_pick(&mut self, address: &str) {
+        let Some(pick) = self.library.pick.as_ref() else { return };
+        let PickTarget::StoryPiece(target) = &pick.target else { return };
+        let want = target.output_word();
+        let (scene, representation) = (target.scene().to_string(), target.representation().to_string());
+        let clone = pick.clone_canvas;
+        let Some(chapter) = self.story_editor.story.chapter_key().map(|k| k.address()) else {
+            return self.end_pick();
+        };
+        // "what fits": the canvas's required output against the slot's kind (show-all lists the rest
+        // dimmed by their sentence; a pick of one is refused with the same sentence)
+        let output = self
+            .story_editor
+            .story
+            .canvas_doc()
+            .and_then(|doc| result_story::canvas_output(doc, address).ok().flatten());
+        match output.as_deref() {
+            Some(found) if found != want => {
+                return self.refuse(format!("the canvas's output is {found}, the slot takes {want}"), self.cursor.0, self.cursor.1)
+            }
+            _ => {}
+        }
+        let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let why_too = why.clone();
+        let address_in = address.to_string();
+        let ok = self.story_editor.story.edit_chapter("Pick a canvas", move |doc| {
+            if let Err(e) = result_story::use_as_instance(doc, &scene, &representation, &address_in) {
+                *why_too.borrow_mut() = Some(e);
+                return None;
+            }
+            if clone {
+                match result_story::clone_for_slot(doc, &chapter, &scene, &representation) {
+                    Ok(Some(_)) => {}
+                    Ok(None) => {
+                        *why_too.borrow_mut() = Some("the canvas could not be cloned".into());
+                        return None;
+                    }
+                    Err(e) => {
+                        *why_too.borrow_mut() = Some(e);
+                        return None;
+                    }
+                }
+            }
+            Some(())
+        });
+        let why = why.borrow_mut().take();
+        if !ok || why.is_some() {
+            let why = why.unwrap_or_else(|| "the chapter draft cannot take it now".into());
+            self.refuse(why, self.cursor.0, self.cursor.1);
+            return;
+        }
+        self.end_pick();
+        let how = if clone { "as a clone" } else { "as an instance" };
+        self.story_editor.story.status = Some(format!("{address} picked {how}"));
+    }
+
+    /// The story pick's "Weave" (TRANSFORMS §6: beside Upload, a new canvas for the slot with its
+    /// output spore placed): the core stores the canvas in the chapter's `canvases`, points the slot's
+    /// `ref` at it, and the slot's canvas opens. Upload keeps working as it did.
+    fn weave_pick(&mut self) {
+        let Some(pick) = self.library.pick.as_ref() else { return };
+        let PickTarget::StoryPiece(target) = &pick.target else { return };
+        let (scene, representation) = (target.scene().to_string(), target.representation().to_string());
+        let Some(chapter) = self.story_editor.story.chapter_key().map(|k| k.address()) else {
+            return;
+        };
+        let made = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let made_too = made.clone();
+        let why = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
+        let why_too = why.clone();
+        let ok = self.story_editor.story.edit_chapter("Weave a canvas", move |doc| {
+            match result_story::weave_for_slot(doc, &chapter, &scene, &representation) {
+                Ok(id) => {
+                    *made_too.borrow_mut() = id.clone();
+                    id.map(|_| ())
+                }
+                Err(e) => {
+                    *why_too.borrow_mut() = Some(e);
+                    None
+                }
+            }
+        });
+        let why = why.borrow_mut().take();
+        if !ok || why.is_some() {
+            let why = why.unwrap_or_else(|| "the chapter draft cannot take it now".into());
+            self.refuse(why, self.cursor.0, self.cursor.1);
+            return;
+        }
+        self.end_pick();
+        // the new canvas opens on its slot (the float reopens on `canvas_serial`)
+        self.story_editor.story.open_canvas();
+        let id = made.borrow_mut().take().unwrap_or_default();
+        self.story_editor.story.status = Some(format!("{id} woven"));
     }
 
     pub(crate) fn follow_library(&mut self) {
@@ -934,6 +1103,46 @@ impl crate::App {
                 let toon = self.story_editor.story.chapter_toon().map(str::to_string);
                 let open = self.story_editor.story.chapter_key().map(|k| k.address());
                 self.library.ask_served(&self.args.api, self.auth.token(), toon.clone(), open.clone());
+                // the slot's canvas tiles (TRANSFORMS §6: all spore canvases are in the Library): the
+                // open chapter's stored canvases and the shipped ones, each with its output's kind word
+                let mut canvases: Vec<(Entry, String)> = Vec::new();
+                if let Some(doc) = self.story_editor.story.canvas_doc() {
+                    if let Some(map) = doc.get("canvases").and_then(serde_json::Value::as_object) {
+                        for id in map.keys() {
+                            if let Ok(Some(canvas)) = result_story::canvas_doc(doc, id) {
+                                let output = result_story::canvas_output(doc, id).ok().flatten().unwrap_or_else(|| "?".into());
+                                canvases.push((
+                                    Entry {
+                                        address: id.clone(),
+                                        label: canvas.name.clone(),
+                                        detail: format!("canvas · {output}"),
+                                        kind: Kind::Generator,
+                                        preview: Preview::Kind,
+                                        made_for: Vec::new(),
+                                    },
+                                    output,
+                                ));
+                            }
+                        }
+                    }
+                }
+                for (address, name) in [(builtin::RENDER, builtin::RENDER_NAME)] {
+                    if canvases.iter().any(|(e, _)| e.address == address) {
+                        continue;
+                    }
+                    canvases.push((
+                        Entry {
+                            address: address.into(),
+                            label: name.into(),
+                            detail: "canvas · video".into(),
+                            kind: Kind::Generator,
+                            preview: Preview::Kind,
+                            made_for: Vec::new(),
+                        },
+                        "video".into(),
+                    ));
+                }
+                self.library.set_canvases(canvases);
                 self.library.set(Purpose::Build, Vec::new());
                 self.library.set_context(Context { toon, open, ..Context::default() });
                 return;
@@ -1003,6 +1212,21 @@ impl crate::App {
         if self.library.pick.is_some() {
             match did {
                 Did::Action | Did::Open(_) => self.use_pick(),
+                // the header's own choices: Weave, "as an instance / a clone", "show all"
+                Did::Aux(0) => self.weave_pick(),
+                Did::Aux(1) => {
+                    if let Some(pick) = self.library.pick.as_mut() {
+                        pick.clone_canvas = !pick.clone_canvas;
+                        self.library.dirty = true;
+                    }
+                }
+                Did::Aux(2) => {
+                    if let Some(pick) = self.library.pick.as_mut() {
+                        pick.show_all = !pick.show_all;
+                        self.library.dirty = true;
+                    }
+                }
+                Did::Aux(_) => {}
                 Did::Place(n) => self.library.choose_place(n),
                 Did::Back => self.end_pick(),
                 Did::Taken if self.library.browser.keys != (false, false) => {
@@ -1019,7 +1243,7 @@ impl crate::App {
         }
         match did {
             // no Library of the editor carries a button of its owner's
-            Did::Taken | Did::Action => {}
+            Did::Taken | Did::Action | Did::Aux(_) => {}
             Did::Click(i) if self.module_tab() => self.library_open_entry(i),
             // a thing of the server's Library is stepped into
             Did::Click(i) => {
@@ -1276,6 +1500,8 @@ mod tests {
             full: None,
             stage: deck_ui::stage::StageState::default(),
             place: deck_kit::editor::floats::Place::at(deck_kit::editor::floats::Corner::TopLeft, 0.0, 0.0),
+            clone_canvas: false,
+            show_all: false,
         });
         give_assets(&mut lib, serde_json::json!([
             { "id": "a1", "kind": "image", "path": "a/cover.png" },
@@ -1304,6 +1530,8 @@ mod tests {
             full: None,
             stage: deck_ui::stage::StageState::default(),
             place: deck_kit::editor::floats::Place::at(deck_kit::editor::floats::Corner::TopLeft, 0.0, 0.0),
+            clone_canvas: false,
+            show_all: false,
         });
         lib.entries = vec![card(Kind::Image, "cat/ghost.png")];
         lib.browser.chosen = vec!["image:cat/ghost.png".into()];
@@ -1344,6 +1572,8 @@ mod tests {
                 full: None,
                 stage: deck_ui::stage::StageState::default(),
                 place: deck_kit::editor::floats::Place::at(deck_kit::editor::floats::Corner::TopLeft, 0.0, 0.0),
+                clone_canvas: false,
+                show_all: false,
             });
             give_assets(&mut lib, serde_json::json!([
                 { "id": "a1", "kind": "audio", "path": "cat/tone.wav" },
