@@ -58,7 +58,7 @@ impl crate::App {
         if self.workspace != crate::show::Workspace::Story || self.library.picking() || self.menu.is_some() || self.main_menu.is_some() {
             return None;
         }
-        let on = deck_ui::story_editor::inspector_hit(&self.story_editor.controls.inspector, at.0, at.1);
+        let on = self.story_editor.inspector_at(at);
         if on != Some(deck_ui::story_editor::InspectorPress::PictureRow) {
             return None;
         }

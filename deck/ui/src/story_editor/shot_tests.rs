@@ -195,9 +195,10 @@ fn the_shots_picture_is_a_slot_its_library_and_canvas_the_one_machinery() {
     assert_eq!(story.shot_inspector().unwrap().picture.as_deref(), Some("image:cat/first.png"));
     let (d, hits) = draw(&story);
     let texts = d.texts();
-    for shown in ["PICTURE", "image:cat/first.png", "Library", "Canvas"] {
+    for shown in ["PICTURE", "Library", "Canvas"] {
         assert!(texts.contains(&shown), "{shown} in {texts:?}");
     }
+    assert!(texts.iter().any(|text| text.starts_with("image:cat/first")), "the slot's file, fitted to the row: {texts:?}");
     assert!(hits.iter().any(|(_, p)| *p == InspectorPress::PictureRow), "the row a file is dropped on");
     // Library: the host's pick is asked for this shot's slot; nothing is written here
     press(&mut story, &InspectorPress::PictureLibrary);
