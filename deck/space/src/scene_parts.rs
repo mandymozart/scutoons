@@ -1,4 +1,4 @@
-//! Free parts of any scene. A parent names a group in the same scene. Coordinates
+//! The parts of a scene, including its authored tracking anchors. Coordinates
 //! are local to the parent, in metres, with XYZ Euler angles in degrees.
 use deck_catalog::library::{family::kind_of_ext, Kind};
 use serde::{Deserialize, Serialize};
@@ -47,11 +47,41 @@ pub enum PartContent {
     /// Directional light along local -Z. Colour components are linear RGB.
     Light { colour: [f32; 3], intensity: f32 },
     Group,
-    // Preserve the XR rows beside free parts. Tracking, recognition and
-    // authoring these rows belong to the XR editor and reader.
-    Surface { width: f32, height: f32, #[serde(flatten)] fields: std::collections::BTreeMap<String, serde_json::Value> },
-    Target { width: f32, height: f32, #[serde(default, skip_serializing_if = "Option::is_none")] corner: Option<[f32; 2]>, #[serde(flatten)] fields: std::collections::BTreeMap<String, serde_json::Value> },
-    Geo { #[serde(flatten)] fields: std::collections::BTreeMap<String, serde_json::Value> },
+    Surface { width: f32, height: f32 },
+    Target {
+        width: f32,
+        height: f32,
+        image: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        corner: Option<[f32; 2]>,
+        #[serde(default = "enabled")]
+        enabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recognition: Option<Recognition>,
+        #[serde(rename = "recognitionOff", default, skip_serializing_if = "std::ops::Not::not")]
+        recognition_off: bool,
+    },
+    Geo {
+        latitude: f64,
+        longitude: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        height: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        facing: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        target: Option<String>,
+    },
+}
+
+fn enabled() -> bool { true }
+
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Recognition {
+    pub image: String,
+    pub source_width_px: u32,
+    pub source_height_px: u32,
 }
 
 impl PartContent {
@@ -66,6 +96,33 @@ impl PartContent {
 
     pub fn free(&self) -> bool {
         matches!(self, Self::Model { .. } | Self::Image { .. } | Self::Video { .. } | Self::Light { .. } | Self::Group)
+    }
+
+    pub fn is_experience_anchor(&self) -> bool {
+        matches!(self, Self::Surface { .. } | Self::Target { .. } | Self::Geo { .. })
+    }
+
+    /// The file the tracker should use. A missing preparation falls back to the print.
+    pub fn tracking_image(&self, available: impl Fn(&str) -> bool) -> Option<&str> {
+        let Self::Target { image, enabled: true, recognition, recognition_off, .. } = self else { return None };
+        let printed = image.strip_prefix("image:")?;
+        if let Some(prepared) = recognition.as_ref().filter(|_| !recognition_off) {
+            let path = prepared.image.strip_prefix("image:").unwrap_or(&prepared.image);
+            if available(path) {
+                return Some(path);
+            }
+        }
+        Some(printed)
+    }
+
+    /// Preparation belongs to the printed image it was made from.
+    pub fn set_target_image(&mut self, next: String) -> bool {
+        let Self::Target { image, recognition, .. } = self else { return false };
+        if *image != next {
+            *image = next;
+            *recognition = None;
+        }
+        true
     }
 
     pub fn name(&self) -> &'static str {
@@ -83,7 +140,7 @@ impl PartContent {
 }
 
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ScenePart {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,13 +153,54 @@ pub struct ScenePart {
     pub content: PartContent,
 }
 
+impl<'de> Deserialize<'de> for ScenePart {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        struct StoredPart {
+            id: String,
+            parent: Option<String>,
+            label: Option<String>,
+            #[serde(default, deserialize_with = "authored_coords")]
+            at: Option<[f32; 3]>,
+            #[serde(default, deserialize_with = "authored_coords")]
+            turn: Option<[f32; 3]>,
+            #[serde(default, deserialize_with = "authored_coords")]
+            scale: Option<[f32; 3]>,
+            #[serde(flatten)]
+            content: PartContent,
+        }
+        let row = StoredPart::deserialize(deserializer)?;
+        if matches!(row.content, PartContent::Target { corner: Some(_), .. }) && (row.at.is_some() || row.turn.is_some()) {
+            return Err(serde::de::Error::custom(format!("item {}: corner cannot be combined with at or turn", row.id)));
+        }
+        Ok(ScenePart {
+            id: row.id, parent: row.parent, label: row.label, content: row.content,
+            transform: PartTransform {
+                position: row.at.unwrap_or_default(),
+                rotation: row.turn.unwrap_or_default(),
+                scale: row.scale.unwrap_or([1.; 3]),
+            },
+        })
+    }
+}
+
+fn authored_coords<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<[f32; 3]>, D::Error> {
+    <[f32; 3]>::deserialize(d).map(Some)
+}
+
+impl ScenePart {
+    pub fn can_parent(&self) -> bool {
+        matches!(self.content, PartContent::Group | PartContent::Target { .. } | PartContent::Surface { .. } | PartContent::Geo { .. })
+    }
+}
+
 /// Parent-first order shared by the tree and renderer. Parents can follow their
 /// children in storage. Walk iteratively so imported nesting consumes no call stack.
 pub fn hierarchy(parts: &[ScenePart], inherited: bool) -> Result<Vec<(usize, usize, Option<usize>)>, String> {
     let mut ids = HashMap::new();
     for (i, p) in parts.iter().enumerate() {
         if ids.insert(&p.id, i).is_some() {
-            return Err(format!("duplicate scene part '{}'", p.id));
+            return Err(format!("item {}: duplicate id", p.id));
         }
     }
     let mut children = vec![Vec::new(); parts.len()];
@@ -111,19 +209,20 @@ pub fn hierarchy(parts: &[ScenePart], inherited: bool) -> Result<Vec<(usize, usi
         if let Some(id) = &p.parent {
             let Some(&j) = ids.get(id) else {
                 if inherited {
-                    // This stored row may refer to a group supplied by its base.
+                    // This stored row may refer to a parent supplied by its base.
                     // Resolve checks the complete tree once the base is loaded.
                     pending.push((i, 1, None));
                     continue;
                 }
-                return Err(format!("{}: missing group '{id}'", p.id));
+                return Err(format!("item {}: parent '{id}' is missing", p.id));
             };
             let allowed = match parts[i].content {
                 PartContent::Target { .. } => matches!(parts[j].content, PartContent::Surface { .. }),
-                _ => matches!(parts[j].content, PartContent::Group | PartContent::Target { .. } | PartContent::Surface { .. } | PartContent::Geo { .. }),
+                PartContent::Surface { .. } | PartContent::Geo { .. } => false,
+                _ => parts[j].can_parent(),
             };
             if !allowed {
-                return Err(format!("{}: '{id}' is not a group", p.id));
+                return Err(format!("item {}: parent '{id}' cannot hold a {}", p.id, p.content.name()));
             }
             children[j].push(i);
         } else {
@@ -136,7 +235,15 @@ pub fn hierarchy(parts: &[ScenePart], inherited: bool) -> Result<Vec<(usize, usi
         pending.extend(children[i].iter().map(|&j| (j, depth + 1, Some(i))));
     }
     if order.len() != parts.len() {
-        return Err("a scene group contains itself".into());
+        let visited: std::collections::HashSet<_> = order.iter().map(|(index, _, _)| *index).collect();
+        let first = (0..parts.len()).find(|index| !visited.contains(index)).expect("an unvisited item");
+        let mut path = std::collections::HashSet::new();
+        let mut index = first;
+        while path.insert(index) {
+            let parent = parts[index].parent.as_ref().expect("unvisited items have a parent");
+            index = ids[parent];
+        }
+        return Err(format!("item {}: parent forms a cycle", parts[index].id));
     }
     Ok(order)
 }
@@ -145,14 +252,27 @@ pub fn hierarchy(parts: &[ScenePart], inherited: bool) -> Result<Vec<(usize, usi
 /// top-left corner against the centre of its printed sheet.
 #[cfg(feature = "being")]
 pub fn frames(parts: &[ScenePart]) -> Result<Vec<(glam::Mat4, glam::Mat4)>, String> {
+    frames_with_tracking(parts, |_| None)
+}
+
+/// A sighting supplies the complete target frame in scene metres.
+#[cfg(feature = "being")]
+pub fn frames_with_tracking(
+    parts: &[ScenePart],
+    tracking: impl Fn(&str) -> Option<glam::Mat4>,
+) -> Result<Vec<(glam::Mat4, glam::Mat4)>, String> {
     use glam::{Mat4, Vec3};
     let order = hierarchy(parts, false)?;
     let mut frames = vec![(Mat4::IDENTITY, Mat4::IDENTITY); parts.len()];
     for (i, _, parent) in order {
         let mut frame = parent.map_or(Mat4::IDENTITY, |j| frames[j].0);
-        if let (Some(j), PartContent::Target { width, height, corner, .. }) = (parent, &parts[i].content) {
-            if let PartContent::Surface { width: sw, height: sh, .. } = parts[j].content {
-                let [u, v] = corner.unwrap_or([0.; 2]);
+        if let PartContent::Target { enabled, width, height, corner, .. } = parts[i].content {
+            if let Some(frame) = enabled.then(|| tracking(&parts[i].id)).flatten() {
+                frames[i] = (frame, Mat4::IDENTITY);
+                continue;
+            }
+            if let (Some(j), Some([u, v])) = (parent, corner) {
+                let PartContent::Surface { width: sw, height: sh } = parts[j].content else { unreachable!("checked by hierarchy") };
                 frame *= Mat4::from_translation(Vec3::new(u + (width - sw) * 0.5, 0., v + (height - sh) * 0.5));
             }
         }
@@ -165,12 +285,20 @@ pub fn check(parts: &[ScenePart], inherited: bool, problems: &mut Vec<String>) {
     if let Err(why) = hierarchy(parts, inherited) {
         problems.push(why);
     }
+    let by_id: HashMap<_, _> = parts.iter().map(|p| (p.id.as_str(), p)).collect();
     for p in parts {
+        let problem = |field: &str, detail: &str| format!("item {}: {field} {detail}", p.id);
         if let Some(why) = crate::scene_document::id_problem(&p.id) {
-            problems.push(why);
+            problems.push(problem("id", &why));
         }
-        if !p.transform.valid() {
-            problems.push(format!("{}: a transform needs finite coordinates and positive scale", p.id));
+        if !finite(&p.transform.position) {
+            problems.push(problem("at", "must be finite"));
+        }
+        if !finite(&p.transform.rotation) {
+            problems.push(problem("turn", "must be finite"));
+        }
+        if !p.transform.scale.iter().copied().all(positive) || (p.content.is_experience_anchor() && !unit(&p.transform.scale)) {
+            problems.push(problem("scale", "must be positive and finite, and tracking anchors have unit scale"));
         }
         if matches!(p.content, PartContent::Model { .. } | PartContent::Image { .. } | PartContent::Video { .. }) && p.content.file().is_none() {
             problems.push(format!("{}: ref must start with '{}:'", p.id, p.content.name()));
@@ -183,7 +311,7 @@ pub fn check(parts: &[ScenePart], inherited: bool, problems: &mut Vec<String>) {
                 PartContent::Video { .. } => deck_catalog::background::is_video(file),
                 _ => false,
             };
-            if !fits || file.contains(['\\', ':', '#', '?']) || file.split('/').any(|s| matches!(s, "" | "." | "..")) {
+            if !fits || !file_path(file) {
                 problems.push(format!("{}: invalid {} asset '{file}'", p.id, p.content.name()));
             }
         }
@@ -192,7 +320,101 @@ pub fn check(parts: &[ScenePart], inherited: bool, problems: &mut Vec<String>) {
                 problems.push(format!("{}: invalid light colour or intensity", p.id));
             }
         }
+        match &p.content {
+            PartContent::Surface { width, height } | PartContent::Target { width, height, .. } => {
+                if !positive(*width) {
+                    problems.push(problem("width", "must be positive and finite"));
+                }
+                if !positive(*height) {
+                    problems.push(problem("height", "must be positive and finite"));
+                }
+            }
+            _ => {}
+        }
+        match &p.content {
+            PartContent::Target { corner, image, recognition, .. } => {
+                match (p.parent.as_deref(), corner) {
+                    (None, Some(_)) => problems.push(problem("corner", "needs a surface parent")),
+                    (Some(_), None) => problems.push(problem("corner", "is required with a surface parent")),
+                    (_, Some(corner)) => {
+                        if !finite(corner) {
+                            problems.push(problem("corner", "must be finite"));
+                        }
+                        if !zero(&p.transform.position) || !zero(&p.transform.rotation) {
+                            problems.push(problem("corner", "cannot be combined with at or turn"));
+                        }
+                    }
+                    _ => {}
+                }
+                if !image.strip_prefix("image:").is_some_and(image_path) {
+                    problems.push(problem("image", "must name a Library image"));
+                }
+                if let Some(prepared) = recognition {
+                    if !image_path(prepared.image.strip_prefix("image:").unwrap_or(&prepared.image)) {
+                        problems.push(problem("recognition.image", "must name an image file"));
+                    }
+                    if prepared.source_width_px == 0 {
+                        problems.push(problem("recognition.sourceWidthPx", "must be positive"));
+                    }
+                    if prepared.source_height_px == 0 {
+                        problems.push(problem("recognition.sourceHeightPx", "must be positive"));
+                    }
+                }
+            }
+            PartContent::Geo { latitude, longitude, height, facing, target } => {
+                if !(-90.0..=90.0).contains(latitude) {
+                    problems.push(problem("latitude", "must be within ±90°"));
+                }
+                if !(-180.0..=180.0).contains(longitude) {
+                    problems.push(problem("longitude", "must be within ±180°"));
+                }
+                if height.is_some_and(|h| !h.is_finite() || h < 0.) {
+                    problems.push(problem("height", "must be finite and at or above the floor"));
+                }
+                if facing.is_some_and(|heading| !heading.is_finite()) {
+                    problems.push(problem("facing", "must be finite"));
+                }
+                if let Some(target) = target {
+                    match by_id.get(target.as_str()) {
+                        Some(p) if matches!(p.content, PartContent::Target { .. }) => {}
+                        None if inherited => {}
+                        _ => problems.push(problem("target", &format!("'{target}' must name a target in the scene"))),
+                    }
+                }
+            }
+            _ => {}
+        }
     }
+}
+
+fn finite(coords: &[f32]) -> bool { coords.iter().all(|v| v.is_finite()) }
+fn positive(value: f32) -> bool { value.is_finite() && value > 0. }
+
+fn image_path(file: &str) -> bool {
+    file_path(file) && file.rsplit_once('.').is_some_and(|(_, ext)| kind_of_ext(ext) == Kind::Image)
+}
+
+fn file_path(file: &str) -> bool {
+    !file.contains(['\\', ':', '#', '?']) && file.split('/').all(|segment| !matches!(segment, "" | "." | ".."))
+}
+
+pub(crate) fn check_images(parts: &[ScenePart], kind_of: impl Fn(&str) -> Option<Kind>) -> Vec<String> {
+    let mut problems = Vec::new();
+    for part in parts {
+        let PartContent::Target { image, recognition, .. } = &part.content else { continue };
+        let images = [("image", Some(image.as_str())), ("recognition.image", recognition.as_ref().map(|r| r.image.as_str()))];
+        for (field, image) in images {
+            if let Some(image) = image {
+                let file = image.strip_prefix("image:").unwrap_or(image);
+                match kind_of(file) {
+                    Some(Kind::Image) => {}
+                    None => problems.push(format!("item {}: {field} '{image}' is missing from the Library", part.id)),
+                    Some(kind) => problems.push(format!("item {}: {field} '{image}' is {}, expected image", part.id, kind.id())),
+                }
+            }
+        }
+    }
+    problems
 }
 
 #[cfg(test)]

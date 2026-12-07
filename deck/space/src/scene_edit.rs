@@ -345,6 +345,16 @@ impl SceneEdit {
         })
     }
 
+    pub fn set_target_image(&mut self, index: usize, image: String) -> Result<(), String> {
+        self.change(|doc| {
+            let part = doc.parts.get_mut(index).ok_or("missing scene item")?;
+            if !part.content.set_target_image(image) {
+                return Err("this item is not a target".into());
+            }
+            Ok(())
+        })
+    }
+
     pub fn set_part_transform(&mut self, index: usize, transform: PartTransform) -> Result<(), String> {
         if !transform.valid() {
             return Err("a scene part needs finite coordinates and positive scale".into());

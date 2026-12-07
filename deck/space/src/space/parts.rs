@@ -1,21 +1,31 @@
 //! Prepared scene parts. Meshes and pictures use the same asset slots as rig
 //! bodies and stage media, including decoded video frames.
-use super::{figure::FigureDraw, layers::Plane, Space};
+use super::{figure::FigureDraw, Space};
+#[cfg(any(feature = "gpu", test))]
+use super::layers::Plane;
+#[cfg(any(feature = "gpu", test))]
 use crate::cast::Picture;
 use crate::scene_parts::{frames, PartContent, ScenePart};
 use glam::{Mat4, Vec3};
 
 pub(super) enum Draw {
     Figure(usize),
+    // the picture's slot is read only by the plane pass (`part_planes`) – a build without `gpu` asks for no slot
+    #[cfg(any(feature = "gpu", test))]
     Plane(usize),
     Light([f32; 3]),
     Group,
 }
 
 pub(super) struct Placed {
+    id: String,
     world: Mat4,
     parent: Mat4,
     draw: Draw,
+}
+
+pub(super) fn item_frame(parts: &[Placed], id: &str) -> Option<Mat4> {
+    parts.iter().find(|part| part.id == id).map(|part| part.world)
 }
 
 impl Space {
@@ -29,11 +39,17 @@ impl Space {
         for (part, (world, parent)) in parts.iter().zip(transforms) {
             let draw = match &part.content {
                 PartContent::Model { .. } => part.content.file().map(|file| Draw::Figure(self.figures.request_body(file))).unwrap_or(Draw::Group),
+                #[cfg(any(feature = "gpu", test))]
                 PartContent::Image { .. } | PartContent::Video { .. } => part.content.file().map(|file| Draw::Plane(self.portraits.picture(Picture::media(file)))).unwrap_or(Draw::Group),
+                #[cfg(not(any(feature = "gpu", test)))]
+                PartContent::Image { .. } | PartContent::Video { .. } => Draw::Group,
                 PartContent::Group | PartContent::Surface { .. } | PartContent::Target { .. } | PartContent::Geo { .. } => Draw::Group,
                 PartContent::Light { colour, intensity } => Draw::Light(colour.map(|c| c * intensity)),
             };
-            self.parts.push(Placed { world, parent, draw });
+            self.parts.push(Placed { id: part.id.clone(), world, parent, draw });
+        }
+        if self.cast.iter().any(|member| member.parent.is_some()) {
+            self.place_cast();
         }
         if models != self.part_models() {
             self.generation += 1;
@@ -73,6 +89,7 @@ impl Space {
         }
     }
 
+    #[cfg(any(feature = "gpu", test))]
     pub(super) fn part_planes(&self, out: &mut Vec<Plane>) {
         for p in &self.parts {
             if let Draw::Plane(slot) = p.draw {

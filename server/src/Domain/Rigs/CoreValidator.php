@@ -62,9 +62,10 @@ final class CoreValidator
      * @param list<mixed> $modules the descriptors of the modules its nodes name, sent as `modules` when there are any
      * @param ?\stdClass $content #815: scene-content's answer for its holders' rigs (Scenes::rigs), sent as `content` when
      *        there is one – the core resolves the holders with the rigs a deck plays
+     * @param ?array<string, string> $files the kind of each resolved Library image reference, by file path
      * @return list<string>
      */
-    public function sceneProblems(string $id, mixed $document, array $modules = [], ?\stdClass $content = null): array
+    public function sceneProblems(string $id, mixed $document, array $modules = [], ?\stdClass $content = null, ?array $files = null): array
     {
         $url = rtrim($this->settings->get('MODULE_BUILD_URL'), '/');
         $token = $this->settings->get('MODULE_BUILD_TOKEN');
@@ -72,6 +73,7 @@ final class CoreValidator
         $request = ['kind' => 'scenes', 'id' => $id, 'document' => $document];
         if ($modules !== []) $request['modules'] = $modules;
         if ($content !== null) $request['content'] = $content;
+        if ($files !== null) $request['files'] = (object) $files;
         return $this->ask($url, $token, $request, "scene $id");
     }
 

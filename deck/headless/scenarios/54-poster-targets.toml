@@ -1,0 +1,59 @@
+name = "a scene's named target listener hears found, tap, lost, found"
+about = "#1136: the target stands on its printed sheet, and a tap on its child reports the target. Pose updates, repeated losses, taps after loss and sightings of a disabled target stay silent."
+
+[[step]]
+do = "load"
+document = "headless/documents/poster-targets.json"
+
+[[step]]
+do = "target"
+inputs = [
+    {kind = "found", target = "catpope"},
+    {kind = "pose", target = "catpope", pose = {at = [1, 2, 3]}},
+    {kind = "tap", hit = {item = "figure"}},
+    {kind = "lost", target = "catpope"},
+    {kind = "lost", target = "catpope"},
+    {kind = "tap", hit = {item = "catpope"}},
+    {kind = "found", target = "catpope"},
+]
+listen.poster = [
+    {scene = "poster-wall", target = "catpope", on = "found"},
+    {scene = "poster-wall", target = "catpope", on = "tap"},
+    {scene = "poster-wall", target = "catpope", on = "lost"},
+]
+listen.other_target = [
+    {scene = "poster-wall", target = "other", on = "found"},
+    {scene = "poster-wall", target = "other", on = "tap"},
+    {scene = "poster-wall", target = "other", on = "lost"},
+]
+listen.other_scene = [
+    {scene = "another-poster", target = "catpope", on = "found"},
+    {scene = "another-poster", target = "catpope", on = "tap"},
+    {scene = "another-poster", target = "catpope", on = "lost"},
+]
+expect.heard.poster = [
+    {scene = "poster-wall", target = "catpope", kind = "found"},
+    {scene = "poster-wall", target = "catpope", kind = "tap"},
+    {scene = "poster-wall", target = "catpope", kind = "lost"},
+    {scene = "poster-wall", target = "catpope", kind = "found"},
+]
+expect.heard.other_target = []
+expect.heard.other_scene = []
+
+[[step]]
+do = "target"
+inputs = [
+    {kind = "found", target = "disabled"},
+    {kind = "pose", target = "disabled", pose = {at = [1, 2, 3]}},
+    {kind = "tap", hit = {item = "disabled"}},
+    {kind = "lost", target = "disabled"},
+    {kind = "lost", target = "disabled"},
+    {kind = "tap", hit = {item = "disabled"}},
+    {kind = "found", target = "disabled"},
+]
+listen.disabled = [
+    {scene = "poster-wall", target = "disabled", on = "found"},
+    {scene = "poster-wall", target = "disabled", on = "tap"},
+    {scene = "poster-wall", target = "disabled", on = "lost"},
+]
+expect.heard.disabled = []
