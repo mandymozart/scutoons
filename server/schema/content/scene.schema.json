@@ -1692,7 +1692,7 @@
         },
         {
           "const": "handheld",
-          "description": "a phone in a hand – no behaviour yet. TODO(#605)",
+          "description": "a phone in a hand: while one holds the camera it steers the editor's view, and its Record keeps a take; the shots and\nmoves wait",
           "type": "string"
         }
       ]
