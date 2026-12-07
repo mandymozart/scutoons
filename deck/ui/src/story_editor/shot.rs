@@ -183,8 +183,8 @@ impl Story {
 
     /// how many tree rows the shot Inspector wants
     pub(super) fn shot_rows(&self, view: &ShotView) -> usize {
-        // the head, camera, length, the action's head, its lines, the view, a spare row
-        6 + view.action.split('\n').count().max(1)
+        // the head, camera, length, the action's head, its lines, the view's label and pills, a spare row
+        7 + view.action.split('\n').count().max(1)
     }
 }
 
@@ -206,9 +206,11 @@ impl ShotView {
             }
         }
         text_area(d, t, area, &mut y, &self.action, (self.cursor, self.selection), hits, InspectorPress::ActionCursor, InspectorPress::EditAction);
+        // the view's label, its four pills on the row under it (they do not fit beside it in the panel's width)
         line(d, t, Rect { y, ..area }, "View", t.color.muted);
+        y += t.size.row;
         let on = self.view.and_then(|view| VIEWS.iter().position(|known| *known == view)).unwrap_or(usize::MAX);
-        for (r, view) in controls::pills(d, t, area.x + t.size.rem(6.0), y + 2.0, t.size.row - 4.0, &VIEWS, on).into_iter().zip(VIEWS) {
+        for (r, view) in controls::pills(d, t, area.x, y + 2.0, t.size.row - 4.0, &VIEWS, on).into_iter().zip(VIEWS) {
             hits.push((r, InspectorPress::View(Some(view))));
         }
     }
