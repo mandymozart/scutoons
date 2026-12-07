@@ -140,6 +140,7 @@ except Exception: pass
 waiting_set -= set(holder)
 
 def kind(n):
+    if n in closed: return "built"
     if n in over: return over[n]
     s = board.get(n, {}).get("status", "")
     return "built" if s in BUILT else "running" if s == "In progress" else "todo"
