@@ -14,6 +14,7 @@ pub mod library;
 pub mod status;
 pub mod table;
 pub mod timeline;
+pub mod text_box;
 pub mod typeahead;
 pub mod units;
 pub mod window;

@@ -75,6 +75,8 @@ pub struct Ui {
     /// the overlay level's still (deck-kit `still`): its texture, and whether it is drawn this frame in the stage's place
     backdrop: Option<(wgpu::Texture, TextureId)>,
     backdrop_on: bool,
+    kit_stage: bool,
+    kit_loaded: bool,
 }
 
 impl Ui {
@@ -102,7 +104,26 @@ impl Ui {
             base,
             backdrop: None,
             backdrop_on: false,
+            kit_stage: false,
+            kit_loaded: false,
         })
+    }
+
+    pub fn kit_stage(&mut self, tabs: [deck_kit::editor::controls::Rect; 2]) -> bool {
+        if let Some(ctx) = self.screen.context() {
+            if let Some(p) = ctx.input(|i| i.pointer.press_origin().filter(|_| i.pointer.any_pressed())) {
+                for (i, r) in tabs.iter().enumerate() {
+                    if r.has(p.x, p.y) { self.kit_stage = i == 1; }
+                }
+            }
+        }
+        if self.kit_stage && !self.kit_loaded {
+            let images = crate::kit_page::text_boxes::pictures();
+            self.base = self.base.pack(THUMBS_W, images.iter().map(|(key,size,p)| (*key,*size,p.as_slice())).collect());
+            self.screen.set_pictures(self.base.clone());
+            self.kit_loaded = true;
+        }
+        self.kit_stage
     }
 
     /// the overlay's still, from now on until it is let go
