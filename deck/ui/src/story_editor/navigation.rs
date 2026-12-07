@@ -166,7 +166,7 @@ impl Story {
                     scene.representations.iter().any(|rep| rep.id() == id && rep.kind() == "webtoon")
                 })
             }),
-            Pick::Shots | Pick::Add => false,
+            Pick::Shots | Pick::Add | Pick::Filter | Pick::FilterPick(_) => false,
         }
     }
 
