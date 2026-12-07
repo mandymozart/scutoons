@@ -79,6 +79,29 @@ for it in items:
     c = it.get("content") or {}
     if c.get("number"):
         board[c["number"]] = {"status": it.get("status") or "", "title": c.get("title", "")}
+# A closed issue is done, whatever the cached board status says — GraphQL is shared, REST is not.
+# Closed-issue list cached for 5 minutes alongside the board cache.
+closed = set()
+CL = os.path.join(HERE, "closed-cache.json")
+try:
+    if os.path.exists(CL) and time.time() - os.path.getmtime(CL) < 300:
+        closed = set(json.load(open(CL, encoding="utf-8")))
+    else:
+        out = subprocess.run(["gh", "issue", "list", "--repo", "mandymozart/scutoons", "--state", "closed",
+                              "--limit", "200", "--json", "number"], capture_output=True, text=True,
+                             encoding="utf-8", cwd=REPO, check=True, timeout=30).stdout
+        closed = {i["number"] for i in json.loads(out)}
+        json.dump(sorted(closed), open(CL, "w", encoding="utf-8"))
+except Exception:
+    if os.path.exists(CL):
+        closed = set(json.load(open(CL, encoding="utf-8")))
+closed_only = set()
+for n in closed:
+    e = board.setdefault(n, {"status": "Done", "title": f"#{n}"})
+    if e["status"] != "Deployed":
+        if e["status"] != "Done":
+            closed_only.add(n)
+        e["status"] = "Done"
 BUILT = {"Review on staging", "Deployed", "Done"}
 over = {n: k for k, ns in run["status"].items() for n in ns}
 def _git_common():
@@ -210,7 +233,10 @@ for _lane in run.get("lanes", []):
         worked.add(_cur)
 
 def state(n, k):
-    if board.get(n, {}).get("status") in ("Deployed", "Done") or n in set(run["status"].get("deployed", [])): return "deployed"
+    if n in set(run["status"].get("deployed", [])): return "deployed"
+    bs = board.get(n, {}).get("status")
+    if bs == "Deployed" or (bs == "Done" and n not in closed_only): return "deployed"
+    if bs == "Done": return "built"
     if k == "built": return "built"
     if n in owner_set: return "you"
     if k == "running":
