@@ -4,6 +4,7 @@
 //! (deck-space scene_camera.rs, scene_dop.rs, space/dop); the icons and the folding sections are the kit's
 //! (editor/icons.rs, editor/fold.rs); here the panel is laid out and its presses go to the core.
 use crate::scene::SceneView;
+use crate::take::Taking;
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, Rect};
@@ -739,9 +740,6 @@ pub fn draw(d: &mut DrawList, t: &Tokens, a: Rect, view: &SceneView, playing: Pl
     let mut y = a.y;
     let on = usize::from(cam.source == Source::Handheld);
     pills_row(d, t, a, &mut y, &["Scene camera", "Handheld"], on, &[Field::Source(Source::Scene), Field::Source(Source::Handheld)], &mut out);
-    if cam.source == Source::Handheld {
-        caption(d, t, a, &mut y, "a phone steers it – later; the shots and moves wait");
-    }
     y += t.size.pad * 0.5;
     d.rect(a.x, y - t.size.edge, a.w, t.size.edge, t.color.line);
     let indent = t.size.pad * 2.0 + fold::HEAD_ICON;
@@ -823,7 +821,7 @@ impl crate::App {
             }
             Field::Source(s) => {
                 let done = view.edit.set_source(s);
-                self.dop_done(done, format!("camera: {}", if s == Source::Handheld { "handheld – nothing steers it yet" } else { "the scene's shots and moves" }), x, y);
+                self.dop_done(done, format!("camera: {}", if s == Source::Handheld { "handheld – the phone holding it steers the view" } else { "the scene's shots and moves" }), x, y);
             }
             Field::Projection(p) => {
                 let done = view.edit.set_lens(shot, Lens { projection: p, ..lens });
@@ -872,13 +870,7 @@ impl crate::App {
                     self.stage.space.look_through_shot(&id);
                 }
             }
-            Field::AddShot => match view.edit.add_shot(now.shot("")) {
-                Ok(i) => {
-                    view.dop.shot = Some(i);
-                    self.dop_done(Ok(()), "a shot from the view".into(), x, y);
-                }
-                Err(e) => self.refuse(e, x, y),
-            },
+            Field::AddShot => self.take_add_shot(now, x, y),
             Field::SetShot => {
                 let Some(i) = shot else { return };
                 let done = view.edit.set_shot(i, now.shot(""));

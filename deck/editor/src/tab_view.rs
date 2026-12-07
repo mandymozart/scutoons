@@ -5,6 +5,7 @@
 use crate::autosave::Autosave;
 use crate::show::{self, Workspace};
 use crate::tabs::{self, Kind, View};
+use crate::take::Taking;
 use crate::{bar, home, inspector, module, rigs};
 use deck_space::rig::Bundle;
 
@@ -112,6 +113,7 @@ impl crate::App {
     fn freeze(&mut self) -> Option<Kept> {
         // switching away stops its Play
         self.stop_play();
+        self.take_leave();
         self.leave_view();
         self.menu = None;
         self.edit = None;
@@ -368,6 +370,7 @@ impl crate::App {
     /// the front item is let go: sent, and the editor's own state of it cleared
     fn let_go_live(&mut self) {
         self.stop_play();
+        self.take_leave();
         self.leave_view();
         if self.module_tab() {
             self.module.autosave(true, std::time::Instant::now());

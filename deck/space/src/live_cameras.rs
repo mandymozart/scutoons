@@ -86,6 +86,11 @@ impl Holders {
     pub fn of(&self, from: &str) -> Option<&str> {
         self.by.iter().find(|(_, h)| h == from).map(|(c, _)| c.as_str())
     }
+
+    /// the client holding `camera`, if any
+    pub fn holder(&self, camera: &str) -> Option<&str> {
+        self.by.iter().find(|(c, _)| c == camera).map(|(_, h)| h.as_str())
+    }
 }
 
 /// the relay part of a link a conductor offers: its base and QUIC door, only when it is not the hosted relay
@@ -477,7 +482,7 @@ mod tests {
     fn a_deck_hears_the_holders_change() {
         let mut h = Holders::default();
         assert_eq!(h.heard(&[cam("a", Some("c1")), cam("b", None)]), [Held::Holder { camera: "a".into(), holder: Some("c1".into()) }]);
-        assert_eq!(h.of("c1"), Some("a"));
+        assert_eq!((h.of("c1"), h.holder("a"), h.holder("b")), (Some("a"), Some("c1"), None));
         assert!(h.heard(&[cam("a", Some("c1"))]).is_empty(), "nothing changed");
         assert_eq!(h.heard(&[cam("a", Some("c2"))]), [Held::Holder { camera: "a".into(), holder: Some("c2".into()) }], "taken over");
         assert_eq!(h.heard(&[cam("a", None)]), [Held::Holder { camera: "a".into(), holder: None }], "back to its owner");

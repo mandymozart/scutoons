@@ -5,6 +5,7 @@
 //! `Readers`) is copied out when it changes, for the Session sheet.
 use deck_native::live::socket::{self, Side};
 use deck_space::linked::Readers;
+use deck_space::live_cameras::Holders;
 use deck_space::relay::{Client, Options, Out};
 use protocol::{Envelope, LiveCamera, Role};
 use std::sync::atomic::AtomicBool;
@@ -27,6 +28,8 @@ pub struct Link {
     pub readers: Arc<Mutex<Readers>>,
     /// the session's live cameras and who holds each, as the relay client last heard them
     pub cameras: Arc<Mutex<Vec<LiveCamera>>>,
+    /// who holds each camera where the take has read the inbox to: a phone's words count by who held it when they came
+    pub holders: Holders,
     stop: Arc<AtomicBool>,
 }
 
@@ -87,7 +90,7 @@ impl Link {
         let mut side = Conductor { outbox: out_rx, inbox: in_tx, line: line.clone(), readers: readers.clone(), cameras: cameras.clone() };
         let flag = stop.clone();
         std::thread::Builder::new().name("show-link".into()).spawn(move || socket::run(client, &mut side, &flag, None, POLL)).map_err(|e| e.to_string())?;
-        Ok(Link { inbox, outbox, line, code, relay: relay.to_string(), readers, cameras, stop })
+        Ok(Link { inbox, outbox, line, code, relay: relay.to_string(), readers, cameras, holders: Holders::default(), stop })
     }
 
     /// #551: a link without a socket, for the UI-model tests – what the core sends comes out of the first, what the second
@@ -96,7 +99,7 @@ impl Link {
     pub fn loopback() -> (Link, Receiver<Envelope>, Sender<Envelope>) {
         let (outbox, sent) = mpsc::channel();
         let (relay, inbox) = mpsc::channel();
-        let link = Link { inbox, outbox, line: Arc::new(Mutex::new("loopback".into())), code: "test".into(), relay: "loopback".into(), readers: Arc::default(), cameras: Arc::default(), stop: Arc::default() };
+        let link = Link { inbox, outbox, line: Arc::new(Mutex::new("loopback".into())), code: "test".into(), relay: "loopback".into(), readers: Arc::default(), cameras: Arc::default(), holders: Holders::default(), stop: Arc::default() };
         (link, sent, relay)
     }
 

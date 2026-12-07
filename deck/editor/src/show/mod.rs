@@ -313,7 +313,7 @@ pub struct Host {
     pub cameras: BTreeMap<String, Vec<(String, String)>>,
     /// the live cameras each scene the editor knows offers to phones (`scene:<id>` → its cameras): Build's open scene's
     pub live_cameras: BTreeMap<String, Vec<protocol::LiveCamera>>,
-    /// the phones' pose, Record and Recenter heard this frame (Build's DOP panel records a take from them)
+    /// the phones' pose, Record and Recenter and the relay's camera lists heard this frame, in order (take.rs plays them)
     pub hands: Vec<protocol::Envelope>,
     pub book_why: Option<String>,
     /// the library card in the hand: the piece a cell would take (the cell or node under the pointer shows it), else
@@ -501,18 +501,41 @@ impl Host {
         self.send(out);
     }
 
-    /// who holds live camera `camera` now (its client id), as the relay last listed it; none while not live
-    pub fn holder_of(&self, camera: &str) -> Option<String> {
-        let l = self.link.as_ref()?;
-        let list = l.cameras.lock().unwrap();
-        list.iter().find(|c| c.id == camera).and_then(|c| c.holder.clone())
+    /// a camera list of `hands`, at its place among the phones' words: the cameras whose holder changed
+    pub fn heard_cameras(&mut self, list: &[protocol::LiveCamera]) -> Vec<deck_space::live_cameras::Held> {
+        self.link.as_mut().map(|l| l.holders.heard(list)).unwrap_or_default()
     }
 
-    /// the live camera client `client` holds now, if any
+    /// who holds live camera `camera` (its client id), by the last list `heard_cameras` took; none while not live
+    pub fn holder_of(&self, camera: &str) -> Option<String> {
+        self.link.as_ref()?.holders.holder(camera).map(String::from)
+    }
+
+    /// the live camera client `client` holds, by the same list
     pub fn held_by(&self, client: &str) -> Option<String> {
-        let l = self.link.as_ref()?;
-        let list = l.cameras.lock().unwrap();
-        list.iter().find(|c| c.holder.as_deref() == Some(client)).map(|c| c.id.clone())
+        self.link.as_ref()?.holders.of(client).map(String::from)
+    }
+
+    /// whether the phone on live camera `from` may be moved to `to`: a camera open to anyone, or to the same people (a phone
+    /// its rule does not admit would not see the camera it holds)
+    pub fn phone_may_go(&self, from: &str, to: &str) -> bool {
+        let rule = |id: &str| self.live_cameras.values().flatten().find(|c| c.id == id).map(|c| c.r#for.as_ref());
+        let anyone = |a: &protocol::Admits| a.account.iter().flatten().any(|f| protocol::filter::has_account(*f, &[]));
+        rule(to).is_some_and(|r| r.is_none_or(anyone) || Some(r) == rule(from))
+    }
+
+    /// the conductor's word (LIVE-CAMERAS.md §5a): the phone `client` becomes `camera`
+    pub fn move_phone(&mut self, client: &str, camera: &str) {
+        let force = protocol::CameraForce { client: client.into(), camera: camera.into(), r#where: None };
+        self.send(vec![protocol::Envelope::new("", protocol::Message::CameraForce(force))]);
+    }
+
+    /// live without a socket, for the tests: what the relay hears, what it says
+    #[cfg(test)]
+    pub(crate) fn join_loopback(&mut self) -> (std::sync::mpsc::Receiver<protocol::Envelope>, std::sync::mpsc::Sender<protocol::Envelope>) {
+        let (link, sent, relay) = link::Link::loopback();
+        self.link = Some(link);
+        (sent, relay)
     }
 
     fn send(&mut self, out: Vec<protocol::Envelope>) {
@@ -532,7 +555,7 @@ impl Host {
         if let Some(l) = &self.link {
             self.hands.clear();
             while let Ok(e) = l.inbox.try_recv() {
-                if matches!(e.message, protocol::Message::HandPose(_) | protocol::Message::HandRecord(_) | protocol::Message::HandRecenter(_)) {
+                if matches!(e.message, protocol::Message::HandPose(_) | protocol::Message::HandRecord(_) | protocol::Message::HandRecenter(_) | protocol::Message::Cameras(_)) {
                     self.hands.push(e.clone());
                 }
                 out.extend(self.sub.on_wire(&e, ms));

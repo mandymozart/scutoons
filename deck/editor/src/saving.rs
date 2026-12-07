@@ -3,6 +3,7 @@
 //! The toolbar's context pill says where the open one stands.
 use crate::autosave::{fingerprint, State};
 use crate::show::{self, api::Refusal};
+use crate::take::Taking;
 use std::time::{Duration, Instant};
 
 /// how long quitting waits for the saves on their way
@@ -128,6 +129,7 @@ impl crate::App {
     /// quitting: what is edited goes now, and the answers are waited for a moment
     pub(crate) fn flush_all(&mut self) {
         self.stop_play();
+        self.take_leave();
         let now = Instant::now();
         self.leave_view();
         if self.autosaves {
