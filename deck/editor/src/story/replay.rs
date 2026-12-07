@@ -7,6 +7,7 @@ use winit::{
     keyboard::{Key, NamedKey},
 };
 mod cameras;
+mod compare;
 mod timeline;
 mod animatic;
 mod keys;
@@ -31,6 +32,9 @@ pub(crate) fn navigation_shot(args: &Args, frame: u64) -> Option<PathBuf> {
         ("looks", 29) => "native-blocking.png",
         ("looks", 39) => "native-previs.png",
         ("looks", 49) => "native-detail.png",
+        ("compare", 9) => "native-before-compare.png",
+        ("compare", 39) => "native-compare.png",
+        ("compare", 45) => "native-compare-picked.png",
         ("keys", 10) => "native-overwritten.png",
         ("keys", 21) => "native-marked.png",
         ("keys", 23) => "native-taken.png",

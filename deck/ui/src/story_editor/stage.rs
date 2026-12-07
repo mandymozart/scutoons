@@ -20,6 +20,12 @@ pub struct StageLayout {
 }
 
 impl StageLayout {
+    /// the stage between the panels, both pictures' places together
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn whole(&self) -> Rect {
+        Rect { w: self.side.x + self.side.w - self.scene.x, ..self.scene }
+    }
+
     pub fn new(t: &Tokens, area: Rect, panels: &Floats) -> Option<Self> {
         let gap = t.size.gap;
         let mut left = area.x + gap;

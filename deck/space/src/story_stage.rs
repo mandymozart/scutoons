@@ -17,7 +17,7 @@ mod render;
 mod tests;
 pub use render::{Frame, Picture, Target};
 #[cfg(not(target_arch = "wasm32"))]
-pub use render::PlayheadTime;
+pub use render::{CompareView, PlayheadTime};
 
 #[derive(Default)]
 pub struct Stage {
@@ -34,6 +34,8 @@ pub struct Stage {
     frame: Option<Result<Frame, String>>,
     #[cfg(not(target_arch = "wasm32"))]
     prepared: Option<(String, Result<Frame, String>)>,
+    #[cfg(not(target_arch = "wasm32"))]
+    compared: render::Compared,
 }
 
 #[derive(Deserialize)]
@@ -92,6 +94,7 @@ impl Stage {
             fixture.scenes.insert(format!("scene:{id}"), reply["content"].clone());
         }
         self.answer(format!("/scenes/{id}?draft=1"), Ok(reply));
+        self.compared = Default::default();
         self.prepared = None;
         if self.rebuild.remove(id) {
             self.frame = None;

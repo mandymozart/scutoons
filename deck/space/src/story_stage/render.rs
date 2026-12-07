@@ -10,7 +10,7 @@ use crate::space::{camera::GLIDE_S, figure::Figures, portrait::Portraits, values
 use crate::stage::{Over, Stage as Renderer, Tick};
 use crate::story::SceneLook;
 use deck_kit::base::draw::Rect;
-use deck_ui::story_editor::{CameraMark, StageLayout, Through};
+use deck_ui::story_editor::{CameraMark, Through};
 #[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -20,6 +20,13 @@ use std::{
     pin::Pin,
     task::{Context, Poll, Waker},
 };
+
+#[cfg(not(target_arch = "wasm32"))]
+mod compare;
+#[cfg(not(target_arch = "wasm32"))]
+pub use compare::CompareView;
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) use compare::Compared;
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
@@ -35,7 +42,7 @@ pub struct Target<'a> {
 }
 
 pub struct Picture<'a> {
-    pub overview: (&'a wgpu::TextureView, bool),
+    pub overview: Option<(&'a wgpu::TextureView, bool)>,
     pub camera: Option<(&'a wgpu::TextureView, bool)>,
     pub marks: Vec<CameraMark>,
 }
@@ -185,12 +192,13 @@ impl Frame {
         self.playhead = playhead;
     }
 
+    /// The scene from outside in the first place, if it has one, and through `camera` in the second.
     pub fn draw(
         &mut self,
         target: &mut Target<'_>,
-        layout: StageLayout,
+        (scene_place, camera_place): (Option<Rect>, Rect),
         camera: Through<'_>,
-        #[cfg(not(target_arch = "wasm32"))] scene_look: SceneLook,
+        scene_look: SceneLook,
         #[cfg(not(target_arch = "wasm32"))] story_shot: Option<(
             &crate::story::StoryScene,
             Option<&crate::story::Shot>,
@@ -208,9 +216,9 @@ impl Frame {
         #[cfg(target_arch = "wasm32")]
         let distance = None;
         #[cfg(target_arch = "wasm32")]
-        let (scene_look, shot_light) = (SceneLook::Detail, None);
-        let overview_size = size(layout.scene, target.scale);
-        let camera_size = size(layout.camera, target.scale);
+        let shot_light = None;
+        let overview_size = scene_place.map(|place| size(place, target.scale));
+        let camera_size = size(camera_place, target.scale);
         let setup = |preview: bool, size: (u32, u32)| {
             let (portraits, figures) = assets();
             let mut space = Space::new(
@@ -233,9 +241,9 @@ impl Frame {
             }
             View::new(target, space, &self.graph, size)
         };
-        let overview = self
-            .overview
-            .get_or_insert_with(|| setup(false, overview_size));
+        if let (None, Some(size)) = (&self.overview, overview_size) {
+            self.overview = Some(setup(false, size));
+        }
         let camera = match camera {
             Through::Scene => Some(Through::Scene),
             Through::Shot(id) if self.cameras.iter().any(|c| c == id) => Some(Through::Shot(id)),
@@ -278,25 +286,12 @@ impl Frame {
             lighting_camera: camera,
             shot_light,
         };
-        let fresh = overview.paint(target, overview_size, None, &paint);
-        let fraction =
-            |(x, y): (f32, f32)| (x / overview_size.0 as f32, y / overview_size.1 as f32);
-        let overview_space = &overview.space;
-        let marks = overview_space
-            .camera_frusta()
-            .into_iter()
-            .filter_map(|(id, f, _)| {
-                let eye = fraction(overview_space.to_pixel(f.eye)?);
-                let sight = overview_space
-                    .segment_to_pixels(f.eye, f.aim)
-                    .map(|(a, b)| (fraction(a), fraction(b)));
-                Some(CameraMark {
-                    id: id?,
-                    eye,
-                    sight,
-                })
-            })
-            .collect();
+        let mut marks = Vec::new();
+        let overview = self.overview.as_mut().zip(overview_size).map(|(overview, size)| {
+            let fresh = overview.paint(target, size, None, &paint);
+            marks = camera_marks(&overview.space, size);
+            (&overview.texture, fresh)
+        });
         self.rendered_shot = None;
         let camera_texture = self
             .preview
@@ -315,11 +310,30 @@ impl Frame {
                 (&preview.texture, fresh)
             });
         Picture {
-            overview: (&overview.texture, fresh),
+            overview,
             camera: camera_texture,
             marks,
         }
     }
+}
+
+fn camera_marks(space: &Space, (width, height): (u32, u32)) -> Vec<CameraMark> {
+    let fraction = |(x, y): (f32, f32)| (x / width as f32, y / height as f32);
+    space
+        .camera_frusta()
+        .into_iter()
+        .filter_map(|(id, f, _)| {
+            let eye = fraction(space.to_pixel(f.eye)?);
+            let sight = space
+                .segment_to_pixels(f.eye, f.aim)
+                .map(|(a, b)| (fraction(a), fraction(b)));
+            Some(CameraMark {
+                id: id?,
+                eye,
+                sight,
+            })
+        })
+        .collect()
 }
 
 fn frame_overview(space: &mut Space, (width, height): (u32, u32)) {
