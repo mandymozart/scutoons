@@ -258,3 +258,16 @@ opens and drawn in run.json at once; the shared FIFO lock means extra code lanes
 code is fine. since they query against an external api." So: the heavy-lock FIFO stays at one (cargo, wasm, npm
 check, servers); the number of lanes is limited by useful work and the lock queue, not by the machine. More lanes are
 fine as long as their builds queue; prep and review lanes never touch the lock.
+
+## "Observation stale" had three causes, two of them bugs (2026-12-07)
+The page marks a working lane stale when its newest evidence is older than 20 minutes. Found:
+1. **ACK was not evidence.** build.py read only START/RETURN/BLOCKED/DONE/COMPLETE from the outbox, but every worker
+   posts ACK. A working lane's only proof was the hand-written `recorded_at`, so it went stale 20 minutes after the
+   orchestrator last touched run.json. Fixed: ACK counts as START.
+2. **One cp1252 byte blinded a whole vendor.** A Devin worker appended an em dash from PowerShell as 0x97; reading
+   from-devin.md as UTF-8 threw, and every Devin lane fell back to "dispatch record only". Fixed: the reader replaces
+   bad bytes. Rule for workers: append to outboxes in UTF-8 (PowerShell: `Add-Content -Encoding utf8`), and the
+   outbox is never rewritten to repair it (append-only).
+3. **No evidence between ACK and RETURN.** A worker that is busy for an hour leaves nothing. Now also read: the lane
+   holds the heavy lock, or its lane workspace's git index/HEAD moved. A lane with neither is honestly unobserved;
+   the vendor's WATCHER heartbeat proves the watcher, not the worker.
