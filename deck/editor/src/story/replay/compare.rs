@@ -1,5 +1,6 @@
 use super::{mid, App, ChapterKey, MouseButton, Pick, ShotKey, CHAPTER};
-use deck_ui::story_editor::CompareAction;
+use deck_space::story::SceneLook;
+use deck_ui::story_editor::{CompareAction, StageAction};
 
 const SCENE: &str = "story-fixture";
 const FRONT: &str = "show:matinee";
@@ -23,10 +24,20 @@ impl App {
             6 => self.story_click(&Pick::Shots, true, MouseButton::Left)?,
             7 => self.story_click(&Pick::Shot(ShotKey { scene: SCENE.into(), shot: "first".into() }), true, MouseButton::Left)?,
             10 => click(self, "compare", &|a| matches!(a, CompareAction::Show(_)))?,
+            12 => {
+                // two stills have no look to choose
+                let blocking = StageAction::ViewLook(SceneLook::Blocking);
+                if let Some((r, _)) = self.story_editor.stage.hits.iter().find(|(_, action)| *action == blocking) {
+                    self.replay_story_click(mid(*r), MouseButton::Left);
+                }
+            }
             39 => {
                 let host = &self.story_editor;
                 let (_, reps) = host.story.comparing(None).ok_or("Story does not compare")?;
                 if reps.iter().all(|rep| rep.kind() == "scene") {
+                    if host.story.stage_look() != SceneLook::Blocking {
+                        return Err(format!("Compare's look did not change: {:?}", host.story.stage_look()));
+                    }
                     let [left, right] = host.stage.scene.compared_shots();
                     if left.is_none() || left != right || left.is_some_and(|(shot, _)| shot != "wide") {
                         return Err(format!("Expected both sides on one shot at one time, found {left:?} and {right:?}"));

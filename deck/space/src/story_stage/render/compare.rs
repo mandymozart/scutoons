@@ -6,7 +6,8 @@ use crate::story_stage::{Stage, Waiting};
 
 #[derive(Default)]
 pub(in crate::story_stage) struct Compared {
-    sides: [Option<(String, Result<Frame, String>)>; 2],
+    /// boxed: a frame is too large to pass over the main thread's stack twice
+    sides: [Option<(String, Result<Box<Frame>, String>)>; 2],
     start: Option<f32>,
 }
 
@@ -35,7 +36,7 @@ impl Stage {
             self.compared.sides[side] = None;
             let Some(reference) = reference else { continue };
             let frame = match self.prepare_scene(reference) {
-                Ok(frame) => Ok(frame),
+                Ok(frame) => Ok(Box::new(frame)),
                 Err(Waiting::Error(why)) => Err(why),
                 Err(Waiting::Read(path)) => {
                     if self.asked.insert(path.clone()) {
@@ -159,4 +160,12 @@ mod tests {
         assert_eq!(stage.compared_shots(), [Some(("wide", 1.25)); 2]);
         assert!(stage.compared.sides.iter().flatten().all(|(_, frame)| frame.as_ref().unwrap().overview.is_none()));
     }
+}
+
+#[cfg(test)]
+#[test]
+fn the_held_sides_stay_small() {
+    let (held, frame) = (std::mem::size_of::<Compared>(), std::mem::size_of::<Frame>());
+    eprintln!("compare holds {held} bytes, a frame is {frame}");
+    assert!(held < 256);
 }
