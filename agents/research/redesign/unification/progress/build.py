@@ -231,7 +231,8 @@ for _lane in run.get("lanes", []):
         worked.add(_cur)
 
 def state(n, k):
-    if board.get(n, {}).get("status") in ("Deployed", "Done") or n in set(run["status"].get("deployed", [])): return "deployed"
+    if board.get(n, {}).get("status") == "Deployed" or n in set(run["status"].get("deployed", [])): return "deployed"
+    if board.get(n, {}).get("status") == "Done": return "built"
     if k == "built": return "built"
     if n in owner_set: return "you"
     if k == "running":
