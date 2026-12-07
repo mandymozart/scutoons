@@ -26,7 +26,7 @@ item in the same cycle → update run.json lanes + `python agents/research/redes
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-07T23:47+01:00 — main e92ff24b5, not pushed
+STATE 2026-12-07T23:59+01:00 — main 19a508528, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1181 — #1181 the Inspector beside a canvas [list-20261207-claude-a-1181]
 - Claude B: dispatched #1180 — #1180 inheritance on the canvas (L), re-posted after the lane was cleared [list-20261207-claude-b-1180b]
@@ -34,7 +34,7 @@ Lanes (state, ticket, task, dispatch → next in queue):
 - Mistral B: working #726 — backlog closure audits, batches 2/4/6 [list-20261207-mistral-b-backlog2]
 - Devin A: working #1188 — #1188 clippy 1.99 lints + #1125 obsolete check sections [list-20261207-devin-a-1188-1125] → #672 remove the creator's PWA (~25 spots, Mistral list on the issue), #659 remainder: group-bar.svelte + dev checks
 - Devin B: working #1186 — #1186 MCP reads and writes a canvas (critical path to #1183) [list-20261207-devin-b-1186] → #1176 u2 host details, #1182 u3 editor 'this shot / all'
-- Devin C: working #1178 — #1178 optional inputs [list-20261207-devin-c-1178] → #1029 ☰ Open opens the Library (Mistral prep)
+- Devin C: working #1029 — #1029 ☰ Open opens the Library [list-20261207-devin-c-1029]
 - Codex A: parked #None — Out of allowance until the 10th [-]
 - Codex B: parked #None — Out of allowance until the 10th [-]
 Waiting on the owner:
@@ -57,7 +57,7 @@ Last merges on main:
 - f6c3a6f86 Merge #1177 unit 2: the prompt spore (text on the one interface item), own values stored per use, masters declare their variables, the run refuses on a missing value or a typo. Refs #1177
 - 6644bcfbc Merge #1187: a shot's stored light becomes a light object in its scene; the stage reads light objects per shot; the shot light field, Picked.lights and StoryPick.lights go; migration written, not run. Refs #1187
 - 4738b1b1f Merge main (1a95abb87) into feature/1184-shot-slot. Refs #1184
-Heavy lock: held by orch-1179-gate since 23:43 · waiting, in order: ·   1. claude-a-1181 ·   2. devin-c-1178 ·   3. devin-a-1188
+Heavy lock: held by claude-a-1181 since 23:59 · waiting, in order: ·   1. devin-a-1188 ·   2. devin-b-1186 ·   3. orch-1178-gate
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

@@ -844,18 +844,13 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1178,
-   "task": "#1178 optional inputs",
-   "queue": [
-    {
-     "n": 1029,
-     "note": "☰ Open opens the Library (Mistral prep)"
-    }
-   ],
-   "recorded_at": "2026-12-07T22:53:27+01:00",
-   "dispatch_id": "list-20261207-devin-c-1178",
+   "current": 1029,
+   "task": "#1029 ☰ Open opens the Library",
+   "queue": [],
+   "recorded_at": "2026-12-07T23:59:20+01:00",
+   "dispatch_id": "list-20261207-devin-c-1029",
    "mailbox": "from-devin.md",
-   "worker": "c713ae69",
+   "worker": "d7e7ceab",
    "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
   },
   {
@@ -908,13 +903,6 @@
    "note": "blocks the next push"
   },
   {
-   "n": 1178,
-   "state": "running",
-   "title": "Optional inputs",
-   "agent": "Devin C",
-   "note": ""
-  },
-  {
    "n": 1186,
    "state": "running",
    "title": "MCP reads and writes a canvas",
@@ -933,6 +921,13 @@
    "state": "running",
    "title": "Inspector beside a canvas",
    "agent": "Claude A",
+   "note": ""
+  },
+  {
+   "n": 1029,
+   "state": "running",
+   "title": "☰ Open opens the Library",
+   "agent": "Devin C",
    "note": ""
   }
  ],
