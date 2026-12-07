@@ -130,13 +130,14 @@ impl crate::App {
         self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
     }
 
-    /// whether the tree's plus can add at the level picked now: the scene itself, the rig, a track or a node in one
+    /// whether the tree's plus can add at the level picked now: the scene's own levels but a member (members are
+    /// authored, not added), the rig, a track or a node in one
     pub(crate) fn tree_add_available(&self) -> bool {
         if self.play.playing() {
             return false;
         }
         if let Some(view) = self.scene.as_ref().filter(|v| v.inside.is_none()) {
-            return view.sel == Part::Scene;
+            return !matches!(view.sel, Part::Member(_));
         }
         match &self.sel {
             Sel::Rig | Sel::Track(_) => true,
