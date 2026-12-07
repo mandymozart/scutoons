@@ -734,7 +734,7 @@ fn a_long_default_face_expands_without_hiding_wired_items() {
     }).collect();
     spore.interface = Some(Interface { items: spore.ports.iter().map(|port| InterfaceItem {
         id: port.id.clone(), label: port.label.clone(), signal: port.signal, dir: port.dir,
-        min: Some(0.0), max: Some(1.0), default: Some(0.0), value: None, unit: None, text: None, kinds: None, accepts: InterfaceAccepts::One,
+        min: Some(0.0), max: Some(1.0), default: Some(0.0), value: None, unit: None, text: None, optional: None, kinds: None, accepts: InterfaceAccepts::One,
     }).collect() });
     spore.faces = None;
     let id = spore.id.clone();

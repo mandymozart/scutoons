@@ -34,7 +34,9 @@ fn master_in_two_slots() -> serde_json::Value {
               "shots": [ { "id": "26-1", "action": { "en": "Rain starts" } } ] }
         ]
     });
-    let mut master = authoring::resolve(&doc, builtin::RENDER, None, "output").unwrap();
+    // the master keeps the shipped Render's source wire: its scene inlet is a required input (#1178)
+    let base = builtin::Base { label: "blocking".into(), address: "scene:blocking".into(), kind: "scene".into() };
+    let mut master = authoring::resolve(&doc, builtin::RENDER, Some(&base), "output").unwrap();
     master.id = MASTER.into();
     master.name = "Shot master".into();
     master.home = LIBRARY.into();

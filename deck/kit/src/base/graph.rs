@@ -40,11 +40,17 @@ pub struct Pin {
     pub signal: Signal,
     /// what it holds now, for people (a control's value): drawn beside the label
     pub value: Option<String>,
+    /// an inlet the run can go without (#1178): drawn open, its pin hollow
+    pub optional: bool,
 }
 
 impl Pin {
     pub fn new(label: impl Into<String>, signal: Signal) -> Pin {
-        Pin { label: label.into(), signal, value: None }
+        Pin { label: label.into(), signal, value: None, optional: false }
+    }
+
+    pub fn optional(self, optional: bool) -> Pin {
+        Pin { optional, ..self }
     }
 
     pub fn valued(self, value: impl Into<String>) -> Pin {
