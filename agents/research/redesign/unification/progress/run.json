@@ -957,6 +957,10 @@
  ],
  "waiting": [
   {
+   "title": "#1087 production migration: READY",
+   "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
+  },
+  {
    "title": "#1174 annotations: concept choice",
    "holds": "Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets"
   },
