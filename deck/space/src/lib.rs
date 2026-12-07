@@ -56,6 +56,8 @@ pub use deck_story::level;
 pub use deck_story::reach;
 // the content validator (deck-story `validate`, #1168): leaf checks and the document orchestration
 pub use deck_story::validate;
+// a prompt's variables (deck-story `variables`, #1177): context and own values through the one text engine
+pub use deck_story::variables;
 // the VN script's rules (deck-story `vn`, #1169): conditions, labels, jumps
 pub use deck_story::vn;
 // ink's inline expressions: parse / analyse / evaluate / registry (deck-story `expr`, #1169) – the wasm

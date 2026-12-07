@@ -41,6 +41,10 @@ pub const STORY: Dialect = Dialect { text: limits::TEXT, shows_overlong: false, 
 /// the texts and rules of an XR experience: plain variables only
 pub const XR: Dialect = Dialect { text: 50000, shows_overlong: true, lists: false, namespaces: false, markdown: true, warnings: true };
 
+/// a prompt spore's text (MASTERS.md rule 6, #1177): plain variables only, printed as they are – no lists, no
+/// functions, no dotted names; a name without a value is the caller's error (`crate::variables`)
+pub const PROMPT: Dialect = Dialect { text: limits::TEXT, shows_overlong: false, lists: false, namespaces: false, markdown: false, warnings: false };
+
 /// `Span` (ast.ts): UTF-16 offsets, `end` exclusive
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Span {

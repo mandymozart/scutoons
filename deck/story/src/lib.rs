@@ -33,6 +33,8 @@ pub mod story;
 // the content validator (@scutoons/content validate.ts + leaves, #1168): leaf checks and the document
 // orchestration (validate_file / validate_locales / validate_neutral)
 pub mod validate;
+// a prompt's variables: context values and an instance's own values through the one text engine (#1177)
+pub mod variables;
 // the VN script's rules (@scutoons/content vn-script.ts, #1169): conditions, labels, jumps – the reader's runner,
 // the creator's forms and the validator share them
 pub mod vn;
