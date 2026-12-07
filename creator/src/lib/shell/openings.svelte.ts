@@ -4,7 +4,7 @@
 import { localeText } from '@scutoons/content';
 import type { LibraryOpenKind, LibraryOpening } from '@scutoons/media';
 import type { LibraryOpener } from '@scutoons/media/library';
-import { api, contentApi, library as reader, scenesApi } from '$lib/api.ts';
+import { contentApi, library as reader, scenesApi } from '$lib/api.ts';
 import { library } from '$lib/editor/library.svelte.ts';
 import { mapPlaces } from '$lib/editor/map.ts';
 import { sceneRows, sceneTitle } from '$lib/editor/scenes.ts';
@@ -21,16 +21,12 @@ export interface OpenGroup {
 
 type Row = { address: string; label: string; toons?: string[] };
 
-const catalog = (kind: string) => api.get<{ entries: { id: string; removed?: boolean }[] }>(`/catalog/docs/${kind}`).then((r) => r.entries.filter((e) => !e.removed));
-
 /** the lists by kind word: each read with the API the kind's own editor reads */
 const LOADERS: Record<string, () => Promise<Row[]>> = {
 	character: async () => ((await reader.fetchRegistry({ draft: true }))?.characters ?? []).map((c) => ({ address: `character:${c.id}`, label: localeText(c.name, getLocale()) || c.id })),
 	place: async () => (await mapPlaces()).map((p) => ({ address: `place:${p.id}`, label: localeText(p.name, getLocale()) || p.id, toons: p.toons })),
 	item: async () => (await contentApi.catalogDocs('items')).entries.filter((e) => !e.removed).map((e) => ({ address: e.key, label: localeText(e.content?.name, getLocale()) || e.id, toons: e.toons })),
-	scene: async () => sceneRows((await scenesApi.list()).scenes).map((r) => ({ address: r.key, label: sceneTitle(r.facts), toons: r.facts.toons })),
-	rig: async () => (await catalog('rigs')).map((e) => ({ address: `rig:${e.id}`, label: e.id })),
-	module: async () => (await catalog('modules')).map((e) => ({ address: `module:${e.id}`, label: e.id }))
+	scene: async () => sceneRows((await scenesApi.list()).scenes).map((r) => ({ address: r.key, label: sceneTitle(r.facts), toons: r.facts.toons }))
 };
 
 class Openings {
