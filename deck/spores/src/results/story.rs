@@ -8,6 +8,9 @@
 //! `canvases` map (`crate::authoring`, TRANSFORMS §6a) first, then the shipped canvases authored in code
 //! (`crate::builtin`, TRANSFORMS §6).
 use deck_space::story::{Based, Version};
+use std::collections::HashSet;
+
+use protocol::spore_network as sp;
 use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
 
@@ -491,11 +494,17 @@ pub fn use_as_instance(
         return Err(format!("{canvas} is no canvas."));
     }
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
-    if rep.get("ref").and_then(Value::as_str) == Some(canvas) {
-        return Ok(false);
+    let changed = point_at(rep, representation, canvas)?;
+    // a canvas back in use is no longer put away (§6)
+    if changed {
+        if let Some(mut stored) = authoring::read(doc, canvas)? {
+            if stored.archived {
+                stored.archived = false;
+                authoring::store(doc, &stored)?;
+            }
+        }
     }
-    rep["ref"] = Value::String(canvas.into());
-    Ok(true)
+    Ok(changed)
 }
 
 /// Clone the slot's canvas for the slot (§6a.1: "Clone it first"; §6a.3: the clone is named after
@@ -525,7 +534,7 @@ pub fn clone_for_slot(
     let clone = authoring::clone(&source, &name, &id, &home)?;
     authoring::store(doc, &clone)?;
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
-    rep["ref"] = Value::String(clone.id.clone());
+    point_at(rep, representation, &clone.id)?;
     Ok(Some(clone.id))
 }
 
@@ -543,15 +552,16 @@ pub fn weave_for_slot(
     scene: &str,
     representation: &str,
 ) -> Result<Option<String>, String> {
-    if representation.contains("/slices/") {
-        return Err("a slice's picture canvas is woven later (#1114)".into());
-    }
     let Some(rep) = rep_of(doc, scene, representation) else {
         return Err("The slot is no representation of this scene.".into());
     };
     let kind = rep.get("kind").and_then(Value::as_str).unwrap_or_default().to_string();
-    let Some(takes) = builtin::takes(&kind) else {
-        return Err(format!("a {kind} slot takes no canvas."));
+    // a webtoon slice's picture slot (`<rep>/slices/<index>/image`) takes a still (#1114);
+    // a plain slot's kind says what its canvas's required output must be
+    let takes = match (slice_index(representation), kind.as_str()) {
+        (Some(_), "webtoon") => (sp::Signal::Picture, Some(sp::CarriedKind::Still)),
+        (Some(_), _) => return Err("a slice's picture canvas belongs to a webtoon.".into()),
+        (None, _) => builtin::takes(&kind).ok_or_else(|| format!("a {kind} slot takes no canvas."))?,
     };
     let render = builtin::renders(&takes, base(doc, scene, representation).as_ref());
     let name = authoring::free_name(doc, representation);
@@ -565,6 +575,7 @@ pub fn weave_for_slot(
         home,
         version: 1,
         clone_of: None,
+        archived: false,
         spores,
         threads,
         stubs: Vec::new(),
@@ -572,7 +583,7 @@ pub fn weave_for_slot(
     };
     authoring::store(doc, &stored)?;
     let rep = rep_of_mut(doc, scene, representation).ok_or("The slot is no representation of this scene.")?;
-    rep["ref"] = Value::String(id.clone());
+    point_at(rep, representation, &id)?;
     Ok(Some(id))
 }
 
@@ -601,6 +612,7 @@ pub fn canvas_output(doc: &Value, canvas: &str) -> Result<Option<String>, String
 }
 
 fn rep_of_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut Value> {
+    let id = id.split_once("/slices/").map_or(id, |(rep, _)| rep);
     doc.get_mut("scenes")?
         .as_array_mut()?
         .iter_mut()
@@ -609,4 +621,94 @@ fn rep_of_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut V
         .as_array_mut()?
         .iter_mut()
         .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
+}
+
+/// `<representation>/slices/<zero-based index>/image` → the representation's own id and the slice's
+/// index; `None` on a plain representation.
+fn slice_index(representation: &str) -> Option<(&str, usize)> {
+    let (rep, path) = representation.split_once("/slices/")?;
+    let index = path.strip_suffix("/image")?.parse().ok()?;
+    Some((rep, index))
+}
+
+/// Point the slot at `canvas` (a representation's `ref`, or a webtoon slice's `image` for
+/// `<rep>/slices/<index>/image`, #1114): `true` = the document changed. `rep` is the slot's
+/// representation (the slice's parent), as `rep_of_mut` resolves it.
+fn point_at(rep: &mut Value, representation: &str, canvas: &str) -> Result<bool, String> {
+    if let Some((_, index)) = slice_index(representation) {
+        let slice = rep
+            .get_mut("slices")
+            .and_then(Value::as_array_mut)
+            .and_then(|slices| slices.get_mut(index))
+            .ok_or_else(|| format!("The webtoon has no slice {index}."))?;
+        if slice.get("image").and_then(Value::as_str) == Some(canvas) {
+            return Ok(false);
+        }
+        slice["image"] = Value::String(canvas.into());
+        return Ok(true);
+    }
+    if rep.get("ref").and_then(Value::as_str) == Some(canvas) {
+        return Ok(false);
+    }
+    rep["ref"] = Value::String(canvas.into());
+    Ok(true)
+}
+
+/// The stored canvases no slot references (TRANSFORMS §6: "orphans stay, archive or delete on
+/// demand"): the chapter's `canvases` keys minus every representation's `ref` and every webtoon
+/// slice's `image`.
+pub fn orphans(doc: &Value) -> Vec<String> {
+    let mut used = HashSet::new();
+    for scene in doc.get("scenes").and_then(Value::as_array).into_iter().flatten() {
+        for rep in scene.get("representations").and_then(Value::as_array).into_iter().flatten() {
+            if let Some(reference) = rep.get("ref").and_then(Value::as_str) {
+                used.insert(reference.to_string());
+            }
+            for slice in rep.get("slices").and_then(Value::as_array).into_iter().flatten() {
+                if let Some(image) = slice.get("image").and_then(Value::as_str) {
+                    used.insert(image.to_string());
+                }
+            }
+        }
+    }
+    doc.get("canvases")
+        .and_then(Value::as_object)
+        .map(|map| {
+            map.keys()
+                .filter(|id| !used.contains(*id))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Archive or unarchive an orphan canvas (§6: "orphans stay, archive or delete on demand"): a stored
+/// canvas no slot references keeps its document but leaves the tiles. Refused while any slot's
+/// `ref` or a slice's `image` still names it, and on a canvas the chapter does not hold.
+pub fn archive_canvas(doc: &mut Value, canvas: &str, archived: bool) -> Result<bool, String> {
+    if !orphans(doc).iter().any(|id| id == canvas) {
+        return Err("Only an orphan can be archived: a slot still uses this canvas.".into());
+    }
+    let Some(mut stored) = authoring::read(doc, canvas)? else {
+        return Err(format!("{canvas} is no stored canvas."));
+    };
+    if stored.archived == archived {
+        return Ok(false);
+    }
+    stored.archived = archived;
+    authoring::store(doc, &stored)?;
+    Ok(true)
+}
+
+/// Delete an orphan canvas (§6): its document leaves the chapter's `canvases` map. Refused while
+/// any slot's `ref` or a slice's `image` still names it; a canvas that is none is refused too.
+pub fn delete_canvas(doc: &mut Value, canvas: &str) -> Result<bool, String> {
+    if !orphans(doc).iter().any(|id| id == canvas) {
+        return Err("Only an orphan can be deleted: a slot still uses this canvas.".into());
+    }
+    doc.get_mut("canvases")
+        .and_then(Value::as_object_mut)
+        .and_then(|map| map.remove(canvas))
+        .map(|_| true)
+        .ok_or_else(|| format!("{canvas} is no stored canvas."))
 }
