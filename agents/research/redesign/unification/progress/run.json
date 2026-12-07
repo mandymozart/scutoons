@@ -780,11 +780,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 248,
-   "task": "#248 VR note, #272/#273 prep, review of today's merges",
+   "current": 1089,
+   "task": "closure audit A/B; C2 sequence-core prep; #1135 XR step 8 prep",
    "queue": [],
-   "recorded_at": "2026-12-07T21:03:27+01:00",
-   "dispatch_id": "list-20261207-mistral-a-248vr",
+   "recorded_at": "2026-12-07T21:30:07+01:00",
+   "dispatch_id": "list-20261207-mistral-a-close-ab",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -796,11 +796,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 1185,
-   "task": "#1185 prep, #1125 FAIL map, #680 concept options",
+   "current": 1081,
+   "task": "closure audits: stage C, stages D-H, #1016/#626 leftovers",
    "queue": [],
-   "recorded_at": "2026-12-07T21:03:27+01:00",
-   "dispatch_id": "list-20261207-mistral-b-1185prep",
+   "recorded_at": "2026-12-07T21:30:07+01:00",
+   "dispatch_id": "list-20261207-mistral-b-close-c",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -816,12 +816,20 @@
    "task": "#1187: a shot's stored light becomes a light object",
    "queue": [
     {
+     "n": 1188,
+     "note": "clippy 1.99 lints on main (blocks push)"
+    },
+    {
      "n": 672,
      "note": "remove the creator's PWA (~25 spots, Mistral list on the issue)"
     },
     {
      "n": 659,
      "note": "remainder: group-bar.svelte + dev checks"
+    },
+    {
+     "n": 1125,
+     "note": "drop check:creator-chapter's obsolete slice-editor sections"
     }
    ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
@@ -862,22 +870,18 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1041,
-   "task": "#1041 + #1040: deck playback bugs before #1091",
+   "current": 272,
+   "task": "#272 crossfade between scenes (from Mistral prep)",
    "queue": [
-    {
-     "n": 272,
-     "note": "crossfade"
-    },
     {
      "n": 273,
      "note": "directed transitions"
     }
    ],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-devin-c-1041-1040",
+   "recorded_at": "2026-12-07T21:28:35+01:00",
+   "dispatch_id": "list-20261207-devin-c-272",
    "mailbox": "from-devin.md",
-   "worker": "a77315c4",
+   "worker": "ff3b53cc",
    "note": "an older fix/1040-cell-camera-and-column branch exists; compare on return"
   },
   {
@@ -937,36 +941,36 @@
    "note": "u1 merged"
   },
   {
-   "n": 1041,
-   "state": "running",
-   "title": "Native deck plays a published-scene cell (+ #1040)",
-   "agent": "Devin C",
-   "note": "gates #1091"
-  },
-  {
    "n": 1176,
    "state": "running",
    "title": "Wildcard spores u2: host details",
    "agent": "next free lane",
    "note": "u1 merged 11e2c8c17"
+  },
+  {
+   "n": 272,
+   "state": "running",
+   "title": "Crossfade between scenes",
+   "agent": "Devin C",
+   "note": "Scenes stage T"
   }
  ],
  "waiting": [
+  {
+   "title": "#1087 production migration: READY",
+   "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
+  },
   {
    "title": "#1174 annotations: concept choice",
    "holds": "Mistral audit posted (28 rows, 3 options; hybrid suggested) — owner picks before design pictures and child tickets"
   },
   {
    "title": "#1117 XR reader: one-target way-B prototype",
-   "holds": "research says conditional go; owner approves the prototype"
+   "holds": "plan in agents/research/XR-DECK-RENDERER.md (merged); owner: approve to start, on #1117"
   },
   {
    "title": "#1140 plugin-parity half",
    "holds": "needs the owner's corrected staging references for toon / cutout / cutout-shadow"
-  },
-  {
-   "title": "#1124 experience-scene format paper",
-   "holds": "owner reading"
   },
   {
    "title": "#665, #668: only the chat shots missing",
@@ -975,6 +979,10 @@
   {
    "title": "#669, #666: wait on lap 3 Stage F / Stage H",
    "holds": "blocked-by links set; scheduling is the owner's"
+  },
+  {
+   "title": "#1060, #1061: where products and editions live",
+   "holds": "lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them"
   }
  ]
 }
