@@ -1,4 +1,4 @@
-Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Round 2 the same day: the owner answered three of the six decisions (section 7); three are open. No tickets are filed yet.
+Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Round 2 the same day: the owner answered four of the decisions (section 7); three are open. No tickets are filed yet.
 
 # MASTERS: master canvases, instances and own values
 
@@ -22,13 +22,15 @@ Status: first draft, 2026-12-07, written on the owner's word ("okay, write down 
 16. On the driver for the proof: *"mcp is fine at this point."*
 17. On the view: *"not sure, need a bit of context to decide"*
 18. On the shot's light: *"well, it really depends. its a element like any other. so instances or shots can overwrite the parent"*
+19. On bundles: *"bundles are universal, but we have no concept yet how to scope bundles. maybe some bundles are only useful in certain workspaces or for a specific toon. how do we keep granularity"*
+20. On a master changing under its instances: *"i believe if we use a similar behavior as with the presets we could be fine?"*
 
 ## 2. The rules
 
 1. **One mechanism.** Whatever is made comes from a spore canvas, or is uploaded into its slot. No prompt and no other generation input is a field of a shot, a scene or a panel.
 2. **One output for a canvas.** A canvas ends in one output spore, and that is its slot. There are no canvases with several outputs. Count what comes out: one blocked scene is one output however many shots it has; five shot pictures are five outputs, so five canvases.
-3. **Masters and instances.** A master is a canvas kept for reuse. A slot's canvas starts as an instance of a master: it shares the master's weave (spores, wires, fixed settings) and follows it. Its own are its source, its values (rule 6), its runs, its versions and its pick.
-4. **Bundles.** Masters are kept across the universe in bundles. A bundle is a named set of masters that the owner makes, names and fills, and that says which master a new slot of each kind starts with.
+3. **Masters and instances.** A master is a canvas kept for reuse. A slot's canvas starts as an instance of a master: it shares the master's weave (spores, wires, fixed settings). Its own are its source, its values (rule 6), its overwrites (rule 7), its runs, its versions and its pick. As a rig's preset is used (MODULES.md, the user contract of M3): an instance is pinned to the version of the master it took. When the master moves on, the instance stays as it is and shows that it is pinned to an older version; taking the newer one is a deliberate pick, which keeps its own values by their names and says which no longer apply. Results are not made again by themselves. A shipped master is read only, marked as such, and is changed through a copy.
+4. **Bundles.** Masters are kept across the universe in bundles. A bundle is a named set of masters that the owner makes, names and fills, and that says which master a new slot of each kind starts with. A bundle is defined once, for the universe. Its scope is proposed in section 7, decision 5.
 5. **Wildcard spores.** A spore can stand for something relative to where the canvas is used: this slot, this shot, this scene's canon, its sketches. A master holds wildcards; each instance resolves them from its own slot. A wildcard can only point at what the slot's context has (the shot, its story scene, the chapter, the toon).
 6. **Variables and own values.** A prompt takes variables in braces, read by the core's one text engine, the same as text boxes. Some come from the context (`{action}` is the shot's action). Others are the master's own (`{extra}`), and each use sets its values without becoming a copy. Where the output has parts, a value is set for each part: one line for each shot.
 7. **Inheritance, as in classes.** A master is the class and an instance inherits from it. A child can overwrite what its parent gives it and stays what it is: an instance that changes a parameter (a prompt's text, a driver's setting, a look) holds an overwrite over its master and still follows it everywhere else. The same holds down the line: a shot can overwrite what its scene gives it, the light for one. A changed parameter is not a new class. A new class is a change of the weave itself (spores, wires): that canvas becomes a copy, its own from there on, or a new master (rule 8). Taking an overwrite back gives the parent's again.
@@ -84,13 +86,16 @@ Story scene 25 with its five shots. Its Blocking slot takes the master "Script t
 
 1. **A change and a copy:** it depends on the change, by classical inheritance. A parameter change is an overwrite on the instance, not a new class (rule 7).
 2. **The driver for the proof:** your own Claude through the MCP, as RULES G2 has it. No model is called by the app at this point.
+6. **A master changes under its instances:** as with presets (rule 3): the instance is pinned to its version, shows that a newer one exists, and takes it only on a deliberate pick.
 4. **The shot's light:** an element like any other. It is the scene's, and a shot or an instance can overwrite its parent's. So the shot's Inspector shows the light as the scene's, or its own.
 
 **Open**
 
 3. **The view** (real, belief, narration, memory): the owner asked for context first. It says whose perspective a shot is (workflows/scenes/storyboard.md, "Personas, looks and perspective", owner 2026-10-09): real is what happens, seen from outside; belief is what the character sees (PLF sees a tiger); narration is Cat Pope from the future speaking to the reader; memory is the past. It decides in which persona a character appears in the shot, so it is read by the blocking and by a picture alike. Recommended: story data on the shot, read by a canvas as the variable `{view}`.
-5. **Which bundles a toon uses:** proposed, a toon names its bundles in order and the first that has a start master for a kind of slot wins.
-6. **A master changes under its instances** (TRANSFORMS.md open 23). With rule 7 this is the base's review: what the instance did not overwrite follows; what it overwrote holds, with a mark. Open only: does a result made with the older weave get a mark with Run again and Keep?
+5. **The scope of a bundle:** the owner asked how to keep granularity. Proposed, with the same inheritance as everything else:
+   - **Defined once.** A bundle exists for the universe, so any toon can use it.
+   - **Used by a level.** The universe, a toon and a chapter each name the bundles they use. A lower level inherits its parent's and can add one or leave one out. A new slot starts with the nearest level's master for its kind.
+   - **Workspaces need no rule of their own.** A slot lists only the masters whose output fits it (built: "what fits is shown"), so a show's row never offers a shot's picture master. What a workspace sees follows from its slots.
 7. **A change of the weave:** new with rule 7. Does adding a spore to an instance still inherit (as an added entity over a base does in a scene), so that only removing or rewiring the master's own spores makes a copy? Recommended: yes, the same as scenes based on a scene (MODEL.md 2.4).
 
 ## 8. The plan
@@ -103,7 +108,7 @@ In this order. Each unit is one ticket once the decisions above are in; none is 
 | 2 | Core: wildcard spores, resolved from the canvas's slot | |
 | 3 | Core: variables in a prompt spore through the one text engine; own values on the instance, for each part where there are parts | 2 |
 | 4 | Core: optional inputs | |
-| 5 | Core and Library: masters and bundles; a new slot starts as an instance of its bundle's master | decision 5 |
+| 5 | Core and Library: masters with versions, an instance pinned to one; bundles, and which a level uses; a new slot starts as an instance of the nearest master for its kind | decision 5 |
 | 6 | Canvas: an instance's overwrites over its master, marked and taken back; a change of the weave makes a copy; new master; the tab's menu | 5, decision 7 |
 | 7 | Inspector beside a canvas: the selected spore's values, a line for each part; a version's result | 3 |
 | 8 | A run for one part: the picked shot or all, only that part written, names kept | 3 |
