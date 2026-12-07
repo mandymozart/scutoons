@@ -1,5 +1,5 @@
 {
-	"$comment": "check:core-only (#357, v2 #363): the known deck logic in the browser's TypeScript per file and rule, each with the ticket that moves it (entries); the known false positives with their reason (allow: the file, the rule, the code it matches, how often); every bridge file's size (budgets: lines, functions, Math. calls, core-only-ok lines). It only shrinks (npm run check:core-only -- --shrink); a growth needs the owner: a commit message with Owner-approved-baseline: <the owner's words, date>. Never add an entry or an allow rule to get past the check – move the logic into deck-core.",
+	"$comment": "check:core-only (#357, v2 #363): the known deck logic in the browser's TypeScript per file and rule, each with the ticket that moves it (entries); the known false positives with their reason (allow: the file, the rule, the code it matches, how often); every bridge file's size (budgets: lines, functions, Math. calls, core-only-ok lines); scans: the roots scanned beyond the bridge (API_ROOTS, #510: pattern rules only, no budget, no escape). It only shrinks (npm run check:core-only -- --shrink); a growth needs the owner: a commit message with Owner-approved-baseline: <the owner's words, date>. Never add an entry or an allow rule to get past the check – move the logic into deck-core.",
 	"version": 2,
 	"rules": [
 		"scene-literal",
@@ -24,11 +24,20 @@
 		"twin-const",
 		"twin-comment"
 	],
+	"scans": [
+		"shared/api/src"
+	],
 	"entries": {
 		"viewer/src/lib/live-vote-sim.ts": {
 			"twin-comment": {
 				"count": 3,
 				"ticket": "#379"
+			}
+		},
+		"shared/api/src/thumbs.ts": {
+			"twin-comment": {
+				"count": 1,
+				"ticket": "#1039"
 			}
 		}
 	},
@@ -88,6 +97,41 @@
 			"match": "const p = had ? 0.004 : 0.03 + 0.12 * (1 - elapsed);",
 			"count": 1,
 			"why": "a simulated audience for the vote lab (mulberry32 seed, its odds) – no deck behaviour"
+		},
+		{
+			"file": "shared/api/src/scenes.ts",
+			"rule": "kind-branch",
+			"match": "find((n) => n.kind === 'space')",
+			"count": 1,
+			"why": "reads which node of a stored scene holds its space (#510): the document's own node kind, no rule of the core"
+		},
+		{
+			"file": "shared/api/src/scenes.ts",
+			"rule": "scene-literal",
+			"match": "{ kind: 'location', ref: loc }",
+			"count": 1,
+			"why": "SceneWhere, the API's own tagged union of where a scene stands (location / placeholder / set, #510), not a catalog kind"
+		},
+		{
+			"file": "shared/api/src/scenes.ts",
+			"rule": "scene-literal",
+			"match": "{ kind: 'placeholder', id: loc.id",
+			"count": 1,
+			"why": "SceneWhere's placeholder case (#510), the API's own field"
+		},
+		{
+			"file": "shared/api/src/scenes.ts",
+			"rule": "scene-literal",
+			"match": "{ kind: 'set', set: space.set }",
+			"count": 1,
+			"why": "SceneWhere's set case (#510), the API's own field"
+		},
+		{
+			"file": "shared/api/src/scenes.ts",
+			"rule": "kind-branch",
+			"match": "f.where?.kind === 'location' ? f.where.ref : f.where?.kind === 'set'",
+			"count": 2,
+			"why": "the search text of a SceneWhere (#510): branches on the API's own union, not on a catalog kind"
 		}
 	],
 	"budgets": {

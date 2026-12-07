@@ -49,6 +49,12 @@ export const ROOTS = [
 	// holds the page's options and panel rules
 	'viewer/src/lib/live-deck.ts'
 ];
+/**
+ * where the apps read the core's formats without being a bridge (#510, review E3): the API client. Its files get the
+ * pattern scan (twins, defaults, literals) against the baseline like a bridge file, but no budget and no purpose line –
+ * an HTTP client is not a thin adapter between the core and the platform
+ */
+export const API_ROOTS = ['shared/api/src'];
 /** where the import graph looks for files that touch the engine */
 export const SCOPE = ['viewer/src', 'creator/src', 'admin/src', 'shared', 'tools'];
 /** a bridge package: importing one makes a file a bridge file (the space wasm comes through live-deck) */
@@ -112,6 +118,14 @@ export function bridgeFiles(at = root) {
 	return [...bridge].sort();
 }
 
+/** the files under API_ROOTS that are not bridge files (generated ones aside) → [relative paths] */
+export function apiFiles(at = root, bridge = bridgeFiles(at)) {
+	const skip = new Set(bridge);
+	return [...new Set(API_ROOTS.flatMap((r) => walk(join(at, r), source)).map((p) => rel(p, at)))]
+		.filter((f) => !skip.has(f) && !/^\/\/ GENERATED/.test(read(join(at, f))))
+		.sort();
+}
+
 /** the deck's vocabulary: catalog kinds (kinds.json, generated from deck/catalog), the energy ladder's moods (deck-space mood.rs, #367), Rust numbers */
 export function context(at = root) {
 	const ctx = emptyContext();
@@ -136,7 +150,8 @@ export function scanAll(at = root, baseline = { allow: [] }) {
 	const sizes = {};
 	const allowUsed = (baseline.allow ?? []).map(() => 0);
 	const files = bridgeFiles(at);
-	for (const f of files) {
+	const api = new Set(apiFiles(at, files));
+	for (const f of [...files, ...api]) {
 		const text = read(join(at, f));
 		const svelte = f.endsWith('.svelte');
 		const s = scan(text, ctx, { svelte });
@@ -152,10 +167,10 @@ export function scanAll(at = root, baseline = { allow: [] }) {
 		hits[f] = kept;
 		excused.push(...s.excused.map((e) => ({ file: f, ...e })));
 		bad.push(...s.bad.map((e) => ({ file: f, ...e })));
-		sizes[f] = { ...measure(text, { svelte }), escapes: new Set(s.excused.map((e) => e.line)).size };
+		if (!api.has(f)) sizes[f] = { ...measure(text, { svelte }), escapes: new Set(s.excused.map((e) => e.line)).size };
 	}
 	const unusedAllow = (baseline.allow ?? []).map((a, i) => ({ ...a, used: allowUsed[i] })).filter((a) => a.used < (a.count ?? 1));
-	return { files, found, hits, excused, bad, sizes, unusedAllow };
+	return { files, api: [...api], found, hits, excused, bad, sizes, unusedAllow };
 }
 
 /** today's hits ({file: {rule: n}}) against the baseline ({file: {rule: {count, ticket}}}) → the failures */
@@ -183,6 +198,15 @@ export function overBudget(sizes, budgets) {
 		}
 		if (size.escapes > limit.escapes) errors.push(`${file}: ${size.escapes} core-only-ok line(s), its budget is ${limit.escapes} – a new escape needs the owner (Owner-approved-baseline)`);
 	}
+	return errors;
+}
+
+/** the API client's part (#510): the baseline lists API_ROOTS as `scans`, and an API file has no core-only-ok budget → the failures */
+export function apiScope(doc, api, excused) {
+	const errors = [];
+	if (JSON.stringify(doc.scans ?? []) !== JSON.stringify(API_ROOTS)) errors.push(`${BASELINE}: "scans" must be ${JSON.stringify(API_ROOTS)} (API_ROOTS) – the roots scanned beyond the bridge`);
+	const set = new Set(api);
+	for (const e of excused) if (set.has(e.file)) errors.push(`${e.file}:${e.line}: a core-only-ok line in the API client – it has no escape budget; move the logic into the core (or ask the owner)`);
 	return errors;
 }
 
@@ -338,7 +362,7 @@ function main() {
 	const file = join(root, BASELINE);
 	const doc = JSON.parse(read(file));
 	const listed = JSON.parse(read(join(root, BRIDGE_FILES))).files;
-	const { files, found, hits, excused, bad, sizes, unusedAllow } = scanAll(root, doc);
+	const { files, api, found, hits, excused, bad, sizes, unusedAllow } = scanAll(root, doc);
 	if (args.includes('--shrink')) {
 		writeFileSync(file, JSON.stringify(shrunk(found, doc, sizes, unusedAllow), null, '\t') + '\n');
 		const bf = JSON.parse(read(join(root, BRIDGE_FILES)));
@@ -352,12 +376,13 @@ function main() {
 		...compare(found, doc.entries),
 		...bad.map((b) => `${b.file}:${b.line}: core-only-ok without a ticket number (#N) – "${b.reason}"`),
 		...overBudget(sizes, doc.budgets ?? {}),
+		...apiScope(doc, api, excused),
 		...purposes(files, listed),
 		...dataFiles(root),
 		...(main_.doc ? ratchet(main_.doc, doc, main_.approved) : [])
 	];
 	if (args.includes('--report') || args.includes('--audit')) {
-		console.log(`baseline: ${Object.keys(doc.entries).length} files, ${total(doc.entries)} hits; ${files.length} bridge files`);
+		console.log(`baseline: ${Object.keys(doc.entries).length} files, ${total(doc.entries)} hits; ${files.length} bridge files, ${api.length} API files`);
 		const rows = Object.entries(doc.entries).map(([f, p]) => [f, Object.values(p).reduce((a, b) => a + b.count, 0), p]);
 		for (const [f, n, p] of rows.sort((a, b) => b[1] - a[1])) {
 			console.log(`  ${String(n).padStart(4)}  ${f}  ${Object.entries(p).map(([k, v]) => `${k} ${v.count} ${v.ticket}`).join(' · ')}`);
@@ -385,7 +410,7 @@ function main() {
 		process.exit(1);
 	}
 	console.log(
-		`check:core-only: ok – ${files.length} bridge files, ${total(doc.entries)} known hits in the baseline, ${excused.length} core-only-ok line(s)${lower ? ' (some counts fell: `npm run check:core-only -- --shrink`)' : ''}${main_.doc ? '' : ' (no baseline on main yet)'} · ${Date.now() - t} ms`
+		`check:core-only: ok – ${files.length} bridge files, ${api.length} API files, ${total(doc.entries)} known hits in the baseline, ${excused.length} core-only-ok line(s)${lower ? ' (some counts fell: `npm run check:core-only -- --shrink`)' : ''}${main_.doc ? '' : ' (no baseline on main yet)'} · ${Date.now() - t} ms`
 	);
 }
 

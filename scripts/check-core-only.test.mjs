@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bridgeFiles, compare, context, dataFiles, overBudget, purposes, ratchet, scan, shrunk } from './check-core-only.mjs';
+import { API_ROOTS, apiFiles, apiScope, bridgeFiles, compare, context, dataFiles, overBudget, purposes, ratchet, scan, shrunk } from './check-core-only.mjs';
 import { emptyContext, measure } from './lib/core-only-rules.mjs';
 
 const fixture = (n) => readFileSync(new URL(`./fixtures/core-only/${n}`, import.meta.url), 'utf8');
@@ -196,4 +196,26 @@ test('the ratchet v2: allow rules, budgets and known rules only shrink; a v1 bas
 	assert.deepEqual(ratchet(v1, v2, false), []);
 	v2.entries['shared/live-deck/src/x.ts'].clamp.count = 2;
 	assert.match(ratchet(v1, v2, false).join('\n'), /x\.ts clamp grew 1 → 2/);
+});
+
+test('the API client (#510, review E3): scanned by the pattern rules, no budget; the entries of a new root need the owner, like any growth', () => {
+	const files = apiFiles(root);
+	assert.ok(files.includes('shared/api/src/scenes.ts'));
+	assert.ok(!files.includes('shared/api/src/scene.ts'), 'a generated file is not scanned');
+	assert.deepEqual(apiScope({ scans: API_ROOTS }, files, []), []);
+	assert.match(apiScope({}, files, []).join('\n'), /"scans" must be/);
+	assert.match(apiScope({ scans: API_ROOTS }, files, [{ file: 'shared/api/src/scenes.ts', line: 3 }]).join('\n'), /no escape budget/);
+	const base = { version: 2, rules: ['kind-branch'], entries: {} };
+	const now = { scans: API_ROOTS, entries: { 'shared/api/src/x.ts': { 'kind-branch': { count: 2, ticket: '#1039' } } } };
+	assert.match(ratchet(base, now, false).join('\n'), /x\.ts/, 'a root main did not scan does not start from today: its entries are growth');
+	assert.deepEqual(ratchet(base, now, true), [], 'the owner approved the growth');
+	const later = { ...base, scans: API_ROOTS, entries: { 'shared/api/src/x.ts': { 'kind-branch': { count: 2, ticket: '#1039' } } } };
+	now.entries['shared/api/src/x.ts']['kind-branch'].count = 3;
+	assert.match(ratchet(later, now, false).join('\n'), /x\.ts kind-branch grew 2 → 3/);
+});
+
+test('an API type is no scene (#510): a kind union or a type member is no scene-literal, a URL path is no core text', () => {
+	assert.deepEqual(hits("type A = { kind: 'claim' | 'gift' };\ntype B = { kind: 'set'; set: string };\n"), {});
+	assert.deepEqual(hits("const n = { kind: 'cube', id: 'a' };\n"), { 'scene-literal': 1 });
+	assert.deepEqual(hits('const u = (id: string) => `/embassy/orgs/${id}/leads/x`;\n'), {});
 });

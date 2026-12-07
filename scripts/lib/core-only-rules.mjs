@@ -11,7 +11,8 @@ import ts from 'typescript';
 
 /** v1: the shapes deck logic takes in TypeScript, as line regexes – each name is a baseline key */
 export const PATTERNS = {
-	'scene-literal': { re: /\bkind:\s*['"][a-z_]+['"]/g, what: 'a scene or patch written in TS (a node list) – scenes are TOML the core loads' },
+	// not a type's member (`kind: 'a' | 'b'`, `{ kind: 'a'; … }`, #510): a union of an API's own words is no node
+	'scene-literal': { re: /\bkind:\s*['"][a-z_]+['"](?!\s*[|;])/g, what: 'a scene or patch written in TS (a node list) – scenes are TOML the core loads' },
 	// (a frame rate's `/ 60` is no tempo; a minute's `/ 60_000` next to a beat is)
 	'tempo-math': { re: /\bPPQN\b|\/\s*60_?000\b|\b60(?:_?000)?\s*\/\s*[\w.]*bpm|\bbpm\s*[*/]|[*/]\s*[\w.]*\bbpm\b|Math\.floor\(\s*beat/gi, what: 'tempo or beat arithmetic – the clock is deck-core\'s (tempo::Controller)' },
 	// (a byte mask `& 0xff` is no MIDI)
@@ -47,7 +48,7 @@ export const RULE_NAMES = Object.keys(WHAT);
 const ESCAPE = /core-only-ok:\s*(.*)$/;
 const TWIN_PHRASE = /twin of|\bas the native\b|\bthe native(?:'s)? (?:rule|copy|one)|\bsame rules?\b|\.rs\b|\btrimmed\b|kept in TS|for now in the page|\bmirrors? (?:the )?(?:core|native|rust|deck)|copy of the (?:core|native|rust)/i;
 // the core's clock texts in any case (Controller::status), and the HUD's words in upper case (main.rs bar_items / hud_lines)
-const CLOCK_TEXT = /\bno show clock\b|\bshow clock (?:yet|syncing)\b|\bsyncing\b|\bno (?:midi )?clock\b|\bholds\b|\bleads\b|\bshow \u0000|\brtt \u0000/i;
+const CLOCK_TEXT = /\bno show clock\b|\bshow clock (?:yet|syncing)\b|\bsyncing\b|\bno (?:midi )?clock\b|(?<!\/)\bholds\b|(?<!\/)\bleads\b|\bshow \u0000|\brtt \u0000/i;
 const HUD_TEXT = /\b(?:FPS|CPU|DSP|GLITCH(?:ES)?|UNDERRUNS?|LIM|BPM \u0000|BAR \u0000|BEAT \u0000|AUDIO (?:OFF|GLITCH)|RELAY|Q \u0000)\b/;
 const TEMPO_NAME = /bpm|tempo|beat|ppqn|perbar|per_bar/i;
 const MIDI_NAME = /status|cmd|command|midi|byte|data\b|\btype$/i;
