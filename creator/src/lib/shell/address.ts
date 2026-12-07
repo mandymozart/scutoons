@@ -6,7 +6,7 @@ import { parseEntityKey } from '@scutoons/content';
 import { editHref, parseEditKey, rigHome } from '../editor/edit-key.ts';
 
 /** what an opened item is edited in – one background and its default panels each */
-export type WorkspaceKind = 'toon' | 'chapter' | 'storyboard' | 'character' | 'catalog' | 'map' | 'scene' | 'spores' | 'sound' | 'text' | 'generate' | 'help';
+export type WorkspaceKind = 'toon' | 'chapter' | 'storyboard' | 'character' | 'catalog' | 'map' | 'scene' | 'spores' | 'sound' | 'text' | 'help';
 
 /** an item's kind → its workspace and the icon its tab carries */
 const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
@@ -24,7 +24,6 @@ const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
 	rig: { workspace: 'sound', icon: 'sliders' },
 	module: { workspace: 'sound', icon: 'cpu' },
 	kanon: { workspace: 'text', icon: 'file-text' },
-	generator: { workspace: 'generate', icon: 'zap' },
 	guide: { workspace: 'help', icon: 'help-circle' },
 	notifications: { workspace: 'help', icon: 'bell' }
 };
@@ -45,12 +44,12 @@ export function iconOf(address: string): string {
 	return KINDS[kindOf(address)]?.icon ?? 'file';
 }
 
-/** Stored tabs, picks and uses naming retired editor addresses are dropped. */
-const GONE_ADDRESSES: readonly string[] = ['characters:wanted', 'experiences:all', 'catalog:experiences'];
+/** Stored tabs, picks and uses naming retired editor addresses are dropped (`generator:new` was the Generate workspace's tab, #1115; a Library generator a slot holds stays). */
+const GONE_ADDRESSES: readonly string[] = ['characters:wanted', 'experiences:all', 'catalog:experiences', 'generator:new'];
 export const isGone = (address: string): boolean => GONE_ADDRESSES.includes(address) || kindOf(address) === 'experience';
 
-/** Retired Creator URLs may still be in the browser's recent places. */
-export const isRemovedXrPath = (href: string): boolean => /^\/(?:catalog\/)?experiences(?:[/?#]|$)/.test(href);
+/** Retired Creator URLs (the XR experiences, the Generate workspace #1115) may still be in the browser's recent places. */
+export const isRemovedPath = (href: string): boolean => /^\/(?:(?:catalog\/)?experiences|generate)(?:[/?#]|$)/.test(href);
 
 /** the areas' own addresses (a list, not one item): what their tab is called before an item is picked */
 export const AREAS = {
@@ -58,8 +57,6 @@ export const AREAS = {
 	map: 'map:world',
 	scenes: 'scenes:all',
 	spores: 'spores:universe',
-	/** a new spore generator on the Generate canvas (AI-HOOKS.md §0) – no stored generator documents yet */
-	generate: 'generator:new',
 	guide: 'guide:style',
 	notifications: 'notifications:push'
 } as const;
@@ -89,7 +86,7 @@ const RESERVED = new Set(['workspace', 'characters', 'map', 'scenes', 'spores', 
  * `/toons`) and anything unknown: null.
  */
 export function addressOf(pathname: string, search = ''): string | null {
-	if (isRemovedXrPath(pathname)) return null;
+	if (isRemovedPath(pathname)) return null;
 	const params = new URLSearchParams(search);
 	const parts = pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
 	const [first, second, third, fourth] = parts;
@@ -105,8 +102,6 @@ export function addressOf(pathname: string, search = ''): string | null {
 			return second ? `scene:${second}` : AREAS.scenes;
 		case 'spores':
 			return AREAS.spores;
-		case 'generate':
-			return AREAS.generate;
 		case 'guide':
 			return AREAS.guide;
 		case 'notifications':
@@ -140,7 +135,6 @@ export function hrefOf(address: string): string | null {
 	if (address === AREAS.map || kind === 'place' || kind === 'route' || kind === 'region') return kind === 'map' ? '/map' : `/map?${kind === 'place' ? 'location' : kind}=${encodeURIComponent(id)}`;
 	if (address === AREAS.scenes) return '/scenes';
 	if (address === AREAS.spores) return '/spores';
-	if (address === AREAS.generate) return '/generate';
 	if (address === AREAS.guide) return '/guide';
 	if (address === AREAS.notifications) return '/notifications';
 	if (kind === 'catalog' && id && Object.hasOwn(CATALOG_DOC_KINDS, id)) return `/catalog/${encodeURIComponent(id)}`;

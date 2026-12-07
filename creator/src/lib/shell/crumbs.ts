@@ -20,7 +20,6 @@ export function routeCrumbs(route: string, params: Record<string, string | undef
 		out.push({ href: '/characters', label: m['creator.characters']() });
 	}
 	if (route === '/map') out.push({ href: '/map', label: m['creator.map']() });
-	if (route === '/generate') out.push({ href: '/generate', label: m['shell.ws_generate']() });
 	if (route === '/scenes/[[id]]') out.push({ href: '/scenes', label: m['creator.scenes']() });
 	if (route === '/catalog/[kind]' || route === '/catalog/items/[id]/collage') {
 		out.push({ href: '/catalog/items', label: m['creator.catalog']() });

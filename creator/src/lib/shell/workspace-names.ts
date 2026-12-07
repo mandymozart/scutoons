@@ -13,7 +13,6 @@ const NAMES: Record<WorkspaceKind, () => string> = {
 	spores: () => m['shell.panel_spores'](),
 	sound: () => m['shell.ws_sound'](),
 	text: () => m['shell.ws_text'](),
-	generate: () => m['shell.ws_generate'](),
 	help: () => m['shell.help']()
 };
 
