@@ -271,3 +271,11 @@ The page marks a working lane stale when its newest evidence is older than 20 mi
 3. **No evidence between ACK and RETURN.** A worker that is busy for an hour leaves nothing. Now also read: the lane
    holds the heavy lock, or its lane workspace's git index/HEAD moved. A lane with neither is honestly unobserved;
    the vendor's WATCHER heartbeat proves the watcher, not the worker.
+
+## A closed issue with a stale card undercounts the order (2026-12-07 night)
+The Scenes order showed 22 built while 33 of its tickets were done: 19 issues across the orders were CLOSED/completed
+but their cards still said In progress or Ready (older sessions closed them without moving the card; I closed #510
+after moving it to Ready). The page counts cards, so the order looked like it went backwards. Rules: closing and
+moving the card are one step (`close()` in the night loop does both); a sweep after each batch moves every
+closed-completed issue whose card is not Review on staging/Deployed/Done. Superseded ("not planned") issues are not
+moved: they are not built.
