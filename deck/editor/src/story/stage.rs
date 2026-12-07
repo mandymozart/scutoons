@@ -137,7 +137,7 @@ impl NativeStage {
             frame.set_playhead(animatic.map(|frame| PlayheadTime {
                 seconds: frame.seconds, bpm: frame.bpm, per_bar: frame.per_bar, playing: frame.playing,
             }));
-            let picture = frame.draw(&mut target, layout, through, || {
+            let picture = frame.draw(&mut target, layout, through, story.stage_look(), || {
                 let (portraits, _, figures) =
                     deck_native::space::figures::local(&cache.join("portraits"));
                 (portraits, figures)

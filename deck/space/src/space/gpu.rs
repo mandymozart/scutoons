@@ -800,23 +800,28 @@ impl SpaceGpu {
         queue.write_buffer(&self.head_buf, 0, bytemuck::cast_slice(&self.layers));
         self.cards(space, eye);
         queue.write_buffer(&self.card_buf, 0, bytemuck::cast_slice(&self.card_inst));
-        self.figures(queue, space, time);
+        let look = space.scene_look;
+        self.figures(queue, space, if look.clips() { time } else { 0.0 });
         self.drawn.write(queue, space);
         self.label_glyphs(space, eye, size.1 as f32);
         queue.write_buffer(&self.label_buf, 0, bytemuck::cast_slice(&self.glyphs));
         let mut lights = [[0.0; 8]; MAX_LIGHTS];
-        let lit = space.write_lights(eye, &mut lights[..self.quality.lights.min(MAX_LIGHTS)]);
+        let lit = if look.effects() { space.write_lights(eye, &mut lights[..self.quality.lights.min(MAX_LIGHTS)]) } else { 0 };
         let u = FrameUniform {
             view_proj: cam.view_proj(size.0 as f32 / size.1.max(1) as f32).to_cols_array_2d(),
             eye: [eye.x, eye.y, eye.z, 1.0],
             look: [time, space.light, space.being.glow, space.being.hue],
-            fog: [lin(clear[0]), lin(clear[1]), lin(clear[2]), FOG_DENSITY],
-            screen: [size.0 as f32, size.1 as f32, lit as f32, 0.0],
+            fog: [lin(clear[0]), lin(clear[1]), lin(clear[2]), if look.fog() { FOG_DENSITY } else { 0.0 }],
+            screen: [size.0 as f32, size.1 as f32, lit as f32, match look {
+                deck_story::story::SceneLook::Blocking => 1.0,
+                deck_story::story::SceneLook::Previs => 2.0,
+                deck_story::story::SceneLook::Detail => 0.0,
+            }],
             lights,
         };
         queue.write_buffer(&self.frame_buf, 0, bytemuck::bytes_of(&u));
         // the post stack (#204): the space into its first texture when a pass runs this frame, else into the target
-        let plan = space.post.plan_quality(&space.post_knobs, self.quality.bloom, self.quality.fxaa);
+        let plan = if look.effects() { space.post.plan_quality(&space.post_knobs, self.quality.bloom, self.quality.fxaa) } else { Default::default() };
         let post = self.post.as_ref().filter(|_| !plan.is_empty()).and_then(|p| p.scene().map(|s| (p, s)));
         let final_target = target;
         let target = post.map_or(target, |(_, s)| s);
@@ -896,7 +901,7 @@ impl SpaceGpu {
         rp.set_vertex_buffer(0, self.unit_vb.slice(..));
         rp.set_vertex_buffer(1, self.inst_buf.slice(..));
         rp.set_index_buffer(self.unit_ib.slice(..), wgpu::IndexFormat::Uint32);
-        rp.draw_indexed(0..self.unit_count, 0, solid..all);
+        if look.effects() { rp.draw_indexed(0..self.unit_count, 0, solid..all); }
         if !self.glyphs.is_empty() {
             rp.set_pipeline(&self.label_pipe);
             rp.set_bind_group(1, &self.atlas_bind, &[]);
@@ -1008,6 +1013,24 @@ fn unit_sphere(lon: u32, lat: u32) -> (Vec<UnitVertex>, Vec<u32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scene_look_modes_keep_detail_and_previs_distinct_from_clay() {
+        use deck_story::story::SceneLook::*;
+        assert!(!Blocking.clips() && Blocking.clay() && !Blocking.fog() && !Blocking.effects());
+        assert!(Previs.clips() && !Previs.clay() && Previs.fog() && !Previs.effects());
+        assert!(Detail.clips() && !Detail.clay() && Detail.fog() && Detail.effects());
+    }
+
+    #[test]
+    fn scene_look_shader_validates() {
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())).expect("GPU adapter");
+        let (device, _) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let _module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("scene look validation"), source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+        });
+    }
 
     #[test]
     fn the_unit_sphere_faces_outward() {

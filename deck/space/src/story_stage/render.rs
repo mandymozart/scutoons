@@ -117,6 +117,7 @@ impl Frame {
         target: &mut Target<'_>,
         layout: StageLayout,
         camera: Through<'_>,
+        scene_look: deck_story::story::SceneLook,
         assets: impl Fn() -> (Portraits, Figures),
     ) -> Picture<'_> {
         #[cfg(not(target_arch = "wasm32"))]
@@ -161,6 +162,7 @@ impl Frame {
         if camera.is_some() && self.preview.is_none() {
             self.preview = Some(setup(true, camera_size));
         }
+        overview.space.scene_look = scene_look;
         let fresh = overview.paint(target, overview_size, None, self.playhead);
         let fraction =
             |(x, y): (f32, f32)| (x / overview_size.0 as f32, y / overview_size.1 as f32);
@@ -187,6 +189,7 @@ impl Frame {
             .as_mut()
             .filter(|_| camera.is_some())
             .map(|preview| {
+                preview.space.scene_look = scene_look;
                 let fresh = preview.paint(target, camera_size, camera.map(|camera| (camera, distance)), self.playhead);
                 if let crate::space::dop::Viewing::Shot(id) = preview.space.viewing() {
                     self.rendered_shot = Some(id.clone());

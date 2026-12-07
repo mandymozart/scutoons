@@ -305,6 +305,7 @@ pub struct Space {
     /// the post stack the scene picked (#204, post.rs) and its knobs this frame
     pub post: post::Chain,
     pub post_knobs: post::Knobs,
+    pub scene_look: deck_story::story::SceneLook,
     /// the glow as light in the room (#204): how far a being's light reaches (m) and how strong it is (0 = off) – the
     /// space node's `glow_range` / `glow_light`
     pub glow_range: f32,
@@ -511,6 +512,7 @@ impl Space {
             light: 1.0,
             post,
             post_knobs: post::Knobs::default(),
+            scene_look: Default::default(),
             glow_range: n.f32("glow_range", GLOW_RANGE).max(0.1),
             glow_light: n.f32("glow_light", GLOW_LIGHT).max(0.0),
             pointer: None,
