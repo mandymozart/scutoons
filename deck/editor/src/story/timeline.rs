@@ -201,6 +201,15 @@ impl Native {
         self.story.media_pictures()
     }
 
+    /// the page's text boxes, re-laid out when its slices changed (#1112): the atlas is repacked
+    pub(crate) fn refresh_lettering(&mut self) -> bool {
+        self.story.refresh_lettering()
+    }
+
+    pub(crate) fn lettering_pictures(&self) -> Vec<(u64, [u32; 2], &[u8])> {
+        self.story.lettering_pictures()
+    }
+
     pub(crate) fn take_media_pictures_changed(&mut self) -> bool {
         let revision = self.story.media_revision();
         let changed = self.timeline.painted != revision;

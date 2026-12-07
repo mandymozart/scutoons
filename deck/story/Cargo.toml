@@ -17,3 +17,7 @@ schema = ["dep:schemars"]
 serde.workspace = true
 serde_json.workspace = true
 schemars = { version = "1", optional = true }
+# #1112: the text boxes' layout (lettering.rs) – UAX #14 with keep-all for the slice editor and the
+# reader; the letters' coverage is rastered with the workspace's own ab_glyph (no second rasteriser)
+parley = { version = "0.14", default-features = false, features = ["std"] }
+ab_glyph = { version = "0.2" }

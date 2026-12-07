@@ -47,6 +47,44 @@ impl ChapterSequence {
     }
 }
 
+/// The lettering core in the reader (#1112): one slice `dialog` entry in, the laid-out set out as
+/// JSON – the same deck-story Parley engine the Story cells raster. The reader draws the lines it
+/// gets back as DOM text (screen readers, search); where a line wraps and how far a fixed box
+/// shrinks is the core's say, not CSS's.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+pub struct Lettering {
+    inner: deck_story::lettering::Lettering,
+}
+
+impl Lettering {
+    /// `dialog` as JSON (its text the reader's evaluated string or `text[]`), laid out for a slice
+    /// of `w` × `h` px: `{ fit, px, lineHeight, pad, content, lines }`; "" when it reads as no box.
+    pub fn set_json(&mut self, dialog: &str, w: f32, h: f32) -> String {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(dialog) else { return String::new() };
+        let Some(spec) = deck_story::lettering::spec(&value, None) else { return String::new() };
+        self.inner.set_json(&spec, (w, h))
+    }
+}
+
+impl Default for Lettering {
+    fn default() -> Self {
+        Self { inner: deck_story::lettering::Lettering::new() }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Lettering {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Lettering {
+        Lettering::default()
+    }
+
+    pub fn set(&mut self, dialog: &str, w: f32, h: f32) -> String {
+        self.set_json(dialog, w, h)
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl ChapterSequence {
@@ -99,6 +137,23 @@ mod tests {
     fn what_does_not_read_as_a_chapter_is_refused() {
         assert!(ChapterSequence::read("{").is_err());
         assert!(ChapterSequence::read(r#"{ "scenes": [ { "id": "story-1" } ] }"#).is_err());
+    }
+
+    #[test]
+    fn the_reader_s_text_boxes_set_like_the_story_s() {
+        // #1112: one dialog in, the same Parley set out that the Story cells raster
+        let mut lettering = Lettering::default();
+        let out = lettering.set_json(
+            r#"{"rect":{"x":5,"y":5,"width":60},"text":["Zeus sends","the rain"],"variant":"narration"}"#,
+            390.0,
+            624.0,
+        );
+        let set: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(set["lines"].as_array().unwrap().len(), 2);
+        assert_eq!(set["lines"][0]["text"], "Zeus sends");
+        assert!(set["px"].as_f64().unwrap() > 0.0);
+        // a dialog that reads as no box answers ""
+        assert_eq!(lettering.set_json(r#"{"rect":{"x":0,"y":0}}"#, 390.0, 624.0), "");
     }
 
     #[test]

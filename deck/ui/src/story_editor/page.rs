@@ -8,8 +8,11 @@ use super::{Pick, Read, SliceKey, Story};
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::{self, fit_sans};
+use deck_story::lettering;
 use deck_story::story::{Page, PageFlow, SliceShows};
 use serde_json::Value;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 
 /// a pressable control of the Page panel
 #[derive(Clone, Debug, PartialEq)]
@@ -184,6 +187,53 @@ impl Story {
         }
     }
 
+    /// a slice text box's picture key in the kit atlas: its own range, clear of the media book's
+    /// `u64::MAX - serial * 12 - i` keys and the library's stills
+    fn lettering_key(slice: usize, dialog: usize) -> u64 {
+        0x7E00_0000_0000_0000 | ((slice as u64) << 20) | dialog as u64
+    }
+
+    /// Re-lay out and re-raster the page's text boxes when its slices changed (#1112). True when the
+    /// pictures changed and the host should pack them into the kit atlas again. The fingerprint is
+    /// the slices' JSON: any dialog, size or place edit rebuilds the whole page's letters.
+    pub fn refresh_lettering(&mut self) -> bool {
+        let doc = self.page().map(|page| {
+            let mut hasher = DefaultHasher::new();
+            for slice in &page.slices {
+                slice.index.hash(&mut hasher);
+                slice.value.to_string().hash(&mut hasher);
+            }
+            hasher.finish()
+        });
+        if self.lettering_doc == doc {
+            return false;
+        }
+        self.lettering_doc = doc;
+        self.lettering.clear();
+        self.lettering_sets.clear();
+        let specs: Vec<(u64, lettering::Spec, f32, f32)> = self.page().map(|page| {
+            page.slices.iter().flat_map(|slice| {
+                let (_, _, w, h) = size_of(slice);
+                slice.value["dialog"].as_array().into_iter().flatten().enumerate().filter_map(move |(i, dialog)| {
+                    lettering::spec(dialog, None).map(|spec| (Self::lettering_key(slice.index, i), spec, w, h))
+                }).collect::<Vec<_>>()
+            }).collect()
+        }).unwrap_or_default();
+        for (key, spec, w, h) in specs {
+            let set = self.lettering.set(&spec, (w, h));
+            let (iw, ih, pixels) = lettering::raster(&set, &spec);
+            if iw > 0 && ih > 0 {
+                self.lettering_sets.insert(key, (set, iw, ih, pixels));
+            }
+        }
+        true
+    }
+
+    /// the letters' RGBA for the kit atlas, after `refresh_lettering`: (key, w, h, pixels)
+    pub fn lettering_pictures(&self) -> Vec<(u64, [u32; 2], &[u8])> {
+        self.lettering_sets.iter().map(|(key, (_, w, h, pixels))| (*key, [*w, *h], pixels.as_slice())).collect()
+    }
+
     /// The page: the flow choice in its head, then the slices in their renderer. `area` is the
     /// panel's content; what does not fit is left out, the panel scrolls.
     pub fn draw_page(&self, d: &mut DrawList, t: &Tokens, area: Rect, pointer: (f32, f32), hits: &mut Vec<(Rect, PagePress)>) {
@@ -265,6 +315,32 @@ impl Story {
         d.rect(r.x, r.y, r.w, r.h, ground);
         let ink = if focused { t.color.text } else { t.color.line };
         d.outline(r.x, r.y, r.w, r.h, (t.size.edge, t.size.edge * if focused { 2.0 } else { 1.0 }), ink);
+        // the slice's text boxes set like the reader sets them (#1112): the framed box's paper and
+        // ink border (the reader's --paper/--ink), the Parley-laid-out letters as one picture; all
+        // in slice px scaled to the cell (rotation stays the host's, small cells skip it)
+        let (_, _, sw, _) = size_of(slice);
+        let scale = if sw > 0.0 { r.w / sw } else { 1.0 };
+        if let Some(dialogs) = slice.value["dialog"].as_array() {
+            for (i, dialog) in dialogs.iter().enumerate() {
+                let Some(spec) = lettering::spec(dialog, None) else { continue };
+                let key = Self::lettering_key(slice.index, i);
+                let Some((set, iw, ih, _)) = self.lettering_sets.get(&key) else { continue };
+                let box_w = if spec.fit == "width" { set.content.0 } else { spec.rect.2.unwrap_or(100.0) * sw / 100.0 };
+                let box_h = if spec.fit == "fixed" { spec.rect.3.unwrap_or(0.0) * r.h / scale / 100.0 } else { set.content.1 };
+                let (bx, by) = (r.x + spec.rect.0 * r.w / 100.0, r.y + spec.rect.1 * r.h / 100.0);
+                if spec.pad.is_some() {
+                    if dialog["shape"].as_str() == Some("wobbly") || spec.font == "lettering" && dialog["frame"].as_bool() == Some(true) {
+                        d.round_rect(bx, by, box_w * scale, box_h * scale, set.px * scale * 1.2, [1.0, 1.0, 1.0, 1.0]);
+                    } else {
+                        d.rect(bx, by, box_w * scale, box_h * scale, [1.0, 1.0, 1.0, 1.0]);
+                    }
+                    d.outline(bx, by, box_w * scale, box_h * scale, (t.size.edge, (2.0 * sw / 390.0 * scale).max(1.0)), [0.0, 0.0, 0.0, 1.0]);
+                }
+                // the raster keeps a margin around the letters (the stroke + descent)
+                let grow = spec.stroke.map_or(0.0, |(_, em)| em * set.px).ceil() + 2.0;
+                d.picture(bx - grow * scale, by - grow * scale, *iw as f32 * scale, *ih as f32 * scale, key);
+            }
+        }
         let pad = t.size.pad;
         let label = format!("s{}", slice.index + 1);
         d.sans(r.x + pad, r.y + pad * 0.5, t.size.font, &label, if focused { t.color.text } else { t.color.muted });

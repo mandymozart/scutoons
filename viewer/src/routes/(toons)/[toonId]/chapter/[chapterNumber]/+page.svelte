@@ -44,7 +44,8 @@
 	import { isReadable } from '$lib/draft-preview.svelte.ts';
 	import { wakeLock } from '$lib/wake-lock.svelte.ts';
 	import { atIdle, observeChapterEnd, prepareImage, setPreparedScenes, sliceImage, sliceSounds } from '$lib/lookahead.ts';
-	import { chapterSequence, loadSequenceCore, type ReaderSequence } from '$lib/sequence-core.ts';
+	import { chapterSequence, letteringFn, loadSequenceCore, type ReaderSequence } from '$lib/sequence-core.ts';
+	import { provideLettering } from '@scutoons/reader';
 	import { firstScreenFor } from '$lib/reading/first-slices.ts';
 	import { followingChapter, nextAction } from '$lib/reading/next-action.ts';
 	import { mediaQuality } from '$lib/media-quality.svelte.ts';
@@ -293,6 +294,15 @@
 		if (!chapter) return;
 		const lifetime = new AbortController();
 		let owned: ReaderSequence | null = null;
+		// the slice text boxes' lettering, the core's (#1112): the same Parley layout the Story cells
+		// draw; the reader lays its DOM lines to it once the wasm is there
+		let lettering: { free: () => void } | null = null;
+		void loadSequenceCore().then((mod) => {
+			if (lifetime.signal.aborted) return;
+			const provided = letteringFn(mod);
+			lettering = provided;
+			provideLettering(provided.fn as Parameters<typeof provideLettering>[0]);
+		});
 		void chapterSequence({ number: chapter.number, language: chapter.language, scenes: chapter.scenes, nextChapter }, {
 			firstScreen: () => firstScreenFor(node),
 			idle: atIdle,
@@ -305,6 +315,8 @@
 		return () => {
 			lifetime.abort();
 			owned?.free();
+			lettering?.free();
+			provideLettering(null);
 			sequence = null;
 		};
 	}

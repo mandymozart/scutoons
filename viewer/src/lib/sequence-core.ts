@@ -31,8 +31,28 @@ interface CoreChapter {
 	free(): void;
 }
 
+/** sequence-web's Lettering (#1112): the slice text boxes' layouts, the same core the Story cells draw */
+interface CoreLettering {
+	set(dialog: string, w: number, h: number): string;
+	free(): void;
+}
+
 export interface SequenceModule {
 	ChapterSequence: new (chapter: string) => CoreChapter;
+	Lettering: new () => CoreLettering;
+}
+
+/** one Lettering on the module: `(dialogJson, w, h) → the laid-out set or null`, for the reader's
+ *  `provideLettering` — the caller frees it with the page */
+export function letteringFn(mod: SequenceModule): { fn: (dialog: string, w: number, h: number) => unknown | null; free: () => void } {
+	const core = new mod.Lettering();
+	return {
+		fn: (dialog, w, h) => {
+			const out = core.set(dialog, w, h);
+			return out ? JSON.parse(out) : null;
+		},
+		free: () => core.free()
+	};
 }
 
 /** the reader's chapter as served: its number and story scenes are what the core reads */

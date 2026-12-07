@@ -1,4 +1,4 @@
-use crate::surface::{err, CanvasSurface};
+use crate::surface::{err, pictures, CanvasSurface, PICTURES_W};
 use deck_kit::base::tokens::{Theme, Tokens, BASE};
 use deck_space::story_stage::{Stage, Target};
 use deck_ui::story_editor::{BrowserView, Key, StagePicture, StageRequest, Story};
@@ -143,6 +143,11 @@ impl StoryWorkspace {
     }
 
     pub fn frame(&mut self) -> Result<bool, JsValue> {
+        // the slice text boxes' rastered letters (#1112): the atlas is repacked when they changed
+        if self.story.refresh_lettering() {
+            let letters = self.story.lettering_pictures();
+            self.surface.set_pictures(pictures().pack(PICTURES_W as usize, letters));
+        }
         self.stage.prepare(self.story.stage_scene());
         let mut d = self.surface.draw_list();
         let area = self.surface.area();

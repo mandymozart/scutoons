@@ -17,6 +17,8 @@ pub mod level;
 // the language-neutral documents' resolution + the per-locale → neutral conversion (@scutoons/content neutral.ts / neutralize.ts)
 pub mod neutral;
 pub mod neutralize;
+// a slice's text boxes on the text engine (#1112): parley layout, cached, one for Story and the reader
+pub mod lettering;
 // a chapter's reachability graph + the toon's variable/label facts (@scutoons/content reach.ts, #1169)
 pub mod reach;
 pub mod script;

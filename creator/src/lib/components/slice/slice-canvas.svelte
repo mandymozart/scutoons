@@ -691,6 +691,8 @@
 		bind:this={canvas}
 		style:aspect-ratio={imageLoaded ? null : `${sliceWidth} / ${sliceWidth * sliceRatio}`}
 		style:--cqw={canvasPx ? `${canvasPx / 100}px` : null}
+		data-w={sliceWidth}
+		data-h={sliceWidth * sliceRatio}
 		data-testid={open ? 'slice-canvas' : 'strip-slice-canvas'}
 	>
 		{#if image}
