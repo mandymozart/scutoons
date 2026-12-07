@@ -17,7 +17,7 @@ use Scutoons\Domain\Modules\ModuleSource;
 final class PublishOrder
 {
     /** the catalog document kinds in the order they are published when nothing else decides */
-    private const RANK = ['module', 'instrument', 'preset', 'rig', 'device-preset', 'rig-preset', 'edition', 'album', 'item', 'product', 'recipe', 'home-scene', 'airlift-carrier'];
+    private const RANK = ['module', 'instrument', 'preset', 'rig', 'device-preset', 'rig-preset', 'edition', 'album', 'item', 'product', 'recipe', 'home-scene', 'airlift-carrier', 'generator', 'canvas-bundle'];
 
     /**
      * The documents a document names that must be live before it: a catalog entry's catalog refs (the table must have
@@ -68,6 +68,12 @@ final class PublishOrder
                 break;
             case 'recipe':
                 foreach (CatalogValidator::recipeItems($data) as $id) $add('item', $id);
+                break;
+            case 'canvas-bundle':
+                // #1179: a bundle's masters go live before it
+                foreach (is_array($data['masters'] ?? null) ? $data['masters'] : [] as $master) {
+                    if (is_string($master) && str_starts_with($master, 'generator:')) $add('generator', substr($master, 10));
+                }
                 break;
             case 'experience':
                 // #1139: an experience of scenes names them (OSCT's imported shape names none)

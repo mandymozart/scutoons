@@ -13,6 +13,8 @@ pub mod story;
 mod tests;
 #[cfg(test)]
 mod tests_prompt;
+#[cfg(test)]
+mod tests_part;
 
 use pick::{PickChange, PickSpore, Trigger};
 
@@ -57,6 +59,17 @@ pub struct Item {
     pub made_by: MadeBy,
     pub producer: String,
     pub take: Take,
+    /// a run for one part (#1182): the part it wrote and the version it took the rest from; none for a whole run
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub part: Option<Part>,
+}
+
+/// What a run for one part of an output made of parts wrote (MASTERS.md rule 11): the part by its name (a shot's id,
+/// the name it keeps from run to run) and the version it took the rest from – the one picked when the run started.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Part {
+    pub shot: String,
+    pub rest: ItemId,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -95,6 +108,8 @@ pub struct Restart {
 struct Running {
     ticket: RunTicket,
     spec: RunSpec,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    part: Option<Part>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -191,6 +206,29 @@ impl Results {
 
     /// A refused start passes None and still supersedes the earlier run. The adapter cancels the returned ticket.
     pub fn restart(&mut self, spec: Option<RunSpec>) -> Restart {
+        self.restart_for(spec, None)
+    }
+
+    /// The version the run for one part takes the rest from: the picked one, when it holds an artifact.
+    pub fn rest(&self) -> Option<ItemId> {
+        self.picked
+            .filter(|id| self.item(*id).is_some_and(|item| item.take.artifact().is_some()))
+    }
+
+    /// `restart`, for one part of an output made of parts (`shot`, MASTERS.md rule 11) or for all (`None`): the run
+    /// writes only that part and takes the rest from the version picked now. Refused – and the earlier run still
+    /// superseded – while nothing with an artifact is picked: there is no rest to take.
+    pub fn restart_for(&mut self, spec: Option<RunSpec>, shot: Option<String>) -> Restart {
+        let part = match shot {
+            None => None,
+            Some(shot) => match self.rest() {
+                Some(rest) if !shot.trim().is_empty() => Some(Part { shot, rest }),
+                _ => {
+                    let cancelled = self.running.take().map(|run| run.ticket);
+                    return Restart { started: None, cancelled };
+                }
+            },
+        };
         let cancelled = self.running.take().map(|run| run.ticket);
         let started = spec.and_then(|spec| {
             let number = self.issued.checked_add(1)?;
@@ -218,6 +256,7 @@ impl Results {
             self.running = Some(Running {
                 ticket: ticket.clone(),
                 spec,
+                part,
             });
             Some(ticket)
         });
@@ -242,7 +281,7 @@ impl Results {
         if self.running() != Some(ticket) {
             return Finish::Stale;
         }
-        let Some(Running { spec, .. }) = self.running.take() else {
+        let Some(Running { spec, part, .. }) = self.running.take() else {
             return Finish::Stale;
         };
         let Ok(count) = u32::try_from(takes.len()) else {
@@ -274,6 +313,7 @@ impl Results {
                 },
                 producer: spec.producer.clone(),
                 take,
+                part: part.clone(),
             });
         }
         let picked = if picker.trigger == Trigger::Completion {

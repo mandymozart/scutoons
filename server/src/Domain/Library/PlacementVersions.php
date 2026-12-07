@@ -12,10 +12,13 @@ use Scutoons\Domain\Modules\ModuleSource;
 use Scutoons\Infrastructure\Database\Database;
 use stdClass;
 
-/** Immutable catalog content used by a placement. A rig's version covers its dependency closure. */
+/**
+ * Immutable catalog content used by a placement. A rig's version covers its dependency closure. A master canvas
+ * (`generator:<id>`, #1179) is one too: its versions are what a slot's instance pins.
+ */
 final class PlacementVersions
 {
-    private const KINDS = ['rig', 'instrument', 'preset', 'module', 'rig-preset'];
+    private const KINDS = ['rig', 'instrument', 'preset', 'module', 'rig-preset', 'generator'];
 
     public function __construct(
         private readonly Database $db,

@@ -35,6 +35,8 @@ use Scutoons\Domain\ApiError;
  *   (`map` = the SCUTOONS world map's own settings – size, layers –, its places and routes are documents of their own:
  *   agents/MAP.md, agents/MAP-DOCUMENTS.md, WorldMapDocs)
  *
+ *   generator:<id>  canvas-bundle:<id>  a master spore canvas and a bundle of masters (#1179, catalog kinds `canvases`,
+ *                                        `canvas-bundles`); a master's key is the canvas's Library address
  *   item:<id>  recipe:<id>  album:<id>  product:<id>  edition:<id>
  *                                        a catalog entry as its own versioned document (agents/CATALOG-IN-CREATOR.md):
  *                                        drafts like content, publishing writes the catalog table (CatalogDocs); the
@@ -94,7 +96,8 @@ final class EntityKey
     public const KANON_SUBJECT_PATTERN = '#^(?:toon\.[a-z0-9_-]{1,64}|place\.[a-z0-9][a-z0-9_-]{0,63}|character\.[a-z0-9][a-z0-9_-]{0,63}(?:\.[a-z0-9][a-z0-9-]{0,63}){0,2})$#';
     /** document kind → catalog kind (CatalogStore::KINDS) of the catalog documents `<kind>:<id>` */
     public const CATALOG_KINDS = ['item' => 'items', 'recipe' => 'recipes', 'album' => 'albums', 'product' => 'products', 'edition' => 'editions', 'home-scene' => 'home-scenes', 'airlift-carrier' => 'airlift-carriers',
-        'instrument' => 'instruments', 'preset' => 'presets', 'rig' => 'rigs', 'module' => 'modules', 'device-preset' => 'device-presets', 'rig-preset' => 'rig-presets', 'experience' => 'experiences'];
+        'instrument' => 'instruments', 'preset' => 'presets', 'rig' => 'rigs', 'module' => 'modules', 'device-preset' => 'device-presets', 'rig-preset' => 'rig-presets', 'experience' => 'experiences',
+        'generator' => 'canvases', 'canvas-bundle' => 'canvas-bundles'];
     /**
      * a catalog document's id: the widest catalog id rule (CatalogValidator checks the kind's own rule on save) – dots
      * for presets (`cathedral_voice.bright`) and rigs (`rig:character.catpope`); one segment, so a key never reads two ways

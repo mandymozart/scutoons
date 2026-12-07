@@ -42,6 +42,11 @@ final class CatalogStore
         'rig-presets' => ['table' => 'catalog_rig_presets', 'columns' => ['rig' => 'rig'], 'label' => 'rig-preset', 'data_id' => true],
         // an XR experience (migration 2026-11-21-xr-experiences): OSCT's game configuration with SCUTOONS's fields
         'experiences' => ['table' => 'catalog_experiences', 'columns' => [], 'label' => 'experience', 'data_id' => true],
+        // master spore canvases and their bundles (#1179, migration 2026-12-07-master-canvases): a master is deck-spores'
+        // canvas document `generator:<id>` (its data's `id` is that address, the entry id the part after `generator:`); a
+        // bundle is deck-story's masters::Bundle
+        'canvases' => ['table' => 'catalog_canvases', 'columns' => [], 'label' => 'generator', 'data_id' => false],
+        'canvas-bundles' => ['table' => 'catalog_canvas_bundles', 'columns' => [], 'label' => 'canvas-bundle', 'data_id' => true],
         'products' => ['table' => 'catalog_products', 'columns' => ['toon' => 'toon', 'item_id' => 'item_id', 'edition_id' => 'edition_id'], 'label' => 'product', 'data_id' => true],
         'editions' => ['table' => 'catalog_editions', 'columns' => ['toon' => 'toon'], 'label' => 'edition', 'data_id' => true],
         'featured' => ['table' => 'catalog_featured', 'columns' => ['product_id' => 'product', 'variant_id' => 'variant'], 'label' => 'featured', 'data_id' => false],
@@ -54,8 +59,9 @@ final class CatalogStore
     public const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION;
     /** the code type entry that holds permissions.json `default` (types not listed) */
     public const DEFAULT_CODE_TYPE = 'default';
-    /** the meta entries: items.json / products.json / permissions.json without their lists */
-    public const META_IDS = ['items', 'products', 'permissions'];
+    /** the meta entries: items.json / products.json / permissions.json without their lists; `canvases` = the bundles the
+     *  universe uses (#1179, deck-story masters::Uses under `bundles`) */
+    public const META_IDS = ['items', 'products', 'permissions', 'canvases'];
     /**
      * The admin's accepted catalog warnings in an entry's data (@scutoons/content accepted.ts `catalogWarningPlace`):
      * versioned with the entry (history, undo), never served to readers – list() / map() / get() / reader() drop it.

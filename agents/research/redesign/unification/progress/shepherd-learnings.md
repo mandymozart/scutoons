@@ -285,3 +285,15 @@ I put #272 in the Scenes track and on Devin C although the owner had parked it o
 it", on the issue and in decisions/deck.md [scenes]); the worker found the park after building unit 1. Its branch
 stays unmerged and parked; the lane was cleared. Rule: before a dispatch, read the issue's comments for a park or an
 open owner question, and grep the area's decisions file — a staged track is not a go.
+
+## A state commit swallowed an open merge (2026-12-07 23:42)
+The #1179 u2 merge was staged (story.rs union resolved) while its gate queued. Something ran `checkout main` in the
+main checkout (reflog `checkout: moving from main to main` — not the shepherd's commands; a worker or another
+session in the merge-target checkout), which dropped MERGE_HEAD but kept the index. My next `git add run.json
+HANDOFF.md && git commit` then committed the whole merge as a one-parent state commit (8830544ac), ungated. Repaired
+without rewriting history: `git merge -s ours a7f64e747` records the parent (tree unchanged, verified). Rules:
+- State commits name their paths: `git commit -m … -- <files>`. Git refuses a partial commit during a merge, so a
+  state commit can never take an open merge again.
+- Check `.git/MERGE_HEAD` before any commit in the merge-target checkout; an open merge is committed only by its gate.
+- Nobody but the shepherd runs git commands that move HEAD or the index in the merge-target checkout; workers read it
+  only (`git -C <checkout> worktree add` is the one exception).

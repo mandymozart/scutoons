@@ -6,6 +6,8 @@ namespace Scutoons\Domain\Catalog;
 use Scutoons\Domain\Avatar\AvatarSlots;
 use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Library\PlacementVersions;
+use Scutoons\Domain\Library\UniverseIndex;
+use Scutoons\Domain\Storyboard\Generators\GeneratorRegistry;
 use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Modules\ModuleSource;
 use Scutoons\Domain\Reader\ReaderStats;
@@ -58,6 +60,8 @@ final class CatalogValidator
     public const PRESET_ID = '#^(?=.{1,100}$)[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*){0,3}$#';
     /** a rig's id = its subject (KANON's form): `character.<id>[.<persona>]` or `item.<id>` */
     public const SUBJECT = '#^(?:character\.[a-z0-9][a-z0-9_-]{0,63}(?:\.[a-z0-9][a-z0-9_-]{0,63})?|item\.[A-Za-z0-9][A-Za-z0-9_-]{0,63})$#';
+    /** a master canvas's id (its address without `generator:`) and a bundle's: deck-story masters.rs `valid_id` */
+    public const MASTER_ID = '#^[a-z0-9][a-z0-9_.-]{0,63}$#';
     /** an XR experience's id = the reader's `/xr/<id>` */
     public const EXPERIENCE_ID = '#^[a-z][a-z0-9-]{1,63}$#';
     public const XR_PLUGIN_ID = '#^[a-z][a-z0-9-]{0,39}$#';
@@ -68,8 +72,54 @@ final class CatalogValidator
     /** @var list<string>|null */
     private static ?array $experienceTypes = null;
 
-    public function __construct(private readonly CatalogStore $store, private readonly Database $db, private readonly CoreValidator $core, private readonly PlacementVersions $placements)
+    public function __construct(private readonly CatalogStore $store, private readonly Database $db, private readonly CoreValidator $core, private readonly PlacementVersions $placements,
+        private readonly GeneratorRegistry $generators)
     {
+    }
+
+    /**
+     * A master canvas (#1179): an id none of the Library's shipped `generator:` things (canvases, providers) has; on a
+     * catalog write its fields and its weave by the core (`/validate` kind `canvases`, deck-story masters.rs).
+     * @return list<string>
+     */
+    private function master(string $id, mixed $raw, bool $core): array
+    {
+        $p = [];
+        if (in_array($id, [...array_keys(UniverseIndex::CANVASES), ...array_keys($this->generators->all())], true)) {
+            $p[] = "generator:$id is shipped with the platform: give the master another id";
+        }
+        return $core ? [...$p, ...$this->core->problems('canvases', $id, $raw, [], [])] : $p;
+    }
+
+    /**
+     * A bundle of masters (#1179): the core's check (`/validate` kind `canvas-bundles`) against the universe's other
+     * bundles, the masters there are (stored and shipped) and the stored bundle it replaces.
+     * @return list<string>
+     */
+    private function bundle(string $id, mixed $raw): array
+    {
+        $bundles = [];
+        foreach ($this->store->rows('canvas-bundles') as $row) {
+            if ($row['id'] !== $id) $bundles[] = CatalogStore::reader($row['data'], false);
+        }
+        $masters = array_map(fn(string $m) => "generator:$m", [...array_column($this->store->rows('canvases'), 'id'), ...array_keys(UniverseIndex::CANVASES)]);
+        $context = (object) ['bundles' => $bundles, 'masters' => $masters];
+        $before = $this->store->row('canvas-bundles', $id)['data'] ?? null;
+        if (is_string($before)) $context->before = CatalogStore::reader($before, false);
+        return $this->core->problems('canvas-bundles', $id, $raw, [], [], [], $context);
+    }
+
+    /**
+     * The bundles a level uses (#1179, MASTERS.md decision 5) – a toon's `bundles`, the universe's in the meta entry
+     * `canvases`: `{ add?, leave? }` of bundle ids, checked by the core (`/validate` kind `canvas-uses`) on a catalog write.
+     * @param array<string, mixed> $data
+     * @return list<string>
+     */
+    private function bundlesUsed(string $level, array $data, bool $core): array
+    {
+        if (!array_key_exists('bundles', $data)) return [];
+        if (!self::isObject($data['bundles'])) return ['bundles must be { add?, leave? } (bundle ids)'];
+        return $core ? $this->core->problems('canvas-uses', $level, json_decode((string) json_encode($data['bundles'])), [], []) : [];
     }
 
     /**
@@ -94,6 +144,7 @@ final class CatalogValidator
             'rigs' => self::SUBJECT,
             'device-presets', 'rig-presets' => self::DEVICE_PRESET_ID,
             'experiences' => self::EXPERIENCE_ID,
+            'canvases', 'canvas-bundles' => self::MASTER_ID,
             default => self::ID_PATTERN,
         };
         if (!preg_match($pattern, $id)) $p[] = "id \"$id\" is not a valid $kind id";
@@ -120,13 +171,15 @@ final class CatalogValidator
             'editions' => self::edition($data),
             'featured' => $this->featured($id, $data),
             'code-types' => $this->codeType($data),
-            'toons' => self::toon($data),
-            'meta' => self::meta($id, $data),
+            'toons' => [...self::toon($data), ...$this->bundlesUsed("toon:$id", $data, $core)],
+            'meta' => [...self::meta($id, $data), ...($id === 'canvases' ? $this->bundlesUsed('universe', $data, $core) : [])],
             'modules' => self::module($data),
             'device-presets' => $this->devicePreset($id, $data, self::rigData($raw ?? json_decode((string) json_encode($data))), $core),
             'rig-presets' => $core ? $this->core->problems('rig-presets', $id, self::rigData($raw ?? json_decode((string) json_encode($data))), [], []) : [],
             'instruments', 'presets', 'rigs' => $this->rigKind($kind, $id, self::rigData($raw ?? json_decode((string) json_encode($data))), $core),
             'experiences' => $this->experience($id, $data, $raw, $core),
+            'canvases' => $this->master($id, $raw ?? json_decode((string) json_encode($data)), $core),
+            'canvas-bundles' => $core ? $this->bundle($id, $raw ?? json_decode((string) json_encode($data))) : [],
             default => [],
         };
         return [...$p, ...$add];
@@ -487,6 +540,12 @@ final class CatalogValidator
                 }
                 foreach ($this->store->map('rigs') as $rid => $rig) {
                     if (in_array($id, self::rigPresets($rig), true)) $uses[] = "rig $rid";
+                }
+                break;
+            case 'canvases':
+                // #1179: a master stays while a bundle holds it (moved out first)
+                foreach ($this->store->map('canvas-bundles') as $bid => $bundle) {
+                    if (is_array($bundle) && in_array("generator:$id", (array) ($bundle['masters'] ?? []), true)) $uses[] = "canvas bundle $bid";
                 }
                 break;
         }
@@ -1006,7 +1065,7 @@ final class CatalogValidator
         $url = $toon['redirectUrl'] ?? null;
         if (!is_string($url) || !preg_match('#^https?://[^\s/]+(/\S*)?$#', $url)) $p[] = 'redirectUrl must be an http(s) URL';
         foreach (array_keys($toon) as $key) {
-            if (!in_array($key, ['id', 'name', 'redirectUrl'], true)) $p[] = "unknown field $key (id, name, redirectUrl)";
+            if (!in_array($key, ['id', 'name', 'redirectUrl', 'bundles'], true)) $p[] = "unknown field $key (id, name, redirectUrl, bundles)";
         }
         return $p;
     }

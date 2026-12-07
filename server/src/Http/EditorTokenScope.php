@@ -8,7 +8,7 @@ use Scutoons\Domain\Content\EntityKey;
 
 /**
  * What the native editor's token (`Bearer sce_…`, Domain\Decks\Decks, kind editor) may do: read with its member's
- * rights, save drafts and publish rigging documents through Creator's endpoints. The write handlers narrow the
+ * rights, save drafts and publish rigging documents and master canvases through Creator's endpoints. The write handlers narrow the
  * publish and review routes to rigging documents before applying the member's normal authorization.
  */
 final class EditorTokenScope
@@ -40,7 +40,7 @@ final class EditorTokenScope
 
     public static function guardPublishKey(EntityKey $key): void
     {
-        if (!in_array($key->kind, ['rig', 'module', 'instrument', 'preset', 'rig-preset'], true)) throw self::refused();
+        if (!in_array($key->kind, ['rig', 'module', 'instrument', 'preset', 'rig-preset', 'generator', 'canvas-bundle'], true)) throw self::refused();
     }
 
     public static function guardPublishVersion(EntityKey $key, mixed $version): void

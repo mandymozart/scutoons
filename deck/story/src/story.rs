@@ -5,6 +5,7 @@
 //! Shared vectors: server/tests/fixtures/story/story.json.
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
+use crate::masters::Uses;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// The story part of a chapter document: what replaces its `groups`.
@@ -30,6 +31,10 @@ pub struct StoryChapter {
     /// overwrite on the instance, never a copy of the canvas. Empty = no use set a value yet.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub own_values: BTreeMap<String, crate::variables::OwnValues>,
+    /// the canvas bundles this chapter adds to its toon's or leaves out of them (masters.rs, MASTERS.md decision 5);
+    /// none of its own = the toon's
+    #[serde(default, skip_serializing_if = "Uses::is_empty")]
+    pub bundles: Uses,
 }
 
 /// One story scene: whatever represents it, in any medium, with the one mark new work starts from.
@@ -587,7 +592,8 @@ impl StoryChapter {
             return Err(vec!["a chapter holds story scenes, not groups".into()]);
         }
         if doc.get("scenes").is_none() {
-            return Ok(Self { number: doc.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()), timing: None, scenes: Vec::new(), spore_results: BTreeMap::new(), own_values: BTreeMap::new() });
+            let bundles = doc.get("bundles").map_or(Ok(Uses::default()), |b| serde_json::from_value(b.clone()).map_err(|e| vec![format!("the chapter's bundles: {e}")]))?;
+            return Ok(Self { number: doc.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()), timing: None, scenes: Vec::new(), spore_results: BTreeMap::new(), own_values: BTreeMap::new(), bundles });
         }
         serde_json::from_value(doc.clone()).map_err(|e| vec![e.to_string()])
     }
@@ -696,7 +702,7 @@ impl StoryChapter {
 
     /// Everything the core refuses in this story, each in words naming where; empty = valid.
     pub fn problems(&self) -> Vec<String> {
-        let mut out = Vec::new();
+        let mut out: Vec<String> = self.bundles.problems(false).into_iter().map(|p| format!("the chapter's bundles: {p}")).collect();
         if let Some(t) = &self.timing {
             t.problems("the chapter's timing", false, &mut out);
         }
@@ -897,6 +903,18 @@ mod tests {
         assert!(made_by.base_needs_review(based.seen, 7));
         based.pick_made(MadeBy { run: 8, take: Some(1), from: 7, ..made_by });
         assert_eq!(based.seen, Some(7));
+    }
+
+    #[test]
+    fn a_chapter_names_the_bundles_it_adds_and_leaves_out() {
+        let doc = json!({ "number": 3, "scenes": [], "bundles": { "add": ["rough"], "leave": ["shipped"] } });
+        assert_eq!(StoryChapter::read(&doc).unwrap().bundles.add, ["rough"]);
+        assert!(StoryChapter::problems_of(&doc).is_empty(), "{:?}", StoryChapter::problems_of(&doc));
+        let p = StoryChapter::problems_of(&json!({ "number": 3, "bundles": { "add": ["rough", "rough"] } }));
+        assert!(p.iter().any(|x| x.starts_with("the chapter's bundles:") && x.contains("twice")), "{p:?}");
+        assert!(StoryChapter::problems_of(&json!({ "number": 3, "scenes": [], "bundles": { "use": [] } })).len() == 1);
+        let stored = serde_json::to_value(StoryChapter::read(&json!({ "number": 3, "scenes": [] })).unwrap()).unwrap();
+        assert!(stored.get("bundles").is_none(), "none of its own is not stored");
     }
 
     fn timed_story() -> StoryChapter {
