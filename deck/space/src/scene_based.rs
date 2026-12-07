@@ -34,6 +34,7 @@ pub struct BasedOn {
     pub follow: Follow,
 }
 
+/// what a scene's row reads through; none for a scene based on none and for one a canvas made, which holds its own contents
 pub(crate) fn inherited_base(scene: &SceneDocument) -> Option<&BasedOn> {
     scene.based.as_ref().filter(|based| based.made_by.is_none())
 }
@@ -79,6 +80,17 @@ pub struct Resolved {
     /// this row's base's changes since the version it has seen (none without that version at hand)
     pub review: Vec<BaseChange>,
     pub keys: Vec<KeyState>,
+    /// what this row stands on; none for a scene based on none
+    pub base: Option<Base>,
+}
+
+/// A row's base, itself resolved, as JSON.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Base {
+    /// as it is now
+    pub(crate) now: Value,
+    /// as the row reads it: at the version it has `seen`, with the changes its follow settings take
+    pub(crate) read: Value,
 }
 
 /// the fields an overwrite may start from
@@ -120,8 +132,15 @@ fn kind_of(at: &[String]) -> FollowKind {
     }
 }
 
+/// `doc` as JSON; a curve without keys keeps its empty key list, so a key dropped with the last one is still a key dropped
 fn json_of(doc: &SceneDocument) -> Value {
-    doc.to_json().ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null)
+    let mut json: Value = doc.to_json().ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+    for curve in json.get_mut("curve").and_then(Value::as_object_mut).into_iter().flat_map(|c| c.values_mut()) {
+        if let Value::Object(curve) = curve {
+            curve.entry("key").or_insert_with(|| Value::Array(Vec::new()));
+        }
+    }
+    json
 }
 
 fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Result<Resolved, Vec<String>> {
@@ -132,7 +151,7 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     }
     let Some(based) = inherited_base(scene) else {
         let keys = scene_keys::states(scene, scene, None, &[]);
-        return Ok(Resolved { doc: scene.clone(), marks: Vec::new(), review: Vec::new(), keys });
+        return Ok(Resolved { doc: scene.clone(), marks: Vec::new(), review: Vec::new(), keys, base: None });
     };
     chain.push(scene.id.clone());
     if chain.contains(&based.on) {
@@ -153,6 +172,7 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     let curve = |at: &[String]| at.first().is_some_and(|s| s == "curve");
     let (mut whole, mut review) = crate::follow::follow(&seen, &now, &based.follow, &Reading { kind_of: &kind_of, whole: &curve, covered: &covered });
     review.retain(|c| !HEADER.contains(&c.at[0].as_str()));
+    let read = whole.clone();
 
     for o in &scene.overwrites {
         match lookup(&now, &o.at) {
@@ -248,7 +268,7 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     }
     let keys = scene_keys::states(scene, &doc, Some(&now), &marks);
     chain.pop();
-    Ok(Resolved { doc, marks, review, keys })
+    Ok(Resolved { doc, marks, review, keys, base: Some(Base { now, read }) })
 }
 
 /// How a mark is cleared (U2: "take the base's", "keep mine").
@@ -258,24 +278,26 @@ pub enum Clear {
     KeepMine,
 }
 
-/// Clears the mark of the row's overwrite at `at`, `base` being its base as it reads now (resolved): take the base's
-/// deletes the overwrite; keep mine makes what the base holds there now the overwrite's `seen` – none for a key the base
-/// dropped, which so stays as an own key. False: no overwrite there, or (keep mine) its entity left the base.
-pub fn clear_mark(row: &mut SceneDocument, at: &[String], how: Clear, base: &SceneDocument) -> bool {
+/// Clears the mark of the row's overwrite at `at`, `shown` being the row resolved. Keep mine makes what the base holds
+/// there now the overwrite's `seen` – none for a key the base dropped, which so stays as an own key. Take the base's
+/// deletes the overwrite; where the row still reads an older base there (its follow setting asks or never takes), the
+/// base's value now is held instead, as a value that is its own `seen`: the one change is taken, the rest of the review
+/// waits. False: no overwrite there, or (keep mine) its entity left the base.
+pub fn clear_mark(row: &mut SceneDocument, shown: &Resolved, at: &[String], how: Clear) -> bool {
     let Some(i) = row.overwrites.iter().position(|o| o.at == at) else { return false };
-    match how {
-        Clear::TakeBase => {
-            row.overwrites.remove(i);
-            true
+    let there = |doc: &Value| lookup(doc, at);
+    let now = shown.base.as_ref().and_then(|b| there(&b.now));
+    match (how, now) {
+        (Clear::KeepMine, Some(now)) => row.overwrites[i].seen = now,
+        (Clear::KeepMine, None) => return false,
+        (Clear::TakeBase, Some(Some(now))) if shown.base.as_ref().is_some_and(|b| there(&b.read) != Some(Some(now.clone()))) => {
+            row.overwrites[i] = Overwrite { at: at.to_vec(), value: now.clone(), seen: Some(now) };
         }
-        Clear::KeepMine => match lookup(&json_of(base), at) {
-            Some(now) => {
-                row.overwrites[i].seen = now;
-                true
-            }
-            None => false,
-        },
+        (Clear::TakeBase, _) => {
+            row.overwrites.remove(i);
+        }
     }
+    true
 }
 
 /// inside `curve` a field's curve and its key list are never made up on the way: a missing one is gone
