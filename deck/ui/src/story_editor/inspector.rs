@@ -22,6 +22,8 @@ pub enum InspectorPress {
     Attach(Piece),
     /// show the representation based on this one
     Focus(String),
+    /// open the representation's spore canvas in the Story workspace's Canvas float (#1114)
+    Canvas,
 }
 
 /// the piece kinds a story scene takes: script, song, sketch, still, video
@@ -94,6 +96,8 @@ pub enum InspectorAnswer {
     /// choose an existing file of this piece kind: `story.attach_request` carries it to the host's picker,
     /// whose answer calls `attach_piece` with the chosen asset's key
     Choose(Piece),
+    /// the slot's spore canvas opened in the Story workspace's Canvas float (#1114)
+    Canvas,
     /// nothing changed: the status says why, or the press did not apply
     Ignored,
 }
@@ -247,6 +251,7 @@ impl Story {
                 self.focus_representation(&rep);
                 InspectorAnswer::Edited
             }
+            InspectorPress::Canvas => if self.open_canvas() { InspectorAnswer::Canvas } else { InspectorAnswer::Ignored },
         }
     }
 
@@ -468,13 +473,23 @@ impl InspectorView {
         }
         if self.open.is_some() {
             y += controls::section(d, t, area.x, y, area.w, "PIECE", false);
-            for r in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Open"], usize::MAX) {
-                hits.push((r, InspectorPress::Open));
+            for (r, press) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Open", "Canvas"], usize::MAX)
+                .into_iter()
+                .zip([InspectorPress::Open, InspectorPress::Canvas])
+            {
+                hits.push((r, press));
             }
             y += t.size.row;
-        } else if let Some(note) = self.open_note {
-            line(d, t, Rect { y, ..area }, note, t.color.muted);
-            y += t.size.tree_row;
+        } else {
+            y += controls::section(d, t, area.x, y, area.w, "PIECE", false);
+            for r in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Canvas"], usize::MAX) {
+                hits.push((r, InspectorPress::Canvas));
+            }
+            y += t.size.row;
+            if let Some(note) = self.open_note {
+                line(d, t, Rect { y, ..area }, note, t.color.muted);
+                y += t.size.tree_row;
+            }
         }
         y += controls::section(d, t, area.x, y, area.w, "ATTACH", false);
         let labels: Vec<&str> = Piece::ALL.iter().map(|piece| piece.label()).collect();

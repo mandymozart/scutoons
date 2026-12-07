@@ -8,6 +8,7 @@ pub mod gesture;
 pub mod pick;
 pub mod projection;
 pub mod rig;
+pub mod story;
 #[cfg(test)]
 mod tests;
 

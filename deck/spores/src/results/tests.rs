@@ -703,3 +703,58 @@ fn a_result_item_can_be_deleted_through_the_shared_command() {
         id: canvas::key(picked)
     }));
 }
+
+#[test]
+fn story_slot_projects_and_edits_results_in_the_chapter_document() {
+    let chapter = "chapter:catpope:1";
+    let level = story::level("intro", "still-1");
+    let mut doc = serde_json::json!({"scenes": []});
+
+    // Nothing ran yet: the slot's canvas is the empty story level, an edit has nothing to take.
+    let weave = story::project(&doc, chapter, "intro", "still-1", "still-1").unwrap();
+    assert_eq!(weave.scope, sp::Scope::Story);
+    assert_eq!(weave.context, level);
+    assert_eq!(weave.levels[0].label, "still-1");
+    assert!(weave.spores.is_empty());
+    assert!(story::edit(&mut doc, chapter, "intro", "still-1", edit::Command::Policy {
+        policy: pick::Policy::Manual
+    })
+    .is_err());
+
+    // A run's results stored under the slot's level project the pick card and the items.
+    let mut own = Results::new(format!("story:{chapter}/{level}"));
+    run(
+        &mut own,
+        vec![Take::Passed(artifact("a")), Take::Rejected(artifact("b"))],
+        &PickSpore::default(),
+    );
+    doc["spore_results"][&level] = serde_json::json!(serde_json::to_string(&own).unwrap());
+    let weave = story::project(&doc, chapter, "intro", "still-1", "still-1").unwrap();
+    assert!(weave.spores.iter().any(|spore| spore.id == edit::PICKER));
+    let other = own
+        .items()
+        .iter()
+        .find(|item| Some(item.id) != own.picked().map(|item| item.id))
+        .unwrap()
+        .id;
+    assert!(weave.spores.iter().any(|spore| spore.id == canvas::key(other)));
+
+    // A pick by hand lands in the chapter document under the slot's level.
+    let command = edit::command(&weave, &canvas::key(other), &[], "result_pick").unwrap();
+    assert!(story::edit(&mut doc, chapter, "intro", "still-1", command).unwrap());
+    let stored: Results =
+        serde_json::from_str(doc["spore_results"][&level].as_str().unwrap()).unwrap();
+    assert_eq!(stored.picked().unwrap().id, other);
+
+    // A repeated command changes nothing; another slot and another chapter stay empty.
+    let command = edit::command(&weave, &canvas::key(other), &[], "result_pick").unwrap();
+    assert!(!story::edit(&mut doc, chapter, "intro", "still-1", command).unwrap());
+    assert!(story::results(&doc, chapter, "intro", "still-2").unwrap().is_none());
+    assert!(story::results(&doc, "chapter:catpope:2", "intro", "still-1").is_err());
+
+    // A results document of another canvas use (a rig's level) is refused, never shown or edited.
+    let rig = Results::new(format!("rig:group:g-1/{level}"));
+    doc["spore_results"][&level] = serde_json::json!(serde_json::to_string(&rig).unwrap());
+    assert!(story::results(&doc, chapter, "intro", "still-1").is_err());
+    assert!(story::project(&doc, chapter, "intro", "still-1", "still-1").is_err());
+}
