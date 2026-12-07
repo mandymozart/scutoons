@@ -53,7 +53,7 @@ export interface HolderFacts {
 	id: string;
 	ref: string | null;
 	fill: { kind: string[]; ref: string[]; parent: string | null } | null;
-	many: { arrange: string; spacing: number | null; max: number | null } | null;
+	many: { arrange: string; spacing: number; max: number | null } | null;
 	spot: string | null;
 	enter: 'start' | 'join';
 	rig: string | null;
@@ -94,7 +94,7 @@ export function sceneFacts(key: string, doc: SceneDocument | null): SceneFacts {
 			id: h.id,
 			ref: h.ref ?? null,
 			fill: h.fill ? { kind: [...h.fill.kind], ref: h.fill.ref ?? [], parent: h.fill.parent ?? null } : null,
-			many: h.take === 'many' ? { arrange: h.arrange?.kind ?? SCENE_DEFAULTS.Arrange.kind, spacing: h.arrange?.spacing ?? null, max: h.max ?? null } : null,
+			many: h.take === 'many' ? { arrange: h.arrange?.kind ?? SCENE_DEFAULTS.Arrange.kind, spacing: h.arrange?.spacing ?? SCENE_DEFAULTS.Arrange.spacing, max: h.max ?? null } : null,
 			spot: h.spot ?? null,
 			enter: h.enter ?? SCENE_DEFAULTS.Holder.enter,
 			rig: h.rig?.ref ?? null,

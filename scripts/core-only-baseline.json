@@ -1,5 +1,5 @@
 {
-	"$comment": "check:core-only (#357, v2 #363): the known deck logic in the browser's TypeScript per file and rule, each with the ticket that moves it (entries); the known false positives with their reason (allow: the file, the rule, the code it matches, how often); every bridge file's size (budgets: lines, functions, Math. calls, core-only-ok lines). It only shrinks (npm run check:core-only -- --shrink); a growth needs the owner: a commit message with Owner-approved-baseline: <the owner's words, date>. Never add an entry or an allow rule to get past the check – move the logic into deck-core.",
+	"$comment": "check:core-only (#357, v2 #363): the known deck logic in the browser's TypeScript per file and rule, each with the ticket that moves it (entries); the known false positives with their reason (allow: the file, the rule, the code it matches, how often); every bridge file's size (budgets: lines, functions, Math. calls, core-only-ok lines); scans: the roots scanned beyond the bridge (API_ROOTS, #510: pattern rules only, no budget, no escape). It only shrinks (npm run check:core-only -- --shrink); a growth needs the owner: a commit message with Owner-approved-baseline: <the owner's words, date>. Never add an entry or an allow rule to get past the check – move the logic into deck-core.",
 	"version": 2,
 	"rules": [
 		"scene-literal",
@@ -24,11 +24,30 @@
 		"twin-const",
 		"twin-comment"
 	],
+	"scans": [
+		"shared/api/src"
+	],
 	"entries": {
 		"viewer/src/lib/live-vote-sim.ts": {
 			"twin-comment": {
 				"count": 3,
 				"ticket": "#379"
+			}
+		},
+		"shared/api/src/scenes.ts": {
+			"scene-literal": {
+				"count": 3,
+				"ticket": "#1039"
+			},
+			"kind-branch": {
+				"count": 3,
+				"ticket": "#1039"
+			}
+		},
+		"shared/api/src/thumbs.ts": {
+			"twin-comment": {
+				"count": 1,
+				"ticket": "#1039"
 			}
 		}
 	},
