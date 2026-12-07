@@ -23,6 +23,8 @@ pub enum Kind {
     Toon,
     Character,
     Scene,
+    /// an XR experience: a title, a type, its toons and the ordered list of its scenes (#1139)
+    Experience,
     Show,
     Place,
     Item,
@@ -47,10 +49,11 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 19] = [
+    pub const ALL: [Kind; 20] = [
         Kind::Toon,
         Kind::Character,
         Kind::Scene,
+        Kind::Experience,
         Kind::Show,
         Kind::Place,
         Kind::Item,
@@ -75,6 +78,7 @@ impl Kind {
             Kind::Toon => "toons",
             Kind::Character => "characters",
             Kind::Scene => "scenes",
+            Kind::Experience => "experiences",
             Kind::Show => "shows",
             Kind::Place => "places",
             Kind::Item => "items",
@@ -100,6 +104,7 @@ impl Kind {
             Kind::Toon => "toon",
             Kind::Character => "character",
             Kind::Scene => "scene",
+            Kind::Experience => "experience",
             Kind::Show => "show",
             Kind::Place => "place",
             Kind::Item => "item",
@@ -134,6 +139,7 @@ impl Kind {
             Kind::Toon => "book",
             Kind::Character => "users",
             Kind::Scene => "layers",
+            Kind::Experience => "target",
             Kind::Show => "play",
             Kind::Place => "globe",
             Kind::Item => "package",
@@ -218,6 +224,8 @@ pub enum Purpose {
     Module,
     /// a scene's slots in Build: the book's characters and items to fill them
     Scene,
+    /// an experience open: the scenes it lists
+    Experience,
 }
 
 impl Purpose {
@@ -227,6 +235,7 @@ impl Purpose {
             Purpose::Show => &[Kind::Scene, Kind::Character, Kind::Item, Kind::Place],
             Purpose::Module => &[Kind::Module],
             Purpose::Scene => &[Kind::Character, Kind::Item, Kind::Image, Kind::Video, Kind::Model, Kind::Module],
+            Purpose::Experience => &[Kind::Scene, Kind::Experience],
         }
     }
 
@@ -236,6 +245,7 @@ impl Purpose {
             Purpose::Build => Some(crate::drop::View::Rig),
             Purpose::Show => Some(crate::drop::View::ShowRow),
             Purpose::Scene => Some(crate::drop::View::Scene),
+            Purpose::Experience => Some(crate::drop::View::Experience),
             Purpose::Module => None,
         }
     }
@@ -255,7 +265,7 @@ impl Purpose {
     pub fn fit(self) -> Option<shelf::Fit> {
         match self {
             Purpose::Scene => Some(shelf::Fit { kinds: vec![Kind::Image, Kind::Video, Kind::Model], square: false }),
-            Purpose::Build | Purpose::Show | Purpose::Module => None,
+            Purpose::Build | Purpose::Show | Purpose::Module | Purpose::Experience => None,
         }
     }
 

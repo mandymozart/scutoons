@@ -69,6 +69,12 @@ final class PublishOrder
             case 'recipe':
                 foreach (CatalogValidator::recipeItems($data) as $id) $add('item', $id);
                 break;
+            case 'experience':
+                // #1139: an experience of scenes names them (OSCT's imported shape names none)
+                foreach (is_array($data['scenes'] ?? null) ? $data['scenes'] : [] as $scene) {
+                    if (is_string($scene) && str_starts_with($scene, 'scene:')) $add('scene', substr($scene, 6));
+                }
+                break;
             case 'scene':
                 foreach (self::moduleKinds($data) as $id) $add('module', $id);
                 foreach (is_array($data['holder'] ?? null) ? $data['holder'] : [] as $holder) {

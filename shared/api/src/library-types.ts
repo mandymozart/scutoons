@@ -4,8 +4,8 @@
 /** the format the API answers (`library`) */
 export const LIBRARY_FORMAT = 1 as const;
 
-/** What a thing is (owner 2026-11-24, LIBRARY.md "Answered" 1): a toon, a character, a deck scene, a live show, a place of the world map, a catalog item (with its subtype), a rig module, an instrument, a rig, an instrument preset, a generator (the storyboard's providers), and for now a Kanon text and a person (for credits). Its address is its entity key (`toon:catpope`, `character:catpope`, `scene:nave`, `show:duet`, `place:dom`, `item:camera`, `recipe:x`, `product:x`, `edition:x`, `album:x`, `home-scene:x`, `module:walk`, `instrument:organ`, `rig:character.catpope`, `preset:drone.base`, `kanon:character.catpope:de`), a generator's `generator:<id>`, a person's `person:<id>`. */
-export type ThingType = 'toon' | 'character' | 'scene' | 'show' | 'place' | 'item' | 'module' | 'instrument' | 'rig' | 'preset' | 'generator' | 'kanon' | 'person';
+/** What a thing is (owner 2026-11-24, LIBRARY.md "Answered" 1): a toon, a character, a deck scene, an XR experience of scenes, a live show, a place of the world map, a catalog item (with its subtype), a rig module, an instrument, a rig, an instrument preset, a generator (the storyboard's providers), and for now a Kanon text and a person (for credits). Its address is its entity key (`toon:catpope`, `character:catpope`, `scene:nave`, `experience:catpope-posters`, `show:duet`, `place:dom`, `item:camera`, `recipe:x`, `product:x`, `edition:x`, `album:x`, `home-scene:x`, `module:walk`, `instrument:organ`, `rig:character.catpope`, `preset:drone.base`, `kanon:character.catpope:de`), a generator's `generator:<id>`, a person's `person:<id>`. */
+export type ThingType = 'toon' | 'character' | 'scene' | 'experience' | 'show' | 'place' | 'item' | 'module' | 'instrument' | 'rig' | 'preset' | 'generator' | 'kanon' | 'person';
 
 /** An item's subtype: a catalog entry of its own table listed as an item – absent on a plain item (`item:<id>`). */
 export type ItemSubtype = 'recipe' | 'product' | 'edition' | 'album' | 'home-scene';
@@ -102,7 +102,7 @@ export type LibraryStep = {
 };
 
 /** every ThingType, in the schema's order */
-export const THING_TYPES: readonly ThingType[] = ['toon', 'character', 'scene', 'show', 'place', 'item', 'module', 'instrument', 'rig', 'preset', 'generator', 'kanon', 'person'];
+export const THING_TYPES: readonly ThingType[] = ['toon', 'character', 'scene', 'experience', 'show', 'place', 'item', 'module', 'instrument', 'rig', 'preset', 'generator', 'kanon', 'person'];
 
 /** every ItemSubtype, in the schema's order */
 export const ITEM_SUBTYPES: readonly ItemSubtype[] = ['recipe', 'product', 'edition', 'album', 'home-scene'];

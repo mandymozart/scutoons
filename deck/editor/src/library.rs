@@ -23,6 +23,8 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 pub const PANEL: &str = "library";
+/// the Library's + in the Scene workspace
+pub const NEW_EXPERIENCE: &str = "+ Experience";
 /// the panel's width: three cards
 pub const WIDTH: f32 = 3.0 * 132.0 + 2.0 * 8.0;
 /// a still's size, twice a card's preview
@@ -1216,6 +1218,7 @@ impl crate::App {
         }
         let purpose = match self.workspace {
             _ if self.module_tab() => Purpose::Module,
+            Workspace::Stage if self.experience.is_some() => Purpose::Experience,
             Workspace::Stage if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Purpose::Scene,
             Workspace::Stage => Purpose::Build,
             Workspace::Show => Purpose::Show,
@@ -1286,14 +1289,15 @@ impl crate::App {
         if matches!(purpose, Purpose::Build | Purpose::Scene) && self.auth.token().is_some() {
             self.library.ask_assets(&self.args.api);
         }
-        let rig = (self.scene.is_none()).then(|| self.stage.bundle.rig.subject.clone());
+        let rig = (self.scene.is_none() && self.experience.is_none()).then(|| self.stage.bundle.rig.subject.clone());
         let character = rig.as_deref().and_then(crate::toon::character).map(String::from);
         let toon = self.book.book.as_deref().map(|b| b.toon().to_string()).filter(|t| !t.is_empty());
         let open = match purpose {
             Purpose::Scene => self.scene.as_ref().map(|v| format!("scene:{}", v.edit.doc.id)),
             Purpose::Build => character.as_deref().map(|c| format!("character:{}", c.split('.').next().unwrap_or(c))),
             Purpose::Module => self.module.open.as_ref().map(|o| format!("module:{}", o.id)),
-            Purpose::Show => None,
+            // the scenes to add stand wherever the Library is, not inside the experience
+            Purpose::Experience | Purpose::Show => None,
         };
         self.library.ask_served(&self.args.api, self.auth.token(), toon.clone(), open);
         let entries = match purpose {
@@ -1304,6 +1308,8 @@ impl crate::App {
             Purpose::Scene => of_scene(self.rigs.module_docs(), self.book.book.as_deref()),
             Purpose::Show => self.show.library_entries(),
             Purpose::Module => of_modules(&self.module.list),
+            // the server's Library lists the scenes
+            Purpose::Experience => Vec::new(),
         };
         self.library.set(purpose, entries);
         let context = match purpose {
@@ -1312,7 +1318,7 @@ impl crate::App {
                 scene_context(&v.edit.doc.id, &v.edit.doc.toons, media, toon.as_deref())
             }),
             Purpose::Build => character.as_deref().map(|c| rig_context(c, toon.as_deref())),
-            Purpose::Show | Purpose::Module => None,
+            Purpose::Show | Purpose::Module | Purpose::Experience => None,
         };
         self.library.set_context(context.unwrap_or(Context { toon, ..Context::default() }));
         self.library.browser.character = if purpose == Purpose::Build { character.clone() } else { None };
@@ -1375,7 +1381,8 @@ impl crate::App {
             return;
         }
         match did {
-            // no Library of the editor carries a button of its owner's
+            // the Scene workspace's +: a new experience
+            Did::Action if self.workspace == crate::show::Workspace::Stage && !self.module_tab() => self.ask_new_experience(),
             Did::Taken | Did::Action | Did::Aux(_) => {}
             Did::Click(i) if self.module_tab() => self.library_open_entry(i),
             // a thing of the server's Library is stepped into
@@ -1490,6 +1497,7 @@ impl crate::App {
     /// and layers' pieces
     fn library_drop_one(&mut self, e: &Entry, at: (f32, f32)) {
         match self.workspace {
+            crate::show::Workspace::Stage if self.library.purpose == Purpose::Experience => self.experience_drop(&e.address, at),
             crate::show::Workspace::Stage if self.library.purpose == Purpose::Scene && e.kind == Kind::Module => self.module_drop(&e.address, at.0, at.1),
             crate::show::Workspace::Stage if self.library.purpose == Purpose::Scene => {
                 if !self.panels().floats.covers(at.0, at.1) {

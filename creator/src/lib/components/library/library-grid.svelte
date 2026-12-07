@@ -62,6 +62,7 @@
 		toon: m['library.types_toon'],
 		character: m['library.types_character'],
 		scene: m['library.types_scene'],
+		experience: m['library.types_experience'],
 		show: m['library.types_show'],
 		place: m['library.types_place'],
 		item: m['library.types_item'],

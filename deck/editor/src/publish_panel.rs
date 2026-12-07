@@ -35,6 +35,14 @@ enum Answer {
     Submitted(Result<String, String>),
 }
 
+/// what a check run sees of the dialog (`Publish::probe`)
+pub(crate) struct Probe {
+    pub step: String,
+    pub primary: Option<(f32, f32)>,
+    pub lines: Vec<(String, Option<String>)>,
+    pub out: Vec<String>,
+}
+
 pub struct Publish {
     request: Request,
     step: Step,
@@ -120,6 +128,23 @@ impl Publish {
                 self.step = Step::Note;
             }
         }
+    }
+
+    /// a check run's look: the step, where the primary button was painted, the lines (key, refusal), what went out
+    pub(crate) fn probe(&self) -> Probe {
+        let step = match self.step {
+            Step::Saving => "saving",
+            Step::Loading => "loading",
+            Step::List => "list",
+            Step::Confirm => "confirm",
+            Step::Sending => "sending",
+            Step::Note => "note",
+            Step::Report => "report",
+        };
+        let primary = self.hits.iter().find(|(_, h)| matches!(h, Hit::Primary)).map(|(r, _)| (r.x + r.w * 0.5, r.y + r.h * 0.5));
+        let lines = self.lines.iter().map(|l| (l.item.key.clone(), l.refusal.clone())).collect();
+        let out = self.report.published.iter().map(|v| v.key.clone()).chain(self.report.messages.iter().map(|(_, m)| m.clone())).collect();
+        Probe { step: step.into(), primary, lines, out }
     }
 
     fn count(&self) -> usize {
@@ -331,6 +356,8 @@ impl crate::App {
             _ if self.module_tab() => self.module.open.as_ref().filter(|o| !o.factory).map(|o| {
                 !self.module.auto.settled() || self.module.list.iter().find(|e| e.id == o.id).is_some_and(|e| e.draft)
             }),
+            // an experience: it goes out with the drafts of its scenes (the server's plan names them)
+            Workspace::Stage if self.experience.is_some() => Some(true),
             Workspace::Stage if self.scene.is_none() && self.rigs.saves() && !self.rigs.is_opening() && !self.play.playing() => {
                 let draft = self.rigs.catalog().and_then(|c| c.rig(&self.rigs.subject)).is_some_and(|r| r.draft || r.latest < self.rigs.auto.version);
                 Some(!self.rigs.auto.settled() || draft)
@@ -369,6 +396,10 @@ impl crate::App {
             if let Some(open) = self.module.open.as_ref().filter(|o| !o.factory) {
                 add(open.key(), open.version);
             }
+            return Ok(roots);
+        }
+        if let Some(v) = &self.experience {
+            add(v.key(), v.auto.version);
             return Ok(roots);
         }
         add(format!("rig:{}", self.rigs.subject), self.rigs.auto.version);
@@ -417,6 +448,8 @@ impl crate::App {
             let module = self.module_tab();
             let (busy, settled, pill) = if module {
                 (self.module.auto.busy(), self.module.auto.settled(), self.module.auto.pill())
+            } else if let Some(v) = &self.experience {
+                (v.auto.busy(), v.auto.settled(), v.auto.pill())
             } else {
                 (self.rigs.publish_waiting(), self.rigs.auto.settled(), self.rigs.auto.pill())
             };
