@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace Scutoons\Tests\Http;
 
 use Psr\Http\Message\ResponseInterface;
+use Scutoons\Domain\Assets\AssetRegistry;
 use Scutoons\Domain\Auth\ApiTokens;
 use Scutoons\Domain\Auth\Sessions;
 use Scutoons\Console\ContentFiles;
@@ -13,6 +14,7 @@ use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Content\EntityStore;
 use Scutoons\Domain\Roles\Roles;
 use Scutoons\Infrastructure\AssetStorage\HttpClient;
+use Scutoons\Infrastructure\AssetStorage\StoredFile;
 use Scutoons\Infrastructure\Clock\Clock;
 use Scutoons\Infrastructure\Config\Settings;
 use Scutoons\Kernel;
@@ -318,6 +320,40 @@ final class ScenesApiTest extends TestCase
         $this->core->answer = fn(array $request): array => [];
         self::assertSame(200, $this->request('POST', '/api/scenes/nave/publish', $creator, [])->getStatusCode());
         self::assertSame(200, $this->request('GET', '/api/scenes/nave')->getStatusCode());
+    }
+
+    public function testPublishingResolvesTargetImagesByTheirExactLibraryPaths(): void
+    {
+        $creator = $this->session([Roles::CREATOR], 'poster-publisher@example.test');
+        $registry = $this->get(AssetRegistry::class);
+        $asset = $registry->create('target-print', 'image');
+        $print = new StoredFile('poster/print-v1.webp', 100);
+        $v1 = $registry->addVersion($asset, $print, 'local');
+        $registry->addRendition($asset, $v1, 'source', null, $print);
+        $registry->addVersion($asset, new StoredFile('poster/print-v2.webp', 120), 'local');
+
+        $doc = [
+            'format' => 2, 'id' => 'poster',
+            'item' => [
+                ['id' => 'sheet', 'kind' => 'surface', 'width' => 0.297, 'height' => 0.42],
+                [
+                    'id' => 'print', 'kind' => 'target', 'parent' => 'sheet', 'corner' => [0, 0],
+                    'width' => 0.297, 'height' => 0.42, 'image' => 'image:poster/print-v1.webp',
+                    'recognition' => ['image' => 'poster/missing.webp', 'sourceWidthPx' => 100, 'sourceHeightPx' => 200],
+                ],
+            ],
+        ];
+        $r = $this->request('PUT', '/api/scenes/poster', $creator, ['content' => $doc]);
+        self::assertSame(200, $r->getStatusCode(), (string) $r->getBody());
+        $problem = "scene poster: item print: recognition.image 'poster/missing.webp' is missing from the Library";
+        $this->core->answer = function (array $request) use ($problem): array {
+            self::assertSame(['poster/print-v1.webp' => 'image'], $request['files']);
+            return [$problem];
+        };
+        $r = $this->request('POST', '/api/scenes/poster/publish', $creator, []);
+        self::assertSame(422, $r->getStatusCode());
+        self::assertSame([$problem], self::json($r)['problems']);
+        self::assertSame(404, $this->request('GET', '/api/scenes/poster')->getStatusCode());
     }
 
     /**

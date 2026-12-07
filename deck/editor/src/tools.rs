@@ -24,6 +24,8 @@ pub enum Group {
     /// the camera switcher: the free view, the scene's primary camera, its shots
     Look,
     Grid,
+    /// an experience scene: drawn as a phone finds it, a target found or lost by hand (XD1)
+    Phone,
     Frame,
 }
 
@@ -63,6 +65,10 @@ pub enum Press {
     Look(Look),
     Grid,
     Frame,
+    /// through the phone: the stage as a phone finds it (only found targets place their children)
+    Phone(bool),
+    /// the selected target found by hand (pressed again: lost)
+    Found,
     /// a folded group's button, or a press that only opened or closed a menu
     Menu(Group),
 }
@@ -75,6 +81,9 @@ pub struct State {
     pub grid: bool,
     /// what the stage looks through (free, primary or a shot)
     pub look: Look,
+    /// through the phone; whether the selected target is found
+    pub phone: bool,
+    pub found: bool,
 }
 
 /// one option of a group: its press, icon (none: its key is drawn), name, key and what it does; `later` = why it cannot
@@ -131,6 +140,11 @@ pub fn options(g: Group, shots: &[String]) -> Vec<Opt> {
             v
         }
         Group::Grid => vec![opt(Press::Grid, "grid", "Grid & snap", "", "The grid on the floor or a wall, its step, what a moved member snaps to; lit while the grid shows.")],
+        Group::Phone => vec![
+            opt(Press::Phone(true), "camera", "Through the phone", "", "The stage as a phone finds it: a found target carries what stands on it; pressed again, off."),
+            opt(Press::Phone(false), "eye", "Editor view", "", "Everything at its authored place, found or not."),
+            opt(Press::Found, "target", "Found · lost", "", "The selected target found by hand – as the phone would see it; pressed again, lost."),
+        ],
         Group::Frame => vec![opt(Press::Frame, "maximize", "Frame", "F", "Everything in view: the whole figure (while a knob is selected the camera aims at it), a scene's whole cast.")],
     }
 }
@@ -150,7 +164,7 @@ pub enum Set {
 /// the groups a panel set's pill holds
 pub fn groups(set: Set) -> &'static [Group] {
     match set {
-        Set::Stage => &[Group::Tool, Group::Look, Group::Grid, Group::Frame],
+        Set::Stage => &[Group::Tool, Group::Look, Group::Grid, Group::Phone, Group::Frame],
         Set::Show => &[Group::View, Group::Look, Group::Frame],
         Set::Module => &[Group::Frame],
         Set::Quiet => &[],
@@ -173,6 +187,7 @@ fn active(g: Group, s: &State) -> Option<usize> {
             Look::Shot(i) => i + 2,
         }),
         Group::Grid => s.grid.then_some(0),
+        Group::Phone => Some(if s.found { 2 } else { usize::from(!s.phone) }),
         Group::Frame => None,
     }
 }
@@ -399,7 +414,7 @@ impl Tools {
 }
 
 fn all(shots: &[String]) -> impl Iterator<Item = Opt> + '_ {
-    [Group::Tool, Group::View, Group::Look, Group::Grid, Group::Frame].into_iter().flat_map(move |g| options(g, shots))
+    [Group::Tool, Group::View, Group::Look, Group::Grid, Group::Phone, Group::Frame].into_iter().flat_map(move |g| options(g, shots))
 }
 
 /// an option's mark centred at `c`: its icon, else its key (a shot's number)
@@ -423,7 +438,7 @@ mod tests {
     use super::*;
 
     fn state() -> State {
-        State { tool: Tool::Move, two_d: false, grid: true, look: Look::Free }
+        State { tool: Tool::Move, two_d: false, grid: true, look: Look::Free, phone: false, found: false }
     }
 
     fn drawn(tools: &mut Tools, set: Set, w: f32) -> Vec<(Rect, Press)> {
@@ -434,7 +449,7 @@ mod tests {
 
     #[test]
     fn each_workspace_holds_its_groups_and_every_option_has_an_icon_of_the_kit() {
-        assert_eq!(groups(Set::Stage), &[Group::Tool, Group::Look, Group::Grid, Group::Frame]);
+        assert_eq!(groups(Set::Stage), &[Group::Tool, Group::Look, Group::Grid, Group::Phone, Group::Frame]);
         assert!(groups(Set::Show).contains(&Group::View) && !groups(Set::Show).contains(&Group::Tool));
         for o in all(&[]) {
             assert!(deck_kit::editor::icons::has(o.icon), "{}: {}", o.name, o.icon);
@@ -455,10 +470,10 @@ mod tests {
         let full = size(&t, Set::Stage, &[]).0;
         let mut tools = Tools::default();
         let wide = drawn(&mut tools, Set::Stage, full);
-        assert_eq!(wide.len(), 4 + 2 + 1 + 1);
+        assert_eq!(wide.len(), 4 + 2 + 1 + 3 + 1);
         assert!(tools.grid_at.is_some(), "the grid's popover has its button");
         let narrow = drawn(&mut tools, Set::Stage, full * 0.5);
-        assert_eq!(narrow.iter().filter(|(_, p)| matches!(p, Press::Menu(_))).count(), 2, "the tools and the view fold");
+        assert_eq!(narrow.iter().filter(|(_, p)| matches!(p, Press::Menu(_))).count(), 3, "the tools, the look and the phone fold");
         // the folded tools: a press opens the menu on the tool in hand, the keys move and pick
         let (r, _) = narrow[0];
         assert_eq!(tools.press(r.x + 1.0, r.y + 1.0), Some(Press::Menu(Group::Tool)));

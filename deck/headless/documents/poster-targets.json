@@ -1,0 +1,12 @@
+{
+  "format": 2,
+  "id": "poster-wall",
+  "node": [{"id": "space", "kind": "space"}],
+  "item": [
+    {"id": "sheet", "kind": "surface", "label": "A3", "width": 0.297, "height": 0.42, "turn": [90, 0, 0]},
+    {"id": "catpope", "kind": "target", "parent": "sheet", "corner": [0, 0], "width": 0.297, "height": 0.42, "image": "image:poster/catpope.png"},
+    {"id": "figure", "kind": "group", "parent": "catpope", "at": [0, 0.012, 0]},
+    {"id": "other", "kind": "target", "width": 0.1, "height": 0.1, "image": "image:poster/other.png"},
+    {"id": "disabled", "kind": "target", "width": 0.1, "height": 0.1, "image": "image:poster/disabled.png", "enabled": false}
+  ]
+}

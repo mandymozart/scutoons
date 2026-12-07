@@ -46,6 +46,9 @@
 //   story level addresses (#1126, deck-story `level` – the Spores tab's `toon:`/`season:`/`chapter:`/… grammar):
 //   parseStoryLevel       → story_level_parse(address) → { kind, toon?, season?, chapter?, group?, slice? } | null
 //   storyLevelAddress     → story_level_address(level JSON) → address (throws when the fields name no level)
+//   stuckPoints           → validate_stuck_points(groups JSON) → StuckPoint[]
+//   kanonProblems         → validate_kanon_problems(text, role) → { line, message }[]
+//   collageProblems       → validate_collage_problems({ pieces?, host, presets? }) → { level, path, message }[]
 //
 // Constants and types (LANGUAGES, SCRIPT_KINDS, TOON_TEXT_FIELDS, …) stay TS data – they are generated or declared
 // tables, not algorithms. `languages` is handed to the getters as `{ source, languages }` JSON (NeutralLanguages).
@@ -104,6 +107,9 @@ export interface ContentCoreExports {
 	flow_incoming_jumps(index: string, toon: string): string;
 	flow_dead_things(chapters: string, facts: string): string;
 	reach_toon_facts(docs: string, options: string): string;
+	validate_stuck_points(groups: string): string;
+	validate_kanon_problems(text: string, role: string): string;
+	validate_collage_problems(request: string): string;
 	story_level_parse(address: string): string | undefined;
 	story_level_address(level: string): string;
 	// #1169 flag day: the rest of the deleted validate / reach / flow / variables / vn-script surface
@@ -222,6 +228,9 @@ const CORE_GETTERS: Record<keyof ContentCoreExports, true> = {
 	flow_incoming_jumps: true,
 	flow_dead_things: true,
 	reach_toon_facts: true,
+	validate_stuck_points: true,
+	validate_kanon_problems: true,
+	validate_collage_problems: true,
 	story_level_parse: true,
 	story_level_address: true,
 	validate_file: true,

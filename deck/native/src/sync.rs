@@ -619,8 +619,7 @@ mod tests {
         let g = crate::graph::Graph::build(&scene).unwrap();
         let layer = deck_space::Layer { image: Some("layers/hills.webp".into()), ..deck_space::Layer::default() };
         let stage = deck_space::scene::StageSettings { background: Some(deck_space::Background::image("backgrounds/wide.webp")), layers: vec![layer], ..Default::default() };
-        let parts = serde_json::from_str::<Vec<deck_space::scene_parts::ScenePart>>(r#"[{"id":"robe","kind":"model","ref":"model:poster/robe.glb"}]"#).unwrap();
-        let needs = needs_of(&g, &scene.being, &stage, &parts);
+        let needs = needs_of(&g, &scene.being, &stage, &serde_json::from_str::<Vec<deck_space::scene_parts::ScenePart>>(r#"[{"id":"robe","kind":"model","ref":"model:poster/robe.glb"}]"#).unwrap());
         assert_eq!(needs.media, ["backgrounds/wide.webp", "layers/hills.webp", "poster/robe.glb"]);
         assert_eq!(needs.sets, [("cathedral".to_string(), "low".to_string())]);
         let being = crate::space::being::Being::new(&g, &scene.being);

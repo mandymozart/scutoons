@@ -10,6 +10,7 @@
 // - a divert to a point that isn't in the group's script, a jump to a group label / chapter that doesn't exist (this
 //   chapter's labels here; other chapters / toons where the caller knows them – validate.ts `checkTargetPlace`)
 import type { Path } from './paths.ts';
+import { core } from './core.ts';
 
 /** an event that runs only if its test holds (reach.ts `isConditional` – kept here, reach.ts imports this file) */
 const isConditional = (e: unknown): boolean => {
@@ -68,15 +69,7 @@ export function eventListsOf(group: unknown, base: Path): { events: unknown[]; p
 
 /** every place in these groups (a chapter's, scenes in place of their refs) where the reader could get stuck */
 export function stuckPoints(groups: readonly unknown[]): StuckPoint[] {
-	const out: StuckPoint[] = [];
-	groups.forEach((g, gi) => {
-		for (const list of eventListsOf(g, ['webtoon', gi])) {
-			for (const q of questionsOf(list.events, list.path)) {
-				if (q.choices.length && q.choices.every((c) => c.conditional)) out.push({ path: q.at, code: 'all-choices-hidden', choices: q.choices.map((c) => c.path) });
-			}
-		}
-	});
-	return out;
+	return JSON.parse(core().validate_stuck_points(JSON.stringify(groups)));
 }
 
 /** the message of a stuck point (validation, the Flow graph's tooltip) */

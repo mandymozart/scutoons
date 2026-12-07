@@ -33,6 +33,30 @@ impl LayerTarget {
     }
 }
 
+/// The experience item which opened the Library (a target's printed image). Its index and the parts list are
+/// meaningful only in this scene's opening stack.
+pub(crate) struct ItemTarget {
+    scene: String,
+    pub part: usize,
+    /// the item's label or id, for the pick's headline
+    pub name: String,
+    parts: Vec<deck_space::scene_parts::ScenePart>,
+}
+
+impl ItemTarget {
+    pub(crate) fn capture(view: &crate::scene::SceneView, part: usize) -> Option<Self> {
+        let doc = &view.edit.doc;
+        let p = doc.parts.get(part)?;
+        let name = p.label.clone().unwrap_or_else(|| p.id.clone());
+        Some(Self { scene: doc.id.clone(), part, name, parts: doc.parts.clone() })
+    }
+
+    pub(crate) fn matches(&self, view: &crate::scene::SceneView) -> bool {
+        view.inside.is_none() && view.sel == deck_space::scene_edit::Part::Free(self.part)
+            && view.edit.doc.id == self.scene && view.edit.doc.parts == self.parts
+    }
+}
+
 /// The story scene the Story Inspector's "Attach" pick answers (#1097): the chapter, its scene and the selected
 /// representation captured when the pick opened. `matches` keeps the pick only while the story shows that exact
 /// target – a chapter or scene change cancels it the same way a layer pick ends when its scene leaves.
