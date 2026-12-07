@@ -1,0 +1,391 @@
+//! The stored canvas document (TRANSFORMS §6a, #1153): what an authored spore canvas is made of –
+//! its spores, threads, stubs and hand layout – and the instance/clone rules on top of it. Until
+//! `generator:<id>` things carry a document of their own, a canvas's home document keeps it under a
+//! `canvases` map by its `generator:<id>` address – the chapter draft for a slot's own canvas
+//! (§6a.2: "a canvas woven for a slot has its home there"), the same map on the Library's document
+//! for the rest. A canvas document never holds per-slot state: the source (this slot's), the runs,
+//! the versions, the pick and which outside events are switched on stay with the use's results
+//! (`results`), not the weave.
+use std::collections::HashSet;
+
+use protocol::spore_network as sp;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::builtin::{self, Base};
+
+/// the canvas document format's version
+pub const FORMAT: u32 = 1;
+
+/// the `home` of a canvas no slot owns: the Library may change its weave (§6a.2, "by rights")
+pub const LIBRARY: &str = "library";
+
+/// the map a home document keeps its canvases in: `canvases["generator:<id>"]` = the document as text,
+/// like `spore_results` keeps the uses' results
+pub const CANVASES: &str = "canvases";
+
+/// the `generator:` prefix a canvas's Library address carries (`generator:render`)
+const GENERATOR: &str = "generator:";
+
+/// A "clone of" note (§6a.4): the name and version the canvas came from – a note, not a link, so
+/// nothing dangles however deep the chain of clones goes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Provenance {
+    /// the canvas's address it was cloned from
+    pub canvas: String,
+    /// its name at clone time ("clone of <name> v<version>")
+    pub name: String,
+    pub version: u32,
+}
+
+/// A canvas's own document: the authored weave – spores, threads, stubs – and its hand layout, its
+/// name, its home and its "clone of" note. The per-slot placeholders are spore ids, not data: `source`
+/// is never stored (the slot's own source is injected per use), `output`'s label is the slot's.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CanvasDoc {
+    /// `canvas` = FORMAT
+    pub canvas: u32,
+    /// the canvas's Library address, `generator:<id>` – also the map key it is stored under
+    pub id: String,
+    /// what the Library tile and the slot's tab show
+    pub name: String,
+    /// where the canvas's weave may change: `story:<chapter>/<level>` (a slot's own canvas) or
+    /// `library` – every other use is an instance and shares the weave locked (§6a.1)
+    pub home: String,
+    /// the authored change count: every weave change at the home bumps it; a "clone of" note pins it
+    pub version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clone_of: Option<Provenance>,
+    pub spores: Vec<sp::Spore>,
+    #[serde(default)]
+    pub threads: Vec<sp::Thread>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stubs: Vec<sp::Stub>,
+    /// the authoring layout: hand-placed spores, groups, notes, folds
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<sp::Canvas>,
+}
+
+/// How a slot may hold the canvas (§6a.1): at its home it may change the weave; an instance shares it
+/// locked ("Clone it first").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Use {
+    Home,
+    Instance,
+}
+
+impl Use {
+    /// an instance's weave is locked: a change to its spores is refused with "Clone it first"
+    pub fn locked(self) -> bool {
+        matches!(self, Use::Instance)
+    }
+}
+
+impl CanvasDoc {
+    /// The use a slot gets on this canvas: `slot` is the use's owner (`story:<chapter>/<level>`).
+    pub fn use_at(&self, slot: &str) -> Use {
+        if self.home == slot {
+            Use::Home
+        } else {
+            Use::Instance
+        }
+    }
+}
+
+/// Read a stored canvas by its `generator:<id>` ref out of a home document's `canvases` map.
+/// `None` for another kind of ref or a canvas the document does not hold (a shipped canvas then, or
+/// none); a broken or foreign document is refused, never read.
+pub fn read(holder: &Value, canvas: &str) -> Result<Option<CanvasDoc>, String> {
+    if !canvas.starts_with(GENERATOR) {
+        return Ok(None);
+    }
+    let Some(text) = holder
+        .get(CANVASES)
+        .and_then(|map| map.get(canvas))
+        .and_then(Value::as_str)
+    else {
+        return Ok(None);
+    };
+    let doc: CanvasDoc =
+        serde_json::from_str(text).map_err(|why| format!("The canvas document is broken: {why}"))?;
+    if doc.canvas != FORMAT {
+        return Err("The canvas document is a different format.".into());
+    }
+    if doc.id != canvas {
+        return Err("The canvas document names a different canvas.".into());
+    }
+    let mut seen = HashSet::new();
+    if doc
+        .spores
+        .iter()
+        .any(|spore| spore.id.is_empty() || !seen.insert(spore.id.as_str()))
+    {
+        return Err("The canvas document reuses a spore id.".into());
+    }
+    Ok(Some(doc))
+}
+
+/// The canvas document back into the home document under `canvases`, key order stable across
+/// equivalent edits (as `results::story::store`).
+pub fn store(holder: &mut Value, doc: &CanvasDoc) -> Result<(), String> {
+    if doc.canvas != FORMAT || !doc.id.starts_with(GENERATOR) || doc.id.len() == GENERATOR.len() {
+        return Err("The canvas document has no canvas address.".into());
+    }
+    let mut document = serde_json::to_value(doc).map_err(|why| why.to_string())?;
+    document.sort_all_objects();
+    let map = holder
+        .as_object_mut()
+        .ok_or("The home document is no object.")?
+        .entry(CANVASES)
+        .or_insert_with(|| Value::Object(Default::default()));
+    map.as_object_mut()
+        .ok_or("The home document's canvases is no object.")?
+        .insert(doc.id.clone(), Value::String(document.to_string()));
+    Ok(())
+}
+
+/// The canvas a `generator:<id>` ref names, as a document: the stored one the home document holds,
+/// else the shipped canvas's authored weave as an unsaved Library-home document (so an instance and a
+/// clone read it the same way). Refused when the ref names no canvas at all.
+pub fn resolve(
+    holder: &Value,
+    canvas: &str,
+    base: Option<&Base>,
+    output: &str,
+) -> Result<CanvasDoc, String> {
+    if let Some(doc) = read(holder, canvas)? {
+        return Ok(doc);
+    }
+    if !canvas.starts_with(GENERATOR) {
+        return Err("A canvas is a generator:<id> address.".into());
+    }
+    if !builtin::ships(canvas) {
+        return Err(format!("{canvas} is no canvas."));
+    }
+    let mut weave = sp::Weave {
+        scope: sp::Scope::Story,
+        context: canvas.into(),
+        levels: Vec::new(),
+        spores: Vec::new(),
+        threads: Vec::new(),
+        stubs: Vec::new(),
+        problems: Vec::new(),
+        canvas: None,
+    };
+    builtin::author(&mut weave, canvas, base, output);
+    Ok(CanvasDoc {
+        canvas: FORMAT,
+        id: canvas.into(),
+        name: builtin::RENDER_NAME.into(),
+        home: LIBRARY.into(),
+        version: 1,
+        clone_of: None,
+        spores: weave
+            .spores
+            .into_iter()
+            .filter(|spore| spore.id != builtin::SOURCE)
+            .collect(),
+        threads: weave.threads,
+        stubs: weave.stubs,
+        layout: weave.canvas,
+    })
+}
+
+/// A clone's document (§6a.1): the authored weave copied – spores, threads, stubs and layout – never
+/// the source, the runs, the versions, the pick or outside-event state (those were never in the
+/// document). Its name and id are the slot's, collision-safe; its `clone_of` note is the name and
+/// version it came from.
+pub fn clone(
+    doc: &CanvasDoc,
+    name: &str,
+    id: &str,
+    home: &str,
+) -> Result<CanvasDoc, String> {
+    if name.trim().is_empty() || !id.starts_with(GENERATOR) || home.trim().is_empty() {
+        return Err("A clone needs a name, a generator:<id> and a home.".into());
+    }
+    let old = format!("{}/", doc.id.trim_end_matches('/'));
+    let mut spores = doc.spores.clone();
+    // The source was never stored; the guard keeps result cards and a stray source out anyway.
+    spores.retain(|spore| {
+        spore.id != builtin::SOURCE
+            && !spore.id.starts_with(crate::results::canvas::ITEM)
+            && spore.id != crate::results::edit::PICKER
+    });
+    for spore in &mut spores {
+        if let Some(rest) = spore.address.strip_prefix(old.as_str()) {
+            spore.address = format!("{id}/{rest}");
+        }
+    }
+    let kept: HashSet<&str> = spores.iter().map(|spore| spore.id.as_str()).collect();
+    let threads = doc
+        .threads
+        .iter()
+        .filter(|thread| {
+            (kept.contains(thread.from.spore.as_str()) || thread.from.spore == builtin::SOURCE)
+                && (kept.contains(thread.to.spore.as_str()) || thread.to.spore == builtin::SOURCE)
+        })
+        .cloned()
+        .collect();
+    let mut layout = doc.layout.clone();
+    if let Some(groups) = layout.as_mut().and_then(|doc| doc.groups.as_mut()) {
+        for group in groups.iter_mut() {
+            group.spores.retain(|id| kept.contains(id.as_str()));
+        }
+        groups.retain(|group| !group.spores.is_empty());
+    }
+    Ok(CanvasDoc {
+        canvas: FORMAT,
+        id: id.into(),
+        name: name.trim().into(),
+        home: home.into(),
+        version: 1,
+        clone_of: Some(Provenance {
+            canvas: doc.id.clone(),
+            name: doc.name.clone(),
+            version: doc.version,
+        }),
+        spores,
+        threads,
+        stubs: doc.stubs.clone(),
+        layout,
+    })
+}
+
+/// The canvas document's authored weave into `weave` for this slot's use: the stored spores, threads
+/// and stubs, the slot's own source injected where the stored wires expect `source`, the output spore
+/// relabelled to the slot's output, the hand layout laid over. A stored wire whose end has no spore
+/// stays as the broken wire it is (§types) and says so.
+pub fn author(weave: &mut sp::Weave, doc: &CanvasDoc, base: Option<&Base>, output: &str) {
+    let mut ids: HashSet<&str> = doc.spores.iter().map(|spore| spore.id.as_str()).collect();
+    let mut spores: Vec<sp::Spore> = doc
+        .spores
+        .iter()
+        .map(|spore| {
+            let mut spore = spore.clone();
+            if spore.id == builtin::OUTPUT {
+                spore.label = output.into();
+            }
+            spore
+        })
+        .collect();
+    // the slot's own source first: where the stored wire from `source` points at, else before the rest
+    if let Some(base) = base {
+        if !ids.contains(builtin::SOURCE) {
+            let (source, fed) = builtin::source(base);
+            let at = doc
+                .threads
+                .iter()
+                .find(|thread| thread.from.spore == builtin::SOURCE)
+                .and_then(|thread| {
+                    doc.spores.iter().position(|spore| spore.id == thread.to.spore)
+                })
+                .unwrap_or(0);
+            spores.insert(at.min(spores.len()), source);
+            ids.insert(builtin::SOURCE);
+            if !fed {
+                weave.problems.push(sp::Problem {
+                    at: builtin::SOURCE.into(),
+                    severity: sp::Severity::Warning,
+                    text: "the built-in Render takes a scene; this base cannot feed it yet".into(),
+                });
+            }
+        }
+    } else if doc
+        .threads
+        .iter()
+        .any(|thread| thread.from.spore == builtin::SOURCE)
+    {
+        weave.problems.push(sp::Problem {
+            at: builtin::SOURCE.into(),
+            severity: sp::Severity::Warning,
+            text: "the canvas has no source: the representation is not based on another one".into(),
+        });
+    }
+    weave.spores.extend(spores);
+    for thread in &doc.threads {
+        let missing = |end: &sp::End| !ids.contains(end.spore.as_str());
+        if missing(&thread.from) || missing(&thread.to) {
+            weave.problems.push(sp::Problem {
+                at: thread.id.clone(),
+                severity: sp::Severity::Warning,
+                text: "the wire has an end that is no spore of this canvas".into(),
+            });
+        }
+        // kept either way: a wire that stops matching is a broken wire, drawn as one
+        weave.threads.push(thread.clone());
+    }
+    weave.stubs.extend(doc.stubs.iter().cloned());
+    weave.canvas = doc.layout.clone();
+}
+
+/// a `generator:` id slug of a name ("Cat Pope walk v3" → `cat-pope-walk-v3`)
+fn slug(name: &str) -> String {
+    let mut slug = String::new();
+    let mut dash = false;
+    for c in name.trim().chars() {
+        if c.is_ascii_alphanumeric() {
+            slug.push(c.to_ascii_lowercase());
+            dash = false;
+        } else if !slug.is_empty() && !dash {
+            slug.push('-');
+            dash = true;
+        }
+    }
+    slug.trim_end_matches('-').into()
+}
+
+/// A canvas id the home document does not use yet: `generator:<slug>`, numbered `-2`, `-3` … when
+/// taken (§6a.3). The shipped canvases' ids are taken too.
+pub fn free_id(holder: &Value, name: &str) -> String {
+    let base = slug(name);
+    let base = if base.is_empty() { "canvas" } else { &base };
+    let mut n = 1;
+    loop {
+        let id = if n == 1 {
+            format!("{GENERATOR}{base}")
+        } else {
+            format!("{GENERATOR}{base}-{n}")
+        };
+        let taken = id == builtin::RENDER
+            || holder
+                .get(CANVASES)
+                .and_then(|map| map.get(&id))
+                .is_some();
+        if !taken {
+            return id;
+        }
+        n += 1;
+    }
+}
+
+/// A canvas name the home document does not use yet: `<name>`, numbered ` 2`, ` 3` … when taken.
+pub fn free_name(holder: &Value, name: &str) -> String {
+    let name = name.trim();
+    let names: HashSet<String> = holder
+        .get(CANVASES)
+        .and_then(Value::as_object)
+        .map(|map| {
+            map.values()
+                .filter_map(Value::as_str)
+                .filter_map(|text| {
+                    serde_json::from_str::<CanvasDoc>(text)
+                        .ok()
+                        .map(|doc| doc.name)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut n = 1;
+    loop {
+        let free = if n == 1 {
+            name.to_string()
+        } else {
+            format!("{name} {n}")
+        };
+        if free != builtin::RENDER_NAME && !names.contains(&free) {
+            return free;
+        }
+        n += 1;
+    }
+}

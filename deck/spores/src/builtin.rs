@@ -101,6 +101,40 @@ fn thread(id: &str, from: (&str, &str), to: (&str, &str), signal: sp::Signal) ->
     }
 }
 
+/// the shipped Render canvas's Library name (UniverseIndex CANVASES answers the same)
+pub const RENDER_NAME: &str = "Scene to video";
+
+/// the spore id the authored weave reserves for the slot's own source (TRANSFORMS §6a.1: "Its own are:
+/// the source (this slot's)") – never stored in a canvas document, injected per slot
+pub(crate) const SOURCE: &str = "source";
+
+/// the spore id of the output the slot is locked to: its label is the slot's, so a stored canvas's
+/// output spore is relabelled per use
+pub(crate) const OUTPUT: &str = "output";
+
+/// does the platform ship a canvas under this `generator:<id>` (its document then comes from `author`)
+pub fn ships(canvas: &str) -> bool {
+    canvas == RENDER
+}
+
+/// The slot's own source spore: the base representation's id, address (`ref`) and kind, feeding Render's
+/// scene inlet. `fed` says the base's kind can feed the built-in Render; the caller warns when it cannot.
+pub(crate) fn source(base: &Base) -> (sp::Spore, bool) {
+    let (signal, kinds) = carried(&base.kind);
+    let fed = base.kind == "scene";
+    let spore = spore(
+        SOURCE,
+        SOURCE,
+        sp::Family::Entity,
+        &base.label,
+        Some("the base"),
+        base.address.clone(),
+        sp::Driver::Deck,
+        vec![item("out", "Base", signal, sp::Direction::Out, kinds, sp::InterfaceAccepts::One)],
+    );
+    (spore, fed)
+}
+
 /// what a base of `kind` carries on the source spore's outlet
 fn carried(kind: &str) -> (sp::Signal, Option<Vec<sp::CarriedKind>>) {
     use sp::CarriedKind as K;
@@ -141,18 +175,9 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, base: Option<&Base>, output: 
     // the source: the slot's base, feeding Render's scene inlet
     let mut fed = false;
     if let Some(base) = base {
-        let (signal, kinds) = carried(&base.kind);
-        fed = base.kind == "scene";
-        weave.spores.push(spore(
-            "source",
-            "source",
-            sp::Family::Entity,
-            &base.label,
-            Some("the base"),
-            base.address.clone(),
-            sp::Driver::Deck,
-            vec![item("out", "Base", signal, Out, kinds, One)],
-        ));
+        let (spore, feeds) = source(base);
+        fed = feeds;
+        weave.spores.push(spore);
     } else {
         weave.problems.push(sp::Problem {
             at: "render".into(),
@@ -186,7 +211,7 @@ pub fn author(weave: &mut sp::Weave, canvas: &str, base: Option<&Base>, output: 
     }
     // the output the slot is locked to: a video
     weave.spores.push(spore(
-        "output",
+        OUTPUT,
         "output",
         sp::Family::Entity,
         output,

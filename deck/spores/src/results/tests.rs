@@ -853,6 +853,175 @@ fn a_slot_with_a_shipped_canvas_projects_its_authored_spores_and_runs_the_stub()
 }
 
 #[test]
+fn a_stored_canvas_document_round_trips_and_refuses_broken_and_foreign() {
+    use crate::authoring::{self, CanvasDoc, CANVASES, FORMAT, LIBRARY};
+
+    let mut holder = serde_json::json!({});
+    let doc = CanvasDoc {
+        canvas: FORMAT,
+        id: "generator:walk".into(),
+        name: "Cat Pope walk".into(),
+        home: LIBRARY.into(),
+        version: 3,
+        clone_of: None,
+        spores: vec![video_picker()],
+        threads: Vec::new(),
+        stubs: Vec::new(),
+        layout: None,
+    };
+    authoring::store(&mut holder, &doc).unwrap();
+    assert_eq!(authoring::read(&holder, "generator:walk").unwrap(), Some(doc.clone()));
+    assert!(authoring::read(&holder, "video:elsewhere").unwrap().is_none());
+    assert!(authoring::read(&holder, "generator:missing").unwrap().is_none());
+    assert!(authoring::read(&serde_json::json!("text"), "generator:walk").unwrap().is_none());
+
+    holder[CANVASES]["generator:walk"] = serde_json::json!("not json");
+    assert_eq!(
+        authoring::read(&holder, "generator:walk"),
+        Err("The canvas document is broken: expected ident at line 1 column 2".into())
+    );
+    let mut wrong_format = authoring::resolve(&serde_json::json!({}), "generator:render", None, "out").unwrap();
+    wrong_format.canvas = 99;
+    holder[CANVASES]["generator:render"] =
+        serde_json::json!(serde_json::to_string(&wrong_format).unwrap());
+    assert_eq!(
+        authoring::read(&holder, "generator:render"),
+        Err("The canvas document is a different format.".into())
+    );
+    let mut foreign = wrong_format.clone();
+    foreign.canvas = FORMAT;
+    holder[CANVASES]["generator:render"] =
+        serde_json::json!(serde_json::to_string(&foreign).unwrap());
+    holder[CANVASES]["generator:other"] = holder[CANVASES]["generator:render"].clone();
+    assert_eq!(
+        authoring::read(&holder, "generator:other"),
+        Err("The canvas document names a different canvas.".into())
+    );
+    foreign.spores.push(foreign.spores[0].clone());
+    foreign.spores.push(foreign.spores[0].clone());
+    holder[CANVASES]["generator:render"] =
+        serde_json::json!(serde_json::to_string(&foreign).unwrap());
+    assert_eq!(
+        authoring::read(&holder, "generator:render"),
+        Err("The canvas document reuses a spore id.".into())
+    );
+    assert!(authoring::store(&mut serde_json::json!("text"), &doc).is_err());
+}
+
+#[test]
+fn a_stored_canvas_authors_its_weave_into_the_slots_canvas() {
+    use crate::authoring::Use;
+
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+
+    // Cloning the shipped canvas stores its authored weave, named after the slot, marked "clone of".
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render")
+        .unwrap()
+        .unwrap();
+    assert_eq!(id, "generator:render-2");
+    let stored = story::canvas_doc(&doc, &id).unwrap().unwrap();
+    assert_eq!(stored.name, "render");
+    assert_eq!(stored.home, "story:chapter:catpope:3/story-25/render");
+    assert_eq!(
+        stored.clone_of.unwrap().canvas,
+        crate::builtin::RENDER
+    );
+    assert!(stored.spores.iter().all(|spore| spore.id != "source"));
+
+    // The clone's canvas projects the same authored spores and wires, the slot's own source injected.
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    let spore = |id: &str| weave.spores.iter().find(|spore| spore.id == id).unwrap();
+    assert_eq!(spore("source").address, "scene:blocking");
+    assert_eq!(spore("output").label, "render");
+    assert!(weave
+        .spores
+        .iter()
+        .any(|spore| spore.address == "generator:render-2/by-hand"));
+    let ends = |from: &str, to: &str| {
+        weave.threads.iter().any(|t| t.from.spore == from && t.to.spore == to)
+    };
+    assert!(ends("by-hand", "render") && ends("source", "render") && ends("render", "pick") && ends("pick", "output"));
+
+    // The clone's home is this slot: it holds the canvas at home; the shipped canvas stays an instance.
+    assert_eq!(
+        story::canvas_use(&doc, chapter, "story-25", "render").unwrap(),
+        Some(Use::Home)
+    );
+    let mut other = doc.clone();
+    assert!(story::use_as_instance(&mut other, "story-25", "blocking", "generator:render").unwrap());
+    assert_eq!(
+        story::canvas_use(&other, chapter, "story-25", "blocking").unwrap(),
+        Some(Use::Instance)
+    );
+
+    // A second clone of the same slot's canvas gets the numbered name and id.
+    let second = story::clone_for_slot(&mut doc, chapter, "story-25", "render")
+        .unwrap()
+        .unwrap();
+    assert_eq!(second, "generator:render-3");
+    assert_eq!(story::canvas_doc(&doc, &second).unwrap().unwrap().name, "render 2");
+}
+
+#[test]
+fn clone_for_slot_keeps_the_slots_results_and_the_former_canvas_restores() {
+    let chapter = "chapter:catpope:3";
+    let mut doc = serde_json::json!({
+        "scenes": [{
+            "id": "story-25",
+            "canon": "blocking",
+            "representations": [
+                { "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+                { "kind": "video", "id": "render", "ref": "generator:render",
+                  "based": { "on": "blocking", "seen": 6 } }
+            ]
+        }]
+    });
+    let fire = sp::End { spore: "by-hand".into(), port: "events".into() };
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+
+    // The in-place clone keeps the runs the slot made (§6a.1); its document is what projects now.
+    let id = story::clone_for_slot(&mut doc, chapter, "story-25", "render")
+        .unwrap()
+        .unwrap();
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items().len(), 1);
+    assert_eq!(stored.items()[0].made_by.canvas, "generator:render");
+    let weave = story::project(&doc, chapter, "story-25", "render", "render").unwrap();
+    assert!(weave.spores.iter().any(|spore| spore.kind == "failed-result"));
+    assert!(story::run(&mut doc, chapter, "story-25", "render", &fire, Point { x: 0.0, y: 0.0 }).unwrap());
+    let stored = story::results(&doc, chapter, "story-25", "render").unwrap().unwrap();
+    assert_eq!(stored.items()[1].made_by.canvas, id);
+
+    // Picking the former canvas again takes the same canvas back – no second copy (§6a.3).
+    assert!(story::use_as_instance(&mut doc, "story-25", "render", "generator:render").unwrap());
+    assert!(story::canvas_doc(&doc, &id).unwrap().is_some());
+    assert!(!story::use_as_instance(&mut doc, "story-25", "render", "generator:render").unwrap());
+
+    // Refusals: a slot without a canvas, a canvas that is none, a slot that is none.
+    assert!(story::clone_for_slot(&mut doc, chapter, "story-25", "blocking").unwrap().is_none());
+    assert_eq!(
+        story::use_as_instance(&mut doc, "story-25", "render", "generator:nothing"),
+        Err("generator:nothing is no canvas.".into())
+    );
+    assert!(story::use_as_instance(&mut doc, "story-25", "missing", "generator:render").is_err());
+    assert_eq!(
+        story::canvas_use(&doc, chapter, "story-25", "blocking").unwrap(),
+        None
+    );
+}
+
+#[test]
 fn a_slot_with_an_unshipped_canvas_shows_its_warning_and_its_results() {
     let chapter = "chapter:catpope:3";
     let doc = serde_json::json!({
