@@ -706,6 +706,8 @@ enum Hit {
     Background,
     /// a background's swatch: the colour picker
     BackgroundColour,
+    /// the rig's body model in the inspector: a click types the `.glb`'s path
+    BodyModel,
     /// the rig's presets (rig_presets.rs): the select opens the whole list, save the working state as one, save the
     /// loaded one
     PresetMenu,
@@ -791,6 +793,8 @@ enum Editing {
     Gain(mixer::Target),
     Background,
     SceneBackground,
+    /// the rig's body model
+    BodyModel,
     /// a new rig preset's name
     PresetName,
     Focal,
@@ -1717,6 +1721,7 @@ impl App {
             Hit::Add => Help::new("Add", "Inside a track or with one picked: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
+            Hit::BodyModel => Help::new("Body", "The model the stage draws where this rig stands: a .glb's path from the CDN's root (characters/<id>/<file>.glb). Click to type it; empty takes the body off – the rig stands as its being. Ctrl+z takes it back."),
             Hit::PresetMenu => Help::new("Preset", "Opens the whole list: every preset, none first where the line has it. A pick loads it – the rig's into its working state, whose knobs stay on this machine until you save them; a member's plays its rig on it. Ctrl+z takes it back."),
             Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig, or the selected track's, as a new preset draft of yours, under the name you type."),
             Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset – on a track into its own instrument preset, for every rig that plays it. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
@@ -2256,6 +2261,10 @@ impl App {
                 self.begin_edit(Editing::Background, Hit::Background, now);
             }
             Hit::BackgroundColour => self.colour_open(colour::Target::Rig),
+            Hit::BodyModel => {
+                let now = self.stage.bundle.rig.body.as_ref().map(|b| b.model.clone()).unwrap_or_default();
+                self.begin_edit(Editing::BodyModel, Hit::BodyModel, now);
+            }
             Hit::PresetMenu => self.open_presets(x, y),
             Hit::PresetSaveAs => {
                 let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
@@ -2400,6 +2409,7 @@ impl App {
                 self.store_fader(target);
             }
             Editing::Background => self.rig_background(&text),
+            Editing::BodyModel => self.rig_body_model(&text),
             Editing::SceneBackground => self.scene_background(&text),
             Editing::PresetName => self.preset_save_as(&text, e.preset),
             Editing::Focal => self.dop_focal(&text),
@@ -2489,6 +2499,21 @@ impl App {
             Ok(b) => {
                 let mut next = self.stage.bundle.clone();
                 next.rig.background = b;
+                let before = self.stage.bundle.clone();
+                if self.take(next, x, y) {
+                    self.undo.push(before);
+                }
+            }
+            Err(e) => self.refuse(e, x, y),
+        }
+    }
+
+    /// the rig's body model as typed: a `.glb`'s path from the CDN's root, empty takes the body off – the core's op
+    /// (deck-space edit.rs `SetBody`, #1146) checks the path, the bundle check the rest
+    fn rig_body_model(&mut self, text: &str) {
+        let (x, y) = self.cursor;
+        match self.stage.bundle.body_set(Some(text.trim())).and_then(wires::checked) {
+            Ok(next) => {
                 let before = self.stage.bundle.clone();
                 if self.take(next, x, y) {
                     self.undo.push(before);
@@ -4217,6 +4242,7 @@ impl App {
                                 inspector::Field::Arm => Hit::Arm,
                                 inspector::Field::Background => Hit::Background,
                                 inspector::Field::BackgroundColour => Hit::BackgroundColour,
+                                inspector::Field::Body => Hit::BodyModel,
                                 inspector::Field::PresetMenu => Hit::PresetMenu,
                                 inspector::Field::PresetSaveAs => Hit::PresetSaveAs,
                                 inspector::Field::PresetSave => Hit::PresetSave,
