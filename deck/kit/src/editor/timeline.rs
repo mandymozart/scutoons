@@ -27,9 +27,21 @@ pub struct Clip {
     pub end: f64,
 }
 
+/// A text read along a lane (a story shot's action under its shot): drawn where its span is, never picked,
+/// dragged or trimmed – the lane is read only. `bright` marks the one that belongs to the picked clip.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LaneText {
+    pub lane: usize,
+    pub label: String,
+    pub start: f64,
+    pub end: f64,
+    pub bright: bool,
+}
+
 pub struct Timeline {
     lanes: Vec<String>,
     clips: Vec<Clip>,
+    texts: Vec<LaneText>,
     media: Vec<MediaLane>,
     key_rows: BTreeMap<usize, KeyRow>,
     open_keys: Option<usize>,
@@ -69,6 +81,7 @@ impl Timeline {
         Self {
             lanes,
             clips,
+            texts: Vec::new(),
             media: Vec::new(),
             key_rows: BTreeMap::new(),
             open_keys: None,
@@ -106,10 +119,31 @@ impl Timeline {
         self.selected = self.selected.and_then(|index| self.clips.get(index))
             .and_then(|old| next.clips.iter().position(|clip| clip.lane == old.lane && clip.label == old.label));
         self.lanes = next.lanes;
+        self.texts.retain(|text| text.lane < self.lanes.len());
         self.clips = next.clips;
         self.duration = next.duration;
         self.set_playhead(self.playhead);
         self.first = self.first.min(self.duration - self.duration / self.zoom);
+    }
+
+    /// The read-only texts along the lanes (`LaneText`); one on a lane the timeline lacks or out of its span is
+    /// left out.
+    pub fn set_lane_texts(&mut self, mut texts: Vec<LaneText>) {
+        texts.retain(|text| {
+            text.lane < self.lanes.len() && text.start.is_finite() && text.end.is_finite() && text.start < text.end
+        });
+        self.texts = texts;
+    }
+
+    pub fn lane_texts(&self) -> &[LaneText] {
+        &self.texts
+    }
+
+    /// where each lane text is drawn, none where it is out of view
+    pub fn lane_text_rects(&self, t: &Tokens, area: Rect) -> Vec<Option<Rect>> {
+        let l = self.layout(t, area);
+        let body = clipped(l.body(l.track.x), Some(area));
+        self.texts.iter().map(|text| body.and_then(|body| clipped(l.span_rect(text.lane, text.start, text.end), Some(body)))).collect()
     }
 
     pub fn clear_key_rows(&mut self) {
@@ -406,6 +440,9 @@ impl Timeline {
                         d.rect(x, l.lane_y(0) + l.row - l.pad, right - x, h, t.color.muted);
                     }
                 }
+                for text in &self.texts {
+                    self.draw_lane_text(d, t, l, text, tracks);
+                }
                 for (i, clip) in self
                     .clips
                     .iter()
@@ -449,6 +486,22 @@ impl Timeline {
         let start = (w * (l.first / self.duration) as f32).clamp(0.0, w - width);
         d.rect(l.track.x, y, w, h, t.color.line);
         d.rect(l.track.x + start, y, width, h, t.color.muted);
+    }
+
+    /// a lane text: its span outlined, no ground (the stage shows through), the text inside; the picked one's line
+    /// and words in the text colour, the others' muted
+    fn draw_lane_text(&self, d: &mut DrawList, t: &Tokens, l: Layout, text: &LaneText, track: Rect) {
+        let r = l.span_rect(text.lane, text.start, text.end);
+        let Some(visible) = clipped(r, Some(track)) else {
+            return;
+        };
+        let (border, ink) = if text.bright { (t.color.text, t.color.text) } else { (t.color.line, t.color.muted) };
+        let radius = t.size.radius.min(r.h * 0.5).min(r.w * 0.5);
+        d.outline(r.x, r.y, r.w, r.h, (radius, t.size.edge.min(r.w * 0.5)), border);
+        let left = (r.x + t.size.pad).max(visible.x + t.size.pad);
+        let right = (r.x + r.w - t.size.pad).min(visible.x + visible.w);
+        let label = fit_sans(d, t.size.small, &text.label, right - left);
+        d.sans(left, r.y + (r.h - t.size.small) * 0.5, t.size.small, &label, ink);
     }
 
     fn draw_clip(
@@ -552,6 +605,11 @@ impl Layout {
         }
         let lane = (offset / self.row) as usize;
         (lane < count).then_some(lane)
+    }
+
+    /// the place of a span on a lane, as a clip there would take it
+    fn span_rect(self, lane: usize, start: f64, end: f64) -> Rect {
+        self.clip(&Clip { lane, label: String::new(), start, end })
     }
 
     fn clip(self, clip: &Clip) -> Rect {
