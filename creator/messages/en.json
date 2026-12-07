@@ -1642,7 +1642,6 @@
 		"sound_designer": "Designer",
 		"sound_deck": "Deck",
 		"sound_module": "Module",
-		"characters_sound_design": "Sound design",
 		"sound_publish": "Publish",
 		"publish_part_show": "Show",
 		"shot_no_slice": "No slice is cut from shot {shot}",
@@ -2129,7 +2128,7 @@
 		"rig_not_found": "The model file is not on the CDN.",
 		"rig_load_failed": "The model file didn't load.",
 		"rig_spots": "Spots",
-		"voice_none": "No voice yet: a character's document has no voice or voice samples. Its sound is the instrument rig in the sound designer.",
+		"voice_none": "No voice yet: a character's document has no voice or voice samples. Its sound is its instrument rig, which the deck edits.",
 		"view_sheet_about": "One picture of the look in the mood and view Expressions picks",
 		"view_3d_about": "The look's 3D model, its clips played from the Rig tab"
 	},

@@ -1642,7 +1642,6 @@
 		"sound_designer": "Designer",
 		"sound_deck": "Deck",
 		"sound_module": "Modul",
-		"characters_sound_design": "Sounddesign",
 		"sound_publish": "Veröffentlichen",
 		"publish_part_show": "Show",
 		"shot_no_slice": "Kein Slice ist aus dem Shot {shot} geschnitten",
@@ -2129,7 +2128,7 @@
 		"rig_not_found": "Die Modelldatei liegt nicht auf dem CDN.",
 		"rig_load_failed": "Die Modelldatei wurde nicht geladen.",
 		"rig_spots": "Spots",
-		"voice_none": "Noch keine Stimme: das Dokument einer Figur hat keine Stimme und keine Stimmproben. Ihr Klang ist das Instrument-Rig im Sound-Designer.",
+		"voice_none": "Noch keine Stimme: das Dokument einer Figur hat keine Stimme und keine Stimmproben. Ihr Klang ist das Instrument-Rig, das das Deck bearbeitet.",
 		"view_sheet_about": "Ein Bild des Looks in der Stimmung und Ansicht, die Ausdrücke wählt",
 		"view_3d_about": "Das 3D-Modell des Looks, seine Clips aus dem Tab Rig abgespielt"
 	},
