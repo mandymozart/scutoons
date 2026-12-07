@@ -1,23 +1,73 @@
 """Run: python build.py (writes progress.html next to it, or into $PROGRESS_OUT). Update run.json first.
 progress.html in the agents tool's Orchestration design (trial): orders, a selected order with its stages graph,
 just built, running now, waiting for you. Data: the board (or its last read) + run.json (the orchestrator's notes)."""
-import json, os, re, subprocess, html, datetime
+import json, os, re, subprocess, html, datetime, sys, time, tempfile, hashlib, argparse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.environ.get("PROGRESS_OUT", HERE)
 REPO = r"C:\Development\scutoons"
+args = argparse.ArgumentParser()
+args.add_argument("--watch", action="store_true")
+args.add_argument("--ensure-watch", action="store_true")
+args.add_argument("--hook", action="store_true")
+args.add_argument("--interval", type=int, default=30)
+options = args.parse_args()
+if options.ensure_watch:
+    if options.hook:
+        while sys.stdin.buffer.read(65536):
+            pass
+    detached = {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    subprocess.Popen([sys.executable, os.path.abspath(__file__), "--watch", "--interval", str(max(2, options.interval))], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=REPO, **detached)
+    raise SystemExit(0)
+if options.watch:
+    lock_path = os.path.join(tempfile.gettempdir(), "scutoons-progress-" + hashlib.sha256(os.path.abspath(OUT).encode()).hexdigest()[:16] + ".lock")
+    lock = open(lock_path, "a+b")
+    lock.seek(0, os.SEEK_END)
+    if not lock.tell():
+        lock.write(b"0")
+        lock.flush()
+    lock.seek(0)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise SystemExit("Dashboard watcher already running for " + OUT)
+    next_board = 0
+    while True:
+        env = dict(os.environ, BOARD_CACHE_ONLY="1" if time.monotonic() < next_board else "0")
+        try:
+            hidden = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
+            result = subprocess.run([sys.executable, os.path.abspath(__file__)], env=env, timeout=90, **hidden)
+            if result.returncode:
+                print("Dashboard refresh failed; retaining last complete page", flush=True)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            print("Dashboard refresh failed: " + str(error), flush=True)
+        if env["BOARD_CACHE_ONLY"] == "0":
+            try:
+                remaining = 1800 - max(0, time.time() - os.path.getmtime(os.path.join(HERE, "board-cache.json")))
+            except OSError:
+                remaining = 0
+            next_board = time.monotonic() + (remaining if remaining > 0 else 1800)
+        time.sleep(max(2, options.interval))
 esc = html.escape
-run = json.load(open(os.path.join(HERE, "run.json"), encoding="utf-8"))
+run_path = os.path.join(HERE, "run.json")
+run = json.load(open(run_path, encoding="utf-8"))
+notes_at = os.path.getmtime(run_path)
+rendered_at = time.time()
 
 CACHE = os.path.join(HERE, "board-cache.json")
 src = "board"
 MAX_AGE = int(os.environ.get("BOARD_MAX_AGE_MIN", "30")) * 60  # GitHub's GraphQL limit is shared: read the board at most every 30 minutes
 import time
 try:
-    if os.path.exists(CACHE) and time.time() - os.path.getmtime(CACHE) < MAX_AGE:
+    if os.path.exists(CACHE) and (os.environ.get("BOARD_CACHE_ONLY") == "1" or time.time() - os.path.getmtime(CACHE) < MAX_AGE):
         raise RuntimeError("cache is fresh")
     out = subprocess.run(["gh", "project", "item-list", "3", "--owner", "mandymozart", "--format", "json", "--limit", "1000"],
-                         capture_output=True, text=True, encoding="utf-8", cwd=REPO, check=True).stdout
+                         capture_output=True, text=True, encoding="utf-8", cwd=REPO, check=True, timeout=60).stdout
     items = json.loads(out)["items"]; json.dump(items, open(CACHE, "w", encoding="utf-8"))
 except Exception:
     p = CACHE if os.path.exists(CACHE) else os.path.join(os.environ.get("TMP", ""), "items.json")
@@ -35,11 +85,29 @@ def _git_common():
     try: return os.path.abspath(os.path.join(REPO, subprocess.run(["git", "rev-parse", "--git-common-dir"], capture_output=True, text=True, cwd=REPO).stdout.strip()))
     except Exception: return os.path.join(REPO, ".git")
 GC = _git_common()
+git_env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
+live_rows = []
+try:
+    worktrees = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=REPO, env=git_env, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=10).stdout
+    for block in worktrees.strip().split("\n\n"):
+        fields = dict(line.split(" ", 1) for line in block.splitlines() if " " in line)
+        branch = fields.get("branch", "").removeprefix("refs/heads/")
+        lane = next((entry for entry in run["running"] if re.search(r"(?<!\d)" + str(entry["n"]) + r"(?!\d)", branch)), None)
+        if not lane:
+            continue
+        path = fields["worktree"]
+        commit = subprocess.run(["git", "log", "-1", "--format=%h%x09%cI%x09%s"], cwd=path, env=git_env, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=5).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=normal"], cwd=path, env=git_env, capture_output=True, text=True, encoding="utf-8", errors="replace", check=True, timeout=5).stdout.splitlines()
+        live_rows.append(f'<div class="ev"><b>#{lane["n"]}: {esc(branch)}</b><p>{esc(commit)}</p><span class="m">Working tree: {len(dirty)} changed paths. Observed directly from Git; not review or stage acceptance.</span></div>')
+except (OSError, subprocess.SubprocessError) as error:
+    live_rows.append('<div class="ev">Live Git observation unavailable: ' + esc(str(error)) + '</div>')
+live_facts = ''.join(live_rows) or '<div class="ev">No matching worktree evidence available.</div>'
+board_at = os.path.getmtime(CACHE if os.path.exists(CACHE) else p)
 branch_of = {e.get("branch"): e["n"] for e in run["running"] if e.get("branch")}
 def _nums(name):
     name = name.replace("_", "/")
     hit = [n for b, n in branch_of.items() if b and b.replace("_", "/") == name]
-    return hit or [int(x) for x in re.findall(r"(?<!\d)(1\d{3})(?!\d)", name) if int(x) != 1069]
+    return hit or [int(x) for x in re.findall(r"(?<!\d)(\d{3,4})(?!\d)", name) if int(x) != 1069]
 holder = []
 try: holder = _nums(open(os.path.join(GC, "heavy-check.lock"), encoding="utf-8").read().strip())
 except Exception: pass
@@ -60,7 +128,7 @@ def title(n):
 
 COL = {"deployed": "#2f8a57", "built": "#202128", "run": "#6d74f6", "lock": "#e08a2c", "prog": "#b9bdf9", "you": "#a0521c", "todo": "#ececf0"}
 ORDER = ["deployed", "built", "run", "lock", "prog", "you", "todo"]
-NAME = {"deployed": "deployed", "built": "built, not pushed", "run": "running", "lock": "waiting for the lock", "prog": "in progress", "you": "waiting for you", "todo": "to do"}
+NAME = {"deployed": "deployed", "built": "built, not pushed", "run": "reported active", "lock": "waiting for the lock", "prog": "in progress", "you": "waiting for you", "todo": "to do"}
 
 def counts(states):
     states = list(states)
@@ -96,8 +164,50 @@ def stage_of(n):
     if not m: return None
     return "C2" if m.group(1) == "C" and m.group(2) == "2" and m.group(3) else m.group(1)
 
+def lane_snapshot(lane):
+    state = lane.get("state", "idle")
+    source = "Dispatch record"
+    try:
+        observed = datetime.datetime.fromisoformat(lane.get("recorded_at", "").replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        observed = 0
+    mailbox = lane.get("mailbox", "")
+    marker = lane.get("dispatch_id", "")
+    if mailbox and marker and os.path.basename(mailbox) == mailbox:
+        path = os.path.join(GC, "lines", mailbox)
+        try:
+            with open(path, encoding="utf-8") as messages:
+                events = []
+                for line in messages:
+                    event = re.search(re.escape(marker) + r"\s+(START|RETURN|BLOCKED|DONE|COMPLETE)\b", line, re.I)
+                    if not event:
+                        event = re.search(r"\b(START|RETURN|BLOCKED|DONE|COMPLETE)\s+" + re.escape(marker) + r"\b", line, re.I)
+                    if event:
+                        events.append((event.group(1).upper(), line))
+            if events:
+                event, line = events[-1]
+                state = "working" if event == "START" else "blocked" if event == "BLOCKED" else "returned"
+                stamp = re.search(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})", line)
+                observed = datetime.datetime.fromisoformat(stamp.group().replace("Z", "+00:00")).timestamp() if stamp else os.path.getmtime(path)
+                source = "Worker mailbox: " + mailbox
+        except (OSError, ValueError):
+            source = "Mailbox unavailable; dispatch record only"
+    if state in {"working", "reviewing", "planning"} and rendered_at - observed > 1200:
+        state = "unverified"
+    if state in {"working", "reviewing", "planning"} and lane.get("current") in waiting_set:
+        state = "waiting"
+        source += "; check queued in shared FIFO"
+    if state not in {"working", "reviewing", "planning", "assigned", "waiting", "blocked", "parked", "returned", "unverified", "idle"}:
+        state = "idle"
+    return state, observed, source
+
+
 owner_set = set(run["status"].get("owner", []))
-worked = {e["n"] for e in run["running"]}
+worked = {e["n"] for e in run["running"] if e.get("state") not in {"parked", "queued", "returned"}}
+for _lane in run.get("lanes", []):
+    _cur = _lane.get("current")
+    if _cur and lane_snapshot(_lane)[0] in {"working", "reviewing", "planning"}:
+        worked.add(_cur)
 
 def state(n, k):
     if board.get(n, {}).get("status") in ("Deployed", "Done") or n in set(run["status"].get("deployed", [])): return "deployed"
@@ -120,6 +230,35 @@ for o in run["orders"]:
 waiting = run["waiting"]
 B = sum(x[2] for x in orders); R = sum(x[3] for x in orders); T = sum(x[4] for x in orders)
 
+vendor_color = {}
+for lane in run.get("lanes", []):
+    col = lane.get("color") or ""
+    if not re.fullmatch(r"#[0-9a-fA-F]{3,8}", col):
+        continue
+    for n in [lane.get("current")] + [q.get("n") for q in lane.get("queue", [])]:
+        if n:
+            vendor_color.setdefault(int(n), (lane.get("vendor", ""), col))
+
+LOGO = {"claude": "anthropic.svg", "mistral": "mistralai.svg", "codex": "openaigym.svg", "devin": "devin.ico"}
+
+def vlogo(col, vendor="", tip=""):
+    src = LOGO.get((vendor or "").lower())
+    if src:
+        return f'<img class="vlogo" src="{src}" alt="{esc(vendor)}" title="{esc(tip or vendor)}">'
+    return f'<i class="vdot" style="background:{col}" title="{esc(tip or vendor)}"></i>'
+
+def vdot(n):
+    hit = vendor_color.get(int(n))
+    if not hit: return ""
+    return vlogo(hit[1], hit[0])
+
+def vdots(numbers):
+    seen = {}
+    for n in numbers:
+        hit = vendor_color.get(int(n))
+        if hit: seen[hit] = None
+    return "".join(vlogo(col, v) for v, col in seen)
+
 def kpis(c, extra=""):
     cells = "".join(f'<div class="kpi{" warn" if k == "you" else ""}"><b>{c[k]}</b>{f"<small> of {sum(c.values())}</small>" if k == "built" else ""}<span><i class="d" style="background:{COL[k]}"></i>{NAME[k]}</span></div>' for k in ORDER if c[k] or k in ("deployed", "built", "run", "todo"))
     return f'<div class="kpis">{ring(c)}{cells}{extra}</div>'
@@ -127,7 +266,7 @@ def kpis(c, extra=""):
 cards = "".join(
     f'<button class="ocard{" on" if i == 0 else ""}" data-o="{o["id"]}"><div class="oh"><b>{esc(o["title"])}</b><span class="tag">ORDER</span></div>'
     f'<div class="orow">{ring(counts(ms.values()),64,9)}<div><div class="big">{b}<small> of {b+r+t} tickets built</small></div>'
-    f'<div class="m">{counts(ms.values())["run"]} running, {counts(ms.values())["lock"]} waiting for the lock, {counts(ms.values())["you"]} waiting for you</div></div></div><div class="chips"><span class="chip">epic #{o["epic"]}</span>'
+    f'<div class="m">{counts(ms.values())["run"]} running, {counts(ms.values())["lock"]} waiting for the lock, {counts(ms.values())["you"]} waiting for you</div><div class="olanes">{vdots(ms)}</div></div></div><div class="chips"><span class="chip">epic #{o["epic"]}</span>'
     + (f'<span class="chip">{len(o.get("singles",[]))} single tickets</span>' if o.get("singles") else "") + '</div></button>'
     for i, (o, ms, b, r, t) in enumerate(orders))
 
@@ -153,7 +292,7 @@ def stage_graph(o, ms):
         x, y = xy(s["key"]); live = any(ms[n] == "run" for n in ns)
         cls = "done" if ns and b == len(ns) else ("act run" if live else "act" if (r or b) else "")
         boxes.append(f'<div class="st {cls}" data-st="{o["id"]}-{s["key"]}" style="left:{x}px;top:{y}px;width:{W}px;height:{H}px" title="{esc(", ".join(f"#{n} {title(n)}" for n in sorted(ns)))}">'
-                     f'<span class="sr">{ring(counts(ms[n] for n in ns),22,4,False)}<small>{b}/{len(ns)}</small></span>{esc(s["name"])}</div>')
+                     f'<span class="sr">{ring(counts(ms[n] for n in ns),22,4,False)}<small>{b}/{len(ns)}</small></span><span class="stc"><span class="stn">{esc(s["name"])}</span><span class="stvd">{vdots(ns)}</span></span></div>')
     nost = [n for n in ms if not stage_of_in(o, n)]
     nb = sum(1 for n in nost if ms[n] in ("built", "deployed")); nr = sum(1 for n in nost if ms[n] == "run")
     return (f'<div class="graph" style="width:{w}px;height:{h}px"><svg width="{w}" height="{h}"><defs><marker id="ar-{o["id"]}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#b9bac3"/></marker></defs>{"".join(lines)}</svg>{"".join(boxes)}</div>' +
@@ -164,7 +303,7 @@ def tick(n, ms):
     k = ms[n]; who = next((e["agent"] for e in run["running"] if e["n"] == n), "")
     tip = esc(title(n) + f" ({NAME[k]}{', ' + who if who else ''})")
     icon = "<i class=spin></i>" if k == "run" else "<i class=pause></i>" if k == "lock" else ""
-    return f'<span class="pill s-{k}" title="{tip}">{icon}#{n}</span>'
+    return f'<span class="pill s-{k}" title="{tip}">{icon}{vdot(n)}#{n}</span>'
 
 def pills(ms):
     return '<div class="chips">' + "".join(tick(n, ms) for n in sorted(ms)) + "</div>"
@@ -173,7 +312,7 @@ details = []
 for i, (o, ms, b, r, t) in enumerate(orders):
     if "stages" in o:
         g, sb, sn = stage_graph(o, ms)
-        extra = f'<div class="sep"></div><div class="kpi"><b>{sb}</b><small> of {sn}</small><span>stages built</span></div><div class="kpi"><b>{o["lanes"]}</b><span>lanes and Devin</span></div>'
+        extra = f'<div class="sep"></div><div class="kpi"><b>{sb}</b><small> of {sn}</small><span>stages built</span></div><div class="kpi"><b class="lv">{vdots(ms)}</b><span>vendor lanes</span></div>'
         rows = []
         for st in o["stages"]:
             ns = sorted(n for n in ms if stage_of_in(o, n) == st["key"])
@@ -191,12 +330,88 @@ for i, (o, ms, b, r, t) in enumerate(orders):
     details.append(f'<section class="card detail" data-d="{o["id"]}"{"" if i == 0 else " hidden"}><div class="ch"><h2>{esc(o["title"])}</h2><span class="tag">ORDER</span></div>'
                    f'{kpis(counts(ms.values()), extra)}{holds}{body}</section>')
 
-bl = "".join(f'<div class="ev"><div class="et"><b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span></div><p>{esc(e["text"])}</p><span class="m">#{e["n"]}, today {e["time"]}</span></div>' for e in run["built"][:6])
-rn = "".join(f'<div class="ev"><div class="et">{"<i class=pause></i>" if e["n"] in waiting_set else "<i class=spin></i>"}<b>{esc(e["title"])}</b><span class="ag">{esc(e["agent"])}</span>{"<span class=wchip>waiting for the lock</span>" if e["n"] in waiting_set else ""}</div><span class="m">#{e["n"]}, {esc(e["note"])}</span></div>' for e in run["running"])
-wt = "".join(f'<div class="ev"><b>{esc(e["title"])}</b><p>{esc(e["holds"])}</p></div>' for e in waiting)
+STOPS = ["dispatch", "ack", "working", "returned", "review", "built"]
+STOP_LABEL = {"dispatch": "mailbox tail", "ack": "watcher · ACK", "working": "working",
+              "returned": "returned", "review": "review", "built": "built"}
+STOP_OF_STATE = {"working": "working", "reviewing": "review", "planning": "working",
+                 "assigned": "dispatch", "waiting": "dispatch", "blocked": "working",
+                 "parked": None, "returned": "returned", "unverified": "working", "idle": None}
+
+def lpill(n, col, cls="s-prog", tip="", vendor=""):
+    return f'<span class="pill {cls}" style="border-color:{col}" title="{esc(tip)}">{vlogo(col, vendor)}#{n}</span>'
+
+def gate_of(item):
+    m = re.search(r"#(\d+)", item.get("note", ""))
+    if m: return f"#{m.group(1)}"
+    return (item.get("label") or item.get("note") or "")[:40]
+
+
+def render_pool(lanes):
+    labels = {"working": "Working", "reviewing": "Reviewing", "planning": "Planning", "assigned": "Awaiting ACK", "waiting": "Check queued", "blocked": "Blocked", "parked": "Unused", "returned": "Returned", "unverified": "Observation stale", "idle": "Idle"}
+    rows = []
+    total = 0
+    held_total = 0
+    for lane in lanes:
+        state, observed, source = lane_snapshot(lane)
+        queue = lane.get("queue", [])
+        total += len(queue)
+        held_total += sum(item.get("state") == "held" for item in queue)
+        cur_stop = STOP_OF_STATE.get(state, "dispatch")
+        cur = lane.get("current")
+        raw = lane.get("color") or ""
+        col = raw if re.fullmatch(r"#[0-9a-fA-F]{3,8}", raw) else "#999"
+        vend = lane.get("vendor") or ""
+        stops = []
+        for s in STOPS:
+            tkts = ""
+            if s == "dispatch":
+                tkts = "".join(
+                    lpill(q["n"], col, "s-lock held" if q.get("state") == "held" else "s-prog",
+                          (f'held — {gate_of(q)} — ' if q.get("state") == "held" else "") + q.get("note", "") + ((" — " + q["label"]) if q.get("label") else ""), vend)
+                    for q in queue)
+            elif s == cur_stop and cur:
+                stamp = datetime.datetime.fromtimestamp(observed).strftime("%H:%M") if observed else "unknown"
+                tkts = lpill(cur, col, "s-run cur", f'{lane.get("task", "")} — {labels[state]} — {source} — recorded: {stamp}', vend)
+            stops.append(f'<div class="stop"><i class="dot" style="border-color:{col}"></i><div class="tkts">{tkts}</div></div>')
+        stamp = datetime.datetime.fromtimestamp(observed).strftime("%H:%M") if observed else "unknown"
+        rows.append(f'<div class="track" data-lane="{esc(lane["id"])}"><div class="lname" title="{esc(source)} — recorded: {stamp}">{vlogo(col, vend)}<b>{esc(lane["name"])}</b><span class="m lst">{labels[state]}</span></div>'
+                    f'<div class="rail">{"".join(stops)}</div></div>')
+    header = ('<div class="track"><div class="lname"></div><div class="rail hd">'
+              + "".join(f'<div class="stop hd"><label>{STOP_LABEL[s]}</label></div>' for s in STOPS) + '</div></div>')
+    tail = f' — {held_total} held' if held_total else ''
+    return f'<section class="card vendor-lanes" aria-label="Vendor lanes"><div class="ch"><h2>Vendor lanes</h2><span class="m">{len(lanes)} lanes — Queued: {total}{tail}</span></div><div class="sec tracks">{header}' + ''.join(rows) + '</div></section>'
+
+
+pool = render_pool(run.get("lanes", []))
+vendor_col = {}
+for lane in run.get("lanes", []):
+    c = lane.get("color") or ""
+    if lane.get("vendor") and re.fullmatch(r"#[0-9a-fA-F]{3,8}", c):
+        vendor_col.setdefault(lane["vendor"].lower(), c)
+def agent_logo(agent):
+    names = [v for v in ("claude", "mistral", "devin", "codex") if re.search(r"\b" + v + r"\b", agent or "", re.I)]
+    return "".join(vlogo(vendor_col.get(v, "#999"), v, agent) for v in names) or vlogo("#999", "", agent)
+def agent_name(agent):
+    a = re.sub(r",?\s*(line\s*\d+|[A-Z]\d+|[a-f0-9]{8})\b", "", agent or "", flags=re.I).strip(" ,:+")
+    return a or "?"
+bl = "".join(f'<div class="ev"><div class="et">{agent_logo(e["agent"])}<b>{esc(e["title"])}</b><span class="ag" title="{esc(e["agent"])}">{esc(agent_name(e["agent"]))}</span></div><p>{esc(e["text"])}</p><span class="m">#{e["n"]}, today {e["time"]}</span></div>' for e in run["built"][:6])
+rn = "".join(f'<div class="ev"><div class="et">{"<i class=pause></i>" if e["n"] in waiting_set else "<i class=spin></i>" if e["n"] in worked else ""}{agent_logo(e["agent"])}<b>{esc(e["title"])}</b><span class="ag" title="{esc(e["agent"])}">{esc(agent_name(e["agent"]))}</span>{"<span class=wchip>waiting for the lock</span>" if e["n"] in waiting_set else ""}</div><span class="m">#{e["n"]}, {esc(e["note"])}</span></div>' for e in run["running"])
+def wt_row(e):
+    m = re.match(r"#(\d+)", e["title"])
+    mark = vdot(int(m.group(1))) if m else ""
+    return mark, bool(re.search(r"\bowner\b", e["title"] + " " + e["holds"], re.I))
+
+owner_items, other_items = [], []
+for e in waiting:
+    mark, yours = wt_row(e)
+    (owner_items if yours else other_items).append((mark, e))
+wt = "".join(f'<div class="ev"><b>{mark}{esc(e["title"])}</b><p>{esc(e["holds"])}</p></div>' for mark, e in other_items)
+you = "".join(f'<div class="ev you"><b>{mark}{esc(e["title"])}</b><span class="wchip">owner decision</span><p>{esc(e["holds"])}</p></div>' for mark, e in owner_items)
+you_card = (f'<section class="card"><div class="ch"><h2>Waiting on you</h2><span class="m">{len(owner_items)} open</span></div>'
+            f'<div class="sec yousec">{you or "<div class=ev><b>Nothing pending</b></div>"}</div></section>')
 now = datetime.datetime.now().strftime("%H:%M")
 
-page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orchestration</title><meta http-equiv="refresh" content="300">
+page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orchestration</title><meta http-equiv="refresh" content="30">
 <style>
 *{{box-sizing:border-box}}body{{margin:0;background:#f1f1f3;color:#202128;font:14px/1.45 system-ui,"Segoe UI",sans-serif}}
 header{{display:flex;justify-content:center;align-items:center;gap:14px;padding:12px 16px;background:#fff;border-bottom:1px solid #dcdce2}}
@@ -214,6 +429,8 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 .ocard{{all:unset;cursor:pointer;border:1px solid #dcdce2;border-radius:9px;padding:12px 14px;display:grid;gap:8px}}.ocard.on{{border:2px solid #202128;padding:11px 13px}}
 .oh{{display:flex;justify-content:space-between;align-items:center}}.oh b{{font-weight:600}}.orow{{display:flex;align-items:center;gap:14px}}
 .big{{font-size:22px;font-weight:500}}.big small{{font-size:13px;color:#52535c;font-weight:400}}
+.olanes{{display:flex;gap:5px;align-items:center;margin-top:5px}}.olanes .vlogo{{width:14px;height:14px;margin:0}}
+.kpi .lv{{display:flex;gap:5px;align-items:center;min-height:26px}}.kpi .lv .vlogo{{width:18px;height:18px;margin:0}}
 .chips{{display:flex;flex-wrap:wrap;gap:6px}}.chip{{border:1px solid #dcdce2;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:500;background:#fff}}.chip em{{font-style:normal;font-size:10.5px;color:#70717b;letter-spacing:.04em;margin-right:3px}}
 .sec{{padding:14px 18px;border-bottom:1px solid #e6e6ea;overflow:auto}}.sh{{display:flex;justify-content:space-between;margin-bottom:10px;gap:10px}}.sh b{{font-weight:600}}
 .graph{{position:relative;margin:6px 0 10px}}.graph > svg{{position:absolute;inset:0}}
@@ -240,25 +457,83 @@ main{{max-width:1320px;margin:16px auto 40px;padding:0 16px;display:grid;gap:14p
 .cols{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}}.col{{padding:14px 18px;border-right:1px solid #e6e6ea;display:grid;gap:12px;align-content:start}}.col:last-child{{border:0;background:#fdf6f0}}
 .col .sh{{margin:0}}.col.w .sh b{{color:#a0521c}}
 .ev p{{margin:2px 0}}.et{{display:flex;gap:8px;align-items:center;flex-wrap:wrap}}.et b{{font-weight:600}}.ag{{border:1px solid #dcdce2;border-radius:99px;padding:0 8px;font-size:11.5px;background:#fff}}
+.ev{{min-width:0}}.ev b{{overflow-wrap:anywhere}}.ev p{{overflow-wrap:anywhere}}
+.col.w .ev{{border-top:1px solid #f0f0f2;padding:8px 0}}
+.col.w .ev b{{font-size:12.5px}}
+.col.w .ev p{{font-size:12px;color:#52535c;line-height:1.4}}
+.yousec{{background:#fdf6f0;display:grid;gap:10px}}
+.yousec .ev b{{overflow-wrap:anywhere;color:#a0521c}}
+.yousec .ev p{{font-size:12.5px;color:#52535c;line-height:1.45;overflow-wrap:anywhere;margin:3px 0}}
+.yousec .wchip{{margin-left:6px}}
+.vendor-lanes a{{text-decoration:none}}.vendor-lanes .tlk{{width:7rem}}.vendor-lanes .tl>.m{{font-size:.75rem}}
+.vdot{{display:inline-block;width:.75em;height:.75em;border-radius:50%;margin-right:.3em;vertical-align:baseline}}
+.lane-vendor{{display:inline-block;width:.7em;height:.7em;border-radius:50%;margin-right:.4em;vertical-align:baseline}}
+.vlogo{{width:12px;height:12px;display:inline-block;margin-right:.3em;vertical-align:-2px}}
+.lname .vlogo{{width:14px;height:14px;margin-right:.35em}}
+.sec.tracks{{display:grid;gap:14px}}
+.track{{display:grid;grid-template-columns:120px 1fr;gap:16px;align-items:start}}
+.lname{{padding-top:2px;font-size:13px;display:flex;flex-wrap:wrap;align-items:center}}
+.lname b{{font-weight:600}}
+.lname .lst{{display:block;width:100%;margin-top:1px;font-size:11px}}
+.rail{{display:grid;grid-template-columns:repeat(6,1fr);position:relative}}
+.rail::before{{content:"";position:absolute;top:11px;left:8px;right:0;border-top:2px solid #c9cad1}}
+.rail.hd::before{{display:none}}
+.stop{{position:relative;text-align:left;min-height:30px}}
+.stop .dot{{position:absolute;top:7px;left:8px;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid #dcdce2}}
+.stop.hd{{min-height:0}}
+.stop.hd .dot{{display:none}}
+.stop.hd label{{display:block;font-size:10.5px;color:#70717b;letter-spacing:.05em;text-transform:uppercase}}
+.tkts{{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:24px}}
+.tkts .pill{{position:relative;z-index:1}}
+.pill.cur{{box-shadow:0 0 0 3px #6d74f622;font-weight:600}}
+.pill.held{{border-style:dashed}}
+.stc{{display:flex;flex-direction:column;gap:2px;min-width:0;line-height:1.2}}
+.stn{{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.stvd{{display:flex;gap:3px;align-items:center}}.stvd .vdot,.stvd .vlogo{{margin:0}}
 @media (max-width:900px){{.ocards,.cols{{grid-template-columns:1fr}}.col{{border-right:0;border-bottom:1px solid #e6e6ea}}}}
 </style></head><body>
 <main>
-<section class="card"><div class="ch"><h2>Orders</h2><span class="m">updated {now}, board: {src}; reloads every 5 minutes</span></div>
-{kpis(counts([x for o_, ms_, *_ in orders for x in ms_.values()]), extra=f'<div class="sep"></div><div class="kpi"><b>{len(orders)}</b><span>orders</span></div><div class="kpi"><b>{len(run["running"])}</b><span>agents working</span></div>')}
+<section class="card"><div class="sec" id="freshness" data-rendered="{rendered_at}" data-notes="{notes_at}" data-board="{board_at}" role="status"></div></section>
+{you_card}
+{pool}
+<section class="card"><div class="ch"><h2>Orders</h2><span class="m">Page generated: {now}; automatic reload: 30 seconds</span></div>
+{kpis(counts([x for o_, ms_, *_ in orders for x in ms_.values()]), extra=f'<div class="sep"></div><div class="kpi"><b>{len(orders)}</b><span>orders</span></div><div class="kpi"><b>{len(run.get("lanes", run["running"]))}</b><span>vendor lanes</span></div>')}
 <div class="ocards">{cards}</div></section>
 {"".join(details)}
 <section class="card"><div class="cols">
 <div class="col"><div class="sh"><b>Just built</b><span class="m">last {min(6,len(run["built"]))}</span></div>{bl}</div>
-<div class="col"><div class="sh"><b>Running now</b><span class="m">{len(run["running"])} tickets</span></div>{rn}</div>
-<div class="col w"><div class="sh"><b>Waiting for you</b><span class="m">{len(waiting)}</span></div>{wt}</div>
+<div class="col"><div class="sh"><b>Reported lane state</b><span class="m">{len(run["running"])} tickets</span></div>{rn}</div>
+<div class="col w"><div class="sh"><b>Coordination and gates</b><span class="m">{len(waiting)}</span></div>{wt}</div>
 </div></section>
 </main>
 <script>
-document.querySelectorAll('.ocard').forEach(c=>c.onclick=()=>{{document.querySelectorAll('.ocard').forEach(x=>x.classList.toggle('on',x===c));
-document.querySelectorAll('.detail').forEach(d=>d.hidden=d.dataset.d!==c.dataset.o)}});
+const freshness=document.getElementById('freshness');
+function updateFreshness(){{
+ const now=Date.now()/1000, age=key=>Math.max(0,Math.floor(now-Number(freshness.dataset[key])));
+ const stopped=age('rendered')>150, oldNotes=age('notes')>300, oldBoard=age('board')>2100;
+ freshness.style.background=stopped?'#ffe5e5':oldNotes||oldBoard?'#fff7ed':'#f0f8f2';
+ freshness.textContent=(stopped?'STALE: automatic generation has stopped or failed. ':'')+
+ 'Generated: '+age('rendered')+'s ago — Notes file saved: '+age('notes')+'s ago'+(oldNotes?' (narrative may be stale)':'')+
+ ' — Board snapshot: '+age('board')+'s ago'+(oldBoard?' (stale)':'')+'. A new render does not re-verify the notes.';
+}}
+updateFreshness();setInterval(updateFreshness,1000);
+function selectOrder(id){{document.querySelectorAll('.ocard').forEach(x=>x.classList.toggle('on',x.dataset.o===id));document.querySelectorAll('.detail').forEach(d=>d.hidden=d.dataset.d!==id)}}
+try{{const saved=sessionStorage.getItem('scutoons-progress-order');if(saved&&Array.from(document.querySelectorAll('.ocard')).some(c=>c.dataset.o===saved))selectOrder(saved)}}catch(e){{}}
+document.querySelectorAll('.ocard').forEach(c=>c.onclick=()=>{{selectOrder(c.dataset.o);try{{sessionStorage.setItem('scutoons-progress-order',c.dataset.o)}}catch(e){{}}}});
 document.querySelectorAll('.st[data-st]').forEach(b=>b.onclick=()=>{{const k=b.dataset.st,on=!b.classList.contains('sel'),sec=b.closest('.detail');
 sec.querySelectorAll('.st').forEach(x=>x.classList.remove('sel'));if(on)b.classList.add('sel');
-sec.querySelectorAll('.tl[data-st]').forEach(r=>r.hidden=on&&r.dataset.st!==k)}});
+sec.querySelectorAll('.tl[data-st]').forEach(r=>r.hidden=on&&r.dataset.st!==k);
+try{{sessionStorage.setItem('scutoons-progress-stage:'+sec.dataset.d,on?k:'')}}catch(e){{}}}});
+document.querySelectorAll('.detail').forEach(sec=>{{try{{const k=sessionStorage.getItem('scutoons-progress-stage:'+sec.dataset.d),b=Array.from(sec.querySelectorAll('.st[data-st]')).find(x=>x.dataset.st===k);if(b)b.click()}}catch(e){{}}}});
+try{{const y=sessionStorage.getItem('scutoons-progress-scroll');if(y)window.scrollTo(0,Number(y))}}catch(e){{}}
+window.addEventListener('beforeunload',()=>{{try{{sessionStorage.setItem('scutoons-progress-scroll',String(window.scrollY))}}catch(e){{}}}});
 </script></body></html>"""
-open(os.path.join(OUT, "progress.html"), "w", encoding="utf-8").write(page)
-print("ok", now, src, [(o["title"], b, r, t) for o, ms, b, r, t in orders])
+with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=OUT, prefix=".progress-", suffix=".tmp", delete=False) as output:
+    temporary = output.name
+    output.write(page)
+try:
+    os.replace(temporary, os.path.join(OUT, "progress.html"))
+finally:
+    if os.path.exists(temporary):
+        os.unlink(temporary)
+print("ok", now, src, [(o["title"], b, r, t) for o, ms, b, r, t in orders], flush=True)
