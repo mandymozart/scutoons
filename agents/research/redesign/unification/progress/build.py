@@ -140,10 +140,36 @@ except Exception: pass
 waiting_set -= set(holder)
 
 def kind(n):
-    if n in closed: return "built"
+    # claim kind only — where the claim comes from; ticket_state() decides the truth
     if n in over: return over[n]
     s = board.get(n, {}).get("status", "")
     return "built" if s in BUILT else "running" if s == "In progress" else "todo"
+
+def ticket_state(n):
+    """The ONE ticket-state resolver. Priority, top wins — every step is a
+    verifiable fact, never a free-text claim:
+      deployed — board lane Deployed or an explicit run.status deployed list
+      built    — issue CLOSED (merged = done for review) or board Done/Review on staging
+      you      — waiting-for-owner set
+      lock     — queued on the shared heavy-check FIFO
+      run      — a lane/mailbox currently observed working on it
+      prog     — claimed in progress (board In progress / run.status running), unobserved
+      todo     — anything else
+    """
+    bs = board.get(n, {}).get("status", "")
+    if bs == "Deployed" or n in set(run["status"].get("deployed", [])):
+        return "deployed"
+    if n in closed or bs in ("Done", "Review on staging"):
+        return "built"
+    if n in owner_set:
+        return "you"
+    if n in waiting_set:
+        return "lock"
+    if n in worked:
+        return "run"
+    if kind(n) == "running":
+        return "prog"
+    return "todo"
 
 def title(n):
     return run["titles"].get(str(n)) or board.get(n, {}).get("title") or f"#{n}"
@@ -221,6 +247,8 @@ def lane_snapshot(lane):
         source += "; check queued in shared FIFO"
     if state not in {"working", "reviewing", "planning", "assigned", "waiting", "blocked", "parked", "returned", "unverified", "idle"}:
         state = "idle"
+    if state != "parked" and lane.get("current") in closed:
+        state = "idle"  # a closed ticket cannot be a lane's live work
     return state, observed, source
 
 
@@ -232,14 +260,7 @@ for _lane in run.get("lanes", []):
         worked.add(_cur)
 
 def state(n, k):
-    if board.get(n, {}).get("status") == "Deployed" or n in set(run["status"].get("deployed", [])): return "deployed"
-    if board.get(n, {}).get("status") == "Done": return "built"
-    if k == "built": return "built"
-    if n in owner_set: return "you"
-    if k == "running":
-        if n in waiting_set: return "lock"
-        return "run" if n in worked else "prog"
-    return "todo"
+    return ticket_state(n)
 
 orders = []
 for o in run["orders"]:
