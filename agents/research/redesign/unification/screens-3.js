@@ -74,7 +74,7 @@ add('U', 'U17', 'A new shot\'s picture: an instance of the master canvas "Shot p
     ${tSpore(650, 30, 220, 'Frame', 'one frame through the camera', 'scene', { icon: 'node' })}
     ${tSpore(650, 160, 220, 'Reference', 'Cat Pope, the Kanon\'s look', 'picture', { icon: 'image' })}
     ${tSpore(650, 240, 220, 'Canon prompt', 'noir ink, hard light, snow', 'address', { icon: 'edit' })}
-    ${tSpore(650, 320, 220, 'Prompt', '{action}, his breath shows', 'address', { icon: 'edit' })}
+    ${tSpore(650, 320, 220, 'Prompt', '{action}. {extra}', 'address', { icon: 'edit' })}
     ${tEvent(650, 410, 220, 'By hand', 'the hand\'s press')}
     ${tSpore(940, 150, 230, 'Driver', 'frame and prompts to a picture', 'picture', { icon: 'sparkles', tag: 'gen-AI' })}
     ${tSpore(940, 340, 230, 'Instructions', 'a brief for a designer, who uploads', 'address', { icon: 'file' })}
@@ -91,25 +91,25 @@ add('U', 'U17', 'A new shot\'s picture: an instance of the master canvas "Shot p
 
 /* ── U18: a story scene's blocking, made from the canon and an optional sketch ── */
 const xSceneFace = `color-mix(in srgb,var(--sig-scene) 26%,var(--tool-ground))`;
-add('U', 'U18', 'A story scene\'s blocking: made from the canon and an optional sketch', 'your words of 2026-12-07: "think this through with canonical input optional hand drawn sketch uploaded and output a 3d blocked scene", "yes redraw after yout thought it through", "ehat id the compare picture for? keep it simple" and, on the Inspector of round 3, "here the ui is not convincing. please make it more conclusive and less techy. and no duplicates"; TRANSFORMS.md 3 (a scene from a script) and 6a; U11c, U12, U17; ticket #1173',
-  ['the tab says what this is: the master\'s name and "instance". The Inspector shows what is selected, here the picked version: the blocked scene itself, how it came about, and the way into the Scene workspace. Nothing in it repeats the canvas',
-   'a wildcard spore: the canon of whatever story scene the canvas is used for. Here it is the script of story 25',
+add('U', 'U18', 'A story scene\'s blocking: made from the canon and an optional sketch', 'your words of 2026-12-07: "think this through with canonical input optional hand drawn sketch uploaded and output a 3d blocked scene", "yes redraw after yout thought it through", "ehat id the compare picture for? keep it simple" and, on the Inspector, "here the ui is not convincing. please make it more conclusive and less techy. and no duplicates", "the inspector shows the preview only ? is that enough? because that could be seen when just opening the shot or scene", "do we have multiple output spores? … a scene consisting of n many shots … in each shot slot we can run a slightly diffferent prompt but need to keep persistency to the others" and "redraw before i make decisions"; TRANSFORMS.md 3 (a scene from a script) and 6a; U11c, U12, U17; ticket #1173',
+  ['the Inspector on a selected spore shows what is set here without making a copy: the values of the master\'s variables. For the prompt that is one line for each shot',
+   'a wildcard spore: the canon of whatever story scene the canvas is used for. Here it is the script of story 25, with its five shots',
    'its sketches, a wildcard too, and optional: drawn by hand and uploaded for a shot. The canvas runs without one',
    'cast and set, from the Library',
-   'the canon prompt, how we block, and a prompt for this scene',
-   'the driver makes the scene, started by hand. When a shot was added it adds to the picked scene',
+   'the canon prompt, how we block, and the prompt. Its variables are the text boxes\' braces: {action} comes from each shot, {extra} is your own line for a shot',
+   'the driver goes shot by shot into one scene: one output, however many shots. A shot\'s run writes only its own stretch, its camera and the figures\' moves in that time. By hand runs the shot picked on the timeline, or all of them in order',
    'or no driver: instructions for a designer, who blocks the scene by hand. A finished scene can also simply be uploaded',
-   'the pick, by hand, and the output: this slot, here the story scene\'s Blocking',
+   'the pick, by hand, and the one output: this slot, here the story scene\'s Blocking',
    'each run is a version here. The pick points at the one the slot holds'],
   () => uFrame(`
   ${tStage(`
-    ${tSpore(370, 10, 210, 'This scene\'s canon', 'here: the script of story 25', 'address', { icon: 'file' })}
+    ${tSpore(370, 10, 210, 'This scene\'s canon', 'here: story 25, 5 shots', 'address', { icon: 'file' })}
     ${tSpore(370, 85, 210, 'Its sketches', 'here: one, for shot 25-2', 'picture', { icon: 'image', tag: 'optional' })}
     ${tSpore(370, 160, 210, 'Cast and set', 'PLF, the villager, Bergdorf', 'scene', { icon: 'cube' })}
     ${tSpore(370, 235, 210, 'Canon prompt', 'how we block: scale, eye lines', 'address', { icon: 'edit' })}
-    ${tSpore(370, 310, 210, 'Prompt', 'PLF keeps left of the well', 'address', { icon: 'edit' })}
-    ${tEvent(370, 385, 210, 'By hand', 'the hand\'s press')}
-    ${tSpore(700, 150, 240, 'Driver', 'script and sketch to a scene', 'scene', { icon: 'sparkles', tag: 'gen-AI' })}
+    ${tSpore(370, 310, 210, 'Prompt', '{action}. {extra}', 'address', { icon: 'edit', pick: true })}
+    ${tEvent(370, 385, 210, 'By hand', 'the picked shot, or all')}
+    ${tSpore(700, 150, 240, 'Driver', 'shot by shot, into one scene', 'scene', { icon: 'sparkles', tag: 'gen-AI' })}
     ${tSpore(700, 330, 240, 'Instructions', 'a brief for a designer, who blocks it', 'address', { icon: 'file' })}
     ${tPickSpore(1000, 160, 130, 'by hand')}
     ${tSpore(1180, 160, 210, 'This slot', 'here: story 25, Blocking', 'scene', { icon: 'cube' })}
@@ -118,10 +118,39 @@ add('U', 'U18', 'A story scene\'s blocking: made from the canon and an optional 
   ${tWires([[580, 93, 700, 214, 'address'], [580, 168, 700, 222, 'picture', 1], [580, 243, 700, 230, 'scene'], [580, 318, 700, 238, 'address'], [580, 393, 700, 246, 'address'], [580, 468, 700, 254, 'event'], [580, 318, 700, 413, 'address', 1], [940, 233, 1000, 240, 'scene'], [940, 413, 1000, 250, 'scene', 1], [1130, 243, 1180, 243, 'scene']])}
   ${tPoint(1065, 268, 1152, 378)}
   ${tBar(`Script to scene&nbsp;${xInst()}`)}
-  ${tPanel(14, 58, 330, 300, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Blocking, v2</div>
-    <div style="position:relative;height:166px;border:1px solid var(--tool-line);border-radius:.4rem;overflow:hidden">${blockView()}</div>
-    <div style="margin:.5rem 0 .55rem">made in run 1, then edited by hand</div>
-    ${tBtn('Open in Scene')}`)}
+  ${tPanel(14, 58, 330, 290, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Prompt</div>
+    <div class="label" style="margin:.2rem 0 .3rem">extra, for each shot</div>
+    ${[['25-1', ''], ['25-2', 'PLF keeps left of the well'], ['25-3', ''], ['25-4', 'the villager never looks at him'], ['25-5', '']].map(([id, v], k) => `<div style="display:flex;gap:.5rem;align-items:center;min-height:1.95rem"><span class="muted" style="width:2.4rem;flex:none">${id}</span><div class="fld" style="flex:1;min-width:0;${k === 2 ? 'outline:2px solid var(--tool-text);outline-offset:1px;' : ''}">${v}</div></div>`).join('')}`)}
+  ${xLanes(2)}
+  ${uStatus('Chapter 3, scene 25, blocking: shot 25-3 picked')}
+  ${mk(1, 0, 150)}${mk(2, 346, 56)}${mk(3, 346, 131)}${mk(4, 346, 206)}${mk(5, 346, 318)}${mk(6, 676, 196)}${mk(7, 676, 376)}${mk(8, 1156, 206)}${mk(9, 976, 426)}`));
+
+/* ── U19: bundles, named sets of master canvases ── */
+const xBundle = (name, n, open) => `<div class="fold ${open ? '' : 'shut '}label" style="margin-top:.55rem;white-space:nowrap">${name}<span style="flex:1"></span><span class="muted">${n}</span></div>`;
+const xMaster = (name, makes, uses, o = {}) => `<div class="lrow ${o.sel ? 'sel' : ''}" style="min-height:30px;padding:0 .5rem;margin-left:1rem;gap:.6rem;border-radius:var(--editor-radius)">${ics('node', .85)}<span style="width:11rem;flex:none">${name}</span><span class="muted" style="flex:1;min-width:0">${makes}</span><span class="muted" style="width:5rem;flex:none;text-align:right">${uses}</span><span style="width:9.5rem;flex:none;display:flex;justify-content:flex-end">${o.start ? tChip('new slots start here', { c: 'var(--tool-text)' }) : ''}</span></div>`;
+add('U', 'U19', 'Bundles: named sets of master canvases, kept across the universe', 'your words of 2026-12-07: "a bunch of \"master\" canvases we keep across the univers, in a bundle", "we need a mechanism to turn a canvas not just to an instance a clone but also a new master" and "bundles have to be definable. so we can organize them over time"; TRANSFORMS.md 6 (all spore canvases are in the Library); U11, U17; ticket #1173',
+  ['the Library lists the canvases by bundle. A bundle is a named set of masters: the plus makes one, and a master is dragged from one bundle to another',
+   'a master: what it makes, and in how many slots it is used',
+   'for each kind of slot, one master of the bundle is where new slots start',
+   'the Inspector on a bundle: its name, and which toons use it',
+   'the shipped examples are a bundle too'],
+  () => uFrame(`
+  <div class="abs" style="left:250px;top:50px;width:1000px;height:520px;overflow:hidden;opacity:.35">${blockView()}</div>
+  ${uBar()}
+  ${xStory(-1)}
+  ${tPanel(262, 58, 966, 506, dkHead('book', { name: 'Library', right: xPills(['Assets', 'Rigs', 'Modules', 'Canvases'], 3) }), `
+    ${xBundle('Cat Pope noir', '5 masters', 1)}
+    ${xMaster('Script to scene', 'a scene from a script', 'in 6 slots', { start: 1, sel: 1 })}
+    ${xMaster('Sketch to scene', 'a scene from a sketch', 'in 1 slot')}
+    ${xMaster('Shot picture', 'a picture from a scene', 'in 31 slots', { start: 1 })}
+    ${xMaster('Scene to video', 'a video from a scene', 'in 6 slots', { start: 1 })}
+    ${xMaster('Still to video', 'a video from a still', 'in 2 slots')}
+    ${xBundle('Animatic, rough', '4 masters', 0)}
+    ${xBundle('Shipped', '3 masters', 0)}
+    <div style="position:absolute;left:.6rem;bottom:.6rem">${tBtn('New bundle')}</div>`)}
+  ${tPanel(1240, 58, 346, 170, tInspHead(), `<div class="label" style="margin:.1rem 0 .4rem">Bundle</div>
+    <div class="fld" style="margin-bottom:.4rem">Cat Pope noir</div>
+    ${tRow('Used by', `<span class="kc">${ic('user')}Cat Pope</span>`)}`)}
   ${xLanes(-1)}
-  ${uStatus('Chapter 3, scene 25, blocking: v2')}
-  ${mk(1, 0, 110)}${mk(2, 346, 56)}${mk(3, 346, 131)}${mk(4, 346, 206)}${mk(5, 346, 318)}${mk(6, 676, 196)}${mk(7, 676, 376)}${mk(8, 1156, 206)}${mk(9, 976, 426)}`));
+  ${uStatus('Library, canvases: Cat Pope noir')}
+  ${mk(1, 240, 104)}${mk(2, 240, 136)}${mk(3, 1150, 164)}${mk(4, 1540, 150)}${mk(5, 240, 322)}`));
