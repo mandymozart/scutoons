@@ -11,6 +11,8 @@ pub(super) struct Bindings {
     pub(super) fixture_saved: bool,
     preview: Option<String>,
     pending: Option<SaveCamera>,
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) compare: Option<super::Compare>,
     stale: BTreeSet<ChapterKey>,
     pub message: Option<String>,
 }
@@ -35,6 +37,8 @@ pub enum StageAction {
     PickLook(String, deck_story::story::SceneLook),
     #[cfg(not(target_arch = "wasm32"))]
     AddPick(String),
+    #[cfg(not(target_arch = "wasm32"))]
+    Compare(super::CompareAction),
     Camera(String),
     Previous,
     Next,
@@ -63,6 +67,8 @@ impl Story {
         if !self.scene_by_id(&key.scene).is_some_and(|scene| scene.shots.iter().any(|shot| shot.id == key.shot)) {
             return;
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.binding.compare.take_if(|compare| compare.scene != key.scene);
         self.binding.shot = Some(key.clone());
         self.binding.preview = None;
     }
@@ -106,6 +112,8 @@ impl Story {
     }
 
     pub(super) fn clear_stage_pick(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.leave_compare();
         self.binding.shot = None;
         self.binding.preview = None;
     }
@@ -123,9 +131,18 @@ impl Story {
                 self.open_scene_pick(&by);
             }
             #[cfg(not(target_arch = "wasm32"))]
-            StageAction::PickLook(_, _) | StageAction::AddPick(_) => {
+            StageAction::Compare(super::CompareAction::Show(compare)) => self.binding.compare = Some(compare),
+            #[cfg(not(target_arch = "wasm32"))]
+            StageAction::Compare(super::CompareAction::Leave) => {
+                self.leave_compare();
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            StageAction::PickLook(_, _) | StageAction::AddPick(_) | StageAction::Compare(super::CompareAction::Pick { .. }) => {
                 if self.binding.pending.is_some() || self.stale_chapter() { return None; }
-                let save = self.look_save(action)?;
+                let save = match action {
+                    StageAction::Compare(super::CompareAction::Pick { by, side }) => self.compare_save(&by, side)?,
+                    action => self.look_save(action)?,
+                };
                 self.binding.pending = Some(save.clone());
                 self.binding.message = Some("Saving pick".into());
                 return Some(StageRequest::Save(save));
@@ -188,6 +205,11 @@ impl Story {
         self.finish_camera_save(Ok(version));
         self.binding.fixture_saved = true;
         self.binding.message = Some(if camera { "Camera shot saved in fixture session" } else { "Pick saved in fixture session" }.into());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn is_fixture(&self) -> bool {
+        self.binding.fixture.is_some()
     }
 
     pub fn saved_fixture(&self) -> Option<String> {

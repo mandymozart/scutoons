@@ -9,6 +9,10 @@ mod binding;
 mod binding_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod d5_tests;
+#[cfg(not(target_arch = "wasm32"))]
+mod compare;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod compare_tests;
 mod draw;
 mod edits;
 mod inspector;
@@ -30,6 +34,8 @@ pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub use navigation::AnimaticFrame;
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
+#[cfg(not(target_arch = "wasm32"))]
+pub use compare::{Compare, CompareAction, CompareLayout};
 pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
 pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
 pub use draw::SCRIPT_PANEL;

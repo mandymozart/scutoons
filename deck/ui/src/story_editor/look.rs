@@ -5,7 +5,7 @@ use deck_kit::base::{
 };
 use deck_kit::editor::controls;
 use deck_story::story::{Representation, SceneLook};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
 pub(super) fn look_pills(
@@ -62,7 +62,7 @@ impl Story {
         }
     }
 
-    fn fronts(&self) -> BTreeSet<&str> {
+    pub(super) fn fronts(&self) -> BTreeSet<&str> {
         self.current_chapter()
             .into_iter()
             .flat_map(|ch| &ch.scenes)
@@ -114,43 +114,57 @@ impl Story {
     }
 
     pub(super) fn look_save(&self, action: StageAction) -> Option<SaveCamera> {
-        let key = self.chapter.as_ref()?;
         let (scene, rep @ Representation::Scene { .. }) = self.selection()? else {
             return None;
         };
-        if self.timeline_pending(&super::DraftTarget::Chapter(key.clone())) {
+        self.pick_save(&scene.id, |picks| {
+            match action {
+                StageAction::AddPick(by) => {
+                    if scene.picks.iter().any(|p| p.by == by && p.rep == rep.id()) {
+                        return None;
+                    }
+                    picks.push(json!({"by": by, "rep": rep.id(), "look": self.stage_look()}));
+                }
+                StageAction::PickLook(by, look) => {
+                    let pick = picks
+                        .iter_mut()
+                        .find(|p| p["by"] == by && p["rep"] == rep.id())?;
+                    let value = serde_json::to_value(look).ok()?;
+                    if pick.get("look") == Some(&value) {
+                        return None;
+                    }
+                    pick["look"] = value;
+                }
+                _ => return None,
+            }
+            Some(())
+        })
+    }
+
+    /// whether a pick of this chapter can be saved now
+    pub(super) fn can_pick(&self) -> bool {
+        self.chapter.as_ref().is_some_and(|key| {
+            self.camera_draft_available(key) && !self.timeline_pending(&super::DraftTarget::Chapter(key.clone()))
+        })
+    }
+
+    /// the chapter's save with `edit` made in the story scene's picks
+    pub(super) fn pick_save(&self, scene: &str, edit: impl FnOnce(&mut Vec<Value>) -> Option<()>) -> Option<SaveCamera> {
+        if !self.can_pick() {
             return None;
         }
+        let key = self.chapter.as_ref()?;
         let (original, base) = self.binding.drafts.get(key)?;
         let mut content = original.clone();
         let entry = content["scenes"]
             .as_array_mut()?
             .iter_mut()
-            .find(|s| s["id"] == scene.id)?;
-        let picks = entry
+            .find(|s| s["id"] == scene)?;
+        edit(entry
             .as_object_mut()?
             .entry("picks")
             .or_insert_with(|| json!([]))
-            .as_array_mut()?;
-        match action {
-            StageAction::AddPick(by) => {
-                if scene.picks.iter().any(|p| p.by == by && p.rep == rep.id()) {
-                    return None;
-                }
-                picks.push(json!({"by": by, "rep": rep.id(), "look": self.stage_look()}));
-            }
-            StageAction::PickLook(by, look) => {
-                let pick = picks
-                    .iter_mut()
-                    .find(|p| p["by"] == by && p["rep"] == rep.id())?;
-                let value = serde_json::to_value(look).ok()?;
-                if pick.get("look") == Some(&value) {
-                    return None;
-                }
-                pick["look"] = value;
-            }
-            _ => return None,
-        }
+            .as_array_mut()?)?;
         deck_story::story::StoryChapter::read(&content).ok()?;
         Some(SaveCamera {
             chapter: key.clone(),

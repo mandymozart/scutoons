@@ -151,12 +151,14 @@ impl StoryWorkspace {
                 let mut encoder = device.create_command_encoder(&Default::default());
                 let [r, g, b, _] = self.tokens.color.stage;
                 let mut target = Target { device, queue, encoder: &mut encoder, scale, ground: [r, g, b], sets: Path::new("") };
-                let picture = frame.draw(&mut target, layout, self.story.through(), || {
+                let picture = frame.draw(&mut target, (Some(layout.scene), layout.camera), self.story.through(), || {
                     use deck_space::space::{figure::Figures, portrait::Portraits};
                     (Portraits::manual(), Figures::manual())
                 });
                 queue.submit([encoder.finish()]);
-                images.push((layout.scene, picture.overview.0, picture.overview.1));
+                if let Some((view, fresh)) = picture.overview {
+                    images.push((layout.scene, view, fresh));
+                }
                 if let Some((view, fresh)) = picture.camera {
                     images.push((layout.camera, view, fresh));
                 }

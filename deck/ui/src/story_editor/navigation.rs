@@ -413,6 +413,8 @@ impl Controls {
                 Key::Enter => {
                     Action::Inside(story.focused.clone().filter(|pick| story.can_enter(pick))?)
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                Key::Escape if story.leave_compare() => return Some(None),
                 Key::Escape if story.level != Level::Scenes => Action::Outside,
                 Key::Escape => return None,
             }

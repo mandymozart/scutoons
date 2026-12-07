@@ -430,6 +430,7 @@ impl App {
             let result = match representation.as_str() {
                 "looks" => self.replay_story_looks(frames),
                 "navigation" => self.replay_story_navigation(frames),
+                "compare" => self.replay_story_compare(frames),
                 "cameras" => self.replay_story_cameras(frames, false),
                 "cameras-reopen" => self.replay_story_cameras(frames, true),
                 "timeline" => self.replay_story_timeline(frames, false),

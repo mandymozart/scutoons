@@ -528,7 +528,8 @@ pub fn pill_tab(d: &mut DrawList, t: &Tokens, (x, y, h): (f32, f32, f32), icon: 
     r
 }
 
-pub(super) fn button_width(d: &DrawList, t: &Tokens, text: &str) -> f32 {
+/// how wide the kit's button draws `text`
+pub fn button_width(d: &DrawList, t: &Tokens, text: &str) -> f32 {
     d.sans_width(t.size.font, text) + t.size.pad * 3.0
 }
 
