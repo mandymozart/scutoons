@@ -26,13 +26,13 @@ item in the same cycle → update run.json lanes + `python agents/research/redes
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
 <!-- STATE BEGIN -->
-STATE 2026-12-07T21:28+01:00 — main ded330858, not pushed
+STATE 2026-12-07T21:30+01:00 — main d48b94dab, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1184 — #1184 u2: the shot's picture slot (u1 merged 2352fe58d) [list-20261207-claude-a-1184u2] → #1178 optional inputs (Mistral prep first), #1181 Inspector beside a canvas (after #1177)
 - Claude B: dispatched #1179 — #1179 u2: server storage, /validate, migration (u1 in main f3c994e90) [list-20261207-claude-b-1179u2] → #1180 inheritance on the canvas (L, after #1179 u2; Mistral prep running), #1186 MCP reads and writes a canvas
-- Mistral A: working #248 — #248 VR note, #272/#273 prep, review of today's merges [list-20261207-mistral-a-248vr]
-- Mistral B: working #1185 — #1185 prep, #1125 FAIL map, #680 concept options [list-20261207-mistral-b-1185prep]
-- Devin A: working #1187 — #1187: a shot's stored light becomes a light object [list-20261207-devin-a-1187] → #672 remove the creator's PWA (~25 spots, Mistral list on the issue), #659 remainder: group-bar.svelte + dev checks
+- Mistral A: working #1089 — closure audit A/B; C2 sequence-core prep; #1135 XR step 8 prep [list-20261207-mistral-a-close-ab]
+- Mistral B: working #1081 — closure audits: stage C, stages D-H, #1016/#626 leftovers [list-20261207-mistral-b-close-c]
+- Devin A: working #1187 — #1187: a shot's stored light becomes a light object [list-20261207-devin-a-1187] → #1188 clippy 1.99 lints on main (blocks push), #672 remove the creator's PWA (~25 spots, Mistral list on the issue), #659 remainder: group-bar.svelte + dev checks, #1125 drop check:creator-chapter's obsolete slice-editor sections
 - Devin B: working #1177 — #1177 u2: prompt spore, stored own values, run refusal (u1 merged) [list-20261207-devin-b-1177u2] → #1182 a run for one part (after #1177), #1176 u2 host details
 - Devin C: working #272 — #272 crossfade between scenes (from Mistral prep) [list-20261207-devin-c-272] → #273 directed transitions
 - Codex A: parked #None — Out of allowance until the 10th [-]
@@ -45,15 +45,15 @@ Waiting on the owner:
 - #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
 - #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
 Last merges on main:
+- d48b94dab Merge #248: VR-SCENES.md research note (Mistral A). Refs #248
+- 8a5451d0b Merge #1184 unit 1 follow-up: the view pills on their own row (memory was clipped). Refs #1184
 - ded330858 Merge #1041: test that a cell starts the published scene its flash loaded. Refs #1041
 - 8c0e2aceb Merge #1177 unit 1: the PROMPT dialect of the one text engine, own values per use and per shot, context variables {action} {view} from the slot. Refs #1177
 - 2352fe58d Merge #1184: the shot's Inspector (camera, length, action per language, view pills) and the Action lane; no prompt/light/review/note. Refs #1184
 - 550d82018 Merge #510: holder spacing reads the core default; check:core-only scans shared/api/src (owner-approved baseline: thumb size under #1039, SceneWhere allowed). Refs #510
 - 11e2c8c17 Merge #1176 unit 1: wildcard spores (this slot/shot/canon/sketches) resolved by the core from the slot context; unresolved wildcards refuse the run. Refs #1176
 - bbfd1bcdd Merge branch 'main' into feature/1184-shot-inspector
-- f3c994e90 Merge #1179 unit 1: master canvases, bundles and pins in the core. Refs #1179
-- 436782dc2 Merge #1140 weave half: XR target found/lost/tap are Spores event addresses; a found plays its weave through the one delivery path. Refs #1140
-Heavy lock: held by devin-b-1177u2 since 21:25 · waiting, in order: ·   1. claude-a-1184u2 ·   2. claude-b-1179u2 ·   3. devin-1187-wasm
+Heavy lock: held by claude-a-1184u2 since 21:29 · waiting, in order: ·   1. claude-b-1179u2 ·   2. devin-1187-wasm ·   3. devin-b-1177u2
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)

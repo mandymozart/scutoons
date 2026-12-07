@@ -780,11 +780,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 248,
-   "task": "#248 VR note, #272/#273 prep, review of today's merges",
+   "current": 1089,
+   "task": "closure audit A/B; C2 sequence-core prep; #1135 XR step 8 prep",
    "queue": [],
-   "recorded_at": "2026-12-07T21:03:27+01:00",
-   "dispatch_id": "list-20261207-mistral-a-248vr",
+   "recorded_at": "2026-12-07T21:30:07+01:00",
+   "dispatch_id": "list-20261207-mistral-a-close-ab",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -796,11 +796,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 1185,
-   "task": "#1185 prep, #1125 FAIL map, #680 concept options",
+   "current": 1081,
+   "task": "closure audits: stage C, stages D-H, #1016/#626 leftovers",
    "queue": [],
-   "recorded_at": "2026-12-07T21:03:27+01:00",
-   "dispatch_id": "list-20261207-mistral-b-1185prep",
+   "recorded_at": "2026-12-07T21:30:07+01:00",
+   "dispatch_id": "list-20261207-mistral-b-close-c",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -816,12 +816,20 @@
    "task": "#1187: a shot's stored light becomes a light object",
    "queue": [
     {
+     "n": 1188,
+     "note": "clippy 1.99 lints on main (blocks push)"
+    },
+    {
      "n": 672,
      "note": "remove the creator's PWA (~25 spots, Mistral list on the issue)"
     },
     {
      "n": 659,
      "note": "remainder: group-bar.svelte + dev checks"
+    },
+    {
+     "n": 1125,
+     "note": "drop check:creator-chapter's obsolete slice-editor sections"
     }
    ],
    "recorded_at": "2026-12-07T20:32:44+01:00",
