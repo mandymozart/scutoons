@@ -41,6 +41,7 @@ pub(super) struct Host {
 impl Native {
     pub(super) fn poll_timeline(&mut self, base: &str) {
         self.stage.scene.sync_keys(&mut self.story);
+        self.stage.scene.sync_review(&mut self.story);
         if self.fixture {
             for (id, content) in self.story.finish_fixture_timeline_saves() {
                 self.stage.scene.keep_draft(&id, serde_json::json!({ "content": content }));

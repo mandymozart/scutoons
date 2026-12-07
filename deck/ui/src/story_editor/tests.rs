@@ -213,6 +213,92 @@ fn inspector_slice_review_uses_the_parent_representations_provenance() {
     assert!(story.inspector().unwrap().based_rows.is_empty());
 }
 
+/// U8's review surface: the per-kind selects, the three fate groups, a row's answer queued for the host, and the
+/// picked change's before/after.
+#[test]
+fn the_review_section_lists_a_scene_rows_base_changes_by_fate() {
+    use deck_story::story::{Follow, FollowKind, FollowMode};
+    let fixture: Value = serde_json::from_str(include_str!("fixtures/keys.json")).unwrap();
+    let mut story = Story::default();
+    story.load_native_fixture(&fixture.to_string()).unwrap();
+    story.open_chapter(chapter());
+    story.pick(Pick::Scene("story-25".into()));
+    story.pick(Pick::Representation("webtoon".into()));
+    assert!(story.inspector().unwrap().review.is_none());
+    assert_eq!(story.review_wanted(0), Some("webtoon".into()));
+    let at = |path: &[&str]| path.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    story.receive_review(
+        "webtoon".into(),
+        0,
+        SceneReview {
+            base: "blocking".into(),
+            seen: Some(4),
+            follow: Follow::default(),
+            changes: vec![
+                ReviewRow {
+                    at: at(&["curve", "holder.pope.turn", "key", "0"]),
+                    kind: FollowKind::Keys,
+                    fate: ReviewFate::Waiting,
+                    was: Some(json!(5.0)),
+                    now: Some(json!(3.0)),
+                },
+                ReviewRow {
+                    at: at(&["camera", "height"]),
+                    kind: FollowKind::Cameras,
+                    fate: ReviewFate::NotTaken,
+                    was: Some(json!(1.6)),
+                    now: Some(json!(1.2)),
+                },
+                ReviewRow {
+                    at: at(&["holder", "crow"]),
+                    kind: FollowKind::Pieces,
+                    fate: ReviewFate::Taken,
+                    was: None,
+                    now: Some(json!({ "id": "crow" })),
+                },
+            ],
+        },
+    );
+    assert_eq!(story.review_wanted(0), None, "the read stands until a draft or a row moves");
+    let view = story.inspector().unwrap();
+    let review = view.review.as_ref().unwrap();
+    assert_eq!((review.base.as_str(), review.seen), ("blocking", Some(4)));
+    assert_eq!((review.waiting.len(), review.not_taken.len(), review.taken.len()), (1, 1, 1));
+    // the presses queue the answers the host writes into the row through the core
+    let key = at(&["curve", "holder.pope.turn", "key", "0"]);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewFollow { kind: FollowKind::Keys, mode: FollowMode::Never }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewAnswer { at: key.clone(), take: true }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewAnswer { at: at(&["camera", "height"]), take: true }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewAnswer { at: at(&["holder", "crow"]), take: false }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector_press(InspectorPress::Reviewed), InspectorAnswer::Edited);
+    let edits = story.take_review_edits();
+    assert_eq!(edits.len(), 5);
+    assert!(edits.iter().all(|e| e.scene == "webtoon"));
+    assert_eq!(edits[0].action, ReviewAction::Follow { kind: FollowKind::Keys, mode: FollowMode::Never });
+    assert_eq!(edits[1].action, ReviewAction::Take { at: key.clone() });
+    assert_eq!(edits[2].action, ReviewAction::Take { at: at(&["camera", "height"]) });
+    assert_eq!(edits[3].action, ReviewAction::Keep { at: at(&["holder", "crow"]) });
+    assert_eq!(edits[4].action, ReviewAction::Reviewed);
+    // a pick shows before/after; picking it again lets it go
+    let camera = at(&["camera", "height"]);
+    assert_eq!(story.inspector_press(InspectorPress::ReviewPick(camera.clone())), InspectorAnswer::Edited);
+    assert_eq!(story.inspector().unwrap().review.unwrap().picked, Some(camera.clone()));
+    story.inspector_press(InspectorPress::ReviewPick(camera.clone()));
+    assert_eq!(story.inspector().unwrap().review.unwrap().picked, None);
+    story.inspector_press(InspectorPress::ReviewPick(at(&["made", "up"])));
+    assert_eq!(story.inspector().unwrap().review.unwrap().picked, None, "no listed change there");
+    // the row the host wrote lands in the draft like every scene edit, and a refusal lands in the status
+    let mut row = story.scene_draft("webtoon").unwrap().clone();
+    row["overwrite"] = json!([{ "at": key, "value": 3.0, "seen": 3.0 }]);
+    story.finish_review_edit(&edits[1], Ok(row.clone()));
+    assert_eq!(story.scene_draft("webtoon"), Some(&row));
+    story.finish_review_edit(&edits[4], Err("the review stays open".into()));
+    assert_eq!(story.status.as_deref(), Some("the review stays open"));
+    let saves = story.take_timeline_saves();
+    assert_eq!(saves.len(), 1);
+    assert_eq!(saves[0].target, DraftTarget::Scene("webtoon".into()));
+}
+
 #[test]
 fn moving_the_origin_changes_the_mark_and_nothing_else() {
     let mut story = vector_story();

@@ -31,12 +31,12 @@ pub use navigation::{Controls, Key, Level, ShotKey, SliceKey};
 #[cfg(not(target_arch = "wasm32"))]
 pub use navigation::AnimaticFrame;
 pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_MESSAGE};
-pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
+pub use edits::{DraftTarget, ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview, TimelineSave, TimelineSaveError};
 pub use canvas::CanvasSlot;
 pub use draw::CANVAS_PANEL;
 #[cfg(not(target_arch = "wasm32"))]
 pub use edits::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
-pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
+pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece, ReviewSection};
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;
 #[cfg(not(target_arch = "wasm32"))]

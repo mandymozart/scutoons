@@ -30,7 +30,7 @@ impl Stage {
         story.receive_keys(id, self.revision, keys);
     }
 
-    fn drafted(&self, story: &Story, id: &str) -> Result<(SceneDocument, Resolved), String> {
+    pub(super) fn drafted(&self, story: &Story, id: &str) -> Result<(SceneDocument, Resolved), String> {
         let waiting = |why| match why {
             Waiting::Read(_) => format!("scene:{id} is still loading"),
             Waiting::Error(why) => why,

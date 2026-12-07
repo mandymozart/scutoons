@@ -259,3 +259,109 @@ mod keys_over_a_base {
         assert_eq!(run.row("blocking"), &blocking);
     }
 }
+
+/// U8 as Story's Inspector runs it: the webtoon reviewed the blocking at v4; what the blocking did since lists by
+/// fate, each answer writes the row, and the review closes with `seen` moved up.
+mod review_of_a_base {
+    use super::*;
+    use deck_story::story::{FollowKind, FollowMode};
+    use deck_ui::story_editor::{ChapterKey, InspectorPress, Pick, Story};
+
+    const KEYS: &str = include_str!("../../../ui/src/story_editor/fixtures/keys.json");
+    const KEY: &str = "camera.shot.wide.distance";
+
+    fn run() -> (Story, Stage) {
+        let mut story = Story::default();
+        story.load_native_fixture(KEYS).unwrap();
+        let mut stage = Stage::default();
+        stage.load_fixture(KEYS).unwrap();
+        story.open_chapter(ChapterKey::parse("chapter:catpope:3").unwrap());
+        story.pick(Pick::Scene("story-25".into()));
+        story.pick(Pick::Representation("webtoon".into()));
+        (story, stage)
+    }
+
+    /// the editor host's frame for the review: the answers applied, the lists read again, the saves kept
+    fn frame(story: &mut Story, stage: &mut Stage) {
+        stage.sync_review(story);
+        for (id, content) in story.finish_fixture_timeline_saves() {
+            stage.keep_draft(&id, json!({ "content": content }));
+        }
+        stage.sync_review(story);
+    }
+
+    fn at(path: &[&str]) -> Vec<String> {
+        path.iter().map(|s| s.to_string()).collect()
+    }
+
+    fn row(story: &Story, id: &str) -> Value {
+        story.scene_draft(id).unwrap().clone()
+    }
+
+    #[test]
+    fn u8_review_lists_answers_and_closes() {
+        let (mut story, mut stage) = run();
+        frame(&mut story, &mut stage);
+        assert!(story.inspector().unwrap().review.is_none(), "the base has not moved since v4");
+
+        // the blocking advances to v5: a key moved, a camera moved, a holder arrived
+        let mut blocking = row(&story, "blocking");
+        blocking["version"] = json!(5);
+        blocking["curve"][KEY]["key"][1]["value"] = json!(4.5);
+        blocking["camera"]["shot"][0]["distance"] = json!(6.5);
+        blocking["holder"] = json!([{ "id": "pope", "ref": "character:catpope" }]);
+        story.receive_scene_draft("blocking", blocking.clone(), 5).unwrap();
+        frame(&mut story, &mut stage);
+        let review = story.inspector().unwrap().review.unwrap();
+        assert_eq!((review.base.as_str(), review.seen), ("blocking", Some(4)));
+        assert_eq!(review.waiting.len(), 3, "every kind asks by default");
+        let key = at(&["curve", KEY, "key", "1"]);
+        assert!(review.waiting.iter().any(|c| c.at == key));
+        assert!(review.waiting.iter().any(|c| c.at == at(&["camera", "shot", "wide", "distance"])));
+
+        // the selects: cameras never, pieces take – the camera waits no longer, the holder arrives alone
+        assert_eq!(
+            story.inspector_press(InspectorPress::ReviewFollow { kind: FollowKind::Cameras, mode: FollowMode::Never }),
+            deck_ui::story_editor::InspectorAnswer::Edited
+        );
+        assert_eq!(
+            story.inspector_press(InspectorPress::ReviewFollow { kind: FollowKind::Pieces, mode: FollowMode::Take }),
+            deck_ui::story_editor::InspectorAnswer::Edited
+        );
+        frame(&mut story, &mut stage);
+        let review = story.inspector().unwrap().review.unwrap();
+        assert_eq!(
+            (
+                review.waiting.iter().map(|c| c.at.clone()).collect::<Vec<_>>(),
+                review.not_taken.iter().map(|c| c.at.clone()).collect::<Vec<_>>(),
+                review.taken.iter().map(|c| c.at.clone()).collect::<Vec<_>>()
+            ),
+            (vec![key.clone()], vec![at(&["camera", "shot", "wide", "distance"])], vec![at(&["holder"])]),
+        );
+        assert_eq!(row(&story, "webtoon")["based"]["follow"]["cameras"], "never");
+        assert_eq!(row(&story, "webtoon")["based"]["follow"]["pieces"], "take");
+
+        // take the waiting key: it leaves the review as an overwrite that saw the base now
+        assert_eq!(
+            story.inspector_press(InspectorPress::ReviewAnswer { at: key.clone(), take: true }),
+            deck_ui::story_editor::InspectorAnswer::Edited
+        );
+        frame(&mut story, &mut stage);
+        let webtoon = row(&story, "webtoon");
+        assert_eq!(webtoon["overwrite"][0]["at"], json!(["curve", KEY, "key", "1"]));
+        assert_eq!(webtoon["overwrite"][0]["value"]["value"], 4.5);
+        assert_eq!(webtoon["overwrite"][0]["seen"], webtoon["overwrite"][0]["value"], "taken as it is now");
+        let review = story.inspector().unwrap().review.unwrap();
+        assert_eq!(review.waiting.len(), 0);
+
+        // the review closes: the held-back camera pins as the row reads it, seen moves up to v5
+        assert_eq!(story.inspector_press(InspectorPress::Reviewed), deck_ui::story_editor::InspectorAnswer::Edited);
+        frame(&mut story, &mut stage);
+        let webtoon = row(&story, "webtoon");
+        assert_eq!(webtoon["based"]["seen"], 5);
+        assert_eq!(webtoon["overwrite"][1]["at"], json!(["camera", "shot", "wide", "distance"]));
+        assert_eq!((webtoon["overwrite"][1]["value"].clone(), webtoon["overwrite"][1]["seen"].clone()), (json!(6.1), json!(6.5)));
+        assert!(story.inspector().unwrap().review.is_none(), "nothing lists once seen stands at the base's version");
+        assert!(story.status.is_none());
+    }
+}
