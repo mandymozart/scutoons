@@ -1489,6 +1489,8 @@ impl App {
             tools::Press::Grid => self.grid.toggle(),
             tools::Press::Frame => self.stage.space.frame_all(),
             tools::Press::Look(l) => self.look_to(l),
+            tools::Press::Phone(on) => self.scene_phone(on),
+            tools::Press::Found => self.scene_found_by_hand(),
             tools::Press::Menu(_) => {}
         }
     }
@@ -4596,7 +4598,8 @@ impl App {
                     show::Workspace::Home | show::Workspace::Media | show::Workspace::Story => tools::Set::Quiet,
                 }
             };
-            let state = tools::State { tool: self.tools.tool, two_d: self.show.two_d, grid: self.grid.settings().grid, look };
+            let (phone, found) = self.scene.as_ref().map_or((false, false), |v| (v.phone, v.sel_target().is_some_and(|id| v.tracking.seen(id))));
+            let state = tools::State { tool: self.tools.tool, two_d: self.show.two_d, grid: self.grid.settings().grid, look, phone, found };
             let panels = match self.workspace {
                 _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,

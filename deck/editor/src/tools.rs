@@ -24,6 +24,8 @@ pub enum Group {
     /// the camera switcher: the free view, the scene's primary camera, its shots
     Look,
     Grid,
+    /// an experience scene: drawn as a phone finds it, a target found or lost by hand (XD1)
+    Phone,
     Frame,
 }
 
@@ -63,6 +65,10 @@ pub enum Press {
     Look(Look),
     Grid,
     Frame,
+    /// through the phone: the stage as a phone finds it (only found targets place their children)
+    Phone(bool),
+    /// the selected target found by hand (pressed again: lost)
+    Found,
     /// a folded group's button, or a press that only opened or closed a menu
     Menu(Group),
 }
@@ -75,6 +81,9 @@ pub struct State {
     pub grid: bool,
     /// what the stage looks through (free, primary or a shot)
     pub look: Look,
+    /// through the phone; whether the selected target is found
+    pub phone: bool,
+    pub found: bool,
 }
 
 /// one option of a group: its press, icon (none: its key is drawn), name, key and what it does; `later` = why it cannot
@@ -131,6 +140,11 @@ pub fn options(g: Group, shots: &[String]) -> Vec<Opt> {
             v
         }
         Group::Grid => vec![opt(Press::Grid, "grid", "Grid & snap", "", "The grid on the floor or a wall, its step, what a moved member snaps to; lit while the grid shows.")],
+        Group::Phone => vec![
+            opt(Press::Phone(true), "device", "Through the phone", "", "The stage as a phone finds it: a found target carries what stands on it; pressed again, off."),
+            opt(Press::Phone(false), "device", "Editor view", "", "Everything at its authored place, found or not."),
+            opt(Press::Found, "target", "Found · lost", "", "The selected target found by hand – as the phone would see it; pressed again, lost."),
+        ],
         Group::Frame => vec![opt(Press::Frame, "maximize", "Frame", "F", "Everything in view: the whole figure (while a knob is selected the camera aims at it), a scene's whole cast.")],
     }
 }
@@ -150,7 +164,7 @@ pub enum Set {
 /// the groups a panel set's pill holds
 pub fn groups(set: Set) -> &'static [Group] {
     match set {
-        Set::Stage => &[Group::Tool, Group::Look, Group::Grid, Group::Frame],
+        Set::Stage => &[Group::Tool, Group::Look, Group::Grid, Group::Phone, Group::Frame],
         Set::Show => &[Group::View, Group::Look, Group::Frame],
         Set::Module => &[Group::Frame],
         Set::Quiet => &[],
@@ -173,6 +187,7 @@ fn active(g: Group, s: &State) -> Option<usize> {
             Look::Shot(i) => i + 2,
         }),
         Group::Grid => s.grid.then_some(0),
+        Group::Phone => Some(if s.found { 2 } else { usize::from(!s.phone) }),
         Group::Frame => None,
     }
 }
@@ -423,7 +438,7 @@ mod tests {
     use super::*;
 
     fn state() -> State {
-        State { tool: Tool::Move, two_d: false, grid: true, look: Look::Free }
+        State { tool: Tool::Move, two_d: false, grid: true, look: Look::Free, phone: false, found: false }
     }
 
     fn drawn(tools: &mut Tools, set: Set, w: f32) -> Vec<(Rect, Press)> {

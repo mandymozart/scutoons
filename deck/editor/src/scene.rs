@@ -27,6 +27,10 @@ pub struct SceneView {
     /// the experience this scene was opened through (`<id>`, its title): the tree's level above the scene
     /// (decision 4 of the XR plan; `None` until #1139 opens experiences)
     pub experience: Option<(String, String)>,
+    /// through the phone: the stage as a phone finds it – a found target places what stands on it (XD1)
+    pub phone: bool,
+    /// the targets found (by hand in the editor, by the adapter on a deck): the tracking state the stage reads
+    pub tracking: deck_space::scene_targets::Tracking,
     /// what the tree's first lines stand for this frame
     pub rows: Vec<Part>,
     /// the stage plays it as edited (Show's sheet may have played another meanwhile)
@@ -97,7 +101,7 @@ impl SceneView {
         let set = |l: &str| k.and_then(|k| k.set(l));
         let (edit, resolved) = SceneEdit::open(doc, base, &rig, &set).map_err(|p| format!("scene:{id}: {}", p.join("; ")))?;
         let notes = note.into_iter().chain(resolved.notes).collect();
-        let mut view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, experience: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), apply_reports: resolved.report, opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
+        let mut view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, experience: None, phone: false, tracking: Default::default(), rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), apply_reports: resolved.report, opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
         let scene = view.scene()?;
         Ok((view, scene, notes))
     }
@@ -187,6 +191,13 @@ impl SceneView {
             Part::Member(m) => Some(m),
             _ => None,
         }
+    }
+
+    /// the selected tree row's target id, when the row is a target
+    pub fn sel_target(&self) -> Option<&str> {
+        let Part::Free(i) = self.sel else { return None };
+        let part = self.edit.doc.parts.get(i)?;
+        matches!(part.content, deck_space::scene_parts::PartContent::Target { .. }).then_some(part.id.as_str())
     }
 }
 
@@ -570,7 +581,7 @@ impl crate::App {
                     2 => t.scale[axis] = v0 * ((x - x0) / 160.).clamp(-8., 8.).exp(),
                     _ => return,
                 }
-                if view.edit.set_part_transform(p, t).is_ok() { self.stage.space.set_parts(&view.edit.doc.parts); }
+                if view.edit.set_part_transform(p, t).is_ok() { self.apply_scene_parts(); }
                 return;
             }
             Part::Video(v) => return crate::scene_parts::video_knob_to(view, v, i, x - x0, v0),

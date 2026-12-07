@@ -485,6 +485,47 @@ impl crate::App {
         self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(pick), preset: None });
     }
 
+    /// the scene's parts onto the stage – through the phone when the tool says so (tracked poses, what stands on a
+    /// target not found is not drawn)
+    pub(crate) fn apply_scene_parts(&mut self) {
+        let Some(view) = self.scene.as_ref() else { return };
+        if view.phone {
+            self.stage.space.set_parts_found(&view.edit.doc.parts, &view.tracking);
+        } else {
+            self.stage.space.set_parts(&view.edit.doc.parts);
+        }
+    }
+
+    /// the tools pill's "through the phone" (XD1)
+    pub(crate) fn scene_phone(&mut self, on: bool) {
+        let Some(view) = self.scene.as_mut() else { return };
+        view.phone = on;
+        self.apply_scene_parts();
+        self.note(if on { "through the phone: a found target carries what stands on it".into() } else { "the editor view".into() });
+    }
+
+    /// the selected target found or lost by hand – the same `apply` the phone adapter feeds (deck-space scene_targets.rs)
+    pub(crate) fn scene_found_by_hand(&mut self) {
+        let (x, y) = self.cursor;
+        let Some(view) = self.scene.as_mut() else { return };
+        let Some(id) = view.sel_target().map(str::to_string) else {
+            return self.refuse("pick a target in the tree first".into(), x, y);
+        };
+        let found = view.tracking.seen(&id);
+        let input = if found {
+            deck_space::scene_targets::TargetInput::Lost { target: id.clone() }
+        } else {
+            deck_space::scene_targets::TargetInput::Found { target: id.clone(), pose: None }
+        };
+        match view.tracking.apply(&view.edit.doc, input) {
+            Some(event) => {
+                self.apply_scene_parts();
+                self.note(format!("{} {event:?}", id).to_lowercase());
+            }
+            None => self.note(if found { format!("{id}: already lost") } else { format!("{id}: stays silent (off or unknown)") }),
+        }
+    }
+
     /// the tree footer's plus: what fits the picked level – everything at the scene itself, a picked slot the slot
     /// kinds, a video node the video kinds, a layer the parallax ones, a part the parts (#1123)
     pub(crate) fn scene_add(&mut self, x: f32, y: f32) {

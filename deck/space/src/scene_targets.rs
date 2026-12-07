@@ -63,13 +63,15 @@ impl TargetListener {
     }
 }
 
+/// The found targets of a playing scene: its id to the sighting pose (`None` = acquired at its authored pose – what a
+/// manual find supplies). The phone adapter and the editor's found-by-hand feed the same `apply`.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Tracking {
+pub struct Tracking {
     tracked: BTreeMap<String, Option<PartTransform>>,
 }
 
 impl Tracking {
-    pub(crate) fn apply(&mut self, doc: &SceneDocument, input: TargetInput) -> Option<TargetEvent> {
+    pub fn apply(&mut self, doc: &SceneDocument, input: TargetInput) -> Option<TargetEvent> {
         let (target, kind) = match input {
             TargetInput::Found { target, pose } => {
                 if !doc.parts.iter().any(|p| {
@@ -114,8 +116,13 @@ impl Tracking {
         })
     }
 
-    pub(crate) fn pose(&self, target: &str) -> Option<PartTransform> {
+    pub fn pose(&self, target: &str) -> Option<PartTransform> {
         self.tracked.get(target).copied().flatten()
+    }
+
+    /// whether the target is found right now (a sighted `None` pose still counts: it lies where authored)
+    pub fn seen(&self, target: &str) -> bool {
+        self.tracked.contains_key(target)
     }
 }
 

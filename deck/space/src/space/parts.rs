@@ -5,7 +5,7 @@ use super::{figure::FigureDraw, Space};
 use super::layers::Plane;
 #[cfg(any(feature = "gpu", test))]
 use crate::cast::Picture;
-use crate::scene_parts::{frames, PartContent, ScenePart};
+use crate::scene_parts::{frames_with_tracking, PartContent, ScenePart};
 use glam::{Mat4, Vec3};
 
 pub(super) enum Draw {
@@ -13,6 +13,9 @@ pub(super) enum Draw {
     // the picture's slot is read only by the plane pass (`part_planes`) – a build without `gpu` asks for no slot
     #[cfg(any(feature = "gpu", test))]
     Plane(usize),
+    /// a printed rectangle (a surface's sheet, a target's picture): `half` metres across/up of its centre
+    #[cfg(any(feature = "gpu", test))]
+    Sheet { picture: Option<usize>, half: [f32; 2] },
     Light([f32; 3]),
     Group,
 }
@@ -22,6 +25,8 @@ pub(super) struct Placed {
     world: Mat4,
     parent: Mat4,
     draw: Draw,
+    /// phone view: what stands on a target hides until the target is found
+    hidden: bool,
 }
 
 pub(super) fn item_frame(parts: &[Placed], id: &str) -> Option<Mat4> {
@@ -30,23 +35,54 @@ pub(super) fn item_frame(parts: &[Placed], id: &str) -> Option<Mat4> {
 
 impl Space {
     pub fn set_parts(&mut self, parts: &[ScenePart]) {
-        let Ok(transforms) = frames(parts) else {
+        self.place_parts(parts, None);
+    }
+
+    /// The parts as a phone finds them (`tracking` = the scene's found targets): what stands on a target not found is
+    /// not drawn.
+    pub fn set_parts_found(&mut self, parts: &[ScenePart], tracking: &crate::scene_targets::Tracking) {
+        self.place_parts(parts, Some(tracking));
+    }
+
+    fn place_parts(&mut self, parts: &[ScenePart], tracking: Option<&crate::scene_targets::Tracking>) {
+        let Ok(transforms) = frames_with_tracking(parts, |id| tracking.and_then(|t| t.pose(id)).map(|p| p.matrix())) else {
             self.parts.clear();
             return;
         };
+        let ids: std::collections::HashMap<&str, usize> = parts.iter().enumerate().map(|(i, p)| (p.id.as_str(), i)).collect();
+        let hidden = |mut i: usize| -> bool {
+            let Some(tracking) = tracking else { return false };
+            while let Some(parent) = parts[i].parent.as_deref() {
+                let Some(&j) = ids.get(parent) else { return false };
+                if matches!(parts[j].content, PartContent::Target { .. }) && !tracking.seen(&parts[j].id) {
+                    return true;
+                }
+                i = j;
+            }
+            false
+        };
         let models = self.part_models();
         self.parts.clear();
-        for (part, (world, parent)) in parts.iter().zip(transforms) {
+        for (i, (part, (world, parent))) in parts.iter().zip(transforms).enumerate() {
             let draw = match &part.content {
                 PartContent::Model { .. } => part.content.file().map(|file| Draw::Figure(self.figures.request_body(file))).unwrap_or(Draw::Group),
                 #[cfg(any(feature = "gpu", test))]
                 PartContent::Image { .. } | PartContent::Video { .. } => part.content.file().map(|file| Draw::Plane(self.portraits.picture(Picture::media(file)))).unwrap_or(Draw::Group),
                 #[cfg(not(any(feature = "gpu", test)))]
                 PartContent::Image { .. } | PartContent::Video { .. } => Draw::Group,
-                PartContent::Group | PartContent::Surface { .. } | PartContent::Target { .. } | PartContent::Geo { .. } => Draw::Group,
+                #[cfg(any(feature = "gpu", test))]
+                PartContent::Surface { width, height } => Draw::Sheet { picture: None, half: [*width * 0.5, *height * 0.5] },
+                #[cfg(any(feature = "gpu", test))]
+                PartContent::Target { width, height, image, .. } => {
+                    let picture = image.strip_prefix("image:").filter(|f| !f.is_empty()).map(|file| self.portraits.picture(Picture::media(file)));
+                    Draw::Sheet { picture, half: [*width * 0.5, *height * 0.5] }
+                }
+                #[cfg(not(any(feature = "gpu", test)))]
+                PartContent::Surface { .. } | PartContent::Target { .. } => Draw::Group,
+                PartContent::Group | PartContent::Geo { .. } => Draw::Group,
                 PartContent::Light { colour, intensity } => Draw::Light(colour.map(|c| c * intensity)),
             };
-            self.parts.push(Placed { id: part.id.clone(), world, parent, draw });
+            self.parts.push(Placed { id: part.id.clone(), world, parent, draw, hidden: hidden(i) });
         }
         if self.cast.iter().any(|member| member.parent.is_some()) {
             self.place_cast();
@@ -80,7 +116,7 @@ impl Space {
     }
 
     pub(super) fn part_figures(&self, out: &mut Vec<FigureDraw>) {
-        for p in &self.parts {
+        for p in self.parts.iter().filter(|p| !p.hidden) {
             if let Draw::Figure(slot) = p.draw {
                 if self.figures.ready(slot) {
                     out.push(FigureDraw { slot, clip: None, world: p.world, glow: 0., hue: 0., pulse: 0. });
@@ -91,7 +127,17 @@ impl Space {
 
     #[cfg(any(feature = "gpu", test))]
     pub(super) fn part_planes(&self, out: &mut Vec<Plane>) {
-        for p in &self.parts {
+        for p in self.parts.iter().filter(|p| !p.hidden) {
+            // a printed sheet or target: its plane is its local XZ (down the print is +Z)
+            if let Draw::Sheet { picture, half } = &p.draw {
+                if picture.is_none_or(|slot| self.portraits.ready(slot)) {
+                    out.push(Plane {
+                        layer: usize::MAX, picture: *picture, middle: p.world.transform_point3(Vec3::ZERO),
+                        across: p.world.transform_vector3(Vec3::X * half[0]),
+                        up: p.world.transform_vector3(Vec3::NEG_Z * half[1]), uv: [0., 0., 1., 1.],
+                    });
+                }
+            }
             if let Draw::Plane(slot) = p.draw {
                 if self.portraits.ready(slot) {
                     let aspect = self.portraits.slots[slot].aspect;

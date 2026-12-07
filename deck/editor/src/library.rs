@@ -1036,7 +1036,7 @@ impl crate::App {
                         let (x, y) = self.cursor;
                         if let Some(view) = self.scene.as_mut() {
                             let done = view.edit.set_target_image(part, format!("image:{path}"));
-                            self.stage.space.set_parts(&view.edit.doc.parts);
+                            self.apply_scene_parts();
                             self.scene_changed(done, format!("{path} is the printed picture"), x, y);
                         }
                     }

@@ -111,7 +111,6 @@ pub fn draw(d: &mut DrawList, t: &Tokens, view: &mut SceneView, space: &Space, a
     let selected = match view.sel { Part::Free(i) => Some(i), _ => None };
     for i in (0..view.edit.doc.parts.len()).filter(|i| Some(*i) != selected).chain(selected) {
         let Some(p) = view.edit.doc.parts.get(i) else { continue };
-        if !p.content.free() { continue; }
         let Some((x, y)) = space.part_origin(i).and_then(|at| space.to_pixel(at)) else { continue };
         let (x, y) = logical(x, y);
         if !area.has(x, y) { continue; }
