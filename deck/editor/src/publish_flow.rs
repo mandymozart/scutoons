@@ -1,4 +1,5 @@
-//! Creator's publish checklist and review calls for the open rigging documents.
+//! The deck editor's publish checklist and review calls for the open rigging documents — the same API and review
+//! rules the browser's creator dialog uses (#1145: the deck editor publishes too, the browser's publishing stays).
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};

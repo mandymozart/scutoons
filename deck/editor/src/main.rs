@@ -1643,8 +1643,8 @@ impl App {
             Hit::Account => {
                 let line = self.auth.line(&deck_link::pairing::app_url());
                 match (self.auth.state(), self.auth.name()) {
-                    (sign_in::Signed::In, Some(name)) => Help::new("Signed in", format!("As the editor {name:?}: it reads and saves drafts; publishing is in the creator.")),
-                    (sign_in::Signed::In, None) => Help::new("Signed in", "With a token of its own: it reads and saves drafts; publishing is in the creator."),
+                    (sign_in::Signed::In, Some(name)) => Help::new("Signed in", format!("As the editor {name:?}: it reads, saves drafts and publishes with the member's permissions.")),
+                    (sign_in::Signed::In, None) => Help::new("Signed in", "With a token of its own: it reads, saves drafts and publishes with the member's permissions."),
                     (sign_in::Signed::Signing, _) => Help::new("Signing in", "Asking the server for this editor's code …"),
                     (sign_in::Signed::Out, _) => Help::new("Not signed in", format!("{line}. Click to see it again.")),
                 }
