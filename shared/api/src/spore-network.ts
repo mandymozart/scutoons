@@ -57,6 +57,8 @@ export interface InterfaceItem {
 	unit?: string;
 	/** The item's own text, where it holds one instead of a number: a prompt spore's prompt (#1177), read through the core's text engine in its PROMPT dialect. Omit for an item without a text. */
 	text?: string;
+	/** An inlet the run can go without (#1178, MASTERS rule 9: a hand-drawn sketch for a shot): unwired, the spore gets an empty input and the canvas still runs. Omit for a required inlet; only an In item may set it. */
+	optional?: boolean;
 	accepts: InterfaceAccepts;
 }
 

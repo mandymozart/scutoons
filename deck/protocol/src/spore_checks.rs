@@ -208,6 +208,10 @@ pub fn interface_problems(spore: &Spore) -> Vec<Problem> {
         if !Socket::from(item).declaration_valid() {
             report(format!("{}: invalid carried kinds for this Interface item.", item.id));
         }
+        // only an inlet can go without (#1178): an outlet always gives what it gives
+        if item.optional == Some(true) && item.dir != Direction::In {
+            report(format!("{}: only an inlet can be optional.", item.id));
+        }
         if matches!((item.min, item.max), (Some(min), Some(max)) if min > max) {
             report(format!("{}: minimum is above maximum.", item.id));
         }
@@ -304,6 +308,48 @@ mod tests {
         assert_eq!(check_wire(&weave, &end("c", "out"), &end("a", "in"), |id| id == "bc"), Ok(()));
         weave.threads[1].crosses = Some(Transport::Relay);
         assert_eq!(check_wire(&weave, &end("c", "out"), &end("a", "in"), |_| false), Ok(()));
+    }
+
+    fn optional_spore(items: serde_json::Value) -> Spore {
+        serde_json::from_value(json!({
+            "id": "s", "kind": "test", "family": "action", "label": "s", "address": "s", "driver": "deck",
+            "ports": [], "interface": {"items": items}
+        })).unwrap()
+    }
+
+    #[test]
+    fn an_optional_inlet_is_stored_only_when_set_and_only_an_inlet_may_be_optional() {
+        let sketch = json!({"id": "sketch", "label": "Sketch", "signal": "picture", "dir": "in", "kinds": ["still"], "accepts": "many"});
+        // absent is required: an old document reads and writes back unchanged
+        let item: InterfaceItem = serde_json::from_value(sketch.clone()).unwrap();
+        assert_eq!(item.optional, None);
+        assert_eq!(serde_json::to_value(&item).unwrap(), sketch);
+        let mut optional = sketch.clone();
+        optional["optional"] = json!(true);
+        let item: InterfaceItem = serde_json::from_value(optional.clone()).unwrap();
+        assert_eq!(item.optional, Some(true));
+        assert_eq!(serde_json::to_value(&item).unwrap(), optional);
+        assert!(interface_problems(&optional_spore(json!([optional]))).is_empty());
+        // an outlet cannot be optional
+        let out = json!({"id": "out", "label": "Video", "signal": "picture", "dir": "out", "kinds": ["video"], "accepts": "one", "optional": true});
+        let problems = interface_problems(&optional_spore(json!([out])));
+        assert_eq!(problems.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["out: only an inlet can be optional."]);
+        // an optional inlet's kinds are still checked
+        let wrong = json!({"id": "sketch", "label": "Sketch", "signal": "picture", "dir": "in", "kinds": ["text"], "accepts": "many", "optional": true});
+        let problems = interface_problems(&optional_spore(json!([wrong])));
+        assert_eq!(problems.iter().map(|p| p.text.as_str()).collect::<Vec<_>>(), ["sketch: invalid carried kinds for this Interface item."]);
+    }
+
+    #[test]
+    fn an_optional_inlet_takes_only_its_kinds_like_a_required_one() {
+        let video = Socket { signal: Signal::Picture, kinds: &[CarriedKind::Video], direction: Direction::Out, accepts: InterfaceAccepts::One };
+        let still = Socket { signal: Signal::Picture, kinds: &[CarriedKind::Still], direction: Direction::Out, accepts: InterfaceAccepts::One };
+        let sketch: InterfaceItem = serde_json::from_value(json!({"id": "sketch", "label": "Sketch", "signal": "picture",
+            "dir": "in", "kinds": ["still"], "accepts": "one", "optional": true})).unwrap();
+        assert_eq!(check_pair(still, Socket::from(&sketch)), Ok(()));
+        assert_eq!(check_pair(video, Socket::from(&sketch)), Err(WireRefusal::Mismatch {
+            output: WireKind::Carried(CarriedKind::Video), input: vec![WireKind::Carried(CarriedKind::Still)],
+        }));
     }
 
     #[test]

@@ -306,6 +306,12 @@ fn unused_hidden(w: &Weave, spore: &sp::Spore, port: &sp::Port) -> bool {
         && !w.stubs.iter().any(|stub| stub.local.as_ref().is_some_and(is_port))
 }
 
+/// whether a port is an inlet its Interface declares optional (#1178): the canvas draws it open
+pub fn optional_port(spore: &sp::Spore, port: &sp::Port) -> bool {
+    spore.interface.as_ref().is_some_and(|interface| interface.items.iter()
+        .any(|item| item.dir == port.dir && item.id == port.id && crate::inputs::is_optional(item)))
+}
+
 pub fn hidden_count(w: &Weave, spore: &sp::Spore) -> usize {
     spore.ports.iter().filter(|port| unused_hidden(w, spore, port)).count()
 }
@@ -360,7 +366,7 @@ pub fn graph_with_language(w: &Weave, opened: &HashSet<String>, language: Langua
         .iter()
         .filter(|s| s.family != sp::Family::Far || !outside.contains(s.id.as_str()) || used.contains(s.id.as_str()))
         .map(|s| {
-            let pins = |dir: Direction| visible_ports(w, s, opened.contains(&s.id)).filter(|p| p.dir == dir).map(|p| Pin::new(p.label.clone(), signal(p.signal))).collect();
+            let pins = |dir: Direction| visible_ports(w, s, opened.contains(&s.id)).filter(|p| p.dir == dir).map(|p| Pin::new(p.label.clone(), signal(p.signal)).optional(optional_port(s, p))).collect();
             Node {
                 id: s.id.clone(),
                 title: s.label.clone(),
@@ -422,6 +428,23 @@ mod tests {
         let file: serde_json::Value = serde_json::from_str(VECTORS).unwrap();
         let raw = file["weaves"].as_array().unwrap().iter().find(|w| w["scope"] == scope).unwrap().clone();
         serde_json::from_value(raw).unwrap()
+    }
+
+    #[test]
+    fn an_optional_inlet_is_drawn_open_and_unwired_is_no_problem() {
+        let item = |id: &str, optional: Option<bool>| serde_json::json!({"id": id, "label": id, "signal": "picture",
+            "dir": "in", "kinds": ["still"], "accepts": "many", "optional": optional});
+        let port = |id: &str| serde_json::json!({"id": id, "label": id, "signal": "picture", "dir": "in", "many": true});
+        let w: Weave = serde_json::from_value(serde_json::json!({
+            "scope": "creator", "context": "test", "levels": [], "problems": [], "stubs": [], "threads": [],
+            "spores": [{"id": "draw", "kind": "draw", "family": "action", "label": "Draw", "address": "draw", "driver": "deck",
+                "ports": [port("sketch"), port("still")],
+                "interface": {"items": [item("sketch", Some(true)), item("still", None)]}}]
+        })).unwrap();
+        let drawn = graph(&w);
+        let ins: Vec<(&str, bool)> = drawn.graph.nodes[0].ins.iter().map(|pin| (pin.label.as_str(), pin.optional)).collect();
+        assert_eq!(ins, [("sketch", true), ("still", false)]);
+        assert!(problems(&w).is_empty(), "an unwired inlet is no problem of the weave: {:?}", problems(&w));
     }
 
     #[test]

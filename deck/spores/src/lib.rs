@@ -8,6 +8,7 @@ pub mod card;
 pub mod focus;
 pub mod hand;
 pub mod input;
+pub mod inputs;
 pub mod menu;
 pub mod paint;
 pub mod pick;

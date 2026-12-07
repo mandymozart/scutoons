@@ -13,6 +13,8 @@ pub mod story;
 mod tests;
 #[cfg(test)]
 mod tests_prompt;
+#[cfg(test)]
+mod tests_optional;
 
 use pick::{PickChange, PickSpore, Trigger};
 

@@ -54,6 +54,7 @@ fn item(
         value: None,
         unit: None,
         text: None,
+        optional: None,
         accepts,
     }
 }

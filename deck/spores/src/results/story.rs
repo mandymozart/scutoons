@@ -18,6 +18,7 @@ use super::pick::{PickSpore, Rule};
 use super::{edit::Command, Finish, Results, RunSpec, Take};
 use crate::authoring::{self, Use};
 use crate::builtin;
+use crate::inputs;
 use crate::wildcard;
 use deck_space::variables;
 
@@ -610,7 +611,8 @@ fn fire_at(
 /// still a stub – the failed, honestly marked version, the same chapter-draft save as every edit.
 /// Returns the canvas's own events the run produced (TRANSFORMS §7): `canvas.started`, or
 /// `canvas.refused` when the run is refused before it starts (a broken wire, an empty source –
-/// refused, not failed; a prompt with a missing or unknown variable, #1177), `canvas.failed` on the stub's finish; `canvas.succeeded` and
+/// refused, not failed; a prompt with a missing or unknown variable, #1177; a required input with nothing wired in –
+/// an optional one runs empty, #1178), `canvas.failed` on the stub's finish; `canvas.succeeded` and
 /// `canvas.picked` once real takes land and the pick moves. The run is made from the slot's `from`
 /// when a change delivery knows the base's version, else from `based.seen`.
 fn run_once(
@@ -627,8 +629,10 @@ fn run_once(
     // a wildcard that stands for nothing in this slot refuses the run before it starts (#1176)
     let here = wildcard::Context::slot(&slot.chapter, &slot.scene, &slot.representation);
     // so does a prompt that reads a name this use has no value for, or one nobody declares (#1177)
+    // and so does a required input of the producer with nothing wired in; an optional one runs empty (#1178)
     let resolved = wildcard::unresolved(doc, Some(&here), &weave.spores).is_empty()
-        && prompts_in(doc, slot, weave)?.problems.is_empty();
+        && prompts_in(doc, slot, weave)?.problems.is_empty()
+        && inputs::missing(weave, &producer).is_empty();
     let started = results
         .restart(resolved.then(|| RunSpec {
             canvas: canvas.into(),
