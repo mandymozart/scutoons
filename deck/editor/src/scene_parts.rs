@@ -46,11 +46,16 @@ pub enum Adding {
     Group,
     Stack,
     Layer,
+    /// the experience items (XD1): the printed thing, the picture a phone finds on it, the floor anchor (#714)
+    Target,
+    Surface,
+    Geo,
 }
 
 /// the rows of Build's Add at the scene, the tree's picked level apart
 fn adding_rows() -> Vec<(Adding, Item)> {
-    let mut list: Vec<Adding> = HOLDER_KINDS.iter().map(|k| Adding::Slot(*k)).collect();
+    let mut list: Vec<Adding> = vec![Adding::Target, Adding::Surface, Adding::Geo];
+    list.extend(HOLDER_KINDS.iter().map(|k| Adding::Slot(*k)));
     list.extend(video_kinds().into_iter().map(Adding::Video));
     list.extend([Adding::Light, Adding::Group]);
     list.push(Adding::Stack);
@@ -58,6 +63,9 @@ fn adding_rows() -> Vec<(Adding, Item)> {
     list.into_iter()
         .map(|a| {
             let item = match &a {
+                Adding::Target => Item { id: 0, label: "Target".into(), detail: "the picture the phone finds".into() },
+                Adding::Surface => Item { id: 0, label: "Surface".into(), detail: "the printed thing: a sheet or a wall".into() },
+                Adding::Geo => Item { id: 0, label: "Geo location marker".into(), detail: "a surveyed floor anchor".into() },
                 Adding::Light => Item { id: 0, label: "Light".into(), detail: "directional light".into() },
                 Adding::Group => Item { id: 0, label: "Group".into(), detail: "transform parts together".into() },
                 Adding::Slot(k) => Item { id: 0, label: format!("slot · {}", k.as_str()), detail: "a placeholder: filled by a use, previewed here".into() },
@@ -70,16 +78,22 @@ fn adding_rows() -> Vec<(Adding, Item)> {
         .collect()
 }
 
+fn is_experience_item(a: &Adding) -> bool {
+    matches!(a, Adding::Target | Adding::Surface | Adding::Geo)
+}
+
 /// the rows of Build's Add at the scene
 #[cfg(test)]
 pub fn adding() -> (Vec<Adding>, Vec<Item>) {
-    adding_at(Part::Scene).expect("the scene itself offers them all")
+    let (list, items, _) = adding_at(Part::Scene).expect("the scene itself offers them all");
+    (list, items)
 }
 
-/// the Add rows that fit the tree's picked level: the scene itself offers them all, a picked slot only the slot kinds,
-/// a picked video node the video kinds, a layer the parallax ones, a scene part the parts; `None` where nothing can be
-/// added (a picked member: the members are authored, not added from the tree)
-pub fn adding_at(part: Part) -> Option<(Vec<Adding>, Vec<Item>)> {
+/// the Add rows that fit the tree's picked level, section headers included ("Experience items", then "As in any
+/// scene" – XD1): the scene itself offers them all, a picked slot only the slot kinds, a picked video node the video
+/// kinds, a layer the parallax ones, a scene part the parts; `None` where nothing can be added (a picked member: the
+/// members are authored, not added from the tree). The third return is the items' disabled rows (the headers).
+pub fn adding_at(part: Part) -> Option<(Vec<Adding>, Vec<Item>, Vec<usize>)> {
     let fits = |a: &Adding| match (part, a) {
         (Part::Scene, _) => true,
         (Part::Slot(_), Adding::Slot(_)) => true,
@@ -90,14 +104,22 @@ pub fn adding_at(part: Part) -> Option<(Vec<Adding>, Vec<Item>)> {
     };
     let mut list = Vec::new();
     let mut items = Vec::new();
+    let mut disabled = Vec::new();
+    let mut section: Option<bool> = None;
     for (a, mut item) in adding_rows() {
-        if fits(&a) {
-            item.id = list.len();
-            list.push(a);
-            items.push(item);
+        if !fits(&a) {
+            continue;
         }
+        if part == Part::Scene && section != Some(is_experience_item(&a)) {
+            section = Some(is_experience_item(&a));
+            disabled.push(items.len());
+            items.push(Item { id: usize::MAX, label: if is_experience_item(&a) { "Experience items".into() } else { "As in any scene".into() }, detail: String::new() });
+        }
+        item.id = list.len();
+        list.push(a);
+        items.push(item);
     }
-    (!list.is_empty()).then_some((list, items))
+    (!list.is_empty()).then_some((list, items, disabled))
 }
 
 /// pills on one line; where each landed with its field
@@ -286,10 +308,10 @@ impl crate::App {
     /// kinds, a video node the video kinds, a layer the parallax ones, a part the parts (#1123)
     pub(crate) fn scene_add(&mut self, x: f32, y: f32) {
         let Some(view) = self.scene.as_ref() else { return };
-        let Some((list, items)) = adding_at(view.sel) else {
+        let Some((list, items, disabled)) = adding_at(view.sel) else {
             return self.refuse("a member is authored, not added here: nothing fits this level".into(), x, y);
         };
-        self.scene_menu(Typeahead::new(items, x, y), Pick::Add(list));
+        self.scene_menu(Typeahead::new(items, x, y).with_disabled(disabled), Pick::Add(list));
     }
 
     /// a change the core made or refused: the members again and the stage, or the core's words
@@ -488,6 +510,15 @@ impl crate::App {
                     }
                     Err(e) => (Err(e), String::new()),
                 },
+                Some(Adding::Target | Adding::Surface | Adding::Geo) => {
+                    let content = match list.get(id) {
+                        Some(Adding::Target) => PartContent::Target { width: 0.297, height: 0.420, image: String::new(), corner: None, enabled: true, recognition: None, recognition_off: false },
+                        Some(Adding::Geo) => PartContent::Geo { latitude: 0., longitude: 0., height: None, facing: None, target: None },
+                        _ => PartContent::Surface { width: 0.210, height: 0.297 },
+                    };
+                    let done = view.edit.add_part(content, [0.; 3], None).map(|i| view.sel = Part::Free(i));
+                    (done, "experience item added".into())
+                }
                 Some(kind @ (Adding::Light | Adding::Group)) => {
                     let content = match kind {
                         Adding::Light => PartContent::Light { colour: [1.; 3], intensity: 1. },
@@ -672,18 +703,25 @@ mod tests {
                 Adding::Group => "group",
                 Adding::Stack => "stack",
                 Adding::Layer => "layer",
+                Adding::Target => "target",
+                Adding::Surface => "surface",
+                Adding::Geo => "geo",
             }).collect()
         };
         assert_eq!(kinds(&all).len(), all.len());
-        let (slots, items) = adding_at(Part::Slot(0)).expect("a slot's level adds slots");
+        assert_eq!(&kinds(&all)[..3], ["target", "surface", "geo"], "the experience items lead at the scene");
+        let (_, scene_items, headers) = adding_at(Part::Scene).unwrap();
+        assert_eq!(scene_items[headers[0]].label, "Experience items");
+        assert_eq!(scene_items[headers[1]].label, "As in any scene");
+        let (slots, items, _) = adding_at(Part::Slot(0)).expect("a slot's level adds slots");
         assert!(slots.iter().all(|a| matches!(a, Adding::Slot(_))) && slots.len() == HOLDER_KINDS.len(), "{slots:?}");
         assert_eq!(items.iter().map(|i| i.id).collect::<Vec<_>>(), (0..slots.len()).collect::<Vec<_>>(), "the items name the rows");
-        let (videos, _) = adding_at(Part::Video(0)).expect("a video's level adds video nodes");
+        let (videos, _, _) = adding_at(Part::Video(0)).expect("a video's level adds video nodes");
         assert!(videos.iter().all(|a| matches!(a, Adding::Video(_))) && !videos.is_empty());
-        let (layers, _) = adding_at(Part::Layer(0)).expect("a layer's level adds layers");
+        let (layers, _, _) = adding_at(Part::Layer(0)).expect("a layer's level adds layers");
         assert_eq!(kinds(&layers), ["stack", "layer"]);
-        let (parts, _) = adding_at(Part::Free(0)).expect("a part's level adds parts");
-        assert_eq!(kinds(&parts), ["light", "group"]);
+        let (parts, _, _) = adding_at(Part::Free(0)).expect("a part's level adds parts");
+        assert_eq!(kinds(&parts), ["light", "group"], "a part's level keeps the parts alone");
         assert!(adding_at(Part::Member(0)).is_none(), "the members are authored, not added from the tree");
     }
 }
