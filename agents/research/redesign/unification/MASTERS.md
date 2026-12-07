@@ -1,4 +1,4 @@
-Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Round 2 the same day: the owner answered five of the decisions and gave the direction for a sixth (section 7); the view is open. No tickets are filed yet.
+Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Round 2 the same day: the owner answered six of the decisions and gave the direction for the seventh (section 7). None is open. No tickets are filed yet.
 
 # MASTERS: master canvases, instances and own values
 
@@ -75,7 +75,7 @@ Story scene 25 with its five shots. Its Blocking slot takes the master "Script t
 
 ## 6. What changes in the papers
 
-- **MODEL.md line 100:** a shot's items are its action, review and note, and what it overwrites of its scene (the light). The prompt goes; dialog is the slices'. Open: the view (section 7).
+- **MODEL.md line 100:** a shot's items are its action, its view, review and note, and what it overwrites of its scene (the light). The prompt goes; dialog is the slices'.
 - **TRANSFORMS.md 6a.1:** "Clone it first" goes. A parameter change is an overwrite on the instance; only a change of the weave makes a copy (rule 7).
 - **TRANSFORMS.md 6a:** an instance's own gains its values. "Clone" is "copy" on screen.
 - **TRANSFORMS.md 6:** canvases in the Library are grouped by bundle; a new slot starts with its bundle's master instead of an empty Weave. Weave stays for a canvas from nothing.
@@ -95,9 +95,11 @@ Story scene 25 with its five shots. Its Blocking slot takes the master "Script t
    - **Used by a level.** The universe, a toon and a chapter each name the bundles they use. A lower level inherits its parent's and can add one or leave one out. A new slot starts with the nearest level's master for its kind.
    - **Workspaces need no rule of their own.** A slot lists only the masters whose output fits it (built: "what fits is shown"), so a show's row never offers a shot's picture master. What a workspace sees follows from its slots.
 
-**Open**
+3. **The view** (real, belief, narration, memory): story data on the shot, read by a canvas as the variable `{view}` (the owner, after the context: "for now we do this. makes sense."). It says whose perspective a shot is (workflows/scenes/storyboard.md, "Personas, looks and perspective", owner 2026-10-09): real is what happens, seen from outside; belief is what the character sees (PLF sees a tiger); narration is Cat Pope from the future speaking to the reader; memory is the past. It decides in which persona a character appears in the shot, so it is read by the blocking and by a picture alike.
 
-3. **The view** (real, belief, narration, memory): the owner asked for context first. It says whose perspective a shot is (workflows/scenes/storyboard.md, "Personas, looks and perspective", owner 2026-10-09): real is what happens, seen from outside; belief is what the character sees (PLF sees a tiger); narration is Cat Pope from the future speaking to the reader; memory is the past. It decides in which persona a character appears in the shot, so it is read by the blocking and by a picture alike. Recommended: story data on the shot, read by a canvas as the variable `{view}`.
+**Taken as the direction**
+
+
 7. **One review for all** (the owner: "perhapse we need a similar accept changes dialog like for the other cases"; taken as the direction, not yet a firm yes): wherever one thing follows another, the same accept-changes review is used. A variant and its base have it (U8, #1105). An instance and its master get it (rule 3). An added spore still inherits; only a change to the master's own spores or wires makes a copy (rule 7).
 
 ## 8. The plan
@@ -106,7 +108,7 @@ In this order. Each unit is one ticket once the decisions above are in; none is 
 
 | Unit | What | Needs |
 |---|---|---|
-| 1 | Papers: MODEL.md and TRANSFORMS.md changed as in section 6 | decision 3 |
+| 1 | Papers: MODEL.md and TRANSFORMS.md changed as in section 6 | |
 | 2 | Core: wildcard spores, resolved from the canvas's slot | |
 | 3 | Core: variables in a prompt spore through the one text engine; own values on the instance, for each part where there are parts | 2 |
 | 4 | Core: optional inputs | |
@@ -115,7 +117,7 @@ In this order. Each unit is one ticket once the decisions above are in; none is 
 | 7 | Inspector beside a canvas: the selected spore's values, a line for each part; a version's result | 3 |
 | 8 | A run for one part: the picked shot or all, only that part written, names kept | 3 |
 | 9 | The master "Script to scene", its driver through the MCP; the proof on story scene 25 | 2 to 8, 12 |
-| 10 | Story: the shot's Inspector (action, review, note, the light as the scene's or its own, its picture slot) and the Action lane (U16) | |
+| 10 | Story: the shot's Inspector (action, view, review, note, the light as the scene's or its own, its picture slot) and the Action lane (U16) | |
 | 11 | The master "Shot picture": Frame, a driver, the chain from the blocking | 9 |
 | 12 | MCP: read and write a canvas, so one can be made from the MCP | 5 |
 

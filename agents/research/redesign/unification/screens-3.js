@@ -29,11 +29,11 @@ const xStory = (pick) => uReps(0, uRepRow('Script', 'text') + uRepRow('Blocking'
 
 add('U', 'U16', 'A shot in Story: the story\'s own words in the Inspector, its picture a slot', 'your words of 2026-12-07: "prompt in the inspector is wrong. prompts are part of the spore canvas. a scene output with a canon input and a prompt spore on it.", "one mechanism for all. not a second layer of generation." and "we can prepare a spore canvas preset. for new shots"; #1110\'s audit (the creator\'s Storyboard is gone, a shot\'s fields stay stored); TRANSFORMS.md 6 (a shot\'s picture is a slot) and 6a (instance); U14 (the Inspector); ticket #1173',
   ['the Story panel: a shot picked in the scene\'s Shots, or on the timeline\'s Shots lane. Nothing new here',
-   'the Inspector on a picked shot holds the story\'s own words. Camera and length as today; new under them the action, in the chapter\'s languages',
+   'the Inspector on a picked shot holds the story\'s own words. Camera and length as today; new under them the action, in the chapter\'s languages, and the view: whose perspective the shot is. A canvas reads both as variables',
    'the shot\'s picture is a slot like every other. Upload and Library stay its two ways in. Here it holds its canvas, an instance of "Shot picture" (U17), and the version its pick spore points at. No prompt and no picture settings here: they are spores on the canvas',
    'review (ok or change, with a note) and the shot\'s note',
    'the action reads under its shot on the timeline',
-   'gone from the shot: size, angle and move (the camera and its keys say it), the light (the scene\'s), figures (the blocking\'s), the prompt and the light\'s words (the prompt spore), source and status (the representations), format, aspect and dialog (the webtoon slices). The stored values stay as they are. Still to decide: the view (real, belief, narration, memory)'],
+   'the light is the scene\'s, and a shot can overwrite it: an element like any other. Gone from the shot: size, angle and move (the camera and its keys say it), figures (the blocking\'s), the prompt and the light\'s words (the prompt spore), source and status (the representations), format, aspect and dialog (the webtoon slices). The stored values stay as they are'],
   () => uFrame(`
   <div class="abs" style="left:250px;top:50px;width:1000px;height:520px;overflow:hidden">${blockView()}</div>
   ${uBar()}
@@ -44,16 +44,19 @@ add('U', 'U16', 'A shot in Story: the story\'s own words in the Inspector, its p
     ${tRow('Camera', xPair(xMenu('wide'), xVal('11.5 s', { right: true })))}
     ${xLbl('Action', xPills(['de', 'en'], 0))}
     ${xText(X_ACTS[1], 2)}
+    ${tRow('View', xPills(['real', 'belief', 'narration', 'memory'], 0))}
     ${xLbl('Picture')}
     <div style="display:flex;gap:.6rem;align-items:center"><div style="flex:none;width:96px;height:56px;border:1px solid var(--tool-line);border-radius:.4rem;background:${xPicFace}"></div><div style="flex:1;min-width:0"><span style="display:flex;gap:.35rem;align-items:center"><span class="kc">${ic('node')}Shot picture</span>${xInst()}</span><div class="muted" style="font-size:var(--editor-label);margin-top:.3rem">take 2 of run 1, picked by its pick spore</div></div><span style="display:flex;flex:none">${qi('upload', { muted: true, title: 'Upload' })}${qi('book', { muted: true, title: 'Library' })}</span></div>
-    ${tRow('Made from', 'the blocking v4, through wide')}
+    ${xLbl('Light', xPills(['the scene\'s', 'its own'], 1))}
+    ${tRow('Direction', xPair(xVal('-80°', { right: true }), xVal('30°', { right: true })))}
+    ${tRow('Soft, rim', xPair(xVal('0.3', { right: true }), `<div style="flex:1;display:flex;align-items:center">${xTog(true)}</div>`))}
     ${xLbl('Review', xPills(['ok', 'change'], 1))}
     ${xText('Kutsche weiter links, sonst gut.', 1)}
     ${xLbl('Note')}
     ${xText('Sein Atem ist zu sehen.', 1)}`)}
   ${xLanes(1)}
   ${uStatus('Chapter 3, scene 25, shot 25-2')}
-  ${mk(1, 124, 250)}${mk(2, 1218, 150)}${mk(3, 1218, 250)}${mk(4, 1218, 356)}${mk(5, 124, 756)}${mk(6, 1100, 520)}`));
+  ${mk(1, 124, 250)}${mk(2, 1218, 150)}${mk(3, 1218, 250)}${mk(4, 1218, 470)}${mk(5, 124, 756)}${mk(6, 1218, 372)}`));
 
 /* ── U17: a new shot's picture, made on an instance of a master canvas ──
    Round 4 (owner, 2026-12-07: "more conclusive and less techy. and no duplicates"): a spore is its name and one line; the Inspector shows
