@@ -66,6 +66,9 @@ pub enum Representation {
         reference: String,
         /// the script scene's number
         scene: u32,
+        /// The story scene's edited script text per locale; absent locales read the referenced script.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        text: BTreeMap<String, String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         based: Option<Based>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

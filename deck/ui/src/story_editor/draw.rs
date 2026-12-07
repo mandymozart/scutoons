@@ -14,7 +14,7 @@ pub const INSPECTOR: Spec = Spec {
     place: Place::at(Corner::TopRight, 0.0, 0.0), essential: true, inline: false,
 };
 pub const SCRIPT: Spec = Spec {
-    id: "script", name: "Script", icon: "entry", about: "A story scene's script piece: the season script's scene, read-only.",
+    id: "script", name: "Script", icon: "entry", about: "A story scene's script piece; edit its text in the Inspector.",
     place: Place::at(Corner::BottomRight, 0.0, 0.0).closed(), essential: false, inline: false,
 };
 pub const CANVAS: Spec = Spec {
@@ -30,12 +30,16 @@ pub use TREE as STORY_PANEL;
 pub type Hits = Vec<(Rect, Pick)>;
 
 impl Story {
-    pub fn panels(&self, t: &Tokens) -> Vec<Shown> {
+    pub fn panels(&self, d: &DrawList, t: &Tokens) -> Vec<Shown> {
+        let wrapped = self.inspector().and_then(|view| view.script_text).map_or(0, |text| {
+            controls::text_lines(d, t.size.font, &text, t.size.rem(13.0) - 2.0 * t.size.pad).len()
+                .saturating_sub(text.split('\n').count())
+        });
         let rows = self.rows().len() + usize::from(self.status.is_some());
         #[cfg(not(target_arch = "wasm32"))]
-        let inspector = (t.size.rem(16.0), t.size.tree_row * self.inspector_rows().max(4) as f32 + t.size.row * self.look_rows() as f32);
+        let inspector = (t.size.rem(16.0), t.size.tree_row * (self.inspector_rows() + wrapped).max(4) as f32 + t.size.row * self.look_rows() as f32);
         #[cfg(target_arch = "wasm32")]
-        let inspector = (t.size.rem(15.0), t.size.tree_row * self.inspector_rows().max(4) as f32);
+        let inspector = (t.size.rem(15.0), t.size.tree_row * (self.inspector_rows() + wrapped).max(4) as f32);
         let mut shown = vec![
             Shown { id: TREE.id, content: (t.size.rem(24.0), t.size.tree_row * rows.max(1) as f32 + t.size.edge + t.size.row) },
             Shown { id: INSPECTOR.id, content: inspector },
@@ -185,7 +189,7 @@ impl BrowserView {
         let metrics = Metrics::of(t, d);
         self.panels.measure_names(|name| d.sans_width(t.size.font, name));
         let stage = self.controls.draw_timeline(story, d, t, area, pointer);
-        self.panels.layout(stage, &[], &story.panels(t), metrics);
+        self.panels.layout(stage, &[], &story.panels(d, t), metrics);
         (stage, story.stage_scene().and_then(|_| StageLayout::new(t, stage, &self.panels)))
     }
 
@@ -300,6 +304,28 @@ mod script_tests {
     use super::*;
     use crate::story_editor::{tests::vector_story, InspectorPress, Piece};
     use deck_kit::base::tokens::{Theme, BASE};
+
+    #[test]
+    fn inspector_draws_every_script_byte_as_editable_wrapped_rows_and_shots_show_script() {
+        let mut story = vector_story();
+        story.open_chapter(super::super::ChapterKey::parse("chapter:catpope:3").unwrap());
+        story.pick(Pick::Scene("story-25".into()));
+        story.pick(Pick::Representation("story-25-script".into()));
+        story.inspector_press(InspectorPress::EditScript);
+        let text = "Ä very long script line with enough words to wrap across many inspector rows 日本語.\n\nEnd.";
+        story.edit_script_field(|field| { field.select_all(); field.insert(text); });
+        let t = Tokens::new(Theme::Night, BASE);
+        let mut d = DrawList::new(0.6);
+        let lines = controls::text_lines(&d, t.size.font, text, t.size.rem(13.0) - 2.0 * t.size.pad);
+        assert!(lines.len() > text.split('\n').count());
+        for (offset, line) in lines { assert_eq!(text.get(offset..offset+line.len()), Some(line)); }
+        let mut hits = Vec::new();
+        story.draw_inspector(&mut d, &t, Rect { x:0.0, y:0.0, w:t.size.rem(16.0), h:2000.0 }, &mut hits);
+        assert!(hits.iter().any(|(_, press)| *press == InspectorPress::ScriptCursor(text.len())));
+        assert!(d.texts().contains(&"End."));
+        story.pick(Pick::Shots);
+        assert!(story.rows().iter().any(|(row, pick)| matches!(pick, Some(Pick::Shot(_))) && row.detail == "Script"));
+    }
 
     #[test]
     fn shared_float_scroll_reaches_later_real_scene_and_long_text_and_close_clears_hits() {

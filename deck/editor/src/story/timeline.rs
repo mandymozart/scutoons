@@ -300,6 +300,7 @@ impl App {
         {
             return false;
         }
+        if self.story_script_key(event) { return true; }
         let Some(Event::Key {
             key,
             shift,

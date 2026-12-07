@@ -36,6 +36,28 @@ pub fn fit_sans(d: &DrawList, px: f32, text: &str, room: f32) -> String {
     s
 }
 
+/// Lossless soft-wrapped lines with byte offsets, for multiline text fields and their caret hits.
+pub fn text_lines<'a>(d: &DrawList, px: f32, text: &'a str, room: f32) -> Vec<(usize, &'a str)> {
+    let mut rows = Vec::new();
+    let mut offset = 0;
+    for line in text.split('\n') {
+        let mut start = 0;
+        let mut width = 0.0;
+        for (at, character) in line.char_indices() {
+            let step = d.sans_width(px, &character.to_string());
+            if at > start && width + step > room {
+                rows.push((offset + start, &line[start..at]));
+                start = at;
+                width = 0.0;
+            }
+            width += step;
+        }
+        rows.push((offset + start, &line[start..]));
+        offset += line.len() + 1;
+    }
+    rows
+}
+
 /// a sentence on a filled strip, kept inside `max_x`
 pub fn chip(d: &mut DrawList, t: &Tokens, at: (f32, f32), max_x: f32, text: &str, bad: bool) {
     let px = t.size.font;

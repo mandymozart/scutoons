@@ -392,6 +392,84 @@ fn attaching_a_script_scene_writes_ref_and_scene_and_reloads() {
 }
 
 #[test]
+fn script_inspector_text_edits_save_the_chapter_not_the_season_and_round_trip() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-script".into()));
+    let source = story.scripts["season-script:catpope:1"].text.clone();
+    assert!(story.inspector().unwrap().script_text.unwrap().contains("The pope arrives."));
+    story.inspector_press(InspectorPress::EditScript);
+    assert_eq!(story.edit_script_field(|field| {
+        field.select_all();
+        field.insert("Ä new scene\nTwo lines 日本語");
+    }), InspectorAnswer::Edited);
+    assert_eq!(story.inspector().unwrap().script_text.as_deref(), Some("Ä new scene\nTwo lines 日本語"));
+    assert_eq!(story.scripts["season-script:catpope:1"].text, source);
+    assert_eq!(story.edit_script_field(|field| field.left(false, false)), InspectorAnswer::Ignored);
+    story.finish_fixture_timeline_saves();
+    let saved = story.saved_fixture().unwrap();
+    let doc: Value = serde_json::from_str(&saved).unwrap();
+    let rep = &doc["chapters"]["chapter:catpope:3"]["scenes"][0]["representations"][0];
+    assert_eq!(rep["text"]["de"], "Ä new scene\nTwo lines 日本語");
+    assert_eq!(rep["ref"], "season-script:catpope:1");
+    assert_eq!(rep["scene"], 25);
+    let mut cold = Story::default();
+    cold.load_fixture(&saved).unwrap();
+    descend(&mut cold);
+    cold.pick(Pick::Representation("story-25-script".into()));
+    assert_eq!(cold.inspector().unwrap().script_text, story.inspector().unwrap().script_text);
+    cold.inspector_press(InspectorPress::Open);
+    let Some(ScriptPanel::View(view)) = cold.script_panel() else { panic!("script opens") };
+    assert_eq!(view.text, "Ä new scene\nTwo lines 日本語");
+    cold.inspector_press(InspectorPress::EditScript);
+    cold.edit_script_field(|field| { field.select_all(); field.backspace(); });
+    assert_eq!(cold.script_text().unwrap().1, "", "empty text is an intentional edit, not source fallback");
+}
+
+#[test]
+fn script_edit_focus_cannot_write_to_another_representation() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-script".into()));
+    story.inspector_press(InspectorPress::EditScript);
+    assert!(story.script_field().is_some());
+    story.pick(Pick::Representation("story-25-song".into()));
+    assert!(story.script_field().is_none());
+    assert_eq!(story.edit_script_field(|field| field.insert("wrong")), InspectorAnswer::Ignored);
+    assert!(story.take_timeline_saves().is_empty());
+    assert!(story.inspector().unwrap().script_text.is_none());
+}
+
+#[test]
+fn script_text_uses_the_chapter_conflict_gate_and_keeps_the_unsaved_proposal() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-script".into()));
+    story.inspector_press(InspectorPress::EditScript);
+    story.edit_script_field(|field| { field.select_all(); field.insert("My draft"); });
+    let save = story.take_timeline_saves().pop().unwrap();
+    assert_eq!(save.target, DraftTarget::Chapter(chapter()));
+    story.finish_timeline_save(save, Err(TimelineSaveError::Conflict { latest: Some(999) }));
+    assert!(story.timeline_needs_reload(&Read::Chapter(chapter())));
+    assert_eq!(story.edit_script_field(|field| field.insert(" refused")), InspectorAnswer::Ignored);
+    assert_eq!(story.script_text().unwrap().1, "My draft");
+    assert!(story.take_timeline_saves().is_empty());
+}
+
+#[test]
+fn reloaded_script_text_invalidates_the_edit_buffer_without_a_write() {
+    let mut story = vector_story();
+    descend(&mut story);
+    story.pick(Pick::Representation("story-25-script".into()));
+    story.inspector_press(InspectorPress::EditScript);
+    story.receive_script("season-script:catpope:1".into(), Some("de".into()), json!({"text":"# 1. Chapter\n25  INT. ROOM\nA newer source."})).unwrap();
+    assert_eq!(story.edit_script_field(|field| field.insert("stale")), InspectorAnswer::Ignored);
+    assert!(story.script_field().is_none());
+    assert!(story.take_timeline_saves().is_empty());
+    assert!(story.script_text().unwrap().1.contains("A newer source."));
+}
+
+#[test]
 fn script_locales_accept_absent_null_and_object_library_entry() {
     for (entry, expected) in [
         (None, vec!["jp", "de"]),

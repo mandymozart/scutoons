@@ -58,7 +58,7 @@ An id, a title, the origin, the list of representations, the picks, the shots, a
 
 ### 2.2 Representations, one list
 Each has an `id` and a `kind`:
-- **Pieces** include `script`, `song`, `sketch`, `still` and `video`. A script can refer to its season script and scene number. Other files use Library addresses such as `image:`, `video:` and `audio:`. Any piece can use `generator:<id>` as its stand-in. Every video uses the same kind. A song and a video carry `at`, their place on the timeline.
+- **Pieces** include `script`, `song`, `sketch`, `still` and `video`. A script can refer to its season script and scene number. Its optional `text` locale map holds chapter-local wording edited in Story's Inspector; absent locales read the referenced scene, and an empty string stays empty. Saving this wording saves the chapter draft, not the season script. Other files use Library addresses such as `image:`, `video:` and `audio:`. Any piece can use `generator:<id>` as its stand-in. Every video uses the same kind. A song and a video carry `at`, their place on the timeline.
 - **Scenes of the one format**: `kind: "scene"`, `ref: "scene:<id>"`. A blocking, a deck scene and an experience scene are the same thing here; what tells them apart is what is placed in them and the look (round 2 line 5). An experience scene is a scene holding a target, a surface or a geo marker: a slot only, filled by #1124 after the refactor (owner 2026-12-03: *"you do option 1"*).
 - **Webtoon scenes**: `kind: "webtoon"`, inline, today's group with its fields unchanged (renderer, slices, events, `continues`, `end`, accepted warnings). See 2.7.
 
