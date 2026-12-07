@@ -66,6 +66,10 @@ fn glow_light(world: vec3<f32>, face: vec3<f32>) -> vec3<f32> {
         }
         let at = frame.lights[2 * k];
         let rgb = frame.lights[2 * k + 1].rgb;
+        if at.w < 0.0 {
+            sum += rgb * max(dot(face, at.xyz), 0.0);
+            continue;
+        }
         let d = at.xyz - world;
         let d2 = dot(d, d);
         let r2 = at.w * at.w;

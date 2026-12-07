@@ -41,6 +41,7 @@ use Scutoons\Console\ContentNeutralCheckCommand;
 use Scutoons\Console\EmbassyCronCommand;
 use Scutoons\Console\EmbassyInboxCommand;
 use Scutoons\Console\ExportContentCommand;
+use Scutoons\Console\FactoryBundleCommand;
 use Scutoons\Console\ImportContentCommand;
 use Scutoons\Console\MigrateCommand;
 use Scutoons\Console\ModulesRebuildCommand;
@@ -55,6 +56,7 @@ use Symfony\Component\Console\Application;
 
 $container = Kernel::container();
 $console = new Application('SCUTOONS server', '1.0');
+$console->add($container->get(FactoryBundleCommand::class));
 foreach ([MigrateCommand::class, SetupCommand::class, ProdSeedCommand::class, RolesCommand::class, ImportContentCommand::class, ExportContentCommand::class, BackfillEditionNumbersCommand::class, ReportOrphanCodesCommand::class, AssetsCheckStorageCommand::class, AssetsSyncCommand::class, AssetsScanCommand::class, AssetsJobsCommand::class, AssetsTimemapsCommand::class, AssetsLayoutCommand::class, AssetsRelayoutCommand::class, SampleStoresCommand::class, ContentCheckCommand::class, ContentNeutralCheckCommand::class, EmbassyInboxCommand::class, EmbassyCronCommand::class, PushKeysCommand::class, ModulesRebuildCommand::class] as $command) {
     $console->add($container->get($command));
 }

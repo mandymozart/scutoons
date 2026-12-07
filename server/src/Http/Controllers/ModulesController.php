@@ -9,8 +9,12 @@ use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Catalog\CatalogStore;
 use Scutoons\Domain\Rigs\KindCatalog;
 use Scutoons\Domain\Modules\ModuleCompiler;
+use Scutoons\Domain\Modules\FactoryBundle;
+use Scutoons\Domain\Modules\FactoryInstaller;
+use Scutoons\Infrastructure\Config\Settings;
 use Scutoons\Domain\Modules\ModuleSource;
 use Scutoons\Http\CurrentSession;
+use Scutoons\Http\EditorTokenScope;
 use Scutoons\Http\Json;
 use Scutoons\Http\Middleware\JsonBody;
 use Scutoons\Support\Json as JsonEncoding;
@@ -23,7 +27,7 @@ use Scutoons\Support\Json as JsonEncoding;
  *                                  parameters, docs) plus the published modules as `module:<id>` · a session or a deck token
  *   GET    /modules/{id}         → { status, module: { id, name?, files, descriptor?, wasm?: { hash, bytes, toolchain?, url } } } –
  *                                  a published factory module · 404 not_found
- *   POST   /modules/compile      { files?, factory?: "<id>" } → { status, hash, descriptor, wasm: { hash, bytes, url }, warnings, module? }
+ *   POST   /modules/compile      { files?, factory?: "<id>", base?: number } → { status, hash, descriptor, wasm: { hash, bytes, url }, warnings, module? }
  *                                  creators only (403 creator_only); with `factory` the result goes into a new draft of
  *                                  `module:<id>` – a factory module (#350): 403 factory_module, except an admin's build
  *                                  (no files: its stored sources, the result into its catalog entry) ·
@@ -35,6 +39,8 @@ final class ModulesController
     public function __construct(
         private readonly ModuleCompiler $compiler,
         private readonly CatalogStore $catalog,
+        private readonly Settings $settings,
+        private readonly FactoryInstaller $installer,
     ) {
     }
 
@@ -42,6 +48,22 @@ final class ModulesController
     {
         CurrentSession::of($request)->requireUser();
         return self::json($response, 200, ['status' => 'success'] + KindCatalog::merged($this->catalog->map('modules')));
+    }
+
+    public function factoryPlan(Request $request, Response $response): Response
+    {
+        return $this->factory($response, false);
+    }
+
+    public function factoryInstall(Request $request, Response $response): Response
+    {
+        return $this->factory($response, true);
+    }
+
+    private function factory(Response $response, bool $apply): Response
+    {
+        $bundle = FactoryBundle::read($this->settings->root() . '/factory/manifest.json');
+        return self::json($response, 200, ['status' => 'success'] + $this->installer->install($bundle, $apply));
     }
 
     /** @param array{id: string} $args */
@@ -55,7 +77,8 @@ final class ModulesController
 
     public function compile(Request $request, Response $response): Response
     {
-        $user = CurrentSession::of($request)->requireUser();
+        $session = CurrentSession::of($request);
+        $user = $session->requireUser();
         $body = self::body($request);
         $files = null;
         if (property_exists($body, 'files')) {
@@ -64,7 +87,12 @@ final class ModulesController
         }
         $factory = is_string($body->factory ?? null) ? $body->factory : null;
         if ($files === null && $factory === null) throw new ApiError(400, 'missing_files', 'Send files, or name the factory module to compile.');
-        $result = $this->compiler->compile($user, $files, $factory);
+        $base = $body->base ?? null;
+        if ($base !== null && (!is_int($base) || $base < 1 || $factory === null || $files !== null)) {
+            throw new ApiError(400, 'invalid_base', 'A compile base must name a saved version of the target module.');
+        }
+        if ($session->isEditorToken() && $base === null) throw EditorTokenScope::refused();
+        $result = $this->compiler->compile($user, $files, $factory, $base);
         $result['wasm']['url'] = (string) ($result['wasm']['url'] ?? '');
         return self::json($response, 200, ['status' => 'success'] + $result);
     }

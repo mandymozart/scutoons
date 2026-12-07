@@ -9,7 +9,8 @@
 		checkpointPosition,
 		checkpointSpot,
 		hasVisualNovel,
-		nextStep,
+		hidesSensitive,
+		isSensitive,
 		seasonMusic,
 		seasonMusicDownload,
 		webtoonScenes,
@@ -17,6 +18,7 @@
 		type WebtoonScene
 	} from '@scutoons/content';
 	import { getInventoryContext } from '$lib/contexts/inventory.svelte.ts';
+	import { getCurrentAudioContext } from '$lib/contexts/audio.svelte.ts';
 	import { getMembershipContext } from '$lib/contexts/membership.svelte.ts';
 	import Group from '$lib/components/toon/group.svelte';
 	import { stripScroll } from '$lib/components/toon/renderer/strip-scroll.ts';
@@ -27,10 +29,10 @@
 	import { audio } from '$lib/actions/audio/index.ts';
 	import type { PageProps } from './$types.js';
 	import { page } from '$app/state';
-	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, preloadData, replaceState } from '$app/navigation';
 	import { onDestroy, tick, untrack } from 'svelte';
 	import { creatorLink } from '$lib/creator-link.svelte.ts';
-	import { getLocale } from '$lib/paraglide/runtime.js';
+	import { getLocale, localizeHref } from '$lib/paraglide/runtime.js';
 	import { getGameContext } from '$lib/contexts/game.svelte.ts';
 	import { ENDLESS_BAND, trackReading, type ReadingSpot } from '$lib/reading/track-reading.ts';
 	import { chapterName } from '$lib/utils/chapter-name.ts';
@@ -41,8 +43,11 @@
 	import { getSessionContext } from '$lib/contexts/session.svelte.ts';
 	import { isReadable } from '$lib/draft-preview.svelte.ts';
 	import { wakeLock } from '$lib/wake-lock.svelte.ts';
-	import { whenFirstScreen } from '$lib/lookahead.ts';
+	import { atIdle, observeChapterEnd, prepareImage, setPreparedScenes, sliceImage, sliceSounds } from '$lib/lookahead.ts';
 	import { chapterSequence, loadSequenceCore, type ReaderSequence } from '$lib/sequence-core.ts';
+	import { firstScreenFor } from '$lib/reading/first-slices.ts';
+	import { followingChapter, nextAction } from '$lib/reading/next-action.ts';
+	import { mediaQuality } from '$lib/media-quality.svelte.ts';
 
 	let { data }: PageProps = $props();
 	// the next-bar's music link: the season's album (related items; older seasons: download.music)
@@ -278,46 +283,65 @@
 			})
 		);
 	});
-	// the sequence core (deck-sequence as wasm) arrives behind the first page and builds the chapter's sequence;
-	// TODO(#1093): the follow-up bar's next step and the lookahead ask it. An attachment after `use:audio`, so the chapter
-	// view's first screen is already the one waited for.
-	let sequence = $state<ReaderSequence | null>(null);
-	function coreBehind() {
+	const following = $derived(data.chapter
+		? followingChapter(data.chapter.number, data.season?.sequence ?? data.sequence ?? [])
+		: undefined);
+	const nextChapter = $derived(following ? Number(following.number) : undefined);
+	let sequence = $state.raw<ReaderSequence | null>(null);
+	function coreBehind(node: HTMLElement) {
 		const chapter = data.chapter;
 		if (!chapter) return;
-		let gone = false;
-		void chapterSequence(chapter, {
-			firstScreen: whenFirstScreen,
-			idle: (fn) => (typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200)),
-			load: () => loadSequenceCore()
+		const lifetime = new AbortController();
+		let owned: ReaderSequence | null = null;
+		void chapterSequence({ number: chapter.number, language: chapter.language, scenes: chapter.scenes, nextChapter }, {
+			firstScreen: () => firstScreenFor(node),
+			idle: atIdle,
+			load: loadSequenceCore,
+			signal: lifetime.signal
 		}).then((built) => {
-			if (gone) built?.free();
-			else sequence = built;
+			if (lifetime.signal.aborted) built?.free();
+			else sequence = owned = built;
 		});
 		return () => {
-			gone = true;
-			untrack(() => sequence)?.free();
+			lifetime.abort();
+			owned?.free();
 			sequence = null;
 		};
 	}
+	const cursor = $derived(group?.id ? sequence?.step(group.id) ?? null : null);
+	const next = $derived(cursor === null ? null : sequence?.next(cursor) ?? null);
 	const step = $derived.by(() => {
-		const chapter = data.chapter;
-		if (!chapter || !group) return null;
-		// the season's whole sequence (drafts too: the next chapter is never skipped), with the loaded list's details
-		const listed = data.sequence ?? [];
-		const sequence = (data.season?.sequence ?? listed).map((item) => {
-			const loaded = listed.find((l) => l.number === Number(item.number));
-			return { number: Number(item.number), status: item.status, isPreview: loaded?.isPreview, release: loaded?.release };
-		});
-		return nextStep({
-			groups: scenes,
-			group: scenes.indexOf(group),
-			chapter: chapter.number,
-			sequence,
-			includeDrafts: showDrafts(),
-			member: membership.isValid
-		});
+		if (!next || !sequence) return null;
+		const core = sequence;
+		const details = data.sequence?.find((item) => item.number === nextChapter);
+		return nextAction(next, (at) => core.label(at), lastGroup?.end?.target, following, details, membership.isValid, showDrafts());
 	});
+	const preparation = $derived(cursor === null ? null : sequence?.window(cursor, { ahead: 1, behind: 0 }) ?? null);
+	const prepared = $derived(new Set(preparation?.prepare.flatMap((at) => {
+		const label = sequence?.label(at);
+		return label ? [label] : [];
+	})));
+	setPreparedScenes(() => prepared);
+	const audioContext = getCurrentAudioContext();
+	function prepareEnd(node: HTMLElement) {
+		const plan = preparation;
+		if (!plan || !chain) return;
+		const mounted = new Set(chain.groups.map(({ group }) => group.id));
+		const slices = [...prepared]
+			.flatMap((label) => mounted.has(label) ? [] : scenes.find((scene) => scene.id === label)?.slices ?? [])
+			.slice(0, 2);
+		const chapter = step?.kind === 'chapter' && plan.away === `chapter:${step.chapter}` ? step.chapter : null;
+		const toon = page.params.toonId;
+		const member = session?.isLoggedIn ? session.me?.user : null;
+		if (!slices.length && chapter === null) return;
+		return observeChapterEnd(node, () => {
+			for (const slice of slices) {
+				prepareImage(sliceImage(slice, toon, mediaQuality.level), slice.width, slice.height);
+				audioContext?.want(sliceSounds(slice, isSensitive(slice) && hidesSensitive(member)));
+			}
+			if (chapter !== null) void preloadData(localizeHref(`/${toon}/chapter/${chapter}`)).catch(() => {});
+		});
+	}
 	// "Nochmal": the group (linked groups: from the first one, the page's top) from its start (every script of the page
 	// again, the stage cleared – groups above a `?label=` target stay read)
 	let replays = $state(0);
@@ -372,9 +396,10 @@
 		{/if}
 	</div>
 {:else}
+{#key `${page.params.toonId}:${data.chapter.number}`}
 <MembershipBlocker isPreview={data.chapter.isPreview} saved={savedChapters.readable(page.params.toonId ?? '', data.chapter.number)}>
 	<!-- data-highlight: how "Show hints" marks the tap areas (the chapter's highlighter – components/toon/fireflies.ts) -->
-	<div class="chapter-view" data-highlight={data.chapter.highlight ?? 'fireflies'} data-sequence={sequence?.next().why} use:audio={data.chapter.audio} {@attach trackReading(spot)} {@attach coreBehind}>
+	<div class="chapter-view" data-highlight={data.chapter.highlight ?? 'fireflies'} data-sequence={next?.why} use:audio={data.chapter.audio} {@attach trackReading(spot)} {@attach coreBehind}>
 		<!-- another chain, another group of it (`?label=` – also a jump back into the same chain) or another chapter starts
 		     the page from scratch (scripts, stage, the follow-up bar) -->
 		{#key `${data.chapter.number}:${chain?.start ?? currentLabel}:${chain?.at ?? ''}:${replays}`}
@@ -394,28 +419,28 @@
 						/>
 					{/each}
 				</VnPage>
-				{#if step}
-					<NextBar
-						{step}
-						group={lastGroup}
-						count={chain.count}
-						toonId={page.params.toonId ?? ''}
-						chapter={data.chapter.number}
-						season={data.season?.number ?? 1}
-						sequence={data.sequence ?? []}
-						download={!!seasonMusicDownload(inventory.catalog, seasonMusic(inventory.catalog, data.season, page.params.toonId ?? ''), {
-							owned: inventory.entries.map((e) => e.item_id),
-							member: membership.isValid
-						})}
-						onreplay={replay}
-					/>
-				{/if}
+				<NextBar
+					{step}
+					prepare={prepareEnd}
+					group={lastGroup}
+					count={chain.count}
+					toonId={page.params.toonId ?? ''}
+					chapter={data.chapter.number}
+					season={data.season?.number ?? 1}
+					sequence={data.sequence ?? []}
+					download={!!seasonMusicDownload(inventory.catalog, seasonMusic(inventory.catalog, data.season, page.params.toonId ?? ''), {
+						owned: inventory.entries.map((e) => e.item_id),
+						member: membership.isValid
+					})}
+					onreplay={replay}
+				/>
 			{:else}
 				<p>Group not found for label: {currentLabel}</p>
 			{/if}
 		{/key}
 	</div>
 </MembershipBlocker>
+{/key}
 {/if}
 
 <style>

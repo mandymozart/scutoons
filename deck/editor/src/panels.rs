@@ -928,6 +928,49 @@ mod tests {
     }
 
     #[test]
+    fn long_preset_reports_measure_scroll_and_leave_later_controls_reachable() {
+        use crate::inspector::{self, Field, PresetLine};
+        use deck_space::rig::{ApplyEntry, ApplyReason};
+        let t = Tokens::default();
+        let mut panels = Panels::new(&BUILD);
+        let line = PresetLine { shown: true, rows: (0..80).map(|i| ApplyEntry {
+            track: Some("voice".into()), path: format!("absent{i}.gain"), requested: 7.0,
+            reason: ApplyReason::Missing, used: None, bounds: None,
+        }).collect(), ..Default::default() };
+        let shown = [("inspector", t.size.inspector, None)];
+        let mut bottom_visible = false;
+        for frame in 0..3 {
+            let mut d = DrawList::new(0.6);
+            panels.layout(&d, &t, ((1024.0, 640.0), 52.0), &[], &shown);
+            let o = panels.open(&mut d, &t, "inspector", (-1.0, -1.0), 0).unwrap();
+            let mut y = o.area.y;
+            let mut hits = inspector::presets(&mut d, &t, o.area, &mut y, &line);
+            let r = Rect { x: o.area.x, y, w: o.area.w, h: t.size.row };
+            deck_kit::editor::controls::field(&mut d, &t, r, "later knob", ("field", "rest"), true);
+            hits.push((r, Field::Knob(0)));
+            panels.close(&mut d, o, &mut hits);
+            if frame == 0 {
+                assert!(panels.measured["inspector"] > 640.0);
+                assert!(!hits.iter().any(|(_, f)| *f == Field::Knob(0)), "offscreen controls have no hit");
+            }
+            if frame == 1 {
+                let v = panels.floats.view("inspector").unwrap();
+                assert!(v.over > 0.0);
+                assert!(panels.floats.wheel(v.content.x + 2.0, v.content.y + 2.0, -100000.0));
+            }
+            if frame == 2 {
+                bottom_visible = hits.iter().any(|(_, f)| *f == Field::Knob(0));
+                let v = panels.floats.view("inspector").unwrap();
+                assert!(d.prims().iter().any(|p| matches!(p,
+                    deck_kit::base::draw::Prim::Text { y, start, end, .. }
+                    if d.text_of(*start, *end).contains("absent79") && *y >= v.content.y && *y < v.content.y + v.content.h
+                )), "the last report scrolls into view too");
+            }
+        }
+        assert!(bottom_visible);
+    }
+
+    #[test]
     fn places_come_back_from_the_cache_file() {
         let file = std::env::temp_dir().join(format!("deck-editor-panels-{}.json", std::process::id()));
         let mut all = Remembered::new();

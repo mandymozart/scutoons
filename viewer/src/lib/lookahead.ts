@@ -1,108 +1,140 @@
-// Loading ahead while reading (agents/research/LOADING.md L6 + L2): a slice that comes within the data policy's distance
-// (lib/data-budget.svelte.ts) gets its image fetched – exactly the URL its <img> will ask for, without crossorigin, so the
-// lazy image is then served from the cache – and announces its music tracks / samples to the audio, which loads them
-// only now (the default track and the first slices' sounds still start with the chapter).
-// Only after the chapter's first screen is there (`firstScreenDone`), at idle, never on the `none` tier, never twice.
-// With the service worker in control, the prefetched image passes through its media cache (same URL – lib/sw/
-// runtime-cache.ts), so it also survives a reload and works offline.
+// Browser proximity and byte limits apply to the scene steps prepared by the sequence core.
+import { getContext, setContext } from 'svelte';
+import { pickQualityVariant, type Slice, type MediaQuality } from '@scutoons/content';
 import { dataBudget, estimateImageBytes } from '$lib/data-budget.svelte.ts';
+import { toonUrl } from '$lib/utils/cdn.ts';
 
-export interface LookaheadTarget {
-	/** the slice image's URL (as the <img> will request it); '' = none */
-	image: () => string;
-	width: number;
-	height: number;
-	/** the slice's music tracks it raises (volume > 0) and its samples */
-	audio: () => { tracks: string[]; samples: string[] };
-	/** the audio player's hook (null = no audio on this page) */
-	want: ((wanted: { tracks: string[]; samples: string[] }) => void) | null;
-}
-
+const PREPARED = Symbol('prepared reader scenes');
+let firstScreen = Promise.resolve();
 const fetched = new Set<string>();
-let firstScreen: Promise<void> | null = null;
-let releaseFirstScreen: (() => void) | null = null;
 
-/** Called by the chapter page once its first slices are loaded (or failed / timed out): the guesses may start. */
-export function firstScreenDone() {
-	if (!firstScreen) firstScreen = Promise.resolve();
-	releaseFirstScreen?.();
-	releaseFirstScreen = null;
+export function setFirstScreen(screen: Promise<void>): () => void {
+	firstScreen = screen;
+	return () => {
+		if (firstScreen === screen) firstScreen = Promise.resolve();
+	};
 }
 
-/** A new chapter page: the guesses wait for its first screen again. */
-export function resetFirstScreen() {
-	firstScreen = new Promise((resolve) => (releaseFirstScreen = resolve));
-}
-
-/** Resolves once the chapter's first screen is there (at once outside a chapter). */
 export function whenFirstScreen(): Promise<void> {
-	return firstScreen ?? Promise.resolve();
+	return firstScreen;
 }
 
-const idle = (fn: () => void) =>
-	typeof requestIdleCallback === 'function' ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 200);
+export function atIdle(fn: () => void): void {
+	if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 1500 });
+	else setTimeout(fn, 200);
+}
 
-function prefetchImage(url: string, width: number, height: number) {
-	if (!url || fetched.has(url)) return;
-	if (!dataBudget.spend(estimateImageBytes(width, height))) return;
+export function sliceImage(slice: Slice, toon: string | undefined, level: MediaQuality | null): string {
+	const path = level ? pickQualityVariant({ src: slice.image, variants: slice.imageVariants }, level) : slice.image;
+	return toonUrl(toon, path);
+}
+
+export function sliceSounds(slice: Slice, blurred: boolean) {
+	return {
+		tracks: (slice.audio?.music?.tracks ?? []).filter((track) => track.volume > 0).map((track) => track.id),
+		samples: blurred ? [] : (slice.audio?.audio?.samples ?? []).map((sample) => sample.id)
+	};
+}
+
+export function prepareImage(url: string, width: number, height: number) {
+	if (!url || fetched.has(url) || !dataBudget.spend(estimateImageBytes(width, height))) return;
 	fetched.add(url);
 	const img = new Image();
 	img.decoding = 'async';
-	// a guess must never compete with what is on screen
-	(img as HTMLImageElement & { fetchPriority?: string }).fetchPriority = 'low';
+	img.fetchPriority = 'low';
 	img.src = url;
 }
 
-/** One observer per distance (the tier can change while reading): screens → observer. */
-const observers = new Map<string, IntersectionObserver>();
-const targets = new WeakMap<Element, { target: LookaheadTarget; imageDone: boolean; audioDone: boolean }>();
-
-function observerFor(screens: number, kind: 'image' | 'audio'): IntersectionObserver {
-	const key = `${kind}:${screens}`;
-	let observer = observers.get(key);
-	if (observer) return observer;
-	const below = `${Math.round(screens * 100)}%`;
-	const beside = `${Math.round(Math.min(screens, 2) * 100)}%`;
-	observer = new IntersectionObserver(
-		(entries) => {
-			for (const entry of entries) {
-				if (!entry.isIntersecting) continue;
-				const state = targets.get(entry.target);
-				if (!state) continue;
-				observer!.unobserve(entry.target);
-				if (kind === 'image' && !state.imageDone) {
-					state.imageDone = true;
-					const { target } = state;
-					void whenFirstScreen().then(() => idle(() => prefetchImage(target.image(), target.width, target.height)));
-				}
-				if (kind === 'audio' && !state.audioDone) {
-					state.audioDone = true;
-					const wanted = state.target.audio();
-					if (wanted.tracks.length || wanted.samples.length) state.target.want?.(wanted);
-				}
-			}
-		},
-		// below the screen (reading direction) and beside it (strips); 0 px above: what was read is read
-		{ rootMargin: `0px ${beside} ${below} ${beside}` }
-	);
-	observers.set(key, observer);
-	return observer;
+export function setPreparedScenes(read: () => ReadonlySet<string>) {
+	setContext(PREPARED, read);
 }
 
-/** The attachment for a slice's root element. */
-export function lookahead(target: LookaheadTarget) {
+export function getPreparedScenes() {
+	return getContext<(() => ReadonlySet<string>) | undefined>(PREPARED);
+}
+
+type Sounds = ReturnType<typeof sliceSounds>;
+interface SliceMedia {
+	prepared: () => boolean;
+	image: () => string;
+	width: () => number;
+	height: () => number;
+	audio: () => Sounds;
+	want?: (sounds: Sounds) => void;
+}
+
+const observers = new Map<number, IntersectionObserver>();
+const nearby = new WeakMap<Element, Map<number, () => void>>();
+
+function observeNear(node: Element, screens: number, prepare: () => void): () => void {
+	if (typeof IntersectionObserver === 'undefined') return () => {};
+	let observer = observers.get(screens);
+	if (!observer) {
+		const below = Math.round(screens * 100);
+		const beside = Math.round(Math.min(screens, 2) * 100);
+		observer = new IntersectionObserver((entries) => {
+			for (const { target, isIntersecting } of entries) {
+				const run = nearby.get(target)?.get(screens);
+				if (!isIntersecting || !run) continue;
+				observer!.unobserve(target);
+				run();
+			}
+		}, { rootMargin: `0px ${beside}% ${below}% ${beside}%` });
+		observers.set(screens, observer);
+	}
+	const callbacks = nearby.get(node) ?? new Map<number, () => void>();
+	nearby.set(node, callbacks);
+	callbacks.set(screens, prepare);
+	observer.observe(node);
+	return () => {
+		callbacks.delete(screens);
+		observer.unobserve(node);
+	};
+}
+
+export function observeSliceMedia(target: SliceMedia) {
 	return (node: Element) => {
 		const policy = dataBudget.policy;
-		const state = { target, imageDone: false, audioDone: false };
-		targets.set(node, state);
-		const image = policy.imageScreens > 0 ? observerFor(policy.imageScreens, 'image') : null;
-		const audio = target.want ? observerFor(policy.audioScreens, 'audio') : null;
-		image?.observe(node);
-		audio?.observe(node);
-		return () => {
-			image?.unobserve(node);
-			audio?.unobserve(node);
-			targets.delete(node);
+		const prepared = target.prepared();
+		let gone = false;
+		let audioRequested = false;
+		const wantAudio = () => {
+			if (audioRequested || !target.want) return;
+			audioRequested = true;
+			const sounds = target.audio();
+			if (sounds.tracks.length || sounds.samples.length) target.want(sounds);
 		};
+		const prepareImageAtIdle = () => void whenFirstScreen().then(() => atIdle(() => {
+			if (!gone) prepareImage(target.image(), target.width(), target.height());
+		}));
+		const stop: (() => void)[] = [];
+
+		// Demand still works on the lowest data tier and while the core loads.
+		if (target.want) stop.push(observeNear(node, 0, wantAudio));
+		if (prepared) {
+			if (policy.imageScreens > 0 && policy.imageScreens === policy.audioScreens) {
+				stop.push(observeNear(node, policy.imageScreens, () => { wantAudio(); prepareImageAtIdle(); }));
+			} else {
+				if (target.want && policy.budget > 0) stop.push(observeNear(node, policy.audioScreens, wantAudio));
+				if (policy.imageScreens > 0) stop.push(observeNear(node, policy.imageScreens, prepareImageAtIdle));
+			}
+		}
+		return () => {
+			gone = true;
+			stop.forEach((release) => release());
+		};
+	};
+}
+
+export function observeChapterEnd(node: Element, prepare: () => void) {
+	const { imageScreens } = dataBudget.policy;
+	if (imageScreens <= 0) return;
+	let gone = false;
+	const stop = observeNear(node, imageScreens, () => atIdle(() => {
+		if (!gone) prepare();
+	}));
+	return () => {
+		gone = true;
+		stop();
 	};
 }

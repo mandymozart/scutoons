@@ -59,6 +59,73 @@
 			"webtoon": ["scene-25", "scene-28", "scene-28-duel", "scene-28-b"]
 		},
 		{
+			"name": "a video with a known run and an independently reviewed base, and piece slots holding canvases",
+			"chapter": {
+				"number": 3,
+				"scenes": [{
+					"id": "story-25",
+					"canon": "blocking",
+					"representations": [
+						{ "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+						{ "kind": "script", "id": "script-slot", "ref": "generator:dialog", "scene": 25 },
+						{ "kind": "song", "id": "song-slot", "ref": "generator:sound" },
+						{ "kind": "sketch", "id": "sketch-slot", "ref": "generator:sketch" },
+						{ "kind": "still", "id": "still-slot", "ref": "generator:frame" },
+						{ "kind": "video", "id": "video-slot", "ref": "generator:render" },
+						{ "kind": "video", "id": "render", "ref": "video:story-25.mp4", "at": 0.0,
+						  "based": { "on": "chapter:3.blocking", "seen": 6,
+						    "made_by": { "canvas": "generator:scene-to-video", "version": 1, "run": 7, "from": 4 } } }
+					],
+					"picks": [{ "by": "show:live", "rep": "render" }]
+				}]
+			},
+			"problems": []
+		},
+		{
+			"name": "a made result remains valid after its source representation is gone",
+			"chapter": {
+				"scenes": [{
+					"id": "story-25", "canon": "render",
+					"representations": [{ "kind": "video", "id": "render", "ref": "video:story-25.mp4",
+					  "based": { "on": "former-base", "seen": 5,
+					    "made_by": { "canvas": "generator:walk.v2", "version": 3, "run": 3, "take": 2, "from": 2 } } }]
+				}]
+			},
+			"problems": []
+		},
+		{
+			"name": "made by requires a canvas address and positive run and take numbers",
+			"chapter": {
+				"scenes": [{
+					"id": "story-25", "canon": "blocking",
+					"representations": [
+						{ "kind": "scene", "id": "blocking", "ref": "scene:blocking" },
+						{ "kind": "video", "id": "render", "ref": "video:story-25.mp4",
+						  "based": { "on": "blocking", "made_by": { "canvas": "video:render", "version": 1, "run": 0, "take": 0, "from": 4 } } },
+						{ "kind": "still", "id": "frame", "ref": "image:story-25.webp",
+						  "based": { "on": "blocking", "made_by": { "canvas": "generator:", "version": 1, "run": 1, "from": 4 } } }
+					]
+				}]
+			},
+			"problems": [
+				"story-25: \"render\" is based on \"blocking\": made_by.canvas must be a generator:<id> address",
+				"story-25: \"render\" is based on \"blocking\": made_by.run starts at one",
+				"story-25: \"render\" is based on \"blocking\": made_by.take starts at one",
+				"story-25: \"frame\" is based on \"blocking\": made_by.canvas must be a generator:<id> address"
+			]
+		},
+		{
+			"name": "a canvas run rejects fields outside its provenance",
+			"chapter": {
+				"scenes": [{
+					"id": "story-25", "canon": "render",
+					"representations": [{ "kind": "video", "id": "render", "ref": "video:story-25.mp4",
+					  "based": { "on": "blocking", "made_by": { "canvas": "generator:render", "version": 1, "run": 1, "from": 4, "cost": 0 } } }]
+				}]
+			},
+			"problems": ["unknown field `cost`, expected one of `canvas`, `version`, `run`, `take`, `from`"]
+		},
+		{
 			"name": "groups are gone: a chapter holds story scenes",
 			"chapter": { "number": 3, "groups": [{ "id": "scene-25", "renderer": { "type": "vertical" }, "slices": [] }] },
 			"problems": ["a chapter holds story scenes, not groups"],

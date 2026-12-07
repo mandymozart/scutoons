@@ -316,6 +316,21 @@ pub extern "C" fn lc_warm(len: usize, quanta: usize) -> i32 {
     with(|h| h.warm(len, if quanta == 0 { core::WARM_QUANTA } else { quanta }))
 }
 
+/// Press one local event spore on the loaded scene. A positive count is actual delivery.
+#[no_mangle]
+pub extern "C" fn lc_fire_spore(len: usize) -> i32 {
+    with(|h| {
+        let result = h.inbox.get(..len).and_then(|bytes| std::str::from_utf8(bytes).ok())
+            .ok_or("Invalid event outlet.").and_then(|slot| {
+                h.core.as_mut().ok_or("The sound engine is stopped.")?.fire_spore(slot)
+            });
+        match result {
+            Ok(count) => count as i32,
+            Err(why) => h.answer(Err(why.into())),
+        }
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn lc_apply(len: usize) -> i32 {
     with(|h| h.apply(len))

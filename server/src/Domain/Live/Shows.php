@@ -7,6 +7,7 @@ use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Content\EntityStore;
 use Scutoons\Domain\Rigs\CoreValidator;
+use Scutoons\Domain\Library\PlacementVersions;
 use stdClass;
 
 /**
@@ -18,7 +19,7 @@ use stdClass;
  */
 final class Shows
 {
-    public function __construct(private readonly EntityStore $store, private readonly CoreValidator $core)
+    public function __construct(private readonly EntityStore $store, private readonly CoreValidator $core, private readonly PlacementVersions $placements)
     {
     }
 
@@ -47,9 +48,42 @@ final class Shows
         $row = $this->store->read($key, true, $version ?? 0);
         $doc = json_decode((string) $row['json']);
         if (!$doc instanceof stdClass) throw new ApiError(422, 'invalid_content', 'Not a show document.', ['problems' => ['/: not an object']]);
-        $problems = $this->core->showProblems((string) ($doc->id ?? ''), $doc, $this->library($doc));
+        $library = $this->library($doc);
+        $this->scenePins($doc, '');
+        foreach ($library as $child) $this->scenePins($child, "/show/{$child->id}@{$child->version}");
+        $problems = $this->core->showProblems((string) ($doc->id ?? ''), $doc, $library);
         if ($problems !== []) throw new ApiError(422, 'invalid_show', 'This show has problems.', ['problems' => $problems]);
-        return $this->store->publish($key, $version);
+        return $this->store->publish($key, (int) $row['id']);
+    }
+
+    /** Resolve explicit scene pins, including the placements in each referenced scene. */
+    private function scenePins(stdClass $doc, string $prefix): void
+    {
+        foreach ($doc->rows ?? [] as $i => $row) {
+            foreach ($row->cells ?? [] as $column => $cell) {
+                $piece = $cell->piece ?? null;
+                if (!is_string($piece) || !str_starts_with($piece, 'scene:')) continue;
+                $parts = explode('@', $piece, 2);
+                $key = $parts[0];
+                $stamp = $parts[1] ?? null;
+                if (!EntityKey::isValid($key)) continue;
+                $path = "$prefix/rows/$i/cells/$column/piece";
+                $scene = $stamp === null
+                    ? json_decode((string) ($this->store->published($key)['json'] ?? ''))
+                    : (ctype_digit($stamp) && (int) $stamp > 0 ? $this->store->sceneAtPublishedStamp($key, (int) $stamp) : null);
+                if (!$scene instanceof stdClass) {
+                    if ($stamp === null) continue;
+                    $problem = "$path: $piece is missing.";
+                    throw new ApiError(422, 'invalid_show', $problem, ['problems' => [$problem]]);
+                }
+                try {
+                    $this->placements->scene($scene, false);
+                } catch (ApiError $e) {
+                    $problem = "$path: $piece" . $e->getMessage();
+                    throw new ApiError(422, 'invalid_show', $problem, ['problems' => [$problem]]);
+                }
+            }
+        }
     }
 
     /**

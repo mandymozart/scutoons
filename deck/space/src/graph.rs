@@ -8,6 +8,8 @@ use crate::problem::Problems;
 use crate::rig::address::{node_port, Address, Leaf};
 use crate::scene::{LinkDef, Scene};
 use anyhow::{bail, Result};
+use protocol::spore_checks::{check_pair, Socket};
+use protocol::spore_network::{CarriedKind, Direction, InterfaceAccepts, Signal};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,6 +19,36 @@ pub enum PortType {
     Control,
     /// #430: a cable the engine's event host joins – many to many, one block late between modules, so it orders nothing
     Event,
+}
+
+impl PortType {
+    pub(crate) fn from_wiring_name(name: &str) -> Option<Self> {
+        [Self::Video, Self::Audio, Self::Control, Self::Event].into_iter()
+            .find(|ty| ty.wiring_name() == name)
+    }
+
+    pub(crate) fn wiring_name(self) -> &'static str {
+        match self {
+            Self::Video => "video",
+            Self::Audio => "audio",
+            Self::Control => "control",
+            Self::Event => "event",
+        }
+    }
+
+    pub(crate) fn socket(self, direction: Direction) -> Socket<'static> {
+        let (signal, kinds): (_, &[_]) = match self {
+            Self::Video => (Signal::Picture, &[CarriedKind::Video]),
+            Self::Audio => (Signal::Audio, &[]),
+            Self::Control => (Signal::Control, &[]),
+            Self::Event => (Signal::Event, &[]),
+        };
+        let accepts = match self {
+            Self::Audio | Self::Event => InterfaceAccepts::Many,
+            Self::Video | Self::Control => InterfaceAccepts::One,
+        };
+        Socket { direction, signal, kinds, accepts }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -340,7 +372,7 @@ pub const MAX_CHANNELS: usize = 32;
 
 /// Audio and event inlets accept multiple cables; other inlets accept one.
 pub fn accepts_multiple(ty: PortType) -> bool {
-    matches!(ty, PortType::Audio | PortType::Event)
+    ty.socket(Direction::In).accepts == InterfaceAccepts::Many
 }
 
 /// A checked graph: every link joins an output to an input of the same type, a control input has at most one link, an
@@ -363,11 +395,36 @@ pub struct Graph {
     pub holds: Vec<((usize, usize), f32)>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GraphUse {
+    Playback,
+    Being,
+}
+
 impl Graph {
+    /// A deck.graph describes the visible topology. It carries no executable world
+    /// sources, patch definitions or subscriptions.
+    #[cfg(feature = "being")]
+    pub(crate) fn from_being_topology(g: &protocol::DeckGraph) -> Result<Graph> {
+        use crate::scene::NodeDef;
+        let mut scene = Scene::parse("")?;
+        scene.nodes = g.nodes.iter().map(|n| NodeDef { id: n.id.clone(), kind: n.kind.clone(), params: toml::Table::new() }).collect();
+        scene.links = g
+            .links
+            .iter()
+            .map(|l| LinkDef { from: l.from.clone(), to: l.to.clone(), scale: l.scale.unwrap_or(1.0) as f32, offset: l.offset.unwrap_or(0.0) as f32, map: Vec::new() })
+            .collect();
+        Self::build_for(&scene, GraphUse::Being)
+    }
+
     /// The scene's graph, checked as a graph. Whether a build carries the modules its kinds need is deck-native's check
     /// (its modules.rs, before it builds a scene); the space draws any kind. Every problem is listed at its node or
     /// link (problem.rs `Problems`), not the first alone (#432).
     pub fn build(scene: &Scene) -> Result<Graph> {
+        Self::build_for(scene, GraphUse::Playback)
+    }
+
+    fn build_for(scene: &Scene, usage: GraphUse) -> Result<Graph> {
         let mut problems = Problems::default();
         let mut nodes = Vec::new();
         let mut by_id = HashMap::new();
@@ -397,7 +454,7 @@ impl Graph {
                 }
             }
         }
-        for n in nodes.iter().filter(|n| n.kind == Kind::World) {
+        for n in nodes.iter().filter(|n| usage == GraphUse::Playback && n.kind == Kind::World) {
             if let Err(e) = crate::world::World::of(n) {
                 problems.note(e);
             }
@@ -409,10 +466,13 @@ impl Graph {
         }
         let mut links = Vec::new();
         for l in &scene.links {
-            match link_of(l, &nodes, &by_id, &links) {
+            match link_of(l, &nodes, &by_id, &links, usage) {
                 Ok(link) => links.push(link),
                 Err(says) => problems.push(format!("link {} → {}", l.from, l.to), says),
             }
+        }
+        if let Err(why) = check_lifecycle(&nodes, &links) {
+            problems.push("canvas events", why);
         }
         let holds = bind_targets(&nodes, &by_id, &mut links, &mut problems);
         let order = match topo_order(nodes.len(), &links, &nodes) {
@@ -465,7 +525,7 @@ fn type_words(ty: PortType) -> &'static str {
 }
 
 /// One of the scene's links checked and resolved to ports (see `Graph`); `Err` says what is wrong, the caller names the link.
-fn link_of(l: &LinkDef, nodes: &[Node], by_id: &HashMap<String, usize>, links: &[Link]) -> Result<Link, String> {
+fn link_of(l: &LinkDef, nodes: &[Node], by_id: &HashMap<String, usize>, links: &[Link], usage: GraphUse) -> Result<Link, String> {
     let (fnode, fport) = node_port(&l.from);
     let (tnode, tport) = node_port(&l.to);
     let Some(&fi) = by_id.get(fnode) else { return Err(format!("no node '{fnode}'")) };
@@ -473,7 +533,7 @@ fn link_of(l: &LinkDef, nodes: &[Node], by_id: &HashMap<String, usize>, links: &
     let Some(fp) = nodes[fi].kind.output(fport) else { return Err(format!("{:?} has no output '{fport}'", nodes[fi].kind)) };
     let Some(tp) = nodes[ti].kind.input(tport) else { return Err(format!("{:?} has no input '{tport}'", nodes[ti].kind)) };
     let (fty, tty) = (nodes[fi].kind.outputs()[fp].ty, nodes[ti].kind.inputs()[tp].ty);
-    if fty != tty {
+    if check_pair(fty.socket(Direction::Out), tty.socket(Direction::In)).is_err() {
         if fty == PortType::Event || tty == PortType::Event {
             return Err(format!(
                 "'{fport}' is {} and '{tport}' is {} – an event cable joins two event ports; a level becoming an event (or the reverse) needs a node of its own",
@@ -484,7 +544,7 @@ fn link_of(l: &LinkDef, nodes: &[Node], by_id: &HashMap<String, usize>, links: &
         return Err(format!("a {fty:?} output cannot feed a {tty:?} input"));
     }
     if fty == PortType::Event {
-        event_cable(l, nodes, (fi, fp), (ti, tp), links)?;
+        event_cable(l, nodes, (fi, fp), (ti, tp), links, usage)?;
     }
     // several audio links into one input are summed (a bus, a mixer's channel), an event input hears all its
     // cables; a control input takes one
@@ -504,9 +564,43 @@ fn link_of(l: &LinkDef, nodes: &[Node], by_id: &HashMap<String, usize>, links: &
     Ok(Link { from: (fi, fp), to: (ti, tp), ty: fty, scale: l.scale, offset: l.offset, map })
 }
 
+// The sound canvas publishes when an opted-in patch starts or refuses. Subscribing
+// adds an implicit dependency between tracks, outside the ordinary signal graph.
+fn check_lifecycle(nodes: &[Node], links: &[Link]) -> Result<(), String> {
+    use crate::world::{Source, World, CANVAS_TRACK};
+    let mut edges = Vec::new();
+    for link in links.iter().filter(|l| l.ty == PortType::Event) {
+        let source = &nodes[link.from.0];
+        if source.kind != Kind::World || source.str("source") != Some("canvas") { continue; }
+        let world = World::of(source).map_err(|why| why.to_string())?;
+        let Source::Canvas(origin) = world.source else { continue };
+        let target = &nodes[link.to.0];
+        if target.kind != Kind::Events {
+            return Err("A sound canvas notification needs a patch start inlet.".into());
+        }
+        // An instrument in isolation has no track assignment. Its compiled rig is checked again.
+        if let Some(owner) = target.str(CANVAS_TRACK) {
+            if !nodes.iter().any(|n| n.str(CANVAS_TRACK) == Some(&origin)
+                && crate::world::sound_events(n.kind.name(), &n.params).contains(&world.listen[0].as_str())) {
+                return Err(format!("The canvas track:{origin} has no active event source."));
+            }
+            edges.push((origin, owner));
+        }
+    }
+    for (origin, target) in &edges {
+        let mut todo = vec![*target];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(at) = todo.pop() {
+            if at == origin { return Err(format!("This listener would close a canvas loop through {origin} and {target}.")); }
+            if seen.insert(at) { todo.extend(edges.iter().filter(|(a, _)| a == at).map(|(_, b)| *b)); }
+        }
+    }
+    Ok(())
+}
+
 /// An event cable checked (#430): one link per pair, not into itself, no scale or offset, and a name both ends share – a
 /// cable nothing can pass on is the core's refusal, not a silent input.
-fn event_cable(l: &LinkDef, nodes: &[Node], from: (usize, usize), to: (usize, usize), links: &[Link]) -> Result<(), String> {
+fn event_cable(l: &LinkDef, nodes: &[Node], from: (usize, usize), to: (usize, usize), links: &[Link], usage: GraphUse) -> Result<(), String> {
     if from.0 == to.0 {
         return Err("a node does not hear its own events (an echo would feed itself forever)".into());
     }
@@ -515,6 +609,26 @@ fn event_cable(l: &LinkDef, nodes: &[Node], from: (usize, usize), to: (usize, us
     }
     if l.scale != 1.0 || l.offset != 0.0 {
         return Err("an event cable has no scale or offset".into());
+    }
+    // A world's event names and a patch's start are absent from deck.graph.
+    // The body can draw this typed cable without resolving either one.
+    if usage == GraphUse::Being && nodes[from.0].kind == Kind::World {
+        return Ok(());
+    }
+    // An opted-in start can receive a local press or a filtered MIDI note. It is never a relay inlet.
+    if nodes[to.0].kind == Kind::Events {
+        let source = &nodes[from.0];
+        if source.kind != Kind::World || !crate::world::World::of(source).map_err(|why| why.to_string())?.local_note_start() {
+            return Err("This patch start takes By hand, local MIDI or a sound canvas event.".into());
+        }
+        let target = &nodes[to.0];
+        let start = target.str("start").ok_or("This patch has no start input configured.")?;
+        let patch = deck_events::patch::Patch::from_table(&target.params)?;
+        let mut names = deck_events::Names::new();
+        let notes = deck_events::patch::NoteNames::new(&mut names);
+        let built = patch.build(notes, &mut names)?;
+        patch.start_input(start, &built)?;
+        return Ok(());
     }
     let names = |n: &Node, port: &Port| -> Result<Vec<String>, String> {
         Ok(if n.kind == Kind::World { crate::world::World::of(n).map_err(|e| format!("{e:#}"))?.listen } else { port.names.iter().map(|s| s.to_string()).collect() })

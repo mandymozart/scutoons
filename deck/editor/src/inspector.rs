@@ -36,37 +36,115 @@ pub enum Field {
     /// the rig's stage background: a click on its value types it, on its swatch opens the colour picker
     Background,
     BackgroundColour,
-    /// one of the rig's presets: loaded into its working state
-    PresetLoad(usize),
+    /// the preset select: opens the whole list (every preset, none first where the line has it)
+    PresetMenu,
     /// the working state saved as a new preset (a name is typed)
     PresetSaveAs,
     /// the loaded preset saved: your own overwritten, a factory one derived
     PresetSave,
 }
 
-/// The rig's preset line: its presets' names, the one loaded, whether the knobs left it.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Default)]
+pub struct ApplyView {
+    replay: Vec<deck_space::rig::ApplyEntry>,
+    missing: Vec<deck_space::rig::ApplyEntry>,
+    missing_of: Option<(String, String)>,
+}
+
+impl ApplyView {
+    pub fn replace_replay(&mut self, replay: Vec<deck_space::rig::ApplyEntry>) {
+        self.replay = replay;
+    }
+
+    pub fn carry_missing(&mut self, previous: &mut Self) {
+        self.missing = std::mem::take(&mut previous.missing);
+        self.missing_of = previous.missing_of.take();
+    }
+
+    pub fn load_missing(&mut self, rig: &str, preset: &str, missing: Vec<deck_space::rig::ApplyEntry>) {
+        self.missing = missing;
+        self.missing_of = Some((rig.into(), preset.into()));
+    }
+
+    pub fn clear_missing(&mut self) {
+        self.missing.clear();
+        self.missing_of = None;
+    }
+
+    pub fn rows(&self, sel: &Sel, rig: &str, loaded_id: Option<&str>) -> Vec<deck_space::rig::ApplyEntry> {
+        let scope = self.missing_of.as_ref().is_some_and(|(r, p)| r == rig && Some(p.as_str()) == loaded_id);
+        self.replay.iter().chain(self.missing.iter().filter(|_| scope)).filter(|e| match sel {
+            Sel::Rig => true,
+            Sel::Track(id) => e.track.as_ref() == Some(id),
+            _ => false,
+        }).cloned().collect()
+    }
+}
+
+/// The one preset line (#1144): a rig's, a track's instrument's or a scene member's presets – the names, the one loaded,
+/// whether the knobs left it, whether it is the platform's or pinned to an old version.
+#[derive(Debug, Clone, PartialEq)]
 pub struct PresetLine {
-    /// a rig on its own is open (not a scene, not a member inside one)
+    /// the selection may play on a preset (a rig on its own, a track, a scene member)
     pub shown: bool,
     pub names: Vec<String>,
     pub loaded: Option<usize>,
+    /// the working state left the loaded preset (a rig's own line only)
     pub dirty: bool,
     /// the loaded one is a factory preset: Save derives
     pub factory: bool,
+    /// the loaded one is pinned to an older version (a placement holds it back)
+    pub pinned: bool,
+    /// a held preset that is not in `names` (a pin on a version the listing dropped, or the listing lost it): its
+    /// label shows as the value instead of "none" – a track's pin keeps its exact identity (#1144)
+    pub held: Option<String>,
+    /// a "none" choice first (the instrument's or the rig's own values); else none is the working state
+    pub none: bool,
+    /// the working state may be saved (the rig's own line; a member's or a track's picks only)
+    pub saving: bool,
+    /// what the "none" of `none` stands for in the value row
+    pub none_text: &'static str,
+    pub rows: Vec<deck_space::rig::ApplyEntry>,
+}
+
+impl Default for PresetLine {
+    fn default() -> PresetLine {
+        PresetLine { shown: false, names: Vec::new(), loaded: None, dirty: false, factory: false, pinned: false, held: None, none: false, saving: true, none_text: "the working state", rows: Vec::new() }
+    }
 }
 
 impl PresetLine {
-    /// the row's value: the loaded preset with a dot once a knob moved, or the working state
+    /// the row's value: the loaded preset with a dot once a knob moved, marked factory or pinned; a held identity
+    /// (`id@version` for a pin, a kept or member's own label) wins over the listed name – "not listed" added only
+    /// when it is absent from the list –, never "none" while a preset still plays; else what "none" is
     pub fn value(&self) -> String {
+        let marks = format!("{}{}{}", if self.dirty { " •" } else { "" }, if self.factory { " · factory" } else { "" }, if self.pinned { " · pinned" } else { "" });
+        if let Some(h) = &self.held {
+            return format!("{h}{marks}{}", if self.loaded.is_none() { " · not listed" } else { "" });
+        }
         match self.loaded.and_then(|i| self.names.get(i)) {
-            Some(n) => format!("{n}{}", if self.dirty { " •" } else { "" }),
-            None => "none · the working state".into(),
+            Some(n) => format!("{n}{marks}"),
+            None => format!("none · {}", self.none_text),
         }
     }
 
-    /// the buttons: Save as preset always, Save once a loaded one is dirty
+    /// the list row that is on: the loaded one; "none" only while no preset is held at all (#1144)
+    pub fn on(&self, i: usize) -> bool {
+        self.loaded == Some(i) || (self.none && i == usize::MAX && self.loaded.is_none() && self.held.is_none())
+    }
+
+    /// the select's list: "none · …" first where `none` (`usize::MAX`), then every preset in its order – the whole
+    /// list, however narrow the panel
+    pub fn choices(&self) -> Vec<(usize, String)> {
+        let none = self.none.then(|| (usize::MAX, format!("none · {}", self.none_text)));
+        none.into_iter().chain(self.names.iter().enumerate().map(|(i, n)| (i, n.clone()))).collect()
+    }
+
+    /// the buttons: Save as preset always, Save once a loaded one is dirty; none where a choice is only picked
     pub fn buttons(&self) -> Vec<(&'static str, Field)> {
+        if !self.saving {
+            return Vec::new();
+        }
         let mut out = vec![("Save as preset", Field::PresetSaveAs)];
         if self.loaded.is_some() && self.dirty {
             out.push((if self.factory { "Save (derives)" } else { "Save" }, Field::PresetSave));
@@ -75,26 +153,49 @@ impl PresetLine {
     }
 }
 
-/// the PRESET section: the loaded one, the presets to load (as many as fit a row), the buttons
-fn presets(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, line: &PresetLine, out: &mut Vec<(Rect, Field)>) {
+/// the PRESET section: the loaded one on a select field (its press opens the whole list as `PresetMenu`, the menu's
+/// rows are `line.choices()`), the buttons after.
+pub fn presets(d: &mut DrawList, t: &Tokens, area: Rect, y: &mut f32, line: &PresetLine) -> Vec<(Rect, Field)> {
+    let mut out = Vec::new();
     *y += controls::section(d, t, area.x, *y, area.w, "PRESET", false);
-    controls::row(d, t, area, y, "preset", &line.value());
-    let h = t.size.row - 4.0;
-    if !line.names.is_empty() {
-        let fit: Vec<&str> = line.names.iter().map(String::as_str).take(6).collect();
-        for (i, r) in controls::pills(d, t, area.x, *y + 2.0, h, &fit, line.loaded.unwrap_or(usize::MAX)).into_iter().enumerate() {
-            if r.x + r.w <= area.x + area.w {
-                out.push((r, Field::PresetLoad(i)));
-            }
+    let font = t.size.font;
+    d.sans(area.x, *y + (t.size.tree_row - font * 1.25) * 0.5, font, "preset", t.color.muted);
+    let x = area.x + (area.w * 0.42).min(96.0);
+    let r = Rect { x, y: *y, w: area.x + area.w - x, h: t.size.row };
+    controls::field(d, t, r, &line.value(), ("field", "rest"), true);
+    if !line.choices().is_empty() {
+        out.push((r, Field::PresetMenu));
+    }
+    *y += t.size.row;
+    let buttons = line.buttons();
+    if !buttons.is_empty() {
+        let names: Vec<&str> = buttons.iter().map(|b| b.0).collect();
+        for (r, (_, f)) in controls::pills(d, t, area.x, *y + 2.0, t.size.row - 4.0, &names, usize::MAX).into_iter().zip(buttons) {
+            out.push((r, f));
         }
         *y += t.size.row;
     }
-    let buttons = line.buttons();
-    let names: Vec<&str> = buttons.iter().map(|b| b.0).collect();
-    for (r, (_, f)) in controls::pills(d, t, area.x, *y + 2.0, h, &names, usize::MAX).into_iter().zip(buttons) {
-        out.push((r, f));
+    for entry in &line.rows {
+        use deck_space::rig::{AppliedValue, ApplyReason};
+        let path = entry.knob_path().unwrap_or_else(|| entry.path.clone());
+        let reason = match entry.reason {
+            ApplyReason::PolicyOwned => "policy owned",
+            ApplyReason::OutOfRange => "out of range",
+            ApplyReason::Missing => "missing",
+        };
+        let used = match &entry.used {
+            Some(AppliedValue::Scalar { value }) => format!(" — used {}", crate::number(*value)),
+            Some(AppliedValue::PolicyOutput { path }) => format!(" — used {path}"),
+            None => String::new(),
+        };
+        let bounds = entry.bounds.map(|[min, max]| format!(" — bounds {} to {}", crate::number(min), crate::number(max))).unwrap_or_default();
+        let text = format!("{path}: {reason} — requested {}{used}{bounds}", crate::number(entry.requested));
+        for text in deck_kit::editor::info::wrap(&text, (area.w / d.advance(t.size.small)).max(8.0) as usize) {
+            d.text(area.x, *y, t.size.small, &text, t.color.warn);
+            *y += t.size.small * 1.5;
+        }
     }
-    *y += t.size.row;
+    out
 }
 
 /// Which page of a node's sections the inspector shows: an area (its tab) and a page of it. One button per area, the
@@ -251,9 +352,6 @@ fn knobs(d: &mut DrawList, t: &Tokens, stage: &Stage, (area, y): (Rect, &mut f32
     }
     *y += controls::section(d, t, area.x, *y, area.w, "KNOBS", false);
     for i in shown {
-        if *y + t.size.row > area.y + area.h {
-            break;
-        }
         let k = &stage.knobs[i];
         let v = stage.value(k);
         let f = crate::fraction(v, k.min, k.max, k.log);
@@ -301,8 +399,8 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &P
             // the first rect that has the pointer takes the press: the swatch before its row
             out.push((swatch, Field::BackgroundColour));
             out.push((at, Field::Background));
-            if edits && line.shown && !stage.knobs.is_empty() {
-                presets(d, t, area, &mut y, line, &mut out);
+            if edits && line.shown {
+                out.extend(presets(d, t, area, &mut y, line));
             }
             knobs(d, t, stage, (area, &mut y), None, hot, &mut out);
         }
@@ -311,7 +409,11 @@ pub fn draw(d: &mut DrawList, t: &Tokens, area: Rect, (stage, line): (&Stage, &P
             if let Some(track) = stage.bundle.rig.tracks.iter().find(|x| &x.id == id) {
                 controls::row(d, t, area, &mut y, "name", &track.id);
                 controls::row(d, t, area, &mut y, "instrument", &track.instrument);
-                controls::row(d, t, area, &mut y, "preset", track.preset.as_deref().unwrap_or("–"));
+                if edits && line.shown {
+                    out.extend(presets(d, t, area, &mut y, line));
+                } else {
+                    controls::row(d, t, area, &mut y, "preset", track.preset.as_deref().unwrap_or("–"));
+                }
                 controls::row(d, t, area, &mut y, "gain", &crate::number(track.gain));
                 controls::row(d, t, area, &mut y, "pan", &crate::number(track.pan));
                 controls::row(d, t, area, &mut y, "mute", if track.mute { "on" } else { "off" });
@@ -426,5 +528,136 @@ mod tests {
         assert_eq!(l.buttons()[1], ("Save", Field::PresetSave));
         l.factory = true;
         assert_eq!(l.buttons()[1].0, "Save (derives)");
+    }
+
+    /// a track's or a member's PRESET line picks (none first, no Save) and marks the factory's and the pinned one
+    #[test]
+    fn the_one_preset_line_picks_none_and_marks_factory_and_pinned() {
+        let mut l = PresetLine { names: vec!["soft".into()], none: true, saving: false, none_text: "the rig's own values", ..Default::default() };
+        assert_eq!(l.value(), "none · the rig's own values");
+        assert!(l.buttons().is_empty(), "a line that only picks has no Save");
+        (l.loaded, l.factory, l.pinned) = (Some(0), true, true);
+        assert_eq!(l.value(), "soft · factory · pinned");
+    }
+
+    /// #1144 UI3: a held preset the listing no longer names is still the value – its own identity marked "not
+    /// listed", "none" not on while it plays; the whole list still opens so a pick can clear it
+    #[test]
+    fn a_held_preset_absent_from_the_listing_is_not_none() {
+        let l = PresetLine { names: vec!["soft".into()], none: true, saving: false, none_text: "the instrument's own", held: Some("drone.base@0123456789abcdef".into()), pinned: true, factory: true, ..Default::default() };
+        assert_eq!(l.value(), "drone.base@0123456789abcdef · factory · pinned · not listed");
+        assert!(!l.on(usize::MAX), "the none row is not on while a preset still plays");
+        assert!(!l.on(0), "no listed row is on either – the held one is not in it");
+        assert_eq!(l.choices()[0], (usize::MAX, "none · the instrument's own".to_string()), "the clear route stays");
+
+        // pinned yet still listed (another track may load the newest): the pin's version shows, no "not listed"
+        let l = PresetLine { names: vec!["drone.base".into()], loaded: Some(0), none: true, saving: false, none_text: "the instrument's own", held: Some("drone.base@0123456789abcdef".into()), pinned: true, ..Default::default() };
+        assert_eq!(l.value(), "drone.base@0123456789abcdef · pinned");
+        assert!(l.on(0), "the listed row the pin still sits on is on");
+        assert!(!l.on(usize::MAX));
+
+        // a member's or kept rig preset the listing lost has no pin: its identity, unmarked
+        let l = PresetLine { none: true, saving: false, none_text: "the rig's own values", held: Some("catpope.soft".into()), ..Default::default() };
+        assert_eq!(l.value(), "catpope.soft · not listed");
+        assert!(!l.pinned, "a rig preset knows no pin");
+
+        // the field still draws and the menu opens the whole list to clear it
+        let (mut d, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 140.0, h: 400.0 };
+        let mut y = area.y;
+        let hits = presets(&mut d, &t, area, &mut y, &l);
+        assert!(hits.iter().any(|(_, f)| *f == Field::PresetMenu));
+        assert!(!hits.iter().any(|(_, f)| *f == Field::PresetSave), "nothing to save over an unlisted one");
+    }
+
+    #[test]
+    fn apply_view_load_replay_edit_ack_scope_and_explicit_clear() {
+        use deck_space::rig::{Bundle, rig_preset::RigPreset};
+        let mut bundle = Bundle::core("character.catpope").unwrap().unwrap();
+        bundle.rig.tracks.iter_mut().find(|t| t.id == "voice").unwrap().preset = None;
+        let preset = RigPreset::of_values(&bundle.rig.subject, "lost", std::collections::BTreeMap::from([
+            ("voice:absent.gain".into(), 7.0), ("not-a-knob".into(), 9.0),
+        ]), &[]);
+        let (loaded, missing) = preset.load_report(&bundle);
+        assert_eq!(loaded, bundle, "a valid no-op take is still accepted");
+        let mut view = ApplyView::default();
+        view.replace_replay(loaded.play(None, None).unwrap().report);
+        view.load_missing(&preset.rig, &preset.id, missing.clone());
+        assert_eq!(view.rows(&Sel::Rig, &preset.rig, Some(&preset.id)), missing);
+        assert_eq!(view.rows(&Sel::Track("voice".into()), &preset.rig, Some(&preset.id)).len(), 1);
+        assert!(view.rows(&Sel::Track("drone".into()), &preset.rig, Some(&preset.id)).is_empty());
+        assert!(view.rows(&Sel::Rig, "another-rig", Some(&preset.id)).is_empty());
+        assert!(view.rows(&Sel::Rig, &preset.rig, Some("another-preset")).is_empty());
+        let (key, value) = deck_space::rig::rig_preset::values_of(&loaded).unwrap().into_iter().next().unwrap();
+        let (track, path) = key.split_once(':').unwrap();
+        let edited = loaded.value_set(track, path, value * 0.75).unwrap();
+        for bundle in [&loaded, &edited, &edited] {
+            let mut next = ApplyView::default();
+            next.replace_replay(bundle.play(None, None).unwrap().report);
+            next.carry_missing(&mut view);
+            view = next;
+            assert_eq!(view.rows(&Sel::Rig, &preset.rig, Some(&preset.id)).iter().filter(|e| e.reason == deck_space::rig::ApplyReason::Missing).count(), 2);
+        }
+        assert_eq!(view.rows(&Sel::Track("voice".into()), &preset.rig, Some(&preset.id))[0].knob_path().as_deref(), Some("voice_absent.gain"));
+        for _ in ["pick", "undo", "source"] {
+            view.load_missing(&preset.rig, &preset.id, missing.clone());
+            view.clear_missing();
+            assert!(view.rows(&Sel::Rig, &preset.rig, Some(&preset.id)).iter().all(|e| e.reason != deck_space::rig::ApplyReason::Missing));
+        }
+    }
+
+    #[test]
+    fn apply_rows_draw_core_values_without_control_hits_or_missing_zero() {
+        use deck_space::rig::{ApplyEntry, ApplyReason, AppliedValue};
+        let mut line = PresetLine { names: vec!["one".into()], loaded: Some(0), ..Default::default() };
+        let (t, area) = (Tokens::default(), Rect { x: 0.0, y: 0.0, w: 800.0, h: 100.0 });
+        let mut before = DrawList::new(0.6);
+        let hits = presets(&mut before, &t, area, &mut 0.0, &line);
+        line.rows = vec![
+            ApplyEntry { track: Some("voice".into()), path: "voice.ratio".into(), requested: 99.0, reason: ApplyReason::OutOfRange, used: Some(AppliedValue::Scalar { value: 99.0 }), bounds: Some([1.0, 16.0]) },
+            ApplyEntry { track: Some("voice".into()), path: "voice.index".into(), requested: 7.0, reason: ApplyReason::PolicyOwned, used: Some(AppliedValue::PolicyOutput { path: "policy.brightness".into() }), bounds: None },
+            ApplyEntry { track: None, path: "vanished".into(), requested: 8.0, reason: ApplyReason::Missing, used: None, bounds: None },
+        ];
+        let original = line.clone();
+        let mut draw = DrawList::new(0.6);
+        let mut y = 0.0;
+        assert_eq!(presets(&mut draw, &t, area, &mut y, &line), hits);
+        assert_eq!(line, original, "rendering cannot change the controls or reports");
+        let text = draw.prims().iter().filter_map(|p| match p {
+            deck_kit::base::draw::Prim::Text { start, end, color, .. } if *color == t.color.warn => Some(draw.text_of(*start, *end)),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        assert!(text.contains(&format!("voice_voice.ratio: out of range — requested {} — used {} — bounds {} to {}", crate::number(99.0), crate::number(99.0), crate::number(1.0), crate::number(16.0))), "{text}");
+        assert!(text.contains("used policy.brightness"), "{text}");
+        assert!(text.ends_with(&format!("vanished: missing — requested {}", crate::number(8.0))), "{text}");
+        assert!(!text.contains("used 0"));
+        assert!(y > area.h, "all reports are measured beyond the visible band");
+    }
+
+    #[test]
+    fn the_preset_select_lists_every_choice_at_any_width() {
+        let names: Vec<String> = (1..=9).map(|i| format!("p{i}")).collect();
+        let l = PresetLine { names, none: true, none_text: "the instrument's own", loaded: Some(6), ..Default::default() };
+        let choices = l.choices();
+        assert_eq!(choices.len(), 10, "none and all nine, not the six pills that fit");
+        assert_eq!(choices[0], (usize::MAX, "none · the instrument's own".to_string()));
+        assert_eq!(choices[7], (6, "p7".to_string()), "the seventh preset keeps its index for the dispatch");
+
+        let (mut d, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 140.0, h: 400.0 };
+        let mut y = area.y;
+        let hits = presets(&mut d, &t, area, &mut y, &l);
+        let menus: Vec<&(Rect, Field)> = hits.iter().filter(|(_, f)| *f == Field::PresetMenu).collect();
+        assert_eq!(menus.len(), 1, "one select field however many presets");
+        let r = menus[0].0;
+        assert!(r.x >= area.x && r.x + r.w <= area.x + area.w && r.w > 0.0, "inside the narrow panel");
+        assert!(hits.iter().any(|(_, f)| *f == Field::PresetSaveAs), "the Save-as pill unchanged");
+        assert!(!hits.iter().any(|(_, f)| *f == Field::PresetSave), "clean: nothing to save over");
+
+        // a line without a choice (no presets, no none) draws the field but offers no menu
+        let empty = PresetLine::default();
+        let mut y = area.y;
+        let hits = presets(&mut DrawList::new(0.6), &t, area, &mut y, &empty);
+        assert!(!hits.iter().any(|(_, f)| *f == Field::PresetMenu));
     }
 }

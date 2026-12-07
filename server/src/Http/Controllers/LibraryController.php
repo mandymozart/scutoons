@@ -13,9 +13,12 @@ use Scutoons\Domain\Library\DevicePresets;
 use Scutoons\Domain\Library\Experiences;
 use Scutoons\Domain\Library\Library;
 use Scutoons\Domain\Library\SceneContent;
+use Scutoons\Domain\Library\PlacementVersions;
+use Scutoons\Http\Json;
 use Scutoons\Domain\Roles\Roles;
 use Scutoons\Http\CurrentSession;
 use Scutoons\Http\Middleware\Cors;
+use Scutoons\Http\Middleware\JsonBody;
 
 /**
  * The reader's entity endpoints (agents/DATA.md §3, docs/API.md "Library"), public GETs:
@@ -50,6 +53,7 @@ final class LibraryController
         private readonly SceneContent $scenes,
         private readonly DevicePresets $devicePresets,
         private readonly Experiences $experiences,
+        private readonly PlacementVersions $placements,
     ) {
     }
 
@@ -136,9 +140,21 @@ final class LibraryController
             return $list;
         };
         $presets = $ids('presets', CatalogValidator::PRESET_ID);
-        $content = $this->scenes->of($ids('sets'), $ids('characters'), $ids('items', CatalogValidator::ID_PATTERN), $presets, $ids('locations'));
+        $placements = $ids('placements', '#^[a-z-]+:[A-Za-z0-9][A-Za-z0-9_.-]{0,99}(?:@[a-f0-9]{16})?$#D');
+        $content = $this->scenes->of($ids('sets'), $ids('characters'), $ids('items', CatalogValidator::ID_PATTERN), $presets, $ids('locations'), $placements);
         $body = SceneContent::json($content);
         return $this->send($request, $response, new Answer($body, '"s' . substr(sha1($body), 0, 24) . '"', false, null));
+    }
+
+    public function retainPlacement(Request $request, Response $response): Response
+    {
+        $session = CurrentSession::of($request);
+        $session->rejectCsrf();
+        $this->roles->requireContentEditor($session->user());
+        $selector = JsonBody::object($request)->placement ?? null;
+        if (!is_string($selector)) throw new ApiError(400, 'invalid_pin', 'Send the placement and version.');
+        $this->placements->retain($selector);
+        return Json::response($response, 200, ['status' => 'success']);
     }
 
     /** GET /api/library/device-presets: what a deck recommends for the hardware it finds, beside its factory presets */

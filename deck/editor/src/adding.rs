@@ -10,6 +10,8 @@ use deck_space::rig::address::Place;
 use deck_space::rig::edit::node_kinds;
 use deck_catalog::Descriptor;
 use deck_space::rig::{Bundle, Instrument};
+use deck_space::scene_edit::Part;
+use protocol::spore_checks::SporeAddition;
 
 /// a row of the Add typeahead
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +22,9 @@ pub enum Choice {
     Track(Box<Instrument>),
     /// a module of the catalog as a track: the instrument that wraps it, its descriptor
     Module(Box<(Instrument, Descriptor)>),
+    Spore { revision: u64, addition: SporeAddition },
+    SporeAction { revision: u64, id: String, action: deck_spores::menu::Action },
+    Result { revision: u64, command: deck_spores::results::edit::Command },
 }
 
 /// what may be added: nodes into `track` when there is one, tracks of `instruments` and `modules` at the rig
@@ -28,8 +33,7 @@ pub fn choices(track: Option<&str>, at_rig: bool, instruments: &[Instrument], mo
     if let Some(t) = track {
         rows.push(("world · far".into(), format!("node in {t} · its holder from the address book"), Choice::Far { track: t.to_string() }));
         rows.extend(node_kinds().into_iter().map(|k| (k.to_string(), format!("node in {t}"), Choice::Node { track: t.to_string(), kind: k })));
-    }
-    if at_rig {
+    } else if at_rig {
         rows.extend(instruments.iter().map(|i| (i.id.clone(), format!("track · {}", format!("{:?}", i.kind).to_lowercase()), Choice::Track(Box::new(i.clone())))));
         rows.extend(modules.iter().map(|m| (format!("module:{}", m.1.name), format!("track · {}", if m.0.out.is_some() { "sound" } else { "events" }), Choice::Module(Box::new(m.clone())))));
     }
@@ -55,6 +59,7 @@ pub fn apply(bundle: &Bundle, c: &Choice) -> Result<(Bundle, String), String> {
         Choice::Track(i) => bundle.track_added(i).map(|(b, id)| (b, format!("track {id} added, playing {}", i.id)))?,
         Choice::Module(m) => bundle.module_track_added(&m.0, &m.1).map(|(b, id)| (b, format!("track {id} added, playing module:{}", m.1.name)))?,
         Choice::Far { track } => return Err(format!("a far node in {track} needs its holder first")),
+        Choice::Spore { .. } | Choice::SporeAction { .. } | Choice::Result { .. } => return Err("This add action belongs to the Spores canvas.".into()),
     };
     Ok((wires::checked(next)?, words))
 }
@@ -83,24 +88,116 @@ pub fn remove_track(bundle: &Bundle, track: &str) -> Result<(Bundle, String), St
 
 /// Build's Add and Remove on the editor (main.rs): the typeahead, the pick, the selection taken away, a check run's
 impl crate::App {
-    /// the Add typeahead: inside a track (or with one selected) its nodes, at the rig a new track
+    pub(crate) fn open_spore_menu(&mut self) {
+        if let Some(menu) = self.rig_spores.take_card_menu() {
+            let disabled = menu.lines.iter().enumerate().filter_map(|(id, line)| (!line.enabled).then_some(id)).collect();
+            let (items, actions): (Vec<_>, Vec<_>) = menu.lines.into_iter().enumerate().map(|(id, line)| (
+                Item { id, label: line.label.into(), detail: String::new() },
+                Choice::SporeAction { revision: menu.revision, id: menu.spore.clone(), action: line.action },
+            )).unzip();
+            let (x, y) = menu.at;
+            if !items.is_empty() {
+                self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add: actions, far_new: None, scene: None, preset: None });
+            }
+            return;
+        }
+        if let Some((revision, ((x, y), rows))) = self.rig_spores.take_result_menu() {
+            if rows.is_empty() { return; }
+            let (items, add) = rows.into_iter().enumerate().map(|(id, (row, command))| {
+                (Item { id, label: row.label.into(), detail: String::new() }, Choice::Result { revision, command })
+            }).unzip();
+            self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
+            return;
+        }
+        let Some((revision, (x, y), rows)) = self.rig_spores.take_add_menu() else { return };
+        let mut items = Vec::new();
+        let mut add = Vec::new();
+        let mut disabled = Vec::new();
+        let mut family = None;
+        let mut header = rows.len();
+        for row in rows {
+            if family != Some(row.family) {
+                items.push(Item { id: header, label: row.family.into(), detail: String::new() });
+                disabled.push(header);
+                header += 1;
+                family = Some(row.family);
+            }
+            let id = add.len();
+            if row.reason.is_some() { disabled.push(id); }
+            items.push(Item { id, label: row.label, detail: row.reason.unwrap_or(row.detail) });
+            add.push(Choice::Spore { revision, addition: row.addition });
+        }
+        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y).with_disabled(disabled), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
+    }
+
+    /// whether the tree's plus can add at the level picked now: the scene itself, the rig, a track or a node in one
+    pub(crate) fn tree_add_available(&self) -> bool {
+        if self.play.playing() {
+            return false;
+        }
+        if let Some(view) = self.scene.as_ref().filter(|v| v.inside.is_none()) {
+            return view.sel == Part::Scene;
+        }
+        match &self.sel {
+            Sel::Rig | Sel::Track(_) => true,
+            Sel::Node(n) => self.stage.node_ids.get(*n).and_then(|id| of_node(&self.stage.ports, id)).is_some(),
+        }
+    }
+
+    /// the Add typeahead at the picked tree level: a picked track or node its nodes, the rig a new track
     pub(crate) fn open_add(&mut self, x: f32, y: f32) {
         let track = match &self.sel {
-            _ if !self.stage.path.is_empty() => self.stage.path.last().cloned(),
             Sel::Track(t) => Some(t.clone()),
-            Sel::Node(n) => self.stage.node_ids.get(*n).and_then(|id| of_node(&self.stage.ports, id)).map(|(t, _)| t),
+            Sel::Node(n) => match self.stage.node_ids.get(*n).and_then(|id| of_node(&self.stage.ports, id)) {
+                Some((t, _)) => Some(t),
+                None => return self.refuse("this node is the rig's own, not a track's: nothing to add into".into(), x, y),
+            },
             Sel::Rig => None,
         };
         let all = instruments(&self.stage.bundle, self.rigs.instruments());
-        let (items, add) = choices(track.as_deref(), self.stage.path.is_empty(), &all, &self.rigs.modules().0);
-        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None });
+        let (items, add) = choices(track.as_deref(), track.is_none(), &all, &self.rigs.modules().0);
+        self.menu = Some(crate::Menu { ta: Typeahead::new(items, x, y), from: None, far: None, rigs: false, add, far_new: None, scene: None, preset: None });
+    }
+
+    /// the tree footer's plus pressed: the scene's Add at the scene, the rig's at its picked level
+    pub(crate) fn open_picked_add(&mut self, x: f32, y: f32) {
+        if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) {
+            self.scene_add(x, y);
+        } else {
+            self.open_add(x, y);
+        }
     }
 
     /// a row of Add chosen: a far node asks for its holder next, the rest lands at once
     pub(crate) fn added(&mut self, c: Choice, x: f32, y: f32) {
+        if let Choice::SporeAction { revision, id, action } = &c {
+            if let Err(why) = self.rig_spores.card_action(&self.stage.bundle, *revision, id, *action) {
+                self.refuse(why, x, y);
+            }
+            return;
+        }
+        if let Choice::Result { revision, command } = c {
+            if !self.play.playing() && self.scene.is_none() {
+                let changed = self.rig_spores.apply_result(&self.stage.bundle, revision, command);
+                if changed.as_ref().is_ok_and(|next| next == &self.stage.bundle) { return; }
+                self.change_spores(changed, "Edited a canvas result".into(), x, y);
+            }
+            return;
+        }
+        if let Choice::Spore { revision, addition } = &c {
+            if !self.play.playing() && self.scene.is_none() {
+                if let Some(page) = deck_spores::menu::AddPage::from_action(&addition.spore_kind) {
+                    if let Err(why) = self.rig_spores.open_page(&self.stage.bundle, *revision, (x, y), page) { return self.refuse(why, x, y); }
+                    return self.open_spore_menu();
+                }
+                let done = self.rig_spores.apply_add(&self.stage.bundle, *revision, addition);
+                self.change_spores(done, "Added spore".into(), x, y);
+            }
+            return;
+        }
         if let Choice::Far { track } = c {
             let ta = self.holders(x, y);
-            self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: Some(track), scene: None });
+            self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: Some(track), scene: None, preset: None });
             return;
         }
         match apply(&self.stage.bundle, &c) {
@@ -150,7 +247,7 @@ impl crate::App {
         }
     }
 
-    /// a check run's Add: open it at the Add pill, type, pick; a far node's holder then from `--far`
+    /// a check run's Add: open it at the tree footer's plus, type, pick; a far node's holder then from `--far`
     pub(crate) fn script_add(&mut self) {
         const START: u64 = 60;
         let Some((query, pick)) = self.args.add.clone() else { return };
@@ -171,7 +268,7 @@ impl crate::App {
                 if let Some(t) = self.args.select.clone().filter(|t| self.stage.bundle.rig.tracks.iter().any(|x| x.id == *t)) {
                     self.sel = Sel::Track(t);
                 }
-                self.open_add(at.0, at.1);
+                self.open_picked_add(at.0, at.1);
             }
             f if f == START + 10 => type_in(self, &query),
             f if f == START + 20 && pick => choose(self),
@@ -212,6 +309,8 @@ mod tests {
         let (_, at_rig) = choices(None, true, &all, &[]);
         let ids: Vec<&str> = at_rig.iter().filter_map(|c| if let Choice::Track(i) = c { Some(i.id.as_str()) } else { None }).collect();
         assert_eq!(ids, ["bells_air", "from_bells", "from_keys", "keys_tone"]);
+        let (_, picked_track) = choices(Some("tone"), true, &all, &[]);
+        assert!(picked_track.iter().all(|c| matches!(c, Choice::Node { .. } | Choice::Far { .. })), "a picked track adds nodes, not another level");
     }
 
     #[test]

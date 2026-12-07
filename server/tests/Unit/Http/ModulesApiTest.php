@@ -250,8 +250,17 @@ final class ModulesApiTest extends TestCase
         self::assertNull($this->get(\Scutoons\Domain\Catalog\CatalogStore::class)->get('modules', 'wander'), 'a draft is not the catalog');
         self::assertSame(404, $this->request('GET', '/api/modules/wander', $creator)->getStatusCode(), 'readers see published modules only');
 
-        // the compile of the draft without files uses the draft's sources
+        // the compile of the draft without files uses the exact saved sources
+        $version = (int) self::json($r)['version']['id'];
         $asked = count($this->build->requests);
+        $stale = $this->request('POST', '/api/modules/compile', $creator, ['factory' => 'wander', 'base' => $version + 1]);
+        self::assertSame([409, 'conflict'], [$stale->getStatusCode(), self::json($stale)['error']]);
+        self::assertCount($asked, $this->build->requests);
+        $pinned = $this->request('POST', '/api/modules/compile', $creator, ['factory' => 'wander', 'base' => $version]);
+        self::assertSame(200, $pinned->getStatusCode(), (string) $pinned->getBody());
+        self::assertSame($version, self::json($pinned)['version']['id']);
+        self::assertSame(['files' => $files], json_decode((string) $this->build->requests[$asked]['body'], true));
+        $asked++;
         $this->request('POST', '/api/modules/compile', $creator, ['factory' => 'wander']);
         self::assertSame(['files' => $files], json_decode((string) $this->build->requests[$asked]['body'], true));
         // an unknown factory module needs files

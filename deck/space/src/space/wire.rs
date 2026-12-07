@@ -25,6 +25,9 @@ pub trait Wire: Send {
     fn far(&self, _table: crate::far::FarTable) {}
     /// #517: the deck's playing scene listens to story events (`deck.story`) or no longer; a wire without the relay drops it
     fn story(&self, _on: bool) {}
+    /// the deck's outlet moved to another column: the link tests a show cell's address filter against it from now
+    /// (relay.rs `set_column`); a wire without the relay drops it
+    fn column(&self, _column: Option<String>) {}
     /// the next event, if any (never blocks)
     fn recv(&self) -> Option<In>;
     /// the link's state in a word (the HUD)
@@ -60,20 +63,12 @@ pub fn deck_graph(graph: &Graph, look: &Look, moods: &[String]) -> DeckGraph {
 
 /// a deck's being from the wire: its graph (refused when it names a kind the stage doesn't know) and its look
 pub fn from_wire(g: &DeckGraph) -> anyhow::Result<(Graph, Look)> {
-    use crate::scene::{LinkDef, NodeDef, Scene};
-    let mut scene = Scene::parse("")?;
-    scene.nodes = g.nodes.iter().map(|n| NodeDef { id: n.id.clone(), kind: n.kind.clone(), params: toml::Table::new() }).collect();
-    scene.links = g
-        .links
-        .iter()
-        .map(|l| LinkDef { from: l.from.clone(), to: l.to.clone(), scale: l.scale.unwrap_or(1.0) as f32, offset: l.offset.unwrap_or(0.0) as f32, map: Vec::new() })
-        .collect();
     let mut look = Look { size: g.size.unwrap_or(0.5).clamp(0.1, 2.0) as f32, character: g.character.clone().unwrap_or_default(), ..Look::default() };
     if let Some(m) = g.moods.as_ref().filter(|m| !m.is_empty()) {
         look.moods = m.clone();
     }
     look.expose = g.expose.clone().unwrap_or_default();
-    Ok((Graph::build(&scene)?, look))
+    Ok((Graph::from_being_topology(g)?, look))
 }
 
 #[cfg(test)]
@@ -100,6 +95,33 @@ mod tests {
         let mut odd = wire;
         odd.nodes[0].kind = "teleporter".into();
         assert!(from_wire(&odd).unwrap_err().to_string().contains("teleporter"));
+    }
+
+    #[test]
+    fn event_rig_survives_the_display_wire_without_executable_sources() {
+        let mut deck = crate::deck::Deck::rigging();
+        let turn = deck.play_json(include_str!("../../../live-core/tests/fixtures/canvas-lifecycle.json"), "").unwrap();
+        let wire = deck.graph("test");
+        let (display, _) = from_wire(&wire).unwrap();
+        assert_eq!(display.links.len(), wire.links.len());
+        let hand = display.nodes.iter().position(|node| node.id == "pulse_hand").unwrap();
+        let events = display.nodes.iter().position(|node| node.id == "pulse_events").unwrap();
+        assert!(display.nodes[hand].params.is_empty());
+        assert!(display.links.iter().any(|link| link.from.0 == hand && link.to.0 == events && link.ty == crate::graph::PortType::Event));
+
+        let mut scene = Scene::parse(&turn.played.engine.scene).unwrap();
+        Graph::build(&scene).unwrap();
+        scene.nodes.iter_mut().find(|node| node.id == "pulse_hand").unwrap().params.remove("source");
+        assert!(Graph::build(&scene).unwrap_err().to_string().contains("source"));
+
+        let mut invalid = wire.clone();
+        let edge = invalid.links.iter_mut().find(|link| link.from == "pulse_hand.events").unwrap();
+        edge.to = "echo_voice.cv".into();
+        assert!(from_wire(&invalid).unwrap_err().to_string().contains("event cable"));
+        let mut repeated = wire;
+        let edge = repeated.links.iter().find(|link| link.from == "pulse_hand.events").unwrap().clone();
+        repeated.links.push(edge);
+        assert!(from_wire(&repeated).unwrap_err().to_string().contains("already"));
     }
 
     /// #197: the browser deck's being (deck/lab/www/deck-scene.ts, its fixture kept equal by deck-client.test.ts)

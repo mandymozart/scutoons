@@ -66,6 +66,9 @@ pub struct State {
     /// the host draws the spore menu (the … in a card's head) and can fetch an inside to unfold (the host sets both)
     pub menus: bool,
     pub can_unfold: bool,
+    pub unfoldable: Option<std::collections::HashSet<String>>,
+    pub inside_positions: BTreeMap<String, protocol::spore_network::Point>,
+    pub moving_inside: Option<(String, protocol::spore_network::Point)>,
     /// Cards whose unused ports have been opened, by spore ID.
     pub opened_ports: std::collections::HashSet<String>,
     pub(crate) control_drag: Option<ControlDrag>,

@@ -20,6 +20,7 @@ export type ToWorker =
 	/** `channels`: the device channels (the destination's – 2 on a phone); the audio ring and the feed carry them interleaved;
 	 *  `device`: the device class for the core's lead (#365, deck-core `DeviceClass`: 0 phone, 1 desktop) */
 	| { type: 'init'; wasm: string; rate: number; channels: number; device: number; shared: SharedSetup | null; audioPort: MessagePort | null }
+	| { type: 'fireSpore'; id: number; slot: string }
 	| { type: 'load'; id: number; scene: string }
 	| { type: 'records'; bytes: ArrayBuffer }
 	/** #321: something for the core's tempo clock (clock.ts) */
@@ -29,6 +30,7 @@ export type ToWorker =
 /** worker → page */
 export type FromWorker =
 	| { type: 'ready' }
+	| { type: 'sporeFired'; id: number; count: number }
 	| { type: 'loaded'; id: number; table: Table }
 	| { type: 'failed'; id: number; error: string }
 	| { type: 'analysis'; frame: Float32Array }

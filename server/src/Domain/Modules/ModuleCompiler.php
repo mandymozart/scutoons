@@ -56,7 +56,7 @@ final class ModuleCompiler
      * @param array<string, mixed>|null $files
      * @return array<string, mixed> { hash, descriptor, wasm: { hash, bytes, toolchain?, url }, warnings, errors?, module? }
      */
-    public function compile(array $user, ?array $files, ?string $factory = null): array
+    public function compile(array $user, ?array $files, ?string $factory = null, ?int $base = null): array
     {
         if (!$this->roles->has($user, Roles::CREATOR)) {
             throw new ApiError(403, 'creator_only', 'Only creators compile modules.');
@@ -69,9 +69,16 @@ final class ModuleCompiler
         if ($factory !== null) {
             if (!preg_match(ModuleSource::ID_PATTERN, $factory)) throw new ApiError(400, 'invalid_target', "\"$factory\" is not a module id.");
             $key = EntityKey::parse("module:$factory");
+            $this->entities->guardFactoryItem((string) $key);
             $entry = $this->catalog->get('modules', $factory);
-            if (ModuleSource::isFactory(is_array($entry) ? $entry : null)) return $this->buildFactory($user, $factory, (array) $entry, $files, $url, $token);
+            if (ModuleSource::isFactory(is_array($entry) ? $entry : null)) {
+                if ($base !== null) throw ModuleSource::readOnly($factory);
+                return $this->buildFactory($user, $factory, (array) $entry, $files, $url, $token);
+            }
             $latest = $this->entities->latest((string) $key);
+            if ($base !== null && ($latest === null || (int) $latest['id'] !== $base)) {
+                throw new ApiError(409, 'conflict', "A newer version of $key is available. Reload before publishing.");
+            }
             $document = $latest !== null ? json_decode((string) $latest['json'], true) : null;
             if ($files === null && !is_array($document)) throw new ApiError(404, 'not_found', "No module $factory – send its files to start one.");
             $files ??= (array) ($document['files'] ?? []);
@@ -96,6 +103,7 @@ final class ModuleCompiler
             $body = new stdClass();
             $body->content = json_decode((string) json_encode($content, JSON_PRESERVE_ZERO_FRACTION));
             $body->message = 'compiled ' . substr($built['hash'], 0, 12);
+            if ($base !== null) $body->base = $base;
             $saved = $this->entities->save($user, $key, $body);
             $result['module'] = (string) $key;
             $result['version'] = $saved['version'];
@@ -130,6 +138,25 @@ final class ModuleCompiler
     public function wasmUrl(string $path): string
     {
         return $this->storages->primary()->publicUrl($path);
+    }
+
+    /** Build the bundled sources. Only an install with a matching release hash stores the binary. */
+    public function bundleBuild(stdClass $document, ?string $expectedHash = null): stdClass
+    {
+        $url = rtrim($this->settings->get('MODULE_BUILD_URL'), '/');
+        $token = $this->settings->get('MODULE_BUILD_TOKEN');
+        if ($url === '' || $token === '') throw new ApiError(503, 'no_build_service', 'The module build service is not set up.');
+        $built = $this->build($url, $token, (array) $document->files);
+        if ($built['descriptor']['name'] !== $document->id) throw new ApiError(422, 'invalid_bundle', "The build did not return module:$document->id.");
+        if ($expectedHash !== null) {
+            if ($expectedHash !== $built['hash']) throw new ApiError(409, 'factory_build_conflict', "Compiled bytes differ from the release for module:$document->id.");
+            $this->storeWasm(ModuleSource::wasmPath($expectedHash), $built['wasm']);
+        }
+        $result = clone $document;
+        $result->descriptor = $built['descriptor'];
+        $result->wasm = ['hash' => $built['hash'], 'bytes' => strlen($built['wasm'])];
+        if ($built['toolchain'] !== null) $result->wasm['toolchain'] = $built['toolchain'];
+        return $result;
     }
 
     /**

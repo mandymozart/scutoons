@@ -78,11 +78,14 @@ pub fn frame_of(doc: &Canvas, k: usize, members: &[usize], g: &Graph, placed: &[
     if members.iter().any(|&i| g.nodes.get(i).is_none_or(|n| n.id.starts_with(graph::PILL))) {
         return None;
     }
-    let b = graph::bounds_of(members.iter().filter_map(|&i| placed.get(i)).map(|p| p.rect));
-    let u = cam.unit;
-    let world = Rect { x: b.x - u, y: b.y - 2.0 * u, w: b.w + 2.0 * u, h: b.h + 3.0 * u };
+    let world = frame_rect(members, placed, cam.unit);
     let colour = grp.colour.as_deref().and_then(colour::rgb).map_or_else(|| deck_kit::base::tokens::Colors::default().group(k), |c| colour::rgba(c, 1.0));
     Some(Frame { k, id: grp.id.clone(), label: grp.label.clone(), colour, rect: cam.rect(world) })
+}
+
+pub(crate) fn frame_rect(members: &[usize], placed: &[Placed], unit: f32) -> Rect {
+    let b = graph::bounds_of(members.iter().filter_map(|&i| placed.get(i)).map(|p| p.rect));
+    Rect { x: b.x - unit, y: b.y - 2.0 * unit, w: b.w + 2.0 * unit, h: b.h + 3.0 * unit }
 }
 
 /// every wire on screen, by its link's index
@@ -285,6 +288,13 @@ pub fn wire(d: &mut DrawList, t: &Tokens, (l, w): (&Link, &Wire), (cam, activity
             d.disc(at.0, at.1, r * 2.2, faded(c, 0.22));
             d.disc(at.0, at.1, r, c);
         }
+    }
+}
+
+pub(crate) fn broken_wire(d: &mut DrawList, t: &Tokens, cam: &Cam, link: &Link, wire: &Wire) {
+    let thick = 1.4 * cam.z() * link.signal.weight();
+    for pair in wire.points().windows(2).step_by(2) {
+        d.segment(pair[0], pair[1], thick, t.color.warn);
     }
 }
 

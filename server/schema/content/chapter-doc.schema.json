@@ -185,7 +185,7 @@
 						},
 						"ref": {
 							"type": "string",
-							"description": "the season script: `season-script:<toon>:<n>`"
+							"description": "the season script: `season-script:<toon>:<n>`, or `generator:<id>`"
 						},
 						"scene": {
 							"type": "number",
@@ -238,7 +238,7 @@
 						},
 						"ref": {
 							"type": "string",
-							"description": "a Library address: `audio:<id>`"
+							"description": "a Library address: `audio:<id>`, `generator:<id>`"
 						},
 						"timing": {
 							"anyOf": [
@@ -368,7 +368,7 @@
 						},
 						"ref": {
 							"type": "string",
-							"description": "a Library address: `video:<id>`"
+							"description": "a Library address: `video:<id>`, `generator:<id>`"
 						},
 						"timing": {
 							"anyOf": [
@@ -428,6 +428,16 @@
 					"$ref": "#/definitions/Follow",
 					"description": "every kind on ask when not given"
 				},
+				"made_by": {
+					"anyOf": [
+						{
+							"$ref": "#/definitions/MadeBy"
+						},
+						{
+							"type": "null"
+						}
+					]
+				},
 				"on": {
 					"type": "string",
 					"description": "a representation's id in this chapter, or its address `chapter:<n>.<id>`"
@@ -436,7 +446,8 @@
 					"type": [
 						"number",
 						"null"
-					]
+					],
+					"description": "the base's version last taken or reviewed"
 				}
 			},
 			"required": [
@@ -473,6 +484,41 @@
 				"never"
 			],
 			"description": "What a change of the base does here: take applies it, ask holds it back for the review, never holds it back."
+		},
+		"MadeBy": {
+			"type": "object",
+			"properties": {
+				"canvas": {
+					"type": "string",
+					"description": "the canvas's `generator:<id>` address"
+				},
+				"from": {
+					"type": "number",
+					"description": "the base's version at the run, fixed when the result is made"
+				},
+				"run": {
+					"type": "number",
+					"description": "the run number, starting at one"
+				},
+				"take": {
+					"type": [
+						"number",
+						"null"
+					],
+					"description": "the take number when there are several, starting at one"
+				},
+				"version": {
+					"type": "number",
+					"description": "the canvas's version at the run"
+				}
+			},
+			"required": [
+				"canvas",
+				"from",
+				"run",
+				"version"
+			],
+			"description": "A canvas run's provenance, including the version of the base the run used."
 		},
 		"Timing": {
 			"type": "object",

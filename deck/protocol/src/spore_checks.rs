@@ -1,4 +1,203 @@
-use crate::spore_network::{Problem, Severity, Signal, Spore};
+use std::collections::{HashMap, HashSet};
+
+use crate::spore_network::{
+    CarriedKind, Direction, End, Family, InterfaceAccepts, InterfaceItem, Port, Problem, Severity,
+    Signal, Spore, Thread, Transport, Weave,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireKind {
+    Signal(Signal),
+    Carried(CarriedKind),
+}
+
+impl WireKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Signal(signal) => signal.as_str(),
+            Self::Carried(kind) => kind.as_str(),
+        }
+    }
+}
+
+impl CarriedKind {
+    fn signal(self) -> Signal {
+        match self {
+            Self::Video | Self::Still => Signal::Picture,
+            Self::Scene => Signal::Scene,
+            Self::Text | Self::Reference => Signal::Address,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WireRefusal {
+    MissingPort,
+    Direction,
+    InvalidDeclaration,
+    Mismatch { output: WireKind, input: Vec<WireKind> },
+    Occupied,
+    Cycle,
+}
+
+/// The part of an Interface item that decides whether a wire can land.
+#[derive(Clone, Copy)]
+pub struct Socket<'a> {
+    pub direction: Direction,
+    pub signal: Signal,
+    pub kinds: &'a [CarriedKind],
+    pub accepts: InterfaceAccepts,
+}
+
+impl<'a> From<&'a InterfaceItem> for Socket<'a> {
+    fn from(item: &'a InterfaceItem) -> Self {
+        Self {
+            direction: item.dir,
+            signal: item.signal,
+            kinds: item.kinds.as_deref().unwrap_or_default(),
+            accepts: item.accepts,
+        }
+    }
+}
+
+impl From<&Port> for Socket<'_> {
+    fn from(port: &Port) -> Self {
+        Self {
+            direction: port.dir,
+            signal: port.signal,
+            kinds: &[],
+            accepts: if port.many == Some(true) { InterfaceAccepts::Many } else { InterfaceAccepts::One },
+        }
+    }
+}
+
+impl<'a> Socket<'a> {
+    fn declaration_valid(self) -> bool {
+        let media = |signal| matches!(signal, Signal::Picture | Signal::Scene);
+        (self.direction == Direction::In || self.kinds.len() <= 1)
+            && self.kinds.iter().all(|kind| {
+                kind.signal() == self.signal
+                    || (self.direction == Direction::In && media(self.signal) && media(kind.signal()))
+            })
+    }
+
+    pub fn wire_kinds(self) -> impl Iterator<Item = WireKind> + 'a {
+        let base = match self.signal {
+            Signal::Scene => WireKind::Carried(CarriedKind::Scene),
+            signal => WireKind::Signal(signal),
+        };
+        self.kinds.iter().copied().map(WireKind::Carried).chain(self.kinds.is_empty().then_some(base))
+    }
+}
+
+/// A kind available for insertion, with the same declaration used by the created spore.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Candidate {
+    pub id: String,
+    pub label: String,
+    pub family: Family,
+    pub items: Vec<InterfaceItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SporeAddition {
+    pub spore_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wire: Option<SporeJoin>,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SporeJoin {
+    pub from: End,
+    pub inlet: String,
+}
+
+pub fn check_thread(weave: &Weave, thread: &Thread) -> Result<(), WireRefusal> {
+    check_pair(endpoint(weave, &thread.from, Direction::Out)?, endpoint(weave, &thread.to, Direction::In)?)
+}
+
+/// Resolve a real port. Face controls can refer to an Interface item without making it a socket.
+pub fn socket<'a>(spore: &'a Spore, id: &str, direction: Direction) -> Result<Socket<'a>, WireRefusal> {
+    let ports = || spore.ports.iter().filter(|port| port.id == id);
+    let port = ports().find(|port| port.dir == direction).ok_or_else(|| {
+        if ports().next().is_some() { WireRefusal::Direction } else { WireRefusal::MissingPort }
+    })?;
+    let Some(item) = spore.interface.iter().flat_map(|interface| &interface.items)
+        .find(|item| item.id == id && item.dir == direction) else { return Ok(port.into()) };
+    if item.signal != port.signal {
+        return Err(WireRefusal::InvalidDeclaration);
+    }
+    Ok(item.into())
+}
+
+pub fn endpoint<'a>(weave: &'a Weave, end: &End, direction: Direction) -> Result<Socket<'a>, WireRefusal> {
+    let spore = weave.spores.iter().find(|spore| spore.id == end.spore).ok_or(WireRefusal::MissingPort)?;
+    socket(spore, &end.port, direction)
+}
+
+/// Exact kinds, including explicitly declared alternatives on an inlet.
+pub fn check_pair(output: Socket<'_>, input: Socket<'_>) -> Result<(), WireRefusal> {
+    if output.direction != Direction::Out || input.direction != Direction::In {
+        return Err(WireRefusal::Direction);
+    }
+    if !output.declaration_valid() || !input.declaration_valid() {
+        return Err(WireRefusal::InvalidDeclaration);
+    }
+    let kind = output.wire_kinds().next().expect("an outlet has one kind");
+    if !input.wire_kinds().any(|candidate| candidate == kind) {
+        return Err(WireRefusal::Mismatch { output: kind, input: input.wire_kinds().collect() });
+    }
+    Ok(())
+}
+
+/// Check a proposed edit against one canonical canvas. Exclusions name the exact lifted or
+/// replaceable threads. A boundary stub may occupy an inlet, but cannot supply a return path.
+pub fn check_wire(
+    weave: &Weave, from: &End, to: &End, excluded: impl Fn(&str) -> bool,
+) -> Result<(), WireRefusal> {
+    let input = endpoint(weave, to, Direction::In)?;
+    check_pair(endpoint(weave, from, Direction::Out)?, input)?;
+    let occupied = || weave.threads.iter().any(|thread| &thread.to == to && !excluded(&thread.id))
+        || weave.stubs.iter().any(|stub| stub.side == Direction::In && stub.local.as_ref() == Some(to)
+            && !excluded(&stub.thread));
+    if input.accepts == InterfaceAccepts::One && occupied() {
+        return Err(WireRefusal::Occupied);
+    }
+    if from.spore == to.spore {
+        return Err(WireRefusal::Cycle);
+    }
+    let spores: HashMap<_, _> = weave.spores.iter().map(|spore| (spore.id.as_str(), spore)).collect();
+    let stubs: HashSet<_> = weave.stubs.iter().map(|stub| stub.thread.as_str()).collect();
+    let mut links = HashMap::<&str, Vec<&str>>::new();
+    for thread in &weave.threads {
+        if excluded(&thread.id) || stubs.contains(thread.id.as_str())
+            || !matches!(thread.crosses, None | Some(Transport::Same))
+        {
+            continue;
+        }
+        let (Some(a), Some(b)) = (spores.get(thread.from.spore.as_str()), spores.get(thread.to.spore.as_str()))
+            else { continue };
+        if a.family == Family::Far || b.family == Family::Far {
+            continue;
+        }
+        if socket(a, &thread.from.port, Direction::Out).and_then(|output| {
+            check_pair(output, socket(b, &thread.to.port, Direction::In)?)
+        }).is_ok() {
+            links.entry(&thread.from.spore).or_default().push(&thread.to.spore);
+        }
+    }
+    let mut todo = vec![to.spore.as_str()];
+    let mut visited = HashSet::new();
+    while let Some(node) = todo.pop() {
+        if node == from.spore.as_str() {
+            return Err(WireRefusal::Cycle);
+        }
+        if visited.insert(node) {
+            todo.extend(links.get(node).into_iter().flatten().copied());
+        }
+    }
+    Ok(())
+}
 
 /// Validate a spore's Interface and the choices its faces make from it.
 pub fn interface_problems(spore: &Spore) -> Vec<Problem> {
@@ -6,6 +205,9 @@ pub fn interface_problems(spore: &Spore) -> Vec<Problem> {
     let mut report = |text| problems.push(Problem { at: spore.id.clone(), severity: Severity::Error, text });
     let items = spore.interface.as_ref().map_or(&[][..], |interface| interface.items.as_slice());
     for item in items {
+        if !Socket::from(item).declaration_valid() {
+            report(format!("{}: invalid carried kinds for this Interface item.", item.id));
+        }
         if matches!((item.min, item.max), (Some(min), Some(max)) if min > max) {
             report(format!("{}: minimum is above maximum.", item.id));
         }
@@ -27,4 +229,97 @@ pub fn interface_problems(spore: &Spore) -> Vec<Problem> {
         }
     }
     problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn socket_of(signal: Signal, kinds: &[CarriedKind], direction: Direction) -> Socket<'_> {
+        Socket { signal, kinds, direction, accepts: InterfaceAccepts::One }
+    }
+
+    #[test]
+    fn wire_kinds_are_exact_and_an_inlet_can_declare_alternatives() {
+        let out = |signal, kinds| socket_of(signal, kinds, Direction::Out);
+        let into = |signal, kinds| socket_of(signal, kinds, Direction::In);
+        let video = out(Signal::Picture, &[CarriedKind::Video]);
+        let scene = out(Signal::Scene, &[]);
+        let frame = into(Signal::Picture, &[CarriedKind::Video, CarriedKind::Scene]);
+        let still = into(Signal::Picture, &[CarriedKind::Still]);
+        assert_eq!(check_pair(video, frame), Ok(()));
+        assert_eq!(check_pair(scene, frame), Ok(()));
+        assert_eq!(check_pair(video, still), Err(WireRefusal::Mismatch {
+            output: WireKind::Carried(CarriedKind::Video), input: vec![WireKind::Carried(CarriedKind::Still)],
+        }));
+        for (from, to) in [
+            (out(Signal::Picture, &[]), still),
+            (out(Signal::Address, &[CarriedKind::Text]), into(Signal::Address, &[CarriedKind::Reference])),
+            (out(Signal::Vote, &[]), into(Signal::Control, &[])),
+            (out(Signal::Job, &[]), into(Signal::Event, &[])),
+        ] {
+            assert!(matches!(check_pair(from, to), Err(WireRefusal::Mismatch { .. })));
+        }
+        assert_eq!(check_pair(video, scene), Err(WireRefusal::Direction));
+        assert_eq!(check_pair(out(Signal::Audio, &[CarriedKind::Still]), frame), Err(WireRefusal::InvalidDeclaration));
+    }
+
+    fn end(spore: &str, port: &str) -> End {
+        End { spore: spore.into(), port: port.into() }
+    }
+
+    fn thread(id: &str, from: &str, to: &str) -> Thread {
+        Thread {
+            id: id.into(), from: end(from, "out"), to: end(to, "in"), signal: Signal::Event,
+            label: None, home: None, crosses: None, count: None,
+        }
+    }
+
+    fn canvas() -> Weave {
+        let spores: Vec<_> = ["a", "b", "c", "outside", "old1", "old2"].into_iter().map(|id| json!({
+            "id": id, "kind": "test", "family": if id == "outside" { "far" } else { "event" },
+            "label": id, "address": id, "driver": "editor",
+            "ports": [
+                {"id": "in", "label": "in", "signal": "event", "dir": "in", "many": true, "hidden": true},
+                {"id": "out", "label": "out", "signal": "event", "dir": "out"}
+            ]
+        })).collect();
+        serde_json::from_value(json!({
+            "scope": "creator", "context": "test", "levels": [], "spores": spores,
+            "threads": [], "stubs": [], "problems": []
+        })).unwrap()
+    }
+
+    #[test]
+    fn only_a_new_local_return_path_refuses_a_proposal() {
+        let mut weave = canvas();
+        weave.threads = vec![thread("ab", "a", "b"), thread("bc", "b", "c"),
+            thread("old-a", "old1", "old2"), thread("old-b", "old2", "old1"),
+            thread("far-out", "c", "outside"), thread("far-in", "outside", "a")];
+        let check = |from, to| check_wire(&weave, &end(from, "out"), &end(to, "in"), |_| false);
+        assert_eq!(check("a", "c"), Ok(()));
+        assert_eq!(check("a", "a"), Err(WireRefusal::Cycle));
+        assert_eq!(check("c", "a"), Err(WireRefusal::Cycle));
+        assert_eq!(check_wire(&weave, &end("c", "out"), &end("a", "in"), |id| id == "bc"), Ok(()));
+        weave.threads[1].crosses = Some(Transport::Relay);
+        assert_eq!(check_wire(&weave, &end("c", "out"), &end("a", "in"), |_| false), Ok(()));
+    }
+
+    #[test]
+    fn occupied_inlets_only_ignore_the_exact_excluded_edge() {
+        let mut weave = canvas();
+        weave.spores[1].ports[0].many = None;
+        weave.threads = vec![thread("ab", "a", "b")];
+        weave.stubs.push(serde_json::from_value(json!({
+            "thread": "incoming", "side": "in", "local": {"spore": "b", "port": "in"},
+            "label": "outside", "signal": "event"
+        })).unwrap());
+        let from = end("c", "out");
+        let to = end("b", "in");
+        assert_eq!(check_wire(&weave, &from, &to, |id| id == "ab"), Err(WireRefusal::Occupied));
+        weave.stubs.clear();
+        assert_eq!(check_wire(&weave, &from, &to, |_| false), Err(WireRefusal::Occupied));
+        assert_eq!(check_wire(&weave, &from, &to, |id| id == "ab"), Ok(()));
+    }
 }

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { intoOtherToon, isPrologue, Renderer, type Group, type LoadedSequenceItem, type NextStep } from '@scutoons/content';
+	import { intoOtherToon, isPrologue, Renderer, type Group, type LoadedSequenceItem } from '@scutoons/content';
+	import type { Attachment } from 'svelte/attachments';
+	import type { NextAction } from '$lib/reading/next-action.ts';
 	import { Icon } from '@scutoons/ui';
 	import { SLICE_PLAYER_EVENT, SLICE_SKIP_EVENT, type SlicePlayerDetail } from '@scutoons/reader';
 	import { m } from '$lib/paraglide/messages.js';
@@ -19,7 +21,7 @@
 	 * The chapter's end actions (agents/DESIGN.md "Follow-up bar", BACKLOG 10.48 / UI-CONCEPTS E.5): once the shown group – the last of linked groups (a chain,
 	 * @scutoons/content chains.ts, all on this page) – is done – its last slice seen, its
 	 * player video ended, a VN group's scene finished (no message waiting, no choice open) – the VN message box (every
-	 * page has it, also without a VN) says what comes next, its offers are the box's choices (`nextStep`): the group's authored end (`Group.end`: offered with the countdown, or with `auto`
+	 * page has it, also without a VN) offers the sequence's next action: the group's authored end (`Group.end`: offered with the countdown, or with `auto`
 	 * gone to at once, no box), the next group, the next chapter (a 10 s countdown – a line along the choice's bottom –, then it goes there), the
 	 * membership it needs (sign in / redeem a code), coming soon, or the season's end. The countdown stops with
 	 * "Abbrechen", when the end scrolls out of view, on any other click (a menu, an overlay) or Escape, and waits while the
@@ -29,6 +31,7 @@
 	 */
 	let {
 		step,
+		prepare,
 		toonId,
 		chapter,
 		season,
@@ -38,7 +41,8 @@
 		download = false,
 		onreplay
 	}: {
-		step: NextStep;
+		step: NextAction | null;
+		prepare: Attachment<HTMLElement>;
 		toonId: string;
 		/** the shown chapter's number */
 		chapter: number;
@@ -91,14 +95,15 @@
 	let reachedEnd = $state(false);
 	/** the last slice is (partly) on screen */
 	let endInView = $state(false);
+	let skippedAtEnd = $state(false);
 
 	// the page's VN is through (owner 2026-10-06): every script it must run finished (linked groups: all from the shown
 	// group on), none in line, nothing waits for a click or a choice, no slice trigger running (a cucumber offer)
 	const sceneDone = $derived(vn.state.pageDone && !vn.state.frozen);
-	const shown = $derived(reachedEnd && sceneDone);
+	const shown = $derived(!!step && reachedEnd && sceneDone);
 	// a finished chapter (not just a group): the install bar may come on the next page (research/PWA.md "Install prompt")
 	$effect(() => {
-		if (shown && step.kind !== 'group') install.milestone(`${toonId}/${chapter}`);
+		if (shown && step?.kind !== 'group') install.milestone(`${toonId}/${chapter}`);
 	});
 
 	// the end of the group in the chapter view (the bar's host sits in it, after the group)
@@ -160,20 +165,21 @@
 
 	// ── what the bar offers ──────────────────────────────────────────────────────────────────────────────────────────
 	/** an authored end to a chapter (`jump`) is named like the next chapter */
-	const jumpChapter = $derived(step.kind === 'jump' && step.target.type === 'chapter' && !intoOtherToon(step.target, toonId) && /^\d+$/.test(String(step.target.value)) ? Number(step.target.value) : null);
-	const targetChapter = $derived('chapter' in step ? step.chapter : jumpChapter);
+	const jumpChapter = $derived(step?.kind === 'jump' && step.target.type === 'chapter' && !intoOtherToon(step.target, toonId) && /^\d+$/.test(String(step.target.value)) ? Number(step.target.value) : null);
+	const targetChapter = $derived(step && 'chapter' in step ? step.chapter : jumpChapter);
 	const target = $derived(targetChapter !== null ? sequence.find((item) => item.number === targetChapter) : undefined);
 	const chapterHref = (n: number) => localizeHref(`/${toonId}/chapter/${n}`);
 	const overviewHref = $derived(localizeHref(`/${toonId}`));
 	/** the automatic cases: on to the next group / chapter, or the authored end */
-	const automatic = $derived(step.kind === 'group' || step.kind === 'chapter' || step.kind === 'jump');
+	const automatic = $derived(step?.kind === 'group' || step?.kind === 'chapter' || step?.kind === 'jump');
 	/** the authored end's URL (a random one of `anyOf` picked once per showing) */
 	const jumpHref = $derived.by(() => {
-		if (step.kind !== 'jump') return null;
+		if (step?.kind !== 'jump') return null;
 		const url = buildJumpToUrl(step.target, toonId, group.id ?? null);
 		return url ? localizeHref(url) : null;
 	});
 	const primaryHref = $derived.by(() => {
+		if (!step) return null;
 		if (step.kind === 'jump') return jumpHref;
 		if (step.kind === 'group') return localizeHref(`/${toonId}/chapter/${chapter}?label=${encodeURIComponent(step.label)}`);
 		if (step.kind === 'chapter') return chapterHref(step.chapter);
@@ -183,6 +189,7 @@
 		return overviewHref;
 	});
 	const primaryLabel = $derived.by(() => {
+		if (!step) return '';
 		if (step.kind === 'group') return m['next_bar.next']();
 		if (step.kind === 'jump') {
 			if (jumpChapter === null || jumpChapter === chapter) return m['next_bar.next']();
@@ -199,8 +206,8 @@
 		return m['next_bar.overview']();
 	});
 	/** the primary goes on reading (a group, a jump, a chapter): the forward chevron after its label (DESIGN.md "Direction arrows") */
-	const forward = $derived(step.kind === 'group' || step.kind === 'jump' || step.kind === 'chapter');
 	const message = $derived.by(() => {
+		if (!step) return '';
 		if (step.kind === 'members') {
 			const name = chapterName(step.chapter);
 			return session.isLoggedIn ? m['next_bar.members_hint_signed_in']({ chapter: name }) : m['next_bar.members_hint']({ chapter: name });
@@ -244,16 +251,18 @@
 			goto(primaryHref);
 			return;
 		}
+		if (!step) skippedAtEnd = true;
 		// members / coming soon / the season's end: the bar says what comes next, the video's end scrolls clear of it
 		reachedEnd = true;
 		requestAnimationFrame(() => host?.scrollIntoView({ behavior: smooth, block: 'end' }));
 	}
 
 	// an authored end with `auto`: there as soon as the group is done – no bar, no countdown
-	const goesAtOnce = $derived(step.kind === 'jump' && step.auto && !!primaryHref);
+	const goesAtOnce = $derived(step?.kind === 'jump' && step.auto && !!primaryHref);
 	let went = false;
 	$effect(() => {
-		if (!shown || !goesAtOnce || went || !primaryHref) return;
+		if ((!shown || !goesAtOnce) && !(skippedAtEnd && automatic)) return;
+		if (went || !primaryHref) return;
 		went = true;
 		goto(primaryHref);
 	});
@@ -274,7 +283,7 @@
 	}
 
 	// each new showing (another step, shown again after a replay) counts from 0
-	const showingKey = $derived(shown ? `${step.kind}:${primaryHref}` : '');
+	const showingKey = $derived(shown ? `${step?.kind}:${primaryHref}` : '');
 	$effect(() => {
 		void showingKey;
 		cancelled = false;
@@ -292,7 +301,7 @@
 	// the reader taps something on the page (picks up an item, taps a figure, answers a choice): not ready to leave –
 	// no countdown for this step any more, also when the bar comes back after a figure's talk (owner 2026-10-07: the
 	// blotter deal's page went on while the cucumbers were being picked up); the button stays
-	const stepKey = $derived(`${step.kind}:${primaryHref}`);
+	const stepKey = $derived(`${step?.kind}:${primaryHref}`);
 	$effect(() => {
 		void stepKey;
 		tapped = false;
@@ -346,7 +355,7 @@
 </script>
 
 <!-- the reserve at the page's end: the last slice can scroll clear of the box (a strip: the box sits over its last screen) -->
-<div class="next-host" bind:this={host} class:shown={shown && !strip && !goesAtOnce} style:height={shown && !strip && !goesAtOnce ? reserve : null}></div>
+<div class="next-host" bind:this={host} {@attach prepare} class:shown={shown && !strip && !goesAtOnce} style:height={shown && !strip && !goesAtOnce ? reserve : null}></div>
 
 <!-- drawn inside the VN message box (vn/message.svelte) – every page has the box (vn-page.svelte) -->
 <!-- a secondary action. Replay and "Abbrechen" are round icon-only buttons at every width (owner 2026-10-17: "Abbrechen
@@ -365,6 +374,7 @@
 {/snippet}
 
 {#snippet endActions()}
+	{#if step}
 	<!-- one compact row (owner 2026-10-17: the three big boxes took too much room – "ein bisschen logischer bauen"; "Passt
 	     so … wenn es eine Zeile bleibt"): the secondary (replay / redeem / where to get a code / the music) and, while
 	     counting, "Abbrechen" as outlined buttons (replay and Abbrechen round, icon only), the primary last and taking the
@@ -398,7 +408,7 @@
 			{/if}
 			{#if primaryHref}
 				<a class="btn primary" href={primaryHref} onclick={stop} data-testid="next-bar-primary">
-					<span class="label">{primaryLabel}</span>{#if forward}<span class="chevron"><Icon name="chevron-right" size="1rem" /></span>{/if}
+					<span class="label">{primaryLabel}</span>{#if automatic}<span class="chevron"><Icon name="chevron-right" size="1rem" /></span>{/if}
 					{#if counting}
 						<!-- the countdown: a thin line along the primary's bottom that fills in 10 s -->
 						<span class="countdown-rule" aria-hidden="true" style:width="{Math.min(100, (elapsed / COUNTDOWN_MS) * 100)}%"></span>
@@ -414,6 +424,7 @@
 			{/if}
 		</div>
 	</section>
+	{/if}
 {/snippet}
 
 <style>

@@ -9,6 +9,7 @@ pub mod input;
 pub mod menu;
 pub mod paint;
 pub mod pick;
+pub mod results;
 pub mod state;
 pub mod view;
 pub mod weave;
@@ -31,6 +32,7 @@ pub enum Hit {
     More(usize),
     Stub(usize),
     HiddenPorts(usize),
+    Play(usize),
     Control(usize, usize, protocol::spore_network::Control),
     /// the empty canvas: the selection goes
     Canvas,

@@ -1,5 +1,5 @@
 // The Filmstrip (lap 2 C3, STORYBOARD.md "One view for the order"): an ordered strip of the open item's parts – a
-// storyboard's shots, a chapter's slices, an experience's scenes – in groups, each part a frame in its own shape. One
+// storyboard's shots and a chapter's slices – in groups, each part a frame in its own shape. One
 // panel and one picking for all three; what a part is and how a pick acts stay with its page. Pure: test/filmstrip.test.ts.
 import { DEFAULT_SLICE } from '@scutoons/content';
 

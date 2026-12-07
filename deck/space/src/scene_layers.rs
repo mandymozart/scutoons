@@ -71,17 +71,11 @@ impl SceneEdit {
 
     /// Replace the picture on the targeted layer or fill the farthest empty layer.
     pub fn drop_picture(&mut self, picture: &str, target: Option<usize>) -> Result<usize, String> {
-        use deck_catalog::drop::{Outcome, SceneSite, scene_plan};
-        let layer = target.or_else(|| self.empty_layer());
-        let plan = scene_plan(deck_catalog::library::Kind::Image, SceneSite { fitting_slot: false, empty_layer: layer.is_some() })?;
-        match plan {
-            Outcome::Layer => {
-                let i = layer.expect("an empty layer");
-                self.fill_layer(i, Some(picture))?;
-                Ok(i)
-            }
-            Outcome::MakeLayer => self.add_picture_layer(picture),
-            _ => unreachable!("the scene picture plan"),
+        if let Some(i) = target.or_else(|| self.empty_layer()) {
+            self.fill_layer(i, Some(picture))?;
+            Ok(i)
+        } else {
+            self.add_picture_layer(picture)
         }
     }
 

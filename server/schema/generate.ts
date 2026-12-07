@@ -381,7 +381,17 @@ function typeOf(s: Draft07 | boolean, lang: Lang, where: string): string {
 	if (s.$ref) return refName(s.$ref);
 	if (s.const !== undefined) return lang.lit(s.const);
 	if (s.enum) return s.enum.map(lang.lit).join(' | ');
-	for (const list of [s.oneOf, s.anyOf]) if (list) return list.map((x, i) => typeOf(x, lang, `${where}[${i}]`)).join(' | ');
+	for (const list of [s.oneOf, s.anyOf]) {
+		if (!list) continue;
+		const members = list.map((variant, i) => {
+			// A flattened tagged enum contributes alternatives alongside the common object fields.
+			const shape = s.properties
+				? { ...variant, properties: { ...s.properties, ...variant.properties }, required: [...(s.required ?? []), ...(variant.required ?? [])] }
+				: variant;
+			return typeOf(shape, lang, `${where}[${i}]`);
+		});
+		return [...new Set(members)].join(' | ');
+	}
 	if (s.allOf) {
 		if (s.allOf.length !== 1) throw new Error(`${where}: allOf of ${s.allOf.length}`);
 		return typeOf(s.allOf[0], lang, where);

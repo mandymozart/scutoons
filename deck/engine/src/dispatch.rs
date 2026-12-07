@@ -5,6 +5,8 @@
 //!
 //! The drop counters (`Counters`: capped, past the hop limit, refused – compound events, send a reference –, late)
 //! are shared atomics; the HUD shows them next to the glitch counter.
+mod canvas;
+use canvas::{CanvasInlet, CanvasSignals};
 use super::sequencer::Sequencer;
 use super::Sequencing;
 use deck_core::tempo::BeatReader;
@@ -46,6 +48,8 @@ impl Counters {
 /// The events side of an engine's build (`Handles::events`): the name dictionary every host interned into, where the
 /// hosts' generators run, their `listen` inputs (routes + rings) and – on the thread – the sequencer holding them.
 pub struct Events {
+    canvas: std::collections::HashMap<String, Arc<CanvasSignals>>,
+    local_cards: std::collections::HashMap<String, String>,
     pub names: Names,
     pub(super) mode: Sequencing,
     pub(super) routes: Vec<Route>,
@@ -60,8 +64,46 @@ pub struct Events {
     /// (world node, its cables) of the `generator` world nodes (#430): taken by the node's block
     #[cfg(feature = "modules")]
     pub(super) generators: Vec<(usize, Vec<super::evhost::Link>)>,
+    // Source slot -> its own GUI button rings. Never included in take_far or the dispatcher.
+    buttons: Vec<(String, Event, rtrb::Producer<Event>)>,
+    pub(super) patch_starts: std::collections::HashMap<String, Vec<PatchStart>>,
     sequencer: Option<Sequencer>,
     pub counters: Arc<Counters>,
+}
+
+struct MidiStart {
+    filter: deck_space::world::Filter,
+    port: deck_events::Sym,
+    channel: deck_events::Sym,
+    note: deck_events::Sym,
+}
+
+pub(super) struct PatchStart {
+    ring: rtrb::Consumer<Event>,
+    midi: Option<MidiStart>,
+    canvas: Option<CanvasInlet>,
+    publisher: Option<Arc<CanvasSignals>>,
+}
+
+impl PatchStart {
+    pub fn take(&mut self) -> Option<Event> {
+        while let Ok(mut event) = self.ring.pop() {
+            if let Some(midi) = &self.midi {
+                if !midi.filter.passes(event.props.get(midi.port), event.props.get(midi.channel)) { continue; }
+                event.name = midi.note;
+            }
+            return Some(event);
+        }
+        let canvas = self.canvas.as_ref()?;
+        canvas.take()
+    }
+
+    pub fn report(&self, started: usize, refused: usize, counters: &Counters) {
+        if let Some(publisher) = &self.publisher {
+            publisher.emit(true, started, counters);
+            publisher.emit(false, refused, counters);
+        }
+    }
 }
 
 impl Events {
@@ -74,11 +116,81 @@ impl Events {
             outbox: Vec::new(),
             outbox_slots: Vec::new(),
             far: Vec::new(),
+            buttons: Vec::new(),
+            canvas: Default::default(),
+            local_cards: Default::default(),
+            patch_starts: Default::default(),
             #[cfg(feature = "modules")]
             generators: Vec::new(),
             sequencer: None,
             counters: Arc::new(Counters::default()),
         }
+    }
+
+    fn button_event(&mut self, name: &str) -> anyhow::Result<Event> {
+        let mut event = Event::now(self.names.event(name).map_err(anyhow::Error::msg)?);
+        if deck_space::world::is_note(name) {
+            event = event.with(self.names.key("pitch").map_err(anyhow::Error::msg)?, 440.0)
+                .lasting(deck_events::Time::Seconds(0.25));
+        }
+        Ok(event)
+    }
+
+    pub(super) fn button_ring(&mut self, slot: String, name: &str) -> anyhow::Result<rtrb::Consumer<Event>> {
+        let event = self.button_event(name)?;
+        let (send, receive) = rtrb::RingBuffer::new(deck_events::graph::INJECT_CAP);
+        self.buttons.push((slot, event, send));
+        Ok(receive)
+    }
+
+    pub(super) fn wire_patch_starts(&mut self, graph: &deck_space::graph::Graph) -> anyhow::Result<()> {
+        use deck_space::graph::{Kind, PortType};
+        use deck_space::world::CANVAS_TRACK;
+        let mut listeners = self.canvas_listeners(graph)?;
+        for (index, link) in graph.links.iter().enumerate() {
+            let target = &graph.nodes[link.to.0];
+            if link.ty != PortType::Event || target.kind != Kind::Events { continue; }
+            let source = &graph.nodes[link.from.0];
+            let slot = format!("{}.{}", source.id, source.kind.outputs()[link.from.1].name);
+            let ring = self.button_ring(slot, deck_space::world::HAND_START)?;
+            let world = deck_space::world::World::of(source)?;
+            let publisher = target.str(CANVAS_TRACK).and_then(|track| self.canvas.get(track)).cloned();
+            let mut inlets = vec![PatchStart { ring, midi: None, canvas: listeners.remove(&index), publisher: publisher.clone() }];
+            if world.source == deck_space::world::Source::Midi {
+                // Only the local MIDI dispatcher writes this ring. FarTable has separate producers.
+                let on = self.names.event("midi.note").map_err(anyhow::Error::msg)?;
+                let note = self.names.event(deck_space::world::HAND_START).map_err(anyhow::Error::msg)?;
+                let port = self.names.key("port").map_err(anyhow::Error::msg)?;
+                let channel = self.names.key("ch").map_err(anyhow::Error::msg)?;
+                let (send, ring) = rtrb::RingBuffer::new(deck_events::graph::INJECT_CAP);
+                self.routes.push(Route { on: deck_events::Match::Name(on), to: self.outlets.len() });
+                self.outlets.push(send);
+                inlets.push(PatchStart { ring, canvas: None, publisher, midi: Some(MidiStart { filter: world.filter, port, channel, note }) });
+            }
+            self.patch_starts.entry(target.id.clone()).or_default().extend(inlets);
+        }
+        Ok(())
+    }
+
+    /// Press one local event control. Reserve room on every cable before sending any copy.
+    pub fn fire_spore(&mut self, slot: &str) -> Result<usize, &'static str> {
+        let refuse = |why| {
+            if let Some(signals) = self.local_cards.get(slot).and_then(|track| self.canvas.get(track)) {
+                signals.emit(false, 1, &self.counters);
+            }
+            Err(why)
+        };
+        let mut count = 0;
+        for (_, _, tx) in self.buttons.iter().filter(|(source, ..)| source == slot) {
+            if tx.is_full() { return refuse("The event inlet is full."); }
+            count += 1;
+        }
+        if count == 0 { return refuse("No playable event inlet is wired to this spore."); }
+        for (_, event, tx) in self.buttons.iter_mut().filter(|(source, ..)| source == slot) {
+            // Single producer. Between the check and this push the consumer can only free space.
+            tx.push(event.clone()).map_err(|_| "The event inlet is full.")?;
+        }
+        Ok(count)
     }
 
     pub fn mode(&self) -> Sequencing {

@@ -36,6 +36,7 @@
 		"shared/live-core/src/index.ts": "adapter: LiveCore – the worker, the worklet, the rings; the dropout count and the core's audio window to the page's monitor",
 		"shared/live-core/src/messages.ts": "types: worker and page messages",
 		"shared/live-core/src/ring.ts": "adapter: the SharedArrayBuffer audio rings",
+		"shared/live-core/src/wasm-io.ts": "adapter: UTF-8 inbox commands and signed outbox results at the Wasm boundary",
 		"shared/live-core/src/worker.ts": "adapter: the Web Worker hosting live_core.wasm (the lead and the monitor's audio side are the core's)",
 		"shared/live-core/src/worklet.ts": "adapter: the AudioWorklet playing the ring",
 		"shared/live-deck/scripts/build-wasm.ts": "adapter: builds space-web for the page",

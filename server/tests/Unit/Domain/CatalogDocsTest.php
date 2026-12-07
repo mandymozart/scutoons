@@ -437,6 +437,66 @@ final class CatalogDocsTest extends TestCase
         self::assertTrue($this->inCatalog('items', 'spoon'));
     }
 
+    /**
+     * #1144: /catalog/docs/<kind> lists the factory bundle's and a member's own entries of every sound kind –
+     * modules, instruments, presets, rigs. `bundle_version` names the receipt of what readers get now: the served
+     * catalog bytes' hash decides (as PlacementVersions::capture), never an arbitrary row of the install history.
+     */
+    public function testTheDocsListTheFactoryReceiptsAndTheMembersOwn(): void
+    {
+        $writer = $this->creator('writer@example.com');
+        // two releases installed; the platform runs the newer one
+        $this->db->run("INSERT INTO factory_releases (version, sha256, installed_at) VALUES ('1.0.0', ?, '2026-12-01 00:00:00'), ('2.0.0', ?, '2026-12-02 00:00:00')", [str_repeat('a', 64), str_repeat('b', 64)]);
+        $this->db->run("UPDATE factory_platform SET version = '2.0.0' WHERE id = 1");
+        $receipt = function (string $key, string $kind, string $release, bool $current = true): void {
+            [$docKind, $id] = explode(':', $key, 2);
+            $raw = (string) $this->db->value('SELECT data FROM ' . CatalogStore::table($kind) . ' WHERE id = ?', [$id]);
+            $this->db->run("INSERT INTO entity_versions (entity_key, kind, json, status, created_at) VALUES (?, ?, '{}', 'published', NOW())", [$key, $docKind]);
+            $this->db->run('INSERT INTO factory_items (bundle_version, entity_key, revision, sha256, entity_version, document_sha256, catalog_sha256) VALUES (?, ?, 1, ?, ?, ?, ?)',
+                [$release, $key, str_repeat('c', 64), $this->db->lastInsertId(), str_repeat('d', 64), $current ? hash('sha256', $raw) : str_repeat('e', 64)]);
+        };
+        // carried unchanged into the platform's release: the newer bundle is named
+        $receipt('module:walk', 'modules', '1.0.0');
+        $receipt('module:walk', 'modules', '2.0.0');
+        // only the old release installed it: 1.0.0 stays the receipt while its bytes are served
+        $receipt('instrument:drone', 'instruments', '1.0.0');
+        // history that does not match the served bytes claims no version
+        $receipt('preset:drone.base', 'presets', '2.0.0', false);
+        // both receipts recorded; only the old one's bytes are what readers get
+        $receipt('rig:character.catpope', 'rigs', '1.0.0');
+        $receipt('rig:character.catpope', 'rigs', '2.0.0', false);
+
+        $docs = fn(string $kind): array => array_column(self::json($this->request('GET', "/api/catalog/docs/$kind", $this->bearer($writer)))['entries'], null, 'id');
+        $modules = $docs('modules');
+        self::assertSame([true, '2.0.0', true, false], [$modules['walk']['factory'], $modules['walk']['bundle_version'], $modules['walk']['live'], $modules['walk']['draft']]);
+        // `analog` is factory only by its document's flag (legacy content.factory, no receipt): factory, no bundle version
+        self::assertSame([true, null], [$modules['analog']['factory'], $modules['analog']['bundle_version']]);
+        self::assertSame([true, '1.0.0'], [$docs('instruments')['drone']['factory'], $docs('instruments')['drone']['bundle_version']]);
+        $base = $docs('presets')['drone.base'];
+        self::assertSame([true, null, true], [$base['factory'], $base['bundle_version'], $base['live']], 'a stale receipt: factory without a claimed version');
+        self::assertSame('1.0.0', $docs('rigs')['character.catpope']['bundle_version'], 'the receipt of the served bytes, not the newest');
+
+        // a member's own: a published preset, a drafted module, and tombstones that published an instrument preset and a rig out
+        self::assertSame(200, $this->put($writer, 'preset:drone.dark', ['id' => 'drone.dark', 'instrument' => 'drone', 'parent' => 'drone.base', 'values' => ['drone.freq' => 41.0]])->getStatusCode());
+        self::assertSame(200, $this->request('POST', '/api/entities/preset:drone.dark/publish', $this->bearer($writer), '{}')->getStatusCode());
+        self::assertSame(200, $this->put($writer, 'module:own_walk', ['id' => 'own_walk', 'name' => 'own_walk', 'files' => ['lib.rs' => '// a draft']])->getStatusCode());
+        $presets = $docs('presets');
+        self::assertSame([false, null, true, false], [$presets['drone.dark']['factory'], $presets['drone.dark']['bundle_version'], $presets['drone.dark']['live'], $presets['drone.dark']['draft']]);
+        self::assertSame([false, false, true], [$docs('modules')['own_walk']['factory'], $docs('modules')['own_walk']['live'], $docs('modules')['own_walk']['draft']]);
+        self::assertSame(200, $this->put($writer, 'preset:drone.gone', ['id' => 'drone.gone', 'instrument' => 'drone', 'values' => ['drone.freq' => 40.0]])->getStatusCode());
+        self::assertSame(200, $this->request('POST', '/api/entities/preset:drone.gone/publish', $this->bearer($writer), '{}')->getStatusCode());
+        self::assertSame(200, $this->put($writer, 'preset:drone.gone', ['id' => 'drone.gone', 'instrument' => 'drone', 'values' => ['drone.freq' => 40.0], 'removed' => true])->getStatusCode());
+        self::assertSame(200, $this->request('POST', '/api/entities/preset:drone.gone/publish', $this->bearer($writer), '{}')->getStatusCode());
+        self::assertSame(200, $this->put($writer, 'rig:character.boy', ['subject' => 'character.boy', 'track' => [['id' => 'pad', 'instrument' => 'drone', 'preset' => 'drone.base']]])->getStatusCode());
+        self::assertSame(200, $this->request('POST', '/api/entities/rig:character.boy/publish', $this->bearer($writer), '{}')->getStatusCode());
+        self::assertSame(200, $this->put($writer, 'rig:character.boy', ['subject' => 'character.boy', 'track' => [['id' => 'pad', 'instrument' => 'drone', 'preset' => 'drone.base']], 'removed' => true])->getStatusCode());
+        self::assertSame(200, $this->request('POST', '/api/entities/rig:character.boy/publish', $this->bearer($writer), '{}')->getStatusCode());
+        $gone = $docs('presets')['drone.gone'];
+        self::assertSame([true, false, false], [$gone['removed'], $gone['live'], $gone['draft']]);
+        $rig = $docs('rigs')['character.boy'];
+        self::assertSame([true, false, false, false], [$rig['removed'], $rig['live'], $rig['draft'], $rig['factory']]);
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────────────────────────────────
 
     /** @return array<string, mixed> an entry as the table has it now (the requests run in their own container) */

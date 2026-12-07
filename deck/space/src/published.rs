@@ -32,7 +32,7 @@ use crate::rig::content::{asked, safe_id, SceneRigs};
 use crate::scene::Scene;
 use crate::scene_document::{FillerRef, SceneDocument};
 use crate::scene_play::{Playing, Recast};
-use crate::scene_resolve::{no_rigs, no_sets, resolve, Resolved};
+use crate::scene_resolve::{resolve, resolve_cast, Member, Resolved};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -170,6 +170,23 @@ impl Opened {
         self.rigs.served(subject)
     }
 
+    pub fn exact_rig(&self, subject: &str, version: &str) -> Option<Bundle> {
+        self.rigs.exact(subject, version)
+    }
+
+    pub fn merge_placements(&mut self, placements: BTreeMap<String, Value>) {
+        self.rigs.placements.extend(placements);
+    }
+
+    pub fn placements(document: SceneDocument, placements: BTreeMap<String, Value>) -> Self {
+        let version = document.version.unwrap_or_default();
+        Self { document, version, rigs: SceneRigs { placements, ..Default::default() }, sets: Default::default() }
+    }
+
+    pub fn bind_modules(&self, doc: &mut SceneDocument) -> anyhow::Result<()> {
+        self.rigs.bind_modules(doc)
+    }
+
     /// the set location `id` names, as scene-content gave it
     pub fn set(&self, location: &str) -> Option<String> {
         self.sets.set_of(location)
@@ -223,8 +240,9 @@ impl Cast {
     /// the scene a host's cache file keeps (`SceneRef::cache_name`), playing as written: no use fills its placeholders
     pub fn from_cache(cached: &str) -> Result<Cast, String> {
         let k: Kept = serde_json::from_str(cached).map_err(|e| format!("the cached copy: {e}"))?;
-        let doc = SceneDocument::from_value(k.document).map_err(|e| format!("scene:{}: the cached copy: {e:#}", k.scene))?;
+        let mut doc = SceneDocument::from_value(k.document).map_err(|e| format!("scene:{}: the cached copy: {e:#}", k.scene))?;
         let rigs: SceneRigs = serde_json::from_value(k.content.clone()).unwrap_or_default();
+        rigs.check_rigs(&doc).and_then(|_| rigs.bind_modules(&mut doc)).map_err(|e| format!("scene:{}: {e:#}", k.scene))?;
         let sets: crate::push::Content = serde_json::from_value(k.content).unwrap_or_default();
         let rig = |subject: &str, version: Option<&str>| rigs.played(subject, version);
         let set = |location: &str| sets.set_of(location);
@@ -251,8 +269,11 @@ impl Cast {
             .iter()
             .filter_map(|m| {
                 let prefix = m.slots.clone()?;
-                let subject = FillerRef::parse(&m.filler).ok()?.rig_subject()?;
-                let bundle = self.rigs.played(&subject, None)?;
+                let holder = self.playing.document().holders.iter().find(|h| h.id == m.holder)?;
+                let (subject, _) = crate::scene_resolve::played(holder, &m.filler)?;
+                let mut bundle = self.rigs.played(&subject, holder.rig.as_ref().and_then(|pin| pin.version.as_deref()))?;
+                // #1164: the member's layers on its bundle – a play or replay of it applies the same values as its resolve
+                bundle.member = crate::scene_resolve::member_layers(holder, &bundle, &subject).0;
                 Some(crate::holders::Opened { place: m.place.clone(), bundle, prefix })
             })
             .collect()
@@ -482,12 +503,12 @@ impl Load {
         if self.cached.as_ref().is_some_and(|k| k.version == version) {
             return self.cached_copy(Vec::new());
         }
-        // what it needs, from the core's resolve step without rigs or sets (its validity: a broken scene says so now)
-        let first = match resolve(&doc, &BTreeMap::new(), false, &no_rigs, &no_sets) {
+        // Fetch placement definitions before validating graph nodes that depend on those modules.
+        let (location, cast) = match resolve_cast(&doc, &BTreeMap::new(), false) {
             Ok(first) => first,
             Err(problems) => return Step::Fail(format!("{r}: {}", problems.join("; "))),
         };
-        match content_path(&doc, &first) {
+        match content_path(&doc, location.as_deref(), &cast) {
             Some(path) => {
                 self.doc = Some((value, doc));
                 self.waits = Waits::Content;
@@ -561,14 +582,16 @@ fn loaded(resolved: Resolved, version: u32, mut notes: Vec<String>, cached: bool
 /// its location's set.
 fn play(r: &SceneRef, doc: &SceneDocument, content: &Value) -> Result<Resolved, String> {
     let rigs: SceneRigs = serde_json::from_value(content.clone()).unwrap_or_default();
+    let mut doc = doc.clone();
+    rigs.check_rigs(&doc).and_then(|_| rigs.bind_modules(&mut doc)).map_err(|e| format!("{r}: {e:#}"))?;
     let sets: crate::push::Content = serde_json::from_value(content.clone()).unwrap_or_default();
     let rig = |subject: &str, version: Option<&str>| rigs.played(subject, version);
     let set = |location: &str| sets.set_of(location);
-    resolve(doc, &BTreeMap::new(), false, &rig, &set).map_err(|problems| format!("{r}: {}", problems.join("; ")))
+    resolve(&doc, &BTreeMap::new(), false, &rig, &set).map_err(|problems| format!("{r}: {}", problems.join("; ")))
 }
 
 /// scene-content's path for what `doc` needs (its location, its cast and each holder's pinned rig); None = nothing.
-pub(crate) fn content_path(doc: &SceneDocument, first: &Resolved) -> Option<String> {
+pub(crate) fn content_path(doc: &SceneDocument, location: Option<&str>, cast: &[Member]) -> Option<String> {
     let (mut characters, mut items) = (Vec::<String>::new(), Vec::<String>::new());
     let mut add = |kind: &str, id: String| {
         let list = if kind == "character" { &mut characters } else { &mut items };
@@ -576,7 +599,7 @@ pub(crate) fn content_path(doc: &SceneDocument, first: &Resolved) -> Option<Stri
             list.push(id);
         }
     };
-    for m in &first.cast {
+    for m in cast {
         if let Some((kind, id)) = FillerRef::parse(&m.filler).ok().and_then(|f| f.rig_subject()).as_deref().and_then(asked) {
             add(kind, id);
         }
@@ -586,11 +609,17 @@ pub(crate) fn content_path(doc: &SceneDocument, first: &Resolved) -> Option<Stri
             add(kind, id);
         }
     }
-    let location = first.location.as_deref().map(|l| l.strip_prefix("location:").unwrap_or(l)).filter(|l| safe_id(l)).unwrap_or("");
-    if characters.is_empty() && items.is_empty() && location.is_empty() {
+    let location = location.map(|l| l.strip_prefix("location:").unwrap_or(l)).filter(|l| safe_id(l)).unwrap_or("");
+    let placements = crate::placement_edit::selectors(doc);
+    if characters.is_empty() && items.is_empty() && location.is_empty() && placements.is_empty() {
         return None;
     }
-    Some(format!("/library/scene-content?sets=&locations={location}&characters={}&items={}", characters.join(","), items.join(",")))
+    let mut path = format!("/library/scene-content?sets=&locations={location}&characters={}&items={}", characters.join(","), items.join(","));
+    if !placements.is_empty() {
+        path.push_str("&placements=");
+        path.push_str(&placements.join(","));
+    }
+    Some(path)
 }
 
 #[cfg(test)]
@@ -660,6 +689,90 @@ mod tests {
             Step::Play(l) => *l,
             other => panic!("not played: {other:?}"),
         }
+    }
+
+    #[test]
+    fn placement_vectors_keep_rig_three_after_four_and_apply_only_the_reviewed_version() {
+        let fixture: Value = serde_json::from_str(include_str!("../../../server/tests/fixtures/scenes/placement-pins.json")).unwrap();
+        let body = &fixture["document"];
+        let content = &fixture["content"];
+        let reference = SceneRef::parse("scene:m2-pins").unwrap().unwrap();
+        let mut document = SceneDocument::from_value(body.clone()).unwrap();
+        let entries: crate::placement_edit::Entries = serde_json::from_value(content["placements"].clone()).unwrap();
+        let rigs = SceneRigs::parse_json(&content.to_string()).unwrap();
+        let holder = document.holders[0].rig.as_ref().unwrap();
+        assert_eq!(holder.bundle_version.as_deref(), Some("1.0.0"));
+        let bundle = rigs.played(holder.subject().unwrap(), holder.version.as_deref()).unwrap();
+        assert_eq!(bundle.rig.tracks[0].gain, 1.0);
+        assert_eq!(bundle.rig.tracks[0].instrument_pin.as_ref().unwrap().bundle_version.as_deref(), Some("1.0.0"));
+
+        let (mut loader, _) = Load::start(reference.clone(), None);
+        let step = loader.answer(200, &serde_json::json!({ "scene": body }).to_string());
+        assert!(ask(&step).contains("placements=rig:item.incense_burner@0000000000000003"));
+        let before = play(loader.answer(200, &content.to_string()));
+        let update = crate::placement_edit::updates(&document, &entries).pop().expect("a published candidate");
+        assert!(update.differences.iter().any(|(path, values)| path.ends_with("gain") && values.contains("0.5")));
+        assert!(update.differences.iter().any(|(path, _)| path.ends_with("hiss.cutoff")));
+        assert_eq!(document.holders[0].rig.as_ref().unwrap().version.as_deref(), Some("0000000000000003"));
+        update.apply(&mut document).unwrap();
+        assert_eq!(document.holders[0].rig.as_ref().unwrap().version.as_deref(), Some("0000000000000004"));
+        assert!(update.apply(&mut document).is_err());
+        let after = super::play(&reference, &document, content).unwrap();
+        assert_ne!(before.scene, after.scene);
+        assert!(super::play(&reference, &document, &Value::Null).unwrap_err().contains("/holder/0/rig"));
+    }
+
+    #[test]
+    fn placement_vectors_build_two_versions_of_the_same_catalog_ids_together() {
+        let fixture: Value = serde_json::from_str(include_str!("../../../server/tests/fixtures/scenes/placement-pins.json")).unwrap();
+        let vector = &fixture["simultaneous"];
+        let scene = SceneDocument::from_value(vector["document"].clone()).unwrap();
+        let content = &vector["content"];
+        let reference = SceneRef::parse("scene:m2-pins").unwrap().unwrap();
+        let load = |content: &Value| {
+            let (mut loader, _) = Load::start(reference.clone(), None);
+            let step = loader.answer(200, &serde_json::json!({ "scene": &vector["document"] }).to_string());
+            assert!(ask(&step).contains("placements="));
+            let loaded = play(loader.answer(200, &content.to_string()));
+            let cache = loaded.store.as_deref().expect("the response is kept");
+            let cached = super::Cast::from_cache(cache).expect("the exact selection survives readback");
+            assert_eq!(cached.playing().resolved().scene, loaded.scene);
+            loaded.scene
+        };
+        let result = load(content);
+        assert_eq!(result, load(content));
+        let field = |id: &str, param: &str| result.nodes.iter().find(|node| node.id == id).unwrap().params[param].as_float().unwrap();
+        assert_eq!((field("air_older_hiss", "cutoff"), field("air_newer_hiss", "cutoff")), (1100.0, 2300.0));
+        assert_eq!((field("air_older_hiss", "gain"), field("air_newer_hiss", "gain")), (0.04_f32 as f64, 0.08_f32 as f64));
+        let graph = crate::graph::Graph::build(&result).expect("the exact native graph builds");
+        let builds: Vec<_> = graph.nodes.iter().filter(|n| n.id.starts_with("module_")).map(|n| n.kind.name()).collect();
+        assert_eq!(builds.len(), 2);
+        assert_ne!(builds[0], builds[1]);
+        let instrument_builds: Vec<_> = graph.nodes.iter().filter(|n| n.id.starts_with("air_older_module_")).map(|n| n.kind.name()).collect();
+        assert_eq!(instrument_builds, builds);
+        let wasm = crate::rig::engine::lower(&result).expect("the shared wasm lowering");
+        assert!(wasm.scene.contains("air_older_hiss") && wasm.scene.contains("air_newer_hiss"));
+        assert_eq!(wasm.page.iter().filter(|n| n.module_build().is_some()).count(), 4);
+
+        let rigs = SceneRigs::parse_json(&content.to_string()).unwrap();
+        let entry = content["placements"]["rig:item.incense_burner@0000000000000003"].clone();
+        let checked = crate::rig::validate::Request {
+            kind: "rigs".into(), id: "item.incense_burner".into(), document: entry["data"].clone(),
+            content: Some(serde_json::json!({ "placement": entry })), ..Default::default()
+        };
+        assert!(checked.problems().unwrap().is_empty());
+        let bundle = rigs.played("item.incense_burner", Some("0000000000000003")).unwrap();
+        let round_trip = crate::rig::Bundle::parse_json(&serde_json::to_string(&bundle).unwrap()).unwrap();
+        assert_eq!(bundle.play(None, None).unwrap().scene, round_trip.play(None, None).unwrap().scene);
+
+        let mut missing = content.clone();
+        let parts = missing["placements"]["rig:item.incense_burner@0000000000000003"]["content"]["instruments"].as_object_mut().unwrap();
+        parts.remove("incense@0000000000000044");
+        assert!(super::play(&reference, &scene, &missing).unwrap_err().contains("/holder/0/rig/track/1/instrument"));
+        let mut missing = content.clone();
+        let key = crate::placement_edit::selectors(&scene).into_iter().find(|k| k.starts_with("module:")).unwrap();
+        missing["placements"].as_object_mut().unwrap().remove(&key);
+        assert!(super::play(&reference, &scene, &missing).unwrap_err().contains("/node/0/module_pin"));
     }
 
     fn ask(step: &Step) -> &str {

@@ -95,7 +95,9 @@ final class ExtendedLibraryApiTest extends TestCase
 
         // the universe: every toon, the shared things, the other toon's character
         $all = array_column(self::json($this->request('/api/library?limit=5000', $creator))['entries'], null, 'address');
-        foreach (['toon:toptoy', 'character:mouse', 'item:scutoons_tshirt', 'instrument:cathedral_voice', 'person:mandy'] as $a) self::assertArrayHasKey($a, $all, $a);
+        foreach (['toon:toptoy', 'character:mouse', 'item:scutoons_tshirt', 'instrument:cathedral_voice', 'preset:drone.base', 'person:mandy'] as $a) self::assertArrayHasKey($a, $all, $a);
+        // an instrument's preset documents are things too (#1144), shared like the instruments
+        self::assertSame(['preset', 'drone.base', []], [$all['preset:drone.base']['type'], $all['preset:drone.base']['name'], $all['preset:drone.base']['toons']]);
         self::assertSame(['toptoy'], $all['character:mouse']['toons']);
         self::assertSame([], $all['instrument:cathedral_voice']['toons'], 'shared');
         self::assertSame(['catpope'], $all['person:mandy']['toons'], 'credited in the toon');
@@ -314,7 +316,7 @@ final class ExtendedLibraryApiTest extends TestCase
         $old = '2026-08-01 00:00:00';
         $this->db->run('UPDATE entity_versions SET created_at = ?', [$old]);
         $this->db->run('UPDATE assets SET updated_at = ?', [$old]);
-        foreach (['items', 'recipes', 'products', 'editions', 'albums', 'home-scenes', 'modules', 'instruments', 'rigs'] as $kind) {
+        foreach (['items', 'recipes', 'products', 'editions', 'albums', 'home-scenes', 'modules', 'instruments', 'rigs', 'presets'] as $kind) {
             $this->db->run('UPDATE ' . CatalogStore::table($kind) . ' SET updated_at = ?', [$old]);
         }
         // the fresh ones: a character saved today, a file uploaded today

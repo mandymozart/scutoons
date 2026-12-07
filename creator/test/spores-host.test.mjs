@@ -5,9 +5,6 @@ import { createServer } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { applyRigSporeEdit } from '../src/lib/spores/rig-edits.ts';
 import { faceEdit } from '../src/lib/spores/dispatch.ts';
-import { saveXrSporeEdit } from '../src/lib/spores/xr-edits.ts';
-import '../../shared/xr-engine/test/register.mjs';
-import { doc as experience } from '../../shared/xr-engine/test/network-fixture.ts';
 
 let server;
 before(async () => {
@@ -19,36 +16,6 @@ before(async () => {
 	});
 });
 after(async () => { await server?.close(); });
-
-test('Creator checkpoints a cut and a face independently; both survive redo and reload', async () => {
-	const { ContentDoc } = await server.ssrLoadModule('/src/lib/editor/doc.svelte.ts');
-	const { editXrWire, editXrInspectorFace, projectXr, xrInspectorSpore } = await import('../../shared/xr-engine/src/network.ts');
-	const doc = new ContentDoc('experience:demo', ['_'], '_');
-	doc.data._ = structuredClone(experience);
-	const context = 'experience:demo/scene:poster';
-	const weave = projectXr(doc.data._, context);
-	const edge = weave.threads.find((thread) => thread.home?.path.endsWith('/do/1') && !weave.stubs.some((s) => s.thread === thread.id));
-	assert.ok(edge);
-	const cut = editXrWire(doc.data._, context, { kind: 'cut', thread: edge.id });
-	assert.ok(cut.ok);
-	saveXrSporeEdit(doc, cut);
-	const hasCable = () => projectXr(doc.data._, context).threads.some((t) => t.id === edge.id);
-	const faceAt = () => xrInspectorSpore(doc.data._, 'poster', 'cat', [0]);
-	const face = { inspector: [{ item: faceAt().interface.items[0].id, port: false }], body: [] };
-	const edit = editXrInspectorFace(doc.data._, 'poster', 'cat', [0], face);
-	assert.ok(edit.ok);
-	saveXrSporeEdit(doc, edit);
-	doc.undo();
-	assert.equal(faceAt().faces, undefined);
-	assert.equal(hasCable(), false);
-	doc.undo();
-	assert.equal(hasCable(), true);
-	doc.redo();
-	doc.redo();
-	doc.data._ = JSON.parse(JSON.stringify(doc.data._));
-	assert.equal(hasCable(), false);
-	assert.deepEqual(faceAt().faces, face);
-});
 
 test('Creator saves a rig face and an instrument cable through their own versioned paths; stale and unwritable drafts survive', async () => {
 	const edge = { id: 'one', from: { spore: 'source', port: 'out' }, to: { spore: 'sink', port: 'in' } };
@@ -70,6 +37,7 @@ test('Creator saves a rig face and an instrument cable through their own version
 			assert.equal(version, 1);
 			if (denied) throw Error('unwritable');
 			drafts.set(key, structuredClone(content));
+			return { version: { id: 2 }, unchanged: false };
 		},
 		editor: { edit(_bundle, _context, payload) {
 			const op = JSON.parse(payload);
@@ -92,4 +60,43 @@ test('Creator saves a rig face and an instrument cable through their own version
 	assert.deepEqual(loadedInstrument.link, []);
 	await assert.rejects(apply({ kind: 'cut', thread: 'one' }), /stale/);
 	assert.deepEqual(drafts.get('instrument:drone').link, []);
+});
+
+test('a wire-to-blank addition saves one instrument version and Undo restores both changes', async () => {
+	const key = 'instrument:drone';
+	const initial = { id: 'drone', node: [{ id: 'fifth' }], link: [] };
+	const from = { spore: 'fifth', port: 'out' };
+	const next = { ...initial, node: [...initial.node, { id: 'mixer2' }], link: [{ from: 'fifth.out', to: 'mixer2.in1' }] };
+	const operation = { kind: 'add_spore', spore_kind: 'mixer', wire: { from, inlet: 'in1' } };
+	let draft = initial;
+	let version = 9;
+	const writes = [];
+	const host = {
+		session: { subject: 'character.catpope', lists: { instrumentDocs: [initial], presetDocs: [] }, async reload() {} },
+		currentBundle: () => 'bundle',
+		async getDraft(doc) { assert.equal(doc, key); return { content: structuredClone(draft), version: { id: version } }; },
+		async putDraft(doc, content, base) {
+			assert.equal(doc, key);
+			assert.equal(base, version);
+			writes.push(content);
+			draft = structuredClone(content);
+			return { version: { id: ++version }, unchanged: false };
+		},
+		editor: { edit(_bundle, context, payload) {
+			assert.equal(context, 'drone');
+			assert.deepEqual(JSON.parse(payload), operation);
+			return JSON.stringify({ key, content: next });
+		} },
+		staleMessage: 'stale'
+	};
+	const add = () => applyRigSporeEdit('bundle', 'drone', { threads: [] }, operation, host);
+	const undo = await add();
+	assert.deepEqual(writes, [next]);
+	await undo();
+	assert.deepEqual(writes, [next, initial]);
+
+	const staleUndo = await add();
+	version++;
+	await assert.rejects(staleUndo(), /stale/);
+	assert.deepEqual(writes, [next, initial, next]);
 });

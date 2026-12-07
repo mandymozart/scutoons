@@ -254,7 +254,8 @@ pub fn draft_text(text: &str) -> Option<(Option<u64>, serde_json::Value)> {
 }
 
 fn apply(d: Draft, base: &Bundle) -> Result<Bundle, String> {
-    let mut b = Bundle { rig: d.rig, ..base.clone() };
+    let mut b = base.clone();
+    b.rig = d.rig;
     for i in d.instruments {
         match b.instruments.iter().position(|x| x.id == i.id) {
             Some(at) => b.instruments[at] = i,
@@ -263,8 +264,10 @@ fn apply(d: Draft, base: &Bundle) -> Result<Bundle, String> {
         }
     }
     for p in d.presets {
-        if let Some(at) = b.presets.iter().position(|x| x.id == p.id) {
-            b.presets[at] = p;
+        match b.presets.iter().position(|x| x.id == p.id) {
+            Some(at) => b.presets[at] = p,
+            // A deliberately saved derivative need not have been in the rig's original catalog bundle.
+            None => b.presets.push(p),
         }
     }
     for m in d.modules {

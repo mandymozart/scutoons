@@ -205,6 +205,9 @@
           },
           "type": "array"
         },
+        "placements": {
+          "$ref": "#/$defs/PlacementScope"
+        },
         "preset": {
           "default": [],
           "items": {
@@ -931,6 +934,52 @@
       ],
       "type": "object"
     },
+    "Pin": {
+      "additionalProperties": false,
+      "properties": {
+        "bundle_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "version"
+      ],
+      "type": "object"
+    },
+    "PlacementScope": {
+      "description": "The exact definitions a bundle carries alongside its ordinary catalog lookups.\nKeys are catalog id and version. Track and preset documents keep their authored ids.",
+      "properties": {
+        "instruments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Stored"
+          },
+          "type": "object"
+        },
+        "modules": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Stored"
+          },
+          "type": "object"
+        },
+        "presets": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Stored"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
     "Policy": {
       "additionalProperties": false,
       "description": "A rig's policy: the module that drives its tracks, the node's seed and its parameters' values.",
@@ -1261,6 +1310,13 @@
           },
           "type": "array"
         },
+        "spore_results": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Authoring snapshots per projected level. Their JSON is the Spores editor's document format.",
+          "type": "object"
+        },
         "sticks": {
           "description": "the two corner sticks of the phone deck, `[[x, y], [x, y]]` (left, right) as addresses of its knobs\n(`<track>:<node>.<port>`, a code rig's `policy:<param>`; \"\" = none); none = the first four knobs (#191, #432)",
           "items": {
@@ -1487,6 +1543,12 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "placed": {
+          "additionalProperties": {
+            "$ref": "#/$defs/SporePosition"
+          },
+          "type": "object"
         }
       },
       "required": [
@@ -1495,6 +1557,73 @@
         "context",
         "members",
         "interface"
+      ],
+      "type": "object"
+    },
+    "SporePosition": {
+      "properties": {
+        "x": {
+          "format": "double",
+          "type": "number"
+        },
+        "y": {
+          "format": "double",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "Stored": {
+      "description": "One stored definition as served: its id, its version, its data (an `Instrument` / `Preset`).",
+      "properties": {
+        "bundle_version": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "data": true,
+        "id": {
+          "type": "string"
+        },
+        "modules": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Stored"
+          },
+          "type": "object"
+        },
+        "parent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Stored"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "type": "string"
+        },
+        "wasm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Wasm"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "version",
+        "data"
       ],
       "type": "object"
     },
@@ -1513,6 +1642,16 @@
         "instrument": {
           "type": "string"
         },
+        "instrument_pin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "mute": {
           "default": false,
           "type": "boolean"
@@ -1527,6 +1666,16 @@
           "type": [
             "string",
             "null"
+          ]
+        },
+        "preset_pin": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pin"
+            },
+            {
+              "type": "null"
+            }
           ]
         },
         "takes": {
@@ -1584,6 +1733,22 @@
           "type": "object"
         }
       },
+      "type": "object"
+    },
+    "Wasm": {
+      "description": "A module's immutable build identity and its download URL.",
+      "properties": {
+        "hash": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "hash",
+        "url"
+      ],
       "type": "object"
     }
   },

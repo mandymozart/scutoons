@@ -92,8 +92,8 @@ pub struct Bar<'a> {
     pub panic: bool,
     /// whether undo and redo can be done now
     pub undo: (bool, bool),
-    /// Publish shows: something needs it
-    pub publish: bool,
+    /// Publish for the front item, with a dot when it has a draft
+    pub publish: Option<bool>,
     /// Flash shows (a Show in front), its dot lit: a device of the tree is not on the show's version
     pub flash: Option<bool>,
     pub account: Signed,
@@ -292,7 +292,7 @@ pub fn draw(d: &mut DrawList, t: &Tokens, width: f32, b: &Bar) -> Placed {
         Signed::Signing => faded(t.color.muted, 0.35 + 0.65 * b.pulse),
     };
     let mut icons: Vec<(&'static str, [f32; 4])> = Vec::new();
-    if b.publish {
+    if b.publish.is_some() {
         icons.push(("upload-cloud", t.color.text));
     }
     if b.flash.is_some() {
@@ -303,12 +303,11 @@ pub fn draw(d: &mut DrawList, t: &Tokens, width: f32, b: &Bar) -> Placed {
     if b.menu {
         controls::icon_button_in(d, t, places[places.len() - 1], "menu", "on");
     }
-    out.publish = b.publish.then(|| places[0]);
+    out.publish = b.publish.map(|_| places[0]);
     out.flash = b.flash.map(|_| places[places.len() - 3]);
-    if let (Some(true), Some(r)) = (b.flash, out.flash) {
-        // the kit's icon button with a dot
-        if let Some(m) = t.kit("icon_button", "dot").mark {
-            d.disc(r.x + r.w * 0.78, r.y + r.h * 0.22, r.h * 0.1, m);
+    for (state, at) in [(b.publish, out.publish), (b.flash, out.flash)] {
+        if let (Some(true), Some(r), Some(mark)) = (state, at, t.kit("icon_button", "dot").mark) {
+            d.disc(r.x + r.w * 0.78, r.y + r.h * 0.22, r.h * 0.1, mark);
         }
     }
     out.account = places[places.len() - 2];
@@ -609,7 +608,7 @@ mod tests {
             plays: true,
             panic: false,
             undo: (true, false),
-            publish: false,
+            publish: None,
             flash: None,
             account: Signed::In,
             pulse: 1.0,
@@ -632,13 +631,13 @@ mod tests {
     fn the_menu_is_far_right_then_account_then_publish_undo_and_redo_before_them() {
         let path = vec!["main".to_string()];
         let mut b = bar(&TABS, Some(0), &path);
-        b.publish = true;
+        b.publish = Some(false);
         let (_, p) = drawn_with(&b, 1600.0);
         let publish = p.publish.unwrap();
         assert!(p.menu.x > p.account.x && p.account.x > publish.x && publish.x > p.redo.x && p.redo.x > p.undo.x, "{p:?}");
         let t = Tokens::default();
         assert!((p.menu.x + p.menu.w + t.size.rem(0.29) + t.size.gap - 1600.0).abs() < 0.01, "the menu ends the row");
-        b.publish = false;
+        b.publish = None;
         let (_, q) = drawn_with(&b, 1600.0);
         assert!(q.publish.is_none() && (q.menu.x - p.menu.x).abs() < 0.01, "no Publish when nothing needs it; the menu keeps its place");
     }
@@ -648,7 +647,7 @@ mod tests {
     fn flash_is_a_box_beside_publish_with_its_dot() {
         let path = vec!["main".to_string()];
         let mut b = bar(&TABS, Some(0), &path);
-        (b.publish, b.flash) = (true, Some(false));
+        (b.publish, b.flash) = (Some(true), Some(false));
         let (_, p) = drawn_with(&b, 1600.0);
         let (publish, flash) = (p.publish.unwrap(), p.flash.unwrap());
         assert!(p.account.x > flash.x && flash.x > publish.x, "{p:?}");

@@ -5,6 +5,9 @@ export interface SporesWidget {
 	set_language(language: string): void;
 	resize(w: number, h: number, scale: number): void;
 	set_weave(json: string): void;
+	set_rig_wire_provider(provider?: (request: string) => string): void;
+	run_add(menu: number, action: number): boolean;
+	cancel_add(menu: number): void;
 	set_story_pictures(keys: string[], rgba: Uint8Array): void;
 	pointer_move(x: number, y: number): void;
 	pointer_down(x: number, y: number, button: number, shift: boolean): void;

@@ -11,7 +11,7 @@ use super::address::{node_port, Address, Leaf, CAMERA, OPEN, SOURCES, TRIGGER};
 use super::instrument::canonical;
 use super::policy::{self, Member};
 use super::wiring::Home;
-use super::{Library, Rig, TrackPatch};
+use super::{ApplyEntry, Library, Rig, TrackPatch};
 use crate::modreg::{self, ModuleDef};
 use crate::scene::{LinkDef, NodeDef, Scene};
 use anyhow::{bail, Result};
@@ -19,6 +19,24 @@ use std::collections::BTreeMap;
 
 /// a mixer's inputs (graph.rs `Kind::Mixer`)
 const MIXER_INPUTS: usize = 4;
+
+/// a track's part of `Flattened::tracks`: which preset the play chose for it (after the variants and `chosen`)
+#[derive(Debug)]
+pub(crate) struct FlattenedTrack {
+    pub track: String,
+    pub preset: Option<String>,
+}
+
+/// The rig's one `play_with` kept whole (#1166): the scene and its homes plus what the same play reported – the
+/// tracks' chosen presets and every apply entry. `flatten`/`flatten_with`/`flatten_homes` are projections of it;
+/// bundle.rs `play_with` and scene_resolve.rs read it instead of playing the rig a second time.
+#[derive(Debug)]
+pub(crate) struct Flattened {
+    pub scene: Scene,
+    pub homes: Vec<Home>,
+    pub report: Vec<ApplyEntry>,
+    pub tracks: Vec<FlattenedTrack>,
+}
 
 fn node(id: &str, kind: &str, params: &[(&str, f32)]) -> NodeDef {
     let mut t = toml::Table::new();
@@ -51,26 +69,38 @@ impl Rig {
 
     /// `flatten_with`, and where each link of the scene is written (#433, wiring.rs `Home`), one per link in order
     pub fn flatten_homes(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<(Scene, Vec<Home>)> {
+        let f = self.flattened(lib, persona, mood, chosen, &super::MemberLayers::default())?;
+        Ok((f.scene, f.homes))
+    }
+
+    /// `flatten_homes` and the play's own outcome (the tracks' presets and the apply report) of the same play (#1166);
+    /// a scene member's layers (#1164) play in it (rig/mod.rs `MemberLayers`, empty for a rig played alone)
+    pub(crate) fn flattened(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers) -> Result<Flattened> {
         match self.extended(lib)? {
-            Some((rig, lib)) => rig.flatten_plain(&lib, persona, mood, chosen, true),
-            None => self.flatten_plain(lib, persona, mood, chosen, false),
+            Some((rig, lib)) => rig.flatten_plain(&lib, persona, mood, chosen, member, true),
+            None => self.flatten_plain(lib, persona, mood, chosen, member, false),
         }
     }
 
-    /// `flatten_homes` of a rig that extends none (`extended`: the rig it extended was folded in)
-    fn flatten_plain(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, extended: bool) -> Result<(Scene, Vec<Home>)> {
+    /// `flattened` of a rig that extends none (`extended`: the rig it extended was folded in)
+    fn flatten_plain(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers, extended: bool) -> Result<Flattened> {
         self.check(lib)?;
-        let played = self.play_with(lib, persona, mood, chosen)?;
+        let (played, member_entries, member_problems) = self.play_member(lib, persona, mood, chosen, member)?;
         // an extended rig whose every track is off or taken over leaves the being alone; muting every own track is refused
         if played.is_empty() && !(extended && self.tracks.is_empty()) {
             bail!("rig {}: every track is muted", self.subject);
         }
+        member_problems.into_result()?;
         let mut scene = Scene::parse("")?;
         let mut homes = Vec::new();
         scene.stage.name = self.subject.clone();
-        for TrackPatch { track, patch, preset } in &played {
+        for TrackPatch { track, patch, preset, .. } in &played {
             for n in &patch.nodes {
-                scene.nodes.push(NodeDef { id: format!("{track}_{}", n.id), ..n.clone() });
+                let mut node = NodeDef { id: format!("{track}_{}", n.id), ..n.clone() };
+                if n.kind == "world" || (n.kind == "events" && n.params.contains_key("start")) {
+                    node.params.insert(crate::world::CANVAS_TRACK.into(), track.clone().into());
+                }
+                scene.nodes.push(node);
             }
             for l in &patch.links {
                 scene.links.push(LinkDef { map: l.map.clone(), ..link(prefixed(track, &l.from), prefixed(track, &l.to), l.scale, l.offset) });
@@ -140,7 +170,7 @@ impl Rig {
                 scene.being.character = c.split('.').next().unwrap_or(c).to_string();
             }
             for TrackPatch { track, .. } in &played {
-                let inst = lib.instrument(&self.tracks.iter().find(|t| &t.id == track).expect("played").instrument)?;
+                let inst = lib.instrument_for(self.tracks.iter().find(|t| &t.id == track).expect("played"))?;
                 scene.being.expose.extend(inst.expose.iter().filter(|e| !inst.event_item(&e.path)).map(|e| prefixed(track, &super::instrument::canonical(&e.path))));
                 // #424: the knobs' hover names – the labels the instrument gave its exposed parameters
                 for e in inst.expose.iter().filter(|e| !e.label.is_empty() && !inst.event_item(&e.path)) {
@@ -153,7 +183,9 @@ impl Rig {
         }
         crate::graph::Graph::build(&scene).map_err(|e| e.context(format!("rig {} flattened", self.subject)))?;
         debug_assert_eq!(homes.len(), scene.links.len(), "one home per link");
-        Ok((scene, homes))
+        let report = played.iter().flat_map(|p| p.report.iter().cloned()).chain(member_entries).collect();
+        let tracks = played.iter().map(|p| FlattenedTrack { track: p.track.clone(), preset: p.preset.clone() }).collect();
+        Ok(Flattened { scene, homes, report, tracks })
     }
 
     /// The tracks that sound summed on their strips (`policy::strip` over them: `mix1` takes the first four, each next

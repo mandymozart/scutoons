@@ -4,10 +4,9 @@
 import { CATALOG_DOC_KINDS, catalogDocKey, type CatalogDocKind } from '@scutoons/api';
 import { parseEntityKey } from '@scutoons/content';
 import { editHref, parseEditKey, rigHome } from '../editor/edit-key.ts';
-import { experienceHref } from '../editor/experiences.ts';
 
 /** what an opened item is edited in – one background and its default panels each */
-export type WorkspaceKind = 'toon' | 'chapter' | 'storyboard' | 'character' | 'catalog' | 'map' | 'scene' | 'experience' | 'spores' | 'sound' | 'text' | 'generate' | 'help';
+export type WorkspaceKind = 'toon' | 'chapter' | 'storyboard' | 'character' | 'catalog' | 'map' | 'scene' | 'spores' | 'sound' | 'text' | 'generate' | 'help';
 
 /** an item's kind → its workspace and the icon its tab carries */
 const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
@@ -21,8 +20,6 @@ const KINDS: Record<string, { workspace: WorkspaceKind; icon: string }> = {
 	map: { workspace: 'map', icon: 'map' },
 	scene: { workspace: 'scene', icon: 'box' },
 	scenes: { workspace: 'scene', icon: 'box' },
-	experience: { workspace: 'experience', icon: 'aperture' },
-	experiences: { workspace: 'experience', icon: 'aperture' },
 	spores: { workspace: 'spores', icon: 'share-2' },
 	rig: { workspace: 'sound', icon: 'sliders' },
 	module: { workspace: 'sound', icon: 'cpu' },
@@ -48,16 +45,18 @@ export function iconOf(address: string): string {
 	return KINDS[kindOf(address)]?.icon ?? 'file';
 }
 
-/** addresses of areas that are gone (Wanted pictures is a Library filter now): stored tabs, picks and uses naming them are dropped */
-export const GONE_ADDRESSES: readonly string[] = ['characters:wanted'];
-export const isGone = (address: string): boolean => GONE_ADDRESSES.includes(address);
+/** Stored tabs, picks and uses naming retired editor addresses are dropped. */
+const GONE_ADDRESSES: readonly string[] = ['characters:wanted', 'experiences:all', 'catalog:experiences'];
+export const isGone = (address: string): boolean => GONE_ADDRESSES.includes(address) || kindOf(address) === 'experience';
+
+/** Retired Creator URLs may still be in the browser's recent places. */
+export const isRemovedXrPath = (href: string): boolean => /^\/(?:catalog\/)?experiences(?:[/?#]|$)/.test(href);
 
 /** the areas' own addresses (a list, not one item): what their tab is called before an item is picked */
 export const AREAS = {
 	characters: 'characters:all',
 	map: 'map:world',
 	scenes: 'scenes:all',
-	experiences: 'experiences:all',
 	spores: 'spores:universe',
 	/** a new spore generator on the Generate canvas (AI-HOOKS.md §0) – no stored generator documents yet */
 	generate: 'generator:new',
@@ -82,7 +81,7 @@ export function startsAtTop(from: URL | null | undefined, to: URL | null | undef
 }
 
 const TOON = /^[a-z0-9][a-z0-9_-]*$/;
-const RESERVED = new Set(['workspace', 'characters', 'map', 'scenes', 'experiences', 'spores', 'guide', 'notifications', 'catalog', 'edit', 'kanon', 'generate', 'toons', 'docs', 'h', 'kit']);
+const RESERVED = new Set(['workspace', 'characters', 'map', 'scenes', 'spores', 'guide', 'notifications', 'catalog', 'edit', 'kanon', 'generate', 'toons', 'docs', 'h', 'kit']);
 
 /**
  * The address a creator URL edits: one item per tab, so a toon's own pages (its board, script, credits,
@@ -90,6 +89,7 @@ const RESERVED = new Set(['workspace', 'characters', 'map', 'scenes', 'experienc
  * `/toons`) and anything unknown: null.
  */
 export function addressOf(pathname: string, search = ''): string | null {
+	if (isRemovedXrPath(pathname)) return null;
 	const params = new URLSearchParams(search);
 	const parts = pathname.split('/').filter(Boolean).map((p) => decodeURIComponent(p));
 	const [first, second, third, fourth] = parts;
@@ -103,8 +103,6 @@ export function addressOf(pathname: string, search = ''): string | null {
 			return AREAS.map;
 		case 'scenes':
 			return second ? `scene:${second}` : AREAS.scenes;
-		case 'experiences':
-			return second ? `experience:${second}` : AREAS.experiences;
 		case 'spores':
 			return AREAS.spores;
 		case 'generate':
@@ -141,12 +139,11 @@ export function hrefOf(address: string): string | null {
 	if (address === AREAS.characters) return '/characters';
 	if (address === AREAS.map || kind === 'place' || kind === 'route' || kind === 'region') return kind === 'map' ? '/map' : `/map?${kind === 'place' ? 'location' : kind}=${encodeURIComponent(id)}`;
 	if (address === AREAS.scenes) return '/scenes';
-	if (address === AREAS.experiences) return '/experiences';
 	if (address === AREAS.spores) return '/spores';
 	if (address === AREAS.generate) return '/generate';
 	if (address === AREAS.guide) return '/guide';
 	if (address === AREAS.notifications) return '/notifications';
-	if (kind === 'catalog' && id) return `/catalog/${encodeURIComponent(id)}`;
+	if (kind === 'catalog' && id && Object.hasOwn(CATALOG_DOC_KINDS, id)) return `/catalog/${encodeURIComponent(id)}`;
 	const edit = parseEditKey(address);
 	if (edit) return rigHome(edit) ?? editHref(address);
 	const doc = catalogDocKey(address);
@@ -165,8 +162,6 @@ export function hrefOf(address: string): string | null {
 			return `/characters?id=${encodeURIComponent(ref.id ?? '')}`;
 		case 'scene':
 			return `/scenes/${encodeURIComponent(ref.id ?? '')}`;
-		case 'experience':
-			return experienceHref(ref.id ?? '');
 		case 'kanon':
 			return `/kanon/${ref.id}`;
 	}

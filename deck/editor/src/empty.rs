@@ -91,7 +91,8 @@ impl crate::App {
                 let Some(c) = character(&self.stage.bundle).map(str::to_string) else { return self.refuse("only a character's rig gets a module of its own".into(), x, y) };
                 let (key, content) = new_module(&c);
                 self.adopt(crate::tab_view::NEW_MODULE, "new module");
-                self.workspace = crate::show::Workspace::Module;
+                self.drop_scene();
+                self.workspace = crate::show::Workspace::Stage;
                 self.module.create(&key, content);
             }
         }

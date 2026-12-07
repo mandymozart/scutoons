@@ -114,9 +114,9 @@ export class EngineHost {
 			})
 		);
 		deck.onValue = (p, v, hand) => this.hooks.value?.(p, v, hand);
-		deck.onMood = (md) => this.moodChanged(md);
+		deck.onMood = this.moodChanged;
 		deck.onTurn = this.turned;
-		deck.onSignal = (s) => this.signalled(s);
+		deck.onSignal = this.signalled;
 		this.deck = deck;
 		return deck;
 	}
@@ -231,6 +231,10 @@ export class EngineHost {
 		return this.init().play(bundle, persona).played;
 	}
 
+	fireSpore(bundle: string, slot: string): Promise<number> {
+		return this.init().fireSpore(bundle, slot, () => this.start());
+	}
+
 	/** The core rig of `subject` (`character.catpope`, or just `catpope`) – false when the deck carries none (or before its
 	 *  core loaded): the deck is silent then (#425: no rig, no sound). */
 	playCoreRig(subject: string, persona = ''): boolean {
@@ -263,21 +267,21 @@ export class EngineHost {
 
 	/** a device message from the engine: deck-core's device monitor words it and lights its lamp, then the app (its throw is
 	 *  the app's, not the engine's) */
-	private signalled(s: DeviceSignal): void {
+	private signalled = (s: DeviceSignal): void => {
 		this.perf?.signal(performance.now(), JSON.stringify(s));
 		try {
 			this.hooks.signal?.(s);
 		} catch (e) {
 			this.log.push('host', `signal hook threw: ${messageOf(e)}`, 'error');
 		}
-	}
+	};
 
 	/** the deck's mood changed (the core replayed the rig for it already): the app */
-	private moodChanged(md: string): void {
+	private moodChanged = (md: string): void => {
 		this.mood = md;
 		this.hooks.mood?.(md);
 		this.snap = { ...this.snap, mood: md };
-	}
+	};
 
 	/** the core's turn was applied (a scene played, the rig replayed for a mood): the log, the being anew, the app */
 	private turned = (t: RigTurn): void => {

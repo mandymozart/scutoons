@@ -366,6 +366,7 @@ pub mod tests {
                         };
                         match next {
                             409 => (409, serde_json::json!({ "error": "conflict", "latest": { "id": 900 + n } }).to_string()),
+                            403 => (403, serde_json::json!({ "error": "forbidden", "message": "no access" }).to_string()),
                             _ => (200, serde_json::json!({ "version": { "id": 100 + n, "version": 100 + n } }).to_string()),
                         }
                     } else {

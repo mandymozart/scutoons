@@ -102,7 +102,7 @@ fn scene_schema() -> Value {
 }
 
 const CATALOG_ABOUT: &str = "The kind catalog (`Catalog`, `Descriptor`, …) and the rig bundle documents (`Bundle`, `Instrument`, `Preset`, …).";
-const STORY_FROM: &str = "from deck-space's StoryChapter (story.rs)";
+const STORY_FROM: &str = "from deck-story's StoryChapter (story.rs)";
 const STORY_ABOUT: &str = "A chapter's story (`StoryChapter`): story scenes, representations, the canon mark, picks and their look. The checks are the core's (`/validate`, kind `chapters`).";
 
 /// a chapter's story, draft-07 with the `$id` of the content schemas (story.rs)

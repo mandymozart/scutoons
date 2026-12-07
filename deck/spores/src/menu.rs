@@ -3,7 +3,124 @@
 use crate::input::Gesture;
 use crate::weave::UNFOLDED;
 use crate::State;
-use protocol::spore_network::Weave;
+use protocol::spore_checks::{self, Candidate, Socket, SporeAddition, SporeJoin, WireRefusal};
+use protocol::spore_network::{Direction, End, InterfaceItem, Weave};
+
+pub struct WireChoice<'a> {
+    pub candidate: &'a Candidate,
+    pub inlets: Vec<&'a InterfaceItem>,
+}
+
+/// Empty-drop choices come from the supplied registry, with every matching inlet retained.
+pub fn wire_choices<'a>(weave: &Weave, from: &End, candidates: &'a [Candidate]) -> Result<Vec<WireChoice<'a>>, WireRefusal> {
+    let output = spore_checks::endpoint(weave, from, Direction::Out)?;
+    Ok(candidates.iter().filter_map(|candidate| {
+        let inlets: Vec<_> = candidate.items.iter().filter(|item| {
+            spore_checks::check_pair(output, Socket::from(*item)).is_ok()
+        }).collect();
+        (!inlets.is_empty()).then_some(WireChoice { candidate, inlets })
+    }).collect())
+}
+
+pub struct AddRow {
+    pub label: String,
+    pub detail: String,
+    pub family: &'static str,
+    pub addition: SporeAddition,
+    pub reason: Option<String>,
+}
+
+pub fn add_rows(weave: &Weave, from: Option<&End>, candidates: &[Candidate], language: protocol::spore_text::Language, page: AddPage) -> Result<Vec<AddRow>, WireRefusal> {
+    let row = |candidate: &Candidate, inlet: Option<&InterfaceItem>| {
+        let detail = inlet.map_or_else(|| {
+            candidate.items.iter().find(|item| item.dir == Direction::Out)
+                .or_else(|| candidate.items.first())
+                .map_or_else(String::new, kinds)
+        }, |item| format!("{} ({})", item.label, kinds(item)));
+        AddRow {
+            label: candidate.label.clone(), detail, reason: None, family: crate::weave::family(candidate.family),
+            addition: SporeAddition {
+                spore_kind: candidate.id.clone(),
+                wire: from.zip(inlet).map(|(from, inlet)| SporeJoin { from: from.clone(), inlet: inlet.id.clone() }),
+            },
+        }
+    };
+    if let Some(from) = from {
+        return Ok(wire_choices(weave, from, candidates)?.into_iter().flat_map(|choice| {
+            let candidate = choice.candidate;
+            choice.inlets.into_iter().map(move |inlet| row(candidate, Some(inlet)))
+        }).collect());
+    }
+    let german = matches!(language, protocol::spore_text::Language::German);
+    let word = |en, de| if german { de } else { en };
+    let entry = |id: &str, label: &str, reason: Option<&str>| AddRow {
+        label: label.into(), family: "event", reason: reason.map(str::to_owned),
+        detail: if id.starts_with('@') { "›" } else { "event" }.into(),
+        addition: SporeAddition { spore_kind: id.into(), wire: None },
+    };
+    if page == AddPage::Scopes {
+        return Ok(vec![
+            entry("@here", word("Here", "Hier"), None),
+            entry("", word("Chapter", "Kapitel"), Some(word("Chapter story references have no sound start receiver.", "Kapitel-Verweise haben hier keinen Start-Empfänger."))),
+            entry("", "Toon", Some(word("No toon event publisher is bound to this rig.", "Kein Toon-Ereignissender ist mit diesem Rig verbunden."))),
+            entry("", word("Universe", "Universum"), Some(word("A two-toon listener grant is required.", "Freigabe beider Toons erforderlich."))),
+            entry("@network", word("Network", "Netzwerk"), None),
+        ]);
+    }
+    if page == AddPage::Network {
+        // Inspect only subscriptions already present in this authored weave.
+        let mut rows: Vec<_> = weave.spores.iter().filter(|s| is_far_event(s)).map(|spore|
+            entry("", &spore.label, Some(word("Already configured here", "Hier bereits vorhanden")))
+        ).collect();
+        if rows.is_empty() {
+            rows.push(entry("", word("Network", "Netzwerk"), Some(word("No configured relay source.", "Keine Relay-Quelle eingerichtet."))));
+        }
+        return Ok(rows);
+    }
+    let mut rows = Vec::new();
+    for candidate in candidates {
+        if page == AddPage::Here {
+            if candidate.id.starts_with("event:midi") || candidate.id.starts_with("event:canvas:") { rows.push(row(candidate, None)); }
+        } else if candidate.id == "event:midi" {
+            rows.push(entry("@scopes", word("Listen to an event…", "Ereignisadresse wählen…"), None));
+        } else if !candidate.id.starts_with("event:midi:") && !candidate.id.starts_with("event:canvas:") {
+            rows.push(row(candidate, None));
+        }
+    }
+    if page == AddPage::Here {
+        for name in ["canvas.succeeded", "canvas.failed", "canvas.picked"] {
+            rows.push(entry("", name, Some(word("No result or pick publisher in this sound canvas.", "Kein Ergebnis- oder Auswahl-Publisher in diesem Sound-Canvas."))));
+        }
+    }
+    Ok(rows)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AddPage { Palette, Scopes, Here, Network }
+
+impl AddPage {
+    pub fn from_action(id: &str) -> Option<Self> {
+        match id {
+            "@scopes" => Some(Self::Scopes),
+            "@here" => Some(Self::Here),
+            "@network" => Some(Self::Network),
+            _ => None,
+        }
+    }
+}
+
+pub fn is_far_event(spore: &protocol::spore_network::Spore) -> bool {
+    spore.kind == "world" && crate::weave::event_outlet(spore).is_some()
+        && deck_space::rig::address::Address::parse(&spore.label).is_ok_and(|address| !address.is_relative())
+}
+
+fn kinds(item: &InterfaceItem) -> String {
+    Socket::from(item).wire_kinds().map(|kind| kind.as_str()).collect::<Vec<_>>().join(" / ")
+}
+
+pub fn no_fit(german: bool) -> &'static str {
+    if german { "Kein passender Anschluss." } else { "Nothing fits this outlet." }
+}
 
 /// what a line of a spore's menu does
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,7 +177,7 @@ pub fn lines(s: &State, w: &Weave, id: &str, german: bool) -> Vec<Line> {
         return vec![line(Action::Fold, true)];
     }
     let enterable = w.spores.iter().any(|spore| spore.id == id && spore.enter.is_some());
-    let mut out = vec![line(Action::StepIn, enterable), line(Action::Unfold, enterable && s.can_unfold)];
+    let mut out = vec![line(Action::StepIn, enterable), line(Action::Unfold, enterable && s.allows_unfold(id))];
     if s.unfolded_around(id).is_some() {
         out.push(line(Action::Fold, true));
     }
@@ -73,6 +190,10 @@ pub fn refused_text(german: bool) -> &'static str {
 }
 
 impl State {
+    fn allows_unfold(&self, id: &str) -> bool {
+        self.unfoldable.as_ref().map_or(self.can_unfold, |ids| ids.contains(id))
+    }
+
     /// What a chosen line does: Fold back here; the gesture the host carries out (Step in: enter; Unfold: fetch the
     /// inside and hand it to [`State::unfold`]); none for a line that cannot be done.
     pub fn run(&mut self, w: &Weave, id: &str, action: Action) -> Option<Gesture> {
@@ -85,7 +206,7 @@ impl State {
         let enter = spore.enter.clone()?;
         match action {
             Action::StepIn => Some(Gesture::Enter(enter)),
-            _ if self.can_unfold => Some(Gesture::Unfold { spore: id.to_string(), address: enter }),
+            _ if self.allows_unfold(id) => Some(Gesture::Unfold { spore: id.to_string(), address: enter }),
             _ => None,
         }
     }

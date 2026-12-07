@@ -51,10 +51,8 @@ pub enum Outcome {
     Layer,
     /// a new slot for the character or item
     MakeSlot { kind: Kind },
-    /// a new parallax layer
-    MakeLayer,
-    /// a new video player
-    MakeVideo,
+    /// a freely placed model, image or video
+    FreePart,
     /// the Modules of the scene's camera or a member
     Modules,
 }
@@ -66,7 +64,7 @@ impl Outcome {
         matches!(
             self,
             Outcome::Piece | Outcome::Track | Outcome::Slot | Outcome::Layer | Outcome::Modules
-                | Outcome::MakeSlot { .. } | Outcome::MakeLayer | Outcome::MakeVideo
+                | Outcome::FreePart | Outcome::MakeSlot { .. }
         )
     }
 
@@ -85,8 +83,7 @@ impl Outcome {
             Outcome::Slot => "a slot's piece",
             Outcome::Layer => "a layer",
             Outcome::MakeSlot { .. } => "a new slot",
-            Outcome::MakeLayer => "a new layer",
-            Outcome::MakeVideo => "a video player",
+            Outcome::FreePart => "a scene part",
             Outcome::Modules => "a member's Modules",
         }
     }
@@ -108,6 +105,7 @@ pub fn plan(view: View, kind: Kind) -> Result<Outcome, String> {
     use Outcome::*;
     let why = match (view, kind) {
         (_, Toon | Show | Generator | Kanon | Person) => "a drop of one does nothing yet: a double click opens it",
+        (_, Preset) => "a preset goes on a PRESET line in the inspector",
         (View::ShowRow, Scene | Character | Item | Place) => return Ok(Piece),
         (View::ShowRow, Model) => return Ok(Reference(Preview::Model)),
         (View::ShowRow, Image) => return Ok(Reference(Preview::Picture)),
@@ -129,7 +127,7 @@ pub fn plan(view: View, kind: Kind) -> Result<Outcome, String> {
 
         (View::Scene, Character | Item) => return Ok(Slot),
         (View::Scene, Image) => return Ok(Layer),
-        (View::Scene, Video) => return Ok(MakeVideo),
+        (View::Scene, Video | Model) => return Ok(FreePart),
         (View::Scene, Module) => return Ok(Modules),
         (View::Scene, _) => "its slots take characters and items, its layers pictures, the Modules of its camera and members modules",
     };
@@ -146,7 +144,7 @@ pub struct SceneSite {
 pub fn scene_plan(kind: Kind, site: SceneSite) -> Result<Outcome, String> {
     Ok(match plan(View::Scene, kind)? {
         Outcome::Slot if !site.fitting_slot => Outcome::MakeSlot { kind },
-        Outcome::Layer if !site.empty_layer => Outcome::MakeLayer,
+        Outcome::Layer if !site.empty_layer => Outcome::FreePart,
         outcome => outcome,
     })
 }
@@ -184,7 +182,7 @@ mod tests {
         assert_eq!(ok(Kind::Module), Err("modules cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
         assert_eq!(ok(Kind::Instrument), Err("instruments cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
         assert_eq!(ok(Kind::Rig), Err("rigs cannot be dropped in a Show row: a row holds pieces: scenes, characters, items and places".into()));
-        assert_eq!(table(View::ShowRow).iter().filter(|(_, r)| r.is_err()).count(), 8);
+        assert_eq!(table(View::ShowRow).iter().filter(|(_, r)| r.is_err()).count(), 9);
         assert_eq!(ok(Kind::Show), Err("shows cannot be dropped in a Show row: a drop of one does nothing yet: a double click opens it".into()));
     }
 
@@ -213,7 +211,7 @@ mod tests {
         assert_eq!(ok(Kind::Image), Ok(Outcome::Layer));
         assert_eq!(ok(Kind::Module), Ok(Outcome::Modules));
         let refused: Vec<Kind> = table(View::Scene).into_iter().filter(|(_, r)| r.is_err()).map(|(k, _)| k).collect();
-        assert_eq!(refused, [Kind::Toon, Kind::Scene, Kind::Show, Kind::Place, Kind::Instrument, Kind::Rig, Kind::Generator, Kind::Kanon, Kind::Person, Kind::Audio, Kind::Model, Kind::Animation, Kind::File]);
+        assert_eq!(refused, [Kind::Toon, Kind::Scene, Kind::Show, Kind::Place, Kind::Instrument, Kind::Rig, Kind::Preset, Kind::Generator, Kind::Kanon, Kind::Person, Kind::Audio, Kind::Animation, Kind::File]);
         assert_eq!(ok(Kind::Audio), Err("audio cannot be dropped on a scene: its slots take characters and items, its layers pictures, the Modules of its camera and members modules".into()));
     }
 
@@ -223,8 +221,9 @@ mod tests {
         for kind in [Kind::Character, Kind::Item] {
             assert_eq!(scene_plan(kind, empty), Ok(Outcome::MakeSlot { kind }));
         }
-        assert_eq!(scene_plan(Kind::Image, empty), Ok(Outcome::MakeLayer));
-        assert_eq!(scene_plan(Kind::Video, empty), Ok(Outcome::MakeVideo));
+        assert_eq!(scene_plan(Kind::Image, empty), Ok(Outcome::FreePart));
+        assert_eq!(scene_plan(Kind::Video, empty), Ok(Outcome::FreePart));
+        assert_eq!(scene_plan(Kind::Model, empty), Ok(Outcome::FreePart));
         let occupied = SceneSite { fitting_slot: true, empty_layer: true };
         assert_eq!(scene_plan(Kind::Character, occupied), Ok(Outcome::Slot));
         assert_eq!(scene_plan(Kind::Image, occupied), Ok(Outcome::Layer));

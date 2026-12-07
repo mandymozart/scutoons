@@ -166,13 +166,21 @@ pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Ev
     for l in graph.links.iter().filter(|l| l.ty == PortType::Event) {
         let (a, o) = l.from;
         let (b, kb) = l.to;
-        let Some(pb) = all[b].as_ref() else { continue };
+        if all[b].is_none() { continue; }
         let inputs = &prepared[b].as_ref().expect("a module of the graph").layout().events_in;
         let port = graph.nodes[b].kind.inputs()[kb].name;
         let k = inputs.iter().position(|e| e.name == port).ok_or_else(|| anyhow!("node '{}': no event input '{port}'", graph.nodes[b].id))?;
         if graph.nodes[a].kind == Kind::World {
             let w = world::World::of(&graph.nodes[a])?;
+            let takes = &inputs[k].names;
+            if let Some(name) = w.listen.first().filter(|name| world::shares_a_name(std::slice::from_ref(*name), takes)) {
+                let slot = format!("{}.{}", graph.nodes[a].id, graph.nodes[a].kind.outputs()[o].name);
+                let button = ev.button_ring(slot, name)?;
+                all[b].as_mut().expect("wired above").ins[k].world.push((button, Filter::default()));
+            }
             match &w.source {
+                Source::Hand => {}
+                Source::Canvas(_) => anyhow::bail!("A sound canvas notification needs a patch start inlet."),
                 Source::Midi => {
                     let outlet = match world_rings.iter().find(|(at, _)| *at == (b, k, w.filter)) {
                         Some(&(_, t)) => t,
@@ -199,7 +207,7 @@ pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Ev
                 }
                 Source::Generator => {
                     // a generator's notes come straight down its cables; its one name maps onto the input's note
-                    let note = pb.ins[k].note.ok_or_else(|| anyhow!("node '{}': a generator's cable needs a note input", graph.nodes[b].id))?;
+                    let note = all[b].as_ref().expect("wired above").ins[k].note.ok_or_else(|| anyhow!("node '{}': a generator's cable needs a note input", graph.nodes[b].id))?;
                     generators.push((a, b, k, vec![note]));
                 }
                 // #442: a far place's events come through the link (deck-space far.rs): a ring of this cable's own, the
@@ -215,7 +223,7 @@ pub(crate) fn wire(graph: &Graph, prepared: &mut [Option<Prepared>], ev: &mut Ev
         let Some(pa) = all[a].as_ref() else { continue };
         let out_port = graph.nodes[a].kind.outputs()[o].name;
         let o = prepared[a].as_ref().expect("a module of the graph").layout().events_out.iter().position(|e| e.name == out_port).ok_or_else(|| anyhow!("node '{}': no event output '{out_port}'", graph.nodes[a].id))?;
-        let (out, inp) = (&pa.outs[o], &pb.ins[k]);
+        let (out, inp) = (&pa.outs[o], &all[b].as_ref().expect("wired above").ins[k]);
         let names = out.names.iter().map(|n| inp.names.iter().position(|m| m == n).map_or(NONE, |x| x as u16)).collect::<Vec<_>>();
         let mut props = [NO_SLOT; 6];
         for (s, key) in out.props.iter().enumerate().take(6) {

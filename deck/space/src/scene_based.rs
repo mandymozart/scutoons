@@ -12,7 +12,7 @@ use crate::follow::{id_of, BaseChange, Reading};
 use crate::scene_camera::SceneCamera;
 use crate::scene_document::{id_problem, SceneDocument};
 use crate::scene_keys::{self, KeyState};
-use crate::story::{Follow, FollowKind, Version};
+use crate::story::{is_representation_address, Follow, FollowKind, MadeBy, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -22,14 +22,20 @@ use std::collections::HashSet;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BasedOn {
-    /// the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other
+    /// the base scene's row id, or the source representation's address for a made scene
     pub on: String,
     /// the base's version this scene last took or reviewed
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seen: Option<Version>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<MadeBy>,
     /// every kind on ask when not given
     #[serde(default, skip_serializing_if = "Follow::is_ask")]
     pub follow: Follow,
+}
+
+pub(crate) fn inherited_base(scene: &SceneDocument) -> Option<&BasedOn> {
+    scene.based.as_ref().filter(|based| based.made_by.is_none())
 }
 
 /// One value of the base changed here.
@@ -76,9 +82,9 @@ pub struct Resolved {
 }
 
 /// the fields an overwrite may start from
-const ROOTS: [&str; 7] = ["location", "stage", "holder", "node", "camera", "outputs", "curve"];
+const ROOTS: [&str; 8] = ["location", "stage", "holder", "item", "node", "camera", "outputs", "curve"];
 /// lists whose entries are entities, named by their `id`
-const ENTITY_LISTS: [&[&str]; 4] = [&["holder"], &["node"], &["camera", "shot"], &["camera", "move"]];
+const ENTITY_LISTS: [&[&str]; 5] = [&["holder"], &["item"], &["node"], &["camera", "shot"], &["camera", "move"]];
 /// a document's header: never a change of the base
 const HEADER: [&str; 4] = ["format", "id", "version", "toons"];
 
@@ -124,7 +130,7 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     if !problems.is_empty() {
         return Err(problems.into_iter().map(|p| format!("{}: {p}", scene.id)).collect());
     }
-    let Some(based) = &scene.based else {
+    let Some(based) = inherited_base(scene) else {
         let keys = scene_keys::states(scene, scene, None, &[]);
         return Ok(Resolved { doc: scene.clone(), marks: Vec::new(), review: Vec::new(), keys });
     };
@@ -222,6 +228,11 @@ fn resolve_in(scene: &SceneDocument, rows: &Rows, chain: &mut Vec<String>) -> Re
     doc.id = scene.id.clone();
     doc.version = scene.version;
     doc.toons = scene.toons.clone();
+    doc.parts.extend(scene.parts.iter().cloned());
+    crate::scene_parts::check(&doc.parts, false, &mut problems);
+    if !problems.is_empty() {
+        return Err(problems);
+    }
     doc.holders.extend(scene.holders.iter().cloned());
     doc.listeners.extend(scene.listeners.iter().cloned());
     doc.nodes.extend(scene.nodes.iter().cloned());
@@ -336,7 +347,13 @@ fn slot<'a>(doc: &'a mut Value, at: &[String]) -> Option<Box<dyn FnOnce(Value) +
 
 /// What the core refuses in a row's "based on" and overwrites without reading its base (`check` says these).
 pub fn shape_problems(scene: &SceneDocument, out: &mut Vec<String>) {
-    let Some(based) = &scene.based else {
+    let Some(based) = inherited_base(scene) else {
+        if let Some(BasedOn { on, made_by: Some(made_by), .. }) = &scene.based {
+            if !is_representation_address(on) {
+                out.push("based on: a made scene's source must be a representation id or chapter:<n>.<id>".into());
+            }
+            made_by.problems("based on", out);
+        }
         if !scene.overwrites.is_empty() {
             out.push("overwrite: a scene based on no other has nothing to overwrite".into());
         }
@@ -425,6 +442,19 @@ mod tests {
         move |id| by_id.get(id).cloned()
     }
 
+    #[test]
+    fn inherited_group_accepts_own_parts_and_an_overwritten_transform() {
+        let base = doc(json!({"format":2,"id":"base","version":1,"item":[{"id":"set","kind":"group","at":[1,0,0]}]}));
+        let own = doc(json!({"format":2,"id":"studio","based":{"on":"base","seen":1},
+            "overwrite":[{"at":["item","set","at"],"seen":[1,0,0],"value":[2,0,0]}],
+            "item":[{"id":"cover","kind":"image","ref":"image:poster/cover.png","parent":"set"}]}));
+        assert!(own.check().is_empty());
+        let merged = resolve(&own, &rows(vec![base])).unwrap().doc;
+        assert_eq!(merged.parts[0].transform.position, [2., 0., 0.]);
+        assert_eq!(merged.parts[1].parent.as_deref(), Some("set"));
+        assert!(merged.check().is_empty());
+    }
+
     fn spots(d: &SceneDocument) -> Vec<(&str, &str)> {
         d.holders.iter().map(|h| (h.id.as_str(), h.spot.as_deref().unwrap_or(""))).collect()
     }
@@ -435,6 +465,23 @@ mod tests {
 
     fn at(path: &[&str]) -> Vec<String> {
         path.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_made_scene_keeps_its_provenance_and_owns_its_contents() {
+        let mut row = serde_json::to_value(blocking(Some("spot_left"), 6.1, "Nave")).unwrap();
+        row["based"] = json!({
+            "on": "chapter:3.story-25-video", "seen": 6,
+            "made_by": { "canvas": "generator:video-to-scene", "version": 2, "run": 7, "take": 2, "from": 4 }
+        });
+        let made = doc(row.clone());
+        assert!(made.check().is_empty());
+        assert_eq!(serde_json::to_value(&made).unwrap()["based"], row["based"]);
+        let resolved = resolve(&made, &|_| panic!("a made scene reads its own contents")).unwrap();
+        assert_eq!(resolved.doc, made);
+
+        row["based"]["made_by"]["run"] = json!(0);
+        assert_eq!(doc(row).check(), ["based on: made_by.run starts at one"]);
     }
 
     #[test]
@@ -532,7 +579,7 @@ mod tests {
         let over = |path: Value| said(json!({ "overwrite": [{ "at": path, "value": 1 }] }));
         assert_eq!(over(json!(["holder"])), ["overwrite at holder: a list of entities is not overwritten whole – change one by its id, or add your own"]);
         assert_eq!(over(json!(["holder", "pope", "id"])), ["overwrite at holder > pope > id: an id names its entity and is not overwritten"]);
-        assert_eq!(over(json!(["toons"])), ["overwrite at toons: a scene changes its base's location, stage, holder, node, camera, outputs, curve only"]);
+        assert_eq!(over(json!(["toons"])), ["overwrite at toons: a scene changes its base's location, stage, holder, item, node, camera, outputs, curve only"]);
         assert_eq!(over(json!([])), ["overwrite at nothing: `at` names a field from the document's top, none empty"]);
         let twice = json!({ "overwrite": [{ "at": ["stage", "name"], "value": "a" }, { "at": ["stage", "name"], "value": "b" }, { "at": ["stage"], "value": {} }] });
         assert_eq!(said(twice), ["overwrite at stage > name: overwritten twice", "overwrite at stage: lies inside or around the overwrite at stage > name"]);

@@ -58,7 +58,8 @@ export type Background = {
 export type BasedOn = {
 	/** every kind on ask when not given */
 	follow?: Follow;
-	/** the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other */
+	made_by?: MadeBy | null;
+	/** the base scene's row id, or the source representation's address for a made scene */
 	on: string;
 	/** the base's version this scene last took or reviewed */
 	seen?: number | null;
@@ -224,6 +225,20 @@ export type LocationPlaceholder = {
 /** The scene's location: a reference, or a placeholder. */
 export type LocationSlot = string | LocationPlaceholder;
 
+/** A canvas run's provenance, including the version of the base the run used. */
+export type MadeBy = {
+	/** the canvas's `generator:<id>` address */
+	canvas: string;
+	/** the base's version at the run, fixed when the result is made */
+	from: number;
+	/** the run number, starting at one */
+	run: number;
+	/** the take number when there are several, starting at one */
+	take?: number | null;
+	/** the canvas's version at the run */
+	version: number;
+};
+
 /** how the curve goes from a key to the next one */
 export type Mode = 'step' | 'linear' | 'bezier' | 'ease';
 
@@ -285,9 +300,13 @@ export type Repeat = 'once' | 'loop' | 'ping_pong';
 
 /** A rig by reference and the version it was wired against (SCENE-PACKAGE §2). */
 export type RigPin = {
+	/** Factory release that supplied this version. */
+	bundle_version?: string | null;
+	/** Catalog id, matching the subject in ref. Older documents carry only ref and version. */
+	id?: string | null;
 	/** `rig:<subject>` (`rig:character.catpope`) */
 	ref: string;
-	/** the version it was wired against: the rig's `version` as scene-content serves it (16 hex of its data's SHA-256 – the catalog keeps no version number); none = the current one */
+	/** Placement version served by scene-content. Absent on legacy references that follow the catalog. */
 	version?: string | null;
 };
 
@@ -306,6 +325,90 @@ export type SceneCamera = {
 	shot?: ShotDef[];
 	source?: Source;
 	track?: Track | null;
+};
+
+export type ScenePart = {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'model';
+	ref: string;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'image';
+	ref: string;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'video';
+	ref: string;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	colour: [number, number, number];
+	intensity: number;
+	kind: 'light';
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'group';
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	height: number;
+	kind: 'surface';
+	width: number;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	corner?: [number, number] | null;
+	height: number;
+	kind: 'target';
+	width: number;
+	[key: string]: unknown;
+} | {
+	at?: [number, number, number];
+	id: string;
+	label?: string | null;
+	parent?: string | null;
+	scale?: [number, number, number];
+	turn?: [number, number, number];
+	kind: 'geo';
+	[key: string]: unknown;
 };
 
 /** What a switch does to the outputs (the lamps) between two scenes (#264). */
@@ -405,7 +508,7 @@ export type Turn = 'right' | 'left';
 
 /** One `scene:<id>` document as the API stores it. */
 export type SceneDocument = {
-	/** the scene it is based on: what this row does not store is read from there (scene_based.rs) */
+	/** the scene it inherits from, or the source and provenance of a made scene */
 	based?: BasedOn | null;
 	/** its primary camera: shots, track, moves (scene_camera.rs) */
 	camera?: SceneCamera | null;
@@ -417,6 +520,7 @@ export type SceneDocument = {
 	holder?: Holder[];
 	/** the key's id: `nave` for `scene:nave` – platform-wide, no toon in it (a scene can serve several toons and shows) */
 	id: string;
+	item?: ScenePart[];
 	link?: LinkDef[];
 	/** optionally its id and a character → join | leave (scene_play.rs `Playing::story`) */
 	listener?: Listener[];

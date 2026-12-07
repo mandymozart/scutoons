@@ -7,9 +7,8 @@
 //!   stream.rs – ≤ 30 / s); the conductor's push goes to its sync (`Syncs`, sync.rs), whose answers go back.
 //! - **The conductor's deck** joins as `conductor` (a session token; a dev relay takes any) and hands the frame thread
 //!   the decks' beings (`In`); its push (`Wire::push`) goes out once joined and again when the relay forgot it.
-//! - **The show clock (#321):** pongs, the relay's `tempo` anchors and the welcome go to the clock (`ShowLink`, stamped
-//!   when read); the pings it asks for go out with the client's clock (µs of `now_ns`), and so does the anchor of a deck
-//!   that leads. A link for the clock alone (`Join::Deck` without a being) sends no graph.
+//! - **The show clock:** pongs, `tempo` anchors and the welcome go to the clock (`ShowLink`, stamped when read); its pings
+//!   and a leading deck's anchor go out on the client's clock. A link for the clock alone sends no graph.
 //! - **Far events (#442):** the engine's far side (`Wire::far`) goes to deck-space's `far::Side`, which asks, serves and moves them.
 use crate::live::socket::{self, Side};
 use crate::tempo::relay::ShowLink;
@@ -35,8 +34,7 @@ pub trait Syncs: Send {
     fn synced(&self, seen: u64) -> Option<(u64, DeckSynced)>;
 }
 
-/// what the frame hands the link: values, a push, the render quality, MIDI for the conductor (#211: only while joined –
-/// stale MIDI is dropped, not sent later), the engine's far side (#442), whether the playing scene listens to story (#517)
+/// what the frame hands the link, in its order (MIDI only while joined: stale MIDI is dropped, not sent later)
 enum Give {
     Values(DeckValues),
     Push(SceneSync),
@@ -44,6 +42,7 @@ enum Give {
     Midi(DeckMidi),
     Far(FarTable),
     Story(bool),
+    Column(Option<String>),
 }
 
 /// the running client: its events, its outbox, its HUD line; stops when dropped
@@ -61,8 +60,7 @@ impl Drop for Link {
 }
 
 impl Link {
-    /// Join `relay` (`ws://host:port/live/<code>`, or `wss://` – the hosted relay, #199) as `join`; a deck announces
-    /// `graph` and hands pushes to `sync`; `column`: the outlet it plays beside (a show cell's address filter names its group).
+    /// Join `relay` (`ws://` or `wss://…/live/<code>`) as `join`; a deck announces `graph`, hands pushes to `sync`, plays beside `column`.
     #[allow(clippy::too_many_arguments)]
     pub fn start(relay: &str, join: Join, token: Option<String>, nick: Option<String>, graph: Option<DeckGraph>, sync: Option<Box<dyn Syncs>>, show: Option<Arc<ShowLink>>, column: Option<String>) -> Result<Link, String> {
         let conductor = join == Join::Conductor;
@@ -93,6 +91,7 @@ impl Wire for Link {
     fn midi(&self, midi: DeckMidi) { let _ = self.tx.send(Give::Midi(midi)); }
     fn far(&self, table: FarTable) { let _ = self.tx.send(Give::Far(table)); }
     fn story(&self, on: bool) { let _ = self.tx.send(Give::Story(on)); }
+    fn column(&self, column: Option<String>) { let _ = self.tx.send(Give::Column(column)); }
 
     fn recv(&self) -> Option<In> { self.rx.try_recv().ok() }
     fn status(&self) -> String { self.status.lock().map(|s| s.clone()).unwrap_or_default() }
@@ -120,6 +119,7 @@ impl Side for Deck {
                 Give::Midi(m) => c.midi(m),
                 Give::Far(t) => self.far.attach(t, c, now),
                 Give::Story(on) => c.set_story(now, on),
+                Give::Column(column) => c.set_column(column),
             }
         }
         self.far.poll(c, now);

@@ -16,6 +16,7 @@ pub fn kind_of_thing(t: ThingType) -> Kind {
         ThingType::Module => Kind::Module,
         ThingType::Instrument => Kind::Instrument,
         ThingType::Rig => Kind::Rig,
+        ThingType::Preset => Kind::Preset,
         ThingType::Generator => Kind::Generator,
         ThingType::Kanon => Kind::Kanon,
         ThingType::Person => Kind::Person,
@@ -111,6 +112,7 @@ mod tests {
         for k in FileKind::ALL {
             assert_eq!(kind_of_file(k).id(), k.as_str());
         }
+        // every kind of ours is a thing or a file of the server's answer (#1144: presets are a ThingType too)
         assert_eq!(Kind::ALL.len(), ThingType::ALL.len() + FileKind::ALL.len());
     }
 

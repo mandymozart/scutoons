@@ -203,6 +203,13 @@ mod running {
             self.session.lock().unwrap().clone()
         }
 
+        /// the role the outlet is in now (the relay client's group: its own choice or the conductor's assign); none: not
+        /// joined yet, the start's role stands
+        pub fn role(&self) -> Option<Option<String>> {
+            let s = self.session.lock().unwrap();
+            s.joined.then(|| s.role.clone())
+        }
+
         /// #478: what the Live page asked: a role (at once, the relay checks it), a name; #556: the ballot's cast
         pub fn act(&self, d: deck_ui::live::Do) {
             let _ = self.page.send(d);

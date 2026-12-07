@@ -34,7 +34,7 @@ const item = (p: Place): LaunchEntry => ({ id: `item:${p.address}`, kind: 'item'
 
 /** every item: the toons with their seasons and chapters (the front toon first), the areas, every kind the core opens */
 export function items(nav: CreatorNav, toon: string | null): LaunchEntry[] {
-	return [...places.toons(nav.toons, (id) => nav.toonName(id), toon), ...places.areas(), ...places.experiences(), ...Object.values(openings.rows).flat()].map(item);
+	return [...places.toons(nav.toons, (id) => nav.toonName(id), toon), ...places.areas(), ...Object.values(openings.rows).flat()].map(item);
 }
 
 /** an address typed by hand that leads to a page, though no list has it (yet) */

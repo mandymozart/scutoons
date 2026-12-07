@@ -171,7 +171,7 @@ pub fn rig_spores(bundle: &str, context: &str, locale: Option<String>) -> Result
     let result = (|| -> Result<String, String> {
         let bundle: deck_space::rig::Bundle = serde_json::from_str(bundle).map_err(|why| why.to_string())?;
         let language = protocol::spore_text::Language::from_tag(locale.as_deref().unwrap_or("en"));
-        let weave = bundle.spores_with_language(context, language).map_err(|why| format!("{why:#}"))?;
+        let weave = deck_spores::results::rig::project(&bundle, context, language)?;
         serde_json::to_string(&weave).map_err(|why| why.to_string())
     })();
     result.map_err(|why| JsValue::from_str(&why))
@@ -186,6 +186,8 @@ enum RigCableEdit {
     Face { spore: String, face: Option<deck_space::rig::spore_face::AuthoredFaces> },
     Group { spores: Vec<String> },
     Reconnect { expected: protocol::spore_network::Thread, to: protocol::spore_network::End },
+    AddSpore(protocol::spore_checks::SporeAddition),
+    ResultEdit { rig: String, level: String, command: deck_spores::results::edit::Command },
 }
 
 /// Apply a Spores cable edit using the same Rust methods as the native editor. The caller owns draft persistence.
@@ -209,6 +211,8 @@ pub fn rig_spores_edit(bundle: &str, context: &str, edit: &str) -> Result<String
                 bundle.set_spore_face(context, &spore, face)
             }
             RigCableEdit::Reconnect { expected, to } => bundle.reconnect_spore_wire(context, &expected, &to),
+            RigCableEdit::AddSpore(addition) => bundle.add_spore(context, &addition),
+            RigCableEdit::ResultEdit { rig, level, command } => deck_spores::results::rig::edit_from_view(&bundle, context, &rig, &level, command),
         }?;
         let mut docs = Vec::new();
         if bundle.rig != next.rig {
@@ -230,6 +234,35 @@ pub fn rig_spores_edit(bundle: &str, context: &str, edit: &str) -> Result<String
         serde_json::to_string(&docs.pop()).map_err(|why| why.to_string())
     })();
     result.map_err(|why| JsValue::from_str(&why))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum RigWireQuery {
+    Candidates { from: Option<protocol::spore_network::End> },
+    Fire { spore: String, item: String },
+    Preview {
+        from: protocol::spore_network::End,
+        targets: Vec<protocol::spore_network::End>,
+        lifted: Option<String>,
+    },
+}
+
+/// The Spores widget asks once per drag, with the displayed target IDs in order.
+#[wasm_bindgen]
+pub fn rig_spores_wire_options(bundle: &str, context: &str, query: &str, locale: &str) -> Result<String, JsValue> {
+    let bundle: deck_space::rig::Bundle = serde_json::from_str(bundle).map_err(err)?;
+    let checks = bundle.spore_wire_checks(context).map_err(err)?;
+    let query = serde_json::from_str(query).map_err(err)?;
+    match query {
+        RigWireQuery::Fire { spore, item } => bundle.event_button(context, &protocol::spore_network::End { spore, port: item }).map_err(err),
+        RigWireQuery::Candidates { from } => serde_json::to_string(&checks.candidates_from(from.as_ref())).map_err(err),
+        RigWireQuery::Preview { from, targets, lifted } => {
+            let language = protocol::spore_text::Language::from_tag(locale);
+            let reasons: Vec<_> = targets.iter().map(|to| checks.check(&from, to, lifted.as_deref(), language).err()).collect();
+            serde_json::to_string(&reasons).map_err(err)
+        }
+    }
 }
 
 /// A character's rig played for a persona and a mood (#191, deck-space `rig::Bundle`): `bundle` = the rig with its

@@ -5,7 +5,6 @@ import { defineConfig } from 'vite';
 import paraglide from './paraglide.config.js';
 import { ENGINE_PATH } from './src/lib/isolation.ts';
 import ports from '../shared/dev-ports.json' with { type: 'json' };
-import { xrStageFiles } from './vite/xr-stage-files.ts';
 import { kitTimelineFiles } from './vite/kit-timeline-files.ts';
 
 /**
@@ -38,7 +37,6 @@ export default defineConfig(({ command }) => ({
 	plugins: [
 		engineIsolation,
 		kitTimelineFiles(),
-		xrStageFiles(), // the XR stage's desk and sky at /xr-stage/
 		cdnFonts(), // @font-face from the CDN (VITE_CDN_URL), the bundled copy as fallback
 		sveltekit(),
 		paraglideVitePlugin({ ...paraglide, outputStructure: 'locale-modules' })

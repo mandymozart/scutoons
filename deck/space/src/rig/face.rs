@@ -120,7 +120,7 @@ impl Rig {
         let targets = self.targets(lib)?;
         let mut tracks = Vec::new();
         for t in &self.tracks {
-            let inst = lib.instrument(&t.instrument)?;
+            let inst = lib.instrument_for(t)?;
             let mut addressable = Vec::new();
             for n in &inst.nodes {
                 let Some(kind) = Kind::parse(&n.kind) else { continue };
@@ -141,7 +141,7 @@ impl Rig {
         let policy = match self.policy_module(lib)? {
             None => None,
             Some((p, d)) => {
-                let strips: Vec<&str> = self.tracks.iter().filter(|t| !t.mute && lib.instrument(&t.instrument).is_ok_and(|i| i.out.is_some())).map(|t| t.id.as_str()).collect();
+                let strips: Vec<&str> = self.tracks.iter().filter(|t| !t.mute && lib.instrument_for(t).is_ok_and(|i| i.out.is_some())).map(|t| t.id.as_str()).collect();
                 let params = d
                     .params
                     .iter()

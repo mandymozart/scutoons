@@ -94,6 +94,24 @@ final class InfrastructureTest extends TestCase
         self::assertSame([], array_column($tables, 't'));
     }
 
+    public function testPlacementAndPublicationIndexesKeepExactKeys(): void
+    {
+        $key = 'rig:item.fixture';
+        $version = 'abcdef0123456789';
+        $content = '{"label":"Écho 🎵"}';
+        $this->db->run('INSERT INTO placement_versions (entity_key, version, content) VALUES (?, ?, ?)', [$key, $version, $content]);
+        $placement = fn(string $id, string $pin) => $this->db->value('SELECT content FROM placement_versions WHERE entity_key = ? AND version = ?', [$id, $pin]);
+        self::assertSame($content, $placement($key, $version));
+        self::assertNull($placement('rig:item.Fixture', $version));
+        self::assertNull($placement($key, strtoupper($version)));
+
+        $this->db->run('INSERT INTO scene_placement_publications (source_version, entity_version, entity_key, stamp) VALUES (?, ?, ?, ?)',
+            [1, 1, 'scene:fixture', 1]);
+        $publication = fn(string $id) => $this->db->value('SELECT entity_version FROM scene_placement_publications WHERE entity_key = ? AND stamp = 1', [$id]);
+        self::assertSame(1, (int) $publication('scene:fixture'));
+        self::assertNull($publication('scene:Fixture'));
+    }
+
     /**
      * The API sets its session sql_mode (DB_SQL_MODE, strict by default) whatever the server's
      * default is (production: NO_ENGINE_SUBSTITUTION) – a too long value fails instead of being cut silently.

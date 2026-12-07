@@ -16,6 +16,7 @@ use deck_space::space::Space;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Mark {
     Slot(usize),
+    Free(usize),
     Video(usize),
     /// a parallax layer's handle
     Layer(usize),
@@ -33,6 +34,7 @@ impl Mark {
     pub fn part(self) -> Option<Part> {
         match self {
             Mark::Slot(s) => Some(Part::Slot(s)),
+            Mark::Free(i) => Some(Part::Free(i)),
             Mark::Video(v) => Some(Part::Video(v)),
             Mark::Layer(l) => Some(Part::Layer(l)),
             Mark::Shot(_) | Mark::TrackPoint(_) | Mark::Handle(_) | Mark::Focus(_) => None,
@@ -105,6 +107,19 @@ pub fn draw(d: &mut DrawList, t: &Tokens, view: &mut SceneView, space: &Space, a
     videos(d, t, ink, view, area);
     layers(d, t, view, space, area, scale, carry);
     camera(d, t, ink, view, space, area, scale);
+    // Draw the selected handle last, so parts sharing an origin remain draggable from the tree.
+    let selected = match view.sel { Part::Free(i) => Some(i), _ => None };
+    for i in (0..view.edit.doc.parts.len()).filter(|i| Some(*i) != selected).chain(selected) {
+        let Some(p) = view.edit.doc.parts.get(i) else { continue };
+        if !p.content.free() { continue; }
+        let Some((x, y)) = space.part_origin(i).and_then(|at| space.to_pixel(at)) else { continue };
+        let (x, y) = logical(x, y);
+        if !area.has(x, y) { continue; }
+        let color = if selected == Some(i) { t.color.selection } else { ink };
+        d.ring(x, y, 5., color);
+        let width = controls::label(d, t, x + 8., y - t.size.label * 0.6, &p.id, color);
+        view.marks.push((Rect { x: x - 8., y: y - 10., w: width + 18., h: 20. }, Mark::Free(i)));
+    }
 }
 
 /// The scene camera's shots as small cameras at their eyes, a line to where each aims, and the trolley track as its
@@ -351,6 +366,15 @@ impl crate::App {
         let Some(view) = self.scene.as_mut().filter(|v| v.inside.is_none()) else { return false };
         let Some(m) = under(&view.marks, x, y) else { return false };
         match m {
+            Mark::Free(i) => {
+                view.sel = Part::Free(i);
+                if !self.play.playing() && self.tools.tool != crate::tools::Tool::Pick {
+                    if let Some(origin) = self.stage.space.part_origin(i) {
+                        let t = view.edit.doc.parts[i].transform;
+                        self.panel.drag = Some(crate::Drag::FreePart(i, self.tools.tool, (x, y), origin, t));
+                    }
+                }
+            }
             Mark::Layer(l) => {
                 view.sel = Part::Layer(l);
                 if let Some(depth) = view.edit.doc.stage.layers.get(l).map(|l| l.depth) {
@@ -375,6 +399,36 @@ impl crate::App {
             m => view.sel = m.part().unwrap_or(view.sel),
         }
         true
+    }
+
+    pub(crate) fn drag_part(&mut self, i: usize, tool: crate::tools::Tool, start: (f32, f32), origin: glam::Vec3,
+        mut t: deck_space::scene_parts::PartTransform, now: (f32, f32)) {
+        use crate::tools::Tool;
+        let space = &self.stage.space;
+        match tool {
+            Tool::Move => {
+                let point = |(x, y)| {
+                    let (sx, sy) = self.stage_pixel(x, y);
+                    space.part_plane_point(sx, sy, origin)
+                };
+                let (Some(a), Some(b)) = (point(start), point(now)) else { return };
+                let Some(delta) = space.part_displacement(i, b - a) else { return };
+                t.position = (glam::Vec3::from_array(t.position) + delta).to_array();
+            }
+            Tool::Rotate => {
+                t.rotation[1] += (now.0 - start.0) * 0.5;
+                t.rotation[0] += (now.1 - start.1) * 0.5;
+            }
+            Tool::Scale => {
+                let factor = ((now.0 - start.0 + start.1 - now.1) / 160.).clamp(-8., 8.).exp();
+                t.scale = t.scale.map(|s| s * factor);
+            }
+            Tool::Pick => return,
+        }
+        let Some(view) = self.scene.as_mut() else { return };
+        if view.edit.set_part_transform(i, t).is_ok() {
+            self.stage.space.set_parts(&view.edit.doc.parts);
+        }
     }
 
     /// a track point (or its handle) dragged to (`x`, `y`): along its own height, through the core
@@ -419,17 +473,18 @@ impl crate::App {
         }
         let (sx, sy) = self.stage_pixel(x, y);
         let Some(view) = self.scene.as_mut() else { return };
-        if kind == deck_catalog::library::Kind::Image {
-            let target = match under(&view.marks, x, y) {
-                Some(Mark::Layer(layer)) => Some(layer),
-                _ => None,
-            };
-            let done = view.edit.drop_picture(address, target).map(|i| view.sel = Part::Layer(i));
+        use deck_catalog::library::Kind;
+        let under_pointer = under(&view.marks, x, y);
+        if let (Kind::Image, Some(Mark::Layer(layer))) = (kind, under_pointer) {
+            let done = view.edit.fill_layer(layer, Some(address)).map(|()| view.sel = Part::Layer(layer));
             return self.scene_changed(done, format!("{address} fills the layer"), x, y);
         }
-        if kind == deck_catalog::library::Kind::Video {
-            let done = view.edit.add_video_file(address).map(|i| view.sel = Part::Video(i));
-            return self.scene_changed(done, format!("{address} plays in a new video node"), x, y);
+        let site = deck_catalog::drop::SceneSite::default();
+        if deck_catalog::drop::scene_plan(kind, site) == Ok(deck_catalog::drop::Outcome::FreePart) {
+            let space = &self.stage.space;
+            let Some(point) = space.part_plane_point(sx, sy, space.camera.target) else { return };
+            let done = view.edit.drop_part(kind, address, point.to_array()).map(|i| view.sel = Part::Free(i));
+            return self.scene_changed(done, format!("placed {address}"), x, y);
         }
         let target = match under(&view.marks, x, y) {
             Some(Mark::Slot(slot)) => Some(slot),
@@ -457,7 +512,7 @@ mod tests {
     use deck_space::space::values::Table;
     use protocol::address_book::AddressKind;
 
-    fn stage(view: &SceneView) -> Space {
+    fn stage(view: &mut SceneView) -> Space {
         let scene = view.scene().expect("it plays");
         let g = Graph::build(&scene).unwrap();
         let mut space = Space::new(&g, g.first(Kind::Space).unwrap(), &scene.being, std::path::Path::new("/nowhere"), Portraits::manual());
@@ -481,7 +536,7 @@ mod tests {
         view.edit.fill(filled, "item:incense_burner").unwrap();
         view.refresh().unwrap();
         let v = view.edit.add_video("test_pattern").unwrap();
-        let space = stage(&view);
+        let space = stage(&mut view);
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 1280.0, h: 720.0 };
         draw(&mut d, &t, &mut view, &space, area, 1.0, None);

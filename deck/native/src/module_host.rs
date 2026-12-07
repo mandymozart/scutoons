@@ -49,6 +49,7 @@ pub struct Library {
     engine: WasmtimeEngine,
     by_hash: Mutex<HashMap<String, Arc<Loaded>>>,
     by_name: Mutex<HashMap<String, Arc<Loaded>>>,
+    by_kind: Mutex<HashMap<ModuleKind, Arc<Loaded>>>,
 }
 
 static GLOBAL: OnceLock<Library> = OnceLock::new();
@@ -65,31 +66,40 @@ impl Library {
     }
 
     fn new(cache: Option<PathBuf>) -> Library {
-        Library { engine: WasmtimeEngine::new(cache), by_hash: Mutex::new(HashMap::new()), by_name: Mutex::new(HashMap::new()) }
+        Library { engine: WasmtimeEngine::new(cache), by_hash: Mutex::new(HashMap::new()), by_name: Mutex::new(HashMap::new()), by_kind: Mutex::new(HashMap::new()) }
     }
 
     /// Loads a module from its wasm bytes: descriptor first (nothing runs), then the compile (cached), then the kind.
     pub fn load(&self, wasm: &[u8]) -> Result<Arc<Loaded>> {
-        self.load_checked(wasm, None)
+        self.load_checked(wasm, None, true)
     }
 
     /// … refused before it registers when its SHA-256 is not `hash`
-    fn load_checked(&self, wasm: &[u8], hash: Option<&str>) -> Result<Arc<Loaded>> {
+    fn load_checked(&self, wasm: &[u8], hash: Option<&str>, activate: bool) -> Result<Arc<Loaded>> {
         let host = HostLoaded::<Wasmtime>::load(&self.engine, wasm)?;
         if let Some(want) = hash.filter(|h| *h != host.hash) {
             anyhow::bail!("the module's bytes are not its build {want} (they hash to {})", host.hash);
         }
-        if let Some(l) = self.by_hash.lock().unwrap_or_else(|e| e.into_inner()).get(&host.hash).cloned() {
-            self.by_name.lock().unwrap_or_else(|e| e.into_inner()).insert(l.desc.name.to_string(), l.clone());
-            return Ok(l);
-        }
-        // the node kind: deck-engine's one mapping from the host's layout to the graph (#342)
-        let kind = deck_engine::register_module(&host.desc, &host.layout);
-        let hash = host.hash.clone();
-        let loaded = Arc::new(Loaded { host: Arc::new(host), kind });
-        self.by_hash.lock().unwrap_or_else(|e| e.into_inner()).insert(hash, loaded.clone());
-        self.by_name.lock().unwrap_or_else(|e| e.into_inner()).insert(loaded.desc.name.to_string(), loaded.clone());
-        Ok(loaded)
+        let cached = self.by_hash.lock().unwrap_or_else(|e| e.into_inner()).get(&host.hash).cloned();
+        let loaded = cached.unwrap_or_else(|| {
+            let hash = host.hash.clone();
+            let kind = modreg::register(&format!("{}@{hash}", host.desc.name), &modreg::ModuleDef::of(&host.desc));
+            let loaded = Arc::new(Loaded { host: Arc::new(host), kind });
+            self.by_hash.lock().unwrap_or_else(|e| e.into_inner()).insert(hash, loaded.clone());
+            loaded
+        });
+        Ok(if activate { self.activate(loaded) } else { loaded })
+    }
+
+    fn activate(&self, loaded: Arc<Loaded>) -> Arc<Loaded> {
+        let kind = deck_engine::register_module(&loaded.desc, &loaded.layout);
+        let mut kinds = self.by_kind.lock().unwrap_or_else(|e| e.into_inner());
+        let active = kinds.get(&kind).filter(|old| old.hash == loaded.hash).cloned().unwrap_or_else(|| {
+            Arc::new(Loaded { host: loaded.host(), kind })
+        });
+        kinds.insert(kind, active.clone());
+        self.by_name.lock().unwrap_or_else(|e| e.into_inner()).insert(active.desc.name.to_string(), active.clone());
+        active
     }
 
     /// every `*.wasm` of `dir`, in name order; an error in one is returned with its file, the others still load
@@ -104,19 +114,27 @@ impl Library {
     /// A published build (`deck_space::rig::build`): loaded already, else the file `<dir>/<hash>.wasm`, else the bytes
     /// `fetch` brings, kept in `dir` so it plays offline after a restart. Bytes that are not the build are refused.
     pub fn published(&self, hash: &str, dir: &Path, fetch: impl FnOnce() -> Result<Vec<u8>>) -> Result<Arc<Loaded>> {
+        self.published_build(hash, dir, fetch, true)
+    }
+
+    pub fn published_exact(&self, hash: &str, dir: &Path, fetch: impl FnOnce() -> Result<Vec<u8>>) -> Result<Arc<Loaded>> {
+        self.published_build(hash, dir, fetch, false)
+    }
+
+    fn published_build(&self, hash: &str, dir: &Path, fetch: impl FnOnce() -> Result<Vec<u8>>, activate: bool) -> Result<Arc<Loaded>> {
+        anyhow::ensure!(deck_space::rig::build::is_hash(hash), "the module build id is not a SHA-256");
         if let Some(l) = self.by_hash.lock().unwrap_or_else(|e| e.into_inner()).get(hash).cloned() {
-            self.by_name.lock().unwrap_or_else(|e| e.into_inner()).insert(l.desc.name.to_string(), l.clone());
-            return Ok(l);
+            return Ok(if activate { self.activate(l) } else { l });
         }
         let file = dir.join(deck_space::rig::build::file_name(hash));
         if let Ok(bytes) = std::fs::read(&file) {
-            match self.load_checked(&bytes, Some(hash)) {
+            match self.load_checked(&bytes, Some(hash), activate) {
                 Ok(l) => return Ok(l),
                 Err(e) => tracing::warn!("module cache {}: {e:#} – fetched again", file.display()),
             }
         }
         let bytes = fetch()?;
-        let loaded = self.load_checked(&bytes, Some(hash))?;
+        let loaded = self.load_checked(&bytes, Some(hash), activate)?;
         let tmp = file.with_extension("part");
         if let Err(e) = std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&tmp, &bytes)).and_then(|_| std::fs::rename(&tmp, &file)) {
             tracing::warn!("module cache {}: not kept ({e})", file.display());
@@ -132,11 +150,14 @@ impl Library {
     /// the loaded module behind a graph kind
     pub fn of_kind(&self, kind: ModuleKind) -> Option<Arc<Loaded>> {
         let want = kind.spec().kind.strip_prefix(modreg::PREFIX)?;
+        if let Some((name, hash)) = want.split_once('@') {
+            return self.by_hash.lock().unwrap_or_else(|e| e.into_inner()).get(hash).filter(|l| l.desc.name == name && l.kind == kind).cloned();
+        }
         // a rebuild with the same ports is the same kind: the newest load of the name plays
         if let Some(l) = self.get(want).filter(|l| l.kind == kind) {
             return Some(l);
         }
-        self.by_hash.lock().unwrap_or_else(|e| e.into_inner()).values().find(|l| l.desc.name == want && l.kind == kind).cloned()
+        self.by_kind.lock().unwrap_or_else(|e| e.into_inner()).get(&kind).cloned()
     }
 }
 

@@ -87,6 +87,193 @@ fn node<'g>(g: &'g Graph, id: &str) -> &'g crate::graph::Node {
 }
 
 #[test]
+fn apply_report_builtin_values_stay_raw_and_ignore_expose_narrowing() {
+    let mut b = bundle();
+    let spec = crate::params::spec(crate::graph::Kind::Fm, "ratio");
+    let requested = spec.max * 2.0;
+    b.presets.iter_mut().find(|p| p.id == "choir.base").unwrap().values.insert("voice.ratio".into(), requested);
+    b.instruments.iter_mut().find(|i| i.id == "choir").unwrap().expose[0].range = Some([1.0, 2.0]);
+    let played = b.play_with(None, None, &BTreeMap::new()).unwrap();
+    assert_eq!(played.report, [ApplyEntry {
+        track: Some("voice".into()), path: "voice.ratio".into(), requested,
+        reason: ApplyReason::OutOfRange, used: Some(AppliedValue::Scalar { value: requested }),
+        bounds: Some([spec.min, spec.max]),
+    }]);
+    let scene = Scene::parse(&played.scene).unwrap();
+    assert_eq!(param(&scene, "voice_voice.ratio"), Some(f64::from(requested)));
+    assert_eq!(node(&Graph::build(&scene).unwrap(), "voice_voice").f32("ratio", 0.0), requested);
+    let path = played.report[0].knob_path().unwrap();
+    assert_eq!(path, "voice_voice.ratio");
+    assert_eq!(played.knobs.iter().find(|k| k.path == path).unwrap().value, requested);
+    let mut global = played.report[0].clone();
+    global.track = None;
+    assert_eq!(global.knob_path(), None);
+    let valid = b.play_with(None, Some("sad"), &BTreeMap::new()).unwrap();
+    assert!(valid.report.is_empty(), "the selected mood overrides the base preset");
+    b.rig.moods.get_mut("sad").unwrap().values.insert("voice:voice.ratio".into(), requested);
+    assert_eq!(b.play_with(None, Some("sad"), &BTreeMap::new()).unwrap().report[0].requested, requested);
+}
+
+#[test]
+fn apply_report_module_parameters_use_the_host_acceptance() {
+    let mut b = bundle();
+    b.rig.personas.clear();
+    b.rig.moods.clear();
+    let desc: deck_catalog::Descriptor = serde_json::from_value(serde_json::json!({
+        "name": "apply_report_1164", "abi": 2, "domain": "audio",
+        "ports": [{ "name": "out", "dir": "out", "type": "audio", "channels": 2 }],
+        "params": [
+            { "name": "cutoff", "min": 0.0, "max": 10000.0, "default": 1800.0 },
+            { "name": "gain", "min": 0.0, "max": 1.0, "default": 0.0 }
+        ]
+    })).unwrap();
+    b.instruments.iter_mut().find(|i| i.id == "incense").unwrap().nodes[0].kind = format!("module:{}", desc.name);
+    b.presets.iter_mut().find(|p| p.id == "incense.base").unwrap().values.insert("hiss.gain".into(), 3.0);
+    b.modules.push(desc.clone());
+    let played = b.play_with(None, None, &BTreeMap::new()).unwrap();
+    let p = desc.params.iter().find(|p| p.name == "gain").unwrap();
+    let mut table = [p.default.unwrap()];
+    deck_module::params::write(&mut table, &mut [0], &[deck_module::params::ParamInfo {
+        min: p.min, max: p.max, default: p.default.unwrap(),
+    }], 0, 3.0);
+    assert_eq!(played.report, [ApplyEntry {
+        track: Some("air".into()), path: "hiss.gain".into(), requested: 3.0,
+        reason: ApplyReason::OutOfRange, used: Some(AppliedValue::Scalar { value: table[0] }),
+        bounds: Some([p.min, p.max]),
+    }]);
+    assert_eq!(table[0], 1.0);
+    assert_eq!(param(&Scene::parse(&played.scene).unwrap(), "air_hiss.gain"), Some(3.0));
+}
+
+#[test]
+fn apply_report_policy_owned_values_name_the_real_output() {
+    let b = policy::tests::code_catpope();
+    let chosen = BTreeMap::from([("voice".into(), "cathedral_voice.low".into())]);
+    let played = b.play_with(None, None, &chosen).unwrap();
+    let lib = b.library();
+    let warnings = b.rig.warnings(&lib).unwrap();
+    for entry in &played.report {
+        assert_eq!(entry.reason, ApplyReason::PolicyOwned);
+        let target = b.rig.targets(&lib).unwrap().into_iter().find(|t| {
+            t.owns() && Some(&t.track) == entry.track.as_ref() && t.member == policy::Member::Input(entry.path.clone())
+        }).unwrap();
+        assert_eq!(entry.used, Some(AppliedValue::PolicyOutput { path: format!("policy.{}", target.output) }));
+        assert!(warnings.iter().any(|w| w.contains(&entry.path) && w.contains(&target.path) && w.contains("dropped")));
+        let (_, port) = address::node_port(&entry.path);
+        let track = entry.track.as_ref().unwrap();
+        let (n, _) = address::node_port(&entry.path);
+        let graph = Graph::build(&Scene::parse(&played.scene).unwrap()).unwrap();
+        let to = graph.nodes.iter().position(|n2| n2.id == format!("{track}_{n}")).unwrap();
+        let input = graph.nodes[to].kind.input(port).unwrap();
+        assert!(graph.links.iter().any(|l| l.to == (to, input) && graph.nodes[l.from.0].id == "policy"));
+    }
+    assert!(played.report.iter().any(|e| e.path == "voice.index"));
+}
+
+#[test]
+fn apply_report_rig_load_preserves_missing_keys_and_plays_survivors() {
+    let mut b = bundle();
+    b.rig.tracks.iter_mut().find(|t| t.id == "air").unwrap().preset = None;
+    let p = RigPreset::of_values(&b.rig.subject, "lost", BTreeMap::from([
+        ("gone:hiss.gain".into(), 0.2), ("air:gone.gain".into(), 0.3), ("air:hiss.gain".into(), 0.1),
+    ]), &[]);
+    let (loaded, report) = p.load_report(&b);
+    let (legacy, missing) = p.load(&b);
+    assert_eq!(loaded, legacy);
+    assert_eq!(missing, ["air:gone.gain", "gone:hiss.gain"]);
+    assert_eq!(report.len(), 2);
+    for entry in report {
+        assert_eq!(entry.reason, ApplyReason::Missing);
+        assert!(entry.used.is_none() && entry.bounds.is_none());
+        assert!(missing.contains(&format!("{}:{}", entry.track.unwrap(), entry.path)));
+    }
+    let played = loaded.play_with(None, None, &BTreeMap::new()).unwrap();
+    assert!(played.report.is_empty());
+    assert_eq!(param(&Scene::parse(&played.scene).unwrap(), "air_hiss.gain"), Some(f64::from(0.1f32)));
+}
+
+#[test]
+fn apply_report_valid_presets_have_no_wire_change_and_invalid_values_still_fail() {
+    let b = bundle();
+    let played = b.play_with(None, None, &BTreeMap::new()).unwrap();
+    assert!(played.report.is_empty());
+    let json = serde_json::to_value(&played).unwrap();
+    assert!(json.get("report").is_none());
+    assert_eq!(serde_json::to_string(&played).unwrap(), Bundle::play_json(&serde_json::to_string(&b).unwrap(), "", "").unwrap());
+    for (path, value) in [("unknown.gain", 1.0), ("voice.ratio", f32::NAN), ("voice.index", 1.0)] {
+        let mut bad = b.clone();
+        bad.presets.iter_mut().find(|p| p.id == "choir.base").unwrap().values.insert(path.into(), value);
+        assert!(bad.play_with(None, None, &BTreeMap::new()).is_err(), "{path} remains refused");
+    }
+}
+
+/// #1164, C2: a member's layers – a rig preset's values, then the holder's numbers – play over the variants through the
+/// same per-value check the rig's own values meet: an input the policy owns is dropped with `PolicyOwned`, a control
+/// the rig lost (or one a link feeds) reports `Missing` – a holder's number naming no node refuses, a rig preset's
+/// only reports – and a module's value takes the module's acceptance. `Missing` never writes a zero.
+#[test]
+fn member_layers_play_through_the_same_check() {
+    let (lib, rig) = set();
+    let member = |preset: &[(&str, f32)], values: &[(&str, f32)]| MemberLayers {
+        preset: preset.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+        values: values.iter().map(|(k, v)| (k.to_string(), *v)).collect(),
+    };
+    let flat = |rig: &Rig, member: &MemberLayers, mood| rig.flattened(&lib, None, mood, &BTreeMap::new(), member).unwrap();
+    // the order: the holder's number over the rig preset's value over the variant's over the track preset's
+    let m = member(&[("air:hiss.cutoff", 500.0)], &[("air:hiss.cutoff", 700.0)]);
+    assert_eq!(param(&flat(&rig, &m, Some("sad")).scene, "air_hiss.cutoff"), Some(f64::from(700f32)), "the number wins");
+    let m = member(&[("air:hiss.cutoff", 500.0)], &[]);
+    assert_eq!(param(&flat(&rig, &m, Some("sad")).scene, "air_hiss.cutoff"), Some(f64::from(500f32)), "the rig preset's over the mood's 400");
+    assert_eq!(param(&flat(&rig, &MemberLayers::default(), Some("sad")).scene, "air_hiss.cutoff"), Some(f64::from(400f32)), "the mood's over the preset's");
+    // Missing: a key naming a control the rig lost (node or port), one a link feeds, or a track that is not the rig's;
+    // a holder's number naming no node refuses with the wording the post-flatten writes gave
+    let m = member(&[("air:hiss.lost", 1.0), ("air:gone.gain", 1.0), ("gone:x.y", 1.0)], &[("voice:voice.index", 5.0), ("air:hiss.gain", 0.2)]);
+    let f = flat(&rig, &m, None);
+    let missing: Vec<String> = f.report.iter().filter(|e| e.reason == ApplyReason::Missing).map(|e| format!("{}:{}", e.track.as_deref().unwrap(), e.path)).collect();
+    assert_eq!(missing, ["voice:voice.index", "air:gone.gain", "air:hiss.lost", "gone:x.y"], "linked, lost-node, lost-port and no-track keys");
+    assert!(f.report.iter().all(|e| e.used.is_none() || e.reason != ApplyReason::Missing));
+    assert_eq!(param(&f.scene, "air_hiss.gain"), Some(f64::from(0.2f32)), "the in-range number plays");
+    assert_eq!(param(&f.scene, "voice_voice.index"), Some(2.0), "the linked input keeps what plays it, never a member zero");
+    let e = flat_err(&rig, &member(&[], &[("air:gone.gain", 1.0)]), &lib);
+    assert_eq!(e, "value 'air:gone.gain' names no node of the rig character.catpope");
+    let mut muted = rig.clone();
+    muted.tracks.iter_mut().find(|t| t.id == "air").unwrap().mute = true;
+    assert_eq!(flat_err(&muted, &member(&[], &[("air:hiss.gain", 1.0)]), &lib), "value 'air:hiss.gain' names a muted track of the rig character.catpope");
+    // a code rig's owned input: the member's value is dropped with `PolicyOwned`, never played
+    let b = policy::tests::code_catpope();
+    let lib = b.library();
+    let m = member(&[], &[("voice:voice.index", 4.0)]);
+    let f = b.rig.flattened(&lib, None, None, &BTreeMap::new(), &m).unwrap();
+    let e = f.report.iter().find(|e| e.path == "voice.index").unwrap();
+    assert_eq!((e.requested, e.reason, e.used.clone()), (4.0, ApplyReason::PolicyOwned, Some(AppliedValue::PolicyOutput { path: "policy.voice_index".into() })));
+    // a module's parameter takes the module's own acceptance, the scene plays the accepted value
+    let mut mb = bundle();
+    mb.rig.personas.clear();
+    mb.rig.moods.clear();
+    let desc: deck_catalog::Descriptor = serde_json::from_value(serde_json::json!({
+        "name": "member_layers_1164", "abi": 2, "domain": "audio",
+        "ports": [{ "name": "out", "dir": "out", "type": "audio", "channels": 2 }],
+        "params": [
+            { "name": "cutoff", "min": 0.0, "max": 10000.0, "default": 1800.0 },
+            { "name": "gain", "min": 0.0, "max": 1.0, "default": 0.0 }
+        ]
+    })).unwrap();
+    mb.instruments.iter_mut().find(|i| i.id == "incense").unwrap().nodes[0].kind = format!("module:{}", desc.name);
+    mb.modules.push(desc);
+    let lib = mb.library();
+    let m = member(&[], &[("air:hiss.gain", 3.0)]);
+    let f = mb.rig.flattened(&lib, None, None, &BTreeMap::new(), &m).unwrap();
+    let e = f.report.iter().find(|e| e.path == "hiss.gain").unwrap();
+    assert_eq!(e.reason, ApplyReason::OutOfRange);
+    assert_eq!(e.used, Some(AppliedValue::Scalar { value: 1.0 }), "the module's acceptance clamps");
+    assert_eq!(param(&f.scene, "air_hiss.gain"), Some(3.0), "the scene still plays the written value (the deck's reads the report)");
+}
+
+fn flat_err(rig: &Rig, member: &MemberLayers, lib: &Library) -> String {
+    format!("{:#}", rig.flattened(lib, None, None, &BTreeMap::new(), member).unwrap_err())
+}
+
+#[test]
 fn instruments_check_as_graphs() {
     let (lib, _) = set();
     for i in lib.instruments.values() {
@@ -335,7 +522,7 @@ fn a_rig_flattens_into_one_scene() {
 fn more_than_four_tracks_chain_the_mixers() {
     let (lib, mut rig) = set();
     for i in 0..4 {
-        rig.tracks.push(Track { id: format!("air{i}"), instrument: "incense".into(), preset: None, gain: 1.0, pan: 0.0, mute: false, takes: None });
+        rig.tracks.push(Track { id: format!("air{i}"), instrument: "incense".into(), preset: None, instrument_pin: None, preset_pin: None, gain: 1.0, pan: 0.0, mute: false, takes: None });
     }
     let s = rig.flatten(&lib, None, None).unwrap();
     assert!(has_link(&s, "air1_hiss.out", "mix1.in4"), "the first four on mix1");

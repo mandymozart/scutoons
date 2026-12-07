@@ -24,7 +24,8 @@ final class VersionPurge
     private const DELETE_CHUNK = 500;
     /** the versions that go – `v` a version, `g` its key's newest id; `?` = the cutoff */
     private const CONDITION = "v.created_at < ? AND v.id <> g.latest AND v.status <> 'published'
-        AND NOT EXISTS (SELECT 1 FROM content_reviews r WHERE r.version_id = v.id)";
+        AND NOT EXISTS (SELECT 1 FROM content_reviews r WHERE r.version_id = v.id)
+        AND NOT EXISTS (SELECT 1 FROM factory_items f WHERE f.entity_version = v.id)";
 
     public function __construct(private readonly Database $db, private readonly Clock $clock)
     {

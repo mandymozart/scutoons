@@ -66,8 +66,16 @@ pub const NEW_MODULE: &str = "module:";
 const EMPTY_SHOW: &str = "show:";
 
 impl crate::App {
+    /// the front tab is a module's: the Rigging workspace's module item (its own panels and stage)
+    pub(crate) fn module_tab(&self) -> bool {
+        self.tabs.front().is_some_and(|t| t.kind == Kind::Module)
+    }
+
     /// what the editor has in front now, as a tab's address and name (none: Home)
     pub(crate) fn live_key(&self) -> Option<(String, String)> {
+        if self.module_tab() {
+            return Some(self.module.open.as_ref().map_or_else(|| (NEW_MODULE.to_string(), "new module".to_string()), |o| (o.key(), o.id.clone())));
+        }
         match self.workspace {
             Workspace::Home => None,
             Workspace::Story => self.tabs.front().map(|t| (t.key.clone(), t.name.clone())),
@@ -75,7 +83,6 @@ impl crate::App {
                 Some(v) => (v.edit.key(), v.edit.doc.id.clone()),
                 None => rig_key(&self.stage.bundle.rig.subject),
             }),
-            Workspace::Module => Some(self.module.open.as_ref().map_or_else(|| (NEW_MODULE.to_string(), "new module".to_string()), |o| (o.key(), o.id.clone()))),
             Workspace::Media => self.media.open.as_ref().map(|o| (o.key.clone(), tabs::name_of(&o.key))),
             Workspace::Show => {
                 let id = self.show.sub.conductor().show().id.clone();
@@ -87,13 +94,15 @@ impl crate::App {
     /// whether what is in front has changes the server has not got
     pub(crate) fn live_dirty(&self) -> bool {
         let dirty = |pending: bool, state: &crate::autosave::State| pending || *state != crate::autosave::State::Clean;
+        if self.module_tab() {
+            return dirty(self.module.auto.pending(), &self.module.auto.state);
+        }
         match self.workspace {
             Workspace::Home | Workspace::Media | Workspace::Story => false,
             Workspace::Stage => match &self.scene {
                 Some(v) => dirty(v.auto.pending(), &v.auto.state),
                 None => dirty(self.rigs.auto.pending(), &self.rigs.auto.state),
             },
-            Workspace::Module => dirty(self.module.auto.pending(), &self.module.auto.state),
             Workspace::Show => show_dirty(&self.show),
         }
     }
@@ -107,6 +116,15 @@ impl crate::App {
         self.menu = None;
         self.edit = None;
         let own = self.tabs.front().map(|t| t.key.clone()) == self.live_key().map(|k| k.0);
+        if self.module_tab() {
+            self.module.autosave(true, std::time::Instant::now());
+            self.module.leave(&mut self.stage);
+            if !own {
+                return None;
+            }
+            let m = &mut self.module;
+            return Some(Kept::Module(Box::new(ModuleKept { open: m.open.take(), descriptor: m.descriptor.take(), problems: std::mem::take(&mut m.problems), auto: std::mem::take(&mut m.auto) })));
+        }
         if !own && self.workspace == Workspace::Stage {
             self.drop_scene();
             return None;
@@ -123,15 +141,6 @@ impl crate::App {
                 self.media.silence();
                 let o = self.media.open.take()?;
                 own.then(|| Kept::Media(Box::new(o)))
-            }
-            Workspace::Module => {
-                self.module.autosave(true, std::time::Instant::now());
-                self.module.leave(&mut self.stage);
-                if !own {
-                    return None;
-                }
-                let m = &mut self.module;
-                Some(Kept::Module(Box::new(ModuleKept { open: m.open.take(), descriptor: m.descriptor.take(), problems: std::mem::take(&mut m.problems), auto: std::mem::take(&mut m.auto) })))
             }
             Workspace::Stage if self.scene.is_some() => {
                 // a member open as its rig goes back into the scene first
@@ -197,6 +206,7 @@ impl crate::App {
             Some(Kept::Rig(r)) => {
                 self.workspace = Workspace::Stage;
                 self.stage.path.clone_from(&r.path);
+                self.stage.apply.clear_missing();
                 if let Err(err) = self.stage.replay(r.bundle) {
                     self.refuse(format!("{err:#}"), x, y);
                 }
@@ -216,7 +226,7 @@ impl crate::App {
                 (self.undo, self.sel, self.armed) = (Vec::new(), inspector::Sel::Rig, None);
             }
             Some(Kept::Module(m)) => {
-                self.workspace = Workspace::Module;
+                self.workspace = Workspace::Stage;
                 self.wake_stage();
                 let md = &mut self.module;
                 (md.open, md.descriptor, md.problems, md.auto) = (m.open, m.descriptor, m.problems, m.auto);
@@ -250,7 +260,8 @@ impl crate::App {
                 self.workspace = Workspace::Show;
             }
             Kind::Module => {
-                self.workspace = Workspace::Module;
+                self.drop_scene();
+                self.workspace = Workspace::Stage;
                 self.wake_stage();
                 let id = key.trim_start_matches("module:");
                 if !id.is_empty() && self.module.script.open.as_deref() != Some(id) {
@@ -285,6 +296,7 @@ impl crate::App {
         match rigs::base(&crate::cache_dir(), subject) {
             Ok((base, at)) => {
                 self.stage.path.clear();
+                self.stage.apply.clear_missing();
                 if let Err(err) = self.stage.replay(base.clone()) {
                     return self.refuse(format!("{subject}: {err:#}"), x, y);
                 }
@@ -357,14 +369,15 @@ impl crate::App {
     fn let_go_live(&mut self) {
         self.stop_play();
         self.leave_view();
+        if self.module_tab() {
+            self.module.autosave(true, std::time::Instant::now());
+            self.module.leave(&mut self.stage);
+            self.module.open = None;
+            self.module.problems.clear();
+            return;
+        }
         match self.workspace {
             Workspace::Stage => self.drop_scene(),
-            Workspace::Module => {
-                self.module.autosave(true, std::time::Instant::now());
-                self.module.leave(&mut self.stage);
-                self.module.open = None;
-                self.module.problems.clear();
-            }
             Workspace::Show => {
                 self.show.autosave(true, std::time::Instant::now());
                 let empty = self.new_host("");
@@ -489,21 +502,24 @@ impl crate::App {
     /// own, in front (the other reopens from its address). The stage's items come through `adopt`.
     pub(crate) fn follow_tabs(&mut self) {
         let Some(f) = self.tabs.front else { return };
-        let (key, name) = match self.workspace {
-            Workspace::Show => match self.live_key() {
-                Some(k) => k,
-                None => return,
-            },
-            Workspace::Module => match &self.module.open {
+        let (key, name) = if self.module_tab() {
+            match &self.module.open {
                 Some(o) => (o.key(), o.id.clone()),
                 None => return,
-            },
-            _ => return,
+            }
+        } else {
+            match self.workspace {
+                Workspace::Show => match self.live_key() {
+                    Some(k) => k,
+                    None => return,
+                },
+                _ => return,
+            }
         };
         if self.tabs.list[f].key == key {
             return;
         }
-        let empty = if self.workspace == Workspace::Module { NEW_MODULE } else { EMPTY_SHOW };
+        let empty = if self.module_tab() { NEW_MODULE } else { EMPTY_SHOW };
         if self.tabs.list[f].key == empty {
             self.tabs.rekey(f, &key, &name);
         } else {
@@ -554,7 +570,7 @@ impl crate::App {
         if let Some(why) = &self.show.unloaded {
             crate::log::post(deck_ui::messages::Level::Warn, "editor", format!("no show opened – {why}"));
         }
-        let modules = self.args.module.open.is_some() || self.args.workspace == Workspace::Module;
+        let modules = self.args.module.open.is_some();
         if self.args.rig_given {
             keys.push(rig.clone());
         }
@@ -630,9 +646,7 @@ impl crate::App {
                 let front = self.tabs.front == Some(i);
                 let dirty = if front { self.live_dirty() } else { t.dirty || matches!(&t.kept, Some(Kept::Show(h)) if show_dirty(h)) };
                 let playing = front && match self.workspace {
-                    Workspace::Stage => self.playing(),
-                    Workspace::Module => self.module.heard,
-                    Workspace::Media => self.playing(),
+                    Workspace::Stage | Workspace::Media => self.playing(),
                     _ => false,
                 };
                 let mark = if live.as_deref() == Some(t.key.as_str()) || matches!(&t.kept, Some(Kept::Show(h)) if h.live()) {
@@ -689,7 +703,8 @@ impl crate::App {
             },
             home::Press::New(home::New::Module) => {
                 self.adopt(NEW_MODULE, "new module");
-                self.workspace = Workspace::Module;
+                self.drop_scene();
+                self.workspace = Workspace::Stage;
                 self.note("a new module starts from one of the catalog's: pick it, it saves as your own".to_string());
             }
             home::Press::New(home::New::Show) => {

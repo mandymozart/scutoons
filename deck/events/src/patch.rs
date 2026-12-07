@@ -154,6 +154,13 @@ fn split<'a>(ids: &[String], r: &'a str) -> Result<(usize, &'a str), String> {
 }
 
 impl Patch {
+    /// Resolve an explicitly wired start inside a patch through its generator's declared inputs.
+    pub fn start_input(&self, address: &str, built: &Built) -> Result<(usize, usize), String> {
+        let ids = self.generator.iter().map(|g| g.id.clone()).collect::<Vec<_>>();
+        let (node, port) = split(&ids, address)?;
+        Ok((node, built.graph.input(node, port).map_err(|why| why.to_string())?))
+    }
+
     /// read from a TOML table (a node's params – other keys are ignored)
     pub fn from_table(t: &toml::Table) -> Result<Patch, String> {
         toml::Value::Table(t.clone()).try_into().map_err(|e| format!("the patch: {e}"))

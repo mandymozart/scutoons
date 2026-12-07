@@ -22,8 +22,19 @@ export type SporeGesture =
 	| { kind: 'takePort'; spore: number; outlet: boolean; port: number }
 	| { kind: 'takeSpore'; spore: string; at: [number, number] }
 	| { kind: 'menu'; spore: string; at: [number, number]; actions: SporeAction[] }
+	| { kind: 'addMenu'; menu: number; at: [number, number]; actions: SporeAddAction[] }
+	| { kind: 'add_spore'; spore_kind: string; wire?: { from: Spores.End; inlet: string } | null }
 	| { kind: 'unfold'; spore: string; address: string }
-	| { kind: 'refused'; spore: string; text: string };
+	| { kind: 'refused'; spore?: string; text: string };
+
+export type WireOptions = (request: string) => string;
+
+export interface SporeAddAction {
+	id: number;
+	label: string;
+	detail: string;
+	family: string;
+}
 
 /** a connection of a spore as the core reads the weave (deck-spores weave.rs `connections`): in or out, the spore's port,
  * the far end's name; where it goes: a spore of this level, or a far address to follow */
@@ -49,6 +60,7 @@ export class SporesView {
 	private raf = 0;
 	private observer: ResizeObserver | null = null;
 	private weave: string | null = null;
+	private wireOptions?: WireOptions;
 	private night = true;
 	private pictures: string[] = [];
 	private imageRequest?: AbortController;
@@ -83,6 +95,7 @@ export class SporesView {
 		widget.set_language(getLocale());
 		widget.set_can_unfold(this.unfolds);
 		if (this.weave) widget.set_weave(this.weave);
+		widget.set_rig_wire_provider(this.wireOptions);
 		void this.loadPictures();
 		this.observer = new ResizeObserver(() => this.fit());
 		this.observer.observe(this.host);
@@ -105,14 +118,29 @@ export class SporesView {
 	}
 
 	/** the weave to draw (the contract's JSON) */
-	show(weave: Spores.Weave | null) {
-		this.weave = weave ? JSON.stringify(weave) : null;
-		if (this.widget && this.weave) this.widget.set_weave(this.weave);
+	show(weave: Spores.Weave | null, wireOptions?: WireOptions) {
+		const json = weave ? JSON.stringify(weave) : null;
+		if (json !== this.weave) {
+			this.weave = json;
+			if (json) this.widget?.set_weave(json);
+		}
+		if (wireOptions !== this.wireOptions) {
+			this.wireOptions = wireOptions;
+			this.widget?.set_rig_wire_provider(wireOptions);
+		}
 		const pictures = weave?.scope === 'story' ? [...new Set(weave.spores.flatMap((spore) => spore.picture ? [spore.picture] : []))].slice(0, 64) : [];
 		if (pictures.length !== this.pictures.length || pictures.some((url, i) => url !== this.pictures[i])) {
 			this.pictures = pictures;
 			void this.loadPictures();
 		}
+	}
+
+	runAdd(menu: number, action: number) {
+		this.widget?.run_add(menu, action);
+	}
+
+	cancelAdd(menu: number) {
+		this.widget?.cancel_add(menu);
 	}
 
 	private async loadPictures() {
@@ -231,6 +259,7 @@ export class SporesView {
 			e.preventDefault();
 		};
 		const up = (e: PointerEvent) => {
+			if (e.button > 1) return;
 			if (c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId);
 			this.widget?.pointer_up(...at(e));
 		};

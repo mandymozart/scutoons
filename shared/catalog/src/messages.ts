@@ -5,6 +5,9 @@ import { catalogLocale } from './setup.ts';
 
 export const CATALOG_MESSAGES = {
 	de: {
+		"catalog.sold": "Im Verkauf",
+		"catalog.sold_no_product": "Kein Produkt verweist auf dieses Item.",
+		"catalog.sold_link_error": "Produkt {id} ist für dieses Item nicht verfügbar. Bitte die Produktverknüpfung prüfen.",
 		"catalog.airlift_carriers": "Lufttaxi-Kreaturen",
 		"catalog.airlift_carrier": "Lufttaxi-Kreatur",
 		"catalog.furniture": "Möbel – im Zuhause",
@@ -76,6 +79,8 @@ export const CATALOG_MESSAGES = {
 		"catalog.description": "Beschreibung",
 		"catalog.duration": "Dauer (s)",
 		"catalog.edition": "Edition",
+		"catalog.edit_edition": "Edition bearbeiten",
+		"catalog.edition_unavailable": "Edition {id} ist nicht verfügbar.",
 		"catalog.edition_count": "Größe",
 		"catalog.edition_number": "Editions-Nr.",
 		"catalog.edition_size": "Auflage",
@@ -189,6 +194,9 @@ export const CATALOG_MESSAGES = {
 		"nav.codes": "Codes"
 	},
 	en: {
+		"catalog.sold": "Sold",
+		"catalog.sold_no_product": "No product links to this item.",
+		"catalog.sold_link_error": "Product {id} is unavailable for this item. Check its product link.",
 		"catalog.airlift_carriers": "Airlift carriers",
 		"catalog.airlift_carrier": "Airlift carrier",
 		"catalog.furniture": "Furniture – in the home",
@@ -260,6 +268,8 @@ export const CATALOG_MESSAGES = {
 		"catalog.description": "Description",
 		"catalog.duration": "Duration (s)",
 		"catalog.edition": "Edition",
+		"catalog.edit_edition": "Edit edition",
+		"catalog.edition_unavailable": "Edition {id} is unavailable.",
 		"catalog.edition_count": "Size",
 		"catalog.edition_number": "Edition no.",
 		"catalog.edition_size": "Edition size",

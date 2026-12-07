@@ -9,7 +9,7 @@
 //! The Wire side (#431, wires.rs): the top bar's switch or `w`; the ports around the being's points, a dragged cable is a
 //! route in the rig through the core's edit and validate, the rig replays, the draft is its outbox entry; ctrl+z takes it back.
 //!
-//! deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--rig catpope] [--frames N] [--screenshot FILE] [--tokens FILE] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO]
+//! deck-editor [scutoons-deck://WORKSPACE[/ADDRESS]] [--rig catpope] [--frames N] [--screenshot FILE] [--publish-fixture FILE] [--tokens FILE] [--volume V] [--wire] [--draft FILE] [--gesture FROM,TO]
 mod adding;
 mod autosave;
 mod bar;
@@ -46,6 +46,8 @@ mod panels;
 mod play;
 mod posters;
 mod published;
+mod publish_flow;
+mod publish_panel;
 mod resume;
 mod routing;
 mod stage;
@@ -77,6 +79,7 @@ mod tools_gesture;
 mod view_gesture;
 mod layer_gesture;
 mod file_drop;
+mod part_files;
 
 use anyhow::{Context, Result};
 use deck_kit::editor::controls::{self, Rect};
@@ -154,6 +157,8 @@ struct Args {
     view: Option<usize>,
     /// a check run's level: enter this track
     enter: Option<String>,
+    /// a check run's tree type filter at the start (scene | member | slot | video | layer | rig | track | node)
+    tree_filter: Option<TreeKind>,
     /// parameter groups opened on the level entered, comma-separated in turn (`o1/o2`; `SRC,SRC/OSC 2`: an area, then its page)
     open: Option<String>,
     /// the selected node's inspector opened on this page of its sections (`SRC/OSC 2`)
@@ -196,6 +201,7 @@ struct Args {
     rigs: Option<PathBuf>,
     /// a check run's catalog: the answers of `/catalog/docs/<kind>` as `<kind>.json` in a folder
     catalog: Option<PathBuf>,
+    publish_fixture: Option<PathBuf>,
     /// a check run's Add typeahead: type this, pick the first row if asked
     add: Option<(String, bool)>,
     /// a check run's scene member (scene.rs `script_scene`): selected, a knob turned, opened as its rig if asked; or its
@@ -268,7 +274,7 @@ struct Args {
 }
 
 fn args() -> Result<Args> {
-    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, story_fixture: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
+    let mut a = Args { spores_language: protocol::spore_text::Language::from_tag(LOCALE), rig_given: false, tabs: None, front: None, tab_cap: None, tab_list: false, tabs_file: None, story_fixture: None, inputs: Vec::new(), input_at: None, stop_at: None, monitor: Vec::new(), home_new: None, module: module::Script::default(), rig: "catpope".into(), fullscreen: false, frames: None, screenshot: None, tempo_type: None, click: false, tokens: None, volume: 0.5, size: None, wire: true, draft: None, gesture: None, view: None, enter: None, tree_filter: None, select: None, pull: false, menu: None, tab: Tab::Rig, audio: false, workspace: show::Workspace::Stage, show_file: None, show_id: None, relay: None, api: std::env::var("DECK_API").unwrap_or_else(|_| deck_native::cache::API.into()), script: show::Script::default(), toon: None, book: None, far: None, story: None, rigs: None, catalog: None, publish_fixture: None, add: None, member: None, demo: None, grid: None, theme: None, ui_size: None, settings: false, panic: false, go_live: Vec::new(), lock: false, save_state: None, tools_folded: false, closed: Vec::new(), log: false, history: false, history_ask: None, main_menu: false, views_open: false, switcher: false, creator_session: None, stage_views: Vec::new(), full_view: None, empty_ws: None, colour: None, library_drag: None, library_find: None, library_list: false, library_place: None, library_at: None, library_choose: Vec::new(), library_related: false, pan: None, camera: false, dop: None, scene_file: None, rig_preset: None, nodes: None, node_zoom: None, kit: false, open: None, page: None, pointer: None, handoff: Default::default(), f9_at: None, asset: None, asset_edits: None, units: Vec::new(), link: None };
     let mut it = std::env::args().skip(1);
     while let Some(k) = it.next() {
         let mut val = || it.next().with_context(|| format!("{k} needs a value"));
@@ -336,6 +342,10 @@ fn args() -> Result<Args> {
                 a.enter = Some(val()?);
                 a.wire = true;
             }
+            "--tree-filter" => {
+                let v = val()?;
+                a.tree_filter = Some(TreeKind::parse(&v).with_context(|| format!("--tree-filter takes scene, member, slot, video, layer, rig, track or node, not {v}"))?);
+            }
             "--menu" => {
                 let v = val()?;
                 let mut p = v.split(',');
@@ -351,7 +361,13 @@ fn args() -> Result<Args> {
                     None => a.front = Some(v),
                 },
             },
-            "--workspace" => a.workspace = show::Workspace::parse(&val()?).context("--workspace scene | asset | module | show | home")?,
+            "--workspace" => {
+                let v = val()?;
+                if v.eq_ignore_ascii_case("module") {
+                    a.module.open = Some(String::new());
+                }
+                a.workspace = show::Workspace::parse(&v).context("--workspace scene | asset | module | show | home")?;
+            }
             "--show" => match val()? {
                 v if v.ends_with(".json") => a.show_file = Some(PathBuf::from(v)),
                 v => a.show_id = Some(v),
@@ -377,13 +393,13 @@ fn args() -> Result<Args> {
             "--story-events" => a.story = Some(PathBuf::from(val()?)),
             "--module" => {
                 a.module.open = Some(val()?);
-                a.workspace = show::Workspace::Module;
             }
             "--module-build" => a.module.build = true,
             "--module-save" => a.module.save = true,
             "--module-save-as" => a.module.save_as = Some(val()?),
             "--rigs" => a.rigs = Some(PathBuf::from(val()?)),
             "--catalog" => a.catalog = Some(PathBuf::from(val()?)),
+            "--publish-fixture" => a.publish_fixture = Some(PathBuf::from(val()?)),
             "--demo" => {
                 a.demo = Some(val()?);
                 a.workspace = show::Workspace::Show;
@@ -517,12 +533,14 @@ fn args() -> Result<Args> {
                 println!("For a Story fixture replay use --empty story --story-fixture FILE --frames 12 --gesture story,scene-25");
                 println!("For Story navigation use --empty story --story-fixture FILE --frames 18 --gesture story,navigation --screenshot FILE");
                 println!("For the Inspector use --empty story --story-fixture FILE --frames 22 --gesture story,inspector --screenshot FILE");
+                println!("Use --publish-fixture FILE for publishing replay; --tree-filter KIND for tree filtering.");
                 std::process::exit(0);
             }
             v if v.get(..14).is_some_and(|s| s.eq_ignore_ascii_case("scutoons-deck:")) => a.link = Some(v.to_string()),
             other => anyhow::bail!("unknown argument {other}"),
         }
     }
+    anyhow::ensure!(a.publish_fixture.is_none() || a.frames.is_some(), "--publish-fixture requires --frames");
     a.script.character.clone_from(&a.rig);
     if !a.inputs.is_empty() && a.input_at.is_none() {
         a.input_at = Some(40);
@@ -550,6 +568,78 @@ enum Tab {
 const TABS: [(Tab, &str); 4] = [(Tab::Rig, "Inspector"), (Tab::Spores, "Spores"), (Tab::Hardware, "Hardware"), (Tab::Text, "Text")];
 /// a scrub-number's travel for the knob's whole range (pixels)
 const SCRUB_PX: f32 = 240.0;
+
+/// a row type of Build's mixed scene/rig tree. The kit is told only the entries the rows hold; this list is the host's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TreeKind {
+    Scene,
+    Member,
+    Slot,
+    Video,
+    Layer,
+    Rig,
+    Track,
+    Node,
+}
+
+impl TreeKind {
+    const ORDER: [TreeKind; 8] = [TreeKind::Scene, TreeKind::Member, TreeKind::Slot, TreeKind::Video, TreeKind::Layer, TreeKind::Rig, TreeKind::Track, TreeKind::Node];
+
+    fn label(self) -> &'static str {
+        match self {
+            TreeKind::Scene => "Scene",
+            TreeKind::Member => "Member",
+            TreeKind::Slot => "Slot",
+            TreeKind::Video => "Video",
+            TreeKind::Layer => "Layer",
+            TreeKind::Rig => "Rig",
+            TreeKind::Track => "Track",
+            TreeKind::Node => "Node",
+        }
+    }
+
+    fn parse(text: &str) -> Option<TreeKind> {
+        TreeKind::ORDER.into_iter().find(|kind| kind.label().eq_ignore_ascii_case(text))
+    }
+}
+
+fn scene_tree_kind(part: deck_space::scene_edit::Part) -> TreeKind {
+    use deck_space::scene_edit::Part;
+    match part {
+        Part::Scene => TreeKind::Scene,
+        Part::Member(_) => TreeKind::Member,
+        Part::Slot(_) => TreeKind::Slot,
+        Part::Video(_) => TreeKind::Video,
+        Part::Layer(_) => TreeKind::Layer,
+        Part::Free(_) => TreeKind::Slot,
+    }
+}
+
+/// Which rows a type filter leaves: the rows of that type and every ancestor needed to read them. `rows` and `kinds`
+/// are parallel, in the tree's drawn order.
+fn kept_tree_rows(rows: &[controls::TreeRow], kinds: &[TreeKind], filter: Option<TreeKind>) -> Vec<bool> {
+    let Some(target) = filter else { return vec![true; rows.len()] };
+    debug_assert_eq!(rows.len(), kinds.len());
+    let mut keep = vec![false; rows.len()];
+    for (i, kind) in kinds.iter().enumerate() {
+        if *kind != target {
+            continue;
+        }
+        keep[i] = true;
+        let mut depth = rows[i].depth;
+        for j in (0..i).rev() {
+            if rows[j].depth >= depth {
+                continue;
+            }
+            keep[j] = true;
+            depth = rows[j].depth;
+            if depth == 0 {
+                break;
+            }
+        }
+    }
+    keep
+}
 
 /// what the pointer is over, from the last layout
 #[derive(Clone, Copy, PartialEq)]
@@ -611,6 +701,9 @@ enum Hit {
     Cluster(usize),
     /// a row of the rig's tree
     Row(usize),
+    /// the tree footer's filter button, or a choice in its menu (`None` = All)
+    TreeFilter,
+    TreeFilterPick(Option<TreeKind>),
     /// a step of the way down the tree, 0 = the rig (in Show: of the conductors' path)
     Crumb(usize),
     /// a track's body at the rig level
@@ -631,14 +724,13 @@ enum Hit {
     Background,
     /// a background's swatch: the colour picker
     BackgroundColour,
-    /// the rig's presets (rig_presets.rs): load one, save the working state as one, save the loaded one
-    PresetLoad(usize),
+    /// the rig's presets (rig_presets.rs): the select opens the whole list, save the working state as one, save the
+    /// loaded one
+    PresetMenu,
     PresetSaveAs,
     PresetSave,
     /// Play: what it changed becomes the working state (not dropped on Stop)
     Keep,
-    /// a scene member's rig preset (its index in the member's presets; `usize::MAX` = none)
-    ScenePreset(usize),
     /// the Audio panel's settings, map and tones
     Routing(routing::Field),
     /// #568: Build linked to a show cell – its knobs into the cell, back to Show
@@ -692,6 +784,7 @@ enum Drag {
     Focus(usize),
     /// a parallax layer's handle: which, the pointer's start, its depth then
     LayerDepth(usize, f32, f32),
+    FreePart(usize, tools::Tool, (f32, f32), glam::Vec3, deck_space::scene_parts::PartTransform),
 }
 
 /// a port on the screen this frame (logical pixels)
@@ -750,6 +843,16 @@ struct Menu {
     far_new: Option<String>,
     /// the scene's slots and video nodes (scene_parts.rs)
     scene: Option<scene_parts::Pick>,
+    /// the PRESET select's list: whose presets a pick loads (rig_presets.rs)
+    preset: Option<PresetList>,
+}
+
+/// whose PRESET line the open list serves: the rig's, a track's instrument's, a scene member's (`usize::MAX` = none)
+#[derive(Clone, Copy)]
+enum PresetList {
+    Rig,
+    Track,
+    Member,
 }
 
 /// a sentence at the place of a gesture, for a few seconds
@@ -867,6 +970,10 @@ struct App {
     idle: Option<idle::Idle>,
     /// the tree's rows this frame: the level each one goes to (empty = the rig), what it selects
     rows: Vec<(Vec<String>, inspector::Sel)>,
+    /// the Build tree's type filter (`None` = All) and whether its menu is open; a scripted one waits for its type
+    tree_filter: Option<TreeKind>,
+    tree_filter_open: bool,
+    tree_filter_pending: bool,
     /// what the inspector shows
     sel: inspector::Sel,
     /// the inspector's page of a node's sections
@@ -909,6 +1016,7 @@ struct App {
     colour: colour::Colour,
     /// Home's New scene: its name and id asked first (scene_prompt.rs)
     scene_prompt: Option<scene_prompt::ScenePrompt>,
+    publish: Option<publish_panel::Publish>,
     /// the workspace the last frame saved in: leaving one saves what it edits
     saved_in: show::Workspace,
     /// a check run saves nothing by itself (it never writes to the server)
@@ -1083,6 +1191,7 @@ fn run() -> Result<i32> {
     let app_routing = if args.frames.is_none() { app_routing.with_api(&args.api) } else { app_routing };
     let app_history = history::History::new(std::sync::Arc::new(show::api::Api::new(args.api.clone())));
     let creator = args.creator_session.as_deref().map(creator_cards::Loader::from_file).unwrap_or_default();
+    let scripted_tree_filter = args.tree_filter;
     let mut app = App {
         rig_spores: rig_spores::RigSpores::with_language(args.spores_language),
         pore_hits: Vec::new(),
@@ -1161,6 +1270,9 @@ fn run() -> Result<i32> {
         story_editor,
         idle: None,
         rows: Vec::new(),
+        tree_filter: scripted_tree_filter,
+        tree_filter_open: false,
+        tree_filter_pending: scripted_tree_filter.is_some(),
         sel: inspector::Sel::Rig,
         paging: inspector::Paging::default(),
         mixer_tab: None,
@@ -1186,6 +1298,7 @@ fn run() -> Result<i32> {
         grid: grid::GridSnap::load(app_grid_file),
         colour: app_colour,
         scene_prompt: None,
+        publish: None,
         tools: tools::Tools::default(),
         library: app_library,
         library_open: None,
@@ -1256,9 +1369,11 @@ impl App {
 
     /// the panels of the workspace shown
     fn panels(&self) -> &panels::Panels {
+        if self.module_tab() {
+            return &self.module.panels;
+        }
         match self.workspace {
             show::Workspace::Stage => &self.build,
-            show::Workspace::Module => &self.module.panels,
             show::Workspace::Show => &self.show.show_panels,
             show::Workspace::Story => &self.story_editor.panels,
             show::Workspace::Home | show::Workspace::Media => &self.home_panels,
@@ -1266,9 +1381,11 @@ impl App {
     }
 
     fn panels_mut(&mut self) -> &mut panels::Panels {
+        if self.module_tab() {
+            return &mut self.module.panels;
+        }
         match self.workspace {
             show::Workspace::Stage => &mut self.build,
-            show::Workspace::Module => &mut self.module.panels,
             show::Workspace::Show => &mut self.show.show_panels,
             show::Workspace::Story => &mut self.story_editor.panels,
             show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
@@ -1290,10 +1407,11 @@ impl App {
     fn menu_why_not(&self, a: bar::Action) -> Option<&'static str> {
         use bar::Action as A;
         match a {
-            A::Open if self.workspace == show::Workspace::Module => Some(module::draw::PICK),
+            A::Open if self.module_tab() => Some(module::draw::PICK),
             A::Audio if self.workspace != show::Workspace::Stage && !self.tabs.list.iter().any(|t| matches!(t.kind, tabs::Kind::Scene | tabs::Kind::Character)) => Some("The Audio panel is a Scene's or a character's: open one."),
             A::Open | A::Audio | A::Settings | A::New => None,
-            A::Publish => Some("The editor opens no browser yet: publish the saved draft in the creator."),
+            A::Publish if self.publish_button().is_none() => Some("Open a rig or a module of your own to publish."),
+            A::Publish => None,
             A::Account => Some("The editor opens no browser yet: the account is on scutoons.com."),
             A::Quit if deck_native::handoff::sibling(deck_native::handoff::App::Deck).is_some() => None,
             A::Quit => Some("No stage next to this editor (deck is not installed here)."),
@@ -1310,7 +1428,7 @@ impl App {
     /// a tool's key in Build: Q W E R without Ctrl
     fn tool_shortcut(&self, key: &Key) -> Option<tools::Tool> {
         let Key::Character(c) = key else { return None };
-        (self.workspace == show::Workspace::Stage && !self.mods.control_key()).then(|| tools::tool_key(c)).flatten()
+        (self.workspace == show::Workspace::Stage && !self.module_tab() && !self.mods.control_key()).then(|| tools::tool_key(c)).flatten()
     }
 
     /// Blender's numpad on Build's stage: 1 front, 3 right, 7 top (Ctrl: the opposite side), 9 the opposite of the axis
@@ -1510,7 +1628,7 @@ impl App {
             Hit::Plus | Hit::Chooser => Help::new("Switcher", "The workspaces – the deck's and the creator's – and what was last opened."),
             Hit::Undo => Help::new("Undo", "Takes back the newest change (ctrl+z)."),
             Hit::Redo => Help::new("Redo", "Brings the step taken back again (ctrl+shift+z)."),
-            Hit::Publish => Help::new("Publish", self.menu_why_not(bar::Action::Publish).unwrap_or("Publishes what changed.")),
+            Hit::Publish => Help::new("Publish", self.menu_why_not(bar::Action::Publish).unwrap_or("Review the open item's drafts. Select a rig track to include its instrument and preset.")),
             Hit::Flash => {
                 let n = self.show.flash_dot();
                 Help::new("Flash", format!("Sends the show to the decks of its tree: {} on its version, {} behind, {} offline or not answered yet. Click to choose them.", n.current, n.behind, n.unknown))
@@ -1570,6 +1688,8 @@ impl App {
             Hit::Body(i) => Help::new(self.bodies.get(i)?.2.clone(), "A track, one body from outside: only its outlets show. Double click, or point at it and press tab, to go in."),
             Hit::Crumb(0) => Help::new("rig", "Back to the rig, every track one body."),
             Hit::Row(_) => Help::new("Tree", "The rig, its tracks and their nodes. In Wire a click goes to that level."),
+            Hit::TreeFilter => Help::new("Filter", "Shows only one kind of row in the tree, with the rows above it kept for orientation. All brings every row back."),
+            Hit::TreeFilterPick(_) => Help::new("Filter", "Applies this kind to the tree; All brings every row back."),
             Hit::Crumb(d) => Help::new(self.stage.path.get(d - 1)?.clone(), "Back to this level. Esc or shift+tab goes one level up."),
             Hit::Switch if self.playing() => Help::new("Edit · Play", "Playing: it runs as a deck would, the panels that play are out and Edit's rest. A click goes back to Edit, its panels as you left them; what you changed while playing is dropped unless you Keep it."),
             Hit::Switch => Help::new("Edit · Play", "Editing: the body holds still, the ports show, inputs from outside only light their ports. A click plays it as a deck would, with Play's own panels – what you change there is remembered for this kind of tab."),
@@ -1600,14 +1720,14 @@ impl App {
             Hit::Balance(i) => Help::new(format!("Pan {}", self.stage.strips.get(i)?.track), "Left and right on a stereo pair. Drag it; it applies when you let go."),
             Hit::Peak(_) => Help::new("Highest peak", "The loudest moment in dB, red once it went over 0. Click to clear it."),
             Hit::RigPick => Help::new("Rig", "Click: the toon's rigs on the server; a pick opens it on the stage. A local copy that differs from the server's is offered."),
-            Hit::Add => Help::new("Add", "Inside a track: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
+            Hit::Add if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Help::new("Add", "At the scene itself: a slot, a video node or parallax layers. Ctrl+z takes it back."),
+            Hit::Add => Help::new("Add", "Inside a track or with one picked: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
-            Hit::PresetLoad(_) => Help::new("Load preset", "Puts every knob where this preset has it: the rig's working state, which saves itself as the rig's draft. A dot says a knob moved since. Ctrl+z takes it back."),
-            Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig as a new preset of yours, under the name you type. A draft – publish it in the creator."),
+            Hit::PresetMenu => Help::new("Preset", "Opens the whole list: every preset, none first where the line has it. A pick loads it – the rig's into its working state, which saves itself as the rig's draft; a member's plays its rig on it. Ctrl+z takes it back."),
+            Hit::PresetSaveAs => Help::new("Save as preset", "Saves every knob of the rig as a new preset draft of yours, under the name you type."),
             Hit::PresetSave => Help::new("Save preset", "Saves the knobs into the loaded preset. A factory preset is never changed: this makes a preset of yours that names it as its origin."),
             Hit::Keep => Help::new("Keep", "What you changed while playing becomes the working state: Stop keeps it and it saves itself. Values from outside are not kept."),
-            Hit::ScenePreset(_) => Help::new("Rig preset", "The member plays its rig on this preset; the scene's values are single knobs over it. None = the rig's own values."),
             Hit::Remove => Help::new("Remove", "Takes the selected node or track away, its cables with it (delete does the same). Ctrl+z takes it back."),
             Hit::Mute(i) => Help::new(format!("Mute {}", self.stage.strips.get(i)?.track), "Takes the track out of the sound."),
             Hit::Solo(i) => Help::new(format!("Solo {}", self.stage.strips.get(i)?.track), "Only the soloed tracks are heard (and an armed one). For this session; not saved with the rig."),
@@ -1693,6 +1813,7 @@ impl App {
             return;
         }
         match self.panel.drag {
+            Some(Drag::FreePart(i, tool, start, origin, t)) => self.drag_part(i, tool, start, origin, t, (x, y)),
             Some(Drag::Member) if self.tools.tool == tools::Tool::Move => self.grid_drag(x, y),
             Some(Drag::Member) => {}
             Some(Drag::Knob(i, _, _)) => self.knob_at(i, x),
@@ -1777,7 +1898,7 @@ impl App {
             self.commit_edit();
         }
         if let Some(m) = &self.menu {
-            match m.ta.id_at(x, y) {
+            match m.ta.row_id_at(x, y) {
                 Some(id) => self.pick(id),
                 None => self.menu = None,
             }
@@ -1814,6 +1935,11 @@ impl App {
             return;
         }
         if self.dop_curve_press(x, y) {
+            return;
+        }
+        let hit = self.hit(x, y);
+        if self.tree_filter_open && !matches!(hit, Hit::TreeFilter | Hit::TreeFilterPick(_)) {
+            self.tree_filter_open = false;
             return;
         }
         // a panel taken full: a press outside its box puts it back as a panel
@@ -1858,7 +1984,7 @@ impl App {
             if self.media_press(x, y) {
                 return;
             }
-        } else if self.workspace == show::Workspace::Module {
+        } else if self.module_tab() {
             if let Some(module::Hit::Unit(kind, unit)) = self.module.hit(x, y) {
                 return self.change_settings(|s| s.units.set(kind, unit));
             }
@@ -1893,16 +2019,12 @@ impl App {
             }
             return;
         }
-        match self.hit(x, y) {
+        match hit {
             Hit::Live(p) => self.live_press(p),
             Hit::Plus | Hit::Chooser => self.open_switcher(),
             Hit::Undo => self.history_key(false),
             Hit::Redo => self.history_key(true),
-            Hit::Publish => {
-                if let Some(why) = self.menu_why_not(bar::Action::Publish) {
-                    self.refuse(why.to_string(), x, y);
-                }
-            }
+            Hit::Publish => self.open_publish(),
             Hit::Flash => self.show.press(show::Hit::Flash),
             Hit::Workspace(w) => self.workspace_click(w),
             Hit::TabFront(i) if self.tabs.front == Some(i) => self.tab_top(),
@@ -2058,6 +2180,12 @@ impl App {
                     self.note(format!("{track}: {}", if on { "armed, monitored" } else { "disarmed" }));
                 }
             }
+            Hit::TreeFilter => self.tree_filter_open = !self.tree_filter_open,
+            Hit::TreeFilterPick(kind) => {
+                self.tree_filter = kind;
+                self.tree_filter_open = false;
+                self.tree_filter_pending = false;
+            }
             Hit::Row(i) if self.scene.as_ref().is_some_and(|v| i < v.rows.len()) => {
                 let part = self.scene.as_ref().map(|v| v.rows[i]).expect("checked");
                 self.scene_row(part);
@@ -2120,7 +2248,6 @@ impl App {
                 }
             }
             Hit::RigPick => self.open_rigs(x, y),
-            Hit::Add if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => self.scene_add(x, y),
             Hit::SceneField(f) => self.scene_field(f, x, y),
             Hit::Dop(dop::Field::Scrub(n)) => {
                 if let Some(v) = self.scene.as_ref().map(|v| dop::value(v, n)) {
@@ -2128,7 +2255,7 @@ impl App {
                 }
             }
             Hit::Dop(f) => self.dop_field(f, x, y),
-            Hit::Add => self.open_add(x, y),
+            Hit::Add => self.open_picked_add(x, y),
             Hit::Way(w) => self.start_rig(w, x, y),
             Hit::Remove => self.remove_selected(),
             Hit::Background => {
@@ -2136,14 +2263,13 @@ impl App {
                 self.begin_edit(Editing::Background, Hit::Background, now);
             }
             Hit::BackgroundColour => self.colour_open(colour::Target::Rig),
-            Hit::PresetLoad(i) => self.preset_load(i),
+            Hit::PresetMenu => self.open_presets(x, y),
             Hit::PresetSaveAs => {
                 let name = format!("preset {}", self.rigs.presets(&self.stage.bundle.rig.subject).len() + 1);
                 self.begin_edit(Editing::PresetName, Hit::PresetSaveAs, name);
             }
             Hit::PresetSave => self.preset_save(),
             Hit::Keep => self.keep_play(),
-            Hit::ScenePreset(i) => self.scene_preset(i),
             Hit::ToCell => self.knobs_to_cell(),
             Hit::BackToShow => self.go_show(),
             Hit::SceneKnob(i) => {
@@ -2180,6 +2306,12 @@ impl App {
     fn press_view(&mut self, button: MouseButton) {
         let (x, y) = self.cursor;
         if self.menu.take().is_some() {
+            return;
+        }
+        if button == MouseButton::Right
+            && self.rig_spores.context(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none())
+        {
+            self.open_spore_menu();
             return;
         }
         if self.workspace == show::Workspace::Show && button == MouseButton::Middle && self.show.nodes_grab(x, y) {
@@ -2516,7 +2648,7 @@ impl App {
         }
         let items = self.stage.ports.iter().enumerate().filter(|(i, _)| if from.is_none() { self.stage.visible[*i] } else { self.reach.get(*i).copied().unwrap_or(false) });
         let items = items.map(|(id, p)| typeahead::Item { id, label: p.address.clone(), detail: format!("{} {}", if p.input { "in" } else { "out" }, p.ty) }).collect();
-        self.menu = Some(Menu { ta: typeahead::Typeahead::new(items, x, y), from, far: None, rigs: false, add: Vec::new(), far_new: None, scene: None });
+        self.menu = Some(Menu { ta: typeahead::Typeahead::new(items, x, y), from, far: None, rigs: false, add: Vec::new(), far_new: None, scene: None, preset: None });
     }
 
     /// #477: the typeahead over the toon's address book for a far world node's address – the kinds a holder may be, found
@@ -2524,7 +2656,7 @@ impl App {
     fn open_book(&mut self, node: usize, x: f32, y: f32) {
         let Some(far) = self.stage.far(node) else { return };
         let ta = self.holders(x, y);
-        self.menu = Some(Menu { ta, from: None, far: Some(far), rigs: false, add: Vec::new(), far_new: None, scene: None });
+        self.menu = Some(Menu { ta, from: None, far: Some(far), rigs: false, add: Vec::new(), far_new: None, scene: None, preset: None });
     }
 
     /// the address book's holders a far world node may listen to; without a book it says why inside
@@ -2578,6 +2710,7 @@ impl App {
                     self.workspace = show::Workspace::Stage;
                     self.drop_scene();
                     self.stage.path.clear();
+                    self.stage.apply.clear_missing();
                     if let Err(err) = self.stage.replay(plays) {
                         self.refuse(format!("{err:#}"), x, y);
                         continue;
@@ -2586,6 +2719,17 @@ impl App {
                     (self.undo, self.sel, self.armed, self.draft) = (Vec::new(), inspector::Sel::Rig, None, rigs::Copy::Outbox);
                     if self.args.toon.is_none() && self.args.book.is_none() {
                         self.rig_toon = toon::RigToon::new(&self.args.api, &subject, &cache_dir());
+                    }
+                }
+                rigs::Event::InstrumentPreset(saved) => {
+                    let (before, next) = *saved;
+                    if self.scene.is_none() && !self.playing() && self.stage.bundle == before {
+                        if self.take(next, x, y) {
+                            self.undo.push(before);
+                            self.note("own instrument preset saved as a draft; the rig now selects it".into());
+                        }
+                    } else {
+                        self.note("own instrument preset saved as a draft; the working copy changed meanwhile – reopen the rig to pick the saved preset".into());
                     }
                 }
                 rigs::Event::Saved(sent) => {
@@ -2620,6 +2764,7 @@ impl App {
                 self.workspace = show::Workspace::Stage;
                 self.drop_scene();
                 self.stage.path.clear();
+                self.stage.apply.clear_missing();
                 if let Err(err) = self.stage.replay(o.bundle.clone()) {
                     return self.refuse(format!("{err:#}"), x, y);
                 }
@@ -2686,13 +2831,21 @@ impl App {
         if let Some(n) = note {
             ta = ta.with_note(n);
         }
-        self.menu = Some(Menu { ta, from: None, far: None, rigs: true, add: Vec::new(), far_new: None, scene: None });
+        self.menu = Some(Menu { ta, from: None, far: None, rigs: true, add: Vec::new(), far_new: None, scene: None, preset: None });
     }
 
     /// a row chosen: connected from the armed port, or the port found is armed
     fn pick(&mut self, id: usize) {
+        if self.menu.as_ref().is_some_and(|menu| !menu.ta.enabled(id)) { return; }
         let Some(menu) = self.menu.take() else { return };
         let (x, y) = (menu.ta.x, menu.ta.y);
+        if let Some(list) = menu.preset {
+            return match list {
+                PresetList::Rig => self.preset_load(id),
+                PresetList::Track => self.track_preset(id),
+                PresetList::Member => self.scene_preset(id),
+            };
+        }
         if let Some(p) = menu.scene {
             return self.scene_pick(p, id, x, y);
         }
@@ -2799,7 +2952,7 @@ impl App {
             }
             // the fader let go: the gain goes into the rig, no replay: the engine has it already
             Some(Drag::Fader(target, _)) => return self.store_fader(target),
-            Some(Drag::SceneKnob(..) | Drag::LayerDepth(..)) => return self.scene_settled(),
+            Some(Drag::SceneKnob(..) | Drag::LayerDepth(..) | Drag::FreePart(..)) => return self.scene_settled(),
             Some(Drag::Dop(n, ..)) => return self.dop_settled(n),
             Some(Drag::TrackPoint(..)) => return self.track_settled(),
             Some(Drag::Focus(i)) => return self.focus_settled(i),
@@ -2903,11 +3056,33 @@ impl App {
         true
     }
 
-    fn finish_spore_drag(&mut self) {
+    fn finish_spore_drag(&mut self) -> Option<usize> {
+        let mut delivered = None;
+        if let Some(slot) = self.rig_spores.take_fire(&self.stage.bundle) {
+            if self.rig_spores.at(self.cursor) {
+                let result = slot.and_then(|slot| {
+                    if self.scene.is_some() { return Err("The stage is playing another scene.".into()); }
+                    self.stage.fire_spore(&slot)
+                });
+                match result {
+                    Ok(count) => {
+                        delivered = Some(count);
+                        log::post(deck_ui::messages::Level::Info, "Spores", format!("Event delivered to {count} inlet(s)"));
+                    }
+                    Err(why) => self.refuse(why, self.cursor.0, self.cursor.1),
+                }
+            }
+        }
         let (_, change) = self.rig_spores.release(self.cursor, &self.stage.bundle, !self.play.playing() && self.scene.is_none());
         if let Some(change) = change {
             self.change_spores(change, "Edited rig in Spores".into(), self.cursor.0, self.cursor.1);
         }
+        self.open_spore_menu();
+        delivered
+    }
+
+    fn spore_menu_open(&self) -> bool {
+        self.menu.as_ref().is_some_and(|m| matches!(m.add.first(), Some(adding::Choice::Spore { .. } | adding::Choice::SporeAction { .. } | adding::Choice::Result { .. })))
     }
 
     fn change_spores(&mut self, done: Result<deck_space::rig::Bundle, String>, text: String, x: f32, y: f32) {
@@ -2961,6 +3136,7 @@ impl App {
 
     fn take_back(&mut self) {
         let Some(next) = self.undo.pop() else { return };
+        self.stage.apply.clear_missing();
         let (x, y) = self.cursor;
         self.take(next, x, y);
     }
@@ -3196,12 +3372,15 @@ impl App {
         self.follow_history();
         self.follow_modules();
         self.script_play();
-        self.autosave();
+        if self.publish.is_none() {
+            self.autosave();
+        }
         // Home lists the catalog's modules too (a check run's come from --catalog)
-        if self.workspace == show::Workspace::Module || (self.workspace == show::Workspace::Home && self.autosaves) {
+        if self.module_tab() || (self.workspace == show::Workspace::Home && self.autosaves) {
             self.module.enter();
         }
         self.module.poll(&mut self.stage);
+        self.follow_publish();
         if let (Some(link), Some(cb)) = (self.module.link.take(), self.clipboard.as_mut()) {
             let _ = cb.set_text(link);
         }
@@ -3209,7 +3388,9 @@ impl App {
         self.follow_scene();
         self.follow_tabs();
         self.follow_session();
-        self.take_links();
+        if self.publish.is_none() {
+            self.take_links();
+        }
         self.take_frame();
         if let Some(f) = self.show.demo_book.take() {
             self.book = book::Loader::new(&self.args.api, &[], Some(&f), None, &cache_dir());
@@ -3253,7 +3434,9 @@ impl App {
         self.take_show_tempo();
         self.play_panels();
         let help = self.help_now();
-        let preset_line = self.preset_line();
+        let preset_line = self.inspector_preset_line();
+        let module_tab = self.module_tab();
+        let member_line = self.scene.as_ref().and_then(|v| v.member()).map(|m| self.member_preset_line(m)).unwrap_or_default();
         self.show.help.clone_from(&help);
         let band = (self.workspace == show::Workspace::Show).then(|| self.show.band_cursor(self.cursor.0, self.cursor.1)).flatten();
         let grab = frame::cursor(&self.frame.frame, self.cursor).or(band).unwrap_or_else(|| panels::cursor(&self.panels().floats, self.cursor));
@@ -3266,7 +3449,7 @@ impl App {
         let ws_row = self.session.uses.row();
         let deck_ws = self.deck_ws();
         let can_undo = (self.history_doc().is_some() || !self.undo.is_empty(), self.history_doc().is_some());
-        let publish = self.tabs.list.iter().any(|t| t.dirty) || (self.tabs.front.is_some() && self.live_dirty());
+        let publish = self.publish_button();
         let dash = self.switch_data();
         self.creator.poll();
         let now = Instant::now();
@@ -3282,7 +3465,7 @@ impl App {
         // dialog
         let full_id = self.panels().full.clone();
         let dialog = self.workspace == show::Workspace::Show && self.show.dialog();
-        let overlay = self.switcher || full_id.is_some() || self.scene_prompt.is_some() || dialog;
+        let overlay = self.switcher || full_id.is_some() || self.scene_prompt.is_some() || self.publish.is_some() || dialog;
         let blur = !self.settings.motion.reduce_motion;
         // the still is taken of the workspace as it lies under the overlay: a panel taken full floats in it, that once
         if overlay && blur && self.still == Still::None && self.gpu.as_ref().is_some_and(|g| g.can_capture) && full_id.is_some() {
@@ -3292,6 +3475,7 @@ impl App {
         let look = self.looking();
         self.follow_nodes();
         let story_fixture_seconds = self.story_fixture_seconds();
+        let tree_add = self.tree_add_available();
         let (Some(window), Some(gpu), Some(ui)) = (self.window.clone(), self.gpu.as_mut(), self.ui.as_mut()) else { return };
         self.stage.space.being.hold(self.wire, false);
         // Wire shows a level of the tree, Play every node
@@ -3381,9 +3565,9 @@ impl App {
         let open = Some((t.size.rem(22.0), settings::height(t)));
         self.tools.shots = self.stage.space.dop.camera.shots.iter().map(|s| s.id.clone()).collect();
         let shots = &self.tools.shots;
-        for (p, ws) in [(&mut self.build, show::Workspace::Stage), (&mut self.module.panels, show::Workspace::Module), (&mut self.show.show_panels, show::Workspace::Show), (&mut self.home_panels, show::Workspace::Home), (&mut self.story_editor.panels, show::Workspace::Story)] {
+        for (p, set) in [(&mut self.build, tools::Set::Stage), (&mut self.module.panels, tools::Set::Module), (&mut self.show.show_panels, tools::Set::Show), (&mut self.home_panels, tools::Set::Quiet), (&mut self.story_editor.panels, tools::Set::Quiet)] {
             p.settings = open;
-            p.tools = Some(tools::size(t, ws, shots));
+            p.tools = Some(tools::size(t, set, shots));
         }
         let mut enc = gpu.device.create_command_encoder(&Default::default());
         if let Some(g) = self.gpu_time.as_mut() {
@@ -3440,14 +3624,17 @@ impl App {
         self.clusters.clear();
         let (pad, font, row) = (t.size.pad, t.size.font, t.size.row);
         // the toolbar: the tabs, the front one's path inside it (the state words are the status bar's)
-        let build = self.workspace == show::Workspace::Stage;
+        let build = self.workspace == show::Workspace::Stage && !module_tab;
         // a Scene or Asset tab's Edit · Play: the stage's, or a medium's
-        let edits = build || (self.workspace == show::Workspace::Media && self.media.open.as_ref().is_some_and(|o| o.length().is_some())) || (self.workspace == show::Workspace::Module && self.module.open.is_some());
-        let playing = match self.workspace {
-            show::Workspace::Media => self.media.open.as_ref().is_some_and(|o| o.playing),
-            show::Workspace::Module => self.module.heard,
-            show::Workspace::Story => self.story_editor.animatic_stopped() == Some(false),
-            _ => self.play.playing(),
+        let edits = build || (self.workspace == show::Workspace::Media && self.media.open.as_ref().is_some_and(|o| o.length().is_some())) || (module_tab && self.module.open.is_some());
+        let playing = if module_tab {
+            self.module.heard
+        } else {
+            match self.workspace {
+                show::Workspace::Media => self.media.open.as_ref().is_some_and(|o| o.playing),
+                show::Workspace::Story => self.story_editor.animatic_stopped() == Some(false),
+                _ => self.play.playing(),
+            }
         };
         let tab_pills: Vec<bar::TabPill> = pills.iter().map(|(name, icon, dirty, mark)| bar::TabPill { icon, name, dirty: *dirty, mark: *mark }).collect();
         let shows = matches!(self.workspace, show::Workspace::Show);
@@ -3554,6 +3741,9 @@ impl App {
         if !build {
             self.show.hits.clear();
             self.show.flow = self.settings.motion.allows(self.settings.motion.signal_flow).then(|| self.started.elapsed().as_secs_f32());
+            if module_tab {
+                module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref());
+            } else {
             match self.workspace {
                 show::Workspace::Show => show::author::draw(ui, t, &mut self.show, wf, hf, self.cursor),
                 show::Workspace::Story => self.story_editor.draw(ui, t, (wf, hf), bar_bottom, story::Paint {
@@ -3564,7 +3754,6 @@ impl App {
                     dark: self.stage.dark,
                     picking: self.library.story_picking(),
                 }),
-                show::Workspace::Module => module::draw::draw(ui, t, &mut self.module, (&self.stage, &self.settings.units), (wf, hf), self.cursor, help.as_ref()),
                 show::Workspace::Home => {
                     self.home_panels.layout(ui, t, ((wf, hf), bar_bottom), &[], &[]);
                     // a workspace opened empty says so on its stage
@@ -3595,6 +3784,7 @@ impl App {
                     }
                 }
                 show::Workspace::Stage => {}
+            }
             }
             break 'build;
         }
@@ -3870,58 +4060,105 @@ impl App {
                 ui.text(gx - w * 0.5, gy + R + 12.0 + small * 0.4, small, &label, ink);
             }
         }
-        // the rig's tree: the rig, its tracks, the nodes of the one entered
+        // the scene/rig tree: the scene's lines first, then the rig, its tracks, the nodes of the one entered
         if let Some(o) = self.build.open(ui, t, "tree", self.cursor, self.panel.hits.len()) {
             // a scene's lines (scene.rs), then the rig, its tracks, the nodes of the one entered
             let mut rows = self.scene.as_mut().map(|v| v.tree_rows()).unwrap_or_default();
+            let scene_parts = self.scene.as_ref().map(|v| v.rows.clone()).unwrap_or_default();
+            let scene_len = rows.len();
             let at_scene = self.scene.as_ref().is_some_and(|v| v.inside.is_none());
             let down = if self.scene.is_some() { 2 } else { 0 };
-            rows.push(controls::TreeRow { depth: down, label: "rig".into(), detail: String::new(), icon: "nodes", open: Some(true), selected: self.sel == inspector::Sel::Rig });
-            self.rows.clear();
-            self.rows.push((Vec::new(), inspector::Sel::Rig));
-            if at_scene {
-                rows.pop();
-                self.rows.clear();
-            }
-            for track in self.stage.bundle.rig.tracks.iter().filter(|_| !at_scene) {
-                let inside = self.stage.path.first() == Some(&track.id);
-                rows.push(controls::TreeRow { depth: down + 1, label: track.id.clone(), detail: if self.stage.silent.contains_key(&track.id) { format!("{} · silent", track.instrument) } else { track.instrument.clone() }, icon: "folder", open: Some(inside), selected: self.sel == inspector::Sel::Track(track.id.clone()) });
-                self.rows.push((vec![track.id.clone()], inspector::Sel::Track(track.id.clone())));
-                if inside {
-                    let mut seen: Vec<&str> = Vec::new();
-                    for p in self.stage.ports.iter().filter(|p| p.track == track.id) {
-                        let name = p.address.split_once(':').and_then(|(_, r)| r.split_once('.')).map_or("", |(n, _)| n);
-                        if !seen.contains(&name) {
-                            seen.push(name);
-                            let node = self.stage.node_ids.iter().position(|id| *id == p.node).unwrap_or(0);
-                            rows.push(controls::TreeRow { depth: down + 2, label: name.to_string(), detail: String::new(), icon: "sliders", open: None, selected: self.sel == inspector::Sel::Node(node) });
-                            self.rows.push((vec![track.id.clone()], inspector::Sel::Node(node)));
+            let mut rig_rows: Vec<(controls::TreeRow, (Vec<String>, inspector::Sel), TreeKind)> = Vec::new();
+            if !at_scene {
+                rig_rows.push((controls::TreeRow { depth: down, label: "rig".into(), detail: String::new(), icon: "nodes", open: Some(true), selected: self.sel == inspector::Sel::Rig }, (Vec::new(), inspector::Sel::Rig), TreeKind::Rig));
+                for track in &self.stage.bundle.rig.tracks {
+                    let inside = self.stage.path.first() == Some(&track.id);
+                    rig_rows.push((controls::TreeRow { depth: down + 1, label: track.id.clone(), detail: if self.stage.silent.contains_key(&track.id) { format!("{} · silent", track.instrument) } else { track.instrument.clone() }, icon: "folder", open: Some(inside), selected: self.sel == inspector::Sel::Track(track.id.clone()) }, (vec![track.id.clone()], inspector::Sel::Track(track.id.clone())), TreeKind::Track));
+                    if inside {
+                        let mut seen: Vec<&str> = Vec::new();
+                        for p in self.stage.ports.iter().filter(|p| p.track == track.id) {
+                            let name = p.address.split_once(':').and_then(|(_, r)| r.split_once('.')).map_or("", |(n, _)| n);
+                            if !seen.contains(&name) {
+                                seen.push(name);
+                                let node = self.stage.node_ids.iter().position(|id| *id == p.node).unwrap_or(0);
+                                rig_rows.push((controls::TreeRow { depth: down + 2, label: name.to_string(), detail: String::new(), icon: "sliders", open: None, selected: self.sel == inspector::Sel::Node(node) }, (vec![track.id.clone()], inspector::Sel::Node(node)), TreeKind::Node));
+                            }
                         }
                     }
                 }
             }
-            for (i, r) in controls::tree(ui, t, o.area.x, o.area.y, o.area.w, &rows, self.cursor).into_iter().enumerate() {
+            let rig_maps: Vec<(Vec<String>, inspector::Sel)> = rig_rows.iter().map(|(_, map, _)| map.clone()).collect();
+            let mut kinds: Vec<TreeKind> = scene_parts.iter().map(|part| scene_tree_kind(*part)).collect();
+            kinds.extend(rig_rows.iter().map(|(_, _, kind)| *kind));
+            rows.extend(rig_rows.into_iter().map(|(row, _, _)| row));
+
+            // The host's entries: All, then exactly the row types this context holds, in the tree's fixed reading order.
+            let held: Vec<TreeKind> = TreeKind::ORDER.into_iter().filter(|kind| kinds.contains(kind)).collect();
+            if self.tree_filter.is_some_and(|kind| held.contains(&kind)) {
+                self.tree_filter_pending = false;
+            } else if self.tree_filter.is_some() && !self.tree_filter_pending {
+                self.tree_filter = None;
+                self.tree_filter_open = false;
+            }
+            let filter_now = if self.tree_filter_pending { None } else { self.tree_filter };
+            let mut entries = vec![controls::TreeFilterEntry { label: "All", active: false }];
+            entries.extend(held.iter().map(|kind| controls::TreeFilterEntry { label: kind.label(), active: true }));
+            let choice_kinds: Vec<Option<TreeKind>> = std::iter::once(None).chain(held.iter().copied().map(Some)).collect();
+            let selected = filter_now.and_then(|kind| held.iter().position(|held| *held == kind)).map_or(0, |i| i + 1);
+
+            // Filter the mixed tree as one forest, then split the visible rows back into the scene and rig mappings in the
+            // order Hit::Row already means: scene rows first, rig rows after them.
+            let keep = kept_tree_rows(&rows, &kinds, filter_now);
+            let mut visible_rows = Vec::new();
+            let mut visible_scene_parts = Vec::new();
+            let mut visible_rig_maps = Vec::new();
+            for (i, row) in rows.into_iter().enumerate() {
+                if !keep.get(i).copied().unwrap_or(false) {
+                    continue;
+                }
+                if i < scene_len {
+                    if let Some(part) = scene_parts.get(i) {
+                        visible_scene_parts.push(*part);
+                    }
+                } else if let Some(map) = rig_maps.get(i - scene_len) {
+                    visible_rig_maps.push(map.clone());
+                }
+                visible_rows.push(row);
+            }
+            if let Some(view) = self.scene.as_mut() {
+                view.rows = visible_scene_parts;
+            }
+            self.rows = visible_rig_maps;
+
+            let filter = controls::TreeFilter { entries: &entries, selected, open: self.tree_filter_open };
+            let laid = controls::tree_with_footer_filter(ui, t, o.area, &visible_rows, o.visible_area(), self.cursor, controls::TreeActions { add: tree_add, filter: Some(filter) });
+            for (i, r) in laid.filter_choices.into_iter().enumerate() {
+                if let Some(kind) = choice_kinds.get(i) {
+                    self.panel.hits.push((r, Hit::TreeFilterPick(*kind)));
+                }
+            }
+            if let Some(r) = laid.filter_button {
+                self.panel.hits.push((r, Hit::TreeFilter));
+            }
+            for (i, r) in laid.rows.into_iter().enumerate() {
                 self.panel.hits.push((r, Hit::Row(i)));
+            }
+            if tree_add {
+                self.panel.hits.push((laid.add, Hit::Add));
             }
             self.build.close(ui, o, &mut self.panel.hits);
         }
-        // the inspector: the rig open, its version and what the last save came to; the picker and Save (rigs.rs); the tabs
+        // the inspector: the rig or scene open, its version and what the last save came to; the picker; the tabs
         if let Some(o) = self.build.open(ui, t, "inspector", self.cursor, self.panel.hits.len()) {
             let a = o.area;
             let mut y = a.y;
-            let save = ui.advance(t.size.small) * 7.0 + 4.0 * pad;
-            let pick = Rect { x: a.x, y, w: a.w - pad - save, h: row - 4.0 };
+            let pick = Rect { x: a.x, y, w: a.w, h: row - 4.0 };
             ui.round_rect(pick.x, pick.y, pick.w, pick.h, t.size.radius, t.color.control);
             let small = font * 0.85;
             let line = self.scene.as_ref().map_or_else(|| self.rigs.line(), |v| v.line());
             let line = controls::fit(&line, ((pick.w - 12.0) / ui.advance(small)) as usize);
             ui.text(pick.x + 6.0, pick.y + (pick.h - small * 1.25) * 0.5, small, &line, t.color.text);
             self.panel.hits.push((pick, Hit::RigPick));
-            if !self.play.playing() {
-                for (r, h) in controls::pills(ui, t, pick.x + pick.w + pad, y, row - 4.0, &["Add"], usize::MAX).into_iter().zip([Hit::Add]) {
-                    self.panel.hits.push((r, h));
-                }
-            }
             y += row + pad / 2.0;
             if self.show.build.is_none() && self.scene.is_some() {
                 let w = ui.advance(small) * show::build::BACK.chars().count() as f32 + 3.0 * pad;
@@ -3959,12 +4196,12 @@ impl App {
                             Some(Drag::SceneKnob(i, ..)) => Some(scene::Field::Knob(i)),
                             _ => None,
                         };
-                        for (r, field) in scene::inspect(ui, t, area, view, (hot, !self.play.playing())) {
+                        for (r, field) in scene::inspect(ui, t, area, view, (hot, !self.play.playing()), &member_line) {
                             let hit = match field {
                                 scene::Field::Knob(i) => Hit::SceneKnob(i),
                                 scene::Field::Clear(i) => Hit::SceneClear(i),
                                 scene::Field::Into => Hit::SceneInto,
-                                scene::Field::Preset(i) => Hit::ScenePreset(i),
+                                scene::Field::PresetMenu => Hit::PresetMenu,
                                 f => Hit::SceneField(f),
                             };
                             self.panel.hits.push((r, hit));
@@ -3987,7 +4224,7 @@ impl App {
                                 inspector::Field::Arm => Hit::Arm,
                                 inspector::Field::Background => Hit::Background,
                                 inspector::Field::BackgroundColour => Hit::BackgroundColour,
-                                inspector::Field::PresetLoad(i) => Hit::PresetLoad(i),
+                                inspector::Field::PresetMenu => Hit::PresetMenu,
                                 inspector::Field::PresetSaveAs => Hit::PresetSaveAs,
                                 inspector::Field::PresetSave => Hit::PresetSave,
                             };
@@ -4138,9 +4375,6 @@ impl App {
             draw_edit(ui, t, e, font);
         }
         self.grid.popover(ui, t, (wf, hf), dop::Units::of(&self.settings.units).distance);
-        if let Some(m) = self.menu.as_mut() {
-            m.ta.draw(ui, t, (wf, hf));
-        }
         self.panel.hits.push((Rect { x: stage_x, y: top, w: stage_w, h: stage_h }, Hit::Stage));
         }
         // the library over the workspace's panels
@@ -4148,7 +4382,7 @@ impl App {
             let cursor = self.cursor;
             match self.workspace {
                 show::Workspace::Show => show::scenes::panel(ui, t, &mut self.show, &mut self.library, cursor),
-                show::Workspace::Stage | show::Workspace::Module => {
+                show::Workspace::Stage => {
                     let panels = if build { &mut self.build } else { &mut self.module.panels };
                     match panels.open(ui, t, library::PANEL, cursor, 0) {
                         Some(o) => {
@@ -4178,18 +4412,26 @@ impl App {
         // the tools pill, over the workspace's panels
         {
             let cursor = self.cursor;
-            let ws = self.workspace;
+            let set = if module_tab {
+                tools::Set::Module
+            } else {
+                match self.workspace {
+                    show::Workspace::Stage => tools::Set::Stage,
+                    show::Workspace::Show => tools::Set::Show,
+                    show::Workspace::Home | show::Workspace::Media | show::Workspace::Story => tools::Set::Quiet,
+                }
+            };
             let state = tools::State { tool: self.tools.tool, two_d: self.show.two_d, grid: self.grid.settings().grid, look };
-            let panels = match ws {
+            let panels = match self.workspace {
+                _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,
-                show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
                 show::Workspace::Story => &mut self.story_editor.panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
             };
             let mut places = Vec::new();
             if let Some(o) = panels.open(ui, t, "tools", cursor, 0) {
-                places = self.tools.draw(ui, t, o.area, ws, &state, cursor);
+                places = self.tools.draw(ui, t, o.area, set, &state, cursor);
                 panels.close(ui, o, &mut places);
             }
             self.tools.shown(places);
@@ -4201,8 +4443,8 @@ impl App {
             let cursor = self.cursor;
             let s = self.settings.clone();
             let ws = match self.workspace {
+                _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,
-                show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
                 show::Workspace::Story => &mut self.story_editor.panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
@@ -4217,8 +4459,8 @@ impl App {
         {
             let typing = self.edit.as_ref().filter(|e| e.what == Editing::LogFind).map(|e| e.field.text.clone());
             let ws = match self.workspace {
+                _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,
-                show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
                 show::Workspace::Story => &mut self.story_editor.panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
@@ -4231,8 +4473,8 @@ impl App {
         self.log.draw_ring(ui, t);
         {
             let ws = match self.workspace {
+                _ if module_tab => &mut self.module.panels,
                 show::Workspace::Stage => &mut self.build,
-                show::Workspace::Module => &mut self.module.panels,
                 show::Workspace::Show => &mut self.show.show_panels,
                 show::Workspace::Story => &mut self.story_editor.panels,
                 show::Workspace::Home | show::Workspace::Media => &mut self.home_panels,
@@ -4241,8 +4483,8 @@ impl App {
         }
         // the panels painted in their order, the last touched on top
         let painted = match self.workspace {
+            _ if module_tab => &self.module.panels,
             show::Workspace::Stage => &self.build,
-            show::Workspace::Module => &self.module.panels,
             show::Workspace::Show => &self.show.show_panels,
             show::Workspace::Story => &self.story_editor.panels,
             show::Workspace::Home | show::Workspace::Media => &self.home_panels,
@@ -4285,6 +4527,10 @@ impl App {
             self.show.hits.clear();
         }
         if !taking {
+            // A full panel keeps only its own draw range. Paint its picker after that pass.
+            if let Some(menu) = self.menu.as_mut() {
+                menu.ta.draw(ui, t, (wf, hf));
+            }
             if self.workspace == show::Workspace::Show {
                 self.show.draw_context(ui, t, (wf, hf));
             }
@@ -4296,6 +4542,9 @@ impl App {
             }
             if dialog {
                 show::dialog::draw(ui, t, &mut self.show, (wf, hf), self.cursor);
+            }
+            if let Some(publish) = self.publish.as_mut() {
+                publish.draw(ui, t, (wf, hf), self.cursor);
             }
             // the switcher over the workspace, or Home under the bar (the still's first frame keeps the last places)
             self.switch_hits = dash.map(|d| d.draw(ui, t, (wf, hf), self.cursor)).unwrap_or_default();
@@ -4456,8 +4705,9 @@ impl ApplicationHandler for App {
 
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         match event {
+            WindowEvent::CloseRequested if self.publish.as_ref().is_some_and(publish_panel::Publish::sending) => {}
             WindowEvent::CloseRequested => el.exit(),
-            WindowEvent::DroppedFile(path) => {
+            WindowEvent::DroppedFile(path) if self.publish.is_none() => {
                 let at = self.drop_point();
                 self.file_dropped(&path, at);
             }
@@ -4475,6 +4725,10 @@ impl ApplicationHandler for App {
                 self.latency.event(self.panels().floats.dragging());
                 let s = self.scale();
                 let cursor = (position.x as f32 / s, position.y as f32 / s);
+                if self.publish.is_some() {
+                    self.cursor = cursor;
+                    return;
+                }
                 if self.main_menu.is_some() {
                     if cursor != self.cursor {
                         self.main_menu_pointer(cursor);
@@ -4496,20 +4750,29 @@ impl ApplicationHandler for App {
                 self.story_timeline_input(deck_kit::editor::timeline::Event::Leave);
             }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Left, .. } => {
+                if self.publish_press() {
+                    return;
+                }
                 if let Some(menu) = &self.main_menu {
                     let hit = menu.hit(&self.menu_hits, self.cursor);
                     self.main_menu_press(hit);
                     return;
                 }
+                if self.spore_menu_open() {
+                    self.press();
+                    return;
+                }
                 if self.rig_spores.press(self.cursor, self.mods.shift_key(), self.mods.alt_key(), !self.play.playing() && self.scene.is_none()) {
                     if self.rig_spores.body_target.is_some() { self.note("Click the model to place the pore. Escape cancels.".into()); }
+                    self.open_spore_menu();
                     return;
                 }
                 if !self.frame_press() && !self.body_pore_press() {
                     self.press();
                 }
             }
-            WindowEvent::MouseInput { state: ElementState::Pressed, button: button @ (MouseButton::Middle | MouseButton::Right), .. } => self.press_view(button),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: button @ (MouseButton::Middle | MouseButton::Right), .. } if self.publish.is_none() => self.press_view(button),
+            WindowEvent::MouseInput { state: ElementState::Released, .. } if self.publish.is_some() => {}
             WindowEvent::MouseInput { state: ElementState::Released, button, .. } => {
                 if self.rig_spores.take_release(button == MouseButton::Left) {
                     self.finish_spore_drag();
@@ -4539,6 +4802,16 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, y) => y,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 40.0,
                 };
+                // an open menu takes the wheel: its highlight walks the rows, the window follows
+                if let Some(m) = self.menu.as_mut() {
+                    if steps != 0.0 {
+                        m.ta.step(if steps > 0.0 { -1 } else { 1 });
+                    }
+                    return;
+                }
+                if self.publish_wheel(steps) {
+                    return;
+                }
                 // the rows band scrolls both ways (shift or a sideways wheel: across), a cell's knob in Show, then a panel
                 // taller than its place scrolls
                 let across = match delta {
@@ -4559,7 +4832,7 @@ impl ApplicationHandler for App {
                 if self.workspace != show::Workspace::Stage && self.show.wheel(self.cursor.0, self.cursor.1, steps) {
                     return;
                 }
-                if let (show::Workspace::Module, Some(module::Hit::Param(i))) = (self.workspace, self.module.hit(self.cursor.0, self.cursor.1)) {
+                if let Some(module::Hit::Param(i)) = self.module_tab().then(|| self.module.hit(self.cursor.0, self.cursor.1)).flatten() {
                     return self.module.wheel(i, steps, &mut self.stage);
                 }
                 let hit = self.hit(self.cursor.0, self.cursor.1);
@@ -4597,7 +4870,8 @@ impl ApplicationHandler for App {
                     _ => {}
                 }
             }
-            WindowEvent::PinchGesture { delta, .. } if matches!(self.hit(self.cursor.0, self.cursor.1), Hit::Stage | Hit::Port(_) | Hit::Axis(_)) => {
+            WindowEvent::PinchGesture { delta, .. } if self.publish.is_none()
+                && matches!(self.hit(self.cursor.0, self.cursor.1), Hit::Stage | Hit::Port(_) | Hit::Axis(_)) => {
                 let steps = (1.0 + delta as f32).max(0.1).ln() / -deck_space::gesture::ZOOM_STEP.ln();
                 self.stage.space.camera.zoom(steps);
             }
@@ -4609,11 +4883,17 @@ impl ApplicationHandler for App {
                     self.panic_pill();
                 }
             }
+            WindowEvent::KeyboardInput { event, .. } if self.publish.is_some() => {
+                if event.state == ElementState::Pressed {
+                    self.publish_key(&event);
+                }
+            }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.main_menu.is_some()
                 && !self.mods.control_key() && !self.mods.super_key() && !self.mods.alt_key()
                 && self.main_menu_key(&event.logical_key) => {}
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed
                 && event.logical_key == Key::Named(NamedKey::Escape) && self.rig_spores.escape() => {}
+            WindowEvent::KeyboardInput { event, .. } if self.spore_menu_open() => self.menu_key(&event),
             // Esc in a Show's dialog: a field typed stops, the confirm steps back, else it closes
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && self.workspace == show::Workspace::Show && self.show.dialog() => self.show.dialog_escape(),
             // the window's focus: a newer version of the open show is asked for at once (H19)
@@ -4854,7 +5134,8 @@ fn size_key(key: &Key) -> Option<i32> {
 
 #[cfg(test)]
 mod typed {
-    use super::typed_number;
+    use super::{kept_tree_rows, typed_number, TreeKind};
+    use deck_kit::editor::controls::TreeRow;
 
     #[test]
     fn a_number_reads_as_people_write_it() {
@@ -4863,5 +5144,25 @@ mod typed {
         assert_eq!(typed_number("−3"), Some(-3.0));
         assert_eq!(typed_number("abc"), None);
         assert_eq!(typed_number("inf"), None);
+    }
+
+    #[test]
+    fn a_tree_kind_reads_as_the_check_run_writes_it() {
+        assert_eq!(TreeKind::parse("node"), Some(TreeKind::Node));
+        assert_eq!(TreeKind::parse("Scene"), Some(TreeKind::Scene));
+        assert_eq!(TreeKind::parse("entity"), None);
+    }
+
+    fn row(depth: usize) -> TreeRow {
+        TreeRow { depth, label: String::new(), detail: String::new(), icon: "nodes", open: None, selected: false }
+    }
+
+    #[test]
+    fn a_tree_type_filter_keeps_the_matched_rows_and_their_ancestors() {
+        let rows: Vec<TreeRow> = [0, 1, 2, 3, 4, 1].into_iter().map(row).collect();
+        let kinds = [TreeKind::Scene, TreeKind::Member, TreeKind::Rig, TreeKind::Track, TreeKind::Node, TreeKind::Slot];
+        assert_eq!(kept_tree_rows(&rows, &kinds, Some(TreeKind::Node)), [true, true, true, true, true, false]);
+        assert_eq!(kept_tree_rows(&rows, &kinds, Some(TreeKind::Member)), [true, true, false, false, false, false]);
+        assert_eq!(kept_tree_rows(&rows, &kinds, None), [true; 6]);
     }
 }

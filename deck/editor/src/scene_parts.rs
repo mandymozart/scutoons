@@ -10,6 +10,7 @@ use deck_kit::editor::controls::{self, Rect};
 use deck_kit::editor::typeahead::{Item, Typeahead};
 use deck_space::scene_document::{FillerRef, HOLDER_KINDS};
 use deck_space::scene_edit::Part;
+use deck_space::scene_parts::PartContent;
 use deck_catalog::layer::Anchor;
 use deck_space::scene_layers::{depth_words, layer_name};
 use deck_space::scene_slots::{fill_words, FillFact};
@@ -24,6 +25,9 @@ pub enum Pick {
     Book(usize, Ask, Vec<String>),
     /// where a video node plays: the targets offered
     Plays(usize, Vec<String>),
+    Group(usize, Vec<Option<String>>),
+    PlacementList(Vec<deck_space::placement_edit::Update>),
+    PlacementDiff(Box<deck_space::placement_edit::Update>),
 }
 
 /// what a slot asks the book for
@@ -38,18 +42,29 @@ pub enum Ask {
 pub enum Adding {
     Slot(AddressKind),
     Video(&'static str),
+    Light,
+    Group,
+    Stack,
+    Layer,
 }
 
 /// the rows of Build's Add at the scene
 pub fn adding() -> (Vec<Adding>, Vec<Item>) {
     let mut list: Vec<Adding> = HOLDER_KINDS.iter().map(|k| Adding::Slot(*k)).collect();
     list.extend(video_kinds().into_iter().map(Adding::Video));
+    list.extend([Adding::Light, Adding::Group]);
+    list.push(Adding::Stack);
+    list.push(Adding::Layer);
     let items = list
         .iter()
         .enumerate()
         .map(|(id, a)| match a {
+            Adding::Light => Item { id, label: "Light".into(), detail: "directional light".into() },
+            Adding::Group => Item { id, label: "Group".into(), detail: "transform parts together".into() },
             Adding::Slot(k) => Item { id, label: format!("slot · {}", k.as_str()), detail: "a placeholder: filled by a use, previewed here".into() },
             Adding::Video(k) => Item { id, label: format!("video · {k}"), detail: about(k).to_string() },
+            Adding::Stack => Item { id, label: "layers · parallax stack".into(), detail: "the default stack, empty: a far matte, layers and edge strips".into() },
+            Adding::Layer => Item { id, label: "layer · empty".into(), detail: "a parallax layer 4 m behind the 3D".into() },
         })
         .collect();
     (list, items)
@@ -90,6 +105,38 @@ pub fn inspect_slot(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, 
     let preview = h.preview.as_ref().map_or_else(|| "empty – its spot stays empty".to_string(), |p| p.list().join(", "));
     controls::row(d, t, area, &mut y, "preview", &preview);
     pills(d, t, area, &mut y, &["Remove", "Empty", "Fill"], &[Field::Remove, Field::Empty, Field::Fill], &mut out);
+    out
+}
+
+pub fn inspect_part(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, index: usize, hot: Option<Field>, edits: bool) -> Vec<(Rect, Field)> {
+    let Some(part) = view.edit.doc.parts.get(index) else { return Vec::new() };
+    let mut out = Vec::new();
+    let mut y = area.y;
+    y += controls::section(d, t, area.x, y, area.w, &part.content.name().to_uppercase(), true);
+    controls::row(d, t, area, &mut y, "id", &part.id);
+    if let Some(file) = part.content.file() {
+        controls::row(d, t, area, &mut y, "file", file);
+    }
+    controls::row(d, t, area, &mut y, "parent", part.parent.as_deref().unwrap_or("Scene root"));
+    let edits = edits && part.content.free();
+    if edits {
+        pills(d, t, area, &mut y, &["Set group"], &[Field::Parent], &mut out);
+    }
+    let tr = &part.transform;
+    for (group, (name, values)) in [("Position", tr.position), ("Rotation", tr.rotation), ("Scale", tr.scale)].into_iter().enumerate() {
+        for (axis, v) in values.into_iter().enumerate() {
+            if y + t.size.row > area.y + area.h { return out; }
+            let field = Field::Knob(group * 3 + axis);
+            let label = format!("{name} {}", ["X", "Y", "Z"][axis]);
+            if edits {
+                let rect = controls::scrub(d, t, Rect { x: area.x, y, w: area.w, h: t.size.row }, &label, &crate::number(v), 0.5, hot == Some(field));
+                out.push((rect, field));
+                y += t.size.row;
+            } else {
+                controls::row(d, t, area, &mut y, &label, &crate::number(v));
+            }
+        }
+    }
     out
 }
 
@@ -202,11 +249,14 @@ fn fallback_fillers() -> Vec<String> {
 
 impl crate::App {
     fn scene_menu(&mut self, ta: Typeahead, pick: Pick) {
-        self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(pick) });
+        self.menu = Some(crate::Menu { ta, from: None, far: None, rigs: false, add: Vec::new(), far_new: None, scene: Some(pick), preset: None });
     }
 
-    /// Build's Add at the scene: a slot or a video node
+    /// Build's Add at the scene: a slot, a video node or layers
     pub(crate) fn scene_add(&mut self, x: f32, y: f32) {
+        if self.scene.as_ref().is_some_and(|v| v.sel != Part::Scene) {
+            return self.refuse("pick the scene itself to add a slot, video node or layers".into(), x, y);
+        }
         let (list, items) = adding();
         self.scene_menu(Typeahead::new(items, x, y), Pick::Add(list));
     }
@@ -232,6 +282,7 @@ impl crate::App {
             return;
         };
         match (f, view.sel) {
+            (Field::UpdatePlacements, Part::Scene) => self.scene_placement_updates(x, y),
             (Field::Slot(_), _) => self.note("drop a module from the library on the slot".into()),
             (Field::Detach(i), _) => {
                 if let Some(on) = crate::scene::member_slots(view) {
@@ -256,6 +307,12 @@ impl crate::App {
                 let targets = view.edit.targets(v);
                 let items = targets.iter().enumerate().map(|(id, t)| Item { id, label: t.clone(), detail: if t == SCREEN { "the window".into() } else { "a video input".into() } }).collect();
                 self.scene_menu(Typeahead::new(items, x, y), Pick::Plays(v, targets));
+            }
+            (Field::Parent, Part::Free(i)) if !self.play.playing() => {
+                let mut groups = vec![None];
+                groups.extend(view.edit.doc.parts.iter().enumerate().filter(|(j, p)| *j != i && p.content == PartContent::Group).map(|(_, p)| Some(p.id.clone())));
+                let items = groups.iter().enumerate().map(|(id, group)| Item { id, label: group.as_deref().unwrap_or("Scene root").into(), detail: String::new() }).collect();
+                self.scene_menu(Typeahead::new(items, x, y), Pick::Group(i, groups));
             }
             (Field::Remove, Part::Slot(s)) => {
                 let done = view.edit.remove_slot(s);
@@ -337,12 +394,61 @@ impl crate::App {
         self.scene_menu(ta, Pick::Book(s, ask, refs));
     }
 
+    fn scene_placement_updates(&mut self, x: f32, y: f32) {
+        let Some(view) = self.scene.as_ref() else { return };
+        let updates = match view.placement_updates(self.show.api()) {
+            Ok(updates) => updates,
+            Err(why) => return self.refuse(why, x, y),
+        };
+        if updates.is_empty() {
+            self.note("No placement updates available".into());
+            return;
+        }
+        let items = updates.iter().enumerate().map(|(id, update)| Item {
+            id,
+            label: update.label.clone(),
+            detail: format!("{} differences", update.differences.len()),
+        }).collect();
+        self.scene_menu(Typeahead::new(items, x, y), Pick::PlacementList(updates));
+    }
+
+    fn scene_placement_diff(&mut self, update: deck_space::placement_edit::Update, x: f32, y: f32) {
+        let mut items = Vec::new();
+        for (path, values) in &update.differences {
+            for line in [path, values] {
+                let characters: Vec<_> = line.chars().collect();
+                for chunk in characters.chunks(34) {
+                    items.push(Item { id: items.len(), label: chunk.iter().collect(), detail: String::new() });
+                }
+            }
+        }
+        items.push(Item { id: usize::MAX, label: "Apply update".into(), detail: String::new() });
+        let menu = Typeahead::new(items, x, y).with_note(format!("Changes to {}", update.label));
+        self.scene_menu(menu, Pick::PlacementDiff(Box::new(update)));
+    }
+
     /// a row of the scene's typeahead chosen
     pub(crate) fn scene_pick(&mut self, pick: Pick, id: usize, x: f32, y: f32) {
         let Some(view) = self.scene.as_mut() else {
             return;
         };
         let (done, said) = match pick {
+            Pick::Group(i, groups) => {
+                let Some(parent) = groups.get(id) else { return };
+                (view.edit.set_part_parent(i, parent.clone()), "group membership updated".into())
+            }
+            Pick::PlacementList(updates) => {
+                if let Some(update) = updates.into_iter().nth(id) { self.scene_placement_diff(update, x, y); }
+                return;
+            }
+            Pick::PlacementDiff(update) => {
+                if id != usize::MAX {
+                    self.scene_placement_diff(*update, x, y);
+                    return;
+                }
+                let done = view.confirm_placement(self.show.api(), &update);
+                (done, format!("{} updated", update.label))
+            }
             Pick::Add(list) => match list.get(id) {
                 Some(Adding::Slot(k)) => match view.edit.add_slot(*k) {
                     Ok(s) => {
@@ -351,11 +457,31 @@ impl crate::App {
                     }
                     Err(e) => (Err(e), String::new()),
                 },
+                Some(kind @ (Adding::Light | Adding::Group)) => {
+                    let content = match kind {
+                        Adding::Light => PartContent::Light { colour: [1.; 3], intensity: 1. },
+                        _ => PartContent::Group,
+                    };
+                    let at = if *kind == Adding::Group { [0.; 3] } else { self.stage.space.camera.target.to_array() };
+                    let done = view.edit.add_part(content, at, None).map(|i| view.sel = Part::Free(i));
+                    (done, "scene part added".into())
+                }
                 Some(Adding::Video(k)) => match view.edit.add_video(k) {
                     Ok(v) => {
                         view.sel = Part::Video(v);
                         let at = view.edit.plays_at(v).unwrap_or_else(|| "nowhere yet – Play at".into());
                         (Ok(()), format!("{k} plays at {at}"))
+                    }
+                    Err(e) => (Err(e), String::new()),
+                },
+                Some(Adding::Stack) => match view.edit.add_stack() {
+                    Ok(n) => (Ok(()), format!("the parallax stack: {n} empty layers – drop pictures on their handles")),
+                    Err(e) => (Err(e), String::new()),
+                },
+                Some(Adding::Layer) => match view.edit.add_layer(4.0, Anchor::Full) {
+                    Ok(l) => {
+                        view.sel = Part::Layer(l);
+                        (Ok(()), "an empty layer 4 m behind".into())
                     }
                     Err(e) => (Err(e), String::new()),
                 },
@@ -401,6 +527,9 @@ impl crate::App {
             } else if let Some(fill) = step.strip_prefix("fill:") {
                 let (l, path) = fill.split_once('=').unwrap_or((fill, ""));
                 l.parse::<usize>().map_err(|e| e.to_string()).and_then(|l| view.edit.fill_layer(l, Some(path)).map(|()| view.sel = Part::Layer(l)))
+            } else if let Some(part) = step.strip_prefix("part:") {
+                view.edit.doc.parts.iter().position(|p| p.id == part)
+                    .ok_or_else(|| format!("no scene part '{part}'")).map(|i| view.sel = Part::Free(i))
             } else if let Some(depth) = step.strip_prefix("layer:") {
                 depth.parse::<f32>().map_err(|e| e.to_string()).and_then(|d| view.edit.add_layer(d, Anchor::Full)).map(|l| view.sel = Part::Layer(l))
             } else if let Some(typed) = step.strip_prefix("background:") {
@@ -464,24 +593,24 @@ mod tests {
         assert!(!target.matches(&view));
     }
 
-    /// the panel model: Add offers the slot kinds and the built video kinds; a slot added shows its filter as chips and its
+    /// the panel model: Add offers the slot kinds, the built video kinds and the layers; a slot added shows its filter as chips and its
     /// preview, filled through the core it plays; a video node shows where it plays and its knobs
     #[test]
     fn a_slot_and_a_video_node_in_the_scenes_panel() {
         let (list, items) = adding();
         assert_eq!(list.len(), items.len());
-        assert!(items.iter().any(|i| i.label == "slot · character") && items.iter().any(|i| i.label == "video · test_pattern"));
+        assert!(items.iter().any(|i| i.label == "slot · character") && items.iter().any(|i| i.label == "video · test_pattern") && items.iter().any(|i| i.label == "layers · parallax stack") && items.iter().any(|i| i.label == "layer · empty"));
         let (mut view, _, _) = SceneView::open(duet(), None).expect("it plays");
         let s = view.edit.add_slot(AddressKind::Item).unwrap();
         view.sel = Part::Slot(s);
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 320.0, h: 2000.0 };
-        let fields = crate::scene::inspect(&mut d, &t, area, &view, (None, true));
+        let fields = crate::scene::inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default());
         let facts = fields.iter().filter(|(_, f)| matches!(f, Field::Fact(_))).count();
         assert_eq!(facts, HOLDER_KINDS.len(), "one chip a kind, nothing named yet");
         assert!([Field::Fill, Field::Empty, Field::Remove, Field::Refs, Field::Parent].iter().all(|f| fields.iter().any(|(_, x)| x == f)));
         view.edit.flip(s, &FillFact::Ref("item:incense_burner".into())).unwrap();
-        let named = crate::scene::inspect(&mut d, &t, area, &view, (None, true)).iter().filter(|(_, f)| matches!(f, Field::Fact(_))).count();
+        let named = crate::scene::inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default()).iter().filter(|(_, f)| matches!(f, Field::Fact(_))).count();
         assert_eq!(named, HOLDER_KINDS.len() + 1, "a reference on the list is a chip");
         assert!(view.edit.fill(s, "character:catpope").is_err(), "an item slot refuses a character");
         view.edit.fill(s, "item:incense_burner").unwrap();
@@ -490,12 +619,12 @@ mod tests {
         assert!(played.nodes.iter().any(|n| n.id.starts_with("slot_")), "the preview's rig plays: {:?}", played.nodes.iter().map(|n| &n.id).collect::<Vec<_>>());
         let v = view.edit.add_video("test_pattern").unwrap();
         view.sel = Part::Video(v);
-        let fields = crate::scene::inspect(&mut d, &t, area, &view, (None, true));
+        let fields = crate::scene::inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default());
         assert!(fields.iter().any(|(_, f)| *f == Field::Plays) && fields.iter().any(|(_, f)| *f == Field::Knob(0)));
         let k = view.edit.video_knobs(v)[0].clone();
         video_knob_to(&mut view, v, 0, crate::SCRUB_PX, k.value);
         assert!(view.edit.video_knobs(v)[0].set, "a drag sets the scene's value");
-        assert!(crate::scene::inspect(&mut d, &t, area, &view, (None, true)).iter().any(|(_, f)| *f == Field::Clear(0)));
+        assert!(crate::scene::inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default()).iter().any(|(_, f)| *f == Field::Clear(0)));
         deck_space::graph::Graph::build(&view.scene().unwrap()).expect("the stage builds it");
     }
 }

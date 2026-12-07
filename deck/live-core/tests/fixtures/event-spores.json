@@ -1,0 +1,25 @@
+{
+  "rig": {
+    "subject": "character.test",
+    "track": [
+      {
+        "id": "lead",
+        "instrument": "lead"
+      }
+    ]
+  },
+  "instrument": [
+    {
+      "id": "lead",
+      "kind": "lead",
+      "out": "voice",
+      "node": [
+        {
+          "id": "voice",
+          "kind": "fm",
+          "gain": 0.2
+        }
+      ]
+    }
+  ]
+}

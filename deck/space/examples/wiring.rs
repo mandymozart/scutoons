@@ -36,7 +36,9 @@ fn main() -> anyhow::Result<()> {
     match doc.apply(&op, &b.library()) {
         Ok(()) => {
             let Doc::Rigs(rig) = &doc else { unreachable!() };
-            let edited = Bundle { rig: (**rig).clone(), ..b.clone() }.play(None, None)?;
+            let mut edited = b.clone();
+            edited.rig = (**rig).clone();
+            let edited = edited.play(None, None)?;
             show(&edited.wire_view("")?);
             println!("\n== the rig document as text (the view's ids, the form the core sets ship in)\n{}", doc.to_toml()?);
             println!("problems after the edit: {:?}", deck_space::rig::validate::Request { kind: "rigs".into(), id: rig.subject.clone(), document: serde_json::to_value(rig)?, instruments: b.instruments.iter().map(serde_json::to_value).collect::<Result<_, _>>()?, presets: b.presets.iter().map(serde_json::to_value).collect::<Result<_, _>>()?, modules: vec![], ..Default::default() }.answer().map(|a| a.problems));

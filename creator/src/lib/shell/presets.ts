@@ -12,7 +12,7 @@ const at = (corner: PanelSpec['place']['corner'], dx: number, dy: number, more: 
 
 export type TabId =
 	| 'tree'
-	/** the open item's parts in order, each a frame (lap 2 C3): a storyboard's shots, a chapter's slices, an experience's scenes */
+	/** the open item's parts in order, each a frame (lap 2 C3): a storyboard's shots, a chapter's slices */
 	| 'filmstrip'
 	/** the character's views: its sheet (one picture), its 3D place – any of them, and Expressions, can take the stage */
 	| 'sheet'
@@ -52,8 +52,6 @@ export type TabId =
 	| 'generate'
 	| 'handheld'
 	| 'output'
-	| 'experience'
-	| 'scenes'
 	/** Sound design: the module's code (its main view), its parameters, its wiring as nodes, the rig's assignment */
 	| 'rust'
 	| 'parameters'
@@ -114,8 +112,6 @@ export const PRESETS: Record<WorkspaceKind | 'home', Preset> = {
 	map: { panels: [left(['tree']), right(['log'], FOLDED), library()] },
 	// lap 2 C5: the scene's still is the whole back, its facts and versions a panel over it; no list of its own (the Library opens scenes)
 	scene: { panels: [right(['facts'], {}, 30), library()], clear: false },
-	// the XR editor (#482): the stage is the experience, the whole window; the panels float over it
-	experience: { panels: [left(['tree']), right(['inspector', 'experience', 'weave']), foot(['scenes']), library()], clear: false },
 	spores: { main: 'weave', panels: [right(['weave', 'log'], FOLDED)] },
 	// the module editor on the host (lap 2 T10): the code on the stage; the monitor at the right with its meters and knobs
 	// under it; the compile's Problems and Console at the bottom left; Parameters · Nodes · Assignment folded beside the Log

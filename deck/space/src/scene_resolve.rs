@@ -70,6 +70,17 @@ pub struct Member {
     pub slots: Option<String>,
 }
 
+/// A member's part of `Resolved::report` (#1166): what the one play of its rig reported (rig/mod.rs `ApplyEntry`),
+/// under the member's identity on this stage – the same `holder`/`filler`/`place` its `Member` in `cast` carries
+/// (`place` is the unique one, resolve_cast refuses a second copy).
+#[derive(Debug, Clone, PartialEq)]
+pub struct MemberApplyReport {
+    pub holder: String,
+    pub filler: String,
+    pub place: String,
+    pub entries: Vec<crate::rig::ApplyEntry>,
+}
+
 /// The concrete scene and what a deck needs beside it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Resolved {
@@ -80,6 +91,9 @@ pub struct Resolved {
     pub cast: Vec<Member>,
     /// what plays less than written (a rig not at hand) – said, not refused
     pub notes: Vec<String>,
+    /// each member's apply report of the play that flattened its rig (runtime only – not in the scene's bytes); a
+    /// member with nothing to report is left out, an entirely quiet stage reports none
+    pub report: Vec<MemberApplyReport>,
 }
 
 /// where the rigs come from: subject (`character.catpope`) and the pinned version (none = current) → the bundle
@@ -166,9 +180,8 @@ fn exposed(prefix: &str, e: &str) -> String {
     }
 }
 
-/// The concrete scene of `doc` with `with`'s fillers (and the previews for the rest when `previews`), the rigs from `rigs`,
-/// a location's set from `sets`. Every reason it cannot be played is in the error.
-pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: bool, rigs: Rigs, sets: Sets) -> Result<Resolved, Vec<String>> {
+/// Resolve the cast and location before fetching the content needed to build the graph.
+pub(crate) fn resolve_cast(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: bool) -> Result<(Option<String>, Vec<Member>), Vec<String>> {
     let mut problems = doc.check();
     if !problems.is_empty() {
         return Err(problems);
@@ -251,10 +264,19 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
     if !problems.is_empty() {
         return Err(problems);
     }
+    Ok((location, cast))
+}
 
+/// The concrete scene of `doc` with `with`'s fillers (and the previews for the rest when `previews`), the rigs from `rigs`,
+/// a location's set from `sets`. Every reason it cannot be played is in the error.
+pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: bool, rigs: Rigs, sets: Sets) -> Result<Resolved, Vec<String>> {
+    let (location, mut cast) = resolve_cast(doc, with, previews)?;
+    let mut problems = Vec::new();
     // the rigs, flattened with each holder's preset choices and values
     let mut notes = Vec::new();
     let mut flat: Vec<(usize, Scene)> = Vec::new();
+    // every member's apply report, collected at its own play before its slots merge under the prefix
+    let mut reports: Vec<MemberApplyReport> = Vec::new();
     // each member's placed rig (its subject) and its rig's body: what draws it besides its being
     let mut bodies: BTreeMap<usize, (Option<String>, Option<Body>)> = BTreeMap::new();
     let (mut rig_bg, mut module_bg) = (None, None);
@@ -279,38 +301,25 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         if let Some(b) = bodies.get_mut(&i) {
             b.1.clone_from(&bundle.rig.body);
         }
-        let mut scene = match bundle.rig.flatten_with(&bundle.library(), persona.as_deref(), None, &chosen) {
-            Ok(s) => s,
+        let (member, note) = member_layers(h, &bundle, &subject);
+        if let Some(note) = note {
+            notes.push(note);
+        }
+        // the member's layers play in the same per-value application as the rig's own values (#1164): the rig
+        // preset's first, the holder's numbers over them, each reported what became of it under the member's own
+        // identity (a lost control `Missing`, a policy's input `PolicyOwned`, a value out of its range)
+        let scene = match bundle.rig.flattened(&bundle.library(), persona.as_deref(), None, &chosen, &member) {
+            Ok(f) => {
+                if !f.report.is_empty() {
+                    reports.push(MemberApplyReport { holder: m.holder.clone(), filler: m.filler.clone(), place: m.place.clone(), entries: f.report });
+                }
+                f.scene
+            }
             Err(e) => {
                 problems.extend(sentences(&e).into_iter().map(|s| format!("holder {}: {s}", h.id)));
                 continue;
             }
         };
-        // the rig preset first (a knob the rig lost is left out), the holder's single values over it
-        if let Some(id) = &h.preset {
-            match bundle.rig_presets.iter().find(|p| &p.id == id && p.rig == subject) {
-                Some(p) => {
-                    for (path, x) in &p.values {
-                        if let Ok(Leaf::Port { track: Some(t), node, port }) = Address::leaf(path) {
-                            if let Some(n) = scene.nodes.iter_mut().find(|n| n.id == format!("{t}_{node}")) {
-                                n.params.insert(port, toml::Value::Float(f64::from(*x)));
-                            }
-                        }
-                    }
-                }
-                None => notes.push(format!("holder {}: no rig preset {id} of {subject} at hand: its rig's own values", h.id)),
-            }
-        }
-        for (path, v) in &h.values {
-            if let (Ok(Leaf::Port { track: Some(t), node, port }), HolderValue::Number(x)) = (Address::leaf(path), v) {
-                match scene.nodes.iter_mut().find(|n| n.id == format!("{t}_{node}")) {
-                    Some(n) => {
-                        n.params.insert(port, toml::Value::Float(f64::from(*x)));
-                    }
-                    None => problems.push(format!("holder {}: value '{path}' names no node of the rig {subject}", h.id)),
-                }
-            }
-        }
         flat.push((i, scene));
     }
     if !problems.is_empty() {
@@ -318,6 +327,7 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
     }
 
     let mut scene = Scene::parse("").expect("the empty scene parses");
+    scene.parts = doc.parts.clone();
     scene.stage = doc.stage.clone();
     scene.stage.background = deck_catalog::background::resolve(None, doc.stage.background.as_ref(), rig_bg.as_ref(), module_bg.as_ref()).cloned();
     scene.outputs = doc.outputs.clone();
@@ -444,7 +454,34 @@ pub fn resolve(doc: &SceneDocument, with: &BTreeMap<String, Fillers>, previews: 
         return Err(problems);
     }
     crate::graph::Graph::build(&scene).map_err(|e| sentences(&e))?;
-    Ok(Resolved { scene, location, cast, notes })
+    Ok(Resolved { scene, location, cast, notes, report: reports })
+}
+
+/// The member layers a holder's own values make for its rig's play (#1164): its rig preset's values, then its single
+/// numbers, `track:node.port` keyed – runtime play addresses only (the document keeps them on the holder, as
+/// `chapter:…`/`scene:…` values; nothing of them persists into the flattened scene). The second of the pair is the note
+/// a rig preset the bundle does not carry leaves (the rig plays its own values, like before).
+pub(crate) fn member_layers(h: &Holder, bundle: &Bundle, subject: &str) -> (crate::rig::MemberLayers, Option<String>) {
+    let mut member = crate::rig::MemberLayers::default();
+    let mut note = None;
+    if let Some(id) = &h.preset {
+        match bundle.rig_presets.iter().find(|p| &p.id == id && p.rig == subject) {
+            Some(p) => {
+                for (path, x) in &p.values {
+                    if matches!(Address::leaf(path), Ok(Leaf::Port { track: Some(_), .. })) {
+                        member.preset.insert(path.clone(), (*x).clamp(f32::MIN, f32::MAX));
+                    }
+                }
+            }
+            None => note = Some(format!("holder {}: no rig preset {id} of {subject} at hand: its rig's own values", h.id)),
+        }
+    }
+    for (path, v) in &h.values {
+        if let (Ok(Leaf::Port { track: Some(_), .. }), HolderValue::Number(x)) = (Address::leaf(path), v) {
+            member.values.insert(path.clone(), (*x).clamp(f32::MIN, f32::MAX));
+        }
+    }
+    (member, note)
 }
 
 impl Use {
@@ -593,7 +630,7 @@ mod tests {
         doc.holders = vec![Holder {
             id: "catpope".into(),
             filler: Some("character:catpope".into()),
-            rig: Some(RigPin { rig: "rig:character.catpope".into(), version: None }),
+            rig: Some(RigPin { rig: "rig:character.catpope".into(), version: None, id: None, bundle_version: None }),
             ..Holder::default()
         }];
         doc
@@ -659,6 +696,132 @@ mod tests {
         assert_eq!(voice.params["index"].as_float(), Some(4.5));
         d.holders[0].values = [("voice:nothing.index".to_string(), HolderValue::Number(1.0))].into();
         assert!(resolve(&d, &BTreeMap::new(), false, &core_rigs, &no_sets).unwrap_err()[0].contains("names no node"));
+    }
+
+    /// #1166: each member's rig is played once, and what that play reports is handed on under the member's own stage
+    /// identity (`MemberApplyReport` carries the `holder`/`filler`/`place` its `cast` entry does – `place` is the stage's
+    /// unique one). Here two holders share one rig and voice track on different chosen presets; the report is collected
+    /// before the slots merge under the prefixes, and the scene itself is unchanged by it.
+    #[test]
+    fn a_members_apply_report_is_kept_under_its_stage_identity() {
+        use crate::rig::{ApplyReason, Preset};
+        let wild = |id: &str, index: f32| Preset {
+            id: id.into(),
+            instrument: "cathedral_voice".into(),
+            parent: Some("cathedral_voice.base".into()),
+            name: Default::default(),
+            tags: vec![],
+            values: [("voice.index".to_string(), index)].into(),
+            unlink: vec![],
+            links: vec![],
+            mappings: vec![],
+            rights: Default::default(),
+        };
+        let rigs = move |s: &str, v: Option<&str>| {
+            let mut b = core_rigs(s, v)?;
+            b.presets.push(wild("cathedral_voice.wild", 99.0));
+            b.presets.push(wild("cathedral_voice.over", 42.0));
+            Some(b)
+        };
+        let d = doc(
+            r#"{"format":2,"id":"duo","holder":[
+                {"id":"pope","ref":"character:catpope","rig":{"ref":"rig:character.catpope"},"values":{"voice:@preset":"cathedral_voice.wild"}},
+                {"id":"toy","ref":"character:toptoy","rig":{"ref":"rig:character.catpope"},"values":{"voice:@preset":"cathedral_voice.over"}}],
+              "node":[{"id":"space","kind":"space"}]}"#,
+        );
+        let r = resolve(&d, &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        let identity: Vec<(&str, &str, &str)> = r.report.iter().map(|m| (m.holder.as_str(), m.filler.as_str(), m.place.as_str())).collect();
+        assert_eq!(identity, [("pope", "character:catpope", "character:catpope"), ("toy", "character:toptoy", "character:toptoy")]);
+        for (m, requested) in r.report.iter().zip([99.0f32, 42.0]) {
+            assert_eq!(m.entries.len(), 1, "{m:?}");
+            let e = &m.entries[0];
+            assert_eq!((e.track.as_deref(), e.path.as_str(), e.requested, e.reason), (Some("voice"), "voice.index", requested, ApplyReason::OutOfRange));
+            assert_eq!(e.knob_path().as_deref(), Some("voice_voice.index"), "the entry's own knob path, unprefixed as the play wrote it");
+        }
+        // the prefixed scene keeps what the presets wrote: each member's own node, its own value
+        let index = |id: &str| r.scene.nodes.iter().find(|n| n.id == id).unwrap().params["index"].as_float().unwrap();
+        assert_eq!((index("pope_voice_voice"), index("toy_voice_voice")), (99.0, 42.0));
+        // a stage whose plays report nothing hands none on (the field is runtime only, never serialized)
+        let quiet = doc(r#"{"format":2,"id":"calm","holder":[{"id":"pope","ref":"character:catpope"},{"id":"toy","ref":"character:toptoy"}],"node":[{"id":"space","kind":"space"}]}"#);
+        assert!(resolve(&quiet, &BTreeMap::new(), false, &core_rigs, &no_sets).unwrap().report.is_empty());
+    }
+
+    /// #1164, C2: a holder's own values – its rig preset's, then its single numbers – are the member layers of the rig's
+    /// own play, through the same per-value check its presets and variants meet: the order (number over preset over a
+    /// chosen track preset over the track's own), a lost or linked control `Missing` under the member's own identity,
+    /// an out-of-range one `OutOfRange` – and the scene bytes for a value in range are the ones the post-flatten
+    /// writes wrote. A member key naming no node of the rig refuses, like before.
+    #[test]
+    fn a_members_layers_play_through_the_rigs_own_application() {
+        use crate::rig::{ApplyReason, AppliedValue, RigPreset};
+        let rigs = move |s: &str, v: Option<&str>| {
+            let mut b = core_rigs(s, v)?;
+            b.rig_presets.push(RigPreset::of_values(
+                "character.catpope", "saved",
+                BTreeMap::from([("voice:voice.index".into(), 2.5), ("gone:hiss.gain".into(), 0.2)]), &[]));
+            Some(b)
+        };
+        let d = |preset: Option<&str>, values: &str| doc(&format!(
+            r#"{{"format":2,"id":"layers","holder":[{{"id":"pope","ref":"character:catpope","rig":{{"ref":"rig:character.catpope"}}{},"values":{{{values}}}}}],"node":[{{"id":"space","kind":"space"}}]}}"#,
+            preset.map(|p| format!(r#","preset":"{p}""#)).unwrap_or_default()));
+        let index = |r: &Resolved| r.scene.nodes.iter().find(|n| n.id == "voice_voice").unwrap().params["index"].as_float().unwrap();
+        // the order: the holder's number over the rig preset's over the chosen preset's over the track preset's
+        let r = resolve(&d(Some("character.catpope.saved"), r#""voice:@preset":"cathedral_voice.low","voice:voice.index":4.5"#), &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        assert_eq!(index(&r), 4.5, "the number wins");
+        let r = resolve(&d(Some("character.catpope.saved"), r#""voice:@preset":"cathedral_voice.low""#), &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        assert_eq!(index(&r), 2.5, "the rig preset's over the chosen low's 1.0");
+        let r = resolve(&d(None, r#""voice:@preset":"cathedral_voice.low""#), &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        assert_eq!(index(&r), 1.0, "the chosen preset's over the track preset's own 2.0");
+        // a value in range: the same scene bytes the post-flatten writes wrote
+        let d2 = d(Some("character.catpope.saved"), r#""voice:voice.index":4.5"#);
+        let r2 = resolve(&d2, &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        assert_eq!(index(&r2), 4.5);
+        let f = core_rigs("character.catpope", None).unwrap();
+        // Missing under the member's own identity: a control the rig lost (a preset key naming a port or node it has
+        // not), a key naming a track that is not the rig's, a holder's number naming a control that is gone
+        let r = resolve(&d(Some("character.catpope.saved"), r#""voice:voice.lost":1.0"#), &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        let m = r.report.iter().find(|m| m.holder == "pope").unwrap();
+        assert_eq!((m.filler.as_str(), m.place.as_str()), ("character:catpope", "character:catpope"));
+        let missing: Vec<String> = m.entries.iter().filter(|e| e.reason == ApplyReason::Missing).map(|e| format!("{}:{}", e.track.as_deref().unwrap(), e.path)).collect();
+        assert_eq!(missing, ["voice:voice.lost", "gone:hiss.gain"], "the holder's number, then the rig preset's unclaimed keys");
+        assert!(r.scene.nodes.iter().find(|n| n.id == "voice_voice").unwrap().params.get("lost").is_none(), "nothing written, no zero");
+        // a linked input is no member knob either: Missing, and what plays it holds
+        let r = resolve(&d(None, r#""voice:voice.cv":1.0"#), &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        let m = r.report.iter().find(|m| m.holder == "pope").unwrap();
+        assert_eq!((m.entries[0].path.as_str(), m.entries[0].reason), ("voice.cv", ApplyReason::Missing));
+        // out of range: reported, the scene keeps the written value like the rig's own report path says it
+        let r = resolve(&d(None, r#""voice:voice.index":99.0"#), &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        let m = r.report.iter().find(|m| m.holder == "pope").unwrap();
+        assert_eq!((m.entries[0].path.as_str(), m.entries[0].reason), ("voice.index", ApplyReason::OutOfRange));
+        assert_eq!(m.entries[0].used, Some(AppliedValue::Scalar { value: 99.0 }), "a builtin kind plays the requested value raw");
+        assert_eq!(index(&r), 99.0);
+        // a holder's number naming no node of the rig refuses, the wording the post-flatten writes gave
+        let why = resolve(&d(None, r#""gone:x.y":1.0"#), &BTreeMap::new(), false, &rigs, &no_sets).unwrap_err();
+        assert_eq!(why, ["holder pope: value 'gone:x.y' names no node of the rig character.catpope"]);
+        // and the resolve's scene is a replay of the member's rig under the same layers (bundle.member)
+        let (member, _) = member_layers(&d2.holders[0], &f, "character.catpope");
+        let mut playing = f.clone();
+        playing.member = member;
+        let played = playing.play(None, None).unwrap();
+        assert_eq!(Scene::parse(&played.scene).unwrap().nodes.iter().find(|n| n.id == "voice_voice").unwrap().params["index"].as_float().unwrap(), 4.5);
+    }
+
+    /// #1164, C2: a code rig's member: its holder's value on an input the policy owns is dropped like a preset's own –
+    /// `PolicyOwned` under the member's identity, the policy's output drives it.
+    #[test]
+    fn a_members_value_on_a_policy_owned_input_is_dropped_and_reported() {
+        use crate::rig::{ApplyReason, AppliedValue};
+        let rigs = |s: &str, _: Option<&str>| (s == "character.catpope").then(crate::rig::policy::tests::code_catpope);
+        let d = doc(r#"{"format":2,"id":"code","holder":[{"id":"pope","ref":"character:catpope","rig":{"ref":"rig:character.catpope"},"values":{"voice:voice.index":4.0}}],"node":[{"id":"space","kind":"space"}]}"#);
+        let r = resolve(&d, &BTreeMap::new(), false, &rigs, &no_sets).unwrap();
+        let m = r.report.iter().find(|m| m.holder == "pope").unwrap();
+        let e = m.entries.iter().find(|e| e.path == "voice.index").unwrap();
+        assert_eq!((e.requested, e.reason), (4.0, ApplyReason::PolicyOwned));
+        assert_eq!(e.used, Some(AppliedValue::PolicyOutput { path: "policy.voice_index".into() }));
+        assert_eq!((m.filler.as_str(), m.place.as_str()), ("character:catpope", "character:catpope"));
+        // the policy's output drives it: the member's 4.0 plays nowhere
+        let fm = r.scene.nodes.iter().find(|n| n.id == "voice_voice").unwrap();
+        assert_eq!(fm.params["index"].as_float().unwrap(), 2.0, "the set target holds its input's own value, the member's 4.0 dropped");
     }
 
     /// the four templates (SCENES.md §9.5) are well formed: they resolve empty, with their previews and with fillers

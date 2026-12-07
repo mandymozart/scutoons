@@ -871,6 +871,132 @@ pub fn tree(d: &mut DrawList, t: &Tokens, x: f32, y: f32, w: f32, rows: &[TreeRo
     out
 }
 
+/// one entry of a tree footer filter. `active` says whether picking it narrows the tree (`All` and the like are false);
+/// the entries and their order stay the host's, the kit keeps no list of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TreeFilterEntry<'a> {
+    pub label: &'a str,
+    pub active: bool,
+}
+
+/// a tree footer filter as its host has it: the entries, the picked one and whether its menu is open
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TreeFilter<'a> {
+    pub entries: &'a [TreeFilterEntry<'a>],
+    pub selected: usize,
+    pub open: bool,
+}
+
+/// what a tree's actions footer shows: the plus (`add`) and, when the context has types to choose, its filter
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TreeActions<'a> {
+    pub add: bool,
+    pub filter: Option<TreeFilter<'a>>,
+}
+
+/// where a tree with its actions footer landed: its rows, the footer and its plus; with a filter, its button and the open
+/// menu's choices (in the entries' order)
+pub struct TreePlaces {
+    pub rows: Vec<Rect>,
+    pub footer: Rect,
+    pub add: Rect,
+    pub height: f32,
+    pub filter_button: Option<Rect>,
+    pub filter_choices: Vec<Rect>,
+}
+
+/// `text` as a small uppercase label in at most `room` pixels, an ellipsis where it is cut
+fn fit_label(d: &DrawList, t: &Tokens, text: &str, room: f32) -> String {
+    let text = text.to_uppercase();
+    if label_width(d, t, &text) <= room {
+        return text;
+    }
+    let mut out = String::new();
+    for c in text.chars() {
+        let next = format!("{out}{c}…");
+        if label_width(d, t, &next) > room {
+            break;
+        }
+        out.push(c);
+    }
+    if room > 0.0 {
+        out.push('…');
+    }
+    out
+}
+
+/// an outliner with its actions footer: the plus alone, muted when nothing can be added at the picked level; `visible`
+/// is the panel's viewport, so the footer stays at its foot however far the rows scroll
+pub fn tree_with_footer(d: &mut DrawList, t: &Tokens, area: Rect, rows: &[TreeRow], visible: Rect, pointer: (f32, f32), add: bool) -> TreePlaces {
+    tree_with_footer_filter(d, t, area, rows, visible, pointer, TreeActions { add, filter: None })
+}
+
+/// `tree_with_footer` with the footer's filter control. The host owns the entries, the picked one and the open state;
+/// the filter's menu opens upward over the tree, its choices in the entries' order.
+pub fn tree_with_footer_filter(d: &mut DrawList, t: &Tokens, area: Rect, rows: &[TreeRow], visible: Rect, pointer: (f32, f32), actions: TreeActions<'_>) -> TreePlaces {
+    let (x, y, w) = (area.x, area.y, area.w);
+    let places = tree(d, t, x, y, w, rows, pointer);
+    let rows_h = rows.len() as f32 * t.size.tree_row;
+    let foot_h = t.size.edge + t.size.row;
+    let natural = y + rows_h;
+    let bottom = visible.y + visible.h;
+    let line_y = (bottom - foot_h).max(visible.y);
+    let stuck = line_y < natural - 0.01;
+    if stuck {
+        let ground = t.kit("panel", "rest").ground.unwrap_or(t.color.panel());
+        d.rect(x, line_y, w, foot_h, ground);
+    }
+    d.rect(x, line_y, w, t.size.edge, t.color.line);
+    let footer = Rect { x, y: line_y + t.size.edge, w, h: t.size.row };
+    let rows: Vec<Rect> = places
+        .into_iter()
+        .map(|r| Rect { h: r.h.min((line_y - r.y).max(0.0)), ..r })
+        .collect();
+    let side = footer.h - t.size.pad;
+    let plus = Rect { x: x + t.size.pad * 0.5, y: footer.y + (footer.h - side) * 0.5, w: side, h: side };
+    let state = if !actions.add { "disabled" } else if plus.has(pointer.0, pointer.1) { "hover" } else { "rest" };
+    icon_button_in(d, t, plus, "plus", state);
+
+    let mut filter_button = None;
+    let mut filter_choices = Vec::new();
+    if let Some(f) = actions.filter.filter(|f| !f.entries.is_empty()) {
+        let picked = f.entries.get(f.selected);
+        let active_entry = picked.filter(|entry| entry.active);
+        let chevron = t.size.font * 0.7;
+        let fixed = side + chevron + t.size.pad * 1.5;
+        let room = (x + w - t.size.pad * 0.5 - (plus.x + plus.w + t.size.pad) - fixed).max(0.0);
+        let shown = active_entry.map(|entry| fit_label(d, t, entry.label, room)).unwrap_or_default();
+        let text_w = if shown.is_empty() { 0.0 } else { label_width(d, t, &shown) + t.size.pad * 0.5 };
+        let control_w = fixed + text_w;
+        let control = Rect { x: x + w - t.size.pad * 0.5 - control_w, y: plus.y, w: control_w, h: side };
+        let state = if f.open { "on" } else if control.has(pointer.0, pointer.1) { "hover" } else { "rest" };
+        let quiet = t.kit("select_quiet", state);
+        let radius = control.h * 0.5;
+        if let Some(g) = quiet.ground {
+            d.round_rect(control.x, control.y, control.w, control.h, radius, quiet.faded(g));
+        }
+        if let Some(b) = quiet.border {
+            d.outline(control.x, control.y, control.w, control.h, (radius, t.size.edge), quiet.faded(b));
+        }
+        let icon = Rect { x: control.x + 1.0, y: control.y + 1.0, w: control.h - 2.0, h: control.h - 2.0 };
+        icon_button_in(d, t, icon, "filter", if active_entry.is_some() { "on" } else { "rest" });
+        if !shown.is_empty() {
+            label(d, t, icon.x + icon.w + t.size.pad * 0.5, footer.y + (footer.h - t.size.label * 1.25) * 0.5, &shown, quiet.faded(quiet.text.unwrap_or(t.color.text)));
+        }
+        d.icon(control.x + control.w - t.size.pad * 0.55 - chevron, control.y + (control.h - chevron) * 0.5, chevron, if f.open { "up" } else { "down" }, quiet.faded(quiet.mark.unwrap_or(t.color.muted)));
+        filter_button = Some(control);
+        if f.open {
+            let menu_w = t.size.rem(11.0).min(footer.w - t.size.pad);
+            let menu_h = choice_menu_height(t, f.entries.len());
+            let menu_x = (control.x + control.w - menu_w).max(x + t.size.pad * 0.5);
+            let menu_y = (footer.y - t.size.edge - menu_h - t.size.pad * 0.5).max(visible.y + t.size.pad * 0.5);
+            let lines = f.entries.iter().enumerate().map(|(i, entry)| (entry.label, i == f.selected));
+            filter_choices = choice_menu(d, t, (menu_x, menu_y), menu_w, lines, pointer);
+        }
+    }
+    TreePlaces { rows, footer, add: plus, height: rows_h + foot_h, filter_button, filter_choices }
+}
+
 /// a region's edge you can drag: a hairline; hovered or held, a stronger line and a grip
 pub fn edge(d: &mut DrawList, t: &Tokens, x: f32, y: f32, h: f32, hot: bool) {
     d.rect(x, y, t.size.edge, h, t.color.line);
@@ -955,6 +1081,77 @@ mod tests {
         let row = |depth| TreeRow { depth, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false };
         let cells = tree(&mut list(), &t, 0.0, 10.0, 200.0, &[row(0), row(1), row(9)], (0.0, 0.0));
         assert_eq!(cells[2].y, 10.0 + 2.0 * t.size.tree_row);
+    }
+
+    #[test]
+    fn a_tree_footer_is_under_the_rows_and_its_plus_alone() {
+        let t = Tokens::default();
+        let row = TreeRow { depth: 0, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false };
+        let mut d = list();
+        let whole = t.size.tree_row + t.size.edge + t.size.row;
+        let visible = Rect { x: 0.0, y: 10.0, w: 200.0, h: whole };
+        let laid = tree_with_footer(&mut d, &t, Rect { x: 0.0, y: 10.0, w: 200.0, h: 0.0 }, &[row], visible, (0.0, 0.0), true);
+        assert_eq!(laid.rows.len(), 1);
+        assert!((laid.footer.y - (10.0 + t.size.tree_row + t.size.edge)).abs() < 0.01, "directly under the row");
+        assert!(laid.footer.has(laid.add.x + 1.0, laid.add.y + 1.0));
+        assert_eq!(laid.height, whole);
+        assert!(!d.texts().iter().any(|text| text.eq_ignore_ascii_case("add")), "the plus has no word");
+    }
+
+    #[test]
+    fn a_tree_footer_filter_sits_at_the_right_and_names_the_active_entry() {
+        let t = Tokens::default();
+        let row = TreeRow { depth: 0, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false };
+        let entries = [TreeFilterEntry { label: "All", active: false }, TreeFilterEntry { label: "Scene", active: true }];
+        let visible = Rect { x: 0.0, y: 10.0, w: 240.0, h: t.size.tree_row + t.size.edge + t.size.row };
+        let mut d = list();
+        let laid = tree_with_footer_filter(&mut d, &t, Rect { x: 0.0, y: 10.0, w: 240.0, h: 0.0 }, &[row], visible, (0.0, 0.0), TreeActions { add: true, filter: Some(TreeFilter { entries: &entries, selected: 1, open: false }) });
+        let button = laid.filter_button.expect("the host passed entries");
+        assert!(button.x + button.w <= laid.footer.x + laid.footer.w, "inside the footer's right end");
+        assert!(button.x > laid.add.x, "right of the plus");
+        assert!(laid.filter_choices.is_empty(), "closed: no menu");
+        assert!(d.texts().contains(&"SCENE"), "the active entry is named");
+    }
+
+    #[test]
+    fn a_tree_footer_filter_menu_opens_upward_with_a_place_per_entry() {
+        let t = Tokens::default();
+        let rows = vec![TreeRow { depth: 0, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false }; 8];
+        let entries = [TreeFilterEntry { label: "All", active: false }, TreeFilterEntry { label: "Scene", active: true }, TreeFilterEntry { label: "Node", active: true }];
+        let visible = Rect { x: 0.0, y: 10.0, w: 240.0, h: 5.0 * t.size.tree_row };
+        let mut d = list();
+        let laid = tree_with_footer_filter(&mut d, &t, Rect { x: 0.0, y: 10.0, w: 240.0, h: 0.0 }, &rows, visible, (0.0, 0.0), TreeActions { add: true, filter: Some(TreeFilter { entries: &entries, selected: 0, open: true }) });
+        assert_eq!(laid.filter_choices.len(), entries.len());
+        assert!(laid.filter_choices.iter().all(|r| r.y + r.h <= laid.footer.y + 0.01), "upward over the rows, not over the footer");
+        assert!(laid.filter_choices.windows(2).all(|r| (r[1].y - r[0].y - t.size.tree_row).abs() < 0.01), "one tree row each");
+    }
+
+    #[test]
+    fn a_tree_footer_stays_at_the_panels_foot_when_the_tree_is_short() {
+        let t = Tokens::default();
+        let row = TreeRow { depth: 0, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false };
+        let visible = Rect { x: 0.0, y: 10.0, w: 200.0, h: 6.0 * t.size.tree_row };
+        let mut d = list();
+        let laid = tree_with_footer(&mut d, &t, Rect { x: 0.0, y: 10.0, w: 200.0, h: 0.0 }, &[row], visible, (0.0, 0.0), true);
+        assert!((laid.footer.y + laid.footer.h - (visible.y + visible.h)).abs() < 0.01, "unfilled room stays above the footer");
+    }
+
+    #[test]
+    fn a_tree_footer_stays_at_the_panels_foot_over_scrolled_rows() {
+        let t = Tokens::default();
+        let row = TreeRow { depth: 0, label: "x".into(), detail: String::new(), icon: "nodes", open: None, selected: false };
+        let rows = vec![row; 8];
+        let visible = Rect { x: 0.0, y: 10.0, w: 200.0, h: 4.0 * t.size.tree_row };
+        let foot = t.size.edge + t.size.row;
+        let mut d = list();
+        let laid = tree_with_footer(&mut d, &t, Rect { x: 0.0, y: 10.0, w: 200.0, h: 0.0 }, &rows, visible, (0.0, 0.0), true);
+        assert!((laid.footer.y + laid.footer.h - (visible.y + visible.h)).abs() < 0.01, "pinned at the panel's foot");
+        assert!(laid.footer.y < 10.0 + rows.len() as f32 * t.size.tree_row, "not pushed out with the rows");
+        assert!(laid.rows.iter().all(|r| r.h <= 0.0 || r.y + r.h <= laid.footer.y - t.size.edge + 0.01), "the rows answer nowhere under it");
+        let end_y = visible.y + visible.h - (rows.len() as f32 * t.size.tree_row + foot);
+        let mut d = list();
+        let end = tree_with_footer(&mut d, &t, Rect { x: 0.0, y: end_y, w: 200.0, h: 0.0 }, &rows, visible, (0.0, 0.0), true);
+        assert!((end.footer.y - (end_y + rows.len() as f32 * t.size.tree_row + t.size.edge)).abs() < 0.01, "at the end it is the rows' own footer");
     }
 
     #[test]

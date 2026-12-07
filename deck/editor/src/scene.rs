@@ -42,6 +42,7 @@ pub struct SceneView {
     pub poster_rects: Vec<(Rect, usize)>,
     /// the rig presets the editor knows (its catalog's and this session's): what the members' rigs may play on
     pub presets: Vec<RigPreset>,
+    pub apply_reports: Vec<deck_space::scene_resolve::MemberApplyReport>,
     /// this opening of the scene: a reopened scene is another view, even of the same document
     pub opened: u64,
 }
@@ -63,6 +64,9 @@ fn with_values(bundle: &Bundle, positions: &[(String, f32)]) -> Bundle {
 
 /// a member's rig: the toon's catalog, else scene-content's answer the cache kept, else the deck's core rig
 fn rig_from(catalog: Option<&Catalog>, kept: Option<&Opened>, subject: &str, version: Option<&str>) -> Option<Bundle> {
+    if let Some(version) = version {
+        return kept.and_then(|k| k.exact_rig(subject, version));
+    }
     catalog
         .and_then(|c| c.rig(subject).and_then(|e| c.bundle(e.content.clone()).ok()))
         .or_else(|| kept.and_then(|k| k.rig(subject)))
@@ -90,7 +94,42 @@ impl SceneView {
         let set = |l: &str| k.and_then(|k| k.set(l));
         let (edit, resolved) = SceneEdit::open(doc, base, &rig, &set).map_err(|p| format!("scene:{id}: {}", p.join("; ")))?;
         let notes = note.into_iter().chain(resolved.notes).collect();
-        Ok((SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) }, resolved.scene, notes))
+        let mut view = SceneView { edit, kept, catalog, sel: Part::Scene, inside: None, rows: Vec::new(), shown: true, auto: save.unwrap_or_else(|| crate::autosave::Autosave::new(base)), marks: Vec::new(), dop: Default::default(), take_editor: None, carry: None, posters: Vec::new(), poster_rects: Vec::new(), presets: Vec::new(), apply_reports: resolved.report, opened: OPENED.fetch_add(1, std::sync::atomic::Ordering::Relaxed) };
+        let scene = view.scene()?;
+        Ok((view, scene, notes))
+    }
+
+    pub fn placement_updates(&self, api: &crate::show::api::Api) -> Result<Vec<deck_space::placement_edit::Update>, String> {
+        let selectors = deck_space::placement_edit::update_selectors(&self.edit.doc);
+        let entries = api.placements(&selectors)?;
+        Ok(deck_space::placement_edit::updates(&self.edit.doc, &entries))
+    }
+
+    pub fn confirm_placement(&mut self, api: &crate::show::api::Api, update: &deck_space::placement_edit::Update) -> Result<(), String> {
+        api.retain_placement(&update.selector())?;
+        self.apply_placement(update)
+    }
+
+    pub fn merge_placements(&mut self, entries: deck_space::placement_edit::Entries) {
+        if let Some(kept) = &mut self.kept {
+            kept.merge_placements(entries);
+        } else {
+            self.kept = Some(Opened::placements(self.edit.doc.clone(), entries));
+        }
+    }
+
+    pub fn apply_placement(&mut self, update: &deck_space::placement_edit::Update) -> Result<(), String> {
+        let previous = self.edit.doc.clone();
+        let cache = self.kept.clone();
+        let entries = update.apply(&mut self.edit.doc).map_err(|e| format!("{e:#}"))?;
+        self.merge_placements(entries);
+        if let Err(why) = self.refresh().and_then(|_| self.scene().map(|_| ())) {
+            self.edit.doc = previous;
+            self.kept = cache;
+            self.refresh()?;
+            return Err(why);
+        }
+        Ok(())
     }
 
     /// what this editor keeps of the scene (its rigs as scene-content gave them), for opening its newest again
@@ -101,17 +140,28 @@ impl SceneView {
     /// the members again after a slot or a video node changed. Err: the core's reasons it does not play.
     pub fn refresh(&mut self) -> Result<(), String> {
         let (cat, k) = (self.catalog.as_deref(), self.kept.as_ref());
-        let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| with_presets(b, &self.presets));
+        let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| if v.is_some() { b } else { with_presets(b, &self.presets) });
         let set = |l: &str| k.and_then(|k| k.set(l));
-        self.edit.refresh(&rig, &set).map(|_| ()).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))
+        let resolved = self.edit.refresh(&rig, &set).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))?;
+        self.apply_reports = resolved.report;
+        Ok(())
     }
 
     /// the scene as edited now, for the stage
-    pub fn scene(&self) -> Result<Scene, String> {
+    pub fn scene(&mut self) -> Result<Scene, String> {
         let (cat, k) = (self.catalog.as_deref(), self.kept.as_ref());
-        let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| with_presets(b, &self.presets));
+        let rig = |s: &str, v: Option<&str>| rig_from(cat, k, s, v).map(|b| if v.is_some() { b } else { with_presets(b, &self.presets) });
         let set = |l: &str| k.and_then(|k| k.set(l));
-        self.edit.resolved(&rig, &set).map(|r| r.scene).map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))
+        let mut playback = self.edit.doc.clone();
+        if let Some(k) = k {
+            k.bind_modules(&mut playback).map_err(|e| format!("{e:#}"))?;
+        } else {
+            deck_space::rig::content::SceneRigs::default().bind_modules(&mut playback).map_err(|e| format!("{e:#}"))?;
+        }
+        let resolved = deck_space::scene_resolve::resolve(&playback, &Default::default(), true, &rig, &set)
+            .map_err(|p| format!("{}: {}", self.edit.key(), p.join("; ")))?;
+        self.apply_reports = resolved.report;
+        Ok(resolved.scene)
     }
 
     /// the line in the rig picker's place: the scene, its draft's version, whether it changed
@@ -156,6 +206,10 @@ impl SceneView {
                     Part::Slot(_) => (None, "target"),
                     Part::Video(_) => (None, "video"),
                     Part::Layer(_) => (None, "layers"),
+                    Part::Free(i) => match self.edit.doc.parts[i].content {
+                        deck_space::scene_parts::PartContent::Group => (Some(true), "folder"),
+                        _ => (None, self.edit.doc.parts[i].content.name()),
+                    },
                 };
                 controls::TreeRow { depth: l.depth, label: l.label, detail: l.detail, icon, open, selected: self.inside.is_none() && self.sel == l.part }
             })
@@ -166,6 +220,8 @@ impl SceneView {
 /// a field of the scene's inspector
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Field {
+    /// Review the newest published versions of the scene's placements.
+    UpdatePlacements,
     /// a knob of the selected member, by its index among the rig's knobs: dragged, it sets the scene's value
     Knob(usize),
     /// back to the rig's own value
@@ -199,15 +255,8 @@ pub enum Field {
     /// the selected member's slot `i` (a module drops on it), its module taken off
     Slot(usize),
     Detach(usize),
-    /// the selected member's rig preset, by its index in the rig's presets (`usize::MAX`: none, the rig's own values)
-    Preset(usize),
-}
-
-/// the selected member's rig presets as the inspector offers them: "none" first, then each preset's name, and the one on
-fn preset_pills(e: &SceneEdit, m: usize) -> (Vec<String>, usize) {
-    let presets = e.presets(m);
-    let on = e.preset(m).and_then(|id| presets.iter().position(|p| p.id == id)).map_or(0, |i| i + 1);
-    (std::iter::once("none".to_string()).chain(presets.iter().map(|p| p.name.clone())).collect(), on)
+    /// the selected member's rig preset select: opens the whole list (every preset, none first)
+    PresetMenu,
 }
 
 /// the selected member's holder, where its slots are
@@ -217,12 +266,14 @@ pub fn member_slots(view: &SceneView) -> Option<deck_space::scene_modules::On> {
 }
 
 /// The inspector of the scene or of its selected member; where its fields landed. `edits` false (Play) leaves out the
-/// rows whose edits do not last: Add layer and the member's rig presets.
-pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot, edits): (Option<Field>, bool)) -> Vec<(Rect, Field)> {
+/// rows whose edits do not last: Add layer and the member's rig presets. `line` is the selected member's PRESET line
+/// (the one the inspector shares with a rig's and a track's, #1144).
+pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot, edits): (Option<Field>, bool), line: &crate::inspector::PresetLine) -> Vec<(Rect, Field)> {
     let mut out = Vec::new();
     let mut y = area.y;
     let e = &view.edit;
     match view.sel {
+        Part::Free(i) => return crate::scene_parts::inspect_part(d, t, area, view, i, hot, edits),
         Part::Slot(s) => return crate::scene_parts::inspect_slot(d, t, area, view, s),
         Part::Video(v) => return crate::scene_parts::inspect_video(d, t, area, view, v, hot),
         Part::Layer(l) => return crate::scene_parts::inspect_layer(d, t, area, view, l, hot),
@@ -235,6 +286,12 @@ pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot,
         controls::row(d, t, area, &mut y, "toons", &e.doc.toons.join(" "));
         controls::row(d, t, area, &mut y, "cast", &e.members.len().to_string());
         controls::row(d, t, area, &mut y, "version", &view.line());
+        if edits && !deck_space::placement_edit::update_selectors(&e.doc).is_empty() {
+            if let Some(r) = controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Update to newest"], usize::MAX).into_iter().next() {
+                out.push((r, Field::UpdatePlacements));
+            }
+            y += t.size.row;
+        }
         let row = crate::inspector::background_row(e.doc.stage.background.as_ref(), "its rigs', else black");
         let (swatch, at) = crate::inspector::background(d, t, area, &mut y, &row);
         out.push((swatch, Field::BackgroundColour));
@@ -271,15 +328,12 @@ pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot,
             out.push((r, Field::Into));
         }
         y += t.size.row;
-        let (names, on) = preset_pills(e, m);
-        if edits && names.len() > 1 {
-            let shown = if on == 0 { "none · the rig's own values".to_string() } else { names[on].clone() };
-            controls::row(d, t, area, &mut y, "rig preset", &shown);
-            let names: Vec<&str> = names.iter().map(String::as_str).take(6).collect();
-            for (i, r) in controls::pills(d, t, area.x, y, t.size.row - 4.0, &names, on).into_iter().enumerate() {
-                out.push((r, Field::Preset(i.checked_sub(1).unwrap_or(usize::MAX))));
+        if edits && line.shown {
+            for (r, f) in crate::inspector::presets(d, t, area, &mut y, line) {
+                if let crate::inspector::Field::PresetMenu = f {
+                    out.push((r, Field::PresetMenu));
+                }
             }
-            y += t.size.row;
         }
     }
     if let Some(on) = member_slots(view) {
@@ -314,11 +368,33 @@ pub fn inspect(d: &mut DrawList, t: &Tokens, area: Rect, view: &SceneView, (hot,
     out
 }
 
+fn fetch_placements(open: &mut SceneOpen, api: &crate::show::api::Api) -> Result<(), String> {
+    let selectors = deck_space::placement_edit::selectors(&open.doc);
+    if selectors.is_empty() {
+        return Ok(());
+    }
+    match api.placements(&selectors) {
+        Ok(entries) => {
+            if let Some(kept) = &mut open.kept {
+                kept.merge_placements(entries);
+            } else {
+                open.kept = Some(Opened::placements(open.doc.clone(), entries));
+            }
+        }
+        Err(why) if open.kept.is_none() => return Err(why),
+        Err(_) => {}
+    }
+    Ok(())
+}
+
 impl crate::App {
     /// a scene opened (from Show, the library, Home) takes the stage in its own tab
-    pub(crate) fn open_scene(&mut self, o: SceneOpen) {
+    pub(crate) fn open_scene(&mut self, mut o: SceneOpen) {
         self.leave_view();
         let (x, y) = self.cursor;
+        if let Err(why) = fetch_placements(&mut o, self.show.api()) {
+            return self.refuse(why, x, y);
+        }
         match SceneView::open(o, self.show.compose.catalog.clone()) {
             Ok((mut view, mut scene, notes)) => {
                 // the presets saved in this session too
@@ -332,6 +408,9 @@ impl crate::App {
                 self.take_member_out();
                 self.drop_scene();
                 self.scene = Some(view);
+                if let Err(err) = self.published.load_scene_builds(&scene) {
+                    return self.refuse(err, x, y);
+                }
                 if let Err(err) = self.stage.play_scene(&id, scene) {
                     return self.refuse(format!("scene:{id}: {err:#}"), x, y);
                 }
@@ -347,10 +426,9 @@ impl crate::App {
     pub(crate) fn replay_scene(&mut self) {
         let Some(view) = self.scene.as_mut() else { return };
         view.shown = true;
-        let view = &*view;
         let (x, y) = self.cursor;
         let id = view.edit.doc.id.clone();
-        match view.scene() {
+        match view.scene().and_then(|scene| self.published.load_scene_builds(&scene).map(|_| scene)) {
             Ok(scene) => {
                 if let Err(err) = self.stage.play_scene(&id, scene) {
                     self.refuse(format!("scene:{id}: {err:#}"), x, y);
@@ -387,6 +465,7 @@ impl crate::App {
         let bundle = with_values(&own, &view.edit.positions(m));
         (view.inside, view.sel) = (Some(m), Part::Member(m));
         self.stage.path.clear();
+        self.stage.apply.clear_missing();
         if let Err(err) = self.stage.replay(bundle) {
             return self.refuse(format!("{err:#}"), x, y);
         }
@@ -448,6 +527,19 @@ impl crate::App {
     pub(crate) fn scene_knob_to(&mut self, i: usize, x0: f32, v0: f32, x: f32) {
         let Some(view) = self.scene.as_mut() else { return };
         match view.sel {
+            Part::Free(p) => {
+                let Some(part) = view.edit.doc.parts.get(p) else { return };
+                let mut t = part.transform;
+                let axis = i % 3;
+                match i / 3 {
+                    0 => t.position[axis] = v0 + (x - x0) * 0.01,
+                    1 => t.rotation[axis] = v0 + (x - x0) * 0.5,
+                    2 => t.scale[axis] = v0 * ((x - x0) / 160.).clamp(-8., 8.).exp(),
+                    _ => return,
+                }
+                if view.edit.set_part_transform(p, t).is_ok() { self.stage.space.set_parts(&view.edit.doc.parts); }
+                return;
+            }
             Part::Video(v) => return crate::scene_parts::video_knob_to(view, v, i, x - x0, v0),
             Part::Layer(l) => {
                 crate::scene_parts::layer_knob_to(view, l, i, x - x0, v0);
@@ -464,6 +556,10 @@ impl crate::App {
 
     /// a scene knob let go, or a value cleared: the stage plays the scene as edited
     pub(crate) fn scene_settled(&mut self) {
+        if let Some(view) = self.scene.as_ref().filter(|v| matches!(v.sel, Part::Free(_))) {
+            self.stage.settle_parts(&view.edit.doc.parts);
+            return;
+        }
         self.replay_scene();
     }
 
@@ -511,6 +607,10 @@ impl crate::App {
     pub(crate) fn scene_knob(&self, i: usize) -> Option<f32> {
         let view = self.scene.as_ref()?;
         match view.sel {
+            Part::Free(p) => {
+                let t = view.edit.doc.parts.get(p)?.transform;
+                return [t.position, t.rotation, t.scale].get(i / 3).map(|row| row[i % 3]);
+            }
             Part::Video(v) => return view.edit.video_knobs(v).get(i).map(|k| k.value),
             Part::Layer(l) => return view.edit.layer_knobs(l).get(i).map(|k| k.value),
             _ => {}
@@ -524,10 +624,153 @@ mod tests {
     use super::*;
     use deck_space::scene_document::SceneDocument;
 
+    #[test]
+    fn member_apply_reports_reach_the_existing_preset_inspector_rows() {
+        use deck_space::rig::{ApplyReason, AppliedValue};
+        let doc = SceneDocument::from_value(serde_json::json!({
+            "format": 2, "id": "reports", "holder": [
+                {"id": "pope", "ref": "character:catpope", "values": {"voice:voice.index": 99.0, "voice:voice.lost": 7.0}},
+                {"id": "toy", "ref": "character:toptoy"}
+            ], "node": [{"id": "space", "kind": "space"}]
+        })).unwrap();
+        let (mut view, _, _) = SceneView::open(SceneOpen { doc, base: None, kept: None, note: None, save: None }, None).unwrap();
+        let pope = view.edit.members.iter().position(|m| m.holder == "pope").unwrap();
+        let toy = view.edit.members.iter().position(|m| m.holder == "toy").unwrap();
+        assert!(view.member_preset_line(toy).rows.is_empty());
+        let line = view.member_preset_line(pope);
+        assert!(line.rows.iter().any(|e| e.reason == ApplyReason::Missing));
+        assert!(line.rows.iter().any(|e| e.reason == ApplyReason::OutOfRange));
+        view.sel = Part::Member(pope);
+        let (mut draw, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 800.0, h: 2000.0 };
+        inspect(&mut draw, &t, area, &view, (None, true), &line);
+        let text = draw.prims().iter().filter_map(|p| match p {
+            deck_kit::base::draw::Prim::Text { start, end, .. } => Some(draw.text_of(*start, *end)),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        assert!(text.contains("voice_voice.lost: missing — requested 7"), "{text}");
+        assert!(text.contains("voice_voice.index: out of range — requested 99.0 — used 99.0"), "{text}");
+        assert!(!text.contains("used 0"));
+        // Every part of the identity must match, not just the holder's name.
+        let original = view.apply_reports[0].clone();
+        for part in [0, 1, 2] {
+            view.apply_reports[0] = original.clone();
+            match part {
+                0 => view.apply_reports[0].holder.push_str("-other"),
+                1 => view.apply_reports[0].filler.push_str("-other"),
+                _ => view.apply_reports[0].place.push_str("-other"),
+            }
+            assert!(view.member_preset_line(pope).rows.is_empty());
+        }
+        view.apply_reports[0] = original;
+        let e = &mut view.apply_reports[0].entries[0];
+        e.reason = ApplyReason::PolicyOwned;
+        e.used = Some(AppliedValue::PolicyOutput { path: "policy.voice_index".into() });
+        let mut draw = DrawList::new(0.6);
+        inspect(&mut draw, &t, area, &view, (None, true), &view.member_preset_line(pope));
+        let text = draw.prims().iter().filter_map(|p| match p {
+            deck_kit::base::draw::Prim::Text { start, end, .. } => Some(draw.text_of(*start, *end)),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        assert!(text.contains("policy owned") && text.contains("used policy.voice_index"), "{text}");
+        view.edit.doc.holders[pope].values.clear();
+        view.scene().unwrap();
+        assert!(view.member_preset_line(pope).rows.is_empty(), "a replay replaces stale reports");
+        let preset = RigPreset::of_values("character.catpope", "saved", std::collections::BTreeMap::from([("gone:lost.gain".into(), 0.2)]), &[]);
+        view.edit.doc.holders[pope].preset = Some(preset.id.clone());
+        view.presets.push(preset);
+        view.refresh().unwrap();
+        let line = view.member_preset_line(pope);
+        assert_eq!(line.rows.len(), 1, "a lost rig-preset key is not silent");
+        assert_eq!(line.rows[0].reason, ApplyReason::Missing);
+    }
+
+    #[test]
+    fn member_as_rig_inspector_preset_line_carries_its_apply_reports() {
+        let doc = SceneDocument::from_value(serde_json::json!({
+            "format": 2, "id": "reports", "holder": [
+                {"id": "pope", "ref": "character:catpope", "values": {"voice:voice.index": 99.0, "voice:voice.lost": 7.0}},
+                {"id": "toy", "ref": "character:toptoy"}
+            ], "node": [{"id": "space", "kind": "space"}]
+        })).unwrap();
+        let (mut view, _, _) = SceneView::open(SceneOpen { doc, base: None, kept: None, note: None, save: None }, None).unwrap();
+        let pope = view.edit.members.iter().position(|m| m.holder == "pope").unwrap();
+        let toy = view.edit.members.iter().position(|m| m.holder == "toy").unwrap();
+        assert!(!view.inside_preset_line().shown, "no member open as its rig yet");
+        view.inside = Some(toy);
+        assert!(!view.inside_preset_line().shown, "a member without reports keeps the section hidden");
+        // the member open as its rig: its own reports ride the rig inspector's rows (#1164, Note A)
+        view.inside = Some(pope);
+        let line = view.inside_preset_line();
+        assert!(line.shown);
+        let (mut draw, t) = (DrawList::new(0.6), Tokens::default());
+        let area = Rect { x: 0.0, y: 0.0, w: 800.0, h: 2000.0 };
+        let mut y = area.y;
+        crate::inspector::presets(&mut draw, &t, area, &mut y, &line);
+        let text = draw.prims().iter().filter_map(|p| match p {
+            deck_kit::base::draw::Prim::Text { start, end, .. } => Some(draw.text_of(*start, *end)),
+            _ => None,
+        }).collect::<Vec<_>>().join(" ");
+        assert!(text.contains("voice_voice.lost: missing — requested 7"), "{text}");
+        assert!(text.contains("voice_voice.index: out of range — requested 99.0"), "{text}");
+        // a replay that leaves nothing hides the section again
+        view.edit.doc.holders[pope].values.clear();
+        view.scene().unwrap();
+        assert!(!view.inside_preset_line().shown);
+    }
+
     fn duet() -> SceneOpen {
         let mut doc = SceneDocument::new("duet", "Duet", vec!["catpope".into()]);
         doc.recast(&["character:catpope".into(), "item:incense_burner".into()]);
         SceneOpen { doc, base: Some(3), kept: None, note: None, save: None }
+    }
+
+    #[test]
+    #[ignore = "requires a driver-provided disposable loopback HTTP scene"]
+    fn m2_http_preview_apply_reload() {
+        use crate::show::api::Api;
+
+        let base = std::env::var("SCUTOONS_M2_PROOF_API").expect("the proof script supplies a loopback API");
+        let port = base.strip_prefix("http://127.0.0.1:").and_then(|b| b.strip_suffix("/api")).and_then(|p| p.parse::<u16>().ok());
+        assert!(port.is_some(), "this proof is only for a disposable HTTP API on 127.0.0.1");
+        let id = std::env::var("SCUTOONS_M2_PROOF_SCENE").expect("the proof script supplies a scene");
+        assert!(id.starts_with("m2-proof-") && deck_space::rig::content::safe_id(&id));
+        let api = Api::new(base);
+        let reopen = || {
+            let draft = api.scene_draft(&id).unwrap().unwrap();
+            let doc = SceneDocument::from_value(draft.content).unwrap();
+            let mut open = SceneOpen { doc, base: draft.version, kept: None, note: None, save: None };
+            fetch_placements(&mut open, &api).unwrap();
+            SceneView::open(open, None).unwrap()
+        };
+        let (mut view, scene, _) = reopen();
+        let data = |scene: &Scene, id: &str, name: &str| scene.nodes.iter()
+            .find(|n| n.id == id).unwrap().params[name].as_float().unwrap();
+        assert_eq!((data(&scene, "air_older_hiss", "cutoff"), data(&scene, "air_newer_hiss", "cutoff")), (1100.0, 2300.0));
+        assert_eq!((data(&scene, "air_older_hiss", "gain"), data(&scene, "air_newer_hiss", "gain")), (0.04_f32 as f64, 0.08_f32 as f64));
+        let rig_before = view.edit.members[0].bundle.as_ref().unwrap().rig.clone();
+        let before = view.edit.doc.clone();
+        let update = view.placement_updates(&api).unwrap().pop().expect("the rig update is offered");
+        let repeated = view.placement_updates(&api).unwrap().pop().unwrap();
+        assert_eq!(update.selector(), repeated.selector());
+        assert_eq!(update.differences, repeated.differences);
+        assert!(update.differences.iter().any(|(path, _)| path == "data/track/1/gain"));
+        assert!(!update.differences.iter().any(|(path, _)| path.starts_with("data/track/0/") || path.starts_with("content/")));
+        assert_eq!(view.edit.doc, before);
+        assert_eq!(reopen().0.edit.doc, before);
+
+        view.confirm_placement(&api, &update).unwrap();
+        let applied = view.edit.members[0].bundle.as_ref().unwrap();
+        assert_eq!(applied.rig.tracks[0], rig_before.tracks[0]);
+        assert_eq!(applied.rig.tracks[1].instrument_pin, rig_before.tracks[1].instrument_pin);
+        assert_eq!(applied.rig.tracks[1].preset_pin, rig_before.tracks[1].preset_pin);
+        assert_eq!(applied.rig.tracks[1].gain, 0.75);
+        let document = serde_json::to_value(&view.edit.doc).unwrap();
+        api.save_scene(&id, &document, view.edit.base, "M2 proof: apply the reviewed update").unwrap();
+        let (reloaded, played, _) = reopen();
+        assert_eq!(reloaded.edit.doc.holders, view.edit.doc.holders);
+        assert_eq!(played, view.scene().unwrap());
+        assert!(reloaded.placement_updates(&api).unwrap().is_empty());
     }
 
     /// the panel model: the default stack shows in the tree far to near, a layer's inspector has its picture, its anchor,
@@ -545,7 +788,7 @@ mod tests {
         view.sel = Part::Layer(l);
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 320.0, h: 2000.0 };
-        let fields: Vec<Field> = inspect(&mut d, &t, area, &view, (None, true)).into_iter().map(|(_, f)| f).collect();
+        let fields: Vec<Field> = inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default()).into_iter().map(|(_, f)| f).collect();
         assert_eq!(fields, [Field::Picture, Field::Anchor, Field::Fill, Field::Empty, Field::Remove, Field::Knob(0)]);
         assert_eq!(view.scene().unwrap().stage.layers[l].image.as_deref(), Some("layers/hills.png"), "the stage plays it");
     }
@@ -561,20 +804,20 @@ mod tests {
         assert_eq!(tree.iter().map(|l| l.part).collect::<Vec<_>>(), [Part::Scene, Part::Member(0), Part::Member(1)]);
         let (mut d, t) = (DrawList::new(0.6), Tokens::default());
         let area = Rect { x: 0.0, y: 0.0, w: 320.0, h: 2000.0 };
-        let fields: Vec<Field> = inspect(&mut d, &t, area, &view, (None, true)).into_iter().map(|(_, f)| f).collect();
-        assert_eq!(fields, [Field::BackgroundColour, Field::Background, Field::AddStack, Field::AddLayer], "the scene's background, its swatch first, then the layers' pills");
+        let fields: Vec<Field> = inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default()).into_iter().map(|(_, f)| f).collect();
+        assert_eq!(fields, [Field::UpdatePlacements, Field::BackgroundColour, Field::Background, Field::AddStack, Field::AddLayer], "the scene's update, background, its swatch first, then the layers' pills");
         view.edit.set_background("#336699").unwrap();
         assert_eq!(view.scene().unwrap().stage.background, Some(deck_space::Background::colour("#336699")), "the stage plays it");
         view.edit.set_background("").unwrap();
         view.sel = Part::Member(0);
-        let fields = inspect(&mut d, &t, area, &view, (None, true));
+        let fields = inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default());
         assert!(fields.iter().any(|(_, f)| *f == Field::Into));
         assert!(fields.iter().any(|(_, f)| *f == Field::Knob(0)) && !fields.iter().any(|(_, f)| matches!(f, Field::Clear(_))));
         let k = view.edit.members[0].knobs[0].clone();
         let v = if k.value == k.min { k.max } else { k.min };
         view.edit.set(0, &k.path, v).unwrap();
         assert!(view.line().ends_with(" · changed"));
-        assert!(inspect(&mut d, &t, area, &view, (None, true)).iter().any(|(_, f)| *f == Field::Clear(0)));
+        assert!(inspect(&mut d, &t, area, &view, (None, true), &crate::inspector::PresetLine::default()).iter().any(|(_, f)| *f == Field::Clear(0)));
         let played = view.scene().unwrap();
         let (node, port) = k.path.split_once('.').unwrap();
         let n = played.nodes.iter().find(|n| n.id == format!("catpope_{node}")).unwrap();

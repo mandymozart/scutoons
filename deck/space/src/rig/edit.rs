@@ -55,7 +55,8 @@ pub enum Op {
         path: String,
         value: f32,
     },
-    /// a track's fields, those given (#456: the mixer and the assignment move into the editor)
+    /// a track's fields, those given (#456: the mixer and the assignment move into the editor); `preset` Some("") takes
+    /// the preset off – the track plays its instrument's own values
     SetTrack {
         id: String,
         #[serde(default)]
@@ -214,10 +215,21 @@ fn rig(r: &mut Rig, op: &Op, lib: &Library) -> Result<(), String> {
             }
             let t = r.tracks.iter_mut().find(|t| &t.id == id).ok_or_else(|| format!("{who}: no track '{id}'"))?;
             if let Some(i) = instrument {
+                if t.instrument != *i {
+                    t.instrument_pin = None;
+                }
                 t.instrument = i.clone();
             }
             if let Some(p) = preset {
-                t.preset = Some(p.clone());
+                if p.is_empty() {
+                    t.preset = None;
+                    t.preset_pin = None;
+                } else {
+                    if t.preset.as_ref() != Some(p) {
+                        t.preset_pin = None;
+                    }
+                    t.preset = Some(p.clone());
+                }
             }
             if let Some(g) = gain {
                 t.gain = *g;
@@ -243,7 +255,7 @@ fn rig(r: &mut Rig, op: &Op, lib: &Library) -> Result<(), String> {
             if !lib.instruments.contains_key(instrument) {
                 return Err(format!("{who}: unknown instrument \"{instrument}\""));
             }
-            r.tracks.push(Track { id: id.clone(), instrument: instrument.clone(), preset: preset.clone(), gain: 1.0, pan: 0.0, mute: false, takes: None });
+            r.tracks.push(Track { id: id.clone(), instrument: instrument.clone(), preset: preset.clone(), instrument_pin: None, preset_pin: None, gain: 1.0, pan: 0.0, mute: false, takes: None });
             Ok(())
         }
         Op::RemoveTrack { id } => {
@@ -395,6 +407,15 @@ fn inside_track(from: &str, to: &str) -> Result<Option<(String, String, String)>
 }
 
 impl Bundle {
+    pub(super) fn wire_document(&self, from: &str, to: &str) -> Result<String, String> {
+        match inside_track(from, to)? {
+            Some((track, ..)) => self.rig.tracks.iter().find(|t| t.id == track)
+                .map(|t| format!("instrument:{}", t.instrument))
+                .ok_or_else(|| format!("No track '{track}'.")),
+            None => Ok(format!("rig:{}", self.rig.subject)),
+        }
+    }
+
     fn on_instrument(&self, track: &str, op: &Op) -> Result<Bundle, String> {
         let id = &self.rig.tracks.iter().find(|t| t.id == track).ok_or_else(|| format!("rig {}: no track '{track}'", self.rig.subject))?.instrument;
         let at = self.instruments.iter().position(|i| &i.id == id).ok_or_else(|| format!("rig {}: unknown instrument \"{id}\"", self.rig.subject))?;
@@ -459,6 +480,13 @@ impl Bundle {
     pub fn node_added(&self, track: &str, kind: &str) -> Result<(Bundle, String), String> {
         let id = fresh(kind.rsplit(':').next().unwrap_or(kind), &self.node_ids(track)?);
         Ok((self.on_instrument(track, &Op::AddNode { id: id.clone(), kind: kind.to_string(), params: toml::Table::new() })?, id))
+    }
+
+    /// A palette entry with authored parameters, committed through the same instrument edit as a plain node.
+    pub(super) fn spore_node_added(&self, track: &str, base: &str, kind: Kind, params: toml::Table) -> Result<(Bundle, String), String> {
+        let id = fresh(base, &self.node_ids(track)?);
+        let op = Op::AddNode { id: id.clone(), kind: kind.name().into(), params };
+        Ok((self.on_instrument(track, &op)?, id))
     }
 
     /// A far world node added to track `track`, listening to `holder`'s first event output (`held` is the holder's rig):
@@ -703,6 +731,16 @@ mod gesture_tests {
         let t = next.rig.tracks.iter().find(|t| t.id == "voice").expect("the track");
         assert_eq!((t.gain, t.mute), (0.5, true));
         assert!(b.track_set(&Op::SetTrack { id: "nope".into(), instrument: None, preset: None, gain: None, pan: None, mute: None }).is_err());
+    }
+
+    #[test]
+    fn an_empty_preset_takes_the_track_off_its_preset() {
+        let b = catpope();
+        let on = b.track_set(&Op::SetTrack { id: "voice".into(), instrument: None, preset: Some("soft".into()), gain: None, pan: None, mute: None }).expect("set");
+        assert_eq!(on.rig.tracks.iter().find(|t| t.id == "voice").and_then(|t| t.preset.as_deref()), Some("soft"));
+        let off = on.track_set(&Op::SetTrack { id: "voice".into(), instrument: None, preset: Some(String::new()), gain: None, pan: None, mute: None }).expect("clear");
+        let t = off.rig.tracks.iter().find(|t| t.id == "voice").expect("the track");
+        assert_eq!((&t.preset, &t.preset_pin), (&None, &None));
     }
 
     #[test]

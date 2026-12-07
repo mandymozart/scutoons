@@ -128,7 +128,7 @@ impl Rig {
                     if t.mute {
                         bail!("{at} – the track is muted, so it has no strip");
                     }
-                    if lib.instrument(&t.instrument)?.out.is_none() {
+                    if lib.instrument_for(t)?.out.is_none() {
                         bail!("{at} – the track is silent (no `out`), so it has no strip");
                     }
                     Member::Gain
@@ -147,7 +147,7 @@ impl Rig {
                 }
                 m if m.starts_with('@') => bail!("{at} – only @preset and @gain are a track's reserved members"),
                 _ => {
-                    lib.instrument(&t.instrument)?.control_input(&inner).with_context(|| at.clone())?;
+                    lib.instrument_for(t)?.control_input(&inner).with_context(|| at.clone())?;
                     Member::Input(canonical(&inner))
                 }
             };
@@ -251,7 +251,7 @@ impl Rig {
                 }
             }
             for preset in plays {
-                let resolved = lib.presets.resolve(preset)?;
+                let resolved = lib.presets_for(track, preset)?.resolve(preset)?;
                 let line = format!("{preset} sets {path}, which the policy drives ({}, {}): dropped", t.path, mode_name(t.mode));
                 if resolved.values.contains_key(path) && !out.contains(&line) {
                     out.push(line);

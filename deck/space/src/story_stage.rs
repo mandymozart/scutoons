@@ -191,7 +191,7 @@ impl Stage {
             &scene_resolve::no_sets,
         )
         .map_err(|why| Waiting::Error(why.join("\n")))?;
-        let Some(path) = published::content_path(&doc, &first) else {
+        let Some(path) = published::content_path(&doc, first.location.as_deref(), &first.cast) else {
             return scene_frame(root.id, first.scene, Content::default(), doc);
         };
         let scene_content = if let Some(fixture) = &self.fixture {

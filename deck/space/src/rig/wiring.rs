@@ -57,8 +57,10 @@ impl WireNode {
 /// What a world node shows (#430): where its events come from, and the names it lets through.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct WireWorld {
-    /// `midi` · `generator` · `far`
+    /// `hand` · `midi` · `generator` · `far`
     pub source: &'static str,
+    #[serde(skip)]
+    pub(super) local_note_start: bool,
     pub listen: Vec<String>,
     /// a far source's address (#432)
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -99,12 +101,7 @@ pub struct WireLink {
 }
 
 pub(crate) fn port_type(t: PortType) -> &'static str {
-    match t {
-        PortType::Audio => "audio",
-        PortType::Control => "control",
-        PortType::Video => "video",
-        PortType::Event => "event",
-    }
+    t.wiring_name()
 }
 
 fn domain(d: Domain) -> &'static str {
@@ -463,7 +460,7 @@ impl Played {
                 .unwrap_or_default()
                 .to_string()
         };
-        let ports = |list: &[crate::graph::Port]| list.iter().map(|p| WirePort { name: p.name.to_string(), ty: port_type(p.ty) }).collect();
+        let ports = |list: &[crate::graph::Port]| -> Vec<WirePort> { list.iter().map(|p| WirePort { name: p.name.to_string(), ty: port_type(p.ty) }).collect() };
         let nodes = g
             .nodes
             .iter()
@@ -474,16 +471,20 @@ impl Played {
                 track: track(&n.id),
                 domain: domain(n.kind.domain()),
                 depth: depth[i],
-                inputs: ports(n.kind.inputs()),
+                inputs: ports(n.kind.inputs()).into_iter().filter(|pin| {
+                    n.kind != Kind::Events || pin.name != "start" || n.str("start").is_some()
+                }).collect(),
                 outputs: ports(n.kind.outputs()),
                 played: !self.engine.page.iter().any(|p| p.id == n.id),
                 world: (n.kind == Kind::World).then(|| crate::world::World::of(n)).transpose().ok().flatten().map(|w| {
                     let (source, address) = match &w.source {
+                        crate::world::Source::Canvas(track) => ("canvas", Some(format!("track:{track}"))),
+                        crate::world::Source::Hand => ("hand", None),
                         crate::world::Source::Midi => ("midi", None),
                         crate::world::Source::Generator => ("generator", None),
                         crate::world::Source::Far(a) => ("far", Some(a.to_string())),
                     };
-                    WireWorld { source, listen: w.listen, address, port: w.filter.port, channel: w.filter.channel }
+                    WireWorld { source, local_note_start: w.local_note_start(), listen: w.listen, address, port: w.filter.port, channel: w.filter.channel }
                 }),
             })
             .collect::<Vec<WireNode>>();

@@ -4,7 +4,7 @@
 //! character, the knobs (each exposed parameter with its range, curve, label and current value – shared/live-deck's
 //! `Spec`), which preset each track plays, and the scene lowered for the browser's engine (engine.rs). deck/space-web's
 //! `rig_play` is this behind wasm-bindgen; the page calls it again on a mood change and applies what differs.
-use super::{Instrument, Library, Preset, Rig, Text};
+use super::{Instrument, Library, Preset, Rig, Text, Track};
 use crate::graph::{Graph, Kind, PortType};
 use crate::params::{self, Curve};
 use super::address::node_port as split_ref;
@@ -35,6 +35,12 @@ pub struct Bundle {
     /// the rig's presets (`rig-preset:<id>` documents): what a scene's holder may play it on
     #[serde(default, rename = "rig_preset", skip_serializing_if = "Vec::is_empty")]
     pub rig_presets: Vec<super::RigPreset>,
+    #[serde(default, skip_serializing_if = "super::content::Scope::is_empty")]
+    pub placements: super::content::Scope,
+    /// #1164: the member layers this bundle plays under – a scene member's holder gives them (its rig preset, then its
+    /// numbers) so the member's resolve and a replay of its rig apply the same values. Runtime only, never serialized.
+    #[serde(skip)]
+    pub(crate) member: super::MemberLayers,
 }
 
 /// A code rig's `@preset` target (#408): the policy's output (`policy.<out>`, streamed) chooses the track's preset by
@@ -131,6 +137,8 @@ pub struct Played {
     pub(super) public_events: std::collections::BTreeSet<String>,
     pub knobs: Vec<Knob>,
     pub tracks: Vec<TrackPlays>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub report: Vec<super::ApplyEntry>,
     /// the corner sticks' pairs, `[[x, y], [x, y]]` (left, right) as knob paths: the rig's `sticks`, else its first four
     /// knobs in order ("" = no knob for that axis)
     pub sticks: [[String; 2]; 2],
@@ -284,7 +292,7 @@ impl Played {
         let mut it = knobs.iter().map(|k| k.path.clone());
         let sticks = [[it.next().unwrap_or_default(), it.next().unwrap_or_default()], [it.next().unwrap_or_default(), it.next().unwrap_or_default()]];
         let character = scene.being_character();
-        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
+        let played = Played { public_events: Default::default(), rig_subject: String::new(), scene: text.to_string(), nodes: scene.nodes, links: scene.links, character, knobs, tracks: Vec::new(), report: Vec::new(), sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets: Vec::new(), owned: Vec::new(), homes: Vec::new(), authored_homes: Vec::new(), authored_faces: BTreeMap::new() };
         Ok(played.with_facts())
     }
 
@@ -319,6 +327,22 @@ struct BeingDoc<'a> {
     expose: Vec<&'a str>,
 }
 
+/// What a track's preset is for presentation (#1144): listed in the bundle's presets, or held but unlisted (a pin
+/// kept an older version whose bare id is no longer served). The pin's own version and bundle receipt say what it
+/// is – also when the bare id still lists (another track may load the newest) –; nothing newer or older is claimed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeldPreset {
+    pub id: String,
+    /// the document's own name when the stored or listed copy carries one, else the id
+    pub name: String,
+    /// in `Bundle.presets` – the caller then finds its place in the list itself
+    pub listed: bool,
+    /// the pin's exact version, when the placement holds one (listed or not)
+    pub version: Option<String>,
+    /// the factory bundle the pinned copy shipped in, when the stored copy or the pin records one
+    pub bundle_version: Option<String>,
+}
+
 /// the holder a rig with no track yet stands at on its own stage
 pub const STAND: &str = "stand";
 
@@ -332,8 +356,8 @@ impl Bundle {
     /// A rig for `subject` with nothing in it yet: what an editor opens for a character without a rig, silent until a
     /// track is added
     pub fn empty(subject: &str) -> Bundle {
-        let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: Vec::new(), routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new() };
-        Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new(), rig_presets: Vec::new() }
+        let rig = Rig { subject: subject.to_string(), extends: None, off: Vec::new(), tracks: Vec::new(), routes: Vec::new(), personas: BTreeMap::new(), moods: BTreeMap::new(), rights: Default::default(), sticks: None, policy: None, background: None, body: None, attached: Vec::new(), spore_faces: BTreeMap::new(), spore_groups: Vec::new(), spore_results: BTreeMap::new() };
+        Bundle { rig, instruments: Vec::new(), presets: Vec::new(), modules: Vec::new(), rig_presets: Vec::new(), placements: Default::default(), member: Default::default() }
     }
 
     /// How a rig with no track yet shows its character on the stage: its 2D picture (a card) – none is drawn for a
@@ -357,7 +381,27 @@ impl Bundle {
     }
 
     pub fn library(&self) -> Library {
-        Library::new(self.instruments.clone(), self.presets.clone()).with_modules(self.modules.clone())
+        let mut library = Library::new(self.instruments.clone(), self.presets.clone()).with_modules(self.modules.clone());
+        self.placements.bind(&mut library);
+        library
+    }
+
+    /// The instrument preset `track` plays on, for the inspector's PRESET line (#1144): the listed document names
+    /// it; a pin adds its exact version and the bundle receipt from the placement's stored copy (or the pin's own),
+    /// listed or not – a pinned older one never claims the catalog's newest.
+    pub fn held_preset(&self, track: &Track) -> Option<HeldPreset> {
+        let id = track.preset.as_ref()?;
+        let pin = track.preset_pin.as_ref();
+        // the placement holds it under id@version (or, round 1's form, its bare id) – the exact copy or nothing
+        let stored = pin.and_then(|pin| self.placements.presets.get(&pin.key()).or_else(|| self.placements.presets.get(&pin.id))).filter(|s| pin.is_some_and(|p| s.id == p.id && s.version == p.version));
+        let named = |data: &serde_json::Value| data["name"].get("en").or_else(|| data["name"].as_object()?.values().next()).and_then(|n| n.as_str()).map(String::from);
+        Some(HeldPreset {
+            id: stored.map(|s| s.id.clone()).unwrap_or_else(|| id.clone()),
+            name: stored.and_then(|s| named(&s.data)).or_else(|| self.presets.iter().find(|p| &p.id == id).and_then(|p| p.name.get("en").or_else(|| p.name.values().next()).cloned())).unwrap_or_else(|| id.clone()),
+            listed: self.presets.iter().any(|p| &p.id == id),
+            version: pin.map(|p| p.version.clone()),
+            bundle_version: stored.and_then(|s| s.bundle_version.clone()).or_else(|| pin.and_then(|p| p.bundle_version.clone())),
+        })
     }
 
     /// the background it plays with: its rig's, else its modules' first
@@ -365,13 +409,13 @@ impl Bundle {
         deck_catalog::background::resolve(None, None, self.rig.background.as_ref(), self.modules.iter().find_map(|d| d.background.as_ref()))
     }
 
-    fn authored_wire_home<'a>(&self, home: &'a super::wiring::Home, link: &LinkDef, next_link: &mut BTreeMap<&'a str, usize>) -> Option<protocol::spore_network::Home> {
+    fn authored_wire_home<'a>(&self, lib: &Library, home: &'a super::wiring::Home, link: &LinkDef, next_link: &mut BTreeMap<&'a str, usize>) -> Option<protocol::spore_network::Home> {
         use super::{flatten::prefixed, wiring::Home};
         let (doc, path) = match home {
             Home::Route { index } => (format!("rig:{}", self.rig.subject), format!("/route/{index}")),
             Home::Instrument { track } => {
-                let instrument = &self.rig.tracks.iter().find(|t| &t.id == track)?.instrument;
-                let instrument = self.instruments.iter().find(|i| &i.id == instrument)?;
+                let t = self.rig.tracks.iter().find(|t| &t.id == track)?;
+                let instrument = lib.instrument_for(t).ok()?;
                 let next = next_link.entry(track.as_str()).or_default();
                 let (index, _) = instrument.links.iter().enumerate().skip(*next).find(|(_, edge)| {
                     prefixed(track, &edge.from) == link.from && prefixed(track, &edge.to) == link.to
@@ -391,9 +435,15 @@ impl Bundle {
 
     /// `play` with presets chosen per track (track → preset: a code rig's `@preset` outputs, the deck's replay #410)
     pub fn play_with(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<Played> {
+        self.play_member(persona, mood, chosen, &self.member)
+    }
+
+    /// `play_with` under a member's layers (#1164): the same `flattened` the resolve builds a member's scene with, so a
+    /// replay of a member's rig applies the same values. The bundle's own `member` is what `play`/`play_with` use.
+    pub(crate) fn play_member(&self, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &super::MemberLayers) -> Result<Played> {
         if self.rig.extends.is_some() {
             let expanded = self.extended()?;
-            let mut played = expanded.play_with(persona, mood, chosen)?;
+            let mut played = expanded.play_member(persona, mood, chosen, member)?;
             let inherited = expanded.rig.routes.len() - self.rig.routes.len();
             for (home, authored) in played.homes.iter().zip(&mut played.authored_homes) {
                 if let super::wiring::Home::Route { index } = home {
@@ -427,18 +477,17 @@ impl Bundle {
                 None => Played::scene(&text),
             };
         }
-        let (mut scene, homes) = self.rig.flatten_homes(&lib, persona, mood, chosen)?;
+        // the rig's one play (#1166): the scene, its homes, the tracks' presets and the apply report together
+        let flat = self.rig.flattened(&lib, persona, mood, chosen, member)?;
+        let mut scene = flat.scene;
+        let homes = flat.homes;
         scene.stage.background = self.background().cloned();
-        let tracks = self
-            .rig
-            .play_with(&lib, persona, mood, chosen)?
-            .into_iter()
-            .map(|t| TrackPlays { track: t.track, preset: t.preset })
-            .collect();
+        let report = flat.report;
+        let tracks = flat.tracks.into_iter().map(|t| TrackPlays { track: t.track, preset: t.preset }).collect();
         let mut public_events = std::collections::BTreeSet::new();
         let mut knobs = Vec::new();
         for t in self.rig.tracks.iter().filter(|t| !t.mute) {
-            let inst = lib.instrument(&t.instrument)?;
+            let inst = lib.instrument_for(t)?;
             for e in &inst.expose {
                 let (node, port) = split_ref(&e.path);
                 let id = format!("{}_{node}", t.id);
@@ -515,8 +564,8 @@ impl Bundle {
         let text = toml::to_string(&doc).context("writing the flattened scene")?;
         let engine = super::engine::lower(&scene)?;
         let mut next_link = BTreeMap::new();
-        let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(home, link, &mut next_link)).collect();
-        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
+        let authored_homes = homes.iter().zip(&scene.links).map(|(home, link)| self.authored_wire_home(&lib, home, link, &mut next_link)).collect();
+        let played = Played { public_events, rig_subject: self.rig.subject.clone(), scene: text, nodes: scene.nodes, links: scene.links, character, knobs, tracks, report, sticks, engine, streamed: Vec::new(), expose: Vec::new(), presets, owned, homes, authored_homes, authored_faces: self.rig.spore_faces.clone() };
         Ok(played.with_facts())
     }
 
@@ -525,5 +574,116 @@ impl Bundle {
         let none = |s: &str| (!s.is_empty()).then(|| s.to_string());
         let played = Bundle::parse_json(bundle_json)?.play(none(persona).as_deref(), none(mood).as_deref())?;
         Ok(serde_json::to_string(&played)?)
+    }
+}
+
+#[cfg(test)]
+mod held_tests {
+    use super::*;
+    use crate::rig::content::{Pin, Stored};
+
+    /// #1144 UI3: a pinned preset whose bare id left the bundle's listing is still held – the line sees its pin's
+    /// version and the bundle the stored copy shipped in, never the catalog's newest; listed and unpinned stay listed.
+    #[test]
+    fn a_pinned_preset_no_longer_listed_shows_its_own_version_and_bundle() {
+        let mut b = Bundle::core("character.catpope").expect("the core rig").expect("it reads");
+        let track = b.rig.tracks.iter().find(|t| t.id == "drone").expect("the drone track").clone();
+        assert_eq!(track.preset.as_deref(), Some("drone.base"));
+
+        // listed: the bundle's own document wins, no pin claims anything
+        let held = b.held_preset(&track).expect("a preset is held");
+        assert!(held.listed && held.version.is_none() && held.bundle_version.is_none());
+
+        // pinned yet still listed (another track may load the newest of the same id): the pin's own version and
+        // receipt travel with it, not the catalog's – and the listed flag stays true
+        let mut listed_pin = b.clone();
+        let pin = Pin { id: "drone.base".into(), version: "0123456789abcdef".into(), bundle_version: Some("1.4.0".into()) };
+        listed_pin.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset_pin = Some(pin.clone());
+        listed_pin.placements.presets.insert(
+            pin.key(),
+            Stored { id: "drone.base".into(), version: "0123456789abcdef".into(), data: serde_json::json!({"id": "drone.base", "instrument": "drone", "name": {"en": "low drone"}}), bundle_version: Some("1.2.0".into()), wasm: None, modules: Default::default(), parent: None },
+        );
+        let drone = listed_pin.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
+        let held = listed_pin.held_preset(drone).expect("held");
+        assert!(held.listed, "the bare id still lists");
+        assert_eq!((held.version.as_deref(), held.bundle_version.as_deref()), (Some("0123456789abcdef"), Some("1.2.0")), "the pin's own version and the stored copy's receipt");
+        assert_eq!(held.name, "low drone", "the stored copy's actual name where it has one");
+        // a second track on the same preset without a pin still reads as the listed newest
+        let voice = listed_pin.rig.tracks.iter_mut().find(|t| t.id == "voice").unwrap();
+        voice.instrument = "drone".into();
+        voice.preset = Some("drone.base".into());
+        let voice = listed_pin.rig.tracks.iter().find(|t| t.id == "voice").unwrap().clone();
+        let held = listed_pin.held_preset(&voice).expect("held");
+        assert!(held.listed && held.version.is_none() && held.bundle_version.is_none(), "unpinned: nothing older or newer claimed");
+
+        // the listing drops the bare id; the pin's exact copy sits in the placements under id@version
+        b.presets.retain(|p| p.id != "drone.base");
+        let mut pinned = b.clone();
+        let pin = Pin { id: "drone.base".into(), version: "0123456789abcdef".into(), bundle_version: Some("1.4.0".into()) };
+        pinned.rig.tracks.iter_mut().find(|t| t.id == "drone").unwrap().preset_pin = Some(pin.clone());
+        let t = pinned.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
+        let held = pinned.held_preset(t).expect("still held");
+        assert!(!held.listed, "the bare id is gone from the listing");
+        assert_eq!(held.version.as_deref(), Some("0123456789abcdef"), "the pin's, not a guessed one");
+        assert_eq!(held.bundle_version.as_deref(), Some("1.4.0"), "the pin's receipt when the copy lacks one");
+
+        // the stored copy's own receipt wins over the pin's
+        pinned.placements.presets.insert(
+            pin.key(),
+            Stored { id: "drone.base".into(), version: "0123456789abcdef".into(), data: serde_json::json!({"id": "drone.base", "instrument": "drone"}), bundle_version: Some("1.2.0".into()), wasm: None, modules: Default::default(), parent: None },
+        );
+        let held = pinned.held_preset(t).expect("still held");
+        assert_eq!((held.id.as_str(), held.bundle_version.as_deref()), ("drone.base", Some("1.2.0")));
+
+        // a stored copy of a different version does not speak for the pin
+        pinned.placements.presets.insert(
+            pin.key(),
+            Stored { id: "drone.base".into(), version: "9999".into(), data: serde_json::json!({"id": "drone.base", "instrument": "drone"}), bundle_version: Some("9.9.9".into()), wasm: None, modules: Default::default(), parent: None },
+        );
+        assert_eq!(pinned.held_preset(t).unwrap().bundle_version.as_deref(), Some("1.4.0"), "the pin's receipt, not a mismatched copy's");
+
+        // unlisted without a pin: held by its id alone, no version invented
+        let t = b.rig.tracks.iter().find(|t| t.id == "drone").unwrap();
+        let held = b.held_preset(t).expect("still held");
+        assert!(!held.listed && held.version.is_none() && held.bundle_version.is_none());
+    }
+
+    /// #1166: `play_with` reads the rig's one play (`flatten`'s `Flattened`) – the same scene and homes the legacy
+    /// `flatten_homes` projection gives, the tracks and report the play itself produced; no second `Rig::play_with`.
+    #[test]
+    fn play_with_reads_the_rigs_one_play() {
+        let b = Bundle::core("character.catpope").expect("the core rig").expect("it reads");
+        let lib = b.library();
+        let chosen = BTreeMap::from([("voice".to_string(), "cathedral_voice.bright".to_string()), ("drone".to_string(), "drone.base".to_string())]);
+        let played = b.play_with(None, None, &chosen).unwrap();
+        let (scene, homes) = b.rig.flatten_homes(&lib, None, None, &chosen).unwrap();
+        assert_eq!((played.nodes.as_slice(), played.links.as_slice()), (scene.nodes.as_slice(), scene.links.as_slice()), "the flattened scene");
+        assert_eq!(played.homes, homes, "the links' homes, one each");
+        // the report and the tracks' chosen presets of that same play – a direct `play_with` agrees
+        let direct = b.rig.play_with(&lib, None, None, &chosen).unwrap();
+        let chosen_tracks: Vec<(String, Option<String>)> = direct.iter().map(|t| (t.track.clone(), t.preset.clone())).collect();
+        assert_eq!(played.tracks.iter().map(|t| (t.track.clone(), t.preset.clone())).collect::<Vec<_>>(), chosen_tracks, "the tracks the one play chose");
+        assert_eq!(played.report, direct.iter().flat_map(|t| t.report.clone()).collect::<Vec<_>>(), "the one play's report");
+        // a play that reports something hands every entry on in the tracks' order
+        let mut hot = b.clone();
+        hot.presets.push(crate::rig::Preset {
+            id: "cathedral_voice.wild".into(),
+            instrument: "cathedral_voice".into(),
+            parent: Some("cathedral_voice.base".into()),
+            name: Default::default(),
+            tags: vec![],
+            values: [("voice.index".to_string(), 99.0)].into(),
+            unlink: vec![],
+            links: vec![],
+            mappings: vec![],
+            rights: Default::default(),
+        });
+        let lib = hot.library();
+        let chosen = BTreeMap::from([("voice".to_string(), "cathedral_voice.wild".to_string())]);
+        let played = hot.play_with(None, None, &chosen).unwrap();
+        let direct = hot.rig.play_with(&lib, None, None, &chosen).unwrap();
+        assert_eq!(played.report, direct.iter().flat_map(|t| t.report.clone()).collect::<Vec<_>>());
+        assert_eq!(played.report.len(), 1);
+        assert_eq!(played.report[0].knob_path().as_deref(), Some("voice_voice.index"));
     }
 }

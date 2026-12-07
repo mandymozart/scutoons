@@ -140,16 +140,23 @@ final class ScenesApiTest extends TestCase
         self::assertSame(200, $this->request('POST', '/api/scenes/nave/publish', $creator, ['version' => $first])->getStatusCode());
         $public = self::json($this->request('GET', '/api/scenes/nave'));
         self::assertSame(['nave', 1, 'Nave'], [$public['scene']['id'], $public['scene']['version'], $public['scene']['stage']['name']]);
-        self::assertSame(1, self::json($this->request('GET', '/api/scenes/nave?v=1'))['scene']['version']);
+        $pin = $public['scene']['holder'][0]['rig'];
+        self::assertSame('rig:character.catpope', $pin['ref']);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{16}$/D', $pin['version']);
+        self::assertSame($public, self::json($this->request('GET', '/api/scenes/nave?v=1')));
         self::assertSame(404, $this->request('GET', '/api/scenes/nave?v=2')->getStatusCode(), 'v2 is a draft');
         $listed = self::json($this->request('GET', '/api/scenes', $reader))['scenes'];
         self::assertSame([['key' => 'scene:nave', 'content' => $public['scene']]], $listed, 'readers see the published document, not who saved it');
+        $draft = self::json($this->request('GET', '/api/scenes/nave?draft=1', $creator))['content'];
+        self::assertSame([2, 'The nave'], [$draft['version'], $draft['stage']['name']], 'publishing an older save keeps the newer draft');
+        $authored = json_decode((string) $this->db->value('SELECT json FROM entity_versions WHERE id = ?', [$first]), true);
+        self::assertSame(['ref' => 'rig:character.catpope'], $authored['holder'][0]['rig'], 'the original save is retained');
 
         // restore: the old content as the newest draft, stamped anew (it differs from v2: v3)
         $restored = $this->request('POST', '/api/scenes/nave/restore', $creator, ['id' => $first]);
         self::assertSame(200, $restored->getStatusCode(), (string) $restored->getBody());
         $draft = self::json($this->request('GET', '/api/scenes/nave?draft=1', $creator))['content'];
-        self::assertSame([3, 'Nave'], [$draft['version'], $draft['stage']['name']]);
+        self::assertSame([3, 'Nave', $pin], [$draft['version'], $draft['stage']['name'], $draft['holder'][0]['rig']]);
     }
 
     /** #687: the History's reverts – a new draft, stamped anew and checked like a save; a stored version read by its id */
@@ -243,6 +250,55 @@ final class ScenesApiTest extends TestCase
         $r = $publish();
         self::assertSame(['rig:character.catpope', 'scene:nave'], array_column($r['published'], 'key'), 'the rig first, the scene last');
         self::assertSame([['key' => 'rig:character.catpope', 'needed_by' => 'scene:nave']], $r['added']);
+    }
+
+    public function testPlacementStaysOnItsRigUntilAnExplicitUpdate(): void
+    {
+        $creator = $this->session([Roles::CREATOR], 'm2@example.test');
+        $this->core->answer = fn(array $request): array => [];
+        $catalog = $this->get(CatalogStore::class);
+        $rig = ['subject' => 'item.m2-pin', 'track' => [['id' => 'air', 'instrument' => 'incense', 'preset' => 'incense.base', 'gain' => 1.0]]];
+        $fixture = json_decode((string) file_get_contents(self::root() . '/tests/fixtures/scenes/placement-pins.json'), true);
+        $doc = $fixture['document'];
+        $doc['holder'][0]['rig'] = ['ref' => 'rig:item.m2-pin'];
+        $catalog->save('rigs', 'item.m2-pin', $rig, 'm2 fixture v3');
+        $saved = self::json($this->request('PUT', '/api/scenes/m2-pins', $creator, ['content' => $doc]));
+        $original = $saved['version']['id'];
+        $publish = fn() => $this->request('POST', '/api/scenes/m2-pins/publish', $creator, []);
+        self::assertSame(200, $publish()->getStatusCode());
+        $scene = fn() => self::json($this->request('GET', '/api/scenes/m2-pins'))['scene'];
+        $firstPublication = $scene();
+        self::assertSame(1, $firstPublication['version']);
+        $v3 = $firstPublication['holder'][0]['rig']['version'];
+        $rig['track'][0]['gain'] = 0.5;
+        $catalog->save('rigs', 'item.m2-pin', $rig, 'm2 fixture v4');
+        $content = fn($selector) => self::json($this->request('GET', '/api/library/scene-content?placements=' . rawurlencode($selector)))['placements'][$selector];
+        $old = $content("rig:item.m2-pin@$v3");
+        self::assertSame(1.0, $old['data']['track'][0]['gain']);
+        self::assertSame('incense', $old['data']['track'][0]['instrument_pin']['id']);
+        self::assertSame('incense.base', $old['data']['track'][0]['preset_pin']['id']);
+        $next = $content('rig:item.m2-pin');
+        self::assertNotSame($v3, $next['version']);
+        self::assertSame(0.5, $next['data']['track'][0]['gain']);
+        self::assertSame($v3, $scene()['holder'][0]['rig']['version']);
+        self::assertSame(200, $this->request('POST', '/api/scenes/m2-pins/publish', $creator, ['version' => $original])->getStatusCode());
+        self::assertSame($v3, $scene()['holder'][0]['rig']['version'], 'retrying the original publish keeps its snapshot');
+
+        $doc = $scene();
+        $doc['holder'][0]['rig']['version'] = $next['version'];
+        self::assertSame(200, $this->request('POST', '/api/library/scene-content/keep', $creator, ['placement' => 'rig:item.m2-pin@' . $next['version']])->getStatusCode());
+        self::assertSame(200, $this->request('PUT', '/api/scenes/m2-pins', $creator, ['content' => $doc])->getStatusCode());
+        self::assertSame(200, $publish()->getStatusCode());
+        self::assertSame($next['version'], $scene()['holder'][0]['rig']['version']);
+        self::assertSame(2, $scene()['version'], 'the deliberate edit advances the authored stamp');
+        self::assertSame($firstPublication, self::json($this->request('GET', '/api/scenes/m2-pins?v=1'))['scene']);
+
+        $doc['holder'][0]['rig']['version'] = 'ffffffffffffffff';
+        self::assertSame(200, $this->request('PUT', '/api/scenes/m2-pins', $creator, ['content' => $doc])->getStatusCode());
+        $refusal = $publish();
+        self::assertSame(422, $refusal->getStatusCode());
+        self::assertStringContainsString('/holder/0/rig', self::json($refusal)['problems'][0]);
+        self::assertSame(404, $this->request('GET', '/api/scenes/m2-pins?v=3')->getStatusCode(), 'a refused draft is never published');
     }
 
     public function testPublishingAsksTheCoreAndRefusesWhatADeckCouldNotPlay(): void
@@ -345,20 +401,47 @@ final class ScenesApiTest extends TestCase
         $bundle = json_decode((string) file_get_contents(self::root() . '/tests/fixtures/rigs/drum-machine.json'));
         foreach ($bundle->instrument as $i) $store->save('instruments', $i->id, $i, 'test');
         $store->save('rigs', 'item.drum-machine', $bundle->rig, 'test');
-        $analog = json_decode((string) file_get_contents(self::root() . '/tests/fixtures/modules/service-answer-analog.json'))->descriptor;
-        $store->save('modules', 'analog', (object) ['id' => 'analog', 'name' => 'analog', 'descriptor' => $analog], 'test');
+        $analog = json_decode((string) file_get_contents(self::root() . '/tests/fixtures/modules/service-answer-analog.json'));
+        $drumseq = json_decode((string) file_get_contents(self::root() . '/tests/fixtures/modules/sealed-drumseq.json'));
+        $store->save('modules', 'analog', (object) ['id' => 'analog', 'descriptor' => $analog->descriptor], 'test');
         $creator = $this->session([Roles::CREATOR], 'placed@example.test');
         $scene = ['format' => 2, 'id' => 'placed', 'toons' => [], 'holder' => [
             ['id' => 'drum-machine', 'at' => [2.25, 0.0, 0.0], 'rig' => ['ref' => 'rig:item.drum-machine']],
         ], 'stage' => ['name' => 'Placed'], 'node' => []];
         $saved = $this->request('PUT', '/api/scenes/placed', $creator, ['content' => $scene]);
         self::assertSame(200, $saved->getStatusCode(), (string) $saved->getBody());
+        $publish = fn() => $this->request('POST', '/api/scenes/placed/publish', $creator, []);
+        $refused = $publish();
+        self::assertSame([422, 'invalid_placement_pin'], [$refused->getStatusCode(), self::json($refused)['error']]);
+        self::assertStringContainsString('/holder/0/rig/track/0/instrument/node/0/module_pin: module:drumseq', self::json($refused)['problems'][0]);
+
+        $store->save('modules', 'drumseq', (object) ['id' => 'drumseq', 'descriptor' => $drumseq->descriptor,
+            'wasm' => (object) ['hash' => $drumseq->hash, 'bytes' => $drumseq->bytes]], 'test');
+        $refused = $publish();
+        self::assertSame([422, 'invalid_placement_pin'], [$refused->getStatusCode(), self::json($refused)['error']]);
+        self::assertStringContainsString('/holder/0/rig/track/1/instrument/node/0/module_pin: module:analog', self::json($refused)['problems'][0]);
+        self::assertSame(404, $this->request('GET', '/api/scenes/placed')->getStatusCode());
+
+        $wasm = base64_decode($analog->wasm_b64, true);
+        self::assertIsString($wasm);
+        self::assertSame($analog->hash, hash('sha256', $wasm));
+        $store->save('modules', 'analog', (object) ['id' => 'analog', 'descriptor' => $analog->descriptor,
+            'wasm' => (object) ['hash' => $analog->hash, 'bytes' => strlen($wasm)]], 'test');
         $this->core->answer = fn(array $request): array => [];
-        self::assertSame(200, $this->request('POST', '/api/scenes/placed/publish', $creator, [])->getStatusCode());
+        $published = $publish();
+        self::assertSame(200, $published->getStatusCode(), (string) $published->getBody());
         $request = $this->core->requests[count($this->core->requests) - 1]['request'];
         self::assertSame('item.drum-machine', $request['content']['items']['drum-machine']['rig']['id']);
         self::assertSame('characters/takeyari-drum/takeyari-drum-regular.glb', $request['content']['items']['drum-machine']['body']['path']);
-        self::assertSame(['analog'], array_column($request['modules'] ?? [], 'name'), 'its voices\' module (drumseq is not in this catalog: left out, the core names it)');
+        self::assertEqualsCanonicalizing(['analog', 'drumseq'], array_column($request['modules'] ?? [], 'name'));
+        $pin = $request['document']['holder'][0]['rig'];
+        $exact = $request['content']['placements'][$pin['ref'] . '@' . $pin['version']];
+        $hashes = [];
+        foreach ($exact['content']['instruments'] as $instrument) {
+            foreach ($instrument['modules'] as $module) $hashes[$module['id']] = $module['wasm']['hash'];
+        }
+        ksort($hashes);
+        self::assertSame(['analog' => $analog->hash, 'drumseq' => $drumseq->hash], $hashes);
     }
 
     public function testWithoutTheBuildServiceNothingIsPublished(): void

@@ -41,11 +41,13 @@ pub enum Kind {
     Model,
     /// #817: a shared animation – a skeleton and clips, nothing drawn (the API's kind `animation`)
     Animation,
+    /// an instrument's preset document (`preset:<id>`): factory ones and a member's own beside the rest (#1144)
+    Preset,
     File,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 18] = [
+    pub const ALL: [Kind; 19] = [
         Kind::Toon,
         Kind::Character,
         Kind::Scene,
@@ -55,6 +57,7 @@ impl Kind {
         Kind::Module,
         Kind::Instrument,
         Kind::Rig,
+        Kind::Preset,
         Kind::Generator,
         Kind::Kanon,
         Kind::Person,
@@ -78,6 +81,7 @@ impl Kind {
             Kind::Module => "modules",
             Kind::Instrument => "instruments",
             Kind::Rig => "rigs",
+            Kind::Preset => "presets",
             Kind::Generator => "generators",
             Kind::Kanon => "Kanon texts",
             Kind::Person => "people",
@@ -102,6 +106,7 @@ impl Kind {
             Kind::Module => "module",
             Kind::Instrument => "instrument",
             Kind::Rig => "rig",
+            Kind::Preset => "preset",
             Kind::Generator => "generator",
             Kind::Kanon => "kanon",
             Kind::Person => "person",
@@ -135,6 +140,7 @@ impl Kind {
             Kind::Module => "code",
             Kind::Instrument => "sliders",
             Kind::Rig => "tree",
+            Kind::Preset => "entry",
             Kind::Generator => "bolt",
             Kind::Kanon => "type",
             Kind::Person => "user",
@@ -217,10 +223,10 @@ pub enum Purpose {
 impl Purpose {
     pub fn kinds(self) -> &'static [Kind] {
         match self {
-            Purpose::Build => &[Kind::Module, Kind::Instrument, Kind::Character, Kind::Image, Kind::Audio, Kind::Video, Kind::Model, Kind::Animation],
+            Purpose::Build => &[Kind::Module, Kind::Instrument, Kind::Preset, Kind::Rig, Kind::Character, Kind::Image, Kind::Audio, Kind::Video, Kind::Model, Kind::Animation],
             Purpose::Show => &[Kind::Scene, Kind::Character, Kind::Item, Kind::Place],
             Purpose::Module => &[Kind::Module],
-            Purpose::Scene => &[Kind::Character, Kind::Item, Kind::Image, Kind::Module],
+            Purpose::Scene => &[Kind::Character, Kind::Item, Kind::Image, Kind::Video, Kind::Model, Kind::Module],
         }
     }
 
@@ -248,7 +254,7 @@ impl Purpose {
     /// what a toon's file dropped here must be (none: files are only opened here)
     pub fn fit(self) -> Option<shelf::Fit> {
         match self {
-            Purpose::Scene => Some(shelf::Fit { kinds: vec![Kind::Image], square: false }),
+            Purpose::Scene => Some(shelf::Fit { kinds: vec![Kind::Image, Kind::Video, Kind::Model], square: false }),
             Purpose::Build | Purpose::Show | Purpose::Module => None,
         }
     }
@@ -364,7 +370,9 @@ pub fn module(e: &Value) -> Option<Entry> {
     let content = &e["content"];
     let d: Option<Descriptor> = serde_json::from_value(content["descriptor"].clone()).ok();
     let factory = e["factory"] == Value::Bool(true) || content["factory"] == Value::Bool(true);
-    let state = if factory { "factory" } else if e["draft"] == Value::Bool(true) { "draft" } else { "" };
+    // a factory module says which platform bundle installed it (#1142): "factory 1.4.0"
+    let version = e["bundle_version"].as_str().map(|v| format!(" {v}")).unwrap_or_default();
+    let state = if factory { format!("factory{version}") } else if e["draft"] == Value::Bool(true) { "draft".to_string() } else { String::new() };
     let (preview, detail) = match &d {
         Some(d) => {
             let p = module_preview(id, d, content);
@@ -373,9 +381,9 @@ pub fn module(e: &Value) -> Option<Entry> {
                 Preview::Graph { .. } => "wired",
                 _ => if d.outputs().any(|p| p.ty == PortType::Audio) { "sound" } else { "events" },
             };
-            (p, [state, what].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · "))
+            (p, [state.as_str(), what].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · "))
         }
-        None => (Preview::Kind, [state, "not built"].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ")),
+        None => (Preview::Kind, [state.as_str(), "not built"].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ")),
     };
     let made_for = d.as_ref().map(|d| d.characters.iter().map(|c| c.to_string()).collect()).unwrap_or_default();
     Some(Entry { address: format!("module:{id}"), label: id.to_string(), detail, kind: Kind::Module, preview, made_for })
@@ -446,12 +454,12 @@ mod tests {
     #[test]
     fn the_catalogs_modules_become_entries() {
         let modules_answer = json!({ "entries": [
-            { "id": "walk", "factory": true, "content": { "descriptor": { "name": "walk", "ports": [{ "name": "out", "dir": "out", "type": "audio" }] } } },
+            { "id": "walk", "factory": true, "bundle_version": "1.4.0", "content": { "descriptor": { "name": "walk", "ports": [{ "name": "out", "dir": "out", "type": "audio" }] } } },
             { "id": "gone", "removed": true, "content": {} },
             { "id": "torso", "draft": true, "content": { "descriptor": { "name": "torso", "domain": "video", "characters": ["catpope"], "ports": [{ "name": "out", "dir": "out", "type": "video" }] } } },
         ] });
         let m = modules(&modules_answer.to_string()).unwrap();
-        assert_eq!(m.iter().map(|e| (e.address.as_str(), e.detail.as_str())).collect::<Vec<_>>(), [("module:walk", "factory · sound"), ("module:torso", "draft · draws")]);
+        assert_eq!(m.iter().map(|e| (e.address.as_str(), e.detail.as_str())).collect::<Vec<_>>(), [("module:walk", "factory 1.4.0 · sound"), ("module:torso", "draft · draws")]);
         assert!(m[1].related_to("catpope"));
     }
 }

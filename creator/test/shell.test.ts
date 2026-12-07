@@ -1,7 +1,7 @@
 // The shell's pure parts (lib/shell): addresses ↔ routes, the tabs, this machine's settings.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AREAS, FILE_ICONS, addressOf, hrefOf, iconOf, isGone, pickedInArea, resolveTyped, startsAtTop, scopeOf, workspaceOf } from '../src/lib/shell/address.ts';
+import { AREAS, FILE_ICONS, addressOf, hrefOf, iconOf, isGone, isRemovedXrPath, pickedInArea, resolveTyped, startsAtTop, scopeOf, workspaceOf } from '../src/lib/shell/address.ts';
 import { EMPTY, MAX_TABS, close, closeAll, closeOthers, keepIn, pageLabel, readTabs, rename, retarget, stepTab, visit } from '../src/lib/shell/tabs.ts';
 import { NO_USE, ROW, emptyWorkspace, entered, findSeed, fits, readUse, startHref, startKinds, workspaceClick, workspaceFor, workspaceList, workspaceRow } from '../src/lib/shell/workspaces.ts';
 import { showWhole, stepWhole, wholeIn } from '../src/lib/shell/strip.ts';
@@ -32,8 +32,6 @@ test('a route reads as the address of the item it edits; Home is none', () => {
 	assert.equal(addressOf('/map', '?location=crypt'), AREAS.map);
 	assert.equal(addressOf('/scenes'), AREAS.scenes);
 	assert.equal(addressOf('/scenes/duet'), 'scene:duet');
-	assert.equal(addressOf('/experiences'), AREAS.experiences);
-	assert.equal(addressOf('/experiences/poster-catpope'), 'experience:poster-catpope');
 	assert.equal(addressOf('/spores'), AREAS.spores);
 	assert.equal(addressOf('/catalog/items'), 'catalog:items');
 	assert.equal(addressOf('/catalog/items', '?id=camera'), 'item:camera');
@@ -56,8 +54,6 @@ test('an address leads back to its page, and every route round-trips', () => {
 		['/generate', ''],
 		['/map', ''],
 		['/scenes/duet', ''],
-		['/experiences', ''],
-		['/experiences/poster-catpope', ''],
 		['/spores', ''],
 		['/catalog/items', '?id=camera'],
 		['/catalog/recipes', ''],
@@ -80,13 +76,32 @@ test('every address has a workspace and an icon; a typed address resolves', () =
 	assert.equal(workspaceOf('item:camera'), 'catalog');
 	assert.equal(workspaceOf('module:walk'), 'sound');
 	assert.equal(workspaceOf('nothing'), null);
-	assert.equal(workspaceOf('experience:poster-catpope'), 'experience');
-	assert.equal(workspaceOf(AREAS.experiences), 'experience');
 	assert.equal(iconOf('character:catpope'), 'smile');
-	assert.equal(iconOf('experience:poster-catpope'), 'aperture');
-	assert.equal(resolveTyped('experience:poster-catpope'), '/experiences/poster-catpope');
 	assert.equal(resolveTyped(' chapter:catpope:2 '), '/catpope/chapter/2');
 	assert.equal(resolveTyped('catpope'), null);
+});
+
+test('the removed XR workspace has no routes, typed links or stored tabs and picks', () => {
+	assert.equal(addressOf('/experiences'), null);
+	assert.equal(addressOf('/experiences/poster-catpope'), null);
+	assert.equal(addressOf('/catalog/experiences'), null);
+	const tabs = [
+		{ address: 'experiences:all', href: '/experiences', label: 'Experiences' },
+		{ address: 'experience:poster-catpope', href: '/experiences/poster-catpope', label: 'Cat Pope' },
+		{ address: 'catalog:experiences', href: '/catalog/experiences', label: 'Experience catalog' }
+	];
+	for (const { address, href } of tabs) {
+		assert.equal(hrefOf(address), null);
+		assert.equal(resolveTyped(address), null);
+		assert.ok(isRemovedXrPath(href));
+	}
+	assert.ok(!isRemovedXrPath('/catalog/items'));
+	assert.equal(workspaceOf('experience:poster-catpope'), null);
+	assert.deepEqual(startKinds(['experience', 'scene']), ['scene']);
+	assert.deepEqual(readTabs({ tabs, front: tabs[1].address }, isGone), EMPTY);
+	const scene = { id: 'item:scene:duet', kind: 'item', icon: 'box', address: 'scene:duet', href: '/scenes/duet', label: 'Duet' };
+	const picks = tabs.map((entry) => ({ ...entry, id: `item:${entry.address}`, kind: 'item', icon: 'aperture' }));
+	assert.deepEqual(readPicks([...picks, scene]), [scene]);
 });
 
 test('visiting opens a tab right of the front one, or brings its tab to the front', () => {
@@ -124,7 +139,6 @@ test('another item brought to the front starts at the top of the stage; Back and
 
 test('an area\'s list tab that opens one of its items becomes that item, named by the page', () => {
 	assert.equal(pickedInArea(AREAS.scenes, 'scene:avatar-home'), true);
-	assert.equal(pickedInArea(AREAS.experiences, 'experience:poster'), true);
 	assert.equal(pickedInArea(AREAS.scenes, 'experience:poster'), false);
 	assert.equal(pickedInArea('scene:a', 'scene:b'), false);
 	assert.equal(pickedInArea(AREAS.scenes, AREAS.scenes), false);
@@ -187,7 +201,6 @@ test('a workspace is a preset: its panels hold only the tabs with content, Libra
 	assert.deepEqual(specs[1].tabs, ['log', 'weave'], 'the inspector without content is not offered; the Log and the Spores tab are the shell’s own');
 	assert.ok(!ids.includes('preview'), 'a panel without a tab with content goes');
 	assert.equal(specs.find((p) => p.id === 'settings')?.place.closed, true);
-	assert.deepEqual(panelSpecs('experience', availableTabs(['tree', 'inspector', 'experience', 'scenes'], null), TABS).find((p) => p.id === 'right')?.tabs, ['inspector', 'experience', 'weave'], 'the XR workspace offers its weave (#763)');
 });
 
 test('a tab with content that no preset panel holds gets a closed panel of its own', () => {
@@ -363,8 +376,6 @@ test('a removed workspace leaves stored state quietly: tabs, uses, picks naming 
 	assert.ok(ROW.includes('generate'));
 	assert.equal(workspaceRow(NO_USE, []).find((r) => r.kind === 'generate')?.href, '/generate', 'Generate opens its read-only weave');
 	assert.equal(workspaceOf('generator:new'), 'generate');
-	assert.equal(workspaceRow(NO_USE, []).find((r) => r.kind === 'experience')?.href, '/experiences', 'XR is in the row and starts on its list');
-	assert.ok(fits('experience:poster', 'experience'));
 });
 
 test('the spore canvas stub: spores woven in with unique ids, gen-AI ones counted as hooks', () => {
@@ -431,7 +442,6 @@ test('every workspace is reachable (#887): crafts order the switcher and Search,
 	const all = workspaceList(NO_USE, [], illustrator);
 	assert.deepEqual(all.slice(0, 3).map((r) => r.kind), illustrator, 'the crafts\' first');
 	assert.deepEqual([...all.map((r) => r.kind)].sort(), [...ROW].sort(), 'then every other, XR and Generate too');
-	assert.equal(all.find((r) => r.kind === 'experience')?.href, '/experiences');
 	assert.equal(all.find((r) => r.kind === 'generate')?.href, '/generate');
 	const cards = workspaceCards({ uses: { map: 2 }, last: {} }, [], null, false, illustrator);
 	assert.equal(cards.length, ROW.length, 'the switcher: every workspace, used or not');

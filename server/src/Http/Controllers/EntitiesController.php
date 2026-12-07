@@ -21,6 +21,7 @@ use Scutoons\Domain\Content\MapRefs;
 use Scutoons\Domain\Content\Reviews;
 use Scutoons\Domain\Roles\Roles;
 use Scutoons\Http\CurrentSession;
+use Scutoons\Http\EditorTokenScope;
 use Scutoons\Http\Json;
 use Scutoons\Http\Middleware\JsonBody;
 use Scutoons\Http\NewestVersion;
@@ -202,6 +203,12 @@ final class EntitiesController
         $body = $this->body($request);
         $list = is_array($body->versions ?? null) ? $body->versions : throw new ApiError(400, 'missing_versions', 'versions is required.');
         if ($list === [] || count($list) > 500) throw new ApiError(400, 'invalid_versions', 'versions must hold 1–500 documents.');
+        if (CurrentSession::of($request)->isEditorToken()) {
+            if (($body->partial ?? false) !== true || ($body->with_dependencies ?? false) === true) throw EditorTokenScope::refused();
+            foreach ($list as $v) {
+                EditorTokenScope::guardPublishVersion(EntityKey::parse($v instanceof stdClass ? ($v->key ?? null) : null), $v->version ?? null);
+            }
+        }
         if (($body->partial ?? false) === true) return Json::response($response, 200, $this->publishPartial($user, $list, ($body->with_dependencies ?? false) === true));
         $versions = [];
         $review = [];
@@ -264,6 +271,9 @@ final class EntitiesController
             } catch (ApiError $e) {
                 $refused[] = ['key' => is_scalar($raw) ? (string) $raw : '', 'code' => $e->errorCode, 'reason' => $e->getMessage()];
             }
+        }
+        if (CurrentSession::of($request)->isEditorToken()) {
+            foreach ($valid as $v) EditorTokenScope::guardPublishKey(EntityKey::parse($v->key));
         }
         $added = $this->dependencies->of(self::versionMap($valid));
         $factory = array_flip($this->docs->factoryModuleKeys());

@@ -49,6 +49,7 @@ pub(super) struct Core {
     knobs: Vec<(Param, usize, usize)>,
     /// (generator, input, the dispatcher's ring) per `listen`
     inbox: Vec<(usize, usize, rtrb::Consumer<Event>)>,
+    starts: Vec<(usize, usize, super::dispatch::PatchStart)>,
     /// (generator, input, the edge, its event name) per `listen` to the transport's events
     clock: Vec<(usize, usize, Edge, Sym)>,
     beat_key: Sym,
@@ -67,6 +68,11 @@ impl Core {
             let v = input.get();
             if v.is_finite() {
                 self.graph.set(*g, *p, v);
+            }
+        }
+        for (g, p, inlet) in &mut self.starts {
+            while let Some(event) = inlet.take() {
+                self.graph.start_at(*g, *p, event);
             }
         }
         for (g, p, ring) in &mut self.inbox {
@@ -97,6 +103,11 @@ impl Core {
             self.part = part;
         } else {
             self.run(&played.map, start, n, rt);
+        }
+        let (started, refused) = self.graph.take_starts();
+        // Every inlet of this patch shares its canvas publisher.
+        if let Some((_, _, inlet)) = self.starts.first() {
+            inlet.report(started, refused, &self.counters);
         }
         let s = self.graph.take_stats();
         if s != deck_events::Stats::default() {
@@ -158,6 +169,11 @@ impl Host {
         let domain = ev.names.key("clock").map_err(|e| anyhow!("clock: {e:?}"))?;
         let beat_key = ev.names.key("beat").map_err(|e| anyhow!("beat: {e:?}"))?;
         let mut inbox = Vec::with_capacity(built.listen.len());
+        let starts = if let Some(starts) = ev.patch_starts.remove(&node.id) {
+            let (g, p) = patch.start_input(node.str("start").ok_or_else(|| anyhow!("Missing patch start."))?, &built)
+                .map_err(anyhow::Error::msg)?;
+            starts.into_iter().map(|ring| (g, p, ring)).collect()
+        } else { Vec::new() };
         let mut clock = Vec::new();
         for l in &built.listen {
             // the transport's events come from the engine's own transport, not through the dispatcher
@@ -178,6 +194,7 @@ impl Host {
             out: built.out,
             knobs,
             inbox,
+            starts,
             clock,
             beat_key,
             follow: follow.clone(),

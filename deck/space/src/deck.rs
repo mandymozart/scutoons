@@ -8,7 +8,7 @@
 //! choices – the mood's replay, the same diff (without the inputs the policy owns), at most one frame after the policy wrote.
 use crate::context::Context;
 use crate::mood::Ladder;
-use crate::rig::{Bundle, Played};
+use crate::rig::{Bundle, MemberLayers, Played};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -93,6 +93,9 @@ pub struct Deck {
     rig: Option<(Bundle, String, Played)>,
     /// #410: the presets a code rig's policy chose (track → preset), played over the tables on every replay
     chosen: BTreeMap<String, String>,
+    /// #1164: the member layers of the bundle `play` was given (a scene member's rig preset, then its numbers): the
+    /// replay applies the same values the member's resolve played. Runtime only – taken from `Bundle::member`.
+    member: MemberLayers,
     /// the last frame's hand on the deck (0..1, `step`)
     touch: f32,
     /// how hard the output's limiter works (0..1, the being's red flush) – the platform's, where it has one (#409)
@@ -137,7 +140,7 @@ impl Deck {
     }
 
     fn with(own: Played, room: String) -> Deck {
-        Deck { ladder: Ladder::default(), shown: String::new(), own, room, rig: None, chosen: BTreeMap::new(), touch: 0.0, strain: 0.0 }
+        Deck { ladder: Ladder::default(), shown: String::new(), own, room, rig: None, chosen: BTreeMap::new(), member: MemberLayers::default(), touch: 0.0, strain: 0.0 }
     }
 
     /// the set the being floats in ("" = none: the rigging stage) – the browser loads its model (native stages a rig in
@@ -171,9 +174,13 @@ impl Deck {
             Some(b) => {
                 let persona_arg = Some(persona).filter(|p| !p.is_empty());
                 let played = b.play(persona_arg, self.mood_arg().as_deref())?;
+                self.member = b.member.clone();
                 Some((b, persona.to_string(), played))
             }
         };
+        if self.rig.is_none() {
+            self.member = MemberLayers::default();
+        }
         self.chosen.clear();
         let note = match self.rig.as_ref() {
             Some((b, _, p)) => format!("played {}: {} knobs, {} nodes", b.rig.subject, p.knobs.len(), p.nodes.len()),
@@ -217,7 +224,7 @@ impl Deck {
     fn replay(&mut self, why: Why) -> Result<Option<Turn>> {
         let mood = self.mood_arg();
         let Some((bundle, persona, played)) = self.rig.as_mut() else { return Ok(None) };
-        let next = bundle.play_with(Some(persona.as_str()).filter(|p| !p.is_empty()), mood.as_deref(), &self.chosen)?;
+        let next = bundle.play_member(Some(persona.as_str()).filter(|p| !p.is_empty()), mood.as_deref(), &self.chosen, &self.member)?;
         let d = played.diff(&next);
         *played = next;
         let what = match why {
@@ -537,6 +544,32 @@ mod tests {
         code.play(Some(crate::rig::policy::tests::code_catpope()), "").unwrap();
         assert_eq!(preset(&code).as_deref(), Some("cathedral_voice.base"));
         assert_eq!(tables.choose(&[1.0]), None, "a declarative rig chooses nothing");
+    }
+
+    /// #1164, C2: a bundle that carries a member's layers (`Bundle::member`, set by the resolve's callers) plays them –
+    /// and every replay of the deck keeps applying them: the member's number over a mood's preset, a key naming a
+    /// control the rig lost reported `Missing` on the replay's report.
+    #[test]
+    fn a_members_layers_hold_over_every_replay() {
+        for from_preset in [false, true] {
+            let mut b = Bundle::core("character.catpope").unwrap().unwrap();
+            let layer = BTreeMap::from([("voice:voice.index".to_string(), 4.5), ("voice:voice.lost".to_string(), 1.0)]);
+            b.member = if from_preset { MemberLayers { preset: layer, values: BTreeMap::new() } } else { MemberLayers { preset: BTreeMap::new(), values: layer } };
+            let index = |d: &Deck| d.played().nodes.iter().find(|n| n.id == "voice_voice").unwrap().params["index"].as_float().unwrap();
+            let missing = |d: &Deck| d.played().report.iter().filter(|e| e.reason == crate::rig::ApplyReason::Missing).count();
+            let mut d = Deck::new();
+            d.play(Some(b), "").unwrap();
+            assert_eq!(index(&d), 4.5, "the member's layer over the track preset's own 2.0");
+            assert_eq!(missing(&d), 1, "the lost knob reported");
+            d.ladder.pin(Some("happy"));
+            let turn = quiet(&mut d).and_then(|s| s.turn).expect("the mood replayed");
+            let fm = turn.played.nodes.iter().find(|n| n.id == "voice_voice").unwrap();
+            assert_eq!(fm.params["index"].as_float().unwrap(), 4.5, "the member's value over the mood's preset");
+            assert_eq!(turn.played.report.iter().filter(|e| e.reason == crate::rig::ApplyReason::Missing).count(), 1);
+            d.play_core("catpope", "");
+            assert_eq!(index(&d), 2.0);
+            assert_eq!(missing(&d), 0);
+        }
     }
 
     /// #410: the platforms' one call – a mood that turns and the policy's choice in the same frame are one step

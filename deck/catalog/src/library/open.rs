@@ -47,7 +47,6 @@ pub enum Workspace {
     Catalog,
     Scene,
     Sound,
-    Experience,
     Text,
     /// a file on its own: the creator's asset details, the deck editor's Asset tab
     Asset,
@@ -69,7 +68,6 @@ impl Workspace {
             Workspace::Catalog => "catalog",
             Workspace::Scene => "scene",
             Workspace::Sound => "sound",
-            Workspace::Experience => "experience",
             Workspace::Text => "text",
             Workspace::Asset => "asset",
             Workspace::Stage => "stage",
@@ -89,7 +87,6 @@ impl Workspace {
             Workspace::Catalog => "the catalog",
             Workspace::Scene => "the scene editor",
             Workspace::Sound => "the Sound workspace",
-            Workspace::Experience => "the XR workspace",
             Workspace::Text => "the Kanon",
             Workspace::Asset => "the asset details",
             Workspace::Stage => "the stage",
@@ -155,7 +152,6 @@ fn workspace(kind: &str, editor: Editor) -> Option<Workspace> {
             "character" => W::Character,
             "place" | "route" | "region" => W::Map,
             "scene" => W::Scene,
-            "experience" => W::Experience,
             "item" | "recipe" | "album" | "product" | "edition" | "home-scene" | "airlift-carrier" => W::Catalog,
             "rig" | "module" => W::Sound,
             "kanon" => W::Text,
@@ -252,7 +248,7 @@ mod tests {
         assert_eq!(at("place:harbour", c), Ok(("place:harbour".into(), "map")));
         assert_eq!(at("chapter:catpope:3", c), Ok(("chapter:catpope:3".into(), "chapter")));
         assert_eq!(at("season:catpope:1", c), Ok(("season:catpope:1".into(), "toon")));
-        assert_eq!(at("experience:poster", c), Ok(("experience:poster".into(), "experience")));
+        assert_eq!(at("experience:poster", c), Err("experiences have no workspace yet".into()));
         assert_eq!(at("item:camera", c), Ok(("item:camera".into(), "catalog")));
         assert_eq!(at("rig:character.catpope", c), Ok(("rig:character.catpope".into(), "sound")));
         assert_eq!(at("image:catpope/s1/c1/x.webp", c), Ok(("image:catpope/s1/c1/x.webp".into(), "asset")));
@@ -293,7 +289,7 @@ mod tests {
             }
         }
         for (kind, _) in KINDS {
-            assert!(opens(kind, Editor::Creator).is_ok() || opens(kind, Editor::Deck).is_ok() || ["instrument", "preset", "person"].contains(&kind), "{kind} opens somewhere or is a known gap");
+            assert!(opens(kind, Editor::Creator).is_ok() || opens(kind, Editor::Deck).is_ok() || ["experience", "instrument", "preset", "person"].contains(&kind), "{kind} opens somewhere or is a known gap");
         }
     }
 
@@ -306,6 +302,7 @@ mod tests {
         let kinds: Vec<Value> = serde_json::from_str(&kinds_json("creator")).unwrap();
         assert_eq!(kinds.len(), KINDS.len() + 1);
         assert_eq!(kinds[5], json!({ "kind": "character", "words": "characters", "workspace": "character", "opens": "the character workspace" }));
+        assert!(kinds.iter().any(|k| k == &json!({ "kind": "experience", "words": "experiences", "why": "experiences have no workspace yet" })));
         assert!(kinds.iter().any(|k| k["kind"] == "instrument" && k["why"] == "instruments have no workspace yet"));
         assert_eq!(kinds_json("phone"), "[]");
     }

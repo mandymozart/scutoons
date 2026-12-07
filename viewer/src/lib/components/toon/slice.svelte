@@ -5,8 +5,8 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { getCurrentInventory } from '$lib/contexts/inventory.svelte.ts';
-	import { getGameContext } from '$lib/contexts/game.svelte';
-	import { getVisualNovelContext } from '$lib/contexts/visual-novel.svelte';
+	import { getGameContext } from '$lib/contexts/game.svelte.ts';
+	import { getVisualNovelContext } from '$lib/contexts/visual-novel.svelte.ts';
 	import { isTaken, markNudged, pickUpSliceItem, pickupBlockOf, runSliceItemEvents } from '$lib/visual-novel/slice-items.ts';
 	import { idsOf, isRunDue, recordRun, type RunMemory } from '$lib/visual-novel/repeat.ts';
 	import { getGroupScope } from '$lib/visual-novel/group-scope.ts';
@@ -16,7 +16,7 @@
 	import { m } from '$lib/paraglide/messages.js';
 	import { audioPlayer } from '$lib/actions/audio/index.ts';
 	import { getCurrentAudioContext } from '$lib/contexts/audio.svelte.ts';
-	import { lookahead, whenFirstScreen } from '$lib/lookahead.ts';
+	import { getPreparedScenes, observeSliceMedia, sliceImage, sliceSounds, whenFirstScreen } from '$lib/lookahead.ts';
 	import { dataBudget } from '$lib/data-budget.svelte.ts';
 	import { mediaQuality } from '$lib/media-quality.svelte.ts';
 	import { getReaderExpressions } from '$lib/expressions/resolver.svelte.ts';
@@ -77,9 +77,7 @@
 	};
 	// the image for the reader's media quality (1x / 2x / 3x = low / medium / high); 1x until the level is known
 	const imageUrl = $derived.by(() => {
-		const hasImageVariants = Object.values(slice.imageVariants ?? {}).some((file) => !!file);
-		const level = hasImageVariants ? mediaQuality.level : null;
-		return toonUrl(toonId, level ? pickQualityVariant({ src: slice.image, variants: slice.imageVariants }, level) : slice.image);
+		return sliceImage(slice, toonId, mediaQuality.level);
 	});
 	// the file for the reader's media quality (lib/media-quality.svelte.ts); a video without variants is just its `src`
 	const hasVariants = $derived(Object.values(slice.video?.variants ?? {}).some((file) => !!file));
@@ -125,23 +123,8 @@
 		if (!eager || !slice.video?.src || slice.video.player) return;
 		void whenFirstScreen().then(() => (firstScreen = true));
 	});
-	const shownVideoUrl = $derived(eager && slice.video?.src && !slice.video.player && !firstScreen ? undefined : videoUrl);
+	const shownVideoUrl = $derived(eager && imageUrl && slice.video?.src && !slice.video.player && !firstScreen ? undefined : videoUrl);
 	const videoEager = $derived(eager && dataBudget.policy.eagerVideo);
-	/** the next slices ahead (lib/lookahead.ts): the image within the data policy's distance, the music and samples too */
-	const ahead = lookahead({
-		image: () => imageUrl,
-		get width() {
-			return slice.width;
-		},
-		get height() {
-			return slice.height;
-		},
-		audio: () => ({
-			tracks: (slice.audio?.music?.tracks ?? []).filter((t) => t.volume > 0).map((t) => t.id),
-			samples: blurred ? [] : (slice.audio?.audio?.samples ?? []).map((s) => s.id)
-		}),
-		want: getCurrentAudioContext()?.want ?? null
-	});
 	/** collage pieces (Slice.pieces – agents/research/COLLAGE.md §3): their files in the toon's path form, like the image */
 	const pieceSrc = (src: string) => toonUrl(toonId, src) || null;
 	// chapter files are loaded per locale, so the UI locale is the language of the text
@@ -156,6 +139,15 @@
 	// target of a chain – read already: its boxes show as they are (owner 2026-10-06)
 	const group = getGroupScope();
 	const scope = group?.scope ?? '';
+	const preparedScenes = getPreparedScenes();
+	const media = observeSliceMedia({
+		prepared: () => !!group?.id && !!preparedScenes?.().has(group.id),
+		image: () => imageUrl,
+		width: () => slice.width,
+		height: () => slice.height,
+		audio: () => sliceSounds(slice, blurred),
+		want: getCurrentAudioContext()?.want
+	});
 	const itemInfo: ResolveSliceItem = (item) => {
 		const inventory = getCurrentInventory();
 		const def = inventory?.item(item.item);
@@ -269,7 +261,7 @@
 	eager={eager || preload}
 	priority={eager}
 	{videoEager}
-	{@attach ahead}
+	{@attach media}
 	autoplayPlayer
 	{playerLabels}
 	skippable

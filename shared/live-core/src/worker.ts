@@ -174,6 +174,10 @@ scope.onmessage = async (ev) => {
 				topUp();
 				break;
 			}
+			case 'fireSpore':
+				if (!engine) throw new Error('The sound engine is stopped.');
+				post({ type: 'sporeFired', id: m.id, count: engine.core.fireSpore(m.slot) });
+				break;
 			case 'records':
 				engine?.applyBytes(new Uint8Array(m.bytes));
 				break;
@@ -189,7 +193,7 @@ scope.onmessage = async (ev) => {
 		}
 	} catch (e) {
 		const error = String((e as Error).message ?? e);
-		if (m.type === 'load') post({ type: 'failed', id: m.id, error });
+		if (m.type === 'load' || m.type === 'fireSpore') post({ type: 'failed', id: m.id, error });
 		else post({ type: 'error', error });
 	}
 };

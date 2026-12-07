@@ -1,7 +1,7 @@
 //! The sequence core in the reader: the served chapter in, the core's answers out as JSON. It moves bytes only; what
 //! comes next and what to prepare are deck-sequence's.
 use deck_sequence::containers::of_served_chapter;
-use deck_sequence::{Budget, Cursor, Driver, Sequence};
+use deck_sequence::{Budget, Cursor, Driver, End, Sequence};
 
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
@@ -16,7 +16,11 @@ impl ChapterSequence {
     /// The reader's chapter (its JSON as served); refused when it does not read as a chapter.
     pub fn read(chapter: &str) -> Result<Self, String> {
         let value: serde_json::Value = serde_json::from_str(chapter).map_err(|e| e.to_string())?;
-        of_served_chapter(&value).map(|seq| Self { seq }).map_err(|e| e.to_string())
+        let mut seq = of_served_chapter(&value).map_err(|e| e.to_string())?;
+        if let Some(number) = value.get("nextChapter").and_then(serde_json::Value::as_u64) {
+            seq.end = Some(End { to: format!("chapter:{number}"), auto: false });
+        }
+        Ok(Self { seq })
     }
 
     /// The sequence: its address and steps.
@@ -95,5 +99,15 @@ mod tests {
     fn what_does_not_read_as_a_chapter_is_refused() {
         assert!(ChapterSequence::read("{").is_err());
         assert!(ChapterSequence::read(r#"{ "scenes": [ { "id": "story-1" } ] }"#).is_err());
+    }
+
+    #[test]
+    fn the_supplied_chapter_end_is_in_next_and_window() {
+        let mut chapter: serde_json::Value = serde_json::from_str(CHAPTER).unwrap();
+        chapter["nextChapter"] = 5.into();
+        let seq = ChapterSequence::read(&chapter.to_string()).unwrap();
+        assert_eq!(seq.next_json(Some(0)), r#"{"to":{"away":"chapter:4"},"why":"authored","auto":false}"#);
+        assert_eq!(seq.next_json(Some(2)), r#"{"to":{"away":"chapter:5"},"why":"sequenceEnd","auto":false}"#);
+        assert_eq!(seq.window_json(2, 1, 0, &[]), r#"{"prepare":[2],"keep":[],"release":[],"away":"chapter:5"}"#);
     }
 }

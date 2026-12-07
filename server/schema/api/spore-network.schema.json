@@ -148,6 +148,10 @@
 				"many"
 			]
 		},
+		"CarriedKind": {
+			"type": "string",
+			"enum": ["video", "still", "scene", "text", "reference"]
+		},
 		"InterfaceItem": {
 			"type": "object",
 			"properties": {
@@ -162,6 +166,13 @@
 				},
 				"dir": {
 					"$ref": "#/definitions/Direction"
+				},
+				"kinds": {
+					"description": "Concrete kinds carried by this item. An outlet declares one kind. An inlet may list alternatives. Omit for a signal without a more specific kind.",
+					"type": "array",
+					"items": {
+						"$ref": "#/definitions/CarriedKind"
+					}
 				},
 				"min": {
 					"type": "number"

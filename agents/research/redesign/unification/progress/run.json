@@ -321,7 +321,10 @@
    1061,
    1100,
    1137,
-   672
+   672,
+   1079,
+   1080,
+   1154
   ],
   "running": [
    1097,
@@ -368,9 +371,80 @@
   "1155": "H8 One typed interface",
   "1114": "H1 One slot, one canvas",
   "1115": "H2 No generate panel",
-  "1121": "H3 Transformations: paper and prototype"
+  "1121": "H3 Transformations: paper and prototype",
+  "1130": "Unify D8 follow-up for blocking, previs and detail looks"
  },
  "built": [
+  {
+   "n": 1149,
+   "title": "Split the kit timeline out of production Wasm",
+   "text": "81ff93a7. The production bundle saves 349,749 Brotli bytes. Rust, both Wasm builds, Creator and real Chromium passed. Review on staging.",
+   "agent": "Codex",
+   "time": "12:32"
+  },
+  {
+   "n": 1093,
+   "title": "Read chapter boundaries through the Rust core",
+   "text": "799729a22. Actual Chromium walked all 109 slices, honored draft gates and opened chapter 4 with one Wasm fetch. Viewer check and production build passed. Review on staging.",
+   "agent": "Codex",
+   "time": "12:02"
+  },
+  {
+   "n": 1134,
+   "title": "Measure the egui interface cost",
+   "text": "Devin reported 56d10b6ad. Ordinary native editor scenes took 5.9–6.5 ms for pass and tessellation; the 2,000-row tree took 120.6 ms. Corrected browser drag, Clippy and root checks passed. Awaiting independent review.",
+   "agent": "Devin",
+   "time": "11:59"
+  },
+  {
+   "n": 1094,
+   "title": "Story workspace with native and wasm selection",
+   "text": "8837311bd. Cat Pope scene 25 selected in both renderers, canon star verified and seven shots opened. Review on staging.",
+   "agent": "Codex",
+   "time": "11:38"
+  },
+  {
+   "n": 1040,
+   "title": "Camera cuts on the beat and live column changes",
+   "agent": "Codex",
+   "time": "11:26",
+   "text": "b69c31c33. All three real relay tests, 866 library tests and both Clippy runs passed. Review on staging."
+  },
+  {
+   "n": 1142,
+   "title": "Install and replay the platform factory bundle",
+   "agent": "Codex",
+   "time": "11:13",
+   "text": "eaf9d04a1. All 35 items kept on repeat, 19 unchanged module hashes. 830 Rust tests and 695 PHP tests passed. Review on staging."
+  },
+  {
+   "n": 1154,
+   "title": "H7 core records the origin and review version",
+   "agent": "Codex",
+   "text": "0bcbbec96. 739 Rust checks passed, native and wasm Clippy passed, six generated files verified. Inspector waits for #1097.",
+   "time": "08:46"
+  },
+  {
+   "n": 1124,
+   "title": "XR scene format paper",
+   "agent": "Codex",
+   "text": "b2f65f1ef. Both examples verified. Ready for owner reading before #1136 and #1139.",
+   "time": "07:12"
+  },
+  {
+   "n": 1135,
+   "title": "Creator XR editor and OSCT import removed",
+   "agent": "Codex, Worker B",
+   "text": "Committed as 400f5b161 after the Creator build, root npm checks, catalog tests, Clippy and Library wasm check. Desktop PHP passed. Published and draft Viewer checks reached Start camera on distinct local fixtures.",
+   "time": "23:25"
+  },
+  {
+   "n": 1080,
+   "title": "Media timeline follows the deck clock",
+   "agent": "Codex, Worker A",
+   "text": "63560135b passes 505 scoped Rust tests and the native 60 and 120 BPM checks.",
+   "time": "23:25"
+  },
   {
    "n": 672,
    "title": "Creator PWA removed, audit clean",

@@ -196,6 +196,10 @@ pub fn prompt(p: &Plan) -> Prompt {
 impl App {
     /// the document the front tab edits and saves through the server, and the version it stands on
     pub(crate) fn history_doc(&self) -> Option<(Route, Option<u64>)> {
+        if self.module_tab() {
+            // a factory module is read-only: its save is a module of your own, with a History of its own
+            return self.module.open.as_ref().filter(|o| !o.factory).map(|o| (Route::Entity(o.key()), self.module.auto.version));
+        }
         match self.workspace {
             show::Workspace::Stage => match &self.scene {
                 Some(v) => Some((Route::Scene(v.edit.doc.id.clone()), v.auto.version)),
@@ -207,21 +211,21 @@ impl App {
                 let version = self.show.saves.get(&id).and_then(|a| a.version);
                 Some((Route::Show(id), version))
             }
-            // a factory module is read-only: its save is a module of your own, with a History of its own
-            show::Workspace::Module => self.module.open.as_ref().filter(|o| !o.factory).map(|o| (Route::Entity(o.key()), self.module.auto.version)),
             _ => None,
         }
     }
 
     /// nothing of the front document unsent or on its way: a revert goes on the version the server has
     fn history_settled(&self) -> bool {
+        if self.module_tab() {
+            return self.module.auto.settled();
+        }
         match self.workspace {
             show::Workspace::Stage => match &self.scene {
                 Some(v) => v.auto.settled(),
                 None => self.rigs.auto.settled(),
             },
             show::Workspace::Show => self.show.saves.get(&self.show.shown().id).is_none_or(|a| a.settled()),
-            show::Workspace::Module => self.module.auto.settled(),
             _ => true,
         }
     }

@@ -2,7 +2,7 @@
 //! working copy (copy.rs), its code in the external editor (code.rs), built here by deck/build's own compiler (`local`),
 //! the problems listed (problems.rs), the module heard alone on the stage, its Parameters from the descriptor as the kit's
 //! scrub numbers. Its working copy saves itself as a draft (autosave.rs) when its sources changed. A factory module is read-only on the server: its save is a derived module of your own
-//! (`origin`). The compile service stays the only producer of a published module; publishing is the browser's.
+//! (`origin`). Publish builds the saved sources through the compile service.
 pub mod code;
 pub mod copy;
 pub mod draw;
@@ -48,6 +48,8 @@ pub enum Hit {
 pub struct Entry {
     pub id: String,
     pub factory: bool,
+    /// the platform bundle that installed a factory module (#1142)
+    pub bundle_version: Option<String>,
     pub draft: bool,
     pub latest: Option<u64>,
     pub content: Value,
@@ -81,7 +83,7 @@ pub fn entries(text: &str) -> Result<Vec<Entry>, String> {
         .filter_map(|e| {
             let id = e["id"].as_str()?.to_string();
             let factory = e["factory"] == Value::Bool(true) || e["content"]["factory"] == Value::Bool(true);
-            Some(Entry { id, factory, draft: e["draft"] == Value::Bool(true), latest: e["latest"].as_u64(), content: e["content"].clone() })
+            Some(Entry { id, factory, bundle_version: e["bundle_version"].as_str().map(String::from), draft: e["draft"] == Value::Bool(true), latest: e["latest"].as_u64(), content: e["content"].clone() })
         })
         .collect();
     out.sort_by(|a, b| (!a.factory, &a.id).cmp(&(!b.factory, &b.id)));
@@ -260,6 +262,44 @@ impl Module {
 
     pub fn busy(&self) -> bool {
         self.listing.is_some() || self.building.is_some() || self.auto.busy() || self.creating.is_some() || (!self.bad && (self.script.build || (self.script.save && self.heard)))
+    }
+
+    pub fn publish_check(&mut self, now: Instant) -> Result<(), String> {
+        let open = self.open.as_ref().filter(|o| !o.factory).ok_or("Open a module of your own.")?;
+        let files = copy::sources(&open.dir).map_err(|e| format!("The working copy does not read: {e}"))?;
+        self.auto.look(fingerprint(&files), now);
+        if self.auto.now() {
+            self.save(now);
+        }
+        Ok(())
+    }
+
+    pub fn accept_build(&mut self, built: crate::publish_flow::Build) {
+        let Some(open) = self.open.as_mut().filter(|o| o.key() == built.item.key && o.version == Some(built.base)) else { return };
+        let version = built.item.version;
+        open.version = Some(version);
+        self.auto.version = Some(version);
+        open.content["descriptor"] = built.descriptor;
+        open.content["wasm"] = built.wasm;
+        if !self.heard {
+            self.descriptor = serde_json::from_value(open.content["descriptor"].clone()).ok();
+        }
+        if let Some(entry) = self.list.iter_mut().find(|e| e.id == open.id && e.latest == Some(built.base)) {
+            entry.latest = Some(version);
+            entry.content.clone_from(&open.content);
+        }
+        let files = files_of(&open.content);
+        if let Err(e) = copy::saved_files(&open.dir, &built.item.key, version, files) {
+            crate::log::post(deck_ui::messages::Level::Warn, "publish", format!("{}: could not record the build in the working copy: {e}", built.item.key));
+        }
+    }
+
+    pub fn mark_published(&mut self, items: &[crate::publish_flow::Version]) {
+        for entry in &mut self.list {
+            if items.iter().any(|item| entry.latest == Some(item.version) && item.key == format!("module:{}", entry.id)) {
+                entry.draft = false;
+            }
+        }
     }
 
     /// what happened, to the status bar and the Log

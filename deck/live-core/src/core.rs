@@ -142,6 +142,10 @@ impl Core {
         tempo_config(&self.graph).ok()
     }
 
+    pub fn fire_spore(&mut self, slot: &str) -> Result<usize, &'static str> {
+        self.handles.events.fire_spore(slot)
+    }
+
     /// #409: the deck's live context (its `Deck::context` – the mood, persona, the being's senses) for the engine's
     /// module nodes, applied at the next quantum's start (the face's command ring, as on the native deck)
     pub fn context(&mut self, c: Context) {

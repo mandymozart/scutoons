@@ -35,6 +35,7 @@ pub struct Item {
 type Find = Box<dyn Fn(&str) -> Vec<usize>>;
 
 pub struct Typeahead {
+    disabled: Vec<usize>,
     items: Vec<Item>,
     field: Field,
     /// indices into `items`, what the filter leaves
@@ -61,7 +62,7 @@ fn matches(item: &Item, query: &str) -> bool {
 
 impl Typeahead {
     pub fn new(items: Vec<Item>, x: f32, y: f32) -> Typeahead {
-        let mut t = Typeahead { items, field: Field::with(""), shown: Vec::new(), at: 0, x, y, rows: Vec::new(), frame: (0.0, 0.0, 0.0), find: None, note: None };
+        let mut t = Typeahead { disabled: Vec::new(), items, field: Field::with(""), shown: Vec::new(), at: 0, x, y, rows: Vec::new(), frame: (0.0, 0.0, 0.0), find: None, note: None };
         t.field.focused = true;
         t.narrow();
         t
@@ -81,6 +82,16 @@ impl Typeahead {
         self
     }
 
+    pub fn with_disabled(mut self, ids: Vec<usize>) -> Self {
+        self.disabled = ids;
+        self.narrow();
+        self
+    }
+
+    pub fn enabled(&self, id: usize) -> bool {
+        !self.disabled.contains(&id)
+    }
+
     /// what is typed
     pub fn query(&self) -> &str {
         &self.field.text
@@ -97,6 +108,9 @@ impl Typeahead {
             None => (0..self.items.len()).filter(|&i| matches(&self.items[i], &query)).collect(),
         };
         self.at = self.at.min(self.shown.len().saturating_sub(1));
+        if self.chosen().is_none() {
+            if let Some(at) = self.shown.iter().position(|&i| self.enabled(self.items[i].id)) { self.at = at; }
+        }
     }
 
     pub fn insert(&mut self, text: &str) {
@@ -132,7 +146,7 @@ impl Typeahead {
 
     /// the highlighted item's id
     pub fn chosen(&self) -> Option<usize> {
-        self.shown.get(self.at).map(|&i| self.items[i].id)
+        self.shown.get(self.at).map(|&i| self.items[i].id).filter(|id| self.enabled(*id))
     }
 
     /// does the filter still show this id
@@ -157,9 +171,13 @@ impl Typeahead {
         self.rows.iter().find(|(top, _)| y >= *top && y < *top + h).map(|&(_, i)| i)
     }
 
-    /// the id of the row at this point
-    pub fn id_at(&self, x: f32, y: f32) -> Option<usize> {
+    /// The row under the pointer, including a disabled row that keeps the menu open.
+    pub fn row_id_at(&self, x: f32, y: f32) -> Option<usize> {
         self.row_at(x, y).map(|i| self.items[i].id)
+    }
+
+    pub fn id_at(&self, x: f32, y: f32) -> Option<usize> {
+        self.row_id_at(x, y).filter(|id| self.enabled(*id))
     }
 
     /// draw it, kept inside `limit` (the window, in logical pixels)
@@ -197,7 +215,8 @@ impl Typeahead {
                 ui.round_rect(x + 2.0, top, WIDTH - 4.0, row, t.size.radius, t.color.selected);
             }
             let item = &self.items[i];
-            let label = ui.text(x + pad, top + text_y, font, &item.label, t.color.text);
+            let color = if self.disabled.contains(&item.id) { t.color.muted } else { t.color.text };
+            let label = ui.text(x + pad, top + text_y, font, &item.label, color);
             // the detail right-aligned in the room the label leaves, cut to it (#551: a long reason never runs over the label)
             let room = ((WIDTH - 3.0 * pad - label) / adv).max(0.0) as usize;
             let detail = super::controls::fit(&item.detail, room);

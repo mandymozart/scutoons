@@ -134,8 +134,18 @@
           ],
           "description": "every kind on ask when not given"
         },
+        "made_by": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/MadeBy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "on": {
-          "description": "the base scene's id (`nave` for `scene:nave`); any scene can be the base of any other",
+          "description": "the base scene's row id, or the source representation's address for a made scene",
           "type": "string"
         },
         "seen": {
@@ -806,6 +816,50 @@
       ],
       "description": "The scene's location: a reference, or a placeholder."
     },
+    "MadeBy": {
+      "additionalProperties": false,
+      "description": "A canvas run's provenance, including the version of the base the run used.",
+      "properties": {
+        "canvas": {
+          "description": "the canvas's `generator:<id>` address",
+          "type": "string"
+        },
+        "from": {
+          "description": "the base's version at the run, fixed when the result is made",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "run": {
+          "description": "the run number, starting at one",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "take": {
+          "description": "the take number when there are several, starting at one",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "version": {
+          "description": "the canvas's version at the run",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "canvas",
+        "version",
+        "run",
+        "from"
+      ],
+      "type": "object"
+    },
     "Mode": {
       "description": "how the curve goes from a key to the next one",
       "enum": [
@@ -1101,12 +1155,26 @@
       "additionalProperties": false,
       "description": "A rig by reference and the version it was wired against (SCENE-PACKAGE §2).",
       "properties": {
+        "bundle_version": {
+          "description": "Factory release that supplied this version.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Catalog id, matching the subject in ref. Older documents carry only ref and version.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "ref": {
           "description": "`rig:<subject>` (`rig:character.catpope`)",
           "type": "string"
         },
         "version": {
-          "description": "the version it was wired against: the rig's `version` as scene-content serves it (16 hex of its data's SHA-256 –\nthe catalog keeps no version number); none = the current one",
+          "description": "Placement version served by scene-content. Absent on legacy references that follow the catalog.",
           "type": [
             "string",
             "null"
@@ -1185,6 +1253,217 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "ScenePart": {
+      "oneOf": [
+        {
+          "properties": {
+            "kind": {
+              "const": "model",
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "image",
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "video",
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "ref"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Directional light along local -Z. Colour components are linear RGB.",
+          "properties": {
+            "colour": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            "intensity": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "light",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "colour",
+            "intensity"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "kind": {
+              "const": "group",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "height": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "surface",
+              "type": "string"
+            },
+            "width": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "corner": {
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "height": {
+              "format": "float",
+              "type": "number"
+            },
+            "kind": {
+              "const": "target",
+              "type": "string"
+            },
+            "width": {
+              "format": "float",
+              "type": "number"
+            }
+          },
+          "required": [
+            "kind",
+            "width",
+            "height"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "kind": {
+              "const": "geo",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "at": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scale": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "turn": {
+          "items": {
+            "format": "float",
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "id"
+      ],
       "type": "object"
     },
     "SceneTransition": {
@@ -1595,7 +1874,7 @@
           "type": "null"
         }
       ],
-      "description": "the scene it is based on: what this row does not store is read from there (scene_based.rs)"
+      "description": "the scene it inherits from, or the source and provenance of a made scene"
     },
     "camera": {
       "anyOf": [
@@ -1632,6 +1911,12 @@
     "id": {
       "description": "the key's id: `nave` for `scene:nave` – platform-wide, no toon in it (a scene can serve several toons and shows)",
       "type": "string"
+    },
+    "item": {
+      "items": {
+        "$ref": "#/definitions/ScenePart"
+      },
+      "type": "array"
     },
     "link": {
       "default": [],

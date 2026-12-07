@@ -9,7 +9,9 @@ use crate::rig::bundle::{Bundle, Knob};
 use crate::rig::Rig;
 use crate::scene_document::{FillerRef, HolderValue, SceneDocument};
 use crate::scene_resolve::{no_rigs, no_sets, resolve, Resolved, Rigs, Sets};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use crate::scene_parts::{hierarchy, PartContent, PartTransform, ScenePart};
+use deck_catalog::library::Kind;
 
 /// One filled holder of the scene and the rig it plays.
 #[derive(Debug, Clone)]
@@ -42,6 +44,7 @@ pub enum Part {
     Video(usize),
     /// a 2D layer of the stage, by its place in `stage.layers`
     Layer(usize),
+    Free(usize),
 }
 
 /// A line of the tree.
@@ -96,19 +99,15 @@ impl SceneEdit {
                 let f = FillerRef::parse(&m.filler).ok();
                 let subject = holder.and_then(|h| h.rig.as_ref()?.subject().map(String::from)).or_else(|| f.as_ref()?.rig_subject());
                 let version = holder.and_then(|h| h.rig.as_ref()?.version.clone());
-                let bundle = subject.as_deref().and_then(|s| rigs(s, version.as_deref()));
-                let persona = f.and_then(|f| f.persona);
-                let mut knobs = bundle.as_ref().and_then(|b| b.play(persona.as_deref(), None).ok()).map(|p| p.knobs).unwrap_or_default();
-                // on a rig preset, its values are the member's own: the scene's values are single knobs over it
-                if let (Some(b), Some(id)) = (bundle.as_ref(), holder.and_then(|h| h.preset.as_ref())) {
-                    if let Some(p) = b.rig_presets.iter().find(|p| &p.id == id) {
-                        for k in &mut knobs {
-                            if let Some(v) = value_key(&b.rig, &k.path).and_then(|a| p.values.get(&a)) {
-                                k.value = *v;
-                            }
-                        }
+                let mut bundle = subject.as_deref().and_then(|s| rigs(s, version.as_deref()));
+                // the member's layers on its bundle (#1164): a play or replay of it applies the same values as its resolve
+                if let (Some(bundle), Some(h)) = (bundle.as_mut(), holder) {
+                    if let Some(subject) = subject.as_deref() {
+                        bundle.member = crate::scene_resolve::member_layers(h, bundle, subject).0;
                     }
                 }
+                let persona = f.and_then(|f| f.persona);
+                let knobs = bundle.as_ref().and_then(|b| b.play(persona.as_deref(), None).ok()).map(|p| p.knobs).unwrap_or_default();
                 Member { holder: m.holder.clone(), filler: m.filler.clone(), place: m.place.clone(), spot: m.spot.clone(), subject, bundle, knobs, prefix: m.slots.clone() }
             })
             .collect();
@@ -158,6 +157,7 @@ impl SceneEdit {
         out.extend(self.slot_lines());
         out.extend(self.video_lines());
         out.extend(self.layer_lines());
+        out.extend(self.part_lines());
         out
     }
 
@@ -311,6 +311,56 @@ impl SceneEdit {
 pub fn value_key(rig: &Rig, slot: &str) -> Option<String> {
     let (node, port) = slot.split_once('.')?;
     rig.tracks.iter().filter_map(|t| Some((t, node.strip_prefix(t.id.as_str())?.strip_prefix('_')?))).find(|(_, n)| !n.is_empty()).map(|(t, n)| format!("{}:{n}.{port}", t.id))
+}
+
+impl SceneEdit {
+    pub fn add_part(&mut self, content: PartContent, position: [f32; 3], parent: Option<String>) -> Result<usize, String> {
+        let stem = content.name();
+        let used: HashSet<_> = self.doc.parts.iter().map(|p| p.id.as_str()).collect();
+        let id = (1..).map(|n| format!("{stem}-{n}")).find(|id| !used.contains(id.as_str())).unwrap();
+        let index = self.doc.parts.len();
+        self.change(|doc| {
+            doc.parts.push(ScenePart { id, parent, label: None, transform: PartTransform { position, ..Default::default() }, content });
+            Ok(())
+        })?;
+        Ok(index)
+    }
+
+    pub fn drop_part(&mut self, kind: Kind, file: &str, position: [f32; 3]) -> Result<usize, String> {
+        let content = match kind {
+            Kind::Model => PartContent::Model { file: format!("model:{file}") },
+            Kind::Image => PartContent::Image { file: format!("image:{file}") },
+            Kind::Video => PartContent::Video { file: format!("video:{file}") },
+            _ => return Err("this card is not a scene part".into()),
+        };
+        self.add_part(content, position, None)
+    }
+
+    pub fn set_part_parent(&mut self, index: usize, parent: Option<String>) -> Result<(), String> {
+        self.change(|doc| {
+            let part = doc.parts.get_mut(index).ok_or("missing scene part")?;
+            if !part.content.free() { return Err("this item is an XR anchor".into()); }
+            part.parent = parent;
+            Ok(())
+        })
+    }
+
+    pub fn set_part_transform(&mut self, index: usize, transform: PartTransform) -> Result<(), String> {
+        if !transform.valid() {
+            return Err("a scene part needs finite coordinates and positive scale".into());
+        }
+        let part = self.doc.parts.get_mut(index).ok_or("missing scene part")?;
+        if !part.content.free() { return Err("this item is an XR anchor".into()); }
+        part.transform = transform;
+        Ok(())
+    }
+
+    pub(crate) fn part_lines(&self) -> Vec<Line> {
+        let parts = &self.doc.parts;
+        hierarchy(parts, crate::scene_based::inherited_base(&self.doc).is_some()).unwrap_or_default().into_iter().map(|(i, depth, _)| {
+            Line { depth, label: parts[i].label.clone().unwrap_or_else(|| parts[i].id.clone()), detail: parts[i].content.name().into(), part: Part::Free(i) }
+        }).collect()
+    }
 }
 
 #[cfg(test)]

@@ -51,7 +51,7 @@ pub mod spore_face;
 pub mod spore_group;
 pub mod wiring;
 
-pub use bundle::{Bundle, Diff, Knob, Played, PresetChoice, Stream};
+pub use bundle::{Bundle, Diff, HeldPreset, Knob, Played, PresetChoice, Stream};
 pub use face::RigFace;
 pub use policy::Policy;
 pub use horizon::Prebuilt;
@@ -170,6 +170,9 @@ pub struct Rig {
     pub spore_faces: BTreeMap<String, spore_face::AuthoredFaces>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spore_groups: Vec<spore_group::SporeGroup>,
+    /// Authoring snapshots per projected level. Their JSON is the Spores editor's document format.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub spore_results: BTreeMap<String, String>,
 }
 
 /// One track: an instrument, its default preset, its mixer strip.
@@ -180,7 +183,11 @@ pub struct Track {
     pub id: String,
     pub instrument: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub instrument_pin: Option<content::Pin>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset_pin: Option<content::Pin>,
     #[serde(default = "one")]
     pub gain: f32,
     /// −1 left … 1 right
@@ -228,9 +235,21 @@ pub struct Variant {
 /// of a code rig's policy module by its name (#408).
 #[derive(Debug, Clone, Default)]
 pub struct Library {
+    pub(crate) invalid_instruments: BTreeMap<String, String>,
+    pub(crate) exact_instruments: BTreeMap<String, Exact<Instrument>>,
+    pub(crate) exact_presets: BTreeMap<String, Exact<PresetBook>>,
     pub instruments: BTreeMap<String, Instrument>,
     pub presets: PresetBook,
     pub modules: BTreeMap<String, deck_catalog::Descriptor>,
+}
+
+type Exact<T> = (content::Pin, std::result::Result<T, String>);
+
+fn exact<'a, T>(table: &'a BTreeMap<String, Exact<T>>, pin: &content::Pin, named: &str) -> Result<&'a T> {
+    let key = pin.key();
+    let (_, found) = table.get(&key).filter(|(stored, _)| stored == pin && pin.id == named)
+        .with_context(|| format!("{key} is missing"))?;
+    found.as_ref().map_err(|why| anyhow::anyhow!("{why}"))
 }
 
 impl Library {
@@ -238,7 +257,7 @@ impl Library {
         Library {
             instruments: instruments.into_iter().map(|i| (i.id.clone(), i)).collect(),
             presets: PresetBook::new(presets),
-            modules: BTreeMap::new(),
+            ..Library::default()
         }
     }
 
@@ -257,7 +276,24 @@ impl Library {
         }
     }
 
+    pub fn instrument_for(&self, track: &Track) -> Result<&Instrument> {
+        match &track.instrument_pin {
+            Some(pin) => exact(&self.exact_instruments, pin, &track.instrument),
+            None => self.instrument(&track.instrument),
+        }
+    }
+
+    pub fn presets_for(&self, track: &Track, selected: &str) -> Result<&PresetBook> {
+        match &track.preset_pin {
+            Some(pin) if track.preset.as_deref() == Some(selected) => exact(&self.exact_presets, pin, selected),
+            _ => Ok(&self.presets),
+        }
+    }
+
     pub fn instrument(&self, id: &str) -> Result<&Instrument> {
+        if let Some(why) = self.invalid_instruments.get(id) {
+            bail!("instrument {id}{why}");
+        }
         match self.instruments.get(id) {
             Some(i) => Ok(i),
             None => bail!("no instrument '{id}'"),
@@ -271,6 +307,58 @@ pub struct TrackPatch {
     pub track: String,
     pub preset: Option<String>,
     pub patch: Patch,
+    pub report: Vec<ApplyEntry>,
+}
+
+/// A scene member's values over its rig's own (#1164): the holder's rig preset's values, then its single numbers,
+/// `track:node.port` keyed like a variant's and applied on top of them. Runtime play only – they never persist
+/// (the scene document keeps them on the holder; `track:node.port` here addresses a play, never a document).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct MemberLayers {
+    /// the rig preset's values, applied first: a key naming a control the rig no longer has reports `Missing`
+    pub preset: BTreeMap<String, f32>,
+    /// the holder's numbers, on top: a key naming no node of the rig refuses, a lost control reports `Missing`
+    pub values: BTreeMap<String, f32>,
+}
+
+impl MemberLayers {
+    /// the layers in their order (the rig preset's values, then the holder's numbers), `strict` on the holder's
+    /// numbers – a key naming no node of the rig is refused, not just reported
+    fn layers(&self) -> impl Iterator<Item = (&String, f32, bool)> {
+        self.preset.iter().map(|(k, v)| (k, *v, false)).chain(self.values.iter().map(|(k, v)| (k, *v, true)))
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ApplyEntry {
+    pub track: Option<String>,
+    pub path: String,
+    pub requested: f32,
+    pub reason: ApplyReason,
+    pub used: Option<AppliedValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<[f32; 2]>,
+}
+
+impl ApplyEntry {
+    pub fn knob_path(&self) -> Option<String> {
+        self.track.as_deref().map(|track| flatten::prefixed(track, &self.path))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApplyReason {
+    PolicyOwned,
+    OutOfRange,
+    Missing,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "source", rename_all = "snake_case")]
+pub enum AppliedValue {
+    Scalar { value: f32 },
+    PolicyOutput { path: String },
 }
 
 impl Rig {
@@ -310,8 +398,13 @@ impl Rig {
             if t.id == address::SPOT {
                 out.push(&rig, format!("the track id '{}' is reserved for a model's spots", t.id));
             }
-            if !lib.instruments.contains_key(&t.instrument) {
-                out.push(&rig, format!("unknown instrument \"{}\"", t.instrument));
+            if let Err(why) = lib.instrument_for(t) {
+                let reason = if t.instrument_pin.is_some() || lib.invalid_instruments.contains_key(&t.instrument) {
+                    format!("track '{}'/instrument: {why:#}", t.id)
+                } else {
+                    format!("unknown instrument \"{}\"", t.instrument)
+                };
+                out.push(&rig, reason);
             } else if let Some(p) = &t.preset {
                 if let Err(e) = self.preset_fits(lib, t, p) {
                     out.note(e);
@@ -367,7 +460,7 @@ impl Rig {
         match leaf {
             Leaf::Port { track: Some(track), node, port } => {
                 let t = self.track(&track).map_err(|e| format!("{e:#}"))?;
-                lib.instrument(&t.instrument).and_then(|i| i.control_input(&format!("{node}.{port}"))).map(|_| ()).map_err(|e| format!("{e:#}"))
+                lib.instrument_for(t).and_then(|i| i.control_input(&format!("{node}.{port}"))).map(|_| ()).map_err(|e| format!("{e:#}"))
             }
             Leaf::Policy(name) if self.policy.is_some() => self.policy_param(lib, &name).map_err(|e| format!("{e:#}")),
             Leaf::Policy(_) => Err(format!("'{path}': no track 'policy' and no policy in this rig")),
@@ -401,7 +494,7 @@ impl Rig {
     pub fn far_world_nodes(&self, lib: &Library) -> Vec<(String, String, Address)> {
         let mut out = Vec::new();
         for t in &self.tracks {
-            let Ok(i) = lib.instrument(&t.instrument) else { continue };
+            let Ok(i) = lib.instrument_for(t) else { continue };
             for n in i.nodes.iter().filter(|n| n.kind == crate::graph::Kind::World.name()) {
                 if let Ok(World { source: Source::Far(a), .. }) = World::read(&n.id, &n.params) {
                     out.push((t.id.clone(), n.id.clone(), a));
@@ -429,7 +522,7 @@ impl Rig {
     }
 
     fn preset_fits(&self, lib: &Library, t: &Track, preset: &str) -> Result<()> {
-        let Some(p) = lib.presets.presets.get(preset) else { bail!("rig {}: unknown preset \"{preset}\"", self.subject) };
+        let Some(p) = lib.presets_for(t, preset)?.presets.get(preset) else { bail!("rig {}: unknown preset \"{preset}\"", self.subject) };
         if p.instrument != t.instrument {
             bail!("rig {}: track '{}' plays '{}', preset '{preset}' is for '{}'", self.subject, t.id, t.instrument, p.instrument);
         }
@@ -445,24 +538,43 @@ impl Rig {
     /// `play` with presets chosen per track (`chosen`: track → preset – a code rig's `@preset` outputs, #410): a choice
     /// wins over the tables. A code rig's owned inputs (a `set` / `mul` target's) lose their preset values (policy.rs).
     pub fn play_with(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>) -> Result<Vec<TrackPatch>> {
+        let (tracks, _, problems) = self.play_member(lib, persona, mood, chosen, &MemberLayers::default())?;
+        problems.into_result()?;
+        Ok(tracks)
+    }
+
+    /// `play_with` under a member's layers (#1164 – a scene's holder: its rig preset's values, then its numbers, applied
+    /// over the variants, through the same per-value check): the policy's owned inputs drop their member values with a
+    /// `PolicyOwned` entry, a key naming a control the rig no longer has reports `Missing` – a holder's number naming
+    /// no node of the rig is a refusal, not an entry (a rig preset's is only reported). Returns the tracks, the
+    /// member-level entries of the keys no playing track claims, and the refusals the caller raises in its own order
+    /// (flattened: after its "every track is muted", like the writes it replaced).
+    pub(crate) fn play_member(&self, lib: &Library, persona: Option<&str>, mood: Option<&str>, chosen: &BTreeMap<String, String>, member: &MemberLayers) -> Result<(Vec<TrackPatch>, Vec<ApplyEntry>, Problems)> {
         lib.register_modules();
         let variants = self.variants(persona, mood);
-        let owned = self.owned(lib)?;
+        let targets = self.targets(lib)?;
+        let mut claimed = std::collections::BTreeSet::new();
+        let mut member_problems = Problems::default();
         let mut out = Vec::new();
         for t in self.tracks.iter().filter(|t| !t.mute) {
             let preset = chosen.get(&t.id).or_else(|| variants.iter().rev().find_map(|v| v.presets.get(&t.id))).or(t.preset.as_ref());
             let mut resolved = match preset {
                 Some(p) => {
                     self.preset_fits(lib, t, p)?;
-                    lib.presets.resolve(p)?
+                    lib.presets_for(t, p)?.resolve(p)?
                 }
                 None => Resolved::bare(&t.instrument),
             };
-            // decision 2 (#314): a set / mul target is the only writer of its input – the preset's value there is dropped
-            // (Rig::warnings says so)
-            for (track, path) in &owned {
-                if *track == t.id {
-                    resolved.values.remove(path);
+            let mut report = Vec::new();
+            for target in targets.iter().filter(|target| target.track == t.id && target.owns()) {
+                let policy::Member::Input(path) = &target.member else { continue };
+                if let Some(requested) = resolved.values.remove(path) {
+                    report.push(ApplyEntry {
+                        track: Some(t.id.clone()), path: path.clone(), requested,
+                        reason: ApplyReason::PolicyOwned,
+                        used: Some(AppliedValue::PolicyOutput { path: format!("policy.{}", target.output) }),
+                        bounds: None,
+                    });
                 }
             }
             for v in &variants {
@@ -474,10 +586,104 @@ impl Rig {
                     }
                 }
             }
-            let patch = lib.instrument(&t.instrument)?.patch(&resolved).with_context(|| format!("track '{}'", t.id))?;
-            out.push(TrackPatch { track: t.id.clone(), preset: preset.cloned(), patch });
+            let instrument = lib.instrument_for(t)?;
+            // the member's layers, in order – the rig preset's values, then the holder's numbers: each wins over what
+            // plays before it, through the same rules a preset's own values meet (an input the policy owns reports
+            // `PolicyOwned`, a control that is gone – or linked – reports `Missing`, never a new refusal)
+            for (key, requested, strict) in member.layers() {
+                let Ok(Leaf::Port { track: Some(track), node, port }) = Address::leaf(key) else { continue };
+                if track != t.id {
+                    continue;
+                }
+                let path = format!("{node}.{port}");
+                if let Some(target) = targets.iter().find(|target| target.track == t.id && target.owns() && matches!(&target.member, policy::Member::Input(p) if *p == path)) {
+                    claimed.insert(key.as_str());
+                    report.push(ApplyEntry {
+                        track: Some(t.id.clone()), path, requested,
+                        reason: ApplyReason::PolicyOwned,
+                        used: Some(AppliedValue::PolicyOutput { path: format!("policy.{}", target.output) }),
+                        bounds: None,
+                    });
+                    continue;
+                }
+                let has_node = instrument.nodes.iter().any(|n| n.id == node);
+                if strict && !has_node {
+                    claimed.insert(key.as_str());
+                    member_problems.push("", format!("value '{key}' names no node of the rig {}", self.subject));
+                    continue;
+                }
+                // the inputs a link feeds, as `patch` will compute them (the preset's own re-routings counted)
+                let linked = resolved.links.keys().any(|to| instrument::canonical(to) == instrument::canonical(&path))
+                    || (instrument.links.iter().any(|l| instrument::canonical(&l.to) == instrument::canonical(&path)) && !resolved.unlink.contains(&instrument::canonical(&path)));
+                if !has_node || instrument.control_input(&path).is_err() || linked {
+                    claimed.insert(key.as_str());
+                    report.push(ApplyEntry {
+                        track: Some(t.id.clone()), path, requested,
+                        reason: ApplyReason::Missing,
+                        used: None,
+                        bounds: None,
+                    });
+                    continue;
+                }
+                claimed.insert(key.as_str());
+                resolved.values.insert(path, requested);
+            }
+            for (path, &requested) in &resolved.values {
+                if let Some(entry) = Self::apply_entry(&t.id, instrument, path, requested)? {
+                    report.push(entry);
+                }
+            }
+            let patch = instrument.patch(&resolved).with_context(|| format!("track '{}'", t.id))?;
+            out.push(TrackPatch { track: t.id.clone(), preset: preset.cloned(), patch, report });
         }
-        Ok(out)
+        // a member key no playing track claims (its track muted or not the rig's): a holder's number names no node of
+        // the rig – resolve's refusal; a rig preset's names a control the rig lost – `Missing`
+        let mut member_report = Vec::new();
+        for (key, requested, strict) in member.layers() {
+            if claimed.contains(key.as_str()) {
+                continue;
+            }
+            let Ok(Leaf::Port { track: Some(track), node, port }) = Address::leaf(key) else { continue };
+            if strict {
+                member_problems.push("", if self.tracks.iter().any(|t| t.id == track && t.mute) { format!("value '{key}' names a muted track of the rig {}", self.subject) } else { format!("value '{key}' names no node of the rig {}", self.subject) });
+            } else {
+                member_report.push(ApplyEntry {
+                    track: Some(track), path: format!("{node}.{port}"), requested,
+                    reason: ApplyReason::Missing,
+                    used: None,
+                    bounds: None,
+                });
+            }
+        }
+        Ok((out, member_report, member_problems))
+    }
+
+    /// One resolved preset value checked against its control input's spec: a Module input goes through the module's
+    /// canonical `accept`, a builtin's value is used raw; an out-of-range request lands as one `ApplyEntry`
+    /// naming what is actually used. A non-finite request and a Module port without a range spec report nothing.
+    fn apply_entry(track: &str, instrument: &Instrument, path: &str, requested: f32) -> Result<Option<ApplyEntry>> {
+        let kind = instrument.control_input(path)?;
+        if !requested.is_finite() { return Ok(None); }
+        let (_, port) = address::node_port(path);
+        let spec = crate::params::spec(kind, port);
+        let used = match kind {
+            crate::graph::Kind::Module(module) => {
+                if !module.spec().ranges.iter().any(|r| r.0 == port) { return Ok(None); }
+                deck_module::params::accept(&deck_module::params::ParamInfo {
+                    min: spec.min, max: spec.max, default: spec.default,
+                }, spec.default, requested)
+            }
+            _ => requested,
+        };
+        if !(spec.min..=spec.max).contains(&requested) {
+            return Ok(Some(ApplyEntry {
+                track: Some(track.to_string()), path: path.to_string(), requested,
+                reason: ApplyReason::OutOfRange,
+                used: Some(AppliedValue::Scalar { value: used }),
+                bounds: Some([spec.min, spec.max]),
+            }));
+        }
+        Ok(None)
     }
 
     /// the persona's and the mood's variants, in the order they apply

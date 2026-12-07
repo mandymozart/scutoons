@@ -53,6 +53,25 @@ impl Api {
         }
     }
 
+    pub fn publish_request(&self, path: &str, body: Option<serde_json::Value>) -> Result<serde_json::Value, String> {
+        let url = format!("{}/{path}", self.base);
+        let timeout = if matches!(path, "modules/compile" | "entities/publish" | "reviews/publish") { 120 } else { 10 };
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(timeout)).redirects(0).build();
+        let result = match body {
+            Some(body) => self.auth(agent.post(&url)).send_json(body),
+            None => self.auth(agent.get(&url)).call(),
+        };
+        match result {
+            Ok(r) => r.into_json().map_err(|e| format!("{path}: {e}")),
+            Err(ureq::Error::Status(401, r)) => Err(self.refused_words(path, 401, &r.into_json().unwrap_or_default())),
+            Err(ureq::Error::Status(code, r)) => {
+                let body: serde_json::Value = r.into_json().unwrap_or_default();
+                Err(body["message"].as_str().map_or_else(|| format!("{path}: HTTP {code}"), str::to_string))
+            }
+            Err(e) => Err(format!("{path}: {e}")),
+        }
+    }
+
     fn keep(&self, id: &str, text: &str) {
         let _ = std::fs::create_dir_all(&self.cache).and_then(|_| std::fs::write(self.cache.join(format!("{id}.json")), text));
     }
@@ -144,6 +163,32 @@ impl Api {
             Err(ureq::Error::Status(code, r)) => Err(self.refused_words(kind, code, &r.into_json().unwrap_or_default())),
             Err(e) => Err(format!("{url}: {e}")),
         }
+    }
+
+    pub fn retain_placement(&self, selector: &str) -> Result<(), String> {
+        let url = format!("{}/library/scene-content/keep", self.base);
+        match self.auth(Self::agent().post(&url)).send_json(serde_json::json!({ "placement": selector })) {
+            Ok(_) => Ok(()),
+            Err(ureq::Error::Status(code, r)) => Err(self.refused_words("Placement", code, &r.into_json().unwrap_or_default())),
+            Err(e) => Err(format!("{url}: {e}")),
+        }
+    }
+
+    pub fn placements(&self, selectors: &[String]) -> Result<deck_space::placement_edit::Entries, String> {
+        let url = format!("{}/library/scene-content", self.base);
+        let mut entries = deck_space::placement_edit::Entries::new();
+        for group in selectors.chunks(32) {
+            let response = self.auth(Self::agent().get(&url)).query("placements", &group.join(",")).call();
+            let body: serde_json::Value = match response {
+                Ok(r) => r.into_json().map_err(|e| format!("{url}: {e}"))?,
+                Err(ureq::Error::Status(code, r)) => return Err(self.refused_words("Placements", code, &r.into_json().unwrap_or_default())),
+                Err(e) => return Err(format!("{url}: {e}")),
+            };
+            if let Some(found) = body.get("placements").and_then(serde_json::Value::as_object) {
+                entries.extend(found.iter().map(|(key, value)| (key.clone(), value.clone())));
+            }
+        }
+        Ok(entries)
     }
 
     /// The newest draft of entity `key` (`rig:character.catpope` …) and its version – the `base` of the next save;

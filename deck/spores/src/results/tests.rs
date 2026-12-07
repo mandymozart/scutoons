@@ -1,0 +1,601 @@
+use deck_kit::base::graph::{self, Direction, Metrics};
+use deck_space::story::{Based, Follow};
+use protocol::library::{FileKind, FileOrigin, LibraryEntry};
+use protocol::spore_checks::{check_pair, socket, WireKind};
+use protocol::spore_network as sp;
+
+use super::canvas::{self, Target};
+use super::pick::{self, PickSpore, Rule, Trigger};
+use super::*;
+
+fn spec(canvas: &str, version: u32) -> RunSpec {
+    RunSpec {
+        canvas: canvas.into(),
+        version,
+        from: 6,
+        producer: "render".into(),
+        near: Point { x: 8.0, y: 12.0 },
+    }
+}
+
+fn artifact(name: &str) -> Artifact {
+    Artifact {
+        work: format!("private/{name}.mp4"),
+        preview: None,
+    }
+}
+
+fn start(results: &mut Results) -> RunTicket {
+    results
+        .restart(Some(spec("generator:walk", 5)))
+        .started
+        .unwrap()
+}
+
+fn run(results: &mut Results, takes: Vec<Take>, picker: &PickSpore<'_>) -> Finish {
+    let ticket = start(results);
+    results.finish(&ticket, takes, picker)
+}
+
+fn weave() -> sp::Weave {
+    sp::Weave {
+        scope: sp::Scope::Creator,
+        context: "generator:walk".into(),
+        levels: Vec::new(),
+        spores: Vec::new(),
+        threads: Vec::new(),
+        stubs: Vec::new(),
+        problems: Vec::new(),
+        canvas: None,
+    }
+}
+
+fn video_picker() -> sp::Spore {
+    pick::spore(
+        "picker".into(),
+        "generator:walk/picker".into(),
+        sp::Signal::Picture,
+        WireKind::Carried(sp::CarriedKind::Video),
+    )
+    .unwrap()
+}
+
+fn file(name: &str) -> LibraryEntry {
+    LibraryEntry {
+        address: format!("video:catpope/s1/c1/{name}.mp4"),
+        r#type: None,
+        subtype: None,
+        kind: Some(FileKind::Video),
+        name: name.into(),
+        picture: None,
+        parent: None,
+        toons: vec!["catpope".into()],
+        used_in: 0,
+        updated: None,
+        origin: Some(FileOrigin::Generated),
+    }
+}
+
+#[test]
+fn superseded_runs_cannot_finish_in_this_use_or_another() {
+    let mut left = Results::new("slot-1/walk");
+    let mut right = Results::new("slot-2/walk");
+    let pick = PickSpore::default();
+    let a = start(&mut left);
+    let b = start(&mut right);
+    assert_eq!(a.number(), b.number());
+    assert_eq!(
+        right.finish(&a, vec![Take::Passed(artifact("foreign"))], &pick),
+        Finish::Stale
+    );
+    assert_eq!(right.running(), Some(&b));
+
+    let replaced = left.restart(Some(spec("generator:walk", 7)));
+    assert_eq!(replaced.cancelled.as_ref(), Some(&a));
+    let c = replaced.started.unwrap();
+    assert_eq!(
+        left.finish(&a, vec![Take::Passed(artifact("obsolete"))], &pick),
+        Finish::Stale
+    );
+    assert_eq!(left.fail(&a), Finish::Stale);
+    assert!(matches!(
+        left.finish(&c, vec![Take::Passed(artifact("left"))], &pick),
+        Finish::Finished {
+            picked: Some(_),
+            ..
+        }
+    ));
+    assert_eq!(
+        left.finish(&c, vec![Take::Passed(artifact("duplicate"))], &pick),
+        Finish::Stale
+    );
+    assert_eq!(left.items().len(), 1);
+    assert_eq!(left.items()[0].made_by.version, 7);
+    assert!(right.items().is_empty());
+
+    assert_eq!(
+        right.restart(None),
+        Restart {
+            started: None,
+            cancelled: Some(b.clone())
+        }
+    );
+    assert_eq!(right.fail(&b), Finish::Stale);
+    assert!(right.items().is_empty());
+}
+
+#[test]
+fn restart_after_reload_rejects_an_old_job_and_retains_slot_history() {
+    let mut original = Results::new("slot-1/walk");
+    let pick = PickSpore::default();
+    run(&mut original, vec![Take::Passed(artifact("first"))], &pick);
+    let stale = start(&mut original);
+    let mut restored: Results =
+        serde_json::from_str(&serde_json::to_string(&original).unwrap()).unwrap();
+    let restored_start = restored.restart(Some(spec("generator:walk-clone", 1)));
+    assert_eq!(restored_start.cancelled.as_ref(), Some(&stale));
+    let clone_in_place = restored_start.started.unwrap();
+    assert_eq!(
+        restored.finish(&stale, vec![Take::Passed(artifact("stale"))], &pick),
+        Finish::Stale
+    );
+    restored.finish(
+        &clone_in_place,
+        vec![Take::Passed(artifact("clone"))],
+        &pick,
+    );
+    assert_eq!(restored.items()[0].made_by.canvas, "generator:walk");
+    assert_eq!(restored.items()[1].made_by.canvas, "generator:walk-clone");
+    assert!(Results::new("slot-1/new-clone").items().is_empty());
+}
+
+#[test]
+fn latest_judge_condition_and_manual_pick_use_owned_artifacts() {
+    let mut results = Results::new("slot-1/walk");
+    let takes = || {
+        vec![
+            Take::Passed(artifact("first")),
+            Take::Passed(artifact("second")),
+            Take::Rejected(artifact("third")),
+        ]
+    };
+    run(&mut results, takes(), &PickSpore::default());
+    assert_eq!(results.picked().unwrap().id.take, Some(3));
+
+    let choose_first = |items: &[&Item]| items.first().map(|item| item.id);
+    let judge = PickSpore {
+        trigger: Trigger::Completion,
+        rule: Rule::Judge(&choose_first),
+    };
+    run(&mut results, takes(), &judge);
+    assert_eq!(
+        results.picked().unwrap().id,
+        ItemId {
+            run: 2,
+            take: Some(1)
+        }
+    );
+
+    let condition = |item: &Item| item.id.take == Some(2);
+    let conditional = PickSpore {
+        trigger: Trigger::Completion,
+        rule: Rule::Condition(&condition),
+    };
+    run(&mut results, takes(), &conditional);
+    assert_eq!(
+        results.picked().unwrap().id,
+        ItemId {
+            run: 3,
+            take: Some(2)
+        }
+    );
+
+    let manual = PickSpore {
+        trigger: Trigger::Completion,
+        rule: Rule::Manual,
+    };
+    run(&mut results, takes(), &manual);
+    assert_eq!(results.picked().unwrap().id.run, 3);
+    let rejected = ItemId {
+        run: 4,
+        take: Some(3),
+    };
+    assert!(results.pick_by_hand(rejected).is_some());
+    assert_eq!(
+        results.picked().unwrap().take.artifact().unwrap(),
+        &artifact("third")
+    );
+    assert!(results.pick_by_hand(rejected).is_none());
+    assert!(results
+        .pick_by_hand(ItemId {
+            run: 99,
+            take: None
+        })
+        .is_none());
+    assert_eq!(
+        run(
+            &mut results,
+            vec![Take::Failed("no file".into())],
+            &PickSpore::default()
+        ),
+        Finish::Failed
+    );
+    assert!(results
+        .pick_by_hand(ItemId { run: 5, take: None })
+        .is_none());
+    assert_eq!(results.picked().unwrap().id, rejected);
+}
+
+#[test]
+fn a_typed_pick_waits_for_its_wired_event() {
+    let mut weave = weave();
+    let mut source = video_picker();
+    source.id = "hand".into();
+    source.family = sp::Family::Event;
+    source.interface = None;
+    source.ports = vec![sp::Port {
+        id: "fire".into(),
+        label: "Fire".into(),
+        signal: sp::Signal::Event,
+        dir: sp::Direction::Out,
+        many: None,
+        hidden: None,
+        matter: None,
+    }];
+    weave.spores = vec![source, video_picker()];
+    let pick = &weave.spores[1];
+    let input = socket(pick, pick::TAKES, sp::Direction::In).unwrap();
+    let output = socket(pick, pick::OUTPUT, sp::Direction::Out).unwrap();
+    assert!(check_pair(output, input).is_ok());
+    assert!(check_pair(
+        output,
+        socket(pick, pick::EVENT, sp::Direction::In).unwrap()
+    )
+    .is_err());
+    assert_eq!(
+        PickSpore::in_weave(&weave, "picker", Rule::Latest)
+            .unwrap()
+            .trigger,
+        Trigger::Completion
+    );
+    weave.threads.push(sp::Thread {
+        id: "fire-pick".into(),
+        from: sp::End {
+            spore: "hand".into(),
+            port: "fire".into(),
+        },
+        to: sp::End {
+            spore: "picker".into(),
+            port: pick::EVENT.into(),
+        },
+        signal: sp::Signal::Event,
+        label: None,
+        home: None,
+        crosses: None,
+        count: None,
+    });
+    let event = PickSpore::in_weave(&weave, "picker", Rule::Latest).unwrap();
+    assert_eq!(event.trigger, Trigger::Event);
+    let mut results = Results::new("slot-1/walk");
+    run(&mut results, vec![Take::Passed(artifact("take"))], &event);
+    assert!(results.picked().is_none());
+    assert!(results.event_pick(&event).is_some());
+    assert!(results.event_pick(&event).is_none());
+    weave.spores.remove(0);
+    let wired_without_source = PickSpore::in_weave(&weave, "picker", Rule::Latest).unwrap();
+    assert_eq!(wired_without_source.trigger, Trigger::Event);
+    run(
+        &mut results,
+        vec![Take::Passed(artifact("new"))],
+        &wired_without_source,
+    );
+    assert_eq!(results.picked().unwrap().id.run, 1);
+}
+
+#[test]
+fn moving_and_folding_groups_only_changes_the_owning_canvas() {
+    let base = {
+        let mut weave = weave();
+        weave.spores.push(video_picker());
+        weave
+    };
+    let mut own = Results::new("slot-1/walk");
+    let other = Results::new("slot-2/walk");
+    run(
+        &mut own,
+        vec![Take::Passed(artifact("a")), Take::Rejected(artifact("b"))],
+        &PickSpore::default(),
+    );
+    let a = own.items()[0].id;
+    let b = own.items()[1].id;
+    assert_eq!(own.position(a), Some(&Point { x: 8.0, y: 14.0 }));
+    let group = own.group("Our takes", &[a, b, a]).unwrap();
+    assert_eq!(own.group_of(group).unwrap().spores.len(), 2);
+    assert!(own.translate(&[Target::Group(group), Target::Item(a)], -20.0, 7.0));
+    assert_eq!(own.position(a), Some(&Point { x: -12.0, y: 21.0 }));
+    assert!(!own.translate(&[Target::Item(a), Target::Group(99)], 1.0, 1.0));
+    assert!(!own.move_item(
+        a,
+        Point {
+            x: f64::NAN,
+            y: 0.0
+        }
+    ));
+
+    let mut project = base.clone();
+    own.project(&mut project).unwrap();
+    let drawn = crate::weave::graph(&project);
+    let plain = crate::weave::graph(&base);
+    let metrics = Metrics::of(12.0);
+    for dir in [Direction::Lr, Direction::Tb] {
+        let laid = projection::layout(
+            &drawn.graph,
+            dir,
+            &metrics,
+            &[],
+            project.canvas.as_ref().unwrap(),
+        );
+        assert_eq!(laid[0], graph::layout(&plain.graph, dir, &metrics)[0]);
+        assert_eq!(laid[1].rect.x, -144.0);
+        assert_eq!(laid[1].rect.y, 252.0);
+    }
+    assert!(own.project(&mut project).is_err());
+    let mut untouched = base.clone();
+    other.project(&mut untouched).unwrap();
+    assert_eq!(untouched, base);
+
+    assert!(own.fold_group(group, true));
+    let mut folded = base.clone();
+    own.project(&mut folded).unwrap();
+    assert_eq!(folded.spores.len(), 2);
+    assert_eq!(own.target(&folded.spores[1].id), Some(Target::Group(group)));
+    let mut loaded: Results = serde_json::from_str(&serde_json::to_string(&own).unwrap()).unwrap();
+    assert!(loaded.fold_group(group, false));
+    assert!(loaded.rename_group(group, "Retained takes"));
+    assert_eq!(loaded.position(a), own.position(a));
+    assert_eq!(loaded.delete(a).unwrap().id, a);
+    assert_eq!(loaded.group_of(group).unwrap().spores, vec![canvas::key(b)]);
+    assert!(loaded.ungroup(group));
+}
+
+#[test]
+fn library_resolution_follows_only_the_current_pick_and_preserves_provenance() {
+    let mut results = Results::new("slot-1/walk");
+    assert!(results
+        .library_file(|_| panic!("No selection to resolve"))
+        .is_none());
+    run(
+        &mut results,
+        vec![Take::Passed(artifact("a")), Take::Passed(artifact("b"))],
+        &PickSpore::default(),
+    );
+    let first = results.items()[0].id;
+    let second = results.items()[1].id;
+    let stale = results.selection().unwrap().0;
+    assert_eq!(
+        results.library_file(|a| {
+            assert_eq!(*a, artifact("b"));
+            Some(file("b"))
+        }),
+        Some(file("b"))
+    );
+    assert!(results.library_file(|_| None).is_none());
+    assert!(results
+        .library_file(|_| Some(LibraryEntry {
+            origin: Some(FileOrigin::Imported),
+            ..file("elsewhere")
+        }))
+        .is_none());
+
+    results.pick_by_hand(first);
+    assert!(results.selected_artifact(&stale).is_none());
+    results.pick_by_hand(second);
+    assert!(results.selected_artifact(&stale).is_none());
+    let mut based = Based {
+        on: "scene:walk".into(),
+        seen: None,
+        made_by: None,
+        follow: Follow::default(),
+    };
+    assert!(results.update_based(&mut based));
+    assert_eq!(based.seen, Some(6));
+    based.keep_made(10);
+    assert!(!results.update_based(&mut based));
+    assert_eq!(based.seen, Some(10));
+    assert_eq!(based.made_by.as_ref().unwrap().from, 6);
+    results.delete(second);
+    assert!(results.picked().is_none());
+    assert!(results
+        .library_file(|_| panic!("The deleted pick is gone"))
+        .is_none());
+}
+
+#[test]
+fn widget_gestures_change_only_the_hit_owned_result() {
+    use crate::{Hit, State};
+    use gesture::{Action, Drag, Edit};
+
+    let mut own = Results::new("slot-1/walk");
+    let mut other = Results::new("slot-2/walk");
+    let pass = |_: &Item| true;
+    let picker = PickSpore {
+        trigger: Trigger::Completion,
+        rule: Rule::Condition(&pass),
+    };
+    run(
+        &mut own,
+        vec![Take::Passed(artifact("a")), Take::Rejected(artifact("b"))],
+        &picker,
+    );
+    run(
+        &mut other,
+        vec![Take::Passed(artifact("c")), Take::Rejected(artifact("d"))],
+        &picker,
+    );
+    let b = own.items()[1].id;
+    let mut weave = weave();
+    own.project(&mut weave).unwrap();
+    let drawn = crate::weave::graph(&weave);
+    let index = drawn.graph.node(&canvas::key(b)).unwrap();
+    let hit = own
+        .hit_target(
+            Hit::Node(index),
+            &drawn.graph,
+            weave.canvas.as_ref().unwrap(),
+        )
+        .unwrap();
+    assert_eq!(hit, Target::Item(b));
+    let state = State::default();
+    assert!(!Drag::begin(&own, &state, hit, (10.0, 0.0), 10.0).release(&mut own, (12.0, 0.0)));
+    assert!(!Drag::begin(&own, &state, hit, (10.0, 0.0), 10.0).release(&mut other, (50.0, 0.0)));
+    assert!(Drag::begin(&own, &state, hit, (10.0, 0.0), 10.0).release(&mut own, (50.0, 0.0)));
+    assert_eq!(
+        own.position(b).unwrap().x,
+        other.position(b).unwrap().x + 4.0
+    );
+    assert_eq!(own.actions(hit), vec![Action::Pick(b), Action::Delete(b)]);
+    assert!(matches!(own.apply(Action::Pick(b)), Edit::Picked(_)));
+    assert_ne!(own.picked().unwrap().id, other.picked().unwrap().id);
+    assert_eq!(
+        own.apply(Action::Delete(b)),
+        Edit::Deleted { cleared_pick: true }
+    );
+    assert!(own.picked().is_none());
+}
+
+#[test]
+fn round_two_pointer_menu_and_persisted_policy_use_shared_commands() {
+    use crate::{Hit, State};
+    use edit::{Command, Pointer, PICKER};
+    use pick::Policy;
+
+    let mut results = Results::new("one-use");
+    run(
+        &mut results,
+        vec![Take::Passed(artifact("a")), Take::Rejected(artifact("b"))],
+        &PickSpore::default(),
+    );
+    let first = results.items()[0].id;
+    let rejected = results.items()[1].id;
+    results.pick_by_hand(first);
+    let id = canvas::key(first);
+    let mut weave = weave();
+    results.project_picker(&mut weave).unwrap();
+    results.project(&mut weave).unwrap();
+
+    let mut pointer = Pointer::default();
+    let state = State {
+        graph: crate::weave::graph(&weave).graph,
+        ..State::default()
+    };
+    let index = state.graph.node(&id).unwrap();
+    pointer.press(&state, &weave, Hit::Node(index), (100.0, 100.0), 16.0);
+    let before = results.position(first).unwrap().clone();
+    assert!(pointer.preview((148.0, 116.0)).is_some());
+    assert_eq!(results.position(first), Some(&before));
+    let moved = pointer.release((148.0, 116.0)).unwrap();
+    assert_eq!(
+        moved,
+        Command::Move {
+            ids: vec![id.clone()],
+            dx: 3.0,
+            dy: 1.0
+        }
+    );
+    assert!(results.apply_command(moved));
+    assert_eq!(
+        results.position(first),
+        Some(&Point {
+            x: before.x + 3.0,
+            y: before.y + 1.0
+        })
+    );
+    assert!(pointer.release((148.0, 116.0)).is_none());
+
+    let group = edit::command(&weave, &id, &[], "result_group").unwrap();
+    assert!(results.apply_command(group));
+    assert_eq!(results.group_of(1).unwrap().spores, vec![id]);
+    assert!(edit::command(&weave, "not-a-result", &[], "result_pick").is_none());
+    assert!(results.apply_command(edit::command(&weave, PICKER, &[], "result_manual").unwrap()));
+    assert!(results
+        .apply_command(edit::command(&weave, &canvas::key(rejected), &[], "result_pick").unwrap()));
+    let restored: Results = serde_json::from_slice(&serde_json::to_vec(&results).unwrap()).unwrap();
+    assert_eq!(restored, results);
+    assert_eq!(restored.policy(), Policy::Manual);
+    assert_eq!(restored.picked().unwrap().id, rejected);
+    assert!(!restored.picked().unwrap().take.passed());
+}
+
+#[test]
+fn result_commands_cannot_supply_a_publication_target() {
+    use edit::Command;
+    assert!(
+        serde_json::from_str::<Command>(r#"{"op":"promote","work":"some/asset.mp4"}"#).is_err()
+    );
+    assert!(serde_json::from_str::<Command>(
+        r#"{"op":"pick","id":"result.1","work":"some/asset.mp4"}"#
+    )
+    .is_err());
+
+    let mut results = Results::new("one-use");
+    run(
+        &mut results,
+        vec![Take::Passed(artifact("a")), Take::Passed(artifact("b"))],
+        &PickSpore::default(),
+    );
+    let selected = results.selection().unwrap().0;
+    let first = results.items()[0].id;
+    let last = results.items()[1].id;
+    assert!(results.set_pick(first).is_some());
+    assert!(results.selected_artifact(&selected).is_none());
+    assert!(results.library_file(|_| None).is_none());
+
+    let mut foreign = Results::new("other-use");
+    run(
+        &mut foreign,
+        vec![Take::Passed(artifact("a")), Take::Passed(artifact("b"))],
+        &PickSpore::default(),
+    );
+    assert_eq!(foreign.picked().unwrap().id, last);
+    assert!(foreign.selected_artifact(&selected).is_none());
+}
+
+#[test]
+fn results_in_an_unfolded_inside_do_not_hide_the_group_menu() {
+    use crate::{menu::Action, Hit, State};
+
+    let mut inside = weave();
+    inside.scope = sp::Scope::Rig;
+    inside.context = "rig/group:group-1".into();
+    let mut results = Results::new("one-use");
+    run(
+        &mut results,
+        vec![Take::Passed(artifact("a"))],
+        &PickSpore::default(),
+    );
+    results.project_picker(&mut inside).unwrap();
+    results.project(&mut inside).unwrap();
+
+    let mut parent = weave();
+    parent.scope = sp::Scope::Rig;
+    let mut outer = video_picker();
+    outer.id = "group-1".into();
+    outer.kind = "group".into();
+    outer.enter = Some(inside.context.clone());
+    parent.spores.push(outer);
+    let mut state = State::with_menus();
+    state.unfold("group-1", inside);
+    let merged = crate::weave::with_unfolded(&parent, &state.unfolded);
+    state.graph = crate::weave::graph(&merged).graph;
+    for id in ["group-1/result.1", "group-1/result-picker"] {
+        let index = state.graph.node(id).unwrap();
+        assert_eq!(edit::target(&state, &merged, Hit::Node(index)), None);
+        assert!(edit::menu(&merged, id, &[]).is_empty());
+        assert!(crate::menu::lines(&state, &merged, id, false)
+            .iter()
+            .any(|line| line.enabled && line.action == Action::Fold));
+    }
+    assert!(edit::group_command(&merged, &["group-1/result.1".into()]).is_none());
+    state.run(&merged, "group-1/result.1", Action::Fold);
+    assert!(state.unfolded.is_empty());
+}
