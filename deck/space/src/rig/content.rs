@@ -11,25 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
-#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Pin {
-    pub id: String,
-    pub version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bundle_version: Option<String>,
-}
-
-impl Pin {
-    pub fn selector(&self, kind: &str) -> String {
-        format!("{kind}:{}", self.key())
-    }
-
-    pub fn key(&self) -> String {
-        format!("{}@{}", self.id, self.version)
-    }
-}
+pub use deck_story::pin::Pin;
 
 /// A module's immutable build identity and its download URL.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
