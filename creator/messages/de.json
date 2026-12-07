@@ -2558,6 +2558,7 @@
 		"type_place": "Ort",
 		"type_item": "Gegenstand",
 		"type_module": "Modul",
+		"type_preset": "Voreinstellung",
 		"type_instrument": "Instrument",
 		"type_rig": "Rig",
 		"type_generator": "Generator",
