@@ -318,7 +318,7 @@
 		view.savePrefs();
 	});
 	// the Spores tab (#763): this chapter's story as a weave, offered while the chapter is open
-	const sporesAddress = $derived(`chapter:${toon}/${chapterNumber}`);
+	const sporesAddress = $derived(chapterAddress(toon, chapterNumber));
 	const nav = getCreatorNav();
 	let resolvedStorySeason = $state<{ toon: string; chapter: number; season?: number; nextChapter?: number }>();
 	$effect(() => {

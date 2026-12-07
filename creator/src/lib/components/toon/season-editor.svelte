@@ -3,6 +3,7 @@
 	import { shelf } from '$lib/editor/library-shelf.svelte.ts';
 	import { sporeScope } from '$lib/spores/scope.svelte.ts';
 	import { storyOffer } from '$lib/spores/story-navigation.svelte.ts';
+	import { seasonAddress } from '$lib/spores/story.ts';
 	import { coverLetteringOn, coverLines, entities, previewText, type Cover, type SeasonTrailer } from '@scutoons/content';
 	import { CoverArt } from '@scutoons/reader';
 	import { Icon } from '@scutoons/ui';
@@ -78,7 +79,7 @@
 	}
 
 	$effect(() => {
-		const address = `season:${toon}/${number}`;
+		const address = seasonAddress(toon, number);
 		sporeScope.set(storyOffer(address, address));
 		return () => sporeScope.drop(address);
 	});

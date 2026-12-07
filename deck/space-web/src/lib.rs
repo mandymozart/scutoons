@@ -311,6 +311,26 @@ pub fn rig_catalog_bundle(request: &str) -> Result<String, JsValue> {
     deck_space::rig::assign::catalog_bundle_json(request).map_err(|e| JsValue::from_str(&format!("{e:#}")))
 }
 
+/// deck-story `level::Level::parse` (#1126): what a story level address names (`network` · `toon:<t>` ·
+/// `season:<t>/<n>` · `chapter:<t>[/<s>]/<n>[/g<g>[/s<s>]]`, spore-network `Level.address`), as JSON
+/// `{ kind, toon?, season?, chapter?, group?, slice? }` – null where the text is no level. The one parser: no
+/// regex in a page splits it.
+#[wasm_bindgen]
+pub fn story_level_parse(address: &str) -> Option<String> {
+    deck_space::level::Level::parse(address).ok().map(|level| level.to_json().to_string())
+}
+
+/// deck-story `level::Level::of_json` + `Display`: the level the fields name written as its address; throws why
+/// the fields name no level.
+#[wasm_bindgen]
+pub fn story_level_address(level: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let v: serde_json::Value = serde_json::from_str(level).map_err(|e| e.to_string())?;
+        Ok(deck_space::level::Level::of_json(&v)?.to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
 /// The one content-language list and its default (deck-story `script`, generated from server/schema/tables/
 /// languages.json) – the same values the TS `Language` enum carries. JSON `{ languages, default }`.
 #[wasm_bindgen]

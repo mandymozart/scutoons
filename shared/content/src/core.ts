@@ -42,6 +42,9 @@
 //   groupLayout/rendererOf → flow_group_layout(group JSON) / flow_renderer_of(layout JSON)
 //   variablesElsewhere/incomingJumps → flow_variables_elsewhere / flow_incoming_jumps (index JSON, toon)
 //   deadThings             → flow_dead_things(chapters JSON, facts JSON) · toonFacts → reach_toon_facts(docs JSON, options JSON)
+//   story level addresses (#1126, deck-story `level` – the Spores tab's `toon:`/`season:`/`chapter:`/… grammar):
+//   parseStoryLevel       → story_level_parse(address) → { kind, toon?, season?, chapter?, group?, slice? } | null
+//   storyLevelAddress     → story_level_address(level JSON) → address (throws when the fields name no level)
 //
 // Constants and types (LANGUAGES, SCRIPT_KINDS, TOON_TEXT_FIELDS, …) stay TS data – they are generated or declared
 // tables, not algorithms. `languages` is handed to the getters as `{ source, languages }` JSON (NeutralLanguages).
@@ -95,6 +98,8 @@ export interface ContentCoreExports {
 	flow_incoming_jumps(index: string, toon: string): string;
 	flow_dead_things(chapters: string, facts: string): string;
 	reach_toon_facts(docs: string, options: string): string;
+	story_level_parse(address: string): string | undefined;
+	story_level_address(level: string): string;
 	// #1169 flag day: the rest of the deleted validate / reach / flow / variables / vn-script surface
 	validate_file(kind: string, data: string, locale: string, ctx: string): string;
 	validate_locales(kind: string, file: string, files: string, primary: string): string;
@@ -206,6 +211,8 @@ const CORE_GETTERS: Record<keyof ContentCoreExports, true> = {
 	flow_incoming_jumps: true,
 	flow_dead_things: true,
 	reach_toon_facts: true,
+	story_level_parse: true,
+	story_level_address: true,
 	validate_file: true,
 	validate_locales: true,
 	validate_scene_cast: true,
