@@ -1,3 +1,4 @@
+//! Wire gestures with inline contract fixtures to keep preview and drop parity tested together.
 use std::collections::HashSet;
 
 use deck_kit::base::{graph::Graph, signal::Signal};
@@ -304,6 +305,75 @@ mod tests {
         let second = Hand::lift(&graph, 1).unwrap();
         assert_eq!(second.release(&graph, None), Some(Drop::Cut(1)));
         assert_eq!(second.release(&graph, Some(to)), Some(Drop::Reconnect { thread: 1, to }));
+    }
+
+    #[test]
+    fn preview_and_drop_share_interface_rules_for_spores_modules_and_rigs() {
+        let node = |id, kind, signal, matter| json!({
+            "id": id, "label": id, "kind": kind, "family": "free", "address": id, "driver": "editor",
+            "ports": [
+                {"id": "in", "label": "in", "signal": signal, "dir": "in", "matter": matter},
+                {"id": "out", "label": "out", "signal": signal, "dir": "out"}
+            ],
+            "interface": {"items": [
+                {"id": "in", "label": "in", "signal": signal, "dir": "in", "accepts": "one",
+                    "min": 0.0, "max": 1.0, "default": 0.5},
+                {"id": "out", "label": "out", "signal": signal, "dir": "out", "accepts": "many"}
+            ]}
+        });
+        let edge = |id, from, to| json!({
+            "id": id, "from": {"spore": from, "port": "out"},
+            "to": {"spore": to, "port": "in"}, "signal": "control"
+        });
+        let weave = serde_json::from_value(json!({
+            "scope": "creator", "context": "test", "levels": [],
+            "spores": [
+                node("source", "spore", "control", "cyber"),
+                node("loop", "rig", "control", "cyber"),
+                node("free", "module", "control", "organic"),
+                node("wrong", "module", "vote", "organic"),
+                node("busy", "rig", "control", "organic"),
+                node("feeder", "spore", "control", "organic")
+            ],
+            "threads": [edge("return", "loop", "source"), edge("occupied", "feeder", "busy")],
+            "stubs": [], "problems": []
+        })).unwrap();
+        let drawn = crate::weave::graph(&weave);
+        let opened = HashSet::new();
+        let source = drawn.graph.node("source").unwrap();
+        let hand = Hand::take(&drawn.graph, (source, true, 0)).unwrap();
+        let check = |from: &End, to: &End, lifted: Option<&str>| {
+            spore_checks::check_wire(&weave, from, to, |id| Some(id) == lifted)
+                .map_err(|why| why.sentence(Language::English))
+        };
+        let targets = hand.targets(&drawn, &opened).unwrap();
+        let reasons = targets.ends().map(|to| check(&targets.from, to, None).err()).collect();
+        let preview = targets.preview(reasons).unwrap();
+        for (id, refusal) in [
+            ("free", None),
+            ("loop", Some(WireRefusal::Cycle)),
+            ("source", Some(WireRefusal::Occupied)),
+            ("busy", Some(WireRefusal::Occupied)),
+            ("wrong", Some(WireRefusal::Mismatch {
+                output: spore_checks::WireKind::Signal(protocol::spore_network::Signal::Control),
+                input: vec![spore_checks::WireKind::Signal(protocol::spore_network::Signal::Vote)],
+            })),
+        ] {
+            let pin = (drawn.graph.node(id).unwrap(), false, 0);
+            assert_eq!(preview.allows(pin), refusal.is_none(), "{id}");
+            let mut drag = WireDrag::default();
+            drag.start(Some(hand), (0., 0.));
+            let drop = drag.finish_checked(&drawn, &opened, DropTarget::Pin(pin), (30., 0.), Language::English,
+                |from, to, lifted| preview.check(from, to, lifted, Language::English));
+            match refusal {
+                Some(why) => assert_eq!(drop, Some(WireDrop::Refused(why.sentence(Language::English))), "{id}"),
+                None => assert_eq!(drop, Some(WireDrop::Edit(WireIntent::Connect {
+                    from: End { spore: "source".into(), port: "out".into() },
+                    to: End { spore: id.into(), port: "in".into() },
+                }))),
+            }
+        }
+        assert!(!preview.allows(hand.from));
     }
 
     #[test]
