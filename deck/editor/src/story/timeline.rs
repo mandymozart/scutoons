@@ -40,10 +40,14 @@ pub(super) struct Host {
 
 impl Native {
     pub(super) fn poll_timeline(&mut self, base: &str) {
+        self.stage.scene.sync_keys(&mut self.story);
         if self.fixture {
-            self.story.finish_fixture_timeline_saves();
+            for (id, content) in self.story.finish_fixture_timeline_saves() {
+                self.stage.scene.keep_draft(&id, serde_json::json!({ "content": content }));
+            }
             return;
         }
+        let stage = &mut self.stage.scene;
         self.timeline.saves.retain_mut(|(save, receive)| {
             let result = match receive.try_recv() {
                 Ok(result) => result,
@@ -59,6 +63,9 @@ impl Native {
                 content: std::mem::take(&mut save.content),
                 message: save.message,
             };
+            if let (DraftTarget::Scene(id), Ok(version)) = (&save.target, &result) {
+                stage.keep_draft(id, serde_json::json!({ "content": save.content.clone(), "version": { "id": version } }));
+            }
             self.story.finish_timeline_save(save, result);
             false
         });

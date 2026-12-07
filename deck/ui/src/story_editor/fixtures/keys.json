@@ -1,0 +1,224 @@
+{
+ "toons": [
+  {
+   "id": "catpope",
+   "title": {
+    "en": "Cat Pope"
+   }
+  }
+ ],
+ "details": {
+  "catpope": {
+   "seasons": [
+    {
+     "number": 1,
+     "chapters": [
+      {
+       "number": 3
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "chapters": {
+  "chapter:catpope:3": {
+   "number": 3,
+   "title": {
+    "en": "Keys fixture"
+   },
+   "scenes": [
+    {
+     "id": "story-25",
+     "canon": "blocking",
+     "representations": [
+      {
+       "kind": "scene",
+       "id": "blocking",
+       "ref": "scene:blocking"
+      },
+      {
+       "kind": "scene",
+       "id": "webtoon",
+       "ref": "scene:webtoon"
+      }
+     ],
+     "shots": [
+      {
+       "id": "first",
+       "camera": "wide",
+       "length": 4
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "scenes": {
+  "scene:blocking": {
+   "format": 2,
+   "id": "blocking",
+   "toons": [
+    "catpope"
+   ],
+   "node": [
+    {
+     "id": "space",
+     "kind": "space"
+    }
+   ],
+   "camera": {
+    "shot": [
+     {
+      "id": "wide",
+      "target": [
+       0,
+       1.4,
+       0
+      ],
+      "yaw": 0,
+      "pitch": 5,
+      "distance": 6.1
+     },
+     {
+      "id": "close",
+      "target": [
+       0,
+       1.6,
+       0
+      ],
+      "yaw": 0,
+      "pitch": 0,
+      "distance": 2.3
+     }
+    ]
+   },
+   "curve": {
+    "camera.shot.wide.distance": {
+     "next": 3,
+     "key": [
+      {
+       "id": 0,
+       "time": 0.5,
+       "value": 6.0,
+       "mode": "linear"
+      },
+      {
+       "id": 1,
+       "time": 2.0,
+       "value": 4.0,
+       "mode": "linear"
+      },
+      {
+       "id": 2,
+       "time": 3.5,
+       "value": 5.0,
+       "mode": "linear"
+      }
+     ]
+    }
+   }
+  },
+  "scene:blocking@4": {
+   "format": 2,
+   "id": "blocking",
+   "version": 4,
+   "toons": [
+    "catpope"
+   ],
+   "node": [
+    {
+     "id": "space",
+     "kind": "space"
+    }
+   ],
+   "camera": {
+    "shot": [
+     {
+      "id": "wide",
+      "target": [
+       0,
+       1.4,
+       0
+      ],
+      "yaw": 0,
+      "pitch": 5,
+      "distance": 6.1
+     },
+     {
+      "id": "close",
+      "target": [
+       0,
+       1.6,
+       0
+      ],
+      "yaw": 0,
+      "pitch": 0,
+      "distance": 2.3
+     }
+    ]
+   },
+   "curve": {
+    "camera.shot.wide.distance": {
+     "next": 3,
+     "key": [
+      {
+       "id": 0,
+       "time": 0.5,
+       "value": 6.0,
+       "mode": "linear"
+      },
+      {
+       "id": 1,
+       "time": 2.0,
+       "value": 4.0,
+       "mode": "linear"
+      },
+      {
+       "id": 2,
+       "time": 3.5,
+       "value": 5.0,
+       "mode": "linear"
+      }
+     ]
+    }
+   }
+  },
+  "scene:webtoon": {
+   "format": 2,
+   "id": "webtoon",
+   "toons": [
+    "catpope"
+   ],
+   "based": {
+    "on": "blocking",
+    "seen": 4
+   },
+   "holder": [
+    {
+     "id": "bubble",
+     "ref": "character:catpope"
+    }
+   ],
+   "curve": {
+    "holder.bubble.size": {
+     "next": 2,
+     "key": [
+      {
+       "id": 0,
+       "time": 1.0,
+       "value": 0.25,
+       "mode": "linear"
+      },
+      {
+       "id": 1,
+       "time": 3.0,
+       "value": 0.7,
+       "mode": "linear"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

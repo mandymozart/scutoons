@@ -34,6 +34,8 @@ pub use binding::{SaveCamera, StageAction, StageRequest, Through, SAVE_CAMERA_ME
 pub use edits::{DraftTarget, TimelineSave, TimelineSaveError};
 pub use canvas::CanvasSlot;
 pub use draw::CANVAS_PANEL;
+#[cfg(not(target_arch = "wasm32"))]
+pub use edits::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
 pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece};
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;

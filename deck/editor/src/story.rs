@@ -447,6 +447,7 @@ impl App {
         if self.exit == 0 {
             let result = match representation.as_str() {
                 "looks" => self.replay_story_looks(frames),
+                "keys" => self.replay_story_keys(frames),
                 "navigation" => self.replay_story_navigation(frames),
                 "cameras" => self.replay_story_cameras(frames, false),
                 "cameras-reopen" => self.replay_story_cameras(frames, true),
