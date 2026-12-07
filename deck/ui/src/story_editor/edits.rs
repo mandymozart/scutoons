@@ -97,6 +97,12 @@ impl Story {
         true
     }
 
+    /// The held draft version of a scene (`scene:<id>`), as the server last stamped it – a base's
+    /// "is at v\u{2026}" for the canvas's review mark (#1154, TRANSFORMS §5).
+    pub fn scene_draft_version(&self, id: &str) -> Option<u64> {
+        self.edits.scene_drafts.get(id).map(|(_, version)| *version)
+    }
+
     pub(super) fn acknowledged(&self, target: &DraftTarget) -> Option<(&Value, u64)> {
         match target {
             DraftTarget::Chapter(key) => {

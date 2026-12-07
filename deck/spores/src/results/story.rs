@@ -6,6 +6,7 @@
 //! the document and the results are laid over it (projection.rs). The authored spores and wires come from the
 //! canvas the representation's `ref` names (`generator:<id>`): the shipped canvases are authored in code
 //! (`crate::builtin`, TRANSFORMS §6); stored canvas documents are a later unit.
+use deck_space::story::Based;
 use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
 
@@ -79,6 +80,18 @@ pub fn canvas<'a>(doc: &'a Value, scene: &str, representation: &str) -> Option<&
     reference.as_str().filter(|r| r.starts_with("generator:"))
 }
 
+fn rep_mut<'a>(doc: &'a mut Value, scene: &str, id: &str) -> Option<&'a mut Value> {
+    let id = id.split_once("/slices/").map_or(id, |(rep, _)| rep);
+    doc.get_mut("scenes")?
+        .as_array_mut()?
+        .iter_mut()
+        .find(|s| s.get("id").and_then(Value::as_str) == Some(scene))?
+        .get_mut("representations")?
+        .as_array_mut()?
+        .iter_mut()
+        .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
+}
+
 /// The representation `based.on` names, looked up as the canvas's source spore: by its id in the slot's own scene,
 /// or by the leaf of its address (`chapter:<n>.<id>`) in any scene of the chapter.
 fn base(doc: &Value, scene: &str, representation: &str) -> Option<builtin::Base> {
@@ -108,6 +121,79 @@ fn base(doc: &Value, scene: &str, representation: &str) -> Option<builtin::Base>
             .into(),
         kind: base.get("kind")?.as_str()?.into(),
     })
+}
+
+/// The slot's base for the mark (TRANSFORMS §5): the representation `based.on` names – its id, its
+/// address (`ref`) and its kind, as the canvas's source spore draws it.
+pub fn base_of(doc: &Value, scene: &str, representation: &str) -> Option<builtin::Base> {
+    base(doc, scene, representation)
+}
+
+/// What the slot's mark says (#1154, TRANSFORMS §5): `base` is the address `based.on` names, `seen`
+/// the base's version the result is reviewed up to (Keep moves it), `made_from` the base's version
+/// the run used – a fact of the run that never changes – and `waiting` that a newer unpicked version
+/// exists (a pick by hand, or a wired pick that has not fired).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Review {
+    pub base: Option<String>,
+    pub seen: Option<u32>,
+    pub made_from: Option<u32>,
+    pub waiting: bool,
+}
+
+/// The slot's review position: the picked result's `based` and whether a newer version waits.
+/// `None` = the slot has neither a `based` nor results – the mark has nothing to say.
+pub fn review(
+    doc: &Value,
+    chapter: &str,
+    scene: &str,
+    representation: &str,
+) -> Result<Option<Review>, String> {
+    let based: Option<Based> = rep_of(doc, scene, representation)
+        .and_then(|r| r.get("based"))
+        .cloned()
+        .map(|b| serde_json::from_value(b).map_err(|why| why.to_string()))
+        .transpose()?;
+    let waiting = read(doc, chapter, &level(scene, representation))?
+        .as_ref()
+        .is_some_and(Results::waiting_review);
+    if based.is_none() && !waiting {
+        return Ok(None);
+    }
+    Ok(Some(Review {
+        base: based.as_ref().map(|b| b.on.clone()),
+        seen: based.as_ref().and_then(|b| b.seen),
+        made_from: based
+            .as_ref()
+            .and_then(|b| b.made_by.as_ref())
+            .map(|made_by| made_by.from),
+        waiting,
+    }))
+}
+
+/// The picked result's provenance into the slot's `based` (#1154, TRANSFORMS §4): `made_by` records
+/// the canvas's `generator:<id>` address, its version, the run and the take, `from` the base's
+/// version the run used; `seen` restarts the review at that version. A slot without `based` keeps
+/// none – the record needs the base it names.
+fn record_based(
+    doc: &mut Value,
+    scene: &str,
+    representation: &str,
+    results: &Results,
+) -> Result<(), String> {
+    let Some(rep) = rep_mut(doc, scene, representation) else {
+        return Ok(());
+    };
+    let Some(stored) = rep.get("based") else {
+        return Ok(());
+    };
+    let mut based: Based =
+        serde_json::from_value(stored.clone()).map_err(|why| why.to_string())?;
+    if !results.update_based(&mut based) {
+        return Ok(());
+    }
+    rep["based"] = serde_json::to_value(&based).map_err(|why| why.to_string())?;
+    Ok(())
 }
 
 /// The base's version the slot's draft last took or reviewed (`based.seen`); the stub's `from` when a run starts.
@@ -215,6 +301,7 @@ pub fn run(
         vec![Take::Failed(builtin::NOT_WIRED.into())],
         &picker,
     );
+    record_based(doc, scene, representation, &results)?;
     store(doc, &level, &results)?;
     Ok(true)
 }
@@ -251,6 +338,7 @@ pub fn edit(
     if !results.apply_command(command) {
         return Ok(false);
     }
+    record_based(doc, scene, representation, &results)?;
     store(doc, &level, &results)?;
     Ok(true)
 }
