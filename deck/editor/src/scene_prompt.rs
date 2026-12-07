@@ -1,12 +1,41 @@
-//! The small prompt a new scene starts with: its name and its id, the id suggested from the name until it is typed by hand.
-//! The id's rule and the suggestion are the core's (scene_document.rs `id_problem`, `suggest_id`); a taken id is the editor's
-//! scene list. Enter creates, Esc and Cancel open nothing.
+//! The small prompt a new scene or a new experience starts with: its name and its id, the id suggested from the name until
+//! it is typed by hand. The id's rule and the suggestion are the core's (scene_document.rs, experience.rs `id_problem`,
+//! `suggest_id`); a taken id is the editor's list. Enter creates, Esc and Cancel open nothing.
 use deck_kit::base::draw::DrawList;
 use deck_kit::base::text::Field;
 use deck_kit::base::tokens::Tokens;
 use deck_kit::editor::controls::Rect;
-use deck_space::scene_document::{id_problem, suggest_id};
 use winit::keyboard::{Key, NamedKey};
+
+/// what the prompt makes
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Made {
+    Scene,
+    Experience,
+}
+
+impl Made {
+    pub fn word(self) -> &'static str {
+        match self {
+            Made::Scene => "scene",
+            Made::Experience => "experience",
+        }
+    }
+
+    fn id_problem(self, id: &str) -> Option<String> {
+        match self {
+            Made::Scene => deck_space::scene_document::id_problem(id),
+            Made::Experience => deck_space::experience::id_problem(id),
+        }
+    }
+
+    fn suggest_id(self, name: &str) -> String {
+        match self {
+            Made::Scene => deck_space::scene_document::suggest_id(name),
+            Made::Experience => deck_space::experience::suggest_id(name),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Focus {
@@ -26,42 +55,47 @@ enum Part {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Nothing,
-    /// the scene's id and name, both fine
+    /// the id and the name, both fine
     Create(String, String),
     Cancel,
 }
 
 pub struct ScenePrompt {
+    pub made: Made,
     name: Field,
     id: Field,
     focus: Focus,
     /// the id was typed by hand: the name no longer suggests it
     own_id: bool,
-    /// the scene ids already there, bare (`nave`)
+    /// the ids already there, bare (`nave`)
     taken: Vec<String>,
     hits: Vec<(Rect, Part)>,
 }
 
 impl ScenePrompt {
     pub fn new(taken: Vec<String>) -> ScenePrompt {
+        ScenePrompt::of(Made::Scene, taken)
+    }
+
+    pub fn of(made: Made, taken: Vec<String>) -> ScenePrompt {
         let mut name = Field::with("");
         name.focused = true;
-        ScenePrompt { name, id: Field::with(""), focus: Focus::Name, own_id: false, taken, hits: Vec::new() }
+        ScenePrompt { made, name, id: Field::with(""), focus: Focus::Name, own_id: false, taken, hits: Vec::new() }
     }
 
     /// why the scene cannot be made yet (none = it can)
     pub fn problem(&self) -> Option<String> {
         if self.name.text.trim().is_empty() {
-            return Some("the scene needs a name".into());
+            return Some(format!("the {} needs a name", self.made.word()));
         }
         let id = self.id.text.trim();
         if id.is_empty() {
             return Some("the id is empty: the name gives nothing to suggest one from, type it".into());
         }
-        if let Some(why) = id_problem(id) {
+        if let Some(why) = self.made.id_problem(id) {
             return Some(why);
         }
-        self.taken.iter().any(|t| t == id).then(|| format!("scene:{id} is taken: pick another id"))
+        self.taken.iter().any(|t| t == id).then(|| format!("{}:{id} is taken: pick another id", self.made.word()))
     }
 
     fn field(&mut self) -> &mut Field {
@@ -116,11 +150,11 @@ impl ScenePrompt {
     fn follow(&mut self) {
         match self.focus {
             Focus::Id => self.own_id = !self.id.text.is_empty(),
-            Focus::Name if !self.own_id => self.id = Field::with(&suggest_id(&self.name.text)),
+            Focus::Name if !self.own_id => self.id = Field::with(&self.made.suggest_id(&self.name.text)),
             Focus::Name => {}
         }
         if self.focus == Focus::Id && self.id.text.is_empty() {
-            self.id = Field::with(&suggest_id(&self.name.text));
+            self.id = Field::with(&self.made.suggest_id(&self.name.text));
             self.id.focused = true;
         }
     }
@@ -148,7 +182,7 @@ impl ScenePrompt {
         d.outline(x, y, w, h, (t.size.radius, 1.0), t.color.line);
         let (x, w) = (x + pad, w - 2.0 * pad);
         let mut y = y + pad;
-        d.text(x, y, small, "NEW SCENE", t.color.muted);
+        d.text(x, y, small, &format!("NEW {}", self.made.word().to_uppercase()), t.color.muted);
         y += small * 1.8;
         for (label, f, part, on) in [("name", &self.name, Part::Name, self.focus == Focus::Name), ("id", &self.id, Part::Id, self.focus == Focus::Id)] {
             d.text(x, y + (row - font * 1.25) * 0.5, font, label, t.color.muted);
@@ -245,6 +279,21 @@ mod tests {
         let mut p = prompt();
         type_in(&mut p, "???");
         assert!(p.problem().unwrap().starts_with("the id is empty"));
+    }
+
+    #[test]
+    fn an_experience_takes_the_experiences_id_rule() {
+        let mut p = ScenePrompt::of(Made::Experience, vec!["catpope-posters".into()]);
+        type_in(&mut p, "Cat Pope posters");
+        assert_eq!(p.id(), "cat-pope-posters");
+        assert_eq!(p.key(Key::Named(NamedKey::Enter), None, false, false), Outcome::Create("cat-pope-posters".into(), "Cat Pope posters".into()));
+        let mut p = ScenePrompt::of(Made::Experience, vec!["catpope-posters".into()]);
+        type_in(&mut p, "catpope posters");
+        assert_eq!(p.problem().as_deref(), Some("experience:catpope-posters is taken: pick another id"));
+        let mut p = ScenePrompt::of(Made::Experience, Vec::new());
+        assert_eq!(p.problem().as_deref(), Some("the experience needs a name"));
+        type_in(&mut p, "x_y");
+        assert_eq!(p.id(), "x-y", "no '_' in an experience's id");
     }
 
     #[test]

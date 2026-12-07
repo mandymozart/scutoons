@@ -60,6 +60,8 @@ mod saving;
 mod scene;
 mod scene_parts;
 mod scene_prompt;
+mod experience;
+mod experience_gesture;
 mod scene_stage;
 mod settings;
 mod show;
@@ -683,6 +685,9 @@ enum Hit {
     Cluster(usize),
     /// a row of the rig's tree
     Row(usize),
+    /// a row of an experience's tree (0 = the experience), a pill of its Inspector (experience.rs)
+    ExperienceRow(usize),
+    Experience(experience::Press),
     /// the tree footer's filter button, or a choice in its menu (`None` = All)
     TreeFilter,
     TreeFilterPick(Option<TreeKind>),
@@ -1026,6 +1031,8 @@ struct App {
     colour: colour::Colour,
     /// Home's New scene: its name and id asked first (scene_prompt.rs)
     scene_prompt: Option<scene_prompt::ScenePrompt>,
+    /// the experience open in the Scene workspace (experience.rs); a scene and an experience are never both open
+    experience: Option<experience::ExperienceView>,
     publish: Option<publish_panel::Publish>,
     /// the workspace the last frame saved in: leaving one saves what it edits
     saved_in: show::Workspace,
@@ -1109,7 +1116,8 @@ fn run() -> Result<i32> {
     let event_loop = EventLoop::new().context("no event loop (no display?)")?;
     let wire = args.wire;
     let app_workspace = args.workspace;
-    let app_autosaves = args.frames.is_none() && args.story_fixture.is_none();
+    // an experience's check run is a round trip against the API it names: it saves and publishes like a normal run
+    let app_autosaves = (args.frames.is_none() || experience_gesture::saves(args.gesture.as_ref())) && args.story_fixture.is_none();
     let story_editor = story::Native::new(args.story_fixture.as_deref());
     // a check run keeps no grid settings
     let app_grid_file = args.frames.is_none().then(|| grid::cache_file(&cache));
@@ -1313,6 +1321,7 @@ fn run() -> Result<i32> {
         grid: grid::GridSnap::load(app_grid_file),
         colour: app_colour,
         scene_prompt: None,
+        experience: None,
         publish: None,
         tools: tools::Tools::default(),
         library: app_library,
@@ -1703,6 +1712,10 @@ impl App {
             Hit::Body(i) => Help::new(self.bodies.get(i)?.2.clone(), "A track, one body from outside: only its outlets show. Double click, or point at it and press tab, to go in."),
             Hit::Crumb(0) => Help::new("rig", "Back to the rig, every track one body."),
             Hit::Row(_) => Help::new("Tree", "The rig, its tracks and their nodes. In Wire a click goes to that level."),
+            Hit::ExperienceRow(_) => Help::new("Experience", "The experience above its scenes, in their order. Drop a scene from the Library to add it; click a scene twice to open it."),
+            Hit::Experience(experience::Press::Open) => Help::new("Open", "Opens the selected scene in its own tab."),
+            Hit::Experience(experience::Press::Up) => Help::new("Move up", "Moves the selected scene one place up in the experience."),
+            Hit::Experience(experience::Press::Remove) => Help::new("Remove", "Takes the selected scene out of the experience. The scene itself stays."),
             Hit::TreeFilter => Help::new("Filter", "Shows only one kind of row in the tree, with the rows above it kept for orientation. All brings every row back."),
             Hit::TreeFilterPick(_) => Help::new("Filter", "Applies this kind to the tree; All brings every row back."),
             Hit::Crumb(d) => Help::new(self.stage.path.get(d - 1)?.clone(), "Back to this level. Esc or shift+tab goes one level up."),
@@ -2208,6 +2221,8 @@ impl App {
                 self.tree_filter_open = false;
                 self.tree_filter_pending = false;
             }
+            Hit::ExperienceRow(i) => self.experience_row(i),
+            Hit::Experience(p) => self.experience_press(p),
             Hit::Row(i) if self.scene.as_ref().is_some_and(|v| i < v.rows.len()) => {
                 let part = self.scene.as_ref().map(|v| v.rows[i]).expect("checked");
                 self.scene_row(part);
@@ -2703,6 +2718,7 @@ impl App {
         if let Some(v) = self.scene.take() {
             self.show.keep_unsent(v.edit.doc, v.auto);
         }
+        self.drop_experience();
     }
 
     /// a fader's value goes into the document that holds it
@@ -3290,7 +3306,7 @@ impl App {
 
     /// a check run's drag at fixed frames: the pointer's own path, through hit test, press, move and release
     fn script(&mut self) {
-        if self.script_story_gesture() || self.script_spore_gesture() || self.script_tools_gesture() || self.script_view_gesture() || self.script_layer_gesture() { return; }
+        if self.script_story_gesture() || self.script_spore_gesture() || self.script_tools_gesture() || self.script_view_gesture() || self.script_layer_gesture() || self.script_experience_gesture() { return; }
         self.script_history();
         self.script_colour();
         self.script_library();
@@ -4228,6 +4244,13 @@ impl App {
         }
         // the scene/rig tree: the scene's lines first, then the rig, its tracks, the nodes of the one entered
         if let Some(o) = self.build.open(ui, t, "tree", self.cursor, self.panel.hits.len()) {
+            if let Some(rows) = self.experience.as_ref().map(experience::ExperienceView::tree_rows) {
+                let laid = controls::tree_with_footer_filter(ui, t, o.area, &rows, o.visible_area(), self.cursor, controls::TreeActions { add: false, filter: None });
+                for (i, r) in laid.rows.into_iter().enumerate() {
+                    self.panel.hits.push((r, Hit::ExperienceRow(i)));
+                }
+                self.build.close(ui, o, &mut self.panel.hits);
+            } else {
             // a scene's lines (scene.rs), then the rig, its tracks, the nodes of the one entered
             let mut rows = self.scene.as_mut().map(|v| v.tree_rows()).unwrap_or_default();
             let scene_parts = self.scene.as_ref().map(|v| v.rows.clone()).unwrap_or_default();
@@ -4313,6 +4336,7 @@ impl App {
                 self.panel.hits.push((laid.add, Hit::Add));
             }
             self.build.close(ui, o, &mut self.panel.hits);
+            }
         }
         // the inspector: the rig or scene open, its version and what the last save came to; the picker; the tabs
         if let Some(o) = self.build.open(ui, t, "inspector", self.cursor, self.panel.hits.len()) {
@@ -4321,7 +4345,11 @@ impl App {
             let pick = Rect { x: a.x, y, w: a.w, h: row - 4.0 };
             ui.round_rect(pick.x, pick.y, pick.w, pick.h, t.size.radius, t.color.control);
             let small = font * 0.85;
-            let line = self.scene.as_ref().map_or_else(|| self.rigs.line(), |v| v.line());
+            let line = match (&self.experience, &self.scene) {
+                (Some(v), _) => v.line(),
+                (None, Some(v)) => v.line(),
+                (None, None) => self.rigs.line(),
+            };
             let line = controls::fit(&line, ((pick.w - 12.0) / ui.advance(small)) as usize);
             ui.text(pick.x + 6.0, pick.y + (pick.h - small * 1.25) * 0.5, small, &line, t.color.text);
             self.panel.hits.push((pick, Hit::RigPick));
@@ -4357,7 +4385,11 @@ impl App {
                         Some(Drag::Param(n, p, ..)) => Some(inspector::Field::Param(n, p)),
                         _ => None,
                     };
-                    if let Some(view) = self.scene.as_ref().filter(|v| v.inside.is_none()) {
+                    if let Some(view) = self.experience.as_ref() {
+                        for (r, p) in experience::inspect(ui, t, area, view) {
+                            self.panel.hits.push((r, Hit::Experience(p)));
+                        }
+                    } else if let Some(view) = self.scene.as_ref().filter(|v| v.inside.is_none()) {
                         let hot = match self.panel.drag {
                             Some(Drag::SceneKnob(i, ..)) => Some(scene::Field::Knob(i)),
                             _ => None,
@@ -4555,7 +4587,8 @@ impl App {
                     let panels = if build { &mut self.build } else { &mut self.module.panels };
                     match panels.open(ui, t, library::PANEL, cursor, 0) {
                         Some(o) => {
-                            self.library.draw(ui, t, o.area, cursor, None);
+                            // the Scene workspace's +: a new experience (experience.rs)
+                            self.library.draw(ui, t, o.area, cursor, build.then_some(library::NEW_EXPERIENCE));
                             panels.close(ui, o, &mut self.library.browser.hits);
                         }
                         None => self.library.browser.hits.clear(),
