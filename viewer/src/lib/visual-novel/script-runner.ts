@@ -1,4 +1,5 @@
-import { ASK_TEXT_LIMIT, ASK_TEXT_MAX_LENGTH, GIVE_ITEM_MAX, evaluateText, isStoryPath, labelIndex, testCondition, type ExprResolver, type ExprValue, type FxParams, type JumpToTarget, type VNEvent } from '@scutoons/content';
+import { ASK_TEXT_LIMIT, ASK_TEXT_MAX_LENGTH, GIVE_ITEM_MAX, isStoryPath, labelIndex, testCondition, type ExprResolver, type ExprValue, type FxParams, type JumpToTarget, type VNEvent } from '@scutoons/content';
+import { evaluateText } from '@scutoons/content/core-getters';
 import { buildJumpToUrl } from './jump-to.ts';
 
 /**

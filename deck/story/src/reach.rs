@@ -90,9 +90,8 @@ pub(crate) fn written_name(written: &str) -> Option<&str> {
 /// `isWrittenVariable` (variables.ts): `x`, `global.x` or `<toon>.x` – never an expression namespace as its domain
 /// (`inventory.cucumber` is the reader's item, not "toon inventory's" variable; expr/registry.ts EXPR_NAMESPACES)
 pub(crate) fn is_written_variable(written: &str) -> bool {
-    const NAMESPACES: [&str; 7] = ["reader", "read", "inventory", "avatar", "stats", "effects", "map"];
     match parse_written(written) {
-        Some((Some(domain), _)) => !NAMESPACES.contains(&domain),
+        Some((Some(domain), _)) => !crate::expr::registry::EXPR_NAMESPACES.iter().any(|ns| ns.name == domain),
         Some((None, _)) => true,
         None => false,
     }
@@ -115,6 +114,18 @@ pub fn fact_key(toon: Option<&str>, written: &str) -> String {
     match toon {
         Some(toon) => variable_key(written, toon),
         None => written.to_string(),
+    }
+}
+
+/// `isStoryPath` (variables.ts): a name an expression reads is a story variable when its head isn't an
+/// expression namespace (`coins`, `global.coins`, `toptoy.coins` – not `reader.name`, `map.total`); the
+/// namespaces come from the registry, not a second list
+pub fn is_story_path(path: &[String]) -> bool {
+    let is_namespace = |s: &str| crate::expr::registry::EXPR_NAMESPACES.iter().any(|ns| ns.name == s);
+    match path.len() {
+        1 => !is_namespace(&path[0]),
+        2 => !is_namespace(&path[0]),
+        _ => false,
     }
 }
 

@@ -3,7 +3,8 @@
 // a chip's code read back into "show a value" / "if … then … else …" / a list, and written again as ink syntax. Pure
 // (no DOM, no messages): the field (components/fields/expr-text.svelte) and the builder (expr-builder.svelte) use it,
 // tests in test/expr-edit.test.ts. The stored value stays the plain text – chips are display only.
-import { analyseExpression, analyseText, exprLevel, parseText, type Content, type Expr, type ExprDiagnostic, type ListKind } from '@scutoons/content';
+import { analyseExpression, analyseText, parseText } from '@scutoons/content/core-getters';
+import { exprLevel, type Content, type Expr, type ExprDiagnostic, type ListKind } from '@scutoons/content';
 
 /** a top-level `{…}` of the text (closed with its `}`): shown as one chip */
 export interface Chip {

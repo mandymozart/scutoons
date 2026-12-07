@@ -1808,6 +1808,217 @@ pub fn universe_flow(index: &Json) -> Json {
     node(vec![("nodes", Json::Array(nodes)), ("edges", Json::Array(edges))])
 }
 
+// ── the flow index / group helpers (flow.ts, #1169): the read-only lists the creator's toon facts and the MCP ──
+// server's flow readouts ask for; JSON in and out like the graphs ────────────────────────────────────────────
+
+/// `groupLayout` (flow.ts): `vertical` (default), `strip` (horizontal) or `endless` (horizontal + `endless`)
+pub fn group_layout_of(g: &Json) -> Json {
+    Json::String(group_layout(g).into())
+}
+
+/// `rendererOf` (flow.ts): the group's `renderer` for a layout – `groupLayout`'s inverse
+pub fn renderer_of(layout: &Json) -> Json {
+    match layout.as_str() {
+        Some("endless") => node(vec![("type", Json::String("horizontal".into())), ("params", node(vec![("endless", Json::Bool(true))]))]),
+        Some("strip") => node(vec![("type", Json::String("horizontal".into()))]),
+        _ => node(vec![("type", Json::String("vertical".into()))]),
+    }
+}
+
+/// `variablesElsewhere` (flow.ts): what OTHER toons do with story variables (the server's flow index): the
+/// storage keys they set and read – `{ sets, reads }`, each sorted
+pub fn variables_elsewhere(index: &Json, toon: &str) -> Json {
+    let mut sets = Vec::new();
+    let mut reads = Vec::new();
+    for (name, v) in index.get("variables").and_then(Json::entries).unwrap_or(&[]) {
+        if v.get("set").and_then(Json::as_array).unwrap_or(&[]).iter().any(|t| t.as_str() != Some(toon)) {
+            sets.push(name.clone());
+        }
+        if v.get("read").and_then(Json::as_array).unwrap_or(&[]).iter().any(|t| t.as_str() != Some(toon)) {
+            reads.push(name.clone());
+        }
+    }
+    sets.sort();
+    reads.sort();
+    node(vec![
+        ("sets", Json::Array(sets.into_iter().map(Json::String).collect())),
+        ("reads", Json::Array(reads.into_iter().map(Json::String).collect())),
+    ])
+}
+
+/// `incomingJumps` (flow.ts): what other toons' jumps lead into `toon` – its chapters (sorted) and the labels
+/// they name (sorted; a label in another toon counts as reached from there)
+pub fn incoming_jumps(index: &Json, toon: &str) -> Json {
+    let mut chapters: Vec<u64> = Vec::new();
+    let mut labels: Vec<String> = Vec::new();
+    for e in index.get("edges").and_then(Json::as_array).unwrap_or(&[]) {
+        let t = e.get("target").unwrap_or(&Json::Null);
+        if e.get("source").and_then(|s| s.get("toon")).and_then(Json::as_str) == Some(toon) {
+            continue;
+        }
+        if t.get("type").and_then(Json::as_str) != Some("chapter") || t.get("toon").and_then(Json::as_str) != Some(toon) {
+            continue;
+        }
+        if let Some(n) = t.get("value").and_then(Json::as_f64).filter(|n| n.is_finite()) {
+            let n = n as u64;
+            if !chapters.contains(&n) {
+                chapters.push(n);
+            }
+        }
+        let mut candidates: Vec<&Json> = vec![t.get("label").unwrap_or(&Json::Null)];
+        candidates.extend(t.get("anyOf").and_then(Json::as_array).unwrap_or(&[]));
+        for l in candidates {
+            if let Some(l) = l.as_str().filter(|l| !l.is_empty()) {
+                if !labels.iter().any(|x| x == l) {
+                    labels.push(l.to_string());
+                }
+            }
+        }
+    }
+    chapters.sort();
+    labels.sort();
+    node(vec![
+        ("chapters", Json::Array(chapters.into_iter().map(|n| Json::Number(n.into())).collect())),
+        ("labels", Json::Array(labels.into_iter().map(Json::String).collect())),
+    ])
+}
+
+/// `deadThings` (flow.ts): the toon's dead things over its chapters – variables set that nothing reads
+/// (`unread`), variables read that nothing sets (`unset`), named points nothing diverts to (`points`), group
+/// labels nothing jumps to (`labels`). `chapters` = `[{ number, groups }]`, `facts` the plain-data ToonFacts.
+pub fn dead_things(chapters: &Json, facts: Option<&Json>) -> Json {
+    use crate::expr::analyse::{analyse_expression, analyse_text, AnalyseOptions};
+    use crate::reach::{fact_key, is_story_path, written_variable};
+    let facts = facts.map(crate::flow::facts_from_json);
+    let toon = facts.as_ref().and_then(|f| f.toon.as_deref());
+    // keyed by storage keys (variables.ts), shown as written here; a place dedupes on chapter+group
+    let mut sets: Vec<(String, Vec<Json>)> = Vec::new();
+    let mut reads: Vec<(String, Vec<Json>)> = Vec::new();
+    let note = |map: &mut Vec<(String, Vec<Json>)>, name: &str, at: &Json| {
+        if name.is_empty() || name.starts_with("picked:") {
+            return;
+        }
+        let key = fact_key(toon, name);
+        match map.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, places)) => {
+                if !places.iter().any(|p| p == at) {
+                    places.push(at.clone());
+                }
+            }
+            None => map.push((key, vec![at.clone()])),
+        }
+    };
+    let story_names = |names: &[Vec<String>]| -> Vec<String> { names.iter().filter(|n| is_story_path(n)).map(|n| n.join(".")).collect() };
+    let mut points: Vec<Json> = Vec::new();
+    let mut labels: Vec<Json> = Vec::new();
+    for c in chapters.as_array().unwrap_or(&[]) {
+        let chapter = c.get("number").and_then(Json::as_f64).unwrap_or_default();
+        for (gi, g) in c.get("groups").and_then(Json::as_array).unwrap_or(&[]).iter().enumerate() {
+            let mut at = vec![("chapter".to_string(), Json::Number(Number::from_f64(chapter).unwrap_or_else(|| 0.into()))), ("group".to_string(), Json::Number(gi.into()))];
+            if let Some(id) = g.get("id").and_then(Json::as_str).filter(|id| !id.is_empty()) {
+                at.push(("id".to_string(), Json::String(id.into())));
+            }
+            let at = Json::Object(at);
+            let mut named: Vec<String> = Vec::new();
+            let mut diverted: Vec<String> = Vec::new();
+            // every object of the group once: events, choices, slices, items, text boxes
+            let mut stack: Vec<&Json> = vec![g];
+            while let Some(v) = stack.pop() {
+                match v {
+                    Json::String(s) => {
+                        if s.contains('{') {
+                            for name in story_names(&analyse_text(s, &AnalyseOptions::default()).reads.names) {
+                                note(&mut reads, &name, &at);
+                            }
+                        }
+                    }
+                    Json::Array(list) => stack.extend(list),
+                    Json::Object(_) => {
+                        if v.get("type").and_then(Json::as_str) == Some("setVariable") {
+                            if let Some(name) = v.get("params").and_then(|p| p.get("variable")).and_then(Json::as_str) {
+                                note(&mut sets, name, &at);
+                            }
+                        }
+                        if let Some(asked) = ask_variable(v) {
+                            note(&mut sets, asked, &at);
+                        }
+                        for key in ["set", "add"] {
+                            if let Some(name) = v.get(key).and_then(|p| p.get("variable")).and_then(Json::as_str) {
+                                note(&mut sets, name, &at);
+                            }
+                        }
+                        if let Some(name) = v.get("if").and_then(|p| p.get("variable")).and_then(Json::as_str) {
+                            note(&mut reads, name, &at);
+                        }
+                        if let Some(source) = v.get("if").and_then(|p| p.get("expr")).and_then(Json::as_str) {
+                            for name in story_names(&analyse_expression(source, &AnalyseOptions::default()).reads.names) {
+                                note(&mut reads, &name, &at);
+                            }
+                        }
+                        if v.get("type").and_then(Json::as_str) == Some("label") {
+                            if let Some(name) = v.get("params").and_then(|p| p.get("name")).and_then(Json::as_str).filter(|n| !n.is_empty()) {
+                                named.push(name.to_string());
+                            }
+                        }
+                        if v.get("type").and_then(Json::as_str) == Some("divert") {
+                            if let Some(to) = v.get("params").and_then(|p| p.get("to")).and_then(Json::as_str) {
+                                diverted.push(to.to_string());
+                            }
+                        }
+                        if let Some(to) = v.get("divert").and_then(|p| p.get("to")).and_then(Json::as_str) {
+                            diverted.push(to.to_string());
+                        }
+                        for (key, child) in v.entries().unwrap_or(&[]) {
+                            if key != "if" {
+                                stack.push(child);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut seen: Vec<&String> = Vec::new();
+            for name in &named {
+                if seen.contains(&name) {
+                    continue;
+                }
+                seen.push(name);
+                if !diverted.contains(name) {
+                    points.push(node(vec![("name", Json::String(name.clone())), ("at", Json::Array(vec![at.clone()]))]));
+                }
+            }
+            // a group id: something refers to it, it starts the chapter, or the follow-up bar leads there
+            if let (Some(facts), Some(id)) = (&facts, at.get("id").and_then(Json::as_str)) {
+                if gi > 0 && !facts.labels.iter().any(|l| l == id) {
+                    let before = &c.get("groups").and_then(Json::as_array).unwrap_or(&[])[gi - 1];
+                    let bar = before.get("continues") != Some(&Json::Bool(true)) && group_end(before).is_none();
+                    if !bar {
+                        labels.push(node(vec![("name", Json::String(id.into())), ("at", Json::Array(vec![at.clone()]))]));
+                    }
+                }
+            }
+        }
+    }
+    let shown = |key: &str| toon.map(|t| written_variable(key, t)).unwrap_or_else(|| key.to_string());
+    let dead_item = |(key, at): (String, Vec<Json>)| node(vec![("name", Json::String(shown(&key))), ("at", Json::Array(at))]);
+    let set_anywhere = |key: &str| sets.iter().any(|(k, _)| k == key) || facts.as_ref().is_some_and(|f| f.variables.iter().any(|v| v == key));
+    let mut unread: Vec<Json> = sets
+        .iter()
+        .filter(|(key, _)| !reads.iter().any(|(k, _)| k == key) && !facts.as_ref().and_then(|f| f.reads.as_ref()).is_some_and(|r| r.iter().any(|v| v == key)))
+        .map(|(k, at)| dead_item((k.clone(), at.clone())))
+        .collect();
+    let mut unset: Vec<Json> = reads.iter().filter(|(key, _)| !set_anywhere(key)).map(|(k, at)| dead_item((k.clone(), at.clone()))).collect();
+    let by_name = |a: &Json, b: &Json| text(a, "name").cmp(&text(b, "name"));
+    unread.sort_by(by_name);
+    unset.sort_by(by_name);
+    node(vec![
+        ("unread", Json::Array(unread)),
+        ("unset", Json::Array(unset)),
+        ("points", Json::Array(points)),
+        ("labels", Json::Array(labels)),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

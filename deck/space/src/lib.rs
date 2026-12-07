@@ -51,6 +51,9 @@ pub use deck_story::neutralize;
 pub use deck_story::reach;
 // the content validator's pure leaf helpers (deck-story `validate`, #1168) – no wasm getter in this cut
 pub use deck_story::validate;
+// ink's inline expressions: parse / analyse / evaluate / registry (deck-story `expr`, #1169) – the wasm
+// getters are space-web's `expr_*` over expr::json
+pub use deck_story::expr;
 pub mod scene_based;
 pub mod scene_camera;
 pub mod scene_dop;

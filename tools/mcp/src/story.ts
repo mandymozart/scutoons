@@ -7,17 +7,12 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { createApiClient, createAssetsApi, createContentApi, library, type LibraryQuery } from '@scutoons/api';
+import { chapterFlow, groupFlow, incomingJumps, toonFlow, universeFlow, variablesElsewhere } from '@scutoons/content/core-getters';
 import {
 	chapterExits,
-	chapterFlow,
-	groupFlow,
-	incomingJumps,
 	stuckPoints,
-	toonFlow,
 	toonFlowInput,
 	toonFlowKeys,
-	universeFlow,
-	variablesElsewhere,
 	type FlowEdge,
 	type FlowIndex,
 	type FlowNode,

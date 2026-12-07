@@ -11,8 +11,12 @@ import type { ConversionInput, ConversionStep, ToonConversionInput, ToonConversi
 import { core } from './core.ts';
 import type { NeutralLanguages } from './neutral.ts';
 import type { Problem, ValidateContext } from './validate.ts';
-import type { ChapterFlow, FlowOptions, ToonFlowInput, ToonChapterReach, FlowIndex, FlowNode, FlowEdge } from './flow.ts';
-import type { ChapterReach } from './reach.ts';
+import type { ChapterFlow, FlowOptions, ToonFlowInput, ToonChapterReach, FlowIndex, FlowNode, FlowEdge, DeadThings } from './flow.ts';
+import type { ChapterReach, ToonFacts, ToonFactsOptions } from './reach.ts';
+import type { AnalyseOptions, ExprAnalysis } from './expr/analyse.ts';
+import type { Expr, ExprProblem, ExprValue, ParsedText } from './expr/ast.ts';
+import type { ExprResolver, TextResult } from './expr/evaluate.ts';
+import type { ExprFunction, ExprNamespace } from './expr/registry.ts';
 
 /** Data-ified targets: null or missing map keys mean unknown. labels are keyed `${toon}/${chapter}`. */
 export type CoreValidateContext = Omit<ValidateContext, 'targets' | 'facts'> & {
@@ -30,7 +34,7 @@ export function validateNeutral(kind: string, doc: unknown, languages: NeutralLa
 
 /** Plain-data options for the wasm boundary. Presentation callbacks are applied by the adapter below. */
 export type CoreFlowOptions = Omit<FlowOptions, 'facts' | 'reach' | 'name' | 'text'> & {
-	facts?: { toon?: string; variables: readonly string[]; reads?: readonly string[]; labels: readonly string[] };
+	facts?: { toon?: string; variables: readonly string[] | ReadonlySet<string>; reads?: readonly string[] | ReadonlySet<string>; labels: readonly string[] | ReadonlySet<string> };
 	reach?: ChapterReach;
 };
 export function toonFlow(input: ToonFlowInput, options: { season?: number; reach?: Map<number, ToonChapterReach> } = {}): { nodes: FlowNode[]; edges: FlowEdge[]; reach: Map<number, ToonChapterReach> } {
@@ -118,4 +122,186 @@ export function planConversion(input: ConversionInput): ConversionStep[] {
 /** neutralize.ts `planToonConversion` on the core: the toon settings folded into the entry */
 export function planToonConversion(input: ToonConversionInput): ToonConversionStep[] {
 	return JSON.parse(core().neutralize_plan_toon(JSON.stringify(input))) as ToonConversionStep[];
+}
+
+// ── expressions (expr/, #1169): ink's inline `{…}` on the core ────────────────────────────────────────────────
+//
+// Resolvers can't cross the wasm boundary as closures, so `expr_evaluate_*` take a data map (the expr vectors'
+// resolver shape) and report every lookup the map couldn't answer under `requests` (`names` keyed `path.to.name`,
+// `calls` keyed `name(argJSON,…)`, `visits` by index). The adapters below run the getter, fill the map from the
+// caller's live callbacks and re-run until `requests` comes back empty – call keys depend on evaluated arguments,
+// so the loop (not a static pre-pass) is what makes arbitrary resolvers work. Each round only adds keys, so it
+// converges; a callback that throws or answers undefined is stored as null = the core's `Missing` (the TS `ask`).
+
+export type { ExprResolver, TextResult } from './expr/evaluate.ts';
+export type { ExprValue } from './expr/ast.ts';
+export type { AnalyseOptions, ExprAnalysis } from './expr/analyse.ts';
+export type { ExprFunction, ExprNamespace } from './expr/registry.ts';
+
+/** the text's `{…}` parsed (spans are UTF-16 offsets, as the TS parseText) */
+export function parseText(text: string): ParsedText {
+	return JSON.parse(core().expr_parse_text(text)) as ParsedText;
+}
+
+/** one expression parsed: `{ expr, problems }` (expr null when it doesn't parse) */
+export function parseExpression(source: string): { expr: Expr | null; problems: ExprProblem[] } {
+	return JSON.parse(core().expr_parse_expression(source));
+}
+
+export function analyseText(text: string, options: AnalyseOptions = {}): ExprAnalysis {
+	return JSON.parse(core().expr_analyse_text(text, JSON.stringify({ ...(options.knownNames ? { knownNames: options.knownNames } : {}), ...(options.knownItems ? { knownItems: options.knownItems } : {}) })));
+}
+export function analyseExpression(source: string, options: AnalyseOptions = {}): ExprAnalysis {
+	return JSON.parse(core().expr_analyse_expression(source, JSON.stringify({ ...(options.knownNames ? { knownNames: options.knownNames } : {}), ...(options.knownItems ? { knownItems: options.knownItems } : {}) })));
+}
+
+/** a value as the reader sees it (ink's printing) */
+export function showValue(value: ExprValue): string {
+	return core().expr_show_value(JSON.stringify(value ?? null));
+}
+/** is a value true the ink way (0, "", false, missing are false) */
+export function isTruthy(value: ExprValue): boolean {
+	return core().expr_is_truthy(JSON.stringify(value ?? null));
+}
+/** reach.ts `similarVariable`'s typo hint (expr/analyse editDistance) */
+export function exprEditDistance(a: string, b: string): number {
+	return core().expr_edit_distance(a, b);
+}
+
+let registryCache: { functions: readonly ExprFunction[]; namespaces: readonly ExprNamespace[] } | undefined;
+/** `EXPR_FUNCTIONS` / `EXPR_NAMESPACES` from the core registry (one getter, cached) */
+export function exprRegistry(): { functions: readonly ExprFunction[]; namespaces: readonly ExprNamespace[] } {
+	return (registryCache ??= JSON.parse(core().expr_registry()));
+}
+export function exprFunctions(): readonly ExprFunction[] {
+	return exprRegistry().functions;
+}
+export function exprNamespaces(): readonly ExprNamespace[] {
+	return exprRegistry().namespaces;
+}
+
+interface ResolverAnswers {
+	names?: Record<string, unknown>;
+	calls?: Record<string, unknown>;
+	visits?: Record<string, number>;
+	seed?: string | number;
+	language?: string;
+}
+interface Requests {
+	names: string[];
+	calls: string[];
+	visits: number[];
+}
+
+const ROUNDS = 16;
+const ask = <T>(fn: () => T, fallback: T): T => {
+	try {
+		return fn();
+	} catch {
+		return fallback;
+	}
+};
+
+/** fill the answers map with the callbacks' answers to this round's requests; false when nothing new was asked */
+function resolveRequests(resolver: ExprResolver, answers: ResolverAnswers, req: Requests): boolean {
+	let fresh = false;
+	const names = (answers.names ??= {});
+	for (const key of req.names) {
+		if (Object.hasOwn(names, key)) continue;
+		fresh = true;
+		names[key] = ask(() => resolver.name(key.split('.')) ?? null, null);
+	}
+	const calls = (answers.calls ??= {});
+	for (const key of req.calls) {
+		if (Object.hasOwn(calls, key)) continue;
+		fresh = true;
+		const paren = key.indexOf('(');
+		const name = key.slice(0, paren);
+		const args = (JSON.parse(`[${key.slice(paren + 1, -1)}]`) as unknown[]).map((v) => (v === null ? undefined : v));
+		calls[key] = ask(() => resolver.call?.(name, args as ExprValue[]) ?? null, null);
+	}
+	const visits = (answers.visits ??= {});
+	for (const index of req.visits) {
+		if (Object.hasOwn(visits, index)) continue;
+		fresh = true;
+		visits[index] = Number(ask(() => resolver.visit?.(index), 0)) || 0;
+	}
+	return fresh;
+}
+
+const answersOf = (resolver: ExprResolver): ResolverAnswers => ({ seed: resolver.seed ?? '', ...(resolver.language ? { language: resolver.language } : {}) });
+
+/** a text with its `{…}` evaluated for this reader (the core's evaluateText; see the protocol note above) */
+export function evaluateText(text: string, resolver: ExprResolver): TextResult {
+	// the contract's fast path (evaluate.ts): a text without `{ } \` comes back as it is – also lets callers run
+	// before the wasm install when nothing could be an expression
+	const source = String(text ?? '');
+	if (!/[{}\\]/.test(source)) return { text: source, problems: [], visited: [] };
+	const answers = answersOf(resolver);
+	for (let round = 0; round < ROUNDS; round++) {
+		const got = JSON.parse(core().expr_evaluate_text(text, JSON.stringify(answers))) as TextResult & { requests: Requests };
+		if (!resolveRequests(resolver, answers, got.requests)) return { text: got.text, problems: got.problems, visited: got.visited };
+	}
+	throw new Error('evaluateText: resolver requests did not settle');
+}
+
+/** one expression's value (event conditions): undefined plus problems when it doesn't parse / evaluate */
+export function evaluateExpression(source: string, resolver: ExprResolver): { value: ExprValue; problems: ExprProblem[] } {
+	const answers = answersOf(resolver);
+	for (let round = 0; round < ROUNDS; round++) {
+		const got = JSON.parse(core().expr_evaluate_expression(source, JSON.stringify(answers))) as { value: ExprValue | null; missing: boolean; problems: ExprProblem[]; requests: Requests };
+		if (!resolveRequests(resolver, answers, got.requests)) return { value: got.missing ? undefined : (got.value ?? undefined), problems: got.problems };
+	}
+	throw new Error('evaluateExpression: resolver requests did not settle');
+}
+
+// ── flow index / group helpers (flow.ts + reach.ts `toonFacts`, #1169) ───────────────────────────────────────
+
+/** a group's layout: vertical (default), the pinned strip (horizontal) or the endless band (horizontal + `endless`) */
+export function groupLayout(g: { renderer?: { type?: unknown; params?: { endless?: unknown } } } | null | undefined): 'vertical' | 'strip' | 'endless' {
+	return JSON.parse(core().flow_group_layout(JSON.stringify(g ?? null)));
+}
+/** the group's `renderer` for a layout – `groupLayout`'s inverse */
+export function rendererOf(layout: 'vertical' | 'strip' | 'endless'): { type: string; params?: { endless: boolean } } {
+	return JSON.parse(core().flow_renderer_of(JSON.stringify(layout)));
+}
+/** what OTHER toons do with story variables (the server's flow index): the storage keys they set and read */
+export function variablesElsewhere(index: Pick<FlowIndex, 'variables'> | null | undefined, toon: string): { sets: string[]; reads: string[] } {
+	return JSON.parse(core().flow_variables_elsewhere(JSON.stringify(index ?? null), toon));
+}
+/** what other toons' jumps lead into `toon`: its chapters and the labels they name */
+export function incomingJumps(index: Pick<FlowIndex, 'edges'> | null | undefined, toon: string): { chapters: number[]; labels: string[] } {
+	return JSON.parse(core().flow_incoming_jumps(JSON.stringify(index ?? null), toon));
+}
+/** the toon's dead things over its chapters (groups with each scene in place of its ref); `facts` = the toon's
+ *  (`toonFacts`), its Sets handed over as lists */
+export function deadThings(chapters: readonly { number: number; groups: readonly unknown[] }[], facts?: ToonFacts | CoreFacts): DeadThings {
+	const plain = facts
+		? {
+				...(facts.toon ? { toon: facts.toon } : {}),
+				variables: [...(facts.variables ?? [])],
+				labels: [...(facts.labels ?? [])],
+				...(facts.reads ? { reads: [...facts.reads] } : {})
+			}
+		: null;
+	return JSON.parse(core().flow_dead_things(JSON.stringify(chapters), JSON.stringify(plain)));
+}
+/** plain-data ToonFacts for the wasm boundary: the Sets as lists */
+export type CoreFacts = { toon?: string; variables?: readonly string[] | ReadonlySet<string>; reads?: readonly string[] | ReadonlySet<string>; labels?: readonly string[] | ReadonlySet<string> };
+const factsOut = (got: { toon?: string; variables: string[]; labels: string[]; reads?: string[] }): ToonFacts => ({
+	...(got.toon ? { toon: got.toon } : {}),
+	variables: new Set(got.variables),
+	labels: new Set(got.labels),
+	...(got.reads ? { reads: new Set(got.reads) } : {})
+});
+/** the facts of a toon from its documents (any JSON), on the core's reach::toon_facts */
+export function toonFacts(docs: Iterable<unknown>, options: ToonFactsOptions = {}): ToonFacts {
+	const input = {
+		...(options.toon ? { toon: options.toon } : {}),
+		...(options.incoming ? { incoming: [...options.incoming] } : {}),
+		...(options.elsewhere
+			? { elsewhere: { ...(options.elsewhere.sets ? { sets: [...options.elsewhere.sets] } : {}), ...(options.elsewhere.reads ? { reads: [...options.elsewhere.reads] } : {}) } }
+			: {})
+	};
+	return factsOut(JSON.parse(core().reach_toon_facts(JSON.stringify([...docs]), JSON.stringify(input))));
 }

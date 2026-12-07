@@ -4,7 +4,7 @@
 	import { chipEndingAt, chipInside, chipStartingAt, chipSummary, expressionView, fieldOffset, growSelection, marksIn, snapCaret, textView, type Chip, type Mark } from '$lib/editor/expr-edit.ts';
 	import { exprContext } from '$lib/editor/expr-context.svelte.ts';
 	import { exprText, exprTextAt, summaryWords } from '$lib/editor/expr-messages.ts';
-	import { parseText } from '@scutoons/content';
+	import { parseText } from '@scutoons/content/core-getters';
 	import ExprBuilder from '$lib/components/fields/expr-builder.svelte';
 
 	/**

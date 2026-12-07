@@ -33,6 +33,15 @@
 //   hasToonTexts          → neutralize_has_toon_texts(entry JSON) → boolean
 //   validateNeutral       → validate_neutral(kind, doc JSON, languages JSON, ctx JSON) → { problems }
 //   chapterFlow           → flow_chapter(groups JSON, options JSON) → ChapterFlow JSON
+//   parseText/parseExpression → expr_parse_text(text) / expr_parse_expression(source) → ParsedText / {expr, problems} JSON
+//   analyseText/analyseExpression → expr_analyse_text(text, options JSON) / expr_analyse_expression(source, options JSON)
+//   evaluateText/evaluateExpression → expr_evaluate_text / expr_evaluate_expression (resolver map JSON + `requests` loop,
+//                                     see core-getters.ts – closures can't cross the boundary)
+//   showValue             → expr_show_value(value JSON) → string · isTruthy → expr_is_truthy(value JSON) → boolean
+//   EXPR_FUNCTIONS/EXPR_NAMESPACES → expr_registry() → { functions, namespaces } JSON · editDistance → expr_edit_distance
+//   groupLayout/rendererOf → flow_group_layout(group JSON) / flow_renderer_of(layout JSON)
+//   variablesElsewhere/incomingJumps → flow_variables_elsewhere / flow_incoming_jumps (index JSON, toon)
+//   deadThings             → flow_dead_things(chapters JSON, facts JSON) · toonFacts → reach_toon_facts(docs JSON, options JSON)
 //
 // Constants and types (LANGUAGES, SCRIPT_KINDS, TOON_TEXT_FIELDS, …) stay TS data – they are generated or declared
 // tables, not algorithms. `languages` is handed to the getters as `{ source, languages }` JSON (NeutralLanguages).
@@ -70,6 +79,22 @@ export interface ContentCoreExports {
 	neutralize_fold_toon_name(entry: string): string;
 	neutralize_visible_differences(report: string): string;
 	neutralize_has_toon_texts(entry: string): boolean;
+	expr_parse_text(text: string): string;
+	expr_parse_expression(source: string): string;
+	expr_analyse_text(text: string, options: string): string;
+	expr_analyse_expression(source: string, options: string): string;
+	expr_evaluate_text(text: string, resolver: string): string;
+	expr_evaluate_expression(source: string, resolver: string): string;
+	expr_show_value(value: string): string;
+	expr_is_truthy(value: string): boolean;
+	expr_registry(): string;
+	expr_edit_distance(a: string, b: string): number;
+	flow_group_layout(group: string): string;
+	flow_renderer_of(layout: string): string;
+	flow_variables_elsewhere(index: string, toon: string): string;
+	flow_incoming_jumps(index: string, toon: string): string;
+	flow_dead_things(chapters: string, facts: string): string;
+	reach_toon_facts(docs: string, options: string): string;
 }
 
 let installed: ContentCoreExports | undefined;
@@ -125,5 +150,21 @@ const CORE_GETTERS: Record<keyof ContentCoreExports, true> = {
 	neutralize_has_legacy_toon_name: true,
 	neutralize_fold_toon_name: true,
 	neutralize_visible_differences: true,
-	neutralize_has_toon_texts: true
+	neutralize_has_toon_texts: true,
+	expr_parse_text: true,
+	expr_parse_expression: true,
+	expr_analyse_text: true,
+	expr_analyse_expression: true,
+	expr_evaluate_text: true,
+	expr_evaluate_expression: true,
+	expr_show_value: true,
+	expr_is_truthy: true,
+	expr_registry: true,
+	expr_edit_distance: true,
+	flow_group_layout: true,
+	flow_renderer_of: true,
+	flow_variables_elsewhere: true,
+	flow_incoming_jumps: true,
+	flow_dead_things: true,
+	reach_toon_facts: true
 };

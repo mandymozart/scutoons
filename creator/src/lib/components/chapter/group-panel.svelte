@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { ContentDoc } from '$lib/editor/doc.svelte.ts';
 	import type { FlowLayout, Path } from '@scutoons/content';
-	import { groupLayout, rendererOf, setAt } from '@scutoons/content';
+	import { groupLayout, rendererOf } from '@scutoons/content/core-getters';
+	import { setAt } from '@scutoons/content';
 	import { CloseIcon, Icon } from '@scutoons/ui';
 	import PropField from '$lib/components/fields/prop-field.svelte';
 	import EventTarget from '$lib/components/events/event-target.svelte';

@@ -2,7 +2,8 @@
 // jumps to, which variables something sets – read from every chapter / scene of the toon (newest versions, language-
 // neutral documents) once per editor. The open chapter's own documents are passed live by the editor (they change).
 import { api, contentIndex, getDraft } from '$lib/api.ts';
-import { incomingJumps, variablesElsewhere, type FlowIndex } from '@scutoons/content';
+import { incomingJumps, variablesElsewhere } from '@scutoons/content/core-getters';
+import type { FlowIndex } from '@scutoons/content';
 import type { OtherChapter } from './group-rename.ts';
 
 /** the kinds whose documents can jump somewhere or set variables */

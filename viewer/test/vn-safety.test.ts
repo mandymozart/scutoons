@@ -6,11 +6,16 @@
 //   npm test -w viewer
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import type { VNEvent } from '@scutoons/content';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
 import { createBox, createBoxData } from '../src/lib/visual-novel/box-state.ts';
 import { runEvents, runTrigger, type RunnerEnv } from '../src/lib/visual-novel/script-runner.ts';
 import { createScriptQueue } from '../src/lib/visual-novel/script-queue.ts';
 import { jumpProblem } from '../src/lib/visual-novel/jump-to.ts';
+
+// the runner's `{…}` texts evaluate on the installed core wasm (#1169)
+await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 
 /** everything that can run has run (promise chains settle within a few macrotasks) */
 async function settle() {

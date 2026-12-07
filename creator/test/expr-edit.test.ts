@@ -1,8 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { evaluateText } from '@scutoons/content';
+import { loadContentCore } from '@scutoons/live-deck/content-core';
 import { chipSummary, codeOf, fieldOffset, growSelection, modelOf, snapCaret, textParts, textView, expressionView } from '../src/lib/editor/expr-edit.ts';
 import { sampleResolver } from '../src/lib/editor/sample-readers.ts';
+
+// the field's parse / analyse run on the installed core wasm (#1169)
+await loadContentCore({ bytes: readFileSync(new URL('../../shared/live-deck/wasm/space_web_bg.wasm', import.meta.url)) });
 
 test('textView: top-level {…} are chips, open ones are not; problems carry their level', () => {
 	const text = 'Hi {coins} and {map.totl} {c == 1: coin|coins} {open';

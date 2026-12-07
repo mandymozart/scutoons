@@ -1,7 +1,7 @@
 //! The one model's story types, no screen and no IO: a chapter's story scenes (story.rs) and what follows a
 //! representation's base (follow.rs).
-// ink's inline expressions: ast + parse + evaluate + registry (@scutoons/content expr/, #1169) – analyse is the
-// next cut; positions are UTF-16 code units, byte-exact with the TS
+// ink's inline expressions: ast + parse + evaluate + registry + analyse (@scutoons/content expr/, #1169);
+// positions are UTF-16 code units, byte-exact with the TS
 pub mod expr;
 // a chapter's story-flow graph: groups in reading order, script key points, branching triggers, exits
 // (@scutoons/content flow.ts `chapterFlow`, #1169) – the group / slice / toon levels are not ported yet

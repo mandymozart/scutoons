@@ -8,6 +8,7 @@
 
 pub mod analyse;
 pub mod evaluate;
+pub mod json;
 pub mod parse;
 pub mod registry;
 

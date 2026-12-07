@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { TextBoxEffect, anchorTranslate, dialogFit, dialogTail, evaluateText, isGradient, paintCss, paintImage, type Dialog, type DialogFont, type DialogVariant } from '@scutoons/content';
+	import { TextBoxEffect, anchorTranslate, dialogFit, dialogTail, isGradient, paintCss, paintImage, type Dialog, type DialogFont, type DialogVariant } from '@scutoons/content';
+	import { evaluateText } from '@scutoons/content/core-getters';
 	import type { DialogPlay, TextExpressions } from '../types.ts';
 	import { wobblyPath } from './wobbly.ts';
 	import { measureTail, type TailDrawing } from './tail.ts';

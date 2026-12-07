@@ -2,7 +2,8 @@
 	import { MenuHead, MenuItem, MenuPanel, Select } from '@scutoons/ui/editor';
 	import { onMount } from 'svelte';
 	import { clickOutside, region, Segmented } from '@scutoons/ui';
-	import { EXPR_FUNCTIONS, EXPR_NAMESPACES, evaluateExpression, evaluateText, showValue, type ExprFunction, type ExprParam } from '@scutoons/content';
+	import { evaluateExpression, evaluateText, exprFunctions, exprNamespaces, showValue, type ExprFunction } from '@scutoons/content/core-getters';
+	import type { ExprParam } from '@scutoons/content';
 	import { m } from '$lib/paraglide/messages.js';
 	import { getLocale } from '$lib/paraglide/runtime.js';
 	import { BUILDER_LISTS, BUILDER_OPS, codeOf, expressionView, modelOf, textView, type BuilderKind, type BuilderModel, type BuilderOp } from '$lib/editor/expr-edit.ts';
@@ -55,14 +56,14 @@
 	const entries = $derived.by<Entry[]>(() => {
 		const out: Entry[] = [];
 		for (const name of exprContext.variables ?? []) out.push({ insert: name, label: name, detail: '', group: m['creator.expr_group_story']() });
-		for (const ns of EXPR_NAMESPACES) {
+		for (const ns of exprNamespaces()) {
 			for (const member of ns.members) {
 				const name = `${ns.name}.${member.name}`;
 				const call = member.kind === 'function' ? `${name}(${(member.params ?? []).map(placeholderOf).join(', ')})` : name;
 				out.push({ insert: call, label: member.kind === 'function' ? `${name}(${(member.params ?? []).map((p) => p.name).join(', ')})` : name, detail: member.description[ui], group: ns.description[ui] });
 			}
 		}
-		for (const fn of EXPR_FUNCTIONS) {
+		for (const fn of exprFunctions()) {
 			out.push({ insert: '', label: `${fn.name}(${fn.params.map((p) => p.name).join(', ')})`, detail: `${fn.description[ui]} · ${fn.example}`, group: m['creator.expr_group_functions'](), fn });
 		}
 		return out;

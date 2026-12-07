@@ -1,176 +1,25 @@
 //! Shared expression vectors and golden fixtures: parsing, evaluation, diagnostics and ordered reads.
 
-use super::evaluate::{evaluate_expression, evaluate_text, show_value, ExprResolver};
+use super::evaluate::{evaluate_expression, evaluate_text, show_value};
+use super::json::{
+    expr_to_json as expr_json, node_to_json as node_json, problem_to_json as problem_json, value_of_json as value_of,
+    value_to_json as value_json, JsonResolver,
+};
 use super::parse::{parse_expression, parse_text};
 use super::registry::{impl_for, ExprParam, ImplContext, MemberKind, EXPR_FUNCTIONS, EXPR_NAMESPACES};
 use super::*;
 use crate::json::{deep_equal, Json};
 
-// ── the ASTs as the canonical JSON the vectors carry (the TS generator writes the same shape) ────────────────
+// ── the ASTs as the canonical JSON the vectors carry (the TS generator writes the same shape): the emitters ───
+// live in expr/json.rs (the wasm getters' boundary), so the vectors check what the boundary sends ─────────────
 
-fn expr_json(e: &Expr) -> Json {
-    let mut o = vec![("type".to_string(), Json::Null)];
-    let kind = match &e.kind {
-        ExprKind::Num(v) => {
-            o[0].1 = Json::String("num".into());
-            vec![("value".to_string(), Json::Number(serde_json::Number::from_f64(*v).unwrap_or_else(|| 0.into())))]
-        }
-        ExprKind::Str(v) => {
-            o[0].1 = Json::String("str".into());
-            vec![("value".to_string(), Json::String(v.clone()))]
-        }
-        ExprKind::Bool(v) => {
-            o[0].1 = Json::String("bool".into());
-            vec![("value".to_string(), Json::Bool(*v))]
-        }
-        ExprKind::Name(path) => {
-            o[0].1 = Json::String("name".into());
-            vec![("path".to_string(), Json::Array(path.iter().map(|p| Json::String(p.clone())).collect()))]
-        }
-        ExprKind::Call { name, args } => {
-            o[0].1 = Json::String("call".into());
-            vec![("name".to_string(), Json::String(name.clone())), ("args".to_string(), Json::Array(args.iter().map(expr_json).collect()))]
-        }
-        ExprKind::Unary { op, arg } => {
-            o[0].1 = Json::String("unary".into());
-            vec![("op".to_string(), Json::String(op.as_str().into())), ("arg".to_string(), expr_json(arg))]
-        }
-        ExprKind::Binary { op, left, right } => {
-            o[0].1 = Json::String("binary".into());
-            vec![("op".to_string(), Json::String(op.as_str().into())), ("left".to_string(), expr_json(left)), ("right".to_string(), expr_json(right))]
-        }
-    };
-    o.extend(kind);
-    o.push(("start".to_string(), Json::Number(e.span.start.into())));
-    o.push(("end".to_string(), Json::Number(e.span.end.into())));
-    Json::Object(o)
+// ── the fixture / vectors resolver (the JsonResolver the wasm getters use: an absent key is `Missing` here ───
+// and a request there – the requests are ignored by the vector cases, which carry complete maps) ──────────────
+
+fn resolver<'a>(r: Option<&'a Json>) -> JsonResolver<'a> {
+    JsonResolver::new(r.unwrap_or(&Json::Null))
 }
 
-fn content_json(c: &Content) -> Json {
-    Json::Object(vec![
-        ("start".to_string(), Json::Number(c.span.start.into())),
-        ("end".to_string(), Json::Number(c.span.end.into())),
-        ("nodes".to_string(), Json::Array(c.nodes.iter().map(node_json).collect())),
-    ])
-}
-
-fn node_json(n: &TextNode) -> Json {
-    let mut o = vec![("type".to_string(), Json::Null)];
-    let fields: Vec<(String, Json)> = match &n.kind {
-        NodeKind::Text(v) => {
-            o[0].1 = Json::String("text".into());
-            vec![("value".to_string(), Json::String(v.clone()))]
-        }
-        NodeKind::Print(e) => {
-            o[0].1 = Json::String("print".into());
-            vec![("expr".to_string(), expr_json(e))]
-        }
-        NodeKind::Cond { cond, then, otherwise } => {
-            o[0].1 = Json::String("cond".into());
-            vec![
-                ("cond".to_string(), expr_json(cond)),
-                ("then".to_string(), content_json(then)),
-                ("else".to_string(), otherwise.as_ref().map(content_json).unwrap_or(Json::Null)),
-            ]
-        }
-        NodeKind::List { kind, index, items } => {
-            o[0].1 = Json::String("list".into());
-            vec![
-                ("kind".to_string(), Json::String(kind.as_str().into())),
-                ("index".to_string(), Json::Number((*index).into())),
-                ("items".to_string(), Json::Array(items.iter().map(content_json).collect())),
-            ]
-        }
-        NodeKind::Bad => {
-            o[0].1 = Json::String("bad".into());
-            vec![]
-        }
-    };
-    o.extend(fields);
-    o.push(("start".to_string(), Json::Number(n.span.start.into())));
-    o.push(("end".to_string(), Json::Number(n.span.end.into())));
-    Json::Object(o)
-}
-
-fn problem_json(p: &ExprProblem) -> Json {
-    let mut o = vec![
-        ("code".to_string(), Json::String(p.code.clone())),
-        ("severity".to_string(), Json::String(p.severity.into())),
-        ("start".to_string(), Json::Number(p.span.start.into())),
-        ("end".to_string(), Json::Number(p.span.end.into())),
-    ];
-    if !p.args.is_empty() {
-        o.push(("args".to_string(), Json::Array(p.args.iter().map(|a| Json::String(a.clone())).collect())));
-    }
-    if let Some(s) = &p.suggestion {
-        o.push(("suggestion".to_string(), Json::String(s.clone())));
-    }
-    Json::Object(o)
-}
-
-/// an ExprValue as JSON: `Missing` can't live in JSON – the vectors mark it with `{"missing": true}` at the
-/// case level; inside arg lists it shows as `null`
-fn value_json(v: &Value) -> Json {
-    match v {
-        Value::Missing => Json::Null,
-        Value::Text(t) => Json::String(t.clone()),
-        Value::Number(n) => Json::Number(serde_json::Number::from_f64(*n).unwrap_or_else(|| 0.into())),
-        Value::Bool(b) => Json::Bool(*b),
-    }
-}
-
-fn value_of(j: &Json) -> Value {
-    match j {
-        Json::Null => Value::Missing,
-        Json::Bool(b) => Value::Bool(*b),
-        Json::Number(n) => Value::Number(n.as_f64().unwrap()),
-        Json::String(s) => Value::Text(s.clone()),
-        _ => Value::Missing,
-    }
-}
-
-// ── the fixture / vectors resolver (same shape as expr-golden's fixtureResolver) ───────────────────────────
-
-struct VectorResolver<'a> {
-    names: Option<&'a Json>,
-    calls: Option<&'a Json>,
-    visits: Option<&'a Json>,
-    seed: String,
-    language: String,
-}
-
-fn resolver<'a>(r: Option<&'a Json>) -> VectorResolver<'a> {
-    VectorResolver {
-        names: r.and_then(|r| r.get("names")),
-        calls: r.and_then(|r| r.get("calls")),
-        visits: r.and_then(|r| r.get("visits")),
-        seed: r.and_then(|r| r.get("seed")).map(|s| match s {
-            Json::String(t) => t.clone(),
-            other => other.to_string(),
-        }).unwrap_or_default(),
-        language: r.and_then(|r| r.get("language")).and_then(Json::as_str).unwrap_or_default().to_string(),
-    }
-}
-
-impl ExprResolver for VectorResolver<'_> {
-    fn name(&self, path: &[String]) -> Value {
-        self.names.and_then(|m| m.get(&path.join("."))).map(value_of).unwrap_or(Value::Missing)
-    }
-    fn call(&self, name: &str, args: &[Value]) -> Value {
-        // `name(argJSON,…)` – the fixture key convention (`${name}(${JSON.stringify(args).slice(1,-1)})`)
-        let args_json = args.iter().map(value_json).map(|j| j.to_string()).collect::<Vec<_>>().join(",");
-        self.calls.and_then(|m| m.get(&format!("{name}({args_json})"))).map(value_of).unwrap_or(Value::Missing)
-    }
-    fn visit(&self, index: usize) -> f64 {
-        self.visits.and_then(|m| m.get(&index.to_string())).and_then(Json::as_f64).unwrap_or(0.0)
-    }
-    fn seed(&self) -> String {
-        self.seed.clone()
-    }
-    fn language(&self) -> String {
-        self.language.clone()
-    }
-}
 
 // ── the golden S-expression summary (expr-golden.test.ts `summary`, only over the parse) ───────────────────
 
@@ -430,4 +279,43 @@ fn merge_resolvers(a: Option<&Json>, b: Option<&Json>) -> Json {
         }
     }
     Json::Object(out)
+}
+
+// ── the wasm boundary (expr/json.rs): the same cases through the JSON getters the space-web exports ───────────
+
+#[test]
+fn the_boundary_getters_replay_the_vectors() {
+    use super::json::{evaluate_expression_json, evaluate_text_json, parse_expression_json, parse_text_json, show_value_json};
+    let file = Json::parse(include_str!("../../../../server/schema/tables/expr.vectors.json")).unwrap();
+
+    for case in file.get("parseExpression").unwrap().as_array().unwrap() {
+        assert!(deep_equal(&parse_expression_json(case.get("source").unwrap().as_str().unwrap()), case.get("expect").unwrap()), "{case:?}");
+    }
+    for case in file.get("parseText").unwrap().as_array().unwrap() {
+        assert!(deep_equal(&parse_text_json(case.get("text").unwrap().as_str().unwrap()), case.get("expect").unwrap()), "{case:?}");
+    }
+    for case in file.get("evaluateText").unwrap().as_array().unwrap() {
+        let mut got = evaluate_text_json(case.get("text").unwrap().as_str().unwrap(), case.get("resolver").unwrap_or(&Json::Null));
+        got.remove("requests");
+        assert!(deep_equal(&got, case.get("expect").unwrap()), "{case:?}\ngot: {got:?}");
+    }
+    for case in file.get("evaluateExpression").unwrap().as_array().unwrap() {
+        let got = evaluate_expression_json(case.get("source").unwrap().as_str().unwrap(), case.get("resolver").unwrap_or(&Json::Null));
+        let expect = case.get("expect").unwrap();
+        let expect_missing = expect.get("missing") == Some(&Json::Bool(true));
+        assert_eq!(got.get("missing") == Some(&Json::Bool(true)), expect_missing, "{case:?}");
+        if !expect_missing {
+            assert!(deep_equal(got.get("value").unwrap(), expect.get("value").unwrap()), "{case:?}");
+        }
+        assert!(deep_equal(got.get("problems").unwrap(), expect.get("problems").unwrap()), "{case:?}");
+    }
+    // the request channel: a name the map doesn't carry is asked for AND answered Missing at once
+    let asked = evaluate_text_json("{missing}", &Json::Object(vec![("names".to_string(), Json::Object(vec![]))]));
+    assert!(deep_equal(asked.get("requests").unwrap().get("names").unwrap(), &Json::Array(vec![Json::String("missing".into())])), "{asked:?}");
+    let answered = evaluate_text_json("{missing}", &Json::Object(vec![("names".to_string(), Json::Object(vec![("missing".to_string(), Json::Number(7.into()))]))]));
+    assert_eq!(answered.get("text").unwrap().as_str().unwrap(), "7");
+    for case in file.get("showValue").unwrap().as_array().unwrap() {
+        let v = case.get("value").unwrap_or(&Json::Null);
+        assert_eq!(show_value_json(v), case.get("expect").unwrap().as_str().unwrap(), "{case:?}");
+    }
 }

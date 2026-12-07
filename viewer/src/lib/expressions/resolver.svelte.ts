@@ -9,7 +9,8 @@
 // Seed (shuffles, random()): the reader's start (the save game's created_at) + the text's identity.
 import { getContext, setContext, untrack } from 'svelte';
 import { page } from '$app/state';
-import { evaluateText, textHistoryKey, type ExprResolver, type ExprValue } from '@scutoons/content';
+import { textHistoryKey, type ExprResolver, type ExprValue } from '@scutoons/content';
+import { evaluateText } from '@scutoons/content/core-getters';
 import type { TextExpressions } from '@scutoons/reader';
 import type { GameContext } from '$lib/contexts/game.svelte';
 import { fetchMap } from '$lib/api.ts';

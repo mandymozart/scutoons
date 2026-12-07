@@ -1595,6 +1595,142 @@ pub fn flow_universe(index: &str) -> Result<String, JsValue> {
     (|| -> Result<String, String> { Ok(deck_space::flow::universe_flow(&parse(index)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
 }
 
+/// deck-story `flow::group_layout` (#1169): `vertical` / `strip` / `endless` for a group JSON
+#[wasm_bindgen]
+pub fn flow_group_layout(group: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::flow::group_layout_of(&parse(group)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::renderer_of` (#1169): the group's `renderer` for a layout (`groupLayout`'s inverse)
+#[wasm_bindgen]
+pub fn flow_renderer_of(layout: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::flow::renderer_of(&parse(layout)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::variables_elsewhere` (#1169): `{ sets, reads }` the OTHER toons do with story variables
+#[wasm_bindgen]
+pub fn flow_variables_elsewhere(index: &str, toon: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::flow::variables_elsewhere(&parse(index)?, toon).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::incoming_jumps` (#1169): `{ chapters, labels }` other toons' jumps lead into `toon`
+#[wasm_bindgen]
+pub fn flow_incoming_jumps(index: &str, toon: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::flow::incoming_jumps(&parse(index)?, toon).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `flow::dead_things` (#1169): `{ unread, unset, points, labels }` over `[{ number, groups }]`
+/// with the plain-data ToonFacts (or null)
+#[wasm_bindgen]
+pub fn flow_dead_things(chapters: &str, facts: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let facts = parse(facts)?;
+        Ok(deck_space::flow::dead_things(&parse(chapters)?, if facts.is_object() { Some(&facts) } else { None }).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `reach::toon_facts` (#1169): `docs` = a JSON list of documents, `options` =
+/// `{ toon?, incoming?: string[], elsewhere?: { sets?: string[], reads?: string[] } }` → the plain-data
+/// `{ toon?, variables, labels, reads? }`
+#[wasm_bindgen]
+pub fn reach_toon_facts(docs: &str, options: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> {
+        let docs = parse(docs)?;
+        let options = parse(options)?;
+        let incoming = options.get("incoming").map(J::strings);
+        let elsewhere = options.get("elsewhere");
+        let sets = elsewhere.and_then(|e| e.get("sets")).map(J::strings);
+        let reads = elsewhere.and_then(|e| e.get("reads")).map(J::strings);
+        let facts = deck_space::reach::toon_facts(
+            docs.as_array().ok_or("reach_toon_facts: docs must be a list")?,
+            &deck_space::reach::ToonFactsOptions {
+                toon: options.get("toon").and_then(J::as_str),
+                incoming: incoming.as_deref(),
+                elsewhere_sets: sets.as_deref(),
+                elsewhere_reads: reads.as_deref(),
+            },
+        );
+        let mut out = vec![];
+        if let Some(toon) = &facts.toon {
+            out.push(("toon".to_string(), J::String(toon.clone())));
+        }
+        out.push(("variables".to_string(), J::Array(facts.variables.iter().map(|v| J::String(v.clone())).collect())));
+        out.push(("labels".to_string(), J::Array(facts.labels.iter().map(|v| J::String(v.clone())).collect())));
+        if let Some(reads) = &facts.reads {
+            out.push(("reads".to_string(), J::Array(reads.iter().map(|v| J::String(v.clone())).collect())));
+        }
+        Ok(J::Object(out).to_string())
+    })()
+    .map_err(|why| JsValue::from_str(&why))
+}
+
+// ── expressions (deck-story `expr`, #1169): ink's inline `{…}` – parse / analyse / evaluate / registry ────────
+//
+// Resolvers can't cross the boundary as closures, so `expr_evaluate_*` take the resolver as a data map (the
+// vectors' shape: `names` / `calls` / `visits` keyed as the fixtures key them, `seed`, `language`) and add a
+// `requests` object listing the lookups the map didn't answer; the adapter resolves those with its live
+// callbacks and calls again until `requests` comes back empty (expr/json.rs's protocol note).
+
+/// deck-story `expr::parse::parse_text`: `{ nodes, problems, constructs, lists }` (UTF-16 spans)
+#[wasm_bindgen]
+pub fn expr_parse_text(text: &str) -> String {
+    deck_space::expr::json::parse_text_json(text).to_string()
+}
+
+/// deck-story `expr::parse::parse_expression`: `{ expr | null, problems }`
+#[wasm_bindgen]
+pub fn expr_parse_expression(source: &str) -> String {
+    deck_space::expr::json::parse_expression_json(source).to_string()
+}
+
+/// deck-story `expr::analyse::analyse_text` / `analyse_expression`: `options` = `{ knownNames?, knownItems? }` JSON
+#[wasm_bindgen]
+pub fn expr_analyse_text(text: &str, options: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::expr::json::analyse_text_json(text, &parse(options)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+#[wasm_bindgen]
+pub fn expr_analyse_expression(source: &str, options: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::expr::json::analyse_expression_json(source, &parse(options)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `expr::evaluate::evaluate_text`: `{ text, problems, visited, requests }`
+#[wasm_bindgen]
+pub fn expr_evaluate_text(text: &str, resolver: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::expr::json::evaluate_text_json(text, &parse(resolver)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `expr::evaluate::evaluate_expression`: `{ value | null, missing, problems, requests }`
+#[wasm_bindgen]
+pub fn expr_evaluate_expression(source: &str, resolver: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::expr::json::evaluate_expression_json(source, &parse(resolver)?).to_string()) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `expr::evaluate::show_value`: a value JSON as the reader sees it
+#[wasm_bindgen]
+pub fn expr_show_value(value: &str) -> Result<String, JsValue> {
+    (|| -> Result<String, String> { Ok(deck_space::expr::json::show_value_json(&parse(value)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// deck-story `expr::evaluate::is_truthy`: 0, "", false, missing are false
+#[wasm_bindgen]
+pub fn expr_is_truthy(value: &str) -> Result<bool, JsValue> {
+    (|| -> Result<bool, String> { Ok(deck_space::expr::json::is_truthy_json(&parse(value)?)) })().map_err(|why| JsValue::from_str(&why))
+}
+
+/// the registry the TS exports as `EXPR_FUNCTIONS` / `EXPR_NAMESPACES` (descriptions + examples included)
+#[wasm_bindgen]
+pub fn expr_registry() -> String {
+    deck_space::expr::json::registry_json().to_string()
+}
+
+/// deck-story `expr::analyse::edit_distance` (reach.ts `similarVariable`'s typo hint)
+#[wasm_bindgen]
+pub fn expr_edit_distance(a: &str, b: &str) -> usize {
+    deck_space::expr::analyse::edit_distance(a, b)
+}
+
 /// deck-story `neutral::is_locale_value`: a locale map's value is a text (a non-blank string, or a list with a
 /// non-blank line).
 #[wasm_bindgen]
