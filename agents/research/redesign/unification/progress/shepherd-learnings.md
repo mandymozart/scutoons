@@ -247,3 +247,8 @@ shepherd was the bottleneck, not the vendors.
   outbox; if the lane runs the checks, read its result instead.
 - **Watcher heartbeats work.** Both watchers now write `WATCHER … alive` lines (Claude every ten minutes), so "idle"
   vs "dead" vs "busy" can be told from the outbox alone.
+
+## Lane count is a decision to report, not to make silently (2026-12-07)
+I added a third Devin lane (Devin C) at 17:35 without telling the owner, reading AGENTS.md's "2–3 workers" as room.
+The owner accepted it afterwards ("that is fine then"), with one heavy lock kept. Rules: a new lane is announced when it
+opens and drawn in run.json at once; the shared FIFO lock means extra code lanes add editing time, not build time.
