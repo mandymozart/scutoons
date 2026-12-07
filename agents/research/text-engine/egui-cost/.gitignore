@@ -1,0 +1,8 @@
+pkg-spores/
+pkg-text/
+results.json
+chrome-profile/
+native-results/
+local/
+
+check-results/

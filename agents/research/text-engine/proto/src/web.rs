@@ -11,6 +11,85 @@ fn err(e: impl std::fmt::Display) -> JsValue {
     JsValue::from_str(&e.to_string())
 }
 
+#[cfg(feature = "ui-timing")]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BenchMode {
+    Egui,
+    ParleyCache,
+    ParleyFresh,
+}
+
+#[cfg(feature = "ui-timing")]
+struct Bench {
+    mode: BenchMode,
+    texts: Vec<String>,
+    editors: Vec<parley::PlainEditor<[u8; 4]>>,
+    fcx: parley::FontContext,
+    lcx: parley::LayoutContext<[u8; 4]>,
+}
+
+#[cfg(feature = "ui-timing")]
+fn bench_line(i: usize) -> String {
+    format!("장면 {i:02} — 거기 누구야? 대답해! 지금 옥상으로 와야 해")
+}
+
+#[cfg(feature = "ui-timing")]
+impl Bench {
+    fn new(mode: BenchMode, kr: &[u8]) -> Bench {
+        let mut fcx = parley::FontContext::new();
+        let families = fcx.collection.register_fonts(parley::fontique::Blob::from(kr.to_vec()), None);
+        let name = families.first().and_then(|(id, _)| fcx.collection.family_name(*id)).unwrap_or("sans-serif").to_string();
+        let texts: Vec<String> = (0..50).map(bench_line).collect();
+        let editors = texts
+            .iter()
+            .map(|text| {
+                let mut ed: parley::PlainEditor<[u8; 4]> = parley::PlainEditor::new(16.0);
+                ed.set_text(text);
+                ed.set_width(Some(204.0));
+                ed.edit_styles().insert(parley::StyleProperty::FontFamily(parley::FontFamily::Source(name.clone().into())));
+                ed
+            })
+            .collect();
+        Bench { mode, texts, editors, fcx, lcx: parley::LayoutContext::new() }
+    }
+}
+
+#[cfg(feature = "ui-timing")]
+fn bench_ui(ctx: &egui::Context, painter: &egui::Painter, area: Rect, bench: &mut Bench) {
+    use deck_kit::egui::epaint::text::{LayoutJob, TextFormat, TextWrapping};
+    use deck_kit::egui::{pos2, vec2, Color32, CornerRadius, FontFamily, FontId, Stroke, StrokeKind};
+    let ink = Color32::from_rgb(0x17, 0x19, 0x16);
+    let paper = Color32::from_rgba_unmultiplied(255, 255, 255, 224);
+    let font = FontId::new(16.0, FontFamily::Proportional);
+    let Bench { mode, texts, editors, fcx, lcx } = bench;
+    for (i, text) in texts.iter().enumerate() {
+        let x = area.min.x + 18.0 + (i % 5) as f32 * 246.0;
+        let y = area.min.y + 18.0 + (i / 5) as f32 * 84.0;
+        let r = Rect::from_min_size(pos2(x, y), vec2(224.0, 72.0));
+        painter.rect_filled(r, CornerRadius::same(8), paper);
+        painter.rect_stroke(r, CornerRadius::same(8), Stroke::new(1.0, ink), StrokeKind::Inside);
+        if matches!(mode, BenchMode::ParleyCache | BenchMode::ParleyFresh) {
+            let ed = &mut editors[i];
+            if *mode == BenchMode::ParleyFresh {
+                ed.set_width(Some(204.0));
+            }
+            let mut glyphs = 0usize;
+            for line in ed.layout(fcx, lcx).lines() {
+                for item in line.items() {
+                    if let parley::PositionedLayoutItem::GlyphRun(run) = item {
+                        glyphs += run.positioned_glyphs().count();
+                    }
+                }
+            }
+            std::hint::black_box(glyphs);
+        }
+        let mut job = LayoutJob::single_section(text.clone(), TextFormat { font_id: font.clone(), color: ink, ..Default::default() });
+        job.wrap = TextWrapping::wrap_at_width(204.0);
+        let galley = ctx.fonts_mut(|f| f.layout_job(job));
+        painter.galley(pos2(x + 10.0, y + 8.0), galley, ink);
+    }
+}
+
 #[wasm_bindgen]
 pub struct TextProto {
     surface: wgpu::Surface<'static>,
@@ -25,6 +104,20 @@ pub struct TextProto {
     scale: f32,
     mods: Modifiers,
     backend: &'static str,
+    #[cfg(feature = "ui-timing")]
+    kr: Vec<u8>,
+    #[cfg(feature = "ui-timing")]
+    bench: Option<Bench>,
+    #[cfg(feature = "ui-timing")]
+    frames: u64,
+    #[cfg(feature = "ui-timing")]
+    painted: u64,
+    #[cfg(feature = "ui-timing")]
+    pass_ms: Vec<f32>,
+    #[cfg(feature = "ui-timing")]
+    tessellate_ms: Vec<f32>,
+    #[cfg(feature = "ui-timing")]
+    render_ms: Vec<f32>,
 }
 
 #[wasm_bindgen]
@@ -71,8 +164,37 @@ impl TextProto {
         surface.configure(&device, &config);
         let renderer = Renderer::new(&device, format, RendererOptions { msaa_samples: 1, depth_stencil_format: None, dithering: false, predictable_texture_filtering: false });
         let ctx = egui::Context::default();
+        #[cfg(feature = "ui-timing")]
+        let bench_kr = kr.clone();
         fonts(&ctx, kr);
-        Ok(TextProto { surface, device, queue, config, canvas, renderer, ctx, proto: Proto::new(true), events: Vec::new(), scale: 1.0, mods: Modifiers::NONE, backend })
+        Ok(TextProto {
+            surface,
+            device,
+            queue,
+            config,
+            canvas,
+            renderer,
+            ctx,
+            proto: Proto::new(true),
+            events: Vec::new(),
+            scale: 1.0,
+            mods: Modifiers::NONE,
+            backend,
+            #[cfg(feature = "ui-timing")]
+            kr: bench_kr,
+            #[cfg(feature = "ui-timing")]
+            bench: None,
+            #[cfg(feature = "ui-timing")]
+            frames: 0,
+            #[cfg(feature = "ui-timing")]
+            painted: 0,
+            #[cfg(feature = "ui-timing")]
+            pass_ms: Vec::new(),
+            #[cfg(feature = "ui-timing")]
+            tessellate_ms: Vec::new(),
+            #[cfg(feature = "ui-timing")]
+            render_ms: Vec::new(),
+        })
     }
 
     pub fn backend(&self) -> String {
@@ -160,6 +282,49 @@ impl TextProto {
         self.proto.focus = None;
     }
 
+    /// the measuring load: `egui`, `parley-cache` or `parley-fresh` (`ui-timing`)
+    #[cfg(feature = "ui-timing")]
+    pub fn bench_text(&mut self, mode: &str) -> bool {
+        let mode = match mode {
+            "egui" => BenchMode::Egui,
+            "parley-cache" => BenchMode::ParleyCache,
+            "parley-fresh" => BenchMode::ParleyFresh,
+            _ => return false,
+        };
+        self.bench = Some(Bench::new(mode, &self.kr));
+        true
+    }
+
+    /// frame count and interface pass/tessellation/render milliseconds as JSON (`ui-timing`)
+    #[cfg(feature = "ui-timing")]
+    pub fn timing(&self) -> String {
+        let stat = |v: &[f32]| {
+            if v.is_empty() { return (0.0, 0.0) }
+            let mut s = v.to_vec();
+            s.sort_by(f32::total_cmp);
+            (s.iter().sum::<f32>() / s.len() as f32, s[s.len() * 99 / 100])
+        };
+        let (pa, pp) = stat(&self.pass_ms);
+        let (ta, tp) = stat(&self.tessellate_ms);
+        let (ra, rp) = stat(&self.render_ms);
+        serde_json::json!({
+            "frames": self.frames, "painted": self.painted,
+            "passAvg": pa, "passP99": pp, "tessAvg": ta, "tessP99": tp,
+            "renderAvg": ra, "renderP99": rp,
+        })
+        .to_string()
+    }
+
+    /// restart the measuring window (`ui-timing`)
+    #[cfg(feature = "ui-timing")]
+    pub fn timing_reset(&mut self) {
+        self.frames = 0;
+        self.painted = 0;
+        self.pass_ms.clear();
+        self.tessellate_ms.clear();
+        self.render_ms.clear();
+    }
+
     /// One frame. JSON: `focus` (0, 1 or null), `ime` [x, y, w, h] of the caret in CSS px, `copy` (text for the
     /// clipboard), `overlay` { which, rect, size, center, text, ink } in the hybrid mode.
     pub fn frame(&mut self) -> Result<String, JsValue> {
@@ -169,10 +334,27 @@ impl TextProto {
         raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(self.scale);
         let mut result = Default::default();
         let proto = &mut self.proto;
+        #[cfg(feature = "ui-timing")]
+        let mut bench = self.bench.as_mut();
+        #[cfg(feature = "ui-timing")]
+        let pass_at = web_time::Instant::now();
         let out = self.ctx.run_pass(raw, |ctx| {
             let painter = ctx.layer_painter(egui::LayerId::background());
-            result = proto.ui(ctx, &painter, area, false);
+            #[cfg(feature = "ui-timing")]
+            match bench.as_deref_mut() {
+                Some(b) => bench_ui(ctx, &painter, area, b),
+                None => result = proto.ui(ctx, &painter, area, false),
+            }
+            #[cfg(not(feature = "ui-timing"))]
+            {
+                result = proto.ui(ctx, &painter, area, false);
+            }
         });
+        #[cfg(feature = "ui-timing")]
+        {
+            self.frames += 1;
+            self.pass_ms.push(pass_at.elapsed().as_secs_f32() * 1000.0);
+        }
         let copy = out.platform_output.commands.iter().find_map(|c| match c {
             egui::OutputCommand::CopyText(s) => Some(s.clone()),
             _ => None,
@@ -182,7 +364,15 @@ impl TextProto {
                 self.renderer.update_texture(&self.device, &self.queue, *id, delta);
             }
         }
+        #[cfg(feature = "ui-timing")]
+        let tess_at = web_time::Instant::now();
         let jobs: Vec<ClippedPrimitive> = self.ctx.tessellate(out.shapes, out.pixels_per_point);
+        #[cfg(feature = "ui-timing")]
+        {
+            self.tessellate_ms.push(tess_at.elapsed().as_secs_f32() * 1000.0);
+        }
+        #[cfg(feature = "ui-timing")]
+        let render_at = web_time::Instant::now();
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
@@ -213,6 +403,11 @@ impl TextProto {
         }
         self.queue.submit([enc.finish()]);
         self.queue.present(frame);
+        #[cfg(feature = "ui-timing")]
+        {
+            self.painted += 1;
+            self.render_ms.push(render_at.elapsed().as_secs_f32() * 1000.0);
+        }
         for id in &out.textures_delta.free {
             self.renderer.free_texture(id);
         }
