@@ -26,7 +26,8 @@ svg.i{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:1.6;stro
 .kc.on{border-color:var(--text);color:var(--text)} .kc.link{cursor:pointer} .kc.link:hover{color:var(--text)}
 select,input{height:1.75rem;padding:0 .5rem;border:1px solid var(--line);border-radius:var(--r);background:var(--control);color:var(--text);font:inherit;font-size:var(--small);min-width:0}
 input:focus,select:focus{outline:2px solid var(--text);outline-offset:1px}
-#app{position:relative;width:1440px;height:700px;margin:0 auto;overflow:hidden}
+#app{position:relative;width:1440px;height:700px;margin:0 auto;overflow:hidden;transform-origin:0 0}
+#fit{overflow:hidden;margin:0 auto}
 .fp{position:absolute;border:1px solid var(--line);border-radius:.72rem;background:var(--panel);overflow:hidden;display:flex;flex-direction:column}
 .fp .hd{flex:none;display:flex;align-items:center;gap:.4rem;height:2.1rem;padding:0 .7rem}
 .fp .bd{flex:1;min-height:0;overflow:auto;padding:.2rem var(--pad) var(--pad);font-size:var(--small)}
@@ -49,13 +50,13 @@ input:focus,select:focus{outline:2px solid var(--text);outline-offset:1px}
 .clip.on{border:2px solid var(--text)} .clip.run{background:var(--selected)}
 .act{position:absolute;top:50px;height:22px;border:1px solid var(--line);border-radius:.3rem;padding:0 .4rem;font-size:var(--label);line-height:20px;color:var(--muted);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .status{position:absolute;left:8px;right:8px;bottom:8px;height:1.9rem;display:flex;align-items:center;padding:0 .8rem;border:1px solid var(--line);border-radius:1rem;background:var(--panel);font-size:var(--small)}
-#guide{width:1440px;margin:0 auto;padding:.6rem 1rem 2rem;background:#14160f;color:#d9dccf;font-size:var(--small)}
-#guide b{color:#ffd84a;font-weight:600} #guide ol{margin:.3rem 0 0;padding-left:1.3rem;columns:2;column-gap:3rem} #guide li{margin-bottom:.25rem}
+#guide{max-width:1440px;margin:0 auto;padding:.6rem 1rem 2rem;background:#14160f;color:#d9dccf;font-size:var(--small)}
+#guide b{color:#ffd84a;font-weight:600} #guide ol{margin:.3rem 0 0;padding-left:1.3rem;columns:28rem 2;column-gap:3rem} #guide li{margin-bottom:.25rem}
 #guide a{color:#ffd84a}
 </style>
 </head>
 <body>
-<div id="app"></div>
+<div id="fit"><div id="app"></div></div>
 <div id="guide"><b>Prototype, not the product.</b> Things to try (<a href="?">start over</a>):
 <ol>
 <li>The story scene's Blocking is empty. Press Library on it and pick "Script to scene".</li>
@@ -274,6 +275,9 @@ if (STEP >= 4) { cv().pick = 1; cv().canon = 'how we block: scale, eye lines, wi
 if (STEP >= 5) { S.menu = true; }
 if (STEP >= 6) { S.menu = false; S.view = 'story'; S.sel = { kind: 'shot', id: '25-3' }; S.shot = '25-3'; take('pic:25-3', 'picture'); run(); }
 if (STEP >= 7) { S.lib = true; }
+/* the window is drawn 1440 wide and scaled down to fit a narrower one */
+const fit = () => { const z = Math.min(1, document.documentElement.clientWidth / 1440), f = document.getElementById('fit'); document.getElementById('app').style.transform = `scale(${z})`; f.style.width = 1440 * z + 'px'; f.style.height = 700 * z + 'px'; };
+addEventListener('resize', fit); fit();
 render();
 </script>
 </body>
