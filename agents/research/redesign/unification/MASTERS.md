@@ -1,4 +1,4 @@
-Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Round 2 the same day: the owner answered six of the decisions and gave the direction for the seventh (section 7). None is open. No tickets are filed yet.
+Status: first draft, 2026-12-07, written on the owner's word ("okay, write down the plan. this can be enough for the first draft"). Ticket #1173, epic #1069, stage H. Builds on TRANSFORMS.md and changes it in five places (section 6). Drawn in draft.html U16 to U19 and playable in canvas-flow-prototype.html. Nothing is built. Round 2 the same day: the owner answered six of the decisions and gave the direction for the seventh (section 7). None is open. The thirteen units are filed as #1175 to #1187, sub-issues of #1069; the annotations epic is #1174.
 
 # MASTERS: master canvases, instances and own values
 
@@ -27,6 +27,8 @@ Status: first draft, 2026-12-07, written on the owner's word ("okay, write down 
 21. *"perhapse we need a similar accept changes dialog like for the other cases where cloneing and instancing is an issue across the app"*
 22. On the view: *"the view. for now we do this. makes sense."*
 23. On the light drawn in the shot's Inspector: *"but light in the inspector is kind of weird, since a light is a scene object and not part of the scene or shot itself to be displayed there. this is legacy specialisation. we do use the regular scene editors capacities."*
+24. On the shot's review and note: *"review and note... i believe we also leave this out at this point. for me i think it is better we file a whole new epic which we put in the next order. annotations which we already started in the spores canvas, but might think about extending across the app. this will be a good way to communicate across the team, and have dicussions and also have drafts reviewed. and accpeted or rejected. so a universal system across all workspaces and the browser app makes somewhat sense to me."*
+25. *"afterwards file the 13 units as tickets and add the epic to the current order. let devin handle delegation to the lanes. so i can just pass an update prompt from here manually"*
 
 ## 2. The rules
 
@@ -77,7 +79,7 @@ Story scene 25 with its five shots. Its Blocking slot takes the master "Script t
 
 ## 6. What changes in the papers
 
-- **MODEL.md line 100:** a shot's items are its action, its view, review and note. The prompt goes; dialog is the slices'; the light is an object of the scene.
+- **MODEL.md line 100:** a shot's items are its action and its view. The prompt goes; dialog is the slices'; the light is an object of the scene; review and note are left out and belong to the annotations epic (#1174).
 - **TRANSFORMS.md 6a.1:** "Clone it first" goes. A parameter change is an overwrite on the instance; only a change of the weave makes a copy (rule 7).
 - **TRANSFORMS.md 6a:** an instance's own gains its values. "Clone" is "copy" on screen.
 - **TRANSFORMS.md 6:** canvases in the Library are grouped by bundle; a new slot starts with its bundle's master instead of an empty Weave. Weave stays for a canvas from nothing.
@@ -106,24 +108,26 @@ Story scene 25 with its five shots. Its Blocking slot takes the master "Script t
 
 ## 8. The plan
 
-In this order. Each unit is one ticket once the decisions above are in; none is filed yet.
+In this order. Each unit is one ticket, filed 2026-12-07 as a sub-issue of #1069.
 
-| Unit | What | Needs |
-|---|---|---|
-| 1 | Papers: MODEL.md and TRANSFORMS.md changed as in section 6 | |
-| 2 | Core: wildcard spores, resolved from the canvas's slot | |
-| 3 | Core: variables in a prompt spore through the one text engine; own values on the instance, for each part where there are parts | 2 |
-| 4 | Core: optional inputs | |
-| 5 | Core and Library: masters with versions, an instance pinned to one; bundles, and which a level uses; a new slot starts as an instance of the nearest master for its kind | |
-| 6 | Canvas: an instance's overwrites and added spores over its master, marked and taken back; the review when the master has a newer version, the one of #1105; a change to the master's own weave makes a copy; new master; the tab's menu | 5 |
-| 7 | Inspector beside a canvas: the selected spore's values, a line for each part; a version's result | 3 |
-| 8 | A run for one part: the picked shot or all, only that part written, names kept | 3 |
-| 9 | The master "Script to scene", its driver through the MCP; the proof on story scene 25 | 2 to 8, 12 |
-| 10 | Story: the shot's Inspector (action, view, review, note, its picture slot) and the Action lane (U16) | |
-| 11 | The master "Shot picture": Frame, a driver, the chain from the blocking | 9 |
-| 12 | MCP: read and write a canvas, so one can be made from the MCP | 5 |
-| 13 | The light a shot stores becomes a light object in its scene (the light part of #1137, closed), edited with the scene editor; the stage stops reading it from the shot | |
+| Unit | Ticket | What | Needs |
+|---|---|---|---|
+| 1 | #1175 | Papers: MODEL.md and TRANSFORMS.md changed as in section 6 |  |
+| 2 | #1176 | Core: wildcard spores, resolved from the canvas's slot |  |
+| 3 | #1177 | Core: variables in a prompt spore through the one text engine; own values on the instance, for each part where there are parts | #1176 |
+| 4 | #1178 | Core: optional inputs |  |
+| 5 | #1179 | Core and Library: masters with versions, an instance pinned to one; bundles, and which a level uses; a new slot starts as an instance of the nearest master for its kind |  |
+| 6 | #1180 | Canvas: an instance's overwrites and added spores over its master, marked and taken back; the review when the master has a newer version, the one of #1105; a change to the master's own weave makes a copy; new master; the tab's menu | #1179 |
+| 7 | #1181 | Inspector beside a canvas: the selected spore's values, a line for each part; a version's result | #1177 |
+| 8 | #1182 | A run for one part: the picked shot or all, only that part written, names kept | #1177 |
+| 9 | #1183 | The master "Script to scene", its driver through the MCP; the proof on story scene 25 | #1176, #1177, #1178, #1179, #1180, #1181, #1182, #1186 |
+| 10 | #1184 | Story: the shot's Inspector (action, view, its picture slot) and the Action lane (U16) |  |
+| 11 | #1185 | The master "Shot picture": Frame, a driver, the chain from the blocking | #1183 |
+| 12 | #1186 | MCP: read and write a canvas, so one can be made from the MCP | #1179 |
+| 13 | #1187 | The light a shot stores becomes a light object in its scene (the light part of #1137, closed), edited with the scene editor; the stage stops reading it from the shot |  |
 
-Units 2, 4 and 10 need nothing first and can start side by side.
+Units 1, 2, 4, 5, 10 and 13 need nothing first. Devin delegates them to the lanes (the owner, 2026-12-07).
 
 A rule for all of it, from the owner's correction on the light: no special fields for what the scene editor already edits. What is in a scene is a scene object, and Story shows only the story's own.
+
+Left out on the owner's word and filed as its own epic, #1174: a shot's review and note. They are a case of annotations across the app (notes, discussion, the review of drafts, accepted or rejected), not fields of a shot.
