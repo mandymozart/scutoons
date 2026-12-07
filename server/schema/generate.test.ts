@@ -67,6 +67,16 @@ test('the scene document (#243, format 2 #489): every definition in TS and PHP, 
 	assert.doesNotMatch(ts + php, /\bset\??: /, 'no field named set beside the space node param');
 });
 
+test('the scene part types carry each experience anchor and its fields', () => {
+	const ts = sceneTs(scene);
+	const php = scenePhp(scene);
+	assert.match(ts, /kind: 'target';\s+recognition\?: Recognition \| null;/);
+	assert.match(ts, /latitude: number;\s+longitude: number;/);
+	assert.match(php, /@phpstan-type Recognition array\{image: string, sourceHeightPx: int, sourceWidthPx: int\}/);
+	assert.match(php, /@phpstan-type ScenePart .*kind: 'target', recognition\?: Recognition \| null/);
+	assert.match(php, /kind: 'geo', latitude: float, longitude: float/);
+});
+
 test('the story events (#517): every VNEvent type of the chapter schema, in Rust', () => {
 	const chapter = JSON.parse(readFileSync(paths.chapterSchema, 'utf8')) as Draft07;
 	const types = storyTypes(chapter);
