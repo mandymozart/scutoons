@@ -33,7 +33,7 @@ add('U', 'U16', 'A shot in Story: the story\'s own words in the Inspector, its p
    'the shot\'s picture is a slot like every other. Upload and Library stay its two ways in. Here it holds its canvas, an instance of "Shot picture" (U17), and the version its pick spore points at. No prompt and no picture settings here: they are spores on the canvas',
    'review (ok or change, with a note) and the shot\'s note',
    'the action reads under its shot on the timeline',
-   'the light is the scene\'s, and a shot can overwrite it: an element like any other. Gone from the shot: size, angle and move (the camera and its keys say it), figures (the blocking\'s), the prompt and the light\'s words (the prompt spore), source and status (the representations), format, aspect and dialog (the webtoon slices). The stored values stay as they are'],
+   'gone from the shot: the light (a light is an object in the scene, edited with the scene editor), size, angle and move (the camera and its keys say it), figures (the blocking\'s), the prompt and the light\'s words (the prompt spore), source and status (the representations), format, aspect and dialog (the webtoon slices). The stored values stay as they are'],
   () => uFrame(`
   <div class="abs" style="left:250px;top:50px;width:1000px;height:520px;overflow:hidden">${blockView()}</div>
   ${uBar()}
@@ -47,16 +47,14 @@ add('U', 'U16', 'A shot in Story: the story\'s own words in the Inspector, its p
     ${tRow('View', xPills(['real', 'belief', 'narration', 'memory'], 0))}
     ${xLbl('Picture')}
     <div style="display:flex;gap:.6rem;align-items:center"><div style="flex:none;width:96px;height:56px;border:1px solid var(--tool-line);border-radius:.4rem;background:${xPicFace}"></div><div style="flex:1;min-width:0"><span style="display:flex;gap:.35rem;align-items:center"><span class="kc">${ic('node')}Shot picture</span>${xInst()}</span><div class="muted" style="font-size:var(--editor-label);margin-top:.3rem">take 2 of run 1, picked by its pick spore</div></div><span style="display:flex;flex:none">${qi('upload', { muted: true, title: 'Upload' })}${qi('book', { muted: true, title: 'Library' })}</span></div>
-    ${xLbl('Light', xPills(['the scene\'s', 'its own'], 1))}
-    ${tRow('Direction', xPair(xVal('-80°', { right: true }), xVal('30°', { right: true })))}
-    ${tRow('Soft, rim', xPair(xVal('0.3', { right: true }), `<div style="flex:1;display:flex;align-items:center">${xTog(true)}</div>`))}
+    ${tRow('Made from', 'the blocking v4, through wide')}
     ${xLbl('Review', xPills(['ok', 'change'], 1))}
     ${xText('Kutsche weiter links, sonst gut.', 1)}
     ${xLbl('Note')}
     ${xText('Sein Atem ist zu sehen.', 1)}`)}
   ${xLanes(1)}
   ${uStatus('Chapter 3, scene 25, shot 25-2')}
-  ${mk(1, 124, 250)}${mk(2, 1218, 150)}${mk(3, 1218, 250)}${mk(4, 1218, 470)}${mk(5, 124, 756)}${mk(6, 1218, 372)}`));
+  ${mk(1, 124, 250)}${mk(2, 1218, 150)}${mk(3, 1218, 250)}${mk(4, 1218, 388)}${mk(5, 124, 756)}${mk(6, 1100, 520)}`));
 
 /* ── U17: a new shot's picture, made on an instance of a master canvas ──
    Round 4 (owner, 2026-12-07: "more conclusive and less techy. and no duplicates"): a spore is its name and one line; the Inspector shows

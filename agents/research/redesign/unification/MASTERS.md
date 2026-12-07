@@ -25,6 +25,8 @@ Status: first draft, 2026-12-07, written on the owner's word ("okay, write down 
 19. On bundles: *"bundles are universal, but we have no concept yet how to scope bundles. maybe some bundles are only useful in certain workspaces or for a specific toon. how do we keep granularity"*
 20. On a master changing under its instances: *"i believe if we use a similar behavior as with the presets we could be fine?"*
 21. *"perhapse we need a similar accept changes dialog like for the other cases where cloneing and instancing is an issue across the app"*
+22. On the view: *"the view. for now we do this. makes sense."*
+23. On the light drawn in the shot's Inspector: *"but light in the inspector is kind of weird, since a light is a scene object and not part of the scene or shot itself to be displayed there. this is legacy specialisation. we do use the regular scene editors capacities."*
 
 ## 2. The rules
 
@@ -34,7 +36,7 @@ Status: first draft, 2026-12-07, written on the owner's word ("okay, write down 
 4. **Bundles.** Masters are kept across the universe in bundles. A bundle is a named set of masters that the owner makes, names and fills, and that says which master a new slot of each kind starts with. A bundle is defined once, for the universe. Its scope is in section 7, decision 5.
 5. **Wildcard spores.** A spore can stand for something relative to where the canvas is used: this slot, this shot, this scene's canon, its sketches. A master holds wildcards; each instance resolves them from its own slot. A wildcard can only point at what the slot's context has (the shot, its story scene, the chapter, the toon).
 6. **Variables and own values.** A prompt takes variables in braces, read by the core's one text engine, the same as text boxes. Some come from the context (`{action}` is the shot's action). Others are the master's own (`{extra}`), and each use sets its values without becoming a copy. Where the output has parts, a value is set for each part: one line for each shot.
-7. **Inheritance, as in classes.** A master is the class and an instance inherits from it. A child can overwrite what its parent gives it and stays what it is: an instance that changes a parameter (a prompt's text, a driver's setting, a look) holds an overwrite over its master and still follows it everywhere else. The same holds down the line: a shot can overwrite what its scene gives it, the light for one. A changed parameter is not a new class. A spore added to an instance lies over the master as an added entity lies over a base, and the instance still inherits. A new class is a change to the master's own weave (taking out or rewiring its spores): that canvas becomes a copy, its own from there on, or a new master (rule 8). Taking an overwrite back gives the parent's again.
+7. **Inheritance, as in classes.** A master is the class and an instance inherits from it. A child can overwrite what its parent gives it and stays what it is: an instance that changes a parameter (a prompt's text, a driver's setting, a look) holds an overwrite over its master and still follows it everywhere else. The same holds down the line for whatever is based on something else. A changed parameter is not a new class. A spore added to an instance lies over the master as an added entity lies over a base, and the instance still inherits. A new class is a change to the master's own weave (taking out or rewiring its spores): that canvas becomes a copy, its own from there on, or a new master (rule 8). Taking an overwrite back gives the parent's again.
 8. **A new master.** Any canvas can be made a master in a bundle. The canvas it was made from becomes its first instance.
 9. **Inputs that may stay empty.** An input can be optional (a hand-drawn sketch). The canvas runs without it.
 10. **Driver, instructions or upload.** What makes the output is a driver spore (gen-AI or built-in), or instructions for a designer whose upload lands on the canvas as a version, or a file uploaded into the slot with no canvas. All three give the same kind of result.
@@ -75,7 +77,7 @@ Story scene 25 with its five shots. Its Blocking slot takes the master "Script t
 
 ## 6. What changes in the papers
 
-- **MODEL.md line 100:** a shot's items are its action, its view, review and note, and what it overwrites of its scene (the light). The prompt goes; dialog is the slices'.
+- **MODEL.md line 100:** a shot's items are its action, its view, review and note. The prompt goes; dialog is the slices'; the light is an object of the scene.
 - **TRANSFORMS.md 6a.1:** "Clone it first" goes. A parameter change is an overwrite on the instance; only a change of the weave makes a copy (rule 7).
 - **TRANSFORMS.md 6a:** an instance's own gains its values. "Clone" is "copy" on screen.
 - **TRANSFORMS.md 6:** canvases in the Library are grouped by bundle; a new slot starts with its bundle's master instead of an empty Weave. Weave stays for a canvas from nothing.
@@ -88,7 +90,7 @@ Story scene 25 with its five shots. Its Blocking slot takes the master "Script t
 1. **A change and a copy:** it depends on the change, by classical inheritance. A parameter change is an overwrite on the instance, not a new class (rule 7).
 2. **The driver for the proof:** your own Claude through the MCP, as RULES G2 has it. No model is called by the app at this point.
 6. **A master changes under its instances:** as with presets (rule 3): the instance is pinned to its version, shows that a newer one exists, and takes it only on a deliberate pick.
-4. **The shot's light:** an element like any other. It is the scene's, and a shot or an instance can overwrite its parent's. So the shot's Inspector shows the light as the scene's, or its own.
+4. **The light:** a light is an object in the scene, like any other, edited with the scene editor. It is not a field of a shot or a scene, and the shot's Inspector does not show it (the owner corrected the draft: a light there is "legacy specialisation"). Where a variant or a shot needs another light, it overwrites that object as it overwrites any other. The light the stage reads from a shot today (#1130) is the old storyboard's and is carried into a light object.
 
 5. **The scope of a bundle** (the owner: "Yes, that scope"), with the same inheritance as everything else:
    - **Defined once.** A bundle exists for the universe, so any toon can use it.
@@ -117,8 +119,11 @@ In this order. Each unit is one ticket once the decisions above are in; none is 
 | 7 | Inspector beside a canvas: the selected spore's values, a line for each part; a version's result | 3 |
 | 8 | A run for one part: the picked shot or all, only that part written, names kept | 3 |
 | 9 | The master "Script to scene", its driver through the MCP; the proof on story scene 25 | 2 to 8, 12 |
-| 10 | Story: the shot's Inspector (action, view, review, note, the light as the scene's or its own, its picture slot) and the Action lane (U16) | |
+| 10 | Story: the shot's Inspector (action, view, review, note, its picture slot) and the Action lane (U16) | |
 | 11 | The master "Shot picture": Frame, a driver, the chain from the blocking | 9 |
 | 12 | MCP: read and write a canvas, so one can be made from the MCP | 5 |
+| 13 | The light a shot stores becomes a light object in its scene (the light part of #1137, closed), edited with the scene editor; the stage stops reading it from the shot | |
 
 Units 2, 4 and 10 need nothing first and can start side by side.
+
+A rule for all of it, from the owner's correction on the light: no special fields for what the scene editor already edits. What is in a scene is a scene object, and Story shows only the story's own.
