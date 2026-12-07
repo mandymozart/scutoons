@@ -403,3 +403,44 @@ fn graph_tools_edit_only_picked_ids_and_reject_invalid_retime_atomically() {
     assert_eq!(row.curve().key(ids[3]), before.key(ids[3]));
     assert!(row.style(ids[2]).marked);
 }
+
+#[test]
+fn a_base_curve_runs_dashed_under_the_keys_and_a_marked_key_offers_its_two_answers() {
+    let (t, mut line, ids) = sample(TimeBase::Seconds);
+    let curve = line.key_row(0).unwrap().curve().clone();
+    let mut base = curve.clone();
+    base.set_value(ids[2], 3.0);
+    let pieces = |line: &Timeline| {
+        let mut d = DrawList::new(0.5);
+        line.draw(&mut d, &t, AREA);
+        d.prims.iter().filter(|p| matches!(p, Prim::Segment { color, .. } if *color == t.color.muted)).count()
+    };
+    let l = line.layout(&t, AREA);
+    pieces(&line);
+    let toggle = line.control_rects().into_iter().find(|(name, _)| name == "Curve").unwrap().1;
+    assert!(line.input(&t, AREA, Event::Press(toggle.x + 2.0, toggle.y + 2.0)));
+    assert!(line.curve_open() && l.span > 0.0);
+    line.sync_key_base(0, Some(curve), BTreeMap::new());
+    let alone = pieces(&line);
+    let style = |hollow, marked| KeyStyle { hollow, marked };
+    let styles = BTreeMap::from([(ids[0], style(true, false)), (ids[2], style(false, true))]);
+    line.sync_key_base(0, Some(base), styles.clone());
+    assert!(pieces(&line) > alone + 20, "the base's curve is drawn in dashes where it differs");
+    for (name, take) in [("Take the base's", true), ("Keep mine", false)] {
+        pieces(&line);
+        let r = line.control_rects().into_iter().find(|(n, _)| n == name).unwrap().1;
+        assert!(line.input(&t, AREA, Event::Press(r.x + r.w * 0.5, r.y + r.h * 0.5)));
+        assert_eq!(line.take_mark_choice(), Some(MarkChoice { lane: 0, key: ids[2], take }));
+        assert!(!line.dragging() && line.take_mark_choice().is_none());
+    }
+    for (id, says) in [(ids[0], "from the base"), (ids[2], "overwritten, the base's 3.00")] {
+        let (x, y) = line.key_points(&t, AREA)[&id];
+        assert!(line.input(&t, AREA, Event::Press(x, y)) && line.input(&t, AREA, Event::Release));
+        assert_eq!(line.key_row(0).unwrap().standing().as_deref(), Some(says));
+    }
+    // read only: the mark stays, its answers go
+    let curve = line.key_row(0).unwrap().curve().clone();
+    line.sync_key_row(0, curve, None, None, false);
+    pieces(&line);
+    assert!(line.control_rects().iter().all(|(name, _)| name != "Keep mine"));
+}

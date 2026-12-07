@@ -95,20 +95,22 @@ pub(in crate::editor::timeline) struct GraphScale {
 }
 
 impl GraphScale {
-    pub(super) fn for_curve(curve: &Curve) -> Self {
+    /// Fits the curve and the base's under it.
+    pub(super) fn for_curves(curve: &Curve, base: Option<&Curve>) -> Self {
         let mut low: f64 = 0.0;
         let mut high: f64 = 1.0;
-        if let Some(first) = curve.keys().first() {
+        let curves = || std::iter::once(curve).chain(base);
+        if let Some(first) = curves().flat_map(Curve::keys).next() {
             (low, high) = (first.value, first.value);
             let mut include = |v: f64| {
                 if v.is_finite() {
                     (low, high) = (low.min(v), high.max(v));
                 }
             };
-            for key in curve.keys() {
+            for key in curves().flat_map(Curve::keys) {
                 include(key.value);
             }
-            for (key, _, handle) in handles(curve) {
+            for (key, _, handle) in curves().flat_map(handles) {
                 include(key.value + handle.value);
             }
         }
@@ -159,6 +161,36 @@ fn handles(curve: &Curve) -> impl Iterator<Item = (&Key, HandleSide, Handle)> {
                 (b, HandleSide::In, b.in_handle),
             ]
         })
+}
+
+/// A dashed line running on over the pieces of a curve.
+struct Dash {
+    length: f32,
+    run: f32,
+}
+
+impl Dash {
+    fn new(t: &Tokens) -> Self {
+        Self { length: t.size.rem(0.3), run: 0.0 }
+    }
+
+    fn segment(&mut self, d: &mut DrawList, a: (f32, f32), b: (f32, f32), width: f32, ink: [f32; 4]) {
+        let whole = (b.0 - a.0).hypot(b.1 - a.1);
+        if !whole.is_finite() || whole <= 0.0 {
+            return;
+        }
+        let at = |s: f32| (a.0 + (b.0 - a.0) * s / whole, a.1 + (b.1 - a.1) * s / whole);
+        let period = 2.0 * self.length;
+        let mut s = -self.run;
+        while s < whole {
+            let (from, to) = (s.max(0.0), (s + self.length).min(whole));
+            if to > from {
+                d.segment(at(from), at(to), width, ink);
+            }
+            s += period;
+        }
+        self.run = (self.run + whole) % period;
+    }
 }
 
 impl KeyGeometry {
@@ -231,26 +263,36 @@ impl KeyGeometry {
                 t.color.line,
             );
         }
-        let keys = row.curve.keys();
+        if let Some(base) = row.base.as_ref().filter(|base| **base != row.curve) {
+            let mut dash = Dash::new(t);
+            self.walk(t, graph, base, |a, b| dash.segment(d, a, b, t.size.edge, t.color.muted));
+        }
+        self.walk(t, graph, &row.curve, |a, b| d.segment(a, b, t.size.edge, t.color.text));
+        for (key, side, handle) in
+            handles(&row.curve).filter(|(key, _, _)| row.picked.contains(&key.id))
+        {
+            let at = self.handle_grip(t, graph, key, side, handle);
+            if at.0.is_finite() && at.1.is_finite() {
+                d.segment(self.point(key), at, t.size.edge, t.color.muted);
+                d.disc(at.0, at.1, t.size.rem(0.22), t.color.text);
+            }
+        }
+    }
+
+    /// Every straight piece of `curve` in view, in time order.
+    fn walk(&self, t: &Tokens, graph: GraphScale, curve: &Curve, mut stroke: impl FnMut((f32, f32), (f32, f32))) {
+        let plot = self.plot();
+        let keys = curve.keys();
         let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
             return;
         };
         let start = self.l.first * self.scale;
         let end = (self.l.first + self.l.span) * self.scale;
         let point = |time, value| (self.l.x(time / self.scale), graph.y(plot, value));
-        let stroke = |d: &mut DrawList, a, b| d.segment(a, b, t.size.edge, t.color.text);
         if start < first.time {
             stroke(
-                d,
                 point(start, first.value),
                 point(first.time.min(end), first.value),
-            );
-        }
-        if end > last.time {
-            stroke(
-                d,
-                point(last.time.max(start), last.value),
-                point(end, last.value),
             );
         }
         for pair in keys.windows(2) {
@@ -270,21 +312,18 @@ impl KeyGeometry {
             for i in 1..=steps {
                 let time = from + (to - from) * i as f64 / steps as f64;
                 let next = point(time, way_at(a, b, time));
-                stroke(d, previous, next);
+                stroke(previous, next);
                 previous = next;
             }
             if a.mode == Mode::Step && to == b.time {
-                stroke(d, previous, point(b.time, b.value));
+                stroke(previous, point(b.time, b.value));
             }
         }
-        for (key, side, handle) in
-            handles(&row.curve).filter(|(key, _, _)| row.picked.contains(&key.id))
-        {
-            let at = self.handle_grip(t, graph, key, side, handle);
-            if at.0.is_finite() && at.1.is_finite() {
-                d.segment(self.point(key), at, t.size.edge, t.color.muted);
-                d.disc(at.0, at.1, t.size.rem(0.22), t.color.text);
-            }
+        if end > last.time {
+            stroke(
+                point(last.time.max(start), last.value),
+                point(end, last.value),
+            );
         }
     }
 
