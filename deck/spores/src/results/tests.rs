@@ -599,3 +599,107 @@ fn results_in_an_unfolded_inside_do_not_hide_the_group_menu() {
     state.run(&merged, "group-1/result.1", Action::Fold);
     assert!(state.unfolded.is_empty());
 }
+
+#[test]
+fn the_picker_menu_swaps_the_policy_for_a_judge() {
+    use edit::{Command, PICKER};
+    use pick::Policy;
+
+    let mut results = Results::new("one-use");
+    run(
+        &mut results,
+        vec![Take::Passed(artifact("a"))],
+        &PickSpore::default(),
+    );
+    let mut weave = weave();
+    results.project_picker(&mut weave).unwrap();
+    results.project(&mut weave).unwrap();
+
+    let rows = edit::menu(&weave, PICKER, &[]);
+    assert_eq!(rows.len(), 4);
+    let judge = edit::command(&weave, PICKER, &[], "result_judge").unwrap();
+    assert_eq!(
+        judge,
+        Command::Policy {
+            policy: Policy::Judge
+        }
+    );
+    assert!(results.apply_command(judge));
+    assert_eq!(results.policy(), Policy::Judge);
+    // A judge's choice arrives as an event; a completion pass picks nothing by itself.
+    assert!(matches!(results.policy().rule(), Rule::Manual));
+
+    let mut restored: Results =
+        serde_json::from_slice(&serde_json::to_vec(&results).unwrap()).unwrap();
+    assert_eq!(restored, results);
+    assert_eq!(restored.policy(), Policy::Judge);
+    assert!(!restored.apply_command(Command::Policy {
+        policy: Policy::Judge
+    }));
+
+    let mut relabeled = super::tests::weave();
+    restored.project_picker(&mut relabeled).unwrap();
+    let picker = relabeled
+        .spores
+        .iter()
+        .find(|spore| spore.id == PICKER)
+        .unwrap();
+    assert_eq!(picker.label, "Pick by judge");
+}
+
+#[test]
+fn a_result_item_can_be_deleted_through_the_shared_command() {
+    use edit::Command;
+
+    let mut results = Results::new("one-use");
+    run(
+        &mut results,
+        vec![Take::Passed(artifact("a")), Take::Rejected(artifact("b"))],
+        &PickSpore::default(),
+    );
+    let picked = results.picked().unwrap().id;
+    let other = results
+        .items()
+        .iter()
+        .find(|item| item.id != picked)
+        .unwrap()
+        .id;
+    results.group("held", &[picked, other]);
+
+    let mut weave = weave();
+    results.project_picker(&mut weave).unwrap();
+    results.project(&mut weave).unwrap();
+    let menu = edit::menu(&weave, &canvas::key(other), &[]);
+    assert!(menu.iter().any(|(row, _)| row.id == "result_delete"));
+    assert!(edit::command(&weave, edit::PICKER, &[], "result_delete").is_none());
+
+    let unpicked = edit::command(&weave, &canvas::key(other), &[], "result_delete").unwrap();
+    assert_eq!(
+        unpicked,
+        Command::Delete {
+            id: canvas::key(other)
+        }
+    );
+    assert!(results.apply_command(unpicked));
+    assert!(results.item(other).is_none());
+    assert_eq!(results.group_of(1).unwrap().spores, vec![canvas::key(picked)]);
+
+    // Deleting the picked item clears the pick and bumps the selection's revision.
+    let before = serde_json::to_value(&results).unwrap()["pick_revision"].clone();
+    assert!(results.apply_command(Command::Delete {
+        id: canvas::key(picked)
+    }));
+    assert!(results.picked().is_none());
+    assert!(results.selection().is_none());
+    assert_ne!(serde_json::to_value(&results).unwrap()["pick_revision"], before);
+    assert!(results.items().is_empty());
+    assert!(results.layout.groups.as_deref().unwrap_or_default().is_empty());
+
+    // The document round-trips; a repeated delete changes nothing.
+    let mut restored: Results =
+        serde_json::from_slice(&serde_json::to_vec(&results).unwrap()).unwrap();
+    assert_eq!(restored, results);
+    assert!(!restored.apply_command(Command::Delete {
+        id: canvas::key(picked)
+    }));
+}

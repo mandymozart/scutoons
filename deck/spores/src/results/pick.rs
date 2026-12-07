@@ -25,6 +25,9 @@ pub enum Policy {
     Latest,
     Manual,
     Condition,
+    /// A judge spore decides. Its choice arrives as an event (`event_pick` with `Rule::Judge`), so a
+    /// completion pass picks nothing by itself.
+    Judge,
 }
 
 impl Policy {
@@ -37,13 +40,16 @@ impl Policy {
             Self::Latest => "Pick latest",
             Self::Manual => "Pick by hand",
             Self::Condition => "Pick passing take",
+            Self::Judge => "Pick by judge",
         }
     }
 
     pub fn rule(self) -> Rule<'static> {
         match self {
             Self::Latest => Rule::Latest,
-            Self::Manual => Rule::Manual,
+            // Manual and Judge both wait: the hand's pick comes through `pick_by_hand`, the judge's
+            // through `event_pick` on a wired pick inlet.
+            Self::Manual | Self::Judge => Rule::Manual,
             Self::Condition => Rule::Condition(&|_| true),
         }
     }

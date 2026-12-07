@@ -12,6 +12,7 @@ pub enum Command {
     Move { ids: Vec<String>, dx: f64, dy: f64 },
     Group { ids: Vec<String> },
     Pick { id: String },
+    Delete { id: String },
     Fold { id: String },
     Ungroup { id: String },
     Policy { policy: Policy },
@@ -101,6 +102,7 @@ pub fn rows(weave: &Weave, id: &str, selected: &[String]) -> Vec<Row> {
             row("result_latest", "Latest"),
             row("result_manual", "By hand"),
             row("result_condition", "Condition"),
+            row("result_judge", "Judge"),
         ],
         _ if group(weave, id) => vec![
             row(
@@ -126,6 +128,7 @@ pub fn rows(weave: &Weave, id: &str, selected: &[String]) -> Vec<Row> {
             if ids.is_empty() || groupable(weave, ids) {
                 rows.push(row("result_group", "Group"));
             }
+            rows.push(row("result_delete", "Delete"));
             rows
         }
         _ => Vec::new(),
@@ -146,7 +149,11 @@ pub fn command(weave: &Weave, id: &str, selected: &[String], action: &str) -> Op
         "result_condition" => Command::Policy {
             policy: Policy::Condition,
         },
+        "result_judge" => Command::Policy {
+            policy: Policy::Judge,
+        },
         "result_pick" => Command::Pick { id: id.into() },
+        "result_delete" => Command::Delete { id: id.into() },
         "result_group" => Command::Group {
             ids: if selected.iter().any(|s| s == id) {
                 selected.to_vec()
@@ -252,6 +259,9 @@ impl Results {
             }
             Command::Pick { id } => {
                 matches!(self.target(&id), Some(Item(item)) if self.pick_by_hand(item).is_some())
+            }
+            Command::Delete { id } => {
+                matches!(self.target(&id), Some(Item(item)) if self.delete(item).is_some())
             }
             Command::Fold { id } => {
                 matches!(self.target(&id), Some(Group(group)) if self.group_of(group)
