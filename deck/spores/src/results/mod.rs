@@ -11,6 +11,8 @@ pub mod rig;
 pub mod story;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_prompt;
 
 use pick::{PickChange, PickSpore, Trigger};
 

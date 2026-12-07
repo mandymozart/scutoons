@@ -24,6 +24,12 @@ pub struct StoryChapter {
     /// format. Empty = nothing ran or was picked there yet.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub spore_results: BTreeMap<String, String>,
+    /// a slot's own values for its canvas's prompt variables, keyed by the same `<scene>/<representation>` (or
+    /// `<representation>/slices/<index>/image`) as `spore_results` (#1177, MASTERS.md rule 6): the instance's values of
+    /// the names its master declares, one text or one for each shot, kept by the variable's name. Setting is an
+    /// overwrite on the instance, never a copy of the canvas. Empty = no use set a value yet.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub own_values: BTreeMap<String, crate::variables::OwnValues>,
 }
 
 /// One story scene: whatever represents it, in any medium, with the one mark new work starts from.
@@ -581,7 +587,7 @@ impl StoryChapter {
             return Err(vec!["a chapter holds story scenes, not groups".into()]);
         }
         if doc.get("scenes").is_none() {
-            return Ok(Self { number: doc.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()), timing: None, scenes: Vec::new(), spore_results: BTreeMap::new() });
+            return Ok(Self { number: doc.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok()), timing: None, scenes: Vec::new(), spore_results: BTreeMap::new(), own_values: BTreeMap::new() });
         }
         serde_json::from_value(doc.clone()).map_err(|e| vec![e.to_string()])
     }

@@ -53,6 +53,7 @@ fn item(
         default: None,
         value: None,
         unit: None,
+        text: None,
         accepts,
     }
 }
@@ -213,9 +214,45 @@ pub fn candidates() -> Vec<spore_checks::Candidate> {
             .unwrap_or_default(),
         ),
     ];
+    all.push(candidate(PROMPT, "Prompt", sp::Family::Variable, vec![prompt_item("")]));
     // the wildcards (#1176, MASTERS rule 5): what the canvas is used for, resolved from each slot
     all.extend(crate::wildcard::Wildcard::ALL.map(crate::wildcard::Wildcard::candidate));
     all
+}
+
+/// The prompt spore's kind (#1177, MASTERS rule 6): its one interface item holds the prompt as text (`InterfaceItem.text`),
+/// with variables in braces read through the core's text engine in its `PROMPT` dialect (`deck_story::variables`).
+/// Its outlet carries the evaluated prompt, a text.
+pub const PROMPT: &str = "prompt";
+
+/// the prompt spore's item id: the outlet that holds the prompt text
+pub const PROMPT_ITEM: &str = "prompt";
+
+/// the prompt spore's one item: an outlet carrying a text, the prompt as its `text`
+pub(crate) fn prompt_item(text: &str) -> sp::InterfaceItem {
+    let mut item = item(
+        PROMPT_ITEM,
+        "Prompt",
+        sp::Signal::Address,
+        sp::Direction::Out,
+        Some(vec![sp::CarriedKind::Text]),
+        sp::InterfaceAccepts::Many,
+    );
+    item.text = Some(text.into());
+    item
+}
+
+/// The prompt text a spore holds: a prompt spore's item text (`None` for any other spore, or one without its item).
+pub fn prompt_text(spore: &sp::Spore) -> Option<&str> {
+    (spore.kind == PROMPT).then_some(())?;
+    spore
+        .interface
+        .as_ref()?
+        .items
+        .iter()
+        .find(|item| item.id == PROMPT_ITEM)?
+        .text
+        .as_deref()
 }
 
 /// The candidate id prefix of an addressed event (#1151): `event:address:<address>` makes an
@@ -273,6 +310,7 @@ pub fn candidate_spore(candidate: &spore_checks::Candidate, id: &str, canvas: &s
             "the canvas's own event – fires when this canvas's run says so; the play starts the run by hand",
         ),
         "render" => Some(NOT_WIRED),
+        PROMPT => Some("its text takes variables in braces: {action} and {view} from the slot, the master's own from each use"),
         _ => None,
     };
     spore(

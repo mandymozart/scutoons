@@ -144,6 +144,29 @@
       ],
       "type": "object"
     },
+    "Own": {
+      "anyOf": [
+        {
+          "description": "one value, for an output without parts or for every part alike",
+          "type": "string"
+        },
+        {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "a value for each part: the part's id (the shot's) → its text",
+          "type": "object"
+        }
+      ],
+      "description": "One own variable's value on an instance: one text for the whole output, or one for each part (each shot's id)."
+    },
+    "OwnValues": {
+      "additionalProperties": {
+        "$ref": "#/definitions/Own"
+      },
+      "description": "An instance's own values, kept by the variable's name.",
+      "type": "object"
+    },
     "Pick": {
       "additionalProperties": false,
       "description": "A storyfront's pick: which representation stands for the story scene there.",
@@ -624,6 +647,13 @@
         "integer",
         "null"
       ]
+    },
+    "own_values": {
+      "additionalProperties": {
+        "$ref": "#/definitions/OwnValues"
+      },
+      "description": "a slot's own values for its canvas's prompt variables, keyed by the same `<scene>/<representation>` (or\n`<representation>/slices/<index>/image`) as `spore_results` (#1177, MASTERS.md rule 6): the instance's values of\nthe names its master declares, one text or one for each shot, kept by the variable's name. Setting is an\noverwrite on the instance, never a copy of the canvas. Empty = no use set a value yet.",
+      "type": "object"
     },
     "scenes": {
       "description": "the story scenes in reading order",

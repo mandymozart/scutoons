@@ -63,6 +63,12 @@ pub struct CanvasDoc {
     pub archived: bool,
     #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
     pub listeners_off: std::collections::BTreeSet<String>,
+    /// the master's own prompt variables (#1177, MASTERS rule 6): the names besides the slot's context
+    /// (`{action}`, `{view}`) its prompt spores may read, each use setting its value. A prompt that reads a
+    /// declared name a use has no value for is "missing-value"; a name neither the context gives nor the
+    /// master declares is "unknown-variable" – a typo.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+    pub variables: std::collections::BTreeSet<String>,
     pub spores: Vec<sp::Spore>,
     #[serde(default)]
     pub threads: Vec<sp::Thread>,
@@ -196,6 +202,7 @@ pub fn resolve(
         clone_of: None,
         archived: false,
         listeners_off: Default::default(),
+        variables: Default::default(),
         spores: weave
             .spores
             .into_iter()
@@ -262,6 +269,7 @@ pub fn clone(
         archived: false,
         listeners_off: spores.iter().filter(|spore| crate::menu::is_outside_event(spore))
             .map(crate::menu::listener_key).collect(),
+        variables: doc.variables.clone(),
         spores,
         threads,
         stubs: doc.stubs.clone(),

@@ -96,6 +96,7 @@ impl Wildcard {
             default: None,
             value: None,
             unit: None,
+            text: None,
             accepts,
         }
     }
@@ -401,7 +402,8 @@ mod tests {
 
     #[test]
     fn a_prompt_reads_each_shots_action_and_view_from_the_slots_context_and_its_own_extra_line() {
-        use variables::{evaluate, evaluate_parts, OwnValues};
+        use variables::{evaluate, evaluate_parts, Declared, OwnValues};
+        let declared = Declared::from(["extra".to_string()]);
         let shots: Vec<Value> = (1..=5)
             .map(|n| json!({ "id": format!("25-{n}"), "action": { "de": format!("Aktion {n}"), "en": format!("Action {n}") }, "view": if n == 2 { "belief" } else { "real" } }))
             .collect();
@@ -418,15 +420,15 @@ mod tests {
         for id in &ids {
             own.set("extra", Some(id), &format!("line {id}")).unwrap();
         }
-        let prompts = evaluate_parts("{action}. {extra}", ids.iter().map(String::as_str).zip(contexts.iter()), &own).unwrap();
+        let prompts = evaluate_parts("{action}. {extra}", ids.iter().map(String::as_str).zip(contexts.iter()), &own, &declared).unwrap();
         assert_eq!(prompts[0], ("25-1".to_string(), "Action 1. line 25-1".to_string()));
         assert_eq!(prompts[4].1, "Action 5. line 25-5");
-        assert_eq!(evaluate("{view}", &contexts[1], &own, Some("25-2")).unwrap(), "belief");
+        assert_eq!(evaluate("{view}", &contexts[1], &own, &declared, Some("25-2")).unwrap(), "belief");
         assert_eq!(slot.clone().for_shot("25-1").variables(&doc, &["de".into()])["action"], "Aktion 1");
         // a slot for no shot gives no action: the prompt is refused
         let whole = slot.variables(&doc, &chain);
         assert!(whole.is_empty());
-        let refused = evaluate("{action}. {extra}", &whole, &own, None).unwrap_err();
+        let refused = evaluate("{action}. {extra}", &whole, &own, &declared, None).unwrap_err();
         assert_eq!(refused.iter().map(|p| p.code.as_str()).collect::<Vec<_>>(), ["missing-value", "missing-value"]);
     }
 
