@@ -71,6 +71,7 @@ fn adding_rows() -> Vec<(Adding, Item)> {
 }
 
 /// the rows of Build's Add at the scene
+#[cfg(test)]
 pub fn adding() -> (Vec<Adding>, Vec<Item>) {
     adding_at(Part::Scene).expect("the scene itself offers them all")
 }
