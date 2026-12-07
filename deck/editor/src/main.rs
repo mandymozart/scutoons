@@ -1720,7 +1720,7 @@ impl App {
             Hit::Balance(i) => Help::new(format!("Pan {}", self.stage.strips.get(i)?.track), "Left and right on a stereo pair. Drag it; it applies when you let go."),
             Hit::Peak(_) => Help::new("Highest peak", "The loudest moment in dB, red once it went over 0. Click to clear it."),
             Hit::RigPick => Help::new("Rig", "Click: the toon's rigs on the server; a pick opens it on the stage. A local copy that differs from the server's is offered."),
-            Hit::Add if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Help::new("Add", "At the scene itself: a slot, a video node or parallax layers. Ctrl+z takes it back."),
+            Hit::Add if self.scene.as_ref().is_some_and(|v| v.inside.is_none()) => Help::new("Add", "What fits the tree's picked level: a picked slot the slot kinds, a video node the video kinds, a layer the parallax ones, a part the parts; at the scene itself all of them. Ctrl+z takes it back."),
             Hit::Add => Help::new("Add", "Inside a track or with one picked: a node, a far world node with its holder from the address book. At the rig: a track playing an instrument of the catalog. Ctrl+z takes it back."),
             Hit::BackgroundColour => Help::new("Colour", "Choose the background's colour: the palette, your recent colours, saturation and brightness over the hue, or the eyedropper – a click takes the colour under the pointer on the stage, Esc cancels."),
             Hit::Background => Help::new("Background", "The stage's background while this rig plays: a colour (#rrggbb) or a media path (an image laid over the stage). Empty = its modules', else black; a scene or a show over it wins."),
