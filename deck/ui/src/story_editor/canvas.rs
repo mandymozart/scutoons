@@ -29,10 +29,7 @@ impl super::Story {
             scene: scene.id.clone(),
             representation: rep.id().to_string(),
         };
-        if self.canvas_slot.as_ref() != Some(&slot) {
-            self.canvas_serial += 1;
-        }
-        self.canvas_serial += u64::from(self.canvas_slot.is_none());
+        self.canvas_serial += 1;
         self.canvas_slot = Some(slot);
         true
     }

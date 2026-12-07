@@ -67,15 +67,19 @@ impl StoryCanvas {
 
     /// Let go of what belonged to a slot no longer shown (a chapter or slot change, a new results document).
     fn sync(&mut self, story: &Story) {
-        let signature = story.canvas_slot().and_then(|slot| {
+        let signature = story.canvas_slot().map(|slot| {
             let level = result_story::level(&slot.scene, &slot.representation);
+            let chapter = Self::chapter(story).unwrap_or_default();
             let results = story
                 .canvas_doc()
-                .and_then(|doc| doc.get("spore_results"))
-                .and_then(|map| map.get(&level))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            Some(format!("{level}|{results}"))
+                .map(|doc| {
+                    doc.get("spore_results")
+                        .and_then(|map| map.get(&level))
+                        .and_then(Value::as_str)
+                        .unwrap_or("")
+                })
+                .unwrap_or("<no-doc>");
+            format!("{chapter}|{level}|{results}")
         });
         if self.source.as_deref() == signature.as_deref() {
             return;
@@ -196,7 +200,7 @@ impl StoryCanvas {
             menu.at.0.clamp(area.x, area.x + area.w - w),
             menu.at.1.clamp(
                 area.y,
-                area.y + area.h - controls::choice_menu_height(t, labels.len()),
+                (area.y + area.h - controls::choice_menu_height(t, labels.len())).max(area.y),
             ),
         );
         menu.rects = controls::menu(d, t, at, w, &labels, &[], cursor);
