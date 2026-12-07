@@ -23,6 +23,8 @@ pub mod text_box;
 // a chapter's reachability graph + the toon's variable/label facts (@scutoons/content reach.ts, #1169)
 pub mod reach;
 pub mod script;
+// a story shot's own words (#1184): its action in the chapter's languages and its view – the one writer of both
+pub mod shot;
 pub mod story;
 // the content validator (@scutoons/content validate.ts + leaves, #1168): leaf checks and the document
 // orchestration (validate_file / validate_locales / validate_neutral)
