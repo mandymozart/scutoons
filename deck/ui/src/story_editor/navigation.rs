@@ -207,7 +207,9 @@ impl Story {
                 .flat_map(|scene| &scene.shots)
                 .map(|shot| {
                     (
-                        shot.id.clone(),
+                        if self.scene_by_id(id).is_some_and(|scene| scene.representations.iter().any(|rep| rep.kind() == "script")) {
+                            format!("{} — Script", shot.id)
+                        } else { shot.id.clone() },
                         Pick::Shot(ShotKey {
                             scene: id.clone(),
                             shot: shot.id.clone(),

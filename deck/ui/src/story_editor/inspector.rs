@@ -15,6 +15,9 @@ pub enum InspectorPress {
     Rendering { by: String, look: deck_story::story::SceneLook },
     /// open the piece the shown representation points at
     Open,
+    /// Focus the script text held by this chapter draft.
+    EditScript,
+    ScriptCursor(usize),
     /// attach a piece of this kind to the story scene
     Attach(Piece),
     /// show the representation based on this one
@@ -122,6 +125,9 @@ pub struct InspectorView {
     pub rendering: Vec<(String, deck_story::story::SceneLook)>,
     /// its own fields, (label, value) rows
     pub fields: Vec<(String, String)>,
+    pub script_text: Option<String>,
+    pub script_cursor: Option<usize>,
+    pub script_selection: Option<(usize, usize)>,
     /// Picture slots in an inline webtoon representation, in reading order.
     pub slice_pictures: Vec<String>,
     /// where its piece opens in the deck, if anywhere
@@ -177,6 +183,9 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
         rendering: scene.picks.iter().filter(|pick| pick.rep == rep.id())
             .filter_map(|pick| Some((pick.by.clone(), pick.look?))).collect(),
         fields,
+        script_text: None,
+        script_cursor: None,
+        script_selection: None,
         slice_pictures: match rep {
             Representation::Webtoon { group, .. } => group.get("slices").and_then(Value::as_array)
                 .map(|slices| slices.iter().map(|slice| slice.get("image").and_then(Value::as_str).unwrap_or("").to_string()).collect())
@@ -189,7 +198,7 @@ pub fn inspector_view(chapter: Option<&StoryChapter>, scene: &StoryScene, rep: &
 }
 
 /// Where a representation's piece opens: a deck address for the piece kinds that hold one; a script piece opens
-/// its `season-script:<toon>:<n>` in the read-only Script view; the note else.
+/// its `season-script:<toon>:<n>` in the Script view; the Inspector edits its chapter-local text.
 fn open_target(rep: &Representation) -> (Option<String>, Option<&'static str>) {
     match rep {
         Representation::Webtoon { .. } => (None, Some("a webtoon scene holds its own slices")),
@@ -255,6 +264,13 @@ impl Story {
     pub fn inspector(&self) -> Option<InspectorView> {
         let (scene, rep) = self.selection()?;
         let mut view = inspector_view(self.current_chapter(), scene, rep);
+        if rep.kind() == "script" {
+            view.script_text = self.script_text().map(|(_, text)| text);
+            if let Some((_, field)) = &self.script_edit {
+                view.script_cursor = Some(field.cursor);
+                view.script_selection = field.selection();
+            }
+        }
         if let Some(made) = rep.based().and_then(|based| based.made_by.as_ref()) {
             if let (Some(review), Some(doc), Some(key)) = (self.inspector_review, self.canvas_doc(), self.chapter_key()) {
                 let canvas = &made.canvas;
@@ -285,6 +301,7 @@ impl Story {
         let open = usize::from(view.open.is_some() || view.open_note.is_some());
         4 + view.fields.len() + based + downstream + picks + open + 3 + 2 * view.rendering.len()
             + 2 * view.slice_pictures.len()
+            + if view.kind == "script" { 2 + view.script_text.as_deref().unwrap_or("").split('\n').count() } else { 0 }
     }
 
     /// A press on an Inspector control: edits go to the chapter draft (nothing else moves), an open names the
@@ -292,6 +309,21 @@ impl Story {
     pub fn inspector_press(&mut self, press: InspectorPress) -> InspectorAnswer {
         match press {
             InspectorPress::Open => self.inspector_open(),
+            InspectorPress::ScriptCursor(cursor) => {
+                if self.script_edit.is_none() { self.inspector_press(InspectorPress::EditScript); }
+                if let Some((_, field)) = &mut self.script_edit {
+                    if field.text.is_char_boundary(cursor) { field.go(cursor, false); }
+                }
+                InspectorAnswer::Ignored
+            },
+            InspectorPress::EditScript => {
+                if let Some((locale, text)) = self.script_text() {
+                    self.script_edit = Some((locale, deck_kit::base::text::Field::with(&text)));
+                    InspectorAnswer::Ignored
+                } else {
+                    self.inspector_open()
+                }
+            },
             InspectorPress::Rendering { by, look } => self.inspector_edit("Set pick rendering", |doc, scene, rep| {
                 let scene = story_scene(doc, scene)?;
                 if !scene["representations"].as_array()?.iter().any(|r| r["id"] == rep && r["kind"] == "scene") { return None; }
@@ -473,6 +505,54 @@ impl Story {
         InspectorAnswer::Open(reference)
     }
 
+    /// The chapter's local wording wins; otherwise read the referenced scene in its proven locale.
+    pub fn script_text(&self) -> Option<(String, String)> {
+        let (_, Representation::Script { reference, scene, text, .. }) = self.selection()? else { return None };
+        let loaded = self.scripts.get(reference);
+        let locale = loaded.and_then(|doc| doc.locale.clone())
+            .or_else(|| self.script_locales().into_iter().next())?;
+        if let Some(text) = text.get(&locale) { return Some((locale, text.clone())); }
+        let doc = loaded?;
+        let outline = deck_story::script::script_outline(&doc.text, false);
+        Some((locale, deck_story::script::scene_text(&doc.text, &outline, *scene)?.to_string()))
+    }
+
+    pub fn script_field(&self) -> Option<&deck_kit::base::text::Field> {
+        self.script_edit.as_ref().map(|(_, field)| field)
+    }
+
+    pub fn blur_script_text(&mut self) { self.script_edit = None; }
+
+    /// A host supplies text/selection events; only changed text creates a chapter-draft save.
+    pub fn edit_script_field(&mut self, edit: impl FnOnce(&mut deck_kit::base::text::Field)) -> InspectorAnswer {
+        let Some((locale, mut field)) = self.script_edit.take() else { return InspectorAnswer::Ignored };
+        let before = field.text.clone();
+        if self.script_text() != Some((locale.clone(), before.clone())) {
+            self.status = Some("Script text changed; select the text again".into());
+            return InspectorAnswer::Ignored;
+        }
+        edit(&mut field);
+        if before == field.text {
+            self.script_edit = Some((locale, field));
+            return InspectorAnswer::Ignored;
+        }
+        let text = field.text.clone();
+        let key = locale.clone();
+        let answer = self.inspector_edit("Edit script text", move |doc, scene, rep| {
+            let scene = story_scene(doc, scene)?;
+            let rep = scene.get_mut("representations")?.as_array_mut()?.iter_mut()
+                .find(|item| item["id"].as_str() == Some(rep) && item["kind"] == "script")?;
+            let texts = rep.as_object_mut()?.entry("text").or_insert_with(|| json!({}));
+            texts.as_object_mut()?.insert(key, Value::String(text));
+            Some(())
+        });
+        if answer == InspectorAnswer::Edited {
+            if let Some(view) = &mut self.script_view { view.text.clone_from(&field.text); }
+            self.script_edit = Some((locale, field));
+        }
+        answer
+    }
+
     /// One chapter-draft edit on the shown story scene; the re-read of the proposal happens inside
     /// `edit_timeline`, so a refused document leaves everything as it was.
     fn inspector_edit(
@@ -508,6 +588,46 @@ impl InspectorView {
         }
         for (label, value) in &self.fields {
             row(d, t, area, &mut y, label, value);
+        }
+        if self.kind == "script" {
+            y += controls::section(d, t, area.x, y, area.w, "TEXT", false);
+            let top = y;
+            if let Some(text) = &self.script_text {
+                let lines = controls::text_lines(d, t.size.font, text, t.size.rem(13.0).min(area.w) - 2.0 * t.size.pad);
+                controls::field(d, t, Rect { y, h: t.size.tree_row * lines.len() as f32, ..area }, "",
+                    ("text", if self.script_cursor.is_some() { "focus" } else { "" }), false);
+                for (offset, text) in lines {
+                    let r = Rect { y, h: t.size.tree_row, ..area };
+                    if let Some((start, end)) = self.script_selection {
+                        let start = start.saturating_sub(offset).min(text.len());
+                        let end = end.saturating_sub(offset).min(text.len());
+                        if start < end {
+                            let x = area.x + t.size.pad + d.sans_width(t.size.font, &text[..start]);
+                            let width = d.sans_width(t.size.font, &text[start..end]);
+                            d.round_rect(x, y, width, t.size.tree_row, 0.0, t.color.within);
+                        }
+                    }
+                    d.sans(area.x + t.size.pad, y + t.size.pad, t.size.font, text, t.color.text);
+                    if let Some(cursor) = self.script_cursor.filter(|cursor| *cursor >= offset && *cursor <= offset + text.len()) {
+                        let x = area.x + t.size.pad + d.sans_width(t.size.font, &text[..cursor-offset]);
+                        d.sans(x.min(area.x + area.w - t.size.pad), y + t.size.pad, t.size.font, "|", t.color.text);
+                    }
+                    let mut x = area.x;
+                    for (byte, character) in text.char_indices() {
+                        let end = (area.x + t.size.pad + d.sans_width(t.size.font, &text[..byte + character.len_utf8()])).min(area.x + area.w);
+                        hits.push((Rect { x, w: (end - x).max(0.0), ..r }, InspectorPress::ScriptCursor(offset + byte)));
+                        x = end;
+                    }
+                    hits.push((Rect { x, w: (area.x + area.w - x).max(0.0), ..r }, InspectorPress::ScriptCursor(offset + text.len())));
+                    y += t.size.tree_row;
+                }
+            } else {
+                for r in controls::pills(d, t, area.x, y, t.size.row - 4.0, &["Load text"], usize::MAX) {
+                    hits.push((r, InspectorPress::EditScript));
+                }
+                y += t.size.row;
+            }
+            hits.push((Rect { y: top, h: y - top, ..area }, InspectorPress::EditScript));
         }
         if !self.based_rows.is_empty() {
             y += controls::section(d, t, area.x, y, area.w, "BASED ON", false);

@@ -130,6 +130,22 @@ impl Field {
         self.go(self.text.len(), select);
     }
 
+    /// Move between lines at the same character column, clamped to the shorter line.
+    pub fn vertical(&mut self, down: bool, select: bool) {
+        let start = self.text[..self.cursor].rfind('\n').map_or(0, |at| at + 1);
+        let column = self.text[start..self.cursor].chars().count();
+        let target = if down {
+            self.text[self.cursor..].find('\n').map(|at| self.cursor + at + 1)
+        } else {
+            start.checked_sub(1).map(|end| self.text[..end].rfind('\n').map_or(0, |at| at + 1))
+        };
+        if let Some(start) = target {
+            let line = self.text[start..].split('\n').next().unwrap_or("");
+            let byte = line.char_indices().nth(column).map_or(line.len(), |(at, _)| at);
+            self.go(start + byte, select);
+        }
+    }
+
     pub fn select_all(&mut self) {
         self.anchor = Some(0);
         self.cursor = self.text.len();
@@ -168,6 +184,19 @@ impl Field {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vertical_motion_preserves_unicode_columns_and_selects_across_lines() {
+        let mut field = Field::with("Äbc\n日本\nlast");
+        field.go("Äb".len(), false);
+        field.vertical(true, true);
+        assert_eq!(field.cursor, "Äbc\n日本".len());
+        assert_eq!(field.selected(), "c\n日本");
+        field.vertical(true, false);
+        assert_eq!(field.cursor, "Äbc\n日本\nla".len());
+        field.vertical(false, false);
+        assert_eq!(field.cursor, "Äbc\n日本".len());
+    }
 
     #[test]
     fn typing_selecting_and_deleting_keep_char_boundaries() {

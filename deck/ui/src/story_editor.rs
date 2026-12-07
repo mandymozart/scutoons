@@ -172,6 +172,7 @@ pub struct Story {
     pub script_request: Option<ScriptRequest>,
     scripts: BTreeMap<String, ScriptDoc>,
     script_view: Option<ScriptView>,
+    script_edit: Option<(String, deck_kit::base::text::Field)>,
     script_pick: Option<ScriptPick>,
     script_serial: u64,
     script_epoch: u64,
@@ -537,7 +538,8 @@ impl Story {
             reference: reference.into(),
             scene: number,
             heading,
-            text: text.into(),
+            text: self.selection().filter(|(_, rep)| matches!(rep, Representation::Script { reference: r, scene, .. } if r == reference && *scene == number))
+                .and_then(|_| self.script_text()).map_or_else(|| text.to_string(), |(_, text)| text),
             locale: doc.locale.clone(),
         });
         self.script_pick = None;
@@ -558,6 +560,7 @@ impl Story {
     }
 
     pub fn cancel_script(&mut self) {
+        self.script_edit = None;
         self.script_epoch = self.script_epoch.wrapping_add(1);
         self.script_target = None;
         self.script_request = None;
@@ -641,7 +644,8 @@ impl Story {
                                     let key = ShotKey { scene: scene.id.clone(), shot: shot.id.clone() };
                                     let inside = self.shot_key() == Some(&key) || matches!(&self.level, Level::Slices(active) if active == &key);
                                     let pick = Pick::Shot(key);
-                                    row(5, shot.id.clone(), "camera", None, inside || self.focused.as_ref() == Some(&pick), String::new(), Some(pick));
+                                    row(5, shot.id.clone(), "camera", None, inside || self.focused.as_ref() == Some(&pick),
+                                        if scene.representations.iter().any(|rep| rep.kind() == "script") { "Script".into() } else { String::new() }, Some(pick));
                                 }
                             }
                         }
