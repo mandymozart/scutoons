@@ -115,7 +115,7 @@
 	const height = $derived(slice.height > 0 ? slice.height : DEFAULT_SLICE.height);
 </script>
 
-<div {...rest} class="slice" class:full-width={!blurred && !!slice.video?.viewport}>
+<div {...rest} class="slice" class:full-width={!blurred && !!slice.video?.viewport} data-w={width} data-h={height}>
 	{@render before?.()}
 	{#if blurred}
 		<div class="blurred">

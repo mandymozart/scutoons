@@ -6,6 +6,8 @@ export { default as SlicePicture } from './collage/slice-picture.svelte';
 export { default as CollagePieceView } from './collage/collage-piece.svelte';
 export { blurBands, cssUrl, drawablePiece, fillCss, filterCss, gradientLine, pieceBox, pieceCss, spill, styleText, withAlpha, type BlurBands, type PieceCss } from './collage/collage-css.ts';
 export { default as Dialogs } from './dialog/dialogs.svelte';
+export { provideLettering } from './dialog/lettering.svelte.ts';
+export type { LetteringFn, LetteringSet } from './dialog/lettering.svelte.ts';
 export { default as Dialog } from './dialog/dialog.svelte';
 export { default as SliceLayers } from './slice-layers.svelte';
 export { default as SliceItem, type SliceItemInfo, type ResolveSliceItem } from './items/slice-item.svelte';

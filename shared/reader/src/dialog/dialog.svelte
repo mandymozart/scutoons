@@ -10,6 +10,7 @@
 	import EffectPulse from '../effects/effect-pulse.svelte';
 	import EffectWobble from '../effects/effect-wobble.svelte';
 	import EffectEnter from '../effects/effect-enter.svelte';
+	import { lettering, type LetteringSet } from './lettering.svelte.ts';
 
 	/**
 	 * One text box. `play` = a showTextBox event is revealing it right now (`params.dialog`): the box appears with the
@@ -78,7 +79,19 @@
 			return resolver ? evaluateText(line, resolver) : { text: String(line ?? ''), visited: [] as number[] };
 		})
 	);
-	const lines = $derived(evaluated.map((line) => line.text));
+	/** the slice's stored px (the `.slice` data attributes) – the size the core lays the box out for;
+	 *  the standard 390 × 624 while there is no slice element (a lone `Dialogs`) */
+	let slicePx = $state<[number, number]>([390, 624]);
+	/** the core's set (#1112): where the lines break and how far a fixed box shrinks. None while the
+	 *  app has not provided the lettering core yet — the box wraps like before until it lands */
+	const set = $derived.by<LetteringSet | null>(() => {
+		const fn = lettering();
+		if (!fn) return null;
+		return fn(JSON.stringify({ ...dialog, text: evaluated.map((line) => line.text).join('\n') }), slicePx[0], slicePx[1]);
+	});
+	const lines = $derived(set ? set.lines.map((line) => line.text) : evaluated.map((line) => line.text));
+	/** the core's shrink as the stylesheet's `--fit` (the drawn font size is `set.px` of the slice) */
+	const coreFit = $derived(set ? set.px / (((dialog.size ?? 4) / 100) * slicePx[0]) : null);
 	// the lists a line showed: the app counts the visit (once per page view)
 	$effect(() => {
 		evaluated.forEach((line, index) => {
@@ -121,15 +134,20 @@
 	/** Shrink the font (down to MIN_FIT) until the text fits a box with a fixed height. */
 	function fit() {
 		if (!root || !box || !content) return;
-		// always measure from full size
-		let scale = 1;
-		root.style.setProperty('--fit', '1');
-		// not laid out yet (hidden, container width 0, image not loaded) → wait for the observer
-		const measurable = hasHeight && box.clientWidth > 0 && box.clientHeight > 0 && content.clientWidth > 0;
-		if (measurable) {
-			while (scale > MIN_FIT && overflows()) {
-				scale = Math.max(MIN_FIT, Math.round((scale - FIT_STEP) * 1000) / 1000);
-				root.style.setProperty('--fit', String(scale));
+		if (coreFit !== null) {
+			// the core laid it out already (#1112): its shrink is the fit, no measuring pass
+			root.style.setProperty('--fit', String(coreFit));
+		} else {
+			// always measure from full size
+			let scale = 1;
+			root.style.setProperty('--fit', '1');
+			// not laid out yet (hidden, container width 0, image not loaded) → wait for the observer
+			const measurable = hasHeight && box.clientWidth > 0 && box.clientHeight > 0 && content.clientWidth > 0;
+			if (measurable) {
+				while (scale > MIN_FIT && overflows()) {
+					scale = Math.max(MIN_FIT, Math.round((scale - FIT_STEP) * 1000) / 1000);
+					root.style.setProperty('--fit', String(scale));
+				}
 			}
 		}
 		fittedSize = sizeOf(content);
@@ -152,6 +170,11 @@
 	});
 
 	onMount(() => {
+		// the slice's stored size for the lettering core (`data-w`/`data-h` on `.slice`)
+		const sliceEl = root?.closest('.slice') as HTMLElement | null;
+		const sw = Number(sliceEl?.dataset.w);
+		const sh = Number(sliceEl?.dataset.h);
+		if (sw > 0 && sh > 0) slicePx = [sw, sh];
 		let pending = 0;
 		const schedule = () => {
 			cancelAnimationFrame(pending);
