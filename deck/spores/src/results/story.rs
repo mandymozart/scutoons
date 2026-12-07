@@ -1,5 +1,6 @@
 //! A story slot's canvas results (#1114): the same results document a rig keeps per level in `rig.spore_results`
-//! (rig.rs), stored on the chapter (`StoryChapter.spore_results`) under the slot's level `<scene>/<representation>`.
+//! (rig.rs), stored on the chapter (`StoryChapter.spore_results`) under `<scene>/<representation>`,
+//! or `<scene>/<representation>/slices/<index>/image` for a webtoon slice's picture.
 //! The chapter draft is the truth: the story editor's one draft mechanism carries it like every chapter edit, so a
 //! collaborator's pick lands with the usual save and reload. A weave is never stored – the canvas is projected from
 //! the document and the results are laid over it (projection.rs). The authored spores and wires come from the
@@ -50,6 +51,7 @@ pub fn results(
 }
 
 fn rep_of<'a>(doc: &'a Value, scene: &str, id: &str) -> Option<&'a Value> {
+    let id = id.split_once("/slices/").map_or(id, |(rep, _)| rep);
     doc.get("scenes")?
         .as_array()?
         .iter()
@@ -60,13 +62,21 @@ fn rep_of<'a>(doc: &'a Value, scene: &str, id: &str) -> Option<&'a Value> {
         .find(|r| r.get("id").and_then(Value::as_str) == Some(id))
 }
 
-/// The slot's canvas: the representation's `ref` when it names a spore canvas (`generator:<id>`), else none –
-/// a file's address (`video:<path>` …) is a plain asset and shows the empty level.
+/// The slot's canvas: a representation's `ref`, or its inline webtoon picture's `image` for
+/// `<representation>/slices/<zero-based index>/image`. Plain files show an empty level.
+/// Slice results stay in the chapter's `spore_results`, not a separate webtoon draft.
 pub fn canvas<'a>(doc: &'a Value, scene: &str, representation: &str) -> Option<&'a str> {
-    rep_of(doc, scene, representation)?
-        .get("ref")?
-        .as_str()
-        .filter(|r| r.starts_with("generator:"))
+    let rep = rep_of(doc, scene, representation)?;
+    let reference = if let Some((_, path)) = representation.split_once("/slices/") {
+        let index = path.strip_suffix("/image")?.parse::<usize>().ok()?;
+        if rep.get("kind")?.as_str()? != "webtoon" {
+            return None;
+        }
+        rep.get("slices")?.as_array()?.get(index)?.get("image")?
+    } else {
+        rep.get("ref")?
+    };
+    reference.as_str().filter(|r| r.starts_with("generator:"))
 }
 
 /// The representation `based.on` names, looked up as the canvas's source spore: by its id in the slot's own scene,

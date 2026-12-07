@@ -5,7 +5,8 @@
 //! `edit_chapter`) – the widget itself stays host-side, like the story stage does.
 use serde_json::Value;
 
-/// The slot whose canvas is open: the story scene's and the representation's id inside the open chapter.
+/// The slot whose canvas is open inside the chapter. `representation` is a representation id,
+/// or `<id>/slices/<zero-based index>/image` for an inline webtoon picture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CanvasSlot {
     pub scene: String,
@@ -31,6 +32,22 @@ impl super::Story {
         };
         self.canvas_serial += 1;
         self.canvas_slot = Some(slot);
+        true
+    }
+
+    /// Slices are inline in the chapter; their positional identity matches navigation's SliceKey.
+    pub fn open_slice_canvas(&mut self, index: usize) -> bool {
+        let Some((scene, deck_story::story::Representation::Webtoon { id, group, .. })) = self.selection() else {
+            return false;
+        };
+        if group.get("slices").and_then(Value::as_array).and_then(|s| s.get(index)).is_none() {
+            return false;
+        }
+        self.canvas_slot = Some(CanvasSlot {
+            scene: scene.id.clone(),
+            representation: format!("{id}/slices/{index}/image"),
+        });
+        self.canvas_serial += 1;
         true
     }
 
