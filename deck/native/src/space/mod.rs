@@ -55,13 +55,27 @@ impl Connect for Space {
 /// outputs' rings out of `handles`, this deck's name from deck.toml, the rig it plays (`subject`). None when the engine
 /// has neither.
 #[cfg(all(feature = "live", feature = "events"))]
-pub fn far_table(handles: &mut crate::audio::Handles, subject: &str) -> Option<deck_space::far::FarTable> {
-    use deck_space::far::{FarInlet, FarOutlet, FarTable};
+pub fn far_table(handles: &mut crate::audio::Handles, graph: &deck_space::graph::Graph, subject: &str) -> Option<deck_space::far::FarTable> {
+    use deck_space::far::{FarInlet, FarOutlet, FarTable, FarValueInlet, FarValueOutlet};
     let tempo = handles.tempo.clone();
-    let events = &mut handles.core_mut().events;
+    let core = handles.core_mut();
+    let events = &mut core.events;
     let far = events.take_far();
+    let far_values = events.take_far_values();
     let outlets = events.take_outbox_slots();
-    if far.is_empty() && outlets.is_empty() {
+    let names = events.names.clone();
+    // #1159: every control output of the scene can be asked for by another deck; the newest value is read off the
+    // block snapshots (control::Link::reader – never a lock, never a wait)
+    let value_slots = core.control.as_ref().map(|link| {
+        deck_engine::control::value_slots(graph)
+            .into_iter()
+            .map(|(slot, at)| {
+                let mut reader = link.reader();
+                FarValueOutlet::new(slot, Box::new(move || reader.get(at)))
+            })
+            .collect::<Vec<_>>()
+    });
+    if far.is_empty() && outlets.is_empty() && far_values.is_empty() && value_slots.as_ref().is_none_or(|v| v.is_empty()) {
         return None;
     }
     let name = crate::live::config::Settings::read(&crate::live::config::deck_toml()).name;
@@ -72,11 +86,12 @@ pub fn far_table(handles: &mut crate::audio::Handles, subject: &str) -> Option<d
         .into_iter()
         .map(|(address, listen, mut tx)| FarInlet { address, listen, push: Box::new(move |e| tx.push(e).is_ok()) })
         .collect();
+    let value_inlets = far_values.into_iter().map(|(address, mut tx)| FarValueInlet { address, push: Box::new(move |v| tx.push(v).is_ok()) }).collect();
     let outlets = outlets.into_iter().map(|(slot, mut rx)| FarOutlet { slot, pop: Box::new(move || rx.pop().ok()) }).collect();
-    Some(FarTable { name, subject: subject.to_string(), names: events.names.clone(), inlets, outlets, tempo: Some(tempo) })
+    Some(FarTable { name, subject: subject.to_string(), names, inlets, outlets, value_inlets, value_outlets: value_slots.unwrap_or_default(), tempo: Some(tempo) })
 }
 
 #[cfg(all(feature = "live", not(feature = "events")))]
-pub fn far_table(_: &mut crate::audio::Handles, _: &str) -> Option<deck_space::far::FarTable> {
+pub fn far_table(_: &mut crate::audio::Handles, _: &deck_space::graph::Graph, _: &str) -> Option<deck_space::far::FarTable> {
     None
 }

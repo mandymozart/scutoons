@@ -359,3 +359,46 @@ fn unfolded_group_outlet_and_move_round_trip_in_the_rig_home() {
     assert_eq!(made.from.spore, "group-1");
     assert_ne!(made.from.port, parent.threads.iter().find(|edge| edge.id == original.thread).unwrap().from.port);
 }
+
+/// #1159: a far world node's `value` output takes a rig route into a control input like any source – the authored
+/// depth (scale/offset) rides the flattened link, and the route survives a save/reopen unchanged
+#[test]
+fn a_remote_control_binds_through_an_authored_route() {
+    const FAR: &str = "/deck:left/scene:nave/character:bellissimo/cross:lfo.out";
+    let rig = format!(
+        r#"[rig]
+        subject = "character.remote"
+        track = [{{ id = "cross", instrument = "seq" }}, {{ id = "vox", instrument = "synth" }}]
+        route = [{{ from = "cross:far.value", to = "vox:synth.volume", scale = 0.5, offset = -0.1 }}]
+    "#
+    );
+    let instruments = r#"
+        [[instrument]]
+        id = "seq"
+        kind = "pad"
+        node = [{ id = "seq", kind = "module:ev_seq" }, { id = "far", kind = "world", source = "far", address = "/deck:left/scene:nave/character:bellissimo/cross:lfo.out" }]
+        [[instrument]]
+        id = "synth"
+        kind = "pad"
+        out = "synth.out"
+        node = [{ id = "synth", kind = "module:ev_synth" }]
+    "#;
+    register();
+    let b: Bundle = toml::from_str(&format!("{rig}\n{instruments}")).unwrap();
+    b.rig.check(&lib_of(&b)).unwrap();
+    assert_eq!(
+        b.rig.far_world_nodes(&lib_of(&b)).iter().map(|(t, n, a)| (t.as_str(), n.as_str(), a.to_string())).collect::<Vec<_>>(),
+        [("cross", "far", FAR.to_string())]
+    );
+    // flattened: one control link of the authored depth from the far node's `value` output into the synth's input
+    let s = flat(&b);
+    let links: Vec<(&str, &str, f32, f32)> = s.links.iter().map(|l| (l.from.as_str(), l.to.as_str(), l.scale, l.offset)).collect();
+    assert!(links.contains(&("cross_far.value", "vox_synth.volume", 0.5, -0.1)), "{links:?}");
+    let g = crate::graph::Graph::build(&s).unwrap();
+    let link = g.links.iter().find(|l| l.ty == crate::graph::PortType::Control && g.nodes[l.from.0].id == "cross_far").unwrap();
+    assert_eq!((g.nodes[link.to.0].id.as_str(), g.nodes[link.to.0].kind.inputs()[link.to.1].name), ("vox_synth", "volume"));
+    // save and reopen: the authored binding comes back unchanged
+    let reopened: super::Rig = toml::from_str(&toml::to_string(&b.rig).unwrap()).unwrap();
+    assert_eq!(reopened.routes, b.rig.routes);
+    assert_eq!((reopened.routes[0].scale, reopened.routes[0].offset), (0.5, -0.1));
+}

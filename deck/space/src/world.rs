@@ -13,7 +13,8 @@
 //!   `character:catpope/analog:seq.notes`, or absolute `/deck:left/scene:nave/…`; #432, owner: reach is wide from the
 //!   start). The deck's link asks the named deck over the relay and feeds what it sends into the cable's ring (far.rs,
 //!   #442); the wiring and the validator list that it plays only while that deck is in the session. `listen` names
-//!   what it lets through.
+//!   what it lets through. The node's `value` output (#1159) carries the addressed control's newest value – a far
+//!   node used for the value alone may leave `listen` empty.
 use crate::graph::Node;
 use crate::rig::address::Address;
 use anyhow::{anyhow, bail, Result};
@@ -142,7 +143,8 @@ impl World {
             Some(toml::Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect(),
             _ => Vec::new(),
         };
-        if listen.is_empty() {
+        // #1159: a far node used for its `value` output alone lets no events through – `listen` may stay empty
+        if listen.is_empty() && !matches!(source, Source::Far(_)) {
             return Err(at("it needs a `listen`: the names it lets through".into()));
         }
         let mut names = Names::new();
@@ -209,7 +211,7 @@ mod tests {
     #[test]
     fn a_midi_world_node_holds_its_filter_and_has_one_event_output() {
         let g = build("[[node]]\nid=\"keys\"\nkind=\"world\"\nsource=\"midi\"\nlisten=[\"midi.note\"]\n").unwrap();
-        assert_eq!(g.nodes[0].kind.outputs().iter().map(|p| (p.name, p.ty)).collect::<Vec<_>>(), [("events", crate::graph::PortType::Event)]);
+        assert_eq!(g.nodes[0].kind.outputs().iter().map(|p| (p.name, p.ty)).collect::<Vec<_>>(), [("events", crate::graph::PortType::Event), ("value", crate::graph::PortType::Control)]);
         assert_eq!(World::of(&g.nodes[0]).unwrap(), World { source: Source::Midi, listen: vec!["midi.note".to_string()], filter: Filter::default() });
     }
 
@@ -241,6 +243,9 @@ mod tests {
         assert_eq!(w.listen, ["music.note"]);
         let absolute = build("[[node]]\nid=\"far\"\nkind=\"world\"\nsource=\"far\"\naddress=\"/deck:left/scene:nave/character:catpope/@energy\"\nlisten=[\"story.cue\"]\n").unwrap();
         assert!(matches!(World::of(&absolute.nodes[0]).unwrap().source, Source::Far(a) if a.absolute));
+        // #1159: a far node for its `value` output alone lets no events through – `listen` may stay empty
+        let value_only = build("[[node]]\nid=\"far\"\nkind=\"world\"\nsource=\"far\"\naddress=\"/deck:left/scene:nave/character:catpope/cross:lfo.out\"\n").unwrap();
+        assert_eq!(World::of(&value_only.nodes[0]).unwrap().listen, Vec::<String>::new());
         for (text, says) in [
             ("source=\"far\"\nlisten=[\"music.note\"]\n", "needs an `address`"),
             ("source=\"far\"\naddress=\"seq.notes\"\nlisten=[\"music.note\"]\n", "names no place"),
