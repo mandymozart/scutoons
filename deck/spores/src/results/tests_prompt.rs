@@ -184,3 +184,43 @@ fn own_values_survive_a_save_and_a_reload_of_the_chapter() {
     assert_eq!(texts(&reloaded, "story-25", "render"), texts(&doc, "story-25", "render"));
     assert_eq!(texts(&reloaded, "story-26", "film")[0].1, "Rain starts. wide, night");
 }
+
+#[test]
+fn the_inspector_beside_the_canvas_reads_a_prompt_spores_lines_and_a_versions_result() {
+    let mut doc = master_in_two_slots();
+    // a prompt spore: the master's declared names its text reads, a line for each shot, each line's problem
+    let fresh = story::spore_values(&doc, CHAPTER, "story-25", "render", "prompt").unwrap().unwrap();
+    assert_eq!((fresh.label.as_str(), fresh.names.as_slice()), ("Prompt", ["extra".to_string()].as_slice()));
+    assert_eq!(fresh.parts, [Some("25-1".to_string()), Some("25-2".to_string())]);
+    assert_eq!(fresh.problems.iter().map(|p| (p.part.as_deref(), p.problem.code.as_str())).collect::<Vec<_>>(),
+        [(Some("25-1"), "missing-value"), (Some("25-2"), "missing-value")]);
+    story::set_own(&mut doc, "story-25", "render", "extra", Some("25-2"), "close up").unwrap();
+    let typed = story::spore_values(&doc, CHAPTER, "story-25", "render", "prompt").unwrap().unwrap();
+    assert_eq!(typed.own.value("extra", Some("25-2")), Some("close up"));
+    assert_eq!(typed.problems.len(), 1);
+    assert!(story::spore_values(&doc, CHAPTER, "story-25", "render", "render").unwrap().is_none(), "no prompt spore");
+    assert!(story::spore_values(&doc, CHAPTER, "story-25", "blocking", "prompt").unwrap().is_none(), "no canvas");
+
+    // a version: the item its card names and the spore that made it
+    let level = story::level("story-25", "render");
+    let mut results = super::Results::new(format!("story:{CHAPTER}/{level}"));
+    let ticket = results
+        .restart(Some(super::RunSpec {
+            canvas: MASTER.into(),
+            version: 3,
+            from: 1,
+            producer: "render".into(),
+            near: Point { x: 0.0, y: 0.0 },
+        }))
+        .started
+        .unwrap();
+    let artifact = super::Artifact { work: "scene:blocking-25-v1".into(), preview: None };
+    results.finish(&ticket, vec![super::Take::Passed(artifact.clone())], &super::pick::PickSpore::default());
+    doc["spore_results"][level.as_str()] = serde_json::Value::String(serde_json::to_string(&results).unwrap());
+    let read = story::version(&doc, CHAPTER, "story-25", "render", "result.1").unwrap().unwrap();
+    assert_eq!(read.item.take.artifact(), Some(&artifact));
+    assert_eq!((read.label.as_str(), read.item.made_by.run), ("Version 1", 1));
+    assert_eq!(read.made_with.as_deref(), Some("Render"));
+    assert!(story::version(&doc, CHAPTER, "story-25", "render", "result.2").unwrap().is_none());
+    assert!(story::version(&doc, CHAPTER, "story-25", "render", "prompt").unwrap().is_none());
+}

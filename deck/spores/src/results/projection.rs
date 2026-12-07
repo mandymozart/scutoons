@@ -143,7 +143,7 @@ impl Results {
     }
 }
 
-fn label(item: &Item) -> String {
+pub(crate) fn label(item: &Item) -> String {
     match item.id.take {
         Some(take) => format!("Run {}, take {take}", item.id.run),
         None => format!("Version {}", item.id.run),
