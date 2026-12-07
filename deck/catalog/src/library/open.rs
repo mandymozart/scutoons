@@ -159,7 +159,7 @@ fn workspace(kind: &str, editor: Editor) -> Option<Workspace> {
             _ => return None,
         }),
         Editor::Deck => Some(match kind {
-            "scene" | "character" | "shot" => W::Stage,
+            "scene" | "character" | "rig" | "shot" => W::Stage,
             "module" => W::Module,
             "show" => W::Show,
             "storyboard" => W::Story,
@@ -192,9 +192,22 @@ pub struct Opening {
 /// what opening `address` (`character:catpope`, `place:harbour`, `chapter:catpope:3`, `image:<path>` …) means in `editor`
 pub fn open(address: &str, editor: Editor) -> Result<Opening, String> {
     let (kind, id) = address.split_once(':').filter(|(k, id)| !k.is_empty() && !id.is_empty()).ok_or_else(|| format!("{address}: not an address (kind:id)"))?;
-    // a storyboard's content is its chapter's story scenes: the deck opens those, the creator's page for it leads there
-    let tab = if (kind, editor) == ("storyboard", Editor::Deck) { "chapter" } else { kind };
-    opens(kind, editor).map(|workspace| Opening { address: format!("{tab}:{id}"), workspace })
+    let workspace = opens(kind, editor)?;
+    let tab = match (kind, editor) {
+        // a storyboard's content is its chapter's story scenes: the deck opens those, the creator's page for it leads there
+        ("storyboard", Editor::Deck) => format!("chapter:{id}"),
+        // the deck edits a rig on its subject's tab
+        ("rig", Editor::Deck) => rig_subject(id).ok_or_else(|| format!("{address}: a rig names a character or an item"))?,
+        _ => format!("{kind}:{id}"),
+    };
+    Ok(Opening { address: tab, workspace })
+}
+
+/// a rig's subject as a tab address: `character.catpope[.persona]` → `character:catpope`, `item.drum` → `item:drum`
+fn rig_subject(id: &str) -> Option<String> {
+    let (kind, rest) = id.split_once('.')?;
+    let name = rest.split('.').next().filter(|n| !n.is_empty())?;
+    matches!(kind, "character" | "item").then(|| format!("{kind}:{name}"))
 }
 
 /// a Library entry opened: a toon's file by its kind (an address without it is its path), anything else by its address
@@ -268,6 +281,10 @@ mod tests {
         assert_eq!(e(Kind::Scene, "scene:nave"), Ok(("scene:nave".into(), "stage")));
         assert_eq!(e(Kind::Character, "character:catpope"), Ok(("character:catpope".into(), "stage")));
         assert_eq!(e(Kind::Module, "module:walk"), Ok(("module:walk".into(), "module")));
+        assert_eq!(e(Kind::Rig, "rig:character.catpope"), Ok(("character:catpope".into(), "stage")), "a rig on its subject's tab");
+        assert_eq!(at("rig:character.catpope.dj", d), Ok(("character:catpope".into(), "stage")), "a persona's rig: its character");
+        assert_eq!(at("rig:item.drum-machine", d), Ok(("item:drum-machine".into(), "stage")));
+        assert_eq!(at("rig:catpope", d), Err("rig:catpope: a rig names a character or an item".into()));
         assert_eq!(e(Kind::Video, "cat/s1/intro.mp4"), Ok(("video:cat/s1/intro.mp4".into(), "asset")), "a file by its kind");
         assert_eq!(e(Kind::Model, "cat/torso.glb"), Ok(("model:cat/torso.glb".into(), "asset")));
         assert_eq!(e(Kind::Place, "place:harbour"), Err("places open in the map of the creator; the deck editor has no workspace for them yet".into()));
