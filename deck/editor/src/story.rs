@@ -357,8 +357,8 @@ impl App {
     }
 
     pub(crate) fn story_press(&mut self, x: f32, y: f32) -> bool {
-        if !matches!(view::inspector_hit(&self.story_editor.controls.inspector, x, y), Some(view::InspectorPress::EditScript | view::InspectorPress::ScriptCursor(_))) {
-            self.story_editor.story.blur_script_text();
+        if !matches!(view::inspector_hit(&self.story_editor.controls.inspector, x, y), Some(view::InspectorPress::EditScript | view::InspectorPress::ScriptCursor(_) | view::InspectorPress::EditAction | view::InspectorPress::ActionCursor(_))) {
+            self.story_editor.story.blur_text_field();
         }
         if view::stage_hit(&self.story_editor.stage.look_hits, x, y).is_some() {
             self.story_timeline_blur();
@@ -417,19 +417,20 @@ impl App {
         self.story_request(request)
     }
 
+    /// a key on the Inspector text being typed: a script's, or the picked shot's action (#1184)
     pub(crate) fn story_script_key(&mut self, event: &winit::event::KeyEvent) -> bool {
         use winit::keyboard::{Key, NamedKey};
-        if self.story_editor.story.script_field().is_none() { return false; }
+        if self.story_editor.story.text_field().is_none() { return false; }
         if event.state != winit::event::ElementState::Pressed { return true; }
         let (command, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
         let key = event.logical_key.as_ref();
         if key == Key::Named(NamedKey::Escape) {
-            self.story_editor.story.blur_script_text();
+            self.story_editor.story.blur_text_field();
             return true;
         }
         let character = match key { Key::Character(c) => c.to_ascii_lowercase(), _ => String::new() };
         if command && matches!(character.as_str(), "c" | "x") {
-            let selected = self.story_editor.story.script_field().unwrap().selected().to_string();
+            let selected = self.story_editor.story.text_field().unwrap().selected().to_string();
             if !selected.is_empty() {
                 if let Some(clipboard) = self.clipboard.as_mut() { let _ = clipboard.set_text(selected); }
             }
@@ -437,7 +438,7 @@ impl App {
         let paste = if command && character == "v" {
             self.clipboard.as_mut().and_then(|clipboard| clipboard.get_text().ok())
         } else { None };
-        self.story_editor.story.edit_script_field(|field| match key {
+        self.story_editor.story.edit_text_field(|field| match key {
             Key::Named(NamedKey::Backspace) => field.backspace(),
             Key::Named(NamedKey::Delete) => field.delete(),
             Key::Named(NamedKey::ArrowLeft) => field.left(command, shift),
@@ -514,6 +515,7 @@ impl App {
                 "timeline-reopen" => self.replay_story_timeline(frames, true),
                 "animatic" => self.replay_story_animatic(frames),
                 "inspector" => self.replay_story_inspector(frames),
+                "shot" => self.replay_story_shot(frames),
                 _ => self.replay_story_gesture(frames, &representation),
             };
             if let Err(why) = result {

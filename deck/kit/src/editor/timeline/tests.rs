@@ -434,3 +434,40 @@ fn selecting_a_clip_keeps_an_existing_off_grid_edge() {
     assert!(timeline.input(&t, AREA, Event::Release));
     assert_eq!(timeline.clips()[0].start, 5.2);
 }
+
+#[test]
+fn lane_texts_read_along_their_lane_and_are_never_picked() {
+    let mut timeline = Timeline::new(
+        30.0,
+        vec!["Shots".into(), "Action".into()],
+        vec![
+            Clip { lane: 0, label: "one".into(), start: 0.0, end: 10.0 },
+            Clip { lane: 0, label: "two".into(), start: 10.0, end: 30.0 },
+        ],
+    );
+    timeline.set_lane_texts(vec![
+        LaneText { lane: 1, label: "Walks in.".into(), start: 0.0, end: 10.0, bright: false },
+        LaneText { lane: 1, label: "Looks up.".into(), start: 10.0, end: 30.0, bright: true },
+        LaneText { lane: 4, label: "no lane".into(), start: 0.0, end: 1.0, bright: false },
+    ]);
+    assert_eq!(timeline.lane_texts().len(), 2, "a text on a lane the timeline lacks is left out");
+    for theme in [Theme::Night, Theme::Day] {
+        let t = Tokens::new(theme, BASE);
+        let mut list = DrawList::new(0.5);
+        timeline.draw(&mut list, &t, AREA);
+        let labels = list.texts();
+        assert!(labels.contains(&"Action") && labels.contains(&"Walks in.") && labels.contains(&"Looks up."));
+    }
+    let t = Tokens::new(Theme::Night, BASE);
+    let rects = timeline.lane_text_rects(&t, AREA);
+    let clip = timeline.clip_rects(&t, AREA)[0].unwrap();
+    let text = rects[0].unwrap();
+    assert!(text.y > clip.y && (text.x - clip.x).abs() < 0.5, "under its clip, on the next lane");
+    // a press on a text picks nothing and starts no drag of a clip
+    timeline.input(&t, AREA, Event::Press(text.x + text.w * 0.5, text.y + text.h * 0.5));
+    timeline.input(&t, AREA, Event::Move(text.x + text.w * 0.5 + 40.0, text.y + text.h * 0.5));
+    timeline.input(&t, AREA, Event::Release);
+    assert_eq!(timeline.clips()[0].start, 0.0);
+    assert_eq!(timeline.clips()[1].start, 10.0);
+    assert_eq!(timeline.take_cut_edit(), None);
+}

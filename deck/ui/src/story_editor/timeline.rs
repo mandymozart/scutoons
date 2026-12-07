@@ -4,15 +4,15 @@ use deck_core::tempo::Config;
 use deck_core::units::Unit;
 use deck_kit::base::draw::{DrawList, Rect};
 use deck_kit::base::tokens::Tokens;
-use deck_kit::editor::timeline::{Clip, CutEdit, Event, KeyRow, Timeline};
+use deck_kit::editor::timeline::{Clip, CutEdit, Event, KeyRow, LaneText, Timeline};
 use deck_story::story::Representation;
-use projection::{camera_of, ranges, CurveLane, MediaSlot};
+use projection::{action_texts, camera_of, ranges, CurveLane, MediaSlot};
 use serde_json::{json, Value};
 
 mod probe;
 mod projection;
 #[cfg(not(target_arch = "wasm32"))]
-pub(super) use projection::origin_shot;
+pub(super) use projection::{origin_shot, shot_seconds};
 
 pub(super) struct StoryLine {
     pub line: Timeline,
@@ -27,6 +27,8 @@ pub(super) struct StoryLine {
     /// the added entities with fields not keyed yet, a lane each after the curves
     added: Vec<(String, Vec<String>)>,
     shown_base: bool,
+    /// the first curve's lane: after the level's lane and, on the Shots level, the Action lane (#1184)
+    first_curve: usize,
     pub tokens: Tokens,
 }
 
@@ -47,6 +49,7 @@ impl StoryLine {
                 curves: Vec::new(),
                 added: Vec::new(),
                 shown_base: false,
+                first_curve: 1,
                 tokens: t.clone(),
             });
         if line.tokens != *t {
@@ -124,6 +127,12 @@ impl StoryLine {
         }
         let label = self.level.label();
         let mut lanes = vec![label.into()];
+        // the Action lane: each shot's action under its clip, read only (the Inspector edits it)
+        let actions = action_texts(story, items, &ranges);
+        if actions.is_some() {
+            lanes.push("Action".into());
+        }
+        let first = lanes.len();
         lanes.extend(curves.iter().map(|row| {
             let name = camera_of(&row.field).map_or_else(
                 || row.field.clone(),
@@ -164,26 +173,34 @@ impl StoryLine {
             self.ranges = ranges;
             self.clip_labels = clip_labels;
         }
+        self.first_curve = first;
+        self.line.set_lane_texts(
+            actions
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(label, start, end, bright)| LaneText { lane: 1, label, start, end, bright })
+                .collect(),
+        );
         let edit_keys = target
             .as_ref()
             .is_some_and(|target| story.timeline_editable(target))
             && scene.is_none_or(|id| !story.shows_base(id));
         for (i, row) in curves.iter().enumerate() {
             self.line.sync_key_row(
-                i + 1,
+                i + first,
                 row.curve.clone(),
                 row.plain.and_then(|plain| plain.unit),
                 row.plain.map(|plain| plain.value),
                 edit_keys,
             );
             let (base, styles) = row.layer.as_ref().map_or_else(Default::default, |layer| (layer.base.clone(), layer.styles.clone()));
-            self.line.sync_key_base(i + 1, base, styles);
+            self.line.sync_key_base(i + first, base, styles);
         }
         // a field just chosen: its row opens for the first key
         let known = |field: &str| self.curves.iter().any(|row| row.field == field);
         let fresh = |row: &CurveLane| row.curve.is_empty() && !known(&row.field) && scene.is_some_and(|id| story.keys_started(id, &row.field));
         if let Some(i) = curves.iter().position(fresh).filter(|_| self.curve_target == target && !self.shown_base) {
-            self.line.open_key_row(i + 1);
+            self.line.open_key_row(i + first);
         }
         self.shown_base = scene.is_some_and(|id| story.shows_base(id));
         self.curves = curves;
@@ -245,7 +262,7 @@ impl StoryLine {
         let mark = self.line.take_mark_choice();
         if let Some(target) = self.curve_target.clone() {
             if let (DraftTarget::Scene(scene), Some(choice)) = (&target, mark) {
-                if let Some(row) = choice.lane.checked_sub(1).and_then(|i| self.curves.get(i)) {
+                if let Some(row) = choice.lane.checked_sub(self.first_curve).and_then(|i| self.curves.get(i)) {
                     let change = KeyChange::Mark { key: choice.key, take: choice.take };
                     story.ask_key_edit(KeyEdit { scene: scene.clone(), field: row.field.clone(), change });
                 }
@@ -253,7 +270,7 @@ impl StoryLine {
             for (i, row) in self.curves.iter_mut().enumerate() {
                 let Some(curve) = self
                     .line
-                    .key_row(i + 1)
+                    .key_row(i + self.first_curve)
                     .map(KeyRow::curve)
                     .filter(|curve| **curve != row.curve)
                 else {
@@ -278,7 +295,7 @@ impl StoryLine {
     /// the added entity whose lane's header is at a point: its fields to choose from
     pub fn entity_at(&self, story: &Story, area: Rect, (x, y): (f32, f32)) -> Option<&[String]> {
         self.curve_target.as_ref().filter(|target| story.timeline_editable(target))?;
-        let hit = |i: usize| self.line.lane_header_rect(&self.tokens, area, self.curves.len() + 1 + i).is_some_and(|r| r.has(x, y));
+        let hit = |i: usize| self.line.lane_header_rect(&self.tokens, area, self.curves.len() + self.first_curve + i).is_some_and(|r| r.has(x, y));
         self.added.iter().enumerate().find(|(i, _)| hit(*i)).map(|(_, (_, fields))| fields.as_slice())
     }
 

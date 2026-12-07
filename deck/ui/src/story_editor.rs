@@ -26,10 +26,13 @@ mod stage;
 mod look;
 mod navigation;
 mod page;
+mod shot;
 #[cfg(not(target_arch = "wasm32"))]
 mod timeline;
 #[cfg(test)]
 mod tests;
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod shot_tests;
 
 pub use draw::{hit, script_hit, BrowserView, Hits, INSPECTOR_PANEL, STORY_PANEL};
 pub use page::{page_hit, PagePress};
@@ -46,6 +49,7 @@ pub use draw::CANVAS_PANEL;
 #[cfg(not(target_arch = "wasm32"))]
 pub use edits::{AddedEntity, KeyChange, KeyEdit, KeyField, KeyLayer, SceneKeys};
 pub use inspector::{inspector_hit, InspectorAnswer, InspectorPress, InspectorView, Piece, ReviewSection, SliceChange, SliceSection};
+pub use shot::ShotView;
 pub use draw::SCRIPT_PANEL;
 pub use deck_story::script;
 #[cfg(not(target_arch = "wasm32"))]
@@ -231,6 +235,10 @@ pub struct Story {
     scripts: BTreeMap<String, ScriptDoc>,
     script_view: Option<ScriptView>,
     script_edit: Option<(String, deck_kit::base::text::Field)>,
+    /// the picked shot's action being typed in the Inspector, in one language (shot.rs, #1184)
+    action_edit: Option<shot::ActionEdit>,
+    /// the language the shot Inspector shows the action in (`None` = the chapter's first)
+    action_locale: Option<String>,
     script_pick: Option<ScriptPick>,
     script_serial: u64,
     script_epoch: u64,
@@ -646,6 +654,7 @@ impl Story {
 
     pub fn cancel_script(&mut self) {
         self.script_edit = None;
+        self.action_edit = None;
         self.script_epoch = self.script_epoch.wrapping_add(1);
         self.script_target = None;
         self.script_request = None;

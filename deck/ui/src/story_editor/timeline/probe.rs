@@ -21,14 +21,17 @@ impl StoryLine {
             "clips": self.line.clips().iter().zip(self.line.clip_rects(&self.tokens, area))
                 .map(|(clip, r)| json!({ "id": clip.label, "start": clip.start, "end": clip.end, "rect": r.map(rect) }))
                 .collect::<Vec<_>>(),
+            "actions": self.line.lane_texts().iter().zip(self.line.lane_text_rects(&self.tokens, area))
+                .map(|(text, r)| json!({ "text": text.label, "start": text.start, "end": text.end, "picked": text.bright, "rect": r.map(rect) }))
+                .collect::<Vec<_>>(),
             "added": self.added.iter().enumerate().map(|(i, (name, _))| json!({
-                "name": name, "header": self.line.lane_header_rect(&self.tokens, area, self.curves.len() + 1 + i).map(rect),
+                "name": name, "header": self.line.lane_header_rect(&self.tokens, area, self.curves.len() + self.first_curve + i).map(rect),
             })).collect::<Vec<_>>(),
             "keys": self.curves.iter().enumerate().filter_map(|(i, row)| {
-                let keys = self.line.key_row(i + 1)?;
+                let keys = self.line.key_row(i + self.first_curve)?;
                 Some(json!({
                     "field": row.field, "valueUnit": row.plain.and_then(|plain| plain.unit).map(|unit| unit.word()),
-                    "header": self.line.key_header_rect(&self.tokens, area, i + 1).map(rect),
+                    "header": self.line.key_header_rect(&self.tokens, area, i + self.first_curve).map(rect),
                     "picked": keys.picked(), "curve": keys.curve(), "base": keys.base(),
                     "marked": keys.curve().keys().iter().filter(|key| keys.style(key.id).marked).map(|key| key.id).collect::<Vec<_>>(),
                     "taken": keys.curve().keys().iter().filter(|key| keys.style(key.id).hollow).map(|key| key.id).collect::<Vec<_>>(),

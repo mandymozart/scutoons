@@ -69,6 +69,10 @@ impl Story {
     }
 
     pub(super) fn look_rows(&self) -> usize {
+        // a picked shot's Inspector shows the shot, not its representation's picks (#1184)
+        if self.shot_inspector().is_some() {
+            return 0;
+        }
         if matches!(self.selection(), Some((_, Representation::Scene { .. }))) {
             self.fronts().len() * 2
         } else {
@@ -77,7 +81,7 @@ impl Story {
     }
 
     pub fn draw_pick_looks(&self, d: &mut DrawList, t: &Tokens, area: Rect, hits: &mut StageHits) {
-        let Some((scene, rep @ Representation::Scene { .. })) = self.selection() else {
+        let Some((scene, rep @ Representation::Scene { .. })) = self.selection().filter(|_| self.shot_inspector().is_none()) else {
             return;
         };
         let x = area.x + t.size.pad;
