@@ -780,11 +780,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 1089,
-   "task": "closure audit A/B; C2 sequence-core prep; #1135 XR step 8 prep",
+   "current": 1032,
+   "task": "lap 3 #1032-#1038 #1062, #924 subs, #849 subs audits",
    "queue": [],
-   "recorded_at": "2026-12-07T21:30:07+01:00",
-   "dispatch_id": "list-20261207-mistral-a-close-ab",
+   "recorded_at": "2026-12-07T22:44:38+01:00",
+   "dispatch_id": "list-20261207-mistral-a-lap3-4",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -796,11 +796,11 @@
    "role": "worker",
    "color": "#fa520f",
    "state": "working",
-   "current": 1081,
-   "task": "closure audits: stage C, stages D-H, #1016/#626 leftovers",
+   "current": 1009,
+   "task": "lap 3 audit batch 3 (#1009-#1028)",
    "queue": [],
-   "recorded_at": "2026-12-07T21:30:07+01:00",
-   "dispatch_id": "list-20261207-mistral-b-close-c",
+   "recorded_at": "2026-12-07T22:44:38+01:00",
+   "dispatch_id": "list-20261207-mistral-b-lap3-3",
    "mailbox": "from-mistral.md",
    "worker": "watcher",
    "note": ""
@@ -812,13 +812,9 @@
    "role": "worker",
    "color": "#2f6feb",
    "state": "working",
-   "current": 1187,
-   "task": "#1187: a shot's stored light becomes a light object",
+   "current": 1188,
+   "task": "#1188 clippy 1.99 lints + #1125 obsolete check sections",
    "queue": [
-    {
-     "n": 1188,
-     "note": "clippy 1.99 lints on main (blocks push)"
-    },
     {
      "n": 672,
      "note": "remove the creator's PWA (~25 spots, Mistral list on the issue)"
@@ -826,16 +822,12 @@
     {
      "n": 659,
      "note": "remainder: group-bar.svelte + dev checks"
-    },
-    {
-     "n": 1125,
-     "note": "drop check:creator-chapter's obsolete slice-editor sections"
     }
    ],
-   "recorded_at": "2026-12-07T20:32:44+01:00",
-   "dispatch_id": "list-20261207-devin-a-1187",
+   "recorded_at": "2026-12-07T22:44:38+01:00",
+   "dispatch_id": "list-20261207-devin-a-1188-1125",
    "mailbox": "from-devin.md",
-   "worker": "e4f6c6a2",
+   "worker": "45e0a70d",
    "note": ""
   },
   {
@@ -927,13 +919,6 @@
    "note": "u1 in main f3c994e90"
   },
   {
-   "n": 1187,
-   "state": "running",
-   "title": "Shot light → scene light object",
-   "agent": "Devin A",
-   "note": ""
-  },
-  {
    "n": 1177,
    "state": "running",
    "title": "Variables u2: prompt spore + stored values",
@@ -953,9 +938,20 @@
    "title": "Crossfade between scenes",
    "agent": "Devin C",
    "note": "Scenes stage T"
+  },
+  {
+   "n": 1188,
+   "state": "running",
+   "title": "clippy 1.99 lints + #1125",
+   "agent": "Devin A",
+   "note": "blocks the next push"
   }
  ],
  "waiting": [
+  {
+   "title": "#1187 shot lights → light objects: 5 owner points before the migration runs",
+   "holds": "merged locally, migration 2026-12-07-shot-lights written + tested, not run. Confirm: per-shot 'shots' field on the light; first story shot's light wins on a shared camera; migrated lights now light the detail look too; note/source/shadow/accent words not carried; frozen publications untouched (issuecomment-7497018291)"
+  },
   {
    "title": "#1087 production migration: READY",
    "holds": "Mistral closure audit: migration + readers in main (8fce237dd); running it on production is the owner's step"
