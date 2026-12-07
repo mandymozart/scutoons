@@ -373,6 +373,17 @@ impl Follow {
             FollowKind::Timing => self.timing,
         }
     }
+
+    /// the setting for one kind changed (U8's per-kind selects)
+    pub fn set(&mut self, kind: FollowKind, mode: FollowMode) {
+        match kind {
+            FollowKind::Pieces => self.pieces = mode,
+            FollowKind::Keys => self.keys = mode,
+            FollowKind::Cameras => self.cameras = mode,
+            FollowKind::Script => self.script = mode,
+            FollowKind::Timing => self.timing = mode,
+        }
+    }
 }
 
 impl Representation {

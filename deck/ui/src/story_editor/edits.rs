@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 mod keys;
 #[cfg(not(target_arch = "wasm32"))]
 pub use keys::{KeyChange, KeyEdit, KeyLayer, SceneKeys};
+mod review;
+pub use review::{ReviewAction, ReviewEdit, ReviewFate, ReviewRow, SceneReview};
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum DraftTarget {
@@ -45,6 +47,7 @@ pub(super) struct Edits {
     pending: BTreeMap<DraftTarget, Pending>,
     #[cfg(not(target_arch = "wasm32"))]
     keys: keys::Held,
+    review: review::Held,
 }
 
 struct Pending {
@@ -81,6 +84,7 @@ impl Story {
         self.edits.scene_drafts.insert(id.into(), (data, version));
         #[cfg(not(target_arch = "wasm32"))]
         self.edits.keys.changed();
+        self.edits.review.changed();
         Ok(true)
     }
 
@@ -141,7 +145,8 @@ impl Story {
         None
     }
 
-    /// a scene based on another is edited through the core (`KeyEdit`), so once its keys are read
+    /// a scene based on another is edited through the core (`KeyEdit`, `ReviewEdit`), so once its keys or its
+    /// review are read
     pub(super) fn timeline_editable(&self, target: &DraftTarget) -> bool {
         self.acknowledged(target).is_some()
             && self
@@ -153,7 +158,7 @@ impl Story {
                 DraftTarget::Chapter(key) => self.camera_draft_available(key),
                 DraftTarget::Scene(id) => self
                     .timeline_document(target)
-                    .is_some_and(|doc| doc["based"].is_null() || self.scene_keys(id).is_some()),
+                    .is_some_and(|doc| doc["based"].is_null() || self.scene_keys(id).is_some() || self.scene_review(id).is_some()),
             }
     }
 
@@ -186,6 +191,7 @@ impl Story {
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.edits.keys.changed();
+        self.edits.review.changed();
         let in_flight = self.edits.pending.get(&target).is_some_and(|p| p.in_flight);
         self.edits.pending.insert(
             target,
