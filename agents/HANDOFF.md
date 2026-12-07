@@ -25,8 +25,13 @@ item in the same cycle → update run.json lanes + `python agents/research/redes
 → refresh this section. State commits always name their paths (`git commit -m … -- run.json HANDOFF.md`), so they can never take an open merge; check `.git/MERGE_HEAD` first. Mistral takes ~3 read-only/doc items per lane at once; code lanes one at a time.
 Owner stops only for: data loss, production moves, public API surface changes, unbooked costs.
 
+**Backlog audit (Mistral, read-only), running:** open tickets are audited in batches of ~15, max 4 markers per round
+(the watcher reads only the inbox's last ~15 lines). Not yet posted: `.git/lines/backlog-audit-rest.txt`. On RETURN:
+`python .git/lines/backlog-verdicts.py <numbers>` reads each issue's own verdict comment; close CLOSE (and move the
+card to Review on staging), close SUPERSEDED as not planned, list OWNER in run.json waiting, leave KEEP.
+
 <!-- STATE BEGIN -->
-STATE 2026-12-08T00:28+01:00 — main f6dbb50b2, not pushed
+STATE 2026-12-08T00:53+01:00 — main efb509270, not pushed
 Lanes (state, ticket, task, dispatch → next in queue):
 - Claude A: dispatched #1181 — #1181 the Inspector beside a canvas [list-20261207-claude-a-1181]
 - Claude B: dispatched #1180 — #1180 inheritance on the canvas (L), re-posted after the lane was cleared [list-20261207-claude-b-1180b]
@@ -47,7 +52,7 @@ Waiting on the owner:
 - #665, #668: only the chat shots missing: Mistral: every clause already in main except the screenshots
 - #669, #666: wait on lap 3 Stage F / Stage H: blocked-by links set; scheduling is the owner's
 - #1060, #1061: where products and editions live: lap 3 Stage H audit: products/editions stay in EDITED_KINDS until the owner names a home for shop-only products and unlinked editions; #666 waits on them
-- Backlog #700-#885: 10 tickets need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 — Mistral's verdict comment on each says what decides it
+- Backlog audit: tickets that need the owner's call: #762 #766 #768 #769 #771 #776 #802 #814 #836 #837 #617 #644 — Mistral's verdict comment on each says what decides it
 Last merges on main:
 - a26a2003f Merge #1178: optional inputs on the one interface item; a required inlet with nothing wired refuses the run, an optional one runs empty. Refs #1178
 - e92ff24b5 Merge #1182 unit 1: a run for one shot writes only that shot and takes the rest from the picked version; names stay stable; a file output refuses. Refs #1182
@@ -57,7 +62,7 @@ Last merges on main:
 - 28fa4ca93 Merge #1184 unit 2: the shot's picture slot (shots/<id>/asset), Inspector PICTURE row with drop, Library and Canvas. Refs #1184
 - f6c3a6f86 Merge #1177 unit 2: the prompt spore (text on the one interface item), own values stored per use, masters declare their variables, the run refuses on a missing value or a typo. Refs #1177
 - 6644bcfbc Merge #1187: a shot's stored light becomes a light object in its scene; the stage reads light objects per shot; the shot light field, Picked.lights and StoryPick.lights go; migration written, not run. Refs #1187
-Heavy lock: held by claude-b-1180 since 00:14 · waiting, in order: ·   1. devin-c-1029 ·   2. claude-a-1181 ·   3. devin-b-1186 ·   4. devin-a-1188
+Heavy lock: held by devin-c-1029 since 00:30 · waiting, in order: ·   1. claude-a-1181 ·   2. devin-b-1186 ·   3. devin-a-1188 ·   4. claude-b-1180
 <!-- STATE END -->
 
 ## Historical 21:25— WATCHER MODEL LIVE; OWNER DECISIONS LANDING (Refs #1069)
