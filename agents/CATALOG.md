@@ -284,3 +284,12 @@ fine" stores `accepted_warnings` in the entry's `data` (a list-wide warning in m
   shallowly (the configuration's contract is the engine's guard, in the reader). The reader reads the published one with
   `GET /api/library/experiences/<id>` and plays it at `/xr/<id>`. Authorized creators can preview the latest draft through
   the same reader with `?draft=1`. The legacy format serves the poster (#674) until #1117 replaces the reader.
+- **Master canvases and bundles** (#1179, migration `2026-12-07-master-canvases`, research/redesign/unification/MASTERS.md): the kind
+  `canvases` (`catalog_canvases`, documents `generator:<id>`, the entry id the part after `generator:`, `[a-z0-9][a-z0-9_.-]{0,63}`,
+  none a shipped canvas's or provider's) = deck-spores' canvas document with `home: "library"`; the kind `canvas-bundles`
+  (`catalog_canvas_bundles`, documents `canvas-bundle:<id>`) = deck-story `masters.rs` `Bundle` { id, name, factory?, masters?, starts? }.
+  Both checked by the core on publish (`/validate` kinds `canvases`, `canvas-bundles`; a bundle against the others, the masters there
+  are and the stored one – a shipped one stays read only). A master's published versions are `placement_versions` rows
+  (`generator:<id>`), pinned and kept like a rig's. Which bundles a level uses (`{ add?, leave? }`, kind `canvas-uses`): the universe's
+  in the meta entry `canvases` (`bundles`), a toon's in its `bundles`, a chapter's in its document's `bundles` (deck-story
+  `StoryChapter`). `GET /api/library` lists the stored masters as `generator` things.

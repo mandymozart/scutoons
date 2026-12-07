@@ -6,6 +6,7 @@ namespace Scutoons\Domain\Catalog;
 use Scutoons\Domain\ApiError;
 use Scutoons\Domain\Content\EntityKey;
 use Scutoons\Domain\Content\EntityStore;
+use Scutoons\Domain\Library\PlacementVersions;
 use Scutoons\Domain\Modules\ModuleSource;
 use Scutoons\Infrastructure\Database\Database;
 use Scutoons\Support\Time;
@@ -37,6 +38,7 @@ final class CatalogDocs
         private readonly CatalogStore $store,
         private readonly CatalogAdmin $admin,
         private readonly CatalogValidator $validator,
+        private readonly PlacementVersions $placements,
     ) {
     }
 
@@ -260,6 +262,11 @@ final class CatalogDocs
             return;
         }
         $this->admin->putIn((string) $key->catalogKind(), (string) $key->id, json_decode((string) $row['json']), $by, 'published v' . $row['id']);
+        // a master's published version is kept as it is (#1179): an instance pinned to it reads it after the master moves on
+        if ($key->kind === 'generator') {
+            $entry = $this->placements->get((string) $key);
+            if ($entry !== null) $this->placements->remember((string) $key, $entry);
+        }
     }
 
     /** after a rolled-back publishIn(): the table is read again (what was cached inside the transaction is gone) */
