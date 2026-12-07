@@ -36,6 +36,7 @@ pub fn edits(hit: Hit) -> bool {
                 | Hit::CellMode(_)
                 | Hit::CellPiece
                 | Hit::CellShot
+                | Hit::CellPick
                 | Hit::CellFact(_)
                 | Hit::AddressFact(_)
                 | Hit::Slot(_)
