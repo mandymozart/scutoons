@@ -7,7 +7,7 @@
 //! canvas the representation's `ref` names (`generator:<id>`): a stored canvas document in the chapter's
 //! `canvases` map (`crate::authoring`, TRANSFORMS §6a) first, then the shipped canvases authored in code
 //! (`crate::builtin`, TRANSFORMS §6).
-use deck_space::story::Based;
+use deck_space::story::{Based, Version};
 use protocol::spore_network::{End, Level, Point, Scope, Weave};
 use serde_json::Value;
 
@@ -133,14 +133,17 @@ pub fn base_of(doc: &Value, scene: &str, representation: &str) -> Option<builtin
 
 /// What the slot's mark says (#1154, TRANSFORMS §5): `base` is the address `based.on` names, `seen`
 /// the base's version the result is reviewed up to (Keep moves it), `made_from` the base's version
-/// the run used – a fact of the run that never changes – and `waiting` that a newer unpicked version
-/// exists (a pick by hand, or a wired pick that has not fired).
+/// the run used – a fact of the run that never changes – `waiting` that a newer unpicked version
+/// exists (a pick by hand, or a wired pick that has not fired), and `orphaned` that `made_by`
+/// names a take the results no longer hold (the pick was cleared or the take deleted): provenance
+/// degrades to orphaned – "the made version is gone" – and stays on the slot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Review {
     pub base: Option<String>,
     pub seen: Option<u32>,
     pub made_from: Option<u32>,
     pub waiting: bool,
+    pub orphaned: bool,
 }
 
 /// The slot's review position: the picked result's `based` and whether a newer version waits.
@@ -156,9 +159,18 @@ pub fn review(
         .cloned()
         .map(|b| serde_json::from_value(b).map_err(|why| why.to_string()))
         .transpose()?;
-    let waiting = read(doc, chapter, &level(scene, representation))?
+    let results = read(doc, chapter, &level(scene, representation))?;
+    let waiting = results.as_ref().is_some_and(Results::waiting_review);
+    let orphaned = based
         .as_ref()
-        .is_some_and(Results::waiting_review);
+        .and_then(|b| b.made_by.as_ref())
+        .is_some_and(|made_by| {
+            !results.as_ref().is_some_and(|results| {
+                results.items().iter().any(|item| {
+                    item.id.run == made_by.run && item.id.take == made_by.take
+                })
+            })
+        });
     if based.is_none() && !waiting {
         return Ok(None);
     }
@@ -170,7 +182,34 @@ pub fn review(
             .and_then(|b| b.made_by.as_ref())
             .map(|made_by| made_by.from),
         waiting,
+        orphaned,
     }))
+}
+
+/// Keep (#1154, TRANSFORMS §7a): the slot's `based.seen` moves up to the base's current version –
+/// `keep_made` leaves the review alone when `current` is not past it and `made_by.from` never
+/// moves. `true` = the document changed and a save should follow.
+pub fn keep(
+    doc: &mut Value,
+    scene: &str,
+    representation: &str,
+    current: Version,
+) -> Result<bool, String> {
+    let Some(rep) = rep_mut(doc, scene, representation) else {
+        return Err("The slot is no representation of this scene.".into());
+    };
+    let Some(stored) = rep.get("based") else {
+        return Ok(false);
+    };
+    let mut based: Based =
+        serde_json::from_value(stored.clone()).map_err(|why| why.to_string())?;
+    let before = based.seen;
+    based.keep_made(current);
+    if based.seen == before {
+        return Ok(false);
+    }
+    rep["based"] = serde_json::to_value(&based).map_err(|why| why.to_string())?;
+    Ok(true)
 }
 
 /// The picked result's provenance into the slot's `based` (#1154, TRANSFORMS §4): `made_by` records
